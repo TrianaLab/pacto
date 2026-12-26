@@ -56,7 +56,7 @@ describe('a data box\'s page', () => {
       expect(t.querySelector('[data-db-deliver]')!.getAttribute('href')).toBe('#/delivery/decisions/pay-1-9-0');
     } finally { att.input = null; }
   });
-  it('r4 C13: restore is chosen per environment: each environment it runs in is one click away', () => {
+  it('r4 C13: restore is chosen per environment: each environment it runs in is one click away', async () => {
     const t = page({ environment: 'prod', notDelivered: { version: '1.9.0', running: '1.7.0' } }, ['test', 'prod']);
     const envs = [...t.querySelectorAll<HTMLAnchorElement>('[data-db-env]')];
     expect(envs.map((a) => a.textContent)).toEqual(['test', 'prod']);
@@ -68,17 +68,18 @@ describe('a data box\'s page', () => {
     expect(n.querySelector('#db-why')!.textContent).toContain('Choose where first');
     const p = page({ environment: 'prod', runs: [{ name: 'db-1', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-14T12:02:00Z', status: 'succeeded' }] }, ['test', 'prod'], {}, 'env=prod');
     expect([...p.querySelectorAll('[data-db-env]')].map((a) => a.getAttribute('aria-current'))).toEqual([null, 'true']);
-    expect(p.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled).toBe(false);
+    // R12-01: the owner is read before Restore is decided (loading, never refused meanwhile)
+    await vi.waitFor(() => expect(p.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled).toBe(false));
     // cold test 17 M5: with no backup and no point in time, Restore… is disabled and says why
     const none = page({ environment: 'prod' }, ['prod'], {}, 'env=prod');
     expect(none.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled).toBe(true);
     expect(none.querySelector('#db-why')!.textContent).toContain('There is no backup to restore from');
   });
-  it('cold test 10 C9, C16: lists only the environments where the version that has it runs, in the subtitle and the choice', () => {
+  it('cold test 10 C9, C16: lists only the environments where the version that has it runs, in the subtitle and the choice', async () => {
     const t = page({ environment: 'test', runs: [{ name: 'db-1', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-14T12:02:00Z', status: 'succeeded' }] }, ['test', 'prod', 'dev'], { env: 'test', blocked: { prod: 'payments 1.9.0 does not run in prod yet' } }, 'env=test');
     expect([...t.querySelectorAll('[data-db-env]')].map((a) => a.textContent), 'prod still runs an older version').toEqual(['test', 'dev']);
     expect(t.textContent).toContain('postgresql that payments uses, in test and dev.');
-    expect(t.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled, 'test, where it runs, restores').toBe(false);
+    await vi.waitFor(() => expect(t.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled, 'test, where it runs, restores').toBe(false));
   });
   it('cold test 10 C9: one status row per environment, however many reports name it', () => {
     const t = page({}, ['test', 'prod'], { status: { uses: true, owner: 'team platform', provisioning: [

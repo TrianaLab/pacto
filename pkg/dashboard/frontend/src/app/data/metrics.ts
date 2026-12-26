@@ -64,23 +64,20 @@ export const windowSaid = (w: string) => (w === 'month' ? 'this month' : `last $
 export const DEPLOY_FREQUENCY = 'deploy frequency';
 export const figureLabel = (m: NonNullable<Metric>, n: number | null) => (n == null ? metricLabel(m, true) : metricSaid(m, n, true)) + (m === 'promotions' ? ` (${DEPLOY_FREQUENCY})` : '');
 
-// R11-02 (RC13): the delivery figures of an object with no one environment read the chain end, the one environment set
-// the server resolves for get-stats' lead-time chart too (group=chain-end), so a page's section, the Metrics page and
-// their drills count one set of promotions with one denominator, and say which environments
-export const DELIVERY: readonly NonNullable<Metric>[] = ['promotions', 'leadTime', 'changeFailures'];
-// the object's own filters as the records read takes them; a data store's figures are its service's, in every environment
-const filters = (o: Obj, m?: NonNullable<Metric>) => ({ service: o.service || undefined, services: o.services?.length ? o.services.join(',') : undefined, environment: o.kind === 'data' ? undefined : o.env || undefined, configuration: o.kind === 'data' && o.box ? o.box : undefined, group: m && DELIVERY.includes(m) && !o.env && o.kind !== 'data' ? 'chain-end' : undefined });
+// R12-03 (RC13): a section's figure is the served metric over the object's own scope (figureOf: every environment when the
+// object names none), and its drill keeps exactly that scope: no environment group is added, so a drill never narrows to prod
+// the object's own filters as the records read takes them; a data store's figures are its own box's, in every environment
+const filters = (o: Obj) => ({ service: o.service || undefined, services: o.services?.length ? o.services.join(',') : undefined, environment: o.kind === 'data' ? undefined : o.env || undefined, configuration: o.kind === 'data' && o.box ? o.box : undefined });
 
 // drillHref: the run records one figure opens, with the same window and object, so the drill's total is the figure
 export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
-  const f = filters(o, m);
+  const f = filters(o);
   // a team's figure keeps its team as the drill's Showing, so the records are the scope read the figure counted
   const q = new URLSearchParams({ metric: m, window: w, show: o.scope?.teams || 'all' });
   if (f.service) q.set('svc', f.service);
   if (f.services) q.set('svcs', f.services);
   if (f.environment) q.set('env', f.environment);
   if (f.configuration) q.set('box', f.configuration);
-  if (f.group) q.set('group', f.group);
   return `#/metrics/runs?${q}`;
 }
 

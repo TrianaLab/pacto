@@ -244,7 +244,8 @@ export function canAct(owner: string | null | undefined, op: string, what = 'it'
   // R10-14: applicability comes before the permission: an operation the object's state does not take is hidden for everyone
   const na = naOf(owner ?? '', OP_VERB[op] ?? 'operate', op, o.state ?? {});
   if (na) return { allowed: false, why: na, who: '', ask: '', hidden: true };
-  if (o.reading) return { allowed: false, why: READING(what), who: '', ask: '', loading: true };
+  // while the owner loads, a state that turns the operation off for everyone is said at once (it refuses nobody in particular)
+  if (o.reading) return o.off ? { allowed: false, why: o.off, who: '', ask: '' } : { allowed: false, why: READING(what), who: '', ask: '', loading: true };
   const m = may({ owner, verb: OP_VERB[op] ?? 'operate', what });
   if (m.allowed && o.refused) return { allowed: false, why: o.refused, who: m.who, ask: 'contact' };
   return m.allowed && o.off ? { allowed: false, why: o.off, who: m.who, ask: '' } : m;
