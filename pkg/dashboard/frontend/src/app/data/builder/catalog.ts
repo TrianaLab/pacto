@@ -10,6 +10,7 @@ import type { Fact } from '../factRegistry.ts';
 import { pendingAll, waits, sending, type Pending } from '../write.ts';
 import { running } from '../interaction.ts';
 import { covers, hostFor } from '../prereq.ts';
+import { FOUND_VERB } from '../flows/found.ts';
 
 // waiting (RC46, R11-07): the one list of what waits for review of kind, by name, with who it waits for: a proposal in the
 // server's drafts (every person and tab reads it; R9-09) and a change this tab sent that waits for a person or is not read
@@ -67,4 +68,19 @@ export function sharedWhy(svc: { name: string; envs: readonly string[] }, held: 
 export const sharedFits = (svc: { name: string; envs: readonly string[] }, gw: SharedFacts | undefined): boolean => !sharedWhy(svc, true, gw);
 export function sharedOffered<T extends { n: string }>(cands: readonly T[], registry: Readonly<Record<string, string>>, facts: Readonly<Record<string, SharedFacts | undefined>>, svc: { name: string; envs: readonly string[] }): (T & { why: string })[] {
   return cands.map((x) => ({ ...x, why: sharedWhy(svc, !!registry[x.n], facts[x.n]) }));
+}
+
+// R12-30 (RC37): the one list of what Pacto found that nobody offers, by kind, each kind with its one flow: a release
+// that runs or a kind a producer defines (an XRD) is offered through the offer flow; a template a portal holds (such as
+// Backstage) is saved as a golden path, never offered as an offering. Build's catalog lists it; a flow that shows found
+// items reads the same rows, so no item is listed twice under two flows.
+export type FoundKindOf = 'xrd' | 'release' | 'template';
+export type FoundItem = { kind: FoundKindOf; n: string; key: string; flow: 'offer' | 'golden-path'; verb: string; acceptable: boolean };
+export const FOUND_KIND_SAID: Record<FoundKindOf, string> = { release: 'Running releases', xrd: 'Kinds a producer defines (XRDs)', template: 'Templates in your portal' };
+export function foundItems(p: Pick<CatalogParts, 'found' | 'foundGp'> | null): FoundItem[] {
+  if (!p) return [];
+  return [
+    ...p.found.map((o): FoundItem => ({ kind: o.xrd ? 'xrd' : 'release', n: o.n, key: o.key, flow: 'offer', verb: FOUND_VERB.offering, acceptable: true })),
+    ...p.foundGp.map((g): FoundItem => ({ kind: 'template', n: g.n, key: g.key, flow: 'golden-path', verb: FOUND_VERB['golden path'], acceptable: !!g.acceptable })),
+  ];
 }
