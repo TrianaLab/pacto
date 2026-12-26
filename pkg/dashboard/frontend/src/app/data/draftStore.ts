@@ -71,6 +71,17 @@ const put = <T>(r: DraftRec<T>, prev?: Keyed | null) => {
 };
 const drop = (r: Keyed) => { queueMicrotask(told); try { store()?.removeItem(recKey(r)); } catch { /* storage off */ } };
 
+// R12-06 (RC46): a draft is created only by a person's input. A page that opens (a declare link redirected to the builder,
+// a wizard's step address, a door's start) writes no draft of its own: the store creates a record only once an input event
+// (a pointer, a key, a typed or pasted value) reached this page since its address last changed. A record that exists is
+// updated whatever moves it (a rebase, an ask, a publish clearing it). __pactoDraftsFree: the unit run's switch, set by
+// src/test-setup.ts so a test that saves a draft by hand needs no event (draftStore.input.test.ts turns it off).
+let inputSince = false;
+if (typeof window !== 'undefined') {
+  for (const t of ['pointerdown', 'keydown', 'input', 'change', 'paste', 'drop']) window.addEventListener(t, () => { inputSince = true; }, true);
+  window.addEventListener('hashchange', () => { inputSince = false; });
+}
+export const mayCreate = (): boolean => inputSince || !!(globalThis as { __pactoDraftsFree?: boolean }).__pactoDraftsFree;
 // the proposal an earlier ask of the draft produced, and when, which every later edit of it keeps
 const linkOf = (r: DraftRec<unknown> | null) => (r?.proposal ? { proposal: r.proposal, ...(r.proposedAt ? { proposedAt: r.proposedAt } : {}) } : {});
 // save: an edit. The first edit records the base it was made on; later edits keep it (and what was asked).
@@ -91,7 +102,7 @@ export function save<T>(kind: string, name0: string, edit: T, o: SaveOpts<T>): D
   const name = twinOf(kind, name0, target, source, value)?.name ?? name0;
   // R13 (item 11): the stored draft of this object and SOURCE; a draft from another source stays beside it, untouched
   const stored = read<T>(kind, name, source);
-  if (!stored && revOf(value) === revOf(plain(base.value ?? blank ?? null))) return { kind, name, target, rev: base.rev, base: plain(base.value) ?? null, value, asked: null, at: Date.now() };
+  if (!stored && (revOf(value) === revOf(plain(base.value ?? blank ?? null)) || !mayCreate())) return { kind, name, target, rev: base.rev, base: plain(base.value) ?? null, value, asked: null, at: Date.now() };
   // R9-10 (RC46): a draft is keyed to object, source and base revision: another source is another draft
   const was = stored;
   // R7-09 (RC46): a page still holding what was just sent (a wizard's state, a builder's canvas) saving it again does not
@@ -167,8 +178,9 @@ export const DRAFT_KINDS: Record<string, (name: string, value: unknown) => Targe
   'platform-map': () => ({ kind: 'ladder', name: 'platform-map' }),
   'platform-map-code': () => ({ kind: 'ladder', name: 'platform-map' }),
   wizard: cfTarget,
-  // the canvas draft is filed under its canvas id; its object is the service it edits (value.scope)
-  canvas: (name, v) => ({ kind: 'service', name: (v as { scope?: string } | null)?.scope || name }),
+  // R12-06 (RC46): the canvas draft is filed under the service it edits (views/arrives/canvas.ts canvasName), never its canvas
+  // id; its object is that service: its scope, else the service it draws (a new service), else the name it is filed under
+  canvas: (name, v) => { const c = v as { scope?: string; nodes?: { kind?: string; name?: string }[] } | null; return { kind: 'service', name: c?.scope || c?.nodes?.find((n) => n.kind === 'service' && n.name)?.name || name.split('|')[0] }; },
 };
 // R6-10 (RC46): what an ask does to a draft of each kind. keep: it stays the open draft the next ask adds to, nothing
 // unsaved (the platform map, a create flow); sent: the proposal now holds it on the server and the next ask joins that
@@ -240,6 +252,7 @@ export function replace<T>(kind: string, name0: string, r: { rev: string; value:
   if (!r) return clear(kind, name0);
   const name = twinOf(kind, name0, DRAFT_KINDS[kind]?.(name0, r.value) ?? { kind, name: name0 }, r.source, r.value)?.name ?? name0;
   const was = read<T>(kind, name, r.source);
+  if (!was && !mayCreate()) return;
   put({ kind, name, target: DRAFT_KINDS[kind]?.(name, r.value) ?? was?.target ?? { kind, name }, ...linkOf(was), ...plain(r), at: Date.now() }, was);
 }
 // revOf: a short, stable name for a published value a draft is made on (the platform map has no revision of its own)

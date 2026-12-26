@@ -93,3 +93,7 @@ for (const lvl of ['error', 'warn', 'log'] as const) {
   console[lvl] = (...a: unknown[]) => { const t = a.map((x) => (x instanceof Error ? `${x.message}` : String(x))).join(' '); if (t.includes('effect_update_depth_exceeded')) depthSeen.push(t.slice(0, 300)); was(...a); };
 }
 afterEach(() => { const seen = depthSeen.splice(0); if (seen.length) throw new Error(`effect_update_depth_exceeded logged during this test (an effect writes state it reads):\n${seen.join('\n')}`); });
+
+// data/draftStore.ts creates a draft only after a person's input on the page; a unit test that saves one by hand needs no
+// event (draftStore.input.test.ts turns this off to prove the rule)
+(globalThis as { __pactoDraftsFree?: boolean }).__pactoDraftsFree = true;

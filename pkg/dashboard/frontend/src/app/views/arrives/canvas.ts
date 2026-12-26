@@ -720,17 +720,24 @@ export const pendingOf = (c: Canvas) => c.nodes.some((n) => !n.pub || n.changed 
 export const saveCanvas = (c: Canvas | null, undo: readonly string[] = []): string => {
   if (!c) return '';
   let seq = id('s');
-  const cid = c.id ?? `${c.env}\n${c.scope ?? ''}`;
-  if (pendingOf(c) && !c.untouched) store.replace('canvas', cid, { rev: c.rev ?? '', value: { ...c, id: cid, seq, ...(undo.length ? { undo: undo.slice(-20) } : {}) }, base: null, asked: null, source: sourceOf(c.nodes.find((n) => n.name === c.scope)?.start) });
-  else { store.clear('canvas', cid); seq = ''; } // nothing kept (a door's untouched start): no stamp, so no other tab can be said to have moved it
+  const cid = c.id ?? `${c.env}\n${c.scope ?? ''}`, name = canvasName(c);
+  // a record an older page filed under this drawing's canvas id moves to the drawing's object (R12-06)
+  for (const r of store.all()) if (r.kind === 'canvas' && r.name !== name && (r.name === cid || (r.value as Canvas | null)?.id === cid)) store.clear('canvas', r.name);
+  if (name && pendingOf(c) && !c.untouched) store.replace('canvas', name, { rev: c.rev ?? '', value: { ...c, id: cid, seq, ...(undo.length ? { undo: undo.slice(-20) } : {}) }, base: null, asked: null, source: sourceOf(c.nodes.find((n) => n.name === c.scope)?.start) });
+  else { if (name) store.clear('canvas', name); seq = ''; } // nothing kept (a door's untouched start, a drawing back at its base, or one of no service yet): no stamp
   // storage off: the draft lives in the page, with no stamp
-  return seqOf(cid) === seq ? seq : '';
+  return seq && seqOf(cid) === seq ? seq : '';
 };
+// canvasName (R12-06, RC46): the name a drawing's draft is filed under: the service it edits (its scope), and its person
+// when it names one (a draft is its author's: another person in this browser keeps their own). Never the canvas id: a
+// drawing of no service yet is kept nowhere, so no list ever names a draft "Your changes to cvmw98bt2dh"
+export const canvasObject = (c: Pick<Canvas, 'scope' | 'nodes'>): string => c.scope || (c.nodes ?? []).find((n) => n.kind === 'service' && n.name)?.name || '';
+export const canvasName = (c: Pick<Canvas, 'scope' | 'by' | 'nodes'>): string => { const o = canvasObject(c); return o ? (c.by ? `${o}|${c.by}` : o) : ''; };
 // canvasKey (RC46): the stored record of drawing c, by its object, source and base (draftStore.recId): the one record a
 // Discard of this drawing removes, never another source's draft of the same service
-export const canvasKey = (c: Canvas): string => store.recId({ kind: 'canvas', name: c.id ?? `${c.env}\n${c.scope ?? ''}`, source: sourceOf(c.nodes.find((n) => n.name === c.scope)?.start), rev: c.rev ?? '' });
+export const canvasKey = (c: Canvas): string => store.recId({ kind: 'canvas', name: canvasName(c), source: sourceOf(c.nodes.find((n) => n.name === c.scope)?.start), rev: c.rev ?? '' });
 // the stamp of the stored draft id ('' when none is stored)
-export const seqOf = (id = '') => drafts()[id]?.seq ?? '';
+export const seqOf = (id = '') => (id ? Object.values(drafts()).find((x) => x.id === id)?.seq ?? '' : '');
 // V02: a stale tab never publishes a draft another tab published or changed since this tab last kept it: the stored copy
 // is gone, or carries another stamp. A draft this tab never kept (a door's untouched start) has nothing to compare.
 export function draftMoved(c: Canvas, seq: string): string {

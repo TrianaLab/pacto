@@ -245,9 +245,11 @@ describe('the canvas model (#452 Lane M)', () => {
     // kept where a new tab or a browser opened again reads it, as the publishes are
     // R5-14 (RC46): in the one draft store, kind canvas, filed under its id with the service it edits as its object
     expect(sessionStorage.length).toBe(0);
-    // filed under its object, source and base (item 11): the key names kind canvas and its id
-    const k = Object.keys(localStorage).find((x) => x.startsWith('pacto.draft:') && x.includes(JSON.stringify(['canvas', loadCanvas('dev').id]).slice(0, -1)));
+    // filed under its object, source and base (item 11; R12-06): the key names kind canvas and the service it edits, never
+    // the canvas id
+    const k = Object.keys(localStorage).find((x) => x.startsWith('pacto.draft:') && x.includes(JSON.stringify(['canvas', 'a']).slice(0, -1)));
     expect(k).toBeTruthy();
+    expect(Object.keys(localStorage).some((x) => x.includes(String(loadCanvas('dev').id))), 'no key names the canvas id').toBe(false);
     expect(JSON.parse(localStorage.getItem(k!)!).target.kind).toBe('service');
     expect(loadCanvas('dev', 'other').nodes, 'another service starts empty').toEqual([]);
     saveCanvas({ ...empty(), id: loadCanvas('dev').id });

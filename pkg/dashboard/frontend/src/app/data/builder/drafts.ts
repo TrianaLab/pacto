@@ -69,7 +69,10 @@ const localTitle = (r: Rec) => (r.kind === 'canvas' ? (!isNew(r) ? `Your changes
 // object's on its page, a new service's and a new offering's or golden path's (the in-progress offer draft, named or not)
 // on Build, an agent access on Settings
 const asDraft = (r: Rec) => (isNew(r) ? { kind: 'service', name: nameOf(r), origin: 'new' } : { kind: r.target.kind, name: r.target.name });
-const listable = (r: Rec, me: string) => !!EDIT_AT[r.kind] && theirs(r, me) && (!!r.target?.name || r.kind === 'wizard');
+// R12-06 (RC46): a canvas draft is listed only by the service it edits (its scope, or the service it draws), never by the
+// canvas id an older page filed it under ("Your changes to cvmw98bt2dh", whose link opened Service not found)
+const drawsService = (r: Rec) => r.kind !== 'canvas' || !!(r.value as CanvasV)?.scope || !!(r.value as CanvasV)?.nodes?.some((n) => n.kind === 'service' && !!n.name);
+const listable = (r: Rec, me: string) => !!EDIT_AT[r.kind] && theirs(r, me) && drawsService(r) && (!!r.target?.name || r.kind === 'wizard');
 const toLocal = (r: Rec): LocalDraft => ({ key: store.recId(r), kind: r.kind, name: r.name, title: localTitle(r), href: EDIT_AT[r.kind](r), at: store.startedAt(r) });
 const allLocal = (me: string): LocalDraft[] => store.all().filter((r) => listable(r, me)).sort((a, b) => b.at - a.at).map(toLocal);
 export function localAt(w: Where, me = session.data?.user ?? ''): LocalDraft[] {
