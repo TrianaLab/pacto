@@ -20,11 +20,12 @@ export async function memServe(ctx) {
 // person typed. Playwright dismisses a native dialog nobody answers, so every walk that filled a form and then left it
 // stood still and read "nothing happened". Every context a job serves (memServe) answers the guard as a person who
 // discards, so the step goes on, and counts the question on the page (page.leaveAsked) for a walker to report it. Any
-// other native dialog is dismissed, as before.
+// other native dialog is dismissed, as before (a listener on the context turns off Playwright's own accept of beforeunload).
 export function leaveGuard(ctx) {
   ctx.on('dialog', (d) => {
     const pg = d.page();
-    if (d.type() === 'confirm' && GUARD.test(d.message())) { if (pg) pg.leaveAsked = (pg.leaveAsked || 0) + 1; return d.accept().catch(() => {}); }
+    // a reload or a new address over typed input asks the browser's own question (beforeunload): the same guard, answered alike
+    if (d.type() === 'beforeunload' || (d.type() === 'confirm' && GUARD.test(d.message()))) { if (pg) pg.leaveAsked = (pg.leaveAsked || 0) + 1; return d.accept().catch(() => {}); }
     return d.dismiss().catch(() => {});
   });
 }
