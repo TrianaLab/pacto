@@ -381,9 +381,7 @@ func TestLiveStreamBoundsEachCaller(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/live/stream", nil).WithContext(ctx)
 		req.RemoteAddr = addr
 		rec := httptest.NewRecorder()
-		if addr != "192.0.2.1:1" {
-			cancel() // the stream ends as soon as it opened
-		}
+		cancel() // a stream that opens ends at once
 		srv.APIHandler().ServeHTTP(rec, req)
 		return rec.Code
 	}
