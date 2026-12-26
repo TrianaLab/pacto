@@ -450,6 +450,9 @@ func todoDecide(in Input, s Scope) ([]string, bool, error) {
 	if !known {
 		return nil, false, err
 	}
+	if viewOnlyCaller(in) {
+		return nil, true, nil
+	}
 	names, err := stageServices(in.Q, s)
 	if err != nil {
 		return nil, false, err
@@ -561,6 +564,9 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 	if !known {
 		return nil, false, err
 	}
+	if viewOnlyCaller(in) {
+		return nil, true, nil
+	}
 	if s.Service != "" { // one service's slice: the CI step is its repository's, on its own page
 		return rows, true, nil
 	}
@@ -651,11 +657,23 @@ func todoAll(in Input, s Scope) ([]string, bool, error) {
 	return slices.Concat(d, f, r), dk && rk, nil
 }
 
-// own is f over the caller's own teams; unknown when the caller is not known.
+// viewOnlyCaller (R14-03, RC02): the caller changes nothing anywhere (MayOf's view-only rule: a person on no team on a
+// shared dashboard), so no decision and no review waits for them, on any scope: their To do is the Fix their owners
+// fix, the same rule the Home headline words ("You have view-only access, so nothing waits for you").
+func viewOnlyCaller(in Input) bool {
+	c := in.Live.Caller
+	return c != nil && c.Mode == "shared" && !c.Agent && len(c.Teams) == 0 && len(in.Live.Mine) == 0
+}
+
+// own is f over the caller's own teams; unknown when the caller is not known. R14-03 (RC02): a known caller on no
+// team (a view-only person) has nothing waiting for them: known and empty, never unknown and never a team's To do.
 func own(f func(Input, Scope) ([]string, bool, error)) func(Input, Scope) ([]string, bool, error) {
 	return func(in Input, _ Scope) ([]string, bool, error) {
-		if in.Live == nil || len(in.Live.Mine) == 0 {
+		if in.Live == nil {
 			return nil, false, nil
+		}
+		if len(in.Live.Mine) == 0 {
+			return nil, in.Live.Caller != nil && in.Live.Caller.User != "", nil
 		}
 		return f(in, Scope{Team: strings.Join(in.Live.Mine, ",")})
 	}

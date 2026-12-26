@@ -188,6 +188,7 @@
  "services.warning",
  "settings.gated",
  "sources.connected",
+ "sources.down",
  "sources.fleet",
  "stage.evaluation",
  "stage.promotions",

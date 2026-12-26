@@ -46,7 +46,7 @@ func demoFixtures() []demoFixture {
 	}
 	return []demoFixture{
 		{"default", in(nil)},
-		{"long", in(func(b *bootInput) { b.Scale, b.State = "services:40,names:120", "long" })},
+		{"long", in(func(b *bootInput) { b.Scale, b.State = "services:40,names:120,offerings:3", "long" })},
 		{"large", in(func(b *bootInput) { b.Scale, b.State = "1000", "large" })},
 		{"org-large", in(func(b *bootInput) { b.Org = "large" })},
 		{"cluster-observe", in(func(b *bootInput) { b.Cluster = "observe" })},

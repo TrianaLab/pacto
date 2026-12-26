@@ -134,7 +134,16 @@ export function cfRepick(d: CfDraft, it: CfPick, keepName = false): { d: CfDraft
 
 // What the create flow's Found tab offers to start from: the releases that run (an offering), or the templates a catalog
 // holds (a golden path).
+// cfPickKey (R14-11, RC98): the one identity of a create-flow pick, which every keyed list of the wizards keys by: its kind
+// of start, the found entity or its name, and what it starts from. Two XRDs both start from {} (each opens its own accept
+// flow), so the start alone is no identity: keying by it crashed the offer wizard (each_key_duplicate)
+export const cfPickKey = (it: Pick<CfPick, 'src' | 'id' | 'key' | 'start'>): string => `${it.src}|${it.key ?? it.id}|${JSON.stringify(it.start)}`;
+// uniquePicks: the picks once each by cfPickKey, the first kept (a release and a found entity Pacto read twice merge on read)
+export const uniquePicks = (xs: readonly CfPick[]): CfPick[] => { const seen = new Set<string>(); return xs.filter((x) => { const k = cfPickKey(x); return !seen.has(k) && !!seen.add(k); }); };
 export function cfFound(goal: string, cat: FoundCatalog | null, running: Release[] = []): CfPick[] {
+  return uniquePicks(cfFoundAll(goal, cat, running));
+}
+function cfFoundAll(goal: string, cat: FoundCatalog | null, running: Release[]): CfPick[] {
   if (!cat) return [];
   // an offering Pacto found (an XRD) is brought in from The catalog alone (U42: one place, one accept path); the create
   // flow's Found lists the releases that run, which it wraps
@@ -175,9 +184,11 @@ export const STARTER_SRC: Record<string, string> = {
 // repeated with only the name changed
 const tail = (a: string) => a.slice(a.lastIndexOf('/') + 1);
 export const ifaceSays = (i: Pick<Iface, 'adapters' | 'offerings'>) => `adapters here: ${i.adapters.slice(0, 2).map(tail).join(', ')}${i.adapters.length > 2 ? ', …' : ''}; ${i.offerings.length ? `offered as ${i.offerings.slice(0, 2).join(', ')}${i.offerings.length > 2 ? ', …' : ''}` : 'not offered yet'}`;
-export const cfIfaces = (ifaces: readonly Iface[] | null): CfPick[] => (ifaces ?? []).filter((i) => i.adapters.length).map((i) => ({
+export const cfIfaces = (ifaces: readonly Iface[] | null): CfPick[] => uniqueBy((ifaces ?? []).filter((i) => i.adapters.length).map((i) => ({
   src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: ifaceSays(i), tag: [i.cat, famLabel(i.fam)].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
-}));
+} as CfPick)));
+// uniqueBy: the cards of a list keyed by id (interfaces, starters), each id once (R14-11, RC98)
+const uniqueBy = (xs: CfPick[]): CfPick[] => xs.filter((x, i) => xs.findIndex((y) => y.id === x.id) === i);
 // A create wizard lists only the choices its own review accepts (builder round 9, B4): each tab of step 1 is the start
 // its pick plans, and a tab whose start the kind's planner does not take (block.KindSpec.Starts, mirrored in
 // block-starts.json by pkg/dashboard TestBlockStartsMirror) is never offered. '' is an edit of the kind's own fields
@@ -189,9 +200,9 @@ const CF_TAB_START: Record<string, Partial<Record<CfTab, string>>> = {
 };
 const takes = (goal: string, start: string) => ((BLOCK_STARTS as Record<string, string[]>)[cfKind(goal)] ?? []).includes(start);
 export const cfTabs = (goal: string): CfTab[] => (['found', 'starter', 'iface', 'own'] as const).filter((t) => { const s = CF_TAB_START[goal]?.[t]; return s === '' || (!!s && takes(goal, s)); });
-export const cfStarters = (goal: string): CfPick[] => !cfTabs(goal).includes('starter') ? [] : STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
+export const cfStarters = (goal: string): CfPick[] => !cfTabs(goal).includes('starter') ? [] : uniqueBy(STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
   src: 'starter', id: x.name, title: x.name, says: `in the starter catalog Pacto ships (${x.name} ${x.version}); planning copies the catalog into your registry`, tag: 'starter catalog', start: { catalog: '' }, params: [],
-}));
+} as CfPick)));
 // A template you point to, as <namespace>/<name> (the golden-path Your own tab; an offering's Your own is cfChartPick).
 export const cfOwnPick = (ref: string): CfPick => ({ src: 'own', id: ref.split(/[/:@]/).filter(Boolean).slice(-1)[0] || ref, title: ref, says: 'a template you point to', tag: 'your own', start: { inferred: ref }, params: [] });
 // The "I have a chart": where a Helm chart lives, as repo/name:version or oci://host/path/name:version, read

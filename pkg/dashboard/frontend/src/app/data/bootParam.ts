@@ -17,8 +17,8 @@ export function demoState(loc: { search: string; hash: string } = location): str
   if (s === 'fail') return 'error';
   if (s === 'expired') return 'stopped';
   if (s) return s;
-  if (bootParam('empty', loc) !== null) return 'empty';
+  if (bootParam('empty', loc) !== null || /(^|,)[a-zA-Z]+:0(,|$)/.test(bootParam('scale', loc) ?? '')) return 'empty';
   if (bootParam('fail', loc) !== null) return 'error';
-  // R13-12 (RC23): ?names=long is the long-names fixture too, the spelling a person tries for long names
-  return bootParam('fixture', loc) === 'long' || bootParam('names', loc) === 'long' ? 'long' : '';
+  // R13-12, R14-09 (RC23): ?names=long, ?long=1 and the plan's fixture name ?fixture=P4 are the long-names fixture too
+  return ['long', 'P4', 'p4'].includes(bootParam('fixture', loc) ?? '') || bootParam('names', loc) === 'long' || bootParam('long', loc) !== null ? 'long' : '';
 }

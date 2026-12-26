@@ -44,3 +44,34 @@ func TestTodoDecidePaused(t *testing.T) {
 		t.Fatalf("the decision did not come back once the pause lifted: %v", rows)
 	}
 }
+
+// TestTodoOwnViewOnly (R14-03, RC02): a known caller on no team (view-only Val) has nothing waiting for them: every
+// todo.own key is known and empty. A caller not read yet is unknown.
+func TestTodoOwnViewOnly(t *testing.T) {
+	dec := []Decision{{Namespace: "prod", Name: "a", Service: "pay", Version: "1.0.0", Environment: "prod", Type: "promote"}}
+	in := Input{Live: &Live{Decisions: func() ([]Decision, error) { return dec, nil }, Caller: &Caller{Mode: "shared", User: "val@example.com"}}}
+	for _, k := range []string{"todo.own.decide", "todo.own.review", "todo.own"} {
+		rows, _, known, err := defs[k].rows(in, Scope{})
+		if err != nil || !known || len(rows) != 0 {
+			t.Errorf("%s for a view-only caller = %v known %v err %v, want known and empty", k, rows, known, err)
+		}
+	}
+	in.Live.Caller = nil
+	if _, _, known, _ := defs["todo.own.decide"].rows(in, Scope{}); known {
+		t.Error("todo.own.decide is known before the caller is read")
+	}
+}
+
+// TestTodoViewOnlyDecidesNothing (R14-03, RC02): for a view-only caller no decision and no review waits on any scope, so
+// the rail's Decide and Review agree with the headline; a person on a team still reads the same scope's decisions.
+func TestTodoViewOnlyDecidesNothing(t *testing.T) {
+	dec := []Decision{{Namespace: "prod", Name: "a", Service: "pay", Version: "1.0.0", Environment: "prod", Type: "promote"}}
+	in := Input{Live: &Live{Decisions: func() ([]Decision, error) { return dec, nil }, Caller: &Caller{Mode: "shared", User: "val@example.com"}}}
+	if rows, known, _ := todoDecide(in, Scope{}); !known || len(rows) != 0 {
+		t.Errorf("view-only To decide = %v known %v, want known and empty", rows, known)
+	}
+	in.Live.Caller = &Caller{Mode: "shared", User: "alice@example.com", Teams: []string{"payments"}}
+	if rows, _, _ := todoDecide(in, Scope{}); len(rows) != 1 {
+		t.Errorf("a person on a team lost the decision: %v", rows)
+	}
+}
