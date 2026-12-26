@@ -3532,3 +3532,62 @@
   # state records, with that UID as a precondition, and only after a
   # person-approved retire of an environment created temporary; an expiry
   # never deletes one.
+# Release C delta review (after PR #648): the composable-blocks findings.
+# SEC-C-280..291 are fixed on feat/redesign-a and carried in its ledger.
+- id: SEC-C-293
+  source: threat-model:A4
+  severity: high
+  actor: A4
+  scenario: 'SEC-C2-SUPPLY-01: a use''s x-pacto-fills read the newest report of any domain naming the same service -> another team publishing a same-named gateway or collector took over a DNS record target or an OTLP endpoint.'
+  owner: '#452'
+  files: [pkg/delivery/fills.go, pkg/delivery/provision.go]
+  status: fixed
+  fix: d21a32b1c4
+  tests:
+    - pkg/delivery.TestFillIgnoresAnotherDomainsReport
+  mutation: 'Dropping the r.Domain != domain filter from filledValue turned TestFillIgnoresAnotherDomainsReport red. Restored green.'
+  # Decision: a use resolves in the consumer's own registry, so a fill reads
+  # only the reports whose Domain is contract.OCIDomain of the revision the
+  # plan renders, the domain the Evidence Server stamps from the provider's
+  # contract ref; <domain>/<service> is one repository, so no digest filter
+  # is needed to tell providers apart.
+- id: SEC-C-294
+  source: threat-model:A4
+  severity: medium
+  actor: A4
+  scenario: 'SEC-C2-SUPPLY-02: default-deny NetworkPolicy peers used namespaceSelector {} -> any pod in any namespace that set a to.pacto.trianalab.io or pacto.trianalab.io/service label reached a provider, and adapter egress reached every tenant''s matching pods.'
+  owner: '#452'
+  files: [pkg/block/network.go, integrations/kubernetes/internal/delivery/environments_idp.go, integrations/kubernetes/internal/delivery/environments.go, docs/network-policies.md]
+  status: fixed
+  fix: 1f5d83a498
+  tests:
+    - pkg/block.TestNetworkGoldens
+    - integrations/kubernetes/internal/delivery.TestNetworkOfReadsUsedServicesFromTheIndex
+  mutation: 'Making podsOf name namespaceSelector {} again turned TestNetworkGoldens red (noAnyNamespacePeer). Restored green.'
+  # Decision: every pod peer names the namespaces Pacto placed services in
+  # for the environment (the promoter's managed state plus the service's
+  # own placement), or the policy's own namespace when none is known (a
+  # plan); an adapter's endpoint selector names the claim's own namespace.
+  # Only a route with its own Gateway keeps an any-pod peer, since its
+  # gateway runs where the Gateway implementation does.
+- id: SEC-C-295
+  source: threat-model:A4
+  severity: medium
+  actor: A4
+  scenario: 'SEC-C2-SUPPLY-03: the use allow list was checked only in the kernel, against an unverified newest tag and a self-declared consumer identity, and delivery never checked it -> a consumer the provider does not admit had its use planned and filled.'
+  owner: '#452'
+  files: [pkg/block/uses.go, pkg/fleet/consumers.go, pkg/delivery/provision_gate.go]
+  status: fixed
+  fix: 146e286f85
+  tests:
+    - pkg/delivery.TestProvisionRefusesAUseTheSignedProviderDoesNotAdmit
+    - pkg/fleet.TestUseAdmitsReadsTheSignedProvider
+    - pkg/block.TestAllowListReadsTheRepositoryName
+  mutation: 'Skipping useNotes in the parameters gate turned TestProvisionRefusesAUseTheSignedProviderDoesNotAdmit red; reading unsigned provider revisions turned TestUseAdmitsReadsTheSignedProvider red; admitting by service.name turned TestAllowListReadsTheRepositoryName red. Restored green.'
+  # Decision: delivery is the enforcement point. pacto.parameters fails
+  # UseNotAllowed for a use the provider's newest signature-verified
+  # revision in the consumer's registry does not admit (fleet.UseAdmits),
+  # for the consumer the Stage names, from the signed revision delivery
+  # runs. The kernel admits the service the consumer's repository names,
+  # never only its service.name; its plan-time read of the newest tag
+  # stays a preview, since delivery re-checks against what was signed.
