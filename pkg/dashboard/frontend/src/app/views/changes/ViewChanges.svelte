@@ -2,7 +2,7 @@
   import { figAttrs } from '../../data/figures.ts';
   import Empty from '../../kit/Empty.svelte';
   import { evidenceAbout } from '../../data/ax/events.ts';
-  import { tallyOf, verdictOf, compareHref, COMPARE_VIEW, type Svc, type Rev, type Consumer, type EventKind } from '../../data/ax/reads.ts';
+  import { tallyOf, verdictOf, type Svc, type Rev, type Consumer, type EventKind } from '../../data/ax/reads.ts';
   import Refusal from '../../kit/Refusal.svelte';
   import { words } from '../../data/refusal.ts';
   // a server sentence names its keys in words outside Details (flow audit B6: "before asOf")
@@ -25,13 +25,16 @@
   import AggDiff from './AggDiff.svelte';
   import { changesLine, changeText, isBreaking, gateOf, svcTabs } from './changes.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
+  import Act from '../../kit/Act.svelte';
+  import { editDoor } from '../../kit/doors.ts';
+  import { may } from '../../kit/acting.ts';
 
   // mode: compare two revisions (''), or what happens if the service (with offering, every provider of a platform offering)
   // becomes unavailable, is removed or regressed; rev is the revision a regression names (a version or an artifact digest)
   // proposal: the reference of a proposed contract no fleet source names yet, compared with what runs (pair[1] is it)
   // cmp: what changed between the pair, from the one compare component's read (R6-26): the tab leads with it
-  type Props = { svc: Svc; revs: Rev[]; pair: [Rev, Rev] | null; mode: EventKind | ''; rev?: string; offering?: boolean; imp: ProductImpact | null; landed: { key: string; label: string; svc?: string; href: string; at: string }[]; code: CodeSpec | null; page: number; refs?: string[]; proposal?: string; cmp?: RevisionCompare | null };
-  let { svc, revs, pair, mode, rev = '', offering = false, imp, landed, code, page, refs = [], proposal = '', cmp = null }: Props = $props();
+  type Props = { svc: Svc; revs: Rev[]; pair: [Rev, Rev] | null; mode: EventKind | ''; rev?: string; offering?: boolean; imp: ProductImpact | null; landed: { key: string; label: string; svc?: string; href: string; at: string }[]; code: CodeSpec | null; page: number; refs?: string[]; proposal?: string; cmp?: RevisionCompare | null; miss?: { a: string; b: string } | null };
+  let { svc, revs, pair, mode, rev = '', offering = false, imp, landed, code, page, refs = [], proposal = '', cmp = null, miss = null }: Props = $props();
   // the catalog refusals a blocked change gets, the ones pacto ci gives (at most 50 of refusalsTotal)
   const refusals = $derived(imp?.refusals ?? []);
   const ev = $derived(!!mode);
@@ -65,6 +68,7 @@
   // the compare; an offering's or an event's page keeps its own header
   const tabbed = $derived(!offering);
   const enc = $derived(encodeURIComponent(svc.name));
+  const editD = $derived(svc.owner || svc.version ? editDoor(svc.name, may({ owner: svc.owner || '\u0000', verb: 'edit' })) : null);
   const next = $derived(revs[0] && svc.version && revs[0].v !== svc.version ? revs[0] : null);
   // the compare's two pickers start on the pair shown, else on the two newest
   const cf = $derived(pair?.[0].v ?? revs[1]?.v ?? ''), ct = $derived(pair?.[1].v ?? revs[0]?.v ?? '');
@@ -97,20 +101,21 @@
   }
 </script>
 
-{#if tabbed}<Crumb parts={[[svc.name, detailHref('svc', svc.name)], ['Changes']]} /><PageHeader title={svc.name} bdi asOf={imp?.meta.asOf} {code} tabs={svcTabs(svc.name, 'changes')} />
+{#if tabbed}<Crumb parts={[[svc.name, detailHref('svc', svc.name)], ['Changes']]} /><!-- R13-22 (RC63): the service's header keeps its owner line, its Change door (kit/doors editDoor, the one the Overview reads) and its More on this tab too --><PageHeader title={svc.name} bdi asOf={imp?.meta.asOf} {code} owner={svc.owner || undefined} tabs={svcTabs(svc.name, 'changes')}>{#snippet actions()}{#if editD}<Act action={{ owner: svc.owner || '\u0000', verb: 'request', what: `a change to ${svc.name}` }} class="btn" onclick={() => (location.hash = editD!.href)} data-href={editD.href} data-svc-change="1">{editD.label}</Act>{/if}{/snippet}{#snippet more()}{#if svc.version}<a class="ovm-i" href="#/services/{enc}/contract">View file</a>{/if}{/snippet}</PageHeader>
 <!-- V07 (RC06): the versions list lives on the service's Overview, once -->
 <PendingDrafts kind="service" name={svc.name} />
 <h2 class="h4" id="chg-next-h">{isNext ? 'What would my next change break?' : 'Who a change would break'}</h2>
 {:else}<Crumb parts={[[svc.name, `#/offerings/${encodeURIComponent(svc.name)}`], ['Changes']]} /><PageHeader title="{svc.name} · Changes" asOf={imp?.meta.asOf} purpose="Who a change would break, before it ships." {code} />{/if}
-<div class="filters chg-f" data-mode={mode || 'compare'} data-from={fr}><label>Mode<select data-chg="event" onchange={onMode}>{#if !offering}<option value="">Who a new version breaks</option>{/if}{#each modes as m (m)}<option value={m} selected={mode === m}>{EVW[m][0]}</option>{/each}</select></label>{#if mode === 'regressed'}<form class="chg-rev" onsubmit={onRev}><label>Revision<input name="rev" data-chg="rev" value={rev} placeholder="sha256:… or 1.2.3" autocomplete="off" spellcheck="false"></label><button type="submit" class="btn">Ask</button></form>{/if}{#if proposal && pair}<span class="chg-prop">{fr} → {to} <span class="more">proposed, not published</span></span>{:else if !ev && revs.length > 1}<label>From<select data-chg="from" onchange={onPair}>{#each revs as v (v.key)}<option value={v.v} selected={v.v === cf}>{v.v}{v.tag ? ' · ' + v.tag : ''}</option>{/each}</select></label><label>To<select data-chg="to" onchange={onPair}>{#each revs as v (v.key)}<option value={v.v} selected={v.v === ct}>{v.v}{v.tag ? ' · ' + v.tag : ''}</option>{/each}</select></label>{/if}<a class="btn" href="#/">Check another</a></div>
+<div class="filters chg-f" data-mode={mode || 'compare'} data-from={fr}><label>Mode<select data-chg="event" onchange={onMode}>{#if !offering}<option value="">Who a new version breaks</option>{/if}{#each modes as m (m)}<option value={m} selected={mode === m}>{EVW[m][0]}</option>{/each}</select></label>{#if mode === 'regressed'}<form class="chg-rev" onsubmit={onRev}><label>Revision<input name="rev" data-chg="rev" value={rev} placeholder="sha256:… or 1.2.3" autocomplete="off" spellcheck="false"></label><button type="submit" class="btn">Ask</button></form>{/if}{#if proposal && pair}<span class="chg-prop">{fr} → {to} <span class="more">proposed, not published</span></span>{:else if !ev && revs.length > 1}<label>From<select data-chg="from" onchange={onPair}>{#each revs as v (v.key)}<option value={v.v} selected={v.v === cf}>{v.v}{v.tag ? ' · ' + v.tag : ''}</option>{/each}</select></label><label>To<select data-chg="to" onchange={onPair}>{#each revs as v (v.key)}<option value={v.v} selected={v.v === ct}>{v.v}{v.tag ? ' · ' + v.tag : ''}</option>{/each}</select></label>{/if}{#if !ev && !proposal && revs.length > 1}<button type="button" class="btn" data-chg-another title="Pick two other versions of {svc.name} to compare" onclick={() => document.querySelector<HTMLSelectElement>('[data-chg="from"]')?.focus()}>Check another pair</button>{/if}</div>
 <div class="landed" data-live="landed">{#if mine.length}<b>Just landed</b> {#each mine.slice(0, 3) as l (l.key)}<span class="chipl" title={l.at}><span class="g g-ok">✓</span>{l.label} · {asOfText(l.at)}</span>{/each}{:else}<span class="more">No change landed in this session yet. New changes appear here as they arrive.</span>{/if}</div>
 <!-- R7-06: the compare's own question heads it, once (the section heading repeated it) -->
-{#if cmp && pair && !ev && !proposal}<section class="sec" aria-label="What changed from {pair[0].v} to {pair[1].v}" data-chg-diff><AggDiff name={svc.name} {cmp} {page} /></section>{/if}
+{#if miss}<div role="alert" class="callout warn" data-cmp-none>Pacto could not compare {miss.a} with {miss.b}: {svc.name} has no revision it can find for {revs.some((r) => r.v === miss.a) ? miss.b : miss.a}. Pick two of its versions above.</div>{/if}
+{#if cmp && pair && !ev && !proposal}<section class="sec" id="chg-diff" aria-label="What changed from {pair[0].v} to {pair[1].v}" data-chg-diff><AggDiff name={svc.name} {cmp} {page} /></section>{/if}
 {#if imp}
   <Fig question="Who does {svc.name} {mode ? EVW[mode][1] : `${to} break`}, in every cluster?" answer="Bands run from the change to each verdict, sized by consumers. A cluster Pacto cannot see right now counts as unknown, never as compatible.">
     <!-- RC56 (audit r3 W37): what changed between the two revisions is read in the one compare view, linked here; a
          proposal no fleet source names yet has no revision to compare, so its changes are listed here, once -->
-    {#snippet aside()}{#if !proposal && !ev && fr && to}<p class="more" data-compare-link><a href={compareHref(svc.name, fr, to)}>What changed from {fr} to {to}</a>: {plural(imp.changes.total, 'change')}, {imp.changes.breaking} breaking, in {COMPARE_VIEW}.</p>{:else}<details class="md"><summary>What changed ({imp.changes.total}, {imp.changes.breaking} breaking)</summary><pre class="code">{#each changes as c, i (i)}{#if isBreaking(c)}<span class="d">- {changeText(c)}</span>{:else}<span class="a">+ {changeText(c)}</span>{/if}{'\n'}{/each}</pre></details>{/if}{/snippet}
+    {#snippet aside()}{#if !proposal && !ev && cmp}<p class="more" data-compare-link><a href="#chg-diff">What changed from {fr} to {to}</a>: {plural(imp.changes.total, 'change')}, {imp.changes.breaking} breaking, drawn above.</p>{:else}<details class="md"><summary>What changed ({imp.changes.total}, {imp.changes.breaking} breaking)</summary><pre class="code">{#each changes as c, i (i)}{#if isBreaking(c)}<span class="d">- {changeText(c)}</span>{:else}<span class="a">+ {changeText(c)}</span>{/if}{'\n'}{/each}</pre></details>{/if}{/snippet}
     <div data-live="chg"><div class="gate"><Stamp txt={gate[0]} tone={gate[1]} /><div><b>{mode ? `If ${svc.name}${mode === 'regressed' && rev ? ' ' + rev : ''} ${EVW[mode][2]}, ${plural(total, 'consumer')} ${total === 1 ? 'loses' : 'lose'} a dependency.` : `${to}: ${classWords(imp.gateReason || imp.classification || '')}. ${callers ? `${callers.inc ? `${callers.inc} of ${plural(callers.n, 'caller')} ${callers.inc === 1 ? 'is' : 'are'} incompatible` : callers.n === 1 ? 'its one caller is compatible' : `none of its ${callers.n} callers is incompatible`}${total > callers.n ? `, and ${plural(total - callers.n, 'more service')} ${total - callers.n === 1 ? 'depends' : 'depend'} on it through them` : ''}` : `${n.inc} of ${plural(total, 'consumer')} ${n.inc === 1 ? 'is' : 'are'} incompatible`}${imp.consumers.unseen ? `; ${imp.consumers.unseen} on a cluster Pacto cannot see right now count as unknown` : ''}.`}</b> <span class="more">{mode === 'regressed' ? 'If this revision regressed.' : ev ? (offering ? 'Every provider of the offering at once.' : 'If it goes away.') : proposal ? 'If this proposal is published.' : `If ${to} rolls out where ${fr} runs.`}{imp.meta.completeness === 'partial' ? ' Partial answer: a consumer Pacto cannot see is unknown.' : ''}</span></div></div>
       {#if refusals.length}<div class="chg-ref" data-refusals={refusals.length}><b>Would it be stopped? Yes{proposal ? `: ${svc.name} ${to}` : ''}, because:</b>{proposal ? ' Pacto applied nothing.' : ''}<ul class="rows">{#each refusals.slice(0, 3) as x, i (i)}<li><Refusal r={{ ...x, subject: `service:${svc.name}` }} /></li>{/each}</ul>{#if (imp.refusalsTotal ?? refusals.length) > 3}<p class="more">More refusals: the command below lists every one.</p>{/if}</div>{/if}
       <Sankey left={{ label: mode ? `${svc.name} ${mode}` : `${svc.name} ${to}` }} mids={sk.mids} rights={[{ k: 'inc', label: 'incompatible', tone: 'err', glyph: '✕' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }, { k: 'ok', label: 'compatible', tone: 'ok', glyph: '✓' }]} flows={sk.flows} />
@@ -121,6 +126,6 @@
   {#if limits.length}<section class="callout warn" role="note" aria-labelledby="chg-lim-h"><b id="chg-lim-h">Incomplete evidence</b>{#snippet lim(l: (typeof limits)[number])}<li><span class="t1">{limitWords(l.code)}:</span> <span class="s"><Prose s={keyWords(shortHashes(l.message))} /></span><details class="md"><summary>Details</summary><code class="mono">{l.code}</code> <span class="s">{l.message}</span></details></li>{/snippet}<ul class="rows">{#each limits.slice(0, 2) as l, i (i)}{@render lim(l)}{/each}</ul>{#if limits.length > 2}<details class="md"><summary>More details</summary><ul class="rows">{#each limits.slice(2) as l, i (i)}{@render lim(l)}{/each}</ul></details>{/if}</section>{/if}
   {#if imp.portability}<PortLines p={imp.portability} />{/if}
   <Tv id="consumers"><Table {cols} rows={items} {page} total={imp.consumers.matching ?? total} label="Affected consumers" /></Tv>
-{:else}
+{:else if !miss}
   {#if mode === 'regressed'}<Empty title="Name the revision that regressed" why="Type its artifact digest (sha256:…) to read what delivery recorded against it, or its version." act={null} />{:else}{#if revs.length > 1}<Empty title="No unpublished change yet" why="{svc.version || revs[0].v} is the newest version. Compare two versions above, or" act={null}>{' '}<a href={withQ(pathOf(), { event: 'unavailable', compare: '', rev: '', page: '' })} data-chg-unavail>see who depends on it if it becomes unavailable</a>.</Empty>{:else}<Empty title="{svc.name} has one revision" why="Compare needs two of its revisions, and it has one so far." act={null}><a href={withQ(pathOf(), { event: 'unavailable', compare: '', rev: '', page: '' })} data-chg-unavail>See who depends on it if it becomes unavailable</a>.</Empty>{/if}{/if}
 {/if}

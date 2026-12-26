@@ -158,12 +158,13 @@ test.describe('UC-SHARE-CATALOG', () => {
     await open(page, '#/build/registry', { as: 'pat' });
     await act(page, 'Remove imported catalog'); /* a removal sits under the header's More (#600 M16 phase 4) */ await expect(dialog(page)).toBeVisible({ timeout: 3000 });
   });
-  // a reader without the right sees no removal: the header's Ask for this change menu holds Ask to remove; the registry's
+  // a reader without the right sees no removal: the header's More holds Ask to remove; the registry's
   // flow draws every offering its catalogs hold, bucket included
   test('[UC-SHARE-CATALOG] edge: a reader without the right asks to remove an imported catalog', async ({ page }) => {
     await open(page, '#/build/registry');
     await expect(view(page).locator('.regflow a', { hasText: /^Offering bucket/ }).first(), 'the registry draws each offering it holds').toBeVisible({ timeout: 3000 });
-    await view(page).getByRole('button', { name: /^Ask to remove/ }).filter({ visible: true }).first().click();
+    // R13-22 (RC63): the ask sits under the header's More, the one place a destructive action is offered
+    await view(page).locator('.ph-more > button').click();
     await expect(menuItem(page, /^Ask to remove imported catalog /), 'a reader without the right asks to remove').toBeVisible({ timeout: 3000 });
     await expect(menuItem(page, /^Remove imported catalog/), 'no removal for a reader without the right').toHaveCount(0);
   });

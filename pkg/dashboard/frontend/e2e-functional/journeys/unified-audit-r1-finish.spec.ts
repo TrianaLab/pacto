@@ -70,9 +70,9 @@ test.describe('UC-PROMOTE', () => {
 test.describe('UC-CONTRACT', () => {
   test('[UC-CONTRACT] edge: U06 a compare against a missing version states no validity or signature', async ({ page }) => {
     await open(page, '#/services/payments-reconciler/contract?compare=9.9.9..1.0.0');
-    await expect(view(page).locator('[role=alert]').first()).toContainText('could not compare');
-    await expect(view(page).locator('[data-cmp-none]')).toHaveText('not compared');
-    await expect(view(page).locator('.ph a.tag[href="#c-validation"]')).toHaveCount(0);
+    // R13-28: the compare opens on the Changes tab, which says the pair it cannot find and never swaps in another pair
+    await expect(view(page).locator('[data-cmp-none]')).toContainText('could not compare 9.9.9 with 1.0.0');
+    await expect(view(page).locator('[data-chg-diff]')).toHaveCount(0);
   });
 });
 

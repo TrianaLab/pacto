@@ -55,17 +55,24 @@ test.describe('UC-HOME', () => {
     await expect(view(page), 'alice has real work (the rich demo)').not.toContainText('Nothing to fix');
     for (const g of ['team', 'env']) { await open(page, `#/?group=${g}`); await expect(view(page)).toContainText(g === 'team' ? 'Teams by attention' : 'Environments'); }
   });
-  test('[UC-HOME] edge: only-problems filters the map and an unknown drill is honest', async ({ page }) => {
+  test('[UC-HOME] edge: the Problems lens is the one way to narrow to problems, in normal and full screen, and an unknown drill is honest', async ({ page }) => {
     await open(page, '#/');
-    const op = btn(page, 'Only problems');
+    // R13-18 (RC32): one control per narrowing: no Only problems beside the Problems lens, and Gaps only is a Show choice
+    await expect(view(page).getByRole('button', { name: 'Only problems' })).toHaveCount(0);
+    const op = view(page).locator('[data-lens-pick="problems"]');
     await expect(op).toBeVisible();
-    // Only problems is pressed, rides in the address and redraws the 2D map with what has no problem dimmed
     const cv = view(page).locator('#mapwrap canvas#cv');
     await expect(cv).toBeVisible();
     const before = await cv.screenshot(); await op.click();
     await expect(op).toHaveAttribute('aria-pressed', 'true');
-    await expect(page).toHaveURL(/[?&]only=1/);
+    await expect(page).toHaveURL(/[?&]lens=problems/);
     await expect.poll(async () => Buffer.compare(await cv.screenshot(), before) !== 0, { message: 'the map redraws with what has no problem dimmed' }).toBe(true);
+    // an old Only problems link reads as the lens
+    await open(page, '#/?only=1');
+    await expect(view(page).locator('[data-lens-pick="problems"]')).toHaveAttribute('aria-pressed', 'true');
+    // full screen keeps every narrowing control
+    await open(page, '#/?full=1');
+    for (const sel of ['[data-lens-pick="problems"]', '#kpi-gaps']) await expect(view(page).locator(sel), `${sel} in full screen`).toHaveCount(1);
     await draws(page, '#/?drill=checks%3Ano-such-e2e%3Aruntime');
   });
   // #600 M16 phase 6: Home draws the whole fleet in 2D, grouped by domain, team or environment, with the to do list above

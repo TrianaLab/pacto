@@ -22,3 +22,25 @@ it('a number on a mark says its unit', () => {
   expect(unitOf(0, 'consumer')).toBe('consumers');
   expect(unitOf(4, 'consumer')).toBe('consumers');
 });
+
+// R13-21 (RC40): a count beside a list names what it counts: the names shown plus the '+N more' always equal the count
+// ("4 of 32 did not answer" named 3); the class detector scans every sentence that writes a count followed by a joined
+// list of names and requires it to go through namedOf
+import { namedOf } from './marks.ts';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+it('names plus more always equal the count said', () => {
+  const pool = ['edge-cluster', 'otel-prod-us', 'labs', 'eu-west', 'ci'];
+  for (let total = 0; total < 9; total++) for (let k = 0; k <= pool.length; k++) {
+    const s = namedOf(pool.slice(0, k), total), shown = pool.slice(0, Math.min(k, total)).filter((n) => s.includes(n)).length;
+    const more = Number(s.match(/(\d+) (?:more|unnamed)$/)?.[1] ?? 0);
+    expect(shown + more, `${total} with ${k} names: ${s}`).toBe(total);
+  }
+  expect(namedOf(['edge-cluster', 'otel-prod-us', 'labs'], 4)).toBe('edge-cluster, otel-prod-us, labs and 1 more');
+});
+it('writes no "N of M … (names.join)" by hand', () => {
+  const SRC = join(__dirname, '..');
+  const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : /\.(ts|svelte)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [join(d, e.name)] : []));
+  const bad = files(SRC).flatMap((f) => readFileSync(f, 'utf8').split('\n').filter((l) => /\$\{[^}]+\} of \$\{[^}]+\}[^`]*\(\$\{[a-z.?]+names\??\.join\(/.test(l)).map((l) => `${relative(SRC, f)}: ${l.trim().slice(0, 90)}`));
+  expect(bad).toEqual([]);
+}, 60_000);

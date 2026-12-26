@@ -21,7 +21,7 @@
   import LensBanner from '../../kit/LensBanner.svelte';
   import RenderDrill from './RenderDrill.svelte';
   import RenderBelow from './RenderBelow.svelte';
-  import { SCOPE, LENS_SHOW, homeHref } from '../../kit/scope.ts';
+  import { SCOPE, homeHref, lensOf } from '../../kit/scope.ts';
   import { GAP_KINDS, toggleGap, type GapKind } from '../../../lib/fleetMap/modes';
   import { scopeQuery, homeScope, type HomeExtra } from '../../data/shell/home.ts';
   import HomeLead from './HomeLead.svelte';
@@ -51,10 +51,10 @@
   // the map lens is ?layer= (home-07): it once shared ?show= with the team scope, so picking Expected dropped the team;
   // an old link's ?show=expected still reads as the lens, and a lens click clears it
   const lens = $derived((['expected', 'observed'].find((v) => v === (p.get('layer') || p.get('show'))) ?? 'both') as 'both' | 'expected' | 'observed');
-  const only = $derived(p.get('only') === '1');
-  // setMode('gaps') on the headline tile: the map emphasises what is declared but not observed, observed but
-  // not declared and what lacks evidence, on the Both lens, in place; a second
-  // press clears it, and Only problems replaces it
+  // R13-18 (RC32): problems narrow through the one Problems lens (kit/scope lensOf)
+  const only = $derived(lensOf(p) === 'problems');
+  // Gaps only (the map's Show control, R13-18): the map emphasises what is declared but not observed, observed but not
+  // declared and what lacks evidence, on the Both lens, in place; Both, Expected, Observed or the Problems lens leave it
   // R10-17 (RC32): Gaps only is page state in the address (?gap=1, a layer of Home's one page state), so a reload, Back and
   // a shared link keep it, and every door that writes the page state can clear it
   const gapsOn = $derived(p.get('gap') === '1');
@@ -62,9 +62,8 @@
   let gapKinds = $state<Set<GapKind>>(new Set(GAP_KINDS));
   const gaps = $derived(gapsOn && lens === 'both' && !only);
   const GAPCHIP = [['eno', 'expected-only', 'dash', 'var(--c-info)', 'Expected, not observed'], ['one', 'observed-only', 'dot', 'var(--c-warn)', 'Observed, not expected'], ['ins', 'insufficient', 'dot', 'var(--c-neutral)', 'Insufficient evidence']] as const;
-  function kpiPress() { if (gaps) { ovGo({ gap: '' }); return; } ovGo({ gap: '1', ...(lens !== 'both' || only ? { layer: '', only: '', ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) } : {}) }); }
   const sec = $derived(p.get('lens') === 'security');
-  const lensOn = $derived(!!(p.get('lens') ?? ''));
+  const lensOn = $derived(!!lensOf(p));
   const ovGo = (o: Record<string, string>) => (location.hash = homeHref(o));
   $effect(() => {
     document.body.classList.toggle('fs', fs);
@@ -159,11 +158,9 @@
 {#snippet around()}{#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
   {#if fleet && !fs}<RenderOvLead />{/if}{/snippet}
 <div class="home-grid">
-<!-- the Gaps toggle filters the map, so it stands with the map's controls (round 11 CI: in the key figures it pushed the rail's first action below the fold) -->
-{#snippet gapsTool()}<button type="button" class="btn" id="kpi-gaps" aria-pressed={gaps} onclick={kpiPress}>{gaps ? 'Show everything again' : 'Show only the gaps on the map'}</button>{/snippet}
-<FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null} carriers={extra.sec?.carriers ?? null} rail={fs ? undefined : keyFigures} tools={fs ? undefined : gapsTool}>{#snippet head()}
+<FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null} carriers={extra.sec?.carriers ?? null} rail={fs ? undefined : keyFigures} canGaps>{#snippet head()}
   <OvChip {hash} />
-  {#if gaps}<div class="modebar" id="modebar" role="status"><b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => ovGo({ gap: '' })}>Leave Gaps only</button> <span class="more">Esc</span></div>{:else}<!-- R5-18 (RC32): every lens draws the one banner, with its one exit --><LensBanner lens={p.get('lens') ?? ''}>{#snippet detail()}{#if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}{#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} unknown (no SBOM or no fresh scan), never clean; <span data-fact="sbom.missing"><FactFig f={fact('sbom.missing', homeScope())} /></span> with a contract ship no SBOM at all, so what they carry is unknown. The drawing shows the <span data-fact="security.carriers"><FactFig f={fact('security.carriers', homeScope())} /></span> that carry one in red, the rest as grey context; the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is unknown, never clean.{/if}{/if}{/snippet}</LensBanner>{/if}
+  {#if gaps}<div class="modebar" id="modebar" role="status"><b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => ovGo({ gap: '' })}>Leave Gaps only</button> <span class="more">Esc</span></div>{:else}<!-- R5-18 (RC32): every lens draws the one banner, with its one exit --><LensBanner lens={lensOf(p)}>{#snippet detail()}{#if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}{#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} unknown (no SBOM or no fresh scan), never clean; <span data-fact="sbom.missing"><FactFig f={fact('sbom.missing', homeScope())} /></span> with a contract ship no SBOM at all, so what they carry is unknown. The drawing shows the <span data-fact="security.carriers"><FactFig f={fact('security.carriers', homeScope())} /></span> that carry one in red, the rest as grey context; the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is unknown, never clean.{/if}{/if}{/snippet}</LensBanner>{/if}
   {#if sec && extra.sec}<SecLens V={extra.sec} base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
 {/snippet}</FleetMap>
 </div>

@@ -75,7 +75,13 @@ export const pages = [
       const mode = D.eventOf(r.query), rev = r.query.get('rev') ?? '', proposal = mode ? '' : r.query.get('proposal') ?? '';
       const revs = await D.revisionsOf(svc);
       if (proposal) return { changes: await proposed(svc, revs, proposal, page, offset) };
-      const pair = mode ? null : D.pairOf(revs, svc, r.query.get('compare'));
+      // a door that names its pair in the compare form's words (latest, running:production) is resolved by fleet-compare
+      const asked = mode ? '' : r.query.get('compare') ?? '', [qa, qb] = asked.split('..');
+      const served = qa && qb && !(revs.some((x) => x.v === qa) && revs.some((x) => x.v === qb)) ? await D.compareOf(svc.name, qa, qb).catch(() => null) : null;
+      const sv = served ? { a: served.a.version || served.a.key, b: served.b.version || served.b.key } : null;
+      // a pair the address names that Pacto cannot find is said, never swapped for another pair
+      const miss = qa && qb && !D.askedPair(revs, asked, sv) ? { a: qa, b: qb } : null;
+      const pair = mode || miss ? null : D.pairOf(revs, svc, asked || null, sv);
       // a regression names the revision it is about; with none named yet the page asks for one
       const [imp, landed, code] = await Promise.all([
         mode === 'regressed' && !rev ? Promise.resolve(null) : mode ? D.impactEvent(svc, mode, { revision: rev }, offset) : pair ? D.impactPair(svc, pair[0], pair[1], offset) : Promise.resolve(null),
@@ -86,7 +92,7 @@ export const pages = [
       const refs = pair ? await Promise.all(pair.map((x) => refOf(x.key))) : [];
       // R6-26 (RC56): the tab leads with what changed, the one compare component's answer for the same pair
       const cmp = pair ? await D.compareOf(svc.name, pair[0].v, pair[1].v).catch(() => null) : null;
-      return { changes: { svc, revs, pair, mode, rev, imp, landed, code, page, refs, cmp } };
+      return { changes: { svc, revs, pair, mode, rev, imp, landed, code, page, refs, cmp, miss } };
     },
   }),
 ];

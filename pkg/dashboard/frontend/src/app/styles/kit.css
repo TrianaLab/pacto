@@ -44,6 +44,9 @@ table.t { inline-size: 100%; border-collapse: collapse; table-layout: fixed; fon
 :is(.pill, .tag).acc { color: var(--c-accent-ink); border-color: transparent; background: var(--c-accent-bg); }
 /* shared:end */
 .tag.dash { border-style: dashed; }
+/* R13-20 (RC39): a chip never runs out of its row or is clipped mid-word ("not compli"): it is never wider than its row and
+   wraps between its words when the row is narrow */
+.pill, .tag, .chip, .chipl { max-inline-size: 100%; min-inline-size: 0; flex-wrap: wrap; overflow-wrap: normal; }
 .callout { border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-3); font-size: var(--text-sm); color: var(--c-text-2); background: var(--c-surface); max-inline-size: 100%; }
 .callout b { color: var(--c-text); }
 .callout.warn { border-color: var(--c-warn-border); background: var(--c-warn-bg); }

@@ -125,3 +125,11 @@ describe('wrapping a label', () => {
     expect(wrap2('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 70, 7.4)).toEqual(['ABCDEFGHI…']);
   });
 });
+
+// R13-21 (RC40): the number a side's heading counts equals the nodes drawn plus the '+N more' (a CVE plate said
+// "3 consumers" over two names)
+const drawn = (spec: FocusSpec) => { const t = document.createElement('div'); document.body.append(t); const a = mount(Focus, { target: t, props: { spec, width: 900 } }); flushSync(); const h = t.innerHTML; unmount(a); t.remove(); return h; };
+it('ends a side on +N more when its heading counts more than it draws', () => {
+  expect(drawn({ center: { label: 'jsonkit' }, rt: 'Who depends on them (3 consumers)', rtFig: { total: 3 }, right: [{ label: 'payments-router' }, { label: 'payouts-service' }] })).toContain('+1 more');
+  expect(drawn({ center: { label: 'x' }, rtFig: { total: 2 }, right: [{ label: 'a' }, { label: 'b' }] })).not.toContain('more');
+});

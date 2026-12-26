@@ -4,6 +4,7 @@
 import { api, type ProductOverview, type Session, type MeAnswer } from '../../lib/api.ts';
 import type { components } from '../../lib/generated/schema';
 import { scope } from '../kit/scope.ts';
+import { namedOf } from '../kit/marks.ts';
 import { bootParam } from './bootParam.ts';
 import { is } from './states.ts';
 import { promptCtx } from '../kit/prompts.ts';
@@ -72,7 +73,7 @@ export const sharedMode = (d?: { mode?: string } | null) => is('session.mode', d
 
 // Home's tally of the data sources: how many did not answer and what Pacto may miss because of it (r4 M1)
 export const srcTally = (s: { total: number; down: number; affects?: string[]; names?: string[] }) =>
-  s.down ? `${s.down} of ${s.total} data sources did not answer${s.names?.length ? ` (${s.names.join(', ')})` : ''}${s.affects?.length ? `, so Pacto may miss ${s.affects.length > 1 ? `${s.affects.slice(0, -1).join('; ')} and ${s.affects.at(-1)}` : s.affects[0]}` : ''}` : `all ${s.total} data sources answer`;
+  s.down ? `${s.down} of ${s.total} data sources did not answer${s.names?.length ? ` (${namedOf(s.names, s.down)})` : ''}${s.affects?.length ? `, so Pacto may miss ${s.affects.length > 1 ? `${s.affects.slice(0, -1).join('; ')} and ${s.affects.at(-1)}` : s.affects[0]}` : ''}` : `all ${s.total} data sources answer`;
 
 // fromOverview takes one poll's overview: the sources that answered. The Home count is the attention model's
 // (data/attention.svelte.ts), which the poll reads after it.

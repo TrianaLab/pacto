@@ -499,10 +499,12 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     };
     await expect.poll(async () => { const c = await classes(); return c.n > 0 && JSON.stringify(c.said) === JSON.stringify(c.drawn); }, { timeout: 10_000 }).toBe(true).catch(() => {});
     const t = await dr.innerText();
-    // the checks drill: an "Owned by" column beside "Failing checks", each check naming what it observed (the
-    // provider an undeclared call reaches is in its line); there is no separate Provider column
+    // the checks drill: an "Owned by" column beside its Checks, grouped by verdict under labelled groups (R13-16: never
+    // one "Failing checks" column holding a warning and a can't tell), each check naming what it observed
     expect(t, 'an Owned by column').toMatch(/\bOwned by\b/);
-    expect(t, 'a Failing checks column').toMatch(/\bFailing checks\b/);
+    expect(t, 'a Checks column').toMatch(/\bChecks\b/);
+    expect(t, 'no Failing checks column').not.toMatch(/\bFailing checks\b/);
+    expect(t, 'no bare vocabulary value in a cause').not.toMatch(/answers as other/);
     const c = await classes();
     expect(c.n, 'the drill lists its checks').toBeGreaterThan(0);
     expect(c.said, 'the words name exactly the classes of the checks it lists (fail, warn, can\'t tell)').toEqual(c.drawn);
