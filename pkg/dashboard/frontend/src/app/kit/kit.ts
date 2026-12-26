@@ -303,7 +303,7 @@ export const GLOSS: Record<string, [string, string]> = {
 export type GlossEntry = { k: string; t: string; d: string; aka: string[] };
 // R13-19 (RC42): the other words that find a GLOSS entry: a gate's type (vuln, person, waves) finds its one name's entry,
 // and the CLI's claim finds Request
-const GLOSS_AKA: Record<string, string[]> = { claim: ['claim', 'claims'], contractCheck: ['check', 'check gate'], impactCheck: ['impact'], approval: ['person', 'approval gate'], vulnCheck: ['vuln', 'vulnerabilities'], progressive: ['waves', 'budget', 'error budget', 'rollout'], verification: ['verify'], changeWindow: ['window'], policyGate: ['policy gate'], externalCheck: ['external'], runtimeMatch: ['runtime'] };
+const GLOSS_AKA: Record<string, string[]> = { claim: ['claim', 'claims'], contractCheck: ['check', 'check gate'], impactCheck: ['impact'], approval: ['person', 'approval gate'], vulnCheck: ['vuln', 'vulnerabilities'], progressive: ['waves', 'budget', 'error budget', 'rollout'], verification: ['verify'], changeWindow: ['window'], policyGate: ['policy'], externalCheck: ['external'], runtimeMatch: ['runtime'] };
 // TERMS (R4-24, RC42): the one record every Term, tooltip and the glossary read: the lexicon's line wins over an older
 // GLOSS line for the same key (a Stage is one service in one environment everywhere, never two definitions)
 export const TERMS: Record<string, [string, string]> = { ...Object.fromEntries(Object.entries(ALIASES).map(([a, k]) => [a, LEXICON[k] as unknown as [string, string]])), ...GLOSS, ...Object.fromEntries(Object.entries(LEXICON).map(([k, [t, d]]) => [k, [t[0].toUpperCase() + t.slice(1), d]])) };
