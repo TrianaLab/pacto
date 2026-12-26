@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, rowsOf, sat, shapeOf, SHAPE, plateLines, kindOfOffering, kindCls, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
 import { neighbourhood, deliveryRungs, ladderRows, versionRunsIn, stagesScene, ladderScene, focusScene } from './scenes.ts';
 import { isoDlv, type Gate } from '../data/api/delivery.ts';
+import { serveFacts, settle } from '../data/facts.testkit.ts';
 import { checksOf, type StepEvaluation } from '../data/api/steps.ts';
 import { ringOf } from '../data/api/entity.ts';
 import { canonAll } from '../kit/canon.ts';
@@ -237,11 +238,11 @@ describe('the scenes on real data', () => {
     expect(sc.plats.filter((p) => p.ent === 'cluster:eu').map((p) => p.label)).toEqual(['eu']);
     expect(sc.plats.find((p) => p.label === 'dev')!.state).toBe('attention');
   });
-  it('folds a ladder carrying more than seven offerings into six and a "+N more" model that lists the rest', () => {
+  it('folds a ladder carrying more than seven offerings into six and a "More offerings" model that lists the rest', () => {
     const offs = Array.from({ length: 16 }, (_, i) => ({ n: `off-${i}`, v: '1', life: 'active', prov: 'declared', src: `provided by off-${i}` }));
     const sc = ladderScene({ id: 'l', name: 'default', path: ['dev', 'prod'], gates: {}, services: 3 }, [{ id: 'dev', name: 'dev', envs: [{ name: 'eu', st: 'ok' }] }], offs as never);
     const agg = sc.nodes.find((n) => n.more)!;
-    expect([agg.name, sc.nodes.filter((n) => n.kl === 'offering').length]).toEqual(['+10 more', 6]);
+    expect([agg.name, sc.nodes.filter((n) => n.kl === 'offering').length]).toEqual(['More offerings', 6]);
     expect(sc.more![agg.more!].items.map((x) => x.name)).toEqual(offs.slice(6).map((o) => o.n));
   });
   it('draws a focus spec with the entity in the middle and its kinds from its links', () => {
@@ -249,12 +250,13 @@ describe('the scenes on real data', () => {
     expect(sc.nodes.map((n) => [n.name, n.kind, n.state])).toEqual([['shop', 'domain', 'ok'], ['team-a', 'owner', 'ok'], ['checkout', 'service', 'breaking']]);
     expect(sc.edges.map((e) => e.cls)).toEqual(['called', 'breaking']);
   });
-  it('folds a focus side past seven into a "+N more" model that lists the rest, never a table', () => {
+  it('folds a focus side past seven into a "More" model that lists the rest, never a table', () => {
     const right = Array.from({ length: 12 }, (_, i) => ({ label: `s-${i}`, ent: `svc:s-${i}` }));
     const sc = focusScene({ center: { label: 'shop', tone: 'ok' }, rt: 'Services', right: [...right, { label: '30 more', more: true }] }, 'domain');
     const agg = sc.nodes.find((n) => n.more)!;
-    expect(agg.name).toBe('+36 more');
-    expect(sc.more![agg.more!]).toMatchObject({ title: '36 more · services', note: '30 more on the page this drawing is on.' });
+    // the aggregate counts nothing itself: the page's heading carries the served figure, the spec's own fold keeps its words
+    expect(agg.name).toBe('More');
+    expect(sc.more![agg.more!]).toMatchObject({ title: 'More · services', note: '30 more on the page this drawing is on.' });
     expect(sc.more![agg.more!].items.map((i) => i.name)).toEqual(right.slice(6).map((r) => r.label));
     expect(sc.note).not.toMatch(/table/);
   });
@@ -293,16 +295,20 @@ describe('the neighbourhood scales', () => {
     const sc = neighbourhood(svc({ name: 'api-gateway', domain: 'platform', consumers, deps: [dep('auth-service', 'identity'), dep('orders', 'commerce'), dep('payments-service', 'payments')] as never }));
     expect(holds(sc)).toEqual([]);
     const callers = sc.plats.filter((p) => sc.nodes.some((n) => DOMS.some((d) => n.name === `${d}-svc`) && n.x! >= p.x && n.x! <= p.x + p.w && n.y! >= p.y && n.y! <= p.y + p.d));
-    expect(callers.map((p) => p.label)).toEqual(['13 domains']);
+    expect(callers.map((p) => p.label)).toEqual(['One platform for all domains']);
     expect(DOMS.every((d) => reach(sc).has(`${d}-svc`))).toBe(true);
     // every caller accepts ^1.0.0: the label shows once, the other conduits say it on hover
     const shown = sc.edges.filter((e) => e.cls === 'called' && e.label === 'accepts ^1.0.0' && !e.hover);
     expect(shown).toHaveLength(1);
     expect(sc.note).not.toMatch(/table/);
   });
-  for (const n of [10, 100, 1000]) it(`holds at ${n} callers and ${n} dependencies over many domains, the rest one "+N more" away`, () => {
+  for (const n of [10, 100, 1000]) it(`holds at ${n} callers and ${n} dependencies over many domains, the rest one "+N more" away`, async () => {
     const consumers = Array.from({ length: n }, (_, i) => caller(`c-${i}`, `d-${i % 37}`, i % 11 ? 'ok' : 'err'));
     const deps = Array.from({ length: n }, (_, i) => dep(`p-${i}`, `e-${i % 23}`, `^${i % 3}.0.0`));
+    // the callers' aggregate says the served service.callers past the models drawn; the dependencies' side, which no fact
+    // counts as drawn, names what it holds
+    serveFacts({ 'service.callers': { total: n, known: true, rows: consumers.map((c) => c.name), unit: 'caller' } });
+    neighbourhood(svc({ consumers, deps: deps as never, dlv: null })); await settle();
     const sc = neighbourhood(svc({ consumers, deps: deps as never, dlv: null }));
     expect(holds(sc)).toEqual([]);
     const all = reach(sc);
@@ -314,6 +320,7 @@ describe('the neighbourhood scales', () => {
       // the problems are drawn first, and an aggregate is as bad as the worst it holds
       expect(sc.nodes.filter((x) => /^c-/.test(x.name) && x.state === 'breaking')).toHaveLength(Math.min(15, consumers.filter((c) => c.state === 'err').length));
       expect(agg[0]).toMatchObject({ name: `+${(n - 15).toLocaleString('en-US')} more`, href: null });
+      expect(agg[1]).toMatchObject({ name: 'More dependencies', href: null });
     } else expect(agg).toHaveLength(0);
   });
   it('draws the callers a source observed and no contract declares (ringOf), and one more hop on request', () => {
@@ -387,8 +394,10 @@ describe('IsoStage', () => {
     n.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); flushSync();
     expect(location.hash).toBe('#/build');
   });
-  it('opens what a "+N more" model holds in the side panel and closes it with Escape', () => {
+  it('opens what a "+N more" model holds in the side panel and closes it with Escape', async () => {
     const consumers = Array.from({ length: 40 }, (_, i) => ({ name: `c-${i}`, state: 'ok', domain: 'd' }));
+    serveFacts({ 'service.callers': { total: 40, known: true, rows: consumers.map((c) => c.name), unit: 'caller' } });
+    neighbourhood(svc({ consumers })); await settle();
     const host = stage(() => neighbourhood(svc({ consumers })));
     const agg = [...host.querySelectorAll<SVGElement>('.iso-n')].find((g) => /\+25 more/.test(g.getAttribute('aria-label') ?? ''))!;
     expect(agg.getAttribute('role')).toBe('button');

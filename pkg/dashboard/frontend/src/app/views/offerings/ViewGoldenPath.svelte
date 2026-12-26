@@ -100,7 +100,7 @@
   {/snippet}
   <ModelRail label="How a developer uses {name}" acts={cmd ? use : null} drawing={fig} />
   {@render edit?.bundled?.(gp.d.entity.key)}
-  <div class="folds"><Fold title="Every service it created">{#snippet summary()}<FactFig f={GS} />, one square each{/snippet}{#if kids.length}<Waffle list={kids.map((v) => ({ name: v.label, state: complianceTone(v.status), items: 1 }))} page={pageParam('wpage')} />{:else}<p class="more">{EMPTY_LINE.created}</p>{/if}</Fold></div>
+  <div class="folds"><Fold title="Every service it created">{#snippet summary()}<FactFig f={GS} />, one square each{/snippet}{#if kids.length}<Waffle list={kids.map((v) => ({ name: v.label, state: complianceTone(v.status), items: 1 }))} f={GS} page={pageParam('wpage')} />{:else}<p class="more">{EMPTY_LINE.created}</p>{/if}</Fold></div>
   <AuditSection page={gp.audit} objs={[name]} ref="golden-path/{name}" />
   <KdHist kind="golden-path" id={name} source={t.instantiate?.ref.split('@')[0]} />
 {/if}

@@ -2,6 +2,7 @@
 // (a Stage named prod, the operations group asking for production), it offers them instead of saying no Stage while the
 // page lists them (contracts-32).
 import { session } from '../../../lib/session.svelte.ts';
+import { serveFacts } from '../../data/facts.testkit.ts';
 import { localStamp, tzLabel } from '../../kit/kit.ts';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
@@ -454,7 +455,9 @@ describe('a data box\'s restore and backup dialogs', () => {
     expect(d.querySelector('[data-op-approver]')!.textContent).toMatch(/^unknown: Pacto could not plan it to read who approves/);
   });
   it('cold test 14 C8: a service nobody reads never says "its 0 consumers"', async () => {
-    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }], undefined, { consumers: 0 });
+    // its consumers are the served service.callers, the figure the service page and the CLI read
+    serveFacts({ 'service.callers': { total: 0, known: true, rows: [], unit: 'caller' } });
+    const { open } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
     const d = await open('restore');
     expect(d.querySelector('.kv')!.textContent).toContain('so it sees the data as it was then; it has no consumers');
     expect(d.textContent).not.toContain('0 consumers');
@@ -693,7 +696,7 @@ describe('the one permission decides before any operation opens (R6-01)', () => 
     location.hash = `#/stages/settlement-reports/prod?op=${id}`;
     const g = document.createElement('div'); document.body.append(g);
     let c: { openOp: (id: string) => void } | undefined;
-    c = mount(OpsGroup, { target: g, props: { svc: 'settlement-reports', env: 'prod', owner: 'payments', consumers: 0, frozen: true, bgMore: true } }) as unknown as { openOp: (id: string) => void };
+    c = mount(OpsGroup, { target: g, props: { svc: 'settlement-reports', env: 'prod', owner: 'payments', frozen: true, bgMore: true } }) as unknown as { openOp: (id: string) => void };
     apps.push(c as never);
     await settle();
     expect(document.querySelector('[role=dialog]')).toBeNull();

@@ -9,7 +9,7 @@ import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import { byEnvOrder, type Gate } from '../data/builder/reads.ts';
 import { checksOf, stepInto, stepOfStage, stepHoldSaid } from '../data/delivery.ts';
-import { fact, type Fact } from '../data/fact.svelte.ts';
+import { fact, factMore, factSaid, type Fact } from '../data/fact.svelte.ts';
 import { breaks } from '../data/builder/states.ts';
 import { knownTone } from '../data/status.ts';
 import { stepChecks, stepTone, gatesWords, checkCountOf, type Check, type CheckCount, type GateState } from '../data/verdict.ts';
@@ -162,7 +162,8 @@ function domainGroups(list: X[], nodeOf: (x: X) => INode, by: 'domain' | 'team' 
   const g = new Map<string, X[]>(); list.forEach((x) => { const k = keyOf(x); (g.get(k) || g.set(k, []).get(k)!).push(x); });
   let gs = [...g].map(([label, l]) => ({ label, l }));
   const many = by === 'team' ? 'teams' : 'domains';
-  if (gs.length > 4) { const one = gs.filter((x) => x.l.length === 1); if (one.length > 1) gs = [...gs.filter((x) => x.l.length > 1), { label: `${one.length} ${one.length === gs.length ? '' : 'other '}${many}`, l: one.flatMap((x) => x.l) }]; }
+  // the shared platform names what it holds, never a count the client makes of them (R11-01, RC12)
+  if (gs.length > 4) { const one = gs.filter((x) => x.l.length === 1); if (one.length > 1) gs = [...gs.filter((x) => x.l.length > 1), { label: one.length === gs.length ? `One platform for all ${many}` : `Other ${many}`, l: one.flatMap((x) => x.l) }]; }
   return gs.map(({ label, l }) => ({ label, ns: l.map(nodeOf), extra: { count: l.length } }));
 }
 export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; targets?: ServiceModel['targets']; far?: boolean; by?: 'domain' | 'team' | 'env' } = {}): Scene {
@@ -173,7 +174,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const stOf = (x: X): St => (x.external ? 'ok' : toneSt(x.inferred ? 'inferred' : x.state));
   const sv = (x: X, extra: Partial<INode> = {}) => add({ kind: x.external ? 'external' : 'service', name: x.name, state: stOf(x), sub: x.external ? 'external system' : x.inferred ? `${domOf(x)} · inferred: no contract yet` : domOf(x), href: x.href ?? detailHref(x.external ? 'ext' : 'svc', x.name), ...extra });
   // a side: its drawn models on a block at x0, its aggregate on its own platform, and the node each name is drawn as
-  const block = (list: X[], x0: number, what: string, note = '', y0 = 0) => {
+  const block = (list: X[], x0: number, what: string, note = '', y0 = 0, f: Fact | null = null) => {
     const { shown, rest } = sideOf(list, stOf); const at = new Map<string, INode>();
     // by environment, a model stands in each environment it runs in; its copies after the first are keyed name<TAB>env in
     // at, so each draws its own conduit and a lookup by name finds the first
@@ -181,9 +182,12 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
     const gs = domainGroups(envd, (x) => { const n = sv(x, opt.by === 'env' && x.group ? { ent: `${x.external ? 'ext' : 'svc'}:${x.name}@${x.group}` } : {}); at.set(x.copy ? `${x.name}\t${x.group}` : x.name, n); return n; }, opt.by === 'team' ? 'team' : 'domain');
     if (rest.length) {
       const key = `${what}:${nodes.length}`, worst = rest.map(stOf).sort((a, b) => RANK[a] - RANK[b])[0];
-      const agg = add({ kind: 'service', name: `+${rest.length.toLocaleString('en-US')} more`, state: worst, sub: `${plural(rest.length, what.replace(/s$/, ''), what)} not drawn`, act: 'Select to list them', href: null, more: key });
+      // the aggregate's figure is the served fact behind the side (its total past the models drawn); a side no fact counts
+      // names what it holds, never a count the client makes (R11-01, RC12)
+      const n = f?.known ? factMore(f, shown.length) : 0;
+      const agg = add({ kind: 'service', name: n ? `+${n.toLocaleString('en-US')} more` : `More ${what}`, state: worst, sub: n ? `${plural(n, what.replace(/s$/, ''), what)} not drawn` : `${what} not drawn`, act: 'Select to list them', href: null, more: key });
       rest.forEach((x) => at.set(x.name, agg));
-      more[key] = { title: `${plural(rest.length, 'more ' + what.replace(/s$/, ''), 'more ' + what)}`, items: rest.map((x) => ({ name: x.name, href: x.href ?? detailHref(x.external ? 'ext' : 'svc', x.name), sub: x.external ? 'external system' : domOf(x), state: stOf(x) })), ...(note ? { note } : {}) };
+      more[key] = { title: n ? plural(n, 'more ' + what.replace(/s$/, ''), 'more ' + what) : `More ${what}`, items: rest.map((x) => ({ name: x.name, href: x.href ?? detailHref(x.external ? 'ext' : 'svc', x.name), sub: x.external ? 'external system' : domOf(x), state: stOf(x) })), ...(note ? { note } : {}) };
       gs.push({ label: `More ${what}`, ns: [agg] });
     }
     const b = blocks(gs, x0, y0, SP, PAD); plats.push(...b.plats); return { ...b, at, x0, y0 };
@@ -200,7 +204,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   const hidden = m.hiddenConsumers ? `${plural(m.hiddenConsumers, 'more caller')} you cannot see.` : '';
   // the callers, and in front of them the callers of its callers (one more hop), so the drawing grows in depth, not in a line
   const xC = 0;
-  const c0 = block(consAll, xC, 'callers', hidden);
+  const c0 = block(consAll, xC, 'callers', hidden, 0, m.seenCallers?.length ? null : fact('service.callers', { object: m.name }));
   const fc = F?.callers.length ? block(unread(F.callers, 'Callers of callers'), xC, 'callers of callers', F.callersTotal > F.callers.length ? `${(F.callersTotal - F.callers.length).toLocaleString('en-US')} more Pacto does not list here: open a caller to see its callers.` : '', c0.h + GAP) : null;
   const W0 = xC + Math.max(c0.w, fc?.w ?? 0);
   // the service on its domain platform, its owner and the golden path it came from; the bus row runs at me.y
@@ -290,7 +294,7 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Sc
     return { env: { kind: 'environment', name: r?.name || env, state: st(r), kl: 'environment', sub: r ? 'environment' : 'environment Pacto read no Stage in', href: withQ('#/build', { focus: 'env:' + env }), act: 'Select to open this environment' },
       gate: gateNode(segChecks(gs), env, i ? lad.path[i - 1] : '', lad.id, i ? fact('ladder.tone', { object: `${lad.name}/${lad.path[i - 1]}>${env}` })?.rows?.[0] : 'unknown'),
       clusters: cls.map((c) => ({ kind: 'cluster-member', name: c, state: (r!.envs.find((e) => e.name === c)!.st === 'unknown' ? 'unknown' : 'ok') as St, kl: 'runs on', sub: 'cluster member', href: detailHref('cl', c) })) }; });
-  ladderStack({ add, plats, edges, rungs: R, ladder: { kind: 'ladder', name: lad.name, state: 'ok', kl: `ladder · ${lad.services.toLocaleString('en-US')} services follow it`, sub: `${lad.path.length} steps`, href: '#/build/path', act: 'Select to edit this ladder' } });
+  ladderStack({ add, plats, edges, rungs: R, ladder: { kind: 'ladder', name: lad.name, state: 'ok', kl: `ladder · ${factSaid(fact('ladders.services', { object: lad.name }))} follow it`, sub: lad.path.join(' → '), href: '#/build/path', act: 'Select to edit this ladder' } });
   const offeredAll = offerings.filter((o) => o.prov !== 'inferred');
   // past seven, six and an aggregate "+N more" that lists the rest in the side panel: a ladder carrying the whole starter
   // catalog stays a short row, never a thin line
@@ -299,8 +303,8 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Sc
   if (offered.length) {
     const offs = offered.map((o) => add({ kind: kindOfOffering(o.n), name: o.n, state: o.life === 'deprecated' ? 'attention' : o.life === 'unknown' ? 'unknown' : 'ok', kl: 'offering', sub: `${o.v || 'no version'} · ${o.life || 'active'}`, href: detailHref('off', o.n), act: 'Select to open the offering' }));
     if (restOffs.length) {
-      more['more:offerings'] = { title: `${restOffs.length.toLocaleString('en-US')} more · offerings on this ladder`, items: restOffs.map((o) => ({ name: o.n, href: detailHref('off', o.n), sub: `${o.v || 'no version'} · ${o.life || 'active'}`, state: (o.life === 'deprecated' ? 'attention' : o.life === 'unknown' ? 'unknown' : 'ok') as St })) };
-      offs.push(add({ kind: 'service', name: `+${restOffs.length.toLocaleString('en-US')} more`, state: 'ok', kl: 'offerings', sub: `${restOffs.length.toLocaleString('en-US')} not drawn`, href: null, more: 'more:offerings', act: 'Select to list them' }));
+      more['more:offerings'] = { title: 'More offerings on this ladder', items: restOffs.map((o) => ({ name: o.n, href: detailHref('off', o.n), sub: `${o.v || 'no version'} · ${o.life || 'active'}`, state: (o.life === 'deprecated' ? 'attention' : o.life === 'unknown' ? 'unknown' : 'ok') as St })) };
+      offs.push(add({ kind: 'service', name: 'More offerings', state: 'ok', kl: 'offerings', sub: 'not drawn', href: null, more: 'more:offerings', act: 'Select to list them' }));
     }
     const po = pack(offs, 3.6 + GX, 0, offs.length, 3.4, PAD); po.y = -3.4 - po.d; offs.forEach((n) => (n.y = po.y + PAD)); plats.push({ ...po, w: po.w - PAD + 0.5 + nameUnits('Offerings on this ladder'), label: 'Offerings on this ladder' });
     // who provides each: the services its consumable names, else the producer the fleet read; one Pacto cannot name is left out
@@ -351,13 +355,14 @@ export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   // panel (and counts what the spec itself folded into a "more" node), so a problem is never folded behind it
   const more: NonNullable<Scene['more']> = {};
   const side = (list: FocusNode[], key: string, title?: string): FocusNode[] => {
-    const all = list.filter((n) => !n.more), folded = list.filter((n) => n.more).reduce((a, n) => a + (parseInt(n.label.replace(/[^\d]/g, ''), 10) || 0), 0);
-    if (all.length <= 7 && !folded) return all;
+    // the aggregate names what it holds, never a count the client makes of a page's rows (R11-01, RC12): the page's own
+    // heading carries the served figure
+    const all = list.filter((n) => !n.more), folded = list.filter((n) => n.more).map((n) => n.label).join('; ');
+    if (all.length <= 7) return all;
     const worst = [...all].sort((a, b) => RANK[toneSt(a.tone || 'ok')] - RANK[toneSt(b.tone || 'ok')]);
     const shown = worst.slice(0, 6), rest = worst.slice(shown.length);
-    const n = rest.length + folded; if (!n) return shown;
-    more[key] = { title: `${n.toLocaleString('en-US')} more${title ? ' · ' + title.toLowerCase() : ''}`, items: rest.map((x) => ({ name: x.label, href: x.href || (x.ent ? detailHref(x.ent.split(':')[0], x.ent.split(':').slice(1).join(':')) : null), sub: x.sub, state: toneSt(x.tone || 'ok') })), ...(folded ? { note: `${folded.toLocaleString('en-US')} more on the page this drawing is on.` } : {}) };
-    return [...shown, { label: `+${n.toLocaleString('en-US')} more`, sub: `${n.toLocaleString('en-US')} not drawn`, tone: 'none', grp: key }];
+    more[key] = { title: `More${title ? ' · ' + title.toLowerCase() : ''}`, items: rest.map((x) => ({ name: x.label, href: x.href || (x.ent ? detailHref(x.ent.split(':')[0], x.ent.split(':').slice(1).join(':')) : null), sub: x.sub, state: toneSt(x.tone || 'ok') })), ...(folded ? { note: `${folded} on the page this drawing is on.` } : {}) };
+    return [...shown, { label: 'More', sub: 'not drawn', tone: 'none', grp: key }];
   };
   // one drawn object per entity (maintainer 2026-12-21): an entity a side lists twice is one model, its two lines said
   // together and its worse tone kept; one both sides list stands on the left with a conduit each way
