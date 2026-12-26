@@ -168,6 +168,8 @@ body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); }
 .cdot { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); text-align: center; overflow-wrap: anywhere; text-decoration: none; color: var(--c-text); inline-size: max(var(--s), 72px); }
 .cdot .disc { display: grid; place-items: center; inline-size: var(--s); block-size: var(--s); border-radius: var(--radius-round); border: 2px solid var(--c-text-2); background: var(--c-surface); font: 600 var(--text-sm) var(--font-display); }
 .cdot.unc .disc { border-style: dashed; border-color: var(--c-neutral); }
+/* R12-24 (RC40): the number on a disc says its unit, under it */
+.cdot .disc > span { display: grid; justify-items: center; line-height: 1.1; } .cdot .disc-u { font-size: var(--text-2xs); font-weight: var(--weight-regular); color: var(--c-text-2); }
 .cdot .cn { font-size: var(--text-xs); max-inline-size: 100%; overflow-wrap: anywhere; } /* a long name wraps under its disc, never runs into its neighbour */ .cdot .cu { font-size: var(--text-2xs); color: var(--c-text-3); }
 .cdot:hover .disc, .cdot:focus-visible .disc, .cdot.rel .disc, .cdot.hrel .disc { border-color: var(--c-accent); }
 .plinth { display: flex; flex-direction: column; text-decoration: none; color: var(--c-text); }

@@ -15,3 +15,14 @@ export const MARKS = {
 } as const satisfies Record<string, Mark>;
 export type MarkKey = keyof typeof MARKS;
 export const markSays = (k: MarkKey) => MARKS[k].says;
+
+// R12-24 (RC40): a number drawn on a mark says its unit, and a legend counts the rows the drawing draws. unitOf: the
+// unit word of n (consumer, consumers); legendBuckets: the drawn rows grouped by key, every key seen kept (an environment
+// a legend's author did not list, such as test, gets its own bucket after the listed ones), so the buckets always sum to
+// the drawn rows.
+export const unitOf = (n: number, unit: string, many = `${unit}s`) => (n === 1 ? unit : many);
+export function legendBuckets<T>(rows: readonly T[], key: (r: T) => string, order: readonly string[] = []): { k: string; n: number }[] {
+  const m = new Map<string, number>(order.map((k) => [k, 0]));
+  for (const r of rows) m.set(key(r), (m.get(key(r)) ?? 0) + 1);
+  return [...m].filter(([, n]) => n > 0).map(([k, n]) => ({ k, n }));
+}
