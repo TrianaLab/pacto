@@ -62,3 +62,12 @@ describe('durText', () => {
     expect(humanTextD('The window is 1h0m0s long')).toBe('The window is 1 hour long');
   });
 });
+
+// R12-37 (RC34): the one duration input reads and writes the Go duration a setting stores
+import { durDays, daysDur } from './kit.ts';
+it('a duration setting reads in days and writes hours', () => {
+  expect(durDays('168h')).toBe(7);
+  expect(durDays('')).toBeNull();
+  expect(daysDur('7')).toBe('168h');
+  expect(daysDur('')).toBe('');
+});

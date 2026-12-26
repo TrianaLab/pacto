@@ -44,7 +44,7 @@ describe('the Audit log vocabulary', () => {
     expect(proposalHref({ ...(p as object), kind: 'application/vnd.pacto.decision.v1' } as never)).toBe('');
   });
   it('says when on the reader clock with its zone', () => {
-    expect(audWhen('2026-12-08T10:00:00Z'), 'as every page writes a time, with no zone of its own (r5 M10)').toMatch(/^2026-12-08 \d\d:00$/);
+    expect(audWhen('2026-12-08T10:00:00Z'), 'as every page writes a time, with its zone named (R12-37)').toMatch(/^2026-12-08 \d\d:00 \S+/);
     expect(audWhen('not a time')).toBe('not a time');
   });
 });

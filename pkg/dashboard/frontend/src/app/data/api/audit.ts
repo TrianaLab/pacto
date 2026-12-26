@@ -7,6 +7,7 @@ import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { sigOf } from '../../kit/vocab.ts';
 import { withQ, localStamp } from '../../kit/kit.ts';
+import { zoneName } from '../../../lib/format.ts';
 
 export type AuditPage = components['schemas']['Auditlog.Page'];
 export type AuditEvent = components['schemas']['Auditlog.Event'];
@@ -42,7 +43,8 @@ const ACT_SUFFIX = /^(\d+\.\d+\.\d+)-(?:refused|requested|signed|approved|reject
 // name (round 3 W10, RC33); any other tag is a record name ('run-0012-promoted'), never a version, so it reads as none
 export const audVer = (e: { tags?: string[] | null; object?: string }) => { const t = (e.tags?.[0] ?? '').replace(ACT_SUFFIX, '$1'); const n = e.object && t.startsWith(e.object + '-') ? t.slice(e.object.length + 1) : ''; return /^\d+$/.test(n) ? `revision ${n}` : /^v?\d+\.\d+/.test(t) ? t : ''; };
 // When, on the reader's clock, written as every page writes a time (localStamp, cold test 5 M10).
-export const audWhen = (t: string) => localStamp(t);
+// R12-37 (RC34): with the zone named on the row (an Audit row read "02:08" while the header said GMT+1), as evidence is quoted
+export const audWhen = (t: string) => { const s = localStamp(t); return Number.isNaN(Date.parse(t)) ? s : `${s} ${zoneName()}`; };
 // who did it and on whose behalf, through the one humanizer (kit/human.ts identity, U24): never oidc: or agent: prefixes
 export const actorShort = (a?: string) => identity((a || 'unknown').replace(/ on behalf of .*/, ''));
 export const onBehalf = (a?: string) => (a && / on behalf of /.test(a) ? identity(a.split(' on behalf of ')[1]) : '');

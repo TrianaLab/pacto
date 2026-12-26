@@ -106,6 +106,9 @@ export const durText = (d: string | number): string => {
   for (const [n, u] of U) { if (out.length === 2) break; const q = Math.floor(r / n); if (q) { out.push(plural(q, u)); r -= q * n; } else if (out.length) break; }
   return out.join(' ');
 };
+// R12-37 (RC34): the one duration input in days over the Go duration a setting stores ('168h' is 7 days)
+export const durDays = (v: unknown): number | null => { const d = typeof v === 'string' && v ? durSecs(v) : null; return d == null ? null : Math.round(d / 86400); };
+export const daysDur = (n: string): string => (n ? `${Math.max(1, Math.round(+n)) * 24}h` : '');
 // asOfText for a server asOf: the same format; no asOf, no text.
 export const asOfText = (iso?: string) => (iso ? stampOf(iso) : '');
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
