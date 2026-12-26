@@ -17,6 +17,7 @@ import ViewStage from '../views/delivery/ViewStage.svelte';
 import DlvDecision from '../views/delivery/DlvDecision.svelte';
 import SvcLadder from '../views/entity/SvcLadder.svelte';
 import { deliveryRungs } from '../iso/scenes.ts';
+import { fromWire } from './fact.svelte.ts';
 
 type Fx = {
   inbox: DeliveryInbox; inflight: DeliveryInflight;
@@ -69,7 +70,7 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
       // the Stage page
       // the Stage's served evaluation, from the same demo handlers (GET /api/facts stage.evaluation and stage.targets)
       const sf = FX.services[svc].stage[env].facts, ev = sf.find((f) => f.key === 'stage.evaluation'), tg = sf.find((f) => f.key === 'stage.targets');
-      const stage = put(ViewStage, { S: stageOf(svc, env, envRead, null, { ev, tg }), steps, route: route(`/stages/${svc}/${env}`) });
+      const stage = put(ViewStage, { S: stageOf(svc, env, envRead, null, { ev: ev && fromWire(ev as never), tg: tg && fromWire(tg as never) }), steps, route: route(`/stages/${svc}/${env}`) });
       await settle();
       expect(rows(stage), 'the Stage lists the step\'s gates with their results').toEqual(want);
       expect(!!stage.querySelector('[data-st-decide]'), 'the Stage offers Approve where the step does').toBe(step.approve);

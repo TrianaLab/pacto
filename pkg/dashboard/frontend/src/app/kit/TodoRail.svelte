@@ -87,13 +87,14 @@
   // not read, draws what the model read under its unknown figure. So Show all {n} always heads the n rows it opens.
   // A decision a newer version replaced is no row of todo.decide (it counts nothing): it is listed right after the row of the
   // newer version it names, so the reader sees what the newer one ships in its place.
-  const byRows = (F: Fact, items: readonly AttItem[], rowOf: (x: AttItem) => string, group: AttItem['group']): AttItem[] =>
-    F.state === 'known' ? F.rows.flatMap((r) => { const x = items.find((y) => r === rowOf(y) || r.startsWith(rowOf(y) + ' ')) ?? rowItem(r, group); return [x, ...items.filter((y) => y.newer && y.svc === x.svc && y.newer === x.ver)]; }) : [...items];
-  const dec = $derived(byRows(FD, decide ? decide.items : M?.decide ?? [], (y) => y.key, 'decide').filter((x) => decide || keep(x)));
+  // rows: the part's served rows once known, null while read or unknown (the model's items then, under a figure that says so)
+  const byRows = (rows: readonly string[] | null, items: readonly AttItem[], rowOf: (x: AttItem) => string, group: AttItem['group']): AttItem[] =>
+    rows ? rows.flatMap((r) => { const x = items.find((y) => r === rowOf(y) || r.startsWith(rowOf(y) + ' ')) ?? rowItem(r, group); return [x, ...items.filter((y) => y.newer && y.svc === x.svc && y.newer === x.ver)]; }) : [...items];
+  const dec = $derived(byRows(FD.state === 'known' ? FD.rows : null, decide ? decide.items : M?.decide ?? [], (y) => y.key, 'decide').filter((x) => decide || keep(x)));
   // the served rows in the model's order (attentionOf): a Fix that keeps a release waiting first, since it stops a change on its
   // way to prod; the set and its count stay the served fact's, only the order is the model's (a stable sort)
-  const fix = $derived(decide ? [] : byRows(FF, M?.fix ?? [], (y) => y.finding?.pk ?? y.key.replace(/^fix:/, ''), 'fix').filter(keep).sort((a, b) => +(b.keeps !== WAITS) - +(a.keeps !== WAITS)));
-  const rev = $derived(decide ? [] : byRows(FR, M?.review ?? [], (y) => (y.key.startsWith('draft:') ? y.key.slice(6) : y.key), 'review').filter(keep));
+  const fix = $derived(decide ? [] : byRows(FF.state === 'known' ? FF.rows : null, M?.fix ?? [], (y) => y.finding?.pk ?? y.key.replace(/^fix:/, ''), 'fix').filter(keep).sort((a, b) => +(b.keeps !== WAITS) - +(a.keeps !== WAITS)));
+  const rev = $derived(decide ? [] : byRows(FR.state === 'known' ? FR.rows : null, M?.review ?? [], (y) => (y.key.startsWith('draft:') ? y.key.slice(6) : y.key), 'review').filter(keep));
   // R4-09 (RC60): a part Pacto could not read is unknown (null), never the count of what answered; one still on its way is
   // undefined, which the sum says as … and marks busy, never unknown
   const num = (F: Fact) => (F.state === 'loading' ? undefined : F.state === 'known' ? F.total : null);

@@ -9,6 +9,7 @@
   import { registryRead } from '../../data/flows/states.ts';
   import { registryState } from '../../data/flows/states.ts';
   import { fact } from '../../data/facts.registry.ts';
+  import { referrersOf } from '../../data/ax/events.ts';
   import { identity } from '../../kit/human.ts';
   import { sigOf } from '../../kit/vocab.ts';
   // viewRegistry() (#600, M10b): where your platform lives, from the Audit log's registry index. The figure
@@ -48,7 +49,9 @@
   const verHref = (k: string, digest: string) => '#/build/registry?' + new URLSearchParams({ repo: k, ver: digest }).toString();
   // the version the drawer opens: the artifact with that digest, from the track or from its own events
   const art = $derived(ver ? (events?.events.find((e) => e.digest === ver) ?? refs?.events.find((e) => e.digest === ver && !e.subject) ?? null) : null);
-  const referrers = $derived((refs?.events ?? []).filter((e) => e.subject === ver));
+  // RC12: the referrers listed are the served registry.referrers rows, the answer the heading counts
+  const RF = $derived(art ? fact('registry.referrers', { object: art.digest }) : null);
+  const referrers = $derived(referrersOf(RF?.state === 'known' ? RF.rows : [], refs?.events ?? []));
   const audHref = (e: { kind: string; object?: string }) => '#/audit?' + new URLSearchParams({ type: e.kind, ...(e.object ? { obj: e.object } : {}) }).toString();
   const spec = promptOf({ kind: 'registry', name: 'the connected registries', goal: 'Summarize what the registries hold and what Pacto could not read', cmd: 'pacto fleet audit', mcp: 'pacto_fleet_audit', scope: 'read-only',
     steps: ['Read the registry index with pacto_fleet_audit.', 'Name each registry Pacto could not read and why: its events are unknown, never none.'] });
@@ -74,7 +77,7 @@
   <Drawer title={art ? `${art.object || art.repository} ${(art.tags ?? [])[0] ?? short(art.digest)}` : `Version ${short(ver)}`} closeHref={close}>
     {#if !art}<p class="more">{refs ? 'Pacto reads no artifact with this digest in the registry: it may be deleted or outside your view.' : 'Pacto could not read this version: unknown.'}</p>
     {:else}<dl class="kvg"><dt>artifact</dt><dd class="mono">oci://{art.registry}/{art.repository}{(art.tags ?? [])[0] ? ':' + (art.tags ?? [])[0] : ''}</dd><dt>digest</dt><dd class="mono">{art.digest}</dd><dt>signed by</dt><dd>{art.actor ? identity(art.actor) : 'signer unknown'} · {sigOf(art.verdict)[1]}</dd><dt>published</dt><dd>{art.time && !art.time.startsWith('0001') ? asOfText(art.time) : 'unknown: the artifact names no date'}</dd>{#if art.action}<dt>what happened</dt><dd>{art.action}</dd>{/if}<dt>runs</dt><dd>{runWords(art.digest)}</dd></dl>
-      <h3 class="h4">Referrers <span class="more" {...figAttrs('registry.referrers', art.digest)}><FactFig f={fact('registry.referrers', { object: art.digest })} bare /></span></h3>{#if referrers.length}<ul class="rows">{#each referrers as r (r.digest)}<li><span class="t1">{kindWord(r.kind)}</span><span class="more">{r.actor ? identity(r.actor) : 'signer unknown'}</span><code class="s mono">{short(r.digest)}</code></li>{/each}</ul>{:else}<p class="more">{EMPTY_LINE.referrers}</p>{/if}
+      <h3 class="h4">Referrers <span class="more" {...figAttrs('registry.referrers', art.digest)}>{#if RF}<FactFig f={RF} bare />{/if}</span></h3>{#if referrers.length}<ul class="rows">{#each referrers as r (r.digest)}<li><span class="t1">{kindWord(r.kind)}</span><span class="more">{r.actor ? identity(r.actor) : 'signer unknown'}</span><code class="s mono">{short(r.digest)}</code></li>{/each}</ul>{:else}<p class="more">{EMPTY_LINE.referrers}</p>{/if}
       <p class="more">Rolling back means promoting a previous digest through the gate.</p>{/if}
     {#snippet foot()}{#if art}<a class="btn" href={audHref(art)}>Open its events in the Audit log</a> {/if}<a class="btn" href={close}>Close</a>{/snippet}
   </Drawer>

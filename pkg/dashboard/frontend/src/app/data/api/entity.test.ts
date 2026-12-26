@@ -28,6 +28,7 @@ import { codeFor, workloadOf } from './entity.ts';
 import { readDataBox } from './databox.ts';
 import { readEnvironments } from './fleet.ts';
 import { ask, forget } from '../core.ts';
+import { fromWire } from '../fact.svelte.ts';
 
 const UID = '5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11';
 const AS_OF = '2026-11-30T15:18:18Z';
@@ -871,12 +872,12 @@ describe('teamDomain', () => {
 
 describe('serviceWords (builder round 10 C18)', () => {
   // the counts are served (services.declared over the fleet and over the person's teams); this only words them
-  const F = (total: number) => ({ key: 'services.declared', total, known: true, rows: [], unit: 'service', scope: {}, asOf: '' });
+  const F = (total: number) => fromWire({ key: 'services.declared', total, known: true, rows: [], unit: 'service', scope: {}, asOf: '' });
   it('says what the person\'s teams can change of the fleet', () => {
     expect(serviceWords(F(3), F(2))).toBe('2 your team can change · 3 in the fleet');
     expect(serviceWords(F(3), null)).toBe('3 services to change');
     expect(serviceWords(F(11061), null)).toBe('11,061 services to change');
-    expect(serviceWords(null, null)).toBe('… services to change');
+    expect(serviceWords({ state: 'loading', key: 'services.declared' }, null)).toBe('… services to change');
   });
 });
 

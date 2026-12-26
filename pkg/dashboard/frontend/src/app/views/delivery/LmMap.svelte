@@ -36,8 +36,7 @@
   const attnOf = (r: Rung) => fact('environment.attention', { object: r.name });
   const midOf = (own: Ladder[]) => own[Math.floor((own.length - 1) / 2)];
   // a station's height (layout only) from the served count of the changes into it, never the map's own chips counted
-  // a layout height only: an unknown or unread count of changes lays the station out for none (its chip words it)
-  const estH = (r: Rung) => { const f = fact('delivery.envChanges', { ...shownSc(), object: r.id }); return stationHeight(r, f.state === 'known' ? f.total : 0); };
+  const estH = (r: Rung) => stationHeight(r, fact('delivery.envChanges', { ...shownSc(), object: r.id }));
 </script>
 
 {#snippet station(r: Rung)}{@const inN = nodeT(r)}{@const park = parkT(r)}{@const attn = attnOf(r)}<h3 class="lm-nh"><button type="button" class="lm-nb mt-sb" id="lmn-{r.id}" data-mst={r.id} title={r.name}>{r.name}</button><span class="lm-nc" {...figAttrs('delivery.targets', r.id)}><FactFig f={fact('delivery.targets', { ...shownSc(), object: r.id })} /></span></h3><EnvDots {r} toks={inN} />{#if inN.length}<div class="lm-tks">{#each inN as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{/if}{#if park.length}<div class="lm-park" aria-label="At the gate into {r.name}">{#each park as t (t.id)}<TokChip {t} from onopen={ontok} />{/each}</div>{/if}{@const ok = fact('environment.verifiedToday', { object: r.id })}<p class="lm-nf">{#if ok.state === 'unknown' || (ok.state === 'known' && ok.total)}<span title="verified into {r.name} today" {...figAttrs('environment.verifiedToday', r.id)}><span class="g g-ok" aria-hidden="true">✓</span><FactFig f={ok} bare /> passed today</span>{/if}{#if attn.state === 'unknown' || (attn.state === 'known' && attn.total)}<span><span class="g g-warn" aria-hidden="true">▲</span><FactFig f={attn} bare /> to look at</span>{/if}</p>{/snippet}

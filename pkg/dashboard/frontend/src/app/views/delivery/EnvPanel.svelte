@@ -73,6 +73,10 @@
   const e = $derived(r ? D?.envs.find((x) => x.id === r.id) : undefined);
   const k = $derived(r && X ? X.rungs.findIndex((x) => x.id === r.id) : -1);
   const toks = $derived(k >= 0 && X ? X.toks.filter((t) => t.k === k) : []);
+  // RC12: the changes listed under Changes here are the served delivery.envChanges rows ('<ns>/<name> <service> <version>
+  // <environment>'), the answer its figure counts; the map's token only dresses the row it names
+  const EC = $derived(r ? fact('delivery.envChanges', { ...shownSc(), object: r.id }) : null);
+  const ecRows = $derived((EC?.state === 'known' ? EC.rows : []).map((row) => { const [op, svc, ver] = row.split(' '); return { row, said: `${svc} ${ver === '?' ? '' : ver}`.trim(), t: toks.find((t) => `${t.ns}/${t.name}` === op) }; }));
   const nm = (u: string) => G?.rungs.find((x) => x.id === u)?.name ?? L?.rungs.find((x) => x.id === u)?.name ?? u;
 
   let err = $state<EdErr | null>(null);
@@ -149,7 +153,7 @@
     {:else if !M && !ro}<p class="more">Pacto could not read the platform map: this environment cannot be edited here now.</p>{/if}
   </details>
   <details class="md envp-live" use:openAt={first === 'live'}><summary>Live state</summary>
-    <h3 class="h4">Changes here <span class="more" {...figAttrs('delivery.envChanges', id)}><FactFig f={fact('delivery.envChanges', { ...shownSc(), object: r.id })} bare /></span></h3>{#if !X}<p class="more">Open Delivery to see the changes moving through it.</p>{:else if toks.length}{#if ontok}<div class="lm-tks">{#each toks as t (t.id)}<TokChip {t} onopen={ontok} />{/each}</div>{:else}<ul class="dl">{#each toks as i (i.id)}<DlvItem {i} />{/each}</ul>{/if}{:else}<p class="more">Quiet.</p>{/if}
+    <h3 class="h4">Changes here <span class="more" {...figAttrs('delivery.envChanges', id)}>{#if EC}<FactFig f={EC} bare />{/if}</span></h3>{#if !X}<p class="more">Open Delivery to see the changes moving through it.</p>{:else if ecRows.length}{#if ontok}<div class="lm-tks">{#each ecRows as e (e.row)}{#if e.t}<TokChip t={e.t} onopen={ontok} />{:else}<span class="tag">{e.said}</span>{/if}{/each}</div>{:else}<ul class="dl">{#each ecRows as e (e.row)}{#if e.t}<DlvItem i={e.t} />{:else}<li>{e.said}</li>{/if}{/each}</ul>{/if}{:else if EC?.state === 'known'}<p class="more">Quiet.</p>{:else}<p class="more">{EC?.state === 'unknown' ? 'Which changes move through it is unknown.' : 'Reading the changes moving through it…'}</p>{/if}
     <h3 class="h4"><span {...figAttrs('delivery.targets', r.id)}><FactFig f={fact('delivery.targets', { ...shownSc(), object: r.id })} /></span> <span class="more">{envSummary(r.envs)}</span></h3><EnvGrid id={r.id} envs={r.envs} env={{ name: r.name, prov: r.prov }} />
     <AuditSection read objs={[]} ref="environment/{name}" label={name} env={name} fold />
   </details>

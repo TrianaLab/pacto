@@ -13,7 +13,7 @@ import { W } from './words.ts';
 import { memberDel } from '../views/ops/ops.ts';
 import { session } from '../../lib/session.svelte.ts';
 import type { Fact } from '../data/fact.svelte.ts';
-const GS2 = { key: 'golden.services', total: 2, known: true, unit: 'service', rows: [], scope: {}, asOf: '' } as Fact;
+const GS2: Fact = { state: 'known', key: 'golden.services', total: 2, more: false, unit: 'service', rows: [], scope: {}, asOf: '' };
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); });
@@ -99,7 +99,7 @@ describe('kit DelMenu', () => {
 
   it('the builders plan the kernel change pacto block plan takes', () => {
     expect(removal('cluster member', 'eu-1', 'Delete')).toEqual({ kind: 'cluster-member', name: 'eu-1', action: 'delete' });
-    expect(cliOf(gpDel('gp', [], null, '2.0.0')[0].change!)).toBe('pacto block plan golden-path/gp --action retire --version 2.0.0');
+    expect(cliOf(gpDel('gp', [], { state: 'loading', key: 'golden.services' }, '2.0.0')[0].change!)).toBe('pacto block plan golden-path/gp --action retire --version 2.0.0');
     // one offering requested twice (a configuration and a dependency) is two items with their own keys and labels
     const two = svcDelItems('refunds', '0.2.0', 0, [{ offering: 'pg', dep: 'database' }, { offering: 'pg', dep: 'postgresql' }, { offering: 'pg', dep: 'postgresql' }]).filter((i) => i.key.startsWith('claim:'));
     expect(two.map((i) => [i.key, i.label])).toEqual([['claim:refunds:pg:database', `${W.removeRequest} pg (database)`], ['claim:refunds:pg:postgresql', `${W.removeRequest} pg (postgresql)`]]);

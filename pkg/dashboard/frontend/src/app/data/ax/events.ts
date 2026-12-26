@@ -64,3 +64,10 @@ export const scopeChip = (s: Subject, label: string) => (s.group ? `${s.kind} ${
 export function evidenceAbout<T extends { message?: string }>(svc: string, items: readonly T[]): T[] {
   return items.filter((x) => { const named = [...(x.message ?? '').matchAll(/([a-z0-9][a-z0-9._-]*)@sha256:/gi)].map((m) => m[1]); return !named.length || named.includes(svc); });
 }
+
+// referrersOf (RC12): the referrers a figure counts are the served registry.referrers rows ('<kind> <digest>'), each dressed
+// by the event the page read for it, else drawn by its kind and digest: the list is the figure's rows, never another read's
+export const referrersOf = (rows: readonly string[], events: readonly AuditEvent[]): AuditEvent[] => rows.map((r) => {
+  const [kind, digest] = r.split(' ');
+  return events.find((e) => e.digest === digest) ?? ({ kind, digest } as AuditEvent);
+});

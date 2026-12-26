@@ -83,8 +83,9 @@
   // browser the server holds no draft for yet is named apart, with no figure.
   const DGp = $derived(fact('drafts.pending', { object: 'golden-path' })), DOff = $derived(fact('drafts.pending', { object: 'offering' }));
   const DAll = $derived(fact('drafts.pending', { object: 'golden-path,offering' }));
-  const served = (F: typeof DGp, all: W[]) => (F.state === 'known' ? F.rows.map((r) => { const [id, , ...n] = r.split(' '), name = n.join(' '); return all.find((w) => w.name === name) ?? { id, name, said: 'waits for review' }; }) : []);
-  const waitGp = $derived(served(DGp, waitGpAll)), waitOff = $derived(served(DOff, waitAll));
+  // RC12: each pending list is its figure's served drafts.pending rows ('<id> <kind> <name>'), dressed by the page's read
+  const served = (rows: readonly string[], all: W[]) => rows.map((r) => { const [id, , ...n] = r.split(' '), name = n.join(' '); return all.find((w) => w.name === name) ?? { id, name, said: 'waits for review' }; });
+  const waitGp = $derived(served(DGp.state === 'known' ? DGp.rows : [], waitGpAll)), waitOff = $derived(served(DOff.state === 'known' ? DOff.rows : [], waitAll));
   const onWay = (all: W[], F: typeof DGp) => all.filter((w) => !(F.state === 'known' ? F.rows : []).some((r) => r.split(' ').slice(2).join(' ') === w.name)).map((w) => w.name);
   // one filter row: the categories, then the families of the chosen one (or the family an address already names)
   const cats = $derived(facetsOf(catalog.ifaces ?? null).cats);

@@ -18,6 +18,9 @@ import EnvGrid from './EnvGrid.svelte';
 import DlvHistoryView, { PROMOTIONS, PROMOTION_ACTS } from './DlvHistoryView.svelte';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
 import type { Route } from '../../router.ts';
+import { fromWire } from '../../data/fact.svelte.ts';
+// a served stage fact's rows (stage.evaluation, stage.targets) as the client holds it
+const W = (rows: string[]) => fromWire({ key: '', total: rows.length, known: true, rows, unit: '', scope: {}, asOf: '' });
 
 // a gate as the environments read serves it, with the list it is drawn in (SegmentGate.group): no block, so the services'
 const gate = (type: string, rule: string, state = 'clear') => ({ type, rule, state, stages: 2, group: ['soak', 'verify'].includes(type) ? 'after' : 'services' });
@@ -51,8 +54,8 @@ const ENV = {
 // the Stage evaluation the server serves for payments-service in prod over ENV's rows (pkg/facts stage.evaluation and
 // stage.targets, TestStageEvaluation): eu-prod verified, staging-west unread, so the environment reads unknown, set by it
 const PAY_PROD = {
-  ev: { known: true, rows: ['found=true&tone=unknown&bad=pay%2Fpay-prod-w&frozen=false&running=&held=0'] },
-  tg: { known: true, rows: ['ns=pay&stage=pay-prod&cluster=eu-prod&tone=ok&why=', 'ns=pay&stage=pay-prod-w&cluster=staging-west&tone=unknown&why=unknown%3A+never+counted+as+current'] },
+  ev: W(['found=true&tone=unknown&bad=pay%2Fpay-prod-w&frozen=false&running=&held=0']),
+  tg: W(['ns=pay&stage=pay-prod&cluster=eu-prod&tone=ok&why=', 'ns=pay&stage=pay-prod-w&cluster=staging-west&tone=unknown&why=unknown%3A+never+counted+as+current']),
 };
 const INBOX = { held: [
   { namespace: 'pay', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', to: 'sha256:a', toVersion: '1.5.0', question: 'approve the promotion', reason: 'readiness 82, minimum 70', consumers: ['orders-service'], readOnly: false },
@@ -553,7 +556,7 @@ describe('a decision and a Stage', () => {
     expect(stageOf('ghost', 'prod', ENV, null)).toMatchObject({ found: false, tone: 'unknown', headline: 'Pacto sees no Stage of ghost in prod: unknown, not absent.' });
     expect(stageOf('payments-service', 'prod', ENV, H, { ...PAY_PROD, progress: { summary: 'Waits for a person.' } as never }).progress).toBe('Waits for a person.');
     // Raise and Lower autonomy (M13c2): one level either way, none past an end or from a level the read does not state
-    const lv = (level?: string) => stageOf('s', 'prod', { ...ENV, environments: [{ service: 's', environment: 'prod', namespace: 'n', stage: 'st', level }] } as never, null, { ev: { known: true, rows: ['found=true&tone=unknown'] }, tg: { known: true, rows: [`ns=n&stage=st&tone=unknown&level=${level ?? ''}`] } }).targets[0];
+    const lv = (level?: string) => stageOf('s', 'prod', { ...ENV, environments: [{ service: 's', environment: 'prod', namespace: 'n', stage: 'st', level }] } as never, null, { ev: W(['found=true&tone=unknown']), tg: W([`ns=n&stage=st&tone=unknown&level=${level ?? ''}`]) }).targets[0];
     expect(lv('advise')).toMatchObject({ level: 'advise', up: 'raise:n/st:auto-nonbreaking', down: 'raise:n/st:observe' });
     expect(lv('autonomous')).toMatchObject({ up: '', down: 'raise:n/st:auto-nonbreaking' });
     expect(lv('observe').down).toBe('');
@@ -839,7 +842,7 @@ describe('Delivery pages', () => {
   it('offers Who approves as three choices, the current one pressed, and Freeze and Unfreeze never both', async () => {
     const env = { ...ENV, environments: ENV.environments!.map((r) => (r.service === 'payments-service' && r.environment === 'prod' ? { ...r, level: 'auto-nonbreaking', frozen: true, state: 'frozen' } : r)) };
     // the served evaluation of those rows: both prod Stages frozen at auto-nonbreaking
-    const S = stageOf('payments-service', 'prod', env as never, null, { ev: { known: true, rows: ['found=true&tone=warn&bad=pay%2Fpay-prod&frozen=true&running=&held=0'] }, tg: { known: true, rows: ['ns=pay&stage=pay-prod&cluster=eu-prod&tone=warn&why=frozen&state=frozen&level=auto-nonbreaking', 'ns=pay&stage=pay-prod-w&cluster=staging-west&tone=warn&why=frozen&state=frozen&level=auto-nonbreaking'] } });
+    const S = stageOf('payments-service', 'prod', env as never, null, { ev: W(['found=true&tone=warn&bad=pay%2Fpay-prod&frozen=true&running=&held=0']), tg: W(['ns=pay&stage=pay-prod&cluster=eu-prod&tone=warn&why=frozen&state=frozen&level=auto-nonbreaking', 'ns=pay&stage=pay-prod-w&cluster=staging-west&tone=warn&why=frozen&state=frozen&level=auto-nonbreaking']) });
     forget(); vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(env as never);
     const pr = env.environments!.find((r) => r.service === 'payments-service' && r.environment === 'prod')!;
     vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [{ ...pr, frozen: true, paused: false }] } as never);

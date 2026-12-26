@@ -25,8 +25,9 @@ export type FactUnknown = Head & { state: 'unknown'; failed?: boolean };
 export type FactKnown = Head & { state: 'known'; total: number; rows: string[]; more: boolean; value?: number; stale?: boolean };
 export type FactAnswered = FactUnknown | FactKnown;
 export type Fact = FactLoading | FactAnswered;
-// the wire answer as the union: known false is unknown, whatever total it carries
-const fromWire = (w: Wire, failed = false): FactAnswered => {
+// fromWire: the wire answer as the union: known false is unknown, whatever total it carries (the client's one adapter;
+// a test hands a server answer through it)
+export const fromWire = (w: Wire, failed = false): FactAnswered => {
   const head: Head = { key: w.key, unit: w.unit, many: w.many, scope: w.scope, asOf: w.asOf, env: w.env, window: w.window };
   return w.known ? { ...head, state: 'known', total: w.total, rows: w.rows ?? [], more: !!w.more, value: w.value } : { ...head, state: 'unknown', ...(failed ? { failed } : {}) };
 };

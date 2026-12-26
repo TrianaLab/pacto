@@ -23,7 +23,7 @@
   // what it bundles: the served fact (pkg/facts golden.bundled, "<offering> via <dependency>"), the heading and the chips alike
   type Bundle = { offering: string; dep: string };
   const BF = $derived(fact('golden.bundled', { object: name }));
-  const B = $derived<Bundle[] | null | undefined>(!BF ? undefined : BF.state !== 'known' ? null : (BF.rows ?? []).map((r) => { const [offering, dep] = r.split(' via '); return { offering, dep }; }));
+  const B = $derived<Bundle[] | null | undefined>(BF.state === 'loading' ? undefined : BF.state !== 'known' ? null : (BF.rows ?? []).map((r) => { const [offering, dep] = r.split(' via '); return { offering, dep }; }));
   let offs = $state<Off[] | null>(null);
   $effect(() => { void gpKey; void catalog().then((c) => (offs = c.offerings.filter((o) => o.requestable && o.snippet?.ref)), () => (offs = null)); });
   // the offerings it may bundle: requestable ones it does not bundle yet
@@ -44,7 +44,7 @@
     steps: ['Plan the next version with pacto_block_plan and the dependencies.<name> edit path.', 'Show who the change reaches: services created from it later request what it bundles.', 'Stop before publishing: a person publishes the plan by its intent digest.'] }));
 </script>
 
-<section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h" tabindex="-1" {@attach focusAsked}>Bundled offerings <span class="more" {...figAttrs('golden.bundled', name)}>{BF ? factSaid(BF) : ''}</span></h2>
+<section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h" tabindex="-1" {@attach focusAsked}>Bundled offerings <span class="more" {...figAttrs('golden.bundled', name)}>{factSaid(BF)}</span></h2>
   <p class="more">Every service created from {name} requests these. A change is the golden path's next version; services created before keep what they have.</p>
   {#if B === undefined}<p class="more" role="status" aria-busy="true">Pacto is reading what it bundles…</p>
   {:else if B === null}<p class="more">Pacto could not read what it bundles, so it is unknown here.</p>

@@ -10,6 +10,7 @@ import { toProblem } from './api/entity.ts';
 import { attentionOf, waitsOf } from './attention.svelte.ts';
 import { modelOf } from './api/delivery.ts';
 import { DIM, FAMILY, keyName, svcOf } from './api/findings.ts';
+import { fromWire } from './fact.svelte.ts';
 
 type Item = Parameters<typeof findingOf>[0];
 const it0 = (service: string, category: string, severity: string, summary = `${category} finding`): Item => ({ code: 'X', category, severity, service, summary, entity: { key: `service:${service}`, kind: 'service', label: service, owner: '' } }) as never;
@@ -91,7 +92,7 @@ describe('cold test 14 C8: operation checks in plain sentences', () => {
 
 // (convergence round 2, item 13) a step's gates are counted, judged and toned by the server (pkg/facts step.*, ladder.*,
 // TestStepFacts); these only word the served facts
-const F = (total: number, rows: string[] = []) => ({ key: '', total, known: true, rows, unit: 'gate', scope: {}, asOf: '' });
+const F = (total: number, rows: string[] = []) => fromWire({ key: '', total, known: true, rows, unit: 'gate', scope: {}, asOf: '' });
 const step = (o: Partial<Record<keyof StepFacts, number>>, failing: string[] = []): StepFacts => ({ checks: F(o.checks ?? 0), platform: F(o.platform ?? 0), services: F(o.services ?? 0), failing: F(o.failing ?? 0, failing),
   waiting: F(o.waiting ?? 0), unknown: F(o.unknown ?? 0), notRun: F(o.notRun ?? 0), notHere: F(o.notHere ?? 0), accepted: F(o.accepted ?? 0), passing: F(o.passing ?? 0), tone: F(1, ['ok']) });
 describe('a gate nothing runs', () => {
@@ -103,13 +104,13 @@ describe('a gate nothing runs', () => {
     expect(gatesWords(step({ checks: 3, failing: 1, waiting: 1, passing: 1 }, ['pacto.readiness']))).toBe('3 checks: one does not pass (Readiness), one waits for a person, one passes');
     expect(gatesWords(step({ checks: 2, passing: 2 }))).toBe('2 checks pass');
     expect(gatesWords(step({ checks: 2, failing: 2 }, ['a', 'b']), true), 'the pill names none').toBe('2 checks: 2 do not pass');
-    expect(gatesWords({ ...step({}), checks: { ...F(0), known: false } })).toBe('its gates are unknown');
+    expect(gatesWords({ ...step({}), checks: fromWire({ key: '', total: 0, known: false, rows: [], unit: 'gate', scope: {}, asOf: '' }) })).toBe('its gates are unknown');
   });
   it('words the served check counts and names a draft\'s proposed gates, never counting them', () => {
     expect(checkCountOf(F(7), F(6), F(1)).said).toBe('6 platform gates + 1 added by services');
     expect(checkCountOf(F(7), F(6), F(1)).text, 'the served total, never a sum of the parts').toBe('7');
     expect(checkCountOf(F(1), F(0), F(1), ['Approval']).said).toBe('1 gate added by services; proposed and not published yet: Approval');
-    expect(checkCountOf(null, null, null).text).toBe('…');
+    expect(checkCountOf({ state: 'loading', key: '' }, { state: 'loading', key: '' }, { state: 'loading', key: '' }).text).toBe('…');
   });
 
 });

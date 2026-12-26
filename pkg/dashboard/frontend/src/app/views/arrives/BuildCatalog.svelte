@@ -18,8 +18,8 @@
   import CanonEdit from './CanonEdit.svelte';
   import { doorOf, INSTALL_PRODUCER } from '../../kit/vocab.ts';
   import { cfHref, cfAcceptHref, STARTER_SRC, STARTER_LABEL, fromStarter, readMap,  type PlatformMap } from '../../data/builder/reads.ts';
-  import { catalogParts, waitingOf, foundItems, FOUND_KIND_SAID } from '../../data/builder/catalog.ts';
-  import { foundSaid } from '../../data/flows/found.ts';
+  import { catalogParts, waitingOf, foundItems, FOUND_KIND_SAID, type FoundItem } from '../../data/builder/catalog.ts';
+  import { foundSaid, FOUND_VERB } from '../../data/flows/found.ts';
   import { readPending } from '../../data/builder/drafts.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import Empty from '../../kit/Empty.svelte';
@@ -42,11 +42,18 @@
   const foundGp = $derived(parts?.foundGp ?? []);
   const starters = $derived(parts?.starters ?? []);
   const foundRows = $derived(foundItems(parts));
+  // RC12: the found offerings listed under Not offered yet are the served offerings.found rows (keys), the answer its figure
+  // counts, by kind; the catalog read dresses the row it holds. A found template is a golden path, its own population,
+  // listed apart under its own heading
+  const FO = $derived(fact('offerings.found'));
+  const foundOff = $derived((FO.state === 'known' ? FO.rows : []).map((k): FoundItem => foundRows.find((x) => x.key === k) ?? { kind: 'release', n: k.slice(k.lastIndexOf('/') + 1), key: k, flow: 'offer', verb: FOUND_VERB.offering, acceptable: true }));
+  const foundTpl = $derived(foundRows.filter((x) => x.kind === 'template'));
   // RC46: what waits for review is the served drafts.pending of the kind: its rows are the list, its total the figure
   const DOff = $derived(fact('drafts.pending', { object: 'offering' })), DGp = $derived(fact('drafts.pending', { object: 'golden-path' }));
   const GF = $derived(fact('catalog.golden'));
-  const waits = (F: typeof DOff, kind: 'offering' | 'golden-path') => { const why = waitingOf(drafts, kind); return F?.state === 'known' ? F.rows.map((r) => { const n = r.split(' ').slice(2).join(' '); return { n, why: why.get(n) ?? 'waits for review' }; }) : []; };
-  const pending = $derived(waits(DOff, 'offering')), pendingGp = $derived(waits(DGp, 'golden-path'));
+  // RC12: each waiting list is its figure's served drafts.pending rows ('<id> <kind> <name>'), dressed by why it waits
+  const waits = (rows: readonly string[], kind: 'offering' | 'golden-path') => { const why = waitingOf(drafts, kind); return rows.map((r) => { const n = r.split(' ').slice(2).join(' '); return { n, why: why.get(n) ?? 'waits for review' }; }); };
+  const pending = $derived(waits(DOff.state === 'known' ? DOff.rows : [], 'offering')), pendingGp = $derived(waits(DGp.state === 'known' ? DGp.rows : [], 'golden-path'));
   // the producers section loads with the page's first paint, drawn once its code arrived (no raw {#await} in markup)
   let Producers = $state<Component | null>(null);
   void import('../ops/Producers.svelte').then((m) => (Producers = m.default));
@@ -87,7 +94,7 @@
     {#if pendingGp.length}<h3 class="h4 more" id="bk-wait-gp">Waiting for review <span class="more" {...figAttrs('drafts.pending', 'golden-path')}><FactFig f={DGp} bare /></span></h3><ul class="rows" aria-labelledby="bk-wait-gp">{#each pendingGp as w (w.n)}<li data-bk-waiting-gp={w.n}><a class="t1" href={hrefFor(`/build/golden-paths/${encodeURIComponent(w.n)}`)}>{w.n}</a><span class="s more">proposed, not published: it {w.why}</span></li>{/each}</ul>{/if}</section>
   <section class="sec" id="bring-in" aria-labelledby="bk-bi"><h2 id="bk-bi" class="h4">Bring in what you already run</h2>
     <!-- R12-30 (RC37): one found list, by kind, each kind with its one flow; the offerings' figure is the served offerings.found -->
-    <h3 class="h4 more" data-bk-found-h>Not offered yet <span class="more" {...figAttrs('offerings.found')}><FactFig f={fact('offerings.found')} bare /></span></h3>{#each (['release', 'xrd', 'template'] as const) as k (k)}{@const rows = foundRows.filter((x) => x.kind === k)}{#if rows.length}<h4 class="h4 more" data-bk-found-kind={k}>{FOUND_KIND_SAID[k]}</h4><ul class="rows">{#each rows as x (x.key)}{@const o = found.find((y) => y.key === x.key)}{@const g = foundGp.find((y) => y.key === x.key)}<li class="inf" data-bk-found={x.flow === 'offer' ? x.n : undefined} data-bk-gp-found={x.flow === 'golden-path' ? x.n : undefined}><span class="t1">{#if g}<a href={`#/build/golden-paths/${encodeURIComponent(x.n)}`}>{x.n}</a>{:else}{x.n}{/if}</span><span class="s more">{o ? foundSaid(o) : `a template found in ${g?.pub || 'a catalog'}: it starts new services, so it is saved as a golden path`}</span>{#if x.acceptable}<span class="r"><a class="btn sm" href={cfAcceptHref(x.flow, x.n)} data-bk-accept={x.flow === 'offer' ? x.n : undefined} data-bk-found-flow={x.flow}>{x.verb}</a></span>{/if}</li>{/each}</ul>{/if}{/each}{#if !foundRows.length}<p class="more">Pacto found nothing running that nobody offers.</p>{/if}
+    <h3 class="h4 more" data-bk-found-h>Not offered yet <span class="more" {...figAttrs('offerings.found')}><FactFig f={FO} bare /></span></h3>{#each (['release', 'xrd', 'template'] as const) as k (k)}{@const rows = k === 'template' ? foundTpl : foundOff.filter((x) => x.kind === k)}{#if rows.length}<h4 class="h4 more" data-bk-found-kind={k}>{FOUND_KIND_SAID[k]}</h4><ul class="rows">{#each rows as x (x.key)}{@const o = found.find((y) => y.key === x.key)}{@const g = foundGp.find((y) => y.key === x.key)}<li class="inf" data-bk-found={x.flow === 'offer' ? x.n : undefined} data-bk-gp-found={x.flow === 'golden-path' ? x.n : undefined}><span class="t1">{#if g}<a href={`#/build/golden-paths/${encodeURIComponent(x.n)}`}>{x.n}</a>{:else}{x.n}{/if}</span><span class="s more">{o ? foundSaid(o) : `a template found in ${g?.pub || 'a catalog'}: it starts new services, so it is saved as a golden path`}</span>{#if x.acceptable}<span class="r"><a class="btn sm" href={cfAcceptHref(x.flow, x.n)} data-bk-accept={x.flow === 'offer' ? x.n : undefined} data-bk-found-flow={x.flow}>{x.verb}</a></span>{/if}</li>{/each}</ul>{/if}{/each}{#if FO.state === 'unknown'}<p class="more">What Pacto found running that nobody offers is unknown.</p>{:else if FO.state === 'known' && !FO.total && !foundTpl.length}<p class="more">Pacto found nothing running that nobody offers.</p>{/if}
     <!-- cold test 17 M9: no empty fold; a starter catalog with nothing left to offer says so in one line -->
     {#if !starters.length}<p class="more" data-bk-starters-done>Every offering in the {STARTER_LABEL} is offered already.</p>{:else}<details class="md"><summary>Starter catalog</summary><ul class="rows">{#each starters as x (x.name)}<li data-bk-starter={x.name}><span class="t1">{x.name} {x.version}</span><span class="s more">{STARTER_SRC[x.name] ?? 'in the starter catalog Pacto ships'}</span><span class="r"><Act action={{ owner: PLATFORM, verb: 'request', what: `an offering from ${x.name}` }} class="btn sm" href="{cfHref('offer', 1)}&use={encodeURIComponent(x.name)}">Start from it</Act></span></li>{:else}{/each}</ul></details>{/if}</section>
   <section class="sec" id="add-ref" aria-labelledby="bk-ar"><h2 id="bk-ar" class="h4">Add to the catalog from a reference</h2>

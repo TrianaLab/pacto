@@ -108,7 +108,7 @@
   const focusLive = $derived.by(() => {
     const s = focus.S; if (!s) return '';
     const cf = fact('service.callers', { object: s.name }), uf = fact('service.uses', { object: s.name });
-    const calls = sentence`${factSaid(cf, 'services', 'service')} ${agree(cf?.total, 'calls', 'call')} it, it calls ${factSaid(uf, 'dependencies')}`;
+    const calls = sentence`${factSaid(cf, 'services', 'service')} ${agree(cf.state === 'known' ? cf.total : null, 'calls', 'call')} it, it calls ${factSaid(uf, 'dependencies')}`;
     return `Focus on ${s.name}${calls ? `: ${calls}` : ''}. Escape returns to the whole fleet.`;
   });
   function leaveFocus() {
