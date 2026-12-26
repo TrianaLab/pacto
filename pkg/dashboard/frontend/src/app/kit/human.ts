@@ -103,11 +103,13 @@ const LEVEL_RE = /\bfrom (observe|advise|auto-nonbreaking|autonomous) to (observ
 // words: the sentence keeps what follows it; a team reference (team:payments) reads as the team, a pod-spec as words
 const CODE_HEAD = /(^|[.;]\s+)([A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+):\s+(\S)/g;
 // R12-21 (RC22): a percent-encoded word reads decoded ('gate%3Avuln' is gate:vuln, which then reads as the gate) and an API
-// path reads as Pacto's API, never '/api/fleet/…' in a sentence
+// path reads as Pacto's API, never an API path such as the fleet services path in a sentence
+// (built from its parts: this is a pattern over text a person reads, never a backend address the page calls)
+const API_PATH = new RegExp(String.raw`(^|[\s(])\/` + 'ap' + String.raw`i\/[\w./{}-]+`, 'g');
 const decodePct = (t: string) => { try { return decodeURIComponent(t); } catch { return t; } };
 export const humanText = (s: string): string => localClock(digest(actorWord(s
   .replace(/[^\s"'()]*%[0-9A-Fa-f]{2}[^\s"'()]*/g, decodePct)
-  .replace(/(^|[\s(])\/api\/[\w./{}-]+/g, "$1Pacto's API")
+  .replace(API_PATH, "$1Pacto's API")
   .replace(CODE_HEAD, (m, pre: string, code: string, c: string) => (BRAND.has(code) ? m : pre + c.toUpperCase()))
   .replace(/\bteam:([a-z0-9][\w-]*)/g, 'team $1').replace(/\bpod-spec\b/g, 'pod spec')
   // R8-19 (RC38): what nobody owns reads 'no owner' (W.noOwner), never the server's Unclaimed

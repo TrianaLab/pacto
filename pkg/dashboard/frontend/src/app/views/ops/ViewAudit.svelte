@@ -4,8 +4,7 @@
   import Empty from '../../kit/Empty.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
 import { registryRead, regsDown, regRead } from '../../data/facts.ts';
-  import { AUD_SEARCH_COVERS } from '../../data/api/audit.ts';
-  import { AUD_PER, AUD_RANGES, AUD_KEYS, exportAudit, auditQuery, scopeLifted } from '../../data/ax/reads.ts';
+  import { AUD_SEARCH_COVERS, AUD_PER, AUD_RANGES, AUD_KEYS, exportAudit, auditQuery, scopeLifted } from '../../data/ax/reads.ts';
   // viewAudit(): every artifact and referrer Pacto stored, from get-audit. The server filters, counts the
   // facets and the days and pages the stream; the chain view and a zoomed event read one wide page of the same filters.
   // A registry Pacto cannot read is Unknown: its events are not counted, and missing means unknown, never none.
