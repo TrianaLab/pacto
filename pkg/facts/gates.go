@@ -21,6 +21,7 @@ func init() {
 		"step.checksWaiting":  func(g StepGate) bool { return g.In && g.Result == "waiting" },
 		"step.checksUnknown":  func(g StepGate) bool { return g.In && g.Result == "unknown" },
 		"step.checksNotRun":   func(g StepGate) bool { return g.In && g.Result == "notrun" },
+		"step.checksNotHere":  func(g StepGate) bool { return g.In && g.Result == "nothere" },
 		"step.checksAccepted": func(g StepGate) bool { return g.In && g.Result == "accepted" },
 		"step.checksPassing":  func(g StepGate) bool { return g.In && g.Result == "pass" },
 	} {

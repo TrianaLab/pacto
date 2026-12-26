@@ -148,7 +148,7 @@ func (s *Server) fleetTeam(ctx context.Context, in *fleetTeamInput) (*fleetTeamO
 	if len(decls) == 0 && len(rules) == 0 {
 		return nil, huma.Error404NotFound("no contract you may see and no owner-policy rule names " + owner)
 	}
-	now, asOf := s.now(), q.ProductMeta().AsOf
+	now, asOf := s.now(), q.AsOf()
 	ans := &TeamAnswer{Meta: q.ProductMeta(), Owner: productview.Ref(fleet.OwnerRef(owner)), Pending: []TeamPending{}}
 	members := memberSet{}
 	services := map[fleet.ServiceKey]bool{}

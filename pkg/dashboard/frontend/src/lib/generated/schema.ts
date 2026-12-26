@@ -15698,6 +15698,11 @@ export interface components {
              * @description Of In, the gates the platform map names
              */
             inPlatform: number;
+            /**
+             * Format: int64
+             * @description Gates this Stage does not run, whose evidence is not observable here: never a pass, never a failure
+             */
+            notHere: number;
             /** Format: int64 */
             notRun: number;
             /** Format: int64 */
@@ -15795,7 +15800,7 @@ export interface components {
             /** @description What makes a gate that failed or that Pacto could not tell pass, in words */
             remedy?: string;
             /** @enum {string} */
-            result: "pass" | "fail" | "unknown" | "waiting" | "accepted" | "notrun";
+            result: "pass" | "fail" | "unknown" | "waiting" | "accepted" | "notrun" | "nothere";
             /** @description The rule, in words */
             rule: string;
             /**
