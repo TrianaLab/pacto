@@ -202,6 +202,7 @@ func (d *demoDelivery) snapshot() *demoViews {
 // promoter, which then takes the lock; nil runs it at once, under the lock
 // the caller holds.
 func newDemoDelivery(now func() time.Time, later func(func())) (*demoDelivery, error) {
+	lastWrite = time.Time{} // a new engine starts the story clock at its load again (storyNow)
 	_, key, _ := ed25519.GenerateKey(rand.Reader) // crypto/rand never fails
 	sum := sha256.Sum256(key.Public().(ed25519.PublicKey))
 	d := &demoDelivery{now: now, later: later, persona: story.PayAgent.Name, approvals: map[string]delivery.ApprovalSpec{},

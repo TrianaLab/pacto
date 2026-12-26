@@ -10,4 +10,5 @@
 </script>
 
 <!-- R6-40: each contact point is its own word (a space between the pills), never one run-together name to a screen reader -->
-{#each shown as l, i (i)}{i ? ' ' : ''}<a class="chipl" href={l.href} title={l.title} rel={l.href?.startsWith('mailto:') ? undefined : 'noopener'}>{l.label}</a>{/each}
+<!-- R13-25 (RC52): a contact point with no address (a chat or on-call name with no link) reads as text, never link styling with no href -->
+{#each shown as l, i (i)}{i ? ' ' : ''}{#if l.href}<a class="chipl" href={l.href} title={l.title} rel={l.href.startsWith('mailto:') ? undefined : 'noopener'}>{l.label}</a>{:else}<span class="chip" title={l.title}>{l.label}</span>{/if}{/each}
