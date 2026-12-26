@@ -22,3 +22,17 @@ it('every detector browser context answers the dirty-form guard before its first
   expect(seen.length, 'browser contexts found').toBeGreaterThan(20);
   expect(bad, 'contexts that open a page before answering the guard: pass the context to memServe or leaveGuard').toEqual([]);
 });
+
+// the guard asks twice over: its confirm on a change of address inside the page, and the browser's own question (beforeunload)
+// on a reload or a new address. A listener on the context turns Playwright's own accept of beforeunload off, so leaveGuard
+// answers both, or every route reset over typed input aborts its load (crawl build-service at 390, path-graph unvisited)
+it('leaveGuard answers the confirm and the reload question, and dismisses any other dialog', async () => {
+  const { leaveGuard } = await import('../../../e2e-functional/serve-mem.mjs');
+  let on: ((d: unknown) => unknown) | undefined;
+  leaveGuard({ on: (_: string, f: (d: unknown) => unknown) => { on = f; } });
+  const ask = (type: string, message: string) => { const got: string[] = []; on!({ type: () => type, message: () => message, page: () => null, accept: async () => { got.push('accept'); }, dismiss: async () => { got.push('dismiss'); } }); return got; };
+  expect(ask('beforeunload', '')).toEqual(['accept']);
+  expect(ask('confirm', 'The service you are building is not saved. Discard it?')).toEqual(['accept']);
+  expect(ask('confirm', 'Delete everything?')).toEqual(['dismiss']);
+  expect(ask('alert', 'hello')).toEqual(['dismiss']);
+});
