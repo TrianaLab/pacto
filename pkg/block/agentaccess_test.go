@@ -61,15 +61,24 @@ func TestAgentAccessBindings(t *testing.T) {
 // names calls only its tools; anyone else is not the grant's to narrow.
 func TestAgentAccessToolsNarrowOnlyTheNamedIdentities(t *testing.T) {
 	grant := map[string]any{"identities": []any{"agent@acme.io"}, "tools": []any{"pacto_fleet_get", "pacto_block_plan"}}
-	if tools, governed := AgentAccessTools(grant, "agent@acme.io"); !governed || len(tools) != 2 || tools[1] != "pacto_block_plan" {
+	if tools, governed := AgentAccessTools(grant, "agent@acme.io", true); !governed || len(tools) != 2 || tools[1] != "pacto_block_plan" {
 		t.Fatalf("named identity: %v %v", tools, governed)
 	}
 	for _, user := range []string{"alice@acme.io", ""} {
-		if _, governed := AgentAccessTools(grant, user); governed {
+		if _, governed := AgentAccessTools(grant, user, false); governed {
 			t.Fatalf("%q is not named, yet governed", user)
 		}
 	}
-	if _, governed := AgentAccessTools(nil, "agent@acme.io"); governed {
-		t.Fatal("no grant governs nobody")
+}
+
+// TestAgentAccessToolsDroppedAgentGetsNoTool (SEC-C2-AGENT-01): an agent
+// the applied grant no longer names (dropped, or the whole grant revoked to
+// the empty grant) is governed with no tool, never left ungoverned.
+func TestAgentAccessToolsDroppedAgentGetsNoTool(t *testing.T) {
+	dropped := map[string]any{"identities": []any{"other@acme.io"}, "tools": []any{"pacto_fleet_get"}}
+	for name, values := range map[string]map[string]any{"dropped": dropped, "revoked": nil} {
+		if tools, governed := AgentAccessTools(values, "agent@acme.io", true); !governed || len(tools) != 0 {
+			t.Fatalf("%s: an unnamed agent reads %v %v, want governed with no tool", name, tools, governed)
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -674,6 +675,17 @@ func agentAccessGrant(path string) pactomcp.ToolGrant {
 		if err != nil {
 			return nil, true
 		}
-		return block.AgentAccessTools(values, pactomcp.CallerFrom(ctx))
+		return block.AgentAccessTools(values, pactomcp.CallerFrom(ctx), callerIsAgent(ctx))
 	}
+}
+
+// callerIsAgent says whether the request's caller is an agent: the class
+// the delivery review gave it or, without delivery, the default identity
+// policy's class of the reviewed person.
+func callerIsAgent(ctx context.Context) bool {
+	if class := pactomcp.CallerClassFrom(ctx); class != "" {
+		return class == string(delivery.ClassAgent)
+	}
+	p, _ := personFrom(ctx)
+	return delivery.DefaultClassPolicy().Classify(delivery.Identity{User: cmp.Or(p.User, pactomcp.CallerFrom(ctx)), Groups: p.Groups}) == delivery.ClassAgent
 }

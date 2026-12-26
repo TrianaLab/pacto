@@ -113,11 +113,14 @@ func listOf(v any) []string {
 }
 
 // AgentAccessTools is the tools the applied grant values let user call
-// over MCP, and whether the grant names user at all: an identity it names
-// calls only its tools, and a caller it does not name is no concern of it.
-func AgentAccessTools(values map[string]any, user string) ([]string, bool) {
-	if user == "" || !slices.Contains(listOf(values["identities"]), user) {
-		return nil, false
+// over MCP, and whether the grant governs user at all: an identity it names
+// calls only its tools, an agent it does not name (agent: the caller's
+// class is agent) calls none, so dropping an agent from the grant or
+// revoking the whole grant narrows that agent instead of lifting its limit,
+// and a person it does not name is no concern of it.
+func AgentAccessTools(values map[string]any, user string, agent bool) ([]string, bool) {
+	if user != "" && slices.Contains(listOf(values["identities"]), user) {
+		return listOf(values["tools"]), true
 	}
-	return listOf(values["tools"]), true
+	return nil, agent
 }
