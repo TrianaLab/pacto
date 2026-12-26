@@ -63,17 +63,17 @@ func TestDemoResetDropsKeptWrites(t *testing.T) {
 // its replay at the kept start (demoStart), never at the load's clock, so two loads of the same browser list the same
 // "Waiting since", approval and run times. A time.Now() in the seeding part of main() is the defect class.
 func TestDemoBootSeedsAtTheKeptStart(t *testing.T) {
-	b, err := os.ReadFile("main_wasm.go")
+	b, err := os.ReadFile("boot.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := string(b)
-	from, to := strings.Index(s, "func main() {"), strings.Index(s, "d.recorded = audit.operation")
+	from, to := strings.Index(s, "func bootDemo("), strings.Index(s, "d.recorded = audit.operation")
 	if from < 0 || to < from {
-		t.Fatal("main_wasm.go: boot markers moved")
+		t.Fatal("boot.go: boot markers moved")
 	}
 	if seed := s[from:to]; strings.Contains(seed, "time.Now()") {
-		t.Fatal("main_wasm.go seeds a fixture at the load's clock (time.Now()); seed at demoStart so two loads agree")
+		t.Fatal("boot.go seeds a fixture at the load's clock (time.Now()); seed at demoStart so two loads agree")
 	}
 	if !strings.Contains(s[from:to], "atWrite(demoStart.UnixMilli(), func() {\n\t\tif d, err = newDemoDelivery(") {
 		t.Fatal("the seeded delivery must be built inside atWrite(demoStart)")

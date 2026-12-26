@@ -305,8 +305,10 @@ describe('home data: Accept range', () => {
     vi.spyOn(api, 'fleetAccept').mockResolvedValue({ command: 'pacto accept orders', plan: { intentDigest: 'sha256:abc', service: 'orders', version: '1.2.0', subject: 's', whoMayAccept: 'the owner', ranges: [{ field: 'dependencies[0].compatibility', value: '^1.0', proposed: '^2.0' }] } } as never);
     const ex = vi.spyOn(api, 'fleetAcceptExecute').mockResolvedValue({ record: 'rec-1', state: 'signed' } as never);
     vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ service: {} } as never); // the service's page answers
+    // the confirm asks the one permission answer of the team that owns the service
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ owner: 'team:checkout' }] } as never);
     const p = await acceptPlan('accept:range:orders');
-    expect(p).toMatchObject({ signed: true, plan: ['dependencies[0].compatibility: ^1.0 → ^2.0'] });
+    expect(p).toMatchObject({ signed: true, owner: 'checkout', plan: ['dependencies[0].compatibility: ^1.0 → ^2.0'] });
     expect(await acceptConfirm('accept:range:orders')).toEqual({ receipt: expect.stringMatching(/^Signed as .+\. The Audit log keeps the record\.$/) });
     expect(ex.mock.calls[0][0]).toEqual({ serviceKey: 'service:orders', intentDigest: 'sha256:abc', mode: 'sign' });
   });
@@ -314,7 +316,8 @@ describe('home data: Accept range', () => {
   it('shows a refusal in words with the command that does it instead, never its code', async () => {
     vi.spyOn(api, 'fleetAccept').mockResolvedValue({ refusal: { code: 'AcceptNothingProposed', message: 'Nothing to accept', cli: 'pacto accept orders', command: 'pacto accept orders', mcp: 'pacto_accept' } } as never);
     // refused: the dialog offers no Accept button (refused disables it) and says why and what does it instead
-    expect(await acceptPlan('accept:range:orders')).toMatchObject({ refused: 'Nothing to accept. Change what the cause names, then try again.', plan: ['Nothing is accepted: Pacto could not plan it.'] });
+    vi.spyOn(api, 'fleetEntities').mockRejectedValue(new Error('down')); // no owner read: asked of nobody named, never guessed
+    expect(await acceptPlan('accept:range:orders')).toMatchObject({ owner: '', refused: 'Nothing to accept. Change what the cause names, then try again.', plan: ['Nothing is accepted: Pacto could not plan it.'] });
     vi.spyOn(api, 'fleetAccept').mockRejectedValue({ status: 500, message: 'down' } as never);
     expect((await acceptPlan('accept:range:orders'))?.refused).toContain('Down.');
     await expect(acceptConfirm('accept:range:other')).rejects.toThrow('open Accept range again');

@@ -114,7 +114,7 @@ func TestGroupByServiceOwnerDomainRepositoryEnvironment(t *testing.T) {
 		"owner":       "alice,checkout,unknown,unowned",
 		"domain":      "commerce,none,unknown",
 		"repository":  "github.com/acme/shop,unknown",
-		"environment": "production,staging,none",
+		"environment": "production,staging,environment unknown",
 	} {
 		st := aggBy(s, by, unrestrictedScope(t))
 		if got := labels(st.Groups); got != want {
@@ -429,7 +429,7 @@ func TestGroupsWithOneLabelStayApart(t *testing.T) {
 func TestGroupsSortOnlyUnnamedLast(t *testing.T) {
 	staging, beta := diffOf("a"), diffOf("b")
 	staging.Environment, beta.Environment = "staging", "(beta)"
-	if got := labels(aggBy(set(staging, beta, diffOf("c")), "environment", Scope{}).Groups); got != "(beta),staging,none" {
+	if got := labels(aggBy(set(staging, beta, diffOf("c")), "environment", Scope{}).Groups); got != "(beta),staging,environment unknown" {
 		t.Fatalf("groups = %s", got)
 	}
 }

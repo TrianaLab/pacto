@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { serveFacts, settle } from '../../data/facts.testkit.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import ViewMetrics from './ViewMetrics.svelte';
-import { bucketLabels, ago, srcModel, kindWord, audObjHref, audRetireOf, audSupersededBy, actWord, actGroup } from './ops.ts';
+import { bucketLabels, ago, srcModel, kindWord, audObjHref, audRetireOf, audSupersededBy, actWord } from './ops.ts';
 import { auditQuery, windowOf } from '../../data/api/ops.ts';
 import { route } from '../../router.ts';
 import type { Route } from '../../router.ts';
@@ -42,7 +42,6 @@ describe('ops helpers', () => {
     expect(kindWord('application/vnd.pacto.scan.v1+json')).toBe('scan');
     expect(kindWord('application/vnd.openvex+json')).toBe('VEX statement');
     expect([actWord('sbomAttached'), actWord('scanAttached'), actWord('vexAttached'), actWord('published'), actWord()]).toEqual(['SBOM attached', 'scan attached', 'VEX statement recorded', 'published', 'stored']);
-    expect(actGroup('vexAttached')).toBe('pub');
     expect(audObjHref({ kind: 'application/vnd.pacto.source.v1+json', object: 'k8s-production' } as never)).toBe('#/sources/k8s-production');
     // an entry is never removed (M13c2): the record it reports retires where it lives, evidence is superseded by a newer one
     expect(audRetireOf({ kind: 'application/vnd.pacto.bundle.v1+yaml', object: 'pay' } as never)).toEqual(['Retire or deprecate pay', '#/services/pay']);

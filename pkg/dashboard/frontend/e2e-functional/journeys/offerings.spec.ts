@@ -75,7 +75,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     await c.click(view(page).locator(`a[href="#/offerings/${OFFER}"]`).first());
     await expect(title(page)).toHaveText(OFFER);
     await c.click(view(page).locator('.tabs a', { hasText: 'How it is built' }));
-    await expect(view(page).locator('#impl-h'), 'one interface and its adapters').toContainText(/1 interface · \d+ adapters?/);
+    await expect(view(page).locator('#impl-h'), 'one interface and its adapters').toContainText(/1 interface · the adapters? below/); // no figure the page would count itself (every figure is served)
     expect(page.url()).not.toMatch(/#\/(interfaces|adapters)\//);
   });
   test('[UC-OFFER-REQUEST] edge: J3b on a service that uses it already selects it to change its settings, an unknown offering is said so and a value outside its range is refused at its field', async ({ page }) => {

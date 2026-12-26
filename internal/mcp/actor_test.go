@@ -75,9 +75,6 @@ func TestActorKindOfSources(t *testing.T) {
 	if WithCallerClass(context.Background(), "", "user") != context.Background() {
 		t.Error("an empty class says nothing")
 	}
-	if CallerClassFrom(reviewed) != "agent" || CallerClassFrom(context.Background()) != "" {
-		t.Error("CallerClassFrom")
-	}
 	if ActorKindFrom(context.Background()) != ActorUnknown || ActorKindFrom(WithActorKind(context.Background(), ActorHuman)) != ActorHuman {
 		t.Fatal("ActorKindFrom")
 	}
@@ -171,5 +168,13 @@ func TestHandlersSeeActorKind(t *testing.T) {
 	})(context.Background(), req, nil)
 	if seen != ActorAgent {
 		t.Fatalf("handler saw %q", seen)
+	}
+}
+
+// TestCallerClassFrom: the class WithCallerClass stored, empty when nothing
+// classified the caller.
+func TestCallerClassFrom(t *testing.T) {
+	if CallerClassFrom(WithCallerClass(context.Background(), "agent", "service-account")) != "agent" || CallerClassFrom(context.Background()) != "" {
+		t.Error("CallerClassFrom")
 	}
 }

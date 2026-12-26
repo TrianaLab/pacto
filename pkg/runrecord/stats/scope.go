@@ -27,6 +27,13 @@ const (
 	keyNone    = "(none)"
 )
 
+// EnvironmentUnknown is the bucket of the records that name no environment
+// (environmentOf finds none): grouped by environment they are its group,
+// labelled "environment unknown", and an environment scope that names it
+// keeps them, so a record is never dropped silently, never counted under a
+// named environment such as prod and never read as 0.
+const EnvironmentUnknown = keyUnknown
+
 // Placement is where the fleet snapshot puts a service.
 type Placement struct {
 	OwnerKey      string
@@ -279,7 +286,7 @@ func groupKey(r runrecord.Record, by string, sc Scope) (key, label string) {
 		if env, _, ok := environmentOf(r); ok {
 			return env, env
 		}
-		return keyNone, "none"
+		return EnvironmentUnknown, "environment unknown"
 	}
 	return r.Service, r.Service
 }

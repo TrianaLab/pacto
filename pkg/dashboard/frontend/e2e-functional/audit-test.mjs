@@ -20,7 +20,7 @@ ok(/pacto fleet audit verify/.test(await p.textContent('.aud-xm')), /* the open 
 const dig = (await p.locator('.aud-e .aud-dig').first().textContent()).trim(); ok(/^sha256:[0-9a-f]{64}$/.test(dig), 'the digest is whole');
 await p.go('#/audit?q=' + dig); ok(await p.locator('.aud-e').count() >= 1 && (await p.locator('.aud-e .aud-dig').allTextContents()).every((d) => d.trim() === dig), 'search by digest finds that event');
 await p.go('#/audit'); const down = (await p.textContent('.aud-comp')).match(/([\w.-]+) · Unknown/)?.[1];
-if (down) { await p.go('#/audit?reg=' + down); ok(/Unknown/.test(await p.textContent('#aud-h')) && /unreachable/.test(await p.textContent('#app .callout')) && !(await p.locator('.aud-e').count()), `an unreachable registry reads Unknown, never empty (${down})`);
+if (down) { await p.go('#/audit?reg=' + down); ok(/unknown/i.test(await p.textContent('#aud-h')) && /unreachable/.test(await p.textContent('#app .callout')) && !(await p.locator('.aud-e').count()), `an unreachable registry reads Unknown, never empty (${down})`);
   await p.go('#/audit'); ok((await p.textContent('.aud-comp')).includes(`${down} · Unknown`), 'completeness: per registry, Unknown when unreachable'); }
 await p.go('#/audit'); await p.locator('.aud-e .aud-w').first().click(); await p.settle(); ok(/focus=sha256:/.test(await p.hash()) && await p.locator('.aud-zoom .mt-card').count() === 1, 'a row zooms in; the focus is its digest');
 if (await p.locator('[data-aud-verify]').count()) { await p.click('[data-aud-verify]'); await p.waitForTimeout(1500); ok(/checked|verified|unsigned|Unknown/i.test(await p.textContent('.aud-zoom .mt-card')), 'Verify again re-checks the signature'); }

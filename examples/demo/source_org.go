@@ -295,7 +295,7 @@ func orgProvenance(name, digest string) *fleet.BundleProvenance {
 	}
 }
 
-// demoOwnerPolicy names the people of each persona team (W03): team
+// demoOwnerPolicy names the people of each persona team (W03) and each other owning team's lead (teamLeads): team
 // platform, which owns the offerings and declares no contract contact, has
 // members a reader can ask, the same people the Switch person menu lists.
 func demoOwnerPolicy(context.Context) (*delivery.OwnerPolicy, string) {
@@ -307,5 +307,22 @@ func demoOwnerPolicy(context.Context) (*delivery.OwnerPolicy, string) {
 			}
 		}
 	}
+	// every other team that owns a demo service names its lead (R13-08): its page lists a person who may act for it
+	for team, lead := range teamLeads {
+		p.Teams[team] = append(p.Teams[team], delivery.SignerRule{Name: lead[0], Issuer: demoIssuer, Subject: "^" + regexp.QuoteMeta(lead[1]) + "$"})
+	}
 	return p, ""
+}
+
+// teamLeads are the leads of the teams that own a demo service and no persona
+// belongs to, as their display name and sign-in: the owner policy names them,
+// so every owning team has a person who may act for it (R13-08, RC38).
+var teamLeads = map[string][2]string{
+	"content-team": {"Nora Lind", "nora@example.com"}, "finance-team": {"Omar Haddad", "omar@example.com"},
+	"ledger-team": {"Ines Duarte", "ines@example.com"}, "media-team": {"Kenji Sato", "kenji@example.com"},
+	"messaging-team": {"Rosa Klein", "rosa@example.com"}, "mobile-team": {"Tariq Aziz", "tariq@example.com"},
+	"payments-ops": {"Mei Chen", "mei@example.com"}, "pricing-team": {"Lucas Moreau", "lucas@example.com"},
+	"reviews-team": {"Priya Nair", "priya@example.com"}, "risk": {"Hugo Berg", "hugo@example.com"},
+	"search-team": {"Ada Okafor", "ada@example.com"}, "team-bookings": {"Ivan Petrov", "ivan@example.com"},
+	"team-storage": {"Sofia Rossi", "sofia@example.com"},
 }

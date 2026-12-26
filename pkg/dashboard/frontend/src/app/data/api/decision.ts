@@ -200,15 +200,18 @@ export const withHandover = (where: Station[], next: { env: string; sub: string 
 // gone: the operation as its history entry recorded it, for a cluster that deleted the object once it concluded (a
 // withdrawn request's finalizer concludes it Cancelled, then the apiserver deletes it): its decision page still reads it
 type Found = { ns: string; name: string; gone?: DeliveryOperation };
-async function inHistory(id: string): Promise<Found | null> {
+async function inHistory(ref: string): Promise<Found | null> {
+  // a decision's address names its namespace (prod/payments-reconciler-promote-…, as a To decide row links it): the
+  // history names the operation alone, in that namespace
+  const k = ref.indexOf('/'), at = k > 0 ? ref.slice(0, k) : '', id = ref.slice(k + 1);
   const seen = new Set<string>();
   for (let offset = 0, i = 0; i < 10; i++) {
     const h = await api.deliveryHistory('', '', { limit: 200, offset }).catch(() => null);
-    const sh = h?.histories?.find((x) => x.entries?.some((e) => e.operation === id));
+    const sh = h?.histories?.find((x) => (!at || x.namespace === at) && x.entries?.some((e) => e.operation === id));
     const e = sh?.entries?.find((x) => x.operation === id);
     if (sh && e) return { ns: sh.namespace, name: id, gone: { operation: { metadata: { namespace: sh.namespace, name: id }, spec: { type: e.type, stage: sh.stage, actor: { user: e.actor } },
       status: { phase: e.phase || 'Concluded', outcome: e.outcome, reason: e.reason, times: { finished: e.finished }, approvals: e.approvals } }, actions: [], versions: h?.versions } as unknown as DeliveryOperation };
-    for (const x of h?.histories ?? []) seen.add(x.namespace);
+    for (const x of h?.histories ?? []) if (!at || x.namespace === at) seen.add(x.namespace);
     if (!h?.page?.nextOffset) break;
     offset = h.page.nextOffset;
   }

@@ -2,6 +2,7 @@
 // and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
+import { PLATFORM } from '../../../lib/session.svelte.ts';
 import { possessive } from '../../kit/words.ts';
 import { W } from '../../kit/words.ts';
 import { refusalOf } from '../errors.ts';
@@ -946,7 +947,7 @@ export function installSettingsActs() {
     const steps = [`Publish version ${possessive(v)} values again as a new signed version`, 'The operator reconciles it; the history keeps every version'];
     const d = await readSettingsDecl();
     const h = d.history.find((x) => versionOf(x) === v);
-    if (!h) return { title, plan: steps, impact: '', why: '', signed: false, done: title, refused: `Pacto reads no settings version ${v}: it may be outside the newest ten.` };
+    if (!h) return { title, owner: PLATFORM, plan: steps, impact: '', why: '', signed: false, done: title, refused: `Pacto reads no settings version ${v}: it may be outside the newest ten.` };
     const values = (h.values ?? {}) as Record<string, unknown>;
     let refused: string | undefined;
     try {
@@ -954,7 +955,8 @@ export function installSettingsActs() {
       planned.set(id, { values, intent: p.intentDigest ?? '', ticket: p.signTicket });
       if (p.refusals?.length) refused = p.refusals.map(refusalLine).join(' ');
     } catch (e) { refused = refusalLine(refusalOf(e)); }
-    return { title, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Rolled back settings to version ${v}`, refused };
+    // the settings are the platform's (the server's owner of every block kind but a service): the confirm asks it
+    return { title, owner: PLATFORM, plan: steps, impact: 'Settings return to what they were in that version; a sensitive setting waits for a second person.', why: d.write ? 'You may change the settings of this installation.' : 'Pacto plans it; publishing needs the settings write permission.', signed: true, done: `Rolled back settings to version ${v}`, refused };
   };
   actions.confirm = async (id) => {
     if (!id.startsWith(P)) return confirm(id);

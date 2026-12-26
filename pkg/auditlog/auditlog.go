@@ -136,6 +136,9 @@ type Bucket struct {
 	// Actions split Count by action, most first (at most MaxFacetValues); ""
 	// counts the events that name none.
 	Actions []Count `json:"actions" doc:"Count split by action (io.pacto.action), most first; an empty value counts the events that name none"`
+	// Groups split Count by kind of action (Group), most first: every event
+	// of the day once, so the groups add up to Count.
+	Groups []Count `json:"groups" doc:"Count split by kind of action: pub (published, signed, imported or evidence), ok (approved, promoted or provisioned), warn (waiting, emergency access or changed without a plan), err (refused) or neutral (retired, deleted and every other action); they add up to count"`
 }
 
 // RegistryState is how far one registry's part of an answer can be trusted.
@@ -203,7 +206,24 @@ func (rd Reader) Read(f Filter, visible func(object string) bool) (Page, error) 
 	if err != nil {
 		return Page{}, err
 	}
-	t := &tally{f: f, sets: f.sets(), visible: visible, after: after, limit: min(cmp.Or(max(f.Limit, 0), DefaultLimit), MaxLimit),
+	t := rd.run(f, visible, after, false)
+	return t.page(), nil
+}
+
+// Every is every event f selects, newest first, past every page and with no
+// bound, beside the counts of its first page: one pass of the tally Read
+// counts Total with, so the events a figure lists (fact audit.events) are
+// exactly the ones the page counts.
+func (rd Reader) Every(f Filter, visible func(object string) bool) ([]Event, Page) {
+	t := rd.run(f, visible, nil, true)
+	slices.SortFunc(t.every, compare)
+	return t.every, t.page()
+}
+
+// run is one pass of f over every registry; all keeps each event that
+// passes (Every) instead of the page from after.
+func (rd Reader) run(f Filter, visible func(string) bool, after *cursor, all bool) *tally {
+	t := &tally{f: f, sets: f.sets(), visible: visible, after: after, all: all, limit: min(cmp.Or(max(f.Limit, 0), DefaultLimit), MaxLimit),
 		days: map[int64]map[string]int{}, envs: map[string]int{}, p: Page{Completeness: Complete}}
 	t.envless = f
 	t.envless.Environments = nil
@@ -213,7 +233,7 @@ func (rd Reader) Read(f Filter, visible func(object string) bool) (Page, error) 
 	for _, host := range rd.registries() {
 		t.registry(rd.Index, host)
 	}
-	return t.page(), nil
+	return t
 }
 
 // tally is one Read: one pass over the window counts the facets, the days
@@ -230,6 +250,9 @@ type tally struct {
 	days    map[int64]map[string]int
 	top     []Event
 	p       Page
+	// all keeps every event that passes in every (Every), not the page
+	all   bool
+	every []Event
 	// owns is the chain of each artifact digest the filter passes, refs the
 	// subject and own chain of each referrer it passes (Page.Chains)
 	owns map[string]string
@@ -271,7 +294,10 @@ func (t *tally) add(e *ociindex.Entry, dangling bool) {
 	if mask == 0 {
 		t.p.Total++
 		t.addChain(e)
-		if t.after.admits(e) {
+		switch {
+		case t.all:
+			t.every = append(t.every, event(e, dangling))
+		case t.after.admits(e):
 			t.top = keep(t.top, e, dangling, t.limit+1)
 		}
 	}
@@ -352,7 +378,7 @@ func (t *tally) page() Page {
 		for _, c := range t.days[d] {
 			n += c
 		}
-		p.Buckets = append(p.Buckets, Bucket{Day: time.Unix(d*86400, 0).UTC(), Count: n, Actions: facet(t.days[d], nil)})
+		p.Buckets = append(p.Buckets, Bucket{Day: time.Unix(d*86400, 0).UTC(), Count: n, Actions: facet(t.days[d], nil), Groups: groups(t.days[d])})
 	}
 	return p
 }

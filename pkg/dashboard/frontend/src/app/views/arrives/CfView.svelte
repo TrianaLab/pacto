@@ -2,6 +2,7 @@
   import { IMPORT_DOOR } from '../../data/flows/found.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { docsAt } from '../../kit/docs.ts';
+  import { focusField } from '../../kit/post.ts';
   import { hrefFor } from '../../router.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { writtenSaid } from '../../data/changeFlow.ts';
@@ -150,7 +151,7 @@
   let ownerOk = $state(true);
   // the field a validation reason names, brought into view and focused (the Review's Fix it and Continue's Go to it alike)
   // a field that is a group (step 1's list of golden paths) takes the focus on its first control, so the click lands somewhere
-  const goField = (f: string) => { const el = document.querySelector<HTMLElement>(`[data-cff="${CSS.escape(f)}"]`) ?? document.querySelector<HTMLElement>(`[name="${CSS.escape(f)}"]`); const FOC = 'input:not([type=hidden]), select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])'; const t = el && !el.matches(FOC) ? (el.querySelector<HTMLElement>(`:is(${FOC}):not(:disabled)`) ?? el) : el; el?.scrollIntoView?.({ block: 'center' }); t?.focus({ preventScroll: true }); };
+  const goField = (f: string) => { const el = document.querySelector<HTMLElement>(`[data-cff="${CSS.escape(f)}"]`) ?? document.querySelector<HTMLElement>(`[name="${CSS.escape(f)}"]`); const FOC = 'input:not([type=hidden]), select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])'; const t = el && !el.matches(FOC) ? (el.querySelector<HTMLElement>(`:is(${FOC}):not(:disabled)`) ?? el) : el; if (t) void focusField(() => t, 1); };
   const errs = $derived(builds ? [...cfErrs(d, taken === false, taken === true), ...(ownerOk ? [] : [{ f: 'owner', step: 3, code: 'ArgumentInvalid', msg: 'Pick an owner team Pacto reads.' }]), ...(adMissing.length ? [{ f: 'ad.' + adMissing[0].k, step: 3, code: 'ParameterRequired', msg: `Fill in what the adapter needs: ${adMissing.map((l) => labelOf(l.k).toLowerCase()).join(', ')}.` }] : [])] : []);
   // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
   // a pick whose own step still refuses it (a name already in the catalog) holds the flow there too: the later steps never
@@ -186,9 +187,23 @@
   // R9-10 (RC46): a pick of another source is a new draft (cfRepick): nothing the old source set (its adapter, version,
   // values, environments, name hint) carries over; the draft it replaced is offered back once, with Undo
   function pick(it: CfPick) {
-    const r = cfRepick($state.snapshot(d) as typeof d, it, touched.name && !!d.name);
+    const keep = touched.name && !!d.name;
+    const r = cfRepick($state.snapshot(d) as typeof d, it, keep);
     d = r.d; flow.reset(); input();
+    if (!keep) void freeName(d.name);
     if (r.was?.pick) { const was = r.was; toast(`Started a new draft from ${it.title}. Your draft from ${was.pick!.title} was replaced.`, { act: ['Undo', () => { d = was; }] }); }
+  }
+  // a name the pick gave (never one the person typed) that another block already has moves to the first free one
+  // (agent-sandbox-2, as the builder names a second pacto), so a pick never opens on a NameTaken the person did not make;
+  // a typed name is checked as typed. A read that fails leaves the name as picked, and its field says what Pacto read
+  async function freeName(base: string) {
+    if (!builds || !base) return;
+    for (let i = 1; i <= 9; i++) {
+      const n = i === 1 ? base : `${base.slice(0, 61)}-${i}`;
+      const t = await isDeclared(k, n).catch(() => null);
+      if (t == null || touched.name || (d.name !== base && d.name !== n)) return;
+      if (!t) { if (d.name !== n) { d.name = n; input(); } return; }
+    }
   }
   // a step change (Continue, Back, a step link) starts the new step at its heading: the page at
   // the top and focus on the heading the live region names
@@ -357,7 +372,7 @@
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'Where can teams use it?' : 'Who owns it?'}</h2>
     {#if k === 'offer' && d.pick?.src === 'iface'}<section class="cf-avail cf-built" aria-labelledby="cf-ad-h"><h3 class="h4" id="cf-ad-h">How it is built</h3>
       {#if ifStart === undefined}<p class="more" role="status">Pacto is reading the adapters of {d.pick.id}…</p>
-      {:else if !ifStart}<p class="more">No offering Pacto reads implements {d.pick.id} yet, so its pinned reference is unknown. <a href="#/build/catalog?import=interface">Import it</a> by digest first.</p>
+      {:else if !ifStart}<!-- the adapter the step asks for cannot be picked here: Go to it lands on the import that makes one pickable --><p class="more" data-cff="adapter">No offering Pacto reads implements {d.pick.id} yet, so its pinned reference is unknown. <a href="#/build/catalog?import=interface">Import it</a> by digest first.</p>
       {:else}<label class="fld"><span>Adapter in every environment</span><select data-cfadapter="default" data-cff="adapter" value={d.adapters?.[''] ?? ''} onchange={(e) => setAdapter('', e.currentTarget.value)} aria-describedby="cf-e-adapter" aria-invalid={fe('adapter') ? 'true' : undefined}><option value="">Pick an adapter</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{@render ferr('adapter')}
         {#if envNames.length}<details class="md cf-envad"><summary>A different adapter in one environment</summary>{#each envNames as e (e)}<label class="fld"><span>In {e}</span><select data-cfadapter={e} value={d.adapters?.[e] ?? ''} onchange={(ev) => setAdapter(e, ev.currentTarget.value)}><option value="">the adapter above</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{/each}</details>{/if}
         {#if d.adapters?.['']}<div class="cf-adfields" data-cf-adfields data-cff="adapterValues" tabindex="-1">{#if adSchema === undefined}<p class="more" role="status">Pacto is reading what {adapterLabel(d.adapters[''])} needs…</p>{:else if adSchema === null}<p class="more" data-cf-adfields-unknown>Pacto could not read what {adapterLabel(d.adapters['']) || 'the adapter'} needs: unknown, not none. Review and publish names any value it still needs.</p>{:else if adFields.length}<h4 class="h4">What {adapterLabel(d.adapters['']) || 'the adapter'} needs from the platform</h4><SchemaForm schema={adSchema} vals={adForm} onset={() => setAd({ ...adForm })} check={null} eager={!!tried[3]} unchecked="Review and publish checks these with the rest of the offering." name={(f) => 'ad.' + f} at="adapterValues." given={[...(tried[3] ? adGiven : []), ...pErrs.map((e) => ({ code: e.code, path: e.path ?? '', message: withoutAgentHints(e.message) }))]} />{:else}<p class="more" data-cf-adfields-none>{adapterLabel(d.adapters['']) || 'The adapter'} needs nothing more from the platform.</p>{/if}</div>{/if}{/if}</section>{/if}

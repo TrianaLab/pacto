@@ -41,6 +41,11 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
     get published() { return s.published; },
     get unconfirmed() { return s.unconfirmed; },
     get proposeTo() { return proposeTo(); },
+    // the team that owns what it declares ('' when Pacto reads none: an inferred service nobody owns yet), and whether the
+    // declaration claims such an object: kit/ChangeFlow then asks person.may to own it (R12-01: a person on a team claims what
+    // nobody owns, an agent never does), never a publish asked of nobody
+    get owner() { return ownerOfKind(kind, o.owner?.() ?? ''); },
+    get claims() { return !ownerOfKind(kind, o.owner?.() ?? ''); },
     // why no write of this plan can land on this host, a draft for the owning team included: the host cannot write, or
     // the publish would save a draft and the host saves none (the browser demo accepts an offering only signed)
     get off() { return s.off; },

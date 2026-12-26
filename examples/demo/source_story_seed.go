@@ -10,7 +10,7 @@ import (
 // The seeded half of the demo's refunds story: where payments-api and its
 // consumers run and who calls whom. Two production clusters, each one
 // Kubernetes source and one trace source. In prod-eu payments-api 4.2.0,
-// checkout-api 2.7.1 and support-portal 1.4.0 run and the traces show both
+// checkout-api 2.7.2 and support-portal 1.4.0 run and the traces show both
 // consumers calling payments-api. In prod-us ledger-sync 2.3.0 runs and the
 // trace collector cannot be reached, so the cluster reads unavailable, the
 // answer is partial and ledger-sync's verdict stays unknown, never safe.
@@ -38,7 +38,7 @@ func storySources(src *EmbedSource) []fleet.Source {
 	}
 	return []fleet.Source{
 		fleet.NewMemorySource("k8s-prod-eu", fleet.SourceKindKubernetes, &fleet.Collection{Cluster: eu, Targets: []fleet.RawTarget{
-			target("payments-api", "4.2.0"), target("checkout-api", "2.7.1"), target("support-portal", "1.4.0")}}),
+			target("payments-api", "4.2.0"), target("checkout-api", "2.7.2"), target("support-portal", "1.4.0")}}),
 		fleet.NewMemorySource("otel-prod-eu", fleet.SourceKindTraces, &fleet.Collection{Cluster: eu, Observed: []fleet.ObservedEdge{
 			{From: "checkout-api", To: "payments-api", Count: 412, FirstSeen: demoNow().Add(-24 * time.Hour), LastSeen: seen},
 			{From: "support-portal", To: "payments-api", Count: 37, FirstSeen: demoNow().Add(-24 * time.Hour), LastSeen: seen}}}),

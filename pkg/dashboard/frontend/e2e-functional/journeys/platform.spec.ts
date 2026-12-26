@@ -397,13 +397,17 @@ test.describe('M16 phase 11', () => {
     await view(page).getByRole('link', { name: 'See them in the Audit log' }).click();
     await settled(page);
     expect(page.url()).toMatch(/#\/audit\?act=promoted&range=90d/);
-    expect(num(await view(page).locator('#aud-h').textContent()), 'the Audit log counts the same promotions').toBe(n);
+    // the heading is the served fact audit.events over the page's filters
+    const events = view(page).locator('#aud-h [data-fact="audit.events"]');
+    await expect(events).toHaveAttribute('data-fact-value', /^\d+$/);
+    expect(num(await events.getAttribute('data-fact-value')), 'the Audit log counts the same promotions').toBe(n);
     // the histogram's legend sums to the events it draws
     await open(page, '#/audit');
     const key = view(page).locator('.aud-key');
     const sum = (await key.locator('[data-legend-n]').allTextContents()).reduce((a, x) => a + num(x), 0);
     expect(sum).toBe(num(await key.getAttribute('data-legend-total')));
-    expect(sum).toBe(num(await view(page).locator('#aud-h').textContent()));
+    await expect(view(page).locator('#aud-h [data-fact="audit.events"]')).toHaveAttribute('data-fact-value', /^\d+$/);
+    expect(sum).toBe(num(await view(page).locator('#aud-h [data-fact="audit.events"]').getAttribute('data-fact-value')));
   });
   test('[UC-AGENT] happy: "Let an agent propose but not publish" takes 5 clicks or fewer: Settings, Agents, Let it propose, Publish', async ({ page }) => {
     test.skip(!!process.env.BASE_URL, 'the demo personas sign in by ?as=');

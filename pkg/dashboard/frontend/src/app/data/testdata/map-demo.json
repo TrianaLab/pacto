@@ -343,6 +343,16 @@
    }
   },
   {
+   "key": "team:checkout",
+   "label": "checkout",
+   "kind": "team",
+   "services": 4,
+   "attention": {
+    "errors": 1,
+    "warnings": 0
+   }
+  },
+  {
    "key": "team:identity-team",
    "label": "identity-team",
    "kind": "team",
@@ -350,16 +360,6 @@
    "attention": {
     "errors": 1,
     "warnings": 1
-   }
-  },
-  {
-   "key": "team:checkout",
-   "label": "checkout",
-   "kind": "team",
-   "services": 3,
-   "attention": {
-    "errors": 1,
-    "warnings": 0
    }
   },
   {
@@ -399,6 +399,16 @@
    "services": 2,
    "attention": {
     "errors": 0,
+    "warnings": 1
+   }
+  },
+  {
+   "key": "team:commerce-team",
+   "label": "commerce-team",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 1,
     "warnings": 1
    }
   },
@@ -513,26 +523,6 @@
    }
   },
   {
-   "key": "team:checkout-team",
-   "label": "checkout-team",
-   "kind": "team",
-   "services": 1,
-   "attention": {
-    "errors": 0,
-    "warnings": 0
-   }
-  },
-  {
-   "key": "team:commerce-team",
-   "label": "commerce-team",
-   "kind": "team",
-   "services": 1,
-   "attention": {
-    "errors": 1,
-    "warnings": 1
-   }
-  },
-  {
    "key": "team:ledger-team",
    "label": "ledger-team",
    "kind": "team",
@@ -606,9 +596,9 @@
    "key": "(unowned)",
    "label": "No identified owner",
    "kind": "unowned",
-   "services": 10,
+   "services": 9,
    "attention": {
-    "errors": 1,
+    "errors": 0,
     "warnings": 0
    }
   },

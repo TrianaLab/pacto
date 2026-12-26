@@ -9,7 +9,11 @@
   let { f, bare = false, many, cls = '' }: { f: Fact | null | undefined; bare?: boolean; many?: string; cls?: string } = $props();
   const unit = $derived(f ? plural(f.total, f.unit, many ?? f.many) : '');
   const where = $derived(f ? Object.entries(f.scope ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} ${String(v).split(',').map((x) => x.replace(/^team:/, '')).join(', ')}`).join(', ') || 'everything you can read' : '');
+  // one fact is its key over its scope: a figure about one object (an environment, a Stage, a service, a cluster, a data box)
+  // names that scope as data-fact-of, so two environments' figures of one key are two facts and one environment's figure is
+  // held to one value on every surface and route; a page-wide figure (a team's, a domain's) stays the page's one fact
+  const of = $derived(f?.scope && (['object', 'env', 'service', 'cluster', 'configuration'] as const).some((k) => (f.scope as Record<string, unknown>)[k]) ? where : undefined);
   const label = $derived(!f ? 'reading…' : !f.known ? `${f.unit}: unknown, Pacto cannot tell` : [unit, where, f.window ? `over ${f.window}` : '', f.env ? `in ${f.env}` : '', f.asOf ? `as of ${asOfText(f.asOf)}` : ''].filter(Boolean).join(' · '));
 </script>
 
-<span class="fact {cls}" data-fact={f?.key} data-fact-value={f?.known ? f.total : undefined} data-fact-unit={f?.unit} data-fact-scope={where || undefined} data-fact-window={f?.window || undefined} data-fact-asof={f?.asOf || undefined} title={label}>{!f ? '…' : !f.known ? 'unknown' : bare ? fmt(f.total) : unit}</span>
+<span class="fact {cls}" data-fact={f?.key} data-fact-value={f?.known ? f.total : undefined} data-fact-of={of} data-fact-unit={f?.unit} data-fact-scope={where || undefined} data-fact-window={f?.window || undefined} data-fact-asof={f?.asOf || undefined} title={label}>{!f ? '…' : !f.known ? 'unknown' : bare ? fmt(f.total) : unit}</span>

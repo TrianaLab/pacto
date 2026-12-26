@@ -8166,10 +8166,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Show all #": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Open the test → * ladder": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -19259,7 +19255,7 @@
   },
   "button:Accept > button:Close": {
    "kind": "button",
-   "eff": "text+ctl+scroll+focus"
+   "eff": "text+ctl+focus"
   },
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
@@ -19396,7 +19392,7 @@
   },
   "button:Accept > button:Publish * #": {
    "kind": "button",
-   "eff": "disabled"
+   "eff": "text+ctl+focus"
   },
   "button:Accept > button:Keep editing": {
    "kind": "button",
@@ -32552,14 +32548,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:◆* # waits for a person at *": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:✕*: accept postgresql #Not keeping a release ": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:Done today": {
    "kind": "button",
    "eff": "text"
@@ -32571,6 +32559,18 @@
   "button:⌕Search / * view": {
    "kind": "button",
    "eff": "text+ctl"
+  },
+  "link:◆Approve * # to prodWaiting for a person.": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:▲*: raise readiness to #Keeps chargebacks": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:▲*: raise readiness to #Keeps * #": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-metrics-cost@1440": {
@@ -42620,15 +42620,16 @@
    "eff": "value",
    "editable": true
   },
-  "link:make it from New environment": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "text:Or every cluster with a labelEvery joined cluste": {
    "kind": "text",
    "eff": "value",
    "editable": true,
    "suggest": 0
+  },
+  "toggle:envc-life": {
+   "kind": "toggle",
+   "eff": "selected",
+   "editable": false
   }
  },
  "x-build-step@390": {

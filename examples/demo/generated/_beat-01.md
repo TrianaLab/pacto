@@ -13,7 +13,7 @@ pacto fleet search --local examples/demo/bundles
   campaign-service             NotEvaluated owner=growth-team    domain=loyalty      offering=-            revs=3 targets=0
   carrier-gateway              NotEvaluated owner=logistics-team domain=fulfillment  offering=-            revs=3 targets=0
   catalog-service              Invalid      owner=catalog-team   domain=commerce     offering=-            revs=5 targets=0
-  checkout-api                 NotEvaluated owner=checkout-team  domain=-            offering=-            revs=1 targets=0
+  checkout-api                 NotEvaluated owner=checkout       domain=-            offering=-            revs=2 targets=0
   email-provider               NotEvaluated owner=-              domain=messaging    offering=-            revs=2 targets=0
   event-bus                    NotEvaluated owner=data-platform  domain=platform     offering=messaging    revs=4 targets=0
   experiment-service           NotEvaluated owner=growth-team    domain=analytics    offering=-            revs=2 targets=0
