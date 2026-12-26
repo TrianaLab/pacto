@@ -26,7 +26,7 @@
   import { changesLine, changeText, isBreaking, gateOf, svcTabs } from './changes.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import Act from '../../kit/Act.svelte';
-  import { editDoor } from '../../kit/doors.ts';
+  import { editDoor, compareHref } from '../../kit/doors.ts';
   import { may } from '../../kit/acting.ts';
 
   // mode: compare two revisions (''), or what happens if the service (with offering, every provider of a platform offering)
@@ -112,7 +112,7 @@
 <div class="filters chg-f" data-mode={mode || 'compare'} data-from={fr}><label>Mode<select data-chg="event" onchange={onMode}>{#if !offering}<option value="">Who a new version breaks</option>{/if}{#each modes as m (m)}<option value={m} selected={mode === m}>{EVW[m][0]}</option>{/each}</select></label>{#if mode === 'regressed'}<form class="chg-rev" onsubmit={onRev}><label>Revision<input name="rev" data-chg="rev" value={rev} placeholder="sha256:… or 1.2.3" autocomplete="off" spellcheck="false"></label><button type="submit" class="btn">Ask</button></form>{/if}{#if proposal && pair}<span class="chg-prop">{fr} → {to} <span class="more">proposed, not published</span></span>{:else if !ev && revs.length > 1}<label>From<select data-chg="from" onchange={onPair}>{#each picks as v (v.key)}<option value={v.v} selected={v.v === cf} disabled={v.gone}>{v.v}{v.tag ? ' · ' + v.tag : ''}</option>{/each}</select></label><label>To<select data-chg="to" onchange={onPair}>{#each picks as v (v.key)}<option value={v.v} selected={v.v === ct} disabled={v.gone}>{v.v}{v.tag ? ' · ' + v.tag : ''}</option>{/each}</select></label>{/if}{#if !ev && !proposal && revs.length > 1}<button type="button" class="btn" data-chg-another title="Pick two other versions of {svc.name} to compare" onclick={() => document.querySelector<HTMLSelectElement>('[data-chg="from"]')?.focus()}>Check another pair</button>{/if}</div>
 <div class="landed" data-live="landed">{#if mine.length}<b>Just landed</b> {#each mine.slice(0, 3) as l (l.key)}<span class="chipl" title={l.at}><span class="g g-ok">✓</span>{l.label} · {asOfText(l.at)}</span>{/each}{:else}<span class="more">No change landed in this session yet. New changes appear here as they arrive.</span>{/if}</div>
 <!-- R7-06: the compare's own question heads it, once (the section heading repeated it) -->
-{#if miss}<div role="alert" class="callout warn" data-cmp-none>Pacto could not compare {miss.a} with {miss.b}: {svc.name} has no revision it can find for {revs.some((r) => r.v === miss.a) ? miss.b : miss.a}. Pick two of its versions above.</div>{/if}
+{#if miss}<div role="alert" class="callout warn" data-cmp-none>Pacto could not compare {miss.a} with {miss.b}: {svc.name} has no revision it can find for {revs.some((r) => r.v === miss.a) ? miss.b : miss.a}. Pick two of its versions above{#if revs[1]}, or <a href={compareHref(svc.name, revs[1].v, revs[0].v)} data-cmp-newest>compare its two newest, {revs[1].v} and {revs[0].v}</a>{/if}.</div>{/if}
 {#if cmp && pair && !ev && !proposal}<section class="sec" id="chg-diff" aria-label="What changed from {pair[0].v} to {pair[1].v}" data-chg-diff><AggDiff name={svc.name} {cmp} {page} /></section>{/if}
 {#if imp}
   <Fig question="Who does {svc.name} {mode ? EVW[mode][1] : `${to} break`}, in every cluster?" answer="Bands run from the change to each verdict, sized by consumers. A cluster Pacto cannot see right now counts as unknown, never as compatible.">

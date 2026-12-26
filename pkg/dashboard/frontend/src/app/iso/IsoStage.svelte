@@ -3,7 +3,7 @@
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Legend scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
-  import { scene, fits, grown, resized, scaleIn, editCamera, EDIT_MIN, M, legendOf, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
+  import { scene, fits, grown, resized, scaleIn, editCamera, panBy, EDIT_MIN, M, legendOf, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
@@ -86,10 +86,11 @@
   const unit = () => { const r = (svgEl ?? host).getBoundingClientRect(); const s = Math.min(r.width / vb[2], r.height / vb[3]) || 1; return { r, s, ox: (r.width - vb[2] * s) / 2, oy: (r.height - vb[3] * s) / 2 }; };
   // panTo(g): g's box outside what the drawing shows (the host clipped by the window) moves to its middle, as a drag would
   const panTo = (g: Element) => {
-    const b = g.getBoundingClientRect(), h = host.getBoundingClientRect();
-    const L = Math.max(h.left, 0), T = Math.max(h.top, 0), R = Math.min(h.right, innerWidth), B = Math.min(h.bottom, innerHeight);
-    if (b.left >= L && b.right <= R && b.top >= T && b.bottom <= B) return;
-    const { s } = unit(); tx += ((L + R) / 2 - (b.left + b.right) / 2) / s; ty += ((T + B) / 2 - (b.top + b.bottom) / 2) / s; apply();
+    // in view means inside the drawing's own box (the SVG under the controls and above the foot), never the stage's: a block
+    // under the foot's band read as shown while the SVG cut it off
+    const d = panBy(g.getBoundingClientRect(), (svgEl ?? host).getBoundingClientRect(), innerWidth, innerHeight);
+    if (!d) return;
+    const { s } = unit(); tx += d[0] / s; ty += d[1] / s; apply();
   };
   // the camera this page keeps for this drawing (kit/keep.ts): every move keeps it, Fit (the framed view) forgets it
   const ck = () => camKey('iso:' + label);
@@ -129,7 +130,7 @@
   let gen0: number | undefined;
   $effect(() => {
     const v = L.vb, settled = edit && framed && !sc.fresh, g = sc.gen;
-    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; const hh = Math.max(1, sr.height - top), cam = editCamera(sr.width, hh, v, scale), s = scaleIn(sr.width, hh, cam); vb = [cam[0], cam[1] - top / s, cam[2], cam[3] + top / s]; /* R18-44/65: framed below the stage's controls, so none covers a label */ fit(); scale = scaleOf(vb); keepFocus(); /* the block just placed is always brought into view (panTo leaves one already in view alone) */ }); return; }
+    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; vb = editCamera(sr.width, Math.max(1, sr.height), v, scale); /* R18-44/65: the drawing (svgEl) already starts below the stage's controls and ends above its foot, so it is framed on its own box: subtracting the controls again centred the scene low and cut the block just placed at the bottom */ fit(); scale = scaleOf(vb); keepFocus(); /* the block just placed is always brought into view (panTo leaves one already in view alone) */ }); return; }
     gen0 = g;
     if (touched || (settled && fits(untrack(() => vb), v))) return;
     if (settled && svgEl && scale) { const sr = svgEl.getBoundingClientRect(), g = grown(sr.width, sr.height, untrack(() => vb), v); if (g) { vb = g; scale = scaleIn(sr.width, sr.height, g); return; } }

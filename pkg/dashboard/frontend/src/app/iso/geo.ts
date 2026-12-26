@@ -42,6 +42,15 @@ export const grown = (w: number, h: number, cur: readonly number[], v: readonly 
 // added never stands cut off at the stage's edge ('NNECTED YET'); only one too large for FIT_MIN keeps EDIT_MIN and moves
 // (with the same 8% margin as every fit, so the stage's controls on top never cover a label)
 export const FIT_MIN = 0.75;
+// panBy: how far (screen px) a block's box b moves so it stands whole inside the drawing's visible box: the drawing's own
+// box (the SVG, under the stage's controls and above its foot) clipped to the viewport, never the stage's. null when it is
+// already whole there. The builder brings the block just placed (its scene focus) into view through it.
+export type Box = { left: number; top: number; right: number; bottom: number };
+export function panBy(b: Box, drawing: Box, vw: number, vh: number): [number, number] | null {
+  const L = Math.max(drawing.left, 0), T = Math.max(drawing.top, 0), R = Math.min(drawing.right, vw), B = Math.min(drawing.bottom, vh);
+  if (b.left >= L && b.right <= R && b.top >= T && b.bottom <= B) return null;
+  return [(L + R) / 2 - (b.left + b.right) / 2, (T + B) / 2 - (b.top + b.bottom) / 2];
+}
 export function editCamera(w: number, h: number, v: readonly number[], cur = 0): number[] {
   // the scale kept only while the drawing fits at it with the fit's margin, so a plate at the edge never stands cut off
   const fit0 = scaleIn(w, h, v), keep = cur > 0 && cur <= fit0 * 0.92, f0 = keep ? cur : Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0));

@@ -513,6 +513,8 @@ test.describe('UC-HOME rebuilt', () => {
   test('[UC-HOME] happy: "What needs me?" takes 0 clicks: the headline, the groups and the first action are above the fold', async ({ page }) => {
     await open(page, '#/');
     await expect(view(page).locator('#home-lead')).toHaveText(/^\d+ things? to do for team \S+\. Your team page$/) /* round 11: the lead names the team as every page does and links its page */;
+    // the sum line is drawn once its served parts land (FactFig reads '…' until then)
+    await expect(view(page).locator('#mq-sum')).toHaveText(/^Decide \d+ \+ Fix \d+ \+ Review \d+ = \d+/, { timeout: 20_000 });
     const sum = await view(page).locator('#mq-sum').innerText();
     const [, d, f, r, t] = sum.match(/^Decide (\d+) \+ Fix (\d+) \+ Review (\d+) = (\d+)/)!.map(Number);
     expect(d + f + r, 'the parts add up to the total').toBe(t);
@@ -531,6 +533,8 @@ test.describe('UC-HOME rebuilt', () => {
     await open(page, '#/');
     const q = view(page).locator('#me-queue');
     await q.locator('#mq-fix ~ .mq-more button[aria-expanded]').click();
+    // a served figure still read titles itself "reading…" with no data-fact yet: judge the list once its figures landed
+    await expect(q.locator('.fact:not([data-fact])'), 'every figure of the list landed').toHaveCount(0, { timeout: 20_000 });
     const shown = await q.innerText();
     // a served figure's title is its provenance (unit, scope, as-of: kit/FactFig), never a fix text
     for (const t of await q.locator('[title]:not([data-fact])').evaluateAll((els) => els.map((e) => e.getAttribute('title') || ''))) expect(shown, `"${t}" shows in text, not only in a tooltip`).toContain(t);

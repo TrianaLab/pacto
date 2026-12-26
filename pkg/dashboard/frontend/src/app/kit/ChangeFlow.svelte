@@ -29,7 +29,7 @@
   // the flow ChangeFlow renders: a block flow (data/blockFlow.svelte.ts) or a declaration (data/flows/declareFlow.svelte.ts), the
   // same plan-then-publish lifecycle. whoSays: the flow's own Who publishes when its write is no publish of the person's
   // (a declaration's draft); note: what the write said beside its result (a superseded draft withdrawn)
-  type Flow = Pick<ReturnType<typeof createBlockFlow>, 'plans' | 'busy' | 'errs' | 'ready' | 'published' | 'unconfirmed' | 'proposeTo' | 'proposed' | 'joined' | 'reset' | 'preview' | 'publish'> & { owner?: string; claims?: boolean; whoSays?: string; note?: string; verb?: string; off?: string };
+  type Flow = Pick<ReturnType<typeof createBlockFlow>, 'plans' | 'busy' | 'errs' | 'ready' | 'published' | 'unconfirmed' | 'proposeTo' | 'proposed' | 'joined' | 'reset' | 'preview' | 'publish'> & { owner?: string; given?: string; claims?: boolean; whoSays?: string; note?: string; verb?: string; off?: string };
   // of: the planned change a sentence describes (R7-21, RC64): a wizard's one change is said in several sentences, one per
   // field it collected, and Review counts changes, never sentences (Review and publish (1) for one agent access)
   export type Sentence = { text: string; remove?: () => void; of?: string };
@@ -65,8 +65,11 @@
   // (a proposal, a draft a person accepts) is a request of them; any other publishes what its owner owns (own: a host that
   // names no owner still asks of the team its changes name, never of nobody, which person.may refuses as noowner)
   // a declaration of an object nobody owns yet (flow.claims) asks to own it: the one rule lets a person claim it, never an agent
-  const pubVerb = $derived(!owner && flow.claims ? ('own' as const) : flow.proposeTo || flow.verb ? ('request' as const) : ('publish' as const));
-  const publishWant = $derived(owner ? { owner, verb: pubVerb, what: name } : { ref, verb: pubVerb, what: name });
+  // host: the owner this Review and publish is given, or the one its flow was made with (createBlockFlow's owner: a removal
+  // menu's), never the team the plan names; the owner class detector holds every caller to one of the two
+  const host = $derived(owner || flow.given || '');
+  const pubVerb = $derived(!host && flow.claims ? ('own' as const) : flow.proposeTo || flow.verb ? ('request' as const) : ('publish' as const));
+  const publishWant = $derived(host ? { owner: host, verb: pubVerb, what: name } : { ref, verb: pubVerb, what: name });
   // R9-05, R13-01 (RC02): Who publishes reads the publish's own permission answer, so it never says "You" beside a disabled
   // Publish: a refusal names who publishes, and a permission still read says so once
   const pm = $derived(may(publishWant));
@@ -178,7 +181,7 @@
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
   <!-- cold test 14 C2: with nothing to publish, the next step the server holds sits in the reason's place, so a reload keeps it -->
-  <div class="actions"><Act action={person.view ? (owner ? { owner, verb: 'publish', what: name } : { ref, verb: 'publish', what: name }) : 'local'} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
+  <div class="actions"><Act action={person.view ? (host ? { owner: host, verb: 'publish', what: name } : { ref, verb: 'publish', what: name }) : 'local'} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2>{rev} <span class="more" data-cf-n={n}>({n})</span></h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
 {/if}
