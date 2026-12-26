@@ -157,7 +157,7 @@ func TestConsumerIndexCopiedToResult(t *testing.T) {
 func TestIndexWithoutTargetSourceIsPartial(t *testing.T) {
 	res := analyzeIndexed(t, indexSnap(t, noTarget, true), "checkout", "billing")
 	l := limitation(res, LimitationConsumerIndexUnchecked)
-	if l == nil || l.Message != "the index lists 3 services; without a target snapshot Pacto cannot tell whether a consumer is missing from it" {
+	if l == nil || l.Message != "the index lists 3 services; without a target snapshot Pacto cannot tell whether a consumer is missing from it: pass one with pacto impact <old> <new> --target-snapshot oci://<registry>/pacto-targets:cluster-<uid>, the snapshot each cluster's operator publishes" {
 		t.Fatalf("limitation = %+v", l)
 	}
 	if res.ConsumerIndex.Checked || res.Completeness != fleet.CompletenessPartial || res.ConsumerIndex.Completeness != fleet.CompletenessPartial {

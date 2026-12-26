@@ -217,9 +217,14 @@ func parseBlockStart(s, offering, repo string) (*block.Start, error) {
 }
 
 // readValues decodes a YAML or JSON file into out, through JSON so numbers
-// read as an MCP caller's do.
+// read as an MCP caller's do. An argument that is one JSON object (it starts
+// with {) is read as it is, as the help says --values takes one (unified
+// audit R14-30, RC18: a refusal's --values '{...}' next step works).
 func readValues(path string, out any) error {
 	raw, err := os.ReadFile(path)
+	if t := strings.TrimSpace(path); err != nil && strings.HasPrefix(t, "{") {
+		raw, err = []byte(t), nil
+	}
 	if err != nil {
 		return err
 	}
@@ -574,9 +579,11 @@ declarations it would publish, the codes that need a person and the intent
 digest pacto block publish binds to. The kind is ` + blockKindNames() + `;
 the name is the block's.
 
-A producer takes its spec fields as values (type, package pinned by digest,
-dependencies, install, identity, hosted) and resolves each member it installs
-on to that member's installation key on the hub the current context reaches.
+A producer (level 5, producer) takes its spec fields as values (type, package
+pinned by digest, dependencies, install, identity, hosted), the fields pacto
+block get producer --detail input_schema lists, and resolves each member it
+installs on to that member's installation key on the hub the current context
+reaches: with no context reaching one it is refused ClusterUnreachable.
 
 environment-offering/<name> plans the environment a service's newest
 accepted revision declares on an offering that produces a cluster (or a
@@ -1127,7 +1134,7 @@ one and names that command.`,
 	f.StringVar(&a.adopt.kind, "kind", "", "with adoption/<name>: the kind of the object, as the plan named it")
 	f.StringVar(&a.adopt.step, "step", "", "with adoption/<name>: the step, as the plan named it")
 	f.BoolVar(&approval.Agent, "draft", false, "write a draft a person accepts later, without a person's login, kept pending under --registry: signed only by --sign-key or an ambient OIDC token when one is set")
-	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft, the person the draft is written for: required, as pacto_block_publish requires on_behalf_of")
+	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft or a --sign-key, the person the draft is written for: required, as pacto_block_publish requires on_behalf_of (a key names no person, so what it signs is a draft for them)")
 	return cmd
 }
 

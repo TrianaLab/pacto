@@ -307,9 +307,12 @@ no registry, the same on pacto_block_get.`,
 			if r.Digest != "" {
 				ref = r.String()
 			}
-			if g.detail == blockDetailBlock && block.DocumentRef(block.ParseRef(ref)) != nil {
+			if g.detail == blockDetailBlock && block.KindSchemaRef(block.ParseRef(ref)) != nil {
 				// the bare name of a whole-document kind reads its schema, as the help says (unified audit R9-33)
 				g.detail = blockDetailSchema
+			}
+			if err := blockGetOutput(ref, g.output, g.detail); err != nil {
+				return err
 			}
 			if done, err := g.readDetail(cmd, v, svc, d, ref); done || err != nil {
 				return err
@@ -345,6 +348,20 @@ no registry, the same on pacto_block_get.`,
 	f.StringVar(&provider, "setup", "", "print the block's setup steps for this provider ("+strings.Join(block.SetupProviders, ", ")+")")
 	f.StringVar(&registry, "registry", "", "the registry whose organization index a kind/name is looked up in, as host/path")
 	return cmd
+}
+
+// blockGetOutput refuses an -o that pacto block get --detail detail does
+// not print, naming the one it does, never printing text for it (unified
+// audit R14-30, RC18): text and json for every detail, yaml only for
+// schema and install.
+func blockGetOutput(ref, output, detail string) error {
+	switch {
+	case output == "" || output == "text" || output == "json",
+		output == "yaml" && (detail == blockDetailSchema || detail == blockDetailInstall):
+		return nil
+	}
+	return refusal.New(refusal.ArgumentInvalid, "-o", "pacto block get --detail "+detail+" prints text or json, not "+output+"; yaml is for --detail "+blockDetailSchema+" and "+blockDetailInstall).
+		WithCLI("pacto block get " + ref + " --detail " + detail + " -o json")
 }
 
 // The values of pacto block get --detail.
@@ -643,6 +660,29 @@ expires.`,
 			}
 			sb.Class = class
 			var rep block.Report
+			if planFile == "" && a.req.IntentDigest == "" && len(args) > 0 && len(a.set)+len(a.reset) > 0 {
+				// R14-34 (RC95): a change named with --set is tested as the plan
+				// pacto block plan answers for the same arguments, through the one
+				// resolver plan and publish read (an adapter's implements pinned to
+				// the digest the registry holds, NotPublished before the interface
+				// is), never the published block with the --set ignored
+				p, err := a.publishPlan("", args)
+				if err != nil {
+					return err
+				}
+				bc, err := a.caller(cmd, svc, d, p.Change)
+				if err != nil {
+					return err
+				}
+				bc.Sandbox = sb
+				ctx, k := app.WithBlockCaller(cmd.Context(), bc), d.blockKernel(svc)
+				planned, err := k.PlanChange(ctx, p.Change)
+				if err != nil {
+					return err
+				}
+				p.IntentDigest = planned.IntentDigest
+				return printBlockTest(cmd, v, a.output, k.TestPlan(ctx, p, opts))
+			}
 			if planFile == "" && a.req.IntentDigest == "" {
 				if len(args) == 0 {
 					return refusal.New(refusal.ArgumentInvalid, "<ref>", "name the block to test by its pinned reference, or a plan with --intent or --plan")

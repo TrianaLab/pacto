@@ -853,7 +853,7 @@ func (r *Result) noteUnchecked(snap *fleet.FleetSnapshot) {
 		}
 	}
 	r.markIndexPartial(LimitationConsumerIndexUnchecked, read+strconv.Itoa(n)+" "+words.Plural(n, "service", "services")+
-		"; without a target snapshot Pacto cannot tell whether a consumer is missing from it")
+		"; without a target snapshot Pacto cannot tell whether a consumer is missing from it: pass one with pacto impact <old> <new> --target-snapshot oci://<registry>/pacto-targets:cluster-<uid>, the snapshot each cluster's operator publishes")
 }
 
 // indexSource is the first source of snap that read an organization index,

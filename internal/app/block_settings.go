@@ -95,9 +95,19 @@ type WouldHold struct {
 // documentSchemaNext is the next step of a whole-document plan whose
 // values do not fit its document: read the fields the kind's document
 // takes (each branch's, for a gate), then plan again.
+// The CLI step is one command that runs as written (unified audit R14-30,
+// RC18); the plan that follows it is the refusal's words.
 func documentSchemaNext(kind block.Kind) (cli, mcp string) {
-	return "pacto block get " + string(kind) + " lists the fields its document takes (a gate's, per type); plan again with the whole document as --values-json",
-		`pacto_block_get {"ref":"` + string(kind) + `","detail":"schema"}, then pacto_block_plan again with the whole document as values`
+	return "pacto block get " + string(kind) + " --detail schema",
+		`pacto_block_get {"ref":"` + string(kind) + `","detail":"schema"}`
+}
+
+// documentAgain is what a whole-document plan refused for its values says
+// follows reading the kind's fields: the same plan with the whole document
+// as --values-json (values over MCP), the one flag that takes it inline.
+func documentAgain(kind block.Kind) string {
+	return ": read the fields its document takes (a gate's, per type), then plan again with the whole document, pacto block plan " + string(kind) +
+		" --values-json '<the document as JSON>' (pacto_block_plan values)"
 }
 
 // Plan checks the document c's values carry and names who decides it. No
@@ -122,7 +132,7 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", block.A(p.kind)+" plan takes its whole document as values and no start: drop start").Corrects(call.CLI, call.MCP)
 	}
 	if c.Start != nil || e == nil || e.Values == nil || e.Block != nil || e.Environments != nil || e.Accept != nil {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values, nothing else").WithCLI(cli).WithMCP(mcp)
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values, nothing else"+documentAgain(p.kind)).Corrects(cli, mcp)
 	}
 	doc := block.DocumentOf(p.kind)
 	changed := block.ChangedKeys(was, e.Values)

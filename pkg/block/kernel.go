@@ -539,7 +539,7 @@ func (q ListQuery) SeesBlock(b Block) bool {
 // block as a missing one asks this, so a block a listing shows is one they
 // read and plan.
 func (k *Kernel) Visible(ctx context.Context, q ListQuery, r Ref) bool {
-	if q.Sees(r.Repo) || DocumentRef(r) != nil {
+	if q.Sees(r.Repo) || KindSchemaRef(r) != nil {
 		return true
 	}
 	if !q.Shared(r.Repo) {
@@ -822,7 +822,9 @@ func (k *Kernel) adaptersFollow(ctx context.Context, p *Plan) {
 	publishes := contract.OCIScheme + Ref{Repo: iface, Version: draftOf(*p).Version}.String()
 	p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
 		Command: "pacto block plan adapter/" + first + " --set implements=" + publishes + " --registry " + registry,
-		Message: "the core of " + p.Name + " changes, so the adapters that implement it must follow before an offering binds the new version: " + strings.Join(names, ", ")})
+		Message: "the core of " + p.Name + " changes, so the adapters that implement it must follow before an offering binds the new version: " + strings.Join(names, ", ") +
+			". Publish this interface plan first: the command then plans the adapter with implements pinned to the digest the registry holds for " + publishes +
+			" (unified audit R14-34), the one resolver pacto block plan and pacto block test read"})
 }
 
 // implementers are the adapters registry lists that implement the
@@ -1439,7 +1441,7 @@ func UnpinnedNext(r Ref) (cli, mcp string) {
 // kind (settings, policy, agent-access, ladder) is that kind's own
 // document as the parameters, read with no registry.
 func (k *Kernel) resolve(ctx context.Context, r Ref) (Block, *refusal.Refusal) {
-	if doc := DocumentRef(r); doc != nil {
+	if doc := KindSchemaRef(r); doc != nil {
 		return Block{Ref: r, Kind: Kind(r.Repo), Name: r.Repo, Params: doc}, nil
 	}
 	if k.o.Registry == nil {

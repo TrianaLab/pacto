@@ -484,9 +484,11 @@ declarations it would publish, the codes that need a person and the intent
 digest pacto block publish binds to. The kind is service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, interface, adapter or stage;
 the name is the block's.
 
-A producer takes its spec fields as values (type, package pinned by digest,
-dependencies, install, identity, hosted) and resolves each member it installs
-on to that member's installation key on the hub the current context reaches.
+A producer (level 5, producer) takes its spec fields as values (type, package
+pinned by digest, dependencies, install, identity, hosted), the fields pacto
+block get producer --detail input_schema lists, and resolves each member it
+installs on to that member's installation key on the hub the current context
+reaches: with no context reaching one it is refused ClusterUnreachable.
 
 environment-offering/&lt;name&gt; plans the environment a service's newest
 accepted revision declares on an offering that produces a cluster (or a
@@ -1054,7 +1056,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --offering string                     with external:, the platform offering the external system joins
       --oidc-client-id string               OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string              OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
-      --on-behalf-of string                 with --draft, the person the draft is written for: required, as pacto_block_publish requires on_behalf_of
+      --on-behalf-of string                 with --draft or a --sign-key, the person the draft is written for: required, as pacto_block_publish requires on_behalf_of (a key names no person, so what it signs is a draft for them)
       --orphan[=true|false]                 with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
   -o, --output string                       output: text, yaml (the declarations alone) or json (default "text")
       --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more

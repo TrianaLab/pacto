@@ -101,7 +101,7 @@ func (s *Service) pinImplements(ctx context.Context, c block.Change) (block.Chan
 		// publish first: the next step is the publish of the interface plan
 		// (unified audit R13-34, RC18), never a listing
 		return c, refusal.New(refusal.NotPublished, "edit.implements", r.Repo+" holds no version "+r.Version+
-			": publish the interface plan that writes it first, then plan this adapter again").
+			": publish the plan of interface "+path.Base(r.Repo)+" that writes "+r.Version+" first (its plan file, or the pending draft pacto block drafts lists), then plan this adapter again").
 			Corrects(refusal.PersonPublishCommand, `pacto_block_publish {"intent_digest":"<the interface plan's intent digest>","on_behalf_of":"`+refusal.AskPerson+`"}`)
 	}
 	set := maps.Clone(c.Edit.Set)

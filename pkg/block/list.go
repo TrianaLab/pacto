@@ -280,7 +280,7 @@ func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
 	kind, name, ok := strings.Cut(arg, "/")
 	if !ok || !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return string(s.Kind) == kind }) {
 		r := ParseRef(arg)
-		if !ok && r.Digest == "" && DocumentRef(r) == nil && registry != "" && k.o.Registry != nil {
+		if !ok && r.Digest == "" && KindSchemaRef(r) == nil && registry != "" && k.o.Registry != nil {
 			return Ref{}, k.bareName(ctx, registry, r)
 		}
 		return r, nil
