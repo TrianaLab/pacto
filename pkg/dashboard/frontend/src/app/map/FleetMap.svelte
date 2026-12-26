@@ -101,8 +101,9 @@
   // the context bar's service (?ctx=svc:<name>) is a focus too: what is related to it is its neighbourhood
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
   $effect(() => { const m = svc; if (m) untrack(() => setFocus(m)); });
-  let focusLive = $state('');
-  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${factSaid(fact('service.callers', { object: s.name }), 'services', 'service')} ${agree(fact('service.callers', { object: s.name })?.total, 'calls', 'call')} it, it calls ${factSaid(fact('service.uses', { object: s.name }), 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
+  // the focus said in the live region, read as its served facts land (a sentence taken once on focus said … for each)
+  const focusLive = $derived.by(() => { const s = focus.S; return s ? `Focus on ${s.name}: ${factSaid(fact('service.callers', { object: s.name }), 'services', 'service')} ${agree(fact('service.callers', { object: s.name })?.total, 'calls', 'call')} it, it calls ${factSaid(fact('service.uses', { object: s.name }), 'dependencies')}. Escape returns to the whole fleet.` : ''; });
+  $effect(() => { void focus.S; untrack(() => { tip = null; }); });
   function leaveFocus() {
     exitFocus(); hiName = '';
     if (q().has('focus')) history.replaceState(null, '', withQ(location.hash, { focus: null }));
