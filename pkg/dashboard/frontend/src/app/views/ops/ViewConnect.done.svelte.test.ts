@@ -27,7 +27,7 @@ it('R12-08: publish then the done address renders the result, never an update-de
   const g = document.createElement('div'); document.body.append(g);
   apps.push(mount(ViewConnect, { target: g, props }));
   await settle();
-  const pub = g.querySelector<HTMLButtonElement>('[data-cf-publish]')!;
+  const pub = document.querySelector<HTMLButtonElement>('[data-cf-publish]')!;
   expect(pub.disabled).toBe(false);
   pub.click();
   for (let i = 0; i < 30 && !location.hash.includes('step=done'); i++) { await new Promise((ok) => setTimeout(ok, 200)); }
@@ -58,7 +58,7 @@ it('R12-08: a connection proposed to team platform lands on its done page once, 
   const g = document.createElement('div'); document.body.append(g);
   apps.push(mount(ViewConnect, { target: g, props }));
   await settle();
-  const pub = g.querySelector<HTMLButtonElement>('[data-cf-publish]')!;
+  const pub = document.querySelector<HTMLButtonElement>('[data-cf-publish]')!;
   expect(pub.textContent).toMatch(/team platform/i);
   pub.click();
   for (let i = 0; i < 30 && !location.hash.includes('step=done'); i++) { await new Promise((ok) => setTimeout(ok, 200)); }

@@ -3,6 +3,9 @@
   // top (scrollTop 0) with its title focused, so the title and what will happen are never above the fold; with no title,
   // focus moves to [autofocus], else the dialog. The Frame traps Tab inside it, closes it on Escape and returns focus to
   // the control that opened it.
+  // slide (R12-26, RC50): the side panel every Review and publish opens in (a declaration, a claim), drawn at the right edge
+  // as a drawer is (styles .dlg.slide), never a centred modal: the class once named only a width, so a claim was reviewed in
+  // the middle of the screen and an exception at its edge
   import type { Snippet } from 'svelte';
   import { dialogGuard, closeDialog } from './ui.svelte.ts';
   let { label, slide = false, children }: { label: string; slide?: boolean; children: Snippet } = $props();
@@ -42,4 +45,4 @@
   });
 </script>
 
-<div class="drawer-bg" data-dclose="1"></div><div bind:this={el} class={slide ? 'dlg apdrawer' : 'dlg'} role="dialog" aria-modal="true" aria-label={label} tabindex="-1">{@render children()}{#if dialogGuard.asking}<div class="callout warn dlg-ask" role="alert" data-dialog-ask><p>You entered changes here that Pacto has not kept. Close and discard them?</p><p class="actions"><button type="button" class="btn" data-dialog-keep onclick={() => (dialogGuard.asking = false)}>Keep editing</button><button type="button" class="btn danger" data-dialog-discard onclick={() => closeDialog(true)}>Discard and close</button></p></div>{/if}</div>
+<div class="drawer-bg" data-dclose="1"></div><div bind:this={el} class={slide ? 'dlg slide apdrawer' : 'dlg'} role="dialog" aria-modal="true" aria-label={label} tabindex="-1">{@render children()}{#if dialogGuard.asking}<div class="callout warn dlg-ask" role="alert" data-dialog-ask><p>You entered changes here that Pacto has not kept. Close and discard them?</p><p class="actions"><button type="button" class="btn" data-dialog-keep onclick={() => (dialogGuard.asking = false)}>Keep editing</button><button type="button" class="btn danger" data-dialog-discard onclick={() => closeDialog(true)}>Discard and close</button></p></div>{/if}</div>
