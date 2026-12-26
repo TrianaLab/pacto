@@ -63,7 +63,7 @@ it('R6-19: a reason too short to say why keeps Review off and says so at the fie
   const rev = () => document.querySelector<HTMLButtonElement>('[data-cf-review]')!;
   reason.value = 'x'; reason.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
   expect(rev().disabled).toBe(true);
-  expect(document.querySelector('#exc-reason-e')!.textContent).toBe('Say why the vulnerability is accepted in a few words: at least 10 characters, this has 1.');
+  expect(document.querySelector('#exc-reason-e')!.textContent).toBe('Say why the vulnerability is accepted in a few words: at least 10 characters.');
   reason.value = 'not reachable from the API'; reason.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
   expect(rev().disabled).toBe(false);
 });

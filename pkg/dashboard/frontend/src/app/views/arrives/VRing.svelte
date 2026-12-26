@@ -18,8 +18,7 @@
   const sans = () => (typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim()) || 'system-ui';
   const tw = (t: string, font: string) => measure.width(t, font);
   const R = $derived(hits.slice().sort((x, y) => ord[x.st] - ord[y.st] || wo[x.where] - wo[y.where]));
-  const n = $derived(R.length);
-  const step = $derived((2 * Math.PI) / Math.max(1, n));
+  const step = $derived((2 * Math.PI) / Math.max(1, R.length)); // the angle between two revisions on the ring
   const ang = $derived(R.map((_, i) => -Math.PI / 2 + i * step));
   const P = (t: number, rx: number, ry: number): [number, number] => [cx + Math.cos(t) * rx, cy + Math.sin(t) * ry];
   const nw = $derived(Math.min(260, Math.max(196, Math.ceil(Math.max(0, ...R.map((h) => tw((GL[tone(h)] ? GL[tone(h)] + ' ' : '') + nm(h), `600 13px ${sans()}`)))) + 30)));

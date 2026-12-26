@@ -111,7 +111,7 @@
   // an edit of a published block names the fields it changes against it (the plan's changed list), whatever page edits it
   const changedKeys = $derived([...new Set(plans.flatMap((p) => p.changed ?? []))]);
   const planNotes = $derived([...new Set(plans.flatMap((p) => (p.notes ?? []).map((x) => x.message)).filter(Boolean))]);
-  const diff = $derived(plans.some((p) => bases[p.name ?? '']) ? plans.filter((p) => p.declarations).map((p) => (bases[p.name ?? ''] ? `${p.name}: what changes against the published file\n${lineDiff(bases[p.name ?? ''], p.declarations!) || '  (no change to the file)'}` : p.declarations)).join('\n---\n') : '');
+  const diff = $derived(plans.some((p) => bases[p.name ?? '']) ? plans.filter((p) => p.declarations).map((p) => { const was = bases[p.name ?? '']; if (!was) return p.declarations; const d = lineDiff(was, p.declarations!) || '  (no change to the file)'; return `${p.name}: what changes against the published file\n${d}`; }).join('\n---\n') : '');
   let whole = $state(false);
   const step = $derived(flow.published.length ? 2 : flow.plans.length || flow.busy || flow.errs.length ? 1 : 0);
   const res = $derived(flow.published[0] ? resultOf(flow.published[0], flow.unconfirmed.includes(flow.published[0].ref)) : null);

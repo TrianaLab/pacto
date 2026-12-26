@@ -30,7 +30,7 @@ it('lists the teams Pacto reads, starts at your team, refuses one that does not 
   // round 3 W04: nothing is said mid-word; the message shows once the person leaves the field
   expect(host.querySelector('[data-code="ArgumentInvalid"]'), 'no message while typing').toBeNull();
   inp.dispatchEvent(new Event('blur')); await settle();
-  expect(host.querySelector('[data-code="ArgumentInvalid"]')!.textContent).toBe('No team is called nope: pick one of the 3 Pacto reads.');
+  expect(host.querySelector('[data-code="ArgumentInvalid"]')!.textContent).toBe('No team is called nope: pick one Pacto reads.');
   expect(host.querySelector('.ferr a'), 'a team is picked, never typed into being').toBeNull();
   inp.value = 'growth'; inp.dispatchEvent(new Event('input', { bubbles: true })); await settle();
   expect(props.ok).toBe(true);

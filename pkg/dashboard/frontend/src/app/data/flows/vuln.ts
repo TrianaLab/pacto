@@ -23,17 +23,17 @@ export function vState(it: AffectedItem): VState {
 }
 
 // the groups the revisions list: Runs in production, Runs in <environment>, Not running, Not affected (VEX), then Unknown
-// by why; an Unknown group shows its first 3 and says how many it holds (shown of total)
+// by why; an Unknown group shows its first 3 and says when it holds more (no client count: the totals are the served facts)
 // exceptable: the revisions an exception may cover: affected, neither VEX not affected nor still under investigation
 export const exceptable = (items: readonly AffectedItem[]) => items.filter((it) => !vexOf(it).vex && !vexOf(it).investigating);
-export type VGroup = { label: string; items: AffectedItem[]; total: number; said: string };
+export type VGroup = { label: string; items: AffectedItem[]; said: string };
 function groupsOf(S: AffectedItem[], unk: AffectedItem[]): VGroup[] {
-  const m = new Map<string, { items: AffectedItem[]; total: number }>();
-  const put = (k: string, it: AffectedItem, cap = Infinity) => { const g = m.get(k) ?? { items: [], total: 0 }; g.total++; if (g.items.length < cap) g.items.push(it); m.set(k, g); };
+  const m = new Map<string, { items: AffectedItem[]; more: boolean }>();
+  const put = (k: string, it: AffectedItem, cap = Infinity) => { const g = m.get(k) ?? { items: [], more: false }; if (g.items.length < cap) g.items.push(it); else g.more = true; m.set(k, g); };
   for (const it of S) { const R = it.runsIn ?? []; put(vexOf(it).vex ? 'Not affected (VEX)' : !R.length ? 'Not running' : R.some((r) => isProd(r.environment)) ? 'Runs in production' : `Runs in ${R[0].environment || R[0].target.split('/')[1] || R[0].target}`, it); }
   for (const it of perService(unk)) put(`Unknown: ${reasonWords(it.reason)}`, it, 3);
   const rank = (k: string) => (k === 'Runs in production' ? 0 : k.startsWith('Runs in ') ? 1 : k === 'Not running' ? 2 : k.startsWith('Not affected') ? 3 : 4);
-  return [...m].sort((a, b) => rank(a[0]) - rank(b[0])).map(([label, g]) => ({ label, ...g, said: g.items.length < g.total ? `${g.items.length} of ${g.total}` : `${g.total}` }));
+  return [...m].sort((a, b) => rank(a[0]) - rank(b[0])).map(([label, g]) => ({ label, items: g.items, said: g.more ? 'the first three shown' : '' }));
 }
 
 export type VulnFacts = {
@@ -74,7 +74,9 @@ export function vulnBar(c: Record<'prod' | 'elsewhere' | 'none' | 'vex' | 'unk',
   const n = (f: Fact | null) => (f?.known ? f.total : 0);
   const seg = (k: number, cls: string, t: string, w = k): Seg => ({ n: k, w, cls, t });
   const segs = [seg(n(c.prod), 'vl-prod', 'in production'), seg(n(c.elsewhere), 'vl-stg', c.prod?.known === false ? 'running, environment unknown' : 'running elsewhere'), seg(n(c.none), 'vl-none', 'not running'), seg(n(c.vex), 'vl-vex', 'not affected (VEX)'), seg(n(c.unk), 'vl-unk', 'Unknown', Math.min(n(c.unk), 3))];
-  return { segs, max: Math.max(1, segs.reduce((a, x) => a + x.w, 0)) };
+  // the bar's scale: its segments' widths end to end (a layout value, never a figure)
+  let w = 0; for (const x of segs) w += x.w;
+  return { segs, max: Math.max(1, w) };
 }
 
 // the records in force on one advisory's revisions, with their count: one exception per service (it covers every

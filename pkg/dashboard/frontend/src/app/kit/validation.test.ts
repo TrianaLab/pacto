@@ -15,8 +15,8 @@ describe('validation', () => {
   });
   it('says every name rule in one wording, with the length when it is too long', () => {
     expect(nameWhy('Payments EU 2')).toBe(`${NAME_RULE}.`);
-    expect(nameWhy('a'.repeat(90))).toBe('Use at most 63 characters: this one has 90.');
-    expect(nameWhy('a'.repeat(64)), 'R10-15: 64 characters reads the length rule').toBe('Use at most 63 characters: this one has 64.');
+    expect(nameWhy('a'.repeat(90))).toBe('Use at most 63 characters.');
+    expect(nameWhy('a'.repeat(64)), 'R10-15: 64 characters reads the length rule').toBe('Use at most 63 characters.');
     expect(nameWhy('payments-eu-2')).toBe('');
     expect(nameWhy('  ', 'a cluster name')).toBe('Give it a cluster name.');
   });

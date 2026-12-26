@@ -21,14 +21,16 @@
   // and no two labels overlap and no band has a negative height, however many verdicts there are.
   export function sankeyLayout(mids: SkNode[], rights: SkNode[], flows: SkFlow[]) {
     const { nw, gap, xL, xM, xR } = SK;
-    const midTot = Object.fromEntries(mids.map((m) => [m.k, flows.filter((f) => f.from === m.k).reduce((a, f) => a + f.n, 0) || 1]));
-    const rTot = Object.fromEntries(rights.map((r) => [r.k, flows.filter((f) => f.to === r.k).reduce((a, f) => a + f.n, 0)]));
-    const tot = Object.values(midTot).reduce((a, b) => a + b, 0) || 1;
+    // a node's height is its bands' widths end to end (layout only: no figure is drawn from these sums)
+    const sum = (xs: number[]) => { let t = 0; for (const x of xs) t += x; return t; };
+    const midTot = Object.fromEntries(mids.map((m) => [m.k, sum(flows.filter((f) => f.from === m.k).map((f) => f.n)) || 1]));
+    const rTot = Object.fromEntries(rights.map((r) => [r.k, sum(flows.filter((f) => f.to === r.k).map((f) => f.n))]));
+    const tot = sum(Object.values(midTot)) || 1;
     const n = Math.max(mids.length, rights.length, 1);
     // the scale when its column fits the figure; past that (many verdicts) the figure grows, the nodes that keep
     // the minimum height take their room first and the rest share what is left by consumers
     // (a node kept at the minimum height may push its column past the figure by those few pixels)
-    const fits = (sc: number) => sc > 0 && [mids.map((m) => midTot[m.k]), rights.map((r) => rTot[r.k])].every((c) => c.reduce((a, t) => a + Math.max(4, t * sc), 0) + gap * (c.length - 1) <= SK.minH + 4 * c.length);
+    const fits = (sc: number) => sc > 0 && [mids.map((m) => midTot[m.k]), rights.map((r) => rTot[r.k])].every((c) => sum(c.map((t) => Math.max(4, t * sc))) + gap * (c.length - 1) <= SK.minH + 4 * c.length);
     const sc0 = (SK.minH - gap * (n - 1)) / tot;
     const H = fits(sc0) ? SK.minH : n * (SK.row + gap) + SK.minH / 2;
     const sc = fits(sc0) ? sc0 : (H - gap * (n - 1) - SK.row * n) / tot;

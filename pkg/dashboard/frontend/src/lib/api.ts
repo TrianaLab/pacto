@@ -433,7 +433,7 @@ export function narrowEntityDetail(raw: ProductEntityDetail): NarrowedEntityDeta
   const present = DETAIL_KINDS.filter((k) => raw[k] != null);
   if (present.length !== 1) {
     throw new ApiContractError(
-      `entity-detail response must carry exactly one payload, found ${present.length}${present.length ? ` (${present.join(', ')})` : ''}`,
+      `entity-detail response must carry exactly one payload, found ${present.length ? present.join(', ') : 'none'}`,
     );
   }
   if (present[0] !== kind) {

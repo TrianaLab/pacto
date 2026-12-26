@@ -217,7 +217,7 @@ export const tileSize = (t: Box) => (t.w > 150 && t.h > 90 ? 'big' : t.w > 84 &&
 
 // One listbox for every filter: its selected values live in the URL as one comma-separated parameter.
 export const lbxSel = (key: string) => (new URLSearchParams(location.hash.split('?')[1] || '').get(key) || '').split(',').filter(Boolean);
-export const lbxSummary = (names: string[], all = 'Everything') => (!names.length ? all : names.length <= 2 ? names.join(', ') : `${names.length} selected`);
+export const lbxSummary = (names: string[], all = 'Everything') => (!names.length ? all : names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} and more`);
 export function lbxGo(key: string, vals: string[]) { location.hash = withQ(pathOf(), { [key]: vals.join(','), page: '', ap: '', focus: '' }); }
 
 // The glossary: one sentence per term, in context (Term) and on its own page.

@@ -58,7 +58,7 @@ describe('fleet map modes', () => {
     expect(edgeEmphasis(edge({ difference: 'matched' }), m)).toBe(false);
     expect(ribbonEmphasis({ from: 0, to: 1, total: 4, matched: 2, expectedOnly: 1, observedOnly: 1 }, m)).toBe(1);
     // payments: services expected-only 0 + dependencies expected-only 1.
-    expect(groupModeLine(mapAnswer().groups![0], m)).toBe('1 gap');
+    expect(groupModeLine(mapAnswer().groups![0], m)).toBe('holds gaps');
   });
 
   it('missing filter dims complete services', () => {

@@ -25,7 +25,7 @@
 // definition: it says a file outside the client and its selectors reads the server through them, so it judges those files.
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, posix } from 'node:path';
 export type Rule = 'raw' | 'perm' | 'draft' | 'tally' | 'count' | 'derive' | 'await' | 'empty' | 'helper' | 'auditq';
 
 const APP = __dirname;
@@ -104,9 +104,15 @@ export const offendsData = (s: string): Rule[] => (HELPER.test(s) ? ['helper'] :
 // movedCounts: each component or lib file that imports, from a data/ module, a function whose body counts rows, and draws
 // its result as a figure ({f(..)}, ${f(..)}, plural(f(..), ..))
 const COUNTING = /\.filter\([^;\n]*?\)\.length\b|\.reduce\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*=>\s*\(?[^;\n]*?(?:\w+\s*\+|\?\s*\w+\s*\+\s*1)|\b\w+\s*(?:\+\+|\+=\s*1\b)|Array\.from\([^;\n]*?\)\.length/;
+// an import's module, resolved against the importing file (both relative to src/app), so a counter is matched in the
+// module it is imported from, never in another module that defines a function of the same name
+const resolve = (f: string, from: string) => { const p = posix.normalize(posix.join(posix.dirname(f), from)); return /\.(ts|svelte)$/.test(p) ? [p] : [p + '.ts', p + '.svelte', p + '/index.ts']; };
 export function movedCounts(data: readonly (readonly [string, string])[], views: readonly (readonly [string, string])[]): string[] {
-  const counters = new Map(data.flatMap(([f, s]) => defs(uncommented(s)).filter((d) => COUNTING.test(d.body.replace(/for\s*\([^)]*\)/g, ''))).map((d) => [d.name, f] as const)));
-  return views.flatMap(([f, s]) => { const c = uncommented(s); return imports(s).filter((i) => !i.typeOnly && /^\./.test(i.from)).flatMap((i) => i.names).filter((n) => counters.has(n) && drawn(c, n, true)).map((n) => `${f}: ${n} (${counters.get(n)})`); });
+  const counters = new Set(data.flatMap(([f, s]) => defs(uncommented(s)).filter((d) => COUNTING.test(d.body.replace(/for\s*\([^)]*\)/g, ''))).map((d) => `${f}#${d.name}`)));
+  // a name re-exported (export { n } from './m') is followed to the module that defines it
+  const src = new Map([...data, ...views, ...every]);
+  const home = (f: string, from: string, n: string, hops = 0): string | undefined => { for (const m of resolve(f, from)) { if (counters.has(`${m}#${n}`)) return m; const t = src.get(m); if (t && hops < 8) for (const r of t.matchAll(/export\s*\{([^}]*)\}\s*from\s*'([^']+)'/g)) { const ns = r[1].split(',').map((x) => x.trim().replace(/^type\s+/, '').split(/\s+as\s+/)); const hit = ns.find((x) => (x[1] ?? x[0]) === n); if (hit) { const at = home(m, r[2], hit[0], hops + 1); if (at) return at; } } } return undefined; };
+  return views.flatMap(([f, s]) => { const c = uncommented(s); return imports(s).filter((i) => !i.typeOnly && /^\./.test(i.from)).flatMap((i) => i.names.flatMap((n) => { const at = home(f, i.from, n); return at && drawn(c, n, true) ? [`${f}: ${n} (${at})`] : []; })); });
 }
 export function offends(f: string, s: string): Rule[] {
   const out: Rule[] = [];
@@ -228,6 +234,7 @@ describe('the facts layer: one selector per fact, nothing excused (rounds 5 to 1
     const data = [['data/x.ts', 'export const tally = (rows: R[]) => rows.filter((r) => r.bad).length;\nexport const name = (r: R) => r.n;']] as const;
     expect(movedCounts(data, [['views/A.svelte', "import { tally } from '../data/x.ts';\n<b>{tally(rows)}</b>"]])).toEqual(['views/A.svelte: tally (data/x.ts)']);
     expect(movedCounts(data, [['views/A.svelte', "import { name } from '../data/x.ts';\n<b>{name(r)}</b>"]])).toEqual([]);
+    expect(movedCounts(data, [['views/A.svelte', "import { tally } from '../kit/y.ts';\n<b>{tally(rows)}</b>"]]), 'a same-named function of another module').toEqual([]);
     expect(movedCounts(data, [['views/A.svelte', "import { tally } from '../data/x.ts';\n{#if tally(rows)}<b></b>{/if}"]]), 'a guard').toEqual([]);
   });
   it('a relative import into api/ or generated/ makes a module typed from the models (round 3, item 13)', () => {

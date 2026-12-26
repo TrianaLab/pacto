@@ -161,7 +161,10 @@
   // the done step its address names (object, revision, scope and who it waits on), so nothing differs on a reload. The
   // name rides too, the one the plan published: once the write reads back the source is one of the held names, so a name
   // derived again is the next free one (argocd-2), never the one published
-  $effect(() => { const r = flow.published[0]; if (r && !flow.refused && !flow.unconfirmed.length) { forget(); location.replace(wq(pathOf(), { step: 'done', name: flow.plans[0]?.c.name ?? name, ref: r.ref, draft: r.draft ? '1' : '', to: flow.proposed || '' })); } });
+  // Only the publish's outcome is tracked: the address (wq reads the route), the name and the proposed team (actor and
+  // fact reads) are read untracked, because forget() empties the fact store those reads depend on and the replace moves
+  // the route, which re-ran this effect into effect_update_depth_exceeded
+  $effect(() => { const r = flow.published[0]; if (r && !flow.refused && !flow.unconfirmed.length) untrack(() => { const to = wq(pathOf(), { step: 'done', name: flow.plans[0]?.c.name ?? name, ref: r.ref, draft: r.draft ? '1' : '', to: flow.proposed || '' }); forget(); location.replace(to); }); });
   // R6-12 (RC64): one connection is one change: the review's one sentence holds every value the form collected, in words
   const said = $derived(k && doc ? chosenWords(doc, values) : '');
   const sentences = $derived(k ? [{ text: `Connect ${k.t} as source ${name}${said ? `, ${said}` : ''}` }] : []);

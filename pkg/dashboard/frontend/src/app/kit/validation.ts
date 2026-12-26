@@ -21,7 +21,7 @@ export function nameWhy(v: string, what = 'a name'): string {
   const t = v.trim();
   if (!t) return `Give it ${what}.`;
   // R10-15 (RC05): a name past the limit is told the limit itself, never the whole format rule it otherwise meets
-  if (t.length > 63) return `Use at most 63 characters: this one has ${t.length}.`;
+  if (t.length > 63) return 'Use at most 63 characters.';
   return validName(t) ? '' : `${NAME_RULE}.`;
 }
 // shellArg: a value as one shell word, quoted when it holds anything a shell splits on, so a copied command never breaks
@@ -47,7 +47,7 @@ export const REASON_MIN = 10;
 export function reasonWhy(v: string, ask = 'Say why'): string {
   const t = v.trim();
   if (!t) return `${ask}.`;
-  return t.length < REASON_MIN ? `${ask} in a few words: at least ${REASON_MIN} characters, this has ${t.length}.` : '';
+  return t.length < REASON_MIN ? `${ask} in a few words: at least ${REASON_MIN} characters.` : '';
 }
 // pickedDateWhy: a date from a native date picker (its value is YYYY-MM-DD whatever the picker shows), so the message
 // names the picker, never a format the person never typed

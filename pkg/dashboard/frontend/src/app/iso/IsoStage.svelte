@@ -105,7 +105,7 @@
   const touch = () => { touched = !!edit; };
   // what Fit did, said to a screen reader (a scene already framed shows no change)
   let framedSay = $state('');
-  const reframe = () => { touched = false; vb = L.vb; fit(); if (svgEl) scale = scaleOf(vb); framedSay = `Every model shows, ${sc.nodes.length}.`; };
+  const reframe = () => { touched = false; vb = L.vb; fit(); if (svgEl) scale = scaleOf(vb); framedSay = 'Every model shows.'; };
   // a scene already framed in the edit mode keeps the camera while what it draws still fits (cold test 2 C6: a publish
   // re-framed the drawing until its labels were too small to read)
   // cold test 3 C11: in the edit mode a scene that outgrows the camera after an edit zooms out no further than EDIT_MIN
@@ -125,7 +125,7 @@
   let gen0: number | undefined;
   $effect(() => {
     const v = L.vb, settled = edit && framed && !sc.fresh, g = sc.gen;
-    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; const hh = Math.max(1, sr.height - top), cam = editCamera(sr.width, hh, v, scale), s = scaleIn(sr.width, hh, cam); vb = [cam[0], cam[1] - top / s, cam[2], cam[3] + top / s]; /* R18-44/65: framed below the stage's controls, so none covers a label */ fit(); scale = scaleOf(vb); if (!fits(vb, v)) keepFocus(); }); return; }
+    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; const hh = Math.max(1, sr.height - top), cam = editCamera(sr.width, hh, v, scale), s = scaleIn(sr.width, hh, cam); vb = [cam[0], cam[1] - top / s, cam[2], cam[3] + top / s]; /* R18-44/65: framed below the stage's controls, so none covers a label */ fit(); scale = scaleOf(vb); keepFocus(); /* the block just placed is always brought into view (panTo leaves one already in view alone) */ }); return; }
     gen0 = g;
     if (touched || (settled && fits(untrack(() => vb), v))) return;
     if (settled && svgEl && scale) { const sr = svgEl.getBoundingClientRect(), g = grown(sr.width, sr.height, untrack(() => vb), v); if (g) { vb = g; scale = scaleIn(sr.width, sr.height, g); return; } }
@@ -228,7 +228,8 @@
     if (edit && tipG?.isConnected) {
       const b = tipG.getBoundingClientRect(), bx = b.left - r.left, by = b.top - r.top, g = tipG;
       const others = [...host.querySelectorAll('.iso-n')].filter((o) => o !== g).flatMap((o) => [o.querySelector('use'), o.querySelector('.pl:not(.hide) rect')]).filter((e): e is Element => !!e).map((e) => e.getBoundingClientRect());
-      const cover = ([cx, cy]: number[]) => others.reduce((a, o) => a + Math.max(0, Math.min(cx + w, o.right - r.left) - Math.max(cx, o.left - r.left)) * Math.max(0, Math.min(cy + h, o.bottom - r.top) - Math.max(cy, o.top - r.top)), 0) + (cx < bx + b.width && bx < cx + w && cy < by + b.height && by < cy + h ? 1e9 : 0);
+      // the area of other models a tooltip spot would cover, in px² (a layout value, never a figure)
+      const cover = ([cx, cy]: number[]) => { let px = cx < bx + b.width && bx < cx + w && cy < by + b.height && by < cy + h ? 1e9 : 0; for (const o of others) px += Math.max(0, Math.min(cx + w, o.right - r.left) - Math.max(cx, o.left - r.left)) * Math.max(0, Math.min(cy + h, o.bottom - r.top) - Math.max(cy, o.top - r.top)); return px; };
       [x, y] = [[bx + b.width + 8, by + b.height / 2 - h / 2], [bx - w - 8, by + b.height / 2 - h / 2], [bx + b.width / 2 - w / 2, by - h - 8], [bx + b.width / 2 - w / 2, by + b.height + 8]].map(([cx, cy]) => keep(cx, cy)).sort((p, q) => cover(p) - cover(q))[0];
     }
     tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px';

@@ -50,8 +50,9 @@ import served from './testdata/facts-keys.json';
 describe('facts: one registry fact per figure (R10 S0, R11-01, round 13)', () => {
   const KEYS = Object.keys(REGISTRY) as FactKey[];
   const SRC2 = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts', '!./facts.registry.ts', '!./fact.svelte.ts', '!./shell/facts.ts', '!./builder/facts.ts'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;
+  const reEsc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const def = (k: FactKey) => REGISTRY[k] as { served?: true; held?: true; parts?: readonly FactKey[] };
-  const drawnIn = (k: FactKey) => Object.entries(SRC2).filter(([, s]) => s.includes(`figAttrs('${k}'`) || s.includes(`data-fig="${k}"`) || s.includes(`fact="${k}"`) || new RegExp(String.raw`\[[^\]]*'${k.replace(/\./g, '\\.')}'\]`).test(s)).map(([f]) => f);
+  const drawnIn = (k: FactKey) => Object.entries(SRC2).filter(([, s]) => s.includes(`figAttrs('${k}'`) || s.includes(`data-fig="${k}"`) || s.includes(`fact="${k}"`) || new RegExp(String.raw`\[[^\]]*'${reEsc(k)}'\]`).test(s)).map(([f]) => f);
   const heldIn = (k: FactKey) => Object.entries(SRC2).filter(([, s]) => s.includes(`heldFigure('${k}'`)).map(([f]) => f);
   // round 13: there is no third tier. Every key is served (one Go function, pkg/facts) or held (one component's list)
   it('every key is served or held, never both and never neither', () => {

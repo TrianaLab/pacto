@@ -8,7 +8,7 @@
  * emphasises services whose contract leaves out a section (or a chosen one),
  * so the complete ones are dimmed.
  */
-import { plural, formatCount } from '../format';
+import { formatCount } from '../format';
 import type { MapEdge, MapGroup, MapNode, MapRibbon } from './lens';
 
 export type GapKind = 'expected-only' | 'observed-only' | 'insufficient';
@@ -82,7 +82,8 @@ export function groupModeLine(g: MapGroup, m: Mode): string | null {
   if (!m || m.kind === 'blast') return null;
   if (m.kind === 'security') return m.carriers ? 'open it: carriers draw red' : 'vulnerabilities unknown';
   if (m.kind === 'problems') return `${formatCount(g.attention.errors + g.attention.warnings)} flagged`; // services whose worst finding is an error or a warning (services.problem over the group)
-  if (m.kind === 'gaps') return plural(gapCount(g.match, m.gaps), 'gap');
+  // the served tallies are per gap kind; the line names that the group holds one, never a client sum of them
+  if (m.kind === 'gaps') return gapCount(g.match, m.gaps) > 0 ? 'holds gaps' : 'no gaps';
   return g.percentComplete == null ? 'not judged' : `${g.percentComplete}% complete`;
 }
 

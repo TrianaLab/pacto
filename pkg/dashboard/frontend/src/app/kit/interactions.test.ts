@@ -88,7 +88,7 @@ describe('Lbx', () => {
   it('follows the address: the summary reads the selection', () => {
     history.replaceState(null, '', '#/delivery?team=prod,stg,dev');
     put(Lbx, { id: 't', key: 'team', label: 'Team', multi: true, groups });
-    expect($('.lbx-btn b').textContent).toBe('3 selected');
+    expect($('.lbx-btn b').textContent).toMatch(/ and more$/);
   });
 });
 

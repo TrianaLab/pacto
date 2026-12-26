@@ -15,7 +15,7 @@ it('R6-19: a reason too short keeps Download off and says why at the field', asy
   const why = document.querySelector<HTMLTextAreaElement>('[data-vexwhy]')!;
   why.value = 'x'; why.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); await tick(); await Promise.resolve();
   expect(dl().disabled).toBe(true);
-  expect(document.querySelector('#vex-why-e')!.textContent).toBe("Write the owner's reason in a few words: at least 10 characters, this has 1.");
+  expect(document.querySelector('#vex-why-e')!.textContent).toBe("Write the owner's reason in a few words: at least 10 characters.");
   why.value = 'the parser path never runs'; why.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); await tick(); await Promise.resolve();
   expect(dl().disabled).toBe(false);
 });

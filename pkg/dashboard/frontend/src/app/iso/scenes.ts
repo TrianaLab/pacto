@@ -181,7 +181,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
     const envd = opt.by === 'env' ? shown.flatMap((x): X[] => { const es = x.group ? [] : m.runsIn?.[x.name] ?? []; return es.length ? es.map((group, i) => ({ ...x, group, copy: i > 0 })) : [{ ...x, group: x.group ?? 'Where it runs is not read' }]; }) : shown;
     const gs = domainGroups(envd, (x) => { const n = sv(x, opt.by === 'env' && x.group ? { ent: `${x.external ? 'ext' : 'svc'}:${x.name}@${x.group}` } : {}); at.set(x.copy ? `${x.name}\t${x.group}` : x.name, n); return n; }, opt.by === 'team' ? 'team' : 'domain');
     if (rest.length) {
-      const key = `${what}:${nodes.length}`, worst = rest.map(stOf).sort((a, b) => RANK[a] - RANK[b])[0];
+      const key = what + ':' + nodes.length /* an id unique in the scene, never a figure */, worst = rest.map(stOf).sort((a, b) => RANK[a] - RANK[b])[0];
       // the aggregate's figure is the served fact behind the side (its total past the models drawn); a side no fact counts
       // names what it holds, never a count the client makes (R11-01, RC12)
       const n = f?.known ? factMore(f, shown.length) : 0;
@@ -266,8 +266,8 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
     const lx = me.x! + SP / 2; edges.push({ path: [[me.x!, me.y!], [lx, me.y!], [lx, head.y!], [head.x!, head.y!]], cls: 'delivers', label: 'follows', ids: `${me.id} ${head.id}` });
   }
   const agg = Object.keys(more).length;
-  return { nodes, plats, edges, more, far: !!(m.far && (m.far.callers.length || m.far.callees.length)), label: `Neighbourhood of ${m.name} as an isometric diagram: ${plural(nodes.length, 'box', 'boxes')}`,
-    note: `Each box is a service, team, offering or environment: ${plural(nodes.length, 'box', 'boxes')} in ${plural(plats.length, 'group')}${agg ? '; select a +N more box to list the rest' : ''}.${hidden ? ' ' + hidden : ''}${dl ? ' ' + dl.said : ''} Drag to pan, scroll or + and − to zoom.` };
+  return { nodes, plats, edges, more, far: !!(m.far && (m.far.callers.length || m.far.callees.length)), label: `Neighbourhood of ${m.name} as an isometric diagram`,
+    note: `Each box is a service, team, offering or environment, standing in its group${agg ? '; select a +N more box to list the rest' : ''}.${hidden ? ' ' + hidden : ''}${dl ? ' ' + dl.said : ''} Drag to pan, scroll or + and − to zoom.` };
 }
 
 /* ── One service's Stages (the Stage page): the same ladder the service scenes draw, expanded to every cluster and every
@@ -316,7 +316,7 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[]): Sc
       offs.forEach((o, i) => { if (!offered[i]) return; const pr = prods[pn.indexOf(provOf(offered[i]))]; if (!pr) return; const ly = yBus + (i % 3) * 0.25 - 0.25; edges.push({ path: [[pr.x!, pr.y!], [pr.x!, ly], [o.x!, ly], [o.x!, o.y!]], cls: 'provisions', label: 'provides', ids: `${pr.id} ${o.id}` }); });
     }
   }
-  return { nodes, plats, edges, label: `Ladder ${lad.name} in isometric: ${plural(nodes.length, 'box', 'boxes')}`, note: `Ladder ${lad.name}: ${lad.path.join(', ')}, with its gates and the offerings it carries. Select a block to open it.`, ...(restOffs.length ? { more } : {}) };
+  return { nodes, plats, edges, label: `Ladder ${lad.name} in isometric`, note: `Ladder ${lad.name}: ${lad.path.join(', ')}, with its gates and the offerings it carries. Select a block to open it.`, ...(restOffs.length ? { more } : {}) };
 }
 
 /* ── A focused detail page's own focus() spec, drawn in isometric: what points at the entity on the left, the entity on

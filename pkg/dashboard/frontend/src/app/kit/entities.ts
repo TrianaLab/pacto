@@ -31,7 +31,7 @@ export function entityValues(kind: EntityKind): Promise<string[] | null> {
 export const unknownEntity = (kind: EntityKind, value: string, vals: readonly string[] | null): string => {
   const v = value.trim();
   if (!v || !vals || vals.includes(v)) return '';
-  return `No ${ENTITY[kind].noun} is called ${v}: pick one of the ${vals.length} Pacto reads.`;
+  return `No ${ENTITY[kind].noun} is called ${v}: pick one Pacto reads.`;
 };
 
 // A version field suggests the next valid version and reads semver (MAJOR.MINOR.PATCH, an optional pre-release)

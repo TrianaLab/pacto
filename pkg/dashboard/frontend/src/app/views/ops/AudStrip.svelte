@@ -11,13 +11,15 @@
   let { page, lo, hi, rangeTxt }: { page: AuditPage; lo: number; hi: number; rangeTxt: string } = $props();
   const W = 1000, H = 120;
   const B = $derived(page.buckets ?? []);
-  const D = $derived(B.map((b) => AUD_GROUPS.map(([k]) => (b.actions ?? []).filter((a) => actGroup(a.value) === k).reduce((n, a) => n + a.count, 0))));
-  const max = $derived(Math.max(1, ...D.map((x) => x.reduce((a, b) => a + b, 0))));
+  // the served per-day, per-action counts stacked by kind: each bar's height and the key's per-kind share of the served total
+  const sum = (xs: number[]) => { let t = 0; for (const x of xs) t += x; return t; };
+  const D = $derived(B.map((b) => AUD_GROUPS.map(([k]) => sum((b.actions ?? []).filter((a) => actGroup(a.value) === k).map((a) => a.count)))));
+  const max = $derived(Math.max(1, ...D.map(sum)));
   const bw = $derived(W / Math.max(1, B.length));
   // a bar is at most CAP wide, centred on its day, so one day of events never fills the chart (cold test 2, C9)
   const CAP = 40;
   const cw = $derived(Math.min(bw - 4, CAP));
-  const total = $derived(B.reduce((n, b) => n + b.count, 0));
+  const total = $derived(page.total); // the served count of the events the filters select
   const day0 = $derived(B.length ? Date.parse(B[0].day) : 0);
   const n = $derived(B.length * 4);
   const SIX = 6 * 36e5;
@@ -28,7 +30,7 @@
 
 <Fig question="When did things happen, and what kind?" answer="{plural(page.total, 'event')}, {rangeTxt}, times in {tzLabel()}, newest first. Drag the handles or the window to choose a range; double-click resets." key={false}>
   {#if B.length}
-    <div class="aud-rs" data-rsel="audit"><svg class="aud-strip" viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="Events per day for {plural(B.length, 'day')}, stacked by kind; {fmt(total)} in all">{#each D as col, d (d)}<g class="aud-d" data-day={d}>{#each stack(col) as s, k (k)}{#if s.c}<rect class="aud-{AUD_GROUPS[k][0]}" x={d * bw + (bw - cw) / 2} y={s.y} width={cw} height={s.h2} />{/if}{/each}<rect class="aud-hit" x={d * bw} y="0" width={bw} height={H} /></g>{/each}</svg><Rsel id="audit" {n} lo={cl(Math.floor((lo - day0) / SIX))} hi={cl(Math.ceil((hi - day0) / SIX) - 1)} x0={(i) => i / n} x1={(i) => (i + 1) / n} at={(fr) => cl(Math.floor(fr * n))} big={4} text={(i) => `${f(day0 + i * SIX)} – ${f(day0 + (i + 1) * SIX).split(', ').pop()}`} commit={(a, b) => (location.hash = withQ('#/audit', { range: 'custom', from: audIso(new Date(day0 + a * SIX)), to: audIso(new Date(day0 + (b + 1) * SIX - 60e3)), ap: '', focus: '' }))} reset={() => (location.hash = withQ('#/audit', { range: '', from: '', to: '', ap: '', focus: '' }))} /></div>
-    <p class="aud-axis more"><span>{B[0].day.slice(0, 10)}</span><span>{B[B.length - 1].day.slice(0, 10)}</span></p><Legend cls="aud-key" {total} items={AUD_GROUPS.map(([k, l], gi) => ({ k, l, n: D.reduce((n, col) => n + col[gi], 0) }))} key={(x) => x.k}>{#snippet sample(x)}<i class="aud-sw aud-{x.k}"></i>{/snippet}{#snippet label(x)}{x.l} <b data-legend-n>{fmt(x.n)}</b>{/snippet}</Legend>
+    <div class="aud-rs" data-rsel="audit"><svg class="aud-strip" viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="Events per day, stacked by kind; {fmt(total)} in all">{#each D as col, d (d)}<g class="aud-d" data-day={d}>{#each stack(col) as s, k (k)}{#if s.c}<rect class="aud-{AUD_GROUPS[k][0]}" x={d * bw + (bw - cw) / 2} y={s.y} width={cw} height={s.h2} />{/if}{/each}<rect class="aud-hit" x={d * bw} y="0" width={bw} height={H} /></g>{/each}</svg><Rsel id="audit" {n} lo={cl(Math.floor((lo - day0) / SIX))} hi={cl(Math.ceil((hi - day0) / SIX) - 1)} x0={(i) => i / n} x1={(i) => (i + 1) / n} at={(fr) => cl(Math.floor(fr * n))} big={4} text={(i) => `${f(day0 + i * SIX)} – ${f(day0 + (i + 1) * SIX).split(', ').pop()}`} commit={(a, b) => (location.hash = withQ('#/audit', { range: 'custom', from: audIso(new Date(day0 + a * SIX)), to: audIso(new Date(day0 + (b + 1) * SIX - 60e3)), ap: '', focus: '' }))} reset={() => (location.hash = withQ('#/audit', { range: '', from: '', to: '', ap: '', focus: '' }))} /></div>
+    <p class="aud-axis more"><span>{B[0].day.slice(0, 10)}</span><span>{B[B.length - 1].day.slice(0, 10)}</span></p><Legend cls="aud-key" {total} items={AUD_GROUPS.map(([k, l], gi) => ({ k, l, n: sum(D.map((col) => col[gi])) }))} key={(x) => x.k}>{#snippet sample(x)}<i class="aud-sw aud-{x.k}"></i>{/snippet}{#snippet label(x)}{x.l} <b data-legend-n>{fmt(x.n)}</b>{/snippet}</Legend>
   {/if}
 </Fig>

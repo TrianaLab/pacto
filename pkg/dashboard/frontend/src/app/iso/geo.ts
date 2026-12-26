@@ -363,7 +363,8 @@ export function scene(sc: Scene, ls = 1): Layout {
   // no model or label holds, painted after every volume (IsoStage), so a volume never hides a name (feedback 7)
   const flat = (p: IPlat) => p.h == null;
   const inside = (o: IPlat, p: IPlat) => o !== p && o.x >= p.x && o.y >= p.y && o.x + o.w <= p.x + p.w && o.y + o.d <= p.y + p.d;
-  const depth = (p: IPlat) => plats.filter((o) => flat(o) && inside(p, o)).length;
+  // a patch's nesting depth orders the paint and tints it (a layout value, never a figure)
+  const depth = (p: IPlat) => { let d = 0; for (const o of plats) if (flat(o) && inside(p, o)) d++; return d; };
   const SIGN_H = 20, POST = 8;
   const signs: OSign[] = [];
   const signOf = (p: IPlat, full: string, chip: string) => { const k = ls, z = p.z || 0;
@@ -566,10 +567,10 @@ export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label =
         add(Object.assign(g, { kind: g.state === 'ok' ? 'gate-open' : 'gate-closed', x: prev.x + prev.w - GW / 2, y: yT, z: prev.z, kl: `gate · ${word}${nx ? ' · next' : ''}`, halo: g.state !== 'ok', quiet: false, dim: false, focus: true })); }
     }
     plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, chip: drawn ? undefined : r.runs, nameAlways: true, cls: 'rung' + prog(i), href: e.href, state: e.state, flags, ent: `env:${e.name}`,
-      aria: `Environment ${e.name}, step ${i + 1} of ${rungs.length}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name}${r.runs ? ' · runs ' + r.runs : ''} · ${e.sub || 'environment'}` });
+      aria: `Environment ${e.name}, step ${i + 1}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name}${r.runs ? ' · runs ' + r.runs : ''} · ${e.sub || 'environment'}` });
     prev = { x, w, z }; x += w + GX;
   });
   if (ag && first) link(ag, first);
-  const W = x - GX + IN - x0; plats.push({ x: x0, y: y0, w: W, d: D + 2 * IN, label, chip: `${rungs.length} ${rungs.length === 1 ? 'step' : 'steps'}`, cls: 'base', ent: `ladder-area:${label}` });
+  const W = x - GX + IN - x0; plats.push({ x: x0, y: y0, w: W, d: D + 2 * IN, label, cls: 'base', ent: `ladder-area:${label}` });
   return { head, w: W, d: D + 2 * IN };
 }

@@ -107,7 +107,7 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(edge(connect(c, shop.id, bk.id, PAIRS))).toMatchObject({ kind: 'attach', from: bk.id, to: db.id });
     const db2 = offering(c, 'audit-db', 'postgresql'), bk2 = offering(c, 'weekly', 'backup');
     edge(connect(c, shop.id, db2.id, PAIRS));
-    expect(connect(c, bk2.id, shop.id, PAIRS)).toEqual({ why: 'shop has 2 blocks weekly attaches to: pick one.', options: [db.id, db2.id] });
+    expect(connect(c, bk2.id, shop.id, PAIRS)).toEqual({ why: 'shop has more than one block weekly attaches to: pick one.', options: [db.id, db2.id] });
     const gw = svc(c, 'gw', { gateway: true }), gw2 = svc(c, 'gw2', { gateway: true }), api = svc(c, 'api', { ports: [{ name: 'web', port: 80, protocol: 'http' }] });
     expect(connect(c, gw.id, gw2.id, PAIRS)).toMatchObject({ why: 'gw and gw2 are both gateways: route a service through one of them.' });
     expect(connect(c, gw.id, api.id, PAIRS)).toMatchObject({ kind: 'route', from: api.id, to: gw.id, port: 'web' });

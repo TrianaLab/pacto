@@ -223,7 +223,7 @@ export function connect(c: Canvas, from: string, to: string, pairs: readonly Att
       // a backup on a service goes on what holds that service's state: its claimed blocks that accept it
       const stores = attachTargets(c, from, pairs).filter((t) => t !== 'env' && ownerOf(c, t) === to);
       if (stores.length === 1) to = stores[0];
-      else if (stores.length) return { why: `${b.name} has ${stores.length} blocks ${a.name} attaches to: pick one.`, options: stores };
+      else if (stores.length) return { why: `${b.name} has more than one block ${a.name} attaches to: pick one.`, options: stores };
       else return { why: `${a.name} does not attach to ${b.name}: ${notAccepted(a, b, c, pairs)}. ${b.name} claims none of what it attaches to yet.` };
       b = node(c, to)!;
     }
