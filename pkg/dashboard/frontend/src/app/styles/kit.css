@@ -325,7 +325,7 @@ select.dd-native { } select.dd-native:not(#\#):not(#\#):not(#\#) { display: none
 .m-sec { display: flex; flex-direction: column; padding-block: var(--sp-1); } .m-sec + .m-sec { border-block-start: thin solid var(--c-border); }
 .m-h { margin: var(--sp-1) var(--sp-3) 0; font: var(--weight-medium) var(--text-xs)/var(--lh-ui) var(--font-ui); color: var(--c-text-3); }
 .m-t { display: flex; flex-direction: column; flex: 1 1 auto; min-inline-size: 0; }
-.m-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); font-weight: var(--weight-regular); color: var(--c-text-3); }
+/* R12-23 (RC39): a menu item's second line wraps at word ends, never clipped with an ellipsis */ .m-sub { display: block; white-space: normal; overflow-wrap: break-word; font-size: var(--text-xs); font-weight: var(--weight-regular); color: var(--c-text-3); }
 .dd-o { display: flex; align-items: center; gap: 8px; min-block-size: 36px; padding: 6px 10px 6px 28px; border-radius: var(--radius-xs); cursor: pointer; overflow-wrap: anywhere; position: relative; }
 .dd-o.act { background: var(--c-surface-hover); }
 .dd-o[aria-selected="true"] { background: var(--c-accent-bg); color: var(--c-text); font-weight: var(--weight-semibold); }

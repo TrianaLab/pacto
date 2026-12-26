@@ -932,7 +932,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 @media (max-width: 720px) { .aud-xm { position: static; inline-size: auto; margin-top: var(--sp-2); } }
 .aud-list { list-style: none; margin: 0; padding: 0; } .aud-e { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) auto; gap: var(--sp-2) 12px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--c-border); cursor: pointer; } .aud-e:hover { background: var(--c-surface-hover); }
 .aud-w { font-size: var(--text-xs); color: var(--c-text-2); } .aud-a { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: var(--sp-2); } .aud-g { grid-column: 2 / -1; min-width: 0; } .aud-s { grid-column: 3; grid-row: 1; min-width: 0; overflow-wrap: anywhere; } /* a signer (repo:org/name:ref:refs/heads/main) has no space to wrap at */
-.aud-dig { font-size: var(--text-xs); overflow-wrap: anywhere; word-break: break-all; }
+.aud-dig { font-size: var(--text-xs); overflow-wrap: anywhere; }
 .aud-chain { margin: var(--sp-2) 0; padding-inline-start: 1.2em; display: flex; flex-direction: column; gap: 8px; } .aud-chain li { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .aud-zoom .aud-under { position: relative; } .aud-zoom .aud-under::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--c-bg) 72%, transparent); } .aud-zoom .mt-zoomc { position: relative; } .aud-zoom .mt-card { position: absolute; inset: 0 0 auto 0; margin-inline: auto; max-inline-size: 44rem; z-index: var(--z-float); }
 @media (max-width: 700px) { .aud-e { grid-template-columns: minmax(0, 1fr); } .aud-g, .aud-s { grid-column: 1; grid-row: auto; } .aud-zoom .mt-card { position: relative; } .aud-zoom .aud-under { display: none; } }
@@ -1315,6 +1315,9 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
    sentence beside them wraps instead, so the header stays one row */
 .cb-envp select { flex: none; } .cb-head > .btn, .cb-head > button { flex: none; white-space: nowrap; } .cb-head > [data-cb-envwhy] { flex: 1 1 12rem; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line beside a wide picker value (a temporary environment's name), its whole sentence in its title: never a column one letter wide that pushes the drawing down */
 .cb-envp { flex: none; min-inline-size: 0; } .cb-envp > .more { white-space: nowrap; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; } .cb-envp > :not(.more) { flex: none; } /* a narrow header shortens the picker's words (their title keeps them), never the picker or its value */ .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 34ch; }
+/* R12-23 (RC39): at a phone's width the picker takes the row and shrinks to it (the value's full text is its option's),
+   so a temporary environment's long name never scrolls the page sideways (424px at 390) */
+@media (max-width: 600px) { .cb-envp { flex: 1 1 100%; max-inline-size: 100%; } .cb-envp > :not(.more) { flex: 1 1 auto; } .cb-envp select { flex: 1 1 auto; min-inline-size: 0; max-inline-size: 100%; text-overflow: ellipsis; } .cb-head > [data-cb-envwhy] { flex-basis: 100%; } }
 .cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(270px, 340px); gap: var(--sp-2); } /* R18-47: the details panel is wide enough for a connection's values */
 .cb-app.np { grid-template-columns: minmax(0, 1fr) minmax(270px, 340px); }
 .cb-app.ns { grid-template-columns: minmax(180px, 210px) minmax(0, 1fr); }
@@ -1443,3 +1446,5 @@ body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing:
 /* R5-24 (RC39), the overlay rule for an exit: in full screen the way out stays on the screen whatever the drawing's height
    (the fleet map's and an isometric neighbourhood's Exit full screen alike), above the drawing and clear of the zoom */
 body.fs #map-fs { position: fixed; inset-block-end: var(--sp-4); inset-inline-end: calc(var(--sp-4) + 46px); z-index: var(--z-float); }
+/* R12-23 (RC39): in full screen the zoom controls stand fixed beside Exit full screen, inside the viewport, never below the fold */
+body.fs .graph > .zoom { position: fixed; inset-block-end: var(--sp-4); inset-inline-end: var(--sp-4); z-index: var(--z-float); }
