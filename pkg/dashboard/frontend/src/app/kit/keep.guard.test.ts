@@ -101,3 +101,19 @@ describe('R13-13: a write saves what the forms held', () => {
     expect(files.find((f) => f.rel === 'data/write.ts')?.src).toMatch(/new Event\('pacto:written'\)/);
   });
 });
+
+describe("R13-13: the form's own commit releases the guard", () => {
+  for (const [kind, mk] of KINDS) it(`${kind}: a click on the primary action beside the form keeps what it held`, () => {
+    const ask = vi.spyOn(window, 'confirm');
+    const host = document.createElement('div'); document.body.append(host);
+    const el = document.createElement('div'); el.innerHTML = '<input name="prov">'; host.append(el);
+    const btn = document.createElement('button'); btn.className = 'btn primary'; btn.textContent = 'Add to draft'; host.append(btn);
+    const a = mk(el);
+    type(el);
+    btn.click();
+    expect(unsavedWhy()).toBe('');
+    expect(mayClose()).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    a.destroy();
+  });
+});

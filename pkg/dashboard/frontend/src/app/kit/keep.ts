@@ -55,6 +55,7 @@ export function mayClose(): boolean {
   if (ok) held.clear();
   return ok;
 }
+const COMMIT = '.btn.primary, button[type=submit], [data-confirm], [data-cf-publish], [data-form-uses]';
 // use:guarded={what}: the form holds the guard once the person typed, picked or ticked something in it, until it is
 // submitted or it leaves the page (a save that closes it, a Cancel)
 export function guarded(node: HTMLElement, what = 'What you typed here') {
@@ -62,10 +63,14 @@ export function guarded(node: HTMLElement, what = 'What you typed here') {
   const saved = () => { dirty = false; };
   const release = holdInput(() => (dirty ? `${label} is not saved.` : ''), saved);
   const typed = (e: Event) => { if ((e.target as Element | null)?.matches?.('input, textarea, select')) dirty = true; };
-  node.addEventListener('input', typed); node.addEventListener('change', typed); node.addEventListener('submit', saved);
+  // the form's own commit (its primary action: Add to draft, Save, Review and publish, a submit) keeps what it holds: the
+  // host around the form holds that action (a gate's rule sits beside its Add to draft), so the click there releases it
+  const host = node.parentElement ?? node;
+  const committed = (e: Event) => { if ((e.target as Element | null)?.closest?.(COMMIT)) saved(); };
+  node.addEventListener('input', typed); node.addEventListener('change', typed); node.addEventListener('submit', saved); host.addEventListener('click', committed, true);
   return {
     update(w: string) { label = w || what; },
-    destroy() { release(); node.removeEventListener('input', typed); node.removeEventListener('change', typed); node.removeEventListener('submit', saved); },
+    destroy() { release(); node.removeEventListener('input', typed); node.removeEventListener('change', typed); node.removeEventListener('submit', saved); host.removeEventListener('click', committed, true); },
   };
 }
 // every change of address asks first; a person who stays keeps the address they were on (replaceState fires no
