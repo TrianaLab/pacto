@@ -45,3 +45,27 @@ it('both lifetimes state owner and expiry, and a taken name is a field error, ne
   expect(review.textContent).not.toMatch(/Nothing to publish/);
   expect((review as HTMLButtonElement).disabled || review.getAttribute('aria-disabled') === 'true').toBe(true);
 });
+
+// R14-28 (RC69): Use it here from + New environment (no place picked yet) stays in the form and asks where inline; the
+// primary reads Add to draft in every variant, off with its reason until a place is picked
+it('Use it here with no place picked asks where inline, and the primary is always Add to draft', () => {
+  const map = mapOf({ ...ENV, ...meta } as never, '', { environments: [{ name: 'test' }, { name: 'staging' }, { name: 'prod' }], ladders: [{ name: 'main', path: ['test', 'prod'] }] });
+  let saved: EdDraft | null = null;
+  const before = location.hash;
+  app = mount(EnvCreate, { target: document.body, props: { map, draft: edFrom(map), onedit: (x: EdDraft) => (saved = x) } });
+  flushSync();
+  const q = (s: string) => document.body.querySelector<HTMLElement>(s);
+  expect(q('[data-envc-add]')?.textContent).toBe('Add to draft');
+  const name = q('[data-envc-name]') as HTMLInputElement;
+  name.value = 'staging'; name.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  q('[data-envc-use="staging"]')!.click(); flushSync();
+  expect(location.hash, 'no jump away').toBe(before);
+  const put = q('[data-envc-useadd="staging"]') as HTMLButtonElement;
+  expect(put.textContent).toBe('Add to draft');
+  put.click(); flushSync();
+  expect(saved, 'nothing joins before a place is picked').toBeNull();
+  const where = q('[data-envc-where]') as HTMLSelectElement;
+  where.value = 'main|2'; where.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+  (q('[data-envc-useadd="staging"]') as HTMLButtonElement).click(); flushSync();
+  expect((saved as EdDraft | null)?.ladders[0].path.map((p) => p.toString())).toContain('staging');
+});

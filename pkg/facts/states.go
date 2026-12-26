@@ -38,6 +38,8 @@ var States = map[string]map[string]Meaning{
 	"gate.result": {
 		"pass": m("ok", "", "passed", "pass"), "accepted": m("ok", "", "passed"), "fail": m("err", "", "failed"),
 		"waiting": m("", "", "waiting"), "notrun": m("", "unknown", "notrun"),
+		// a check the Stage does not run: its evidence is not observable here, never a pass and never a failure (drawn hollow)
+		"nothere": m("", "none", "nothere"),
 	},
 	"verdict.result": {"Pass": m("ok", "✓ passed", "passes"), "Fail": m("err", "✕ failed", "fails"), "Unknown": m("", "? unknown")},
 	"gate.state":     {"holding": m("", "", "holding"), "unknown": m("", "", "unknown")},

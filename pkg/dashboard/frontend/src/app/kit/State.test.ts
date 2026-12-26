@@ -61,3 +61,21 @@ describe('the one State', () => {
     expect(document.body.textContent).toContain('✓ Nothing to decide.');
   });
 });
+
+it('R14-13 (RC60): two failed reads on one page show one Try again, which retries both', async () => {
+  const { mount, unmount, flushSync } = await import('svelte');
+  const { default: S } = await import('./State.svelte');
+  const seen: string[] = [];
+  const f = { kind: 'failed', text: 'Pacto could not read this.', act: 'Try again' } as const;
+  const a = mount(S, { target: document.body, props: { state: 'error', f, retry: () => seen.push('a') } });
+  const b = mount(S, { target: document.body, props: { state: 'slow', f: { ...f, kind: 'slow' }, retry: () => seen.push('b') } });
+  flushSync();
+  const btns = document.querySelectorAll('[data-load-error-act]');
+  expect(btns.length).toBe(1);
+  (btns[0] as HTMLButtonElement).click();
+  expect(seen).toEqual(['a', 'b']);
+  unmount(a); flushSync();
+  expect(document.querySelectorAll('[data-load-error-act]').length).toBe(1);
+  unmount(b);
+  document.body.innerHTML = '';
+});

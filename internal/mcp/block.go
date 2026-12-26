@@ -1266,11 +1266,12 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	switch {
 	case !ok:
 		return nil, nil, refusal.New(refusal.IntentRequired, "intent_digest", "no plan of yours has this intent digest here: plan the change with pacto_block_plan and pass its intentDigest")
-	case len(p.NeedsPerson) > 0:
-		r, err := b.heldAnswer(ctx, req, p, false)
-		return r, nil, err
 	case !refusal.PersonNamed(a.OnBehalfOf):
+		// before a hold: a held plan is kept as a draft for the person too (R14-32, RC89)
 		return refusalResult(onBehalfOfRequired(), nil), nil, nil
+	case len(p.NeedsPerson) > 0:
+		r, err := b.heldAnswer(ctx, req, p, false, a.OnBehalfOf)
+		return r, nil, err
 	}
 	approval := block.Approval{Agent: true, OnBehalfOf: a.OnBehalfOf, ChangeSet: a.ChangeSet}
 	ctx, err := b.withCaller(ctx, p.Change, approval)
@@ -1280,7 +1281,7 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	ref, err := b.Kernel.Publish(ctx, p, approval)
 	if held := (*block.HeldForPerson)(nil); errors.As(err, &held) {
 		// the fresh plan needs a person the stored one did not name: held as the CLI holds it (R9-14)
-		r, err := b.heldAnswer(ctx, req, held.Plan, false)
+		r, err := b.heldAnswer(ctx, req, held.Plan, false, a.OnBehalfOf)
 		return r, nil, err
 	}
 	if r, ok := unsignedAgent(err, p); ok {
@@ -1309,11 +1310,12 @@ func blockPublish(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 // carries, saved as plan-<i+1>.json.
 func (b *BlockMode) acceptAnswer(ctx context.Context, req *mcpsdk.CallToolRequest, ans map[string]any, ps []block.Plan, person func(files string) string) {
 	cmd, _ := ans["acceptCommand"].(string)
+	onBehalfOf, _ := ans["onBehalfOf"].(string) // every draft-writing answer names the person it is for
 	if cmd == "" && b.Pending != nil && !b.Drafts {
 		var cmds []string
 		var kept []map[string]any
 		for _, p := range ps {
-			k, err := b.keepPending(ctx, req, p)
+			k, err := b.keepPending(ctx, req, p, onBehalfOf)
 			if err != nil {
 				cmds = nil
 				ans["pendingUnstored"] = "the drafts were not kept as pending drafts (" + err.Error() + "), so pacto block drafts does not list them"
@@ -1378,7 +1380,7 @@ func blockPublishSet(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockM
 		return refusalResult(onBehalfOfRequired(), nil), nil, nil
 	}
 	set := cmp.Or(a.ChangeSet, block.NewChangeSet()) // the schema's pattern checked a.ChangeSet
-	ps, held, err := b.reviewedPlans(ctx, req, plans, a.IntentDigests, a.Preview != nil)
+	ps, held, err := b.reviewedPlans(ctx, req, plans, a.IntentDigests, a.Preview != nil, a.OnBehalfOf)
 	if held != nil || err != nil {
 		return held, nil, err
 	}
@@ -1498,7 +1500,7 @@ func planDocs(ps []block.Plan) []app.BlockPlanDoc {
 // reviewedPlans are the plans digests name, every one read first: an
 // unknown one is refused, and one that needs a person answers the decision
 // to prepare (held) and nothing is written.
-func (b *BlockMode) reviewedPlans(ctx context.Context, req *mcpsdk.CallToolRequest, plans *blockPlans, digests []string, preview bool) ([]block.Plan, *mcpsdk.CallToolResult, error) {
+func (b *BlockMode) reviewedPlans(ctx context.Context, req *mcpsdk.CallToolRequest, plans *blockPlans, digests []string, preview bool, onBehalfOf string) ([]block.Plan, *mcpsdk.CallToolResult, error) {
 	user, _ := callerOf(ctx, req)
 	ps := make([]block.Plan, len(digests))
 	for i, d := range digests {
@@ -1507,7 +1509,7 @@ func (b *BlockMode) reviewedPlans(ctx context.Context, req *mcpsdk.CallToolReque
 		case !ok:
 			return nil, nil, refusal.New(refusal.IntentRequired, "intent_digests["+strconv.Itoa(i)+"]", "no plan of yours has intent digest "+d+" here: plan the change with pacto_block_plan and pass its intentDigest")
 		case len(p.NeedsPerson) > 0:
-			r, err := b.heldAnswer(ctx, req, p, preview)
+			r, err := b.heldAnswer(ctx, req, p, preview, onBehalfOf)
 			return nil, r, err
 		}
 		ps[i] = p
@@ -1579,12 +1581,12 @@ func prepareDecision(p block.Plan, preview bool, n refusal.Next) string {
 // holds the plan (unified audit R8-32: it said written false beside the
 // draft pacto_block_drafts lists), and prepareDecision names the same
 // command pending.publish does.
-func (b *BlockMode) heldAnswer(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan, preview bool) (*mcpsdk.CallToolResult, error) {
+func (b *BlockMode) heldAnswer(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan, preview bool, onBehalfOf string) (*mcpsdk.CallToolResult, error) {
 	ans := map[string]any{"written": false, "published": false, "needsPerson": p.NeedsPerson, "plans": planDocs([]block.Plan{p})}
 	var n refusal.Next
 	switch {
 	case b.Pending != nil && !b.Drafts:
-		if kept, err := b.keepPending(ctx, req, p); err != nil {
+		if kept, err := b.keepPending(ctx, req, p, onBehalfOf); err != nil {
 			ans["pendingUnstored"] = "the plan was not kept as a pending draft (" + err.Error() + "): it lasts as long as this session"
 		} else {
 			ans["pending"], n.Pending = kept, kept["publish"].(string)
@@ -1624,8 +1626,8 @@ func (b *BlockMode) keptOf(d blockdraft.Draft) map[string]any {
 
 // keepPending keeps plan p as a pending draft of the caller, the record
 // pacto block drafts lists and pacto block publish --pending publishes.
-func (b *BlockMode) keepPending(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan) (map[string]any, error) {
-	d, err := b.putPending(ctx, req, p, "", "")
+func (b *BlockMode) keepPending(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan, onBehalfOf string) (map[string]any, error) {
+	d, err := b.putPending(ctx, req, p, "", "", onBehalfOf)
 	if err != nil {
 		return nil, err
 	}
@@ -1634,11 +1636,11 @@ func (b *BlockMode) keepPending(ctx context.Context, req *mcpsdk.CallToolRequest
 
 // putPending stores plan p as a pending draft of the caller, a reviewed
 // plan of the preview whose environment is preview ("" for none) started
-// with flags (blockdraft.PreviewFlags).
-func (b *BlockMode) putPending(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan, preview, flags string) (blockdraft.Draft, error) {
+// with flags (blockdraft.PreviewFlags), written for the person onBehalfOf.
+func (b *BlockMode) putPending(ctx context.Context, req *mcpsdk.CallToolRequest, p block.Plan, preview, flags, onBehalfOf string) (blockdraft.Draft, error) {
 	author, source := callerOf(ctx, req)
 	return b.Pending.Put(ctx, blockdraft.Draft{Kind: p.Kind, Name: p.Name, Change: p.Change, IntentDigest: p.IntentDigest,
-		Author: author, AuthorSource: source, ActorClass: ActorAgent, Preview: preview, PreviewFlags: flags})
+		Author: author, AuthorSource: source, ActorClass: ActorAgent, OnBehalfOf: onBehalfOf, Preview: preview, PreviewFlags: flags})
 }
 
 // inView is ctx carrying the caller's view of the fleet (ViewSnapshot),

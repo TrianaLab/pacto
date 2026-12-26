@@ -28,6 +28,10 @@ func TestEveryInstallPinsOneChartVersion(t *testing.T) {
 		!strings.Contains(c, "--set hub.url=https://hub.example.io") || !strings.Contains(c, "insecureRegistries={ghcr.io}") {
 		t.Fatalf("the helm command: %s", c)
 	}
+	// a chart pinned by digest: helm pulls it by that digest (Helm 3.13 or later)
+	if c := mustInstall(t, MemberInstallOptions{Engine: InstallHelm, Registry: "ghcr.io/acme", ChartVersion: "6.6.0", ChartDigest: testDigest}).Files[0].Content; !strings.HasPrefix(c, "helm install pacto "+DefaultMemberChart+"@"+testDigest+" \\\n") {
+		t.Fatalf("the helm command pins no digest: %s", c)
+	}
 	if _, err := MemberInstall(MemberInstallOptions{Engine: InstallHelm, Registry: "ghcr.io/acme"}); err != ErrNoChartVersion {
 		t.Fatalf("a helm command with no chart version: %v", err)
 	}

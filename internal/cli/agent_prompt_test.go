@@ -107,7 +107,7 @@ func TestRefusalAsks(t *testing.T) {
 // what the agent is told on stderr; a bad scope is refused.
 func TestMCPConfig(t *testing.T) {
 	out, stderr, err := runRoot(t, defaultDeps(), nil, "mcp", "config")
-	if err != nil || !strings.Contains(out, `"command": "pacto"`) || !strings.Contains(stderr, "break-glass") {
+	if err != nil || !strings.Contains(out, `"command": "pacto"`) || !strings.Contains(stderr, "emergency access") {
 		t.Errorf("stdio: %v %s %s", err, out, stderr)
 	}
 	out, _, err = runRoot(t, defaultDeps(), nil, "mcp", "config", "--url", "https://pacto.example", "--scope", "authoring")

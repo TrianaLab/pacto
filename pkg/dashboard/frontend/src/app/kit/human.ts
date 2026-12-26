@@ -3,7 +3,7 @@
 // matches the whole value and leaves a value that is already words as it is.
 import { actorWord } from '../../lib/format.ts';
 import { localClock, durText } from './kit.ts';
-import { GATE_WORDS, DRAWN_AS, GATE_ID } from './vocab.ts';
+import { GATE_WORDS, DRAWN_AS, GATE_ID, WHO_APPROVES } from './vocab.ts';
 
 const OPS: Record<string, string> = { restart: 'Restart', pause: 'Freeze', freeze: 'Freeze', resume: 'Unfreeze', unfreeze: 'Unfreeze', 'scale-override': 'Scale', 'rotate-secret': 'Secret rotation', promote: 'Promotion', rollback: 'Roll back', backup: 'Backup', restore: 'Restore' };
 // the acronyms a code spells (W39: never "Aws rds"); each reads in capitals wherever a code turns into words
@@ -97,7 +97,7 @@ export const endpointWords = (s: string) => s.replace(ENDPOINT, endpointWord);
 // and digest inside it reads in words, and a UTC time of day reads on the reader's clock, so a cause never shows INTERFACE_PROTOCOL_MISMATCH or oidc: (the cause renderer)
 // R5-22: a Stage's who-approves level reads in the lexicon's words (Who approves), never its enum ('autonomous to
 // auto-nonbreaking'); the same words the Stage's Who approves choices say
-export const LEVEL_WORDS: Record<string, string> = { observe: 'Pacto only observes', advise: 'a person approves every change', 'auto-nonbreaking': 'safe changes go on their own', autonomous: 'everything goes on its own' };
+export const LEVEL_WORDS: Record<string, string> = Object.fromEntries(Object.entries(WHO_APPROVES).map(([k, v]) => [k, v.name]));
 const LEVEL_RE = /\bfrom (observe|advise|auto-nonbreaking|autonomous) to (observe|advise|auto-nonbreaking|autonomous)\b/g;
 // R8-26 (RC22): a refusal code a server's sentence starts with ('NotPermitted: break-glass is off') is the code, never the
 // words: the sentence keeps what follows it; a team reference (team:payments) reads as the team, a pod-spec as words
@@ -124,7 +124,19 @@ const FREEZE_NAME = /(\b[Ff]rozen:?\s+)?\b[a-z][\w-]*-(?:freeze|pause)-[0-9a-f]+
 const freezeWords = (m: string, pre: string | undefined, how: string, who: string, at: number, all: string) => `${pre || at === 0 || /[.!?]\s*$/.test(all.slice(0, at)) ? cap(how) : how} by ${who}: `;
 // R13-07: a label written twice in a row ('agent access agent access') reads once
 const DOUBLED = /\b([A-Za-z][a-z]+(?: [a-z]+)?) \1\b/g;
-export const humanText = (s: string): string => localClock(digest(actorWord(s
+// R14-15 (RC22): a contract field path reads as what it names: interfaces[name=http].type is 'the type of interface http',
+// owner.team 'the owner team'; a CI signer (repo:acme/payments:ref:refs/heads/main) as its repository and branch; a gate's
+// key inside a sentence (gate vuln, the waves gate) as the gate's name. Only the contract's own top-level keys count as a
+// path, so a host name or a file name stays as written.
+const SING: Record<string, string> = { interfaces: 'interface', dependencies: 'dependency', configurations: 'configuration', policies: 'policy', environments: 'environment', gates: 'gate', stages: 'Stage' };
+const FIELD_PATH = /\b(interfaces|dependencies|configurations|policies|environments|gates|stages)\[name=([^\]]+)\](?:\.([a-zA-Z][\w.]*))?/g;
+const fieldPathWords = (_: string, coll: string, name: string, f?: string) => (f ? `the ${lower(f.split('.').pop()!)} of ${SING[coll]} ${name}` : `${SING[coll]} ${name}`);
+const CONTRACT_KEY = /(?<![\w./:@-])(?:service|owner|runtime|metadata|publish|workload|scaling)\.([a-z][a-zA-Z]*)(?![\w./-])/g;
+const CI_ID = /\brepo:([^:\s]+):ref:(?:refs\/(?:heads|tags)\/)?([^\s,;)]+)/g;
+const GATE_KEY = /\bgates? (vuln|person|waves|soak)\b|\b(vuln|person|waves|soak) gate\b/g;
+export const fieldWords = (s: string): string => s.replace(FIELD_PATH, fieldPathWords).replace(CI_ID, '$1 ($2)').replace(CONTRACT_KEY, (m) => lower(m.replace('.', ' ')))
+  .replace(GATE_KEY, (m, k1: string, k2: string) => GATE_WORDS[DRAWN_AS[k1 ?? k2] ?? k1 ?? k2]?.name ?? m);
+export const humanText = (s: string): string => localClock(digest(actorWord(fieldWords(s)
   .replace(QUERY_ROW, (r) => rowWord(r))
   .replace(FREEZE_NAME, freezeWords)
   .replace(DOUBLED, '$1')

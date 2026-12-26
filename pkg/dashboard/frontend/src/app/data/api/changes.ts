@@ -2,6 +2,7 @@
 // history and the compare of two revisions. Every answer comes from the generated SDK through the facade: fleet-entities
 // resolves a name and lists revisions, fleet-impact (POST) answers who a change reaches, fleet-history and fleet-compare
 // answer the history and the compare. The recent services the picker offers stay in this browser (a UI preference).
+import { servicesQ } from '../population.ts';
 import { resolve as resolveEntity, detail } from './entity.ts';
 import { api, isServiceDetail, type ProductImpact, type HistoryWindow, type RevisionCompare, type FeedAnswer } from '../../../lib/api.ts';
 import { readRecent, rememberRecent, landedOf } from '../../../lib/changeCheck.ts';
@@ -142,7 +143,7 @@ export async function suggest(text: string): Promise<Suggestion[]> {
   if (!t) return readRecent().slice(0, 8).map((r) => ({ name: r.label, key: r.key, why: 'recent' }));
   const [nm, ver] = t.split('@');
   if (!nm) return [];
-  const page = await cached(`chg:sug:${nm}`, () => api.fleetEntities({ kinds: ['service'], text: nm, declaration: 'declared', limit: 50 }));
+  const page = await cached(`chg:sug:${nm}`, () => api.fleetEntities({ ...servicesQ('declared'), text: nm, limit: 50 }));
   const hit = rank((page.entities ?? []).map(svcOf), nm);
   if (ver != null && hit[0]) return (await revisionsOf(hit[0])).filter((r) => r.v.startsWith(ver)).slice(0, 8).map((r) => ({ name: hit[0].name, key: hit[0].key, ver: r.v, from: hit[0].version, why: r.tag || 'revision' }));
   return hit.map(sugOf);
@@ -152,7 +153,7 @@ const rank = (vs: Svc[], nm: string) => vs.filter((v) => v.name.toLowerCase().in
 const sugOf = (v: Svc): Suggestion => ({ name: v.name, key: v.key, why: `${v.version || 'no version'} · ${v.owner || 'no owner'}` });
 // The first page of declared services, read with the page, so a typed name lists matches at once while the server's answer for the text is on its way. A version (name@…) waits for the server.
 // total: how many declared services there are in all, which the field states.
-export const suggestPool = (): Promise<Svc[] & { total?: number }> => cached('chg:pool', () => api.fleetEntities({ kinds: ['service'], declaration: 'declared', limit: 200 })).then((p) => Object.assign((p.entities ?? []).map(svcOf), { total: p.total }));
+export const suggestPool = (): Promise<Svc[] & { total?: number }> => cached('chg:pool', () => api.fleetEntities({ ...servicesQ('declared'), limit: 200 })).then((p) => Object.assign((p.entities ?? []).map(svcOf), { total: p.total }));
 export function suggestNow(pool: Svc[], text: string): Suggestion[] | null {
   const t = text.trim().toLowerCase();
   return !t || t.includes('@') ? null : rank(pool, t).map(sugOf);

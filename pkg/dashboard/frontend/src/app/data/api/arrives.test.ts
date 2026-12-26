@@ -26,7 +26,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfAcceptHref, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edRebase, cfSave } from './arrives.ts';
+import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfPickKey, cfAcceptHref, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edRebase, cfSave } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 import { ui } from '../../ui.svelte.ts';
@@ -635,6 +635,13 @@ describe('the arrives-with routes (M10)', () => {
       ['redis', 'Helm release redis in cache-ns', 'running', { wrap: { kind: 'helm', name: 'redis', namespace: 'cache-ns' } }],
       ['reports-api', 'Kubernetes objects reports-api in reports', 'running', { wrap: { kind: 'objects', name: 'reports-api', namespace: 'reports' } }]]);
     expect(cfErrs(cfNew('offer')).map((e) => e.code)).toEqual(['ArgumentInvalid']);
+  });
+  it('keys every Found card apart: several XRDs (each starts from {}) and one release read on two clusters (each_key_duplicate)', () => {
+    const cat = { ...(CAT as object), offerings: [{ n: 'xbucket', key: 'xrd:a', prov: 'inferred', xrd: true }, { n: 'xqueue', key: 'xrd:b', prov: 'inferred', xrd: true }] };
+    const rel = [{ cluster: 'a', ns: 'n', name: 'redis', kind: 'helm', found: true }, { cluster: 'b', ns: 'n', name: 'redis', kind: 'helm', found: true }] as const;
+    const keys = cfFound('offer', cat as never, [...rel]).map(cfPickKey);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
   it('reads the catalog, the releases and the teams for a create goal the kernel plans', async () => {

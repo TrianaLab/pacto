@@ -2,12 +2,13 @@
 // ladder with its one checks question, the check kinds a step can take (each one it cannot take named with the reason), a
 // check's effective value, the approvers an approval check starts from and who follows each ladder (the default ladder
 // plus its exceptions). Every edit goes into the shared ladder draft that the sticky bar's Review and publish plans.
+import { validName } from '../../kit/validation.ts';
 import { edGraph, edLadderPath, edDropGate, blockFor, slugName, type EdDraft, type EdErr, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
 import { gateName, DRAWN_AS } from '../../kit/vocab.ts';
 import type { Gate } from './delivery.ts';
 import { findByName } from '../names.ts';
 
-const ENV_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
+const ENV_NAME = { test: validName };
 // The live name check of a new environment: err is the refusal shown at the field (and counted), like the environment it
 // exactly duplicates, offered as Use it here, with the ladders it is on. An empty name says nothing yet.
 export type NameCheck = { err?: EdErr; like?: { id: string; name: string; on: string[] } };

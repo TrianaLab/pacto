@@ -54,3 +54,10 @@ it('every Add list handler connects once, and a route lands on the connection', 
   expect(body('placeService'), 'placeService joins only when asked to call').toMatch(/if \(call && /);
   expect(body('routeThrough')).toMatch(/sel = e\.id; selE\(\)/);
 });
+
+// R14-33 (RC-minor): every builder sentence that names a kind with an article reads it through the one article rule
+import { withArticle } from '../../kit/words.ts';
+it('says an http-route, an offering, a cache and a user', () => {
+  expect(['http-route', 'offering', 'SQL database', 'cache', 'user', 'eu-prod cluster', 'grpc-route'].map(withArticle)).toEqual(['an http-route', 'an offering', 'an SQL database', 'a cache', 'a user', 'a eu-prod cluster', 'a grpc-route']);
+  for (const f of ['ServiceBuilder.svelte', 'canvas.ts', 'addItem.ts']) expect(readFileSync(join(__dirname, f), 'utf8'), f).not.toMatch(/[`'"](?:Add )?a \$\{/);
+});

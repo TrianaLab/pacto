@@ -25,6 +25,7 @@
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
   import { onTheme } from '../../lib/theme.ts';
   import { agree } from '../../lib/format.ts';
+  import { sentence } from '../kit/words.ts';
   import { render, readPalette, onFontsLoaded, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
@@ -101,8 +102,15 @@
   // the context bar's service (?ctx=svc:<name>) is a focus too: what is related to it is its neighbourhood
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
   $effect(() => { const m = svc; if (m) untrack(() => setFocus(m)); });
-  let focusLive = $state('');
-  $effect(() => { const s = focus.S; untrack(() => { tip = null; focusLive = s ? `Focus on ${s.name}: ${factSaid(fact('service.callers', { object: s.name }), 'services', 'service')} ${agree(fact('service.callers', { object: s.name })?.total, 'calls', 'call')} it, it calls ${factSaid(fact('service.uses', { object: s.name }), 'dependencies')}. Escape returns to the whole fleet.` : ''; }); });
+  // R14-13 (RC60): the focus line reads the counts as they land (never frozen on the first '…'), and a count Pacto has not
+  // read is left out of the sentence (kit/words.ts sentence), never "it calls …."
+  $effect(() => { void focus.S; untrack(() => { tip = null; }); });
+  const focusLive = $derived.by(() => {
+    const s = focus.S; if (!s) return '';
+    const cf = fact('service.callers', { object: s.name }), uf = fact('service.uses', { object: s.name });
+    const calls = sentence`${factSaid(cf, 'services', 'service')} ${agree(cf?.total, 'calls', 'call')} it, it calls ${factSaid(uf, 'dependencies')}`;
+    return `Focus on ${s.name}${calls ? `: ${calls}` : ''}. Escape returns to the whole fleet.`;
+  });
   function leaveFocus() {
     exitFocus(); hiName = '';
     if (q().has('focus')) history.replaceState(null, '', withQ(location.hash, { focus: null }));

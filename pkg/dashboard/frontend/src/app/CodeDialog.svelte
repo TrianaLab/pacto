@@ -7,11 +7,11 @@
   import { copyText, toast, type CodeSpec } from './ui.svelte.ts';
   import { yamlLine } from './yaml.ts';
   import Cli from './kit/Cli.svelte';
+  import Copyable from './kit/Copyable.svelte';
   import { tzLabel } from './kit/kit.ts';
   let { code, file = 0 }: { code: CodeSpec; file?: number } = $props();
   let fi = $state(untrack(() => file));
   const f = $derived(code.files[fi] ?? code.files[0]);
-  const note = $derived(`the same YAML; terminal: ${code.cmd}`);
   // openCode: a page with an Audit log section names it and its agent line under the code
   const aud = document.querySelector<HTMLElement>('.aud-mini[data-aud-cmd]');
   // R9-27 (RC22): the dialog is named after the page it opens on (Path to production), never a read's key (delivery)
@@ -36,7 +36,10 @@
     <div class="actions"><button type="button" class="btn" data-codecopy={fi} onclick={() => copyText(f.text, 'YAML copied')}>Copy</button><button type="button" class="btn" data-codedl={fi} onclick={() => download(fi)}>Download {f.name}</button>{#if code.files.length > 1}<button type="button" class="btn" data-codedl="all" onclick={() => download('all')}>Download the bundle (Kustomize)</button>{/if}</div>
     {#if f.diff}<h3 class="h4">Diff against what runs <span class="more">desired from the declaration, live from the cluster</span></h3><pre class="code diff">{#each f.diff as [m, l], i}{#if i}{'\n'}{/if}<span class={m === '-' ? 'd' : m === '+' ? 'a' : ''}>{m} {l}</span>{/each}</pre>{:else if f.nodiff && !code.read}<p class="more"><Sw status="ok" word="matches what runs: no diff" /></p>{/if}
     {#if !code.read}<p class="callout info">Pacto publishes these declarations when you publish, and Pacto in each cluster applies them there.</p>{/if}
-    <p class="agentline" title={note}><span class="more">An AI agent connected to Pacto makes the same change with its tool:</span><span class="visually-hidden">{' · ' + note}</span></p><pre class="code cv-call" data-code-mcp aria-label="The agent's tool call">{code.mcp}</pre>
+    <p class="agentline"><span class="more">An AI agent connected to Pacto makes the same change with its tool:</span></p><pre class="code cv-call" data-code-mcp aria-label="The agent's tool call">{code.mcp}</pre>
+    <!-- R14-14 (RC96): the terminal command is drawn, read aloud, titled and copied from the one string (kit/Copyable), never a
+         visually hidden second copy that squashes its spacing or shortens its digest -->
+    {#if code.cmd}<p class="more" data-code-cmd>The same YAML from a terminal: <Copyable full={code.cmd} /></p>{/if}
     {#if aud}<h3 class="h4">Audit log of {aud.dataset.audRef}</h3><Cli s={aud.dataset.audCmd ?? ''} />{/if}
     <!-- the Code view reads top to bottom and ends on Close: a foot pinned over its last lines sat 2px from them (too-close) -->
     <div class="actions dlg-end"><button type="button" class="btn" data-dclose="1">Close</button></div></Dialog>

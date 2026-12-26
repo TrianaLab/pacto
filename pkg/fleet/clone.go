@@ -104,10 +104,9 @@ func cloneSources(ss []SourceState) []SourceState {
 }
 
 // cloneLimitations copies a slice of limitations so a returned answer never
-// aliases the snapshot's Limitations slice.
+// aliases the snapshot's Limitations slice. A Limitation holds only strings,
+// so a shallow copy of the slice is a deep one (never a JSON round trip: every
+// product answer's meta copies them).
 func cloneLimitations(ls []Limitation) []Limitation {
-	if ls == nil {
-		return nil
-	}
-	return jsonClone(ls)
+	return slices.Clone(ls)
 }

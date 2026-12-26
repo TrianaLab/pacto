@@ -100,6 +100,9 @@ func (s *demoDrafts) Close(_ context.Context, id, state, by, _ string) error {
 func (s *demoDrafts) Put(_ context.Context, d blockdraft.Draft) (blockdraft.Draft, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if o := blockdraft.Repeat(s.drafts, d); o != nil {
+		return *o, nil // one action is one draft (R14-08, RC46), as the registry store keeps it
+	}
 	// R7-09: proposed when the person asked (writeNow), which a replay of the ask after a reload reads again, so its
 	// deadline is proposedAt + 7 days on every load, never the load time + 7 days
 	d.CreatedAt = writeNow().UTC().Truncate(time.Second)

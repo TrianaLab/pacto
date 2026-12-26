@@ -19,23 +19,14 @@ describe('the one time formatter', () => {
   });
 });
 
-// the class check of U39 across every route: no page draws a time a raw UTC way, a native date field in the browser's own
-// format, or exports times in UTC
+// the class check of U39 across every route: no page draws a time a raw UTC way, or exports times in UTC
 import fs from 'fs';
 import path from 'path';
 import { localTimes } from '../data/api/ops.ts';
 describe('one way to write a time on every page', () => {
   const app = path.join(__dirname, '..');
-  const src = fs.readdirSync(app, { recursive: true }).map(String).filter((f) => f.endsWith('.svelte'));
-  // R9-36 (RC34) supersedes R5-12: a date a person types reads in the one format the dashboard writes (YYYY-MM-DD, the
-  // kit's localDay), in the field and in the line under it; a native date field shows the browser's format (23/11/2026)
-  // beside the command's, so no form draws one. The files below are other lanes' fields still to move (the list only shrinks).
-  const NATIVE_TO_MOVE = ['views/entity/OpsGroup.svelte', 'views/ops/ViewAudit.svelte'];
-  it('no native date field: a typed date reads in the one format, field and line alike', () => {
-    const hits = src.filter((f) => /type="(date|datetime-local)"/.test(fs.readFileSync(path.join(app, f), 'utf8'))).map((f) => f.split(path.sep).join('/'));
-    expect(hits.filter((f) => !NATIVE_TO_MOVE.includes(f))).toEqual([]);
-    expect(NATIVE_TO_MOVE.filter((f) => !hits.includes(f)), 'a moved file leaves the list').toEqual([]);
-  }, 30_000);
+  // R14-18 (RC64) supersedes R9-36: a date a person picks is a native date field (views/arrives/dateFields.detector.test.ts
+  // holds every form to it), and every line that names the date writes it as the dashboard writes a day (localDay)
   it('no page writes a time of day in UTC: it reads on the reader clock (localClock, cronWords)', () => {
     const ts = fs.readdirSync(app, { recursive: true }).map(String).filter((f) => /\.(svelte|ts)$/.test(f) && !/\.test\./.test(f));
     const hits = ts.flatMap((f) => fs.readFileSync(path.join(app, f), 'utf8').split('\n').filter((l) => /\d['`}]?\)?:?\S* UTC\b|, UTC\b/.test(l) && !/^\s*\/\//.test(l)).map((l) => `${f}: ${l.trim().slice(0, 80)}`));

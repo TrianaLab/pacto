@@ -27,6 +27,22 @@ describe('the block flow (frontend-07)', () => {
     expect(f.proposed).toBe('platform');
   });
 
+  // R14-08 (RC46): one action is one request. After a reload the same change laid over the page again plans as sent: the flow
+  // says it waits for the team and offers no second Send (Settings returned as unsent and resent into AlreadyWaiting)
+  it('a change already sent to a team reads as sent on the next preview, never as one to send again (R14-08)', async () => {
+    vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue(plan('sha256:p'));
+    vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never);
+    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [], hidden: 0, asOf: '' } as never);
+    const body = () => [{ kind: 'settings', values: { replicaCount: 3 } }] as never;
+    const sent = createBlockFlow(body, { propose: () => 'platform' });
+    await sent.preview();
+    expect(await sent.publish()).toBe(true);
+    const again = createBlockFlow(body, { propose: () => 'platform' });
+    await again.preview();
+    expect(again.ready, 'no second Send').toBe(false);
+    expect(again.proposed, 'it reads as sent to platform').toBe('platform');
+  });
+
   it('a service started from a golden path is the team\'s new service, never a change to team platform\'s golden path (r13 UC-GP-CREATE)', async () => {
     session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'], kindOwners } as never; session.loaded = true;
     vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:x'));

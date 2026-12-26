@@ -95,7 +95,9 @@ test.describe('UC-SECURITY-LENS', () => {
     await adv.click();
     const until = view(page).locator('[data-excuntil]');
     test.skip(!(await until.count()), 'the advisory offers no exception here');
-    await expect(until).toHaveAttribute('placeholder', 'YYYY-MM-DD');
+    // R14-18 (RC64): a native date field, bounded to the 30 days an exception may last
+    await expect(until).toHaveAttribute('type', 'date');
+    await expect(until).toHaveAttribute('max', /^\d{4}-\d{2}-\d{2}$/);
     await expect(until).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   });
 });

@@ -33,6 +33,7 @@
   import DelMenu from '../../kit/DelMenu.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import SelfBanner from './SelfBanner.svelte';
+  import State from '../../kit/State.svelte';
   import AgentLine from './AgentLine.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
@@ -218,11 +219,11 @@
     <div class="set-c">{@render ctl(it, f, x, id)}{#if lv && x?.src === 'declared' && show(lv.v) !== show(x.v)}<p class="set-live" data-live-k={it.key}><span>live <b>{show(lv.v)}</b></span><span class="more" title={lv.tip}>read from the installation</span><span class="set-drift"><span class="g g-warn" aria-hidden="true">▲</span> drift: declared {show(x.v)}, live {show(lv.v)}</span>{#if !viewer}<span class="set-fix"><Act action={{ act: `settings-rollback:${ver}`, ref: objRef('settings', 'pacto') }} class="btn sm">Fix: re-apply {show(x.v)}</Act><button type="button" class="btn sm" onclick={() => f && setRaw(f, lv.v)}>Adopt live</button></span>{/if}</p>{/if}</div></div>
 {/snippet}
 
-<PageHeader title="Settings" owner={D.write && q.get('view') !== 'reader' ? PLATFORM : undefined} n="Who can do what, and how Pacto connects." code={codeSpec} ask={spec} {dels} tabs={{ items: TABS.map(([k, l]): [string, string, null, string] => [l, '#/settings/' + k, null, k]), cur: find.trim() ? '' : tab }}>{#snippet mid()}<SelfBanner version={cur ? ver : ''} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />{/snippet}</PageHeader>
+<PageHeader title="Settings" owner={D.write && q.get('view') !== 'reader' ? PLATFORM : undefined} n="Who can do what, and how Pacto connects." code={codeSpec} ask={spec} {dels} tabs={{ items: TABS.map(([k, l]): [string, string, null, string] => [l, '#/settings/' + k, null, k]), cur: find.trim() ? '' : tab }}>{#snippet mid()}<SelfBanner version={cur ? ver : ''} unread={!!D.unread?.includes('the published settings versions')} {gitops} history={D.history.map((h) => ({ v: versionOf(h), signer: h.signer ?? '' }))} />{/snippet}</PageHeader>
 {#if waiting}<p class="callout warn" role="status" data-set-waits>{writtenSaid({ published: [{ ref: 'settings', draft: true }], unconfirmed: [], proposed: waiting })}. Until then version {ver} stays in force{#if marked}, and a value marked “{waitsFor(waiting)}” below is not applied yet{/if}.</p>{/if}
 <!-- R6-40: a draft is listed on the tab it belongs to (data/api/drafts.ts OWNER): agent access on Agents, settings on the rest -->
 <PendingDrafts page={tab === 'agents' ? '#/settings/agents' : '#/settings'} />
-{#if (!D.write && !proposing) || q.get('view') === 'reader'}<p class="callout warn" data-view-only>View only: you can read every setting and its code. {!D.write ? 'Changing them happens on a local dashboard, or with the command under Ask an agent.' : ''}{#if D.write}{' '}<a href={withQ(here, { view: '' })}>Back to the platform-admin view</a>{/if}</p>{/if}
+<!-- R14-13 (RC60): a failed read is a failure with Try again (the one State), never "View only" or "not published yet" -->{#if D.unread?.length}<State state="partial" missing={D.unread} what="the settings values and who may change them" retry={() => void readSettingsDecl().then((d) => (fresh = d))} data-set-unread="1" />{:else if (!D.write && !proposing) || q.get('view') === 'reader'}<p class="callout warn" data-view-only>View only: you can read every setting and its code. {!D.write ? 'Changing them happens on a local dashboard, or with the command under Ask an agent.' : ''}{#if D.write}{' '}<a href={withQ(here, { view: '' })}>Back to the platform-admin view</a>{/if}</p>{/if}
 {#if (pending.length || setFlow.published.length) && !setViewer}
   <section class="card set-pend" id="set-pend" aria-labelledby="sp-h"><h2 id="sp-h">{setFlow.published.length ? 'Settings change' : 'Settings changed'}</h2>{#if personKeys.length}<p class="more">Includes a sensitive setting: a second person approves it before it takes effect.</p>{/if}
     <ChangeFlow flow={setFlow} owner={PLATFORM} kind="settings" name="pacto" home="#/settings" sentences={pending.map(([k, was, now]) => ({ text: `${keyLabel(k)}: ${said(was)} → ${said(now)}`, remove: () => unset(k) }))} notes={setNotes} done={`The settings are published: the operator reconciles them.`}>

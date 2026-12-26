@@ -411,7 +411,7 @@ func (s *Server) factDrafts(ctx context.Context) ([]facts.Draft, error) {
 			return nil, err
 		}
 		for _, d := range page.Body.Drafts {
-			out = append(out, facts.Draft{ID: d.ID, Kind: d.Kind, Name: d.Name, Author: d.Author, Publishable: d.NotPublishable == ""})
+			out = append(out, facts.Draft{ID: d.ID, Kind: d.Kind, Name: d.Name, Origin: d.Origin, Author: d.Author, Publishable: d.NotPublishable == ""})
 		}
 		if page.Body.NextCursor == "" {
 			return out, nil

@@ -1,3 +1,4 @@
+import { withArticle } from './words.ts';
 // RC25 (audit r3 W33, B1), the builder door registry: every link or navigation into the service builder is built here,
 // from the intent it opens with and the origin it was opened from, so the builder always opens on that intent, keeps the
 // shell as the person left it, names the origin in its trail and returns there on Done and after a removal. views/arrives/doors.test.ts
@@ -67,7 +68,7 @@ export function doorSaid(q: URLSearchParams, scope = '', inPlace = false, fresh 
   if (g('declare')) return 'Describe a running workload in a contract';
   if (g('gp')) return `Start from ${g('gp')}`;
   if (g('add')) return `Add ${g('add')}${to}`;
-  if (g('find')) return `Add a ${g('find')}${to}`;
+  if (g('find')) return `Add ${withArticle(g('find'))}${to}`;
   if (g('through')) return `Route ${scope || 'a service'} through ${g('through')}`;
   if (g('upgrade')) return `Upgrade ${g('upgrade').split('@')[0]}${inS}`;
   if (g('preview') || g('try')) return `Try a change${inS}`;

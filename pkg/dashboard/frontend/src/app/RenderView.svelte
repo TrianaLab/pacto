@@ -16,9 +16,9 @@
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
   import Waiting from './kit/Waiting.svelte';
-  import { pageFailure, chunkOk } from './kit/chunkLoad.ts';
+  import { pageFailure, chunkOk, renderFailure } from './kit/chunkLoad.ts';
   import LoadError from './kit/LoadError.svelte';
-  import { failureOf, type Failure } from './data/errors.ts';
+  import type { Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
   import { unknownParams, without, newRead, refusedParams, refuseParam, onRefused, missingNamed } from './data/urlParams.ts';
   import { badValues, badFocus, hrefFor } from './router.ts';
@@ -91,7 +91,7 @@
       pageProps = p;
       gone = miss;
       error = null;
-      live.page = 'ok';
+      live.page = miss ? 'none' : 'ok';
       shown = r.key;
       chunkOk();
     } catch (e) {
@@ -116,13 +116,25 @@
   // Try again past the load bound (kit/Waiting.svelte): the read still waiting is dropped and the page reads afresh
   const retry = () => { if (res.kind !== 'area') return; seq++; running = null; queued = null; void read(res); };
 
+  // R14-11 (RC98): the boundary's failed state belongs to the address it failed at (path and query, an open drill aside):
+  // any navigation, a new step or goal of the same page included, clears it and draws the page afresh, so a render error on
+  // one route never carries to the next
+  // A new read of the same address (Try again, a live tick) draws afresh too, once its props land.
+  let failedAt: string | null = null, failedProps: unknown = null, resetBoundary: (() => void) | null = null;
+  const routeKey = (r: Route) => { const q = new URLSearchParams(r.query); q.delete('drill'); q.delete('dp'); return `${r.path}?${q}`; };
+  $effect(() => {
+    const k = res.kind === 'area' ? routeKey(res.route) : '', p = pageProps;
+    if (failedAt !== null && (k !== failedAt || p !== failedProps)) { const r = resetBoundary; failedAt = null; resetBoundary = null; r?.(); }
+  });
+  const caught = (e: unknown, reset: () => void) => { console.error(e); live.page = 'error'; if (res.kind === 'area') { failedAt = routeKey(res.route); failedProps = pageProps; resetBoundary = reset; } };
+
   // re-read on every address and every live tick that lands (a held update waits behind the bar and moves no tick)
   $effect(() => {
     void live.tick;
     if (res.kind === 'area') {
       const r = res;
       untrack(() => read(r));
-    } else { seq++; running = null; queued = null; }
+    } else { seq++; running = null; queued = null; live.page = 'none'; }
   });
 
   // a new page takes the focus the top bar or nothing held (search, a link in the bar): the page region, so the search box
@@ -166,7 +178,7 @@
     {#if ignored.length}<p class="callout info" role="note" data-unknown-params={ignored.join(',')}>This link carries {ignored.length === 1 ? 'a setting' : 'settings'} this page does not use, so Pacto left {ignored.length === 1 ? 'it' : 'them'} out. <a href={without(location.hash, ignored)}>Open the page without {ignored.length === 1 ? 'it' : 'them'}</a></p>{/if}
     {#each refused as [k, why] (k)}<p class="callout info" role="note" data-refused-param={k}>This link asks for the {PARAM_SAID[k] ?? human(k)} “{new URLSearchParams(location.hash.split('?')[1] ?? '').get(k) ?? ''}”, which this page does not know: {why}. <a href={without(location.hash, [k])}>Open the page without it</a></p>{/each}
     <!-- R9-06 (RC75): a page that throws while it draws (a draft no clone takes) reaches the one failed state, never an
-         endless Loading: the boundary draws LoadError with the human sentence (errors.ts failureOf) -->
-    {#key res.key}<svelte:boundary onerror={(e) => console.error(e)}><View {...pageProps} route={res.route} />{#snippet failed(e, reset)}<div class="empty" data-page-error><b>This page could not load.</b><LoadError f={failureOf(e)} retry={() => { reset(); retry(); }} /></div>{/snippet}</svelte:boundary>{/key}
+         endless Loading: the boundary draws LoadError with the human sentence (kit/chunkLoad.ts renderFailure) -->
+    {#key res.key}<svelte:boundary onerror={caught}><View {...pageProps} route={res.route} />{#snippet failed(_e, reset)}<div class="empty" data-page-error data-render-error><b>This page could not load.</b><LoadError f={renderFailure()} retry={() => { failedAt = null; resetBoundary = null; reset(); retry(); }} /></div>{/snippet}</svelte:boundary>{/key}
   {/if}
 {/if}

@@ -85,6 +85,7 @@ export function testMay(owner: string, verb: string, _object = ""): string | nul
   if (!c) return undefined;
   // @<ref>: the object, whose owner the server reads (pkg/facts personMay, R13-01)
   const on = (v: string) => { if (!owner.startsWith('@')) return mayOfCaller(c, owner, v); const t = objectOwner(c, owner.slice(1)); return mayOfCaller(c, t.length ? t.join(',') : '@', v); };
-  if (verb === 'withdraw') return encodeMay(withdrawOf(c, by ?? '', on('remove')));
+  // <author>|withdraw (a confirm whose plan names the author as its owner) names no target
+  if (verb === 'withdraw') return encodeMay(by || owner.startsWith('@') ? withdrawOf(c, by ?? '', on('remove')) : mayOfCaller(c, owner, 'withdraw'));
   return encodeMay(on(verb));
 }

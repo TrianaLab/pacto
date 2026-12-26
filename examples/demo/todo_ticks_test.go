@@ -25,15 +25,21 @@ func TestTodoTicksKeepCountAndRows(t *testing.T) {
 	f.in.After = func(_ time.Duration, fn func()) { queue = append(queue, fn) }
 	f.in.Dispatch = func(string) {}
 	f.in.Report = func(s string) { t.Error(s) }
-	t.Cleanup(func() { scale = nil })
+	epoch, tick := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC), 0
+	orgNow = func() time.Time { tick++; return epoch.Add(time.Duration(tick) * 9 * time.Second) }
+	t.Cleanup(func() { scale = nil; orgNow = time.Now })
 	b, err := bootDemo(f.in)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// the tab signs in as alice (boot.js), never the engine's default agent: her figures are the ones a reader sees
+	if err := b.Delivery.SetPersona("alice", false); err != nil {
+		t.Fatal(err)
+	}
 	keys := []string{"todo.decide", "todo.fix", "todo.review", "todo.view"}
-	read := func() map[string]facts.Fact {
+	read := func(team string) map[string]facts.Fact {
 		var a facts.Answer
-		getJSON(t, b.Handler, "/api/facts?"+url.Values{"keys": {strings.Join(keys, ",")}, "rows": {"-1"}}.Encode(), &a)
+		getJSON(t, b.Handler, "/api/facts?"+url.Values{"keys": {strings.Join(keys, ",")}, "rows": {"-1"}, "team": {team}}.Encode(), &a)
 		out := map[string]facts.Fact{}
 		for _, x := range a.Facts {
 			out[x.Key] = x
@@ -41,6 +47,7 @@ func TestTodoTicksKeepCountAndRows(t *testing.T) {
 		return out
 	}
 	var waited []string
+	var first map[string]facts.Fact
 	for i := 0; i <= ticks; i++ {
 		if i > 0 {
 			run := queue
@@ -49,7 +56,18 @@ func TestTodoTicksKeepCountAndRows(t *testing.T) {
 				fn()
 			}
 		}
-		got := read()
+		got := read("")
+		// R14-20 (RC34): Alice's own To do (the Home badge and Decide, team payments) never moves with nobody acting: the
+		// timers bring no decision to her team, so every tick reads the figures of the first
+		mine := read("team:payments")
+		if i == 0 {
+			first = mine
+		}
+		for _, k := range keys {
+			if mine[k].Total != first[k].Total {
+				t.Errorf("tick %d: team payments %s moved %d -> %d with nobody acting", i, k, first[k].Total, mine[k].Total)
+			}
+		}
 		for _, k := range keys {
 			if x := got[k]; x.Known && x.Total != len(x.Rows) {
 				t.Errorf("tick %d: %s counts %d over %d rows", i, k, x.Total, len(x.Rows))

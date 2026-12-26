@@ -56,11 +56,15 @@ func personMay(in Input, s Scope) ([]string, bool, error) {
 	var m May
 	if verb == "withdraw" {
 		// withdraw is answered by who proposed the draft (by, the fifth part) and by the target's owner (MayWithdraw)
-		author := ""
-		if len(parts) == 5 {
-			author = parts[4]
+		// <author>|withdraw (a confirm whose plan names the author as its owner) names no target
+		author, target, known := owner, May{}, true
+		if len(parts) == 5 || strings.HasPrefix(owner, "@") {
+			author = ""
+			if len(parts) == 5 {
+				author = parts[4]
+			}
+			target, known = mayOn(in, owner, "remove")
 		}
-		target, known := mayOn(in, owner, "remove")
 		if !known && AgentActor(author) {
 			return nil, false, nil
 		}

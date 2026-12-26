@@ -19,7 +19,7 @@ type ConnectSettings struct {
 }
 
 // connectNote is what every connection says, beside the configuration.
-const connectNote = "Operate through Pacto; use the cluster directly only for break-glass. No token or secret is included: the agent signs in with its own identity and Pacto records it as the actor."
+const connectNote = "Operate through Pacto; use the cluster directly only under emergency access. No token or secret is included: the agent signs in with its own identity and Pacto records it as the actor."
 
 // ConnectRecipe is the connection settings for the Pacto MCP server at
 // base (an http(s) origin, served at base/mcp), or for a stdio pacto mcp

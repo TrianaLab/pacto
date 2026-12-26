@@ -71,7 +71,7 @@
   const domainApart = $derived(domMoved && (!!dri.trim() || (listed && JSON.stringify(clean(cs)) !== JSON.stringify(clean(contacts ?? [])))) ? 'Change the domain first, then the directly responsible person and the contact routes in a second change: one change sets either.' : '');
   function open() {
     t = owner; dri = ''; s = summary ?? ''; dom = domain ?? ''; cs = (contacts ?? []).map((c) => ({ ...c })); flow.reset();
-    openDialog({ kind: 'custom', label: `${W.changeOwner} of ${name}`, body: dlg });
+    openDialog({ kind: 'custom', label: `${edits} of ${name}`, body: dlg });
   }
   // the change in plain sentences, each one taken out of the draft on its own (the field goes back to what is published)
   const sentences = $derived.by((): Sentence[] => {
@@ -85,6 +85,8 @@
     if ('service.owner.contacts' in edit) out.push({ text: `Contact routes: ${plural(clean(contacts ?? []).length, 'route')} → ${plural(clean(cs).length, 'route')}`, remove: () => (cs = (contacts ?? []).map((c) => ({ ...c }))) });
     return out;
   });
+  // the fields this form edits, in words: its title names each one (an "and" list, no serial comma)
+  const edits = $derived(((l: string[]) => `Change ${l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]}`)(['owner', ...(summary !== undefined ? ['summary'] : []), ...(hasDomain ? ['domain'] : []), 'contact routes']));
   const home = $derived(kind === 'service' ? `#/services/${encodeURIComponent(name)}` : hrefFor(`/${kind === 'golden-path' ? 'golden-paths' : kind + 's'}/${encodeURIComponent(name)}` as `/${string}`));
   const spec = $derived(promptOf({ kind: what, name, goal: `Change the owner and contact routes of the ${what} ${name}`, person: true, personAct: `publish the new owner of ${name}`, cmd: cli, mcp: 'pacto_block_plan', steps: ['Plan the next version with pacto_block_plan (service.owner.* and service.summary edit paths).', 'Read its refusals and who it reaches.', 'Stop before publishing: a person publishes it from the dashboard or with pacto block publish.'] }));
 </script>
@@ -105,9 +107,10 @@
     <button type="button" class="btn sm" data-dirties data-owadd="1" onclick={() => { cs.push({ type: 'chat', value: '', purpose: '' }); changed(); }}>+ Add a contact route</button>{/if}
 {/snippet}
 {#snippet dlg()}
-  <h2 tabindex="-1">{W.changeOwner} <span class="more">{name}</span></h2>
+  <!-- R14-18 (RC64): the dialog is named for every field it edits, never "Change owner" over a summary, domain and contacts -->
+  <h2 tabindex="-1" data-ow-title>{edits} <span class="more">{name}</span></h2>
   {#if prop}<p class="callout" data-propose-why>{prop.why}</p>{/if}
-  <ChangeFlow {flow} {owner} {kind} {name} {home} {sentences} edit={form} blocked={!teamOk ? 'Pick a team Pacto reads as the owner first.' : domainApart} after={kind === 'service' ? { text: `The next version of ${name} waits for delivery like any other`, href: '#/delivery', act: 'Follow it in Delivery' } : null} />
+  <ChangeFlow {flow} {owner} {kind} {name} {home} {sentences} edit={form} blocked={!teamOk ? 'Pick a team Pacto reads as the owner first.' : domainApart} after={kind === 'service' && sentences.length ? { text: `The next version of ${name} waits for delivery like any other`, href: '#/delivery', act: 'Follow it in Delivery' } : null} />
   <details class="md"><summary>Code</summary><p class="more mono">{cli}</p></details>
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}

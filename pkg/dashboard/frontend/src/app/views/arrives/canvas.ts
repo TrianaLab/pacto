@@ -3,7 +3,8 @@
 // no model of its own: every node and edge compiles to the same block changes the other Build editors plan (a service's
 // start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
-import { possessive } from '../../kit/words.ts';
+import { NAME_PATTERN } from '../../kit/validation.ts';
+import { possessive, withArticle } from '../../kit/words.ts';
 import { forms } from '../../kit/match.ts';
 import { cronWords } from '../../kit/cron.ts';
 import { requestEdit, type Off, type Gp, type Tune } from '../../data/builder/reads.ts';
@@ -145,14 +146,14 @@ export function attachTargets(c: Canvas, nid: string, pairs: readonly AttachPair
 export const dependsOnly = (n: CNode) => !!n.pub && n.id.startsWith('use:');
 export function targetsOf(c: Canvas, offering: string, pairs: readonly AttachPair[], except = ''): string[] {
   const mine = pairs.filter((p) => p.attachable === offering);
-  const out = c.nodes.filter((t) => t.id !== except && !dependsOnly(t) && mine.some((p) => (t.kind === 'service' ? p.target === 'service' : p.target === t.offering))).map((t) => t.id);
+  const out = c.nodes.filter((t) => t.id !== except && !dependsOnly(t) && !gwCovered(t)?.attach.includes(offering) && mine.some((p) => (t.kind === 'service' ? p.target === 'service' : p.target === t.offering))).map((t) => t.id);
   return mine.some((p) => p.target === 'environment') ? [...out, 'env'] : out;
 }
 // cold test 11 C4 (moldable attachments): each attachable the kernel's attach pairs let go on block n (a service takes
 // the service target) that offered keeps and that is not on n yet, for the block's own actions
 export const attachablesOn = (c: Canvas, n: CNode, pairs: readonly AttachPair[], offered: (a: string) => boolean) => dependsOnly(n) ? [] :
   [...new Set(pairs.filter((p) => p.target === (n.kind === 'service' ? 'service' : n.offering)).map((p) => p.attachable))]
-    .filter((a) => offered(a) && !c.edges.some((e) => e.kind === 'attach' && e.to === n.id && node(c, e.from)?.offering === a));
+    .filter((a) => offered(a) && !gwCovered(n)?.attach.includes(a) && !c.edges.some((e) => e.kind === 'attach' && e.to === n.id && node(c, e.from)?.offering === a));
 // the kernel's hint for an attachable: the target a starter catalog recommends, if any
 export const hintOf = (offering: string, pairs: readonly AttachPair[]) => pairs.find((p) => p.attachable === offering && p.hint)?.target ?? '';
 // cold test 12 C1, the one attach rule (moldable attachments): the blocks on the drawing an attachable may go on, the most
@@ -227,7 +228,7 @@ export function connect(c: Canvas, from: string, to: string, pairs: readonly Att
       else return { why: `${a.name} does not attach to ${b.name}: ${notAccepted(a, b, c, pairs)}. ${b.name} claims none of what it attaches to yet.` };
       b = node(c, to)!;
     }
-    if (b && dependsOnly(b)) return { why: `${a.name} cannot go on ${b.name}: the service only depends on it and holds none of its settings. Add a ${b.offering} of its own to put ${a.name} on.` };
+    if (b && dependsOnly(b)) return { why: `${a.name} cannot go on ${b.name}: the service only depends on it and holds none of its settings. Add ${withArticle(b.offering ?? 'block')} of its own to put ${a.name} on.` };
     if (!attachTargets(c, from, pairs).includes(to)) return { why: `${a.name} does not attach to ${b?.name ?? c.env}: ${notAccepted(a, b, c, pairs)}` };
     // the attachment is a value of one service's configurations: the service the target is, or the one that claims it,
     // claims the attachable too
@@ -293,6 +294,14 @@ export const isNew = (n: CNode) => n.kind === 'service' && !n.pub && !!n.start &
 // refs: the published reference of each service by name; a call to a service with none yet waits for the next round (wait).
 // where: the environments the service runs in, those its contract declares and each gateway's facts, read once
 export type Where = { envs: readonly string[]; declared: readonly string[]; gws: Readonly<Record<string, GwFacts>> };
+// callRange: a service the builder adds to call accepts the major of the version it pins (^2.0.0 for host/x:2.3.1@sha256:...),
+// as an offering's own dependency entry does: a ref with no range is a contract the validation refuses (EMPTY_COMPATIBILITY,
+// path-graph: Services to call > Review and publish), and an unknown range leaves impact blind to a breaking change
+export function callRange(ref: string): { compatibility?: string } {
+  const at = ref.split('@')[0], tag = at.slice(at.lastIndexOf('/') + 1).split(':')[1] ?? '';
+  const m = /^v?(\d+)\.\d+\.\d+/.exec(tag);
+  return m ? { compatibility: `^${m[1]}.0.0` } : {};
+}
 export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Readonly<Record<string, string>>, where?: Where): { edit: Record<string, unknown>; wait: boolean } {
   const out: Record<string, unknown> = ownEdit(s);
   let wait = false;
@@ -339,7 +348,7 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
       // a catalog row read without its consume entries still names the reference its snippet pins, as a claim does
       const base = o ? ((requestEdit(o, {}).add_configuration_refs as Record<string, unknown>[] | undefined)?.[0] ?? (o.snippet?.ref ? { ref: o.snippet.ref, required: true } : undefined)) : undefined;
       if (base) push('add_configuration_refs', { ...base, name, values: { ...((base.values as object) ?? {}), ...values } });
-    } else if (e.kind === 'dep') { if (refs[t.name]) push('add_dependencies', { name: t.name, ref: refs[t.name], required: true }); else wait = true; }
+    } else if (e.kind === 'dep') { if (refs[t.name]) push('add_dependencies', { name: t.name, ref: refs[t.name], required: true, ...callRange(refs[t.name]) }); else wait = true; }
   }
   // a published offering with changed values is written again: removed and added back with them in the same edit
   for (const e of c.edges.filter((x) => x.kind === 'claim' && x.pub && x.from === s.id)) {
@@ -396,7 +405,7 @@ function ownItems(s: CNode): ChangeItem[] {
 // new (a published service's name is its address in the registry), its owner team and its business domain (which a new
 // service's start takes only from scratch). A new service's name is required, so its form shows it first, never folded under
 // More settings (round 9: a golden path's start said "Name it on the right" with no name field in sight)
-const NAME_RULE = '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$';
+const NAME_RULE = NAME_PATTERN;
 // (each marked tunable: the form's "set once, the same in every environment" speaks of an offering's values, never of these)
 const T = { type: 'string', 'x-pacto-tier': 'tunable' } as const;
 // teams: the teams the owner is picked from (U04, kit ownerChoices), null when unread
@@ -751,9 +760,21 @@ export function draftMoved(c: Canvas, seq: string): string {
 // since it started): every service field the person did not change follows the newest version; what they changed stays
 // theirs and plans against the newest. Answers whether it moved. A preview's prerelease (<version>-preview.<id>, its
 // .discarded mark) runs the draft's own changes for nobody else: it is no newer version to re-base on.
+// newerRev: whether published version a is newer than b (semver, a leading v ignored; a version that is not semver is
+// newer only when it differs, so a draft never pins to a base it cannot order)
+export function newerRev(a: string, b: string): boolean {
+  const p = (v: string) => /^v?(\d+)\.(\d+)\.(\d+)/.exec(v)?.slice(1).map(Number);
+  const x = p(a), y = p(b);
+  if (!x || !y) return a !== b;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
 export function rebase(c: Canvas, svc: string, rev: string, now: { owner?: string; domain?: string; ports?: Port[] }): boolean {
   const n = c.nodes.find((x) => x.kind === 'service' && x.name === svc);
   if (!rev || c.rev === rev || rev.includes('-preview.')) return false;
+  // R14-08 (RC46): a base only moves forward. A read that still answers an older version (a fleet snapshot taken before
+  // the person's own publish landed) is no publish since the draft started: the draft keeps the newer base it holds
+  if (c.rev && !newerRev(rev, c.rev)) return false;
   const moved = !!c.rev;
   c.rev = rev;
   if (!n?.base) return moved;
@@ -863,7 +884,8 @@ export function objectOf(c: Pick<BlockChangeBody, 'kind' | 'name' | 'start'>): {
 const fileOf = (c: BlockChangeBody, i: number) => `${String(i + 1).padStart(2, '0')}-${objectOf(c).kind}-${c.name ?? 'block'}.yaml`;
 // a change's CLI and agent call, each under a line that names what it makes in service terms (R5-02): the call itself is the
 // one the kernel takes, so it runs as written
-const makesLine = (c: BlockChangeBody, i: number) => (objectOf(c).origin ? `# plan ${i + 1}: a new ${objectOf(c).said}\n` : '');
+// R14-14 (RC96): the kernel's kind golden-path names how the service starts, so the line says it creates a service, never a golden path
+const makesLine = (c: BlockChangeBody, i: number) => (objectOf(c).origin ? `# plan ${i + 1}: kind ${c.kind} creates a new ${objectOf(c).said}, not a golden path\n` : '');
 export function codeOf(name: string, cs: readonly BlockChangeBody[], made: readonly { name: string; kind: string; text: string }[] = []): { title: string; ref: string; cmd: string; mcp: string; files: { name: string; kind: string; text: string }[] } {
   // audit r3 W18: what a golden path generates comes first, and its change is named as the service it creates
   const files = [...made, ...cs.map((c, i) => ({ name: fileOf(c, i), kind: objectOf(c).origin ? `creates ${objectOf(c).said}` : `${c.kind} change`, text: toYaml(c) }))];
@@ -1418,3 +1440,31 @@ export function expandDeclare(c: Canvas, s: { name: string; workload: string; ow
   }
   return me;
 }
+
+// ── R14-17 (RC67): the one editor rule for a route that goes through a shared gateway ──
+// The shared gateway serves the route's certificate, DNS name and login, so the route's form never asks for them and
+// nothing offers to attach them to it; its host is set per environment under Public address. GW_COVERS names each covered
+// field with the attachable that would fill it; gwCovered is read by the form (coveredSchema), the panel's sentence, the
+// block's Add actions and the Add list's attach targets alike, so no surface offers what another says is covered.
+export const GW_COVERS = [
+  { field: 'tls', attach: 'certificate', said: 'certificate' },
+  { field: 'dns', attach: 'dns-record', said: 'DNS name' },
+  { field: 'auth', attach: 'oidc-auth', said: 'login' },
+] as const;
+export type GwCovered = { gw: string; fields: string[]; attach: string[]; host: boolean; why: string };
+// (only a route's form has a gateway field: withGateways adds it to the route family alone)
+export function gwCovered(n: Pick<CNode, 'kind' | 'values'> | undefined): GwCovered | null {
+  const gw = n?.kind === 'offering' ? String(n.values?.gateway ?? '') : '';
+  if (!gw) return null;
+  return { gw, fields: GW_COVERS.map((x) => x.field), attach: GW_COVERS.map((x) => x.attach), host: true,
+    why: `${gw} is a shared gateway: it serves this route's ${andList(GW_COVERS.map((x) => x.said))}, so they are not asked here and nothing attaches them to this route. Its host is set for each environment under Public address below.` };
+}
+// coveredSchema: a route's form without what its shared gateway covers (and its host, set under Public address)
+export function coveredSchema<S extends { properties?: Record<string, unknown>; required?: string[] }>(sc: S, cov: GwCovered | null): S {
+  if (!cov || !sc.properties) return sc;
+  const drop = new Set([...cov.fields, ...(cov.host ? ['host'] : [])]);
+  return { ...sc, properties: Object.fromEntries(Object.entries(sc.properties).filter(([k]) => !drop.has(k))), required: (sc.required ?? []).filter((k) => !drop.has(k)) };
+}
+// R14-17 (RC67): the variables a certificate on a block gives the app, one source for the connection panel (ConnectionEnv)
+// and the temporary environment's line, so one never says the app receives nothing while the other names POSTGRESQL_SSLROOTCERT
+export const tlsVarsOn = (c: Canvas, target: string, offering: string, fam = '') => tlsOf(c, target).flatMap((t) => tlsVars(t, { offering, fam }));

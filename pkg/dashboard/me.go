@@ -141,7 +141,7 @@ func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
 	}
 	var asOf time.Time
 	if q != nil {
-		asOf = q.ProductMeta().AsOf
+		asOf = q.AsOf()
 	}
 	for _, k := range slices.Sorted(maps.Keys(why)) {
 		slices.Sort(why[k])

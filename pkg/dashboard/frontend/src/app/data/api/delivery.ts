@@ -29,7 +29,7 @@ import { localStamp, localTime, plural, decisionHref, short, complianceWord } fr
 import { actorWord } from '../../../lib/format.ts';
 import { decisionRecord, kindPlan, whoDecides } from '../flows/decisionKind.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
-import { GATE_WORDS, NOTHING_TO_UNDO } from '../../kit/vocab.ts';
+import { GATE_WORDS, NOTHING_TO_UNDO, WHO_APPROVES } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds, draftAsked } from './drafts.ts';
 import { approvalLine } from '../approvalRule.ts';
 
@@ -256,12 +256,11 @@ const opKey = (ns: string, name: string) => `${ns}/${name}`;
 // the step, inside it while it verifies. A change waiting for this person carries "needs you".
 export const LEVELS = ['observe', 'advise', 'auto-nonbreaking', 'autonomous'];
 // an autonomy level in words, never the enum
-const LEVEL_W: Record<string, string> = { observe: 'observe only', advise: 'advice only', 'auto-nonbreaking': 'on its own for non-breaking changes', autonomous: 'on its own' };
-export const levelWords = (l: string) => LEVEL_W[l] ?? l;
+// R14-21 (RC42): read from the one record of the levels (kit/vocab.ts WHO_APPROVES)
+export const levelWords = (l: string) => WHO_APPROVES[l]?.name ?? l;
 // what a Stage does at a level, as a sentence's verb (unified audit round 1, U47): "payments in prod promotes on its own",
 // never "goes to on its own"
-const DOES_W: Record<string, string> = { observe: 'only observes', advise: 'only advises', 'auto-nonbreaking': 'promotes non-breaking changes on its own', autonomous: 'promotes on its own' };
-const doesWords = (l: string) => DOES_W[l] ?? `moves to ${levelWords(l)}`;
+const doesWords = (l: string) => WHO_APPROVES[l]?.does ?? `moves to ${levelWords(l)}`;
 const onItsOwn = (r: Row) => LEVELS.indexOf(r.level ?? '') >= 2;
 // autoReach on the real read: the last environment of the ladder that every Stage of the service there reaches with no
 // person, counted from the start; an environment with no Stage Pacto can read stops it (unknown is never "on its own").
@@ -279,7 +278,7 @@ export function reachOf(svc: string, path: string[], rows: Row[], proposals?: Ma
   if (p?.stops.length) return { reach, step: null, stops: p.stops };
   const to = proposals ? p?.level : LEVELS[Math.max(1, LEVELS.indexOf(r.level ?? '') + 1)];
   if (!to) return { reach, step: null };
-  return { reach, step: { id: `raise:${r.namespace}/${r.stage}:${to}`, label: LEVELS.indexOf(to) >= 2 ? `Ask to promote into ${next} automatically` : `Ask for ${levelWords(to)} in ${next}` } };
+  return { reach, step: { id: `raise:${r.namespace}/${r.stage}:${to}`, label: LEVELS.indexOf(to) >= 2 ? `Ask to promote into ${next} automatically` : `Ask for “${levelWords(to)}” in ${next}` } };
 }
 
 export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine: Set<string>, rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {

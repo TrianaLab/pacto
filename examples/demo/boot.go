@@ -264,11 +264,14 @@ func wireStory(folder *demoFolder, storyFS fs.FS, start string, audit *demoAudit
 	return world, nil
 }
 
+// orgNow is the organization promoter's clock: the tab's (time.Now, pinned to the demo epoch by engine.js); a test pins it.
+var orgNow = time.Now
+
 // live runs tick every period on after, calling moved after each so the views that draw the moves read again.
 func (w *orgWorld) live(period time.Duration, after func(time.Duration, func()), moved func()) {
 	after(period, func() {
 		guarded("the organization's promoter", func() {
-			w.tick(time.Now())
+			w.tick(orgNow())
 			moved()
 		})()
 		w.live(period, after, moved)

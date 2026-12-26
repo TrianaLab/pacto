@@ -29,3 +29,15 @@ it('only the lens banner draws a lens exit', () => {
   const bad = files(join(__dirname, '..')).filter((f) => !f.endsWith('LensBanner.svelte') && /data-lens-leave|Leave the [A-Z][a-z]+ lens/.test(readFileSync(f, 'utf8')));
   expect(bad).toEqual([]);
 });
+
+it('R14-24 (RC63): the lens sentence and its count links are one flex item beside the one exit', async () => {
+  const { mount, unmount, flushSync, createRawSnippet } = await import('svelte');
+  const { default: LB } = await import('./LensBanner.svelte');
+  const detail = createRawSnippet(() => ({ render: () => '<span>Worst: <a href="#/x">3 services</a> and <a href="#/y">2 teams</a></span>' }));
+  const app = mount(LB, { target: document.body, props: { lens: 'security', detail } });
+  flushSync();
+  const bar = document.querySelector('#modebar')!;
+  expect([...bar.children].map((c) => c.tagName.toLowerCase())).toEqual(['span', 'a']);
+  expect(bar.querySelector('[data-lens-said]')!.querySelectorAll('a').length).toBe(2);
+  unmount(app);
+});

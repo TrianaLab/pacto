@@ -32,7 +32,9 @@
   const owner = $derived(confirm || opw ? m.who : typeof action === 'object' ? (action as Exclude<Want, 'local'>).owner || '' : '');
   const asked = $derived(confirm || opw ? '' : typeof action === 'object' && (action as Exclude<Want, 'local'>).what ? `${(action as Exclude<Want, 'local'>).verb} ${(action as Exclude<Want, 'local'>).what}` : '');
   // the permission comes first: a person who may not act reads who can, never a form reason they cannot use
-  const denied = $derived(m.may !== 'allowed' && action !== 'local');
+  // R14-01 (RC85): an answer Pacto could not read (unknown: the engine failed or is starting) is no refusal of a door: a
+  // link opens its page, whose own action reads the answer; a control that writes stays off with the reason
+  const denied = $derived(m.may !== 'allowed' && action !== 'local' && !(href && m.may === 'loading' && m.unknown));
   // R12-01 (RC85): a permission still loading is busy, never a refusal drawn beside the control: the control is inert with
   // the loading words as its accessible description only, and nothing reads view-only or no owner meanwhile
   const loading = $derived(denied && m.may === 'loading');
