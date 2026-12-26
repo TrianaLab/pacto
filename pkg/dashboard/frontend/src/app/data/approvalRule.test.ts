@@ -86,7 +86,7 @@ describe('the approval rule in words', () => {
       // team payments holds the service hooks (its Home is not the empty one); no repository lacks CI
       vi.spyOn(api, 'fleetEntities').mockImplementation(async (q: { kinds?: readonly string[] | null } = {}) => ({ entities: [], total: q.kinds?.includes('service') ? 1 : 0 }) as never);
       // the approvers' Home: sam, on team payments, reads that team's To decide
-      session.data = { mode: 'shared', signedIn: true, user: 'sam@example.com', groups: ['team-payments'] } as never; session.loaded = true;
+      session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'sam@example.com', groups: ['team-payments'] } as never; session.loaded = true;
       const model = attentionOf(await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team'));
       const h = document.createElement('div'); document.body.append(h);
       const home = mount(TodoRail, { target: h, props: { probs: [], model, decide: { items: model!.decide, ask: {} as never } } });
@@ -94,7 +94,7 @@ describe('the approval rule in words', () => {
       const onHome = !!h.querySelector('[data-att="prod/hooks-restore-1"]');
       unmount(home); h.remove();
       // the decision page, read by the asker alice
-      session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+      session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
       const d = document.createElement('div'); document.body.append(d);
       app = mount(DlvDecision, { target: d, props: { D: decisionOf(A, modelOf(ENV, null), ENV, null), id: 'hooks-restore-1', team: 'payments' } });
       await vi.waitFor(() => expect(d.querySelector('[data-approvers]')!.textContent).not.toBe('Reading who can approve…'));

@@ -2,6 +2,7 @@
 // the test's session, by a port of pkg/facts MayOf over the caller pkg/dashboard factCaller reads. It is test code only:
 // data/may.golden.test.ts holds it to the table TestPersonMayGolden writes from the Go rule, so it never drifts from it.
 import { session } from './lib/session.svelte.ts';
+import { teamKey as teamName } from './lib/team.ts';
 
 export type Caller = { mode: string; agent: boolean; teams: string[]; user?: string };
 export type MayRow = { allowed: boolean; ask: string; who: string; why: string };
@@ -41,20 +42,16 @@ export function mayOfCaller(c: Caller, owner: string, verb: string): MayRow {
   return r(false, 'contact', who, why);
 }
 
-// callerOf: the test session as pkg/dashboard factCaller reads it; null while nobody is signed in on a shared dashboard
+// callerOf: the test session as pkg/dashboard factCaller reads it, its served person.self record (RC38); null while nobody
+// is signed in on a shared dashboard
 export function callerOf(): Caller | null {
   const s = session.data;
   if (s?.mode === 'shared' && !s.signedIn) return null;
-  const groups = s?.groups ?? [];
-  const agent = !!s?.user?.startsWith('system:serviceaccount:') || groups.includes('pacto:agents');
-  const teams = [...new Set(groups.filter((g) => !g.includes(':') && !g.startsWith('pacto-')).map((g) => g.replace(/^team-/, '')))];
-  return { mode: s?.mode ?? 'local', agent, teams, user: s?.user ?? '' };
+  return { mode: s?.mode ?? 'local', agent: !!s?.self?.agent, teams: s?.self?.teams ?? [], user: s?.user ?? '' };
 }
 
 export const encodeMay = (m: MayRow) => new URLSearchParams({ allowed: String(m.allowed), ask: m.ask, who: m.who, why: m.why }).toString();
 
-// teamName: pkg/facts TeamName (team-commerce, team/commerce, commerce-team and team:commerce read commerce)
-export const teamName = (s: string) => s.trim().toLowerCase().replace(/^team:/, '').replace(/^team-/, '').replace(/^team\//, '').replace(/-team$/, '');
 // testOwners: the unit run's fleet for pkg/facts ObjectOwner: each service's owning teams by name ([] nobody owns it); a
 // service it does not name is a new one, its maker's. A test sets the owners its objects have.
 export const testOwners: Record<string, string[]> = {};

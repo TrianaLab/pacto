@@ -3,6 +3,7 @@
 // moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
 import { humanText } from '../../kit/human.ts';
+import { teamKey } from './identity.ts';
 import { fails } from '../status.ts';
 import { opConcluded, opHeld } from '../write.ts';
 import { is, wordOf } from '../states.ts';
@@ -297,7 +298,7 @@ export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine:
     return {
       id: `${m.service}@${m.version || m.name}`, svc: m.service, ver: m.version ?? '', st, why: st === 'waiting' ? `waits for ${mine.has(key) ? 'you' : 'a person'} at the gate` : m.reason || (st === 'running' ? 'verifying' : `promoting to ${m.environment}`),
       k: idx.get(m.environment)!, at: st === 'running' || !from ? 'n' : 'c', from, lad: lad?.id ?? '', pi, prog: m.progress ? { done: m.progress.done, total: m.progress.total } : undefined,
-      you: mine.has(key), key, href: decisionHref(m.namespace, m.name), pv, ns: m.namespace, name: m.name, owner: (heldNow().find((h) => h.namespace === m.namespace && h.name === m.name)?.owners?.[0] ?? '').replace(/^team-/, ''),
+      you: mine.has(key), key, href: decisionHref(m.namespace, m.name), pv, ns: m.namespace, name: m.name, owner: teamKey(heldNow().find((h) => h.namespace === m.namespace && h.name === m.name)?.owners?.[0] ?? ''),
       ...(lad ? reachOf(m.service, lad.path, rows, proposals) : { reach: -1, step: null }),
     };
   });
@@ -330,7 +331,7 @@ const needRank = (h: Held) => (isPromote(h.type) ? 0 : isRaise(h.type) ? 1 : 2);
 export type AskedRow = { key: string; title: string; why: string; href: string };
 export function askedOf(asked: Held[]): AskedRow[] {
   return asked.map((h) => {
-    const env = envOfHeld(h), op = h.type.split('/').pop() ?? '', teams = (h.owners ?? []).map((o) => o.replace(/^team-/, ''));
+    const env = envOfHeld(h), op = h.type.split('/').pop() ?? '', teams = (h.owners ?? []).map(teamKey);
     return { key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name),
       title: isPromote(h.type) ? needTitle(h, env) : `${op.charAt(0).toUpperCase()}${op.slice(1)} of ${h.service || h.stage} in ${env}`,
       why: `Waits for someone else${teams.length ? ` in team ${teams.join(' or ')}` : ''} to approve it` };
@@ -343,7 +344,7 @@ export function needsOf(held: Held[]): NeedsYou[] {
     ev: [h.question, h.reason].filter(Boolean).join(' ') || 'waits for your decision', held: false, href: decisionHref(h.namespace, h.name), svc: h.service,
     stage: h.service && envAt.has(opKey(h.namespace, h.name)) ? `#/stages/${encodeURIComponent(h.service)}/${encodeURIComponent(envAt.get(opKey(h.namespace, h.name))!)}` : '',
     acts: [[`approve:${opKey(h.namespace, h.name)}`, 'Approve'], ...(isRaise(h.type) ? [] : [[`hold:${opKey(h.namespace, h.name)}`, 'Reject'] as [string, string]])],
-    owner: (h.owners?.[0] ?? '').replace(/^team-/, ''),
+    owner: teamKey(h.owners?.[0] ?? ''),
   }));
 }
 
@@ -363,7 +364,7 @@ export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows
     const env = envOfHeld(h); const k = idx.get(env); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(env)); const pi = lad ? lad.path.indexOf(env) : -1;
     return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', g: 'err', why: `failed: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
-      you: false, owner: (h.owners?.[0] ?? '').replace(/^team-/, ''), key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name), pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
+      you: false, owner: teamKey(h.owners?.[0] ?? ''), key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name), pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
       ...(lad && h.service ? reachOf(h.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
@@ -803,7 +804,7 @@ export function planOf(id: string, callers?: Callers | null): ActionPlan | null 
   return decisionPlanOf(p, h, callers);
 }
 // ownersSaid is the teams a change is asked of as one owner: person.may answers for any of them (pkg/facts mayOfAny)
-const ownersSaid = (o?: readonly string[] | null) => (o ?? []).map((x) => x.replace(/^team-/, '')).join(',');
+const ownersSaid = (o?: readonly string[] | null) => (o ?? []).map(teamKey).join(',');
 function decisionPlanOf(p: NonNullable<ReturnType<typeof parse>>, h: Pending, callers?: Callers | null): ActionPlan | null {
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
   const to = envOfHeld(h);

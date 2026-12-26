@@ -117,7 +117,7 @@
   const ref = $derived(box ? objRef('databox', `${svc}/${box}`) : objRef('service', svc));
   const permOf = (id: string): May => canAct(ref, id, svc);
   const sec = $derived(permOf('restart'));
-  const may = $derived(sec.allowed);
+  const may = $derived(sec.may === 'allowed');
   let opDenied = $state<May | null>(null);
   // the service's Stages in other environments, to pick from when it has none in env; at is the environment the dialog acts in
   let others = $state<{ namespace: string; stage: string; environment: string }[]>([]);
@@ -282,10 +282,10 @@
   // it opens only when stageOps lists it for the Stage as read (W21 RC11): it waits for that read, and an operation that does
   // not apply now says so in place of a dialog that would plan it
   let opMiss = $state('');
-  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); const r = row; if (!o || (!box && !r) || permOf(o[0]).loading) return; untrack(() => { if (!permOf(o[0]).allowed) { opDenied = permOf(o[0]); if (box) toast(opDenied.why, 6000); } else if (box || (r && opApplies(o[0], stateOf(r), { bgMore }))) open(o); else opMiss = `${o[1]} does not apply to ${svc} in ${env} now.`; history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
+  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); const r = row; if (!o || (!box && !r) || permOf(o[0]).may === 'loading') return; untrack(() => { if (permOf(o[0]).may === 'refused') { opDenied = permOf(o[0]); if (box) toast(opDenied.why, 6000); } else if (box || (r && opApplies(o[0], stateOf(r), { bgMore }))) open(o); else opMiss = `${o[1]} does not apply to ${svc} in ${env} now.`; history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
   const open = (o: Op) => {
     const p = permOf(o[0]);
-    if (!p.allowed) { opDenied = p; toast(p.why, 6000); return; }
+    if (p.may !== 'allowed') { opDenied = p; toast(p.why, 6000); return; }
     op = o; plan = null; err = {}; fail = ''; looked = false; stage = null; others = []; at = env; undo = null; cand = null;
     boxRestore = null; boxRuns = null; boxWhy = ''; boxRange = null; boxRead = null; f = F0(); pitFrom = '';
     // cold test 12 C9: with no environment chosen nothing is read for one: the dialog asks where first
@@ -399,7 +399,7 @@
     if (busy) return;
     // the send reads the same permission: a denied person sends nothing and sees no "being sent" toast
     const p = permOf(o[0]);
-    if (!p.allowed) { fail = p.why; return; }
+    if (p.may !== 'allowed') { fail = p.why; return; }
     await stageRead;
     // a rollback names the change it undoes (undoes): with none on the Stage there is nothing to plan, said beside the Stage
     if (o[0] === 'rollback') { err = !stage ? { stage: `Pacto plans a rollback on a Stage, and it sees none of ${svc}.` } : !undo?.ok ? { undoes: undo?.why || `The Stage ${stage.stage} runs no change Pacto can roll back: nothing to undo.` } : {}; if (Object.keys(err).length) return; }
@@ -466,7 +466,7 @@
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
   {#if ap && asks(op) && level !== 'observe'}<div class="callout" data-must-approve><p>Before it runs, {approvalLine(teams, { agent })}. Sending it puts it in their To decide.</p><Approvers {teams} {me} /></div>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
-  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], ref, what: svc, off: (op[0] === 'break-glass' ? bgOff : '') || (looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || (op[0] === 'restore' && f.from === 'pitr' && box ? rv.refusal(new Date(f.pitr)) || '' : '') || reasonLive) }} class="btn primary" {busy} whyId="ops-why" whyShared onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if !permOf(op[0]).allowed}<!-- the permission comes first: Act says who can act -->{:else if op[0] === 'break-glass' && bgOff}<span class="more" id="ops-why" data-why-disabled data-bg-off>{bgOff}</span>{:else if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{:else if reasonLive}<span class="more" id="ops-why" data-why-disabled data-why-reason>{reasonLive}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
+  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], ref, what: svc, off: (op[0] === 'break-glass' ? bgOff : '') || (looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || (op[0] === 'restore' && f.from === 'pitr' && box ? rv.refusal(new Date(f.pitr)) || '' : '') || reasonLive) }} class="btn primary" {busy} whyId="ops-why" whyShared onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if permOf(op[0]).may !== 'allowed'}<!-- the permission comes first: Act says who can act -->{:else if op[0] === 'break-glass' && bgOff}<span class="more" id="ops-why" data-why-disabled data-bg-off>{bgOff}</span>{:else if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{:else if reasonLive}<span class="more" id="ops-why" data-why-disabled data-why-reason>{reasonLive}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
 {/if}{/snippet}
 
 <!-- audit r3 W17: no card titled Operations with nothing to operate: a service Pacto sees no Stage of draws none -->

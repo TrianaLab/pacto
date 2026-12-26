@@ -387,7 +387,7 @@ describe('the Operations row follows the Stage', () => {
   });
 
   it('shows a view-only person one sentence and no operation', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] } as never;
+    session.data = { self: { agent: false, teams: ['orders'] }, mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] } as never;
     const r = await row([{ frozen: false }], { owner: 'payments' });
     expect(r.ops()).toEqual([]);
     expect(r.g.querySelector('[data-ops-ro]')!.textContent).toMatch(/^Only team payments can operate payments\. Who can do this: team payments\. Ask them$/);
@@ -718,7 +718,7 @@ describe('the one permission decides before any operation opens (R6-01)', () => 
   afterEach(() => { session.data = null; session.loaded = false; });
   it.each(['resume', 'restart', 'break-glass', 'rollback'])('Val gets no %s dialog from an address or a page button, and nothing is sent', async (id) => {
     session.loaded = true;
-    session.data = { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] } as never;
+    session.data = { self: { agent: false, teams: [] }, mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] } as never;
     envs([{ environment: 'prod', stage: 'settlement-reports-prod', frozen: true, offers: [{ action: 'undo', available: true }] } as never], { prod: 'prod' });
     const plan = vi.spyOn(api, 'deliveryPlan'), propose = vi.spyOn(api, 'deliveryPropose');
     location.hash = `#/stages/settlement-reports/prod?op=${id}`;

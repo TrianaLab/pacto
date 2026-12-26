@@ -14,7 +14,7 @@
   // owner: the team that owns what the action changes; what: the action, for the accessible name ('restart payments')
   let { owner, what = '', bare = false }: { owner: string; what?: string; bare?: boolean } = $props();
   const a = $derived(accessNow(owner));
-  const reading = $derived(a.may === 'view' && a.why.startsWith('Pacto is still'));
+  const reading = $derived(a.may === 'loading');
   // the team's first member who has an email, read once per team (cached) only when the ask is drawn
   let ask = $state<{ name: string; email: string } | null>(null);
   // keyed by the team alone: a live tick that answers the same access keeps the ask on screen, never drops it for a frame

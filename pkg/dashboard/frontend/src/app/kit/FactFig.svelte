@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { teamKey } from '../../lib/team.ts';
   // FactFig (unified audit round 1 of the convergence, target B): the one way markup draws a served fact. It renders the
   // fact's total in its unit, and labels it with the scope, the window and the as-of the server took it over (title and
   // data-fact-*), all read from the fact result itself: nothing here counts or names a unit of its own. '…' while read,
@@ -8,7 +9,7 @@
   import type { Fact } from '../data/fact.svelte.ts';
   let { f, bare = false, many, cls = '' }: { f: Fact | null | undefined; bare?: boolean; many?: string; cls?: string } = $props();
   const unit = $derived(f ? plural(f.total, f.unit, many ?? f.many) : '');
-  const where = $derived(f ? Object.entries(f.scope ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} ${String(v).split(',').map((x) => x.replace(/^team:/, '')).join(', ')}`).join(', ') || 'everything you can read' : '');
+  const where = $derived(f ? Object.entries(f.scope ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} ${String(v).split(',').map((x) => (k === 'team' ? teamKey(x) : x)).join(', ')}`).join(', ') || 'everything you can read' : '');
   // one fact is its key over its scope: a figure about one object (an environment, a Stage, a service, a cluster, a data box)
   // names that scope as data-fact-of, so two environments' figures of one key are two facts and one environment's figure is
   // held to one value on every surface and route; a page-wide figure (a team's, a domain's) stays the page's one fact

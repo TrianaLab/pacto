@@ -6,13 +6,15 @@
 import { possessive } from './words.ts';
 import { planChange, type BlockChangeBody, type BlockPlan } from '../data/flows/reads.ts';
 import { actor } from '../../lib/session.svelte.ts';
-import { mayChange } from '../data/flows/perm.ts';
+import { may } from '../data/flows/perm.ts';
 
 export type Proposal = { team: string; why: string };
-// null: the person may change it themselves (or is an agent, whose rule is changeBlocked)
+// null: the person may change it themselves, the answer is still loading (RC85: never a proposal before it lands), or
+// they are an agent, whose rule is changeBlocked
 export function proposalOf(owner: string, what = 'it'): Proposal | null {
-  if (!owner || actor().agent || mayChange(owner)) return null;
-  const team = owner.replace(/^team-/, '');
+  const m = owner ? may({ owner, verb: 'publish' }) : null;
+  if (!m || actor().agent || m.may !== 'refused') return null;
+  const team = m.who || owner;
   return { team, why: `Only team ${team} changes ${what}: your change goes to them as a draft they review.` };
 }
 export const proposeVerb = (p: Proposal) => `Send to team ${p.team} for review`;

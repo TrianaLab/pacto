@@ -54,7 +54,7 @@ import { seenTone } from '../../data/facts.ts';
   const ref = $derived(objRef('service', m.name));
   const dels = $derived.by<DelItem[]>(() => {
     if (!q().get('drafts')) return [];
-    const d = (m.declare?.drafts ?? []).find((x) => x.digest && mayWithdraw({ ref }, byOf(x)).allowed);
+    const d = (m.declare?.drafts ?? []).find((x) => x.digest && mayWithdraw({ ref }, byOf(x)).may === 'allowed');
     if (!d?.digest) return [];
     const act = async () => {
       const no = await withdrawDraft(m.key, plan?.intentDigest || d.digest!, { tag: d.tag, digest: d.digest! });

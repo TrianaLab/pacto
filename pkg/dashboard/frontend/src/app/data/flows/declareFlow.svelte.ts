@@ -6,7 +6,7 @@
 import { api, type BlockChangeBody, type BlockPlan, type BlockPublished } from '../../../lib/api.ts';
 import { refusalOf, type Refusal } from '../errors.ts';
 import { write } from '../write.ts';
-import { decision, drafts, ownerOfKind } from './perm.ts';
+import { may, ownerOfKind } from './perm.ts';
 import { is } from '../states.ts';
 import type { Planned } from '../blockFlow.svelte.ts';
 
@@ -32,7 +32,7 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
   let ticket = '', signs = false;
   // the one permission decision (data/flows/perm.ts decision) over the owner of what it declares: a person off the owning team saves
   // a draft for that team, and the review says so before Publish
-  const proposeTo = () => { const w = ownerOfKind(kind, o.owner?.() ?? ''); const d = w ? decision(w, o.name, 'declare') : null; return d && drafts(d) ? d.who : ''; };
+  const proposeTo = () => { const w = ownerOfKind(kind, o.owner?.() ?? ''); const d = w ? may({ owner: w, what: o.name, verb: 'declare' }) : null; return d?.may === 'refused' && d.ask === 'draft' ? d.who : ''; };
   const reset = () => { seq++; s.plans = []; s.refused = null; s.busy = false; s.published = []; s.unconfirmed = []; s.note = ''; s.off = ''; planned = null; };
   return {
     get plans() { return s.plans; },

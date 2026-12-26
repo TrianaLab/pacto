@@ -69,7 +69,7 @@
   let { drafts, title, n, asOf, purpose, code = null, actions, actions2, mid, status, sub, tail, lead, heading, bdi = false, hClass, hId, focusable = false, stamp = true, verdict, todo, owner, claims, decides, primary, ask, more, tabs, dels = [], delOwner: dOwner }: Props = $props();
   const dOwn = $derived(dels.length ? delOwnerOf(dels, dOwner) : '');
   // the one removal answer (del.ts mayDel): a draft's withdrawal by its author rule, any other item by remove on its owner
-  const mayDel = $derived(dels.every((i) => (i.by === undefined && !dOwn) || mayDelOf(i, dOwn).allowed));
+  const mayDel = $derived(dels.every((i) => (i.by === undefined && !dOwn) || mayDelOf(i, dOwn).may === 'allowed'));
   // R13-22 (RC63): a removal, or the ask for one, sits under More only, so the header's lead never offers a destructive
   // action (eu-prod led with "Ask to remove from the fleet"); the owner line says that changes go to the owner as drafts
   const asks = $derived(mayDel ? [] : asksOf(dels));

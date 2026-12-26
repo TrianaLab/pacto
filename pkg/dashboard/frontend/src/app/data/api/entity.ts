@@ -7,6 +7,7 @@
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
 import { declareDoor } from '../../kit/doors.ts';
+import { teamKey } from './identity.ts';
 import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
@@ -362,7 +363,7 @@ export function serviceWords(fleet: Fact | null, yours: Fact | null): string {
 }
 // teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
 // services are in, '' when none of them names one
-export const teamDomain = (team: string): string => (team ? fact('team.domains', { object: `team:${team.replace(/^team-/, '')}` })?.rows?.[0] ?? '' : '');
+export const teamDomain = (team: string): string => (team ? fact('team.domains', { object: `team:${teamKey(team)}` })?.rows?.[0] ?? '' : '');
 // callersOf is who calls a service, as every count and list of its callers says it (cold test 5 C6): the services that
 // declare it, then the ones that route through it when it is a gateway, each once
 export const callersOf = (m: Pick<ServiceModel, 'consumers'> & { routedBy?: ServiceModel['routedBy'] }): { name: string; how: string }[] =>

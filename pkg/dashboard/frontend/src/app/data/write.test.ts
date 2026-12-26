@@ -198,7 +198,7 @@ describe('the one write path (M1, RC03 RC51)', () => {
 
   it('a draft waits for the owning team, by name, until it leaves the drafts list', async () => {
     // the owner of a kind is the server's (the session's kindOwners, as pkg/dashboard TestSessionKindOwners writes them)
-    session.data = { mode: 'local', signedIn: true, user: 'a@example.com', kindOwners: JSON.parse(readFileSync(join(__dirname, '../../../../testdata/kind-owners.json'), 'utf8')).kindOwners } as never;
+    session.data = { self: { agent: false, teams: [] }, mode: 'local', signedIn: true, user: 'a@example.com', kindOwners: JSON.parse(readFileSync(join(__dirname, '../../../../testdata/kind-owners.json'), 'utf8')).kindOwners } as never;
     vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd9', kind: 'offering', name: 'queue' }] } as never);
     vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'd9', kind: 'offering', name: 'queue' } as never);
     const out = await write('blockDraftAsk', { kind: 'offering', name: 'queue' } as never);

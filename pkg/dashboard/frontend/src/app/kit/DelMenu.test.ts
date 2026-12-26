@@ -114,7 +114,7 @@ describe('kit DelMenu', () => {
 describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
   afterEach(() => { session.data = null; });
   it('a person off team platform sees the owner line and asks for the change, never the removal', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
     const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({ id: 'ask-1' } as never);
     const g = await show(offeringDelItems('postgresql', '1.0.0', []));
     expect(g.querySelector('[data-del]')).toBeNull();
@@ -190,9 +190,9 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
   });
 
   it('a person on the owner team removes, and an agent reads that agents propose', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    session.data = { self: { agent: false, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
     expect((await show(offeringDelItems('postgresql', '1.0.0', []))).querySelector('[data-del]')).not.toBeNull();
-    session.data = { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
+    session.data = { self: { agent: true, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
     const g = await show(svcDelItems('payments', '2.0.0', 1, []));
     // R9-05 (RC02): an owner the page does not name answers by the one rule (kit/acting noOwner): on a shared dashboard
     // nobody is offered the removal, the same answer actMay and canAct give for that person and object

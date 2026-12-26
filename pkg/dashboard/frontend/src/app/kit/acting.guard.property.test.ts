@@ -8,9 +8,9 @@ import { ACTS } from '../data/flows/ops.ts';
 import { session, draftAuthors } from '../../lib/session.svelte.ts';
 
 const PERSONAS = {
-  alice: { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] },
-  val: { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] },
-  agent: { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:claude', groups: [] },
+  alice: { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] },
+  val: { self: { agent: false, teams: [] }, mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] },
+  agent: { self: { agent: true, teams: [] }, mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:claude', groups: [] },
 } as const;
 afterEach(() => { document.body.innerHTML = ''; session.data = null; session.loaded = false; });
 
@@ -22,9 +22,9 @@ describe('every data-act control is decided at render from person.may (R12-10)',
       document.body.innerHTML = `<button data-act="${id}" data-act-ref="team:${owner}">Go</button>`;
       guardActs(document);
       const b = document.querySelector('button')!, m = actMay(id, `team:${owner}`);
-      expect(b.hidden, `${who} ${id}: hidden`).toBe(!!m.hidden);
-      expect(b.disabled, `${who} ${id}: enabled is person.may's`).toBe(!m.allowed);
-      if (!m.allowed) expect(b.title, `${who} ${id}: the reason is the answer's`).toBe(m.why);
+      expect(b.hidden, `${who} ${id}: hidden`).toBe(m.may === 'refused' && !!m.hidden);
+      expect(b.disabled, `${who} ${id}: enabled is person.may's`).toBe(m.may !== 'allowed');
+      if (m.may !== 'allowed') expect(b.title, `${who} ${id}: the reason is the answer's`).toBe(m.why);
     }
   });
   it('a permission still loading is busy, never a refusal', () => {

@@ -28,7 +28,7 @@ describe('the block flow (frontend-07)', () => {
   });
 
   it('a service started from a golden path is the team\'s new service, never a change to team platform\'s golden path (r13 UC-GP-CREATE)', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'], kindOwners } as never; session.loaded = true;
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'], kindOwners } as never; session.loaded = true;
     vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:x'));
     vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue(plan('sha256:p'));
     try {

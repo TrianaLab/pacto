@@ -8,6 +8,8 @@
   import { mapPlan, mapCount } from '../../data/builder/mapReview.ts';
   import { edAvail, edLoad, edSave, edFrom, availIn, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { catalogWithFacts, type Catalog } from '../../data/builder/reads.ts';
+  import Act from '../../kit/Act.svelte';
+  import { PLATFORM_REF } from '../../kit/acting.ts';
   // picked: the environments the draft makes it available in, by name, so the page that collects it (the create flow) says
   // them in its summary and its review, with where they are kept (R5-03, RC64)
   // edits (R7-09, RC46): a host that sends the availability in its own Review (the create flow) binds it: the edits stay in
@@ -37,4 +39,4 @@
   <!-- R8-16: the reason a chip cannot be changed sits beside the chips, never in a hover tooltip alone -->
   {@const unknown = map.rungs.filter((r) => !have(r.id, r.name)).map((r) => r.name)}{#if unknown.length}<p class="more" id="{uid}-why" data-avail-why>{unknown.join(', ')}: which offerings {unknown.length === 1 ? 'it has' : 'they have'} is unknown, so {unknown.length === 1 ? 'it' : 'they'} cannot be changed here (adding one would drop the ones Pacto could not see). A person on team platform lists {unknown.length === 1 ? 'its' : 'their'} offerings in the platform map first.</p>{/if}
   {#if own}<p class="more" data-map-pending={drafted}>{drafted ? 'Published with it, in this Review.' : 'Pick the environments where teams can use it.'}</p>
-  {:else}<p class="more" data-map-pending={drafted}>{drafted ? 'In your platform map draft.' : 'Pick the environments where teams can use it.'} <a href="#/build/path" data-avail-review="1">Review and publish the platform map</a></p>{/if}{/if}
+  {:else}<p class="more" data-map-pending={drafted}>{drafted ? 'In your platform map draft.' : 'Pick the environments where teams can use it.'} <Act action={{ ref: PLATFORM_REF, verb: 'publish', what: 'the platform map' }} href="#/build/path" data-avail-review="1">Review and publish the platform map</Act></p>{/if}{/if}

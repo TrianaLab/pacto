@@ -35,7 +35,7 @@
   // the one permission result (kit/acting may) for removing what o owns: an owner Pacto does not read answers by its one
   // rule (noOwner), never a local default
   // a draft's withdrawal asks the one author rule instead (del.ts mayDel)
-  const mayRemove = (i: DelItem) => mayDel(i, ownerOf([i])).allowed;
+  const mayRemove = (i: DelItem) => mayDel(i, ownerOf([i])).may === 'allowed';
   const may = $derived(items.every(mayRemove));
   // a page's own trigger (open) of an item it may not remove opens the owner line and its ask, never the removal
   const asks = $derived(asksOf(items));

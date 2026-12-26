@@ -9,8 +9,8 @@ import { session } from '../../lib/session.svelte.ts';
 import { api } from '../../lib/api.ts';
 import { ui } from '../ui.svelte.ts';
 
-const ALICE = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] };
-const VAL = { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] };
+const ALICE = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] };
+const VAL = { self: { agent: false, teams: [] }, mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] };
 const OPS = [...Object.keys(WRITE), ...DAY2.map(([id]) => id)];
 afterEach(() => { session.data = null; session.loaded = false; ui.act = null; vi.restoreAllMocks(); resetPending(); });
 
@@ -23,17 +23,17 @@ describe('canAct covers every registered operation (R6-01)', () => {
     session.loaded = true;
     session.data = VAL as never;
     const v = canAct('team:payments', op, 'settlement-reports');
-    expect(v.allowed).toBe(false);
+    expect(v.may).toBe('refused');
     expect(v.who).toBe('payments');
-    expect(v.ask).toBe('access-request');
+    expect(v.may === 'refused' && v.ask).toBe('access-request');
     expect(v.why).toMatch(/view-only/);
     session.data = ALICE as never;
-    expect(canAct('team:payments', op, 'settlement-reports').allowed).toBe(true);
+    expect(canAct('team:payments', op, 'settlement-reports').may).toBe('allowed');
   });
   // R13-01: while the one permission answer is first read, the control is loading (busy), never refused, and names its object
   it('nothing is allowed while the permission loads, and it says loading, never a refusal', () => {
     session.loaded = false; session.data = ALICE as never;
-    expect(canAct('service:orders', 'resume')).toMatchObject({ allowed: false, ask: '', loading: true, why: 'Pacto is still reading who may act on orders.' });
+    expect(canAct('service:orders', 'resume')).toEqual({ may: 'loading', who: '', why: 'Pacto is still reading who may act on orders.' });
   });
 });
 

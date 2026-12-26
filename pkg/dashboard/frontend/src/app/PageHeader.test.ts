@@ -116,7 +116,7 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
   const lines = () => [...document.querySelectorAll('.owner-line')].map((e) => e.textContent);
 
   it('says the verdict and the owner line once; a DelMenu in the header keeps only its ask', () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
     app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0'), owner: 'platform' } });
     flushSync();
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Two services use it.');
@@ -126,12 +126,12 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
   });
 
   it('tells a person on the owner team they can change it, and an agent that a person publishes', () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    session.data = { self: { agent: false, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
     app = mount(PageHeader, { target: document.body, props: { title: 'go-http', owner: 'platform' } });
     flushSync();
     expect(lines()).toEqual(['Owned by team platform. You can change it.']);
     unmount(app);
-    session.data = { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
+    session.data = { self: { agent: true, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
     app = mount(PageHeader, { target: document.body, props: { title: 'go-http', owner: 'platform' } });
     flushSync();
     expect(lines()).toEqual([AGENTS_PROPOSE]);
@@ -141,7 +141,7 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
     const { nav } = await import('./ui.svelte.ts');
     const was = nav.hash;
     nav.hash = '#/offerings/postgresql';
-    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    session.data = { self: { agent: false, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
     try {
       app = mount(PageHeader, { target: document.body, props: { title: 'postgresql', owner: 'platform', claims: ['data', 'platform'] } });
       flushSync();
@@ -152,7 +152,7 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
   });
 
   it('without an owner the DelMenu keeps its own line', () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
     app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0') } });
     flushSync();
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
@@ -185,7 +185,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
   const lines = () => [...document.querySelectorAll('.owner-line')].map((e) => e.textContent);
 
   it('lists the removals as the last rows of More, in red (data-del), never as a menu inside the menu', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    session.data = { self: { agent: false, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
     app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0'), owner: 'platform', inMore: true } });
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
@@ -197,7 +197,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
 
   // R13-22 (RC63): a destructive action, or the ask for one, sits under More only, never as the header's lead button
   it('shows a person without the right only the ask, under More, never a removal', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
     app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0'), owner: 'platform', inMore: true } });
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('.ph-more [data-del-ask]')).not.toBeNull());
@@ -208,7 +208,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
   });
 
   it('puts the ask under More when the removals are all it would hold and the person may not remove them', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
     app = mount(PageHeader, { target: document.body, props: { title: 'flux', dels: gpDel('go-http', [], null, '1.2.0') } });
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('.ph-more [data-del-ask]')).not.toBeNull());

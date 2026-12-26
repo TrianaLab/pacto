@@ -14,7 +14,7 @@ const settle = async () => { for (let i = 0; i < 20; i++) { await new Promise((r
 const item = { category: 'out-of-range', code: 'OUT_OF_RANGE', entity: { label: 'orders-service', kind: 'service' }, service: 'orders-service', provider: { label: 'payments-api', kind: 'service' }, providerVersions: ['2.0.0'], accepts: '^1.0.0', owner: 'orders', label: 'x', reason: 'out of range', severity: 'error', summary: 's' };
 
 it('a person off the owning team sends the fix to that team, in the drawer', async () => {
-  session.data = { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['team-payments'] } as never;
+  session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['team-payments'] } as never;
   session.loaded = true;
   vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ kind: 'service', name: 'orders-service', declarations: 'x', refusals: [], intentDigest: 'sha256:i' } as never);
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'orders-service', declarations: 'x', refusals: [], intentDigest: 'sha256:i' } as never);
@@ -34,7 +34,7 @@ it('a person off the owning team sends the fix to that team, in the drawer', asy
 // one; a person off the team an unfilled one that drafts. R10-14 (Val): a view-only person gets no Fix at all, never a lone
 // disabled one floating in the header: the page's one view-only line names who can and the ask
 it('val (view-only): no Fix is drawn', async () => {
-  session.data = { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] } as never;
+  session.data = { self: { agent: false, teams: [] }, mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] } as never;
   session.loaded = true;
   vi.spyOn(api, 'fleetTeam').mockResolvedValue({ members: [] } as never);
   const g = document.createElement('div'); document.body.append(g);
@@ -46,7 +46,7 @@ it.each([
   ['sam', ['team-orders'], 'publish', false, true],
   ['alice', ['team-payments'], 'draft', false, false],
 ] as const)('%s: the Fix is %s', async (who, groups, mode, disabled, primary) => {
-  session.data = { mode: 'shared', signedIn: true, user: `${who}@example.com`, groups } as never;
+  session.data = { self: { agent: false, teams: groups.map((g) => g.slice('team-'.length)) }, mode: 'shared', signedIn: true, user: `${who}@example.com`, groups } as never;
   session.loaded = true;
   vi.spyOn(api, 'fleetTeam').mockResolvedValue({ members: [] } as never);
   const g = document.createElement('div'); document.body.append(g);

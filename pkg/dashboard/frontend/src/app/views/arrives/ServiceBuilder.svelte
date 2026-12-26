@@ -19,7 +19,7 @@
   import { untrack, tick } from 'svelte';
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, session } from '../../../lib/session.svelte.ts';
-  import { mayPublish, mayDraft, ownWant, mineTeam, MINE, PLATFORM, teamRef } from '../../data/builder/perm.ts';
+  import { canAct, viewOnlyFor, mayDraft, ownWant, mineTeam, MINE, PLATFORM, teamRef } from '../../data/builder/perm.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { readPending } from '../../data/builder/drafts.ts';
@@ -203,7 +203,7 @@
   // builds nothing; a person off the owning team draws a draft the team reviews
   // a new service whose team is still read is asked of the object it becomes (mine), so the doors never refuse while loading
   const drawMay = $derived(mayDraft(svcTeam || (model ? "" : `@${MINE}`), scope || 'the service'));
-  const can = $derived(drawMay.allowed);
+  const can = $derived(drawMay.may === 'allowed');
   // undo: reactive, so Undo says "Nothing to undo yet." exactly while the stack is empty (kit/Act)
   const undo = $state<string[]>([]);
   // edits: the changes a person made here since the room opened (the drawing frames the whole room until the first)
@@ -1525,7 +1525,7 @@
 <!-- R9-13 (RC25): a service another team owns opens with what its edits become, from the one decision the flow reads: a
      proposal to that team, which they review; nothing changes until they publish it -->
 {#if scope && can && flow.proposeTo && !flow.published.length}<p class="callout info" role="note" data-cb-proposes={flow.proposeTo}>{scope} belongs to team {flow.proposeTo}: what you change here goes to them as a proposal they review. Nothing changes until they publish it.</p>{/if}
-{#if drawMay.ask === 'access-request'}<p class="callout" role="note" data-cb-viewonly>{VIEW_ONLY_WHY}</p>{/if}
+{#if viewOnlyFor(drawMay)}<p class="callout" role="note" data-cb-viewonly>{VIEW_ONLY_WHY}</p>{/if}
 
 {#if !mapRead}<Waiting say="Reading the platform…" />
 {:else if !map}<Empty title="Pacto could not read the environments" why="A service is built for an environment of the platform map, which is unknown, not empty." act={{ label: 'Try again', onclick: () => location.reload() }} />
@@ -1666,7 +1666,7 @@
                domain, summary and contacts are one form opened from here and from More > Change owner -->
           <!-- R12-15 (RC64): an empty owner is no owner: "Owned by team ." never shows; the one owner editor is OwnerEdit -->
           {@const pubOwner = selN.base?.owner || owners[selN.name] || ''}{#if !fresh}<p class="more" data-cb-owner>{pubOwner ? `Owned by team ${pubOwner}` : 'Owned by no team yet'} <OwnerEdit kind="service" name={selN.name} team={pubOwner} domain={selN.base?.domain ?? model?.domain ?? ''} summary={model?.name === selN.name ? model.summary : undefined} sm /></p>{/if}
-          {@const lost = ownerLossWords(selN.name, fresh ? '' : pubOwner, svcV.owner ?? '', (o: string) => mayPublish(teamRef(o)))}{#if lost}<p class="callout warn" role="note" data-cb-owner-lost>{lost}</p>{/if}
+          {@const lost = ownerLossWords(selN.name, fresh ? '' : pubOwner, svcV.owner ?? '', (o: string) => canAct(teamRef(o), 'blockPublish').may === 'allowed')}{#if lost}<p class="callout warn" role="note" data-cb-owner-lost>{lost}</p>{/if}
           {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr} {selN.name} keeps its name until then.</p>{/if}
             {#if selN.start?.k === 'workload'}<label class="cb-f">Workload <input value={selN.start.workload} placeholder="namespace/kind/name" data-cb-workload onchange={(e) => edit(() => { (selN.start as { workload: string }).workload = e.currentTarget.value.trim(); })} /></label>{/if}
             <!-- R4-30 (RC09): a workload start picks from the workloads Pacto found, each opening the one declare flow seeded

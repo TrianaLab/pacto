@@ -10,7 +10,7 @@
   import { envName } from '../../data/envName.svelte.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import type { Snippet } from 'svelte';
-  import { mayChange } from '../../data/flows/perm.ts';
+  import { may } from '../../data/flows/perm.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   // viewOffering() with what its later wrappers add: who requests the offering and where its resources run,
@@ -89,7 +89,7 @@
     : `${plural(o!.consumers, 'service')} ${o!.consumers === 1 ? 'requests' : 'request'} it${o!.hidden ? ` and ${plural(o!.hidden, 'more')} you cannot see` : ''}; ${runsSaid}${availNote(d.availability.state, ', availability ')}.`);
   // R4-05 (RC06): where its resources run, from the one rule the card reads, environments named from the platform map
   // who may change it gets one link to Build's page of it; an inferred one is offered by the platform team
-  const mayEdit = $derived(!!o && mayChange(offeringOwner(o)));
+  const mayEdit = $derived(!!o && may({ owner: offeringOwner(o) || '\u0000', verb: 'publish' }).may === 'allowed');
   const starter = $derived(o ? starterNote(o) : '');
   const pageN = $derived(pageParam('page', Infinity, route.query));
   // U28: Build's How it is built is levels 2 to 5 in place, one at a time (?lv=): the trail, the level's tag and its step

@@ -16,7 +16,7 @@ it('links every team that claims it, and names a non-team claim as written', () 
   expect([...w.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['#/teams/platform', '#/teams/data']);
 });
 
-const put = (asks: { label: string; change: object }[]) => { session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never; app = mount(OwnerLine, { target: document.body, props: { owner: 'platform', asks: asks as never } }); flushSync(); return document.querySelector('[data-ask]')!.textContent!.trim(); };
+const put = (asks: { label: string; change: object }[]) => { session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never; app = mount(OwnerLine, { target: document.body, props: { owner: 'platform', asks: asks as never } }); flushSync(); return document.querySelector('[data-ask]')!.textContent!.trim(); };
 
 describe('the ask names its changes', () => {
   it('one ask names its change, several name their verbs', () => {
@@ -30,7 +30,7 @@ describe('the ask names its changes', () => {
 
 // R7-15 (RC38): the owner line names the team by its one name, whatever spelling the contract wrote, and links its page
 it('names the owner by one name under every spelling, as a link to its page', () => {
-  session.data = { mode: 'shared', signedIn: true, user: 'bob@example.com', groups: ['team-payments'] } as never;
+  session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'bob@example.com', groups: ['team-payments'] } as never;
   const said: string[] = [];
   for (const owner of ['commerce', 'commerce-team', 'team/commerce', 'Team Commerce', 'team:commerce', 'team-commerce']) {
     app = mount(OwnerLine, { target: document.body, props: { owner } }); flushSync();
@@ -46,7 +46,7 @@ it('names the owner by one name under every spelling, as a link to its page', ()
 // the space before its team link collapses ("Owned by teampayments"). Every branch keeps each sentence in one element.
 it('keeps "team <name>" spaced in every branch (R8-36)', () => {
   for (const [groups, user] of [[['team-payments'], 'alice@example.com'], [['team-other'], 'bob@example.com'], [[], 'viewer@example.com']] as const) {
-    session.data = { mode: 'shared', signedIn: true, user, groups: [...groups] } as never;
+    session.data = { self: { agent: false, teams: groups.map((g) => g.slice('team-'.length)) }, mode: 'shared', signedIn: true, user, groups: [...groups] } as never;
     app = mount(OwnerLine, { target: document.body, props: { owner: 'payments' } }); flushSync();
     const line = document.querySelector<HTMLElement>('.owner-line')!;
     expect([...line.childNodes].filter((n) => n.nodeType === 3 && n.textContent!.trim()), user).toEqual([]);
@@ -57,7 +57,7 @@ it('keeps "team <name>" spaced in every branch (R8-36)', () => {
 
 // R9-30 (RC63): the same ask on the same owner renders once per screen: the page header's, never again in the part below
 it('one ask per screen: the header keeps it, the part below draws none', async () => {
-  session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+  session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
   session.loaded = true;
   const main = document.body.appendChild(document.createElement('main'));
   const ph = main.appendChild(document.createElement('div')); ph.className = 'ph';

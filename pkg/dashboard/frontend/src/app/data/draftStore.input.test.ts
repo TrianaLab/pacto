@@ -65,7 +65,7 @@ import { api } from '../../lib/api.ts';
 import { session } from '../../lib/session.svelte.ts';
 it('Pending drafts heads only the proposals it counts: an unsent draft is listed under its own heading, never under "Pending drafts 0"', async () => {
   free(true);
-  session.data = { mode: 'shared', signedIn: true, user: 'ann', groups: ['team-payments'] } as never;
+  session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'ann', groups: ['team-payments'] } as never;
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [] } as never);
   saveCanvas({ ...drawing('payments-webhooks', 'ann'), nodes: [{ id: 'n1', kind: 'service', name: 'payments-webhooks', pub: true, changed: true, x: 0, y: 0 } as never] });
   const g = document.body.appendChild(document.createElement('div'));

@@ -12,7 +12,7 @@
   import ModelRail from '../../kit/ModelRail.svelte';
   import type { Snippet } from 'svelte';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
-  import { mayChange } from '../../data/flows/perm.ts';
+  import { may } from '../../data/flows/perm.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   // viewGoldenPath() with what its later wrappers add: what a golden path starts from (the offerings it
@@ -59,7 +59,7 @@
   const newest = $derived(gp?.audit?.events?.[0]);
   const sig = $derived(sigOf(gpSignature(t, newest)));
   const owner = $derived(gp?.d.service.ownership?.owner ?? '');
-  const mayEdit = $derived(mayChange(owner || PLATFORM));
+  const mayEdit = $derived(may({ owner: owner || PLATFORM, verb: 'publish' }).may === 'allowed');
   const kids = $derived(t?.createdServices?.items ?? []);
   // how many services were created from it: the served golden.services (pkg/facts), the one figure the header, the answer,
   // the fold and Delete say; kids is only the preview the drawing and the waffle list
