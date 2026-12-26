@@ -42,6 +42,19 @@ func (n *needsPersonPlanner) Publish(_ context.Context, p Plan, a Approval) (Ref
 // person is never published by one that names no person, and what Publish
 // reports is what the planner wrote (unified audit R12-13).
 func TestDecideIsTheOneWriteGate(t *testing.T) {
+	codes := personCodes(t)
+	for _, s := range []Signer{SignerPerson, SignerKey, SignerNone, SignerRelease} {
+		for _, agent := range []bool{false, true} {
+			for _, needs := range codes {
+				decideOnce(t, s, agent, needs)
+			}
+		}
+	}
+}
+
+// personCodes is every code the catalog marks person, each alone, and none.
+func personCodes(t *testing.T) [][]refusal.Code {
+	t.Helper()
 	codes := [][]refusal.Code{nil}
 	for _, f := range refusal.Families {
 		for _, c := range refusal.CodesOf(f) {
@@ -53,29 +66,30 @@ func TestDecideIsTheOneWriteGate(t *testing.T) {
 	if len(codes) < 5 {
 		t.Fatal("the catalog marks almost no code person: the scan no longer reads it")
 	}
-	for _, s := range []Signer{SignerPerson, SignerKey, SignerNone, SignerRelease} {
-		for _, agent := range []bool{false, true} {
-			for _, needs := range codes {
-				pl := &needsPersonPlanner{needs: needs}
-				k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}, Signer: func(context.Context, Kind) Signer { return s }})
-				p := Plan{Kind: KindService, Name: "postgresql", Change: Change{Kind: KindService, Name: "postgresql"}, IntentDigest: "sha256:intent"}
-				r, err := k.Publish(t.Context(), p, Approval{Agent: agent, OnBehalfOf: "ana"})
-				noPerson := agent || s == SignerKey || s == SignerNone || s == SignerRelease && len(needs) > 0
-				held := (*HeldForPerson)(nil)
-				switch {
-				case noPerson && len(needs) > 0:
-					if !errors.As(err, &held) || len(pl.approvals) != 0 || r != (Ref{}) {
-						t.Errorf("%s agent=%t %v: wrote %+v (%v), want held with nothing written", s, agent, needs, r, err)
-					}
-				case err != nil:
-					t.Errorf("%s agent=%t %v: %v", s, agent, needs, err)
-				case len(pl.approvals) != 1 || pl.approvals[0].Agent != noPerson:
-					t.Errorf("%s agent=%t %v: the planner saw %+v", s, agent, needs, pl.approvals)
-				case noPerson && !strings.HasPrefix(r.Version, "draft-"):
-					t.Errorf("%s agent=%t %v: published %+v, want a draft", s, agent, needs, r)
-				}
-			}
+	return codes
+}
+
+// decideOnce publishes one plan that needs needs through a kernel whose
+// caller signs as s, and checks the gate held it or wrote what it should.
+func decideOnce(t *testing.T, s Signer, agent bool, needs []refusal.Code) {
+	t.Helper()
+	pl := &needsPersonPlanner{needs: needs}
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: pl}, Signer: func(context.Context, Kind) Signer { return s }})
+	p := Plan{Kind: KindService, Name: "postgresql", Change: Change{Kind: KindService, Name: "postgresql"}, IntentDigest: "sha256:intent"}
+	r, err := k.Publish(t.Context(), p, Approval{Agent: agent, OnBehalfOf: "ana"})
+	noPerson := agent || s == SignerKey || s == SignerNone || s == SignerRelease && len(needs) > 0
+	held := (*HeldForPerson)(nil)
+	switch {
+	case noPerson && len(needs) > 0:
+		if !errors.As(err, &held) || len(pl.approvals) != 0 || r != (Ref{}) {
+			t.Errorf("%s agent=%t %v: wrote %+v (%v), want held with nothing written", s, agent, needs, r, err)
 		}
+	case err != nil:
+		t.Errorf("%s agent=%t %v: %v", s, agent, needs, err)
+	case len(pl.approvals) != 1 || pl.approvals[0].Agent != noPerson:
+		t.Errorf("%s agent=%t %v: the planner saw %+v", s, agent, needs, pl.approvals)
+	case noPerson && !strings.HasPrefix(r.Version, "draft-"):
+		t.Errorf("%s agent=%t %v: published %+v, want a draft", s, agent, needs, r)
 	}
 }
 
@@ -97,10 +111,7 @@ func TestEveryPublishingKernelReadsItsSigner(t *testing.T) {
 		}
 		rel, _ := filepath.Rel(root, path)
 		if d.IsDir() {
-			if name := d.Name(); name == "node_modules" || name == "testdata" || strings.HasPrefix(name, ".") && rel != "." || rel == "examples" || rel == "tests" {
-				return filepath.SkipDir
-			}
-			return nil
+			return skipDir(rel, d.Name())
 		}
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
@@ -118,4 +129,13 @@ func TestEveryPublishingKernelReadsItsSigner(t *testing.T) {
 	if err != nil || seen < 2 {
 		t.Fatalf("scan: %v (%d files)", err, seen)
 	}
+}
+
+// skipDir skips what holds no source the module builds: dependencies,
+// fixtures, hidden folders, the examples and the e2e tests.
+func skipDir(rel, name string) error {
+	if name == "node_modules" || name == "testdata" || strings.HasPrefix(name, ".") && rel != "." || rel == "examples" || rel == "tests" {
+		return filepath.SkipDir
+	}
+	return nil
 }

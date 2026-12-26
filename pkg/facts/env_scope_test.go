@@ -14,25 +14,7 @@ import (
 // only the services that team owns, so the prod panel never lists every team's services under "Showing: payments".
 func TestEnvironmentFactsFollowShowing(t *testing.T) {
 	q := genQuery(t, 40)
-	snap := q.SnapshotForSerialization()
-	owner := map[string]string{}
-	for _, sv := range snap.Services {
-		if rev := fleet.NewestRevision(snap, sv, nil); rev != nil && rev.Contract != nil && rev.Contract.Service.Owner.Team != "" {
-			owner[sv.Name] = "team:" + rev.Contract.Service.Owner.Team
-		}
-	}
-	var a, b string
-	for n, o := range owner {
-		if a == "" {
-			a = n
-		} else if o != owner[a] {
-			b = n
-			break
-		}
-	}
-	if b == "" {
-		t.Fatal("the generated fleet has no two services of different teams")
-	}
+	owner, a, b := twoTeams(t, q)
 	stages := []facts.Stage{{Service: a, Environment: "prod", Namespace: "prod", Name: a}, {Service: b, Environment: "prod", Namespace: "prod", Name: b}}
 	dec := []facts.Decision{{Namespace: "prod", Name: "da", Service: a, Environment: "prod"}, {Namespace: "prod", Name: "db", Service: b, Environment: "prod"}}
 	in := facts.Input{Q: q, Live: &facts.Live{Stages: func() ([]facts.Stage, error) { return stages, nil },
@@ -56,4 +38,26 @@ func TestEnvironmentFactsFollowShowing(t *testing.T) {
 			t.Errorf("%s: every team %v, Showing %s %v", k, all.Rows, owner[a], mine.Rows)
 		}
 	}
+}
+
+// twoTeams is each service's owning team, and two services of different
+// teams in the generated fleet.
+func twoTeams(t *testing.T, q *fleet.Query) (owner map[string]string, a, b string) {
+	t.Helper()
+	snap := q.SnapshotForSerialization()
+	owner = map[string]string{}
+	for _, sv := range snap.Services {
+		if rev := fleet.NewestRevision(snap, sv, nil); rev != nil && rev.Contract != nil && rev.Contract.Service.Owner.Team != "" {
+			owner[sv.Name] = "team:" + rev.Contract.Service.Owner.Team
+		}
+	}
+	for n, o := range owner {
+		if a == "" {
+			a = n
+		} else if o != owner[a] {
+			return owner, a, n
+		}
+	}
+	t.Fatal("the generated fleet has no two services of different teams")
+	return nil, "", ""
 }

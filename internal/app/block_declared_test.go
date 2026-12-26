@@ -69,6 +69,11 @@ func TestLadderAndGatesPublishSignedAndReadBack(t *testing.T) {
 	if r, err := publish(e.agent, gate("cab", map[string]any{"type": "approval", "approvers": []any{"team:cab"}})); codeOf(err) != refusal.SettingNeedsPerson {
 		t.Fatalf("an agent published a gate: %+v %v", r, err)
 	}
+	// past the kernel's gate the declaration itself still asks a person for
+	// a key one must decide
+	if _, err := e.svc.publishDeclaration(WithBlockCaller(t.Context(), e.agent), ladderStore(e.registry), map[string]any{}, DocumentPlan{NeedsPerson: []string{"steps"}}, block.Approval{}); codeOf(err) != refusal.SettingNeedsPerson {
+		t.Fatalf("a key published what a person decides: %v", err)
+	}
 	gates, err := e.svc.InstalledGates(t.Context(), e.registry)
 	if err != nil || len(gates) != 2 || gates["release"] != "approval" || gates["score"] != "readiness" {
 		t.Fatalf("%v %v", gates, err)

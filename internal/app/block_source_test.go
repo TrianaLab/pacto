@@ -175,6 +175,16 @@ func TestSourcePlanRefusals(t *testing.T) {
 	if _, err := k.Publish(uctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
 		t.Fatalf("unsigned %v", err)
 	}
+	// past the gate the planner still never writes an unsigned source, nor
+	// one whose signer does not load
+	if _, err := (sourcePlanner{e.svc}).Publish(uctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SignerUnverified) {
+		t.Fatalf("unsigned past the gate %v", err)
+	}
+	missing := BlockCallerOf(ctx)
+	missing.Declare.Signing = declareSigning{Key: filepath.Join(t.TempDir(), "missing.key")}
+	if _, err := (sourcePlanner{e.svc}).Publish(WithBlockCaller(t.Context(), missing), p, block.Approval{}); err == nil {
+		t.Fatal("a signer that does not load published")
+	}
 }
 
 // TestSourceInstancesUnreadable: a repository the registry cannot answer,
@@ -383,6 +393,10 @@ func TestSourceAgentNeverRepoints(t *testing.T) {
 	// kernel's gate holds the repoint for one (block.Decide, R12-13)
 	if _, err := k.Publish(ctx, p, block.Approval{}); !errors.As(err, &held) || !isSourceRefusal(err, refusal.DestructiveNeedsPerson) {
 		t.Fatalf("a key that names no person repointed the child: %v", err)
+	}
+	// past the gate the planner itself still asks for a person
+	if _, err := (sourcePlanner{e.svc}).Publish(ctx, p, block.Approval{}); !isSourceRefusal(err, refusal.SettingNeedsPerson) {
+		t.Fatalf("the planner let a key repoint the child: %v", err)
 	}
 	if err := agentPublish(sourceChange(e, "child", moved)); !errors.As(err, &held) || !isSourceRefusal(err, refusal.DestructiveNeedsPerson) {
 		t.Fatalf("an agent's repoint: %v", err)

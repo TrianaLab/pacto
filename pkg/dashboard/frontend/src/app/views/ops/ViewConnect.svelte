@@ -97,8 +97,9 @@
   const bad = $derived(v && !v.ok ? { code: codeOf(v.reasons[0].field), msg: v.why, field: v.reasons[0].field } : null);
   const step = $derived(asked === 3 && bad ? 2 : asked);
   const found = $derived(srcFound(src));
-  // the endpoint's own error shows once something is typed there; an empty endpoint is told by the step's Fix this line
-  const epBad = $derived(!!v?.of('ep') && !!ep.trim());
+  // the endpoint's own error shows once something is typed there; an empty endpoint (a cloud prefix alone too) is told
+  // by the step's Fix this line
+  const epBad = $derived(!!v?.of('ep') && !!ep.trim() && connectCheck(ep, doc?.ep)?.code !== 'ParameterRequired');
   // Choices: once the endpoint has the shape the schema states, Pacto checks it (POST /api/block/plan, kind source), so a
   // host outside the installation's sources.allowedHosts is refused at its field with its code, not first at Review
   // The plan also gives the document's intent digest, which the Code view names.

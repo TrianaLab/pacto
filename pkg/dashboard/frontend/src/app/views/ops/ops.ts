@@ -148,7 +148,8 @@ export const EP_LABEL = { url: 'Endpoint', issuer: 'Endpoint', ref: 'Registry', 
 // its code before Pacto plans it. Whether the host is allowed is the server's check (HostNotAllowed).
 export function connectCheck(ep: string, key: SrcDoc['ep'] = 'url'): { code: string; msg: string } | null {
   if (!key) return null;
-  if (!ep.trim()) return { code: 'ParameterRequired', msg: `${EP_LABEL[key]}: type where Pacto reads it from, ${EP_HINT[key]}.` };
+  // a cloud prefix alone (the provider tab writes it) is an account not typed yet, never a wrong one
+  if (!(key === 'account' ? ep.replace(/^(aws|gcp|azure):/, '') : ep).trim()) return { code: 'ParameterRequired', msg: `${EP_LABEL[key]}: type where Pacto reads it from, ${EP_HINT[key]}.` };
   const ok = key === 'ref' ? /^[a-z0-9.-]+(:[0-9]+)?(\/[a-z0-9._-]+)+$/.test(ep.replace(/^oci:\/\//, '')) : key === 'account' ? /^(aws|gcp|azure):\S{1,128}$/.test(ep.trim()) : /^https:\/\/[^\s/]+/.test(ep);
   return ok ? null : { code: 'ParameterOutOfRange', msg: `${EP_LABEL[key]}: use ${EP_HINT[key]}.` };
 }

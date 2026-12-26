@@ -425,7 +425,18 @@ func TestFlowPromptStepConditions(t *testing.T) {
 	if text := promptOn(t, live, "pacto_investigate", nil); !strings.Contains(text, "When the drill out lists no consumers and names no pacto_impact call, skip this call.") {
 		t.Errorf("the investigate prompt does not say when pacto_impact is skipped:\n%s", text)
 	}
-	calls, _ = promptSteps(t, live, "pacto_create_infrastructure", map[string]string{"service": "payments"})
+	calls, _ = promptSteps(t, mustNew("test", Authoring{}, fleetOnlyModes(t)), "pacto_promote", map[string]string{"service": "payments", "stage": "prod"})
+	if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_candidates" }); i < 0 || calls[i].Required ||
+		!strings.Contains(calls[i].When, "does not serve") {
+		t.Errorf("promote on a fleet server: %+v", calls)
+	}
+}
+
+// TestCreateFlowStepsHold: the provision plan ends the create flow when it
+// refuses, and its operation steps run only on a running change.
+func TestCreateFlowStepsHold(t *testing.T) {
+	live := mustNew("test", Authoring{}, liveDeliveryModes(t))
+	calls, _ := promptSteps(t, live, "pacto_create_infrastructure", map[string]string{"service": "payments"})
 	if !provisionStepsHold(calls) {
 		t.Errorf("create: %+v", calls)
 	}
@@ -436,11 +447,6 @@ func TestFlowPromptStepConditions(t *testing.T) {
 		if (c.Tool == "pacto_delivery_operation_plan" || c.Tool == "pacto_delivery_operation_propose") && c.When != running {
 			t.Errorf("create: %s runs %q, not only on a running change", c.Tool, c.When)
 		}
-	}
-	calls, _ = promptSteps(t, mustNew("test", Authoring{}, fleetOnlyModes(t)), "pacto_promote", map[string]string{"service": "payments", "stage": "prod"})
-	if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_candidates" }); i < 0 || calls[i].Required ||
-		!strings.Contains(calls[i].When, "does not serve") {
-		t.Errorf("promote on a fleet server: %+v", calls)
 	}
 }
 

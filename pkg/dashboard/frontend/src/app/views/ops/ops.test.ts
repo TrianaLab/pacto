@@ -302,6 +302,7 @@ describe('Source page', async () => {
     expect(connectCheck('https://ghcr.io/acme', 'ref')?.code).toBe('ParameterOutOfRange');
     expect(connectCheck('aws:123456789012', 'account')).toBeNull();
     expect(connectCheck('123456789012', 'account')?.code).toBe('ParameterOutOfRange');
+    expect(connectCheck('gcp:', 'account')?.code).toBe('ParameterRequired');
   });
   it('builds the source document a Connect form describes, a token only from a Secret reference', async () => {
     const { sourceDoc, sourceName } = await import('./ops.ts');

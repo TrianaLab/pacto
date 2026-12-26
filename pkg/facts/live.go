@@ -433,21 +433,7 @@ func todoDecide(in Input, s Scope) ([]string, bool, error) {
 		return nil, false, err
 	}
 	newest := newestPromotions(all)
-	// R12-04 (RC10): a decision on a paused Stage waits for nobody until the pause is lifted, so it is in no To decide (and
-	// no "it waits on their Home" sentence, which reads these rows)
-	paused := map[string]bool{}
-	// (convergence round 4, item 10) the newest version each service has on its way anywhere also counts a Stage's
-	// candidate (R18-39): an approval that signed leaves the list before the next step's decision appears
-	if stages, known, _ := stagesOf(in); known {
-		for _, st := range stages {
-			if st.State == "paused" {
-				paused[st.Service+"/"+st.Environment] = true
-			}
-			if st.CandidateVersion != "" && (newest[st.Service] == "" || newer(st.CandidateVersion, newest[st.Service])) {
-				newest[st.Service] = st.CandidateVersion
-			}
-		}
-	}
+	paused := stageCandidates(in, newest)
 	var rows []string
 	for _, d := range all {
 		if (names != nil && !names[d.Service]) || (s.Env != "" && d.Environment != s.Env) {
@@ -459,6 +445,30 @@ func todoDecide(in Input, s Scope) ([]string, bool, error) {
 		rows = append(rows, decisionRow(d))
 	}
 	return rows, true, nil
+}
+
+// stageCandidates is the paused Stages (service/environment), and raises
+// newest to each Stage's candidate. R12-04 (RC10): a decision on a paused
+// Stage waits for nobody until the pause is lifted, so it is in no To
+// decide (and no "it waits on their Home" sentence, which reads these
+// rows). (convergence round 4, item 10) the newest version each service has
+// on its way anywhere also counts a Stage's candidate (R18-39): an approval
+// that signed leaves the list before the next step's decision appears.
+func stageCandidates(in Input, newest map[string]string) map[string]bool {
+	paused := map[string]bool{}
+	stages, known, _ := stagesOf(in)
+	if !known {
+		return paused
+	}
+	for _, st := range stages {
+		if st.State == "paused" {
+			paused[st.Service+"/"+st.Environment] = true
+		}
+		if st.CandidateVersion != "" && (newest[st.Service] == "" || newer(st.CandidateVersion, newest[st.Service])) {
+			newest[st.Service] = st.CandidateVersion
+		}
+	}
+	return paused
 }
 
 func newer(a, b string) bool { return semver.Compare(a, b) > 0 }

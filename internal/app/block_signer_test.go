@@ -47,4 +47,7 @@ func TestBlockSignerNamesAPersonOnlyForALogin(t *testing.T) {
 			t.Errorf("%s: %s, want %s", name, got, tc.want)
 		}
 	}
+	if trustedPublisherKey(&block.Trust{}, key+".missing", block.KindOffering) {
+		t.Error("a key file that does not load is a trusted publisher")
+	}
 }

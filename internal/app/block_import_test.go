@@ -923,6 +923,22 @@ func TestImportCanonicalKinds(t *testing.T) {
 	}
 }
 
+// TestPublishContractEditRefusals: a contract edit planned again needs a
+// published version to raise, and a draft that is no contract is refused
+// before anything is written.
+func TestPublishContractEditRefusals(t *testing.T) {
+	e := newCatEnv(t, false)
+	c := block.Change{Kind: block.KindInterface, Registry: e.host + "/acme", Name: "interface", Edit: &block.Edit{Set: map[string]any{"service.summary": "Managed PostgreSQL"}}}
+	if _, err := publishContractEdit(e.ctx(t), e.svc, block.Plan{Change: c}, block.Approval{}); refusalOf(t, err).Code != refusal.ArgumentInvalid {
+		t.Fatalf("nothing published: %v", err)
+	}
+	e.pushFiles(t, e.host+"/acme/interface", "1.0.0", dirFiles(t, filepath.Join(kitDir, "interface")), e.vendor)
+	c.Edit.Set = map[string]any{"service.lifecycle.unknownField": "x"}
+	if _, err := publishContractEdit(e.ctx(t), e.svc, block.Plan{Change: c}, block.Approval{}); refusalOf(t, err).Code != refusal.ContractInvalid {
+		t.Fatalf("no contract: %v", err)
+	}
+}
+
 // TestCanonicalNextVersion: the next version of a published interface or
 // adapter sets its summary or owner, or retires it, drafted from the newest
 // version its repository holds with every other file of its bundle kept,
@@ -948,8 +964,15 @@ func TestCanonicalNextVersion(t *testing.T) {
 		c.Edit, c.Action = nil, block.ActionRetire
 		c.Version = "1.0.0"
 		// the kernel refuses the retire while it cannot read what uses the block; the planner drafts it
-		if p, err := (canonicalPlanner{importPlanner{e.svc, k.kind}}).Plan(e.ctx(t), c); err != nil || !strings.Contains(string(p.Declarations), "deprecated") {
+		pl := canonicalPlanner{importPlanner{e.svc, k.kind}}
+		p, err = pl.Plan(e.ctx(t), c)
+		if err != nil || !strings.Contains(string(p.Declarations), "deprecated") {
 			t.Fatalf("%s retire: %v\n%s", k.kind, err, p.Declarations)
+		}
+		// a retire is published from the folder, never from the registry
+		p.Change = c
+		if _, err := pl.Publish(e.ctx(t), p, block.Approval{}); refusalOf(t, err).Message != block.LifecycleFromFolder {
+			t.Fatalf("%s retire publish: %v", k.kind, err)
 		}
 	}
 }

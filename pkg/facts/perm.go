@@ -165,6 +165,13 @@ func MayOf(c Caller, owner, verb string) May {
 	if viewOnly {
 		return May{Ask: "access-request", Who: who, Why: "view"}
 	}
+	return mayPropose(c, who, verb)
+}
+
+// mayPropose is what c, who does not own what who's team owns, may do with
+// verb: a person requests an operation, and anyone proposes a draft or is
+// told whom to contact.
+func mayPropose(c Caller, who, verb string) May {
 	why := "propose"
 	if c.Agent {
 		why = "agent"

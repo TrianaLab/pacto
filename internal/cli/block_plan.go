@@ -869,21 +869,7 @@ func printPlanNext(w io.Writer, p block.Plan, n refusal.Next) {
 // drafted one (it ends with the intent), else the declarations, the codes
 // that need a person and the intent.
 func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
-	switch {
-	case seen.DeclarePlan != nil && seen.DeclarePlan.Service != "" && (seen.DeclarePlan.BundleRepo != "" || seen.DeclarePlan.Unchanged != ""):
-		// only a declare plan the engine finished: one refused half way names
-		// no repository, and a half header reads as a plan (unified audit R12-34)
-		printDeclarePlan(w, seen.DeclarePlan)
-		return
-	case seen.AcceptPlan != nil:
-		printAcceptPlan(w, seen.AcceptPlan)
-		return
-	case seen.Environment != nil:
-		printPlanEnvironment(w, seen.Environment)
-		return
-	}
-	if ap, ok := p.Detail.(*delivery.AdoptionPlan); ok {
-		printAdoptionPlan(w, ap)
+	if printSeenPlan(w, p, seen) {
 		return
 	}
 	if len(p.Declarations) > 0 {
@@ -912,6 +898,28 @@ func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
 	if p.IntentDigest != "" {
 		_, _ = fmt.Fprintf(w, "intent: %s\n", p.IntentDigest)
 	}
+}
+
+// printSeenPlan prints the plan an engine drafted itself (a declare,
+// accept, environment or adoption plan), and says whether there was one.
+func printSeenPlan(w io.Writer, p block.Plan, seen *app.BlockSeen) bool {
+	switch {
+	case seen.DeclarePlan != nil && seen.DeclarePlan.Service != "" && (seen.DeclarePlan.BundleRepo != "" || seen.DeclarePlan.Unchanged != ""):
+		// only a declare plan the engine finished: one refused half way names
+		// no repository, and a half header reads as a plan (unified audit R12-34)
+		printDeclarePlan(w, seen.DeclarePlan)
+	case seen.AcceptPlan != nil:
+		printAcceptPlan(w, seen.AcceptPlan)
+	case seen.Environment != nil:
+		printPlanEnvironment(w, seen.Environment)
+	default:
+		ap, ok := p.Detail.(*delivery.AdoptionPlan)
+		if ok {
+			printAdoptionPlan(w, ap)
+		}
+		return ok
+	}
+	return true
 }
 
 // printPlanWrites prints every reference a document plan adds or removes
