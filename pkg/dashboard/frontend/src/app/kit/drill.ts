@@ -36,17 +36,26 @@ export const eventHref = (digest: string) => `#/audit?${new URLSearchParams({ fo
 // has drawn tall enough, never at the top. A frame per try, for at most two seconds (memory: a restore needs a frame).
 const DRILL_Y = 'pacto-drill-y';
 const ys = (): Record<string, number> => { try { return JSON.parse(sessionStorage.getItem(DRILL_Y) || '{}'); } catch { return {}; } };
-export function rememberY(hash: string, y: number) { try { sessionStorage.setItem(DRILL_Y, JSON.stringify({ ...ys(), [hash]: y })); } catch { /* storage off: back lands at the top */ } }
+// ponytail: the last 50 pages keep their place; an older one opens at the top
+export function rememberY(hash: string, y: number) { try { const m = { ...ys() }; delete m[hash]; m[hash] = y; const k = Object.keys(m); for (const x of k.slice(0, Math.max(0, k.length - 50))) delete m[x]; sessionStorage.setItem(DRILL_Y, JSON.stringify(m)); } catch { /* storage off: back lands at the top */ } }
 // restoreY: the position to restore when moving from prev to next: next is prev's way back and next was left at a position
+// R12-28 (RC52): or next is the page before prev in this tab (the browser's Back), left at a position
+const trail: string[] = [];
 export function restoreY(prev: string, next: string): number | null {
   const i = prev.indexOf('?'), back = i < 0 ? null : backOf(new URLSearchParams(prev.slice(i + 1)));
-  return back && back.href === next ? ys()[next] ?? null : null;
+  const wentBack = trail.length >= 2 && trail[trail.length - 2] === next && trail[trail.length - 1] === prev;
+  if (wentBack) trail.pop(); else if (trail.at(-1) !== next) trail.push(next);
+  return (back && back.href === next) || wentBack ? ys()[next] ?? null : null;
 }
+export const visited = (h: string) => { if (trail.at(-1) !== h) trail.push(h); };
 if (typeof window !== 'undefined' && !(window as { __pactoDrillY?: boolean }).__pactoDrillY) {
   (window as { __pactoDrillY?: boolean }).__pactoDrillY = true;
   let prev = location.hash;
+  visited(prev);
   document.addEventListener('click', (e) => { const a = (e.target as Element | null)?.closest?.('a[href*="fl="]'); if (a) rememberY(location.hash, scrollY); }, true);
   addEventListener('hashchange', () => {
+    // every page left keeps its place, so the browser's Back lands there (R12-28)
+    rememberY(prev, scrollY);
     const y = restoreY(prev, location.hash); prev = location.hash;
     if (y == null) return;
     const until = Date.now() + 2000;
