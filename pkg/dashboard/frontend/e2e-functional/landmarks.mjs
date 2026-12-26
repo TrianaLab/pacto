@@ -59,6 +59,9 @@ for (const r0 of map.routes) {
   await p.goto(BASE + r.dashboard); await ENV.booted(p);
   // a page draws its sections as their reads end: wait (up to 20 s) until main shows as many headings as the map requires
   const need = LM.filter((l) => !l.optional).length;
+  // a section a page reads when it comes into view (a service's Versions at its foot) is read as a person reaching it reads
+  // it: the page is scrolled to its end and back before its headings are counted
+  await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); });
   await p.waitForFunction((n) => [...document.querySelectorAll('main h1, main h2')].filter((h) => h.getBoundingClientRect().width > 0 && !h.closest('dialog, [role=dialog]')).length >= n, need, { timeout: 20000 }).catch(() => {});
   await p.waitForTimeout(1000);
   const s = await p.evaluate(probe, map.viewport.width);

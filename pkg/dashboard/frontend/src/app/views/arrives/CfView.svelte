@@ -143,6 +143,9 @@
   // when Pacto could not read it, so neither "free" nor a first publish's owner is claimed on a guess (data-cfdeclared
   // says the answer once it lands, so a check that depends on it waits for it)
   let taken = $state<boolean | null>(null);
+  // freeing: the picked name is being moved to a free one, so its NameTaken is not the person's to fix yet (path-graph: a
+  // pick showed "agent-sandbox is already in the catalog" for the moment before agent-sandbox-2 landed)
+  let freeing = $state(false);
   let tseq = 0;
   $effect(() => { const n = d.name, my = ++tseq; taken = null; if (n && builds) isDeclared(k, n).then((v) => { if (my === tseq) taken = v; }, () => {}); });
   // a first publish names its owner team, and a name already declared is refused: Edit on its page changes it (#600 M15l D2)
@@ -195,9 +198,6 @@
   // a name the pick gave (never one the person typed) that another block already has moves to the first free one
   // (agent-sandbox-2, as the builder names a second pacto), so a pick never opens on a NameTaken the person did not make;
   // a typed name is checked as typed. A read that fails leaves the name as picked, and its field says what Pacto read
-  // freeing: the picked name is being moved to a free one, so its NameTaken is not the person's to fix yet (path-graph: a
-  // pick showed "agent-sandbox is already in the catalog" for the moment before agent-sandbox-2 landed)
-  let freeing = $state(false);
   async function freeName(base: string) {
     if (!builds || !base) return;
     for (let i = 1; i <= 9; i++) {

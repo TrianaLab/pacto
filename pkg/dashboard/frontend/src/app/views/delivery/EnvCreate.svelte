@@ -15,6 +15,7 @@
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
+  import { ownerOfService } from '../../data/api/home.ts';
   import { readClusterNames, edAddEnvFrom, edSave, edRunsOn, selOf, type EdDraft, type PlatformMap } from '../../data/delivery.ts';
   import { envNameCheck, edInsertStep } from '../../data/delivery.ts';
   import { mFHref } from './delivery.ts';
@@ -39,6 +40,10 @@
   // R6-40: the result names the environment it made or changed, never only the service version that carries it
   const doneSaid = $derived(edit ? `${tName} of ${svc.trim()} now expires ${exp.trim()}.` : `The temporary environment ${tName} of ${svc.trim()} is published, expiring ${exp.trim()}.`);
   const iso = $derived(Number.isNaN(expAt) ? '' : new Date(expAt).toISOString().replace(/\.\d{3}Z$/, 'Z'));
+  // a temporary environment is a change to the service that declares it: its Review and publish is asked of that service's
+  // team (the fleet's owner of it), never of nobody
+  let svcOwner = $state('');
+  $effect(() => { const s = svc.trim(); svcOwner = ''; if (s) void ownerOfService(s).then((o) => { if (svc.trim() === s) svcOwner = o; }); });
   const flow = createBlockFlow(() => (life !== 'temporary' || !v.ok ? [] : [{ kind: 'service', name: svc.trim(), edit: edit
     ? { set_environment_expires: [{ name: tName, expires: iso }] }
     : { add_environments: [{ name: tName, noFile: true, lifetime: 'temporary', expires: iso, ...(team.trim() ? { owner: { team: team.trim() } } : {}) }] } }]));
@@ -112,7 +117,7 @@
 {/snippet}
 {#if edit}<div class="envp envcr" data-envc="edit" use:form={v}>
   <h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Change {edit.name} <span class="more">temporary environment of {edit.service}</span></h3>
-  <ChangeFlow {flow} kind="service" name={svc} home="#/services/{encodeURIComponent(svc)}" {sentences} edit={tmpFields} blocked={v.why} done={doneSaid} />
+  <ChangeFlow {flow} kind="service" owner={svcOwner} name={svc} home="#/services/{encodeURIComponent(svc)}" {sentences} edit={tmpFields} blocked={v.why} done={doneSaid} />
 </div>{:else}
 <div class="envp envcr" data-envc={lid ? `${lid}|${at}` : 'new'} use:form={v}>
   <h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">New environment <span class="more">{where}</span></h3>
@@ -127,7 +132,7 @@
   {#if life === 'persistent'}<label class="fld"><span>Where on the path</span><select data-envc-where="1" bind:value={pick}>{#each places as [k, t] (k)}<option value={k}>{t}</option>{/each}</select><small>A ladder's + chooses it for you; you can change it here.</small></label>{:else}<p class="more" data-envc-nowhere>Where on the path: nowhere. A temporary environment is no step on a ladder, so it asks for {svc.trim() || 'the service'} that declares it and when it expires instead{l ? `; the place ${where} stays unused` : ''}.</p>{/if}
   <!-- one form (unified audit round 1, U32): a temporary environment's fields sit in this form under its lifetime, with no
        stepper of their own; Review and publish opens the drawer every publish uses -->
-  {#if life === 'temporary'}<ChangeFlow {flow} kind="service" name={svc.trim() || 'the service'} home="#/services/{encodeURIComponent(svc.trim())}" {sentences} edit={tmpFields} drawer steps={false} blocked={v.why} done={doneSaid} />
+  {#if life === 'temporary'}<ChangeFlow {flow} kind="service" owner={svcOwner} name={svc.trim() || 'the service'} home="#/services/{encodeURIComponent(svc.trim())}" {sentences} edit={tmpFields} drawer steps={false} blocked={v.why} done={doneSaid} />
   {:else}
   {#if !using}<label class="fld"><span>Cluster</span><select data-envc-cluster="1" bind:value={cluster}><option value="">Choose a cluster</option>{#each clusters ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select><small>{clusters ? 'Joined members only. Leave it unchosen to place it later.' : unread('the joined clusters')}</small></label>
   <label class="fld"><span>Namespace</span><input data-envc-ns="1" bind:value={ns} autocomplete="off" spellcheck="false" disabled={!cluster}><small>Empty takes the environment's name.</small></label>
