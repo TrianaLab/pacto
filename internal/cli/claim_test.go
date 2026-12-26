@@ -157,7 +157,7 @@ func TestFleetGetExternalOwnerLine(t *testing.T) {
 		want      string
 		claimants int
 	}{
-		{nil, "  owner    unclaimed, routed to the default approvers (routing only)\n", 0},
+		{nil, "  owner    no owner yet, routed to the default approvers (routing only)\n", 0},
 		{nil, "  owner    claimed by 2 services, so no claim counts until all but one are retracted\n", 2},
 		{&fleet.ExternalClaim{Hidden: true}, "  owner    claimed by a service you cannot see\n", 0},
 		{&fleet.ExternalClaim{Service: fleet.NewServiceKey("stripe"), Version: "0.1.0", Owner: "team-platform"}, "  owner    team-platform (claimed by stripe 0.1.0)\n", 0},
