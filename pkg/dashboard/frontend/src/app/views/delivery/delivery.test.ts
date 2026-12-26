@@ -195,8 +195,8 @@ describe('the Delivery data layer', () => {
     expect(gateLabel('soak', '2 h soak')).toBe('soak 2h');
     expect(gateLabel('person', 'one approver')).toBe('approval');
     expect(gateLabel('vuln', 'no confirmed critical vulnerability')).toBe('vulnerabilities');
-    expect(gateLabel('waves', 'Moves in 3 waves, each verified before the next (on 1 of 2 Stages)')).toBe('waves');
-    expect(gateLabel('budget', 'At least 25% of the error budget remains')).toBe('budget');
+    expect(gateLabel('waves', 'Moves in 3 waves, each verified before the next (on 1 of 2 Stages)')).toBe('rollout');
+    expect(gateLabel('budget', 'At least 25% of the error budget remains')).toBe('rollout');
     // a vulnerability gate keeps the state the server judged from the signed scans
     const L = graphOf({ ...ENV, ladders: [{ ...ENV.ladders![0], segments: [{ from: 'dev', to: 'staging', stages: 1, gates: [gate('vuln', 'no confirmed critical vulnerability', 'clear')] }] }] } as DeliveryEnvironments).ladders[0];
     expect(L.gates['dev>staging'][0]).toMatchObject({ label: 'vulnerabilities', state: 'clear' });
@@ -684,7 +684,7 @@ describe('Delivery pages', () => {
     app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, completeness: 'partial', hiddenClusters: 2 }, null), route: route('/delivery') } });
     await settle();
     expect(document.querySelector('.callout.warn')!.textContent).toBe('This answer is partial: 2 clusters you cannot read. A change missing here is unknown, not absent.');
-    expect(document.querySelector('#todo-rail')!.textContent).toContain('Nothing to decide.');
+    expect(document.querySelector('#todo-rail')!.textContent).toContain('whether anything is here is unknown');
   });
 
   it('draws no promotion order when no ladder is declared', async () => {
