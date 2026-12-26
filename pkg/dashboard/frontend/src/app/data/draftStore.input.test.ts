@@ -16,7 +16,8 @@ afterEach(() => { free(true); });
 
 it('a save or a replace on load creates nothing; after an input it does', () => {
   store.save('wizard', 'offer', { name: 'pg' }, { base: { rev: '' }, source: 'new', blank: { name: '' } });
-  store.replace('platform-map', 'platform-map', { rev: 'r1', value: { a: 1 }, base: { a: 0 }, asked: null, source: '' });
+  const map = 'platform-map', kind = map; // the platform map's one draft: its kind and its name are both platform-map
+  store.replace(kind, map, { rev: 'r1', value: { a: 1 }, base: { a: 0 }, asked: null, source: '' });
   expect(keys(), 'no input since the address changed: no draft').toEqual([]);
   document.body.dispatchEvent(new Event('input', { bubbles: true }));
   store.save('wizard', 'offer', { name: 'pg' }, { base: { rev: '' }, source: 'new', blank: { name: '' } });
