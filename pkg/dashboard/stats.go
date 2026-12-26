@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
@@ -119,6 +120,9 @@ type statsScopeInput struct {
 	// box's (joinBackupRuns): a data box page counts its own backups, never
 	// its service's other boxes' (R11-02, RC13).
 	Configuration string
+	// Domain and Cluster narrow the records to the services in that scope,
+	// the very services the scope's metric facts count (pkg/facts services).
+	Domain, Cluster string
 }
 
 type statsRecordsInput struct {
@@ -136,6 +140,8 @@ type statsRecordsInput struct {
 	Until         time.Time `query:"until" doc:"Only the records before this time, UTC: a bucket's until"`
 	Scope         string    `query:"scope" enum:"me,teams,fleet" doc:"Narrows the records to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation"`
 	Teams         string    `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership"`
+	Domain        string    `query:"domain" maxLength:"253" doc:"Only the records of the services of this business domain, the services the domain's metric facts count (pacto fleet facts --domain): a domain page's Metrics drill; with services or service, a record must match both"`
+	Cluster       string    `query:"cluster" maxLength:"253" doc:"Only the records of the services observed running on this cluster (its id), the services the cluster's metric facts count: a cluster page's Metrics drill; with services or service, a record must match both"`
 }
 
 // StatsBucket is the numbers of one day or week of the window.
@@ -349,6 +355,25 @@ func (s *Server) readStats(ctx context.Context, window string, sc statsScopeInpu
 	return r, nil
 }
 
+// scopeServices is the names of the services of a domain or on a cluster:
+// the rows of the services fact in that scope, the population its metric
+// facts count. With no fleet read no service is in it.
+func scopeServices(q *fleet.Query, domain, cluster string) map[string]bool {
+	in := map[string]bool{}
+	if q == nil {
+		return in
+	}
+	// ponytail: services takes a domain and a cluster and its population read validates neither, so it cannot refuse them
+	f, _ := facts.Compute(facts.Input{Q: q}, "services", facts.Scope{Domain: domain, Cluster: cluster})
+	snap := q.SnapshotForSerialization()
+	for _, k := range f.Rows {
+		if sv := snap.Services[fleet.ServiceKey(k)]; sv != nil {
+			in[sv.Name] = true
+		}
+	}
+	return in
+}
+
 // narrowStats narrows the records read to the page's scope (its audience)
 // and services, joining the backup runs of those services' data boxes.
 func (s *Server) narrowStats(ctx context.Context, r *statsRead, sc statsScopeInput) error {
@@ -361,6 +386,10 @@ func (s *Server) narrowStats(ctx context.Context, r *statsRead, sc statsScopeInp
 		if aud != nil {
 			r.set = narrowRecords(r.set, r.view, r.view.AudienceHas(aud))
 		}
+	}
+	if sc.Domain != "" || sc.Cluster != "" {
+		in := scopeServices(r.view, sc.Domain, sc.Cluster)
+		r.set.Entries = slices.DeleteFunc(slices.Clone(r.set.Entries), func(e stats.Entry) bool { return !in[e.Record.Service] })
 	}
 	if len(sc.Services) > 0 {
 		keep := make(map[string]bool, len(sc.Services))
@@ -670,7 +699,7 @@ func (s *Server) getStatsRecords(ctx context.Context, in *statsRecordsInput) (*s
 	// one service's (or a team's services') records read only their own, as getStats does (R5-09): never the fleet's
 	// whole set per strip; their backup runs join them (R9-02)
 	keep := slices.DeleteFunc(append([]string{in.Service}, strings.Split(in.Services, ",")...), func(n string) bool { return n == "" })
-	r, err := s.readStats(ctx, in.Window, statsScopeInput{Scope: in.Scope, Teams: in.Teams, Services: keep, Configuration: in.Configuration})
+	r, err := s.readStats(ctx, in.Window, statsScopeInput{Scope: in.Scope, Teams: in.Teams, Services: keep, Configuration: in.Configuration, Domain: in.Domain, Cluster: in.Cluster})
 	if err != nil {
 		return nil, err
 	}

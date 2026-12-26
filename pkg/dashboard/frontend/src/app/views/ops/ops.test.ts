@@ -80,18 +80,17 @@ describe('Metrics', () => {
     expect([...document.querySelectorAll('a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked', '#/metrics/runs?window=90&week=0&verdict=blocked']);
   });
 
-  it('lays every chart out in the grid with no More details fold, and says the slowest 10% only when it differs from the typical', () => {
+  it('lays every chart out in the grid with no More details fold, and answers the lead time from the tile\'s served fact (RC13)', async () => {
     const lt = (p50: number, p90: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [bucket(7)], services: [], completeness: 'complete', delivery: { environments: ['prod'], promotions: 1, changeFailures: 0, leadTime: { p50Seconds: p50, p90Seconds: p90, joined: 1, unjoined: 0 } }, leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: p50, p90Seconds: p90 }, buckets: [{ p50Seconds: p50 }] }] });
     const ans = () => [...document.querySelectorAll('figure')].find((f) => f.querySelector('.fq')?.textContent === 'How long does a change take to reach prod?')?.querySelector('.fa')?.textContent;
-    app = mount(ViewMetrics, { target: document.body, props: { stats: lt(3600, 3600) as never, route: at('#/metrics') } });
+    // the answer reads metric.leadTime and metric.promotions, the tile's facts, never the stats answer's delivery figures
+    serveFacts({ 'metric.leadTime': { total: 1, known: true, rows: ['r'], unit: 'promotion', value: 2 }, 'metric.promotions': { total: 1, known: true, rows: ['r'], unit: 'promotion' } });
+    app = mount(ViewMetrics, { target: document.body, props: { stats: lt(3600, 7200) as never, route: at('#/metrics') } });
     flushSync();
     expect(document.querySelector('#m-more, details.fold')).toBeNull();
     expect(document.querySelectorAll('.mgrid figure').length).toBe(6);
-    expect(ans()).toMatch(/^Typical [\d.]+ h, per week\.$/);
-    unmount(app);
-    app = mount(ViewMetrics, { target: document.body, props: { stats: lt(3600, 7200) as never, route: at('#/metrics') } });
-    flushSync();
-    expect(ans()).toMatch(/^Typical [\d.]+ h, slowest 10% [\d.]+ h, per week\.$/);
+    await settle();
+    expect(ans()).toMatch(/^Typical 2 h, per week\.$/);
   });
 
   it('shows no cost figure on the Cost lens when no OpenCost source answers: unknown, never zero', () => {
@@ -174,7 +173,7 @@ describe('Audit log', async () => {
   it('says Unknown, not none, when every chosen registry is unreachable', () => {
     app = mount(ViewAudit, { target: document.body, props: { page: page([]) as never, wide: null, ev: null, route: at('#/audit?reg=harbor.example') } });
     flushSync();
-    expect(document.querySelector('#aud-h')?.textContent).toMatch(/^Events: unknown/);
+    expect(document.querySelector('[data-aud-count]')?.textContent).toBe('How many events match is unknown.');
     expect(document.querySelector('.callout.warn')?.textContent).toContain('Missing here means unknown, not none.');
   });
 

@@ -128,12 +128,12 @@ const PROMOTE = 'delivery.pacto.trianalab.io/promote';
 const promoteTitle = (d: { service?: string; toVersion?: string; to?: string; stage: string }) => `Promote ${d.service ?? ''} ${d.toVersion ?? ''} to ${d.to || d.stage}`.replace(/\s+/g, ' ');
 export const decisionAction = (type: string) => (type === PROMOTE ? 'Promote' : 'Approve');
 // winsOf on the server's run-record totals: what Pacto stopped, cleared and protected in the window, each one a real
-// count that opens its own list; a total the host does not answer is left out, never shown as zero.
+// count that opens its own list; a total the host does not answer is left out, never shown as zero. The gate verdicts are
+// served metric facts and not on the stats answer (RC13, lib/api.ts ProductStats).
 export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['totals']> | undefined): Win[] {
   if (!t) return [];
   const W: Win[] = [];
   if (t.breakingCaught?.distinct) W.push({ k: 'breaking', n: t.breakingCaught.distinct, t: `${plural(t.breakingCaught.distinct, 'breaking change')} stopped at the gate before production`, s: `Caught in ${plural(t.breakingCaught.runs, 'run')}`, h: '#/metrics' });
-  if (t.gates?.clear) W.push({ t: `${plural(t.gates.clear, 'change')} went through the gate`, s: `${fmt(t.gates.blocked)} blocked, ${fmt(t.gates.unverified)} unverified`, h: '#/audit' });
   if (t.consumersProtected?.count) W.push({ t: `${plural(t.consumersProtected.count, 'consumer')} checked on every change`, s: t.consumersProtected.unknown ? `${fmt(t.consumersProtected.unknown)} more could not be checked` : 'Each one was checked before the change shipped', h: '#/metrics' });
   return W;
 }

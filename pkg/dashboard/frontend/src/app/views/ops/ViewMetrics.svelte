@@ -89,7 +89,8 @@
   const trend = $derived(trendOf(ttpPts));
   // R6-06: the line's end label names its week, so its figure never reads as the tile's, the median of the whole window
   // the typical and slowest figures, the slowest only when it differs (one figure read twice says nothing)
-  const ttpAns = $derived.by(() => { const p50 = D?.leadTime.p50Seconds, p90 = D?.leadTime.p90Seconds; if (promoted === 0) return `${NO_DATA}: no promotion ${windowWords(w)}.`; if (p50 == null) return 'Unknown: no promotion reached prod with a publish record.'; const a = hoursText(p50), b = p90 != null ? hoursText(p90) : null; return b != null && b !== a ? `Typical ${a}, slowest 10% ${b}, per ${bucketUnit(B)}.` : `Typical ${a}, per ${bucketUnit(B)}.`; });
+  // RC13: the answer is the tile's served metric.leadTime and metric.promotions, never the stats answer's delivery figures
+  const ttpAns = $derived.by(() => { if (promoted === 0) return `${NO_DATA}: no promotion ${windowWords(w)}.`; if (ttpS == null) return !FLT ? `Unknown: ${POOL}.` : FLT.state === 'loading' ? 'Reading the lead time…' : 'Unknown: no promotion reached prod with a publish record.'; return `Typical ${hoursText(ttpS)}, per ${bucketUnit(B)}.`; });
   // match and completeness now, each with what it reads (completeness with its fraction, so the two agree)
   // R11-02 (RC13): the answer reads the points the chart draws, so a line is never drawn under "Unknown": with no figure
   // now it names the newest point drawn and its bucket, and says unknown only of a series with no point at all
@@ -102,7 +103,6 @@
   // server function a page's Metrics section's records read counts with, over the environments the chart pools
   const D = $derived(stats?.delivery);
   const envWords = $derived(D?.environments?.length ? ` in ${D.environments.join(', ')}` : '');
-  const promoted = $derived(D?.promotions ?? null);
   // (R12, lane facts, RC13) the legend, its answer and Changes stopped are the window's served metric facts (pkg/facts
   // metric.clear, .unverified, .blocked, .changes: one change once, by its newest verdict) over the page's scope and the one
   // environment the delivery figures pool; several environments at once have no one served figure, so they read unknown
@@ -116,6 +116,8 @@
   // figure, which a tile says in words
   const POOL = 'unknown: several environments have no one figure';
   const ttpS = $derived(FLT ? factSeconds(FLT) : null);
+  // whether any promotion counts in the window: the served metric.promotions (null while read or unknown)
+  const promoted = $derived(FP?.state === 'known' ? FP.total : null);
   const cf = $derived(FCF?.state === 'known' && FP?.state === 'known' ? { bad: FCF.total, of: FP.total, rate: FP.total ? Math.round((100 * FCF.total) / FP.total) : null } : null);
   // a gate verdict belongs to the environment of the step it gated, so the verdict figures are the all-environments view,
   // the one the chart's buckets and its table count: a change whose gate record names no environment counts here and in
@@ -173,9 +175,9 @@
       <Fig question="How long from publish to promotion?" answer="Dot at the median, line to the 90th percentile, in hours.">
         {#if envs.length}<div class="dl">{#each envs as e (e.environment)}{@const p50 = e.leadTime.p50Seconds!}{@const p90 = e.leadTime.p90Seconds!}<div class="dlr" data-ent="cl:{e.environment}"><span>{e.environment}</span><span class="dlt" title="{e.environment}: median {hours(p50)} h, 90th percentile {hours(p90)} h"><i class="ln2" style="left:{(p50 / emax) * 100}%;width:{((p90 - p50) / emax) * 100}%"></i><i class="dot2" style="left:{(p50 / emax) * 100}%"></i></span><span class="more">{hours(p50)} h · {hours(p90)} h</span></div>{/each}<div class="dlr ax"><span></span><span class="dlt axis"><b style="left:0">0</b><b style="left:50%">{hours(emax / 2)}{'\u00a0'}h</b><b style="left:100%">{hours(emax)}{'\u00a0'}h</b></span><span></span></div></div>{:else}<p class="empty">No promotion joined a publish record in this window, so lead time is unknown.</p>{/if}
       </Fig>
-      <Fig question="Changes stopped before they reached consumers" answer={T ? `${fmt(T.gates.blocked)} stopped ${windowWords(w)}, before they reached ${plural(T.consumersProtected.count, 'consumer')}; the weeks with a stop.` : 'Unknown: Pacto read no gate verdict.'}>
+      <Fig question="Changes stopped before they reached consumers" answer={FB?.state === 'known' ? `${fmt(FB.total)} stopped ${windowWords(w)}${T ? `, before they reached ${plural(T.consumersProtected.count, 'consumer')}` : ''}; the weeks with a stop.` : FB?.state === 'loading' ? 'Reading the changes stopped…' : 'Unknown: Pacto read no gate verdict.'}>
         {#if wk.some((x) => x.b)}<ol class="bars hb">{#each wk as x (x.i)}{#if x.b}<li><a href={runsHref({ window: w, week: x.i, verdict: 'blocked' })}>{labels[x.i]}</a><span class="bar"><i style="inline-size:{(x.b / Math.max(1, ...wk.map((y) => y.b))) * 100}%"></i></span><span class="v">{x.b}</span></li>{/if}{/each}</ol>{:else}<p class="empty">No change was stopped in the last {w} days.</p>{/if}
-        {#if T?.gates.unverified}<p class="more" data-cant="1">Couldn't check {fmt(T.gates.unverified)}: <a href={runsHref({ window: w, verdict: 'unverified' })}>see which</a></p>{/if}
+        {#if FUV?.state === 'known' && FUV.total}<p class="more" data-cant="1" {...figAttrs('metric.unverified')}>Couldn't check <FactFig f={FUV} bare />: <a href={runsHref({ window: w, verdict: 'unverified' })}>see which</a></p>{/if}
       </Fig>
     </div>
     <Tv><Table {cols} rows={wk} label="Verdicts per {bucketUnit(B)}" /></Tv>

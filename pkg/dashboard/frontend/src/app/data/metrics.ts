@@ -77,6 +77,9 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
   const q = new URLSearchParams({ metric: m, window: w, show: o.scope?.teams || 'all' });
   if (f.service) q.set('svc', f.service);
   if (f.services) q.set('svcs', f.services);
+  // a domain's or a cluster's figure keeps its scope: the drill reads the records of the services in it, as the figure does
+  if (o.domain) q.set('dom', o.domain);
+  if (o.cluster) q.set('clu', o.cluster);
   if (f.environment) q.set('env', f.environment);
   if (f.configuration) q.set('box', f.configuration);
   return `#/metrics/runs?${q}`;
@@ -95,7 +98,7 @@ export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promis
   // services) has no served scope of its own: its figure is the very read its drill makes (the records of those services),
   // so the tile is the drill's total by construction (postgresql's figure read the fleet's 577 over a drill of 382). A read
   // that fails, or that read no record at all, is Unknown, never 0.
-  if (o.services?.length && !o.team && !o.service) {
+  if (o.services?.length && !o.team && !o.domain && !o.cluster && !o.service) {
     const r = await api.statsRecords({ window, metric: m, services: o.services.join(','), offset: 0, limit: 1 }).catch(() => null);
     if (!r || !r.recordsRead) return null;
     return METRIC[m].duration ? (r.leadTime?.p50Seconds ?? null) : r.total;
@@ -126,6 +129,8 @@ export function chipsOf(o: Obj, w = '90', label = '', envs: readonly string[] = 
   else if (label) c.push(label);
   // the services a scope names, by name (never a client count of them: the figure's own scope is the server's)
   else if (o.services?.length) c.push(`${o.services.slice(0, 3).join(', ')}${o.services.length > 3 ? ' and more' : ''}`);
+  else if (o.domain) c.push(`domain ${o.domain}`);
+  else if (o.cluster) c.push('one cluster');
   if (o.box) c.push(`data box ${o.box}`);
   if (o.kind !== 'data') c.push(o.env || (envs.length ? envs.join(' and ') : 'every environment'));
   return c;

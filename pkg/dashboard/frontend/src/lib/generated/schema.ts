@@ -21285,6 +21285,10 @@ export interface operations {
                 scope?: "me" | "teams" | "fleet";
                 /** @description With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership */
                 teams?: string;
+                /** @description Only the records of the services of this business domain, the services the domain's metric facts count (pacto fleet facts --domain): a domain page's Metrics drill; with services or service, a record must match both */
+                domain?: string;
+                /** @description Only the records of the services observed running on this cluster (its id), the services the cluster's metric facts count: a cluster page's Metrics drill; with services or service, a record must match both */
+                cluster?: string;
             };
             header?: never;
             path?: never;
