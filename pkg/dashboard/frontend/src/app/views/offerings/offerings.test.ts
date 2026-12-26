@@ -308,8 +308,8 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-edit-build]')?.getAttribute('href')).toBe('#/build/offer/postgresql');
     expect(document.querySelector('[data-del], [data-owedit], [data-bind-edit]')).toBeNull();
     expect(document.querySelector('[data-avail]')?.textContent).toBe('production');
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['postgresql versions 0 versions', 'Who uses postgresql, and where do its resources run?', expect.stringMatching(/^Cost last 30 days/)]);
-    // V07: the one versions list sits on the Overview
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Who uses postgresql, and where do its resources run?', 'postgresql versions 0 versions', expect.stringMatching(/^Cost last 30 days/)]);
+    // V07: the one versions list sits on the Overview, below the drawing (it draws once answered, and never moves the drawing)
     expect(document.querySelector('.chg-vers')).not.toBeNull();
     expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
     unmount(app!); app = undefined; document.body.innerHTML = '';

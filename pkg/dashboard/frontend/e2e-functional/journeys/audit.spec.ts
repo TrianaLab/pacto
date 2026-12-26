@@ -218,8 +218,10 @@ test.describe('UC-CONNECT-SOURCE', () => {
     // a data source is team platform's (R4-04): pat publishes it, anyone else sends it to them (R5-04: the one Review and publish)
     await open(page, '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example', { as: 'pat' });
     await expect(view(page), 'step 3 is no stub').not.toContainText(/arrives? with/i);
-    const pub = view(page).locator('[data-cf-publish]');
+    // step 3 is the one Review and publish, drawn in its drawer beside the form (R5-04)
+    const pub = page.locator('[data-cf-drawer] [data-cf-publish]');
     await expect(pub, 'Publish is there').toHaveText(/^Publish/, { timeout: 15_000 });
+    await expect(pub, 'and enabled').toBeEnabled();
     await expect(pub, 'and enabled').not.toHaveAttribute('aria-disabled', 'true');
   });
   test('[UC-CONNECT-SOURCE] edge: an endpoint outside the allowed hosts is refused with its code (catalog-21)', async ({ page }) => {
@@ -264,8 +266,9 @@ test.describe('UC-APPROVE', () => {
 
 test.describe('UC-PROMOTE', () => {
   test('[UC-PROMOTE] happy: confirming the new environment perf ends confirmed, not copied (delivery-02)', async ({ page }) => {
-    // a new environment to add is a Review item on Home (#600 M16 phase 8: Delivery's To decide holds promotions only)
-    await open(page, '#/');
+    // a new environment to add is a Review item on Home (#600 M16 phase 8: Delivery's To decide holds promotions only), on the
+    // Home of a person who may confirm it: the ladder is team platform's, so pat confirms it
+    await open(page, '#/', { as: 'pat' });
     for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
     const c = view(page).locator('#me-queue [data-act^="ladder:"]').first();
     await c.click({ timeout: 3000 });
@@ -328,7 +331,8 @@ test.describe('UC-OWNERS', () => {
     await expect(rail.locator('#mq-fix ~ ol .mq-i').getByRole('button', { name: 'Fix' }).first()).toBeVisible();
     await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first()).toBeVisible();
     await expect(view(page).getByRole('button', { name: 'Ask an agent' }).first()).toBeVisible();
-    await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ (of \d+ )?problems?( beyond the to do list)?, worst first/);
+    // its count is the served fact (team findings), in its unit, and it says the rail's items are not listed twice
+    await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ findings? in all, worst first(; those on the to do list are not repeated)?$/);
     await expect(view(page).locator('#ladder [data-l="1"]'), 'the drawing beside the rail opens at Services').toHaveAttribute('aria-current', 'step');
   });
 });
@@ -343,16 +347,17 @@ test.describe('UC-PUBLISH', () => {
 
 // ---- lifecycle dialogs have their confirm button ----
 test.describe('UC-SERVICE-LIFECYCLE', () => {
-  for (const [at, act, confirm] of [
-    // a removal steps through Check, Confirm, Sign and Done: its first button confirms in the menu item's words (M15l services P18)
-    ['#/services/payments-service', /^Deprecate service/, /^Confirm: deprecate/],
-    ['#/services/payments-service', /^Remove request/, /^Confirm: remove request/],
+  for (const [at, act] of [
+    // a removal opens the one Review and publish (kit/ChangeFlow, R5-04): planned at once, its Publish signs it as the owner's
+    // person, or a refusal says why with its code
+    ['#/services/payments-service', /^Deprecate service/],
+    ['#/services/payments-service', /^Remove request/],
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
       await open(page, at);
       await actIn(page, act);
       const d = dialog(page);
-      await expect(d.getByRole('button', { name: confirm }), 'the dialog can confirm, or refuses with a code').toBeVisible({ timeout: 3000 });
+      await expect(d.locator('[data-cf-publish]:enabled, [data-refusal][data-code]').first(), 'the dialog can confirm, or refuses with a code').toBeVisible({ timeout: 15_000 });
     });
   }
 });
@@ -361,7 +366,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire (catalog-13)', async ({ page }) => {
     await open(page, '#/build/offer/postgresql', { as: 'pat' });
     await actIn(page, /^Retire offering/);
-    await expect(dialog(page).getByRole('button', { name: /^Confirm: retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
+    await expect(dialog(page).locator('[data-cf-publish]:enabled'), 'a Publish that retires it, not Close only').toBeVisible({ timeout: 15_000 });
   });
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
     await open(page, '#/offerings');
@@ -484,16 +489,23 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     await open(page, '#/?drill=checks%3Aorders-service%3Aruntime');
     const dr = page.locator('.drill');
     await expect(dr.locator('.focusd a.fn[href*="df="]').first()).toBeVisible({ timeout: 10000 });
-    // the rows land as the drill reads them: compare once the count and the rows agree, or after 10 s
-    const said = async () => num((await dr.innerText()).match(/(\d+) (?:findings?|conformance checks?)(?: fails?|:)/)?.[1]);
-    const rows = () => dr.locator('.focusd a.fn[href*="df="]').count();
-    await expect.poll(async () => (await said()) === (await rows()), { timeout: 10_000 }).toBe(true).catch(() => {});
+    // a runtime drill words its conformance checks by the classes its rows draw (no count the page would make itself: every
+    // figure is served): it says some fail, some warn or Pacto can't tell exactly when a row it lists does. The rows land
+    // as the drill reads them: compare once the words and the rows agree, or after 10 s
+    const classes = async () => {
+      const said = (await dr.innerText()).match(/conformance checks: ([^.\n]*)/)?.[1] ?? '';
+      const rows = await dr.locator('.focusd a.fn[href*="df="]').evaluateAll((as) => as.map((a) => a.textContent ?? ''));
+      return { said: [/some fail/.test(said), /some warn/.test(said), /can't tell/.test(said)], drawn: [rows.some((r) => /\bFails\b/.test(r)), rows.some((r) => /\bWarns\b/.test(r)), rows.some((r) => /Can't tell/.test(r))], n: rows.length };
+    };
+    await expect.poll(async () => { const c = await classes(); return c.n > 0 && JSON.stringify(c.said) === JSON.stringify(c.drawn); }, { timeout: 10_000 }).toBe(true).catch(() => {});
     const t = await dr.innerText();
     // the checks drill: an "Owned by" column beside "Failing checks", each check naming what it observed (the
     // provider an undeclared call reaches is in its line); there is no separate Provider column
     expect(t, 'an Owned by column').toMatch(/\bOwned by\b/);
     expect(t, 'a Failing checks column').toMatch(/\bFailing checks\b/);
-    expect(await said(), '"N checks fail" counts the rows it lists').toBe(await rows());
+    const c = await classes();
+    expect(c.n, 'the drill lists its checks').toBeGreaterThan(0);
+    expect(c.said, 'the words name exactly the classes of the checks it lists (fail, warn, can\'t tell)').toEqual(c.drawn);
     expect(t, 'a space before the environment').not.toMatch(/ in(?:prod|staging|test)\b/);
   });
 });

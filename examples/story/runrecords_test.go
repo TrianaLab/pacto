@@ -621,3 +621,28 @@ func TestStatsKeepPromoteRefusedVersionsOut(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestImpactRecordsNameTheStepTheyGate: an impact gate record belongs to the
+// environment of the step it gated, the Stage that reads new artifacts; a
+// service with none names no environment (stats.EnvironmentUnknown).
+func TestImpactRecordsNameTheStepTheyGate(t *testing.T) {
+	first := map[string]string{}
+	for _, s := range StatsServices() {
+		first[s.Name] = gatedEnvironment(s)
+	}
+	n := 0
+	for _, r := range runRecords(t, Now) {
+		if r.Kind == runrecord.KindImpact {
+			n++
+			if r.Environment != first[r.Service] || r.Environment == "" {
+				t.Errorf("%s: impact record in %q, its first step is %q", r.ID, r.Environment, first[r.Service])
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("the story records no impact run")
+	}
+	if got := gatedEnvironment(StatsService{Stages: []StatsStage{{Environment: Prod, Upstream: "stage:test/x"}}}); got != "" {
+		t.Errorf("a service no Stage of which reads artifacts gates %q", got)
+	}
+}

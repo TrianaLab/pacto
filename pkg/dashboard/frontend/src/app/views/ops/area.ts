@@ -107,7 +107,7 @@ export const pages = [
       // a zoomed event outside the filtered view is looked up by its digest; the chain keeps the list's scope and filters
       // (R8-14: a focus narrows and never widens; events.test.ts holds every audit read to it)
       const ev = focus ? (wide?.events?.find((e) => e.digest === focus) ?? (await readAudit({ match: focus })).events?.find((e) => e.digest === focus) ?? null) : null;
-      return { page, wide, ev, teams: teams ?? [], nearest: page.total ? null : await nearestOf(query) };
+      return { page, wide, ev, query, teams: teams ?? [], nearest: page.total ? null : await nearestOf(query) };
     },
   }),
   page({ match: at('sources', (s) => !s || s === 'touched' || s === 'clusters' || s === 'repositories'), view: SrcHub, load: async () => { const [src, evidence] = await Promise.all([readSources(), readEvidence()]); return { src: { ...src, evidence } }; } }),

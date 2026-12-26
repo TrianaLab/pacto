@@ -6,7 +6,7 @@
   import { fact } from '../../data/facts.registry.ts';
   import { homeScope } from '../../data/shell/home.ts';
   import { WINDOW_OF } from '../../data/metrics.ts';
-  import { windowWords, windowOf, windowSince } from '../../data/ax/reads.ts';
+  import { windowWords, windowOf, windowSince, ENV_UNKNOWN } from '../../data/ax/reads.ts';
   // viewMetrics() with its postRender reframe (delivery outcomes first, the coverage charts in #m-fold), on
   // get-stats. Every figure is the server's: a bucket without records draws nothing, a figure the answer leaves out reads
   // Unknown, never 0. The Cost lens reads the OpenCost sources (fleet-cost).
@@ -112,9 +112,14 @@
   const msc = $derived({ ...homeScope(), ...(p.get('svc') ? { service: p.get('svc')! } : {}), ...(denv.length === 1 ? { env: denv[0] } : {}), window: FW });
   const served = $derived(!!FW && denv.length <= 1);
   const FLT = $derived(served ? fact('metric.leadTime', msc) : null), FP = $derived(served ? fact('metric.promotions', msc) : null);
-  const FB = $derived(served ? fact('metric.blocked', msc) : null), FCL = $derived(served ? fact('metric.clear', msc) : null);
-  const FUV = $derived(served ? fact('metric.unverified', msc) : null), FCH = $derived(served ? fact('metric.changes', msc) : null);
-  const wsum = $derived(served ? { c: FCL?.total ?? 0, u: FUV?.total ?? 0, b: FB?.total ?? 0, t: FCH?.total ?? 0 } : { c: 0, u: 0, b: 0, t: 0 });
+  // a gate verdict belongs to the environment of the step it gated, so the verdict figures are the all-environments view,
+  // the one the chart's buckets and its table count: a change whose gate record names no environment counts here and in
+  // the labelled environment unknown bucket (stats.EnvironmentUnknown), never under the pooled environment and never as 0
+  const vsc = $derived({ ...homeScope(), ...(p.get('svc') ? { service: p.get('svc')! } : {}), window: FW });
+  const FB = $derived(FW ? fact('metric.blocked', vsc) : null), FCL = $derived(FW ? fact('metric.clear', vsc) : null);
+  const FUV = $derived(FW ? fact('metric.unverified', vsc) : null), FCH = $derived(FW ? fact('metric.changes', vsc) : null);
+  const FUK = $derived(FW ? fact('metric.changes', { ...vsc, env: ENV_UNKNOWN }) : null);
+  const wsum = $derived(FW ? { c: FCL?.total ?? 0, u: FUV?.total ?? 0, b: FB?.total ?? 0, t: FCH?.total ?? 0 } : { c: 0, u: 0, b: 0, t: 0 });
   const TABS = $derived<[string, string, null, string][]>([['Speed and safety', wq(pathOf(), { lens: '' }), null, 'speed'], ['Cost', wq(pathOf(), { lens: 'cost' }), null, 'cost']]);
   // the services Metrics can narrow to: those the window counts, and the one the address names (U14)
   const svcOpts = $derived([...new Set([...(stats?.services ?? []).map((x) => x.label), ...(p.get('svc') ? [p.get('svc')!] : [])])].sort().map((v): [string, string] => [v, v]));
@@ -149,6 +154,7 @@
       </Fig>
       <Fig question="Each change by its newest gate verdict" answer={wsum.t ? `${fmt(wsum.b)} of ${fmt(wsum.t)} changes blocked ${windowWords(w)}.` : '0 changes in this window.'}>
         <Legend cls="legend2" total={wsum.t} items={[['ok', '✓ Clear', wsum.c], ['unknown', '? Unverified', wsum.u], ['err', '✕ Blocked', wsum.b]] as const} key={(x) => x[0]}>{#snippet sample(x)}<i class="sw s-{x[0]}"></i>{/snippet}{#snippet label(x)}{x[1]} <b data-legend-n>{fmt(x[2])}</b>{/snippet}</Legend>
+        {#if FUK?.known && FUK.total}<p class="more" data-env-unknown {...figAttrs('metric.changes', ENV_UNKNOWN)}><FactFig f={FUK} /> of them name no environment: they count under environment unknown</p>{/if}
         <div class="lc-w" bind:clientWidth={vcw}><svg class="fig" viewBox="0 0 {VW} {VH}" width={VW} height={VH} style="display:block;max-inline-size:100%" role="group" aria-label="Changes per bucket by newest gate verdict, {windowWords(w)}; each bar opens its run records"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--c-surface)" /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--c-neutral)" stroke-width="3" /></pattern></defs>{#each vticks as t (t)}<line x1={VL} x2={VW - VR} y1={vy(t)} y2={vy(t)} stroke="var(--c-border)" /><text x={VL - 6} y={vy(t) + 4} text-anchor="end" font-size="11" fill="var(--c-text-3)">{t}</text>{/each}{#each wk as x (x.i)}{#each KS as [k, fill, lab, vd], j (k)}{@const base = KS.slice(0, j).reduce((a, [kk]) => a + x[kk], 0)}{@const h = (x[k] / vmax) * (VH - VB - 10)}{#if x[k]}<a href={runsHref({ window: w, week: x.i, verdict: vd })} aria-label="{labels[x.i]}: {lab} {x[k]}, open the run records"><rect x={bx(x.i)} y={vy(base + x[k]) + 1} width={bw} height={Math.max(0, h - 2)} {fill} stroke={k === 'u' ? 'var(--c-neutral)' : undefined} stroke-width={k === 'u' ? 1 : undefined} rx={k === 'b' ? 3 : 0} class="vbar"><title>{labels[x.i]}: {lab} {x[k]} of {x.t}. Open the run records</title></rect></a>{/if}{/each}{#if vtick(x.i)}<text x={bx(x.i) + bw / 2} y={VH - 8} text-anchor="middle" font-size="11" fill="var(--c-text-3)">{labels[x.i]}</text>{/if}{/each}{#if wk.length}{@const l = wk[wk.length - 1]}{@const lx = bx(wk.length - 1) + bw + 6}<text x={lx} y={vy(l.c / 2) + 4} font-size="11" fill="var(--c-text-2)">Clear</text><text x={lx} y={vy(l.c + l.u / 2) + 4} font-size="11" fill="var(--c-text-2)">Unverified</text><text x={lx} y={vy(l.t) - 2} font-size="11" fill="var(--c-text-2)">Blocked</text>{/if}</svg></div>
       </Fig>
       <Fig question="Which services had the most breaking changes caught?" answer="Top 8 {windowWords(w)}. Select one to follow it.">

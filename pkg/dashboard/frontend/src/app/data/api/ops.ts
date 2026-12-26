@@ -34,6 +34,9 @@ export const readStats = (window: Window, service = '') => { const sq = scopeQue
 // The run records behind one figure: a gate verdict (clear, unverified, blocked) or any other stats metric, narrowed to
 // one bucket of the window when week names it. Paged on the server, 25 to a page
 export const RUN_PER = 25;
+// The environment scope of the records that name no environment (pkg/runrecord/stats EnvironmentUnknown): a fact or a
+// records read scoped to it counts them in their own labelled bucket, never under a named environment and never as 0
+export const ENV_UNKNOWN = '(unknown)';
 export type Metric = NonNullable<Parameters<typeof api.statsRecords>[0]>['metric'];
 export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'changeFailures', 'promotions', 'leadTime', 'coverage', 'backups'];
 export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string; services?: string; environment?: string; environments?: string; configuration?: string; group?: string }) {
@@ -54,6 +57,16 @@ export async function readRuns(o: { window: Window; metric: Metric; week?: numbe
 export const AUD_PER = 25;
 export const AUD_KEYS: [mock: string, api: keyof AuditQuery][] = [['reg', 'registry'], ['type', 'kind'], ['act', 'action'], ['actor', 'actor'], ['obj', 'object'], ['sig', 'verdict'], ['env', 'environment']];
 export const AUD_RANGES: [string, string, number][] = [['1h', 'Last hour', 36e5], ['24h', 'Last 24 hours', 864e5], ['yesterday', 'Yesterday', 0], ['7d', 'Last 7 days', 7 * 864e5], ['30d', 'Last 30 days', 30 * 864e5], ['90d', 'Last 90 days', 90 * 864e5], ['month', 'This month', 0], ['custom', 'Custom…', 0]];
+// auditFilters is q as get-audit's query string, its keys sorted and lists comma-joined, the page and cursor left out: the
+// object of the facts audit.events and audit.group, so a figure is taken over exactly the read the page lists
+export function auditFilters(q: AuditQuery): string {
+  const out = new URLSearchParams();
+  for (const [k, v] of Object.entries(q).sort(([a], [b]) => a.localeCompare(b))) {
+    if (k === 'limit' || k === 'cursor' || v == null || v === '') continue;
+    out.set(k, Array.isArray(v) ? v.join(',') : String(v));
+  }
+  return out.toString();
+}
 export function auditQuery(p: URLSearchParams, now = Date.now()): AuditQuery {
   const query: AuditQuery = {};
   for (const [k, a] of AUD_KEYS) {

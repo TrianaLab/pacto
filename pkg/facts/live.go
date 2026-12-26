@@ -41,12 +41,18 @@ type Live struct {
 	Ladders func() ([]Ladder, error)
 	// Drafts is every pending draft the caller sees.
 	Drafts func() ([]Draft, error)
+	// Ladder is the digest of the installation ladder proposal the caller may confirm ("" when none waits, the caller may
+	// not confirm it or its records were read in part), as GET /api/delivery/inbox's ladder answers it.
+	Ladder func() (string, error)
 	// Offers is each Stage of one service with what the caller may ask for there.
 	Offers func(service string) ([]Stage, error)
 	// Referrers is the artifacts that refer to one digest (signatures, SBOMs, attestations).
 	Referrers func(digest string) ([]string, error)
 	// Registries is each registry the Audit log reads and whether every repository of it was read ("read").
 	Registries func() (map[string]string, error)
+	// AuditEvents is every Audit log event the filters select (GET /api/audit's query string), as that page counts
+	// them, and whether a registry they read answered (false: unknown, never none).
+	AuditEvents func(filters string) ([]AuditEvent, bool, error)
 	// Blocks is the published blocks of one kind, with their values.
 	Blocks func(kind string) ([]Block, error)
 	// BlocksNamed is the published blocks of one kind whose name holds a text (GET /api/block/list kind, q): a
@@ -538,8 +544,9 @@ func todoFix(q *fleet.Query, s Scope) ([]string, error) {
 	return rows, nil
 }
 
-// todoReview is the drafts the caller may publish and, when a repository in
-// scope has a contract and no CI run, the one CI step to add.
+// todoReview is the drafts the caller may publish, the installation ladder
+// proposal the caller may confirm and, when a repository in scope has a
+// contract and no CI run, the one CI step to add.
 func todoReview(in Input, s Scope) ([]string, bool, error) {
 	rows, known, err := drafts(true)(in, s)
 	if !known {
@@ -547,6 +554,17 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 	}
 	if s.Service != "" { // one service's slice: the CI step is its repository's, on its own page
 		return rows, true, nil
+	}
+	// the installation ladder proposal the caller may confirm is their own to-do (Confirm the new environment): listed
+	// over everything or over the caller's own teams, never a team's slice of somebody else
+	if in.Live.Ladder != nil && s.Object == "" && callersTeams(in.Live.Mine, s.Team) {
+		d, err := in.Live.Ladder()
+		if err != nil {
+			return nil, false, err
+		}
+		if d != "" {
+			rows = append(rows, "ladder:"+d)
+		}
 	}
 	// the CI step is listed when a repository in scope has no CI connected (todo.repositories)
 	noCI, err := repositoriesNoCI(in.Q, Scope{Team: s.Team, Domain: s.Domain, Env: s.Env, Cluster: s.Cluster})
@@ -557,6 +575,19 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 		rows = append(rows, "review:ci")
 	}
 	return rows, true, nil
+}
+
+// callersTeams reports whether team (owner keys, comma-separated; "" everything) names only the caller's own teams.
+func callersTeams(mine []string, team string) bool {
+	if team == "" {
+		return true
+	}
+	for _, t := range strings.Split(team, ",") {
+		if !slices.Contains(mine, strings.TrimSpace(t)) {
+			return false
+		}
+	}
+	return true
 }
 
 // todoAll is the sum of the parts: Decide, Fix and Review.

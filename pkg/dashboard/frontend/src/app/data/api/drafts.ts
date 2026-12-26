@@ -16,7 +16,7 @@ import { write, pendingAll, waits, type Pending } from '../write.ts';
 import { resultOf, planDeltas, planCode, type Delta } from '../changeFlow.ts';
 import { markActed } from '../attention.svelte.ts';
 import { personLine, refusalOf } from '../errors.ts';
-import { draftTitle, draftCredit, withdrawnSaid } from '../draftWords.ts';
+import { draftTitle, draftCredit, withdrawnSaid, draftOwner } from '../draftWords.ts';
 import type { AskedRow } from './delivery.ts';
 // the refusal table loads when a refusal arrives: this module is in the first load
 const said = () => import('../refusal.ts');
@@ -96,13 +96,15 @@ const plans = new Map<string, BlockPlan>();
 const up = (x: string) => x[0].toUpperCase() + x.slice(1);
 // a draft is named by its title, never by its id (cold test 14 B2): the id is the server's handle, which people never see
 const named = (id: string) => { const d = listed.get(id); return d ? draftTitle(d) : 'this draft'; };
+// the team a draft is asked of (its served owner), the one the Needs-you acts ask too (attention.svelte.ts)
+const ownerOf = (id: string) => draftOwner(listed.get(id) ?? {});
 const whyOf = (id: string) => (listed.get(id)?.actorClass === 'person' ? 'Who proposes never decides: a person who may publish it reviews it and signs it.' : 'An agent never publishes: a person reviews its draft and signs it.');
 async function publishPlan(id: string): Promise<ActionPlan> {
   let p: BlockPlan;
   try { p = await api.blockDraftPlan(id); } catch (e) {
     const bp = (e as { blockPlan?: BlockPlan }).blockPlan;
     const r = bp?.refusals?.[0];
-    return { title: `Publish: ${named(id)}`, plan: [], impact: '', why: whyOf(id), signed: true, done: 'Published',
+    return { title: `Publish: ${named(id)}`, owner: ownerOf(id), plan: [], impact: '', why: whyOf(id), signed: true, done: 'Published',
       refused: (await said()).refusalLine(r ?? refusalOf(e)), facts: bp?.intentDigest ? [['Intent digest', bp.intentDigest]] : undefined };
   }
   plans.set(id, p);
@@ -113,7 +115,7 @@ async function publishPlan(id: string): Promise<ActionPlan> {
   // (cold test 12 B5, 15 B2); a draft with none starts a block (every field is new) or changes a document published elsewhere
   const deltas = planDeltas(p);
   return {
-    title: `Approve and publish: ${d ? draftTitle(d) : `${p.kind}${p.name ? ' ' + p.name : ''}`}, ${d ? draftCredit(d) : 'a draft'}`, deltas, code: planCode(p),
+    title: `Approve and publish: ${d ? draftTitle(d) : `${p.kind}${p.name ? ' ' + p.name : ''}`}, ${d ? draftCredit(d) : 'a draft'}`, owner: ownerOf(id), deltas, code: planCode(p),
     plan: ['Pacto planned the change again for you; publishing refuses it if it moved since', fresh ? 'It publishes signed by your fresh login' : 'It saves a draft you accept with your own signature',
       ...(p.impact ?? []).map((a) => `${a.service}: ${a.why}`)],
     impact: p.grade ? `graded ${p.grade} against what is published` : '',
@@ -125,7 +127,7 @@ async function publishPlan(id: string): Promise<ActionPlan> {
 }
 
 const withdrawPlan = (id: string): ActionPlan => ({
-  title: `Withdraw: ${named(id)}`, plan: ['The draft closes; nobody publishes it', withdrawnSaid(listed.get(id)?.author)], impact: '',
+  title: `Withdraw: ${named(id)}`, owner: ownerOf(id), plan: ['The draft closes; nobody publishes it', withdrawnSaid(listed.get(id)?.author)], impact: '',
   why: 'You may withdraw a draft your view holds.', signed: false, done: 'Withdrawn',
 });
 

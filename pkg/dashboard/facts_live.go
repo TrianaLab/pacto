@@ -13,6 +13,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -81,6 +82,19 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 			}
 			return out, nil
 		}
+		// one read per filters: the page's heading and each legend group of the same filters share it
+		type answer struct {
+			events []facts.AuditEvent
+			known  bool
+		}
+		events := memoBy(func(filters string) (answer, error) {
+			e, k, err := s.auditEvents(ctx, filters)
+			return answer{e, k}, err
+		})
+		l.AuditEvents = func(filters string) ([]facts.AuditEvent, bool, error) {
+			a, err := events(filters)
+			return a.events, a.known, err
+		}
 	}
 	if s.opts.Fleet != nil {
 		l.Members = memoBy(func(owner string) ([]string, error) { return s.factMembers(ctx, owner) })
@@ -131,6 +145,8 @@ func (s *Server) liveDelivery(ctx context.Context, q *fleet.Query, l *facts.Live
 	l.Offers = memoBy(func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) })
 	l.Steps = s.factSteps(ctx)
 	l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
+	// the ladder proposal the caller may confirm, read as GET /api/delivery/inbox reads it (inboxLadder)
+	l.Ladder = sync.OnceValues(func() (string, error) { return s.factLadder(ctx) })
 	// one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history)
 	history := memoBy(func(k [3]string) ([]facts.Change, error) { return s.factStageChanges(ctx, k[0], k[1], k[2]) })
 	l.History = func(namespace, stage, cluster string) ([]facts.Change, error) {
@@ -141,6 +157,29 @@ func (s *Server) liveDelivery(ctx context.Context, q *fleet.Query, l *facts.Live
 	l.Backups = func(services []string, configuration string, have []stats.Entry) ([]stats.Entry, error) {
 		return s.backupsFor(ctx, q, configuration)(services, have), nil
 	}
+}
+
+// factLadder is the digest of the installation ladder proposal the caller may confirm: the inbox's ladder when a person
+// the apiserver lets approve it reads it in full and it proposes a rung ("" otherwise), as the To do's Review lists it.
+func (s *Server) factLadder(ctx context.Context) (string, error) {
+	api, err := s.deliveryFor(ctx)
+	if err != nil {
+		return "", err
+	}
+	caller, err := api.WhoAmI(ctx)
+	if err != nil {
+		return "", err
+	}
+	// the confirmation is the ladder owner's decision (kindOwners: team platform): listed only for a person the one rule
+	// lets decide it, so a row never offers what its Confirm then refuses
+	who := s.factCaller(ctx)
+	if who == nil || !facts.MayOf(*who, kindOwners()[string(block.KindLadder)], "decide").Allowed {
+		return "", nil
+	}
+	if l := inboxLadder(ctx, api, caller, &Listing{}); l != nil && l.CanConfirm && len(l.Proposal) > 0 && l.Unread == "" {
+		return l.ProposalDigest, nil
+	}
+	return "", nil
 }
 
 // factStageChanges is one Stage's changes, read by the route the Stage page reads (GET /api/delivery/history).

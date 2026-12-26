@@ -1,5 +1,7 @@
 [
  "agent.identities",
+ "audit.events",
+ "audit.group",
  "audit.registries",
  "audit.registriesRead",
  "catalog.golden",

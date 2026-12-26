@@ -109,7 +109,7 @@ describe('Timeline', () => {
     } finally { vi.useRealTimers(); }
   });
   it('draws one day of events as a bar of capped width, never one that fills the chart (cold test 2, C9)', () => {
-    const page = { total: 1, buckets: [{ day: '2026-11-23T00:00:00Z', count: 1, actions: [{ value: 'published', count: 1 }] }] } as never;
+    const page = { total: 1, buckets: [{ day: '2026-11-23T00:00:00Z', count: 1, actions: [{ value: 'published', count: 1 }], groups: [{ value: 'pub', count: 1 }] }] } as never;
     const d = put(AudStrip, { page, lo: 0, hi: Date.now(), rangeTxt: 'any time' });
     const bar = d.querySelector<SVGRectElement>('.aud-d rect:not(.aud-hit)')!;
     expect(+bar.getAttribute('width')!).toBeLessThanOrEqual(40);

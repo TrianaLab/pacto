@@ -84,7 +84,8 @@ func withCIRuns(records []runrecord.Record) []runrecord.Record {
 // ordersServiceRuns are the CI gate records orders-service's own workflow
 // wrote this month: the impact checks of 1.1.0 → 1.2.0 and 1.2.0 → 1.2.1,
 // both clear, each with its CI run, so its page lists recent runs with their
-// records.
+// records. Each gates the step into test, the first of the organization's path
+// (statsOn), so it counts under that environment.
 func ordersServiceRuns(now time.Time) []runrecord.Record {
 	out := make([]runrecord.Record, 0, 2)
 	for i, r := range []struct {
@@ -102,7 +103,7 @@ func ordersServiceRuns(now time.Time) []runrecord.Record {
 		out = append(out, runrecord.Record{Version: runrecord.Version, ID: runrecord.ID(runrecord.KindImpact, "orders-service", old, next), Kind: runrecord.KindImpact,
 			Service: "orders-service", OldRevision: old, NewRevision: next, Classification: r.class, Outcome: r.outcome,
 			Gate: &runrecord.Gate{Verdict: r.verdict, Reason: r.reason}, Consumers: &consumers,
-			Completeness: "complete", AsOf: &asOf, PactoVersion: "4.6.0", RecordedAt: at, Repository: "trianalab/orders-service", Ref: "refs/heads/main",
+			Completeness: "complete", AsOf: &asOf, Environment: story.Test, PactoVersion: "4.6.0", RecordedAt: at, Repository: "trianalab/orders-service", Ref: "refs/heads/main",
 			CIRunURL: fmt.Sprintf("https://github.com/trianalab/orders-service/actions/runs/%d", 8800000+i)})
 	}
 	return out
@@ -122,7 +123,7 @@ func retiredActionRuns(now time.Time) []runrecord.Record {
 		out = append(out, runrecord.Record{Version: runrecord.Version, ID: runrecord.ID(runrecord.KindImpact, "payments-service", old, next), Kind: runrecord.KindImpact,
 			Service: "payments-service", OldRevision: old, NewRevision: next, Classification: "NON_BREAKING", Outcome: runrecord.OutcomePassed,
 			Gate: &runrecord.Gate{Verdict: runrecord.VerdictClear, Reason: "NOT_BREAKING"}, Consumers: &runrecord.Consumers{Compatible: 2},
-			Completeness: "complete", AsOf: &asOf, PactoVersion: "1.9.0", RecordedAt: at, Repository: "trianalab/payments-service", Ref: "refs/heads/main",
+			Completeness: "complete", AsOf: &asOf, Environment: story.Test, PactoVersion: "1.9.0", RecordedAt: at, Repository: "trianalab/payments-service", Ref: "refs/heads/main",
 			CIRunURL: fmt.Sprintf("https://github.com/trianalab/payments-service/actions/runs/%d", 6100000+i)})
 	}
 	return out

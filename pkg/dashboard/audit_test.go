@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 )
@@ -246,5 +248,53 @@ func TestAuditVerifyAgain(t *testing.T) {
 	}
 	if code, _ := fetch(t, statsServer(t, Options{Audit: auditReader(t)}), "/api/audit/verify"); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
 		t.Fatalf("verify without a checker = %d", code)
+	}
+}
+
+// TestAuditEventsFactIsThePageCount: the facts audit.events and audit.group
+// (Live.AuditEvents) count the events the page counts for the same filters,
+// and the groups add up to them; filters the log refuses are a refusal.
+func TestAuditEventsFactIsThePageCount(t *testing.T) {
+	opts := Options{Audit: auditReader(t), Fleet: fleetOf(statsFleetQuery(t, false))}
+	srv := statsServer(t, opts)
+	fact := func(key, object string) (int, facts.Fact) {
+		t.Helper()
+		code, raw := fetch(t, srv, "/api/facts?keys="+key+"&object="+url.QueryEscape(object))
+		var a facts.Answer
+		if code == http.StatusOK {
+			if err := json.Unmarshal([]byte(raw), &a); err != nil || len(a.Facts) != 1 {
+				t.Fatalf("%s %q: %s", key, object, raw)
+			}
+			return code, a.Facts[0]
+		}
+		return code, facts.Fact{}
+	}
+	for _, q := range []string{"", "object=orders,postgresql", "scope=teams&teams=team:t", "action=published&since=" + ago(25).Format(time.RFC3339)} {
+		want := auditPage(t, opts, "?"+q).Total
+		if _, f := fact("audit.events", q); !f.Known || f.Total != want {
+			t.Errorf("%q: audit.events %+v, the page counts %d", q, f, want)
+		}
+		_, pub := fact("audit.group", auditlog.GroupPublished+"|"+q)
+		_, ok := fact("audit.group", auditlog.GroupApproved+"|"+q)
+		if pub.Total+ok.Total != want || ok.Total != 0 {
+			t.Errorf("%q: groups pub %d ok %d over %d", q, pub.Total, ok.Total, want)
+		}
+	}
+	for _, bad := range []string{"since=yesterday", "nosuch=1", "%zz"} {
+		if code, _ := fact("audit.events", bad); code != http.StatusUnprocessableEntity {
+			t.Errorf("%q answered %d, want 422", bad, code)
+		}
+	}
+	if code, _ := fact("audit.events", "scope=teams&teams=bad"); code < 400 {
+		t.Errorf("a scope the fleet refuses answered %d", code)
+	}
+}
+
+func TestAuditKnownNeedsARegistryRead(t *testing.T) {
+	regs := []auditlog.RegistryState{{Registry: "a", State: auditlog.RegistryRead}, {Registry: "b", State: auditlog.RegistryUnknown}}
+	for named, want := range map[string]bool{"": true, "a": true, "b": false, "c": true} {
+		if got := auditKnown(regs, strings.Fields(named)); got != want {
+			t.Errorf("named %q: known %v, want %v", named, got, want)
+		}
 	}
 }

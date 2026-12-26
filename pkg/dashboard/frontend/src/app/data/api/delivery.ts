@@ -772,7 +772,7 @@ export async function raisePlan(id: string, plan = api.deliveryPlan): Promise<Ac
   const p = parseP(id); if (!p) return null;
   const pl = await plan(reqOf(p));
   const refusedTo = pl.predicted === 'Rejected' ? `Pacto predicts a refusal${pl.question ? `: ${pl.question}` : pl.conflicts?.length ? `: ${pl.conflicts.join('; ')}` : ''}. Nothing is asked.` : '';
-  return { refused: refusedTo || undefined, title: `Ask that ${p.stage} ${doesWords(p.level)}`, plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `How far it may go on its own is limited by ${pl.floor.consumers.join(', ')}.` : 'No consumer limits how far it may go on its own.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the cluster API decides.', signed: true, done: `Asked that ${p.stage} ${doesWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${wordOf('verdict.result', v.result, v.result)}${v.message ? ': ' + humanText(v.message) : ''}`] as [string, string]), ...waveFacts(pl)] };
+  return { refused: refusedTo || undefined, title: `Ask that ${p.stage} ${doesWords(p.level)}`, owner: ownersSaid(pl.floor?.owners), plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `How far it may go on its own is limited by ${pl.floor.consumers.join(', ')}.` : 'No consumer limits how far it may go on its own.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the cluster API decides.', signed: true, done: `Asked that ${p.stage} ${doesWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${wordOf('verdict.result', v.result, v.result)}${v.message ? ': ' + humanText(v.message) : ''}`] as [string, string]), ...waveFacts(pl)] };
 }
 // Undo inside the window writes nothing; once proposed, the request is withdrawn (delivery-cancel)
 export const raiseConfirm = (id: string, propose: typeof api.deliveryPropose = (b) => send('deliveryPropose', b)): Done => {
@@ -800,9 +800,10 @@ export function planOf(id: string, callers?: Callers | null): ActionPlan | null 
   const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
   if (!h) return null;
   // the confirm step asks person.may of the team the decision waits on (kit/acting.ts wantOf): a plan naming none reads noowner
-  const sp = decisionPlanOf(p, h, callers);
-  return sp && { ...sp, owner: (h.owners ?? []).map((o) => o.replace(/^team-/, '')).join(',') /* asked of any of them: person.may answers for each (pkg/facts mayOfAny) */ };
+  return decisionPlanOf(p, h, callers);
 }
+// ownersSaid is the teams a change is asked of as one owner: person.may answers for any of them (pkg/facts mayOfAny)
+const ownersSaid = (o?: readonly string[] | null) => (o ?? []).map((x) => x.replace(/^team-/, '')).join(',');
 function decisionPlanOf(p: NonNullable<ReturnType<typeof parse>>, h: Pending, callers?: Callers | null): ActionPlan | null {
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
   const to = envOfHeld(h);
@@ -821,10 +822,11 @@ function decisionPlanOf(p: NonNullable<ReturnType<typeof parse>>, h: Pending, ca
   // R10-12 (RC82): a decision that moves no version (a trust, an adopt, a restore) confirms its own kind's record, never a
   // promotion's words and gates; decisionPlan adds the signer the operation names
   const rec = decisionRecord({ type: h.type ?? '', svc: h.service || h.stage, ver: h.toVersion, env: to });
-  if (!rec.moves && !isRaise(h.type)) return kindPlan(rec, p.verb, { title: '', plan: [], impact: '', why, signed: true, done: `Rejected by ${actor().name || 'you'}`, facts });
-  if (p.verb === 'hold') return { title: `Reject: ${what} does not go to ${to}`, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Rejected by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
-  if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} promotes automatically into ${to}`, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} promotes automatically into ${to}`, facts, ...(checks.length ? { checks } : {}) };
-  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${rec.action}`, plan: [...rec.plan, ...(h.reason ? [h.reason] : [])], impact: cw.impact, why, signed: true, done: p.verb === 'accept' ? `Accepted: ${what}` : `Approved by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
+  const owner = ownersSaid(h.owners);
+  if (!rec.moves && !isRaise(h.type)) return kindPlan(rec, p.verb, { title: '', owner, plan: [], impact: '', why, signed: true, done: `Rejected by ${actor().name || 'you'}`, facts });
+  if (p.verb === 'hold') return { title: `Reject: ${what} does not go to ${to}`, owner, plan: [`${what} stays where it is`, 'The decision is a signed record; anyone with the same rights can ask again'], impact: 'Nothing changes where it runs now.', why, signed: true, done: `Rejected by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
+  if (isRaise(h.type)) return { title: `Approve: ${h.service || h.stage} promotes automatically into ${to}`, owner, plan: [`${h.service || h.stage} promotes into ${to} with no person once its gates pass`, ...(h.question ? [h.question] : [])], impact: `Future ${to} promotions of ${h.service || h.stage} run without a person after verification.`, why, signed: true, done: `Approved: ${h.service || h.stage} promotes automatically into ${to}`, facts, ...(checks.length ? { checks } : {}) };
+  return { title: `${p.verb === 'accept' ? 'Accept the unknown' : 'Approve'}: ${rec.action}`, owner, plan: [...rec.plan, ...(h.reason ? [h.reason] : [])], impact: cw.impact, why, signed: true, done: p.verb === 'accept' ? `Accepted: ${what}` : `Approved by ${actor().name || 'you'}`, facts, ...(checks.length ? { checks } : {}) };
 }
 
 // The acting dialog's plan: where the map draws no step (a flat organization) the gates are the operation's own verdicts,
@@ -840,7 +842,9 @@ export const requestWord = (type: string) => { const t = type.split('/').pop() ?
 export function withdrawPlan(A: DeliveryOperation | null): ActionPlan | null {
   const op = A?.operation; if (!op) return null;
   const kind = requestWord(op.spec.type);
-  return { title: `Withdraw this ${kind} request?`, go: 'Withdraw', plan: ['The request closes and nothing runs', 'Its decision keeps a record, as Withdrawn'], impact: 'Nothing changes where it runs now.',
+  // asked of the teams the request waits on, as its Needs-you row is
+  const h = held.find((x) => x.namespace === op.metadata?.namespace && x.name === op.metadata?.name);
+  return { title: `Withdraw this ${kind} request?`, owner: ownersSaid(h?.owners), go: 'Withdraw', plan: ['The request closes and nothing runs', 'Its decision keeps a record, as Withdrawn'], impact: 'Nothing changes where it runs now.',
     why: 'Whoever may delete the operation can withdraw it; the apiserver decides.', signed: true, done: `Withdrawn: the ${kind} request` };
 }
 // cold test 16 C2: the one change summary of a waiting promotion in words (databox.ts changeSummary), from the digests and
@@ -899,9 +903,9 @@ export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<Acti
   const u = await ask(p.ns, p.name);
   // R8-08 (RC50): a rollback names the version it returns to (the server reads it from the operation's Stage), never a digest
   const v = (d?: string) => (d && u.versions?.[d]) || 'the version before it';
-  if (!u.plan) return { title: `${W.rollBack} ${p.name}`, plan: [], impact: u.note || NOTHING_TO_UNDO, why: u.note || '', signed: false, done: 'Nothing to roll back' };
+  if (!u.plan) return { title: `${W.rollBack} ${p.name}`, owner: ownersSaid(held.find((x) => x.namespace === p.ns && x.name === p.name)?.owners), plan: [], impact: u.note || NOTHING_TO_UNDO, why: u.note || '', signed: false, done: 'Nothing to roll back' };
   // R10-28 (RC50): keyed by the version it returns to, as the Stage's Roll back is, never by the operation's id, and its rule in plain words
-  return { title: `${W.rollBack} to ${v(u.plan.to)}${u.kind === 'promote' ? ' (a promote back)' : ''}`, plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can ask for it; the Stage\'s approval rule decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
+  return { title: `${W.rollBack} to ${v(u.plan.to)}${u.kind === 'promote' ? ' (a promote back)' : ''}`, owner: ownersSaid(u.plan.floor?.owners), plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can ask for it; the Stage\'s approval rule decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
 }
 
 type Writes = { decide: (ns: string, name: string, d: 'approve' | 'reject' | 'accept-unknown') => Promise<unknown>; cancel: (ns: string, name: string) => Promise<unknown>; undo: (ns: string, name: string) => Promise<unknown>; read: (ns: string, name: string) => Promise<DeliveryOperation | null> };
@@ -944,7 +948,8 @@ export function ladderPlan(id: string): ActionPlan | null {
   const l = ladderProposal; if (!l || id !== `ladder:${l.proposalDigest}`) return null;
   const names = (l.proposal ?? []).map((r) => r.name).join(', ');
   // the approve:ladder-perf: Consumers, Gate and Signer
-  return { title: `Confirm: add the ${names} environment`, plan: [...(l.proposal ?? []).map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Sign one confirmation of exactly this proposal as you'], impact: `No service moves now; ${names} becomes an environment that Stages can promote to.`, why: 'You may confirm the installation ladder; Pacto counts the signed record.', signed: true, done: `Confirmed ${names}`,
+  // a new environment is the platform's, as its Review row says (owner platform)
+  return { title: `Confirm: add the ${names} environment`, owner: 'platform', plan: [...(l.proposal ?? []).map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Sign one confirmation of exactly this proposal as you'], impact: `No service moves now; ${names} becomes an environment that Stages can promote to.`, why: 'You may confirm the installation ladder; Pacto counts the signed record.', signed: true, done: `Confirmed ${names}`,
     facts: [['Consumers', 'none: nothing promotes until a service opts in'], ['Gate', 'the gates its Stages declare'], ['Signer', `${caller?.user || 'you'}, as yourself`]] };
 }
 async function ladderConfirm(id: string): Promise<Done> {

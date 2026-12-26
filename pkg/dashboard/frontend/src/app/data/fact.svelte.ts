@@ -83,6 +83,20 @@ export function fact(key: string, scope: FactScope = {}): Fact | null {
   return f ?? null;
 }
 
+// factsSettled: whether keys of one scope (a sum and its parts: Decide + Fix + Review = To do) are drawn from one answer.
+// A key another surface keeps fresh (the badge's To do) and keys read again only when their page comes back would otherwise
+// draw a total and parts of two moments: when one of them is not fresh and none is on its way, every one is asked again in
+// one request, and the answer is not settled until it lands
+export function factsSettled(keys: readonly string[], scope: FactScope = {}): boolean {
+  void clears.epoch;
+  const ids = keys.map((k) => idOf(k, scope));
+  for (const id of ids) void store[id];
+  if (ids.every((id) => store[id] && fresh.has(id))) return true;
+  if (!ids.some((id) => asked.has(id) && !fresh.has(id))) for (const id of ids) { asked.delete(id); fresh.delete(id); }
+  for (const k of keys) fact(k, scope);
+  return false;
+}
+
 // factNow: fact(key, scope) for a reader that awaits it (a section's tiles, a page's loader): the same store, the same
 // request batch and the same snapshot cache, settled when the answer lands
 export function factNow(key: string, scope: FactScope = {}): Promise<Fact> {

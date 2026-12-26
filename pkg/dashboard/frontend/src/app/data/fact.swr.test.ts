@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../../lib/api.ts';
 import { forget, resetCore } from './core.ts';
-import { fact, factNow, factState, refreshFacts } from './fact.svelte.ts';
+import { fact, factNow, factState, factsSettled, refreshFacts } from './fact.svelte.ts';
 import { forceTick } from './live.svelte.ts';
 import { REGISTRY } from './facts.registry.ts';
 
@@ -49,6 +49,24 @@ describe('facts client: stale-while-revalidate (R12-01, RC85)', () => {
     forget();
     expect(fact('todo.view')?.total).toBe(1);
     expect((await factNow('todo.view')).total).toBe(2);
+  });
+
+  it('a sum and its parts are drawn from one answer: a part fresh from another read is asked again with the rest (factsSettled)', async () => {
+    const asked: string[] = [];
+    let total = 1;
+    vi.spyOn(api, 'facts').mockImplementation(async ({ keys }) => { asked.push(String(keys)); return { facts: String(keys).split(',').map((key) => ({ key, total, known: true, rows: [], unit: 'x', scope: {}, asOf: '' })) } as never; });
+    const parts = ['todo.decide', 'todo.view'];
+    for (const k of parts) await factNow(k);
+    expect(factsSettled(parts)).toBe(true);
+    // a write: every answer goes stale; the badge alone reads its total again before the page comes back
+    total = 2; forget();
+    await factNow('todo.view');
+    asked.length = 0;
+    expect(factsSettled(parts), 'a total fresh beside a stale part is not settled').toBe(false);
+    await tick();
+    expect(asked, 'both are asked again, in one request').toEqual(['todo.decide,todo.view']);
+    expect(factsSettled(parts)).toBe(true);
+    expect(parts.map((k) => fact(k)?.total)).toEqual([2, 2]);
   });
 
   it('only resetCore empties the store', async () => {

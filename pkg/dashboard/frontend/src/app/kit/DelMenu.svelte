@@ -43,7 +43,9 @@
   let x = $state<DelItem | null>(null);
   // the removal itself is offered only to whom the one decision lets publish it; anyone else asks through the owner line's
   // ask (a draft), so these flows never turn into a proposal of their own (R4-04)
-  const flow = createBlockFlow(() => (x?.change ? [x.change] : []), { propose: () => '' });
+  // owner: the team that owns what is removed (delOwner), the one person.may question its Publish asks (ChangeFlow): a
+  // service's removal names its team, which no kind owner says
+  const flow = createBlockFlow(() => (x?.change ? [x.change] : []), { propose: () => '', owner: () => (x ? ownerOf([x]) : '') });
   // the kernel checks what uses a removed block before anything else it refuses: a plan refused for another reason found
   // nothing that relies on it (0), and only an in-use refusal with no list, or no plan at all, leaves the count unknown
   let counted = $state(false);
@@ -100,7 +102,7 @@
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}
   {#if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{/if}
   <!-- the one Review and publish: the removal in a sentence, what it reaches, its refusals, who signs it and its result -->
-  {#if x.change}<ChangeFlow {flow} kind={x.kind} name={x.name} home={location.hash} sentences={[{ text: delTitle(x) }]} edit={again} next="Confirm: {x.label.toLowerCase()}" notes={[...(p && personSaid(p, x) ? [personSaid(p, x)] : []), `${x.label} ${x.name}: this cannot be undone from here.`]} done={doneSaid(x)} after={away(x)} />{/if}
+  {#if x.change}<ChangeFlow {flow} kind={x.kind} name={x.name} home={location.hash} sentences={[{ text: delTitle(x) }]} edit={again} next="Confirm: {x.label.toLowerCase()}" notes={[...(p && personSaid(p, x) ? [personSaid(p, x)] : []), `${delTitle(x)}: this cannot be undone from here.`]} done={doneSaid(x)} after={away(x)} />{/if}
   <details class="md"><summary>Code</summary>{#if refused() && plan()?.intentDigest}<p class="more">The refused draft, intent digest <span class="mono">{plan()?.intentDigest}</span></p>{/if}<pre class="code">{plan()?.declarations || decl(x)}</pre></details>{#if x.cli}<details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={x.cli} /></dd></dl></details>{/if}
   <div class="actions"><AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/if}{/snippet}
