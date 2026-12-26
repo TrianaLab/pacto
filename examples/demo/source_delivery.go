@@ -614,9 +614,6 @@ func (d *demoDelivery) storyStages() {
 // part in the story, and team payments answers for it.
 const rampService = "receipts"
 
-// rampPromotions is how many verified promotes receipts' test Stage earned.
-const rampPromotions = 12
-
 // raiseRamp places receipts' Stages: both start autonomous with every
 // promote held for a person. The promoter raises a service-wide raise only
 // once delivery.ProposeRamp finds it earned (the operator's maybeRaiseRamp),

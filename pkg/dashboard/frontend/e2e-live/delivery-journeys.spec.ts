@@ -68,8 +68,8 @@ async function api<T = any>(page: Page, path: string): Promise<{ status: number;
 test('B7: the agent sees the held change and the refused publish, and may not decide', async ({ page }) => {
   await signIn(page, 'pay-agent', CHANGE);
   // the decision page (#600 M16) says in one line why it waits, and an agent reads that it proposes and a person publishes
-  // Pacto raised it, so the rule excludes nobody: someone in team orders approves (cold test r11, lane agent)
-  await expect(view(page)).toContainText(/Waiting until someone in team orders (other than .+ )?approves/, { timeout: T });
+  // what it waits for is the server's step sentence, the one the Stage page says (R10-03, R11-03: data/api/decision.ts)
+  await expect(view(page)).toContainText(/3\.0\.0 waits for a person to approve it into prod\./, { timeout: T });
   await expect(view(page)).toContainText('Agents propose; a person publishes');
   await expect(actions(page).getByRole('button', { name: /^Approve/ })).toHaveCount(0);
   // the change names the version it moves to, read from the artifact

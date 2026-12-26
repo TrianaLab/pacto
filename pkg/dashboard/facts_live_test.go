@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -216,8 +217,7 @@ func factsMetricsAndNoSource(t *testing.T) {
 type pagedTouched []block.TouchedObject
 
 func (o pagedTouched) Touched(_ context.Context, q block.ListQuery) (block.TouchedPage, error) {
-	at := 0
-	fmt.Sscan(q.Cursor, &at)
+	at, _ := strconv.Atoi(q.Cursor) // an empty cursor is the first page
 	end := min(at+q.Limit, len(o))
 	page := block.TouchedPage{Objects: append([]block.TouchedObject{}, o[at:end]...)}
 	if end < len(o) {

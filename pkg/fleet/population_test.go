@@ -29,7 +29,8 @@ func TestPopulations(t *testing.T) {
 	}
 	n := 0
 	compute := func() any { n++; return n }
-	if q.Memo("k", compute) != 1 || q.Memo("k", compute) != 1 || (&Query{}).Memo("k", compute) != 2 {
+	first, again := q.Memo("k", compute), q.Memo("k", compute)
+	if first != 1 || again != 1 || (&Query{}).Memo("k", compute) != 2 {
 		t.Error("Memo computes once per query, and every time on a bare query")
 	}
 	q.repos = func() map[string]*repositoryEntry {
