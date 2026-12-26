@@ -34,14 +34,22 @@
   let { state, title = '', name = '', why = '', act = null, children, f: given, error, retry, missing, what = 'the counts that depend on it', r, tone = 'err', owner = '', q = '', where = '', say = '', ...rest }: P = $props();
   const f = $derived(state === 'error' || state === 'slow' || state === 'partial' ? (given ?? failureOf(error)) : null);
   // R6-08: Try again reads the frame again too (who is signed in, the scope), never only the page's own read
-  const again = () => { if (f?.act === 'Reload' || !retry) { location.reload(); return; } retried(); retry(); };
+  const again0 = () => { if (f?.act === 'Reload' || !retry) { location.reload(); return; } retry(); };
+  // R14-13 (RC60): one Try again per page (kit/oneRetry): the first failed, slow or partial state drawn carries it, and it
+  // retries every such read on the page; the others say what happened with no second button
+  import { registerRetry, carries, retryAll } from './oneRetry.svelte.ts';
+  import { onDestroy, untrack } from 'svelte';
+  const reg = untrack(() => (state === 'error' || state === 'slow' || state === 'partial' ? registerRetry(() => again0()) : null));
+  onDestroy(() => reg?.drop());
+  const one = $derived(!reg || carries(reg.id));
+  const again = () => { if (f?.act === 'Reload') { location.reload(); return; } retried(); retryAll(); };
   const s = $derived(state === 'refused' && r ? refusalSaid(r) : null);
   const ask = $derived(state === 'refused' && !!r && !!owner && roleRefusal(r.code));
 </script>
 
 {#if state === 'loading'}<Waiting say={say || 'Loading…'} {retry} {...rest} />
-{:else if state === 'error' || state === 'slow'}<p class="callout {f?.kind === 'slow' ? 'warn' : 'err'}" role="alert" data-load-error={f?.kind} data-state={state} {...rest}>{f?.text}{' '}<button type="button" class="btn sm" onclick={again} data-load-error-act>{f?.act}</button></p>
-{:else if state === 'partial'}{#if missing?.length}<p class="callout err" role="alert" data-load-error="failed" data-state="partial" data-missing={missing.join('|')} {...rest}>Pacto could not read {missingSaid(missing)}, so {what} {what.endsWith('s') ? 'are' : 'is'} unknown.{' '}<button type="button" class="btn sm" onclick={again} data-load-error-act>Try again</button></p>{/if}
+{:else if state === 'error' || state === 'slow'}<p class="callout {f?.kind === 'slow' ? 'warn' : 'err'}" role="alert" data-load-error={f?.kind} data-state={state} {...rest}>{f?.text}{#if one}{' '}<button type="button" class="btn sm" onclick={again} data-load-error-act>{f?.act}</button>{/if}</p>
+{:else if state === 'partial'}{#if missing?.length}<p class="callout err" role="alert" data-load-error="failed" data-state="partial" data-missing={missing.join('|')} {...rest}>Pacto could not read {missingSaid(missing)}, so {what} {what.endsWith('s') ? 'are' : 'is'} unknown.{#if one}{' '}<button type="button" class="btn sm" onclick={again} data-load-error-act>Try again</button>{/if}</p>{/if}
 {:else if state === 'refused' && s}<p class="callout {tone}" role="alert" data-refusal data-state="refused" data-code={r?.code || undefined}>{s.cause}{' '}{#if ask}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={s.next.what} />{/snippet}</Chunk>{:else if s.next.href}<a href={s.next.href} data-refusal-next>{s.next.text}</a>{:else}<span data-refusal-next>{s.next.text}</span>{/if}{#if !ask}.{/if}{#if s.next.cli}{' '}<details class="lbl" data-refusal-code><summary>Code</summary><code class="mono">{s.next.cli}</code></details>{/if}</p>
 {:else if state === 'noMatch'}<p class="more" data-nomatch data-state="noMatch" role="status">No {where} matches “{q}”. <button type="button" class="linkb" data-nomatch-everywhere onclick={() => searchFor(q)}>Search everything for “{q}”</button></p>
 {:else}
