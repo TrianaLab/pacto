@@ -129,6 +129,8 @@ html[data-story] .drawer { inset-block-end: var(--story-dock, 0px); } html[data-
 .drawer header { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--c-border); }
 .drawer header h2 { margin: 0; font: var(--weight-semibold) var(--text-md)/var(--lh-ui) var(--font-display); overflow-wrap: anywhere; min-width: 0; }
 .drawer header .icon-btn { margin-left: auto; }
+/* R13-23 (RC50): a side panel dialog's heading carries its close control, as a drawer's does */
+.dlg-head { display: flex; align-items: center; gap: var(--sp-2); } .dlg-head h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; } .dlg-head .icon-btn { margin-left: auto; }
 .drawer .body { overflow: auto; padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
 /* R18-49: an open drawer scrolls on its own; the page behind it holds still */
 html:has(.drawer) { overflow: hidden; } .drawer .body { flex: 1 1 auto; min-block-size: 0; overscroll-behavior: contain; }
