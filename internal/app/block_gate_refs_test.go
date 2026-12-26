@@ -50,6 +50,9 @@ func TestGateReferencesBlockWithoutSettings(t *testing.T) {
 	if p, _ := pp.Plan(t.Context(), block.Change{Kind: block.KindPolicy, Name: "g", Edit: &block.Edit{Values: externalMira}}); len(p.Refusals) != 1 || !strings.Contains(p.Refusals[0].Message, "names no registry") {
 		t.Fatalf("no registry: %+v", p.Refusals)
 	}
+	if _, err := pp.Plan(t.Context(), block.Change{Kind: block.KindPolicy, Name: "g"}); codeOf(err) != refusal.ArgumentInvalid {
+		t.Fatalf("a plan with no values reads no settings: %v", err)
+	}
 }
 
 // TestGateNamesOnlyWhatSettingsHold: an external gate naming a provider
