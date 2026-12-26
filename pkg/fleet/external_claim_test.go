@@ -667,3 +667,35 @@ func TestVendorOwnerLinksExternal(t *testing.T) {
 		t.Errorf("a team owner names no vendor: %+v", v)
 	}
 }
+
+// TestExternalCallersUnionAliasDependents (R13-09): a service that stands for an external system (stripe by identity,
+// stripe-api by catalog alias) brings its declared dependents into the system's one caller list. A service's own
+// dependency on itself is no caller, and a dependent that reaches the system through two of its services is listed
+// once. ExternalOfService names the system a service stands for.
+func TestExternalCallersUnionAliasDependents(t *testing.T) {
+	q := NewQuery(externalSnap(t, BuildOptions{},
+		extContract("checkout", "1.0.0", extDep("Stripe")),
+		extContract("stripe", "1.0.0"),
+		extContract("stripe-api", "1.0.0", contract.Dependency{Name: "stripe-api", Ref: "oci://x/stripe-api"}),
+		extContract("front", "1.0.0", contract.Dependency{Name: "stripe-api", Ref: "oci://x/stripe-api"}),
+		extContract("front", "2.0.0", contract.Dependency{Name: "stripe", Ref: "oci://x/stripe"})))
+	got, err := q.ExternalCallers("stripe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ExternalCaller{
+		{Service: NewServiceKey("checkout"), Name: "checkout", Provenance: ProvenanceDeclared},
+		{Service: NewServiceKey("front"), Name: "front", Provenance: ProvenanceDeclared},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("callers = %+v, want %+v", got, want)
+	}
+	if _, err := q.ExternalCallers("nope"); err == nil {
+		t.Error("an unknown external system has callers")
+	}
+	for name, want := range map[string]ExternalKey{"stripe-api": "stripe", "stripe": "stripe", "checkout": "", "nope": ""} {
+		if got := q.ExternalOfService(name); got != want {
+			t.Errorf("ExternalOfService(%s) = %q, want %q", name, got, want)
+		}
+	}
+}
