@@ -1,0 +1,56 @@
+// The one field validator (R15-09, RC05): the server's plan check, run as the person types (debounced CHECK_MS), never a
+// client copy of its rules. Each refusal shows at the field its path names, and the form's one validation result
+// (kit/validation.ts, use:form) carries it to every control that uses the input. A check that has not answered yet, one
+// that failed and a name the server could not resolve block the confirm like any refusal: nothing unchecked reads ready.
+// Every editable form takes its field errors from here (fields.arch.test.ts); SchemaForm runs the same one.
+import { ApiError, refusalOf, whyText } from '../data/errors.ts';
+import { validation, type Rule, type Validation } from './validation.ts';
+
+export type FieldRefusal = { code: string; path?: string; message: string };
+// the plan check of the values held now: the refusals it answers ([] when the values hold)
+export type PlanCheck = () => Promise<FieldRefusal[]>;
+export const CHECK_MS = 250;
+export const CHECKING = 'Pacto is checking these values.';
+export const unchecked = (why: string) => `Pacto could not check these values (${why}), so they cannot be used yet.`;
+
+// A refusal the plan answered as an error (a 4xx carrying its code) is that refusal; anything else is a check that failed.
+async function answer(plan: PlanCheck): Promise<{ refusals: FieldRefusal[] } | { failed: string }> {
+  try { return { refusals: await plan() }; } catch (e) {
+    if (e instanceof ApiError && e.code) { const r = refusalOf(e); return { refusals: [{ code: r.code, path: r.path, message: r.message }] }; }
+    return { failed: whyText(e) };
+  }
+}
+
+// fieldResult: one field's result where its verdict arrives as words (SchemaForm's refusals at a field, beside what the
+// schema says as it is typed), so the field states its invalidity through the same result API as a form
+export const fieldResult = (field: string, why: string): Validation => validation([[field, !!why, why]]);
+
+export class FieldCheck {
+  // the refusals the check last answered (null before its first answer), and pending while it has not answered the values
+  // held now: the last answer stays drawn until the next one lands, so no field's error flickers while another is typed
+  refusals = $state<FieldRefusal[] | null>(null);
+  failed = $state('');
+  #pending = $state(true);
+  #seq = 0;
+  // job reads the values (tracked) and returns the plan check of exactly those, or null when there is nothing to check yet;
+  // field maps a refusal's path to the form's field key ('' for one that names no field of the form)
+  constructor(job: () => PlanCheck | null, private field: (path: string) => string = (p) => p) {
+    $effect(() => {
+      const plan = job(), my = ++this.#seq;
+      if (!plan) { this.refusals = []; this.failed = ''; this.#pending = false; return; }
+      this.#pending = true;
+      const t = setTimeout(() => void answer(plan).then((a) => { if (my !== this.#seq) return; this.#pending = false; if ('failed' in a) { this.failed = a.failed; this.refusals = []; } else { this.failed = ''; this.refusals = a.refusals; } }), CHECK_MS);
+      return () => clearTimeout(t);
+    });
+  }
+  get pending() { return this.#pending; }
+  // the refusals at one field
+  at(f: string): FieldRefusal[] { return (this.refusals ?? []).filter((r) => this.field(r.path ?? '') === f); }
+  of(f: string): string { return this.at(f)[0]?.message ?? ''; }
+  invalid(f: string, shown = true): 'true' | undefined { return this.of(f) && shown ? 'true' : undefined; }
+  // the form's one validation result: every refusal at its field, and a check still running or failed as the form's own
+  get result(): Validation { return validation(this.rules); }
+  get rules(): Rule[] {
+    return [['', this.pending, CHECKING], ['', !!this.failed, unchecked(this.failed)], ...(this.refusals ?? []).map((r): Rule => [this.field(r.path ?? ''), true, r.message])];
+  }
+}

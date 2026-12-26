@@ -30,20 +30,25 @@ func gatePlan(t *testing.T, e *settingsEnv, values map[string]any) block.Plan {
 
 var externalMira = map[string]any{"type": "external", "provider": "mira"}
 
-// TestGateReferencesUnjudgedWithoutSettings: with no settings published,
-// or none readable, a gate's provider stays unjudged and the plan says so;
-// a gate naming nothing reads no settings.
-func TestGateReferencesUnjudgedWithoutSettings(t *testing.T) {
+// TestGateReferencesBlockWithoutSettings (R15-09): with no settings
+// published, or none readable, a name a gate gives cannot be resolved, so
+// the plan refuses it at its field, never a note that reads ready; a gate
+// naming nothing reads no settings.
+func TestGateReferencesBlockWithoutSettings(t *testing.T) {
 	e := newSettingsEnv(t)
-	if p := gatePlan(t, e, externalMira); len(p.Refusals) != 0 || len(p.Notes) != 1 || !strings.Contains(p.Notes[0].Message, "no settings declaration is published") {
+	if p := gatePlan(t, e, externalMira); len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.NotFound || p.Refusals[0].Path != "values.provider" || !strings.Contains(p.Refusals[0].Message, "no Settings declaration is published") {
 		t.Fatalf("no settings: %+v %+v", p.Refusals, p.Notes)
 	}
 	if p := gatePlan(t, e, map[string]any{"type": "readiness", "minScore": 80}); len(p.Refusals)+len(p.Notes) != 0 {
 		t.Fatalf("a gate naming nothing: %+v %+v", p.Refusals, p.Notes)
 	}
 	e.svc.sys.refusalRepo = func(string) (*remote.Repository, error) { return nil, errors.New("no credentials") }
-	if p := gatePlan(t, e, externalMira); len(p.Refusals) != 0 || len(p.Notes) != 1 || !strings.Contains(p.Notes[0].Message, "cannot be read: no credentials") {
+	if p := gatePlan(t, e, externalMira); len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.RegistryUnreadable || !strings.Contains(p.Refusals[0].Message, "cannot be read (no credentials)") {
 		t.Fatalf("unreadable settings: %+v %+v", p.Refusals, p.Notes)
+	}
+	pp := policyPlanner{documentPlanner{block.KindPolicy}, e.svc}
+	if p, _ := pp.Plan(t.Context(), block.Change{Kind: block.KindPolicy, Name: "g", Edit: &block.Edit{Values: externalMira}}); len(p.Refusals) != 1 || !strings.Contains(p.Refusals[0].Message, "names no registry") {
+		t.Fatalf("no registry: %+v", p.Refusals)
 	}
 }
 
@@ -60,20 +65,20 @@ func TestGateNamesOnlyWhatSettingsHold(t *testing.T) {
 	if _, _, err := e.publish(t, e.person, block.Approval{}, settingsValues(settings)); err != nil {
 		t.Fatal(err)
 	}
-	if p := gatePlan(t, e, externalMira); len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.NotFound || p.Refusals[0].Path != "provider" {
+	if p := gatePlan(t, e, externalMira); len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.NotFound || p.Refusals[0].Path != "values.provider" {
 		t.Fatalf("unknown provider: %+v", p.Refusals)
 	}
 	if p := gatePlan(t, e, map[string]any{"type": "external", "provider": "eval"}); len(p.Refusals)+len(p.Notes) != 0 {
 		t.Fatalf("a known provider: %+v %+v", p.Refusals, p.Notes)
 	}
-	if p := gatePlan(t, e, map[string]any{"type": "progressive", "waves": 1, "budget": 20, "budgetSource": "prom"}); len(p.Refusals) != 1 || p.Refusals[0].Path != "budgetSource" {
+	if p := gatePlan(t, e, map[string]any{"type": "progressive", "waves": 1, "budget": 20, "budgetSource": "prom"}); len(p.Refusals) != 1 || p.Refusals[0].Path != "values.budgetSource" {
 		t.Fatalf("a budget source Settings lacks: %+v", p.Refusals)
 	}
 	if p := gatePlan(t, e, map[string]any{"type": "progressive", "waves": 1, "budget": 20, "budgetSource": "eval"}); len(p.Refusals) != 0 {
 		t.Fatalf("a known budget source: %+v", p.Refusals)
 	}
 	approval := map[string]any{"type": "approval", "approvers": []any{"team:release", "ana@acme.com", "role:sre"}}
-	if p := gatePlan(t, e, approval); len(p.Refusals) != 1 || p.Refusals[0].Path != "approvers" || !strings.Contains(p.Refusals[0].Message, "team release") {
+	if p := gatePlan(t, e, approval); len(p.Refusals) != 1 || p.Refusals[0].Path != "values.approvers" || !strings.Contains(p.Refusals[0].Message, "team release") {
 		t.Fatalf("unknown team: %+v", p.Refusals)
 	}
 	approval["approvers"] = []any{"team:payments", "ana@acme.com"}

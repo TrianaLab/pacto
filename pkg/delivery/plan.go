@@ -280,6 +280,9 @@ type PlanInput struct {
 	// BreakGlassMinutes is the published ClassPolicy.BreakGlassMinutes: the
 	// longest break-glass elevation, zero when break-glass is off.
 	BreakGlassMinutes int32
+	// ReplicaMax is, for a scale-override, the most replicas the Stage's
+	// namespace has room for (ReplicaBound); nil when Pacto read no quota.
+	ReplicaMax *int
 	// DeclaredGates are the gate blocks the platform map's ladder step into
 	// the Stage lists, which a promote plans as verdicts cited by the
 	// block (declaredGates); nil when none applies.
@@ -572,6 +575,9 @@ func admitRefusal(in PlanInput) string {
 	}
 	if why := AdmitDay2(in.Spec, in.Namespace, in.Now, in.BreakGlassMinutes); why != "" {
 		return why
+	}
+	if r := in.Spec.Params.Replicas; in.Spec.Type == TypeScaleOverride && in.ReplicaMax != nil && r != nil && int(*r) > *in.ReplicaMax {
+		return replicaRange(*in.ReplicaMax, *r) + ": the namespace's pod quota leaves room for no more"
 	}
 	if why := rotateRefusal(in); why != "" {
 		return why

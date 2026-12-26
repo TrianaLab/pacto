@@ -257,11 +257,21 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 }
 
 // sensitiveName reports whether the key at path at reads sensitive by its
-// name on a field not typed as a number or a flag: a string set on a count
-// (maxContextTokens) is that field's type mistake, not a credential.
+// name on a field not typed as a number or a flag and not closed to a set
+// of words: a string set on a count (maxContextTokens) is that field's type
+// mistake, and a word outside an enum (installationKeyAlgorithm) is that
+// field's range mistake, never a credential (R15-09: the sensitive refusal
+// hid the range refusal, and settings dropped both).
 func sensitiveName(doc map[string]any, at []string) bool {
-	switch schemax.NodeAt(doc, at)["type"] {
+	node := schemax.NodeAt(doc, at)
+	switch node["type"] {
 	case "integer", "number", "boolean":
+		return false
+	}
+	if _, closed := node["enum"]; closed {
+		return false
+	}
+	if _, closed := node["const"]; closed {
 		return false
 	}
 	return schemax.SensitiveKey(at[len(at)-1])

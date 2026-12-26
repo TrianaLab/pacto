@@ -66,7 +66,7 @@ test.describe('UC-DAY2-OP', () => {
     await selects(fld(d, /Reverts after/));
     await edits(fld(d, /^Reason/), 'load test e2e');
     // the field names the bound the namespace ResourceQuota leaves (delivery.NamespaceQuota) inside the promoter's
-    await expect(d, 'replicas are bounded').toContainText(/Replicas\s*From \d+ to \d+: the contract allows \d+ to \d+; ResourceQuota \S+ leaves room for \d+ more pods? \(\d+ run now\)/, { timeout: 5000 });
+    await expect(d, 'replicas are bounded').toContainText(/Replicas\s*From \d+ to \d+: ResourceQuota \S+ leaves room for \d+ more pods? \(\d+ run now\)/, { timeout: 5000 });
   });
   test('[UC-DAY2-OP] edge: Rotate secret offers to restart the consumers that read it', async ({ page }) => {
     const d = await day2(page, 'Rotate secret');

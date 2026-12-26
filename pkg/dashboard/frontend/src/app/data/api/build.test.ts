@@ -3,7 +3,7 @@
 // value and who follows each ladder (the default ladder plus its exceptions).
 import { describe, it, expect } from 'vitest';
 import { mapOf, edFrom, edGraph, mapDoc, edDiff, type PlatformMap } from './arrives.ts';
-import { envNameCheck, edInsertStep, checkKinds, effectiveOf, approversOf, ladderFor, followsLine, edCheck, ruleErr, ruleValues } from './build.ts';
+import { envNameCheck, edInsertStep, checkKinds, effectiveOf, approversOf, ladderFor, followsLine, edCheck, ruleValues } from './build.ts';
 
 const meta = { asOf: '2026-12-12T10:00:00Z', completeness: 'complete' };
 const ENV = { environmentNames: ['test', 'staging', 'prod'], environmentTiers: { prod: 'prod' }, environments: [], ...meta,
@@ -86,7 +86,6 @@ describe('the checks on a step', () => {
   });
   it('adds a new check as a gate block on the step, refusing a second of a kind', () => {
     const m = map(); const d = edFrom(m);
-    expect(edCheck(m, d, 'main', 'test>prod', { t: 'approval', who: '', n: 1 })).toEqual(['ParameterRequired', 'Pick who approves.']);
     expect(edCheck(m, d, 'main', 'test>prod', { t: 'approval', who: 'team:platform', n: 1 })?.[0]).toBe('GateAlreadyOnStep');
     expect(edCheck(m, d, 'main', 'test>prod', { t: 'readiness', min: 80 })).toBeNull();
     expect(d.pol).toEqual({ 'readiness-into-prod': { type: 'readiness', minScore: 80 } });
@@ -95,8 +94,9 @@ describe('the checks on a step', () => {
     expect(d.pol?.approval).toEqual({ type: 'approval', approvers: ['team:platform'], count: 1 });
     expect(edDiff(m, d)).toContain('Change the approval check approval');
   });
-  it('turns a rule into its gate block and says what it still needs', () => {
-    expect(ruleErr({ t: 'progressive', waves: '50,10' })).toContain('rising');
+  it('turns a rule into its gate block as typed, for the plan check to judge (R15-09)', () => {
+    expect(ruleValues({ t: 'progressive', waves: '50,10' })).toMatchObject({ waves: 3, sizes: ['50%', '10%'] });
+    expect(ruleValues({ t: 'progressive', waves: '' })).toEqual({ type: 'progressive', waves: 1 });
     expect(ruleValues({ t: 'progressive', waves: '10,50,100', wait: '5m', budget: 20 })).toEqual({ type: 'progressive', waves: 3, sizes: ['10%', '50%'], wait: '5m', budget: 20 });
     expect(ruleValues({ t: 'window', days: ['sat'], hours: '' }, 'UTC')).toEqual({ type: 'window', timezone: 'UTC', days: ['sat'] });
   });

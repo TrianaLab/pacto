@@ -4,13 +4,15 @@ import { guarded } from './keep.ts';
 // `why`) and the Review itself, which lists every reason the form would refuse later. A disabled action always shows its
 // reason beside it (kit/Act.svelte). Every name rule says itself in one wording (nameWhy).
 export type Rule = [field: string, failing: unknown, why: string];
-export type Validation = { ok: boolean; why: string; of: (field: string) => string; reasons: { field: string; why: string }[] };
+// invalid: a field's aria-invalid, from the same result, once shown (left, typed in or tried) (fields.arch.test.ts: no field states its invalidity any other way)
+export type Validation = { ok: boolean; why: string; of: (field: string) => string; invalid: (field: string, shown?: boolean) => 'true' | undefined; reasons: { field: string; why: string }[] };
 
 // validation: the first failing rule of each field is its message; why is the first of them all ('' when the form holds)
 export function validation(rules: Rule[]): Validation {
   const reasons: { field: string; why: string }[] = [];
   for (const [field, failing, why] of rules) if (failing && !reasons.some((r) => r.field === field)) reasons.push({ field, why });
-  return { ok: !reasons.length, why: reasons[0]?.why ?? '', of: (f) => reasons.find((r) => r.field === f)?.why ?? '', reasons };
+  const of = (f: string) => reasons.find((r) => r.field === f)?.why ?? '';
+  return { ok: !reasons.length, why: reasons[0]?.why ?? '', of, invalid: (f, shown = true) => (of(f) && shown ? 'true' : undefined), reasons };
 }
 
 // A Kubernetes name (a service, a cluster, an environment): lower-case letters, digits and dashes, starting and ending

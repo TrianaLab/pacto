@@ -123,8 +123,14 @@ func (s *Server) deliveryDay2Facts(ctx context.Context, in *day2FactsInput) (*da
 	if out.Body.Day2Facts, err = r.Day2Facts(ctx, in.Namespace, in.Stage); err != nil {
 		return nil, err
 	}
-	if q := out.Body.Day2Facts; q.Pods != nil && q.PodsUsed != nil && q.Replicas != nil {
-		out.Body.Max = int32(max(0, min(int64(delivery.MaxReplicas), int64(*q.Replicas)+*q.Pods-*q.PodsUsed)))
+	// the one bound the plan refuses a scale-override past (delivery.ReplicaBound)
+	if q := out.Body.Day2Facts; q.Pods != nil && q.PodsUsed != nil {
+		nq := delivery.NamespaceQuota{Pods: int(*q.Pods), Used: int(*q.PodsUsed)}
+		if q.Replicas != nil {
+			running := int(*q.Replicas)
+			nq.Running = &running
+		}
+		out.Body.Max = int32(nq.MaxReplicas())
 	}
 	return out, nil
 }

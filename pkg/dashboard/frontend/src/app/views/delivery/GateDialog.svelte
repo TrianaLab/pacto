@@ -34,7 +34,9 @@
   import { ageWords, vulnRuleWords } from '../../data/delivery.ts';
   import { mapPlan, mapCount } from '../../data/builder/mapReview.ts';
   import { readMap, edLoad, edSave, gateEdit, gateLift, slugName, type EditRule } from '../../data/delivery.ts';
-  import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE, ruleErr } from '../../data/delivery.ts';
+  import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE } from '../../data/delivery.ts';
+  import { CHECKING } from '../../kit/fieldCheck.svelte.ts';
+  import type { Validation } from '../../kit/validation.ts';
   import { ladderChecks } from '../../data/verdict.ts';
   import { byGroup } from '../../data/delivery.ts';
   import GateRule from './GateRule.svelte';
@@ -108,8 +110,10 @@
   const editGate = () => { if (!ed || !G) return; const rule = $state.snapshot(ed.rule) as EditRule; if (rule.t === 'approval' && !rule.who) rule.who = approversOf(G, G.block ? full?.bvals?.[G.block] : undefined).join(', '); editing = { name: ed.name, lid: lad || stepLid(), seg: r ? `${from || stepFrom()}>${r.id}` : '', rule }; };
   const liftGate = () => { if (!lift || !r) return; const lid = lad || stepLid(); editing = { lid, seg: `${from || stepFrom(lid)}>${r.id}`, rule: $state.snapshot(lift.rule) as EditRule }; };
   const stepFrom = (lid = lad || stepLid()) => { const l = L.find((x) => x.id === lid); const i = l && r ? l.path.indexOf(r.id) : -1; return l && i > 0 ? l.path[i - 1] : ''; };
-  // prevent, do not report: a rule that lacks a value says which, and Add to draft waits for it
-  const lacks = $derived(editing ? ruleErr(editing.rule) : '');
+  // prevent, do not report: Add to draft waits on the rule's one validation result, the plan check of its gate block
+  // (GateRule, R15-09): a refusal, a check still running or one that failed keeps it off with the reason beside it
+  let ruleV = $state<Validation | undefined>(undefined);
+  const lacks = $derived(editing ? (ruleV ? ruleV.why : CHECKING) : '');
   const save = () => { const e = editing; if (!e || !full) return; edit((x) => edCheck(full!, x, e.lid, e.seg, e.rule, e.name), `${gateName(e.rule.t)} is set in this draft.`); if (!err) editing = null; };
   const stepLid = () => (r && G ? L.find((l) => l.path.some((x, i) => i && x === r.id && (!from || l.path[i - 1] === from) && l.gates[`${l.path[i - 1]}>${x}`]?.some((y) => y.type === G.type)))?.id ?? '' : '');
   // Remove: the gate leaves each step it is on (this step, or the one picked under Where it is used) in the draft
@@ -144,7 +148,7 @@
   <!-- a gate's form is titled with what it adds where, and says whom it would hold before it is added (U33, RC29) -->
   <h4 class="h4" data-gr-title>{editing.name ? `Change ${gateName(editing.rule.t)}` : `New gate: ${gateName(editing.rule.t)}`} <span class="more">on {on}</span></h4>
   <p class="more" data-gr-holds>{#if !svcsHere}…{:else if !svcsHere.known}Pacto cannot tell which services have a Stage in {r?.name ?? 'this environment'}: unknown.{:else if svcsHere.total}{`It would hold every promotion into ${r?.name} of ${factSaid(svcsHere)}: ${stages.join(', ')}${svcsHere.more ? ` and ${factMore(svcsHere, stages.length)} more` : ''}.`}{:else}{`No service has a Stage in ${r?.name ?? 'this environment'} yet, so it holds nothing until one does.`}{/if}</p>
-  <GateRule bind:r={editing.rule} {id} />{#if err && errAt === id}<Refusal r={{ code: err[0], message: err[1] }} />{/if}<div class="actions"><Act action="local" class="btn primary" data-gr-save={id} why={lacks} onclick={save}>Add to draft</Act><button type="button" class="btn" onclick={() => { editing = null; err = null; errAt = ''; }}>Cancel</button></div></div>{/if}{/snippet}
+  <GateRule bind:r={editing.rule} {id} name={editing.name ?? ''} bind:result={ruleV} />{#if err && errAt === id}<Refusal r={{ code: err[0], message: err[1] }} />{/if}<div class="actions"><Act action="local" class="btn primary" data-gr-save={id} why={lacks} onclick={save}>Add to draft</Act><button type="button" class="btn" onclick={() => { editing = null; err = null; errAt = ''; }}>Cancel</button></div></div>{/if}{/snippet}
 {#if place === 'card'}<h3 class="h4 mt-ch lm-dh" id="mtc-h" tabindex="-1">{@render head()}</h3>{:else}<h2 tabindex="-1" class="lm-dh">{@render head()}</h2>{/if}
 {#if !G && r}
   {#each stepLads as l (l.id)}{@const gs = gatesOn(l)}{@const key = `${l.id}|${seg}`}{@const sp = byGroup(gs)}{@const kinds = checkKinds(gs)}{@const cc = ladderChecks(l.name, from, r.id, sp.proposed.map((g) => g.label || g.type))}

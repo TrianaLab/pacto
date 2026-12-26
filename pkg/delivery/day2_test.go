@@ -295,3 +295,42 @@ func TestRotateSecretRecordHasNoValue(t *testing.T) {
 		t.Fatalf("the claim and key travel: %+v", spec.Params)
 	}
 }
+
+// boundSources is a plan's sources that read the room a namespace's pod
+// quota leaves (ReplicaBound), or none.
+type boundSources struct {
+	fakeSources
+	room int
+	read bool
+}
+
+func (b *boundSources) ReplicaMax(context.Context, StageObject) (int, bool) { return b.room, b.read }
+
+// TestScaleOverridePastTheQuotaRoom (R15-09): a scale-override past what
+// the pod quota leaves room for is refused by the plan with the bound
+// AdmitDay2 words, the one rule the dialog shows; with no quota read the
+// operation's own bound stands.
+func TestScaleOverridePastTheQuotaRoom(t *testing.T) {
+	scale := func(n int32) OperationSpec {
+		return OperationSpec{Type: TypeScaleOverride, Reason: "the sale", Params: Params{Replicas: &n, ExpiresAt: day2Now.Add(time.Hour).Format(time.RFC3339)}}
+	}
+	plan := func(src PlanSources, n int32) Plan {
+		in, err := AssemblePlanInput(context.Background(), src, scale(n), StageObject{}, ClassHuman, day2Now, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return PlanFor(context.Background(), in)
+	}
+	if p := plan(&boundSources{room: 10, read: true}, 15); p.Predicted != PredictRejected || p.Conflicts[0] != "ParameterOutOfRange: replicas must be between 0 and 10, not 15: the namespace's pod quota leaves room for no more" {
+		t.Fatalf("past the room: %+v", p)
+	}
+	if p := plan(&boundSources{room: 10, read: true}, 10); p.Predicted == PredictRejected {
+		t.Fatalf("at the room: %+v", p.Conflicts)
+	}
+	if p := plan(&boundSources{read: false}, 15); p.Predicted == PredictRejected {
+		t.Fatalf("no quota read: %+v", p.Conflicts)
+	}
+	if p := plan(&fakeSources{}, 1001); p.Predicted != PredictRejected || p.Conflicts[0] != "ParameterOutOfRange: replicas must be between 0 and 1000, not 1001" {
+		t.Fatalf("past the operation's bound: %+v", p)
+	}
+}

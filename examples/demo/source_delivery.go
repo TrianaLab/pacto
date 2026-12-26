@@ -1159,6 +1159,12 @@ func (d *demoDelivery) orgPlan(req delivery.Request, spec delivery.OperationSpec
 func (d *demoDelivery) promoterPlan(spec delivery.OperationSpec, st *delivery.StageObject, actor story.Persona) delivery.Plan {
 	in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock(),
 		Namespace: st.Metadata.Namespace, BreakGlassMinutes: demoBreakGlassMinutes}
+	if spec.Type == delivery.TypeScaleOverride { // the bound the day-2 facts serve as max (delivery.ReplicaBound)
+		if q, _ := d.Quota(context.Background(), st.Metadata.Namespace, st.Spec.WorkloadOf()); q != nil {
+			n := q.MaxReplicas()
+			in.ReplicaMax = &n
+		}
+	}
 	if spec.Facet == delivery.FacetRestore { // a restore or a backup
 		in.Running, in.Namespace = st.Status.Pointer, st.Metadata.Namespace
 		if in.Spec.Params.To == "" {

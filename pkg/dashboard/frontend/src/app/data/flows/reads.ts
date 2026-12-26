@@ -10,9 +10,14 @@ export const readBlock = (q: Parameters<typeof api.blockGet>[0]) => api.blockGet
 export const listBlocks = (q: Parameters<typeof api.blockList>[0]) => api.blockList(q);
 // planChange: the server's plan of a change before anything is written; a proposal plans as a draft for the owning team
 export const planChange = (c: BlockChangeBody, proposing = false) => (proposing ? api.blockDraftAskPlan(c) : api.blockPlan(c));
-// readAllowedHosts (R7-30, RC05): the hosts a data source URL may name (the settings block's sources.allowedHosts), so a
-// connect form states the rule before a wrong guess; null when it cannot be read
-export const readAllowedHosts = () => api.blockList({ kind: 'settings', pageSize: 1 }).then((l) => { const v = (l.blocks?.[0] as { values?: { sources?: { allowedHosts?: string[] } } } | undefined)?.values?.sources?.allowedHosts; return Array.isArray(v) ? v : null; }, () => null);
+// The newest settings declaration's values, which a form reads to state its rule before anything is typed (R7-30, R15-09:
+// the plan check judges against the same declaration); null when it cannot be read
+type SettingsValues = { sources?: { allowedHosts?: string[] }; delivery?: { gates?: { providers?: { name?: string }[] } } };
+const readSettingsValues = () => api.blockList({ kind: 'settings', pageSize: 1 }).then((l) => ((l.blocks?.[0] as { values?: SettingsValues } | undefined)?.values ?? null), () => null);
+// readAllowedHosts: the hosts a data source URL may name (sources.allowedHosts)
+export const readAllowedHosts = () => readSettingsValues().then((v) => { const h = v?.sources?.allowedHosts; return Array.isArray(h) ? h : v ? [] : null; });
+// readGateProviders: the providers an external gate or an error budget may name (delivery.gates.providers)
+export const readGateProviders = () => readSettingsValues().then((v) => (v ? (v.delivery?.gates?.providers ?? []).map((p) => p.name ?? '').filter(Boolean) : null));
 // readInbox: the delivery inbox (the path to production's ladder)
 export const readInbox = (q: Parameters<typeof api.deliveryInbox>[0]) => api.deliveryInbox(q);
 

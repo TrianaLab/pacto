@@ -167,7 +167,7 @@ func TestGateTypeOncePerStepOnLadderAndPolicyPlans(t *testing.T) {
 	delete(gates, "managers")
 	ctx = WithBlockCaller(t.Context(), BlockCaller{Map: &m, Gates: gates})
 	pp := policyPlanner{documentPlanner{block.KindPolicy}, nil}
-	p, err = pp.Plan(ctx, block.Change{Kind: block.KindPolicy, Name: "managers", Edit: &block.Edit{Values: map[string]any{"type": "approval", "approvers": []any{"team:release"}}}})
+	p, err = pp.Plan(ctx, block.Change{Kind: block.KindPolicy, Name: "managers", Edit: &block.Edit{Values: map[string]any{"type": "approval", "approvers": []any{"role:release-manager"}}}})
 	if err != nil || len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.GateAlreadyOnStep || !strings.Contains(p.Refusals[0].Message, "two-approvers") {
 		t.Fatalf("policy: %+v %v", p.Refusals, err)
 	}

@@ -41,19 +41,24 @@ const open = async (type: string, env: typeof ENV = ENV, pol: unknown[] = []) =>
   return g.querySelector<HTMLElement>('.mt-card')!;
 };
 const draft = () => (drafts.read('platform-map', 'platform')?.value ?? null) as ReturnType<typeof JSON.parse>;
+// R15-09: Add to draft waits on the rule's field validator, the plan check of its gate block, which answers no refusal here
+const fine = () => vi.spyOn(api, 'blockPlan').mockResolvedValue({ refusals: [] } as never);
+const saveWhenChecked = async (card: HTMLElement) => { const b = () => card.querySelector<HTMLButtonElement>('[data-gr-save]')!; await vi.waitFor(() => expect(b().disabled || b().getAttribute('aria-disabled') === 'true').toBe(false), { timeout: 3000 }); b().click(); await settle(); };
 
 describe('a gate on a step', () => {
   it('opens Edit gate prefilled with its rule and puts the edit in the draft', async () => {
-    const plan = vi.spyOn(api, 'blockPlan');
+    const plan = fine();
     const card = await open('readiness');
     expect(card.querySelector('[data-geff="readiness"]')?.textContent).toBe('80');
     const edit = card.querySelector<HTMLButtonElement>('[data-gedit]')!;
     expect(edit.textContent).toBe('Edit gate');
     edit.click(); await settle();
     expect(card.querySelector<HTMLInputElement>('[data-grmin="g"]')!.value).toBe('80');
-    card.querySelector<HTMLButtonElement>('[data-gr-save="g"]')!.click(); await settle();
+    await saveWhenChecked(card);
     expect(draft().pol).toEqual({ readiness: { type: 'readiness', minScore: 80 } });
-    expect(plan).not.toHaveBeenCalled();
+    // only the field validator planned: the gate block as typed, never the platform map
+    expect(plan.mock.calls.map(([c]) => (c as { kind: string }).kind)).toEqual(expect.arrayContaining(['policy']));
+    expect(plan.mock.calls.every(([c]) => (c as { kind: string }).kind === 'policy')).toBe(true);
   });
 
   it('takes the gate off the step in the shared draft, published only by the unsaved changes bar (#600 M15l)', async () => {
@@ -70,11 +75,12 @@ describe('a gate on a step', () => {
 
   it('opens Edit gate for every gate a block sets, with the block\'s own rule (#600 M15l)', async () => {
     const W = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ ...ENV.ladders[0].segments[0], gates: [{ type: 'window', rule: 'Set by the gate block office-hours', state: 'clear', stages: 0, block: 'office-hours', group: 'platform' }] }] }] };
+    fine();
     const card = await open('window', W, [{ kind: 'policy', name: 'office-hours', values: { type: 'window', timezone: 'UTC', days: ['sat', 'sun'], hours: '09:00-17:00' } }]);
     await vi.waitFor(() => expect(card.querySelector('[data-gedit]')).not.toBeNull());
     card.querySelector<HTMLButtonElement>('[data-gedit]')!.click(); await settle();
     expect([...card.querySelectorAll<HTMLInputElement>('[data-grule="window"] input[type=checkbox]')].filter((c) => c.checked).length).toBe(2);
-    card.querySelector<HTMLButtonElement>('[data-gr-save="g"]')!.click(); await settle();
+    await saveWhenChecked(card);
     expect(draft().pol['office-hours']).toMatchObject({ type: 'window', days: ['sat', 'sun'], hours: '09:00-17:00' });
   });
 
@@ -98,9 +104,10 @@ describe('a gate on a step', () => {
   it('sets a waves or error budget gate only the Stages set on the platform map, in place (#600 M15p)', async () => {
     const env = structuredClone(ENV);
     env.ladders[0].segments[0].gates.push({ type: 'budget', rule: 'At least 25% of the error budget remains', state: 'clear', stages: 1, group: 'services' });
+    fine();
     const card = await open('budget', env);
     card.querySelector<HTMLButtonElement>('[data-glift]')!.click(); await settle();
-    card.querySelector<HTMLButtonElement>('[data-gr-save="g"]')!.click(); await settle();
+    await saveWhenChecked(card);
     expect(draft().ladders[0].gates).toEqual({ 'dev>prod': ['progressive-into-prod'] });
     expect(draft().pol['progressive-into-prod']).toEqual({ type: 'progressive', waves: 1, budget: 25 });
     expect(gateLift({ type: 'waves', rule: 'Moves in 4 waves, each verified before the next' }, 'prod')).toEqual({ name: 'progressive-into-prod', rule: { t: 'progressive', waves: '25,50,75,100', wait: '', budget: null } });
@@ -108,6 +115,7 @@ describe('a gate on a step', () => {
   });
 
   it('adds an approval check from a team picked from the real teams, and names the kinds the step cannot take', async () => {
+    fine();
     const card = await open('');
     expect([...card.querySelectorAll('[data-gwhy]')].map((x) => x.getAttribute('data-gwhy'))).toEqual(['vulnerability', 'check']);
     expect(card.querySelector('[data-gwhy="check"]')?.textContent).toContain('Every promotion runs it already');
@@ -120,7 +128,7 @@ describe('a gate on a step', () => {
     const pick = card.querySelector<HTMLSelectElement>('[data-appr-pick]')!;
     await vi.waitFor(() => expect(pick.querySelector('option[value="platform"]')).not.toBeNull());
     pick.value = 'platform'; pick.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
-    card.querySelector<HTMLButtonElement>('[data-gr-save]')!.click(); await settle();
+    await saveWhenChecked(card);
     expect(draft().pol['approval-into-prod']).toEqual({ type: 'approval', approvers: ['team:platform'], count: 1 });
     expect(draft().ladders[0].gates).toEqual({ 'dev>prod': ['approval-into-prod'] });
     // round 3 W04 (RC05): the kind now on the step keeps Add a gate off, its reason beside it, and no second form opens

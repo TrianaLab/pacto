@@ -39,6 +39,15 @@ func TestQuotaReadsTheTightestPodQuota(t *testing.T) {
 	}
 	if none, err := d.Quota(t.Context(), "other", delivery.WorkloadRef{}); none != nil || err != nil {
 		t.Errorf("no quota: %+v %v", none, err)
+	}	// the plan's bound is the same room (delivery.ReplicaBound): none without a quota
+	st := delivery.StageObject{Spec: delivery.StageSpec{Workload: &delivery.WorkloadRef{Kind: "Deployment", Name: "billing"}}}
+	st.Metadata.Namespace = "prod"
+	if n, ok := (planSources{d: d}).ReplicaMax(t.Context(), st); !ok || n != 5 {
+		t.Errorf("the plan's bound: %d %v", n, ok)
+	}
+	st.Metadata.Namespace = "other"
+	if _, ok := (planSources{d: d}).ReplicaMax(t.Context(), st); ok {
+		t.Error("a bound with no quota")
 	}
 }
 

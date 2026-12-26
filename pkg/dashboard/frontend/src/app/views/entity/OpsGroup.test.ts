@@ -224,7 +224,7 @@ describe('the day-2 operations dialog', () => {
     expect(g.querySelector('.ops-facts')!.textContent).toContain('ResourceQuota pods: pods 36 of 40 used, room for 4 more');
     g.querySelector<HTMLButtonElement>('[data-op^="scale-override|"]')!.click();
     await settle();
-    expect(document.querySelector('[role=dialog] input[data-opf=replicas]')!.closest('label')!.textContent).toContain('From 0 to 7: the contract allows 0 to 1000; ResourceQuota pods leaves room for 4 more pods (3 run now)');
+    expect(document.querySelector('[role=dialog] input[data-opf=replicas]')!.closest('label')!.textContent).toContain('From 0 to 7: ResourceQuota pods leaves room for 4 more pods (3 run now)');
     ui.dialog = null; flushSync();
     g.querySelector<HTMLButtonElement>('[data-op^="rotate-secret|"]')!.click();
     await settle();

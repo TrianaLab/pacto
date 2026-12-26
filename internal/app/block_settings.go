@@ -22,7 +22,6 @@ import (
 	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry/remote"
 
-	"github.com/trianalab/pacto/v5/pkg/anypath"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/oci"
@@ -358,10 +357,12 @@ func (p policyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 		return removalPlan(c), nil
 	}
 	out, err := p.documentPlanner.Plan(ctx, c)
-	if err != nil || len(out.Refusals) > 0 {
+	if err != nil {
 		return out, err
 	}
-	out.Refusals, out.Notes = p.references(ctx, c)
+	// every field is judged at once: a name Settings does not hold (or
+	// cannot resolve) is refused beside the document's own refusals
+	out.Refusals = append(out.Refusals, block.CheckReferences(block.DocumentOf(block.KindPolicy), c.Edit.Values, p.settingsRead(ctx, c.Registry))...)
 	bc := BlockCallerOf(ctx)
 	if len(out.Refusals) > 0 || bc.Map == nil {
 		return out, nil
@@ -384,66 +385,20 @@ func removalPlan(c block.Change) block.Plan {
 	return block.Plan{IntentDigest: filesDigest(map[string][]byte{"removed": []byte(c.Name)}), Detail: DocumentPlan{Changed: []string{}}}
 }
 
-// references is NotFound for what gate c names that the newest settings
-// declaration under c's registry does not hold: an external gate's
-// provider and a progressive gate's budgetSource (delivery.gates.providers)
-// and an approval gate's team:<name>
-// approvers (declare.teams, when Settings lists teams). With no registry,
-// no settings published or none readable, they stay unjudged, said as a
-// note. A person or a role an approval names is never judged here.
-func (p policyPlanner) references(ctx context.Context, c block.Change) ([]refusal.Refusal, []block.Note) {
-	v := c.Edit.Values
-	provider, _ := v["provider"].(string)
-	budgetSource, _ := v["budgetSource"].(string)
-	var teams []string
-	approvers, _ := v["approvers"].([]any) // decoded values: CheckDocument accepted a list of strings
-	for _, a := range approvers {
-		if t, ok := strings.CutPrefix(a.(string), "team:"); ok {
-			teams = append(teams, t)
+// settingsRead reads, once a reference needs it, the newest settings
+// declaration under registry: none with no registry or none published,
+// and why when it cannot be read.
+func (p policyPlanner) settingsRead(ctx context.Context, registry string) block.SettingsRead {
+	return func() (map[string]any, string) {
+		if registry == "" {
+			return nil, "this plan names no registry"
 		}
-	}
-	if provider == "" && budgetSource == "" && len(teams) == 0 {
-		return nil, nil
-	}
-	var settings map[string]any
-	var err error
-	if c.Registry != "" {
-		settings, _, err = p.s.readDeclaration(ctx, settingsStore(c.Registry), "")
-	}
-	if settings == nil {
-		why := "no settings declaration is published under the registry"
+		settings, _, err := p.s.readDeclaration(ctx, settingsStore(registry), "")
 		if err != nil {
-			why = "the settings declaration cannot be read: " + refusal.Cause(ctx, err)
+			return nil, refusal.Cause(ctx, err)
 		}
-		return nil, []block.Note{{Code: refusal.NotFound, Path: "provider", Message: why + ", so the provider and team approvers this gate names are not judged"}}
+		return settings, ""
 	}
-	var out []refusal.Refusal
-	providers := settingNames(settings, "delivery", "gates", "providers")
-	for path, name := range map[string]string{"provider": provider, "budgetSource": budgetSource} {
-		if name != "" && !slices.Contains(providers, name) {
-			out = append(out, *refusal.New(refusal.NotFound, path, "the provider "+name+" is not one of delivery.gates.providers in Settings: add it there first (a person does), or name one that is"))
-		}
-	}
-	declared, _ := anypath.Get(settings, "declare", "teams").(map[string]any)
-	for _, t := range teams {
-		if _, ok := declared[t]; len(declared) > 0 && !ok {
-			out = append(out, *refusal.New(refusal.NotFound, "approvers", "the team "+t+" is not one of declare.teams in Settings: name a team it lists"))
-		}
-	}
-	return out, nil
-}
-
-// settingNames is the name of each entry of the list at path in m.
-func settingNames(m map[string]any, path ...string) []string {
-	var out []string
-	list, _ := anypath.Get(m, path...).([]any)
-	for _, e := range list {
-		if e, ok := e.(map[string]any); ok {
-			name, _ := e["name"].(string)
-			out = append(out, name)
-		}
-	}
-	return out
 }
 
 // wouldHoldNow counts the operations not yet concluded on the Stages of

@@ -567,6 +567,17 @@ type planSources struct {
 	stage *delivery.StageObject
 }
 
+// ReplicaMax is the most replicas the Stage's namespace has room for under
+// its tightest pod quota (delivery.ReplicaBound), the bound the day-2 facts
+// read serves as max: false with no quota bounding pods, or none read.
+func (p planSources) ReplicaMax(ctx context.Context, stage delivery.StageObject) (int, bool) {
+	q, err := p.d.Quota(ctx, stage.Metadata.Namespace, stage.Spec.WorkloadOf())
+	if err != nil || q == nil {
+		return 0, false
+	}
+	return q.MaxReplicas(), true
+}
+
 // Backups lists the backups in ns, so the restore gate reads the inventory
 // the restore dialog lists (delivery.BackupSource).
 func (p planSources) Backups(ctx context.Context, ns string) ([]delivery.Backup, error) {

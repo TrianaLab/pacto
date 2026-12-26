@@ -81,8 +81,8 @@ describe('R13-13: every guarded form asks before any close drops its input (RC83
     expect(calls.length).toBeGreaterThan(0);
     for (const c of calls) expect(c.l, `${c.rel}: a close of the map's focus asks mayClose first`).toMatch(/mayClose\(\)\)\s*mZoomOut\(F\)/);
   });
-  it('the gate rule panel holds the guard', () => {
-    expect(files.find((f) => f.rel === 'views/delivery/GateRule.svelte')?.src).toMatch(/use:guarded=/);
+  it('the gate rule panel holds the guard (use:form registers it, R15-09)', () => {
+    expect(files.find((f) => f.rel === 'views/delivery/GateRule.svelte')?.src).toMatch(/use:(guarded|form)=/);
   });
 });
 

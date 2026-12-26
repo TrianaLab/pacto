@@ -56,7 +56,7 @@
   export function flat(v: Record<string, unknown> | undefined, at = ''): Record<string, string> {
     return Object.fromEntries(Object.entries(v ?? {}).flatMap(([k, x]) => x && typeof x === 'object' && !Array.isArray(x) ? Object.entries(flat(x as Record<string, unknown>, at + k + '.')) : [[at + k, Array.isArray(x) ? JSON.stringify(x) : String(x)]]));
   }
-  export const CHECK_MS = 250;
+  export { CHECK_MS } from './fieldCheck.svelte.ts';
   // limitsSaid: a field's limits in words (one of a, b; at least n; at most m), for a page that lists the fields a schema
   // asks for without drawing their controls (the create flow's choices step, R5-37)
   export const limitsSaid = (x: JsonSchema) => [x.enum ? `one of ${x.enum.map(String).join(', ')}` : '', x.minimum != null ? `at least ${x.minimum}` : '', x.maximum != null ? `at most ${x.maximum}` : ''].filter(Boolean).join(', ');
@@ -231,6 +231,7 @@
 
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
+  import { FieldCheck, fieldResult } from './fieldCheck.svelte.ts';
 
   type Props = {
     schema: JsonSchema;
@@ -300,29 +301,24 @@
   $effect(() => { for (const l of all) if (vals[l.k] == null && l.s.default != null) untrack(() => (vals[l.k] = String(l.s.default))); });
 
   const prefix = $derived(atPath ?? (env ? `environments[${env}].values.` : 'values.'));
-  let refusals = $state<Refusal[] | null>(null);
   // the values the refusals answer: a field's refusal clears the moment its value changes (cold test 5 M15)
   let judged = $state<Record<string, string>>({});
-  let failed = $state('');
-  let seq = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const sig = $derived(JSON.stringify(valuesOf(schema, vals)));
-  $effect(() => {
-    void sig;
-    clearTimeout(timer);
-    if (!check) return;
-    const run = check, values = untrack(() => valuesOf(schema, vals)), my = ++seq;
-    timer = setTimeout(() => run(values).then((r) => { if (my === seq) { refusals = r; judged = flat(values); failed = ''; } }, (e: unknown) => { if (my === seq) { refusals = null; failed = e instanceof Error ? e.message : String(e); } }), CHECK_MS);
-    return () => clearTimeout(timer);
-  });
-  // a plan's refusals answer the values held when they arrive
-  $effect(() => { const g = given; if (!check) untrack(() => { refusals = g; judged = flat(valuesOf(schema, vals)); }); });
+  // R15-09: the one field validator (kit/fieldCheck.svelte.ts) runs check, the plan check of these values, as they are typed
+  const fc = new FieldCheck(() => { void sig; const run = check; if (!run) return null; const values = untrack(() => valuesOf(schema, vals)); return () => run(values).then((r) => { judged = flat(values); return r; }); });
+  // a plan's refusals answer the values held when they arrive (a form that runs no check of its own)
+  let givenNow = $state<Refusal[] | null>(null);
+  $effect(() => { const g = given; if (!check) untrack(() => { givenNow = g; judged = flat(valuesOf(schema, vals)); }); });
+  const refusals = $derived<Refusal[] | null>(check ? (fc.refusals as Refusal[] | null) : givenNow);
+  const failed = $derived(check ? fc.failed : '');
   // a refusal at one of this form's fields shows there; one at none of them shows above the fields, in the form of the values
   // set once (an environment's form shows only its own)
   // a required field with no value and no default is marked (aria-invalid) from the first frame once the form shows its
   // mistakes (touched); its words stay with the page's own note (Fill in …), so opening a block never raises an error
   const missing = (k: string): (Refusal & { local?: boolean })[] => { const l = all.find((x) => x.k === k); return touched && check && l?.required && l.s.default === undefined && !String(vals[k] ?? '').trim() ? [{ code: 'ParameterRequired', path: prefix + k, message: `${prefix + k} is required by this offering and has no value`, local: true }] : []; };
   const at = (k: string) => { const rs = (judged[k] ?? '') === String(vals[k] ?? '').trim() ? (refusals ?? []).filter((r) => r.path === prefix + k && shown(r)) : []; return rs.length ? rs : missing(k); };
+  // a field's one validation result: the plan check's refusals at it, or what the schema says as it is typed (extra)
+  const fv = (k: string, extra = '') => fieldResult(k, extra || at(k)[0]?.message || '');
   const keys = $derived(new Set(all.map((l) => prefix + l.k)));
   const loose = $derived((refusals ?? []).filter((r) => shown(r) && !keys.has(r.path) && (env || atPath ? r.path.startsWith(prefix) : !r.path.startsWith('environments['))));
   const eid = (k: string) => 'sf-e-' + (env ? env + '-' : '') + k.replace(/\W+/g, '-');
@@ -341,14 +337,14 @@
     <div class="sf-f">
     {#if s.writeOnly}<label class="fld"><span>🔒︎ {titled(l.k)}</span><input name={name(l.k)} value="" placeholder="set by the platform" disabled aria-describedby={eid(l.k)}><small id={eid(l.k)}>Locked: sensitive: its value comes from a secret the platform supplies, never from the request</small></label>
     {:else if s.enum?.length || t === 'boolean' || s['x-pacto-dependency']}{@const opts = t === 'boolean' && !s.enum?.length ? ['true', 'false'] : choicesOf(s)}{@const rec = s['x-pacto-recommended']}{@const v = vals[l.k] ?? ''}
-      <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{l.required && s.default === undefined ? ' *' : ''}</span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={er.length ? 'true' : undefined} aria-describedby={eid(l.k)} onchange={(e) => { const el = e.target as HTMLSelectElement, dep = s['x-pacto-dependency']; if (el.value === ADD && dep) { el.value = v; adddep?.(l.k, dep); } else set(l.k, el.value); }}>{#if s.default === undefined && (!l.required || !v || !opts.length)}<option value="">{l.required ? 'Choose one' : 'Not set'}</option>{/if}{#if v && !opts.includes(v)}<option value={v}>{valueWords(v)}</option>{/if}{#each opts as x (x)}<option value={x}>{choiceLabel(s, x)}{x === rec ? ' (recommended)' : ''}</option>{/each}{#if s['x-pacto-dependency'] && adddep && addable?.(s['x-pacto-dependency'])}<option value={ADD} data-sf-adddep={s['x-pacto-dependency']}>Add a {s['x-pacto-dependency']}…</option>{/if}</select><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
+      <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{l.required && s.default === undefined ? ' *' : ''}</span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={fv(l.k).invalid(l.k)} aria-describedby={eid(l.k)} onchange={(e) => { const el = e.target as HTMLSelectElement, dep = s['x-pacto-dependency']; if (el.value === ADD && dep) { el.value = v; adddep?.(l.k, dep); } else set(l.k, el.value); }}>{#if s.default === undefined && (!l.required || !v || !opts.length)}<option value="">{l.required ? 'Choose one' : 'Not set'}</option>{/if}{#if v && !opts.includes(v)}<option value={v}>{valueWords(v)}</option>{/if}{#each opts as x (x)}<option value={x}>{choiceLabel(s, x)}{x === rec ? ' (recommended)' : ''}</option>{/each}{#if s['x-pacto-dependency'] && adddep && addable?.(s['x-pacto-dependency'])}<option value={ADD} data-sf-adddep={s['x-pacto-dependency']}>Add a {s['x-pacto-dependency']}…</option>{/if}</select><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
     {:else if isList(s)}{@const items = itemsOf(vals[l.k])}{@const rows = items.length ? items : Array.from({ length: Math.max(s.minItems ?? 1, 1) }, () => '')}{@const cnt = touched && vals[l.k] != null ? listError(l.k, s, vals[l.k] ?? '') : ''}{@const put = (xs: string[]) => set(l.k, JSON.stringify(xs))}
       <fieldset class="fld sf-list" data-changed={changedFrom(l.k) != null || undefined} name={name(l.k)} data-sf-list={l.k} aria-describedby={eid(l.k)}><legend>{titled(l.k)}{l.required ? ' *' : ''}</legend>
-        {#each rows as x, i (i)}{@const bad = inlineError(s.items ?? {}, x)}<div class="sf-li"><input data-sf-item={l.k} aria-label="{titled(l.k)} {i + 1}" value={x} placeholder={exampleSaid(exampleOf(l.k, s.items ?? {}))} autocomplete="off" spellcheck="false" aria-invalid={bad || er.length ? 'true' : undefined} oninput={(e) => put(rows.map((y, j) => (j === i ? (e.target as HTMLInputElement).value : y)))}><button type="button" class="btn sm" data-sf-remove={l.k} aria-label="Remove {inSentence(titled(l.k))} {i + 1}" disabled={rows.length <= 1} onclick={() => put(rows.filter((_, j) => j !== i))}>Remove</button>{#if bad}<p class="ferr" role="alert" data-sf-live={l.k}>{bad}</p>{/if}</div>{/each}
+        {#each rows as x, i (i)}{@const bad = inlineError(s.items ?? {}, x)}<div class="sf-li"><input data-sf-item={l.k} aria-label="{titled(l.k)} {i + 1}" value={x} placeholder={exampleSaid(exampleOf(l.k, s.items ?? {}))} autocomplete="off" spellcheck="false" aria-invalid={fv(l.k, bad).invalid(l.k)} oninput={(e) => put(rows.map((y, j) => (j === i ? (e.target as HTMLInputElement).value : y)))}><button type="button" class="btn sm" data-sf-remove={l.k} aria-label="Remove {inSentence(titled(l.k))} {i + 1}" disabled={rows.length <= 1} onclick={() => put(rows.filter((_, j) => j !== i))}>Remove</button>{#if bad}<p class="ferr" role="alert" data-sf-live={l.k}>{bad}</p>{/if}</div>{/each}
         <button type="button" class="btn sm" data-sf-add={l.k} disabled={s.maxItems != null && rows.length >= s.maxItems} onclick={() => put([...rows, ''])}>Add one</button>
         <small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small>{#if cnt}<p class="ferr" role="alert" data-sf-count={l.k}>{cnt}</p>{/if}</fieldset>
     {:else}{@const num = t === 'integer' || t === 'number'}{@const unit = unitOf(l.k)}{@const live = inlineError(s, vals[l.k] ?? '', issuerBy(l.k))}
-      <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''}</span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleSaid(exampleOf(l.k, s))} autocomplete="off" spellcheck="false" aria-invalid={er.length || live ? 'true' : undefined} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
+      <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''}</span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleSaid(exampleOf(l.k, s))} autocomplete="off" spellcheck="false" aria-invalid={fv(l.k, live).invalid(l.k)} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
       {#if live}<p class="ferr" role="alert" data-sf-live={l.k}>{live}</p>{:else if isCron(l.k, s) && cronWords(vals[l.k] ?? '')}<p class="more" data-sf-cron={l.k}>{cronWords(vals[l.k] ?? '')}</p>{/if}
     {/if}
     {#each er.filter((r) => !('local' in r) && !(quiet && r.code === 'ParameterRequired')) as r, i (i)}{@const raw = rawOf(r, titled)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, titled)}</p>{#if raw}<details class="sf-raw" data-sf-raw={l.k}><summary>Code</summary><code class="mono">{raw}</code></details>{/if}{/each}{@render after?.(l.k, s)}

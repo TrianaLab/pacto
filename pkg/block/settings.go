@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -205,7 +206,40 @@ func CheckDocument(ctx context.Context, doc []byte, values map[string]any) []ref
 			return r.Path == s.Path || strings.HasPrefix(r.Path, s.Path+".")
 		})
 	})
-	return append(out, sensitive...)
+	out = append(out, sensitive...)
+	// a list the schema marks rising (x-pacto-rising) whose items hold their
+	// shape: each item covers more than the one before it
+	props, _ := schema["properties"].(map[string]any)
+	for _, field := range slices.Sorted(maps.Keys(props)) {
+		if node, _ := props[field].(map[string]any); node["x-pacto-rising"] != true || slices.ContainsFunc(out, func(r refusal.Refusal) bool { return strings.HasPrefix(r.Path, "values."+field) }) {
+			continue
+		}
+		if why := notRising(values[field]); why != "" {
+			out = append(out, *refusal.New(refusal.ParameterOutOfRange, "values."+field, "values."+field+" "+why))
+		}
+	}
+	return out
+}
+
+// notRising says why the items of a rising list (counts such as 2, or
+// percentages such as 25%, which the schema keeps under 100) do not each
+// cover more than the one before of the same kind, or "".
+func notRising(v any) string {
+	items, _ := v.([]any)
+	prev, prevPct := -1, false
+	for i, x := range items {
+		s, _ := x.(string)
+		pct := strings.HasSuffix(s, "%")
+		n, err := strconv.Atoi(strings.TrimSuffix(s, "%"))
+		switch {
+		case err != nil:
+			return ""
+		case i > 0 && pct == prevPct && n <= prev:
+			return "rises: " + s + " covers no more than " + fmt.Sprint(items[i-1]) + " before it"
+		}
+		prev, prevPct = n, pct
+	}
+	return ""
 }
 
 // sensitiveLiterals refuses, with ParameterSensitive at its path, each

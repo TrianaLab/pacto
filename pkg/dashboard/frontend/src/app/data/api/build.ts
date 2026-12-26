@@ -98,25 +98,20 @@ export function followsLine(lid: string, ls: readonly { id: string; name: string
 // The gate block a new check plans, named after the step it guards so two steps never share one by accident
 export const checkBlockName = (kind: string, to: string) => slugName(`${kind}-into-${to}`);
 
-// A check's rule as the gate block it plans (policy.schema.json): one kind with its own values. ruleErr is what a rule
-// needs before it can be planned; its values are judged by the plan's document check, never here.
-const wavesOf = (r: EditRule) => (r.waves ?? '').split(/[\s,]+/).filter((x) => /^\d+$/.test(x)).map(Number);
-export function ruleErr(r: EditRule): string {
-  const w = wavesOf(r);
-  return r.t === 'approval' && !(r.who ?? '').trim() ? 'Pick who approves.'
-    : r.t === 'policy' && !(r.bundle ?? '').trim() ? 'Name the policy bundle.'
-    : r.t === 'external' && !(r.prov ?? '').trim() ? 'Name the provider that signs the verdict.'
-    : r.t === 'progressive' && !(w.length > 0 && w.length <= 20 && w.at(-1) === 100 && w.every((x, i) => x >= 1 && (!i || x > w[i - 1]))) ? 'Waves are rising percentages that end at 100, such as 10,50,100.' : '';
-}
+// A check's rule as the gate block it plans (policy.schema.json): one kind with its own values. Its values are judged by
+// the plan check alone (GateRule's field validator, R15-09), never here.
+// the waves as typed (10,50,100): each size but a last 100, the share the waves up to it cover, sent as typed so the plan
+// check judges it (a number reads as a percentage)
+const sizesOf = (r: EditRule) => { const xs = (r.waves ?? '').split(/[\s,]+/).filter(Boolean); if (xs.at(-1) === '100') xs.pop(); return xs.map((x) => (/^\d+$/.test(x) ? `${x}%` : x)); };
 export function ruleValues(r: EditRule, tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'): Record<string, unknown> {
-  const w = wavesOf(r);
+  const sizes = sizesOf(r);
   switch (r.t) {
     case 'approval': return { type: 'approval', approvers: (r.who ?? '').split(/[\s,]+/).filter(Boolean), count: r.n ?? 1 };
     case 'readiness': return { type: 'readiness', minScore: r.min ?? 70 };
     case 'impact': return { type: 'impact', unknown: 'hold' };
     case 'window': return { type: 'window', timezone: tz, ...(r.days?.length ? { days: r.days } : {}), ...(r.hours ? { hours: r.hours } : {}) };
     case 'policy': return { type: 'policy', bundle: r.bundle };
-    case 'progressive': return { type: 'progressive', waves: w.length, ...(w.length > 1 ? { sizes: w.slice(0, -1).map((x) => `${x}%`) } : {}), ...(r.wait ? { wait: r.wait } : {}), ...(r.budget != null ? { budget: r.budget } : {}) };
+    case 'progressive': return { type: 'progressive', waves: sizes.length + 1, ...(sizes.length ? { sizes } : {}), ...(r.wait ? { wait: r.wait } : {}), ...(r.budget != null ? { budget: r.budget } : {}) };
     case 'external': return { type: 'external', provider: r.prov };
     default: return { type: r.t };
   }
@@ -126,7 +121,6 @@ export const NEW_RULE: Record<string, EditRule> = { approval: { t: 'approval', n
 // A check set on a step in the draft: its gate block's values go into the draft (planned with the platform map by the
 // one Review and publish) and a new block is put on the step. name is the block a published check already is.
 export function edCheck(m: NonNullable<PlatformMap>, x: EdDraft, lid: string, seg: string, r: EditRule, name?: string): EdErr | null {
-  const bad = ruleErr(r); if (bad) return ['ParameterRequired', bad];
   const to = seg.split('>')[1];
   const block = name ?? checkBlockName(r.t, x.envs.find((e) => e.id === to)?.name ?? to);
   if (!name) {

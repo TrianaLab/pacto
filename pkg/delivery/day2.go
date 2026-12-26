@@ -1,6 +1,7 @@
 package delivery
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -90,6 +91,18 @@ func rotateRefusal(in PlanInput) string {
 	return ""
 }
 
+// replicaRange is the one refusal of a replica count outside 0 to top.
+func replicaRange(top int, n int32) string {
+	return fmt.Sprintf("%s: replicas must be between 0 and %d, not %d", refusal.ParameterOutOfRange, top, n)
+}
+
+// ReplicaBound is a PlanSources that reads the most replicas a Stage's
+// namespace has room for under its pod quota (NamespaceQuota.MaxReplicas),
+// false when no quota bounds pods there or it cannot be read.
+type ReplicaBound interface {
+	ReplicaMax(ctx context.Context, stage StageObject) (int, bool)
+}
+
 func admitScale(p Params, reason string, now time.Time) string {
 	exp, err := time.Parse(time.RFC3339, p.ExpiresAt)
 	switch {
@@ -98,7 +111,7 @@ func admitScale(p Params, reason string, now time.Time) string {
 	case err != nil:
 		return string(refusal.ParameterOutOfRange) + ": expiresAt must be an RFC 3339 time, not " + p.ExpiresAt
 	case *p.Replicas < 0 || *p.Replicas > MaxReplicas:
-		return fmt.Sprintf("%s: replicas must be between 0 and %d, not %d", refusal.ParameterOutOfRange, MaxReplicas, *p.Replicas)
+		return replicaRange(MaxReplicas, *p.Replicas)
 	case !now.IsZero() && !exp.After(now):
 		return string(refusal.ParameterOutOfRange) + ": expiresAt " + p.ExpiresAt + " has passed"
 	case !now.IsZero() && exp.Sub(now) > MaxScaleOverride:

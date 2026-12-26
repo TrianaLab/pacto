@@ -27,6 +27,8 @@ var demoSettingsDocs = []string{
 	"profile: govern\nscope: cluster\nregistry: ghcr.io/acme\nreplicaCount: 2\nleaderElection:\n  enabled: true\n" +
 		"dashboard:\n  auth:\n    oidc:\n      issuerURL: https://login.northwind.example/realms/production-engineering/protocol/openid-connect\n  mcp:\n    enabled: true\n  backstage:\n    url: https://backstage.northwind.example\n" +
 		"delivery:\n  enabled: true\n  environments:\n    enabled: true\n  breakGlass:\n    enabled: true\n    windowMinutes: 60\n  admissionPolicies:\n    enabled: true\n" +
+		"  gates:\n    providers:\n    - {name: security-scan, type: http, url: 'https://scan.acme.example/verdict'}\n" +
+		"sources:\n  allowedHosts: ['*.acme.example']\n" +
 		"crossplane:\n  offerings:\n    enabled: true\n" + demoApprovers,
 	"profile: govern\nscope: cluster\nregistry: ghcr.io/acme\nreplicaCount: 1\nleaderElection:\n  enabled: true\n" +
 		"dashboard:\n  auth:\n    oidc:\n      issuerURL: https://login.northwind.example/realms/production-engineering/protocol/openid-connect\n  mcp:\n    enabled: true\n  backstage:\n    url: https://backstage.northwind.example\n" +
@@ -219,6 +221,8 @@ func (p demoDocumentPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 	if len(who) > 0 {
 		out.NeedsPerson = []refusal.Code{refusal.SettingNeedsPerson}
 	}
+	// the names a field gives are resolved against the installation's Settings, the one reference check (R15-09)
+	out.Refusals = append(out.Refusals, block.CheckReferences(doc, c.Edit.Values, func() (map[string]any, string) { return demoSettingsNow(), "" })...)
 	if p.kind == block.KindLadder {
 		// the map checks the installation's ladder planner runs once the shape is accepted
 		if m, err := block.ParsePlatformMap(c.Edit.Values); err == nil && len(out.Refusals) == 0 {
@@ -246,6 +250,11 @@ func demoEnvironmentsUsed(was, next map[string]any) []refusal.Refusal {
 	}
 	return out
 }
+
+// demoSettingsNow is the demo installation's newest settings declaration,
+// decoded as a plan reads it: the one source of its gate providers and its
+// allowed source hosts.
+func demoSettingsNow() map[string]any { return demoDocumentPlanner{kind: block.KindSettings}.was("") }
 
 // was is the newest document of the kind named name in the tab's history.
 func (p demoDocumentPlanner) was(name string) map[string]any {

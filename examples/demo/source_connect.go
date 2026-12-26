@@ -4,14 +4,24 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/trianalab/pacto/v5/pkg/anypath"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
-// demoSourceHosts is the demo installation's sources.allowedHosts: a data
-// source the tab plans must be read from a host under acme.example.
-var demoSourceHosts = []string{"*.acme.example"}
+// demoSourceHosts is the demo installation's sources.allowedHosts, read
+// from its newest settings declaration: a data source the tab plans must be
+// read from a host under acme.example.
+func demoSourceHosts() []string {
+	var out []string
+	hosts, _ := anypath.Get(demoSettingsNow(), "sources", "allowedHosts").([]any)
+	for _, h := range hosts {
+		s, _ := h.(string)
+		out = append(out, s)
+	}
+	return out
+}
 
 // demoSourceNoPublish says why the tab publishes no data source.
 const demoSourceNoPublish = "the demo connects a data source only with a person's signature, and nobody signs in the demo"
@@ -29,7 +39,7 @@ func (demoSourcePlanner) Plan(_ context.Context, c block.Change) (block.Plan, er
 	if c.Edit != nil {
 		values = c.Edit.Values
 	}
-	facts := block.Facts{Read: true, Trust: &block.Trust{Sources: block.SourceSettings{AllowedHosts: demoSourceHosts}}}
+	facts := block.Facts{Read: true, Trust: &block.Trust{Sources: block.SourceSettings{AllowedHosts: demoSourceHosts()}}}
 	refused, person := block.CheckSource(block.Source{Name: c.Name, Doc: values}, []block.Source{}, facts)
 	p := block.Plan{Name: c.Name, NeedsPerson: person}
 	if len(refused) > 0 {
