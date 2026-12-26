@@ -42,12 +42,12 @@
     {
       "kind": "offering",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "offering",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "golden-path",
@@ -57,12 +57,12 @@
     {
       "kind": "golden-path",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "golden-path",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "environment-offering",
@@ -72,12 +72,12 @@
     {
       "kind": "environment-offering",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "environment-offering",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "ladder",
@@ -87,12 +87,12 @@
     {
       "kind": "ladder",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "ladder",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "policy",
@@ -102,12 +102,12 @@
     {
       "kind": "policy",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "policy",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "agent-access",
@@ -117,12 +117,12 @@
     {
       "kind": "agent-access",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "agent-access",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "settings",
@@ -132,12 +132,12 @@
     {
       "kind": "settings",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "settings",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "adoption",
@@ -147,12 +147,12 @@
     {
       "kind": "adoption",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "adoption",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "source",
@@ -162,12 +162,12 @@
     {
       "kind": "source",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "source",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "producer",
@@ -177,12 +177,12 @@
     {
       "kind": "producer",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "producer",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "cluster-member",
@@ -192,12 +192,12 @@
     {
       "kind": "cluster-member",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "cluster-member",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "catalog",
@@ -207,12 +207,12 @@
     {
       "kind": "catalog",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "catalog",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "placement",
@@ -222,12 +222,12 @@
     {
       "kind": "placement",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "placement",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "interface",
@@ -237,12 +237,12 @@
     {
       "kind": "interface",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "interface",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "adapter",
@@ -252,12 +252,12 @@
     {
       "kind": "adapter",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "adapter",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "stage",
@@ -267,12 +267,12 @@
     {
       "kind": "stage",
       "owner": "payments",
-      "want": "payments"
+      "want": "platform"
     },
     {
       "kind": "stage",
       "owner": "team-payments",
-      "want": "payments"
+      "want": "platform"
     }
   ]
 }

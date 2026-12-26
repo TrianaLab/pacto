@@ -565,10 +565,10 @@ func TestWholeDocumentDraftDiffsItsBase(t *testing.T) {
 
 // TestBlockDraftOwner: every pending draft names the team that owns what it
 // changes, the one owner each Review and publish and Withdraw asks the
-// permission check of: the owner the change names, else platform for every
-// kind but service (a Stage, an adoption, an environment offering and a
-// cluster member included), else a service's team as the published fleet
-// reads it (serviceOwners), else nobody.
+// permission check of: platform for every kind but service (a Stage, an
+// adoption, an environment offering and a cluster member included, whatever
+// owner the change names), else the owner a service's change names, else a
+// service's team as the published fleet reads it (serviceOwners), else nobody.
 func TestBlockDraftOwner(t *testing.T) {
 	for _, k := range []block.Kind{block.KindOffering, block.KindGoldenPath, block.KindEnvironmentOffering, block.KindSettings, block.KindPolicy,
 		block.KindAgentAccess, block.KindAdoption, block.KindLadder, block.KindSource, block.KindProducer, block.KindClusterMember, block.KindCatalog,
@@ -576,7 +576,8 @@ func TestBlockDraftOwner(t *testing.T) {
 		expect(t, draftOwner(block.Change{Kind: k}, k) == "platform", "%s owner = %q", k, draftOwner(block.Change{Kind: k}, k))
 	}
 	expect(t, draftOwner(block.Change{Kind: block.KindService}, block.KindService) == "", "a service's owner is read from the fleet")
-	expect(t, draftOwner(block.Change{Kind: block.KindLadder, Owner: "team-web"}, block.KindLadder) == "web", "a named owner wins")
+	expect(t, draftOwner(block.Change{Kind: block.KindService, Owner: "team-web"}, block.KindService) == "web", "a service's named owner wins")
+	expect(t, draftOwner(block.Change{Kind: block.KindOffering, Owner: "team-storage"}, block.KindOffering) == "platform", "a platform object's named owner runs it, the platform publishes it")
 	_, st, _, o := draftHost(t)
 	o.Fleet, o.View = ownedFleet(t), nil
 	st.pending = []blockdraft.Draft{draftOn("1", "payments"), draftOn("2", "unknown-svc"),
