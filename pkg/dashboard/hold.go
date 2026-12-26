@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -31,6 +32,14 @@ const (
 	holdsPath    = "/api/holds/"
 	// holdKeep is how long a finished hold stays readable for its page.
 	holdKeep = 10 * time.Minute
+	// maxHeldBody is the largest write the server holds: the API's own body
+	// limit (huma's default), answered 413 above it.
+	maxHeldBody = 1 << 20
+	// maxHolds bounds every hold the server keeps, held or finished, and
+	// maxHoldsPerCaller the writes one caller holds at once; a write over
+	// either is answered 429.
+	maxHolds          = 128
+	maxHoldsPerCaller = 16
 )
 
 // heldWrite is one write in its window, then what it answered.
@@ -42,6 +51,7 @@ type heldWrite struct {
 	ContentType string `json:"contentType,omitempty"`
 	timer       *time.Timer
 	ended       time.Time
+	caller      string
 }
 
 // Holding is the one undo window rule (cold test 13 B1). A write that carries
@@ -51,14 +61,32 @@ type heldWrite struct {
 // the page: the server keeps the write, so leaving needs no flush. The id is
 // random and unguessable: it is the only handle on the write.
 func Holding(next http.Handler) http.Handler {
-	h := &holds{m: map[string]*heldWrite{}, next: next, now: time.Now}
-	return h
+	return holding(next, nil, nil)
+}
+
+// holding is Holding that holds only a write of a caller who (who) names
+// signed in, and runs it once its window ends through reauth, which
+// resolves the caller again from the request (the identity layer's
+// middleware): a write whose session ended since runs nothing and records
+// what the identity layer answered. A nil who holds every write, a nil
+// reauth runs it as it was signed in.
+func holding(next http.Handler, who func(*http.Request) (string, bool), reauth func(http.Handler) http.Handler) http.Handler {
+	if who == nil {
+		who = func(*http.Request) (string, bool) { return "", true }
+	}
+	run := next
+	if reauth != nil {
+		run = reauth(next)
+	}
+	return &holds{m: map[string]*heldWrite{}, next: next, run: run, who: who, now: time.Now}
 }
 
 type holds struct {
 	mu   sync.Mutex
 	m    map[string]*heldWrite
 	next http.Handler
+	run  http.Handler
+	who  func(*http.Request) (string, bool)
 	now  func() time.Time
 }
 
@@ -67,12 +95,19 @@ func (h *holds) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveHold(w, r, id)
 		return
 	}
-	if r.Header.Get(holdHeader) == "" || r.Method == http.MethodGet || r.Method == http.MethodHead {
+	caller, signedIn := h.who(r)
+	if r.Header.Get(holdHeader) == "" || r.Method == http.MethodGet || r.Method == http.MethodHead || !strings.HasPrefix(r.URL.Path, "/api/") || !signedIn {
+		// only a signed-in caller's API write is held; any other runs as itself
 		h.next.ServeHTTP(w, r)
 		return
 	}
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHeldBody))
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooBig):
+		http.Error(w, "the write is larger than the server holds", http.StatusRequestEntityTooLarge)
+		return
+	case err != nil:
 		http.Error(w, "could not read the write", http.StatusBadRequest)
 		return
 	}
@@ -80,7 +115,8 @@ func (h *holds) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	held.Header.Del(holdHeader)
 	now := h.now()
 	until := now.Add(HoldWindow)
-	if at, err := strconv.ParseInt(r.Header.Get(holdAtHeader), 10, 64); err == nil && at > 0 {
+	if at, err := strconv.ParseInt(r.Header.Get(holdAtHeader), 10, 64); err == nil && at > 0 && time.UnixMilli(at).Before(now) {
+		// a kept write replayed: its window counts from when it was made, never past now+HoldWindow
 		until = time.UnixMilli(at).Add(HoldWindow)
 	}
 	run := func() *httptest.ResponseRecorder {
@@ -94,7 +130,7 @@ func (h *holds) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					http.Error(rec, fmt.Sprintf("the held write failed: %v", v), http.StatusInternalServerError)
 				}
 			}()
-			h.next.ServeHTTP(rec, req)
+			h.run.ServeHTTP(rec, req)
 		}()
 		return rec
 	}
@@ -109,9 +145,14 @@ func (h *holds) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := holdID()
-	hw := &heldWrite{State: "held", Until: until.UnixMilli()}
+	hw := &heldWrite{State: "held", Until: until.UnixMilli(), caller: caller}
 	h.mu.Lock()
 	h.prune(now)
+	if !h.room(caller) {
+		h.mu.Unlock()
+		http.Error(w, "too many writes are held: wait for one to end and send it again", http.StatusTooManyRequests)
+		return
+	}
 	h.m[id] = hw
 	hw.timer = time.AfterFunc(until.Sub(now), func() { h.fire(hw, run) })
 	h.mu.Unlock()
@@ -130,8 +171,21 @@ func (h *holds) fire(hw *heldWrite, run func() *httptest.ResponseRecorder) {
 	h.mu.Unlock()
 	rec := run()
 	h.mu.Lock()
-	hw.State, hw.Status, hw.Body, hw.ContentType, hw.ended = "sent", rec.Code, rec.Body.String(), rec.Header().Get("Content-Type"), h.now()
+	hw.State, hw.Status, hw.Body, hw.ContentType, hw.ended, hw.timer = "sent", rec.Code, rec.Body.String(), rec.Header().Get("Content-Type"), h.now(), nil
 	h.mu.Unlock()
+}
+
+// room says whether caller may hold one more write: fewer than maxHolds
+// kept in all and fewer than maxHoldsPerCaller of theirs still unsent; the
+// caller holds mu.
+func (h *holds) room(caller string) bool {
+	mine := 0
+	for _, hw := range h.m {
+		if hw.caller == caller && hw.ended.IsZero() {
+			mine++
+		}
+	}
+	return len(h.m) < maxHolds && mine < maxHoldsPerCaller
 }
 
 // serveHold reads (GET) or cancels (DELETE) one held write.
@@ -153,7 +207,7 @@ func (h *holds) serveHold(w http.ResponseWriter, r *http.Request, id string) {
 			return
 		}
 		hw.timer.Stop()
-		hw.State, hw.ended = "cancelled", h.now()
+		hw.State, hw.ended, hw.timer = "cancelled", h.now(), nil
 		writeHoldJSON(w, http.StatusOK, hw)
 	default:
 		http.Error(w, "a held write is read or cancelled", http.StatusMethodNotAllowed)
