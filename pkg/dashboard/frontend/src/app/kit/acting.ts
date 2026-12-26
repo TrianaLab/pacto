@@ -6,9 +6,8 @@
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
 import type { ActionPlan } from './prompts.ts';
 import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
-import { PLATFORM, draftAuthors, type Access } from '../../lib/session.svelte.ts';
+import { draftAuthors, type Access } from '../../lib/session.svelte.ts';
 import { fact, factNow, onLand } from '../data/fact.svelte.ts';
-import { scope } from './scopeState.svelte.ts';
 import { OP_VERB, actOf } from '../data/flows/ops.ts';
 
 // said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
@@ -91,7 +90,7 @@ export function installActing() {
   // R10 R9-05 (RC02): every data-act control on any page is decided before it is pressed, from the one permission result
   let queued = false;
   const o = new MutationObserver(() => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; guardActs(document); }); });
-  o.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-act', 'data-act-owner'] });
+  o.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-act', 'data-act-ref'] });
   guardActs(document);
   // a permission answer that lands (person.may) decides the controls again, as a DOM change does
   const off = onLand(() => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; guardActs(document); }); });
@@ -99,8 +98,8 @@ export function installActing() {
 }
 
 // guardActs (R10 R9-05, RC02): a data-act control a person may not use is disabled before it is pressed, its reason as its
-// title (actMay: view-only people, agents on a decision); one the person may use again is given back. data-act-owner names
-// the team its plan will name when the page knows it. Acts draws the reason and the ask beside its own buttons; this
+// title (actMay: view-only people, agents on a decision); one the person may use again is given back. data-act-ref names
+// the object it acts on (an ObjRef), whose owner the server reads. Acts draws the reason and the ask beside its own buttons; this
 // covers every other data-act control of every lane, so no confirm opens only to refuse.
 // ponytail: a title, not a reason node, on raw data-act buttons (inserting DOM into Svelte blocks breaks them); Acts and
 // Act draw the visible reason and ask
@@ -108,7 +107,7 @@ export function guardActs(root: ParentNode): number {
   let n = 0;
   for (const b of root.querySelectorAll<HTMLButtonElement>('button[data-act]')) {
     // R10-14: data-act-phase and data-act-by name the object's state, so an operation that does not apply to it is hidden
-    const m = actMay(b.dataset.act!, b.dataset.actOwner ?? '', { phase: b.dataset.actPhase, by: b.dataset.actBy });
+    const m = actMay(b.dataset.act!, (b.dataset.actRef || null) as ObjRef | null, { phase: b.dataset.actPhase, by: b.dataset.actBy });
     if (m.hidden !== b.hidden) b.hidden = !!m.hidden;
     if (!m.allowed) {
       if (!b.disabled) { b.disabled = true; n++; }
@@ -134,13 +133,31 @@ export function guardActs(root: ParentNode): number {
 // withdraw (R12-10): a draft is withdrawn by who proposed it (the control's data-act-by), never by its object's owning team
 export const VERBS = ['publish', 'edit', 'own', 'declare', 'create', 'decide', 'operate', 'request', 'grant', 'remove', 'withdraw', 'local'] as const;
 export type Verb = (typeof VERBS)[number];
-// Want: an action on an object, by the team that owns it (empty, null or undefined when Pacto reads no owner: noOwner)
-export type Want = { owner: string | null | undefined; verb: Verb; what?: string } | 'local';
+// Want: an action on an object, by the team that owns it (empty, null or undefined when Pacto reads no owner: noOwner), or by
+// the object itself (ref, R13-01: the server reads its owner, so the page computes none; ref wins over owner)
+export type Want = { owner?: string | null | undefined; ref?: ObjRef; verb: Verb; what?: string } | 'local';
+// ── ObjRef (R13-01, RC85): the object an action is on, by reference, never by a caller-computed owner ──
+// kind:name (service:orders, external:stripe, stage:orders/prod, databox:orders/database, offering:postgresql, cluster:eu),
+// team:<name> for what a named team owns (PLATFORM_REF), mine for something new the reader makes. The server reads the
+// object's owner (pkg/facts ObjectOwner, served as object.owner and inside person.may), once, and keeps it: every guard,
+// reason, header and "Who publishes" line reads that one answer. An object nobody owns is a known value: claimable.
+// a template type, so a caller-computed owner string (svc?.team ?? '') does not type-check where a reference goes
+export type ObjRef = `${string}:${string}` | 'mine';
+export const objRef = (kind: string, name: string): ObjRef => `${kind}:${name}`;
+// teamRef: what a team a served record names owns (a decision's deciders, a platform object): never a page's own guess
+export const teamRef = (team: string | null | undefined): ObjRef | null => (team ? `team:${team.replace(/^team-/, '')}` : null);
+export const PLATFORM_REF: ObjRef = 'team:platform';
+export const MINE: ObjRef = 'mine';
+// refWhat: the object a reference names, in words (its name), for a reason that names its object
+const refWhat = (ref: ObjRef): string => (ref === MINE || ref.startsWith('team:') ? 'it' : ref.slice(ref.indexOf(':') + 1).split('/')[0] || 'it');
+// refKey: the person.may owner part for a reference ('' when the page names no object: the no-owner rule)
+const refKey = (ref: ObjRef | null | undefined): string => (ref ? `@${ref}` : '');
 // hidden (R10-14): the operation does not apply to the object's state (Re-approve on a cluster already available, Withdraw
 // on a change Pacto proposed): its control is not drawn at all, for everyone, rather than disabled
 // loading (R12-01, RC85): the served answer has not landed yet (only before its first answer: the facts client keeps the last
 // one through every refresh). A loading control is busy, never refused: it says once what it reads, never view-only or no owner
 export type May = { allowed: boolean; why: string; who: string; ask: '' | 'draft' | 'access-request' | 'contact'; hidden?: boolean; loading?: boolean };
+export const UNOWNED_WHY = (what: string) => `No team owns ${what} yet: a person on a team takes ownership of it first, then acts on it.`;
 export const NO_OWNER_WHY = 'Pacto has not read which team owns it, so who may act on it is unknown: nothing is offered until it does.';
 // READING: the one loading reason, naming the object it is about (R12-01: never "who you are" twice, never unnamed)
 const READING = (what: string) => `Pacto is still reading who may act on ${what}.`;
@@ -167,11 +184,14 @@ function served(owner: string, verb: Verb, st?: { op: string } & OpState): Serve
 export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
   const who = (want.owner ?? '').replace(/^team-/, ''), what = want.what || 'it';
   if (a === null) return { allowed: false, why: READING(what), who, ask: '', loading: true };
-  if (a === 'unknown') return { allowed: false, why: 'Pacto cannot tell who may act on it, so nothing is offered until it can.', who, ask: '' };
+  // R13-01: the refusal names its object, never "it" with no referent
+  if (a === 'unknown') return { allowed: false, why: `Pacto cannot tell who may act on ${what}, so nothing is offered until it can.`, who, ask: '' };
   const m = { allowed: a.allowed, who: a.who, ask: a.ask };
   switch (a.why) {
     case 'change': case 'request': return { ...m, why: '' };
     case 'noowner': return { ...m, why: NO_OWNER_WHY };
+    // R13-01: an object Pacto read nobody owns: a person on a team claims it first; never "unknown who may act"
+    case 'unowned': return { ...m, why: UNOWNED_WHY(what) };
     case 'author': return { ...m, ask: '', who: '', why: a.who ? `Only ${a.who}, who proposed it, can withdraw ${what}.` : `Only the person who proposed it can withdraw ${what}.` };
     case 'view': return { ...m, why: a.who ? `You have view-only access: team ${a.who} can ${want.verb} ${what}.` : `You have view-only access: a person on the owning team can ${want.verb} ${what}.` };
   }
@@ -180,9 +200,10 @@ export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
   return { ...m, why: agent ? 'Agents propose; a person decides.' : `Only team ${a.who} can ${want.verb === 'decide' ? 'decide' : 'operate'} ${what}.` };
 }
 // ownWant: an action on the reader's own team's objects (a new service, a request on one of their services, a declaration
-// they own), asked of their team, else of team platform: a view-only person is denied it like any write (r4-act-viewonly)
-export const ownWant = (verb: Verb, what: string): Want => ({ owner: scope.teams[0] || PLATFORM, verb, what });
-export const may = (want: Want): May => (want === 'local' ? { allowed: true, why: '', who: '', ask: '' } : mayOf(served(want.owner ?? '', want.verb), want));
+// they own), asked of their team, else of team platform: a view-only person is denied it like any write (r4-act-viewonly).
+// R13-01: asked by reference (MINE), so the server names the team from the person, never from the Showing filter
+export const ownWant = (verb: Verb, what: string): Want => ({ ref: MINE, verb, what });
+export const may = (want: Want): May => (want === 'local' ? { allowed: true, why: '', who: '', ask: '' } : mayOf(served(want.ref ? refKey(want.ref) : want.owner ?? '', want.verb), { ...want, what: want.what || (want.ref ? refWhat(want.ref) : '') }));
 // accessNow: the reader's access to what owner owns (change, view or none, with who may and why), for WhoCan's ask
 export function accessNow(owner: string): Access {
   const who = owner.replace(/^team-/, ''), a = served(owner, 'publish');
@@ -196,7 +217,7 @@ export const canEdit = (owner: string, what = 'it'): boolean => may({ owner, ver
 // mayNow: may() for a reader that decides once (the palette's commands, a loader): it waits for the served answer first, so
 // a decision taken while person.may loads is never read as a refusal (R12-01)
 export async function mayNow(want: Want): Promise<May> {
-  if (want !== 'local' && !(globalThis as { __pactoTestMay?: MayHook }).__pactoTestMay) await factNow('person.may', { object: `${want.owner ?? ''}|${want.verb}` }).catch(() => null);
+  if (want !== 'local' && !(globalThis as { __pactoTestMay?: MayHook }).__pactoTestMay) await factNow('person.may', { object: `${want.ref ? refKey(want.ref) : want.owner ?? ''}|${want.verb}` }).catch(() => null);
   return may(want);
 }
 // wantOf: the action a confirm dialog's id names (approve:<ns>/<name> decides, draft-publish:<id> publishes, op:<verb>:<svc>
@@ -208,19 +229,21 @@ export function wantOf(id: string, plan: { owner?: string | null }): Want {
   if (!spec && !plan.owner) return 'local';
   return { owner: plan.owner ?? '', verb: spec?.verb ?? 'publish' };
 }
-// actMay: the one permission result of a data-act control, before its dialog opens (owner: the team its plan will name,
-// when the page knows it). Acts and the acting guard render from it, so no confirm opens for a person it would refuse.
+// actMay: the one permission result of a data-act control, before its dialog opens (ref: the object it acts on, whose
+// owner the server reads; R13-01). Acts and the acting guard render from it, so no confirm opens for a person it would refuse.
 // R11-16 (RC02): one answer per person and object needs the object's owner. On a shared dashboard, where people's access
 // differs by team, a registered action whose owner the page does not name is not offered to anyone who may act at all: a
 // restricted person is never handed an enabled control the server would refuse (a view-only person still reads their own
 // denial and ask). A local dashboard acts as the one person running it, who may change everything.
-export function actMay(id: string, owner: string | null | undefined, state: OpState = {}): May {
-  const w = wantOf(id, { owner });
-  const na = w === 'local' ? '' : naOf(w.owner ?? '', w.verb, id, state);
+export function actMay(id: string, ref: ObjRef | null | undefined, state: OpState = {}): May {
+  const spec = actOf(id);
+  if (!spec && !ref) return { allowed: true, why: '', who: '', ask: '' };
+  const verb: Verb = spec?.verb ?? 'publish', key = refKey(ref), w: Exclude<Want, 'local'> = { ref: ref ?? undefined, verb, what: ref ? refWhat(ref) : '' };
+  const na = naOf(key, verb, id, state);
   if (na) return { allowed: false, why: na, who: '', ask: '', hidden: true };
   // withdraw is asked with its author (state.by), the one answer pkg/facts gives per person and draft (R12-10)
-  if (w !== 'local' && w.verb === 'withdraw') return mayOf(served(w.owner ?? '', 'withdraw', { op: id, ...state, by: state.by || draftAuthors.get(id.slice(id.indexOf(':') + 1)) || '' }), w);
-  return may(w);
+  if (verb === 'withdraw') return mayOf(served(key, 'withdraw', { op: id, ...state, by: state.by || draftAuthors.get(id.slice(id.indexOf(':') + 1)) || '' }), w);
+  return mayOf(served(key, verb), w);
 }
 // naOf: the server's word on whether an operation applies to its object's state ('' when it does, or no state is named)
 const naOf = (owner: string, verb: Verb, op: string, state: OpState): string => { const a = served(owner, verb, { op, ...state }); return a && a !== 'unknown' ? a.na : ''; };
@@ -232,20 +255,22 @@ const naOf = (owner: string, verb: Verb, op: string, state: OpState): string => 
 // reads canAct before the flow opens: a denied person gets no enabled control and nothing is sent.
 // R9 M-F2: the verbs live in the one operation registry (data/flows/ops.ts OPS), which every surface reads
 export { OP_VERB };
-// owner empty (Pacto reads no owner) answers by the one rule, noOwner, as may() does; reading: the owner is not read yet, so nothing is
-// offered until it is (decided before the flow opens, never after the dialog)
+// ref (R13-01, RC85): the object the operation is on; the server reads its owner, so no caller passes one and no caller
+// says "reading" for it: the one answer is loading until it first lands, then kept through every refresh
 // off (R9-05): why the object's state turns the operation off for everyone ('' when it applies: emergency access while
 // the setting is off, Restore with no backup): the permission comes first, so a person who may not act still reads who
 // can; one who may reads the state, and the control is disabled either way
 // refused (R11-16): the server's own answer for this person on this object (the hub's review of who approves members), which
 // the result carries like any refusal, so no page passes it around the permission as its own reason
-export function canAct(owner: string | null | undefined, op: string, what = 'it', o: { reading?: boolean; off?: string; refused?: string; state?: OpState } = {}): May {
+export function canAct(ref: ObjRef | null | undefined, op: string, what = '', o: { off?: string; refused?: string; state?: OpState } = {}): May {
   // R10-14: applicability comes before the permission: an operation the object's state does not take is hidden for everyone
-  const na = naOf(owner ?? '', OP_VERB[op] ?? 'operate', op, o.state ?? {});
+  const na = naOf(refKey(ref), OP_VERB[op] ?? 'operate', op, o.state ?? {});
   if (na) return { allowed: false, why: na, who: '', ask: '', hidden: true };
-  // while the owner loads, a state that turns the operation off for everyone is said at once (it refuses nobody in particular)
-  if (o.reading) return o.off ? { allowed: false, why: o.off, who: '', ask: '' } : { allowed: false, why: READING(what), who: '', ask: '', loading: true };
-  const m = may({ owner, verb: OP_VERB[op] ?? 'operate', what });
+  // withdraw is the draft author's (state.by, R12-10), whichever team owns the object
+  const verb = OP_VERB[op] ?? 'operate', a = verb === 'withdraw' ? served(refKey(ref), verb, { op, ...o.state, by: o.state?.by ?? '' }) : served(refKey(ref), verb);
+  const m = mayOf(a, { owner: '', verb, what: what || (ref ? refWhat(ref) : '') });
+  // while the permission loads, a state that turns the operation off for everyone is said at once (it refuses nobody in particular)
+  if (m.loading && o.off) return { allowed: false, why: o.off, who: '', ask: '' };
   if (m.allowed && o.refused) return { allowed: false, why: o.refused, who: m.who, ask: 'contact' };
   return m.allowed && o.off ? { allowed: false, why: o.off, who: m.who, ask: '' } : m;
 }
@@ -293,7 +318,7 @@ export const viewOnlyNow = async (): Promise<boolean> => {
   if (!(globalThis as { __pactoTestMay?: MayHook }).__pactoTestMay) await factNow('person.may', { object: `${NOBODY}|publish` }).catch(() => null);
   return isViewOnly();
 };
-// mayPublish: the person publishes a change to what owner owns themselves (op: the write operation it would take)
-export const mayPublish = (owner: string, what = 'it', op = 'blockPublish'): boolean => canAct(owner || NOBODY, op, what).allowed;
-// blockedWhy: why the person may not change what owner owns, in words ('' when they may): every disabled editor says it
-export const blockedWhy = (owner: string, what = 'it'): string => (mayPublish(owner, what) ? '' : canAct(owner || NOBODY, 'blockPublish', what).why);
+// mayPublish: the person publishes a change to the object ref names themselves (op: the write operation it would take)
+export const mayPublish = (ref: ObjRef | null, what = '', op = 'blockPublish'): boolean => canAct(ref, op, what).allowed;
+// blockedWhy: why the person may not change the object ref names, in words ('' when they may): every disabled editor says it
+export const blockedWhy = (ref: ObjRef | null, what = ''): string => canAct(ref, 'blockPublish', what).why;

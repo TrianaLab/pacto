@@ -22,17 +22,18 @@ describe('canAct covers every registered operation (R6-01)', () => {
   it.each(OPS.filter((op) => OP_VERB[op] !== 'withdraw'))('%s: Val (view-only) is denied with who can act and a working ask; Alice acts on her team', (op) => {
     session.loaded = true;
     session.data = VAL as never;
-    const v = canAct('payments', op, 'settlement-reports');
+    const v = canAct('team:payments', op, 'settlement-reports');
     expect(v.allowed).toBe(false);
     expect(v.who).toBe('payments');
     expect(v.ask).toBe('access-request');
     expect(v.why).toMatch(/view-only/);
     session.data = ALICE as never;
-    expect(canAct('payments', op, 'settlement-reports').allowed).toBe(true);
+    expect(canAct('team:payments', op, 'settlement-reports').allowed).toBe(true);
   });
-  it('nothing is allowed while the owner is unread', () => {
-    session.loaded = true; session.data = ALICE as never;
-    expect(canAct('payments', 'resume', 'x', { reading: true })).toMatchObject({ allowed: false, ask: '' });
+  // R13-01: while the one permission answer is first read, the control is loading (busy), never refused, and names its object
+  it('nothing is allowed while the permission loads, and it says loading, never a refusal', () => {
+    session.loaded = false; session.data = ALICE as never;
+    expect(canAct('service:orders', 'resume')).toMatchObject({ allowed: false, ask: '', loading: true, why: 'Pacto is still reading who may act on orders.' });
   });
 });
 

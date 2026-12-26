@@ -2,6 +2,7 @@
   import Act from '../../kit/Act.svelte';
   import NotFound from '../../kit/NotFound.svelte';
   import Acts from '../../kit/Acts.svelte';
+  import { objRef, teamRef } from '../../kit/acting.ts';
   import { DAY2 } from '../entity/OpsGroup.svelte';
   // viewDecision (#600 M16 phase 8): one decision. Why it waits in one sentence, Reject and Approve, the gates it rests
   // on (the same Checklist the confirm step draws), what runs now and who proposed it, where it is on its ladder, what
@@ -56,11 +57,11 @@
 {@const line = D.facts.filter(([k]) => (k === 'Running now' && D.st !== 'moving') || k === 'Proposed by')}
 <Crumb parts={[['Delivery', '#/delivery'], [D.title]]} />
 <PageHeader title={D.title} asOf={D.asOf} {code} owner={team || undefined} verdict={D.waits || D.status} ask={spec}>
-  {#snippet actions()}<Acts acts={D.acts.filter(([a]) => !a.startsWith('approve:'))} primary={false} owner={decider} phase={D.phase} by={D.by} />{/snippet}
-  {#snippet primary()}<Acts acts={D.acts.filter(([a]) => a.startsWith('approve:'))} owner={decider} phase={D.phase} by={D.by} />{/snippet}
-  {#snippet more()}{#if D.withdraw && !D.withdrawn}<Act action={{ act: D.withdraw, owner: team, phase: D.phase, by: D.by }} class="ovm-i" data-del={D.withdraw}>Withdraw request</Act>{/if}{/snippet}
+  {#snippet actions()}<Acts acts={D.acts.filter(([a]) => !a.startsWith('approve:'))} primary={false} ref={teamRef(decider)} phase={D.phase} by={D.by} />{/snippet}
+  {#snippet primary()}<Acts acts={D.acts.filter(([a]) => a.startsWith('approve:'))} ref={teamRef(decider)} phase={D.phase} by={D.by} />{/snippet}
+  {#snippet more()}{#if D.withdraw && !D.withdrawn}<Act action={{ act: D.withdraw, ref: objRef('service', D.svc), phase: D.phase, by: D.by }} class="ovm-i" data-del={D.withdraw}>Withdraw request</Act>{/if}{/snippet}
 </PageHeader>
-{#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdrawn · {hhmm}{#if again}{' '}<Act action={{ op: againOp, owner: team, what: D.svc }} class="btn sm" data-askagain="1" href={again}>Ask again with changes</Act>{/if}</p>{/if}
+{#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdrawn · {hhmm}{#if again}{' '}<Act action={{ op: againOp, ref: objRef('service', D.svc), what: D.svc }} class="btn sm" data-askagain="1" href={again}>Ask again with changes</Act>{/if}</p>{/if}
 {#if D.asked}<section class="sec" aria-labelledby="dw-h" data-asked><h2 id="dw-h" class="h4">Who approves</h2><p class="more" data-rule>{D.asked.line[0].toUpperCase()}{D.asked.line.slice(1)}.</p><Approvers teams={D.asked.teams} me={D.asked.me} href={decisionHref(D.ns, D.name)} until={D.op?.status.times?.approvalDeadline ?? ''} waitKey="{D.ns}/{D.name}" /></section>{/if}
 {#if rec && rec.text !== D.status}<p class="more" data-recorded={rec.decision}>{rec.text}</p>{/if}
 {#if D.refused?.length}<div class="callout warn" role="note" data-refused={D.refused.length}><b>Refused on this change.</b><ul class="rows">{#each D.refused as x, i (i)}<li><span class="t1"><bdi>{x.who}</bdi> {x.code === 'AgentsMayNotApprove' ? 'tried to approve' : 'was refused'} · <time datetime={x.at}>{localStamp(x.at)}</time></span></li>{/each}</ul></div>{/if}

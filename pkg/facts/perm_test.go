@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
@@ -80,6 +81,10 @@ func TestPersonMayGolden(t *testing.T) {
 				rows = append(rows, row{c, owner, verb, facts.MayOf(c, owner, verb).Encode()})
 			}
 		}
+		// owner "@": an object Pacto read nobody owns (MayOfObject, R13-01): claimable, never noowner
+		for _, verb := range []string{"publish", "edit", "own", "declare", "create", "decide", "operate", "request", "grant", "remove", "local"} {
+			rows = append(rows, row{c, "@", verb, facts.MayOfObject(c, facts.Ownership{Known: true}, verb).Encode()})
+		}
 	}
 	b, err := json.MarshalIndent(rows, "", " ")
 	if err != nil {
@@ -97,5 +102,69 @@ func TestPersonMayGolden(t *testing.T) {
 	}
 	if !bytes.Equal(got, b) {
 		t.Fatalf("%s is not MayOf: run UPDATE_PERSON_MAY=1 go test ./pkg/facts -run TestPersonMayGolden", personMayGolden)
+	}
+}
+
+// TestObjectOwnerEveryObject (R13-01, RC85, property): for every service of the fleet, every persona and every verb, the
+// permission asked by the object's reference is MayOf on the owner ObjectOwner reads, so no page passes an owner; an object
+// nobody owns is claimable by a person on a team (never noowner, never unknown); a Stage and a data box read their
+// service's owner; a platform kind reads team platform; and object.owner answers the same owner the permission used.
+func TestObjectOwnerEveryObject(t *testing.T) {
+	in, _, _ := everyKeyFleet(t)
+	personas := []facts.Caller{{Mode: "local"}, {Mode: "shared", Teams: []string{"payments"}}, {Mode: "shared"}, {Mode: "shared", Agent: true}}
+	snap := in.Q.SnapshotForSerialization()
+	for _, s := range snap.Services {
+		for _, c := range personas {
+			in.Live.Caller = &c
+			o := facts.ObjectOwner(in.Q, &c, "service:"+s.Name)
+			if !o.Known {
+				t.Fatalf("%s: owner unknown", s.Name)
+			}
+			if st := facts.ObjectOwner(in.Q, &c, "stage:"+s.Name+"/prod"); !slices.Equal(st.Teams, o.Teams) {
+				t.Errorf("%s: its Stage reads owner %v, the service %v", s.Name, st.Teams, o.Teams)
+			}
+			f, err := facts.Compute(in, "object.owner", facts.Scope{Object: "service:" + s.Name})
+			if err != nil || !f.Known || !slices.Equal(f.Rows, o.Teams) && len(o.Teams)+len(f.Rows) > 0 {
+				t.Errorf("%s: object.owner %+v vs %v", s.Name, f, o.Teams)
+			}
+			for _, verb := range []string{"publish", "edit", "own", "declare", "decide", "operate", "remove"} {
+				g, err := facts.Compute(in, "person.may", facts.Scope{Object: "@service:" + s.Name + "|" + verb})
+				want := facts.MayOfObject(c, o, verb)
+				if err != nil || !g.Known || g.Rows[0] != want.Encode() {
+					t.Errorf("%s %s %+v: %+v %v, want %+v", s.Name, verb, c, g, err, want)
+				}
+				if want.Why == "noowner" {
+					t.Errorf("%s %s: an object whose owner was read never answers noowner", s.Name, verb)
+				}
+				if len(o.Teams) == 0 && c.Mode == "shared" && len(c.Teams) > 0 && !c.Agent && (verb == "own" || verb == "publish") && !want.Allowed {
+					t.Errorf("%s: an unowned object is claimable by a person on a team: %+v", s.Name, want)
+				}
+			}
+		}
+	}
+	if len(snap.Services) == 0 {
+		t.Fatal("no services")
+	}
+	alice := facts.Caller{Mode: "shared", Teams: []string{"payments"}}
+	if o := facts.ObjectOwner(in.Q, &alice, "service:no-such-service"); !slices.Equal(o.Teams, []string{"payments"}) {
+		t.Errorf("a new object is its maker's: %+v", o)
+	}
+	if o := facts.ObjectOwner(in.Q, &alice, "ladder:main"); !slices.Equal(o.Teams, []string{"platform"}) {
+		t.Errorf("a platform kind is team platform's: %+v", o)
+	}
+	if o := facts.ObjectOwner(in.Q, &alice, "mine"); !slices.Equal(o.Teams, []string{"payments"}) {
+		t.Errorf("mine: %+v", o)
+	}
+	for _, n := range []string{"commerce", "team-commerce", "team/commerce", "commerce-team", "team:commerce", " Team-Commerce "} {
+		if facts.TeamName(n) != "commerce" {
+			t.Errorf("TeamName(%q) = %q", n, facts.TeamName(n))
+		}
+	}
+	m := facts.MayOfObject(alice, facts.Ownership{Known: true}, "own")
+	if !m.Allowed {
+		t.Errorf("claiming an unowned object: %+v", m)
+	}
+	if m := facts.MayOfObject(alice, facts.Ownership{Known: true}, "remove"); m.Allowed || m.Why != "unowned" {
+		t.Errorf("removing an unowned object waits for an owner: %+v", m)
 	}
 }

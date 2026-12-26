@@ -19,7 +19,7 @@
   import { untrack, tick } from 'svelte';
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, session } from '../../../lib/session.svelte.ts';
-  import { mayPublish, mayDraft, ownWant, PLATFORM } from '../../data/builder/perm.ts';
+  import { mayPublish, mayDraft, ownWant, PLATFORM, teamRef } from '../../data/builder/perm.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { readPending } from '../../data/builder/drafts.ts';
@@ -1638,7 +1638,7 @@
           <!-- R7-15: a published service's owner has one editor, Change owner (OwnerEdit), beside its owner line -->
           <!-- R12-15 (RC64): an empty owner is no owner: "Owned by team ." never shows; the one owner editor is OwnerEdit -->
           {@const pubOwner = selN.base?.owner || owners[selN.name] || ''}{#if !fresh}<p class="more" data-cb-owner>{pubOwner ? `Owned by team ${pubOwner}` : 'Owned by no team yet'} <OwnerEdit kind="service" name={selN.name} team={pubOwner} sm /></p>{/if}
-          {@const lost = ownerLossWords(selN.name, fresh ? '' : pubOwner, svcV.owner ?? '', (o: string) => mayPublish(o))}{#if lost}<p class="callout warn" role="note" data-cb-owner-lost>{lost}</p>{/if}
+          {@const lost = ownerLossWords(selN.name, fresh ? '' : pubOwner, svcV.owner ?? '', (o: string) => mayPublish(teamRef(o)))}{#if lost}<p class="callout warn" role="note" data-cb-owner-lost>{lost}</p>{/if}
           {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr} {selN.name} keeps its name until then.</p>{/if}
             {#if selN.start?.k === 'workload'}<label class="cb-f">Workload <input value={selN.start.workload} placeholder="namespace/kind/name" data-cb-workload onchange={(e) => edit(() => { (selN.start as { workload: string }).workload = e.currentTarget.value.trim(); })} /></label>{/if}
             <!-- R4-30 (RC09): a workload start picks from the workloads Pacto found, each opening the one declare flow seeded

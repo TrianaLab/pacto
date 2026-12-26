@@ -99,7 +99,9 @@ export const SHELL_FACTS = {
   'ladder.checksServices': { served: true, scope: 'object', read: 'facts', what: 'a ladder step\'s release checks only the services\' Stages add' },
   'ladder.checksAfter': { served: true, scope: 'object', read: 'facts', what: 'a ladder step\'s gates that judge a release after it lands (verify, soak)' },
   'ladder.tone': { served: true, scope: 'object', read: 'facts', what: 'a ladder step\'s one tone on the map' },
-  'person.may': { served: true, scope: 'object', read: 'facts', what: 'what the caller may do with what one team owns (object <owner>|<verb>): the one permission rule, facts.MayOf' },
+  'person.may': { served: true, scope: 'object', read: 'facts', what: 'what the caller may do with what one team owns (object <owner>|<verb>), or with one object (object @<ref>|<verb>, R13-01: its owner read by facts.ObjectOwner): the one permission rule, facts.MayOf' },
+  // R13-01 (RC85): the one owner per object every guard, owner line and Who publishes reads (none: nobody owns it, claimable)
+  'object.owner': { served: true, scope: 'object', read: 'facts', what: 'the teams that own one object (object kind:name, team:<name> or mine): facts.ObjectOwner; no row when nobody owns it, unknown when Pacto cannot tell' },
   'team.domains': { served: true, scope: 'object', read: 'facts', what: 'business domains one team\'s services are in, most services first' },
   'service.capabilities': { served: true, scope: 'object', read: 'facts', what: "one service page's capabilities (pkg/facts pagefigs.go)" },
   'service.dependencies': { served: true, scope: 'object', read: 'facts', what: "one service page's dependencies (pkg/facts pagefigs.go)" },

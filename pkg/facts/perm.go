@@ -30,7 +30,9 @@ type Caller struct {
 var draftVerbs = map[string]bool{"publish": true, "edit": true, "own": true, "declare": true, "create": true, "grant": true, "remove": true}
 
 func init() {
-	// object: <owner>|<verb>; owner "" is an object Pacto reads no owner of. One row, query-encoded: allowed (true or
+	// object: <owner>|<verb>; owner "" is an object Pacto reads no owner of. @<ref>|<verb> names the object instead of its
+	// owner (R13-01, RC85): the owner is ObjectOwner's, so no page computes it, and an object nobody owns reads unowned
+	// (claimable), never noowner. One row, query-encoded: allowed (true or
 	// false), ask (draft, access-request, contact or ""), who (the team that may act) and why (change, view, propose,
 	// agent, noowner, request): the reason a page words.
 	defs["person.may"] = Def{Unit: "answer", Scopes: []string{sObject}, AnyObject: true, rows: live(personMay)}
@@ -52,8 +54,19 @@ func personMay(in Input, s Scope) ([]string, bool, error) {
 	// withdraw is answered by who proposed the draft (by, the fifth part), never by the team that owns its object (R12-10)
 	if verb == "withdraw" && len(parts) == 5 && parts[4] != "" {
 		owner = parts[4]
+	} else if verb == "withdraw" && strings.HasPrefix(owner, "@") {
+		owner = "" // an object named with no author: whoever proposed it is not read
 	}
-	m := MayOf(*in.Live.Caller, owner, verb)
+	var m May
+	if ref, ok := strings.CutPrefix(owner, "@"); ok {
+		o := ObjectOwner(in.Q, in.Live.Caller, ref)
+		if !o.Known {
+			return nil, false, nil
+		}
+		m = MayOfObject(*in.Live.Caller, o, verb)
+	} else {
+		m = MayOf(*in.Live.Caller, owner, verb)
+	}
 	if len(parts) == 5 {
 		m.NA = Applies(parts[2], parts[3], parts[4])
 	}
@@ -112,6 +125,30 @@ func (m May) Encode() string {
 	return v.Encode()
 }
 
+// claimVerbs are what a person on a team may do to an object nobody owns: claim it (own, declare) and publish or edit
+// it, which names their team its owner. Deciding, operating and removing it wait for an owner.
+var claimVerbs = map[string]bool{"own": true, "declare": true, "publish": true, "edit": true, "create": true}
+
+// MayOfObject is MayOf on an object whose ownership Pacto read (o.Known): an object nobody owns is claimable (R13-01:
+// "unowned", never "noowner", which says Pacto could not read the owner at all).
+func MayOfObject(c Caller, o Ownership, verb string) May {
+	if len(o.Teams) > 0 {
+		return MayOf(c, strings.Join(o.Teams, ","), verb)
+	}
+	shared := c.Mode == "shared"
+	switch {
+	case verb == "local" || !shared && !c.Agent:
+		return May{Allowed: true, Why: "change"}
+	case shared && !c.Agent && len(c.Teams) == 0:
+		return May{Ask: "access-request", Why: "view"}
+	case c.Agent:
+		return May{Ask: "draft", Why: "agent"}
+	case claimVerbs[verb]:
+		return May{Allowed: true, Why: "change"}
+	}
+	return May{Why: "unowned"}
+}
+
 // mayNoOwner is what c may do with an object whose owner Pacto does not read.
 func mayNoOwner(c Caller, owner, verb string, shared, viewOnly bool) May {
 	switch {
@@ -147,7 +184,7 @@ func MayOf(c Caller, owner, verb string) May {
 	if teams := strings.Split(owner, ","); len(teams) > 1 {
 		return mayOfAny(c, teams, verb)
 	}
-	who := strings.TrimPrefix(owner, "team-")
+	who := TeamName(owner)
 	if verb == "local" {
 		return May{Allowed: true, Why: "change"}
 	}
@@ -159,7 +196,7 @@ func MayOf(c Caller, owner, verb string) May {
 	if owner == "" || owner == "\x00" {
 		return mayNoOwner(c, owner, verb, shared, viewOnly)
 	}
-	if !c.Agent && (!shared || slices.Contains(c.Teams, who)) {
+	if !c.Agent && (!shared || slices.ContainsFunc(c.Teams, func(t string) bool { return TeamName(t) == who })) {
 		return May{Allowed: true, Who: who, Why: "change"}
 	}
 	if viewOnly {

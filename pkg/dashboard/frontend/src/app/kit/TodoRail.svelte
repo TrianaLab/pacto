@@ -43,7 +43,7 @@
   import { homeScope } from '../data/shell/home.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
   import { ui } from '../ui.svelte.ts';
-  import { undoAct } from './acting.ts';
+  import { undoAct, objRef, teamRef } from './acting.ts';
   import { findingKey } from '../data/facts.ts';
   // onhi: hovering or focusing an item lights its service on the map; the first Fix item is lit on arrival.
   // model: the attention answer to draw (the store's by default); near: the node selected on the map narrows the list to
@@ -161,7 +161,7 @@
       {#if fix.length > SHOWN}<p class="mq-more"><FoldBtn open={all.fix} more="Show all {V['todo.fix']}" onclick={() => (all.fix = !all.fix)} /> <ApAll spec={promptOf(fixAllSpec(scopeLabel(), fixProbs, dec.map(kd), { fix: FF, decide: FD }))} label="Ask an agent" /></p>{/if}
     {:else if M && !M.known.fix}<p class="more">Pacto could not read the problems, so what to fix is unknown.</p>{:else if M}{@render none(FF, 'fix', 'the problems')}{/if}</section>
   <section class="mq-g" aria-labelledby="mq-review"><h3 id="mq-review">Review {#if M}<span class="more" {...figAttrs('todo.review', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={FR?.total}><FactFig f={FR} bare /></span>{/if}</h3>
-    {#if rev.length}<ol class="mq-l">{#each rev as x, i (x.key)}{@const k = decV.length + fixV.length + i}<li class="mq-i mq-accent" class:mq-on={k === cur} data-mq={k} data-att={x.key} data-mqdraft={x.key.startsWith('draft:') ? x.key : undefined}><a class="mq-main" href={x.href}><span class="g g-{x.key === 'review:ci' ? 'warn' : 'ok'}" aria-hidden="true">{x.key === 'review:ci' ? G.warn : '◆'}</span>{@render title(x)}{#if x.why}<span class="mq-why">{x.why}</span>{/if}</a>{#if x.acts[0]}<div class="mq-acts"><Act action={{ act: x.acts[0][0], owner: x.owner }} class="btn sm{k === 0 ? ' primary' : ''}">{x.acts[0][1]}</Act></div>{/if}</li>{/each}</ol>
+    {#if rev.length}<ol class="mq-l">{#each rev as x, i (x.key)}{@const k = decV.length + fixV.length + i}<li class="mq-i mq-accent" class:mq-on={k === cur} data-mq={k} data-att={x.key} data-mqdraft={x.key.startsWith('draft:') ? x.key : undefined}><a class="mq-main" href={x.href}><span class="g g-{x.key === 'review:ci' ? 'warn' : 'ok'}" aria-hidden="true">{x.key === 'review:ci' ? G.warn : '◆'}</span>{@render title(x)}{#if x.why}<span class="mq-why">{x.why}</span>{/if}</a>{#if x.acts[0]}<div class="mq-acts"><Act action={{ act: x.acts[0][0], ref: teamRef(x.owner) ?? (x.svc ? objRef('service', x.svc) : null) }} class="btn sm{k === 0 ? ' primary' : ''}">{x.acts[0][1]}</Act></div>{/if}</li>{/each}</ol>
     {:else if M}{@render none(FR, 'review', 'the reviews')}{/if}</section>
   {/if}{/if}
   {#if decide}{:else if M && (!of || n)}<p class="more mq-sum" id="mq-sum" aria-busy={Object.values(V).some((x) => x === undefined) || undefined} {...figAttrs('todo.view', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={M.viewOnly ? undefined : FV?.total}>{sumSaid(M, V, ofOwn)}</p>{/if}

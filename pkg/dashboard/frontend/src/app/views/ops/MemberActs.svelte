@@ -16,6 +16,7 @@
   import { memberDel } from './ops.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { canAct } from '../../data/facts.ts';
+  import { objRef } from '../../data/flows/perm.ts';
   import Refusal from '../../kit/Refusal.svelte';
   type Props = { name: string; uid: string; keyID: string; repo: string; pending: boolean; canApprove?: boolean; envs?: string[] };
   let { name, uid, keyID, repo, pending, canApprove: hub = true, envs = [] }: Props = $props();
@@ -25,8 +26,8 @@
   // takes no approval, so its Re-approve is not drawn (applicability, the served person.may na), never a disabled button
   const HUB_NO = "The hub's review does not let you approve members: a person it allows signs it.";
   // the hub's review is the server's answer for this person, carried by the one permission result (canAct refused)
-  const appr = $derived({ op: 'fleetClusterApprove', owner: PLATFORM, what: name, phase: pending ? 'pending' : 'joined', refused: hub ? '' : HUB_NO });
-  const canApprove = $derived(canAct(PLATFORM, 'fleetClusterApprove', name, { refused: appr.refused }).allowed);
+  const appr = $derived({ op: 'fleetClusterApprove', ref: objRef('cluster', name), what: name, phase: pending ? 'pending' : 'joined', refused: hub ? '' : HUB_NO });
+  const canApprove = $derived(canAct(objRef('cluster', name), 'fleetClusterApprove', name, { refused: appr.refused }).allowed);
   const verb = $derived(pending ? 'Approve' : 'Re-approve');
   let busy = $state(false);
   let err = $state<{ code: string; message: string } | null>(null);

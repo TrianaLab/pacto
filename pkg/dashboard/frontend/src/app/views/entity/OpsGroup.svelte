@@ -46,7 +46,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Term from '../../kit/Term.svelte';
   import { openDialog, closeDialog, toast, ui } from '../../ui.svelte.ts';
-  import { toastAct, windowed } from '../../kit/acting.ts';
+  import { toastAct, windowed, objRef } from '../../kit/acting.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, short, withQ, decisionHref, andList } from '../../kit/kit.ts';
@@ -79,9 +79,9 @@
   let row = $state<{ stage: boolean; others: number; frozen: boolean | null; paused: boolean; undo: boolean; promote: boolean } | null>(null);
   // its consumers: the served service.callers (pkg/facts), the one figure the service page, the map and the CLI read
   const CF = $derived(fact('service.callers', { object: svc }));
-  // the owner is read here too when the page names none, so who may operate is known before any operation opens (R6-01)
-  let ownerRead = $state(false);
-  $effect(() => { if (ownerProp) return; const s = svc; ownerRead = false; resolve('service', s).then((r) => (r && !('candidates' in r) ? detail('service', r.key) : null)).then((d) => { if (s === svc && d && isServiceDetail(d)) owner = d.entity.owner ?? ''; }, () => {}).finally(() => { if (s === svc) ownerRead = true; }); });
+  // the owner is read here too when the page names none, for the words that name the team asked (who may act is the
+  // server's, by the object: permOf)
+  $effect(() => { if (ownerProp) return; const s = svc; resolve('service', s).then((r) => (r && !('candidates' in r) ? detail('service', r.key) : null)).then((d) => { if (s === svc && d && isServiceDetail(d)) owner = d.entity.owner ?? ''; }, () => {}); });
   const consumers = $derived(CF?.known ? CF.total : undefined);
 
   type Op = (typeof DAY2)[number];
@@ -111,7 +111,10 @@
   const opOwner = $derived(ownerProp || owner);
   // R6-01 (RC02): the one permission per person, object and operation (canAct), decided before any flow opens: the row,
   // a ?op= address, the page's buttons, the dialog's send and its toast all read it; while the owner is unread nothing opens
-  const permOf = (id: string): May => canAct(opOwner, id, svc, { reading: !ownerProp && !ownerRead });
+  // R13-01 (RC85): asked of the object itself (its data box when the group operates one, else the service): the server reads
+  // its owner, so the permission never waits on, nor differs by, the owner this page read for its words
+  const ref = $derived(box ? objRef('databox', `${svc}/${box}`) : objRef('service', svc));
+  const permOf = (id: string): May => canAct(ref, id, svc);
   const sec = $derived(permOf('restart'));
   const may = $derived(sec.allowed);
   let opDenied = $state<May | null>(null);
@@ -278,7 +281,7 @@
   // it opens only when stageOps lists it for the Stage as read (W21 RC11): it waits for that read, and an operation that does
   // not apply now says so in place of a dialog that would plan it
   let opMiss = $state('');
-  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); const r = row; const known = !!ownerProp || ownerRead; if (!o || (!box && !r) || !known) return; untrack(() => { if (!permOf(o[0]).allowed) { opDenied = permOf(o[0]); if (box) toast(opDenied.why, 6000); } else if (box || (r && opApplies(o[0], stateOf(r), { bgMore }))) open(o); else opMiss = `${o[1]} does not apply to ${svc} in ${env} now.`; history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
+  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); const r = row; if (!o || (!box && !r) || permOf(o[0]).loading) return; untrack(() => { if (!permOf(o[0]).allowed) { opDenied = permOf(o[0]); if (box) toast(opDenied.why, 6000); } else if (box || (r && opApplies(o[0], stateOf(r), { bgMore }))) open(o); else opMiss = `${o[1]} does not apply to ${svc} in ${env} now.`; history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
   const open = (o: Op) => {
     const p = permOf(o[0]);
     if (!p.allowed) { opDenied = p; toast(p.why, 6000); return; }
@@ -456,7 +459,7 @@
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
   {#if ap && asks(op) && level !== 'observe'}<div class="callout" data-must-approve><p>Before it runs, {approvalLine(teams, { agent })}. Sending it puts it in their To decide.</p><Approvers {teams} {me} /></div>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
-  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], owner: opOwner, what: svc, reading: !ownerProp && !ownerRead, off: (op[0] === 'break-glass' ? bgOff : '') || (looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || (op[0] === 'restore' && f.from === 'pitr' && box ? rv.refusal(new Date(f.pitr)) || '' : '') || reasonLive) }} class="btn primary" {busy} whyId="ops-why" whyShared onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if !permOf(op[0]).allowed}<!-- the permission comes first: Act says who can act -->{:else if op[0] === 'break-glass' && bgOff}<span class="more" id="ops-why" data-why-disabled data-bg-off>{bgOff}</span>{:else if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{:else if reasonLive}<span class="more" id="ops-why" data-why-disabled data-why-reason>Fill in the reason first.</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
+  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], ref, what: svc, off: (op[0] === 'break-glass' ? bgOff : '') || (looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || (op[0] === 'restore' && f.from === 'pitr' && box ? rv.refusal(new Date(f.pitr)) || '' : '') || reasonLive) }} class="btn primary" {busy} whyId="ops-why" whyShared onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if !permOf(op[0]).allowed}<!-- the permission comes first: Act says who can act -->{:else if op[0] === 'break-glass' && bgOff}<span class="more" id="ops-why" data-why-disabled data-bg-off>{bgOff}</span>{:else if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{:else if reasonLive}<span class="more" id="ops-why" data-why-disabled data-why-reason>Fill in the reason first.</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
 {/if}{/snippet}
 
 <!-- audit r3 W17: no card titled Operations with nothing to operate: a service Pacto sees no Stage of draws none -->

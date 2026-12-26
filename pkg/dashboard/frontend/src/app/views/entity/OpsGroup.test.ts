@@ -13,6 +13,10 @@ import { ui, closeDialog } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
 import { resetPending } from '../../data/write.ts';
+import { testOwners } from '../../../test-may.ts';
+// the unit run's fleet (pkg/facts ObjectOwner): the services these tests operate belong to team payments (R13-01: the
+// permission is asked of the object, whose owner the server reads)
+Object.assign(testOwners, { payments: ['payments'], 'settlement-reports': ['payments'] });
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); session.caller = null; ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); resetPending(); });
