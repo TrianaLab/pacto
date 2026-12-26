@@ -150,7 +150,12 @@ describe('cold test 1: a service\'s commands (B4, B5)', () => {
 // names its service besides the verb
 describe('svcCommands and restoreTarget', () => {
   it('offers Change, Add and Preview only on a service the person may change', () => {
-    expect(svcCommands('gw', false).map((x) => x.t)).toEqual(['Runtime of gw', 'Why gw has problems', 'Deliver gw']);
+    // R12-20 (RC15): on another team's service Change and Add keep their verb, shown only when it is typed
+    expect(svcCommands('gw', false).filter((x) => !x.verb).map((x) => x.t)).toEqual(['Runtime of gw', 'Why gw has problems', 'Deliver gw']);
+    expect(svcCommands('gw', false).filter((x) => x.verb).map((x) => x.t)).toEqual(['Change gw', 'Add a database to gw', 'Add a cache to gw']);
+    const items = [...PAL_ACTIONS, ...svcCommands('payments-worker', false), { k: 'Service', t: 'payments-worker', h: '#/services/payments-worker' }];
+    expect(paletteGroups('add cache to payments-worker', items, [], () => []).groups[0].list[0].t).toBe('Add a cache to payments-worker');
+    expect(paletteGroups('payments-worker', items, [], () => []).groups[0].list.map((x) => x.t)).not.toContain('Change payments-worker');
     // the Stage's state decides its operations (W21 RC11, data/stageOps.test.ts iterates every state)
     expect(svcCommands('mine', true, { stage: true, frozen: false, env: 'prod' }).map((x) => x.t)).toEqual(['Change mine', 'Add a database to mine', 'Add a cache to mine', 'Try in a temporary environment: mine', 'Restart mine in prod', 'Scale mine in prod', 'Rotate a secret of mine in prod', 'Freeze mine in prod', 'Emergency access to mine in prod', 'Runtime of mine', 'Why mine has problems', 'Deliver mine']);
   });

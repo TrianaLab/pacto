@@ -369,7 +369,7 @@ describe('unknown sub-routes are the typed not-found (R10-13)', () => {
 import { routeTitle } from './ui.svelte.ts';
 describe('the route record titles every state', () => {
   it('names the object an address names, under a sub-route too', () => {
-    expect(routeTitle('/delivery/decisions/payments/pay-1-8-0')).toEqual({ title: 'Decision pay-1-8-0', parts: [['Delivery', '#/delivery'], ['pay-1-8-0']] });
+    expect(routeTitle('/delivery/decisions/payments/pay-1-8-0')).toEqual({ title: 'Decision pay-1-8-0', parts: [['Delivery', '/delivery'], ['pay-1-8-0']] });
     expect(routeTitle('/services/legacy-billing').title).toBe('Service legacy-billing');
     expect(routeTitle('/stages/payments-service/prod').title).toBe('Stage payments-service prod');
     expect(routeTitle('/delivery').title).toBe('Delivery');

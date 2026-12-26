@@ -70,7 +70,7 @@ export const NAMED: [RegExp, (m: RegExpMatchArray, q: URLSearchParams) => Named 
   [/^\/offerings\/requests\/([^/]+)\/?$/, (m) => { const id = decodeURIComponent(m[1]), i = id.lastIndexOf('.'); return i > 0 ? { kind: 'service', name: id.slice(0, i), noun: 'Request', back: ['Your requests', '#/offerings/requests'] } : null; }],
   // R12-12 (RC60): a service any page is scoped to (?svc=) that the fleet does not hold is the one not-found, never the
   // page drawn for it ("#/metrics?svc=does-not-exist" read "no promotion in the last 90 days")
-  [/^\/([a-z-]+)/, (m, q) => { const s = q.get('svc'); return s && !s.includes(',') ? { kind: 'service', name: s, noun: 'Service', back: [m[1][0].toUpperCase() + m[1].slice(1).replace(/-/g, ' '), `#/${m[1]}`] } : null; }],
+  [/^\/([a-z-]+)/, (m, q) => { const s = q.get('svc'); return s && !s.includes(',') ? { kind: 'service', name: s, noun: 'Service', back: [m[1][0].toUpperCase() + m[1].slice(1).replace(/-/g, ' '), hrefFor(`/${m[1]}`)] } : null; }],
 ];
 // R10-13 (RC52): the sub-routes an area declares (its second segment). Any other one is the typed not-found of that area's
 // kind of page, never the area's home drawn silently (#/build/nonexistent drew Build). An area not listed takes an object's
