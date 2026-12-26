@@ -152,7 +152,7 @@ func (s *Server) factCaller(ctx context.Context) *facts.Caller {
 	if a.Mode == "shared" && !st.SignedIn {
 		return nil
 	}
-	c := &facts.Caller{Mode: a.Mode, Agent: strings.HasPrefix(st.User, "system:serviceaccount:") || slices.Contains(st.Groups, "pacto:agents")}
+	c := &facts.Caller{Mode: a.Mode, User: st.User, Agent: strings.HasPrefix(st.User, "system:serviceaccount:") || slices.Contains(st.Groups, "pacto:agents")}
 	for _, g := range st.Groups {
 		if !strings.Contains(g, ":") && !strings.HasPrefix(g, "pacto-") {
 			if t := strings.TrimPrefix(g, "team-"); !slices.Contains(c.Teams, t) {

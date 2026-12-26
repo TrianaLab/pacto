@@ -16,6 +16,9 @@
 
 import type { operations, components, paths } from './generated/schema';
 import { client, dashboardFetch } from './transport';
+// draftAuthors: who proposed each draft a listing named (id → author), the one place kit/acting.ts reads a Withdraw's author
+// from when its control names none (R12-10, RC02: a draft is withdrawn by its author, never by its object's owning team)
+export const draftAuthors = new Map<string, string>();
 
 export class ApiError extends Error {
   status: number;
@@ -734,8 +737,9 @@ export const api = {
   fleetBackups: (service: string, configuration: string, environment?: string): Promise<JSON200<'fleet-backups'>> =>
     unwrap(client.GET('/api/fleet/backups', { params: { query: { service, configuration, ...(environment ? { environment } : {}) } } })),
   /** Lists the pending drafts agents planned over /mcp, newest first; each unsigned, never applied. */
+  // every listing records each draft's author (draftAuthors), so Withdraw is asked of its author wherever it is drawn (R12-10)
   blockDrafts: (query: operations['block-drafts']['parameters']['query'] = {}): Promise<BlockDraftList> =>
-    unwrap(client.GET('/api/block/drafts', { params: { query } })),
+    unwrap(client.GET('/api/block/drafts', { params: { query } })).then((l) => { for (const d of (l as BlockDraftList)?.drafts ?? []) draftAuthors.set(d.id, d.author); return l as BlockDraftList; }),
   /** Plans a pending draft again for the person, with the ticket of their signing login on a shared dashboard. */
   blockDraftPlan: (id: string): Promise<BlockPlan> => unwrap(client.POST('/api/block/drafts/plan', { body: { id } })),
   /** Publishes a pending draft, bound to its intent digest, signed by the person's fresh login on a shared dashboard. */

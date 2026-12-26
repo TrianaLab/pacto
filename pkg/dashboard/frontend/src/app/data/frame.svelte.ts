@@ -107,14 +107,17 @@ export async function loadFrame() {
   // a first read can fail while the engine starts (the browser demo) or the network blinks: the teams decide Home's whole
   // layout, so the read is tried again before Home settles on the fleet's (a person with no team, or no answer at all)
   const meRead = (async () => { for (let i = 0; ; i++) { try { return await api.me(); } catch { if (i === 2) return null; await new Promise((r) => setTimeout(r, 400 * (i + 1))); } } })();
+  // R12-01 (RC85): a re-read (pacto:identity, pacto:recovered) that fails keeps the last known teams and session, so an open
+  // draft and its Review panel never vanish and nobody reads as view-only for a blink; only an answer replaces them
   scopeReady = meRead.then((me) => {
+    if (!me && scope.keys.length) return;
     const mine = (me?.teams ?? []).filter((t) => t.label);
     scope.teams = mine.map((t) => t.label);
     scope.keys = mine.map((t) => t.ownerKey);
   });
   // the person shows in the top bar as soon as the session names them, before the slower reads (cold test 5 M9)
   const sessionRead = api.session().catch(() => null);
-  void sessionRead.then((s) => { auth.data = s; auth.loaded = true; const u = userOf(s, null); if (u || !s?.signedIn) frame.user = u; });
+  void sessionRead.then((s) => { auth.data = s ?? auth.data; auth.loaded = true; const u = userOf(s, null); if (u || !s?.signedIn) frame.user = u; });
   const [health, session, me, caps] = await Promise.all([
     api.health().catch(() => null),
     sessionRead,
@@ -123,13 +126,13 @@ export async function loadFrame() {
   ]);
   frame.version = versionOf(health?.version);
   // the sign-in gate (Root) and the Sign out control read the shared session store
-  auth.data = session; auth.loaded = true;
-  frame.user = userOf(session, me);
+  auth.data = session ?? auth.data; auth.loaded = true;
+  frame.user = session || !frame.user ? userOf(auth.data, me) : frame.user;
   frame.caps = caps;
   frame.level = levelOf(caps);
   frame.portal = portalOf(caps);
   promptCtx.actor = frame.user?.email ?? '';
   // who delivery classifies the caller as (an agent sees the Acting as badge and no control it may not use)
-  auth.caller = null;
   if (caps?.delivery === true) void api.deliveryCaller().then((c) => { auth.caller = c; }, () => {});
+  else if (caps) auth.caller = null;
 }

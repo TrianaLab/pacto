@@ -7,7 +7,7 @@ import { mayOfCaller } from '../../test-may.ts';
 it('the unit run\'s person.may is pkg/facts MayOf, row for row', () => {
   for (const g of golden) {
     const want = Object.fromEntries(new URLSearchParams(g.row));
-    const m = mayOfCaller({ mode: g.caller.Mode, agent: g.caller.Agent, teams: g.caller.Teams ?? [] }, g.owner, g.verb);
+    const m = mayOfCaller({ mode: g.caller.Mode, agent: g.caller.Agent, teams: g.caller.Teams ?? [], user: (g.caller as { User?: string }).User ?? '' }, g.owner, g.verb);
     expect({ allowed: String(m.allowed), ask: m.ask, who: m.who, why: m.why }, `${JSON.stringify(g.caller)} ${g.owner}|${g.verb}`).toEqual(want);
   }
   expect(golden.length).toBeGreaterThan(300);

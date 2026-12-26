@@ -10,6 +10,7 @@ import { PLATFORM, type Access } from '../../lib/session.svelte.ts';
 import { fact, factNow, onLand } from '../data/fact.svelte.ts';
 import { scope } from './scopeState.svelte.ts';
 import { OP_VERB, actOf } from '../data/flows/ops.ts';
+import { draftAuthors } from '../../lib/api.ts';
 
 // said: what the action became when that differs from the plan's done (a publish that waits for a second signature)
 export type Done = { receipt?: string; undo?: () => Promise<unknown>; said?: string };
@@ -131,7 +132,8 @@ export function guardActs(root: ParentNode): number {
 // Verb: what an action does to its object. 'local' acts on the page alone (a form step, a plan, a copy): no permission.
 // request: ask the owning team to run an operation they decide (a restore or a backup of another team's data box: the
 // operation is held for its owners, cold test r7 B1), which anyone who may act may ask and a view-only person or an agent may not
-export const VERBS = ['publish', 'edit', 'own', 'declare', 'create', 'decide', 'operate', 'request', 'grant', 'remove', 'local'] as const;
+// withdraw (R12-10): a draft is withdrawn by who proposed it (the control's data-act-by), never by its object's owning team
+export const VERBS = ['publish', 'edit', 'own', 'declare', 'create', 'decide', 'operate', 'request', 'grant', 'remove', 'withdraw', 'local'] as const;
 export type Verb = (typeof VERBS)[number];
 // Want: an action on an object, by the team that owns it (empty, null or undefined when Pacto reads no owner: noOwner)
 export type Want = { owner: string | null | undefined; verb: Verb; what?: string } | 'local';
@@ -171,6 +173,7 @@ export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
   switch (a.why) {
     case 'change': case 'request': return { ...m, why: '' };
     case 'noowner': return { ...m, why: NO_OWNER_WHY };
+    case 'author': return { ...m, ask: '', who: '', why: a.who ? `Only ${a.who}, who proposed it, can withdraw ${what}.` : `Only the person who proposed it can withdraw ${what}.` };
     case 'view': return { ...m, why: a.who ? `You have view-only access: team ${a.who} can ${want.verb} ${what}.` : `You have view-only access: a person on the owning team can ${want.verb} ${what}.` };
   }
   const agent = a.why === 'agent';
@@ -191,6 +194,12 @@ export function accessNow(owner: string): Access {
 }
 // canEdit: whether the reader may change what owner owns, the one answer every edit control reads
 export const canEdit = (owner: string, what = 'it'): boolean => may({ owner, verb: 'edit', what }).allowed;
+// mayNow: may() for a reader that decides once (the palette's commands, a loader): it waits for the served answer first, so
+// a decision taken while person.may loads is never read as a refusal (R12-01)
+export async function mayNow(want: Want): Promise<May> {
+  if (want !== 'local' && !(globalThis as { __pactoTestMay?: MayHook }).__pactoTestMay) await factNow('person.may', { object: `${want.owner ?? ''}|${want.verb}` }).catch(() => null);
+  return may(want);
+}
 // wantOf: the action a confirm dialog's id names (approve:<ns>/<name> decides, draft-publish:<id> publishes, op:<verb>:<svc>
 // operates), on the owner its plan names
 // R10 R9-05: a registered action whose plan names no owner is still asked (owner '': view-only people are denied it); only
@@ -210,6 +219,8 @@ export function actMay(id: string, owner: string | null | undefined, state: OpSt
   const w = wantOf(id, { owner });
   const na = w === 'local' ? '' : naOf(w.owner ?? '', w.verb, id, state);
   if (na) return { allowed: false, why: na, who: '', ask: '', hidden: true };
+  // withdraw is asked with its author (state.by), the one answer pkg/facts gives per person and draft (R12-10)
+  if (w !== 'local' && w.verb === 'withdraw') return mayOf(served(w.owner ?? '', 'withdraw', { op: id, ...state, by: state.by || draftAuthors.get(id.slice(id.indexOf(':') + 1)) || '' }), w);
   return may(w);
 }
 // naOf: the server's word on whether an operation applies to its object's state ('' when it does, or no state is named)
