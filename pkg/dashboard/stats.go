@@ -417,14 +417,45 @@ func (s *Server) joinBackupRuns(ctx context.Context, q *fleet.Query, services []
 			if configuration != "" && c.Name != configuration {
 				continue
 			}
-			v, err := q.Backups(ctx, fleet.BackupsQuery{Service: sv.Name, Configuration: c.Name}, s.backupReader, s.now())
-			if err != nil || v == nil {
-				continue
+			// R14-04 (RC13): every environment the box has a Stage in, as its page reads each one (a Back up now in dev
+			// counted nothing while the read named only the environment the service runs in)
+			// one run listed in two environments' namespaces (a Back up now on a Stage whose namespace is not the box's) counts once
+			seen := map[string]bool{}
+			for _, env := range s.stageEnvironments(ctx, sv.Name) {
+				v, err := q.Backups(ctx, fleet.BackupsQuery{Service: sv.Name, Configuration: c.Name, Environment: env, StageNamespace: s.stageNamespace(ctx, sv.Name, env)}, s.backupReader, s.now())
+				if err != nil || v == nil {
+					continue
+				}
+				for _, e := range backupRunEntries(v, sv.Name, have) {
+					if name := e.Record.ID[strings.LastIndex(e.Record.ID, "/")+1:]; !seen[name] {
+						seen[name] = true
+						out = append(out, e)
+					}
+				}
 			}
-			out = append(out, backupRunEntries(v, sv.Name, have)...)
 		}
 	}
 	return out
+}
+
+// stageEnvironments is the environments service has a Stage in, in the
+// caller's scope, sorted; [""] (the one it runs in) when Pacto reads none.
+func (s *Server) stageEnvironments(ctx context.Context, service string) []string {
+	envs := []string{}
+	if api, err := s.deliveryFor(ctx); err == nil {
+		if stages, _, _, err := s.lists(ctx, api, true); err == nil {
+			for _, st := range stages {
+				if st.Spec.Service.Name == service && st.Spec.Environment != "" && s.inScope(st.Metadata.Namespace) == nil {
+					envs = append(envs, st.Spec.Environment)
+				}
+			}
+		}
+	}
+	if len(envs) == 0 {
+		return []string{""}
+	}
+	slices.Sort(envs)
+	return slices.Compact(envs)
 }
 
 // backupRunEntries is one Backups view's runs as backup operation records of service, a run with no readable time or
