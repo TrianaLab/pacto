@@ -648,13 +648,13 @@ func (p planSources) Namespace(ctx context.Context, name string) delivery.Namesp
 		if apierrors.IsNotFound(err) {
 			return delivery.NamespaceView{}
 		}
-		return delivery.NamespaceView{Why: err.Error()}
+		return delivery.NamespaceView{Why: refusal.Cause(ctx, err)}
 	}
 	v := delivery.NamespaceView{Exists: true}
 	for _, k := range delivery.RestoreKinds {
 		l, err := p.d.Dynamic.Resource(schema.GroupVersionResource{Group: k.Group, Version: k.Version, Resource: k.Resource}).Namespace(name).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			return delivery.NamespaceView{Exists: true, Why: "listing " + k.Resource + ": " + err.Error()}
+			return delivery.NamespaceView{Exists: true, Why: "listing " + k.Resource + ": " + refusal.Cause(ctx, err)}
 		}
 		for _, o := range l.Items {
 			v.Objects = append(v.Objects, k.Kind+"/"+o.GetName())
@@ -695,7 +695,7 @@ func DetectedInterfaces(dyn dynamic.Interface, ref string, reg DeliveryRegistry,
 		registry, err := AdvertisedRegistry(ctx, dyn, ref, now)
 		switch {
 		case err != nil:
-			return delivery.InterfaceReader{Why: err.Error()}
+			return delivery.InterfaceReader{Why: refusal.Cause(ctx, err)}
 		case registry == "":
 			return delivery.InterfaceReader{Why: "the detection " + ref + " advertises no registry"}
 		}
