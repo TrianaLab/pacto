@@ -27,3 +27,20 @@ func TestTodoDecideReplaced(t *testing.T) {
 		t.Fatalf("a Stage's newer candidate leaves the older promotion in: %v", rows)
 	}
 }
+
+// TestTodoDecidePaused (R12-04, RC10): a decision on a paused Stage is in no To decide, so no page claims it waits on a
+// person's Home while the pause holds it; lifting the pause brings it back.
+func TestTodoDecidePaused(t *testing.T) {
+	dec := []Decision{{Namespace: "prod-us", Name: "p", Service: "pay-agent", Version: "1.0.0", Environment: "prod-us", Type: "promote"}}
+	state := "paused"
+	in := Input{Live: &Live{Decisions: func() ([]Decision, error) { return dec, nil }, Stages: func() ([]Stage, error) {
+		return []Stage{{Service: "pay-agent", Environment: "prod-us", State: state}}, nil
+	}}}
+	if rows, _, _ := todoDecide(in, Scope{}); len(rows) != 0 {
+		t.Fatalf("a paused Stage's decision is in To decide: %v", rows)
+	}
+	state = "waiting"
+	if rows, _, _ := todoDecide(in, Scope{}); len(rows) != 1 {
+		t.Fatalf("the decision did not come back once the pause lifted: %v", rows)
+	}
+}

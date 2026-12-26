@@ -684,7 +684,9 @@ describe('Delivery pages', () => {
     app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, completeness: 'partial', hiddenClusters: 2 }, null), route: route('/delivery') } });
     await settle();
     expect(document.querySelector('.callout.warn')!.textContent).toBe('This answer is partial: 2 clusters you cannot read. A change missing here is unknown, not absent.');
-    expect(document.querySelector('#todo-rail')!.textContent).toContain('Nothing to decide.');
+    // R12-02: the To decide this test serves no fact for reads unknown, never "Nothing to decide"
+    expect(document.querySelector('#todo-rail')!.textContent).toContain('How many wait is unknown');
+    expect(document.querySelector('#todo-rail')!.textContent).not.toContain('Nothing to decide.');
   });
 
   it('draws no promotion order when no ladder is declared', async () => {
