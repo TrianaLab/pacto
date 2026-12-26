@@ -393,7 +393,7 @@ func checkTaskExamples(t *testing.T, registry string) map[string]string {
 		"<YYYY-MM-DD>", time.Now().UTC().Format(time.DateOnly), "<ladder>", SeedLadder, "<from>", "staging", "<to>", "production", "<gate block>", SeedGate)
 	names := map[string]string{"Create a service": "fresh-svc", "Add a backup": ExampleDatabaseService, "Offer infrastructure to teams as an offering": "pg2",
 		"Make an offering available in an environment, or take it away": SeedLadder, "Define an interface": "kv", "Add a field teams fill to an interface, with its default": "postgresql",
-		"Change or add an adapter": "pg-custom", "Change a Stage, its gates or its approvals": SeedStage, "Add a gate to a promotion step": SeedLadder, "Compose several offerings in one service": ExampleService}
+		"Change a Stage, its gates or its approvals": SeedStage, "Add a gate to a promotion step": SeedLadder, "Compose several offerings in one service": ExampleService}
 	values := map[string]string{"Add a database, a cache, a bucket or a queue": `{"class":"small","version":"17"}`, "Compose several offerings in one service": `{"class":"small","version":"17"}`,
 		"Add a TLS certificate": `{"host":"pay.apps.example.io","issuer":"letsencrypt"}`, "Add a backup": `{"schedule":"0 2 * * *","storageLocation":"acme-backups"}`}
 	for _, task := range block.Tasks() {
@@ -404,8 +404,11 @@ func checkTaskExamples(t *testing.T, registry string) map[string]string {
 		line := fill.Replace(task.CLI)
 		if strings.Contains(line, "<platform field>") {
 			// aws-rds, whose network fields the platform owns, by default and
-			// in staging, there in another region
+			// in staging, there in another region: the seeded postgresql binds
+			// cloudnativepg, which owns none, so the run switches it first (the
+			// level 4 task) and sets its platform fields (unified audit R12-35)
 			rds := ref("adapter", "postgresql-aws-rds")
+			line = strings.Replace(line, " --set ", " --set adapter="+rds+" --set adapters.staging.ref="+rds+" --set ", 1)
 			line = strings.NewReplacer("--set adapter=<adapter ref>", "--set adapter="+rds,
 				"--set adapterValues.<platform field>=<value>", `--set adapterValues.region=eu-west-1 --set adapterValues.subnetGroup=db-subnets --set 'adapterValues.securityGroups=["sg-0123456789abcdef0"]'`,
 				"--set adapters.staging.ref=<adapter ref>", "--set adapters.staging.ref="+rds,

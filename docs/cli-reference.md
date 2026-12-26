@@ -177,7 +177,7 @@ reviewed and runs a block's conformance suite. pacto validate and pacto init
 --from call the same kernel.
 
 What you can build:
-Building is choosing how deep to go: level 1 is the service, level 2 an offering, level 3 an interface, level 4 an adapter and level 5 a producer and its scope; the platform plane (environments and Stages) is apart. An offering is found by its kind in the catalog (pacto block list --kind offering --q &lt;kind&gt;, or --source catalogs). Every plan writes nothing; publishing a plan is a second step.
+Building is choosing how deep to go: level 1, the service: the offerings it uses and its values; level 2, the offering: what teams can request and how it is built; level 3, the interface: the fields a team fills, the same on every platform; level 4, the adapter: how this platform turns a request into resources; level 5, the producer and scope: what creates the resources and where it may act. The platform plane (environments and Stages) is apart. An offering is found by its kind in the catalog (pacto block list --kind offering --q &lt;kind&gt;, or --source catalogs). Every plan writes nothing; publishing a plan is a second step.
 
   Create a service (level 1, service):
     pacto block plan service/&lt;name&gt; --start scratch --owner &lt;team&gt; --registry &lt;registry&gt;
@@ -227,9 +227,9 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
   Offer infrastructure to teams as an offering (level 2, offering):
     pacto block plan offering/&lt;name&gt; --implements <interface ref> --set adapter=<adapter ref> --registry &lt;registry&gt;
 
-  Change an offering's default adapter or platform values, per class or environment (level 2, offering):
-    pacto block plan offering/&lt;name&gt; --set adapter=<adapter ref> --set adapterValues.<platform field>=&lt;value&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --set adapters.&lt;env&gt;.values.<platform field>=&lt;value&gt; --registry &lt;registry&gt;
-    Note: adapterValues set only the adapter's platform-owned fields, a default and limit for every service using the offering; its input schema lists them; per class, adapterByClass.&lt;class&gt; and adapters.&lt;env&gt;.classes.&lt;class&gt; name the adapter.
+  Set an offering's platform values (level 2, offering):
+    pacto block plan offering/&lt;name&gt; --set adapterValues.<platform field>=&lt;value&gt; --set adapters.&lt;env&gt;.values.<platform field>=&lt;value&gt; --registry &lt;registry&gt;
+    Note: an offering sets only the bound adapter's platform-owned fields, a default and limit for every service using it; the adapter's input schema lists them, and an adapter may have none; a field teams fill takes its default from the interface.
 
   Compose several offerings in one service (level 1, service):
     pacto block plan service/&lt;name&gt; --set 'add_configuration_refs=[{"name":"db","ref":"&lt;offering&gt;","values":{...}}]' --registry &lt;registry&gt;
@@ -249,8 +249,9 @@ Building is choosing how deep to go: level 1 is the service, level 2 an offering
   Add a field teams fill to an interface, with its default (level 3, interface):
     pacto block plan interface/&lt;name&gt; --set 'core.properties.&lt;field&gt;={"type":"integer","default":&lt;value&gt;,"x-pacto-tier":"tunable"}' --registry &lt;registry&gt;
 
-  Change or add an adapter (level 4, adapter):
-    pacto block plan adapter/&lt;name&gt; --start scratch --implements <interface ref> --registry &lt;registry&gt;
+  Switch an offering's adapter in an environment (level 4, adapter):
+    pacto block plan offering/&lt;name&gt; --set adapters.&lt;env&gt;.ref=<adapter ref> --registry &lt;registry&gt;
+    Note: adapter=<adapter ref> switches it everywhere, adapterByClass.&lt;class&gt; or adapters.&lt;env&gt;.classes.&lt;class&gt; per class; a new adapter first: pacto block plan adapter/&lt;name&gt; --start scratch --implements <interface ref>.
 
   Install a producer and limit its scope (level 5, producer and scope):
     pacto block plan producer/&lt;name&gt; --values-json '{"package":"<ref@digest>","install":[{"member":"&lt;cluster&gt;"}]}' --registry &lt;registry&gt;

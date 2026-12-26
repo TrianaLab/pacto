@@ -122,9 +122,9 @@ func Tasks() []Task {
 			CLI:  "pacto block plan offering/<name> --implements <interface ref> --set adapter=<adapter ref> --registry <registry>",
 			MCP:  "pacto_block_plan {kind: offering, name, edit: {implements: <interface ref>, adapter: <adapter ref>}}",
 			Tool: "pacto_block_plan"},
-		{Name: "Change an offering's default adapter or platform values, per class or environment", Level: 2,
-			CLI:  "pacto block plan offering/<name> --set adapter=<adapter ref> --set adapterValues.<platform field>=<value> --set adapters.<env>.ref=<adapter ref> --set adapters.<env>.values.<platform field>=<value> --registry <registry>",
-			MCP:  "pacto_block_plan {kind: offering, name, edit: {<path>: <value>}}: adapter, adapterValues.<field>, adapters.<env>.ref, adapters.<env>.values.<field>, adapterByClass.<c>, adapters.<env>.classes.<c>",
+		{Name: "Set an offering's platform values", Level: 2,
+			CLI:  "pacto block plan offering/<name> --set adapterValues.<platform field>=<value> --set adapters.<env>.values.<platform field>=<value> --registry <registry>",
+			MCP:  "pacto_block_plan {kind: offering, name, edit: {adapterValues.<platform field>, adapters.<env>.values.<platform field>}}",
 			Tool: "pacto_block_plan", Caveat: AdapterValuesCaveat, CaveatMCP: AdapterValuesCaveatMCP},
 		{Name: "Compose several offerings in one service", Level: 1,
 			CLI:    "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"db\",\"ref\":\"<offering>\",\"values\":{...}}]' --registry <registry>",
@@ -147,10 +147,10 @@ func Tasks() []Task {
 			CLI:  "pacto block plan interface/<name> --set 'core.properties.<field>={\"type\":\"integer\",\"default\":<value>,\"x-pacto-tier\":\"tunable\"}' --registry <registry>",
 			MCP:  "pacto_block_plan {kind: interface, name, edit: {\"core.properties.<field>\": {type, default, \"x-pacto-tier\": tunable or contract}}}, with a default or core.required",
 			Tool: "pacto_block_plan"},
-		{Name: "Change or add an adapter", Level: 4,
-			CLI:  "pacto block plan adapter/<name> --start scratch --implements <interface ref> --registry <registry>",
-			MCP:  "pacto_block_plan {kind: adapter, name, start: {scratch: {}}, edit: {implements: <interface ref>}}; an adapter that exists changes with edit alone",
-			Tool: "pacto_block_plan"},
+		{Name: "Switch an offering's adapter in an environment", Level: 4,
+			CLI:  "pacto block plan offering/<name> --set adapters.<env>.ref=<adapter ref> --registry <registry>",
+			MCP:  "pacto_block_plan {kind: offering, name, edit: {\"adapters.<env>.ref\": <adapter ref>}}",
+			Tool: "pacto_block_plan", Caveat: AdapterSwitchCaveat, CaveatMCP: AdapterSwitchCaveatMCP},
 		{Name: "Install a producer and limit its scope", Level: 5,
 			CLI:  "pacto block plan producer/<name> --values-json '{\"package\":\"<ref@digest>\",\"install\":[{\"member\":\"<cluster>\"}]}' --registry <registry>",
 			MCP:  "pacto_block_plan {kind: producer, name, values: {package, install}}",
@@ -219,13 +219,24 @@ const ListCaveat = "the list replaces the environment's: name each offering it k
 // is the step's whole list, so naming every gate it keeps only adds one.
 const GateListCaveat = "the list replaces the step's: name each gate it keeps"
 
-// AdapterValuesCaveat and AdapterValuesCaveatMCP say where an offering's
-// default platform values come from (unified audit R8-33: no valid
-// adapterValues field could be found from help): the adapter's platform
-// fields, which its input schema lists.
+// AdapterValuesCaveat and AdapterValuesCaveatMCP say what an offering's
+// platform values are (unified audit R8-33, R12-35, RC80): only the bound
+// adapter's platform-owned fields, which its input schema lists and which
+// an adapter may have none of; the defaults of the fields teams fill are
+// the interface's, one level down.
 const (
-	AdapterValuesCaveat    = "adapterValues set only the adapter's platform-owned fields, a default and limit for every service using the offering; its input schema lists them; per class, adapterByClass.<class> and adapters.<env>.classes.<class> name the adapter"
-	AdapterValuesCaveatMCP = "platform-set: pacto_block_get {ref: <adapter>, detail: input_schema}"
+	AdapterValuesCaveat = "an offering sets only the bound adapter's platform-owned fields, a default and limit for every service using it; " +
+		"the adapter's input schema lists them, and an adapter may have none; a field teams fill takes its default from the interface"
+	AdapterValuesCaveatMCP = "the adapter's platform-owned fields only (pacto_block_get detail: input_schema; maybe none); teams' defaults are the interface's"
+)
+
+// AdapterSwitchCaveat and AdapterSwitchCaveatMCP are the level 4 task's
+// caveat (unified audit R12-33, RC90): the binding names the adapter, per
+// environment, by default or per class; a new adapter is written first.
+const (
+	AdapterSwitchCaveat = "adapter=<adapter ref> switches it everywhere, adapterByClass.<class> or adapters.<env>.classes.<class> per class; " +
+		"a new adapter first: pacto block plan adapter/<name> --start scratch --implements <interface ref>"
+	AdapterSwitchCaveatMCP = "or adapter, adapterByClass.<class>, adapters.<env>.classes.<class>; a new adapter first: kind: adapter, start: {scratch: {}}"
 )
 
 // EnvironmentCaveat is the environment task's caveat (unified audit W24):
@@ -246,17 +257,54 @@ func A(kind Kind) string {
 	return "a " + string(kind)
 }
 
-// levelNames are the words each level reads as.
-var levelNames = map[int]string{0: "platform plane", 1: "level 1, service", 2: "level 2, offering", 3: "level 3, interface",
-	4: "level 4, adapter", 5: "level 5, producer and scope"}
+// BuildLevel is one level of building: its name and what it changes.
+type BuildLevel struct {
+	Name    string `json:"name"`
+	Changes string `json:"changes"`
+}
 
-// LevelName is how a task's level reads.
-func LevelName(level int) string { return levelNames[level] }
+// BuildLevels are the levels of building, level 1 first: the one level
+// record the dashboard's step down says (BUILD_LEVELS in its vocabulary,
+// held equal by a test), the CLI help and the MCP index say, so "How is
+// this made?" reads the same everywhere (unified audit R12-33, RC90).
+var BuildLevels = []BuildLevel{
+	{"service", "the offerings it uses and its values"},
+	{"offering", "what teams can request and how it is built"},
+	{"interface", "the fields a team fills, the same on every platform"},
+	{"adapter", "how this platform turns a request into resources"},
+	{"producer and scope", "what creates the resources and where it may act"},
+}
 
-// TaskIndexIntro opens every rendering of the task index.
-const TaskIndexIntro = "Building is choosing how deep to go: level 1 is the service, level 2 an offering, level 3 an interface, level 4 an adapter " +
-	"and level 5 a producer and its scope; the platform plane (environments and Stages) is apart. An offering is found by its kind in the " +
-	"catalog (pacto block list --kind offering --q <kind>, or --source catalogs). Every plan writes nothing; publishing a plan is a second step."
+// LevelName is how a task's level reads: "level <n>, <name>", or the
+// platform plane for 0.
+func LevelName(level int) string {
+	if level < 1 || level > len(BuildLevels) {
+		return "platform plane"
+	}
+	return fmt.Sprintf("level %d, %s", level, BuildLevels[level-1].Name)
+}
+
+// StepDownSaid is the one "How is this made?" sentence of level: what the
+// level below changes, the words the dashboard's step down says.
+func StepDownSaid(level int) string {
+	if level < 1 || level >= len(BuildLevels) {
+		return "The deepest level."
+	}
+	down := BuildLevels[level]
+	return "How is this made? One level down, the " + down.Name + ": " + down.Changes + "."
+}
+
+// TaskIndexIntro opens every rendering of the task index: each level with
+// what it changes, from BuildLevels.
+var TaskIndexIntro = func() string {
+	parts := make([]string, len(BuildLevels))
+	for i, l := range BuildLevels {
+		parts[i] = fmt.Sprintf("level %d, the %s: %s", i+1, l.Name, l.Changes)
+	}
+	return "Building is choosing how deep to go: " + strings.Join(parts, "; ") +
+		". The platform plane (environments and Stages) is apart. An offering is found by its kind in the " +
+		"catalog (pacto block list --kind offering --q <kind>, or --source catalogs). Every plan writes nothing; publishing a plan is a second step."
+}()
 
 // TaskIndexCLI is the task index as pacto --help and pacto block --help
 // print it: each task with its command.
