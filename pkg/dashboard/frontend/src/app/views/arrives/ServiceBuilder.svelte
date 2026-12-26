@@ -615,7 +615,8 @@
   // list's search in focus (Try waits for a change, so it cannot take the focus yet)
   $effect(() => { if (qp.get('try') && pqEl && !once.has('try')) untrack(() => { once.add('try'); tryDoor = true; reveal(() => pqEl); }); });
   $effect(() => {
-    const a = qp.get('add'); if (!a || !me || !read || seeded !== scope || once.has('add:' + a)) return;
+    // a door's add= is decided once, so it waits for the served permission: a loading answer is busy, never a refusal (R12-01)
+    const a = qp.get('add'); if (!a || !me || !read || drawMay.loading || seeded !== scope || once.has('add:' + a)) return;
     untrack(() => {
       once.add('add:' + a); drop('add');
       // R4-03: a door that adds to a service with an open draft says so: the earlier changes stay in Your changes, never merged silently
