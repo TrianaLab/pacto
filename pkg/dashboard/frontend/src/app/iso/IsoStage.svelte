@@ -3,7 +3,7 @@
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Legend scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
-  import { scene, fits, grown, resized, scaleIn, editCamera, EDIT_MIN, M, legendOf, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
+  import { scene, fits, grown, resized, scaleIn, editCamera, panBy, EDIT_MIN, M, legendOf, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
@@ -84,10 +84,9 @@
   const panTo = (g: Element) => {
     // in view means inside the drawing's own box (the SVG under the controls and above the foot), never the stage's: a block
     // under the foot's band read as shown while the SVG cut it off
-    const b = g.getBoundingClientRect(), h = (svgEl ?? host).getBoundingClientRect();
-    const L = Math.max(h.left, 0), T = Math.max(h.top, 0), R = Math.min(h.right, innerWidth), B = Math.min(h.bottom, innerHeight);
-    if (b.left >= L && b.right <= R && b.top >= T && b.bottom <= B) return;
-    const { s } = unit(); tx += ((L + R) / 2 - (b.left + b.right) / 2) / s; ty += ((T + B) / 2 - (b.top + b.bottom) / 2) / s; apply();
+    const d = panBy(g.getBoundingClientRect(), (svgEl ?? host).getBoundingClientRect(), innerWidth, innerHeight);
+    if (!d) return;
+    const { s } = unit(); tx += d[0] / s; ty += d[1] / s; apply();
   };
   // the camera this page keeps for this drawing (kit/keep.ts): every move keeps it, Fit (the framed view) forgets it
   const ck = () => camKey('iso:' + label);
