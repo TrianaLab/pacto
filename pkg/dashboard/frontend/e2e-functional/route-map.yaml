@@ -274,9 +274,10 @@ routes:
       - id: audit-log
         heading: h2:Audit log about legacy-billing
         aboveFold: false
+    # the drafts waiting here were asked by an agent: only who proposed a draft withdraws it (R12-10), so Alice reads the
+    # owner line, never a Withdraw draft
     actions:
       - Ask an agent
-      - Withdraw draft
       - '{ } Code'
       - Accept
       - Describe it in a contract
@@ -466,7 +467,7 @@ routes:
       - id: metrics
         heading: h2:Metrics
       - id: audit-log
-        heading: h2:Audit log events about payments, newest
+        heading: h2:Audit log events about payments, the newest three shown
         aboveFold: false
     actions:
       - Ask an agent
@@ -504,7 +505,7 @@ routes:
       - id: metrics
         heading: h2:Metrics
       - id: audit-log
-        heading: h2:Audit log events about eu-prod, newest
+        heading: h2:Audit log events about eu-prod, the newest three shown
     actions:
       - '{ } Code'
   - id: domain
@@ -520,7 +521,7 @@ routes:
       - id: metrics
         heading: h2:Metrics
       - id: audit-log
-        heading: h2:Audit log events about payments, newest
+        heading: h2:Audit log events about payments, the newest three shown
     actions:
       - See each service
       - '{ } Code'
@@ -532,7 +533,7 @@ routes:
         aboveFold: true
       # an offering asked of the platform and not accepted yet lists above the catalog (3ac1074f7), only while one waits
       - id: waiting
-        heading: h2:Waiting to be offered offering
+        heading: h2:Waiting to be offered…
         optional: true
       - id: offerings
         heading: h2:Offerings you can add
@@ -628,7 +629,7 @@ routes:
         heading: h2:What does http-service start from, and what did it create?
         aboveFold: true
       - id: audit-log
-        heading: h2:Audit log events about http-service, newest
+        heading: h2:Audit log events about http-service, the newest three shown
         aboveFold: false
       - id: history
         heading: h2:What Pacto writes on every object it creates for golden-path/http-service
@@ -653,7 +654,7 @@ routes:
         heading: h2:Bundled offerings…
         aboveFold: false
       - id: audit-log
-        heading: h2:Audit log events about http-service, newest
+        heading: h2:Audit log events about http-service, the newest three shown
         aboveFold: false
       - id: history
         heading: h2:What Pacto writes on every object it creates for golden-path/http-service
@@ -849,7 +850,7 @@ routes:
         heading: h2:Ladders…
         aboveFold: true
       - id: waiting
-        heading: h2:Waiting
+        heading: h2:Waiting changes
         optional: true
       - id: moving-now
         heading: h2:Moving now
@@ -1153,7 +1154,7 @@ routes:
         heading: h2:When did things happen, and what kind?
         aboveFold: true
       - id: chain
-        heading: h2:chain…
+        heading: h2:Artifact chains
         aboveFold: true
     actions:
       - Ask an agent

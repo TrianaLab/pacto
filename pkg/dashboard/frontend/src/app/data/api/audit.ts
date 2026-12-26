@@ -2,7 +2,8 @@
 // where its object lives and its signature, shared by the Audit log page and every page's Audit log section.
 import { identity, operationName, dayTwo, opPast, isClusterSource } from '../../kit/human.ts';
 import { eventSignature } from '../flows/states.ts';
-import { api } from '../../../lib/api.ts';
+import { api, type AuditQuery } from '../../../lib/api.ts';
+import { auditFilters } from './ops.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { sigOf } from '../../kit/vocab.ts';
@@ -106,9 +107,17 @@ export const AUD_CHAIN = 50;
 // readAuditAbout is the Audit log about some objects (match: a digest or name@version; env: one environment), read once
 // per snapshot. A failed read is null, which the section says is unknown; never an empty log.
 export function readAuditAbout(objs: string[], o: { match?: string; env?: string } = {}): Promise<AuditPage | null> {
-  const ob = [...new Set(objs)].filter(Boolean).slice(0, 50);
-  return cached(`aud:${ob.join(',')}:${o.match ?? ''}:${o.env ?? ''}`, () => api.audit({ ...(ob.length ? { object: ob } : {}), ...(o.match ? { match: o.match } : {}), ...(o.env ? { environment: [o.env] } : {}), limit: AUD_CHAIN })).catch(() => null);
+  const q = auditAbout(objs, o);
+  return cached(`aud:${(q.object ?? []).join(',')}:${o.match ?? ''}:${o.env ?? ''}`, () => api.audit({ ...q, limit: AUD_CHAIN })).catch(() => null);
 }
+// auditAbout: the filters of readAuditAbout's read, page left out
+const auditAbout = (objs: string[], o: { match?: string; env?: string }): AuditQuery => {
+  const ob = [...new Set(objs)].filter(Boolean).slice(0, 50);
+  return { ...(ob.length ? { object: ob } : {}), ...(o.match ? { match: o.match } : {}), ...(o.env ? { environment: [o.env] } : {}) };
+};
+// auditAboutFilters: readAuditAbout's filters as the object of the fact audit.events, so a section states the served total
+// of the very read it lists the newest of (every audit list states its served total)
+export const auditAboutFilters = (objs: string[], o: { match?: string; env?: string } = {}) => auditFilters(auditAbout(objs, o));
 // What the Audit search looks through, in words: pkg/auditlog MatchCovers, the same text (audit.covers.test.ts), so a
 // search that finds nothing says what it searched (R12-12, RC60)
 export const AUD_SEARCH_COVERS = 'digest, name@version, environment, who did it, action and object';

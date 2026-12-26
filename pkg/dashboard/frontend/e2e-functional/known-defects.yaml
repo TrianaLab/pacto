@@ -229,7 +229,7 @@ asymmetry:
   - { spec: UC-PROMOTE, asserts: 'Gate into <env>: readiness #', match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) (missing button:Gate into <env>: readiness #( > button:Close| > opens| > opens-heading:readiness # \* → production)?|copy button:Gate into <env>: readiness # => button:Gate into <env>: readiness #–#|copy button:Gate into <env>: readiness # > opens-title:readiness # \* → production => readiness # \* → \*|extra button:Gate into <env>: readiness #–# > button:Close)$' }
   # the demo's waves Stages belong to logistics-team, so Delivery's Now page, which shows the reader's team (payments), draws no
   # waves gate where the baseline's seeded ladder does; the fleet's map draws it, and UC-PROMOTE asserts it there
-  - { spec: UC-PROMOTE, asserts: 'Gate into prod: waves', match: '^delivery missing button:Gate into <env>: (waves|budget)( > button:Close)?$' }
+  - { spec: UC-PROMOTE, asserts: 'Gate into prod: rollout', match: '^delivery missing button:Gate into <env>: (waves|budget)( > button:Close)?$' }
   # a waves gate the platform map lists is a gate block: its dialog edits and removes it (crud.spec.ts CRUD: gates)
   - { spec: UC-PROMOTE, asserts: 'Remove gate', match: '^(delivery|delivery-stages|delivery-autonomy|x-delivery-env) extra button:Gate into <env>: waves > button:(Edit gate|Remove gate|Close)$' }
   # an isometric page's model carries its state badge, which is the model's problem mark: the 3D copy hides the 2D body and

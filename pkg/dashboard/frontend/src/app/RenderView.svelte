@@ -20,7 +20,7 @@
   import LoadError from './kit/LoadError.svelte';
   import { failureOf, type Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
-  import { unknownParams, without, newRead, refusedParams, refuseParam, missingNamed } from './data/urlParams.ts';
+  import { unknownParams, without, newRead, refusedParams, refuseParam, onRefused, missingNamed } from './data/urlParams.ts';
   import { badValues, badFocus, hrefFor } from './router.ts';
   import { human } from './kit/human.ts';
   import { routeTitle } from './ui.svelte.ts';
@@ -35,7 +35,9 @@
   const PARAM_SAID: Record<string, string> = { dep: 'dependency', env: 'environment', svc: 'service', cl: 'cluster' };
   // and the values it read but could not use (refuseParam: ?metric=bogus), each with what the page did instead
   let refused = $state<[string, string][]>([]);
-  $effect(() => { void shown; void res; ignored = []; refused = []; const h = location.hash; const t = setTimeout(() => { if (location.hash === h) { ignored = unknownParams(h); refused = refusedParams(); } }, 1500); return () => clearTimeout(t); });
+  // the refused values are the page's own decisions, said as it takes them (onRefused); the settings no read took are only
+  // known once the page has read what it reads, so those wait for it to settle
+  $effect(() => { void shown; void res; ignored = []; refused = shown === (res as { key?: string }).key ? refusedParams() : []; const h = location.hash; const off = onRefused(() => { if (location.hash === h) refused = refusedParams(); }); const t = setTimeout(() => { if (location.hash === h) ignored = unknownParams(h); }, 1500); return () => { clearTimeout(t); off(); }; });
 
   // the view of the area's first page whose match holds; none: nothing at this address
   let view = $state<Component<any> | null>(null);

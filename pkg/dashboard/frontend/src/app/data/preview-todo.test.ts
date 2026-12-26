@@ -1,9 +1,8 @@
 // Home's preview to-do (#452 Lane M item 12): a ready preview asks its requester to try it, then publish or discard it;
 // under an hour left it reminds them it ends; it opens the canvas in Preview.
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { attentionOf, canvasHref, newTodoNote, keepKnown } from './attention.svelte.ts';
-import { previewItem, previewsOf, previewTodos } from './previewTodo.ts';
-import { api } from '../../lib/api.ts';
+import { previewItem, previewRow } from './previewTodo.ts';
 // the rows the To do lists and counts (the served todo.* facts count the same rows on the server: pkg/facts todoAll)
 const total = (A: { viewOnly?: boolean; known: { decide: boolean; fix: boolean }; items: { newer?: string }[] } | null | undefined): number | null => (!A ? null : A.viewOnly ? 0 : A.known.decide && A.known.fix ? A.items.filter((x) => !x.newer).length : null);
 
@@ -41,16 +40,10 @@ describe('preview to-do', () => {
     // the link names the service, so reopening it lands on that service even after the preview ended (r5 B3)
     expect(canvasHref('preview-ab12', 'pay ments', 'prod')).toBe('#/services/pay%20ments?edit=1&env=prod&preview=preview-ab12');
   });
-  it('reads the state of the previews the person owns only, once each', async () => {
-    const spy = vi.spyOn(api, 'blockPreviewState').mockImplementation(async (env: string) => {
-      if (env === 'preview-gone') throw new Error('404');
-      return { environment: env, owner: 'alice', ready: true, ttlLeft: 900, boxes: [{ kind: 'service', service: 'payments' }], connections: [], from: 'prod' } as never;
-    });
-    const got = await previewsOf([{ name: 'preview-ab12', owner: 'alice' }, { name: 'preview-ab12', owner: 'alice' }, { name: 'preview-cd', owner: 'bob' }, { name: 'pr-9', owner: 'alice' }, { name: 'preview-gone', owner: 'alice', from: 'x' }], 'alice');
-    expect(got).toEqual([{ name: 'preview-ab12', service: 'payments', from: 'prod', ready: true, ttlLeft: 900 }]);
-    expect(spy).toHaveBeenCalledTimes(2);
-    expect(await previewsOf([{ name: 'preview-ab12', owner: '' }], '')).toEqual([]);
-    expect((await previewTodos([{ name: 'preview-ab12', owner: 'alice' }], 'alice')).map((x) => x.title)).toEqual(['Your temporary environment is ready: try it, then publish or discard']);
-    spy.mockRestore();
+  it('words each preview row of the served Review (pkg/facts todo.review), and nothing else', () => {
+    expect(previewRow('preview:preview-ab12 true 900 payments prod')).toMatchObject({ key: 'preview:preview-ab12', title: 'Your temporary environment is ready: try it, then publish or discard', href: '#/services/payments?edit=1&env=prod&preview=preview-ab12' });
+    expect(previewRow('preview:preview-ab12 false 1500  ')).toMatchObject({ title: 'Your temporary environment preview-ab12 ends soon', href: '#/build/service?preview=preview-ab12' });
+    expect(previewRow('ladder:sha256:a')).toBeNull();
+    expect(previewRow('review:ci')).toBeNull();
   });
 });

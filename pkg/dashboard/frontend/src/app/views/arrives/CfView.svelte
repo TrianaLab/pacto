@@ -144,6 +144,9 @@
   // when Pacto could not read it, so neither "free" nor a first publish's owner is claimed on a guess (data-cfdeclared
   // says the answer once it lands, so a check that depends on it waits for it)
   let taken = $state<boolean | null>(null);
+  // freeing: the picked name is being moved to a free one, so its NameTaken is not the person's to fix yet (path-graph: a
+  // pick showed "agent-sandbox is already in the catalog" for the moment before agent-sandbox-2 landed)
+  let freeing = $state(false);
   let tseq = 0;
   $effect(() => { const n = d.name, my = ++tseq; taken = null; if (n && builds) isDeclared(k, n).then((v) => { if (my === tseq) taken = v; }, () => {}); });
   // a first publish names its owner team, and a name already declared is refused: Edit on its page changes it (#600 M15l D2)
@@ -152,7 +155,7 @@
   // the field a validation reason names, brought into view and focused (the Review's Fix it and Continue's Go to it alike)
   // a field that is a group (step 1's list of golden paths) takes the focus on its first control, so the click lands somewhere
   const goField = (f: string) => { const el = document.querySelector<HTMLElement>(`[data-cff="${CSS.escape(f)}"]`) ?? document.querySelector<HTMLElement>(`[name="${CSS.escape(f)}"]`); const FOC = 'input:not([type=hidden]), select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])'; const t = el && !el.matches(FOC) ? (el.querySelector<HTMLElement>(`:is(${FOC}):not(:disabled)`) ?? el) : el; if (t) void focusField(() => t, 1); };
-  const errs = $derived(builds ? [...cfErrs(d, taken === false, taken === true), ...(ownerOk ? [] : [{ f: 'owner', step: 3, code: 'ArgumentInvalid', msg: 'Pick an owner team Pacto reads.' }]), ...(adMissing.length ? [{ f: 'ad.' + adMissing[0].k, step: 3, code: 'ParameterRequired', msg: `Fill in what the adapter needs: ${adMissing.map((l) => labelOf(l.k).toLowerCase()).join(', ')}.` }] : [])] : []);
+  const errs = $derived(builds ? [...cfErrs(d, taken === false, taken === true && !freeing), ...(ownerOk ? [] : [{ f: 'owner', step: 3, code: 'ArgumentInvalid', msg: 'Pick an owner team Pacto reads.' }]), ...(adMissing.length ? [{ f: 'ad.' + adMissing[0].k, step: 3, code: 'ParameterRequired', msg: `Fill in what the adapter needs: ${adMissing.map((l) => labelOf(l.k).toLowerCase()).join(', ')}.` }] : [])] : []);
   // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
   // a pick whose own step still refuses it (a name already in the catalog) holds the flow there too: the later steps never
   // say a step 1 mistake
@@ -190,7 +193,7 @@
     const keep = touched.name && !!d.name;
     const r = cfRepick($state.snapshot(d) as typeof d, it, keep);
     d = r.d; flow.reset(); input();
-    if (!keep) void freeName(d.name);
+    if (!keep) { freeing = true; void freeName(d.name).finally(() => (freeing = false)); }
     if (r.was?.pick) { const was = r.was; toast(`Started a new draft from ${it.title}. Your draft from ${was.pick!.title} was replaced.`, { act: ['Undo', () => { d = was; }] }); }
   }
   // a name the pick gave (never one the person typed) that another block already has moves to the first free one
@@ -299,7 +302,7 @@
        you publish, Who publishes and the change as YAML, then a fresh sign-in and the result named from the planned change.
        A mistake of an earlier step links to it above the review -->
   {#if !published && (errs.length || planErrs.length)}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg}<span class="cf-code" data-code={e.code}></span>{#if e.step !== at} <a href={cfHref(k, e.step)}>Go to step {e.step}</a>{:else} <button type="button" class="linkb" data-cffix={e.f} onclick={() => goField(e.f)}>Fix it</button>{/if}</p>{/each}{#each planErrs as e, i (i)}<p data-cfplanerr={e.f || undefined}>{e.msg}<span class="cf-code" data-code={e.code}></span>{#if e.step < 4 && e.step !== at}{' '}<a href={cfHref(k, e.step)}>Go to step {e.step}</a>{:else if e.step === at && e.f}{' '}<button type="button" class="linkb" data-cffix={e.f} onclick={() => goField(e.f)}>Fix it</button>{/if}</p>{/each}</div>{/if}
-  <ChangeFlow {flow} kind={kind} name={nm} home={homeOf} {sentences} steps={false} ver={d.version} blocked={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} notes={[flow.proposeTo ? `Pacto sends ${nm} ${d.version} to team ${flow.proposeTo} for review. Once they publish it${k === 'offer' ? `, teams find it under Offerings` : ', new services can start from it'}. No Git commit.` : k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to ${registry || 'your registry'}. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. A new service started from it is built from the template ${d.pick?.title ?? 'you picked'} and gets its own first version, owned by the team that starts it, and asks for ${choices.length ? choices.map((c) => c.k).join(', ') : "the template's own values"}.`]} done={k === 'offer' ? `${nm} ${d.version} is in your teams' catalog.` : `${nm} ${d.version} is published: new services can start from it.`} after={k === 'offer' ? { text: `Teams find ${nm} under Offerings.`, href: homeOf, act: `Open ${nm}` } : { text: `New services start from ${nm}. Next, choose the offerings each of them gets: they are its bundled offerings.`, href: hrefFor(`/build/golden-paths/${encodeURIComponent(nm)}`, { focus: 'bundled' }), act: 'Choose what it bundles' }}>
+  <ChangeFlow {flow} owner={PLATFORM} kind={kind} name={nm} home={homeOf} {sentences} steps={false} ver={d.version} blocked={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} notes={[flow.proposeTo ? `Pacto sends ${nm} ${d.version} to team ${flow.proposeTo} for review. Once they publish it${k === 'offer' ? `, teams find it under Offerings` : ', new services can start from it'}. No Git commit.` : k === 'offer' ? `Pacto publishes ${nm} ${d.version}, signed by you, to ${registry || 'your registry'}. Teams find it under Offerings. No Git commit.` : `Pacto publishes ${nm} ${d.version}. A new service started from it is built from the template ${d.pick?.title ?? 'you picked'} and gets its own first version, owned by the team that starts it, and asks for ${choices.length ? choices.map((c) => c.k).join(', ') : "the template's own values"}.`]} done={k === 'offer' ? `${nm} ${d.version} is in your teams' catalog.` : `${nm} ${d.version} is published: new services can start from it.`} after={k === 'offer' ? { text: `Teams find ${nm} under Offerings.`, href: homeOf, act: `Open ${nm}` } : { text: `New services start from ${nm}. Next, choose the offerings each of them gets: they are its bundled offerings.`, href: hrefFor(`/build/golden-paths/${encodeURIComponent(nm)}`, { focus: 'bundled' }), act: 'Choose what it bundles' }}>
     {#snippet edit()}{#if plannedAt && !busy && (plan || pErrs.length)}<p class="more" role="status" data-cfplanned>Plan {plans}, made at {plannedAt}.</p>{/if}<div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={cfHref(k, 3)}>Back to where and who</a></span></div>{/snippet}
   </ChangeFlow>
   <!-- round 3 W10: What Pacto writes stays on step 4 beside the review, never only in the edit state the review replaces -->

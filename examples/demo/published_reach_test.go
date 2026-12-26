@@ -321,8 +321,10 @@ func releaseDemo(t *testing.T, level delivery.Level) (http.Handler, *storyWorld)
 	h, w := reachDemo(t)
 	d := w.delivery
 	d.orgDelivery(time.Now())
-	d.stage(story.Test, "payments-webhooks").Status.Level = delivery.LevelAutonomous
-	d.stage(story.Prod, "payments-webhooks").Status.Level = level
+	for env, l := range map[string]delivery.Level{story.Test: delivery.LevelAutonomous, story.Prod: level} {
+		st := d.stage(env, "payments-webhooks")
+		st.Status.Level, st.Spec.Approval.Always = l, false // the organization's asks a person in both (orgDelivery)
+	}
 	if err := d.SetPersona("alice", true); err != nil {
 		t.Fatal(err)
 	}
@@ -442,6 +444,25 @@ func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 	}
 	if got := w.fold.running()[story.Prod+"/"+svc]; w.fold.byRef[got] == nil || w.fold.byRef[got].Contract.Service.Version != v {
 		t.Errorf("the provider reports prod's targets run %q, want %s", got, v)
+	}
+}
+
+// TestDemoOrgPublishWaitsInTestForAPerson (cold tests 16 C2, 17 B1 B2): on
+// the organization's own Stages (no level forced), payments-webhooks asks a
+// person in test, so a version published from the builder is raised there as
+// a held promote, the decision Delivery's To do lists; a Stage that advises
+// would raise nothing and the version would wait unseen.
+func TestDemoOrgPublishWaitsInTestForAPerson(t *testing.T) {
+	const svc = "payments-webhooks"
+	h, w := reachDemo(t)
+	d := w.delivery
+	d.orgDelivery(time.Now())
+	if err := d.SetPersona("alice", true); err != nil {
+		t.Fatal(err)
+	}
+	publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+	if held := heldFor(d, story.Test, svc); len(held) != 1 {
+		t.Fatalf("test holds %d promotes of %s after the publish, want 1 for a person", len(held), svc)
 	}
 }
 

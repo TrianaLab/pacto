@@ -30,7 +30,11 @@ export function newRead(page: boolean) { refused.clear(); if (page) read.clear()
 // refuseParam: a page read a parameter whose value it cannot use (?metric=bogus, ?focus=env:nope) and says so through the
 // one notice (RenderView) instead of falling back silently; why names what it did instead
 const refused = new Map<string, string>();
-export function refuseParam(name: string, why: string) { refused.set(name, why); }
+// a refusal is the page's own decision, said as soon as the page takes it (RenderView listens), never after a delay that a
+// reader or a crawler either waits out or does not
+const onRefusal = new Set<() => void>();
+export const onRefused = (f: () => void) => { onRefusal.add(f); return () => { onRefusal.delete(f); }; };
+export function refuseParam(name: string, why: string) { if (refused.get(name) === why) return; refused.set(name, why); for (const f of onRefusal) f(); }
 export const refusedParams = (): [string, string][] => [...refused];
 // unknownParams: the names in the hash's query nothing has read, in the order the address writes them
 // (a ?as= the host refused as an identity is reported like any page key: boot.js sets __pactoAsIgnored)

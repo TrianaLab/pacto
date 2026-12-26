@@ -46,7 +46,7 @@
   <h2 tabindex="-1">{editing ? `Change the catalog ${editing}` : 'Import a catalog'}</h2>
   <p class="more">Pacto reads another installation's signed catalog of offerings and golden paths beside the ones your trust list names, and still judges every entry by the publishers you trust.</p>
   {#if imported?.length}<ul class="rows" aria-label="Imported catalogs">{#each imported as c (c.name)}<li><span class="t1">{c.name}</span><span class="s mono">{c.ref}</span><button type="button" class="btn sm" data-catedit={c.name} onclick={() => edit(c)}>Change</button></li>{/each}</ul>{/if}
-  <ChangeFlow {flow} kind="catalog" name={values.name || 'the catalog'} home="#/build/catalog" {sentences} edit={form} />
+  <ChangeFlow {flow} owner={PLATFORM} kind="catalog" name={values.name || 'the catalog'} home="#/build/catalog" {sentences} edit={form} />
   <Cli s={cli} mcp="pacto_block_plan" />
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}

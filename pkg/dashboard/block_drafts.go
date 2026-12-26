@@ -156,17 +156,18 @@ func draftView(d blockdraft.Draft) BlockDraftView {
 		Owner: draftOwner(c, kind)}
 }
 
-// draftOwner is the team that owns what change c of kind makes: the owner
-// it names, else platform for every platform kind; a published service's
-// is read from the fleet first (draftOwnerOf), "" until then.
+// draftOwner is the team that reviews and publishes change c of kind: for a
+// service (a new one from a golden path included) the owner the change names,
+// a published service's read from the fleet first (draftOwnerOf), "" until
+// then; for every platform kind team platform, whatever team the change names
+// as the block's own owner (an offering team storage runs is still published
+// by the platform, cold test 12 B8), so the owner a Review and publish asks
+// the permission of is the team the publish check lets publish it.
 func draftOwner(c block.Change, kind block.Kind) string {
-	if c.Owner != "" {
-		return strings.TrimPrefix(c.Owner, "team-")
+	if kind != block.KindService {
+		return "platform"
 	}
-	if kind == block.KindService {
-		return ""
-	}
-	return "platform"
+	return strings.TrimPrefix(c.Owner, "team-")
 }
 
 // draftOwnerOf is draftOwner with a published service's declared owner

@@ -88,6 +88,9 @@ func everyKeyFleet(t *testing.T) (facts.Input, factstest.Scopes, []string) {
 			return []facts.Block{{Name: "agent-a", Values: map[string]any{"identities": []any{"sa:a", "sa:b"}}}}, nil
 		},
 		Touched: func() ([]facts.Touched, error) { return touched, nil },
+		Portability: func(o string) ([]string, []string, error) {
+			return []string{o + " spec.adapters.default"}, []string{"orders db EXTENSION_NOT_APPLIED", "billing db OFFERING_NOT_PORTABLE"}, nil
+		},
 		Clusters: func() ([]facts.Cluster, error) {
 			return []facts.Cluster{{Name: "hub", Kind: "hub"}, {Name: "eu-1", Kind: "member"}, {Name: "us-1", Kind: "member", Pending: true}, {Name: "edge", Kind: "found"}}, nil
 		},
@@ -263,6 +266,7 @@ func checkLiveUnreadOrFailing(t *testing.T, q *fleet.Query, scopes []facts.Scope
 		Registries: func() (map[string]string, error) { return nil, boom }, Blocks: func(string) ([]facts.Block, error) { return nil, boom },
 		Touched: func() ([]facts.Touched, error) { return nil, boom }, Clusters: func() ([]facts.Cluster, error) { return nil, boom },
 		Members: func(string) ([]string, error) { return nil, boom }, Mine: []string{mine},
+		Portability: func(string) ([]string, []string, error) { return nil, nil, boom },
 	}
 	for _, live := range []*facts.Live{nil, {}, fail} {
 		in2 := facts.Input{Q: q, Live: live}

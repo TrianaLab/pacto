@@ -39,5 +39,5 @@
     {:else}<label class="fld"><span>Default, for a team that sets nothing</span><input data-iff="default" bind:value={def} oninput={changed} inputmode={type === 'integer' ? 'numeric' : undefined} autocomplete="off"></label>{/if}
     <label class="cb-f"><input type="checkbox" data-iff="tier" bind:checked={perEnv} onchange={changed}> It may differ per environment</label>
   </div>{/snippet}
-  <ChangeFlow {flow} kind="interface" {name} home="#/build/catalog?open=interface" {sentences} edit={form} what="field" blocked={why} />
+  <ChangeFlow {flow} owner={owner || PLATFORM} kind="interface" {name} home="#/build/catalog?open=interface" {sentences} edit={form} what="field" blocked={why} />
 </section>

@@ -138,9 +138,17 @@ func (d *demoDelivery) orgDelivery(now time.Time) *orgWorld {
 	// payments-webhooks asks a person for every change in test and prod, as its waiting 1.8.0 says: a version published
 	// from the builder waits for team payments there, and its database turns Ready only where it is delivered (cold
 	// test 3 B2 C3); payments-router's Stages take everything on their own
-	// (orgAsksPerson, the rule the run records' waits follow too)
+	// (orgAsksPerson, the rule the run records' waits follow too). It asks through spec.approval.always, so the promoter
+	// still raises the published version's promote and holds it for a person (delivery.Takes "person"); a Stage that
+	// advises raises nothing (delivery.AutoPromoteHold), and the published version would never reach a person's To do.
+	// payments-batch's prod advises: its autonomy proposal below counts the promotes a person proposed there.
 	for _, st := range d.stages {
-		if orgAsksPerson(st.Spec.Service.Name, st.Spec.Environment) {
+		if !orgAsksPerson(st.Spec.Service.Name, st.Spec.Environment) {
+			continue
+		}
+		if st.Spec.Service.Name == "payments-webhooks" {
+			st.Spec.Approval.Always = true
+		} else {
 			st.Status.Level = delivery.LevelAdvise
 		}
 	}
@@ -394,6 +402,28 @@ const flagshipBudgetLeft = 64
 // stage is the Stage of s in env.
 func (w *orgWorld) stage(s orgSvc, env string) *delivery.StageObject { return w.d.stage(env, s.Name) }
 
+// holds is whether the plan of the promote of s's version m to env at at
+// waits for a person (admit would hold it).
+func (w *orgWorld) holds(s orgSvc, env string, m int, at time.Time) bool {
+	d := w.d
+	st := w.stage(s, env)
+	req, spec := w.promoteOf(s, env, m)
+	held := false
+	d.past(at, func() { held = d.orgPlan(req, spec, st, story.Promoter).Predicted == delivery.PredictHeld })
+	return held
+}
+
+// promoteOf is the promote of s's version m to env, as the promoter asks it.
+func (w *orgWorld) promoteOf(s orgSvc, env string, m int) (delivery.Request, delivery.OperationSpec) {
+	st := w.stage(s, env)
+	typ, _ := delivery.TypeByID(delivery.TypePromote)
+	req := delivery.Request{Namespace: env, Stage: s.Name, To: orgArtifact(s.Name, s.Version(m))}
+	spec := delivery.OperationSpec{Type: typ.ID, Stage: s.Name, Facet: typ.Facet,
+		Params: delivery.Params{From: st.Status.Pointer, To: req.To}, Actor: delivery.Actor{User: story.Promoter.User}}
+	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
+	return req, spec
+}
+
 // admit is the promoter admitting the promote of s's version m to env at at,
 // as delivery.PlanFor judges it (orgPlan): held, it waits for a person;
 // refused, it concludes and the tick never asks for it again; otherwise it
@@ -403,10 +433,7 @@ func (w *orgWorld) admit(s orgSvc, env string, m int, at time.Time) *delivery.Op
 	st := w.stage(s, env)
 	v := s.Version(m)
 	typ, _ := delivery.TypeByID(delivery.TypePromote)
-	req := delivery.Request{Namespace: env, Stage: s.Name, To: orgArtifact(s.Name, v)}
-	spec := delivery.OperationSpec{Type: typ.ID, Stage: s.Name, Facet: typ.Facet,
-		Params: delivery.Params{From: st.Status.Pointer, To: req.To}, Actor: delivery.Actor{User: story.Promoter.User}}
-	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
+	req, spec := w.promoteOf(s, env, m)
 	w.seq++
 	oid := strings.TrimPrefix(orgDigest("op", env, s.Name, v, strconv.Itoa(w.seq)), "sha256:")
 	var o *delivery.OperationObject
@@ -556,6 +583,13 @@ func (w *orgWorld) tick(now time.Time) {
 		// a version the plan refused is never asked for again (chargebacks-service 1.3.0 stays out of prod: its
 		// readiness is below the minimum, the seed spec)
 		if r, ok := w.refused[env+"/"+s.Name]; moving[env+"/"+s.Name] || d.released[s.Name] || d.stage(env, s.Name).Status.Frozen || ok && r == m {
+			continue
+		}
+		// the tick runs on a timer nobody on the page set: it admits no promote a person must decide, so the decisions to
+		// take are the seeded ones, the same on every load and at every moment a reader opens a page; one it would hold is
+		// never asked for again, as a refused one
+		if w.holds(s, env, m, now) {
+			w.refused[env+"/"+s.Name] = m
 			continue
 		}
 		if env == story.Test {

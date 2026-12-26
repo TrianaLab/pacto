@@ -434,10 +434,25 @@ func changeOf(t diff.ChangeType) string {
 	return "changed"
 }
 
-// valueString is a pkg/diff value as text, "" when absent.
+// valueString is a pkg/diff value as text: a scalar as itself, a list of
+// scalars as "a, b"; "" when absent or structured (an object, or a list that
+// holds one), whose path names it and whose fields the revision shows, never
+// Go's map[...] syntax in a sentence.
 func valueString(v any) string {
 	if v == nil {
 		return ""
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Map, reflect.Struct, reflect.Pointer, reflect.Interface:
+		return ""
+	case reflect.Slice, reflect.Array:
+		parts := make([]string, rv.Len())
+		for i := range parts {
+			if parts[i] = valueString(rv.Index(i).Interface()); parts[i] == "" {
+				return ""
+			}
+		}
+		return strings.Join(parts, ", ")
 	}
 	return fmt.Sprint(v)
 }

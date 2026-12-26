@@ -341,16 +341,16 @@ export type RingNode = { name: string; key?: string; state?: string; domain?: st
 export type Far = { callers: RingNode[]; callees: RingNode[]; callersTotal: number; calleesTotal: number; links: [string, string][] };
 // serviceNames is the fleet's services as every count and picker of them says it (cold test 5 C6): each name once,
 // with more when the read stopped before the end, so no screen counts entity rows as services. null: it did not answer.
-// total: the services the fleet holds, as the read's total states it (names when the read reached the end)
-// inferred (R9-24, RC37): the names the fleet only found running (no contract declares them), which a picker of services
-// that exist lists apart, under the door that describes them (From a running workload)
-export type ServiceNames = { names: string[]; owners: Record<string, string>; domains: Record<string, string>; more: boolean; total: number; inferred?: string[] };
+// total: the services with a contract, as the read's total states it (the served services.declared, which every picker of
+// them states); R9-24 (RC37): a service the fleet only found running (no contract declares it) is no service that exists to
+// pick: it is listed apart, under the door that describes it (From a running workload), so this read asks the declared ones
+export type ServiceNames = { names: string[]; owners: Record<string, string>; domains: Record<string, string>; more: boolean; total: number };
 export async function serviceNames(): Promise<ServiceNames | null> {
-  const r = await api.fleetEntities({ kinds: ['service'], limit: 500 }).catch(() => null);
+  const r = await api.fleetEntities({ kinds: ['service'], declaration: 'declared', limit: 500 }).catch(() => null);
   if (!r) return null;
   const ents = r.entities ?? [];
   return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])),
-    domains: Object.fromEntries(ents.filter((e) => e.businessDomain).map((e) => [e.label, e.businessDomain!])), inferred: [...new Set(ents.filter((e) => (e as { declaration?: string }).declaration === 'inferred').map((e) => e.label))], more: (r.total ?? ents.length) > ents.length, total: Math.max(r.total ?? 0, ents.length) };
+    domains: Object.fromEntries(ents.filter((e) => e.businessDomain).map((e) => [e.label, e.businessDomain!])), more: (r.total ?? ents.length) > ents.length, total: Math.max(r.total ?? 0, ents.length) };
 }
 // serviceWords (builder round 10 C18): the one count of services every door reads, saying what it counts, in words over
 // served facts (convergence round 2, item 17): the services the person's teams own (services.declared over their teams,

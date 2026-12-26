@@ -2,6 +2,7 @@ package facts
 
 import (
 	"cmp"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -80,6 +81,10 @@ type Live struct {
 	Box func(service, configuration, environment string) (*fleet.BackupsView, error)
 	// Caller is who reads, as the session answers them (nil: not identified yet, every permission unknown).
 	Caller *Caller
+	// Portability is what one contract change does to consumer portability (object: <service key>|<from revision
+	// key>|<to revision key>), as POST /api/fleet/impact's portability section lists it: each rebind by the producers.yaml
+	// path it rebinds, and each consumer line (impact.rebinds, impact.portLines).
+	Portability func(object string) (rebinds, lines []string, err error)
 }
 
 // Change is one change in a Stage's history: its operation, its type (promote, rollback, override, ...) and whether it
@@ -194,12 +199,16 @@ func init() {
 		// what Pacto touches, by relation (object: managed, adopted, wrapped, observed, or written, every relation but
 		// observed; <relation>@<cluster id> on one cluster): the touched lens's tiles and Data sources' cluster cards
 		"touched.byRelation": {Unit: "object", Scopes: obj, AnyObject: true, rows: live(touched)},
+		// what one contract change rebinds and the consumer lines it reaches (the changes page's Portability)
+		"impact.rebinds":   {Unit: "rebind", Scopes: obj, rows: live(portability(false))},
+		"impact.portLines": {Unit: "consumer line", Scopes: obj, rows: live(portability(true))},
 	} {
 		defs[k] = d
 	}
 	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
 		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "registry.held", "agent.identities", "audit.registries", "audit.registriesRead", "touched.byRelation",
+		"impact.rebinds", "impact.portLines",
 		"metric.backups"} { // metric.backups joins the data boxes' backup runs (Live.Backups)
 		liveKeys[k] = true
 	}
@@ -557,7 +566,8 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 	}
 	// the installation ladder proposal the caller may confirm is their own to-do (Confirm the new environment): listed
 	// over everything or over the caller's own teams, never a team's slice of somebody else
-	if in.Live.Ladder != nil && s.Object == "" && callersTeams(in.Live.Mine, s.Team) {
+	own := s.Object == "" && callersTeams(in.Live.Mine, s.Team)
+	if in.Live.Ladder != nil && own {
 		d, err := in.Live.Ladder()
 		if err != nil {
 			return nil, false, err
@@ -565,6 +575,11 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 		if d != "" {
 			rows = append(rows, "ladder:"+d)
 		}
+	}
+	// each preview the caller asked for that asks something of them now (ready to try, or ending within the hour), on the
+	// same terms: their own to-do, never another team's slice
+	if own && in.Live.Caller != nil && in.Live.Caller.User != "" {
+		rows = append(rows, previewRows(in.Q, in.Live.Caller.User)...)
 	}
 	// the CI step is listed when a repository in scope has no CI connected (todo.repositories)
 	noCI, err := repositoriesNoCI(in.Q, Scope{Team: s.Team, Domain: s.Domain, Env: s.Env, Cluster: s.Cluster})
@@ -575,6 +590,35 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 		rows = append(rows, "review:ci")
 	}
 	return rows, true, nil
+}
+
+// previewSoon is how long before its end a preview asks its requester to publish or discard it (seconds).
+const previewSoon = 3600
+
+// previewRows is each preview who asked for asks of them as of the snapshot, one row per preview environment:
+// "preview:<environment> <ready> <seconds left> <service> <environment it previews from>" (a ready preview asks them to try
+// it, then publish or discard it; one ending within the hour reminds them it ends). A preview neither ready nor ending
+// soon asks nothing yet, and one whose state Pacto cannot read lists nothing.
+func previewRows(q *fleet.Query, who string) []string {
+	asOf := q.ProductMeta().AsOf
+	seen := map[string]bool{}
+	var rows []string
+	for _, e := range q.TemporaryEnvironments(asOf) {
+		if !fleet.IsPreviewEnvironment(e.Name) || seen[e.Name] {
+			continue
+		}
+		seen[e.Name] = true
+		st, err := q.PreviewState(e.Name, asOf)
+		if err != nil || st.Owner != who {
+			continue
+		}
+		soon := st.TTLLeft > 0 && st.TTLLeft < previewSoon
+		if !st.Ready && !soon {
+			continue
+		}
+		rows = append(rows, fmt.Sprintf("preview:%s %t %d %s %s", e.Name, st.Ready, st.TTLLeft, e.Service, cmp.Or(st.From, e.From)))
+	}
+	return rows
 }
 
 // callersTeams reports whether team (owner keys, comma-separated; "" everything) names only the caller's own teams.
@@ -623,6 +667,20 @@ func referrers(in Input, s Scope) ([]string, bool, error) {
 	}
 	r, err := in.Live.Referrers(s.Object)
 	return r, err == nil, err
+}
+
+// portability is one contract change's rebinds, or its consumer lines (lines), as its impact lists them.
+func portability(lines bool) func(in Input, s Scope) ([]string, bool, error) {
+	return func(in Input, s Scope) ([]string, bool, error) {
+		if in.Live == nil || in.Live.Portability == nil {
+			return nil, false, nil
+		}
+		r, l, err := in.Live.Portability(s.Object)
+		if lines {
+			r = l
+		}
+		return r, err == nil, err
+	}
 }
 
 // registryHeld is the reference of the newest published revision of the

@@ -104,9 +104,14 @@ export const REGISTRY = {
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.registries': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log reads' },
   'audit.registriesRead': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log read in full' },
-  // object: the page's filters as get-audit's query string (audit.group: <group>|<filters>), the very read the page lists
-  'audit.events': { served: true, scope: 'object', read: 'facts', what: 'events the Audit log\'s filters select (its heading and its export count)' },
-  'audit.group': { served: true, scope: 'object', read: 'facts', what: 'events of one kind of action the Audit log\'s filters select (the volume strip\'s legend)' },
+  // object: the page's filters as get-audit's query string, the very read the page lists; the parts share it, so the whole
+  // and its parts are one request and one read of the log, and the legend adds up to the heading at every moment
+  'audit.events': { served: true, scope: 'object', order: 0, read: 'facts', what: 'events the Audit log\'s filters select (its heading, its export count and every Audit section\'s total)', parts: ['audit.events.pub', 'audit.events.ok', 'audit.events.warn', 'audit.events.err', 'audit.events.neutral'] },
+  'audit.events.pub': { served: true, scope: 'object', order: 1, read: 'facts', what: 'events published, signed, imported or evidence, of those the Audit log\'s filters select' },
+  'audit.events.ok': { served: true, scope: 'object', order: 2, read: 'facts', what: 'events approved, promoted or provisioned, of those the Audit log\'s filters select' },
+  'audit.events.warn': { served: true, scope: 'object', order: 3, read: 'facts', what: 'events waiting, emergency access or changed without a plan, of those the Audit log\'s filters select' },
+  'audit.events.err': { served: true, scope: 'object', order: 4, read: 'facts', what: 'events refused, of those the Audit log\'s filters select' },
+  'audit.events.neutral': { served: true, scope: 'object', order: 5, read: 'facts', what: 'events retired, deleted or of any other action, of those the Audit log\'s filters select' },
   // ── metrics: one windowed, scoped fact per metric over joined promote, decision, approval, rollback, publish and backup
   // records (/api/stats); tile, chart end label, drill total and every kit/Metrics section read it ──
   'metric.promotions': { served: true, scope: 'view', read: 'facts', what: 'promotions in the window and scope' },
@@ -162,6 +167,9 @@ export const REGISTRY = {
   'team.unknownDependencies': { served: true, scope: 'object', read: 'facts', what: 'dependencies between a team\'s services and services no team owns (object: <owner key>|callers or |callees)' },
   'team.members': { served: true, scope: 'object', read: 'facts', what: 'members of one team (object: its owner key), as its page lists them' },
   'step.ladders': { served: true, scope: 'object', read: 'facts', what: 'ladders that share one step' },
+  // one contract change's portability (object: <service key>|<from revision key>|<to revision key>), as its impact lists it
+  'impact.rebinds': { served: true, scope: 'object', read: 'facts', what: 'producers.yaml paths whose adapter one contract change replaces' },
+  'impact.portLines': { served: true, scope: 'object', read: 'facts', what: 'consumer configurations one contract change leaves non-portable or reaches' },
   ...SHELL_FACTS,
   // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
   ...BUILDER_FACTS,

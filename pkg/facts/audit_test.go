@@ -9,8 +9,8 @@ import (
 )
 
 // TestAuditFacts: the Audit log's figures are the events its filters select,
-// as the reader answers them (audit.events), and those of one kind of action
-// (audit.group); a log Pacto reads no registry of is unknown, never 0.
+// as the reader answers them (audit.events), and those of each kind of action
+// (audit.events.<group>); a log Pacto reads no registry of is unknown, never 0.
 func TestAuditFacts(t *testing.T) {
 	in, _, _ := everyKeyFleet(t)
 	var asked []string
@@ -36,10 +36,10 @@ func TestAuditFacts(t *testing.T) {
 	if f := get("audit.events", ""); !f.Known || f.Total != 3 || f.Unit != "event" {
 		t.Errorf("audit.events = %+v", f)
 	}
-	if f := get("audit.group", "pub|action=published"); !f.Known || !slices.Equal(f.Rows, []string{"r/a@1", "r/b@3"}) {
-		t.Errorf("audit.group pub = %+v", f)
+	if f := get("audit.events.pub", "action=published"); !f.Known || !slices.Equal(f.Rows, []string{"r/a@1", "r/b@3"}) {
+		t.Errorf("audit.events.pub = %+v", f)
 	}
-	if f := get("audit.group", "err|"); !f.Known || f.Total != 0 {
+	if f := get("audit.events.err", ""); !f.Known || f.Total != 0 {
 		t.Errorf("a group no event is in counts 0, known: %+v", f)
 	}
 	if !slices.Contains(asked, "action=published") {
@@ -49,7 +49,7 @@ func TestAuditFacts(t *testing.T) {
 }
 
 // auditUnknownAndRefused: an unread log is unknown, filters the log refuses
-// and a group not named are refusals, and no log read at all is unknown.
+// are a refusal, and no log read at all is unknown.
 func auditUnknownAndRefused(t *testing.T, in facts.Input, get func(k, obj string) facts.Fact) {
 	t.Helper()
 	if f := get("audit.events", "registry=down"); f.Known || f.Total != 0 {
@@ -59,14 +59,11 @@ func auditUnknownAndRefused(t *testing.T, in facts.Input, get func(k, obj string
 	if _, err := facts.Compute(in, "audit.events", facts.Scope{Object: "since=bad"}); !errors.As(err, &fe) {
 		t.Errorf("filters the log refuses are a refusal: %v", err)
 	}
-	if _, err := facts.Compute(in, "audit.group", facts.Scope{}); !errors.As(err, &fe) {
-		t.Errorf("audit.group names its group: %v", err)
-	}
 	in.Live.AuditEvents = nil
 	if f, _ := facts.Compute(in, "audit.events", facts.Scope{}); f.Known {
 		t.Errorf("no Audit log read is unknown: %+v", f)
 	}
-	if !facts.ReadsLive("audit.events") || !facts.ReadsLive("audit.group") {
+	if !facts.ReadsLive("audit.events") || !facts.ReadsLive("audit.events.ok") {
 		t.Error("the Audit log's figures read Live")
 	}
 }

@@ -416,7 +416,7 @@ func demoOfferingSources() map[string]demoXRD {
 // the tab's fleet by their pinned reference (nil reads no registry), so
 // POST /api/block/check judges a request's values as an installation does.
 func demoBlocks(byRef map[string]*contract.Bundle) *block.Kernel {
-	o := block.Options{Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}}}
+	o := block.Options{Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}}, Signer: demoKernelSigner}
 	if byRef != nil {
 		o.Registry = embedBlocks(byRef)
 	}

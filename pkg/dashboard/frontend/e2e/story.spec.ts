@@ -82,11 +82,18 @@ async function invariantsHold(page: Page) {
   await page.evaluate(() => { location.hash = '#/audit'; });
   const key = app(page).locator('.aud-key');
   await expect(key).toBeVisible({ timeout: T });
-  const num = (x: string | null) => +((x ?? '').match(/[\d,]+/)?.[0] ?? 'NaN').replace(/,/g, '');
-  const drawn = (await key.locator('[data-legend-n]').allTextContents()).reduce((a, x) => a + num(x), 0);
-  expect(drawn, 'the legend adds up to its total').toBe(num(await key.getAttribute('data-legend-total')));
+  // the legend's parts, its total and the Export's count are one served answer (audit.events and its parts, asked in one
+  // request): read together, in one task, once the total is stated (the key states it only when they agree in time)
+  const read = () => app(page).locator('.aud-key').evaluate((k) => {
+    const num = (x: string | null | undefined) => +((x ?? '').match(/[\d,]+/)?.[0] ?? 'NaN').replace(/,/g, '');
+    const drawn = [...k.querySelectorAll('[data-legend-n]')].reduce((a, x) => a + num(x.textContent), 0);
+    return { drawn, total: num(k.getAttribute('data-legend-total')), exported: num(document.querySelector('#app .aud-xb b')?.textContent) };
+  });
+  await expect.poll(async () => !Number.isNaN((await read()).total), { message: 'the legend states its total', timeout: T }).toBe(true);
+  const r = await read();
+  expect(r.drawn, 'the legend adds up to its total').toBe(r.total);
   // the Audit log counts the view's events once, on its Export ("N rows"); its heading carries no figure since the facts round
-  expect(drawn, 'and to what the Audit log counts').toBe(num(await app(page).locator('.aud-xb b').textContent()));
+  expect(r.drawn, 'and to what the Audit log counts').toBe(r.exported);
 }
 
 test.describe('the demo story', () => {

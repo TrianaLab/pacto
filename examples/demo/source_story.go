@@ -96,7 +96,7 @@ type storyWorld struct {
 // newStoryWorld is the world before any request: the story starts at boot.
 func newStoryWorld(boot time.Time, src, inputs *EmbedSource, fold *demoFolder, audit *demoAuditStore, d *demoDelivery) *storyWorld {
 	w := &storyWorld{boot: boot, src: src, inputs: inputs, fold: fold, audit: audit, delivery: d}
-	w.kernel = block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: storyPlanner{w}}})
+	w.kernel = block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: storyPlanner{w}}, Signer: demoKernelSigner})
 	d.decided, d.proposed = w.decided, w.dataAsked
 	return w
 }

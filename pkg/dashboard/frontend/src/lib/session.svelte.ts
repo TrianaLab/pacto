@@ -74,11 +74,12 @@ export const PLATFORM = 'platform';
 export type Access = { may: 'change' | 'propose' | 'view'; why: string; who: string };
 // the dashboard's words for what a flow publishes, as the block kind it publishes (words only: who owns a kind is the server's)
 const BLOCK_KIND: Record<string, string> = { 'golden path': 'golden-path', environment: 'ladder', gate: 'policy', cluster: 'cluster-member', xrd: 'offering', canvas: 'service', 'external system': 'service' };
-// ownerOfKind (R11-16, RC02): the team that owns what a change of kind makes, the server's one rule (pkg/dashboard
-// block_drafts.go draftOwner, served as the session's kindOwners): the owner the change names, else the kind's; '' when the
-// session has not answered, which kit/acting answers by its no-owner rule. owner.kinds.test.ts runs it on the fixture
-// TestSessionKindOwners writes from the session and the drafts listing.
-export const ownerOfKind = (kind: string, owner = ''): string => (owner || session.data?.kindOwners?.[BLOCK_KIND[kind] ?? kind] || '').replace(/^team-/, '');
+// ownerOfKind (R11-16, RC02): the team that reviews and publishes a change of kind, the server's one rule (pkg/dashboard
+// block_drafts.go draftOwner, served as the session's kindOwners): a service's change, the owner it names; every other
+// kind, the kind's owner, whatever team the change names as the block's own (an offering team storage runs is published
+// by the platform); '' when the session has not answered, which kit/acting answers by its no-owner rule.
+// owner.kinds.test.ts runs it on the fixture TestSessionKindOwners writes from the session and the drafts listing.
+export const ownerOfKind = (kind: string, owner = ''): string => { const k = BLOCK_KIND[kind] ?? kind; return ((k === 'service' ? owner : session.data?.kindOwners?.[k]) || '').replace(/^team-/, ''); };
 
 // draftAuthors: who proposed each draft a listing named (id → author, filled by lib/api.ts blockDrafts), the one place
 // kit/acting.ts reads a Withdraw's author from when its control names none (R12-10, RC02: a draft is withdrawn by its
