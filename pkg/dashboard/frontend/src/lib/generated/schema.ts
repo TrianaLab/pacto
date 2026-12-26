@@ -613,7 +613,7 @@ export interface paths {
         };
         /**
          * Who delivery says I am
-         * @description The caller as the API server names them, their actor class (human, agent, break-glass or controller) and how it was decided, when they last logged in, whether a question that names no team has nobody who may answer it and whether owner teams narrow who may answer.
+         * @description The caller as the API server names them, their actor class (human, agent, emergency access, read as "break-glass", or controller) and how it was decided, when they last logged in, whether a question that names no team has nobody who may answer it and whether owner teams narrow who may answer.
          */
         get: operations["delivery-caller"];
         put?: never;
@@ -693,7 +693,7 @@ export interface paths {
         };
         /**
          * What waits on me
-         * @description Held operations whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, is in a team the question names (break-glass also gets those that name no team), with the decision asked and the affected services; a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services (every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them.
+         * @description Held operations whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, is in a team the question names (emergency access also gets those that name no team), with the decision asked and the affected services; a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services (every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them.
          */
         get: operations["delivery-inbox"];
         put?: never;
@@ -2382,10 +2382,14 @@ export interface components {
             kind: string;
             /** @description The service or block it is about (io.pacto.object) */
             object?: string;
+            /** @description How the operation this event decides ended (io.pacto.outcome), such as Succeeded or Failed; empty when it names none */
+            outcome?: string;
             /** @description Registry host */
             registry: string;
             /** @description Repository inside the registry */
             repository: string;
+            /** @description The run record id this event is the decision of (io.pacto.run): a run opens its own record by this id */
+            run?: string;
             /** @description The digest this referrer refers to; empty for an artifact */
             subject?: string;
             /** @description Tags naming the manifest, the version among them */
@@ -3051,6 +3055,8 @@ export interface components {
             name?: string;
             /** @description Why you may not publish this draft, in words: you planned it yourself, or you may not publish this block. Absent when you may, or when this dashboard publishes nothing */
             notPublishable?: string;
+            /** @description For an agent's draft: the person the agent wrote it for, as it named them (asserted, never verified). Every list names the draft under them, never under the agent alone */
+            onBehalfOf?: string;
             /** @description For a new service started from a golden path: the golden path's name */
             origin?: string;
             /** @description The team that owns the object the draft changes: the owner the change names, else the published service's team, else platform for every platform kind. Absent for a service Pacto reads no owner of. Every Review and publish and Withdraw asks the one permission check of this owner */
@@ -16208,7 +16214,7 @@ export interface operations {
                 since?: string;
                 /** @description RFC 3339 time, exclusive */
                 until?: string;
-                /** @description Text the events contain in their digest, name@version, environment, actor, action or object */
+                /** @description Text the events contain in their digest, run id, name@version, environment, actor, action or object */
                 match?: string;
                 /** @description Narrows the events to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet), as every scoped page reads Showing; a scope that cannot be resolved keeps the whole fleet */
                 scope?: "me" | "teams" | "fleet";
@@ -16277,7 +16283,7 @@ export interface operations {
                 since?: string;
                 /** @description RFC 3339 time, exclusive */
                 until?: string;
-                /** @description Text the events contain in their digest, name@version, environment, actor, action or object */
+                /** @description Text the events contain in their digest, run id, name@version, environment, actor, action or object */
                 match?: string;
                 /** @description Narrows the events to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet), as every scoped page reads Showing; a scope that cannot be resolved keeps the whole fleet */
                 scope?: "me" | "teams" | "fleet";

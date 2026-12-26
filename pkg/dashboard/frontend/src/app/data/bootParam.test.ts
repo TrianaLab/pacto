@@ -60,6 +60,12 @@ describe('demoState', () => {
     [{ search: '?state=fail', hash: '#/' }, 'error'],
     [{ search: '?fixture=long', hash: '#/' }, 'long'],
     [{ search: '', hash: '#/services/x?names=long' }, 'long'], // R13-12: the spelling a person tries for long names
+    // R14-09: the spellings the audit tried; a scale that empties a collection is the empty state
+    [{ search: '?long=1', hash: '#/' }, 'long'],
+    [{ search: '', hash: '#/offerings?fixture=P4' }, 'long'],
+    [{ search: '?scale=offerings:0', hash: '#/' }, 'empty'],
+    [{ search: '', hash: '#/?scale=services:0' }, 'empty'],
+    [{ search: '?scale=services:40', hash: '#/' }, ''],
     [{ search: '?demo=error', hash: '#/' }, 'error'],
     [{ search: '?state=expired', hash: '#/' }, 'stopped'],
     [{ search: '', hash: '#/' }, ''],
@@ -69,7 +75,7 @@ describe('demoState', () => {
     expect(bootState(loc)).toBe(want);
   });
   it('boot.js plays each state: the fleet of large and long, the reads of empty, loading and error, val for restricted, the stopped decision', () => {
-    expect(BOOT).toMatch(/FIXTURES = \{ long: "services:40,names:120", large: "1000" \}/);
+    expect(BOOT).toMatch(/FIXTURES = \{ long: "services:40,names:120,offerings:3", large: "1000" \}/);
     expect(BOOT).toMatch(/\["empty", "loading", "error", "partial"\]\.indexOf\(DEMO_STATE\)/);
     expect(BOOT).toMatch(/DEMO_STATE === "restricted" \? "val"/);
     expect(BOOT).toMatch(/DEMO_STATE === "stopped"/);

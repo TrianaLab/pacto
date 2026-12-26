@@ -1277,6 +1277,19 @@ describe('RC46 draft keyed to its base revision (V02)', () => {
     expect(rebase(c, 'pay', '1.2.0-preview.fd4f3b10.discarded', {})).toBe(false);
     expect(c.rev).toBe('1.1.0');
   });
+  // R14-08 (RC46) class property: after the person's own publish moves the base to v, no read of any older version (a
+  // snapshot taken before it landed) re-bases the draft or says "published since this draft started"
+  it('never moves a base backwards: every stale read after your own publish keeps the base and says nothing', () => {
+    const vs = ['1.4.0', '1.5.0', '1.5.1', '1.6.0', '1.8.0', '1.9.0', '1.10.0', '2.0.0'];
+    for (let i = 0; i < vs.length; i++) for (let j = 0; j < vs.length; j++) {
+      const c = loadCanvas('dev', 'pay', 'a');
+      svc(c, 'pay', { pub: true, owner: 'team-a', base: { owner: 'team-a' } });
+      c.rev = vs[i]; // the base after the person's own publish
+      const moved = rebase(c, 'pay', vs[j], {});
+      expect(moved, `${vs[i]} then a read of ${vs[j]}`).toBe(j > i);
+      expect(c.rev).toBe(vs[Math.max(i, j)]);
+    }
+  });
 });
 
 // RC08 (unified audit round 2 V14): one golden-path expansion read by the drawing and the Code view

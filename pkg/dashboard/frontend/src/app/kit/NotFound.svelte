@@ -11,7 +11,13 @@
   const addressWords = (h: string) => decodeURIComponent(h.split('?')[0].replace(/^#\/?/, '').split('/').filter(Boolean).at(-1) ?? '');
   // kind: the noun as a sentence starts it ('Golden path'); name: what the address named (none: no page lives at the
   // address); back: [section, its address]
-  let { kind, name = '', back = ['Home', '#/'], add }: { kind: string; name?: string; back?: [string, string]; add?: [string, string] } = $props();
+  let { kind, name = '', back: given = ['Home', '#/'], add }: { kind: string; name?: string; back?: [string, string]; add?: [string, string] } = $props();
+  // R14-27 (RC52): the way back is the section the trail starts at (a cluster under Data sources goes back to Data sources),
+  // never Home under another section's crumb
+  import { navKey, pathOf, SECTION_LABEL } from '../ui.svelte.ts';
+  import { hrefFor } from '../router.ts';
+  const sec = navKey(pathOf());
+  const back = $derived<[string, string]>(given[0] === 'Home' && sec !== 'home' && SECTION_LABEL[sec] ? [SECTION_LABEL[sec], hrefFor(`/${sec}` as `/${string}`)] : given);
   const noun = $derived(kind[0].toLowerCase() + kind.slice(1));
   // R5-01 (RC03): an object that only exists as a change on its way (a publish that waits for a person, or not read back
   // yet) is never "not found": the page says it is pending and who accepts it, from the one write path's registry

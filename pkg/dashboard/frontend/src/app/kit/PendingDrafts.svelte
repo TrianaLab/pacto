@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { objRef } from './acting.ts';
+  import { objRef, actMay } from './acting.ts';
   import FactFig from './FactFig.svelte';
   import Act from './Act.svelte';
   // Pending drafts (#600 M15l, services P8): the drafts an agent planned for this object, beside it, with the same Review
@@ -7,7 +7,7 @@
   // row in Needs you opens this page, so the page names it. kind and name pick the object's drafts; build lists every kind
   // no entity page has (Build's); page lists the kinds a page with no object of its own owns (Settings, Data sources). Nothing pending draws nothing; a read that fails draws nothing either (the drafts are
   // then unknown, never "none pending"), and only Needs you lists what a view hides, as a count.
-  import { readPending, pendingAt, localAt, draftObject, draftTitle, draftCredit, draftChanges, isFiled, type PendingDraft } from '../data/builder/drafts.ts';
+  import { readPending, pendingAt, localAt, draftObject, draftTitle, draftCredit, draftChanges, type PendingDraft } from '../data/builder/drafts.ts';
   import { watch as watchDrafts } from '../data/draftStore.ts';
   import { openDialog } from '../ui.svelte.ts';
   import Deltas from './Deltas.svelte';
@@ -34,7 +34,14 @@
   const local = $derived.by(() => { void gen; void live.tick; return localAt({ kind, name, build, page }); });
   // R9-10 (RC46): the one pending fact: its count is its rows, local drafts included, and what it does not list is named
   const at = $derived.by(() => { void gen; return pendingAt(ans, { kind, name, build, page }, local); });
-  const mine = $derived([...(at?.filed ?? []), ...(at?.rows ?? [])]);
+  // R14-08 (RC46): the figure heads exactly the rows the served drafts.pending counts (the server's drafts); this tab's
+  // sends the server holds no draft for yet (filed) are named apart, on their way, never under a figure that leaves them out
+  const mine = $derived(at?.rows ?? []);
+  const sent = $derived(at?.filed ?? []);
+  // R14-03 (RC02): Withdraw is asked of the draft's author (by), and a person who may not withdraw it is offered none at
+  // all, never a disabled control: the line under the row says whose it is
+  const withdrawOf = (d: PendingDraft) => ({ act: `draft-withdraw:${d.id}`, ref: objRef(d.kind, d.name ?? ''), by: d.author });
+  const mayWithdraw = (d: PendingDraft) => { const m = actMay(`draft-withdraw:${d.id}`, objRef(d.kind, d.name ?? ''), { by: d.author }); return m.allowed || !!m.loading; };
   // RC46: the heading is the served drafts.pending over this page's scope, the answer every other draft figure reads
   const SF = $derived(fact('drafts.pending', { object: draftObject({ kind, name, build, page }) }));
   const hid = $derived(kind || (build ? 'build' : page.replace(/\W/g, '')));
@@ -51,11 +58,12 @@
 <!-- R12-06 (RC46): every figure heads exactly the rows it counts. The served drafts.pending figure heads the proposals the
      server holds (mine); this browser's drafts not sent yet are listed under their own heading with no figure, so a count
      never sits above a row it does not count ("Pending drafts 0" above an unsent draft, "1" above two rows) -->
-{#if mine.length || local.length}<section class="card pend-drafts" aria-label="{W.pendingDrafts}: {kind} {name}"><!-- named after its object: a list of several (the catalog's interfaces) holds one landmark each, never two alike -->
+{#if mine.length || local.length || sent.length}<section class="card pend-drafts" aria-label="{W.pendingDrafts}: {kind} {name}"><!-- named after its object: a list of several (the catalog's interfaces) holds one landmark each, never two alike -->
   {#if local.length}<h2 class="h4" id="pd-l-{hid}" data-pd-local-h>Your changes, not sent yet</h2><ul class="rows" data-pd-local>{#each local as l (l.key)}<li data-draft-local={l.key}><span class="t1">{l.title}</span><span class="r"><a class="btn sm primary" href={l.href} data-draft-continue={l.key}>Continue</a> <button type="button" class="btn sm" data-draft-discard={l.key} onclick={() => removeDraft(l.key, l.title.replace(/, not (sent|published) yet$/, ''))}>Discard</button></span><span class="s">Kept in this browser since {localStampAt(l.at)}: nobody else sees it until you send it</span></li>{/each}</ul>{/if}
   {#if mine.length}<h2 class="h4" id="pd-h-{hid}">{W.pendingDrafts} <span class="more" data-pd-count={SF?.known ? SF.total : ''} {...figAttrs('drafts.pending', at?.scope ?? hid)}><FactFig f={SF} bare /></span></h2>
-  <ul class="rows">{#each mine as d (d.id)}<li data-draft={d.id}><span class="t1">{draftTitle(d)}</span>{#if isFiled(d)}<span class="s" data-draft-filed>Sent {localStampAt(Date.parse(d.createdAt))}: a proposal, never applied until it is accepted</span>{:else}<span class="r"><button type="button" class="btn sm" data-draft-see={d.id} onclick={() => see(d)}>See the changes</button> {#if !d.notPublishable}<Act action={{ act: `draft-publish:${d.id}`, ref: objRef(d.kind, d.name ?? '') }} class="btn sm primary" whyId="pd-act-{d.id}">Review and publish</Act> {/if}<!-- R11-16: one reason and one ask per draft row, never "Ask for access" twice --><Act action={{ act: `draft-withdraw:${d.id}`, ref: objRef(d.kind, d.name ?? '') }} class="btn sm" whyId="pd-act-{d.id}" whyShared={!d.notPublishable}>Withdraw</Act></span><span class="s"><span title={d.author}>{up(actorWord(draftCredit(d)))}</span> and never applied; a person signs it before {localStamp(d.expiresAt)}</span>{/if}{#if d.notPublishable}<span class="s" id="pd-why-{d.id}" data-not-publishable>{up(d.notPublishable)}.</span>{/if}</li>{/each}</ul>
+  <ul class="rows">{#each mine as d (d.id)}<li data-draft={d.id}><span class="t1">{draftTitle(d)}</span><span class="r"><button type="button" class="btn sm" data-draft-see={d.id} onclick={() => see(d)}>See the changes</button> {#if !d.notPublishable}<Act action={{ act: `draft-publish:${d.id}`, ref: objRef(d.kind, d.name ?? '') }} class="btn sm primary" whyId="pd-act-{d.id}">Review and publish</Act> {/if}<!-- R11-16: one reason and one ask per draft row, never "Ask for access" twice -->{#if mayWithdraw(d)}<Act action={withdrawOf(d)} class="btn sm" whyId="pd-act-{d.id}" whyShared={!d.notPublishable}>Withdraw</Act>{/if}</span><span class="s"><span title={d.author}>{up(actorWord(draftCredit(d)))}</span> and never applied; a person signs it before {localStamp(d.expiresAt)}</span>{#if d.notPublishable}<span class="s" id="pd-why-{d.id}" data-not-publishable>{up(d.notPublishable)}.</span>{/if}</li>{/each}</ul>
   {#if build && SF?.known && SF.total > 8}<p {...figAttrs('drafts.pending', at?.scope ?? hid)} class="more"><FactFig f={SF} /> waiting here; Needs you lists them too.</p>{/if}{/if}
+  {#if sent.length}<h2 class="h4" data-pd-sent-h>Sent, on their way</h2><ul class="rows" data-pd-sent>{#each sent as d (d.id)}<li data-draft-sent={d.id}><span class="t1">{draftTitle(d)}</span><span class="s" data-draft-filed>Sent {localStampAt(Date.parse(d.createdAt))}: a proposal, never applied until it is accepted{d.notPublishable ? `; ${d.notPublishable}` : ''}</span></li>{/each}</ul>{/if}
   <!-- R10-07 (RC46): a draft of another object is named and linked, never counted here -->
   {#if at?.elsewhere.length}<p class="more" data-pd-elsewhere>Elsewhere: {#each at.elsewhere.slice(0, 5) as x, i (x.key)}{i ? ', ' : ''}<a href={x.href}>{x.title}</a>{/each}{#if at.elsewhere.length > 5}, and more on their own pages{/if}.</p>{/if}</section>{/if}
 

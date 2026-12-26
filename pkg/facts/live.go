@@ -136,6 +136,9 @@ type Decision struct {
 // Draft is one pending draft.
 type Draft struct {
 	ID, Kind, Name, Author string
+	// Origin is the golden path a new service starts from: such a draft has
+	// no page of its own until it publishes, so Build lists it (draftIn).
+	Origin string
 	// Publishable: the caller may publish it (not their own, a block they may publish).
 	Publishable bool
 }
@@ -385,25 +388,6 @@ func offers(available bool) func(Input, Scope) ([]string, bool, error) {
 	}
 }
 
-func drafts(publishable bool) func(Input, Scope) ([]string, bool, error) {
-	return func(in Input, s Scope) ([]string, bool, error) {
-		if in.Live == nil || in.Live.Drafts == nil {
-			return nil, false, nil
-		}
-		all, err := in.Live.Drafts()
-		if err != nil {
-			return nil, false, err
-		}
-		var rows []string
-		for _, d := range all {
-			if (!publishable || d.Publishable) && draftIn(d, s.Object) {
-				rows = append(rows, d.ID+" "+d.Kind+" "+d.Name)
-			}
-		}
-		return rows, true, nil
-	}
-}
-
 // touched is the objects Pacto touches of the relation and cluster object
 // names: "<relation>[@<cluster id>,...]" ("" names the objects whose cluster
 // was not read), "written" every relation but observed, "" every one.
@@ -426,22 +410,6 @@ func touched(in Input, s Scope) ([]string, bool, error) {
 	return rows, true, nil
 }
 
-// draftIn reports whether d is in the drafts object names: "" every draft,
-// "<kind>/<name>" one object's, "a,b" the kinds listed, "!a,b" every kind
-// but those, a nameless draft of any kind included (it has no page of its own).
-func draftIn(d Draft, object string) bool {
-	if object == "" {
-		return true
-	}
-	if kind, name, one := strings.Cut(object, "/"); one {
-		return d.Kind == kind && d.Name == name
-	}
-	if but, ok := strings.CutPrefix(object, "!"); ok {
-		return d.Name == "" || !slices.Contains(strings.Split(but, ","), d.Kind)
-	}
-	return slices.Contains(strings.Split(object, ","), d.Kind)
-}
-
 // todoDecide is the decisions waiting for a person on the services in scope,
 // a promotion an newer version of the same service replaces left out (it is
 // listed, marked replaced, and counts nothing).
@@ -449,6 +417,9 @@ func todoDecide(in Input, s Scope) ([]string, bool, error) {
 	all, known, err := decisionsOf(in)
 	if !known {
 		return nil, false, err
+	}
+	if viewOnlyCaller(in) {
+		return nil, true, nil
 	}
 	names, err := stageServices(in.Q, s)
 	if err != nil {
@@ -561,6 +532,9 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 	if !known {
 		return nil, false, err
 	}
+	if viewOnlyCaller(in) {
+		return nil, true, nil
+	}
 	if s.Service != "" { // one service's slice: the CI step is its repository's, on its own page
 		return rows, true, nil
 	}
@@ -651,11 +625,23 @@ func todoAll(in Input, s Scope) ([]string, bool, error) {
 	return slices.Concat(d, f, r), dk && rk, nil
 }
 
-// own is f over the caller's own teams; unknown when the caller is not known.
+// viewOnlyCaller (R14-03, RC02): the caller changes nothing anywhere (MayOf's view-only rule: a person on no team on a
+// shared dashboard), so no decision and no review waits for them, on any scope: their To do is the Fix their owners
+// fix, the same rule the Home headline words ("You have view-only access, so nothing waits for you").
+func viewOnlyCaller(in Input) bool {
+	c := in.Live.Caller
+	return c != nil && c.Mode == "shared" && !c.Agent && len(c.Teams) == 0 && len(in.Live.Mine) == 0
+}
+
+// own is f over the caller's own teams; unknown when the caller is not known. R14-03 (RC02): a known caller on no
+// team (a view-only person) has nothing waiting for them: known and empty, never unknown and never a team's To do.
 func own(f func(Input, Scope) ([]string, bool, error)) func(Input, Scope) ([]string, bool, error) {
 	return func(in Input, _ Scope) ([]string, bool, error) {
-		if in.Live == nil || len(in.Live.Mine) == 0 {
+		if in.Live == nil {
 			return nil, false, nil
+		}
+		if len(in.Live.Mine) == 0 {
+			return nil, in.Live.Caller != nil && in.Live.Caller.User != "", nil
 		}
 		return f(in, Scope{Team: strings.Join(in.Live.Mine, ",")})
 	}

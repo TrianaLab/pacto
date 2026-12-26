@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { readPending, pendingNames } from '../../data/builder/drafts.ts';
   import { possessive } from '../../kit/words.ts';
   import { docsAt } from '../../kit/docs.ts';
   import { joinedClusterNames } from '../../data/sources.ts';
@@ -30,7 +31,7 @@
   import { frame } from '../../data/frame.svelte.ts';
   import type { Route } from '../../router.ts';
   import SrcSetup from './SrcSetup.svelte';
-  import { validation, form } from '../../kit/validation.ts';
+  import { validation, form, nameWhy } from '../../kit/validation.ts';
   import { draftSaid, DRAFT_HREF, SOURCE_MCP } from '../../kit/vocab.ts';
   import { andList } from '../../kit/kit.ts';
 
@@ -69,7 +70,10 @@
   // connection is proposed under a free name and a typed name that is taken is flagged before Review
   // R8-16 (RC05): and every name Data sources lists (an applier the installation runs, argocd), from the one read (connectHeld)
   const H = $derived(connectHeld(src));
-  const held = $derived([...new Set([...taken, ...H.names])]);
+  // R14-08 (RC46): and every name a pending source draft holds (yours included), so the default never repeats a draft
+  let drafted = $state<string[]>([]);
+  $effect(() => { void readPending().then((l) => (drafted = pendingNames(l, 'source'))); });
+  const held = $derived([...new Set([...taken, ...H.names, ...(p.get('edit') ? [] : drafted)])]);
   const name = $derived(k ? sourceName(k.id, p, members[0] || '', p.get('edit') ? [] : held) : '');
   const dupe = $derived(!p.get('edit') && held.includes(name));
   // the scope opens on a cluster no applier holds yet (freeCluster), never on a refusal the form picked itself
@@ -92,7 +96,7 @@
   // one validation result (RC05): the name, every required field (the conditional Secret reference too) and the host
   // Pacto refused; it drives the field messages, Review and publish, the step pills and the Review refusal
   const OK = validation([]);
-  const v = $derived(k ? validation([['name', !/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/.test(name), 'Name it in lower-case letters, digits and dashes.'], ['name', dupe, `A source named ${name} is already connected: name this one differently, or edit ${name} from Data sources.`], ...connectRules(k.id, p, scl), ['scl', !!over, over ? overlapSaid(over, scl, sns) : ''], ['ep', !!epRef, epRef?.message ?? '']]) : null);
+  const v = $derived(k ? validation([['name', !!nameWhy(name), nameWhy(name)], ['name', dupe, `A source named ${name} is already connected: name this one differently, or edit ${name} from Data sources.`], ...connectRules(k.id, p, scl), ['scl', !!over, over ? overlapSaid(over, scl, sns) : ''], ['ep', !!epRef, epRef?.message ?? '']]) : null);
   const codeOf = (f: string) => (f === 'name' ? (dupe ? 'AlreadyExists' : 'NameInvalid') : f === 'scl' && over ? 'ApplierOverlap' : f === 'ep' ? (connectCheck(ep, doc?.ep)?.code ?? epRef?.code ?? 'ParameterOutOfRange') : 'ParameterRequired');
   const bad = $derived(v && !v.ok ? { code: codeOf(v.reasons[0].field), msg: v.why, field: v.reasons[0].field } : null);
   const step = $derived(asked === 3 && bad ? 2 : asked);

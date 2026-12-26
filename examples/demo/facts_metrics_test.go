@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -111,4 +112,63 @@ func deref(p *int64) any {
 		return "unknown"
 	}
 	return *p
+}
+
+// TestBackUpNowCountsOnItsBoxInEveryEnvironment is R14-04 (RC13): two Back up
+// now runs on bookings-api's database in dev raise the box's Metrics figure by
+// two, and the figure is its drill's records: the box's figure read only the
+// environment the service runs in, so it said "0 backups" after both.
+func TestBackUpNowCountsOnItsBoxInEveryEnvironment(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := bundlesFS(t)
+	snap, byRef, err := buildDemoFleet(src, partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := demoStats(time.Now(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, h := demoServerWith(t, func(o *dashboard.Options) {
+		q := fleet.NewQuery(snap)
+		o.Fleet = func(context.Context) (*fleet.Query, error) { return q, nil }
+		o.Stats = st
+	})
+	d.dataStages(src, byRef)
+	d.persona = story.Alice.Name
+	const svc, box = "bookings-api", "database"
+	figure := func() (int, int) {
+		var a struct{ Facts []struct{ Total int } }
+		if code := call(t, h, "GET", "/api/facts?keys=metric.backups&window=90d&service="+svc+"&configuration="+box, "", &a); code != 200 || len(a.Facts) != 1 {
+			t.Fatalf("fact: %d %+v", code, a)
+		}
+		var recs struct{ Total int }
+		if code := call(t, h, "GET", "/api/stats/records?metric=backups&window=90d&service="+svc+"&configuration="+box, "", &recs); code != 200 {
+			t.Fatalf("records: %d", code)
+		}
+		return a.Facts[0].Total, recs.Total
+	}
+	d.at = time.Now().Add(-6 * time.Hour) // each conclusion reads a later minute, so two runs are two backups
+	before, drill := figure()
+	if before != drill {
+		t.Fatalf("before: the figure says %d, its drill lists %d", before, drill)
+	}
+	for range 2 {
+		req := delivery.Request{Namespace: "dev", Stage: svc, Type: delivery.TypeBackup, Restore: &delivery.RestoreParams{Configuration: "database-backup"}}
+		p, err := d.Plan(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.IntentDigest = p.IntentDigest
+		if o, _, err := d.Propose(t.Context(), req); err != nil || o.Status.Outcome != delivery.Succeeded {
+			t.Fatalf("back up now: %+v %v", o, err)
+		}
+	}
+	after, drill := figure()
+	if after != before+2 || after != drill {
+		t.Errorf("after two Back up now runs the box's figure reads %d (was %d), its drill lists %d", after, before, drill)
+	}
 }

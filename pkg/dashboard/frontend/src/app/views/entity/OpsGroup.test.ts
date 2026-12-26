@@ -654,6 +654,7 @@ describe('a data box\'s restore and backup dialogs', () => {
     expect(send().textContent).toBe('Ask for restore');
     expect(send().disabled, 'nobody but the asker can approve: Ask stays off').toBe(true);
     expect(d.querySelector('[data-nobody-approves]')!.textContent).toContain('no one else in team payments who can approve it');
+    expect(d.querySelector('[data-nobody-fix]')!.getAttribute('href'), 'R14-13: the fixing action is a link').toBe('#/teams/payments');
     closeDialog(); await settle();
     team.mockResolvedValue({ members: [{ identity: 'sam@example.com', email: 'sam@example.com' }] } as never);
     const { resetCore } = await import('../../data/core.ts'); resetCore();

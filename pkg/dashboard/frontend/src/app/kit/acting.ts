@@ -158,7 +158,7 @@ const refKey = (ref: ObjRef | null | undefined): string => (ref ? `@${ref}` : ''
 // on a change Pacto proposed): its control is not drawn at all, for everyone, rather than disabled
 // loading (R12-01, RC85): the served answer has not landed yet (only before its first answer: the facts client keeps the last
 // one through every refresh). A loading control is busy, never refused: it says once what it reads, never view-only or no owner
-export type May = { allowed: boolean; why: string; who: string; ask: '' | 'draft' | 'access-request' | 'contact'; hidden?: boolean; loading?: boolean };
+export type May = { allowed: boolean; why: string; who: string; ask: '' | 'draft' | 'access-request' | 'contact'; hidden?: boolean; loading?: boolean; unknown?: boolean };
 export const UNOWNED_WHY = (what: string) => `No team owns ${what} yet: a person on a team takes ownership of it first, then acts on it.`;
 export const NO_OWNER_WHY = 'Pacto has not read which team owns it, so who may act on it is unknown: nothing is offered until it does.';
 // READING: the one loading reason, naming the object it is about (R12-01: never "who you are" twice, never unnamed)
@@ -185,9 +185,11 @@ function served(owner: string, verb: Verb, st?: { op: string } & OpState): Serve
 // mayOf: a served answer in words, for the action want names (what: the object, in words)
 export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
   const who = (want.owner ?? '').replace(/^team-/, ''), what = want.what || 'it';
+  // R14-01 (RC85): an answer Pacto has not got yet, or could not get this time (an engine starting again, a read that
+  // failed), is loading: the control is busy and says once what it reads, never a refusal, view-only or "nothing offered".
+  // unknown marks the not-got-this-time case so a link control (Act with href) still navigates
   if (a === null) return { allowed: false, why: READING(what), who, ask: '', loading: true };
-  // R13-01: the refusal names its object, never "it" with no referent
-  if (a === 'unknown') return { allowed: false, why: `Pacto cannot tell who may act on ${what}, so nothing is offered until it can.`, who, ask: '' };
+  if (a === 'unknown') return { allowed: false, why: READING(what), who, ask: '', loading: true, unknown: true };
   const m = { allowed: a.allowed, who: a.who, ask: a.ask };
   switch (a.why) {
     case 'change': case 'request': return { ...m, why: '' };
@@ -216,7 +218,7 @@ export const may = (want: Want): May => (want === 'local' ? { allowed: true, why
 // accessNow: the reader's access to what owner owns (change, view or none, with who may and why), for WhoCan's ask
 export function accessNow(owner: string): Access {
   const who = owner.replace(/^team-/, ''), a = served(owner, 'publish');
-  if (a === null || a === 'unknown') return { may: 'view', why: a === null ? READING('it') : 'Pacto cannot tell who may change it.', who };
+  if (a === null || a === 'unknown') return { may: 'view', why: READING('it'), who };
   if (a.allowed) return { may: 'change', why: '', who };
   if (a.why === 'view') return { may: 'view', why: `You have view-only access. Team ${who} changes it: ask them.`, who };
   return { may: 'propose', why: a.why === 'agent' ? 'Agents propose changes; a person publishes them.' : `Only team ${who} changes it: your change goes to them as a draft they review.`, who };
@@ -333,7 +335,8 @@ export function mayNew(verb: Verb, what: string): May {
 export const mayChange = (owner: string, verb: Verb = 'publish'): boolean => may({ owner: owner || NOBODY, verb }).allowed;
 // isViewOnly: the person changes nothing anywhere (no team). R12-01: while the answer loads it is false, never view-only: a
 // loading person is not refused (every control is still guarded by may(), which reads loading as busy)
-export const isViewOnly = (): boolean => { const a = served(NOBODY, 'publish'); return a === 'unknown' || (a !== null && a.why === 'view'); };
+// R14-01 (RC85): only the server's own "view" answer is view-only; an unknown answer (an empty or failed read) is loading
+export const isViewOnly = (): boolean => { const a = served(NOBODY, 'publish'); return a !== null && a !== 'unknown' && a.why === 'view'; };
 // viewOnlyNow: isViewOnly once the served answer has landed, for an async reader that decides once (data/attention): read
 // before it lands, isViewOnly says view-only, and a person who may act read as view-only until the next snapshot
 export const viewOnlyNow = async (): Promise<boolean> => {

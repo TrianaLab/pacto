@@ -119,7 +119,7 @@ func TestKeyPublishWithoutDraftWritesADraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.Kind, p.Change = c.Kind, c
-	ref, err := k.Publish(ctx, p, block.Approval{})
+	ref, err := k.Publish(ctx, p, block.Approval{OnBehalfOf: "dana"})
 	if err != nil || !strings.HasPrefix(ref.Version, "draft-") {
 		t.Fatalf("a key's publish: %+v %v", ref, err)
 	}

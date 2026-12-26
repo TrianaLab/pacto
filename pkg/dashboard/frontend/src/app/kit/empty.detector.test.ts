@@ -9,7 +9,7 @@ const SRC = join(__dirname, '../..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : f.endsWith('.svelte') ? [p] : []; });
 // ponytail: the views that still draw an empty state of their own, by owning lane, each to move onto kit/Empty
 const DEBT: Record<string, number> = {
-  'app/views/arrives/BuildPath.svelte': 1, 'app/views/ops/ViewAddCluster.svelte': 1, 'app/views/ops/ViewMetrics.svelte': 5,
+  'app/views/ops/ViewAddCluster.svelte': 1, 'app/views/ops/ViewMetrics.svelte': 5,
 };
 // a hand-drawn state: class="empty" on an element whose content is not the one LoadError
 const own = (s: string) => [...s.matchAll(/class="empty"[^>]*>([\s\S]{0,400})/g)].filter((m) => !/^<b>[^<]*<\/b>\s*<LoadError\b/.test(m[1].trim())).length;

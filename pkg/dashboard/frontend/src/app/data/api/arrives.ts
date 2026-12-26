@@ -2,6 +2,7 @@
 // and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
+import { validName } from '../../kit/validation.ts';
 import { servicesQ } from '../population.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
 import { possessive } from '../../kit/words.ts';
@@ -120,11 +121,6 @@ export function cfLoad(goal: string): CfDraft {
 // R9-10 (RC46): the create flow's draft is keyed to its source, the start it builds from (run:postgresql): a pick of another
 // source starts a new draft (cfRepick), and the store never carries the old one's ask or proposal onto it
 export const cfSource = (d: Pick<CfDraft, 'pick'>) => (d.pick ? `${d.pick.src}:${d.pick.id}` : '');
-// cfPickKey: one card's identity in a list of picks: its fleet key when it has one (a found XRD or template), else what it
-// starts from (a release's kind, name and namespace). Never its start alone: every found XRD starts from {}
-export const cfPickKey = (it: CfPick) => it.key ?? `${it.src}:${it.id}:${JSON.stringify(it.start)}`;
-// one card per identity: the same release read on two clusters starts the same wrap, so it is one pick
-const uniqPicks = (l: CfPick[]) => [...new Map(l.map((it) => [cfPickKey(it), it])).values()];
 // RC46 (R11-07): the empty start is the draft's blank, so a first save of the form as it opened (a step's address visited,
 // nothing typed) keeps no draft; cfKept says whether one is kept, so a page saves its edits only once the person input one
 export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d, { base: { rev: '' }, source: cfSource(d), blank: cfNew(d.goal) }); };
@@ -140,13 +136,22 @@ export function cfRepick(d: CfDraft, it: CfPick, keepName = false): { d: CfDraft
 
 // What the create flow's Found tab offers to start from: the releases that run (an offering), or the templates a catalog
 // holds (a golden path).
+// cfPickKey (R14-11, RC98): the one identity of a create-flow pick, which every keyed list of the wizards keys by: its kind
+// of start, the found entity or its name, and what it starts from. Two XRDs both start from {} (each opens its own accept
+// flow), so the start alone is no identity: keying by it crashed the offer wizard (each_key_duplicate)
+export const cfPickKey = (it: Pick<CfPick, 'src' | 'id' | 'key' | 'start'>): string => `${it.src}|${it.key ?? it.id}|${JSON.stringify(it.start)}`;
+// uniquePicks: the picks once each by cfPickKey, the first kept (a release and a found entity Pacto read twice merge on read)
+export const uniquePicks = (xs: readonly CfPick[]): CfPick[] => { const seen = new Set<string>(); return xs.filter((x) => { const k = cfPickKey(x); return !seen.has(k) && !!seen.add(k); }); };
 export function cfFound(goal: string, cat: FoundCatalog | null, running: Release[] = []): CfPick[] {
+  return uniquePicks(cfFoundAll(goal, cat, running));
+}
+function cfFoundAll(goal: string, cat: FoundCatalog | null, running: Release[]): CfPick[] {
   if (!cat) return [];
   // an offering Pacto found (an XRD) is brought in from The catalog alone (U42: one place, one accept path); the create
   // flow's Found lists the releases that run, which it wraps
   // R13-32 (RC37): the Found tab lists every found kind an offering comes from: the releases that run (wrapped here) and the
   // kinds a producer defines (XRDs), each opening its one accept flow (foundHome), the same rows The catalog lists
-  if (goal === 'offer') return uniqPicks([
+  if (goal === 'offer') return uniquePicks([
     ...running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' })), // R8-36: the tag says running, once
     ...cat.offerings.filter((o) => o.prov === 'inferred' && o.xrd).map((o): CfPick => ({ src: 'found', key: o.key, id: o.n, title: o.n, says: foundSaid(o), tag: 'XRD', start: {}, params: [], href: foundHome('offering', o.n) })),
   ]);
@@ -181,9 +186,11 @@ export const STARTER_SRC: Record<string, string> = {
 // repeated with only the name changed
 const tail = (a: string) => a.slice(a.lastIndexOf('/') + 1);
 export const ifaceSays = (i: Pick<Iface, 'adapters' | 'offerings'>) => `adapters here: ${i.adapters.slice(0, 2).map(tail).join(', ')}${i.adapters.length > 2 ? ', …' : ''}; ${i.offerings.length ? `offered as ${i.offerings.slice(0, 2).join(', ')}${i.offerings.length > 2 ? ', …' : ''}` : 'not offered yet'}`;
-export const cfIfaces = (ifaces: readonly Iface[] | null): CfPick[] => (ifaces ?? []).filter((i) => i.adapters.length).map((i) => ({
+export const cfIfaces = (ifaces: readonly Iface[] | null): CfPick[] => uniqueBy((ifaces ?? []).filter((i) => i.adapters.length).map((i) => ({
   src: 'iface', id: i.n, title: `${i.n}${i.v ? ' ' + i.v : ''}`, says: ifaceSays(i), tag: [i.cat, famLabel(i.fam)].filter(Boolean).join(' · ') || 'interface', start: {}, params: [],
-}));
+} as CfPick)));
+// uniqueBy: the cards of a list keyed by id (interfaces, starters), each id once (R14-11, RC98)
+const uniqueBy = (xs: CfPick[]): CfPick[] => xs.filter((x, i) => xs.findIndex((y) => y.id === x.id) === i);
 // A create wizard lists only the choices its own review accepts (builder round 9, B4): each tab of step 1 is the start
 // its pick plans, and a tab whose start the kind's planner does not take (block.KindSpec.Starts, mirrored in
 // block-starts.json by pkg/dashboard TestBlockStartsMirror) is never offered. '' is an edit of the kind's own fields
@@ -195,9 +202,9 @@ const CF_TAB_START: Record<string, Partial<Record<CfTab, string>>> = {
 };
 const takes = (goal: string, start: string) => ((BLOCK_STARTS as Record<string, string[]>)[cfKind(goal)] ?? []).includes(start);
 export const cfTabs = (goal: string): CfTab[] => (['found', 'starter', 'iface', 'own'] as const).filter((t) => { const s = CF_TAB_START[goal]?.[t]; return s === '' || (!!s && takes(goal, s)); });
-export const cfStarters = (goal: string): CfPick[] => !cfTabs(goal).includes('starter') ? [] : STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
+export const cfStarters = (goal: string): CfPick[] => !cfTabs(goal).includes('starter') ? [] : uniqueBy(STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
   src: 'starter', id: x.name, title: x.name, says: `in the starter catalog Pacto ships (${x.name} ${x.version}); planning copies the catalog into your registry`, tag: 'starter catalog', start: { catalog: '' }, params: [],
-}));
+} as CfPick)));
 // A template you point to, as <namespace>/<name> (the golden-path Your own tab; an offering's Your own is cfChartPick).
 export const cfOwnPick = (ref: string): CfPick => ({ src: 'own', id: ref.split(/[/:@]/).filter(Boolean).slice(-1)[0] || ref, title: ref, says: 'a template you point to', tag: 'your own', start: { inferred: ref }, params: [] });
 // The "I have a chart": where a Helm chart lives, as repo/name:version or oci://host/path/name:version, read
@@ -650,7 +657,7 @@ export function availIn(d: EdDraft | null, map: PlatformMap, cat: Catalog | null
 }
 // One environment's edits in the draft (#600 M15i), the only ones the dashboard makes: the environment panel calls them
 // from Build and from Delivery alike. Each answers the refusal it hits at the field, and then the draft is unchanged.
-const ENV_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
+const ENV_NAME = { test: validName };
 export function edRenameEnv(x: EdDraft, id: string, v: string): EdErr | null {
   v = v.trim();
   if (!ENV_NAME.test(v)) return ['NameInvalid', `${v || 'An empty name'} is no name: lowercase letters, digits and dashes, at most 63.`];
@@ -924,7 +931,8 @@ export const readSettingsAudit = () => readAuditAbout(['pacto-settings']);
 // may plan and publish settings here, and the agent access documents (null when they could not be read). Not cached: a publish shows the next version on the next read.
 export async function readSettingsDecl(): Promise<SetDecl> {
   const [g, l, c, a] = await Promise.all([soft(api.blockGet({ ref: 'settings', detail: 'input_schema' })), soft(api.blockList({ kind: 'settings', pageSize: 10 })), soft(api.capabilities()), soft(api.blockList({ kind: 'agent-access' }))]);
-  return { schema: (g?.inputSchema as SetDecl['schema']) ?? null, history: l?.blocks ?? [], write: c?.settingsWrite === true, agents: a ? a.blocks ?? [] : null };
+  const unread = [...(l ? [] : ['the published settings versions']), ...(c ? [] : ['whether you may change settings'])];
+  return { schema: (g?.inputSchema as SetDecl['schema']) ?? null, history: l?.blocks ?? [], write: c?.settingsWrite === true, agents: a ? a.blocks ?? [] : null, ...(unread.length ? { unread } : {}) };
 }
 
 // breakGlassOff (R9-05, RC02): why Emergency access is off for everyone, read from the newest settings version ('' while it

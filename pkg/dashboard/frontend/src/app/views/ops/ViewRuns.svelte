@@ -4,7 +4,7 @@
   import { metricFact } from '../../data/facts.registry.ts';
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { RUN_PER, METRICS, ageWords } from '../../data/ax/reads.ts';
+  import { RUN_PER, METRICS, ageWords, windowWords } from '../../data/ax/reads.ts';
   // viewRuns(): the signed run records behind one Metrics figure, on get-stats-records. The server pages
   // and filters (a verdict, a bucket of the window); ?run= opens one record in the drawer.
   import PageHeader from '../../PageHeader.svelte';
@@ -62,7 +62,7 @@
 {:else}
   {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runLabel(r)}{#if r.newRevision}{' · '}<code class="mono">{rev(r)}</code>{/if}</a></span><span>{#if r.gate}<Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} />{:else}<span class="more">{runGateWord(r)}</span>{/if}</span><span>{runOutcomeWord(r, metric)}{#if r.environment}{' in '}<span data-run-env>{r.environment}</span>{/if}{actor(r)}{#if valueOf.get(r.id)}{' · '}<b data-run-value>{valueOf.get(r.id)}</b>{/if}</span><span class="more">{localStamp(r.recordedAt)} · <a href={runAuditHref(r)} data-run-audit>its Audit record</a></span><span class="sub">{sub(r)}{#if r.images?.[0]}{' · '}<Copyable full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Copyable full={r.to} shown="artifact" />{:else if /^sha256:/.test(r.newRevision || '')}{' · '}<Copyable full={r.newRevision!} shown="revision" />{/if}{#if r.ciRunUrl}{' · '}<Copyable full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
   <Fig question="Which runs make up this figure?" answer="Each record is signed by the recorder: what ran, the gate verdict, the consumers it judged and the images it shipped.">
-    {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<Empty title="No run record makes up this figure" why="The figure counts 0 in this window and scope: widen the window to find older records." act={null} />{/if}
+    {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<!-- R14-13 (RC60): the empty state offers the wider window it names, never "widen the window" with no control --><Empty title="No run record makes up this figure" why={`The figure counts 0 ${windowWords(win)} in this scope.${win === '90' ? ' 90 days is the widest window Metrics offer.' : ' A wider window may hold older records.'}`} act={win === '90' ? null : { label: 'Show the last 90 days', href: wq(pathOf(), { window: '90', page: '' }) }} />{/if}
   </Fig>
   <Tv><Table {cols} rows={R} label="Run records" {total} {page} pageKey="rrp" per={RUN_PER} /></Tv>
   {#if one}

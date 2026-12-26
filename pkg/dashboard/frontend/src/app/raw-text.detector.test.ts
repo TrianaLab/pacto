@@ -94,3 +94,14 @@ it('a decision whose version is a digest names the service (R13-07)', () => {
   expect(decLabel({ svc: 'pay-agent', ver: `sha256:${'d8a6'.repeat(16)}`, env: 'prod' })).toBe('Approve pay-agent into prod');
   expect(decLabel({ svc: 'pay-agent', ver: '1.0.0', env: 'prod' })).toBe('Approve 1.0.0 into prod');
 });
+
+// R14-15 (RC22): the round-14 raw forms read in words through the one humanizer: field paths, contract keys, CI signers,
+// service-account subjects, API paths, gate keys and digests never reach visible text
+it('the round-14 raw forms read in words (R14-15)', () => {
+  const RAW14: [string, RegExp][] = [['field path', /\w\[name=/], ['contract key', /\bowner\.team\b/], ['CI signer', /\brepo:[^\s]+:ref:/], ['k8s principal', /system:serviceaccount:/], ['API path', /(^|\s)\/api\//], ['gate key', /\bgates? (?:vuln|person|waves|soak)\b|\b(?:vuln|person|waves|soak) gate\b/], ['full digest', /sha256:[0-9a-f]{20,}/]];
+  const samples = ['Pacto changes interfaces[name=http].type to grpc', 'Set owner.team first', 'Signed by repo:acme/payments:ref:refs/heads/main', 'Run as system:serviceaccount:agents:pay-agent', 'Read from /api/delivery/environments', 'Waiting on gate vuln and the soak gate', `Approve sha256:${'b'.repeat(64)}`];
+  for (const x of samples) { const h = humanText(x); expect(RAW14.filter(([, re]) => re.test(h)).map(([n]) => n), `${x} -> ${h}`).toEqual([]); }
+  expect(humanText('Pacto changes interfaces[name=http].type to grpc')).toBe('Pacto changes the type of interface http to grpc');
+  expect(humanText('Signed by repo:acme/payments:ref:refs/heads/main')).toBe('Signed by acme/payments (main)');
+  expect(humanText('Open acme.io and plan-1.json')).toBe('Open acme.io and plan-1.json');
+});

@@ -49,6 +49,7 @@
   import { openDialog, closeDialog, toast, ui } from '../../ui.svelte.ts';
   import { toastAct, windowed, objRef } from '../../kit/acting.ts';
   import { frame } from '../../data/frame.svelte.ts';
+  import { teamHref } from '../../data/shell/identity.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { plural, short, withQ, decisionHref, andList } from '../../kit/kit.ts';
   import { objectAuditHref } from '../../data/ax/events.ts';
@@ -235,7 +236,7 @@
   // through the same approval rule the Approvers list draws (approversOf), so the list and the button never disagree
   let approvers = $state<unknown[] | null>(null);
   $effect(() => { const t = teams, m = me; approvers = null; if (!t.length) return; let live = true; void approversOf(t, m).then((p) => { if (live) approvers = p; }, () => {}); return () => { live = false; }; });
-  const nobody = (o: Op) => asks(o) && level !== 'observe' && approvers !== null && approvers.length === 0 ? `Pacto reads no one else${teams.length ? ` in team ${teams.join(' or ')}` : ''} who can approve it, so it would wait for ever. Add a member to the team's owner policy first.` : '';
+  const nobody = (o: Op) => asks(o) && level !== 'observe' && approvers !== null && approvers.length === 0 ? `Pacto reads no one else${teams.length ? ` in team ${teams.join(' or ')}` : ''} who can approve it, so it would wait for ever.` : '';
   const policy = (o: Op) => (asks(o) ? approvalLine(teams, { agent }) : ap ? 'nobody else approves; it runs once sent' : apWhy || (level === 'observe' ? 'Pacto shows who approves once it plans the operation' : 'Pacto is reading who must approve'));
   const spec = (o: Op) => promptOf({
     kind: 'operation', name: `${o[0]} ${svc} in ${env}`, goal: `${o[1]} ${svc} in ${env} through Pacto`, ev: [`delivery operation ${o[3]}`, policy(o)], codes: [],
@@ -466,7 +467,7 @@
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
   {#if ap && asks(op) && level !== 'observe'}<div class="callout" data-must-approve><p>Before it runs, {approvalLine(teams, { agent })}. Sending it puts it in their To decide.</p><Approvers {teams} {me} /></div>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
-  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], ref, what: svc, off: (op[0] === 'break-glass' ? bgOff : '') || (looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || (op[0] === 'restore' && f.from === 'pitr' && box ? rv.refusal(new Date(f.pitr)) || '' : '') || reasonLive) }} class="btn primary" {busy} whyId="ops-why" whyShared onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if !permOf(op[0]).allowed}<!-- the permission comes first: Act says who can act -->{:else if op[0] === 'break-glass' && bgOff}<span class="more" id="ops-why" data-why-disabled data-bg-off>{bgOff}</span>{:else if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{:else if reasonLive}<span class="more" id="ops-why" data-why-disabled data-why-reason>{reasonLive}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
+  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], ref, what: svc, off: (op[0] === 'break-glass' ? bgOff : '') || (looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || (op[0] === 'restore' && f.from === 'pitr' && box ? rv.refusal(new Date(f.pitr)) || '' : '') || reasonLive) }} class="btn primary" {busy} whyId="ops-why" whyShared onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if !permOf(op[0]).allowed}<!-- the permission comes first: Act says who can act -->{:else if op[0] === 'break-glass' && bgOff}<span class="more" id="ops-why" data-why-disabled data-bg-off>{bgOff}</span>{:else if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<!-- R14-13 (RC60): the fixing action is a link to where a member is added, never a sentence with no way to it --><span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}{#if teams[0]}{' '}<a href={teamHref(teams[0])} data-dclose="1" data-nobody-fix>Add a member to the owner policy of team {teams[0]}</a>{/if}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{:else if reasonLive}<span class="more" id="ops-why" data-why-disabled data-why-reason>{reasonLive}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
 {/if}{/snippet}
 
 <!-- audit r3 W17: no card titled Operations with nothing to operate: a service Pacto sees no Stage of draws none -->

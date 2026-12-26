@@ -954,7 +954,6 @@
         "code": "ClassNotOffered",
         "path": "values.class",
         "message": "values.class names a class this offering does not offer: use one of small, large",
-        "closest": "small",
         "cli": "pick a class the offering offers",
         "mcp": "the same tool after you pick a class the offering offers"
       }

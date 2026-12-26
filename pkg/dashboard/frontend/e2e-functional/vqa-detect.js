@@ -145,6 +145,21 @@ window.__vqa = function () {
     const fs = parseFloat(cs(t).fontSize), k = Math.hypot(m.a, m.b), px = fs * k;
     if (t.closest('[data-display]') ? k > 1.05 : px > 14.5) add('chart-text-size', t, `drawing text renders at ${px.toFixed(1)}px (font ${fs}px x scale ${k.toFixed(2)}): "${t.textContent.trim().slice(0, 30)}"`);
   }
+  // R14-22 (RC39): no label under 8 px at any width (a builder label drawn at 6 px, the iso stages' names included), and no
+  // control a dialog needs (a tick box, its primary action) starts below the fold of the screen it opens on
+  for (const root of scope) for (const t of root.querySelectorAll('svg text, span, b, small, p, li, label, a, button, dt, dd, td, th')) {
+    if (!vis(t) || t.closest('[aria-hidden="true"], [data-vqa-overlay], .visually-hidden') || ![...t.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    let px = parseFloat(cs(t).fontSize); if (t.tagName.toLowerCase() === 'text') { const m = t.getScreenCTM(); if (!m) continue; px *= Math.hypot(m.a, m.b); }
+    if (px > 0 && px < 8) add('tiny-text', t, `a label at ${px.toFixed(1)}px (8 px is the floor): "${t.textContent.trim().slice(0, 30)}"`); }
+  for (const d of document.querySelectorAll('[role=dialog][aria-modal=true]')) { if (!vis(d)) continue;
+    for (const c of d.querySelectorAll('input[type=checkbox], button.primary, [data-cf-publish]')) { if (!vis(c)) continue; const r = c.getBoundingClientRect();
+      if (r.top >= innerHeight - 4) add('dialog-fold', c, `"${(c.textContent || c.getAttribute('aria-label') || c.closest('label')?.textContent || '').trim().slice(0, 40)}" starts ${Math.round(r.top - innerHeight)}px below the fold of its dialog`); } }
+  // R14-24 (RC63): each action and status is said once per page: a sentence of five words or more drawn by two elements
+  // (the certificate panel's 'Pacto does not edit your workload' twice, the ownership notice on every gate row) fails
+  { const said = new Map(); for (const root of scope) for (const b of root.querySelectorAll('p, li, dd, .callout, .more, .empty, [role=note], [role=status]')) {
+      if (!vis(b) || b.closest('[aria-hidden="true"], [data-vqa-overlay], pre, code, .visually-hidden, [role=listbox], [role=menu]')) continue;
+      if (b.querySelector('p, li, dd, .callout, .more')) continue; // the innermost block says it
+      for (const sn of (b.innerText || '').split(/(?<=[.!?])\s+/)) { const t = sn.trim().replace(/\s+/g, ' '); if (t.split(' ').length < 5 || t.length < 28) continue; const was = said.get(t); if (was && was !== b && !was.contains(b) && !b.contains(was)) add('repeated-sentence', b, `said twice on the page: "${t.slice(0, 70)}"`); else said.set(t, b); } } }
   // 3) misalignment
   // label-offcentre (#600 M16 phase 13): a control's one-line label sits vertically centred in its border box (top and
   // bottom gaps within 1px), whatever element carries the button look: button, [role=button], a.btn and summary.btn. A
@@ -310,12 +325,29 @@ window.__vqa = function () {
         if (!(/OpenCost/i.test(ctx) && /\bas of\b/i.test(ctx))) add('copy', c, `cost figure "${mm[0]}" without its source and freshness (say "from OpenCost, as of …")`);
         else if (cloudOff && /\b(RDS|S3|GCS|ElastiCache|SQS|Cloud SQL|Azure|bucket|cloud-managed|managed (?:database|service))\b/i.test(ctx)) add('copy', c, `cost figure "${mm[0]}" for a cloud-managed resource while the page says cloud costs are not connected (it should read Unknown)`); } }
       for (const [re, msg, skip] of RULES) { if (skip && skip()) continue; const m = t.match(re); if (!m) continue; const k = msg + '|' + m[0]; if (seen.has(k)) continue; seen.add(k); add('copy', c, `${msg}: "${t.slice(Math.max(0, m.index - 20), m.index + m[0].length + 10).replace(/\s+/g, ' ')}"`); } } }
+  // R14-33: words never run together across an inline element ('the /statusendpoint', 'and1 more', two buttons with no
+  // gap): the text before or after an inline child needs a space unless the parent lays its children out with a gap (flex, grid)
+  for (const root of scope) for (const el of root.querySelectorAll('span, a, b, strong, em, code, bdi, kbd, button')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay], svg, pre, .visually-hidden')) continue;
+    const ps = el.parentElement && getComputedStyle(el.parentElement).display; if (!ps || /flex|grid|table/.test(ps) || !/inline/.test(getComputedStyle(el).display)) continue;
+    const t = (el.textContent || ''); if (!t.trim()) continue;
+    const pv = el.previousSibling, nx = el.nextSibling, pt = pv && (pv.nodeType === 3 ? pv.textContent : pv.nodeType === 1 && /inline/.test(getComputedStyle(pv).display) ? pv.textContent : '') || '', nt = nx && (nx.nodeType === 3 ? nx.textContent : nx.nodeType === 1 && /inline/.test(getComputedStyle(nx).display) ? nx.textContent : '') || '';
+    if ((/[\p{L}\p{N}]$/u.test(pt) && /^[\p{L}\p{N}]/u.test(t)) || (/[\p{L}\p{N}]$/u.test(t) && /^[\p{L}\p{N}]/u.test(nt))) add('copy', el, `words run together around "${t.trim().slice(0, 30)}": "${(pt.slice(-12) + t + nt.slice(0, 12)).replace(/\s+/g, ' ')}"`); }
   // no-name: a visible button, link or [role=button] with no text and no accessible name (icon-only)
   for (const root of scope) for (const el of root.querySelectorAll('button, a[href], [role=button], [role=tab], [role=menuitem], [role=option], summary')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
     // the name in the accessible-name order (aria-labelledby, aria-label, the content, title): a glyph's aria-label ("Zoom in"
     // on "+") names it, and only a name that is itself a bare glyph is none
     const lb = el.getAttribute('aria-labelledby'); const named = (lb && lb.split(/\s+/).map((id) => document.getElementById(id)?.textContent.trim() || '').join(' ').trim()) || (el.getAttribute('aria-label') || '').trim() || (el.textContent || '').trim() || [...el.querySelectorAll('img[alt], svg title, svg[aria-label]')].map((x) => (x.getAttribute('alt') || x.getAttribute('aria-label') || x.textContent).trim()).find(Boolean) || (el.getAttribute('title') || '').trim();
     if (!named || /^[^\p{L}\p{N}]{1,3}$/u.test(String(named).trim())) add('no-name', el, 'icon-only control without an accessible name'); }
+  // R14-14 (RC96): one name from the words shown. A control nested in another (an anchor inside a button reads as a link
+  // in a button), an aria-label that leaves out a word the control shows (label in name), and a visually hidden twin of an
+  // element's title that differs from it (the Code view's command with its spacing squashed and its digest shortened)
+  for (const root of scope) for (const el of root.querySelectorAll('button, a[href], [role=button]')) { if (!el.checkVisibility() || el.closest('[aria-hidden=true], [data-vqa-overlay]')) continue;
+    const inner = el.querySelector('button, a[href], [role=button]'); if (inner && inner.checkVisibility()) add('no-name', el, `a ${inner.tagName.toLowerCase()} nested inside a ${el.tagName.toLowerCase()}: "${(inner.textContent || '').trim().slice(0, 40)}"`);
+    const al = (el.getAttribute('aria-label') || '').toLowerCase(); if (!al) continue;
+    const seen = [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 && n.tagName !== 'svg' && !n.closest('[aria-hidden=true]') && !n.classList.contains('visually-hidden') ? n.textContent : '')).join(' ');
+    const lost = (seen.toLowerCase().match(/\p{L}{3,}/gu) || []).filter((w) => !al.includes(w)); if (lost.length) add('no-name', el, `an accessible name "${al.slice(0, 50)}" that leaves out the shown "${lost.slice(0, 3).join(' ')}"`); }
+  for (const root of scope) for (const h of root.querySelectorAll('[title] > .visually-hidden')) { const t = h.parentElement.getAttribute('title').trim(), v = (h.textContent || '').replace(/^[\s·]+/, '').trim();
+    if (v && t && v !== t && (t.includes(v.slice(0, 12)) || v.includes(t.slice(0, 12)))) add('no-name', h.parentElement, `a visually hidden copy "${v.slice(0, 40)}" that differs from the title "${t.slice(0, 40)}"`); }
   // R13-37 (RC96): every form control has exactly one accessible name. A field, a combobox, a listbox, a radio or a checkbox
   // is named by its label, aria-label, aria-labelledby or title (a placeholder is no name); one <label> never wraps two
   // controls (a "Expires" label that also names the Persistent radio); and a name never runs two strings together
@@ -448,7 +480,12 @@ window.__vqaPathCats = function (add, vis, srOnly) {
       // label written twice read through the humanizer too (raw-text.detector.test.ts holds the same forms)
       [/(?<![\w/?#=&%.-])[a-z][\w.]*=[^\s&,;]*&[a-z][\w.]*=/, 'a query string'], [/\bsha256:[0-9a-f]{20,}/, 'a full digest'],
       [/\bsystem:serviceaccount:/, 'a Kubernetes principal'], [/\b[a-z][\w-]*-(?:freeze|pause)-[0-9a-f]+:\s/, "a freeze's object name"],
-      [/\b([A-Za-z][a-z]{2,}(?: [a-z]+)?) \1\b/, 'a doubled label']];
+      [/\b([A-Za-z][a-z]{2,}(?: [a-z]+)?) \1\b/, 'a doubled label'],
+      // R14-15 (RC22): a contract field path, a CI signer, an API path and a gate's key read in words too
+      [/\b(?:interfaces|dependencies|configurations|policies|environments|gates|stages)\[name=/, 'a field path'], [/\brepo:[^\s:]+:ref:/, 'a CI signer'],
+      [/(?:^|\s)\/api\/[\w/-]+/, 'an API path'], [/\bgates? (?:vuln|person|waves|soak)\b|\b(?:vuln|person|waves|soak) gate\b/, "a gate's key"],
+      // R14-13 (RC60): a placeholder never stands in a sentence for a figure ("it calls ….", "unknown services")
+      [/\b(?:calls|uses|has|of|with|and|reads)\s+(?:…|\.\.\.)(?=[\s.,;]|$)/, 'a placeholder for a figure'], [/\bunknown\s+(?:services|dependencies|teams|changes|to-dos|targets|calls)\b/, "'unknown' as a count"]];
     const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = tw.nextNode(); n; n = tw.nextNode()) { const t = n.data; if (!t || t.trim().length < 4) continue; const pe = n.parentElement; if (!pe || pe.closest(SKIP) || !vis(pe) || srOnly(pe)) continue;
       for (const [re, what] of RAW) { const m = t.match(re); if (m) add('raw-id', pe, `the reader sees ${what} as written, ${m[0].trim()}: "${t.trim().replace(/\s+/g, ' ').slice(0, 90)}"`); } } }

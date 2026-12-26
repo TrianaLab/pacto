@@ -51,3 +51,13 @@ it('every reason input reads reasonWhy in its validation result', () => {
   expect(reasons.length, 'the detector sees the reason inputs').toBeGreaterThan(0);
   expect(reasons.filter((f) => !/reasonWhy\(/.test(f.src) || !/use:form=\{/.test(f.src)).map((f) => f.rel)).toEqual([]);
 });
+
+// R14-36 (RC05): one rule per field type. A Kubernetes name (a cluster, a data source, an environment, a team) is held to
+// the 63 characters the server holds it to by kit/validation.ts alone (NAME_PATTERN, validName, nameWhy): no other file
+// writes the name pattern again, so no form accepts an 83-character Argo CD name while another stops at 63.
+it('no file but kit/validation.ts writes the Kubernetes name rule (R14-36)', () => {
+  const walkAll = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkAll(join(dir, e.name)) : /\.(svelte|ts)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [join(dir, e.name)] : []));
+  const K8S_NAME = /\/\^\[a-z0-9\]\(\[-a-z0-9\]|'\^\[a-z0-9\]\(\[-a-z0-9\]\{0,61\}/;
+  const bad = walkAll(APP).filter((f) => !f.endsWith('kit/validation.ts') && K8S_NAME.test(readFileSync(f, 'utf8'))).map((f) => relative(APP, f));
+  expect(bad, 'import NAME_PATTERN, validName or nameWhy from kit/validation.ts').toEqual([]);
+});

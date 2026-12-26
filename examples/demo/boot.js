@@ -208,9 +208,10 @@
     if (s === "fail") { return "error"; }
     if (s === "expired") { return "stopped"; }
     if (s) { return s; }
-    if (bootParam("empty") !== null) { return "empty"; }
+    if (bootParam("empty") !== null || /(^|,)[a-zA-Z]+:0(,|$)/.test(bootParam("scale") || "")) { return "empty"; } // R14-09: ?scale=offerings:0
     if (bootParam("fail") !== null) { return "error"; }
-    if (bootParam("fixture") === "long" || bootParam("names") === "long") { return "long"; } // R13-12: ?names=long too
+    // R13-12, R14-09: ?names=long, ?long=1 and the plan's fixture name ?fixture=P4 open the long-names fixture too
+    if (["long", "P4", "p4"].indexOf(bootParam("fixture")) >= 0 || bootParam("names") === "long" || bootParam("long") !== null) { return "long"; }
     return "";
   }
   var DEMO_STATE = demoState();
@@ -219,9 +220,12 @@
   var STOPPED_DECISION = "#/delivery/decisions/prod-eu/pay-agent-promote-expired";
   if (DEMO_STATE === "stopped" && /^(#\/?)?(\?.*)?$/.test(window.location.hash)) { window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search + STOPPED_DECISION); }
   // ?state=long opens the long-names fixture: a generated fleet whose names reach the schema's 63 characters (the
-  // audit's long-names state, source_scale.go names), the same as ?scale=services:40,names:120; ?state=large is ?scale=1000
-  var FIXTURES = { long: "services:40,names:120", large: "1000" };
-  var scale = bootParam("scale") || FIXTURES[DEMO_STATE] || null; // the cardinality multiplier (source_scale.go)
+  // audit's long-names state, source_scale.go names), the same as ?scale=services:40,names:120,offerings:3 (63-character offering names too, plan fixture P4); ?state=large is ?scale=1000
+  var FIXTURES = { long: "services:40,names:120,offerings:3", large: "1000" };
+  // scaleOf: the one fleet the address asks for. A scale that empties a collection (?scale=services:0) is the empty state,
+  // never a scale of its own; the boot and a hash change read it alike, so a fixture builds once and is kept across routes
+  function scaleOf() { var st = demoState(); return (st === "empty" ? "" : bootParam("scale")) || FIXTURES[st] || ""; }
+  var scale = scaleOf() || null; // the cardinality multiplier (source_scale.go)
   if (scale) { engineURL.searchParams.set("scale", scale); }
   // the page's loading notice names the large fleet it waits for and offers the usual one (kit/Waiting.svelte)
   window.__pactoScale = scale || "";
@@ -242,7 +246,7 @@
   // usual fleet the same way, so a plain address never keeps the large one (R4-12). R8-31 (RC72): a state typed into a
   // running tab (#/delivery?state=empty) opens that state the same way: the read path reads it at boot.
   window.addEventListener("hashchange", function () {
-    var now = bootParam("scale") || FIXTURES[demoState()] || "";
+    var now = scaleOf();
     if (now !== window.__pactoScale || demoState() !== DEMO_STATE) { window.location.reload(); }
   });
   // The story boots the engine before the agent's requests (engine.js, __pactoStoryStart); it starts over by design, so
@@ -408,8 +412,12 @@
     if (v && typeof v === "object") { var o = {}; Object.keys(v).forEach(function (k) { o[k] = k === "completeness" && typeof v[k] === "string" ? "partial" : partialed(v[k]); }); return o; }
     return v;
   }
-  function played(path, serve, method) {
+  // R14-01 (RC85): who may act is the person's, not the fleet's: an empty organization still answers person.may and
+  // object.owner as the engine reads them, so an empty Home never reads Alice as view-only or loading forever
+  function whoMay(search) { var k = new URLSearchParams(search || "").get("keys"); return !!k && k.split(",").every(function (x) { return x === "person.may" || x === "object.owner"; }); }
+  function played(path, serve, method, search) {
     if (!playState || !statePath.test(path) || ((playState === "empty" || playState === "partial") && method !== "GET")) { return Promise.resolve(serve()); }
+    if (playState === "empty" && path === "/api/facts" && whoMay(search)) { return Promise.resolve(serve()); }
     if (playState === "error") { return Promise.reject(new TypeError("Failed to fetch")); }
     // ?state=partial answers every read as one some data sources did not answer: its completeness partial, so every
     // page says a missing row is unknown
@@ -475,7 +483,7 @@
       .then(function (body) {
         var b = body && body.length ? body : null;
         var keptId = known ? keptNow : keep(b);
-        return played(u.pathname, function () { return window.__pactoServe(method, u.pathname + u.search, b, headers); }, method).then(function (res) {
+        return played(u.pathname, function () { return window.__pactoServe(method, u.pathname + u.search, b, headers); }, method, u.search).then(function (res) {
           var hold = /^\/api\/holds\/([^/]+)$/.exec(u.pathname);
           if (hold && res) { settleHold(decodeURIComponent(hold[1]), method, res); return res; }
           if (write && res && res.status === 202 && headers["x-pacto-hold"]) {

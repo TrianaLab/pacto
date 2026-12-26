@@ -115,7 +115,7 @@ describe('live updates', () => {
 // an error
 describe('the live region follows the read state (R10-18)', () => {
   afterEach(() => { live.page = 'ok'; resetLive(); });
-  it.each([['ok', /latest data/], ['error', /could not read/], ['busy', /^$/]] as const)('%s', (page, said) => {
+  it.each([['ok', /latest data/], ['error', /could not read/], ['busy', /^$/], ['none', /^$/]] as const)('%s', (page, said) => {
     resetLive(); live.announced = '';
     observe('s1', '2026-12-24T00:00:00Z', true, 1_000_000);
     live.page = page;

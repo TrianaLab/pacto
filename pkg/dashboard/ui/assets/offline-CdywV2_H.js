@@ -1,1 +1,0 @@
-import{t as e}from"./EntityPage-2S8ipk9f.js";import{ii as t}from"./index-m89ZImA0.js";import{o as n}from"./entity-C1hP-MlX.js";var r=[t({match:()=>!0,load:n,view:e})];export{r as pages};

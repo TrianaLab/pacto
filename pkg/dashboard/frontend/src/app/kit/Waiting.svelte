@@ -35,7 +35,7 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { retried } from '../data/errors.ts';
   // say: the line shown at once; retry: what Try again does once the engine is up (it reloads while the engine starts)
   let { say, retry, ...rest }: { say: string; retry?: () => void; [k: `data-${string}`]: string | undefined } = $props();
@@ -48,12 +48,19 @@
     addEventListener('pacto:load-progress', p);
     return () => { clearTimeout(t); clearInterval(s); removeEventListener('pacto:load-progress', p); };
   });
-  const again = () => { if (booting() || !retry) location.reload(); else { late = false; retried(); retry(); setTimeout(() => (late = true), LOAD_BOUND_MS); } };
+  const again0 = () => { if (booting() || !retry) location.reload(); else { late = false; retry?.(); setTimeout(() => (late = true), LOAD_BOUND_MS); } };
+  // R14-13 (RC60): past its bound a load joins the page's one retry (kit/oneRetry): only the first late or failed state
+  // shows the notice with Try again, which retries every read waiting on the page
+  import { registerRetry, carries, retryAll } from './oneRetry.svelte.ts';
+  let reg = $state<{ id: number; drop: () => void } | null>(null);
+  $effect(() => { if (!late) return; const r = untrack(() => registerRetry(again0)); reg = r; return () => untrack(() => { r.drop(); reg = null; }); });
+  const one = $derived(!reg || carries(reg.id));
+  const again = () => { if (booting()) { location.reload(); return; } retried(); retryAll(); };
 </script>
 
 <div class="waiting" data-waiting {...rest}>
   <p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> {say}{#if load}{' '}<span class="more" data-waiting-load>({load})</span>{/if}{#if secs >= 2}{' '}<span class="more" aria-hidden="true" data-waiting-secs>{secs} s</span>{/if}</p>
-  {#if late}
+  {#if late && one}
     <p class="callout warn" role="alert" data-waiting-late>This is taking longer than usual. Pacto is still waiting for {waitingFor()}{#if load}: {load}{/if}.
       <button type="button" class="btn sm" onclick={again} data-waiting-retry>Try again</button>
       {#if grown()}<a class="btn sm" href={withoutScale()} data-waiting-out>Open the usual fleet</a>{:else if location.hash.split('?')[0] !== '#/'}<a class="btn sm" href="#/" data-waiting-out>Go to Home</a>{/if}

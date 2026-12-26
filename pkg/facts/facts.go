@@ -168,7 +168,10 @@ var defs = map[string]Def{
 	// sourceCounts total and available, an advisory source that did not answer in neither
 	"sources.fleet":     {Unit: "data source", Scopes: nil, rows: count(sourcesWhere(false))},
 	"sources.connected": {Unit: "data source", Scopes: nil, rows: count(sourcesWhere(true))},
-	"fleet.status":      {Unit: "item", Scopes: nil, rows: count(statusItems)},
+	// R14-02 (RC12): the sources of sources.fleet that did not answer in full (unavailable, partial or stale), by id: the
+	// one count and the names Home's tally and the Data sources page say, so "4 of 32" never names 3
+	"sources.down": {Unit: "data source", Scopes: nil, rows: count(sourcesDown)},
+	"fleet.status": {Unit: "item", Scopes: nil, rows: count(statusItems)},
 	// metrics (RC13): one windowed, scoped definition each over the run records
 	"metric.promotions":     {Unit: "promotion", Scopes: metricScopes, rows: metric("promotions")},
 	"metric.leadTime":       {Unit: "promotion", Scopes: metricScopes, rows: metric("leadTime")},
@@ -673,6 +676,14 @@ func sourcesWhere(available bool) func(*fleet.Query, Scope) ([]string, error) {
 		}
 		return out, nil
 	}
+}
+
+// sourcesDown is sources.fleet less sources.connected, in the snapshot's order.
+func sourcesDown(q *fleet.Query, s Scope) ([]string, error) {
+	all, _ := sourcesWhere(false)(q, s)
+	ok, _ := sourcesWhere(true)(q, s)
+	up := set(ok)
+	return slices.DeleteFunc(all, func(id string) bool { return up[id] }), nil
 }
 
 // statusItems is every item `pacto fleet status` reports, in its order.

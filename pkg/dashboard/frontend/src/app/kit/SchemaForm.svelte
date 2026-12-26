@@ -106,7 +106,7 @@
   // caller names an example instead.
   const DNS = '[a-z0-9]([-a-z0-9]*[a-z0-9])?';
   const RULES: Record<string, string> = {
-    '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$': 'lowercase letters, numbers and dashes, up to 63 characters',
+    [NAME_PATTERN]: 'lowercase letters, numbers and dashes, up to 63 characters',
     [`^${DNS}$`]: 'lowercase letters, numbers and dashes',
     [`^(${DNS})?$`]: 'lowercase letters, numbers and dashes, or nothing',
     '^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$': 'lowercase letters, numbers, dashes and dots',

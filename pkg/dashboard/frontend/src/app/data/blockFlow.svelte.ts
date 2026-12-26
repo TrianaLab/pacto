@@ -6,7 +6,7 @@ import { api, type BlockChangeBody, type BlockPlan, type BlockPublished, type Bl
 import { refusalOf, type Refusal } from './errors.ts';
 import { draftSaid, publishedSaid as said } from '../kit/vocab.ts';
 import { markMine } from './mine.ts';
-import { write } from './write.ts';
+import { write, waitingLike } from './write.ts';
 import { plain } from './plain.ts';
 import { ui, clearToast } from '../ui.svelte.ts';
 import { decision, drafts, ownerOfKind } from './flows/perm.ts';
@@ -148,6 +148,9 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       const plans = await Promise.all(snap.map(async (c): Promise<Planned> => { try { return { c, plan: await (planAs ? planAs(c, true) : api.blockPlan(c)), refused: null }; } catch (e) { return { c, plan: null, refused: refusalOf(e), error: e }; } }));
       if (my !== seq) return; // a newer preview or a reset came after this one: its answer is the one the page shows
       s.plans = plans; s.busy = false;
+      // R14-08 (RC46): one action is one request. A proposal of exactly these changes already waits (sent before a reload,
+      // which laid its values over the page again): the flow reads as sent to that team, never as a change to send again
+      if (proposing && snap.every((c) => waitingLike('blockDraftAsk', [c]))) s.published = snap.map((c) => ({ ref: c.name ?? c.kind, draft: true }) as BlockPublished);
     },
     // signedIn: the person signed in again for this action already (the step a deletion publishes right after it)
     async publish(signedIn = false): Promise<boolean> {

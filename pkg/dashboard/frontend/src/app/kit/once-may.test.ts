@@ -16,9 +16,10 @@ it('a once-consumed address intent waits for the permission it refuses on', () =
     ls.forEach((l, i) => {
       if (!/once\.has\(/.test(l) || !/\breturn\b/.test(l)) return;
       const body = ls.slice(i, i + 12).join('\n').split(/\n\s*\}\);/)[0];
-      if (!/once\.add\(/.test(body) || !/if \(!can\)/.test(body)) return;
+      if (!/once\.add\(/.test(body) || !/if \(!can\)|step\.k === 'refused'/.test(body)) return;
       seen++;
-      if (!/\.loading\b/.test(l)) bad.push(`${relative(APP, f)}:${i + 1}`);
+      // the guard waits (.loading), or the one intent rule does (addItem intentStep: a loading answer is { k: 'wait' })
+      if (!/\.loading\b/.test(l) && !/if \(step\.k === 'wait'\) return;/.test(body)) bad.push(`${relative(APP, f)}:${i + 1}`);
     });
   }
   expect(seen, 'once-consumed intents that refuse on a permission').toBeGreaterThan(0);
