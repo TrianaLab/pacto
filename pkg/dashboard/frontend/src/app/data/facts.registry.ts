@@ -102,6 +102,7 @@ export const REGISTRY = {
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.registries': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log reads' },
   'audit.registriesRead': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log read in full' },
+  'audit.registriesUnread': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log could not read in full: their events are unknown' },
   // object: the page's filters as get-audit's query string, the very read the page lists; the parts share it, so the whole
   // and its parts are one request and one read of the log, and the legend adds up to the heading at every moment
   'audit.events': { served: true, scope: 'object', order: 0, read: 'facts', what: 'events the Audit log\'s filters select (its heading, its export count and every Audit section\'s total)', parts: ['audit.events.pub', 'audit.events.ok', 'audit.events.warn', 'audit.events.err', 'audit.events.neutral'] },
@@ -119,6 +120,9 @@ export const REGISTRY = {
   'metric.held': { served: true, scope: 'view', read: 'facts', what: 'operations that waited on a person' },
   'metric.changes': { served: true, scope: 'view', read: 'facts', what: 'contract changes checked in the window and scope' },
   'metric.blocked': { served: true, scope: 'view', read: 'facts', what: 'changes a gate blocked in the window and scope' },
+  'metric.breaking': { served: true, scope: 'view', read: 'facts', what: 'changes a diff or impact run caught BREAKING in the window and scope' },
+  'metric.consumersProtected': { served: true, scope: 'view', read: 'facts', what: 'consumers the blocked changes of the window held back, one row per consumer' },
+  'metric.consumersUnchecked': { served: true, scope: 'view', read: 'facts', what: 'consumers of the blocked changes no impact run could check, one row per consumer' },
   'metric.clear': { served: true, scope: 'view', read: 'facts', what: 'changes whose newest gate verdict is clear, in the window and scope' },
   'metric.unverified': { served: true, scope: 'view', read: 'facts', what: 'changes whose newest gate verdict is unverified, in the window and scope' },
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──

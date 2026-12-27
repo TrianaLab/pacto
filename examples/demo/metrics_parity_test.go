@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -244,4 +245,63 @@ func deliverySaid(d dashboard.StatsDelivery) string {
 		r = *d.RatePercent
 	}
 	return fmt.Sprint(d.Environments, d.Promotions, d.ChangeFailures, r, n(d.LeadTime.P50Seconds), d.LeadTime.Joined)
+}
+
+// RC13 (lane factunion debt): a window figure comes only from a fact. The stats answer's totals the Metrics page and
+// Home's wins used to read beside the metric facts (the changes caught BREAKING, the consumers the blocked changes held
+// back and those no impact run could check) are served facts now; this holds each fact to the stats aggregate it
+// replaces, for the fleet and every team, on the default fleet and at scale 1000, so the two can never part again.
+func TestStatsWindowTotalsAreFacts(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	all, err := q.Search(fleet.SearchFilter{Limit: fleet.MaxSearchLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	teams := map[string]bool{}
+	for _, h := range all.Services {
+		if h.Owner.Team != "" {
+			teams[h.Owner.Team] = true
+		}
+	}
+	type totals struct {
+		Totals *struct {
+			BreakingCaught     struct{ Distinct int }       `json:"breakingCaught"`
+			ConsumersProtected struct{ Count, Unknown int } `json:"consumersProtected"`
+		} `json:"totals"`
+	}
+	for _, tc := range []struct {
+		name  string
+		scale demoScale
+	}{{"default", nil}, {"scale", parseScale("1000")}} {
+		t.Run(tc.name, func(t *testing.T) {
+			get := metricsServer(t, q, tc.scale)
+			same := func(what string, stats, factQ url.Values) {
+				var st totals
+				get("/api/stats?"+stats.Encode(), &st)
+				factQ.Set("keys", "metric.breaking,metric.consumersProtected,metric.consumersUnchecked")
+				factQ.Set("window", "90d")
+				var a facts.Answer
+				get("/api/facts?"+factQ.Encode(), &a)
+				if len(a.Facts) != 3 {
+					t.Fatalf("%s: %d facts", what, len(a.Facts))
+				}
+				var want [3]int
+				if st.Totals != nil {
+					want = [3]int{st.Totals.BreakingCaught.Distinct, st.Totals.ConsumersProtected.Count, st.Totals.ConsumersProtected.Unknown}
+				}
+				if what == "fleet" && (want[0] == 0 || want[1] == 0) {
+					t.Fatalf("the demo catches no breaking change or protects no consumer, so the facts are compared with nothing: %v", want)
+				}
+				for i, f := range a.Facts {
+					if !f.Known || f.Total != want[i] {
+						t.Errorf("%s: %s is %d (known %v), the stats answer %d", what, f.Key, f.Total, f.Known, want[i])
+					}
+				}
+			}
+			same("fleet", url.Values{"window": {"90d"}}, url.Values{})
+			for team := range teams {
+				same("team "+team, url.Values{"window": {"90d"}, "scope": {"teams"}, "teams": {"team:" + team}}, url.Values{"team": {"team:" + team}})
+			}
+		})
+	}
 }

@@ -194,6 +194,11 @@ var defs = map[string]Def{
 	"metric.blocked":        {Unit: "change", Scopes: metricScopes, rows: metric("blocked")},
 	"metric.clear":          {Unit: "change", Scopes: metricScopes, rows: metric("clear")},
 	"metric.unverified":     {Unit: "change", Scopes: metricScopes, rows: metric("unverified")},
+	// the window's figures the stats answer no longer carries (RC13): the changes caught BREAKING, and the consumers the
+	// blocked changes held back and those no impact run could check, one row per consumer of each blocked change
+	"metric.breaking":           {Unit: "breaking change", Scopes: metricScopes, rows: metric("breaking")},
+	"metric.consumersProtected": {Unit: "consumer", Scopes: metricScopes, rows: metric("consumersProtected")},
+	"metric.consumersUnchecked": {Unit: "consumer", Scopes: metricScopes, rows: metric("consumersUnchecked")},
 }
 
 // Keys is every key, sorted.
@@ -728,6 +733,9 @@ func metricWindow(since string, now time.Time) (stats.Window, error) {
 
 // metricBehind is the run records behind one metric over w in env, and the value a lead time takes over them.
 func metricBehind(p *stats.Prepared, w stats.Window, name, env string) ([]string, *float64, error) {
+	if name == "consumersProtected" || name == "consumersUnchecked" {
+		return consumerRows(p, w, name == "consumersUnchecked", env)
+	}
 	recs, err := p.Behind(stats.Query{Window: w}, name, env)
 	if err != nil {
 		return nil, nil, &Error{err.Error()}
@@ -742,6 +750,30 @@ func metricBehind(p *stats.Prepared, w stats.Window, name, env string) ([]string
 	}
 	rows, value := leadRows(ids, leads)
 	return rows, value, nil
+}
+
+// consumerRows is one row per consumer a blocked change held back (unknown: one per consumer its impact run could not
+// check), "<record id> #<n>", over the blocked changes' newest gate records: the stats answer's consumersProtected count
+// and unknown, as a list. A change no impact run judged adds nothing.
+func consumerRows(p *stats.Prepared, w stats.Window, unknown bool, env string) ([]string, *float64, error) {
+	recs, err := p.Behind(stats.Query{Window: w}, "blocked", env)
+	if err != nil {
+		return nil, nil, &Error{err.Error()}
+	}
+	var rows []string
+	for _, r := range recs {
+		if r.Consumers == nil {
+			continue
+		}
+		n := r.Consumers.Blocking
+		if unknown {
+			n = r.Consumers.Unknown
+		}
+		for i := range n {
+			rows = append(rows, fmt.Sprintf("%s #%d", r.ID, i+1))
+		}
+	}
+	return rows, nil, nil
 }
 
 // recordsInScope is the run records of the services in s (every record when s names no service scope).

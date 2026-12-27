@@ -24,10 +24,9 @@ const seed = (a: ProductAttentionList, x: HomeExtra) => {
     known: { decide: !!x.inflight, fix: true } };
 };
 
-const none: HomeExtra = { inflight: null, wins: null, externals: null, teams: [], clusters: null };
+const none: HomeExtra = { inflight: null, externals: null, teams: [], clusters: null };
 const full: HomeExtra = {
   inflight: { complete: true, decisions: [{ name: 'payments-promote-2', title: 'Promote payments 2.0.0 to production', why: 'staging verified', outcome: 'Approve', service: 'payments', mayDecide: true, act: 'approve:pacto-delivery/payments-promote-2' }] },
-  wins: [{ k: 'breaking', n: 2, t: '2 breaking changes stopped at the gate before production', s: 'Caught in 3 runs', h: '#/metrics' }],
   externals: { total: 1, rows: [{ key: 'external:stripe', label: 'stripe', href: '#/externals/stripe', consumers: 4, owner: '', unclaimed: true }] },
   teams: ['payments'], clusters: null,
 };
@@ -93,12 +92,14 @@ describe('Home', () => {
     let done!: (x: HomeExtra) => void;
     const later = new Promise<HomeExtra>((r) => (done = r));
     location.hash = '#/'; seed(attention(), none);
+    // the closing line is the served metric.breaking over the last day (RC13), read like every figure
+    serveFacts({ 'metric.breaking': { total: 2, known: true, rows: ['a', 'b'], unit: 'breaking change' } });
     const r = route('#/');
     app = mount(ViewHome, { target: document.body, props: { map: mapAnswer('s1', {} as never), attention: attention(), extra: later, route: (r as Extract<typeof r, { kind: 'area' }>).route } });
     flushSync();
     expect(document.querySelector('h1')?.textContent).toBe('Home');
     expect(document.querySelector('#home-stopped')?.textContent, 'the closing line waits for its read').not.toMatch(/breaking/);
-    done(full); await later; await Promise.resolve(); flushSync();
+    done(full); await later; await settle();
     expect(document.querySelector('#home-stopped')?.textContent).toMatch(/2 breaking changes stopped/);
   });
   it('fills the tiles, the answer and the rail from the server', async () => {
@@ -146,7 +147,7 @@ describe('Home', () => {
   it('leads with the headline, the to do list and the key figures above the drawing and the installations, and closes on one line', async () => {
     // the headline is the served todo.view of the scope (pkg/facts: Decide + Fix + Review), as GET /api/facts answers it
     // the External systems fold lists a page of the served services.external rows, dressed by the externals read
-    serveFacts({ 'todo.view': { total: 1, known: true, rows: ['pacto-delivery/payments-promote-2'], unit: 'to-do' }, 'services.external': { total: 1, known: true, rows: ['external:stripe'], unit: 'outside system' } });
+    serveFacts({ 'metric.breaking': { total: 2, known: true, rows: ['a', 'b'], unit: 'breaking change' }, 'todo.view': { total: 1, known: true, rows: ['pacto-delivery/payments-promote-2'], unit: 'to-do' }, 'services.external': { total: 1, known: true, rows: ['external:stripe'], unit: 'outside system' } });
     show(mapAnswer(), attention(), '#/', full);
     const h2 = () => [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
     // the platform blocks are read after the page draws: unknown once their reads fail, never zero
@@ -178,8 +179,10 @@ describe('Home', () => {
     expect(location.hash).toMatch(/layer=expected/);
   });
 
-  it('says unknown when delivery, the feed and the run records do not answer', () => {
+  it('says unknown when delivery, the feed and the run records do not answer', async () => {
+    serveFacts({});
     show(mapAnswer(), attention(), '#/', none);
+    await settle();
     expect(document.querySelector('#me-queue')?.textContent).toMatch(/the decisions are unknown/);
     expect(document.querySelector('#home-stopped')?.textContent).toMatch(/what it stopped before prod is unknown/);
   });

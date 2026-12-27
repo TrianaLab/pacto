@@ -34,7 +34,7 @@ export const fromWire = (w: Wire, failed = false): FactAnswered => {
 // a fact's scope: Home's Showing teams (owner keys, comma-separated), a business domain, an environment, a cluster, the one object an
 // object fact is about (a team's owner key, a domain, a cluster) and a metric's window
 // offset and rows: one page of the answer's rows (kit/FactList), the total still counting them all
-export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; configuration?: string; window?: '7d' | '30d' | '90d' | 'month'; offset?: number; rows?: number };
+export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; configuration?: string; window?: '1d' | '7d' | '30d' | '90d' | 'month'; offset?: number; rows?: number };
 
 const store: Record<string, FactAnswered> = $state({});
 const asked = new Set<string>();

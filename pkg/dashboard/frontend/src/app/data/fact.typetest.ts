@@ -41,6 +41,10 @@ export const promotions = stats.delivery.promotions;
 export const lead = stats.delivery.leadTime.p50Seconds;
 // @ts-expect-error the change failures of the window are metric.changeFailures
 export const failures = stats.delivery.changeFailures;
+// @ts-expect-error the consumers the blocked changes held back are metric.consumersProtected
+export const protectedN = stats.totals?.consumersProtected.count;
+// @ts-expect-error the changes caught BREAKING are metric.breaking
+export const breaking = stats.totals?.breakingCaught.distinct;
 // what no fact serves stays: the environments the delivery figures pool, a figure per week
 export const pooled = stats.delivery.environments;
 export const weekly = stats.buckets?.[0]?.metrics?.gates.blocked;

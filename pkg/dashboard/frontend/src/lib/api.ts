@@ -125,8 +125,10 @@ export type ProductOfferingVersions = JSON200<'fleet-versions'>;
 // .promotions, .changeFailures, .leadTime) are not on the client's stats answer. A page reads them through fact() alone, so
 // a tile and the answer beside it are never the fact and a stats total of one figure: the type is the guard, a read of
 // totals.gates or delivery.promotions does not compile. The buckets (a figure per week, which no fact serves) stay.
+// The totals keep only what is not a window count (the per-environment delivery rows): a total the server adds later is
+// left out until a fact serves it, never read beside one (metric.breaking, .consumersProtected, .consumersUnchecked).
 type RawStats = JSON200<'get-stats'>;
-export type ProductStats = Omit<RawStats, 'totals' | 'delivery'> & { totals?: Omit<NonNullable<RawStats['totals']>, 'gates' | 'changes'>; delivery: Pick<RawStats['delivery'], 'environments'> };
+export type ProductStats = Omit<RawStats, 'totals' | 'delivery'> & { totals?: Pick<NonNullable<RawStats['totals']>, 'environments'>; delivery: Pick<RawStats['delivery'], 'environments'> };
 export type AuditPage = JSON200<'get-audit'>;
 export type AuditQuery = NonNullable<operations['get-audit']['parameters']['query']>;
 export type AuditVerifyAnswer = JSON200<'verify-audit-event'>;

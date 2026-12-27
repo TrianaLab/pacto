@@ -4,7 +4,7 @@ import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import { appHref as hrefOf } from '../../router.ts';
 import { readTeams } from './fleet.ts';
-import { scopeQuery, homeExtra, readBlocks, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk, paletteItem } from './home.ts';
+import { scopeQuery, homeExtra, readBlocks, decisionAction, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk, paletteItem } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
@@ -48,7 +48,7 @@ describe('home data: sections', () => {
 
   it('answers null for every section a host does not serve, never zero', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
-    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, wins: null, externals: null, teams: [], clusters: null, done: null, installations: null, sec: null });
+    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, externals: null, teams: [], clusters: null, done: null, installations: null, sec: null });
   });
   it('reads an as-of time that does not parse as now, never throwing', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
@@ -66,12 +66,12 @@ describe('home data: sections', () => {
     expect(feed).not.toHaveBeenCalled();
   });
 
-  it('reads for the full-screen map only what it draws: no wins, feed or audit', async () => {
+  it('reads for the full-screen map only what it draws: no feed or audit, and Home reads no stats total at all', async () => {
     const asked = (['stats', 'fleetFeed', 'audit'] as const).map((k) => vi.spyOn(api, k).mockResolvedValue({} as never));
     for (const k of ['deliveryInflight', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
     const ex = await homeExtra('2026-11-22T09:40:00Z', true);
     for (const s of asked) expect(s).not.toHaveBeenCalled();
-    expect(ex).toMatchObject({ wins: null, done: null, externals: null });
+    expect(ex).toMatchObject({ done: null, externals: null });
   });
 
   it('counts Build\'s offerings and golden paths from the server\'s totals, with no offering detail read', async () => {
@@ -97,11 +97,6 @@ describe('home data: sections', () => {
     expect(decisionAction('delivery.pacto.trianalab.io/autonomy-ramp')).toBe('Approve');
   });
 
-  it('counts only what the run records answer as wins', () => {
-    expect(winsOf(undefined)).toEqual([]);
-    const w = winsOf({ breakingCaught: { distinct: 2, runs: 3 }, consumersProtected: { count: 0, unknown: 4 } });
-    expect(w.map((x) => x.t)).toEqual(['2 breaking changes stopped at the gate before production']);
-  });
 
   it('keys one problem per service and dimension, worst first in the drill', () => {
     const it = (category: string, severity: string, code: string) => ({ category, severity, code, summary: code, label: 'orders', reason: '', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '' } }) as never;

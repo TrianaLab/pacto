@@ -87,10 +87,8 @@ const decisionOf = (stageOf: (ns: string, stage: string) => string) => (d: NonNu
 // stage: the Stage page the decision is about, from the delivery read ('' when it names none Pacto can place)
 export type Decision = { name: string; title: string; why: string; outcome: string; service: string; mayDecide: boolean; act: string; stage?: string };
 // k: which total it is; n: its count
-export type Win = { t: string; s: string; h: string; k?: 'breaking' | 'gates' | 'consumers'; n?: number };
 export type HomeExtra = {
   inflight: { decisions: Decision[]; complete: boolean } | null;
-  wins: Win[] | null;
   externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[]; total: number } | null;
   teams: string[];
   clusters: { hub: string; members: number; pending: string } | null;
@@ -128,16 +126,6 @@ export async function readBlocks(): Promise<Blocks> {
 const PROMOTE = 'delivery.pacto.trianalab.io/promote';
 const promoteTitle = (d: { service?: string; toVersion?: string; to?: string; stage: string }) => `Promote ${d.service ?? ''} ${d.toVersion ?? ''} to ${d.to || d.stage}`.replace(/\s+/g, ' ');
 export const decisionAction = (type: string) => (type === PROMOTE ? 'Promote' : 'Approve');
-// winsOf on the server's run-record totals: what Pacto stopped, cleared and protected in the window, each one a real
-// count that opens its own list; a total the host does not answer is left out, never shown as zero. The gate verdicts are
-// served metric facts and not on the stats answer (RC13, lib/api.ts ProductStats).
-export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['totals']> | undefined): Win[] {
-  if (!t) return [];
-  const W: Win[] = [];
-  if (t.breakingCaught?.distinct) W.push({ k: 'breaking', n: t.breakingCaught.distinct, t: `${plural(t.breakingCaught.distinct, 'breaking change')} stopped at the gate before production`, s: `Caught in ${plural(t.breakingCaught.runs, 'run')}`, h: '#/metrics' });
-  if (t.consumersProtected?.count) W.push({ t: `${plural(t.consumersProtected.count, 'consumer')} checked on every change`, s: t.consumersProtected.unknown ? `${fmt(t.consumersProtected.unknown)} more could not be checked` : 'Each one was checked before the change shipped', h: '#/metrics' });
-  return W;
-}
 
 // the teams the Showing filter offers: the label of every owner that answers for a service today, once (two owners can
 // share a label). An owner only an older revision names (team/payments and payments-team before payments) owns nothing to show (metrics-17).
@@ -146,7 +134,6 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
   const k = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
   // an as-of time that does not parse reads as now, never a thrown RangeError (the taint detector sends one)
   const at = Number.isNaN(Date.parse(asOf)) ? new Date() : new Date(asOf);
-  const since = new Date(at.getTime() - 864e5).toISOString();
   const who = frame.user?.email;
   const day = at.toISOString().slice(0, 10) + 'T00:00:00Z';
   const fleetWide = SCOPE.get() === 'fleet';
@@ -160,10 +147,8 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     const rs = await Promise.all(svcs.map((service) => soft(readEnvironments({ service }))));
     return { environments: rs.flatMap((r) => r?.environments ?? []) };
   });
-  const [inf, stats, ext, owners, cl, aud, st, ov, dlv] = await Promise.all([
+  const [inf, ext, owners, cl, aud, st, ov, dlv] = await Promise.all([
     infP,
-    // the full-screen map draws no lead and no closing line: their wins, audit and blocks are not read there
-    full ? Promise.resolve(null) : soft(cached(`home:stats:${k}`, () => api.stats({ ...sq, since, until: asOf || undefined }))),
     full ? Promise.resolve(null) : soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
     readTeams(),
     soft(readClusters()),
@@ -179,7 +164,6 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
       complete: inf.completeness === 'complete',
       decisions: (inf.decisions ?? []).map(decisionOf(stageOf)),
     },
-    wins: stats && winsOf(stats.totals),
     externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed })) },
     teams: owners ?? [],
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter(clusterPending).map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
