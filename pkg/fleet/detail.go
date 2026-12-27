@@ -1541,7 +1541,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 	}
 	self := serviceEntityRef(s)
 	ownership := serviceOwnership(q.snap, s)
-	ownership.Unknown = !ownership.Declared && q.ownershipUnknown(s)
+	ownership.Unknown = !ownership.Declared && s.External == "" && q.ownershipUnknown(s)
 	nb, nbErr := q.Neighborhood(NeighborhoodQuery{Kind: KindService, Key: string(s.Key), Direction: DirectionBoth, Views: allViews()})
 	rels, nbLims := serviceRelationships(nb, nbErr, self)
 	cur := newestInUse(active, view.Revisions)
@@ -2647,6 +2647,9 @@ func (q *Query) entitiesFromSource(key string) []EntityRef {
 // those claims and the reason ([conflictReason]). A handover, where only an
 // older version names another owner, yields an empty preview.
 func serviceOwnership(snap *FleetSnapshot, s *ServiceRecord) *OwnershipInfo {
+	if s.External != "" {
+		return externalOwnership(snap.Externals[s.External])
+	}
 	info := ownerInfo(s.Owner)
 	info.Provenance, info.Source = s.OwnerProvenance, s.OwnerSource
 	if s.OwnerProvenance == OwnerProvenanceInferred {
@@ -2667,6 +2670,19 @@ func serviceOwnership(snap *FleetSnapshot, s *ServiceRecord) *OwnershipInfo {
 		info.ConflictReason = conflictReason(snap, s)
 	}
 	info.Conflicts = stringsPreview(conflicts)
+	return info
+}
+
+// externalOwnership is the owner of a contract that stands for the outside
+// system rec: the system's one owner record ([ExternalRecord.Owner]), never
+// what the contract declares (its vendor's team is no owner). Nobody owns it
+// until a claim counts, which is known, never unknown.
+func externalOwnership(rec *ExternalRecord) *OwnershipInfo {
+	info := &OwnershipInfo{}
+	if key := rec.Owner(); key != "" {
+		ref := ownerEntityRef(key)
+		info.Owner, info.Ref, info.Declared, info.Provenance = rec.Claim.Owner, &ref, true, OwnerProvenanceDeclared
+	}
 	return info
 }
 

@@ -68,3 +68,33 @@ func TestObjectOwnerWithNoFleet(t *testing.T) {
 		t.Errorf("owner = %+v", o)
 	}
 }
+
+// TestOutsideSystemOwnerIsItsOneRecord (RC84): an outside system and every contract that stands for it read the
+// system's one owner record: nobody (known) until a claim counts, then the claimer's team, never the team the
+// standing contract declares; an outside system this view does not read is unknown.
+func TestOutsideSystemOwnerIsItsOneRecord(t *testing.T) {
+	c := func(name string, deps ...contract.Dependency) fleet.RawRevision {
+		k := &contract.Contract{PactoVersion: "2.1", Service: contract.Service{Name: name, Version: "1.0.0", Owner: contract.Owner{Team: "t"}}, Dependencies: deps}
+		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: k, FS: fstest.MapFS{}}, Digest: "sha256:" + name}
+	}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("local", "local", &fleet.Collection{Revisions: []fleet.RawRevision{
+		c("checkout", contract.Dependency{Name: "Stripe", External: true, Version: "v1"}), c("stripe-api"),
+	}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range []string{"external:stripe", "service:stripe-api"} {
+		if got := ObjectOwner(fleet.NewQuery(snap), nil, o); !got.Known || len(got.Teams) != 0 {
+			t.Errorf("%s unclaimed: %+v", o, got)
+		}
+	}
+	if got := ObjectOwner(fleet.NewQuery(snap), nil, "external:nope"); got.Known {
+		t.Errorf("an outside system not in view: %+v", got)
+	}
+	snap.Externals["stripe"].Claim = &fleet.ExternalClaim{Service: "billing", Owner: "billing", OwnerKey: "team:billing"}
+	for _, o := range []string{"external:stripe", "service:stripe-api"} {
+		if got := ObjectOwner(fleet.NewQuery(snap), nil, o); !got.Known || !slices.Equal(got.Teams, []string{TeamName("billing")}) {
+			t.Errorf("%s claimed: %+v", o, got)
+		}
+	}
+}

@@ -285,9 +285,16 @@ func checkOutsideSystems(t *testing.T, q *fleet.Query, sc Scopes, compute func(s
 		if got := compute("object.owner", facts.Scope{Object: "external:" + string(k)}); !got.Known || !same(got.Rows, want) {
 			t.Errorf("outside system %s: object.owner of external:%s is %v (known %v), its owner record says %v", k, k, got.Rows, got.Known, want)
 		}
+		// the fleet detail every surface serves (fleet get, MCP, the CLI, the dashboard) names the same owner
+		if d, err := q.EntityDetail(fleet.KindExternal, string(k)); err != nil || !same(detailTeams(d.External.External.Owner()), want) {
+			t.Errorf("outside system %s: the fleet detail's owner is %v (%v), object.owner says %v", k, d, err, want)
+		}
 		for _, sv := range standing[k] {
 			if got := compute("object.owner", facts.Scope{Object: "service:" + sv.Name}); !got.Known || !same(got.Rows, want) {
 				t.Errorf("outside system %s: object.owner of service:%s, a contract that stands for it, is %v (known %v), its owner record says %v", k, sv.Name, got.Rows, got.Known, want)
+			}
+			if d, err := q.EntityDetail(fleet.KindService, string(sv.Key)); err != nil || d.Service == nil || !same(detailTeams(ownershipKey(d.Service.Ownership)), want) {
+				t.Errorf("outside system %s: the fleet detail of service:%s, a contract that stands for it, names owner %+v (%v), object.owner says %v", k, sv.Name, d.Service.Ownership, err, want)
 			}
 		}
 	}
@@ -330,6 +337,22 @@ func checkOutsideSystems(t *testing.T, q *fleet.Query, sc Scopes, compute func(s
 
 // ownerTeams is the teams an outside system's owner record names: the owner team of the claim that counts, none while
 // nobody owns it (no team- prefix, as object.owner answers).
+// detailTeams is the team an owner key (team:<name>) names, none for any other key.
+func detailTeams(key string) []string {
+	if t, ok := strings.CutPrefix(key, "team:"); ok {
+		return []string{facts.TeamName(t)}
+	}
+	return nil
+}
+
+// ownershipKey is the owner key a detail's ownership routes to, "" when none.
+func ownershipKey(o *fleet.OwnershipInfo) string {
+	if o == nil || o.Ref == nil {
+		return ""
+	}
+	return o.Ref.Key
+}
+
 func ownerTeams(rec *fleet.ExternalRecord) []string {
 	if rec.Claim == nil {
 		return nil
