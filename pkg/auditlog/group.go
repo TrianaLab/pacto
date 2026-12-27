@@ -25,10 +25,10 @@ var actionGroups = map[string]string{
 	"approved": GroupApproved, "promoted": GroupApproved, "provisioned": GroupApproved, "gate verdict": GroupApproved,
 	"operated": GroupApproved, "exception approved": GroupApproved, "restarted": GroupApproved, "unfroze": GroupApproved,
 	"scaled": GroupApproved, "rotated the secret of": GroupApproved, "backed up": GroupApproved, "restored": GroupApproved,
-	"provision": GroupApproved, "promote": GroupApproved,
+	"provision": GroupApproved, "promote": GroupApproved, "approve": GroupApproved, "accept-unknown": GroupApproved,
 	"froze": GroupWaiting, "rolled back": GroupWaiting, "waiting": GroupWaiting, "changed without a plan": GroupWaiting,
 	"break-glass requested": GroupWaiting, "break-glass approved": GroupWaiting, "held": GroupWaiting, "rollback": GroupWaiting,
-	"refused": GroupRefused,
+	"refused": GroupRefused, "reject": GroupRefused,
 }
 
 // dayTwoGroups is the group of each day-2 operation type, named by its last

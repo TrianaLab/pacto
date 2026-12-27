@@ -1,6 +1,8 @@
 package auditlog
 
 import (
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -47,3 +49,19 @@ func Did(verb string, e *ociindex.Entry) bool {
 	}
 	return slices.ContainsFunc(v.Kinds, func(k string) bool { return strings.HasPrefix(e.Kind, k) })
 }
+
+// CheckVerbs refuses a verb the Audit log does not answer, naming the ones it
+// does: every surface that takes verbs (the dashboard's did, pacto fleet audit
+// --did, pacto_fleet_audit did) asks it.
+func CheckVerbs(verbs []string) error {
+	for _, v := range verbs {
+		if _, ok := Verbs[v]; !ok {
+			return fmt.Errorf("the Audit log answers no verb %q: use %s", v, VerbNames())
+		}
+	}
+	return nil
+}
+
+// VerbNames is every verb the Audit log answers, sorted and comma-joined, as
+// the surfaces that take them name them.
+func VerbNames() string { return strings.Join(slices.Sorted(maps.Keys(Verbs)), ", ") }

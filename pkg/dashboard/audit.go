@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -117,10 +116,8 @@ type auditVerifyOutput struct {
 func (in AuditFilterParams) filter() (auditlog.Filter, error) {
 	f := auditlog.Filter{Registries: in.Registry, Repositories: in.Repository, Kinds: in.Kind, Actions: in.Action, Actors: in.Actor,
 		Objects: in.Object, Verdicts: in.Verdict, Environments: in.Environment, Verbs: in.Did, Match: in.Match}
-	for _, v := range in.Did {
-		if _, ok := auditlog.Verbs[v]; !ok {
-			return f, huma.Error422UnprocessableEntity("did takes a verb the Audit log answers, not " + strconv.Quote(v))
-		}
+	if err := auditlog.CheckVerbs(in.Did); err != nil {
+		return f, huma.Error422UnprocessableEntity(err.Error())
 	}
 	var err error
 	if in.Since != "" {

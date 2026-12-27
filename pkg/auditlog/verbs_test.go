@@ -54,3 +54,14 @@ func TestEveryVerbFindsWhatTheLiveWritersRecord(t *testing.T) {
 		t.Error("an unknown verb names an event")
 	}
 }
+
+// TestCheckVerbs: a verb the Audit log answers passes; any other is refused,
+// naming every verb it answers.
+func TestCheckVerbs(t *testing.T) {
+	if err := auditlog.CheckVerbs([]string{"approved", "froze"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := auditlog.CheckVerbs([]string{"waved"}); err == nil || err.Error() != `the Audit log answers no verb "waved": use `+auditlog.VerbNames() {
+		t.Fatalf("waved: %v", err)
+	}
+}
