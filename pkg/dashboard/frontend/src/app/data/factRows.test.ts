@@ -17,8 +17,9 @@ describe('fact rows', () => {
     expect(countedRow('Apache-2.0: 12')).toEqual({ id: 'Apache-2.0', n: 12 });
     expect(checkedRow('error SCHEMA_TYPE spec.x is not a string')).toEqual({ severity: 'error', code: 'SCHEMA_TYPE', message: 'spec.x is not a string' });
     expect(checkedRow('warning X')).toEqual({ severity: 'warning', code: 'X', message: '' });
-    expect(callerOfRow('web route /pay')).toEqual({ name: 'web', how: 'route /pay' });
-    expect(callerOfRow('web')).toEqual({ name: 'web', how: '' });
+    expect(callerOfRow('name=web&route=%2Fpay&recon=both&status=Compliant&domain=shop&compatibility=%5E1.0.0')).toEqual({ name: 'web', how: 'route /pay', state: 'ok', recon: 'both', domain: 'shop', compatibility: '^1.0.0', inferred: false });
+    expect(callerOfRow('name=web')).toEqual({ name: 'web', how: '', state: 'unknown', inferred: false });
+    expect(callerOfRow('name=audit&recon=observed&inferred=true').state).toBe('inferred');
     expect(keyedRow('x')).toEqual({ key: 'x', rest: '' });
     expect(bundleOfRow('postgres')).toEqual({ offering: 'postgres', dep: 'postgres' });
     expect(gateOfRow('type=soak&platform=true&state=holding&rule=soak+2h&stages=3&holds=1&group=after&block=b')).toEqual({ type: 'soak', state: 'holding', rule: 'soak 2h', stages: 3, holds: 1, platform: true, group: 'after', block: 'b' });

@@ -23,7 +23,7 @@ export const refName = (ref: string) => { const last = ref.replace(/^oci:\/\//, 
 function providerEdge(it: AttItem, edges: Edge[]): Edge | undefined {
   const s = svcOf(it), pk = it.provider?.key;
   const out = edges.filter((e) => e.from?.label === s && e.to?.label && e.to.label !== s);
-  if (pk) { const hit = out.find((e) => e.to.key === pk); if (hit) return hit; }
+  if (pk) { const hit = out.find((e) => e.from?.label === s && e.to.key === pk); if (hit) return hit; }
   const text = `${it.label} ${it.reason}`;
   return out.filter((e) => e.relation === 'dependency' && text.includes(e.to.label)).sort((a, b) => b.to.label.length - a.to.label.length)[0];
 }

@@ -235,10 +235,10 @@ import { sourceTone } from '../../data/facts.ts';
   const logNs = $derived([...new Map(m.targets.filter((t) => t.env && t.ns).sort((a, b) => order.indexOf(a.env) - order.indexOf(b.env)).map((t) => [t.env, { env: t.env, ns: t.ns }] as const)).values()]);
   let logAt = $state('');
   // who calls it and what it uses are the served facts (pkg/facts service.callers, service.uses): the heading, the answer
-  // and the list below draw the same rows ("name" or "name route <route>")
+  // and the list below draw the same rows (callerOfRow)
   const CF = $derived(fact('service.callers', { object: m.name }));
-  // the table view's consumers: a page of the served callers (RC10), each dressed with the state the page read of it
-  const callerRowsOf = (rows: readonly string[]) => rows.map((r) => callerOfRow(r).name).map((name): { _muted?: boolean; name: string; state: string } => ({ name, state: m.callerDress[name]?.state ?? 'unknown' }));
+  // the table view's consumers: a page of the served callers (RC10), each with the state its row serves
+  const callerRowsOf = (rows: readonly string[]) => rows.map(callerOfRow).map(({ name, state }): { _muted?: boolean; name: string; state: string } => ({ name, state }));
   const UF = $derived(fact('service.uses', { object: m.name }));
   // RC12: the list under Uses is the served service.uses rows (each dependency once), the answer its figure counts; the
   // page's own reading of each (its claim, its range, its route) only dresses the row it names

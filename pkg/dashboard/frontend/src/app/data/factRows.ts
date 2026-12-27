@@ -1,6 +1,7 @@
 // One reader per row kind a fact answers (pkg/facts stageRow, decisionRow and the findings' rows): a page draws a fact's
 // row through these, never with a split of its own, so a row format changes in one place.
 import { keyName } from './api/findings.ts';
+import { toneOf } from './states.ts';
 import type { Fact } from './fact.svelte.ts';
 import type { components } from '../../lib/generated/schema';
 import type { RuleWords } from './api/delivery.ts';
@@ -57,8 +58,15 @@ export const checkedRow = (r: string) => {
   const a = r.indexOf(' '), b = a < 0 ? -1 : r.indexOf(' ', a + 1);
   return { severity: a < 0 ? r : r.slice(0, a), code: a < 0 ? '' : b < 0 ? r.slice(a + 1) : r.slice(a + 1, b), message: b < 0 ? '' : r.slice(b + 1) };
 };
-// a caller row of service.callers: "<service>" or "<service> route <route>"
-export const callerOfRow = (r: string) => {
-  const at = r.indexOf(' route ');
-  return at < 0 ? { name: r, how: '' } : { name: r.slice(0, at), how: `route ${r.slice(at + 7)}` };
+// a caller row of service.callers and external.callers (pkg/facts callerRow): its fields as a query string, name first,
+// and how a reader sees it, served with it (RC10: no page dresses a caller from a read of its own): the route it calls
+// through, whether a contract declares the call, a source observed it or both, its compliance tone (inferred when Pacto
+// only inferred it, unknown when unread), its business domain and the range its contract accepts
+export type Caller = { name: string; how: string; state: string; recon?: 'both' | 'declared' | 'observed'; domain?: string; compatibility?: string; inferred: boolean };
+export const callerOfRow = (r: string): Caller => {
+  const v = new URLSearchParams(r), route = v.get('route') ?? '', inferred = v.get('inferred') === 'true';
+  return { name: v.get('name') ?? '', how: route ? `route ${route}` : '', state: inferred ? 'inferred' : toneOf('compliance.status', v.get('status')), inferred,
+    ...(v.get('recon') ? { recon: v.get('recon') as Caller['recon'] } : {}), ...(v.get('domain') ? { domain: v.get('domain')! } : {}), ...(v.get('compatibility') ? { compatibility: v.get('compatibility')! } : {}) };
 };
+// callersOf: the callers a caller fact serves (the page of rows its answer holds, as rowKeys reads one), none until known
+export const callersOf = (f: Fact | null | undefined): Caller[] => (f?.state === 'known' ? f.rows.map(callerOfRow) : []);

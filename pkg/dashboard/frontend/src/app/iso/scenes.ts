@@ -198,10 +198,10 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   // a model the graph read names no domain for has its domain unread, never "no domain": it groups under what it is
   const unread = (l: RingNode[], group: string): X[] => l.map((x) => (x.domain ? x : { ...x, group }));
   const own = (x: X): X => (x.team || !m.owners?.[x.name] ? x : { ...x, team: m.owners[x.name] });
-  // RC10: the callers are the served set (pkg/facts Callers: declared, observed and routed, each once), dressed by what the
-  // page read of each; a caller only a source saw, with no domain read, groups as an observed caller
+  // RC10: the callers are the served set (pkg/facts Callers: declared, observed and routed, each once), each row dressed as
+  // served; a caller only a source saw, with no domain read, groups as an observed caller
   const CF = fact(m.callers.key, { object: m.callers.object });
-  const consAll: X[] = (CF.state === 'known' ? CF.rows.map(callerOfRow) : []).map(({ name }): X => { const d = m.callerDress[name] ?? { state: 'unknown' }; return d.domain || d.recon !== 'observed' ? { name, ...d } : { name, ...d, group: 'Observed callers' }; }).map(own);
+  const consAll: X[] = (CF.state === 'known' ? CF.rows.map(callerOfRow) : []).map(({ how: _how, ...d }): X => (d.domain || d.recon !== 'observed' ? d : { ...d, group: 'Observed callers' })).map(own);
   const unres = m.deps.filter((d) => d.unresolved); const depsAll = m.deps.filter((d) => !d.unresolved);
   const deps = depsAll.filter((d) => !d.ext); const exts = depsAll.filter((d) => d.ext);
   const F = opt.far && m.far ? m.far : null;

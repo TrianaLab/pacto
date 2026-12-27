@@ -180,7 +180,7 @@ func stepSurfacesAgree(t *testing.T, s demoScale) {
 	}
 }
 
-// callersSaid is, for a service, the names service.callers serves (each row "<service>" or "<service> route <route>"),
+// callersSaid is, for a service, the names service.callers serves (each row the caller's fields, name first: callerRow),
 // after holding that every caller the fleet map draws beside it (its focus, one hop) is one of them: the map, the
 // service page and its drawing say one set of callers.
 func callersSaid(t *testing.T, h http.Handler, get func(key, object string) facts.Fact) func(obj, svc string) []string {
@@ -193,8 +193,8 @@ func callersSaid(t *testing.T, h http.Handler, get func(key, object string) fact
 		f := get("service.callers", svc)
 		var names []string
 		for _, r := range f.Rows {
-			n, _, _ := strings.Cut(r, " route ")
-			names = append(names, n)
+			v, _ := url.ParseQuery(r)
+			names = append(names, v.Get("name"))
 		}
 		var mf struct {
 			Columns []struct {

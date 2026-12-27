@@ -272,9 +272,9 @@ export type ServiceModel = {
   status: Status | null; state: string; meta: Meta;
   // RC10: who calls it is ONE served set, read from callers (pkg/facts Callers: service.callers, or external.callers for an
   // outside system): its declared dependents, the callers a source observed and the routes through it, each once. The
-  // model holds no caller list of its own, only how each caller it read is dressed (callerDress, by name: its state,
-  // domain, the range it accepts, how the call is known), so no surface can join a second set of consumers
-  callers: { key: 'service.callers' | 'external.callers'; object: string }; callerDress: Record<string, CallerDress>; hiddenConsumers: number; deps: Dep[];
+  // model holds no caller list and no dress of its own: each served row carries how its caller reads (its state, domain,
+  // the range it accepts, how the call is known: data/factRows.ts callerOfRow), so no surface can join a second set
+  callers: { key: 'service.callers' | 'external.callers'; object: string }; hiddenConsumers: number | null; deps: Dep[];
   // the isometric neighbourhood's one more hop on each side (ringOf); absent where the page did not read it
   far?: Far | null;
   // the owner the graph read of each neighbour by name, so the fleet view grouped by team groups the neighbourhood too
@@ -342,7 +342,6 @@ export const contactsOf = (cs: Contacts) => ({ contacts: (cs?.items ?? []).map((
 // One more hop and the observed callers (#600 M15n2), from the fleet map's focus read, the graph the fleet map draws: its
 // callers a source observed that no contract declares (and so no dependents list holds), and the callers of its callers
 // and the dependencies of its dependencies, with the calls between them. Each column states its true total.
-export type CallerDress = { state: string; domain?: string; compatibility?: string; recon?: Dep['recon']; inferred?: boolean; key?: string };
 export type RingNode = { name: string; key?: string; state?: string; domain?: string; inferred?: boolean; external?: boolean; href?: string };
 export type Far = { callers: RingNode[]; callees: RingNode[]; callersTotal: number; calleesTotal: number; links: [string, string][] };
 // serviceNames is the fleet's services as every count and picker of them says it (cold test 5 C6): each name once,
@@ -372,25 +371,23 @@ export function teamDomain(team: string): string {
   const f = team ? fact('team.domains', { object: `team:${teamKey(team)}` }) : null;
   return f?.state === 'known' ? f.rows[0] ?? '' : '';
 }
-// ringOf: the fleet map's focus read of a service: how each caller it draws is dressed (a caller no contract declares is
-// observed), one more hop on each side, and the owner and environments of each neighbour. Who calls it is never decided
-// here: the served callers (ServiceModel callers) name them, this only dresses the ones it read
-export function ringOf(m: Pick<ServiceModel, 'callerDress'>, a: FleetMapFocusAnswer): { callerDress: Record<string, CallerDress>; far: Far; owners: Record<string, string>; runsIn: Record<string, string[]> } {
+// ringOf: the fleet map's focus read of a service: one more hop on each side, and the owner and environments of each
+// neighbour. Who calls it, and how each caller reads, is never decided here: the served callers' rows say both
+export function ringOf(a: FleetMapFocusAnswer): { far: Far; owners: Record<string, string>; runsIn: Record<string, string[]> } {
   const dom = new Map<string, string>(); const nm = new Map<string, string>();
   for (const e of a.edges ?? []) for (const r of [e.from, e.to]) { if (r.businessDomain) dom.set(r.key, r.businessDomain); nm.set(r.key, refName(r)); }
   const col = (hop: number) => a.columns?.find((c) => c.hop === hop);
   const node = (n: NonNullable<NonNullable<FleetMapFocusAnswer['columns']>[number]['nodes']>[number]): RingNode => ({ name: n.label || n.name, key: n.key, state: n.inferred ? 'inferred' : complianceTone(n.status), domain: n.businessDomain || dom.get(n.key), inferred: !!n.inferred, ...(n.external ? { external: true } : {}) });
-  const callerDress = { ...Object.fromEntries((col(-1)?.nodes ?? []).map(node).map((n) => [n.name, { ...n, state: n.state ?? 'unknown', recon: 'observed' as const }])), ...m.callerDress };
   const far = col(-2), farR = col(2);
   const owners: Record<string, string> = {}, runsIn: Record<string, string[]> = {};
   for (const n of [a.focus, ...(a.columns ?? []).flatMap((c) => c.nodes ?? [])]) { if (!n) continue; if (n.owner) owners[n.label || n.name] = n.owner; if (n.environments?.length) runsIn[n.label || n.name] = n.environments; }
-  return { owners, runsIn, callerDress, far: { callers: (far?.nodes ?? []).map(node), callees: (farR?.nodes ?? []).map(node), callersTotal: far?.total ?? 0, calleesTotal: farR?.total ?? 0,
+  return { owners, runsIn, far: { callers: (far?.nodes ?? []).map(node), callees: (farR?.nodes ?? []).map(node), callersTotal: far?.total ?? 0, calleesTotal: farR?.total ?? 0,
     links: (a.edges ?? []).map((e) => [nm.get(e.from.key) ?? e.from.key, nm.get(e.to.key) ?? e.to.key] as [string, string]) } };
 }
 // withRing adds ringOf to a service model; a failed read leaves the declared neighbourhood as it is, never a guess
 async function withRing<T extends ServiceModel>(m: T): Promise<T> {
   const a = await cached(`ring:${m.key}`, () => api.fleetMapFocus({ service: m.key, hops: 2 })).catch(() => null);
-  return a ? { ...m, ...ringOf(m, a) } : m;
+  return a ? { ...m, ...ringOf(a) } : m;
 }
 export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | undefined, problems: { list: Problem[]; total: number }, code: CodeSpec, rev?: NarrowedEntityDetail | null, x: ServiceExtras = { claims: [], aud: { page: null, objs: [], label: '' }, wins: [] }): ServiceModel {
   const rv = rev && isRevisionDetail(rev) ? rev.revision : null;
@@ -414,7 +411,8 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     // who calls it is the served set (callers); each caller this read names is dressed with the range it accepts and
     // whether a contract declares the call, a source observed it or both
     callers: { key: 'service.callers', object: name },
-    callerDress: Object.fromEntries((s.dependents?.items ?? []).map((c) => { const r = rel.find((x) => x.relation === 'dependency' && x.to?.key === key && x.from?.key === c.key); return [refName(c), { state: complianceTone(c.status), domain: c.businessDomain, compatibility: r?.declaredClaims?.items?.[0]?.compatibility ?? '', recon: r ? (r.expected && r.observed ? 'both' : r.expected ? 'declared' : 'observed') : undefined }]; })), hiddenConsumers: s.hiddenDependents ?? 0, deps,
+    // a restricted answer counts the callers it hides (pkg/fleet HiddenDependents, omitted when it hides none)
+    hiddenConsumers: s.hiddenDependents ?? 0, deps,
     targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: complianceTone(t.status), comp: t.status ?? 'Unknown', env: envName(t.environment ?? ''), version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
@@ -569,7 +567,7 @@ export async function loadIso(name: string): Promise<ServiceModel | null> {
 // neighbourhood from the graph Pacto reads, the callers and dependencies it observed, with no owner, version or delivery.
 // null when Pacto reads neither.
 const bare = (p: Pick<ServiceModel, 'name' | 'key' | 'callers' | 'deps'> & Partial<ServiceModel>): ServiceModel => ({
-  kind: 'service', team: '', domain: '', version: '', summary: '', contacts: [], contactsTruncated: false, status: null, state: 'inferred', meta: {} as Meta, hiddenConsumers: 0, callerDress: {},
+  kind: 'service', team: '', domain: '', version: '', summary: '', contacts: [], contactsTruncated: false, status: null, state: 'inferred', meta: {} as Meta, hiddenConsumers: null,
   targets: [], completeness: [], sources: [], capabilities: [], limitations: [], problems: [], problemsTotal: 0, code: arrivesCode('', ''), envs: null, envTotal: 0, claims: [], sbom: null as unknown as ServiceModel['sbom'],
   aud: { page: null, objs: [], label: '' }, wins: [], workload: '', observed: null, stages: null, dlv: null, ladders: null, runs: null, budgets: null, cost: null, obsUrl: '', security: null, ...p });
 export async function loadFocus(name: string): Promise<ServiceModel | null> {
@@ -581,15 +579,14 @@ export async function loadFocus(name: string): Promise<ServiceModel | null> {
     const col = (h: number) => a.columns?.find((c) => c.hop === h)?.nodes ?? [];
     const deps: Dep[] = col(1).map((n) => ({ key: n.key, name: n.label || n.name, ext: !!n.external, required: false, compatibility: '', rangeStatus: 'unknown', recon: 'observed', status: n.status }));
     const base = bare({ name, key: s.key, callers: { key: 'service.callers', object: s.key }, deps, domain: a.group || '', meta: a.meta as Meta });
-    return { ...base, ...ringOf(base, a) };
+    return { ...base, ...ringOf(a) };
   }
   const x = await resolve('external', name).catch(() => null);
   if (!x || 'candidates' in x) return null;
   const nb = await cached(`nb:ext:${x.key}`, () => api.fleetNeighborhood({ kind: 'external', key: x.key, direction: 'both', depth: 1, maxNodes: 40 })).catch(() => null);
   if (!nb) return null;
-  // its callers are the served external.callers; the neighbourhood read only dresses the ones it names
-  const callerDress = Object.fromEntries((nb.edges ?? []).filter((e) => e.to?.key === x.key && e.from).map((e) => [e.from!.label || e.from!.key, { key: e.from!.key, state: 'unknown', domain: e.from!.businessDomain || undefined, recon: 'observed' as const }]));
-  return bare({ name, key: x.key, callers: { key: 'external.callers', object: x.key }, callerDress, deps: [], state: 'ok', meta: nb.meta as Meta, team: 'external system' });
+  // its callers, and how each reads, are the served external.callers rows
+  return bare({ name, key: x.key, callers: { key: 'external.callers', object: x.key }, deps: [], state: 'ok', meta: nb.meta as Meta, team: 'external system' });
 }
 
 // The service's Code as its page and its Changes page show it (codeFor(['services', name]) on both): the
