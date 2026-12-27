@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/authn"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -121,6 +122,21 @@ func mcpFactsLive(id *dashboardIdentity, fm *pactomcp.FleetMode, narrowed string
 		api := dashboard.DeliveryAPI(newDashDelivery(id, act, who))
 		return func(ctx context.Context, q *fleet.Query) *facts.Live {
 			return srv.FactsLive(context.WithValue(ctx, deliveryAPIKey{}, api), q)
+		}
+	}
+}
+
+// mcpAffectedGates is what the vulnerability gates judge a fleet affected
+// answer by, read by the dashboard's own reader (dashboard.Server.
+// AffectedGates) in process, as the caller act names (R15-fields): pacto
+// fleet affected and pacto_fleet_affected judge by the Stages the
+// dashboard's /api/fleet/affected judges by.
+func mcpAffectedGates(id *dashboardIdentity, fm *pactomcp.FleetMode, narrowed string) func(act *app.Delivery, who string) pactomcp.AffectedGatesReader {
+	srv := dashboard.NewServer(inProcessDashboard(id, fm, narrowed))
+	return func(act *app.Delivery, who string) pactomcp.AffectedGatesReader {
+		api := dashboard.DeliveryAPI(newDashDelivery(id, act, who))
+		return func(ctx context.Context) delivery.AffectedGates {
+			return srv.AffectedGates(context.WithValue(ctx, deliveryAPIKey{}, api))
 		}
 	}
 }

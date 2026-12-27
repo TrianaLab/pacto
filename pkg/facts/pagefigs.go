@@ -1063,13 +1063,11 @@ var cveParts = map[string]func(fleet.AffectedItem) bool{
 	"affected": openStatus,
 	"running":  func(it fleet.AffectedItem) bool { return openStatus(it) && len(it.RunsIn) > 0 },
 	"runningElsewhere": func(it fleet.AffectedItem) bool {
-		return openStatus(it) && len(it.RunsIn) > 0 && !slices.ContainsFunc(it.RunsIn, func(r fleet.AffectedTarget) bool { return isProd(r.Environment) })
+		return openStatus(it) && len(it.RunsIn) > 0 && !it.Production
 	},
 	"idle": func(it fleet.AffectedItem) bool { return openStatus(it) && len(it.RunsIn) == 0 },
 	"vex":  func(it fleet.AffectedItem) bool { return it.Status == "notAffected" },
 }
-
-func isProd(env string) bool { return strings.Contains(strings.ToLower(env), "prod") }
 
 // noSBOMOf is the services with an item unknown for want of an SBOM, each once, sorted.
 func noSBOMOf(items []fleet.AffectedItem) []string {
@@ -1105,7 +1103,7 @@ func productionOf(items []fleet.AffectedItem) ([]string, bool) {
 		if slices.ContainsFunc(it.RunsIn, func(r fleet.AffectedTarget) bool { return r.Environment != "" }) {
 			known = true
 		}
-		if slices.ContainsFunc(it.RunsIn, func(r fleet.AffectedTarget) bool { return isProd(r.Environment) }) {
+		if it.Production {
 			rows = append(rows, it.Service)
 		}
 	}

@@ -321,7 +321,7 @@ var States = map[string]map[string]Meaning{
 	// an advisory's severity as one tone on every drawing of it
 	"advisory.severity": {"critical": m("err", ""), "high": m("err", ""), "medium": m("warn", ""), "low": m("warn", ""), "*": m("unknown", ""), "": m("unknown", "")},
 	// a service against a vulnerability gate: passes, blocked, or unknown until a person decides
-	"vulnGate.verdict": {"pass": m("ok", "passes"), "blocked": m("err", "blocked"), "*": m("unknown", "Unknown, waits for a person"), "": m("unknown", "Unknown, waits for a person")},
+	"vulnGate.verdict": {"Pass": m("ok", "passes"), "Fail": m("err", "blocked"), "*": m("unknown", "Unknown, waits for a person"), "": m("unknown", "Unknown, waits for a person")},
 	// a change's impact gate on the changes page: its word and its chip's class
 	"impact.gate": {"clear": m("ok", "Clear"), "blocked": m("err", "Blocked"), "unverified": m("unk", "Unverified"), "*": m("unk", "Unknown"), "": m("unk", "Unknown")},
 	// a change on the delivery map and a target of an environment, as a glyph's tone and the glyph

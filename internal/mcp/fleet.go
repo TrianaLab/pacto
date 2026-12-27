@@ -121,6 +121,11 @@ type FleetOptions struct {
 	// ErrorBudgets, when set, reads as this process's own user each Stage's
 	// error budget for pacto_fleet_get's errorBudget; nil reads none.
 	ErrorBudgets ErrorBudgetReader
+	// AffectedGates, when set, reads as the caller what the vulnerability
+	// gates judge pacto_fleet_affected's revisions by; New sets it from a
+	// delivery mode whose API lists Stages. nil reads none, so the answer
+	// says delivery.GatesUnread.
+	AffectedGates AffectedGatesReader
 	// Backups, when set, reads as this process's own user the backups of a
 	// namespace for pacto_fleet_get's backups; nil reads none.
 	Backups fleet.BackupReader
@@ -191,6 +196,10 @@ type RunsReader func(ctx context.Context, full, view *fleet.Query) (*fleet.CIRun
 // ReachedReader attaches to h when each change of service svc reached its
 // Stages, read as the caller.
 type ReachedReader func(ctx context.Context, q *fleet.Query, svc fleet.ServiceKey, h *fleet.ChangeHistoryPreview)
+
+// AffectedGatesReader reads, as the caller, the Stages and the policy's
+// vulnerability settings the vulnerability gates judge a revision by.
+type AffectedGatesReader func(ctx context.Context) delivery.AffectedGates
 
 // ErrorBudgetReader reads, as the caller, the error budget the delivery
 // promoter last read on each Stage of service svc.
@@ -340,7 +349,7 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 	}, pagedSpec[fleetMapArgs]())
 	addFleetTool(server, fleetVersionsTool(), src, opts, fleetVersionsHandler)
 	addFleetTool(server, fleetAffectedTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetAffectedArgs, any] {
-		return fleetAffectedHandler(q, opts.InstallationConfig)
+		return fleetAffectedHandler(q, opts.InstallationConfig, opts.AffectedGates)
 	}, pagedSpec[fleetAffectedArgs]())
 	addFleetTool(server, fleetCostTool(), src, opts, fleetCostHandler, pagedSpec[fleetCostArgs]())
 	addFleetTool(server, fleetOverviewTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[struct{}, any] {

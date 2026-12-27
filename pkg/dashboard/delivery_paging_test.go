@@ -39,7 +39,8 @@ func TestEnvironmentsListedNeverOrderByTier(t *testing.T) {
 	envs, tiers := environmentsListed(stages)
 	expect(t, strings.Join(envs, ",") == "Development,a1,a1b,env-02,env-2,env-10,preprod,prod-eu,prod-us,staging,test", "name order: %v", envs)
 	expect(t, tiers["preprod"] == "test" && tiers["Development"] == "dev" && tiers["a1"] == "", "inferred tiers: %v", tiers)
-	expect(t, envTier("PROD") == "prod" && envTier("books") == "", "tiers by name")
+	// prod is the one production predicate's (R15-fields): eu-prod is production, preprod and PROD (not canonical) are not
+	expect(t, envTier("eu-prod") == "prod" && envTier("preprod") == "test" && envTier("PROD") == "" && envTier("QA") == "test" && envTier("books") == "", "tiers by name")
 }
 
 func TestMatches(t *testing.T) {

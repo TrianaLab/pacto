@@ -2213,11 +2213,11 @@
       "tone": "unknown",
       "word": "Unknown, waits for a person"
     },
-    "blocked": {
+    "Fail": {
       "tone": "err",
       "word": "blocked"
     },
-    "pass": {
+    "Pass": {
       "tone": "ok",
       "word": "passes"
     }

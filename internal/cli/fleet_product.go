@@ -332,6 +332,23 @@ func attachReached(cmd *cobra.Command, d deps) pactomcp.ReachedReader {
 	}
 }
 
+// clusterAffectedGates reads, over the kubeconfig's cluster as this user,
+// what the vulnerability gates judge pacto fleet affected's revisions by,
+// with the dashboard's own reader (mcpAffectedGates, R15-fields), as pacto
+// mcp --delivery reads them; delivery.GatesUnread with no cluster to read.
+func clusterAffectedGates(cmd *cobra.Command, d deps) delivery.AffectedGates {
+	if _, err := d.newDynamic(); err != nil {
+		return delivery.AffectedGates{Unread: delivery.GatesUnread}
+	}
+	c, _, err := deliveryClient(cmd, d)
+	if err != nil {
+		return delivery.AffectedGates{Unread: delivery.GatesUnread}
+	}
+	cluster, _ := d.clusterConfig()
+	id := baseDashboardIdentity(cluster, d, c.Trust, c.PolicyNamespace)
+	return mcpAffectedGates(id, nil, deliveryNarrowing(flagNamespaces(cmd)))(c, "")(cmd.Context())
+}
+
 // stageErrorBudgets reads, with the ambient cluster credentials, the error
 // budget the promoter last read on each Stage of a service; with no cluster
 // to read from it says so, and a list the cluster refuses is hidden.

@@ -185,6 +185,7 @@ export type DeliveryBreakGlass = GetResponse<'/api/delivery/breakglass'>;
 export type DeliveryEnvironments = GetResponse<'/api/delivery/environments'>;
 export type ProductAffected = components['schemas']['ProductAffected'];
 export type AffectedItem = components['schemas']['Fleet.AffectedItem'];
+export type AffectedGate = components['schemas']['Fleet.AffectedGate'];
 export type DeliveryAutonomy = GetResponse<'/api/delivery/autonomy'>;
 export type DeliveryPublished = GetResponse<'/api/delivery/published'>;
 /** Which publishers each service accepts: the rule or signed policy, pins and signers waiting for a person. */

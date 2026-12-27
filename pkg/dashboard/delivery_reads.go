@@ -816,12 +816,17 @@ type environmentsInput struct {
 // order comes from the Stages' declared upstreams (SPEC 21).
 var envTiers = []struct{ prefix, tier string }{
 	{"dev", "dev"}, {"sandbox", "dev"}, {"test", "test"}, {"qa", "test"}, {"stag", "test"},
-	{"perf", "test"}, {"uat", "test"}, {"preprod", "test"}, {"prod", "prod"},
+	{"perf", "test"}, {"uat", "test"}, {"preprod", "test"},
 }
 
 // envTier is the tier an environment's name says; "" when no prefix matches,
-// so it is never guessed.
+// so it is never guessed. prod is the one production predicate's
+// (delivery.ProductionEnvironment, R15-fields), so the tier and the fleet
+// affected answer's production flag never disagree.
 func envTier(env string) string {
+	if delivery.ProductionEnvironment(env, nil) {
+		return "prod"
+	}
 	for _, o := range envTiers {
 		if strings.HasPrefix(strings.ToLower(env), o.prefix) {
 			return o.tier

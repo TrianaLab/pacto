@@ -83,7 +83,7 @@ func TestAffectedToolInstallationScanAge(t *testing.T) {
 	cfg := func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState) {
 		return &fleet.InstallationDeclared{ScanMaxAge: 72 * time.Hour}, fleet.SourceState{}
 	}
-	h := fleetAffectedHandler(buildFleetQuery(t), cfg)
+	h := fleetAffectedHandler(buildFleetQuery(t), cfg, nil)
 	for args, want := range map[string]string{"": "72h", "24h": "24h"} {
 		res, _, err := h(t.Context(), nil, fleetAffectedArgs{Query: "openssl@*", MaxScanAge: args})
 		if err != nil {

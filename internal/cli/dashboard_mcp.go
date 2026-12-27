@@ -115,6 +115,7 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(splitNamespaces(v.GetString("dashboard.namespace"))))
 	// pacto_fleet_facts' live facts read the caller's delivery and the dashboard's own Audit log, drafts and blocks stores,
 	// by the readers its GET /api/facts runs
+	rm.gates = mcpAffectedGates(id, rm.modes.Fleet, deliveryNarrowing(splitNamespaces(v.GetString("dashboard.namespace"))))
 	rm.live = mcpFactsLive(id, rm.modes.Fleet, deliveryNarrowing(splitNamespaces(v.GetString("dashboard.namespace"))), true, func(o *dashboard.Options) {
 		if id.drafts != nil {
 			o.Drafts = id.drafts

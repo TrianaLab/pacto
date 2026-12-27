@@ -153,7 +153,7 @@ func checkAffectedPayments(t *testing.T, pay AffectedItem) {
 	want := AffectedItem{
 		Service: "payments", ServiceKey: NewServiceKeyDomain("ghcr.io/acme", "payments"), Status: vuln.StatusAffected,
 		Packages: []vuln.Package{vOpenSSL}, Severity: vuln.SeverityHigh, FixedIn: "3.0.8", Owner: "team:payments",
-		RunsIn:      []AffectedTarget{{Target: "prod/kubernetes/payments", Environment: "prod"}},
+		RunsIn: []AffectedTarget{{Target: "prod/kubernetes/payments", Environment: "prod"}}, Production: true,
 		RunsInTotal: 1, LastScan: secScanned(), Scanner: "grype 0.84.0",
 		Consumers: AffectedConsumers{Total: 2, Items: []AffectedConsumer{
 			{Service: NewServiceKeyDomain("ghcr.io/acme", "reports"), Owner: "team:finance"},

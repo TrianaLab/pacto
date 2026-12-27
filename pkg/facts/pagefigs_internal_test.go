@@ -120,7 +120,7 @@ func wantPartCounts[T any](t *testing.T, page string, parts map[string]part[T], 
 // offering's environments, over the items the fleet's answers carry.
 func TestAdvisoryAndOfferingParts(t *testing.T) {
 	items := []fleet.AffectedItem{
-		{Service: "a", ServiceKey: "a", Status: "affected", Owner: "pay", RunsIn: []fleet.AffectedTarget{{Environment: "prod"}}},
+		{Service: "a", ServiceKey: "a", Status: "affected", Owner: "pay", RunsIn: []fleet.AffectedTarget{{Environment: "prod"}}, Production: true},
 		{Service: "a", ServiceKey: "a", Status: "affected"},
 		{Service: "b", ServiceKey: "b", Status: "underInvestigation", Owner: "pay", RunsIn: []fleet.AffectedTarget{{Environment: "staging"}}},
 		{Service: "c", ServiceKey: "c", Status: "affected"},
