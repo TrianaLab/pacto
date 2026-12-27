@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -252,6 +253,31 @@ func TestEntitiesConsumesFilter(t *testing.T) {
 	}
 	if got := entityKeys(t, q, EntityFilter{Consumes: "cache"}); len(got) != 0 {
 		t.Errorf("consumers of cache = %v", got)
+	}
+	// EntityKeys (the facts' count, memoized per query) lists exactly what Entities lists, asked again or not, and refuses alike
+	for _, f := range []EntityFilter{{Consumes: "db"}, {Consumes: "db", Kinds: []EntityKind{KindService}}, {Consumes: "db"}, {Consumes: "cache"}} {
+		l, _ := q.Entities(f)
+		var want []string
+		for _, e := range l.Entities {
+			want = append(want, e.Key)
+		}
+		if got, err := q.EntityKeys(f); err != nil || !slices.Equal(got, want) {
+			t.Errorf("EntityKeys(%+v) = %v %v, want %v", f, got, err, want)
+		}
+	}
+	if _, err := q.EntityKeys(EntityFilter{Consumes: "Not A Slug"}); err == nil {
+		t.Error("EntityKeys takes a bad slug")
+	}
+	// a fact per offering card (offering.consumers) narrows one population a query builds once, never a whole population
+	// per offering: build-catalog read 100 of them at x100, each rebuilding the fleet's population (~70 ms in the tab)
+	big := revs
+	for i := range 300 {
+		big = append(big, ociRev("ghcr.io/acme", svc24(fmt.Sprintf("s%03d", i), "1.0.0", ""), nil))
+	}
+	bq := buildDomainSnap(t, "oci", &Collection{Revisions: big})
+	full := testing.AllocsPerRun(5, func() { _, _, _, _ = bq.entityPopulation(&EntityFilter{Consumes: "db"}) })
+	if per := testing.AllocsPerRun(5, func() { _, _ = bq.EntityKeys(EntityFilter{Consumes: "db"}) }); per*4 > full {
+		t.Errorf("a per-offering read allocates %v, want a fraction of the population's %v", per, full)
 	}
 	var iq *InvalidQueryError
 	if _, err := q.Entities(EntityFilter{Consumes: "Not A Slug"}); !errors.As(err, &iq) || iq.Field != "consumes" {

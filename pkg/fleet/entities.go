@@ -1264,14 +1264,11 @@ func (q *Query) offeringConsumers(offering string) map[ServiceKey]bool {
 	if offering == "" {
 		return nil
 	}
-	out := map[ServiceKey]bool{}
-	for i := range q.snap.Relationships {
-		rel := &q.snap.Relationships[i]
-		if p := q.snap.Services[rel.ToService]; offeringRelationship(rel, "") && p != nil && p.Offering == offering {
-			out[rel.FromService] = true
-		}
+	// one index of every offering's consumers per query (consumersByOffering), never a scan per offering
+	if c := q.Memo("fleet.consumersByOffering", func() any { return q.consumersByOffering() }).(map[string]map[ServiceKey]bool)[offering]; c != nil {
+		return c
 	}
-	return out
+	return map[ServiceKey]bool{}
 }
 
 // offeringConsumersInPhase is the consumers of offering with at least one
