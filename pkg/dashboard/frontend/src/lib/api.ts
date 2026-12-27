@@ -748,6 +748,10 @@ export const api = {
   /** A data box's backups: the policy attached to it, what its offering can restore, its runs and the range to return to. */
   fleetBackups: (service: string, configuration: string, environment?: string): Promise<JSON200<'fleet-backups'>> =>
     unwrap(client.GET('/api/fleet/backups', { params: { query: { service, configuration, ...(environment ? { environment } : {}) } } })),
+  /** A published revision's prerequisites (revision: a digest, else the newest) in environments (none: where its targets run), by the one rule a
+   *  service plan's prerequisites answer; delivered: it already runs there. */
+  fleetPrerequisites: (service: string, o: { revision?: string; environments?: readonly string[]; delivered?: boolean } = {}): Promise<JSON200<'fleet-prerequisites'>> =>
+    unwrap(client.GET('/api/fleet/prerequisites', { params: { query: { service, ...(o.revision ? { revision: o.revision } : {}), ...(o.environments?.length ? { environments: [...o.environments] } : {}), ...(o.delivered ? { delivered: true } : {}) } } })),
   /** Lists the pending drafts agents planned over /mcp, newest first; each unsigned, never applied. */
   // every listing records each draft's author (draftAuthors), so Withdraw is asked of its author wherever it is drawn (R12-10)
   blockDrafts: (query: operations['block-drafts']['parameters']['query'] = {}): Promise<BlockDraftList> =>

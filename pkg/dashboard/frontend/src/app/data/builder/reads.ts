@@ -30,7 +30,7 @@ export { knownAccounts, type KnownAccount } from '../api/identity.ts';
 export { shareable, catalogLabel } from '../api/settings.ts';
 export { readTeams } from '../api/fleet.ts';
 export { loadIso, serviceNames, teamDomain, serviceWords, type ServiceModel, type ServiceNames } from '../api/entity.ts';
-export { boxesOf, prereqsFor, portsOf, boxHref, gatewayFacts, declaredOf, storesOf, runPlate, carriedBetween, carriesLine, restoreAllows, noBackupSaid, addBackupHref, type Store, type BoxRun } from '../api/databox.ts';
+export { boxesOf, prereqsFor, portsOf, boxHref, gatewayFacts, declaredOf, storesOf, runPlate, carriedBetween, carriesLine, restoreAllows, addBackupHref, type Store, type BoxRun } from '../api/databox.ts';
 export { gpExpansion, declareSeed, type DeclareSeed } from '../api/build.ts';
 // R9-10 (RC46): a create flow's draft is keyed to the source it builds from
 export { cfRepick, cfSource, cfSteps, cfFoundWhere, runStripSaid } from '../api/arrives.ts';

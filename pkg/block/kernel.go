@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/anypath"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
@@ -248,8 +249,12 @@ type Plan struct {
 	NeedsPerson []refusal.Code
 	// Notes are the rules the check could not judge, by field: why each
 	// NeedsPerson code from the check is there.
-	Notes        []Note
-	IntentDigest string
+	Notes []Note
+	// Prerequisites are what a service plan's blocks need that Pacto does
+	// not make (pkg/prereq), each with every field a person reads; each is
+	// a note too.
+	Prerequisites []prereq.Finding
+	IntentDigest  string
 	// BaseDigest is the head digest of the block's repository at plan time
 	// ("" for a new block); IntentDigest binds it, and publish compares it.
 	BaseDigest string
@@ -872,6 +877,7 @@ func (k *Kernel) checkPlanned(ctx context.Context, spec KindSpec, planned *Plan)
 	gw := k.gateways(ctx, *planned)
 	planned.Impact = append(planned.Impact, gw.impact...)
 	planned.Notes = append(planned.Notes, gw.notes...)
+	k.prerequisites(ctx, planned, gw)
 	if n := k.stateStillStateless(ctx, *planned); n != nil {
 		planned.Notes = append(planned.Notes, *n)
 	}

@@ -3,7 +3,6 @@ import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule 
 import { load } from 'js-yaml';
 import RULES from '../../../lib/generated/field-rules.json';
 import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
-import { hostError } from '../../data/prereq.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
@@ -720,19 +719,13 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(hostSuggest(c, a, 'payments-webhooks', ['example.com'])).toBe('payments-webhooks.example.com');
   });
 
-  it('cold test 15 B1: an internal issuer gets the name the app reaches, and every suggestion passes the one host rule', () => {
+  it('cold test 15 B1, R15-fields: an internal issuer is offered the name the app reaches; the plan judges every suggestion', () => {
     const c = empty();
-    const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });
-    const ds = ['apps.example.io', 'shop.example.com'];
-    expect(hostSuggest(c, db, 'payments-webhooks', ds, 'internal-ca'), 'POSTGRESQL_HOST, no DNS').toBe('postgresql');
+    const db = offering(c, 'postgresql');
+    const ds = ['*.apps.example.com', 'apps.example.io'];
+    expect(hostSuggest(c, db, 'payments-webhooks', ds, 'internal-ca'), 'POSTGRESQL_HOST').toBe('postgresql');
     expect(hostSuggest(c, db, 'payments-webhooks', ds, 'public-ca')).toBe('postgresql.payments-webhooks.apps.example.io');
-    expect(hostSuggest(c, route, 'payments-webhooks', ds, 'public-ca'), 'a route host outside the domains is never offered').toBe('web.payments-webhooks.apps.example.io');
-    for (const issuer of ['internal-ca', 'public-ca', 'letsencrypt', ''])
-      for (const t of [a, db, route])
-        for (const d of [ds, ['example.com'], ['*.apps.example.com']]) {
-          const h = hostSuggest(c, t, 'payments-webhooks', d, issuer);
-          if (h) expect(hostError(h, issuer, d), `${t.name} ${issuer} ${h}`).toBe('');
-        }
+    expect(hostSuggest(c, db, 'payments-webhooks', [], 'public-ca'), 'no domain known: no guess').toBe('');
   });
 
   it('C5: an attachable is drawn under what it attaches to, never as a dependency of the service', () => {

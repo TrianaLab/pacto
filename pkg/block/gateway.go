@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
@@ -26,6 +27,12 @@ type gatewayRead struct {
 	impact   []Affected
 	refusals []refusal.Refusal
 	notes    []Note
+	// read is what the prerequisite rule reads of each gateway read, by
+	// name, and apart the routes RouteServesNoEnvironment already says
+	// answer nowhere; envs is where the service runs (Options.Runs).
+	read  map[string]*prereq.Gateway
+	apart map[string]bool
+	envs  []string
 }
 
 // declaredContract is the contract a service plan p writes: its
@@ -55,23 +62,34 @@ func declaredContract(p Plan) *contract.Contract {
 // both run, is the note RouteServesNoEnvironment: the route answers
 // nowhere.
 func (k *Kernel) gateways(ctx context.Context, p Plan) gatewayRead {
-	out := gatewayRead{pins: map[string]string{}}
+	out := gatewayRead{pins: map[string]string{}, read: map[string]*prereq.Gateway{}, apart: map[string]bool{}}
 	if p.Kind != KindService || removes(p.Change) {
 		return out
 	}
+	out.envs = k.runs(ctx, repoOf(KindService, serviceRegistry(p), p.Name))
 	for _, cfg := range declaredContract(p).Configurations {
 		name, set := cfg.Values[schemax.GatewayProperty].(string)
 		if !set || !k.namesService(ctx, cfg.Ref) {
 			continue
 		}
 		at := "configurations." + cfg.Name + ".values." + schemax.GatewayProperty
-		tls, gwCfg, digest, owner, r := k.gateway(ctx, serviceRegistry(p), name, at)
+		gw, r := k.gateway(ctx, serviceRegistry(p), name, at)
 		if r != nil {
 			out.refusals = append(out.refusals, *r)
 			continue
 		}
-		if n := k.routeApart(ctx, p, cfg.Name, name, owner, at); n != nil {
-			out.notes = append(out.notes, *n)
+		tls, gwCfg, digest, owner := gw.tls, gw.cfg, gw.digest, gw.contract.Service.Owner.Team
+		read := prereq.GatewayOf(gw.contract, filesFS(gw.files), out.envs)
+		read.Running = k.runs(ctx, repoOf(KindService, serviceRegistry(p), name))
+		if read.Running == nil && len(out.envs) > 0 {
+			// ponytail: Options.Runs answers none both for a view it could not read and for a service that runs
+			// nowhere; the service's own answer proves the view read, so the gateway runs nowhere. A Runs that
+			// tells them apart when a view can fail between the two reads.
+			read.Running = []string{}
+		}
+		out.read[name] = read
+		if n := routeApart(p, cfg.Name, name, owner, at, read.Running, out.envs); n != nil {
+			out.notes, out.apart[cfg.Name] = append(out.notes, *n), true
 		}
 		out.pins[name] = digest
 		// in words, never a configuration name or a digest (cold test 15 C3): the pin is the intent digest's
@@ -146,16 +164,20 @@ func (k *Kernel) namesService(ctx context.Context, ref string) bool {
 	return r == nil && ok
 }
 
-// routeApart is the note of route of service plan p through the gateway
-// service gw (owned by owner, at field at) when Options.Runs read where
-// both run and they share no environment, nil otherwise: a service or
-// gateway that runs nowhere yet, or a nil port, judges nothing.
-func (k *Kernel) routeApart(ctx context.Context, p Plan, route, gw, owner, at string) *Note {
+// runs is where the service published at repo runs, as Options.Runs reads
+// it; nil with no port.
+func (k *Kernel) runs(ctx context.Context, repo string) []string {
 	if k.o.Runs == nil {
 		return nil
 	}
-	registry := serviceRegistry(p)
-	gwIn, svcIn := k.o.Runs(ctx, repoOf(KindService, registry, gw)), k.o.Runs(ctx, repoOf(KindService, registry, p.Name))
+	return k.o.Runs(ctx, repo)
+}
+
+// routeApart is the note of route of service plan p through the gateway
+// service gw (owned by owner, at field at) when gwIn and svcIn, where each
+// runs (Options.Runs), share no environment, nil otherwise: a service or
+// gateway that runs nowhere yet judges nothing.
+func routeApart(p Plan, route, gw, owner, at string, gwIn, svcIn []string) *Note {
 	if len(gwIn) == 0 || len(svcIn) == 0 || slices.ContainsFunc(gwIn, func(e string) bool { return slices.Contains(svcIn, e) }) {
 		return nil
 	}
@@ -168,24 +190,30 @@ func (k *Kernel) routeApart(ctx context.Context, p Plan, route, gw, owner, at st
 		Next:    "ask " + who + " to run " + gw + " in " + strings.Join(svcIn, ", ") + ", or route through a gateway that runs there"}
 }
 
+// gatewayHead is the gateway service a route names, read at the head of its
+// repository: the tls.certificate of its gateway configuration ("" for
+// none) and that configuration's name, its digest, its contract and files.
+type gatewayHead struct {
+	tls, cfg, digest string
+	contract         *contract.Contract
+	files            map[string][]byte
+}
+
 // gateway reads the gateway service name of registry at the head of its
-// repository: the tls.certificate ("" for none) and the name of the
-// configuration through which it owns the gateway offering, its digest and
-// its owner team.
-// A route whose offering resolved (namesService) has a registry to read it
-// from.
-func (k *Kernel) gateway(ctx context.Context, registry, name, at string) (tls, cfgName, digest, owner string, r *refusal.Refusal) {
+// repository (gatewayHead). A route whose offering resolved (namesService)
+// has a registry to read it from.
+func (k *Kernel) gateway(ctx context.Context, registry, name, at string) (gatewayHead, *refusal.Refusal) {
 	repo := repoOf(KindService, registry, name)
 	head, err := k.o.Registry.Head(ctx, repo)
 	switch {
 	case err != nil:
-		return "", "", "", "", refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; the gateway the route names is unknown")
+		return gatewayHead{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error()+"; the gateway the route names is unknown")
 	case head == "":
-		return "", "", "", "", k.missingGateway(ctx, registry, name, at)
+		return gatewayHead{}, k.missingGateway(ctx, registry, name, at)
 	}
 	b, r := k.resolve(ctx, Ref{Repo: repo, Digest: head})
 	if r != nil {
-		return "", "", "", "", r
+		return gatewayHead{}, r
 	}
 	gw, err := contract.Parse(bytes.NewReader(b.Files["pacto.yaml"]))
 	if err != nil {
@@ -194,9 +222,9 @@ func (k *Kernel) gateway(ctx context.Context, registry, name, at string) (tls, c
 	if cfg, ok := k.gatewayConfiguration(ctx, gw); ok {
 		tls, _ := cfg.Values["tls"].(map[string]any)
 		cert, _ := tls["certificate"].(string)
-		return cert, cfg.Name, head, gw.Service.Owner.Team, nil
+		return gatewayHead{tls: cert, cfg: cfg.Name, digest: head, contract: gw, files: b.Files}, nil
 	}
-	return "", "", "", "", refusal.New(refusal.GatewayUnknown, at, fmt.Sprintf("the route names %s, which owns no configuration of the %s offering: name a gateway service", name, gatewayOffering))
+	return gatewayHead{}, refusal.New(refusal.GatewayUnknown, at, fmt.Sprintf("the route names %s, which owns no configuration of the %s offering: name a gateway service", name, gatewayOffering))
 }
 
 // missingGateway refuses a route at at through gateway name, which

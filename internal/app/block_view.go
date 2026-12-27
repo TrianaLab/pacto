@@ -7,6 +7,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/wrapgen"
 )
@@ -22,8 +23,11 @@ type BlockPlanDoc struct {
 	Files        map[string]string `json:"files,omitempty"`
 	NeedsPerson  []refusal.Code    `json:"needsPerson,omitempty"`
 	Notes        []block.Note      `json:"notes,omitempty"`
-	Impact       []block.Affected  `json:"impact,omitempty"`
-	IntentDigest string            `json:"intentDigest,omitempty"`
+	// Prerequisites are what a service's blocks need that Pacto does not
+	// make (pkg/prereq); each is a note too.
+	Prerequisites []prereq.Finding `json:"prerequisites,omitempty"`
+	Impact        []block.Affected `json:"impact,omitempty"`
+	IntentDigest  string           `json:"intentDigest,omitempty"`
 	// Render is the objects the draft writes at its defaults, every secret
 	// value scrubbed.
 	Render   []block.Object    `json:"render,omitempty"`
@@ -123,7 +127,7 @@ func codeStrings(codes []refusal.Code) []string {
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	p = ShownPlan(p)
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
+		Notes: p.Notes, Prerequisites: p.Prerequisites, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
 		Next: BlockPlanNext(p)}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment

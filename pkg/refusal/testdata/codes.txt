@@ -334,6 +334,7 @@ GatewayNotRunning
 WorkloadNeedsTls
 GatewayCertMissing
 NoBackup
+ConnectionSecretUnread
 CERTIFICATE_UNATTACHED
 ACCOUNT_EXCLUDED
 ACCOUNTS_UNCHECKED

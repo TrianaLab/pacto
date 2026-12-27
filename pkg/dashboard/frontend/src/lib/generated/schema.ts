@@ -1572,6 +1572,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fleet/prerequisites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prerequisites of a published revision
+         * @description What a published revision's blocks need that Pacto does not make: a DNS record (HostNeedsDnsRecord), the gateway a route goes through running where the service runs (GatewayNotRunning), a gateway certificate that covers a route's address (GatewayCertMissing) and the workload change a certificate on a block the app connects to needs (WorkloadNeedsTls). Each finding carries its words, its owning team, the request to send them and a stable id. The plan of a service change (POST /api/block/plan, pacto_block_plan) answers the same rule as its prerequisites.
+         */
+        get: operations["fleet-prerequisites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/providers": {
         parameters: {
             query?: never;
@@ -3230,6 +3250,8 @@ export interface components {
             ownedBy?: string;
             /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
             personKeys?: string[] | null;
+            /** @description For a service: what its blocks need that Pacto does not make, by the one rule GET /api/fleet/prerequisites answers for a published revision, each with its words, owning team, request and stable id; each is a note too */
+            prerequisites?: components["schemas"]["Prereq.Finding"][] | null;
             refusals?: components["schemas"]["Refusal.Refusal"][] | null;
             /** @description The objects the draft writes at its defaults, every secret value scrubbed */
             render?: {
@@ -5953,6 +5975,8 @@ export interface components {
             /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
             personKeys?: string[] | null;
             plan?: components["schemas"]["Delivery.PlanAnswer"];
+            /** @description For a service: what its blocks need that Pacto does not make, by the one rule GET /api/fleet/prerequisites answers for a published revision, each with its words, owning team, request and stable id; each is a note too */
+            prerequisites?: components["schemas"]["Prereq.Finding"][] | null;
             /** @description On a refused block plan: every refusal the plan holds, this one first, as pacto block plan and pacto_block_plan answer them */
             refusals?: components["schemas"]["Refusal.Refusal"][] | null;
             /** @description The objects the draft writes at its defaults, every secret value scrubbed */
@@ -10173,6 +10197,12 @@ export interface components {
             revision: string;
             version: string;
         };
+        "Fleet.PrerequisitesView": {
+            environments: string[] | null;
+            findings: components["schemas"]["Prereq.Finding"][] | null;
+            revision: string;
+            service: string;
+        };
         "Fleet.PreviewBox": {
             /** @description For an offering: the service's configuration that consumes it */
             configuration?: string;
@@ -12814,6 +12844,30 @@ export interface components {
             entityURL: string;
             /** @description The portal's name, as in Open in <name> */
             name: string;
+        };
+        "Prereq.Finding": {
+            action: string;
+            block: string;
+            /** @enum {string} */
+            code: "HostNeedsDnsRecord" | "GatewayNotRunning" | "WorkloadNeedsTls" | "GatewayCertMissing";
+            /** @description The environments it holds in, comma-separated; absent for every one */
+            env?: string;
+            fix: string;
+            host?: string;
+            id: string;
+            request: string;
+            short: string;
+            solved: string;
+            team: string;
+            /** @enum {string} */
+            teamKind: "team" | "service";
+            text: string;
+            use?: components["schemas"]["Prereq.Use"];
+            who: string;
+        };
+        "Prereq.Use": {
+            block: string;
+            host: string;
         };
         "Producer.Snippets": {
             CLI: string;
@@ -20524,6 +20578,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-prerequisites": {
+        parameters: {
+            query: {
+                /** @description The service, by name or domain/name */
+                service: string;
+                /** @description The revision's digest; empty is the service's newest */
+                revision?: string;
+                /** @description Where the revision runs or will run, comma-separated; empty is every environment a target reports the service in */
+                environments?: string[] | null;
+                /** @description The revision already runs there, so each finding says what fails now */
+                delivered?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fleet.PrerequisitesView"];
                 };
             };
             /** @description Error */

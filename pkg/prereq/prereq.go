@@ -1,0 +1,568 @@
+// Package prereq is the one prerequisite rule (cold test 14 B3, R15-fields):
+// what a service's blocks need that Pacto does not make, as findings a
+// person reads. The plan of a service change (pkg/block) and the dashboard's
+// read of a published revision both answer it, so the builder's Review, the
+// approve dialog, the decision page, the service page, the CLI and MCP list
+// the same findings in the same words. A finding stays open until the
+// blocks no longer need it: Pacto cannot observe DNS or a workload's
+// mounts, so it never clears one on its own. The rule reads the values a
+// block carries, never its kind: a host with an issuer is a certificate, a
+// gateway value is a route through a shared gateway.
+package prereq
+
+import (
+	"cmp"
+	"io/fs"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
+)
+
+// Gateway is what is read of a gateway service a route goes through: its
+// owner team, the environments its Stages deliver it to and the ones a
+// target reports it running in, the hosts its certificates cover and its
+// base domain per environment. A nil field was not read, so nothing is said
+// from it.
+type Gateway struct {
+	Owner     string
+	Delivered []string
+	Running   []string
+	Certs     []string
+	Domains   map[string]string
+}
+
+// Input is who the findings are for: the service and its owner team ("" when
+// unread), the environments the revision runs or will run in, whether it
+// already runs there (Delivered: the words say what fails now, never
+// "before you deliver"), and what is read of each gateway its routes name
+// (absent: not read, so nothing is said about it).
+type Input struct {
+	Service      string
+	Owner        string
+	Environments []string
+	Delivered    bool
+	Gateways     map[string]*Gateway
+}
+
+// Use is a fix Pacto makes itself: set Host on the block Block.
+type Use struct {
+	Block string `json:"block"`
+	Host  string `json:"host"`
+}
+
+// Finding is one prerequisite in a person's words. ID tells two findings of
+// one block apart (code:block:env:host); Team owns the next step and
+// TeamKind is the page that reaches it ("team" for a team, "service" for
+// the owner of a service Pacto read no team of); Who names that owner,
+// Action is the button that asks, and Request the text it copies; Short is
+// the finding in a few words, Solved how it reads once a change resolves
+// it.
+type Finding struct {
+	ID       string       `json:"id"`
+	Code     refusal.Code `json:"code" enum:"HostNeedsDnsRecord,GatewayNotRunning,WorkloadNeedsTls,GatewayCertMissing"`
+	Block    string       `json:"block"`
+	Env      string       `json:"env,omitempty" doc:"The environments it holds in, comma-separated; absent for every one"`
+	Host     string       `json:"host,omitempty"`
+	Text     string       `json:"text"`
+	Fix      string       `json:"fix"`
+	Solved   string       `json:"solved"`
+	Short    string       `json:"short"`
+	Team     string       `json:"team"`
+	TeamKind string       `json:"teamKind" enum:"team,service"`
+	Who      string       `json:"who"`
+	Action   string       `json:"action"`
+	Request  string       `json:"request"`
+	Use      *Use         `json:"use,omitempty"`
+}
+
+// dnsTeam is the team that owns the installation's DNS.
+// ponytail: always "platform"; read the certificate offering's owner when
+// an installation names another.
+const dnsTeam = "platform"
+
+// block is one configuration as the rule reads it: its string values, the
+// configuration whose values name it (On, "" none), its offering and its
+// host in each environment.
+type block struct {
+	name, on, offering string
+	values             map[string]string
+	hosts              map[string]string
+}
+
+func (b *block) route() bool {
+	if b == nil {
+		return false
+	}
+	_, gw := b.values["gateway"]
+	_, vis := b.values["visibility"]
+	return gw || vis
+}
+
+// ValuesIn is how a contract's configuration name reads in env: its values
+// with env's file over them (contract.ClaimsOf), its own values when the
+// files do not read or env is "".
+func ValuesIn(ct *contract.Contract, fsys fs.FS) func(name, env string) map[string]any {
+	var claims []contract.Claim
+	if fsys != nil {
+		claims, _ = contract.ClaimsOf(ct, fsys)
+	}
+	return func(name, env string) map[string]any {
+		base := map[string]any{}
+		if i := slices.IndexFunc(ct.Configurations, func(c contract.Configuration) bool { return c.Name == name }); i >= 0 {
+			base = ct.Configurations[i].Values
+		}
+		i := slices.IndexFunc(claims, func(c contract.Claim) bool { return c.Configuration == name })
+		if env == "" || i < 0 {
+			return base
+		}
+		var given any
+		if v, ok := claims[i].Environments[env]; ok {
+			given = v
+		}
+		out, _ := validation.EffectiveValues(base, given).(map[string]any)
+		return out
+	}
+}
+
+// blocksOf is every configuration of ct that names a ref.
+func blocksOf(ct *contract.Contract, fsys fs.FS, envs []string) []*block {
+	in := ValuesIn(ct, fsys)
+	var out []*block
+	for _, c := range ct.Configurations {
+		if c.Ref == "" {
+			continue
+		}
+		b := &block{name: c.Name, offering: OfferingOfRef(c.Ref), values: map[string]string{}, hosts: map[string]string{}}
+		for k, v := range c.Values {
+			if s, ok := v.(string); ok {
+				b.values[k] = s
+			}
+		}
+		for _, e := range envs {
+			if h, _ := in(c.Name, e)["host"].(string); h != "" {
+				b.hosts[e] = h
+			}
+		}
+		for _, o := range ct.Configurations {
+			if o.Name != c.Name && slices.Contains(ValueStrings(o.Values), c.Name) {
+				b.on = o.Name
+				break
+			}
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+// OfferingOfRef is the offering a configuration ref names: the last path
+// segment of its repository.
+func OfferingOfRef(ref string) string {
+	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
+	return repo[strings.LastIndex(repo, "/")+1:]
+}
+
+// ValueStrings are the string values of values, depth first in key order.
+func ValueStrings(values any) []string {
+	switch v := values.(type) {
+	case string:
+		return []string{v}
+	case map[string]any:
+		var out []string
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			out = append(out, ValueStrings(v[k])...)
+		}
+		return out
+	case []any:
+		var out []string
+		for _, e := range v {
+			out = append(out, ValueStrings(e)...)
+		}
+		return out
+	}
+	return nil
+}
+
+// GatewayOf reads a gateway service's contract ct (its files fsys): its
+// owner team, the hosts its certificates cover (a configuration whose
+// values set both a host and an issuer) and its base domain in each of envs
+// (the part under "*." of a wildcard host one of its configurations serves
+// there, "" where none does). Where it is delivered and runs is the
+// caller's read.
+func GatewayOf(ct *contract.Contract, fsys fs.FS, envs []string) *Gateway {
+	g := &Gateway{Owner: ct.Service.Owner.Team, Certs: []string{}, Domains: map[string]string{}}
+	in := ValuesIn(ct, fsys)
+	for _, c := range ct.Configurations {
+		host, _ := c.Values["host"].(string)
+		if issuer, _ := c.Values["issuer"].(string); host != "" && issuer != "" {
+			g.Certs = append(g.Certs, host)
+		}
+	}
+	for _, e := range envs {
+		for _, c := range ct.Configurations {
+			if d := wildcard(in(c.Name, e)); d != "" {
+				g.Domains[e] = d
+				break
+			}
+		}
+	}
+	return g
+}
+
+var hostKey = regexp.MustCompile(`(?i)host(name)?$`)
+
+// wildcard is the base of the first wildcard host v sets at a field named
+// host or hostname, at any depth in key order; "" for none.
+func wildcard(v any) string {
+	switch x := v.(type) {
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			if s, ok := x[k].(string); ok && hostKey.MatchString(k) && strings.HasPrefix(s, "*.") {
+				return s[2:]
+			}
+		}
+		for _, k := range slices.Sorted(maps.Keys(x)) {
+			if d := wildcard(x[k]); d != "" {
+				return d
+			}
+		}
+	case []any:
+		for _, e := range x {
+			if d := wildcard(e); d != "" {
+				return d
+			}
+		}
+	}
+	return ""
+}
+
+// Covers reports whether a certificate for cert covers host: the same name,
+// or one label under its wildcard.
+func Covers(cert, host string) bool {
+	c, h := strings.ToLower(cert), strings.ToLower(host)
+	if c == h {
+		return true
+	}
+	rest, ok := strings.CutSuffix(h, c[min(1, len(c)):])
+	return strings.HasPrefix(c, "*.") && ok && rest != "" && !strings.Contains(rest, ".")
+}
+
+// Of is every prerequisite ct's blocks (its files fsys) need for in.
+func Of(ct *contract.Contract, fsys fs.FS, in Input) []Finding {
+	blocks := blocksOf(ct, fsys, in.Environments)
+	by := map[string]*block{}
+	for _, b := range blocks {
+		by[b.name] = b
+	}
+	var out []Finding
+	for _, b := range blocks {
+		out = append(out, in.certificate(b, by[b.on])...)
+		out = append(out, in.route(b)...)
+	}
+	for i := range out {
+		f := &out[i]
+		f.ID = strings.Join([]string{string(f.Code), f.Block, f.Env, f.Host}, ":")
+		f.Who = "team " + contract.TeamName(f.Team)
+		if f.TeamKind == "service" {
+			f.Who = "the owner of " + f.Team
+		}
+	}
+	return out
+}
+
+// certificate is what a certificate block b, on target t (nil: none),
+// needs: the workload change of a block the app connects to, and a DNS
+// record for a host the cluster does not resolve.
+func (in Input) certificate(b, t *block) []Finding {
+	host, issuer := b.values["host"], b.values["issuer"]
+	if host == "" || issuer == "" {
+		return nil
+	}
+	var out []Finding
+	// a gateway serves its certificate, so only a block the app connects to as a client takes the workload change
+	if t != nil && !t.route() && (familyOf(t.offering) != "" || portOf(t.offering) != "") {
+		x := tlsRecord(in.Service, b.name, host, t.name)
+		vs := tlsVars(x, t.offering)
+		own, kind := in.Owner, "team"
+		if own == "" {
+			own, kind = in.Service, "service"
+		}
+		pairs := make([]string, len(vs))
+		for i, v := range vs {
+			pairs[i] = v.name + "=" + v.value
+		}
+		words := x.changeWords(vs)
+		out = append(out, Finding{Code: refusal.WorkloadNeedsTls, Block: b.name, Short: "the workload change for " + b.name + " is not seen yet",
+			Solved: in.Service + " no longer connects to " + t.name + " over " + b.name, Team: own, TeamKind: kind, Action: "Copy the workload change",
+			Request: "Change " + words + ": " + strings.Join(pairs, ", ") + ". The snippet for each environment is under What the app receives on " + in.Service + " uses " + t.name + ".",
+			Text:    "Pacto does not edit your workload: until " + words + ", " + in.Service + " connects to " + t.name + " without checking its certificate. Pacto cannot see the mount yet, so this stays open after you deliver.",
+			Fix:     "Copy the snippet under What the app receives on " + in.Service + " uses " + t.name + ", one for each environment, into the workload of " + in.Service + "."})
+	}
+	// a route's host is its gateway's DNS
+	if validation.InClusterHost(host) || t.route() {
+		return out
+	}
+	to, what := in.Service, "service"
+	if b.on != "" {
+		to, what = b.on, "block"
+	}
+	// the fix Pacto makes itself, offered only when the one host rule accepts it (cold test 15 B1), and never once
+	// delivered: a certificate's host is set once, so a running one keeps its name
+	var use *Use
+	if !in.Delivered && validation.HostAllowedFor(to, issuer, nil) {
+		use = &Use{Block: b.name, Host: to}
+	}
+	fails := "deliver once it exists"
+	if in.Delivered {
+		fails = "TLS fails until it exists"
+	}
+	fix := "Request the DNS record from " + dnsTeam + ": " + fails + "."
+	if use != nil {
+		fix = "Request the DNS record from " + dnsTeam + " (" + fails + "), or use " + to + ", the name the app already reaches it by inside the cluster: it needs no DNS record."
+	}
+	where := ""
+	if len(in.Environments) > 0 {
+		where = " in " + AndList(in.Environments)
+	}
+	return append(out, Finding{Code: refusal.HostNeedsDnsRecord, Block: b.name, Host: host, Short: "no DNS record for " + host + " yet",
+		Solved: b.name + " no longer needs a DNS record for " + host, Team: dnsTeam, TeamKind: "team", Action: "Request the DNS record from " + dnsTeam,
+		Request: "Please add a DNS record for " + host + " that points at " + to + ", the " + what + " of " + in.Service + where + ": its certificate " + b.name + " is valid for that name, and Pacto creates no DNS record.",
+		Text:    b.name + " is valid for " + host + ", and Pacto creates no DNS record for it: until " + dnsTeam + " points " + host + " at " + to + ", the app cannot reach " + to + " by that name and TLS fails.",
+		Fix:     fix, Use: use})
+}
+
+// route is what an address through a shared gateway needs in each
+// environment the change reaches, with that environment's own host: a
+// certificate of the gateway that covers it, a DNS record when it is not
+// under the gateway's base domain there, and the gateway running there.
+func (in Input) route(b *block) []Finding {
+	gw := b.values["gateway"]
+	g := in.Gateways[gw]
+	if gw == "" || g == nil {
+		return nil
+	}
+	owner, kind, ask := cmp.Or(g.Owner, gw), "team", "Ask team "+contract.TeamName(g.Owner)
+	if g.Owner == "" {
+		kind, ask = "service", "Ask the owner of "+gw
+	}
+	type hostEnvs struct {
+		host string
+		envs []string
+	}
+	var byHost []hostEnvs
+	envs := in.Environments
+	each := envs
+	if len(each) == 0 {
+		each = []string{""}
+	}
+	for _, e := range each {
+		h := cmp.Or(b.hosts[e], b.values["host"])
+		if h == "" || strings.Contains(h, "*") {
+			continue
+		}
+		i := slices.IndexFunc(byHost, func(x hostEnvs) bool { return x.host == h })
+		if i < 0 {
+			byHost, i = append(byHost, hostEnvs{host: h}), len(byHost)
+		}
+		if e != "" {
+			byHost[i].envs = append(byHost[i].envs, e)
+		}
+	}
+	inEnvs := func(es []string) string {
+		if len(es) == 0 {
+			return ""
+		}
+		return " in " + AndList(es)
+	}
+	var out []Finding
+	for _, x := range byHost {
+		if g.Certs == nil || slices.ContainsFunc(g.Certs, func(c string) bool { return Covers(c, x.host) }) {
+			continue
+		}
+		cover := "which has no certificate"
+		its := gw + " has no certificate"
+		if len(g.Certs) > 0 {
+			cover, its = "whose certificates cover only "+AndList(g.Certs), "its certificates cover only "+AndList(g.Certs)
+		}
+		out = append(out, Finding{Code: refusal.GatewayCertMissing, Block: b.name, Host: x.host, Env: strings.Join(x.envs, ","),
+			Short: "no certificate of " + gw + " covers " + x.host, Solved: gw + " has a certificate for " + x.host, Team: owner, TeamKind: kind, Action: ask,
+			Request: "Please add a certificate for " + x.host + " to " + gw + ": " + Possessive(in.Service) + " address https://" + x.host + "/" + inEnvs(x.envs) + " goes through " + gw + ", " + cover + ".",
+			Text:    "https://" + x.host + "/ goes through " + gw + ", and " + its + ": TLS fails for " + x.host + inEnvs(x.envs) + " until one covers it.",
+			Fix:     ask + " for a certificate that covers " + x.host + "."})
+	}
+	for _, x := range byHost {
+		if g.Domains == nil {
+			break
+		}
+		var off, bases []string
+		for _, e := range x.envs {
+			d := strings.ToLower(g.Domains[e])
+			h := strings.ToLower(x.host)
+			if d != "" && h != d && !strings.HasSuffix(h, "."+d) {
+				off = append(off, e)
+				if !slices.Contains(bases, g.Domains[e]) {
+					bases = append(bases, g.Domains[e])
+				}
+			}
+		}
+		if len(off) == 0 {
+			continue
+		}
+		out = append(out, Finding{Code: refusal.HostNeedsDnsRecord, Block: b.name, Host: x.host, Env: strings.Join(off, ","),
+			Short: "no DNS record for " + x.host + " yet", Solved: b.name + " no longer needs a DNS record for " + x.host, Team: dnsTeam, TeamKind: "team", Action: "Request the DNS record from " + dnsTeam,
+			Request: "Please add a DNS record for " + x.host + " that points at " + gw + " in " + AndList(off) + ": " + Possessive(in.Service) + " address goes through " + gw + ", and " + x.host + " is not under its base domain there, so no record of the gateway covers it.",
+			Text:    "https://" + x.host + "/ is not under " + Possessive(gw) + " base domain in " + AndList(off) + ", and Pacto creates no DNS record: the address does not answer there until " + dnsTeam + " points " + x.host + " at " + gw + ".",
+			Fix:     "Request the DNS record from " + dnsTeam + ", or use an address under " + AndList(bases) + "."})
+	}
+	runs := g.Running
+	if runs == nil {
+		runs = g.Delivered
+	}
+	if runs == nil {
+		return out
+	}
+	var miss, placed []string
+	for _, e := range envs {
+		if slices.Contains(runs, e) {
+			continue
+		}
+		miss = append(miss, e)
+		if g.Running != nil && slices.Contains(g.Delivered, e) {
+			placed = append(placed, e)
+		}
+	}
+	if len(miss) == 0 {
+		return out
+	}
+	not, verb := gw+" does not run in "+AndList(miss)+" yet", "deliver"
+	if len(placed) == len(miss) {
+		not, verb = gw+" is delivered to "+AndList(miss)+", but no target reports it running there yet", "start"
+	}
+	// the addresses that wait, each environment's own (said once when they are the same)
+	var at []string
+	for _, x := range byHost {
+		if len(x.envs) == 0 || slices.ContainsFunc(x.envs, func(e string) bool { return slices.Contains(miss, e) }) {
+			at = append(at, "https://"+x.host+"/")
+		}
+	}
+	addr := Possessive(in.Service) + " address"
+	if len(at) > 0 {
+		addr += " " + AndList(at)
+	}
+	return append(out, Finding{Code: refusal.GatewayNotRunning, Block: b.name, Env: strings.Join(miss, ","),
+		Short: gw + " not running" + inEnvs(miss) + " yet", Solved: addr + " no longer waits for " + gw + " in " + AndList(miss), Team: owner, TeamKind: kind, Action: ask,
+		Request: "Please " + verb + " " + gw + " in " + AndList(miss) + ": " + addr + " answers there only once " + gw + " runs there.",
+		Text:    addr + " answers in " + AndList(miss) + " only once " + gw + " runs there: " + not + ".",
+		Fix:     ask + " to " + verb + " " + gw + " in " + AndList(miss) + "."})
+}
+
+// tls is the one TLS record (cold test 12 C2 and 16 C1): what a certificate
+// cert on block target the app app connects to changes in the app's
+// workload. The workload mounts the certificate Secret's ca.crt at
+// /etc/tls/<cert>; the connection gains <PREFIX>SSLROOTCERT and, where the
+// client takes a URI, <PREFIX>TLS_URI.
+type tls struct{ cert, host, mount, app, target, prefix string }
+
+type envVar struct{ name, value string }
+
+var notAlnum = regexp.MustCompile(`[^A-Za-z0-9]+`)
+
+func tlsRecord(app, cert, host, target string) tls {
+	prefix := strings.ToUpper(strings.Trim(notAlnum.ReplaceAllString(target, "_"), "_")) + "_"
+	return tls{cert: cert, host: host, mount: "/etc/tls/" + cert + "/ca.crt", app: app, target: target, prefix: prefix}
+}
+
+// ponytail: by the offering's name, as the dashboard's What the app receives
+// reads it; the interface family and an example port in the catalog when
+// every offering declares them.
+var ports = []struct {
+	re   *regexp.Regexp
+	port string
+}{
+	{regexp.MustCompile(`postgres`), "5432"}, {regexp.MustCompile(`mysql|maria`), "3306"}, {regexp.MustCompile(`redis|valkey|cache`), "6379"},
+	{regexp.MustCompile(`kafka`), "9092"}, {regexp.MustCompile(`nats`), "4222"}, {regexp.MustCompile(`rabbit|amqp`), "5672"},
+}
+
+func portOf(offering string) string {
+	for _, p := range ports {
+		if p.re.MatchString(offering) {
+			return p.port
+		}
+	}
+	return ""
+}
+
+var relational, keyValue = regexp.MustCompile(`postgres|mysql|maria`), regexp.MustCompile(`redis|valkey|cache`)
+
+func familyOf(offering string) string {
+	switch {
+	case relational.MatchString(offering):
+		return "relational"
+	case keyValue.MatchString(offering):
+		return "keyValue"
+	}
+	return ""
+}
+
+// tlsVars are the variables the connection gains: the CA file always, a URI
+// that checks the server where the client takes one.
+func tlsVars(x tls, offering string) []envVar {
+	at := x.host
+	if p := portOf(offering); p != "" {
+		at += ":" + p
+	}
+	out := []envVar{{x.prefix + "SSLROOTCERT", x.mount}}
+	switch familyOf(offering) {
+	case "relational":
+		out = append(out, envVar{x.prefix + "TLS_URI", offering + "://app@" + at + "/" + strings.ReplaceAll(x.target, "-", "_") + "?sslmode=verify-full&sslrootcert=" + x.mount})
+	case "keyValue":
+		out = append(out, envVar{x.prefix + "TLS_URI", "rediss://" + at})
+	}
+	return out
+}
+
+func (x tls) changeWords(vs []envVar) string {
+	names := make([]string, len(vs))
+	for i, v := range vs {
+		names[i] = v.name
+	}
+	return "the workload of " + x.app + " mounts ca.crt from the Secret of " + x.cert + " at " + x.mount + " and reads " + AndList(names)
+}
+
+// AndList is xs as "a, b and c".
+func AndList(xs []string) string {
+	if len(xs) < 2 {
+		return strings.Join(xs, "")
+	}
+	return strings.Join(xs[:len(xs)-1], ", ") + " and " + xs[len(xs)-1]
+}
+
+// Possessive is s's, s' when s ends in s.
+func Possessive(s string) string {
+	if strings.HasSuffix(strings.ToLower(strings.TrimSpace(s)), "s") {
+		return s + "'"
+	}
+	return s + "'s"
+}
+
+// The families KeepsNoBackup reads: a backup keeps one, and a bucket is
+// what a database records its changes in for a point-in-time restore.
+const (
+	BackupFamily = "backup"
+	ObjectFamily = "object"
+)
+
+// KeepsNoBackup is the one rule for a data box that keeps no backup (cold
+// test 14 C5, 15): its offering schema sch declares what it restores, it is
+// no backup itself (family, its offering's interface family), and none of
+// the other configurations its values name (their families, named) is a
+// backup or a bucket it records its changes in. The fleet's Backups answer
+// and NoBackup item and the plan of a service change read it.
+func KeepsNoBackup(sch map[string]any, family string, named []string) bool {
+	return len(schemax.Restores(sch)) > 0 && family != BackupFamily && !slices.Contains(named, BackupFamily) && !slices.Contains(named, ObjectFamily)
+}

@@ -65,13 +65,15 @@
   import { keepPreview, keptPreview, dropPreview, discardPreview, discardHeld, previewStatus, previewPublished, previewPhase, resourceWord } from '../../data/previews.ts';
   import { loadIso, serviceNames, teamDomain, type ServiceModel, type ServiceNames } from '../../data/builder/reads.ts';
   import { focusField } from '../../kit/post.ts';
-  import { boxesOf, prereqsFor, portsOf, boxHref, gatewayFacts, declaredOf, storesOf, runPlate, carriedBetween, carriesLine, type Store, type BoxRun } from '../../data/builder/reads.ts';
+  import { boxesOf, prereqsFor, addBackupHref, portsOf, boxHref, gatewayFacts, declaredOf, storesOf, runPlate, carriedBetween, carriesLine, type Store, type BoxRun } from '../../data/builder/reads.ts';
   import PublicAddress from './PublicAddress.svelte';
   import LogView from '../../kit/LogView.svelte';
   import { attention, nextOf } from '../../data/attention.svelte.ts';
-  import { versionChecks, nextSteps, defaultsIn, prereqChecks, backupChecks, secretChecks, deliverOf } from './review.ts';
+  import { nextSteps, deliverOf } from './review.ts';
+  import { prereqOf, resolvedBy, askTeam, type Prereq } from '../../data/prereq.ts';
+  import { fromServer, type Act as Action, type Said } from '../../data/served.ts';
+  import type { Step } from '../../kit/readiness.ts';
   import { newestFirst } from '../../data/versions.ts';
-  import { prereqsOf, inCluster, internalIssuer, resolvedBy, type Prereq } from '../../data/prereq.ts';
   import { mapPlan } from '../../data/builder/mapReview.ts';
   import { edFrom, edGraph, edAvail, availIn, mapChanges, mapYaml, readMap, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { byEnvOrder } from '../../data/builder/reads.ts';
@@ -83,7 +85,7 @@
   import { toastAct, mayNow, may, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
-  import { gwCovered, coveredSchema, tlsVarsOn, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { gwCovered, coveredSchema, tlsVarsOn, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -471,26 +473,22 @@
   $effect(() => { const vs = [...carriedPub, nextV]; let on = true; void newestFirst(vs).then((o) => { if (on) carriedOrder = o; }, () => { if (on) carriedOrder = []; }); return () => { on = false; }; });
   const carried = $derived.by(() => { const rows = carriedRows, pub = carriedPub; return rows.flatMap((r) => { const runs = r.vers[0] ?? '', cs = runs ? carriedBetween(carriedOrder, pub, runs, nextV) : []; return cs.length ? [`${carriesLine(r.env, runs, cs).replace(/^Also ships/, `Delivering ${nextV} to ${r.env} also ships`)}.`] : []; }).join(' '); });
   const bump = $derived(!nextV ? '' : model?.version && model.version !== nextV ? `${scope} ${nextV} follows ${model.version}, the newest published.\n${runsNow ? `${runsNow[0].toUpperCase()}${runsNow.slice(1)}; each keeps its version until ${nextV} is delivered there.${carried ? '\n' + carried.split('. ').join('.\n') : ''}` : `Nothing runs ${scope} yet.`}` : `${scope} gets its first version, ${nextV}.`);
-  // C9: what Pacto flags after the publish, said in the review: a resource this adds is ready before the version that
-  // reads its connection Secret runs anywhere (the same check as the PROVISIONING_NONCONFORMANT finding)
-  // the review's findings, the blocking ones first (ChangeFlow sorts): a route that would answer nowhere, then what the
-  // service does not use until its new version is delivered
-  // the range the service accepts for each block it calls, by name and by offering: a version outside it is a finding (r5 C19)
-  const accepts = $derived(Object.fromEntries((model?.deps ?? []).flatMap((d) => (d.compatibility ? [[d.name, d.compatibility], ...(d.offering ? [[d.offering, d.compatibility]] : [])] : []))) as Record<string, string>);
-  // and what only happens after publishing is the next step, never a finding (r5 C2)
-  // cold test 14 B3: the one prerequisite rule, as the approve dialog and the service page read it
-  // cold test 17 B2: each route (a block that names a gateway, or a route connection) with its address in every environment
-  const gwOfX = (x: CNode | CEdge) => (x.kind === 'route' ? node(c, x.to)?.name ?? '' : x.kind === 'offering' ? String(x.values?.gateway ?? '') : '');
-  const prereqs = $derived(prereqsOf(prereqBlocks(c, c.nodes.find((n) => n.kind === 'service' && n.name === scope)?.id, (x) => (gwOfX(x) ? Object.fromEntries(addrOf(x, gwOfX(x)).map((a) => [a.env, a.host])) : undefined)), { svc: scope, envs: runsIn, gateways: gwFacts, owner: model?.team }));
+  // R15-fields: every finding Review lists is the server's, never one the builder computes: the plan's notes it marks a
+  // warning (a version the service does not accept, the connection Secret a data block gives the workload, a block that
+  // keeps no backup, a route that answers nowhere) and its prerequisites (pkg/prereq, the one rule the approve dialog and
+  // the service page read through GET /api/fleet/prerequisites), each with the one action it carries here
+  const planned = $derived(flow.plans.flatMap((p) => (p.plan ? [p.plan] : [])));
+  const prereqs = $derived(planned.flatMap((p) => p.prerequisites ?? []).map(prereqOf));
   // cold test 15 C1: what the published version needs, so Review says what this change resolves beside what stays open
-  // (cold test 17 B2: the published version's findings from the one loader the service page reads, prereqsFor)
+  // (cold test 17 B2: the published version's findings from the one loader the service page reads, prereqsFor, in the
+  // environments the plan judged: where the service's targets run)
   let pubPre = $state<Prereq[]>([]);
-  $effect(() => { const s = scope, envs = [...runsIn]; let on = true; void live.tick; untrack(() => { pubPre = []; if (s) void prereqsFor(s, { envs, delivered: true }).then((x) => { if (on) pubPre = x; }, () => {}); }); return () => { on = false; }; });
-  const resolved = $derived(resolvedBy(pubPre, prereqs));
-  // a route whose gateway runs nowhere the service runs is the plan's note (RouteServesNoEnvironment), which Review lists;
-  // the gateway's own not-running prerequisite then says nothing more
-  const routeApart = $derived(flow.plans.some((p) => p.plan?.notes?.some((x) => x.code === 'RouteServesNoEnvironment')));
-  const checks = $derived.by(() => [...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeApart), ...resolved]), ...backupChecks(c, offs, runsIn, scope && model ? scope : ''), ...secretChecks(c, offs, scope, me?.id, (id) => { sel = id; flow.reset(); }), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id, runsAs: model ? '' : adopting }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it with Discard in its row once you are done trying the change.` }] : [])]);
+  $effect(() => { const s = scope; let on = true; void live.tick; untrack(() => { pubPre = []; if (s) void prereqsFor(s, { envs: [], delivered: true }).then((x) => { if (on) pubPre = x; }, () => {}); }); return () => { on = false; }; });
+  // the service's own plan answers its prerequisites; until it does (no plan yet, or a refusal), nothing is resolved
+  const svcPlanned = $derived(planned.some((p) => p.kind === 'service'));
+  const resolved = $derived(svcPlanned ? resolvedBy(pubPre, prereqs) : []);
+  // what a selected block needs: the plan's answer once the change is planned, else the published version's
+  const blockPre = $derived(svcPlanned ? prereqs : pubPre);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
   // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
@@ -1033,7 +1031,7 @@
     if (attachable(o.n, P) && !onto && !named) { const ask = rankedTargets(c, o.n, P, offs, sel, '', me?.id); if (ask.length > 1) { choices = { from: '', ids: ask, fold: true, item: item.key }; say(`Where does ${o.n} go? Pick the block it attaches to.`); return; } }
     let n: CNode | undefined;
     // a storage location is written as the form shows it, so a restored draft holds it too (cold test 6, B1 and C19)
-    const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)), vs = defaultsIn(o, accepts[o.n]);
+    const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)), vs = defaultsOf(o);
     const dup = attachable(o.n, P) ? '' : dupOf(item);
     edit(() => { n = addNode(c, { kind: 'offering', name: uniqName(c, o.n), offering: o.n, values: loc && !vs[loc.k] ? { ...vs, [loc.k]: storageLocations(o)[0] } : vs }); });
     const selBefore = sel;
@@ -1254,6 +1252,21 @@
 
   // ── preview: the reviewed services in a temporary environment (vcluster by default), read live ──
   let pv = $state<BlockPreview | null>(null);
+  // the action a served note carries here: the request a prerequisite asks its owning team for (the prerequisite the note
+  // is, by its code, block and words), the claim whose keys the app must read, the builder's backup
+  const actOf = (n: Said & { path?: string }): Action => {
+    const b = n.path?.split('.')[1] ?? '', pre = prereqs.find((p) => p.code === n.code && p.block === b && p.text === n.message);
+    if (pre) return { act: pre.action, run: () => askTeam(pre) };
+    const claim = c.edges.find((e) => e.kind === 'claim' && e.from === me?.id && node(c, e.to)?.name === b);
+    if (n.code === 'ConnectionSecretUnread' && claim) return { act: 'Show what the app must read', run: () => { sel = claim.id; flow.reset(); } };
+    return n.code === 'NoBackup' && scope && model ? { href: addBackupHref(scope, b, runsIn[0]) } : {};
+  };
+  // every note the plan marks a warning, prerequisites included (each is a note too), with its action
+  const served = $derived(planned.flatMap((p) => p.notes ?? []).filter((n) => n.warning).map((n) => fromServer(n, actOf(n))));
+  // and what only happens after publishing is the next step, never a finding (r5 C2): one this change resolves is said
+  // as a step after it (cold test 15 C1), never a warning
+  const steps = $derived<Step[]>([...resolved.map((p) => ({ code: 'resolved', text: `Resolved by this change: ${p.solved}.` })), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id, runsAs: model ? '' : adopting }),
+    ...(pv ? [{ code: 'preview-open', text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it with Discard in its row once you are done trying the change.` }] : [])]);
   // cold test 15 C11: when this browser started a temporary environment, so its logs leave out lines from before it
   const PV_START = 'pacto:pv-start:';
   const pvSince = $derived.by(() => { try { return pv ? localStorage.getItem(PV_START + pv.environment) ?? '' : ''; } catch { return ''; } });
@@ -1595,7 +1608,7 @@
 <!-- cold test 13 M5: what each attach action adds on the block, from its offering's catalog summary (one rule for every attachable) -->
 {#snippet attachWhy(n: CNode)}{@const why = attachActs(n).map((a) => [a, palette.find((p) => p.offering === a)?.sum ?? ''] as const).filter(([, w]) => w)}{#if why.length}<ul class="more cb-attachwhy">{#each why as [a, w] (a)}<li data-cb-attachwhy={a}>{a} on {n.name}: {w}</li>{/each}</ul>{/if}{/snippet}
 <!-- What the app receives over one claim: the one list (ConnectionEnv) a connection's panel and an attached block's panel draw -->
-{#snippet appGets(e: CEdge)}{@const t = node(c, e.to)}{@const f = node(c, e.from)}{#if t}<ConnectionEnv {c} edge={e} offering={t.offering ?? ''} fam={offs.find((o) => o.n === t.offering)?.fam ?? ''} env={shownEnv} envs={shownEnvs} domain={f?.name === scope ? model?.domain ?? '' : ''} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === e.id); if (!x) return; x.env = m; const tt = x.pub ? node(c, x.to) : undefined; if (tt) tt.changed = true; })} />{/if}{/snippet}
+{#snippet appGets(e: CEdge)}{@const t = node(c, e.to)}{@const f = node(c, e.from)}{#if t}<ConnectionEnv {c} edge={e} offering={t.offering ?? ''} dnsHosts={blockPre.flatMap((p) => (p.code === 'HostNeedsDnsRecord' && p.host ? [p.host] : []))} fam={offs.find((o) => o.n === t.offering)?.fam ?? ''} env={shownEnv} envs={shownEnvs} domain={f?.name === scope ? model?.domain ?? '' : ''} disabled={!can} onchange={(m) => edit(() => { const x = c.edges.find((y) => y.id === e.id); if (!x) return; x.env = m; const tt = x.pub ? node(c, x.to) : undefined; if (tt) tt.changed = true; })} />{/if}{/snippet}
 {#snippet depAdd(k: string, f: JsonSchema)}{@const dep = f['x-pacto-dependency']}{#if dep && !f.enum?.length && depAddable(dep)}<p class="more" data-cb-nodep={dep}>{scope} has no {dep} yet. <button type="button" class="linkb" data-cb-adddep={dep} onclick={() => addDep(selN!, k, dep)}>Add one</button></p>{/if}{/snippet}
 <!-- Build > A service, level 1 (the three doors): its page of its own names its level; the service page's Edit has its own trail -->
 <Crumb parts={embedded ? [...(qp.get('from') && !qp.get('from')!.startsWith('service:') ? [[builderOrigin(qp.get('from'), '', qp.get('back') ?? '')[0], builderOrigin(qp.get('from'), '', qp.get('back') ?? '')[1]] as [string, string]] : []), [scope, svcHref(scope)], [intentSaid]] : qp.get('from') ? [[origin[0], origin[1]], [intentSaid]] : [[intentSaid]]} level={1} />
@@ -1655,7 +1668,7 @@
         {#if pv}<!-- RC17 (V29a, R18-24/28): the temporary environment's row below owns its one entry (Open app with an
         address, else Open status and logs) and the Draft / Temporary environment switch: no second Open here that does
         nothing visible --><span class="visually-hidden" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {pv.environment} below</span>{:else}<Act action={svcTeam ? { owner: svcTeam, verb: 'create', what: 'a temporary environment' } : ownWant('create', 'a temporary environment')} class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!nChanges, 'Add or change something first.'], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : TRY_WORD}</Act>{/if}</p>{/snippet}
-      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} {checks} notes={routeNotes} after={nChanges || flow.published.length ? after : null} {gateways} drawer edit={bar} />
+      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} checks={served} then={steps} notes={routeNotes} after={nChanges || flow.published.length ? after : null} {gateways} drawer edit={bar} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
         <!-- Move to… and a drop on another surface: one confirm, its draft change in words; Esc or Cancel changes nothing -->
@@ -1719,7 +1732,7 @@
       {:else if can}<button type="button" class="btn danger sm" data-cb-rmedge="1" onclick={() => dropEdge(selEdge.id)}>Remove connection</button>{/if}
       <!-- what it runs and Detach first, then what the app receives: the status is never below the fold (cold test 2 M4) -->
       <!-- cold test 17 B2: what the route waits on outside Pacto, the same findings Review and the service page list -->
-      {@render findings(prereqs.filter((p) => p.block === (selEdge.kind === 'route' ? routeCfg(c, selEdge) : selEdge.kind === 'attach' ? node(c, selEdge.from)?.name : '')))}
+      {@render findings(blockPre.filter((p) => p.block === (selEdge.kind === 'route' ? routeCfg(c, selEdge) : selEdge.kind === 'attach' ? node(c, selEdge.from)?.name : '')))}
       {#if selEdge.kind === 'route' && eb && !selEdge.pub}{#if pvShow}{@render pvAddr()}{:else}<PublicAddress lines={addrOf(selEdge, eb.name)} one={!tunable(offOfAddr(selEdge), 'host')} gw={eb.name} facts={gwFacts[eb.name]} disabled={!can} onset={(e, h) => setAddr(selEdge, eb.name, e, h)} check={addrPlan} />{/if}{/if}
       {#if selEdge.kind === 'claim' && eb}{@render appGets(selEdge)}{/if}
       <!-- cold test 17 C1: the panel that opens right after attaching (this attachment) says what changes for the app too -->
@@ -1733,8 +1746,8 @@
            its panel draws that connection's one list (what Pacto delivers and what you add) and the open to-do the service page
            and Review list too, as soon as it is attached, until runtime shows the change -->
       {#if isBackup(selN.offering)}{@const bt = c.edges.find((x) => x.kind === 'attach' && (x.from === selN?.id || x.to === selN?.id))}<p class="cb-lead" data-cb-backupline>{backupLine(selN, bt ? node(c, bt.from === selN.id ? bt.to : bt.from)?.name ?? '' : '')}.</p>{/if}
-      {#each attachedClaims(selN) as ce, i (ce.id)}<details class="cb-appgets" data-cb-appgets={node(c, ce.to)?.name} data-cb-appchanges={i === 0 && prereqs.some((p) => p.block === selN?.name) ? '' : undefined} open={!selN.pub}><summary class="h4">What changes for your app</summary>{#if i === 0}{@render todos(prereqs.filter((p) => p.block === selN?.name))}{/if}{@render appGets(ce)}</details>{/each}
-      {#if !attachedClaims(selN).length}{@render findings(prereqs.filter((p) => p.block === selN?.name))}{/if}
+      {#each attachedClaims(selN) as ce, i (ce.id)}<details class="cb-appgets" data-cb-appgets={node(c, ce.to)?.name} data-cb-appchanges={i === 0 && blockPre.some((p) => p.block === selN?.name) ? '' : undefined} open={!selN.pub}><summary class="h4">What changes for your app</summary>{#if i === 0}{@render todos(blockPre.filter((p) => p.block === selN?.name))}{/if}{@render appGets(ce)}</details>{/each}
+      {#if !attachedClaims(selN).length}{@render findings(blockPre.filter((p) => p.block === selN?.name))}{/if}
       <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ...(renderOf(selN).length ? [['produces', 'Produces']] : []), ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
         <!-- a required value the block lacks, said as it opens and above its form, published or not (cold test 5 C17) -->
@@ -1783,7 +1796,7 @@
             {@const bk = backupOf(selN)}{#if bk}<p class="more" data-cb-backed>Backed up by {bk.name}, once published.</p>
             {:else if backupKind(selN) && can && (!selN.pub || (!dependsOnly(selN) && c.edges.some((e) => e.kind === 'claim' && e.to === selN.id)))}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}{#if can}{#each attachActs(selN) as a (a)}<button type="button" class="btn sm cb-attachact" data-cb-attachact={a} title="Adds {a} on {selN.name}" onclick={() => attachTo(a, selN)}>Add {a}</button>{/each}{@render attachWhy(selN)}{/if}
             {@const yg = unplaced.has(selN.id) ? '' : youGet(selOff, selN.values ?? {})}{#if yg}<p class="more" data-cb-youget>{Object.keys(selN.values ?? {}).length ? 'As set below, you get' : 'By default you get'} {yg}. Change any of it below.</p>{/if}
-            {@const hs = hostOf(selN)}{#if hs}{@const tn = node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name ?? ''}{@const iss0 = String(selN.values?.issuer ?? '')}<p class="more" data-cb-hostwhy>The host is the name the app reaches {tn} by: the certificate is valid for that name only, {internalIssuer(iss0) ? `under a domain your platform allows or, since ${iss0} is trusted only inside the platform, a name inside the cluster` : 'under a domain your platform allows'}. {inCluster(selN.values?.host || hs) ? `${selN.values?.host || hs} resolves inside the cluster, so it needs no DNS record.` : dnsWords(selN.values?.host || hs, tn)}</p>{/if}{#if hs && selN.values?.host !== hs && can}<p class="more cb-usehost"><span>Suggested: <code class="mono">{hs}</code>{inCluster(hs) ? ', which needs no DNS record' : ''}</span> <button type="button" class="btn sm" data-cb-usehost={hs} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: hs }; })} title="Use the host {hs}">Use {hs}</button></p>{/if}
+            {@const hs = hostOf(selN)}{@const dns = blockPre.find((p) => p.code === 'HostNeedsDnsRecord' && p.block === selN.name)}{@const pick = dns?.use?.host || hs}{#if hs}{@const tn = node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name ?? ''}<p class="more" data-cb-hostwhy>The host is the name the app reaches {tn} by: the certificate is valid for that name only, under a domain your platform allows or, for an issuer trusted only inside the platform, a name inside the cluster.{dns ? ` ${dnsWords(dns.host || hs, tn)}` : ''}</p>{/if}{#if pick && selN.values?.host !== pick && can}<p class="more cb-usehost"><span>Suggested: <code class="mono">{pick}</code>{dns?.use ? ', which needs no DNS record' : ''}</span> <button type="button" class="btn sm" data-cb-usehost={pick} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: pick }; })} title="Use the host {pick}">Use {pick}</button></p>{/if}
             {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else if unplaced.has(selN.id)}<p class="more" data-cb-settingslater>Its settings follow from what it goes on: attach it first, and Pacto suggests them for that block.</p>{:else}{#key selN.id}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager={selN.pub} proposed={!selN.pub} quiet checked={(rs) => { if (selN) answered = { id: selN.id, rs }; }} addable={depAddable} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/key}{/if}
             {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}
           {/if}

@@ -64,6 +64,7 @@ func (s *Server) registerProductOperations(api huma.API) {
 	s.registerRelatedOperation(api)
 	s.registerAffectedOperation(api)
 	s.registerBackupsOperation(api)
+	s.registerPrerequisitesOperation(api)
 	s.registerMapOperations(api)
 
 	huma.Register(api, huma.Operation{

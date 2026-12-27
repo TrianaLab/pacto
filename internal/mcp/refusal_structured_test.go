@@ -362,8 +362,10 @@ func TestToolsListSizeBudget(t *testing.T) {
 // agent help and main's delete-data arguments bring them to 174.7 KB, and
 // round 13's pacto_delivery_logs to 176.0 KB, and unified audit round 10's
 // field-owner rule on pacto_block_plan (R9-26) to 176.8 KB, and the
-// facts lane's pacto_fleet_facts (the dashboard's figures, RC12) to 178.1 KB.
-const toolChoiceCeiling = 178_200
+// facts lane's pacto_fleet_facts (the dashboard's figures, RC12) to 178.1 KB,
+// and pacto_fleet_get's prerequisites (the served prerequisite rule,
+// R15-fields) to 178.45 KB.
+const toolChoiceCeiling = 178_450
 
 // TestToolDescriptionsWithinBudget: on the largest server every tool's
 // description fits one answer's budget, so a client that shows one tool at a

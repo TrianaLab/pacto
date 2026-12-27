@@ -152,9 +152,11 @@ test.describe('UC-SERVICE-BUILD', () => {
     // the rename the attach makes is said, never silent
     await expect(page.locator('#toast')).toContainText('Renamed certificate to postgresql-certificate');
     // cold test 15 B1 and C5: attached with the internal issuer, it takes the name the app already reaches postgresql by
-    // (POSTGRESQL_HOST) at once, which needs no DNS record, and the form's own check accepts it
+    // (POSTGRESQL_HOST) at once, which needs no DNS record, and the form's own check accepts it; the panel asks for a DNS
+    // record only when the server says so (R15-fields)
     await named(page, 'postgresql-certificate').click();
-    await expect(view(page).locator('[data-cb-hostwhy]')).toContainText('postgresql resolves inside the cluster, so it needs no DNS record');
+    await expect(view(page).locator('[data-cb-hostwhy]')).toContainText('the name the app reaches postgresql by');
+    await expect(view(page).locator('[data-cb-hostwhy]')).not.toContainText('DNS record');
     await expect(view(page).locator('.cb-side input[name="p.host"]')).toHaveValue('postgresql');
     await expect(view(page).locator('[data-sf-live="host"]')).toHaveCount(0);
     await expect(view(page).locator('[data-cb-missing]:has-text("host")')).toHaveCount(0);
