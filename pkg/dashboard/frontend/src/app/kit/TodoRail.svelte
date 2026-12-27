@@ -90,8 +90,7 @@
     // the installation ladder proposal the reader may confirm (todo.review 'ladder:<digest>'): its one signed confirmation
     if (v.type === 'ladder') return { key: v.key, group, svc: '', title: 'Confirm the new environment', why: 'One signed confirmation adds it', href: '#/delivery', acts: [[v.key, 'Confirm']], owner: PLATFORM };
     // a preview the reader asked for
-    const pv = v.type === 'preview' ? previewItem(v.preview) : null;
-    if (pv) return pv;
+    if (v.type === 'preview') return previewItem(v.preview);
     if (v.type === 'ci') return { key: v.key, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories'), acts: [] };
     const { kind, name } = draftOfRow(r);
     return { key: `draft:${v.key}`, group, svc: '', title: `Review the draft: ${kind} ${name}`, why: '', href: draftHref({ kind, name }), acts: [] };

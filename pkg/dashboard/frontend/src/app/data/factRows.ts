@@ -14,6 +14,8 @@ type Row = FactRow | string;
 const txt = (r: Row) => r as string;
 // rowText: the row whole, as one key, label or href part, never cut (a cut is a reader of this module)
 export const rowText = (r: FactRow): string => r as unknown as string;
+// a count a row writes: absent, unknown, when the row writes no number there (RC60)
+const num = (x: string | undefined) => (x == null || x.trim() === '' || !Number.isFinite(Number(x)) ? undefined : Number(x));
 
 // a Stage row: "<service> <environment> (<namespace>/<name>)"
 export const stageOfRow = (r0: Row) => {
@@ -45,7 +47,7 @@ export const gateOfRow = (row0: Row) => {
   const v = new URLSearchParams(row);
   const s = (k: string) => v.get(k) ?? '';
   // a count the row does not write (or writes as no number) is absent, unknown, never 0 (RC60)
-  const n = (k: string) => { const x = v.get(k); return x == null || x.trim() === '' || !Number.isFinite(Number(x)) ? undefined : Number(x); };
+  const n = (k: string) => num(v.get(k) ?? undefined);
   // threshold: the gate's figures as the server's fields (pkg/facts GateThreshold, RC10), absent when it declares none
   return { type: s('type'), state: s('state'), rule: s('rule') as unknown as RuleWords, stages: n('stages'), holds: n('holds'), platform: s('platform') === 'true', group: s('group'), ...(v.get('block') ? { block: s('block') } : {}),
     ...(v.get('threshold') ? { threshold: JSON.parse(s('threshold')) as components['schemas']['Facts.GateThreshold'] } : {}) };
@@ -73,11 +75,17 @@ export const todoKeyOfRow = (group: 'decide' | 'fix' | 'review', r: Row): string
 // rowKeys: the first word of every row of the facts given, once all of them are known (null until then): the set a
 // drawing keeps its items to (a membership, never a list of its own)
 export const rowKeys = (...fs: Fact[]): Set<string> | null => (fs.every((f) => f.state === 'known') ? new Set(fs.flatMap((f) => (f.state === 'known' ? f.rows.map((r) => keyedRow(r).key) : []))) : null);
-// an exception row of security.exceptions (pkg/facts security): "<service>|<advisory id>"
-export const exceptionOfRow = (r0: Row) => {
-  const r = txt(r0);
-  const at = r.indexOf('|');
-  return { svc: at < 0 ? r : r.slice(0, at), id: at < 0 ? '' : r.slice(at + 1) };
+// an advisory row of security.advisories (pkg/facts advisoryRows): its fields as a query string, every one the security
+// lens draws (RC12: no page dresses an advisory from the overview's first 100); a count it does not write is unknown
+export const advisoryOfRow = (r: Row) => {
+  const v = new URLSearchParams(txt(r));
+  return { id: v.get('id') ?? '', package: v.get('package') ?? '', severity: v.get('severity') || 'unknown', services: num(v.get('services') ?? undefined), production: num(v.get('production') ?? undefined), productionKnown: v.get('productionKnown') === 'true' };
+};
+// an exception row of security.exceptions and security.expiringSoon (pkg/facts exceptionRows): its fields as a query
+// string, every one a reader draws (when it expires, who signed it, why)
+export const exceptionOfRow = (r: Row) => {
+  const v = new URLSearchParams(txt(r));
+  return { svc: v.get('service') ?? '', id: v.get('id') ?? '', version: v.get('version') ?? '', expires: v.get('expires') ?? '', signer: v.get('signer') ?? '', reason: v.get('reason') ?? '' };
 };
 // a draft row of drafts.pending and drafts.review: "<id> <kind> <name>"
 export const draftOfRow = (r0: Row) => {
@@ -110,9 +118,9 @@ export const targetOfRow = (k0: Row) => { const k = txt(k0); return { key: k, na
 // a counted row: "<label>: <count>" (a licence and the packages that carry it)
 export const countedRow = (r0: Row) => {
   const r = txt(r0);
-  const at = r.lastIndexOf(': '), x = at < 0 ? '' : r.slice(at + 2).trim();
+  const at = r.lastIndexOf(': ');
   // a row with no count, or one that is no number, says none: unknown, never 0 (RC60)
-  return at < 0 || x === '' || !Number.isFinite(Number(x)) ? { id: at < 0 ? r : r.slice(0, at), n: undefined } : { id: r.slice(0, at), n: Number(x) };
+  return at < 0 ? { id: r, n: undefined } : { id: r.slice(0, at), n: num(r.slice(at + 2)) };
 };
 // a validation finding row: "<severity> <code> <message>"
 export const checkedRow = (r0: Row) => {
@@ -136,10 +144,11 @@ export function resolvedOf(row0: Row): Resolved {
   const part = (k: string): Tri => wordOf('status.part', new RegExp(`\\b${k}=(\\w+)`).exec(rest)?.[1], "Can't tell") as Tri;
   return { env, published: part('published'), approved: part('approved'), delivered: part('delivered'), observed: part('observed'), conformant: part('conformant') };
 }
-// a preview row of todo.review: "preview:<environment> <ready> <seconds left> <service> <from>"; null for a row of anything else
+// a preview row of todo.review: "preview:<environment> <ready> <seconds left> <service> <from>"; null for a row of anything
+// else. Seconds left the row does not write (or writes as no number) are unknown, never 0, which reads as expired now
 export const previewOfRow = (r0: Row): PreviewTodo | null => {
   const [k = '', ready = '', ttl = '', service = '', from = ''] = txt(r0).split(' ');
-  return k.startsWith('preview:') ? { name: k.slice('preview:'.length), service, from, ready: ready === 'true', ttlLeft: Number(ttl) || 0 } : null;
+  return k.startsWith('preview:') ? { name: k.slice('preview:'.length), service, from, ready: ready === 'true', ttlLeft: num(ttl) } : null;
 };
 // a row of todo.review: the installation ladder proposal ("ladder:<digest>"), a preview, the CI step ("review:ci") or a draft
 export const reviewOfRow = (r0: Row) => {
@@ -178,8 +187,6 @@ export const svcKeyOfRow = (r0: Row) => {
 };
 // a message row (a backup's failure): its sentence without the closing stop, for a page to quote inside its own sentence
 export const messageOfRow = (r: Row) => txt(r).replace(/[.\s]+$/, '');
-// a count a row writes: absent, unknown, when the row writes no number there (RC60)
-const num = (x: string | undefined) => (x == null || x.trim() === '' || !Number.isFinite(Number(x)) ? undefined : Number(x));
 // a placement row of service.placements (pkg/facts servicePlacements): "<environment>\t<namespace>\t<cluster>\t<first target
 // key>\t<targets>\t<not compliant>\t<warnings>\t<unknown>", the namespace only when no environment is reported
 export const placementOfRow = (r: Row) => {
