@@ -1,6 +1,6 @@
 <script lang="ts">
   import FactList from '../../kit/FactList.svelte';
-  import { entityOfRow } from '../../data/factRows.ts';
+  import { entityOfRow, draftOfRow } from '../../data/factRows.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { hrefFor } from '../../router.ts';
   import { cfHref } from '../../data/builder/reads.ts';
@@ -85,8 +85,8 @@
   const DGp = $derived(fact('drafts.pending', { object: 'golden-path' })), DOff = $derived(fact('drafts.pending', { object: 'offering' }));
   const DAll = $derived(fact('drafts.pending', { object: 'golden-path,offering' }));
   // RC12: each pending list is its figure's served drafts.pending rows ('<id> <kind> <name>'), dressed by the page's read
-  const served = (rows: readonly string[], all: W[]) => rows.map((r) => { const [id, , ...n] = r.split(' '), name = n.join(' '); return all.find((w) => w.name === name) ?? { id, name, said: 'waits for review' }; });
-  const onWay = (all: W[], F: typeof DGp) => all.filter((w) => !(F.state === 'known' ? F.rows : []).some((r) => r.split(' ').slice(2).join(' ') === w.name)).map((w) => w.name);
+  const served = (rows: readonly string[], all: W[]) => rows.map((r) => { const { id, name } = draftOfRow(r); return all.find((w) => w.name === name) ?? { id, name, said: 'waits for review' }; });
+  const onWay = (all: W[], F: typeof DGp) => all.filter((w) => !(F.state === 'known' ? F.rows : []).some((r) => draftOfRow(r).name === w.name)).map((w) => w.name);
   // one filter row: the categories, then the families of the chosen one (or the family an address already names)
   const cats = $derived(facetsOf(catalog.ifaces ?? null).cats);
   const fams = $derived(fcat || ffam ? facetsOf((catalog.ifaces ?? []).filter((i) => !fcat || i.cat === fcat)).fams : []);

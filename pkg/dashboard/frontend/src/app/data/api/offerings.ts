@@ -3,6 +3,7 @@
 // declaration=inferred); golden paths are fleet-entities template=only (the inferred ones a catalog holds come with the
 // same answer). A golden path's detail is fleet-entity-detail. Nothing is seeded: what the API does not answer stays
 // absent, and the page says so.
+import { claimOfRow } from '../factRows.ts';
 import { servicesQ } from '../population.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
@@ -262,7 +263,7 @@ export async function requestStatus(name: string, svc: string): Promise<RequestS
 // claimPhase: the served phase of svc's claim on offering (service.claims rows: <offering>\t<phase>\t<tone>\t<word>)
 export async function claimPhase(svc: string, offering: string): Promise<string> {
   const f = await factNow('service.claims', { object: svc }).catch(() => null);
-  return (f?.state === 'known' ? f.rows.map((r) => r.split('\t')).find(([o]) => o === offering)?.[1] : '') ?? '';
+  return (f?.state === 'known' ? f.rows.map(claimOfRow).find((c) => c.offering === offering)?.phase : '') ?? '';
 }
 // The four states a request shows, and the one it is at: Requested, Approved (published, or the service already reads it),
 // Creating (until its provider reports Ready) and Ready. A draft stays at Requested until a person approves it.
