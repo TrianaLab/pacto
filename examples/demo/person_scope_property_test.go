@@ -173,7 +173,8 @@ func readScopes(t *testing.T, in facts.Input, d facts.Def) []facts.Scope {
 
 // TestOneIdentityOverTheDemo (RC38, property): for every persona over the demo fleet and its scale fixture, the teams
 // GET /api/me names (whoIsLooking) are the teams the session serves the client (self.teams, the caller every permission
-// is decided for), each in contract.TeamName's one form.
+// is decided for), each in contract.TeamName's one form, and a team scope reads the same answer whether the client
+// names the team by its label or the fleet by its owner key.
 func TestOneIdentityOverTheDemo(t *testing.T) {
 	for _, fx := range []struct {
 		name string
@@ -183,7 +184,7 @@ func TestOneIdentityOverTheDemo(t *testing.T) {
 			was := scale
 			t.Cleanup(func() { scale = was })
 			scale = fx.sc
-			_, h, w := reachDemoWith(t, func(o *dashboard.Options, w *storyWorld) { w.delivery.wire(o) })
+			srv, h, w := reachDemoWith(t, func(o *dashboard.Options, w *storyWorld) { w.delivery.wire(o) })
 			for name := range personas {
 				if err := w.delivery.SetPersona(name, false); err != nil {
 					t.Fatal(err)
@@ -207,6 +208,22 @@ func TestOneIdentityOverTheDemo(t *testing.T) {
 				for _, tm := range served {
 					if contract.TeamName(tm) != tm {
 						t.Errorf("%s: team %q is not in its one form", name, tm)
+					}
+				}
+				// one team in every spelling (RC38): the scope the client builds from a label (team:<label>) and the
+				// fleet's own owner key read the same services and the same To do, the ladder and previews (callersTeams)
+				// included, so carol's commerce is the fleet's team:commerce-team
+				in := facts.Input{Q: w.fold.cur.Load(), Live: srv.FactsLive(context.Background(), w.fold.cur.Load())}
+				for _, tm := range me.Teams {
+					if !strings.HasPrefix(tm.OwnerKey, "team:") {
+						continue
+					}
+					for _, key := range []string{"services", "todo.view", "todo.review"} {
+						a, err := facts.Compute(in, key, facts.Scope{Team: "team:" + tm.Label})
+						b, err2 := facts.Compute(in, key, facts.Scope{Team: tm.OwnerKey})
+						if err != nil || err2 != nil || !slices.Equal(a.Rows, b.Rows) {
+							t.Errorf("%s: %s over team:%s reads %q, over %s %q (%v %v)", name, key, tm.Label, a.Rows, tm.OwnerKey, b.Rows, err, err2)
+						}
 					}
 				}
 			}
