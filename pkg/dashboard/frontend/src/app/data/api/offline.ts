@@ -63,7 +63,7 @@ export function offlineContract(d: Details): ContractModel {
     accepted: [], fields: null, fieldsHidden: 0, aud: NONE,
     // a static export reads no acceptance records, targets or bundle: unknown, never none
     acceptedBreaks: null, acceptedBreaksHidden: 0, acceptedWhy: 'A static export carries no bundle',
-    workload: '', observed: [], state: null, capabilities: [], checks: [], policies: [], limitations: [], limitationsTotal: 0, publish: null,
+    workload: '', observed: [], state: null, capabilities: [], checks: [], policies: [], limitations: [], publish: null,
   };
 }
 

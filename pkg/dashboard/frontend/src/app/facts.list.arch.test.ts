@@ -257,6 +257,9 @@ export function listOffences(f: string, src: string, lists: Map<string, Set<stri
         const after = nodes.slice(i, nx < 0 ? undefined : i + 1 + nx);
         if (hasList(after)) return { at: c, nodes: after, what: `the list beside a figure at line ${code.slice(0, c.start).split('\n').length}` };
       }
+      // a caption written as a snippet inside its container ({#snippet summary()}..{/snippet} in a Fold, an answer in a Fig)
+      // heads that container, as the attribute form does: the walk goes on up to it, never stopping at the snippet
+      if (u.type === 'SnippetBlock' && CAPTIONED.has(text(code, u.expression as N)) && chain[k - 2]?.type === 'Component') continue;
       if (BLOCK.has(u.type) && !isScope(u)) break;
       if (isScope(u)) return { at: u, nodes: [...(((u.fragment as N)?.nodes ?? []) as N[]), u], what: `the ${u.name} at line ${code.slice(0, u.start).split('\n').length}` };
     }
@@ -437,6 +440,9 @@ describe('fact readers (RC12, RC13, RC60)', () => {
     expect(listOffences('x/ViewContract.svelte', `<script lang="ts">const C = (k: string) => fact(\`contract.\${k}\`, o);</script><div class="bar"><Filt key="mdq" ph="Search {factSaid(C('metadata'))}" /></div><PagedList items={metaF} key="mdp" label="keys">{#snippet row(x)}<li>{x.key}</li>{/snippet}</PagedList>`, new Map([['PagedList', new Set(['items'])]])), 'a search box that counts over a client-filtered list').toHaveLength(1);
     // a caption's count that is not a fact, over a truncated list (the contract page's limitations)
     expect(listOffences('x/ViewContract.svelte', `<Fold id="c-lim" title="What Pacto cannot see" summary={plural(m.limitationsTotal, 'limitation')}>{#if m.limitations.length}<ul>{#each m.limitations as l, i (i)}<li>{l.code}</li>{/each}</ul>{/if}</Fold>`), 'a model total in a caption over its rows').toHaveLength(1);
+    // the same count written as a caption snippet heads the Fold too (the source page's namespaces over its capped list)
+    expect(listOffences('x/ViewSource.svelte', `<Fold id="src-ns" title="Namespaces">{#snippet summary()}{plural(nsN, 'namespace')} read{/snippet}<ul>{#each s.namespaces as n (n)}<li>{n}</li>{/each}</ul></Fold>`), 'a caption snippet over a capped list').toHaveLength(1);
+    expect(listOffences('x/ViewSource.svelte', `<script lang="ts">const NS = $derived(fact('source.namespaces', { object: id }));</script><Fold id="src-ns" title="Namespaces">{#snippet summary()}<FactFig f={NS} bare /> you may see{/snippet}<FactList k="source.namespaces" at={{ object: id }} label="namespaces" /></Fold>`)).toEqual([]);
     // a figure in one branch and a list in another never head each other; a list in a role=group of its own is its own part
     expect(listOffences('x/A.svelte', `<p>{#if r}{factSaid(F)} call it{:else}Pick one{/if}</p>{#each doms as d (d)}<i>{d}</i>{/each}`)).toEqual([]);
     expect(listOffences('x/A.svelte', `<h3>Prod</h3><div role="group" aria-label="changes">{#each toks as t (t)}<i>{t}</i>{/each}</div><p><FactFig f={fact('delivery.targets')} /></p>`)).toEqual([]);

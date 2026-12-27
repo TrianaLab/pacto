@@ -191,6 +191,7 @@
  "services.staged",
  "services.warning",
  "settings.gated",
+ "source.namespaces",
  "sources.connected",
  "sources.down",
  "sources.fleet",

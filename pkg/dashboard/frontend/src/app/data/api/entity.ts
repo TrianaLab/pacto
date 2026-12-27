@@ -667,7 +667,7 @@ export type ContractModel = {
   workload: string; observed: string[]; state: { type: string; scope: string; durability: string; criticality: string } | null;
   capabilities: { type: string; ref: string; binding: string; check: 'covered' | 'failing' | 'unknown' | ''; producer: string }[];
   checks: { name: string; file: string }[]; policies: { name: string; ref: string }[];
-  limitations: { code: string; source: string; message: string }[]; limitationsTotal: number;
+  limitations: { code: string; source: string; message: string }[];
   publish: { bundle: string; deploy: string } | null;
 };
 // One environment of a revision: its values file, lifetime and owner, and the configuration paths the file sets (paths only,
@@ -738,7 +738,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     state: r.state?.type ? { type: r.state.type, scope: r.state.persistenceScope ?? '', durability: r.state.persistenceDurability ?? '', criticality: r.state.dataCriticality ?? '' } : null,
     capabilities: (r.capabilities?.items ?? []).map((c) => ({ type: c.type ?? '', ref: c.ref ?? '', binding: c.binding ? [c.binding.type, c.binding.interface, c.binding.path].filter(Boolean).join(' ') : '', check: c.check?.state ?? '', producer: c.check?.producer ?? '' })),
     checks: (r.checks ?? []).map((c) => ({ name: c.name, file: c.file })), policies: (r.policies?.items ?? []).map((x) => ({ name: x.name, ref: x.ref ?? x.schema ?? '' })),
-    limitations: (r.limitations?.items ?? []).map((l) => ({ code: l.code, source: l.source ?? '', message: l.message })), limitationsTotal: r.limitations?.total ?? 0,
+    limitations: (r.limitations?.items ?? []).map((l) => ({ code: l.code, source: l.source ?? '', message: l.message })),
     publish: r.publish ? { bundle: r.publish.bundle, deploy: r.publish.deploy ?? '' } : null,
   };
 }

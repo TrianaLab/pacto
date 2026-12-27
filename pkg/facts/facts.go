@@ -187,7 +187,10 @@ var defs = map[string]Def{
 	// R14-02 (RC12): the sources of sources.fleet that did not answer in full (unavailable, partial or stale), by id: the
 	// one count and the names Home's tally and the Data sources page say, so "4 of 32" never names 3
 	"sources.down": {Unit: "data source", Scopes: nil, rows: count(sourcesDown)},
-	"fleet.status": {Unit: "item", Scopes: nil, rows: count(statusItems)},
+	// RC12: the namespaces one source read that the reader may see (object: its id), every one: its page's Namespaces
+	// fold counts and pages these, never the sources read's list, which keeps the first 64
+	"source.namespaces": {Unit: "namespace", Scopes: []string{sObject}, rows: count(sourceNamespaces)},
+	"fleet.status":      {Unit: "item", Scopes: nil, rows: count(statusItems)},
 	// metrics (RC13): one windowed, scoped definition each over the run records
 	"metric.promotions":     {Unit: "promotion", Scopes: metricScopes, rows: metric("promotions")},
 	"metric.leadTime":       {Unit: "promotion", Scopes: metricScopes, rows: metric("leadTime")},
@@ -680,6 +683,17 @@ func sourcesDown(q *fleet.Query, s Scope) ([]string, error) {
 	ok, _ := sourcesWhere(true)(q, s)
 	up := set(ok)
 	return slices.DeleteFunc(all, func(id string) bool { return up[id] }), nil
+}
+
+// sourceNamespaces is the namespaces one source read that the reader may see,
+// in the snapshot's order; none for a source that reads every namespace.
+func sourceNamespaces(q *fleet.Query, s Scope) ([]string, error) {
+	for _, src := range q.SnapshotForSerialization().Sources {
+		if src.ID == s.Object {
+			return slices.Clone(src.Namespaces), nil
+		}
+	}
+	return nil, nil
 }
 
 // statusItems is every item `pacto fleet status` reports, in its order.

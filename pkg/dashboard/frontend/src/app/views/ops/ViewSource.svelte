@@ -15,7 +15,10 @@ import { sourceTone } from '../../data/facts.ts';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Copyable from '../../kit/Copyable.svelte';
-  import PagedList from '../../kit/PagedList.svelte';
+  import FactList from '../../kit/FactList.svelte';
+  import FactFig from '../../kit/FactFig.svelte';
+  import { fact } from '../../data/fact.svelte.ts';
+  import { rowText } from '../../data/factRows.ts';
   import AuditSection from '../../kit/AuditSection.svelte';
   import { asOfText, fmt, plural, q, localTime } from '../../kit/kit.ts';
   import { sourceOf, sourceCode, sourceEditHref, sourceDel } from './ops.ts';
@@ -32,7 +35,10 @@ import { sourceTone } from '../../data/facts.ts';
   const read = $derived(s?.lastSuccessfulSync ? asOfText(s.lastSuccessfulSync) : 'never');
   // the fold's summary reads the time of day; the date is in the fold
   const readAt = $derived(s?.lastSuccessfulSync ? localTime(Date.parse(s.lastSuccessfulSync)) : 'never');
-  const nsN = $derived(s ? s.namespacesTotal || (s.namespaces ?? []).length : 0);
+  // RC12: the namespaces it read are the served source.namespaces, counted and paged as one answer; the sources read only
+  // says whether it reads a list of namespaces at all (every namespace when it reads none)
+  const listsNs = $derived(!!s && ((s.namespacesTotal ?? 0) > 0 || (s.namespaces ?? []).length > 0));
+  const NS = $derived(fact('source.namespaces', { object: id }));
   const left = $derived<FocusNode[]>(S?.rows.length ? S.rows.map((r) => ({ label: r.name, sub: 'detected system', tone: 'inferred', edge: { label: 'reads', style: 'dash' } })) : [{ label: s?.cluster?.name || s?.ref || s?.kind || id, sub: s?.cluster ? 'cluster' : 'what it reads', tone: 'inferred', edge: { label: 'reads', style: 'dash' } }]);
   // Edit and Disconnect (#600 M13c2): the next version of the source block, or its delete; the kernel refuses one a
   // source block does not declare (a source the installation reads on its own), with its code
@@ -49,7 +55,7 @@ import { sourceTone } from '../../data/facts.ts';
   </Fig>
   <div class="folds">
     <Fold id="src-state" open title="State">{#snippet summary()}last successful sync {readAt}{/snippet}<dl class="kvg"><dt>status</dt><dd><Sw status={tone} word={s.status} /></dd><dt>last successful sync</dt><dd>{read}</dd>{#if s.error}<dt>error</dt><dd data-code={s.error.code}>{s.error.message}</dd>{/if}<dt>revisions</dt><dd>{fmt(s.revisionCount)}</dd><dt>targets</dt><dd>{fmt(s.targetCount)}</dd><dt>inferred services</dt><dd>{fmt(s.inferredCount ?? 0)}</dd><dt>advisory</dt><dd>{s.advisory ? 'yes: never makes an answer partial' : 'no'}</dd>{#if s.cautionOnly}<dt>observed edges</dt><dd>from unauthenticated senders: they never corroborate a declared call</dd>{/if}<dt>signer</dt><dd>{#if s.signer}<Copyable full={s.signer} />{:else}none: what it read is unverified{/if}</dd>{#if s.publisher}<dt>publisher</dt><dd>{s.publisher} <span class="more">claimed by the signer</span></dd>{/if}{#if s.ref}<dt>reference</dt><dd><Copyable full={s.ref} /></dd>{/if}</dl></Fold>
-    {#if nsN}<Fold id="src-ns" open={anyQ('nsp')} title="Namespaces">{#snippet summary()}{plural(nsN, 'namespace')} read{/snippet}{#if (s.namespaces ?? []).length}<PagedList items={s.namespaces ?? []} key="nsp" per={30} label="namespaces">{#snippet row(n)}<li><span class="k">{n}</span><span></span><span></span><span></span></li>{/snippet}</PagedList>{/if}{#if nsN > (s.namespaces ?? []).length}<p class="more">More namespaces are outside your view.</p>{/if}</Fold>{/if}
+    {#if listsNs}<Fold id="src-ns" open={anyQ('nsp')} title="Namespaces">{#snippet summary()}<FactFig f={NS} /> you may see{/snippet}<FactList k="source.namespaces" at={{ object: id }} per={30} page="nsp" label="the namespaces {id} read">{#snippet row(r)}<li><span class="k">{rowText(r)}</span><span></span><span></span><span></span></li>{/snippet}</FactList>{#if NS.state === 'known' && (s.namespacesTotal ?? 0) > NS.total}<p class="more">{plural((s.namespacesTotal ?? 0) - NS.total, 'more namespace')} it read {(s.namespacesTotal ?? 0) - NS.total === 1 ? 'is' : 'are'} outside your view.</p>{/if}</Fold>{/if}
     <Fold id="src-lim" title="What Pacto cannot see">{#snippet summary()}{lims.length ? 'what it cannot see, listed below' : 'none'}{/snippet}{#if lims.length}<ul class="rows">{#each lims as l, i (l.code + i)}<li><span class="t1 mono">{l.code}</span><span class="s">{l.message}</span></li>{/each}</ul>{:else if sourceAnswers(s)}<p class="more">This source reports full coverage.</p>{:else}<p class="more">It reports no limitation, but it is {s.status}: a missing result from it means unknown.</p>{/if}</Fold>
   </div>
   <AuditSection page={aud} objs={[id]} ref={id} home="#/sources/{encodeURIComponent(id)}" />

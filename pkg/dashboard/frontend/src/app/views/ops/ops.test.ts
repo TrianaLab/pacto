@@ -259,15 +259,19 @@ describe('Source page', async () => {
     expect(S.rows.map((r) => r.name)).toEqual(['Istio']);
     expect(sourceOf(src, 'nope')).toBeNull();
   });
-  it('asks what the source tells Pacto, says partial means unknown and counts hidden namespaces', () => {
+  it('asks what the source tells Pacto, says partial means unknown and counts hidden namespaces', async () => {
+    // the namespaces it read are the served source.namespaces (RC12): counted and paged as one answer
+    serveFacts({ 'source.namespaces': { total: 2, known: true, rows: ['a', 'b'], unit: 'namespace' } });
     app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/sources/mesh-a') } });
     flushSync();
+    await settle();
     expect(document.querySelector('.fq')?.textContent).toBe('What does mesh-a tell Pacto?');
     // the one page header (frontend-13): the source's as-of (the snapshot's) and its Code, as on every detail page
     expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
     expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
     expect(document.querySelector('.fa')?.textContent ?? document.querySelector('.howto .fa')?.textContent).toContain('a missing result from it means unknown');
-    expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('More namespaces are outside your view');
+    expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('3 more namespaces it read are outside your view');
+    expect(document.querySelector('#src-ns summary')?.textContent).toContain('2 namespaces you may see');
     // an unreadable Audit log is unknown, never "no event"
     expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log about mesh-a');
     expect(document.querySelector('.aud-mini')?.textContent).toContain('events about mesh-a are unknown');

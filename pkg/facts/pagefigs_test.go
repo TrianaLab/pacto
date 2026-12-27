@@ -249,3 +249,22 @@ func checkServicePlaces(t *testing.T, get pageFact, name string, targets int) {
 		}
 	}
 }
+
+// TestSourceNamespaces holds source.namespaces to every namespace each source of the snapshot read, never the sources
+// read's list capped at fleet.MaxSourceNamespaces: the Namespaces fold of a source's page counts and pages these.
+func TestSourceNamespaces(t *testing.T) {
+	in, _, _ := everyKeyFleet(t)
+	srcs := in.Q.SnapshotForSerialization().Sources
+	if len(srcs) == 0 {
+		t.Fatal("the fleet reads no source")
+	}
+	for _, src := range srcs {
+		f, err := facts.Compute(in, "source.namespaces", facts.Scope{Object: src.ID})
+		if err != nil || f.Total != len(src.Namespaces) {
+			t.Errorf("%s: %d namespaces (%v), the source read %d", src.ID, f.Total, err, len(src.Namespaces))
+		}
+	}
+	if f, _ := facts.Compute(in, "source.namespaces", facts.Scope{Object: "no-such-source"}); f.Total != 0 {
+		t.Errorf("a source the snapshot holds not reads %d namespaces", f.Total)
+	}
+}
