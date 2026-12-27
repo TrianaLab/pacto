@@ -72,7 +72,10 @@ const kindSaid = madeKind; // one rule: a golden path started is the service it 
 // what a flow holds; blockSet.ts writes it for an ordered publish
 // unconfirmed: the published references the store did not serve back in time (untilServed), which the result says
 // later: the server's refusals of the values the then changes consume (laterChecks), before they can be planned
-export type FlowState = { plans: Planned[]; refused: Refusal | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null; joined?: string; unconfirmed?: string[]; later?: Refusal[] };
+// Hold (R15-fields): a state the page is in before anything can be planned, never a refusal and never a code: reading,
+// while Pacto still reads what the changes need, or moved, a draft another tab changed since this one kept it (Reload)
+export type Hold = { hold: 'reading' | 'moved'; why: string };
+export type FlowState = { plans: Planned[]; refused: Refusal | null; hold?: Hold | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null; joined?: string; unconfirmed?: string[]; later?: Refusal[] };
 // laterChecks (R15-fields): a then change is planned only once the set published (a new service's claims and routes wait
 // for its first revision), so before the publish the server judges what it can of them: each configuration a then change
 // consumes, by its pinned reference, against that offering's closed parameters (POST /api/block/check: a required field
@@ -112,9 +115,9 @@ async function laterRefusals(cs: readonly BlockChangeBody[]): Promise<Refusal[]>
   }));
   return each.flat();
 }
-export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: { named?: boolean; set?: boolean; then?: (done: BlockPublishedSet) => BlockChangeBody[] | Promise<BlockChangeBody[]>; propose?: () => string; owner?: () => string } = {}) {
+export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal | Hold, o: { named?: boolean; set?: boolean; then?: (done: BlockPublishedSet) => BlockChangeBody[] | Promise<BlockChangeBody[]>; propose?: () => string; owner?: () => string } = {}) {
   let seq = 0;
-  const s: FlowState = $state({ plans: [] as Planned[], refused: null as Refusal | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[], steps: null as BlockPublishedSet | null, unconfirmed: [] as string[], later: [] as Refusal[] });
+  const s: FlowState = $state({ plans: [] as Planned[], refused: null as Refusal | null, hold: null as Hold | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[], steps: null as BlockPublishedSet | null, unconfirmed: [] as string[], later: [] as Refusal[] });
   // the team the changes go to as a draft: the flow's own rule, else the one decision over the owner of every change it
   // planned (cs: the changes a preview is about to plan, before any plan exists)
   // a service a golden path starts is the person's own service, never a golden path team platform owns (madeKind); the
@@ -125,12 +128,14 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     for (const w of ownersOf(cs)) { const to = draftTo(may({ owner: w, verb: 'publish' })); if (to) return to; }
     return '';
   };
-  const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; s.unconfirmed = []; s.later = []; };
+  const reset = () => { seq++; s.plans = []; s.refused = null; s.hold = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; s.unconfirmed = []; s.later = []; };
   return {
     get plans() { return s.plans; },
     // the first change's plan, for a page that writes one block
     get plan() { return s.plans[0]?.plan ?? null; },
     get refused() { return s.refused; },
+    // what the page waits for before it plans (Hold), null when nothing holds it
+    get hold() { return s.hold ?? null; },
     // what the publish threw
     get error() { return s.error; },
     get busy() { return s.busy; },
@@ -164,9 +169,9 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     async preview() {
       reset();
       const my = seq;
-      let cs: BlockChangeBody[] | Refusal;
+      let cs: BlockChangeBody[] | Refusal | Hold;
       try { cs = changes(); } catch (e) { cs = refusalOf(e); }
-      if (!Array.isArray(cs)) { s.refused = cs; return; }
+      if (!Array.isArray(cs)) { if ('hold' in cs) s.hold = cs; else s.refused = cs; return; }
       s.busy = true;
       // R9-06 (RC75): the changes planned are plain data (data/plain.ts), never the page's reactive state
       const snap = cs.map((c) => plain($state.snapshot(c)) as BlockChangeBody);

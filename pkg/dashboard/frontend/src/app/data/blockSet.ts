@@ -17,7 +17,8 @@ export async function publishSet(s: FlowState, ps: Planned[], then?: (done: Bloc
     let done: BlockPublishedSet = r;
     s.steps = r; s.refused = null;
     const bad = r.steps?.find(stepFailed);
-    if (bad) { s.refused = { code: bad.code || 'Unknown', message: `${bad.kind} ${bad.name}: ${bad.error ?? 'failed'}; Publish again resumes from it` }; return false; }
+    // R15-fields: a failed step always carries its code (CallFailed when no refusal), as the server answers it
+    if (bad) { s.refused = { code: bad.code ?? '', message: `${bad.kind} ${bad.name}: ${bad.error ?? 'failed'}; Publish again resumes from it` }; return false; }
     // what waited for these blocks plans now and publishes right after, under the same change set
     const more = (await then?.(r)) ?? [];
     if (more.length) {
@@ -27,7 +28,8 @@ export async function publishSet(s: FlowState, ps: Planned[], then?: (done: Bloc
       const r2 = w2?.result ?? null; visible &&= w2?.visible ?? true;
       done = { changeSet: r.changeSet, steps: [...(r.steps ?? []), ...(r2?.steps ?? [])] }; s.steps = done;
       const bad2 = r2?.steps?.find(stepFailed);
-      const why = no ? (no.err ?? no.plan?.refusals?.[0] ?? { code: 'Unknown', message: 'it did not plan' }) : bad2 ? { code: bad2.code || 'Unknown', message: bad2.error ?? 'failed' } : null;
+      // a plan with no intent digest is refused by the server (Unplannable), so a change that did not plan carries its refusal
+      const why = no ? (no.err ?? no.plan!.refusals![0]!) : bad2 ? { code: bad2.code ?? '', message: bad2.error ?? '' } : null;
       if (why) s.refused = { code: why.code, message: `${no?.c.kind ?? bad2?.kind} ${no?.c.name ?? bad2?.name}: ${why.message}; it was to run right after the blocks above, which published` };
     }
     // a change set is said published once the store serves each block it published (write.ts reads every step back),

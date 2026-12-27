@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const state = vi.fn(), discard = vi.fn();
-vi.mock('../../lib/api.ts', () => ({ api: { blockPreviewState: (e: string) => state(e), blockPreviewDiscard: (r: string[], c?: string) => discard(r, c) }, ApiError: class extends Error {} }));
+vi.mock('../../lib/api.ts', () => ({ api: { blockPreviewState: (e: string) => state(e), blockPreviewDiscard: (r: string[], c?: string, e?: string) => discard(r, c, e) }, ApiError: class extends Error {} }));
 const { keepPreview, keptPreview, dropPreview, previewsOf, startedHere, discardPreview, previewStatus, previewPhase } = await import('./previews.ts');
 
 const pv = (service: string, environment: string, expires = '2026-12-14T18:00:00Z') => ({ service, environment, expires, changeSet: 'cs-1', refs: [`oci://r/${service}:1.9.0-preview.x@sha256:a`], changes: [] });
@@ -60,20 +60,21 @@ describe('the previews this browser started (cold test 1 B10, cold test 5 B3)', 
     expect(keptPreview('payments', NOW)).toBeNull();
   });
 
-  it('discards a preview by its id alone: the refs given, else the kept ones, else the fleet\'s (cold test 6, B4)', async () => {
+  it('discards a preview by its id alone: the refs given, else the kept ones, else the server resolves them (cold test 6, B4, R15-fields)', async () => {
     discard.mockReset(); discard.mockResolvedValue({});
     // once discarded, the preview state names none of its revisions (the read-back, data/write.ts previewGone)
     state.mockResolvedValue({ refs: [] });
     keepPreview(pv('payments', 'preview-a'));
     await discardPreview('preview-a');
-    expect(discard).toHaveBeenLastCalledWith(['oci://r/payments:1.9.0-preview.x@sha256:a'], 'cs-1');
+    expect(discard).toHaveBeenLastCalledWith(['oci://r/payments:1.9.0-preview.x@sha256:a'], 'cs-1', 'preview-a');
     expect(keptPreview('payments', NOW), 'and forgets it').toBeNull();
-    // the fleet's refs are read once; then the discard reads back once the preview's state answers nothing (gone)
-    state.mockResolvedValueOnce({ refs: ['oci://r/x:1.0.0-preview.y@sha256:b'] });
+    // with no refs here, the environment goes to the server, which ends the revisions that run it now
     await discardPreview('preview-y');
-    expect(discard).toHaveBeenLastCalledWith(['oci://r/x:1.0.0-preview.y@sha256:b'], undefined);
-    state.mockResolvedValue({ refs: [] });
-    await expect(discardPreview('preview-z')).rejects.toThrow('has ended or was discarded');
+    expect(discard).toHaveBeenLastCalledWith([], undefined, 'preview-y');
+    // when none runs it, the refusal shown is the one the server answers, code and words as served
+    const served = 'Pacto reads no revision that runs preview-z now: it has ended or was discarded';
+    discard.mockRejectedValueOnce(Object.assign(new Error(served), { status: 404, code: 'NotFound' }));
+    await expect(discardPreview('preview-z')).rejects.toMatchObject({ code: 'NotFound', message: served });
   });
 });
 
@@ -134,7 +135,7 @@ describe('cold test 13 B1: Discard takes the one Undo window, held on the server
       await confirmAct('discard:preview-a', (ui.dialog as unknown as { plan: never }).plan);
       expect(ui.act?.msg).toBe('Discard the temporary environment preview-a');
       await vi.waitFor(() => expect(done).toHaveBeenCalled());
-      expect(gone).toHaveBeenCalledWith(['oci://r/a:1.0.0-preview.a@sha256:1'], undefined);
+      expect(gone).toHaveBeenCalledWith(['oci://r/a:1.0.0-preview.a@sha256:1'], undefined, 'preview-a');
       expect(held, 'its request carries the hold').toBe(true);
     } finally { vi.restoreAllMocks(); }
   });

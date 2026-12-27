@@ -34,7 +34,8 @@
   const fv = $derived(validation([required('name', key, 'the field a name'), required('default', def, 'the default a team that sets nothing gets', type !== 'boolean'), ...fc.refused]));
   const why = $derived(fv.why);
   const edit = $derived<Record<string, unknown>>(why ? {} : draft);
-  const flow = createBlockFlow(() => (why ? { code: 'ParameterRequired', message: why } : [{ kind: 'interface', name, edit: $state.snapshot(edit) }]), { propose: () => prop?.team ?? '' });
+  // R15-fields: an empty field is required()'s, shown by ChangeFlow blocked; the flow plans nothing then, never a refusal of its own
+  const flow = createBlockFlow(() => (why ? [] : [{ kind: 'interface', name, edit: $state.snapshot(edit) }]), { propose: () => prop?.team ?? '' });
   const sentences = $derived<Sentence[]>(why ? [] : [{ text: `Add the field ${key} (${TYPES.find((t) => t[0] === type)?.[1]}), ${String(dv)} unless a team sets it${perEnv ? ', and it may differ per environment' : ''}${about.trim() ? `: ${about.trim()}` : ''}`, remove: () => { f = ''; flow.reset(); } }]);
   const changed = () => flow.reset();
 </script>

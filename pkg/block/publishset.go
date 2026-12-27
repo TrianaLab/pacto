@@ -94,7 +94,7 @@ type PublishStep struct {
 	Ref    string       `json:"ref,omitempty" doc:"What was written, oci://repo:tag"`
 	Digest string       `json:"digest,omitempty" doc:"The digest of what was written, when the write names one"`
 	Status string       `json:"status" enum:"published,failed,skipped"`
-	Code   refusal.Code `json:"code,omitempty" doc:"The refusal code of a failed block"`
+	Code   refusal.Code `json:"code,omitempty" doc:"On a failed block, always: its refusal's code, CallFailed when the write failed with no refusal"`
 	Error  string       `json:"error,omitempty" doc:"Why the block failed"`
 }
 
@@ -128,7 +128,8 @@ func PublishSet(plans []Plan, from int, publish func(i int, p Plan) (Ref, error)
 				s.Ref = "oci://" + r.String()
 			}
 			if err != nil {
-				failed, s.Status, s.Error = true, StepFailed, err.Error()
+				// a failed step always names its code (R15-fields): its refusal's, else CallFailed
+				failed, s.Status, s.Error, s.Code = true, StepFailed, err.Error(), refusal.CallFailed
 				if rf, ok := refusal.As(err); ok {
 					s.Code = rf.Code
 				}

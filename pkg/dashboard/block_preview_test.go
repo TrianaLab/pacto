@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -170,6 +171,50 @@ func TestBlockPreviewStateRoute(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 	for _, env := range []string{"staging", "preview-zz"} {
-		getJSON(t, base+"/api/block/preview/state?environment="+env, http.StatusNotFound, nil)
+		var e struct{ Code, Message string }
+		getJSON(t, base+"/api/block/preview/state?environment="+env, http.StatusNotFound, &e)
+		if e.Code != "NotFound" || !strings.Contains(e.Message, env) { // the served refusal a page shows (R15-fields)
+			t.Fatalf("%s: %+v", env, e)
+		}
 	}
+	var e struct{ Message string }
+	getJSON(t, base+"/api/block/preview/state?environment=preview-zz", http.StatusNotFound, &e)
+	if !strings.Contains(e.Message, "it has ended or was discarded") {
+		t.Fatalf("%+v", e)
+	}
+}
+
+// TestBlockPreviewDiscardByEnvironment (R15-fields): a discard that names
+// only the environment ends the revisions the fleet reads running it; one
+// that none runs is the server's NotFound, never words a page made.
+func TestBlockPreviewDiscardByEnvironment(t *testing.T) {
+	c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "shop", Version: "1.0.0-preview.ab12"},
+		Environments: []contract.Environment{{Name: "preview-ab12", Lifetime: contract.EnvironmentTemporary, Expires: "2099-01-01T00:00:00Z"}}}
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{
+		{Bundle: &contract.Bundle{Contract: c}, Domain: "acme", RequestedRef: "oci://reg.io/acme/shop:1.0.0-preview.ab12", Digest: "sha256:ab"}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &fakeBlockWriter{}
+	opts := Options{Fleet: fleetOf(fleet.NewQuery(snap)), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w}
+	base := serveOptions(t, opts)
+	var out BlockPublishedSet
+	postJSON(t, base+"/api/block/preview/discard", BlockPreviewDiscardInput{Environment: "preview-ab12"}, http.StatusOK, &out)
+	if len(out.Steps) != 1 || !reflect.DeepEqual(w.got[0].Change.Edit.Set["remove_environments"], []any{"preview-ab12"}) {
+		t.Fatalf("%+v %+v", out, w.got)
+	}
+	refused := func(base string, in BlockPreviewDiscardInput, status int, code, words string) {
+		t.Helper()
+		var e struct{ Code, Message string }
+		postJSON(t, base+"/api/block/preview/discard", in, status, &e)
+		if e.Code != code || !strings.Contains(e.Message, words) {
+			t.Fatalf("%+v", e)
+		}
+	}
+	refused(base, BlockPreviewDiscardInput{Environment: "preview-zz"}, http.StatusNotFound, "NotFound", "")
+	refused(base, BlockPreviewDiscardInput{}, http.StatusUnprocessableEntity, "ArgumentInvalid", "refs or its environment")
+	opts.Fleet = nil
+	refused(serveOptions(t, opts), BlockPreviewDiscardInput{Environment: "preview-ab12"}, http.StatusNotFound, "NotFound", "Pacto reads no revision that runs preview-ab12 now")
+	opts.Fleet = func(context.Context) (*fleet.Query, error) { return nil, errors.New("unread") }
+	postJSON(t, serveOptions(t, opts)+"/api/block/preview/discard", BlockPreviewDiscardInput{Environment: "preview-ab12"}, http.StatusServiceUnavailable, nil)
 }

@@ -35,8 +35,9 @@ type BlockPreviewInput struct {
 
 // BlockPreviewDiscardInput is the preview revisions a discard ends.
 type BlockPreviewDiscardInput struct {
-	Refs      []string `json:"refs" minItems:"1" maxItems:"64" doc:"The ref of each revision the preview published, oci://repo:version@digest, as its steps answered"`
-	ChangeSet string   `json:"changeSet,omitempty" maxLength:"64" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]*$" doc:"The change set every discard publish names; a fresh one when absent"`
+	Refs        []string `json:"refs,omitempty" maxItems:"64" doc:"The ref of each revision the preview published, oci://repo:version@digest, as its steps answered; with none, the ones that run environment now"`
+	Environment string   `json:"environment,omitempty" maxLength:"253" doc:"Without refs, the preview's environment, preview-<id>: the discard ends the revisions the fleet reads running it now, and refuses NotFound when none does"`
+	ChangeSet   string   `json:"changeSet,omitempty" maxLength:"64" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]*$" doc:"The change set every discard publish names; a fresh one when absent"`
 }
 
 // BlockPreviewExtendInput is the preview revisions an extend moves the end
@@ -78,8 +79,8 @@ func (s *Server) registerBlockPreviewState(api huma.API) {
 			"each connection (ok true or false as the fleet saw it, null when it cannot tell). A state the fleet cannot read is unknown. Follow GET /api/live/stream.",
 	}, fleetGet(s, func(_ context.Context, q *fleet.Query, in *blockPreviewStateInput) (fleet.PreviewState, error) {
 		st, err := q.PreviewState(in.Environment, s.now())
-		if err != nil {
-			return fleet.PreviewState{}, fleetLookupError(err)
+		if err != nil { // the NotFound refusal and its words, as the CLI and MCP answer it (R15-fields)
+			return fleet.PreviewState{}, fleetRefusal(err)
 		}
 		return *st, nil
 	}))
@@ -184,13 +185,43 @@ func (s *Server) discardPreview(ctx context.Context, w BlockWriter, in BlockPrev
 	if err := s.declareIdentity(ctx); err != nil {
 		return nil, err
 	}
+	refs, err := s.previewRefs(ctx, in.Refs, in.Environment)
+	if err != nil {
+		return nil, err
+	}
 	set := cmp.Or(in.ChangeSet, block.NewChangeSet())
 	plan, publish := previewWriter(requestFrom(ctx), w, set)
-	steps, err := block.DiscardPreview(in.Refs, plan, publish)
+	steps, err := block.DiscardPreview(refs, plan, publish)
 	if err != nil {
 		return nil, blockError(err)
 	}
 	return &blockPublishSetOutput{Body: BlockPublishedSet{ChangeSet: set, Steps: steps}}, nil
+}
+
+// previewRefs is refs, else the revisions the fleet reads running env now
+// (R15-fields): the server, never the page, says that none runs it.
+func (s *Server) previewRefs(ctx context.Context, refs []string, env string) ([]string, error) {
+	if len(refs) > 0 {
+		return refs, nil
+	}
+	if env == "" {
+		return nil, RefuseAt(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "refs", "name the preview's refs or its environment")
+	}
+	q, err := s.fleetQueryIf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st := &fleet.PreviewState{} // a dashboard that reads no fleet reads no revision running env
+	if q != nil {
+		st, err = q.PreviewState(env, s.now())
+	}
+	if err == nil && len(st.Refs) == 0 {
+		err = refusal.New(refusal.NotFound, "environment", "Pacto reads no revision that runs "+env+" now: it has ended or was discarded")
+	}
+	if err != nil {
+		return nil, fleetRefusal(err)
+	}
+	return st.Refs, nil
 }
 
 // extendPreview moves the end of the previews of in.Refs

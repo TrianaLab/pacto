@@ -874,6 +874,8 @@ func blockRows() []surfaceRow {
 			{"block preview --change-set", "", pv + " body.changeSet", whyPreview},
 			{"block preview --discard", "pacto_block_publish.discard_preview", pv + "/discard body.refs", ""},
 			{"", "", pv + "/discard body.changeSet", whySet},
+			// R15-fields: a page that kept no refs names the environment and the server reads the revisions that run it
+			{"", "", pv + "/discard body.environment", "covered by pacto_block_publish: a page that kept no refs names the temporary environment, and the route discards the revisions the fleet reads running it; MCP and the CLI name the refs their preview answered (discard_preview, --discard)"},
 			{"block preview --extend", "pacto_block_publish.extend_preview", pv + "/extend body.refs", ""},
 			{"", "pacto_block_publish.extend_minutes", pv + "/extend body.minutes", "the CLI's --ttl gives an extend its new lifetime"},
 			{"", "", pv + "/extend body.changeSet", whySet},

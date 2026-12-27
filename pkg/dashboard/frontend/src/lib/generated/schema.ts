@@ -2907,7 +2907,7 @@ export interface components {
             ttlMinutes: number;
         };
         "Block.PublishStep": {
-            /** @description The refusal code of a failed block */
+            /** @description On a failed block, always: its refusal's code, CallFailed when the write failed with no refusal */
             code?: string;
             /** @description The digest of what was written, when the write names one */
             digest?: string;
@@ -3333,8 +3333,10 @@ export interface components {
         BlockPreviewDiscardInput: {
             /** @description The change set every discard publish names; a fresh one when absent */
             changeSet?: string;
-            /** @description The ref of each revision the preview published, oci://repo:version@digest, as its steps answered */
-            refs: string[] | null;
+            /** @description Without refs, the preview's environment, preview-<id>: the discard ends the revisions the fleet reads running it now, and refuses NotFound when none does */
+            environment?: string;
+            /** @description The ref of each revision the preview published, oci://repo:version@digest, as its steps answered; with none, the ones that run environment now */
+            refs?: string[] | null;
         };
         BlockPreviewExtendInput: {
             /** @description The change set every extend publish names; a fresh one when absent */

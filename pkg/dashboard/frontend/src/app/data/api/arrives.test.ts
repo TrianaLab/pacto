@@ -80,7 +80,7 @@ describe('the arrives-with routes (M10)', () => {
     expect((mapDoc(m).ladders as { name: string }[]).map((l) => l.name)).toEqual(['web', 'edge']);
   });
 
-  it('plans an edited Code view as the YAML it shows, and refuses a line it cannot read at that line', async () => {
+  it('plans an edited Code view as the text it shows, which the server reads and refuses (R15-fields)', async () => {
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
     api.fleetEntities.mockResolvedValue({ entities: [], count: 0, total: 0, meta });
     const m = (await loadAt(pages, at('#/build'))).map as NonNullable<PlatformMap>; const d = edFrom(m);

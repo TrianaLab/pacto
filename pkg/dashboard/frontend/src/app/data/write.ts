@@ -148,7 +148,7 @@ export async function previewGone(env: string, refs: string[], wait = 250): Prom
   const was = new Set(refs.map(digestOf));
   for (let i = 0; i < 8; i++) {
     const st = await Promise.resolve().then(() => api.blockPreviewState(env)).then((x) => x, (e) => ((e as { status?: number })?.status === 404 ? 'gone' : null));
-    if (st === 'gone' || st === undefined || (st && !(st.refs ?? []).some((r) => was.has(digestOf(r))))) return true; // no answer at all: nothing runs there
+    if (st === 'gone' || st === undefined || (st && !(st.refs ?? []).some((r) => !was.size || was.has(digestOf(r))))) return true; // no answer at all: nothing runs there
     await new Promise((ok) => setTimeout(ok, wait));
   }
   return false;
@@ -174,10 +174,10 @@ export const WRITE = {
     pending: () => null,
   },
   blockPreviewDiscard: {
-    obj: ([refs]) => refObj(refs[0]),
+    obj: ([refs, , env]) => (refs[0] ? refObj(refs[0]) : o('environment', env ?? '')),
     // r13 (as extend, R5-17): a discard reads back once the preview's own state says it is gone; the service's published
     // revision never names the .discarded preview revision it writes, so reading it there said "make it again" every time
-    readBack: async ([refs]) => previewGone(previewEnv(refs[0]), refs),
+    readBack: async ([refs, , env]) => previewGone(previewEnv(refs[0]) || (env ?? ''), refs),
     pending: () => null,
   },
   blockPreviewExtend: {
