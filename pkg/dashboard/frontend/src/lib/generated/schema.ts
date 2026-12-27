@@ -2486,7 +2486,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description Which Stages this page holds */
@@ -2620,7 +2620,7 @@ export interface components {
              * Format: int64
              * @description The uses you may not see, counted and never named
              */
-            hidden?: number;
+            hidden: number;
             /** @description The cursor of the next page; absent on the last one */
             next?: string;
             /** @description What was not read, when completeness is partial */
@@ -3415,7 +3415,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
             unreadable?: string[] | null;
         };
@@ -3689,9 +3689,9 @@ export interface components {
         };
         "Contract.InferredHidden": {
             /** Format: int64 */
-            callers?: number;
+            callers: number;
             /** Format: int64 */
-            services?: number;
+            services: number;
         };
         "Contract.InferredResource": {
             missing?: string[] | null;
@@ -4591,7 +4591,7 @@ export interface components {
             /** Format: int64 */
             hidden: number;
             /** Format: int64 */
-            hiddenCandidates?: number;
+            hiddenCandidates: number;
             hub: components["schemas"]["Delivery.ClusterRef"];
             hubKeyID?: string;
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
@@ -4636,7 +4636,7 @@ export interface components {
              * Format: int64
              * @description How many namespaces the reader may not list there: counted, never named
              */
-            hidden?: number;
+            hidden: number;
             /** @description The cluster's kube-system namespace UID */
             id: string;
             /** @description The cluster's display name */
@@ -6181,7 +6181,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description While no platform map is published: the platform map the installation settings' ladder seeds (one ladder, default), the first declaration a person signs and publishes with pacto block plan ladder --values. Absent once a map is published */
             ladderSeed?: {
                 [key: string]: unknown;
@@ -6352,7 +6352,7 @@ export interface components {
              * Format: int64
              * @description Changes in the window about entities you may not see: counted, never named
              */
-            hidden?: number;
+            hidden: number;
             meta: components["schemas"]["Fleet.ProductMeta"];
             /** @description Pass as cursor for the next page; absent on the last one */
             nextCursor?: string;
@@ -11561,7 +11561,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             histories: components["schemas"]["StageHistory"][] | null;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
@@ -11967,7 +11967,7 @@ export interface components {
              * Format: int64
              * @description How many consumers this viewer may not see; they are never named
              */
-            hidden?: number;
+            hidden: number;
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             limitationsTruncated?: boolean;
             newRevisionAdded?: boolean;
@@ -12112,7 +12112,7 @@ export interface components {
              * Format: int64
              * @description For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read
              */
-            hiddenStages?: number;
+            hiddenStages: number;
             /** @description What holds the step into the Stage apart from its gates: paused or frozen. While it holds, no surface offers Approve */
             hold?: components["schemas"]["StepHold"];
             name: string;
@@ -12190,7 +12190,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description The installation ladder proposal waiting for a person to confirm it; absent when there is none. No query narrows it */
             ladder?: components["schemas"]["InboxLadder"];
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
@@ -12215,7 +12215,7 @@ export interface components {
              * Format: int64
              * @description For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read
              */
-            hiddenStages?: number;
+            hiddenStages: number;
             /** @description What holds the step into the Stage apart from its gates: paused or frozen. While it holds, no surface offers Approve */
             hold?: components["schemas"]["StepHold"];
             /** @description The promoter would count the caller's decision on it (the inbox lists it) */
@@ -12277,7 +12277,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description At most 3 changes on Stages the caller can read, moving now or concluded in the last 24 hours, newest first */
@@ -12326,7 +12326,7 @@ export interface components {
             gates: components["schemas"]["SegmentGate"][] | null;
             /**
              * Format: int64
-             * @description Changes on this step's Stages held for a person's decision now, over every Stage (never the moving list's page)
+             * @description The Stages on this step whose change (the one each Stage's step evaluation judges) is held for a person's decision now (never the moving list's page)
              */
             held: number;
             /**
@@ -12369,7 +12369,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             note: string;
             /** @description The names of the people named here who signed in to this dashboard, by username */
             people?: {
@@ -13298,7 +13298,7 @@ export interface components {
              */
             directIncompatible: number;
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             highlights: components["schemas"]["ProductImpactConsumer"][] | null;
             items: components["schemas"]["ProductImpactConsumer"][] | null;
             /** Format: int64 */
@@ -13328,7 +13328,7 @@ export interface components {
              * Format: int64
              * @description The consumers whose range accepts the change that byOutcome counts unknown because they run on a cluster Pacto cannot see right now
              */
-            unseen?: number;
+            unseen: number;
         };
         ProductInferredOffering: {
             offering: components["schemas"]["ProductRef"];
@@ -14539,7 +14539,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description Which services this page holds; offset and limit count services */
@@ -14721,7 +14721,7 @@ export interface components {
              * Format: int64
              * @description How many members no live channel reviews for were not read for a reader whose access is restricted
              */
-            hidden?: number;
+            hidden: number;
             /** @description Where the refusals were read and what may be missing */
             note?: string;
             /** @description Provisions their gates refused before anything reached a provider's adapter, newest first, at most 20 */
@@ -15314,7 +15314,7 @@ export interface components {
         "Stats.Hidden": {
             /**
              * Format: int64
-             * @description Operation records of services in the caller's view whose Stage is in a cluster the caller was not reviewed in; they are left out of every number. Records of services outside the view are never counted
+             * @description Operation records of services in the caller's view whose Stage is in a cluster the caller was not reviewed in, 0 included; they are left out of every number. Records of services outside the view are never counted. Absent when Pacto could not read the sign-in cluster's identity, so nothing was counted
              */
             otherClusters?: number;
             /** @description True when run records name services outside the caller's view; they are left out of every number */
@@ -15899,7 +15899,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             steps: components["schemas"]["StepEvaluation"][] | null;
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
             unreadable?: string[] | null;
@@ -15978,7 +15978,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description Why no rule or policy accepts a signer, so only pins do, or why the rule is unknown */
             noRule?: string;
             /** @description Which services this page holds; offset and limit count services */

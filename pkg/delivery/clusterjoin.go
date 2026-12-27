@@ -497,7 +497,7 @@ type ClusterJoinList struct {
 	Candidates             []ClusterCandidate `json:"candidates,omitempty"`
 	CandidatesAsOf         string             `json:"candidatesAsOf,omitempty"`
 	CandidatesCompleteness fleet.Completeness `json:"candidatesCompleteness,omitempty"`
-	HiddenCandidates       int                `json:"hiddenCandidates,omitempty"`
+	HiddenCandidates       int                `json:"hiddenCandidates"`
 }
 
 // JoinStates are the states of cands as hub reads them with recs (by UID):

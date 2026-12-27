@@ -29,7 +29,7 @@ export const servedStatus = (f: ServedFact | null | undefined, env: string): Res
 export function statusSaid(r: Resolved, what: string): string {
   const w = what || 'a version Pacto cannot name';
   const run = r.observed === 'OK' ? `${w} runs in ${r.env}` : r.delivered === 'OK' ? `${w} is delivered to ${r.env}${r.observed === 'Problem' ? ', and no target reports it' : ', and no target reports it yet'}` : r.delivered === 'Problem' ? `${w} is not delivered to ${r.env}` : `whether ${w} is delivered to ${r.env} is unknown`;
-  const conf = r.conformant === 'OK' ? 'it conforms' : r.conformant === 'Problem' ? 'it fails its conformance check' : r.observed === 'OK' || r.delivered === 'OK' ? 'its conformance is unknown' : '';
+  const conf = wordOf('status.conformance', r.conformant) || (r.observed === 'OK' || r.delivered === 'OK' ? 'its conformance is unknown' : '');
   return conf ? `${run}; ${conf}` : run;
 }
 

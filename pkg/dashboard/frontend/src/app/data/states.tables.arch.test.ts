@@ -133,6 +133,14 @@ const toneLit = (e: ts.Expression | undefined) => { const l = e && litOf(e); ret
 // tone is the served tone passed on). RC06 debt 2: keyed by what the branch does, toning a served state, never by how
 // many words it compares: sev === 'error' ? 'err' : 'warn' tones severity on the client as much as a three-word chain
 const vocabulary = (words: string[], tones: number) => tones >= 1 && words.some((w) => !TONES.has(w) && SERVED.has(w));
+// SAID: each States key and the values it words. RC06 debt 3: a chain that answers only words (string literals, never a
+// fact key) on comparisons to two or more values one States key words is that key's words written again on the client
+// (offerings' sigOf said 'signed' for a verdict States words 'signature verified'), however its value is named: the
+// words belong in States (a word-only key when the reader needs other words), read through wordOf
+const SAID = Object.entries(STATES as Record<string, Record<string, { word?: string }>>).map(([f, m]) => [f, new Set(Object.entries(m).filter(([k, v]) => k && k !== '*' && v.word).map(([k]) => k))] as const);
+const wordTable = (words: string[], answers: (string | null)[]) =>
+  answers.length >= 2 && answers.every((a) => a !== null && !/^[a-z]+(\.[a-zA-Z]+)+$/.test(a)) && new Set(answers).size >= 2 &&
+  SAID.some(([, ws]) => new Set(words.filter((w) => ws.has(w) && !TONES.has(w))).size >= 2);
 
 export function branchOffenders(sf: ts.SourceFile): string[] {
   const bad: string[] = [];
@@ -143,10 +151,11 @@ export function branchOffenders(sf: ts.SourceFile): string[] {
       const walk = (c: ts.Expression) => { const u = unwrap(c); if (ts.isConditionalExpression(u)) { conds.push(u.condition); walk(u.whenTrue); walk(u.whenFalse); } else leaves.push(u); };
       walk(n);
       if (vocabulary(conds.flatMap(wordsIn), leaves.filter((l) => toneLit(l)).length)) bad.push(`${lineOf(sf, n)} (a ternary that tones state words)`);
+      else if (wordTable(conds.flatMap(wordsIn), leaves.map(litOf))) bad.push(`${lineOf(sf, n)} (a ternary that words state words)`);
     }
     // an if chain or a switch in one function body: each branch that returns a tone, and the words its condition compares
     if (ts.isFunctionLike(n) && 'body' in n && n.body && ts.isBlock(n.body)) {
-      const words: string[] = [];
+      const words: string[] = [], answers: (string | null)[] = [], said: string[] = [];
       let tones = 0;
       const returned = (st: ts.Statement | undefined): ts.Expression | undefined => {
         if (st && ts.isReturnStatement(st)) return st.expression;
@@ -157,10 +166,14 @@ export function branchOffenders(sf: ts.SourceFile): string[] {
         if (ts.isFunctionLike(x)) return;
         if (ts.isIfStatement(x) && toneLit(returned(x.thenStatement))) { tones++; words.push(...wordsIn(x.expression)); }
         if (ts.isCaseClause(x) && litOf(x.expression) !== null && toneLit(x.statements.map(returned).find(Boolean))) { tones++; words.push(litOf(x.expression)!); }
+        // every branch that returns on a comparison, and the words it compares (a word table needs every answer a word)
+        const r = ts.isIfStatement(x) ? returned(x.thenStatement) : ts.isCaseClause(x) ? x.statements.map(returned).find(Boolean) : undefined;
+        if (r) { answers.push(litOf(r)); said.push(...(ts.isIfStatement(x) ? wordsIn(x.expression) : litOf((x as ts.CaseClause).expression) !== null ? [litOf((x as ts.CaseClause).expression)!] : [])); }
         ts.forEachChild(x, own);
       };
       ts.forEachChild(n.body, own);
       if (vocabulary(words, tones)) bad.push(`${lineOf(sf, n)} (an if chain or switch that tones state words)`);
+      else if (wordTable(said, answers)) bad.push(`${lineOf(sf, n)} (an if chain or switch that words state words)`);
     }
     ts.forEachChild(n, visit);
   };
@@ -176,23 +189,22 @@ it('no table of state words outside the server\'s States: every word, tone, glyp
   expect(bad, 'read the served meaning through data/states.ts (wordOf, toneOf, rankOf, glyphOf, toneColor); a meaning it lacks is added to pkg/facts States').toEqual([]);
 });
 
-// duplicateKeys (RC06 debt 2): two States keys that tone one served field. Two keys that share two or more words are of
-// one field when a served enum holds every word of both (the smallest such enum is the field); two keys that both give its values a tone are two meanings of one state unless
-// every value reads the same tone in both (a value's tone is its own, else the key's "*"; "" names none). One field, one
-// tone: ViewRepo toned a plan through ciPlan.verdict while the Runs list toned it through ciPlan.state.
+// duplicateKeys (RC06 debt 2, debt 3): two States keys that tone one served field. Two keys that share two or more words
+// are of one field when a served enum holds every word of both (the smallest such enum is the field). One field, one
+// meaning: two keys that both give its values a tone are two vocabularies of one state even when every tone agrees
+// (impact.gate toned the CI plan's verdict as ciPlan.state did, beside words of its own). A second wording a reader needs
+// is a word-only key; the tone stays on the one key.
 export function duplicateKeys(states: Record<string, Record<string, { tone?: string }>>, enums: readonly (readonly [string, Set<string>])[]): string[] {
   const words = (k: string) => Object.keys(states[k]).filter((w) => w && w !== '*');
   const tone = (k: string, v: string) => (v in states[k] ? states[k][v] : states[k]['*'])?.tone ?? '';
-  const toned = Object.keys(states).filter((k) => words(k).length && words(k).some((w) => tone(k, w)));
+  // a key keyed by tones that gives each its own tone (tone.tri: err reads err) words a tone and tones no field
+  const toned = Object.keys(states).filter((k) => words(k).length && words(k).some((w) => tone(k, w) && tone(k, w) !== w));
   // fieldsOf: the smallest served enums that hold every word of both keys
   const fieldsOf = (ws: string[]) => { const holds = enums.filter(([, e]) => ws.every((w) => e.has(w))); const min = Math.min(...holds.map(([, e]) => e.size)); return holds.filter(([, e]) => e.size === min); };
   const bad: string[] = [];
   for (const [i, a] of toned.entries()) for (const b of toned.slice(i + 1)) {
     if (words(a).filter((w) => states[b][w]).length < 2) continue;
-    for (const [at, e] of fieldsOf([...words(a), ...words(b)])) {
-      const differ = [...e].filter((v) => tone(a, v) !== tone(b, v));
-      if (differ.length) bad.push(`${a} and ${b} tone ${at} two ways (${differ.join(', ')})`);
-    }
+    for (const [at] of fieldsOf([...words(a), ...words(b)])) bad.push(`${a} and ${b} both tone ${at}`);
   }
   return [...new Set(bad)];
 }
@@ -205,6 +217,8 @@ it('the duplicate-key rule sees two keys that tone one field', () => {
   const en = [['API field Plan.state', new Set(['clear', 'blocked', 'unverified', 'none'])]] as const;
   expect(duplicateKeys({ 'a.state': { clear: { tone: 'ok' }, blocked: { tone: 'err' }, unverified: {} }, 'a.verdict': { clear: { tone: 'ok' }, blocked: { tone: 'err' }, '*': { tone: 'unknown' } } }, en)).toHaveLength(1);
   expect(duplicateKeys({ 'a.state': { clear: { tone: 'ok' }, blocked: { tone: 'err' } }, 'a.said': { clear: {}, blocked: {} } }, en)).toEqual([]);
+  // RC06 debt 3: two keys that tone one field the same way are still two vocabularies of it (the pre-fix impact.gate)
+  expect(duplicateKeys({ 'a.state': { clear: { tone: 'ok' }, blocked: { tone: 'err' } }, 'a.gate': { clear: { tone: 'ok' }, blocked: { tone: 'err' } } }, en)).toHaveLength(1);
 });
 
 it('the rule sees a table of state words however it is named, reached or written', () => {
@@ -248,4 +262,10 @@ it('the rule sees a state vocabulary written as a ternary, an if chain or a swit
   // no tones are no vocabulary
   expect(hits("const t = f.kind === 'slow' ? 'warn' : 'err'; const u = s.tone === 'err' ? 'err' : s.tone === 'warn' ? 'warn' : 'ok';")).toBe(0);
   expect(hits("const n = f.state !== 'known' ? 'unknown' : String(f.total); const w = r.mode === 'auto' ? 'Auto' : r.mode === 'manual' ? 'Manual' : '';")).toBe(0);
+  // RC06 debt 3: words for the values a States key words (the pre-fix offerings sigOf, checkTri), as a ternary or a switch
+  expect(hits("export const sigOf = (s?: string) => (s === 'verified' ? 'signed' : s === 'unsigned' ? 'unsigned' : 'signature Unknown');")).toBe(1);
+  expect(hits("const t = (r) => (r === 'Pass' ? 'OK' : r === 'Fail' ? 'Problem' : \"Can't tell\");")).toBe(1);
+  expect(hits("function w(s) { switch (s) { case 'verified': return 'signed'; case 'unsigned': return 'unsigned'; default: return 'unknown'; } }")).toBe(1);
+  // fact keys answered per state are no words
+  expect(hits("const k = d === 'optional' ? 'contract.dependenciesOptional' : d === 'unresolved' ? 'contract.dependencies' : 'contract.dependencies';")).toBe(0);
 });

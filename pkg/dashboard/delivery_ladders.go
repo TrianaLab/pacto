@@ -71,7 +71,7 @@ type LadderSegment struct {
 	From   string        `json:"from"`
 	To     string        `json:"to"`
 	Stages int           `json:"stages" doc:"How many Stages promote along this step; 0 means its gates are unknown"`
-	Held   int           `json:"held" doc:"Changes on this step's Stages held for a person's decision now, over every Stage (never the moving list's page)"`
+	Held   int           `json:"held" doc:"The Stages on this step whose change (the one each Stage's step evaluation judges) is held for a person's decision now (never the moving list's page)"`
 	Gates  []SegmentGate `json:"gates" doc:"At most one gate per type, in the order check, impact, readiness, vuln, budget, waves, person, verify, soak, policy, window, external, runtime"`
 }
 
@@ -117,8 +117,8 @@ func groupGates(ladders []DeliveryLadder) {
 
 // blockKindOf is the gate block kind that sets a gate of type t: the block whose gate is of t's group (facts.GateGroup).
 func blockKindOf(t string) string {
-	for kind, gt := range gateBlockTypes {
-		if facts.GateGroup(gt) == facts.GateGroup(t) {
+	for _, kind := range slices.Sorted(maps.Keys(facts.GateKinds.DrawnAs)) {
+		if facts.GateGroup(kind) == facts.GateGroup(t) {
 			return kind
 		}
 	}
@@ -325,14 +325,13 @@ func deliveryLadders(stages []delivery.StageObject, ops []delivery.OperationObje
 		}
 	}
 	production := v.Production()
-	opsOf := operationsByStage(ops)
 	release, _ := stepOps(ops)
 	out := make([]DeliveryLadder, 0, len(order))
 	for _, id := range order {
 		a := accs[id]
 		a.ladder.Services = len(a.services)
 		for i := 1; i < len(a.ladder.Stations); i++ {
-			a.ladder.Segments = append(a.ladder.Segments, segmentOf(a.ladder.Stations[i-1], a.ladder.Stations[i], a.into[i], production, opsOf, release, minScores))
+			a.ladder.Segments = append(a.ladder.Segments, segmentOf(a.ladder.Stations[i-1], a.ladder.Stations[i], a.into[i], production, release, minScores))
 		}
 		out = append(out, a.ladder)
 	}
@@ -401,21 +400,9 @@ func rankOf(l DeliveryLadder) int {
 	return 0
 }
 
-// operationsByStage are the operations that have not concluded, by Stage key.
-func operationsByStage(ops []delivery.OperationObject) map[string][]*delivery.OperationObject {
-	out := map[string][]*delivery.OperationObject{}
-	for i := range ops {
-		if o := &ops[i]; o.Status.Phase != delivery.PhaseConcluded {
-			k := delivery.StageKey(o.Metadata, o.Spec.Stage)
-			out[k] = append(out[k], o)
-		}
-	}
-	return out
-}
-
 // segmentOf is the step from to to: the gates its Stages run, one per type,
 // each judged from their open operations.
-func segmentOf(from, to string, into []*delivery.StageObject, production []string, opsOf, release map[string][]*delivery.OperationObject, minScores map[string]int) LadderSegment {
+func segmentOf(from, to string, into []*delivery.StageObject, production []string, release map[string][]*delivery.OperationObject, minScores map[string]int) LadderSegment {
 	seg := LadderSegment{From: from, To: to, Stages: len(into), Gates: []SegmentGate{}}
 	byType := map[string]*SegmentGate{}
 	states, holds, mixed := map[string]string{}, map[string]int{}, map[string]bool{}
@@ -430,11 +417,13 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 		// (a person a change needs) is the ladder's too, and no rule here decides a Stage's gates a second time (RC10)
 		base := stageGates(st, production, minScores)
 		j := gateJudgement{env: st.Spec.Environment, approvals: []StepApproval{}}
-		if op := candidateOf(st, release[key]); op != nil {
+		op := candidateOf(st, release[key])
+		if op != nil {
 			j = judgementOf(op, st.Spec.Environment, "")
 		}
 		j.stage = key
-		for _, g := range judgedGates(base, j) {
+		gates, results := judgedGates(base, j)
+		for _, g := range gates {
 			if g.Type == GateTypeReadiness {
 				if m, ok := minScores[delivery.StageKey(st.Metadata, st.Metadata.Name)]; !ok {
 					undeclared++
@@ -450,7 +439,12 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 			g.on = map[string]bool{key: true}
 			byType[g.Type] = &g
 		}
-		seg.Held += judgeAll(states, holds, base, opsOf[key], gateJudgement{env: st.Spec.Environment, stage: key})
+		// the step holds on what the Stage's own step evaluation judges of the change it judges (candidateOf): a
+		// concluded change holds nothing, and no other change on the Stage is judged a second time (RC10)
+		if op != nil && op.Status.Phase != delivery.PhaseConcluded {
+			holdOn(states, holds, results)
+			seg.Held += b2n(op.Status.Phase == delivery.PhaseHeld)
+		}
 	}
 	// the gates of one group (facts.GateGroup: waves and an error budget are one progressive rollout) run on the same
 	// Stages: a Stage runs the group once whichever of its gates it declares
@@ -499,22 +493,11 @@ func readinessRuleOf(lo, hi, undeclared int) string {
 	return rule
 }
 
-// judge marks in states, by gate type, how the step's one gate judgement
-// (judgeGates, which the step evaluation reads) judges o on gates: a gate that
-// fails or waits for a person holds, and counts o in holds; one Pacto cannot
-// tell is unknown; one a person approved or accepted past is clear. Only a
-// change that moves a version passes a step's release gates: a held restore,
-// backup or any other one-off request is never counted as the step waiting
-// (cold test 17 C9); judge reports whether o is one. at is the Stage o moves on (its environment and key): o is
-// judged as the Stage's own step evaluation judges a change (judgementOf on its environment), so a gate the Stage does
-// not run here never holds the ladder's step (RC10 debt 2: one judgement, never a step-less second one).
-func judge(states map[string]string, holds map[string]int, gates []SegmentGate, o *delivery.OperationObject, at gateJudgement) bool {
-	if _, release := promotionVerbs[o.Spec.Type]; !release {
-		return false
-	}
-	j := judgementOf(o, at.env, "")
-	j.stage = at.stage
-	for _, r := range judgeGates(gates, j) {
+// holdOn marks in states, by gate type, how a Stage's step evaluation judged its change (judgedGates): a gate that
+// fails or waits for a person holds, and counts the change in holds; one Pacto cannot tell is unknown and never clears
+// a holding state.
+func holdOn(states map[string]string, holds map[string]int, results []StepGateResult) {
+	for _, r := range results {
 		switch r.Result {
 		case StepFail, StepWaiting:
 			states[r.Type] = GateHolding
@@ -525,19 +508,6 @@ func judge(states map[string]string, holds map[string]int, gates []SegmentGate, 
 			}
 		}
 	}
-	return true
-}
-
-// judgeAll judges each of ops on gates (judge) and counts the release changes
-// among them held for a person's decision.
-func judgeAll(states map[string]string, holds map[string]int, gates []SegmentGate, ops []*delivery.OperationObject, at gateJudgement) int {
-	held := 0
-	for _, o := range ops {
-		if judge(states, holds, gates, o, at) && o.Status.Phase == delivery.PhaseHeld {
-			held++
-		}
-	}
-	return held
 }
 
 // GateHold is what one gate type holds now over every step it guards.

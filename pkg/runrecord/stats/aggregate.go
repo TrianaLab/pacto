@@ -69,7 +69,7 @@ func ratio(count, of int) Ratio {
 // caller can see.
 type Hidden struct {
 	Present       bool `json:"present" doc:"True when run records name services outside the caller's view; they are left out of every number"`
-	OtherClusters int  `json:"otherClusters,omitempty" doc:"Operation records of services in the caller's view whose Stage is in a cluster the caller was not reviewed in; they are left out of every number. Records of services outside the view are never counted"`
+	OtherClusters *int `json:"otherClusters,omitempty" doc:"Operation records of services in the caller's view whose Stage is in a cluster the caller was not reviewed in, 0 included; they are left out of every number. Records of services outside the view are never counted. Absent when Pacto could not read the sign-in cluster's identity, so nothing was counted"`
 }
 
 // Distinct counts distinct changes and the runs behind them.
@@ -249,7 +249,7 @@ func (p *Prepared) Aggregate(q Query) *Stats {
 	sel := v.in(q)
 	st.Skipped, st.Hidden = sel.skipped, Hidden{Present: sel.outside}
 	if !sc.homeUnknown() {
-		st.Hidden.OtherClusters = sel.otherClusters
+		st.Hidden.OtherClusters = &sel.otherClusters
 	}
 	st.RecordsRead = len(sel.history)
 	entries, coverage := splitKind(sel.inWindow, runrecord.KindCoverage)

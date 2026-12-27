@@ -194,7 +194,7 @@ type PublishRefusals struct {
 	Completeness string           `json:"completeness" enum:"complete,partial"`
 	Note         string           `json:"note,omitempty" doc:"Where the refusals were read and what may be missing"`
 	Unreadable   []string         `json:"unreadable,omitempty" doc:"What could not be read, and why"`
-	Hidden       int              `json:"hidden,omitempty" doc:"How many members no live channel reviews for were not read for a reader whose access is restricted"`
+	Hidden       int              `json:"hidden" doc:"How many members no live channel reviews for were not read for a reader whose access is restricted"`
 	Refusals     []PublishRefusal `json:"refusals"`
 	// Provision are the provisions whose gates refused them, before anything
 	// reached a provider's adapter.

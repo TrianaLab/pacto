@@ -40,7 +40,7 @@ type EditImpact struct {
 	// Affected counts the consumer services the answer lists, each once;
 	// Hidden counts those this viewer may not see.
 	Affected int `json:"affected"`
-	Hidden   int `json:"hidden,omitempty"`
+	Hidden   int `json:"hidden"`
 	// Owners are the owners of every consumer the answer lists.
 	Owners []string `json:"owners,omitempty"`
 	// Templates are the golden paths that reference the changed policy:

@@ -48,15 +48,15 @@ itG('Home\'s words are each one Glossary entry (R6-29)', () => {
 
 // R12-22 (RC42): every term a screen marks (Term, GlossTip data-term) and every gate kind's one name is a Glossary entry
 import { TERMS } from './kit/kit.ts';
-import { GATE_WORDS } from './kit/vocab.ts';
+import { GATE_NAMES } from './kit/vocab.ts';
 itG('every marked term and every gate kind is in the Glossary (R12-22)', () => {
   const marked = new Set(files(SRC).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/<Term k="([^"]+)"|data-term="([^"{]+)"/g)].map((m) => m[1] ?? m[2])));
   exG([...marked].filter((k) => !TERMS[k])).toEqual([]);
-  const names = new Set(Object.values(GATE_WORDS).map((g) => g.name.toLowerCase()));
+  const names = new Set(Object.values(GATE_NAMES).map((n) => n.toLowerCase()));
   exG([...names].filter((n) => !GL.some((e) => e.t.toLowerCase() === n || e.aka.includes(n)) && !GL.some((e) => n.startsWith(e.t.toLowerCase()))), 'each gate kind name has its entry').toEqual([]);
   for (const w of ['SBOM', 'Member channel', 'Progressive rollout']) exG(GL.filter((e) => e.t === w).length, w).toBe(1);
   // one name per gate kind: its chip says the same word as its name
-  for (const [t, g] of Object.entries(GATE_WORDS)) if (/rollout/i.test(g.name)) exG(gateLabel(t)).toBe('rollout');
+  for (const t of ['waves', 'budget', 'errorBudget', 'progressive']) exG(gateLabel(t)).toBe('rollout');
 });
 
 // R14-21 (RC42): one record per concept. The Who approves levels are worded by kit/vocab.ts WHO_APPROVES alone: no other

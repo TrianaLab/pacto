@@ -24,10 +24,6 @@ const (
 // mapGateOrder is gateTypeOrder with the types only a gate block sets.
 var mapGateOrder = append(slices.Clone(gateTypeOrder), GateTypePolicy, GateTypeWindow, GateTypeExternal, GateTypeRuntime)
 
-// gateBlockTypes are the segment gate type of each gate block type
-// (policy.schema.json); a type missing here shows as itself.
-var gateBlockTypes = map[string]string{"approval": GateTypePerson, "vulnerability": GateTypeVuln, "progressive": GateTypeWaves}
-
 // mapGates is the newest published platform map and the values of each gate
 // block (kind policy) by name, as the viewer may see them; ok is false when
 // either could not be read, so no step names a gate block.
@@ -114,7 +110,7 @@ func withMapGates(ladders []DeliveryLadder, m *block.PlatformMap, gates map[stri
 func nameGate(seg *LadderSegment, name string, values map[string]any) {
 	t, _ := values["type"].(string)
 	t = cmp.Or(t, name)
-	t = cmp.Or(gateBlockTypes[t], t)
+	t = facts.GateDrawnAs(t)
 	if !slices.Contains(mapGateOrder, t) {
 		return
 	}
@@ -175,7 +171,7 @@ func blockThreshold(t string, v map[string]any) *facts.GateThreshold {
 		}
 		return th
 	}
-	if t != GateTypeWaves {
+	if facts.GateGroup(t) != facts.GateGroup(GateTypeWaves) {
 		return nil
 	}
 	num := func(k string) *int {

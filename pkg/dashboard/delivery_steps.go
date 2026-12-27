@@ -541,11 +541,13 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 	return out
 }
 
-// judgedGates are the gates a Stage's step evaluation judges of gates (the Stage's own, stageGates): every gate
-// judgeGates returns for j but a check the step draws no gate for and one the Stage does not run here. The ladder step
-// folds these over its Stages (segmentOf), so its gates are a projection of the step evaluations, never a second rule.
-func judgedGates(gates []SegmentGate, j gateJudgement) []SegmentGate {
+// judgedGates are the gates a Stage's step evaluation judges of gates (the Stage's own, stageGates), with their
+// results: every gate judgeGates returns for j but a check the step draws no gate for and one the Stage does not run
+// here. The ladder step folds these over its Stages (segmentOf), gates and states both, so it is a projection of the
+// step evaluations, never a second rule.
+func judgedGates(gates []SegmentGate, j gateJudgement) ([]SegmentGate, []StepGateResult) {
 	var out []SegmentGate
+	var results []StepGateResult
 	for _, r := range judgeGates(gates, j) {
 		if r.Name != "" || r.Result == StepNotHere {
 			continue
@@ -554,9 +556,9 @@ func judgedGates(gates []SegmentGate, j gateJudgement) []SegmentGate {
 		if i := slices.IndexFunc(gates, func(x SegmentGate) bool { return x.Type == r.Type }); i >= 0 {
 			g = gates[i]
 		}
-		out = append(out, g)
+		out, results = append(out, g), append(results, r)
 	}
-	return out
+	return out, results
 }
 
 // resultRank orders a gate's results worst first: the one a folded gate reads.

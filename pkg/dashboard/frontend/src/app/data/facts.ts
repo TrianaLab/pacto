@@ -132,7 +132,8 @@ export const costSourceRead = (s: { status?: string; asOf?: string | null }) => 
 // chainBadge: a chain block's signature in words: a tag (verified, unsigned) and a break (a bad signature), one map
 export type ChainBadge = { tag?: { tone: 'ok' | 'warn'; word: string; signedOk?: true }; brk?: { tone: 'err' | 'warn'; glyph: string; word: string } };
 export function chainBadge(v?: string): ChainBadge {
-  const tone = toneOf('chain.badge', v), word = wordOf('chain.badge', v);
+  // its tone is the signer verdict's (one tone for one state, RC06); chain.badge words it for the chain
+  const tone = toneOf('signer.verdict', v), word = wordOf('chain.badge', v);
   if (is('chain.badge', v, 'tag')) return { tag: { tone: tone as 'ok' | 'warn', word, ...(is('chain.badge', v, 'signedOk') ? { signedOk: true as const } : {}) } };
   if (is('chain.badge', v, 'break')) return { brk: { tone: tone as 'err' | 'warn', glyph: glyphOf(tone, '▲'), word } };
   return {};

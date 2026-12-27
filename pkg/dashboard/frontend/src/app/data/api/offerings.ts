@@ -11,7 +11,7 @@ import { contactsOf } from './entity.ts';
 import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached, kept } from '../core.ts';
-import { is, toneOf } from '../states.ts';
+import { is, toneOf, wordOf } from '../states.ts';
 import { factNow, type Fact } from '../fact.svelte.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
 import { srcKind, complianceTone, fmt, andList, plural } from '../../kit/kit.ts';
@@ -288,8 +288,9 @@ const NO_SECRET = ['backup', 'route'];
 export const producesSecret = (family: string) => !NO_SECRET.includes(family);
 
 
-// The signature of a golden path in its words: only a verified one is signed; anything else is not fine.
-export const sigOf = (s?: string) => (s === 'verified' ? 'signed' : s === 'unsigned' ? 'unsigned' : 'signature Unknown');
+// The signature of a golden path in the server's words (pkg/facts States signature.verdict): an inferred one names none,
+// so it reads as unknown, never as signed.
+export const sigWord = (s?: string | null) => wordOf('signature.verdict', s);
 
 export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
   const p = c?.consumable?.providers?.[0];
@@ -336,13 +337,13 @@ export function inferredOf(r: ProductEntityRef): Off {
     n: f?.offering || r.label, key: r.key, v: '', prov: 'inferred', pub: srcKind(f?.producer ?? ''),
     src: /^CompositeResourceDefinition /.test(from) ? from.replace(/^CompositeResourceDefinition /, '') : from,
     xrd: /^CompositeResourceDefinition /.test(from), fixed: [], tune: (f?.classes ?? []).length ? [{ k: 'class', kind: 'enum', vals: f!.classes! }] : [],
-    life: 'unknown', consumers: 0, hidden: 0, requestable: false, ref: f?.ref, producer: f?.producer, summary: r.summary || undefined, _muted: true,
+    life: 'unknown', consumers: 0, hidden: undefined, requestable: false, ref: f?.ref, producer: f?.producer, summary: r.summary || undefined, _muted: true,
   };
 }
 
 export function goldenOf(list: ProductEntityList): Gp[] {
-  const out: Gp[] = (list.entities ?? []).map((r) => ({ n: r.label, key: r.key, v: r.version ?? '', prov: 'declared', pub: r.owner ?? '', sig: sigOf(r.signature), created: r.created ?? 0, summary: r.summary || undefined, shape: r.skeleton }));
-  for (const t of list.inferredTemplates?.items ?? []) out.push({ n: t.name, key: t.entity, v: '', prov: 'inferred', pub: t.from, sig: 'signature Unknown', created: 0, url: t.url || undefined, acceptable: t.acceptable && !t.nameTaken, _muted: true });
+  const out: Gp[] = (list.entities ?? []).map((r) => ({ n: r.label, key: r.key, v: r.version ?? '', prov: 'declared', pub: r.owner ?? '', sig: sigWord(r.signature), created: r.created ?? 0, summary: r.summary || undefined, shape: r.skeleton }));
+  for (const t of list.inferredTemplates?.items ?? []) out.push({ n: t.name, key: t.entity, v: '', prov: 'inferred', pub: t.from, sig: sigWord(null), created: 0, url: t.url || undefined, acceptable: t.acceptable && !t.nameTaken, _muted: true });
   return out;
 }
 

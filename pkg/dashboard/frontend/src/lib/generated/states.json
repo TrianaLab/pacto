@@ -425,28 +425,24 @@
   },
   "chain.badge": {
     "invalid": {
-      "tone": "err",
       "word": "broken link: the signature does not match the content",
       "is": [
         "break"
       ]
     },
     "unsigned": {
-      "tone": "warn",
       "word": "unsigned: no signature referrer",
       "is": [
         "tag"
       ]
     },
     "untrusted": {
-      "tone": "warn",
       "word": "signed by a signer that is not a trusted publisher",
       "is": [
         "break"
       ]
     },
     "verified": {
-      "tone": "ok",
       "word": "verified",
       "is": [
         "tag",
@@ -470,6 +466,17 @@
       "word": "potentially breaking"
     }
   },
+  "change.consequence": {
+    "*": {
+      "word": "It may break what is published."
+    },
+    "BREAKING": {
+      "word": "It breaks what is published: the services that use it need a change too."
+    },
+    "NON_BREAKING": {
+      "word": "Nothing that is published breaks."
+    }
+  },
   "change.step": {
     "": {
       "word": "changed in"
@@ -485,6 +492,20 @@
     },
     "removed": {
       "word": "removed in"
+    }
+  },
+  "change.verb": {
+    "": {
+      "word": "changes"
+    },
+    "*": {
+      "word": "changes"
+    },
+    "added": {
+      "word": "adds"
+    },
+    "removed": {
+      "word": "removes"
     }
   },
   "checkRow.state": {
@@ -694,37 +715,29 @@
   },
   "conformance.choice": {
     "": {
-      "tone": "unknown",
       "word": "not proven yet"
     },
     "*": {
-      "tone": "unknown",
       "word": "not proven yet"
     },
     "conformant": {
-      "tone": "ok",
       "word": "proven"
     },
     "notConformant": {
-      "tone": "err",
       "word": "not proven: its test failed"
     }
   },
   "conformance.row": {
     "": {
-      "tone": "unknown",
       "word": "Not proven yet: Pacto reads no conformance proof for it"
     },
     "*": {
-      "tone": "unknown",
       "word": "Not proven yet: Pacto reads no conformance proof for it"
     },
     "conformant": {
-      "tone": "ok",
       "word": "Proven to provide the interface"
     },
     "notConformant": {
-      "tone": "err",
       "word": "Not proven: its conformance test failed"
     }
   },
@@ -887,20 +900,6 @@
       "word": "Service"
     }
   },
-  "envCheck.status": {
-    "fail": {
-      "tone": "err"
-    },
-    "pass": {
-      "tone": "ok"
-    },
-    "skip": {
-      "tone": "unknown"
-    },
-    "unverified": {
-      "tone": "warn"
-    }
-  },
   "envValues.status": {
     "": {
       "word": "skipped"
@@ -1003,23 +1002,18 @@
   },
   "impact.gate": {
     "": {
-      "tone": "unknown",
       "word": "Unknown"
     },
     "*": {
-      "tone": "unknown",
       "word": "Unknown"
     },
     "blocked": {
-      "tone": "err",
       "word": "Blocked"
     },
     "clear": {
-      "tone": "ok",
       "word": "Clear"
     },
     "unverified": {
-      "tone": "unknown",
       "word": "Unverified"
     }
   },
@@ -1382,6 +1376,17 @@
       "word": "starting"
     }
   },
+  "producer.applies": {
+    "*": {
+      "word": "Pacto writes nothing; an agent follows the prompt"
+    },
+    "govern": {
+      "word": "a person applies the manifests with the cluster's own credentials"
+    },
+    "platform": {
+      "word": "the producer installer applies it once a person publishes"
+    }
+  },
   "producerCluster.state": {
     "missing": {
       "is": [
@@ -1718,14 +1723,12 @@
   },
   "severity.glyph": {
     "error": {
-      "tone": "err",
       "word": "✕"
     },
     "info": {
       "word": "i"
     },
     "warning": {
-      "tone": "warn",
       "word": "▲"
     }
   },
@@ -1913,6 +1916,14 @@
     },
     "waiting": {
       "tone": "wait"
+    }
+  },
+  "status.conformance": {
+    "OK": {
+      "word": "it conforms"
+    },
+    "Problem": {
+      "word": "it fails its conformance check"
     }
   },
   "status.part": {

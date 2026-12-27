@@ -52,8 +52,9 @@ export const changeText = (c: Change) => {
 export const changesLine = (cs: Change[], total = cs.length) => (cs[0] ? changeText(cs[0]) + (total > 1 ? ` and ${total - 1} more` : '') : '');
 export const isBreaking = (c: Change) => /^(breaking|potential)/i.test(c.classification);
 
-// impactGate: a change's impact gate as its word and its chip's class, the server's (pkg/facts States impact.gate, RC06)
-export const impactGate = (gate: string): [string, string] => [wordOf('impact.gate', gate), toneOf('tone.chip', toneOf('impact.gate', gate))];
+// impactGate: a change's impact gate as its word and its chip's class, the server's: its words impact.gate's, its tone the
+// CI plan's own (ciPlan.state: one tone for one state, RC06)
+export const impactGate = (gate: string): [string, string] => [wordOf('impact.gate', gate), toneOf('tone.chip', toneOf('ciPlan.state', gate))];
 // gateOf: the verdict a reader sees, counted on the consumers the answer lists: an incompatible one blocks whatever the
 // gate says, so the page never reads Clear beside a caller it breaks; otherwise the gate's own word
 export const gateOf = (gate: string, n: Pick<Tally, 'inc'>): [string, string] => impactGate(n.inc ? 'blocked' : gate);

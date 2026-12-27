@@ -3,6 +3,7 @@
 // moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
 import { humanText } from '../../kit/human.ts';
+import { gateGroup } from '../../kit/vocab.ts';
 import { teamKey } from './identity.ts';
 import { fails } from '../status.ts';
 import { opConcluded, opHeld } from '../write.ts';
@@ -161,15 +162,16 @@ export function stepGates(ladder: string, from: string, to: string): StepGatesRe
 // gatesSaid: a step's gates in words, their labels; loading and unknown said as such, never as no gate
 export const gatesSaid = (g: StepGatesRead) => (g.state === 'loading' ? '…' : g.state !== 'known' ? 'gates unknown' : g.gates.map((x) => x.label).join(', ') || 'no gate');
 
-// SHORT: each gate kind's short label, read by gateLabel alone (a gate carries its label: no page words it from its type)
-const SHORT: Record<string, string> = { check: 'check', impact: 'impact', readiness: 'readiness', person: 'approval', vuln: 'vulnerabilities', waves: 'rollout', budget: 'rollout', verify: 'verify', soak: 'soak', policy: 'policy', window: 'window', external: 'external', runtime: 'runtime' };
+// SHORT: each gate's short label by its group (the server's gateGroup: waves and an error budget are one rollout), read by
+// gateLabel alone (a gate carries its label: no page words it from its type)
+const SHORT: Record<string, string> = { check: 'check', impact: 'impact', readiness: 'readiness', person: 'approval', vuln: 'vulnerabilities', rollout: 'rollout', verify: 'verify', soak: 'soak', policy: 'policy', window: 'window', external: 'external', runtime: 'runtime' };
 // The gate's short label: the words (check, impact, readiness 70, soak 2h, person, budget, waves), from the threshold the
 // server serves (RC10, never its rule's words); the budget's minimum and the number of waves stay in the gate's dialog.
 export function gateLabel(type: string, th?: Threshold): string {
   // the minimum the Stages' contracts declare, or the range they span
   if (type === 'readiness' && th?.minScore != null) return `readiness ${th.minScore}${th.maxScore != null ? '–' + th.maxScore : ''}`;
   if (type === 'soak' && th?.window) return `soak ${th.window}`;
-  return SHORT[type] ?? type;
+  return SHORT[gateGroup(type)] ?? type;
 }
 
 const ORDER = ['unknown', 'held', 'rolling', 'current'] as const;
@@ -487,7 +489,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
     seed: env.ladderSeed ?? null,
     toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], more.held ?? []), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...holdToks(more.held ?? [], rungs, ladders, env.environments ?? [], proposals), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
-    hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [], asked: askedOf(inbox?.asked ?? []),
+    hidden: env.hiddenClusters, unreadable: env.unreadable ?? [], asked: askedOf(inbox?.asked ?? []),
     decl: more.decl ?? '',
   };
 }

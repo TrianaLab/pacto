@@ -653,10 +653,10 @@ export type ContractModel = {
   findings: { severity: string; code: string; path: string; message: string }[]; stages: { name: string; status: string }[];
   readiness: { score: number; minScore: number; expires: string; expired: boolean } | null;
   metadata: { key: string; value: string }[]; history: HistoryWindow | null; code: CodeSpec;
-  envs: Env[]; envTotal: number; keys: CfgKey[]; props: CfgProp[]; prov: Prov; breaks: { reason: string; consumer: string; expires: string }[]; breaksHidden: number;
-  accepted: { field: string; signer: string; state: string }[]; fields: Field[] | null; fieldsHidden: number;
+  envs: Env[]; envTotal: number; keys: CfgKey[]; props: CfgProp[]; prov: Prov; breaks: { reason: string; consumer: string; expires: string }[]; breaksHidden: number | null;
+  accepted: { field: string; signer: string; state: string }[]; fields: Field[] | null; fieldsHidden: number | null;
   // the breaks accepted on this bundle; null when no source read its acceptance records (unknown, never none)
-  acceptedBreaks: { provider: string; version: string; signer: string; state: string; reason: string }[] | null; acceptedBreaksHidden: number; acceptedWhy: string;
+  acceptedBreaks: { provider: string; version: string; signer: string; state: string; reason: string }[] | null; acceptedBreaksHidden: number | null; acceptedWhy: string;
   // the Audit log about this revision (name@version)
   aud: Aud;
   // the service the revision belongs to, as its isometric neighbourhood draws it (null: not a declared service)
@@ -726,12 +726,12 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     props: cfgProps(r as never),
     keys: (r.configurations?.items ?? []).flatMap((c) => (c.values?.items ?? []).map((v) => ({ key: v.key ?? '', block: c.name, value: v.value ?? '', secretRef: isSecretRef(v.value ?? '') }))),
     prov: provOf(r),
-    breaks: (r.breaks?.items ?? []).map((b) => ({ reason: b.reason, consumer: b.consumer, expires: b.expires ?? '' })), breaksHidden: r.breaks?.hidden ?? 0,
+    breaks: (r.breaks?.items ?? []).map((b) => ({ reason: b.reason, consumer: b.consumer, expires: b.expires ?? '' })), breaksHidden: r.breaks ? r.breaks.hidden : null,
     accepted: [...(r.declaration?.accepted ?? []).map((f) => ({ field: f, signer: r.declaration?.signer?.subject ?? 'unsigned', state: r.declaration?.signatureChecked ? 'verified' : 'unverified' })),
       ...(acc?.ranges ?? []).flatMap((a) => (a.fields ?? []).map((f) => ({ field: f, signer: a.signer ?? 'unsigned', state: a.state })))],
     acceptedBreaks: acc ? (acc.breaks ?? []).map((a) => ({ provider: lastStep(a.provider ?? ''), version: a.version ?? '', signer: a.signer ?? 'unsigned', state: a.state, reason: a.reason ?? '' })) : null,
-    acceptedBreaksHidden: acc?.hiddenBreaks ?? 0, acceptedWhy: acc?.unavailable ?? '',
-    fields: fieldsOf(fields) ?? declaredFields(r, revKey), fieldsHidden: fields?.hidden ?? 0, aud,
+    acceptedBreaksHidden: acc ? acc.hiddenBreaks : null, acceptedWhy: acc?.unavailable ?? '',
+    fields: fieldsOf(fields) ?? declaredFields(r, revKey), fieldsHidden: fields ? fields.hidden : null, aud,
     workload: r.workload ?? '', observed: [...new Set((r.exactTargets?.items ?? []).map((t) => targetParts(t.key, t.label).kind).filter(Boolean))],
     state: r.state?.type ? { type: r.state.type, scope: r.state.persistenceScope ?? '', durability: r.state.persistenceDurability ?? '', criticality: r.state.dataCriticality ?? '' } : null,
     capabilities: (r.capabilities?.items ?? []).map((c) => ({ type: c.type ?? '', ref: c.ref ?? '', binding: c.binding ? [c.binding.type, c.binding.interface, c.binding.path].filter(Boolean).join(' ') : '', check: c.check?.state ?? '', producer: c.check?.producer ?? '' })),
@@ -740,7 +740,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     publish: r.publish ? { bundle: r.publish.bundle, deploy: r.publish.deploy ?? '' } : null,
   };
 }
-export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: toneOf('envCheck.status', e.status), findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));
+export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: toneOf('checkStage.status', e.status), findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));
 function provOf(r: RevisionDetail['revision']): Prov {
   const b = r.provenance?.bundle, sb = r.sbom;
   return {

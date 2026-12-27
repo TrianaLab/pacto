@@ -1,6 +1,6 @@
 {
   "schemaVersion": "pacto.dev/impact/v1",
-  "snapshotId": "sha256:adf383de4f9799a7ab6986b5f1b59579fe1f38ba4796026442a556bf67729163",
+  "snapshotId": "sha256:de771facbc8b62e11d18b1a288c2dfbf428cef2be8b444ef7df94208237be791",
   "asOf": "2026-11-10T12:00:00Z",
   "service": "payments",
   "oldVersion": "1.0.0",
@@ -184,6 +184,7 @@
     "noOwner": 0,
     "owners": 2
   },
+  "hidden": 0,
   "ranges": {
     "scope": "consumers of payments",
     "edges": 2,

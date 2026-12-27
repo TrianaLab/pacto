@@ -80,6 +80,11 @@ var States = map[string]map[string]Meaning{
 	},
 	// RC06 debt 2: the words of every served field a page used to word in a table of its own
 	// a Pacto mode (InstallDetail.level): what it does, beside its name
+	// who applies a producer's manifests at each level of Pacto
+	"producer.applies": {
+		"platform": m("", "the producer installer applies it once a person publishes"), "govern": m("", "a person applies the manifests with the cluster's own credentials"),
+		"*": m("", "Pacto writes nothing; an agent follows the prompt"),
+	},
 	"pacto.level": {
 		"observe": m("", "Pacto reads and checks"), "govern": m("", "Pacto also gates promotions and checks conformance"),
 		"platform": m("", "Pacto also serves offerings and installs producers"),
@@ -120,6 +125,8 @@ var States = map[string]map[string]Meaning{
 	"statusPart.name": {"contract": m("", "Contract valid"), "runtime": m("", "Runtime conforms"), "deps": m("", "Dependencies fit"), "health": m("", "Health")},
 	// how a change entered a revision (ChangeEvent.change), before its version
 	"change.step": {"added": m("", "added in"), "removed": m("", "removed in"), "modified": m("", "changed in"), "*": m("", "changed in"), "": m("", "changed in")},
+	// the same step as the verb a list of a change's fields leads with (adds dependencies: payments)
+	"change.verb": {"added": m("", "adds"), "removed": m("", "removes"), "*": m("", "changes"), "": m("", "changes")},
 	// a data box action a person asks for
 	"provision.ask": {"restore": m("", "Ask for restore"), "backup": m("", "Ask for a backup")},
 	// where a team membership is read from (MeTeam.why)
@@ -149,7 +156,6 @@ var States = map[string]map[string]Meaning{
 		"Compliant": m("ok", "compliant"), "NonCompliant": m("err", "not compliant", "drifts"), "Invalid": m("err", "invalid"), "Warning": m("warn", "warning", "drifts"),
 		"Unknown": m("unknown", "unknown"), "Reference": m("reference", "not judged"), "NotEvaluated": m("reference", "not evaluated"), "*": m("unknown", "unknown"), "": m("unknown", "unknown"),
 	},
-	"envCheck.status":   {"pass": m("ok", ""), "fail": m("err", ""), "unverified": m("warn", ""), "skip": m("unknown", "")},
 	"conformance.state": {"conformant": m("ok", "conformant", "passes"), "notConformant": m("err", "not conformant", "fails"), "*": m("unknown", "conformance unknown"), "": m("unknown", "conformance unknown")},
 	"security.status":   {"scanned": m("ok", "", "scanned"), "unknown": m("", "", "unknown")},
 	"affected.status": {
@@ -176,9 +182,9 @@ var States = map[string]map[string]Meaning{
 		"unsigned": m("warn", "not applicable", "none", "unsigned"), "invalid": m("err", "Unknown", "bad"), "*": m("", "Unknown"), "": m("", "Unknown"),
 	},
 	"chain.badge": {
-		"verified": m("ok", "verified", "tag", "signedOk"), "unsigned": m("warn", "unsigned: no signature referrer", "tag"),
-		"invalid":   m("err", "broken link: the signature does not match the content", "break"),
-		"untrusted": m("warn", "signed by a signer that is not a trusted publisher", "break"),
+		"verified": m("", "verified", "tag", "signedOk"), "unsigned": m("", "unsigned: no signature referrer", "tag"),
+		"invalid":   m("", "broken link: the signature does not match the content", "break"),
+		"untrusted": m("", "signed by a signer that is not a trusted publisher", "break"),
 	},
 	// a contract's provenance signature
 	"signature.status": {"verified": m("ok", ""), "unverified": m("err", "")},
@@ -194,6 +200,11 @@ var States = map[string]map[string]Meaning{
 	// reads unknown, never compatible
 	"compare.completeness":  {"partial": m("unknown", "unknown")},
 	"change.classification": {"BREAKING": m("del", "breaking", "breaks"), "POTENTIAL_BREAKING": m("warn", "potentially breaking"), "NON_BREAKING": m("", "non-breaking")},
+	// what a change's classification means for what is published, said after who it affects
+	"change.consequence": {
+		"NON_BREAKING": m("", "Nothing that is published breaks."), "BREAKING": m("", "It breaks what is published: the services that use it need a change too."),
+		"*": m("", "It may break what is published."),
+	},
 	// a temporary environment's readiness when its phase names no word ("" unread)
 	"preview.ready": {"true": m("", "ready"), "false": m("", "starting"), "": m("", "state unknown")},
 	// one of Pacto's own Stages: verified, or not verified yet
@@ -322,7 +333,7 @@ var States = map[string]map[string]Meaning{
 	"stepTone.iso": {"warn": m("attention", ""), "wait": m("attention", ""), "unknown": m("unknown", ""), "ok": m("ok", ""), "*": m("unknown", ""), "": m("unknown", "")},
 	// a finding's severity as the fleet map and a drill order and mark it: worst first, its glyph
 	"severity.rank":  {"error": m("err", "").ranked(1), "warning": m("warn", "").ranked(2), "info": m("", "").ranked(3)},
-	"severity.glyph": {"error": m("err", "✕"), "warning": m("warn", "▲"), "info": m("", "i")},
+	"severity.glyph": {"error": m("", "✕"), "warning": m("", "▲"), "info": m("", "i")},
 	// a block on the service builder's drawing: its drawn state (tone), the tooltip's words and its mark
 	"builderBlock.state": {
 		"err": m("breaking", "Pacto refuses it: select it to see why"), "ok": m("ok", "Runs here"), "wait": m("unknown", "Published, not running here yet"), "draft": m("unknown", "Not published yet"),
@@ -335,10 +346,10 @@ var States = map[string]map[string]Meaning{
 		"Rejected": m("", "refused"), "Expired": m("", "expired"), "Superseded": m("", "superseded"),
 	},
 	// an adapter's conformance proof, as an option of the dropdown and as the How it is built row says it
-	"conformance.choice": {"conformant": m("ok", "proven"), "notConformant": m("err", "not proven: its test failed"), "*": m("unknown", "not proven yet"), "": m("unknown", "not proven yet")},
+	"conformance.choice": {"conformant": m("", "proven"), "notConformant": m("", "not proven: its test failed"), "*": m("", "not proven yet"), "": m("", "not proven yet")},
 	"conformance.row": {
-		"conformant": m("ok", "Proven to provide the interface"), "notConformant": m("err", "Not proven: its conformance test failed"),
-		"*": m("unknown", "Not proven yet: Pacto reads no conformance proof for it"), "": m("unknown", "Not proven yet: Pacto reads no conformance proof for it"),
+		"conformant": m("", "Proven to provide the interface"), "notConformant": m("", "Not proven: its conformance test failed"),
+		"*": m("", "Not proven yet: Pacto reads no conformance proof for it"), "": m("", "Not proven yet: Pacto reads no conformance proof for it"),
 	},
 	// a data box's operation asked for that ended without running, by its outcome
 	"opEnded.outcome": {
@@ -385,6 +396,8 @@ var States = map[string]map[string]Meaning{
 		"lifecycle": m("", "Lifecycle"), "golden-path": m("", "Golden path current"), "provisioning": m("", "Provisioned"), "cross-environment": m("", "Environments agree"),
 		"vulnerability": m("", "No vulnerability at or above the gate floor"),
 	},
+	// a status's conformance part in a sentence; a part not read says nothing here
+	"status.conformance": {"OK": m("", "it conforms"), "Problem": m("", "it fails its conformance check")},
 	// a resolved status part as the server writes it in status.perEnv (OK, Problem, Unknown), in a reader's three words
 	"status.part": {"OK": m("ok", "OK"), "Problem": m("err", "Problem"), "Unknown": m("unknown", "Can't tell"), "*": m("unknown", "Can't tell"), "": m("unknown", "Can't tell")},
 	// a check's three-word verdict as a tone (the inverse of tone.tri): anything unlisted is unknown, never ok
@@ -405,7 +418,7 @@ var States = map[string]map[string]Meaning{
 	"vulnGate.verdict": {"pass": m("", "passes"), "fail": m("", "blocked"), "*": m("", "Unknown, waits for a person"), "": m("", "Unknown, waits for a person")},
 	// a change's impact gate on the changes page: its word and its chip's class
 	// (its tone is ciPlan.state's: a CI plan is the impact gate's verdict, one tone for one state; its chip reads tone.chip)
-	"impact.gate": {"clear": m("ok", "Clear"), "blocked": m("err", "Blocked"), "unverified": m("unknown", "Unverified"), "*": m("unknown", "Unknown"), "": m("unknown", "Unknown")},
+	"impact.gate": {"clear": m("", "Clear"), "blocked": m("", "Blocked"), "unverified": m("", "Unverified"), "*": m("", "Unknown"), "": m("", "Unknown")},
 	// a change on the delivery map and a target of an environment, as a glyph's tone and the glyph
 	"token.mark":  {"waiting": m("wait", "⧗"), "running": m("run", "→"), "moving": m("run", "→"), "held": m("warn", "▲"), "*": m("unknown", "?"), "": m("unknown", "?")},
 	"target.mark": {"current": m("ok", "✓"), "rolling": m("run", "→"), "held": m("warn", "▲"), "unknown": m("unknown", "?"), "*": m("unknown", "?"), "": m("unknown", "?")},

@@ -38,7 +38,7 @@
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { W } from '../../kit/words.ts';
-  import { sigOf, type GoldenPathPage, type InferredGoldenPath, cfAcceptHref, followsWords, type PlatformMap } from '../../data/flows/reads.ts';
+  import { sigWord, type GoldenPathPage, type InferredGoldenPath, cfAcceptHref, followsWords, type PlatformMap } from '../../data/flows/reads.ts';
   import { startHref } from '../../router.ts';
   import { GP_IS } from '../arrives/arrives.ts';
 
@@ -60,7 +60,7 @@
   // one answer for its signature (flow audit B4): the template's own status, else the newest Audit log record of it, which
   // the History tab draws (a page once said "signature Unknown" above a log that showed it signed)
   const newest = $derived(gp?.audit?.events?.[0]);
-  const sigStatus = $derived(gpSignature(t, newest)), sig = $derived(sigOf(sigStatus));
+  const sigStatus = $derived(gpSignature(t, newest)), sig = $derived(sigWord(sigStatus));
   const owner = $derived(gp?.d.service.ownership?.owner ?? '');
   // Edit in Build is a door: offered while the answer loads, Build's own actions read it again (RC85)
   const mayEdit = $derived(door(may({ owner: owner || PLATFORM, verb: 'publish' })));

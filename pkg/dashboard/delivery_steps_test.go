@@ -205,21 +205,14 @@ func TestJudgeGatesNotRunHere(t *testing.T) {
 	expect(t, judgeGates([]SegmentGate{on(GateTypeVuln)}, gateJudgement{env: "prod", judged: true, stage: "prod/b"})[0].Result == StepNotHere, "the map's gate no Stage runs")
 }
 
-// TestJudgeOnTheLadder: the ladder's chip states and holds read the step's
-// judgement; a one-off request is never the step's release.
+// TestJudgeOnTheLadder: the ladder's chip states and holds read the step
+// evaluation's results (holdOn); an unknown never clears a holding state.
 func TestJudgeOnTheLadder(t *testing.T) {
 	states, holds := map[string]string{}, map[string]int{}
-	gates := []SegmentGate{gate(GateTypeReadiness), gate(GateTypeBudget), gate(GateTypePerson)}
-	o := operation("prod", "p", "s", delivery.OperationStatus{Phase: delivery.PhaseHeld, Verdicts: []delivery.Verdict{
-		{Gate: delivery.GateReadiness, Result: delivery.Fail}, {Gate: delivery.GateErrorBudget, Result: delivery.Unknown}}})
-	restore := operation("prod", "r", "s", delivery.OperationStatus{Phase: delivery.PhaseHeld})
-	restore.Spec.Type = delivery.TypeRestore
-	expect(t, judgeAll(states, holds, gates, []*delivery.OperationObject{&o, &restore}, gateJudgement{}) == 1, "one held release")
+	holdOn(states, holds, []StepGateResult{{Type: GateTypeReadiness, Result: StepFail}, {Type: GateTypeBudget, Result: StepUnknown}, {Type: GateTypePerson, Result: StepWaiting}})
 	expect(t, states[GateTypeReadiness] == GateHolding && states[GateTypeBudget] == GateUnknown && states[GateTypePerson] == GateHolding, "%v", states)
 	expect(t, holds[GateTypeReadiness] == 1 && holds[GateTypePerson] == 1 && holds[GateTypeBudget] == 0, "%v", holds)
-	// an unknown never clears a holding state
-	o2 := operation("prod", "q", "s", delivery.OperationStatus{Phase: delivery.PhaseRunning, Verdicts: []delivery.Verdict{{Gate: delivery.GateReadiness, Result: delivery.Unknown}}})
-	judge(states, holds, gates, &o2, gateJudgement{})
+	holdOn(states, holds, []StepGateResult{{Type: GateTypeReadiness, Result: StepUnknown}})
 	expect(t, states[GateTypeReadiness] == GateHolding, "%v", states)
 	hs := gateHolds([]DeliveryLadder{
 		{Segments: []LadderSegment{{From: "a", To: "b", Gates: []SegmentGate{{Type: GateTypeReadiness, Holds: 2, State: GateHolding}, {Type: GateTypeBudget, State: GateUnknown}}}}},

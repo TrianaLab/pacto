@@ -5,7 +5,7 @@
 import { isTeamKey, teamSaid } from '../../../lib/team.ts';
 import { validName } from '../../kit/validation.ts';
 import { edGraph, edLadderPath, edDropGate, blockFor, slugName, type EdDraft, type EdErr, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
-import { gateName, DRAWN_AS } from '../../kit/vocab.ts';
+import { gateName, drawnAs } from '../../kit/vocab.ts';
 import type { Gate } from './delivery.ts';
 import { findByName } from '../names.ts';
 
@@ -50,7 +50,7 @@ export function checkKinds(onStep: readonly Pick<Gate, 'type' | 'block' | 'state
   const mapSet = (t: string) => onStep.some((g) => g.type === t && (!!g.block || g.state.startsWith('draft')));
   return [
     // R6-02 (RC03): a kind only the reader's draft adds is proposed, said so, never "already on this step"
-    ...CHECK_KINDS.map((k) => { const t = DRAWN_AS[k] ?? k; const proposed = onStep.some((g) => g.type === t && g.state.startsWith('draft')) && !onStep.some((g) => g.type === t && !g.state.startsWith('draft')); return { kind: k, type: t, label: gateName(k), why: proposed ? 'Already in your draft: proposed, not published yet.' : mapSet(t) ? 'Already on this step: one of each kind per step.' : '' }; }),
+    ...CHECK_KINDS.map((k) => { const t = drawnAs(k); const proposed = onStep.some((g) => g.type === t && g.state.startsWith('draft')) && !onStep.some((g) => g.type === t && !g.state.startsWith('draft')); return { kind: k, type: t, label: gateName(k), why: proposed ? 'Already in your draft: proposed, not published yet.' : mapSet(t) ? 'Already on this step: one of each kind per step.' : '' }; }),
     { kind: 'vulnerability', type: 'vuln', label: gateName('vuln'), why: 'Each Stage turns it on itself: change the threshold in Settings.' },
     { kind: 'check', type: 'check', label: gateName('check'), why: 'Every promotion runs it already.' },
   ];
@@ -133,7 +133,7 @@ export function edCheck(m: NonNullable<PlatformMap>, x: EdDraft, lid: string, se
   const block = name ?? checkBlockName(r.t, x.envs.find((e) => e.id === to)?.name ?? to);
   if (!name) {
     const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
-    const t = DRAWN_AS[r.t] ?? r.t;
+    const t = drawnAs(r.t);
     if ((edGraph(m, x).ladders.find((y) => y.id === lid)?.gates[seg] ?? []).some((g) => g.type === t && (!!g.block || g.state.startsWith('draft')))) return ['GateAlreadyOnStep', `${gateName(r.t)} is already on this step: one of each kind per step.`];
     l.gates = { ...(l.gates ?? {}), [seg]: [...(l.gates?.[seg] ?? []), block] };
   }

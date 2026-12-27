@@ -45,6 +45,11 @@ func TestImpactServiceEventUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if *updateGolden {
+		if err := os.WriteFile("testdata/service-events.json", got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	want, err := os.ReadFile("testdata/service-events.json")
 	if err != nil {
 		t.Fatal(err)

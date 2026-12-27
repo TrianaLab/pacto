@@ -75,7 +75,7 @@ type FeedAnswer struct {
 	Since    time.Time         `json:"since" doc:"From when the answer holds every change of the kinds it records: the later of the window's start and the start of what this dashboard remembers (it keeps 24 hours of snapshot changes, from when it started)"`
 	Complete bool              `json:"complete" doc:"Since is the window's start and every delivery history was read. Kinds the feed does not record are named in meta.limitations"`
 	Counts   map[string]int    `json:"counts" doc:"The changes in the window and scope, by type, before the type filter"`
-	Hidden   int               `json:"hidden,omitempty" doc:"Changes in the window about entities you may not see: counted, never named"`
+	Hidden   int               `json:"hidden" doc:"Changes in the window about entities you may not see: counted, never named"`
 	Events   []FeedEvent       `json:"events"`
 	Total    int               `json:"total" doc:"The changes this filter keeps, over every page"`
 	Next     string            `json:"nextCursor,omitempty" doc:"Pass as cursor for the next page; absent on the last one"`

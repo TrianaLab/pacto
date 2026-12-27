@@ -22,10 +22,9 @@ export const sevPhrase = (s: 'ok' | 'warn' | 'err' | 'unknown') => (s === 'err' 
 // triTone: a three-word result as a tone, as the server says it (pkg/facts States tri.tone): Can't tell is unknown, never ok
 export const triTone = (t: Tri) => toneOf('tri.tone', t);
 
-// A release check's result: only a pass is OK and a failing check is always a Problem, never Can't tell.
-export const checkTri = (result: string | undefined): Tri => (result === 'Pass' ? 'OK' : result === 'Fail' ? 'Problem' : "Can't tell");
-// A step's check state as the platform map reads it (clear, holding, unknown).
-export const stateTri = (state: string | undefined): Tri => (state === 'clear' ? 'OK' : state === 'holding' ? 'Problem' : "Can't tell");
+// A release check's result in three words, as the server tones and words it (pkg/facts States verdict.result, tone.tri):
+// only a pass is OK and a failing check is always a Problem, never Can't tell.
+export const checkTri = (result: string | undefined): Tri => wordOf('tone.tri', toneOf('verdict.result', result)) as Tri;
 // A finding's result: info is no problem; a finding that only says Pacto cannot confirm something (stale or unknown
 // evidence) is Can't tell; every other error or warning is a Problem.
 export const findingTri = (it: Pick<AttItem, 'severity' | 'category'>): Tri =>
