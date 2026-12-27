@@ -1142,16 +1142,6 @@ func TestDemoRefusalsCarryNext(t *testing.T) {
 	}
 }
 
-func TestSessionGroupsNameTheTeam(t *testing.T) {
-	got := sessionGroups(story.Alice.Groups)
-	if !slices.Equal(got, []string{"team-payments", "team-payments-leads", "payments", "payments-leads"}) {
-		t.Fatalf("alice's session groups = %v, want team-payments, team-payments-leads, payments and payments-leads", got)
-	}
-	if got := sessionGroups(story.PayAgent.Groups); len(got) != 0 {
-		t.Fatalf("pay-agent's session groups = %v, want none", got)
-	}
-}
-
 // TestDemoSixLadders: the metro map's demo draws six ladders (#600 P37d):
 // the installation ladder test then prod, the demo story's dev, staging then
 // production (source_story_seed.go), notification-worker's, which starts

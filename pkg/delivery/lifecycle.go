@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
@@ -137,7 +138,10 @@ func (p ClassPolicy) namesApprover(a ApprovalSpec, t string) bool {
 	if samePerson(a.By, t) {
 		return true
 	}
-	team := strings.TrimPrefix(t, "team:")
+	team := t
+	if k, err := contract.ParseOwnerKey(t); err == nil && k.Kind == contract.OwnerKindTeam {
+		team = k.Value
+	}
 	return slices.ContainsFunc(a.Groups, func(g string) bool {
 		return !strings.HasPrefix(g, "system:") && (g == team || p.TeamGroupPrefix != "" && g == p.TeamGroupPrefix+team)
 	})

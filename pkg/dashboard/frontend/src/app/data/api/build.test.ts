@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { mapOf, edFrom, edGraph, mapDoc, edDiff, type PlatformMap } from './arrives.ts';
 import { envNameCheck, edInsertStep, checkKinds, effectiveOf, approversOf, ladderFor, followsLine, edCheck, ruleValues } from './build.ts';
+import { ruleWords } from './delivery.ts';
 
 const meta = { asOf: '2026-12-12T10:00:00Z', completeness: 'complete' };
 const ENV = { environmentNames: ['test', 'staging', 'prod'], environmentTiers: { prod: 'prod' }, environments: [], ...meta,
@@ -70,18 +71,23 @@ describe('the checks on a step', () => {
     expect(k.find((x) => x.kind === 'vulnerability')?.why).toContain('Settings');
     expect(k.find((x) => x.kind === 'check')?.why).toBe('Every promotion runs it already.');
   });
-  it('prefills a published approval with its approvers, from the block or else from its rule', () => {
-    expect(approversOf({ rule: '', block: 'approval' }, { type: 'approval', approvers: ['team:payments-leads'] })).toEqual(['team:payments-leads']);
-    expect(approversOf({ rule: 'A person from team payments-leads approves' })).toEqual(['team:payments-leads']);
-    expect(approversOf({ rule: 'A person approves every promotion' })).toEqual([]);
+  it('prefills a published approval with its approvers, from the block or else from the served threshold', () => {
+    expect(approversOf({}, { type: 'approval', approvers: ['team:payments-leads'] })).toEqual(['team:payments-leads']);
+    expect(approversOf({ threshold: { approvers: ['team:payments-leads'] } })).toEqual(['team:payments-leads']);
+    expect(approversOf({})).toEqual([]);
   });
   it('says the effective value of each check on the step', () => {
-    expect(effectiveOf({ type: 'readiness', rule: 'Declared readiness at least 80' })).toBe('80');
-    expect(effectiveOf({ type: 'readiness', rule: 'x', block: 'r' }, { type: 'readiness', minScore: 70 })).toBe('70');
-    expect(effectiveOf({ type: 'person', rule: '', block: 'a' }, { approvers: ['team:payments-leads'] })).toBe('team payments-leads');
-    expect(effectiveOf({ type: 'waves', rule: 'Moves in 3 waves of 10%, 50%, 100%' })).toBe('3 waves');
-    expect(effectiveOf({ type: 'check', rule: 'The contract check passes' })).toBe('on');
-    expect(effectiveOf({ type: 'readiness', rule: 'no number' })).toBe('unknown');
+    const R = ruleWords('Declared readiness at least 80');
+    expect(effectiveOf({ type: 'readiness', rule: R, threshold: { minScore: 80 } })).toBe('80');
+    expect(effectiveOf({ type: 'readiness', rule: R, threshold: { minScore: 70, maxScore: 90 } })).toBe('70 to 90');
+    expect(effectiveOf({ type: 'readiness', rule: R, block: 'r' }, { type: 'readiness', minScore: 70 })).toBe('70');
+    expect(effectiveOf({ type: 'person', rule: R, block: 'a' }, { approvers: ['team:payments-leads'] })).toBe('team payments-leads');
+    expect(effectiveOf({ type: 'waves', rule: R, threshold: { waves: 3 } })).toBe('3 waves');
+    expect(effectiveOf({ type: 'budget', rule: R, threshold: { budgetMin: 25 } })).toBe('25% left');
+    expect(effectiveOf({ type: 'soak', rule: R, threshold: { window: '2h' } })).toBe('2h');
+    expect(effectiveOf({ type: 'check', rule: R })).toBe('on');
+    // a figure the server does not serve is unknown, never one read out of the rule's words
+    for (const type of ['readiness', 'waves', 'budget', 'soak']) expect(effectiveOf({ type, rule: R })).toBe('unknown');
   });
   it('adds a new check as a gate block on the step, refusing a second of a kind', () => {
     const m = map(); const d = edFrom(m);

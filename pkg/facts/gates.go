@@ -34,7 +34,9 @@ func init() {
 	liveKeys["step.tone"] = true
 	// a ladder step on the map (object: <ladder>/<from>><to>): its release checks, each gate once by name (waves and an
 	// error budget are one progressive rollout), the platform's and those only the services' Stages add, and the gates
-	// that judge a release after it lands (verify, soak), listed apart and never counted as checks
+	// that judge a release after it lands (verify, soak), listed apart and never counted as checks. Each row is the
+	// gate's record (ladderGateRow): every surface that lists a ladder step's gates reads these rows, the ONE ladder-step
+	// key (RC10: step.gates, a second list of the same step with its own rule, is gone).
 	for k, keep := range map[string]func(LadderGate) bool{
 		"ladder.checks":         func(g LadderGate) bool { return !afterRelease[g.Type] },
 		"ladder.checksPlatform": func(g LadderGate) bool { return !afterRelease[g.Type] && g.Platform },
@@ -92,7 +94,7 @@ func stepTone(in Input, s Scope) ([]string, bool, error) {
 }
 
 // ladderChecks is one ladder step's gates that keep (ladderStep: by the ladder's name or id), each listed once by name,
-// the platform's first so a name both carry is listed as the platform's.
+// the platform's first so a name both carry is listed as the platform's; each row the gate's record and its group.
 func ladderChecks(keep func(LadderGate) bool) func(Input, Scope) ([]string, bool, error) {
 	return func(in Input, s Scope) ([]string, bool, error) {
 		st, known, err := ladderStep(in, s)
@@ -102,7 +104,7 @@ func ladderChecks(keep func(LadderGate) bool) func(Input, Scope) ([]string, bool
 		var rows []string
 		for i, grp := range GateGroups(st.Gates) {
 			if grp != "" && keep(st.Gates[i]) {
-				rows = append(rows, gateName(st.Gates[i].Type))
+				rows = append(rows, ladderGateRow(st.Gates[i], grp))
 			}
 		}
 		return rows, true, nil

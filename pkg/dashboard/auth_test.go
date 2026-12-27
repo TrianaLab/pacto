@@ -25,7 +25,9 @@ func TestSessionNamesTheCaller(t *testing.T) {
 	_, sess := call(t, http.MethodGet, base+"/api/session", nil)
 	delete(sess, "kindOwners") // TestSessionKindOwners
 	want := map[string]any{"mode": "shared", "login": true, "loginName": "Keycloak", "signedIn": true, "csrf": "c", "name": "Carol",
-		"user": "https://idp#carol", "groups": []any{"acme:team-payments"}, "method": "oidc", "authTime": "1800000000"}
+		"user": "https://idp#carol", "groups": []any{"acme:team-payments"}, "method": "oidc", "authTime": "1800000000", "signsAs": "https://idp#carol",
+		// the person.self record (RC38): a group that names a role or a prefix (acme:) names no team
+		"self": map[string]any{"agent": false, "teams": []any{}}}
 	expect(t, reflect.DeepEqual(sess, want), "session %v", sess)
 	code, _ := call(t, http.MethodGet, base+"/auth/login", nil)
 	expect(t, code == http.StatusTeapot, "/auth/* goes to the identity layer: %d", code)
@@ -54,7 +56,7 @@ func TestSessionModes(t *testing.T) {
 	srv := startServer(t, NewServer(Options{UI: testUI()}))
 	_, sess = call(t, http.MethodGet, srv+"/api/session", nil)
 	delete(sess, "kindOwners") // TestSessionKindOwners
-	expect(t, reflect.DeepEqual(sess, map[string]any{"mode": "none", "login": false, "signedIn": false}), "no auth: %v", sess)
+	expect(t, reflect.DeepEqual(sess, map[string]any{"mode": "none", "login": false, "signedIn": false, "self": map[string]any{"agent": false, "teams": []any{}}}), "no auth: %v", sess)
 	_, caps = call(t, http.MethodGet, srv+"/api/capabilities", nil)
 	expect(t, caps["delivery"] == false && reflect.DeepEqual(caps["auth"], map[string]any{"hidden": false}), "no auth: %v", caps)
 	code, _ := call(t, http.MethodGet, srv+"/api/delivery/caller", nil)

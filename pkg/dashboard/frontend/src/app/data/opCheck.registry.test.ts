@@ -7,7 +7,11 @@ import { join, relative } from 'node:path';
 import { OPS, ACTS, OP_VERB, actOf, confirmSaid } from './opCheck.ts';
 import { WRITE, READ_ONLY } from './write.ts';
 import { DAY2 } from './stageOps.ts';
-import { canAct, wantOf, may } from '../kit/acting.ts';
+import { canAct, wantOf, may, when, type May } from '../kit/acting.ts';
+// the answer read through when (RC85): allowed, and a refusal's ask ('' while allowed or loading)
+const askOf = (m: May) => when(m, { loading: '', allowed: '', refused: (r) => r.ask });
+const ok = (m: May) => when(m, { loading: false, allowed: true, refused: false });
+
 import { session } from '../../lib/session.svelte.ts';
 
 const APP = join(__dirname, '..');
@@ -65,9 +69,9 @@ describe('counts change only after the signed outcome (M-F2, R8-08)', () => {
 
 describe('one permission per person, object and operation (M-F2, R8-11)', () => {
   const PEOPLE = {
-    platform: { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] },
-    payments: { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] },
-    viewer: { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] },
+    platform: { self: { agent: false, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] },
+    payments: { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] },
+    viewer: { self: { agent: false, teams: [] }, mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['pacto-viewers'] },
   };
   afterEach(() => { session.data = null; session.loaded = false; });
   // withdraw is answered per draft author, not per owning team (R12-10): its own test below
@@ -76,15 +80,15 @@ describe('one permission per person, object and operation (M-F2, R8-11)', () => 
     session.loaded = true; session.data = PEOPLE[who as keyof typeof PEOPLE] as never;
     for (const owner of ['platform', 'payments']) for (const id of ids) {
       const m = id in OPS ? canAct(`team:${owner}`, id, 'x') : may(wantOf(id, { owner }));
-      if (m.allowed) { expect(m.why, `${who} ${id} ${owner}`).toBe(''); continue; }
+      if (ok(m)) { expect(m.why, `${who} ${id} ${owner}`).toBe(''); continue; }
       expect(m.who, `${who} ${id} ${owner}: who can act`).toBe(owner);
       expect(m.why, `${who} ${id} ${owner}: why`).not.toBe('');
-      expect(['draft', 'access-request', 'contact'], `${who} ${id} ${owner}: a working ask`).toContain(m.ask);
+      expect(['draft', 'access-request', 'contact'], `${who} ${id} ${owner}: a working ask`).toContain(askOf(m));
     }
   });
   it('a person acts on what their team owns, whatever the operation', () => {
     session.loaded = true; session.data = PEOPLE.payments as never;
-    for (const id of Object.keys(OPS)) if (OP_VERB[id] !== 'withdraw') expect(canAct('team:payments', id, 'x').allowed, id).toBe(true);
+    for (const id of Object.keys(OPS)) if (OP_VERB[id] !== 'withdraw') expect(canAct('team:payments', id, 'x').may, id).toBe('allowed');
   });
   // R12-10 (RC02): every withdraw operation is the draft author's, whichever team owns what the draft changes
   it('every withdraw operation is allowed to the draft\'s author and refused to anyone else, naming them', () => {
@@ -93,9 +97,9 @@ describe('one permission per person, object and operation (M-F2, R8-11)', () => 
     session.loaded = true; session.data = PEOPLE.payments as never;
     for (const id of wids) {
       const own = id in OPS ? canAct('service:x', id, 'x', { state: { by: 'alice@example.com' } }) : may(wantOf(id, { owner: 'alice@example.com' }));
-      expect(own.allowed, id).toBe(true);
+      expect(own.may, id).toBe('allowed');
       const other = id in OPS ? canAct('service:x', id, 'x', { state: { by: 'pat@example.com' } }) : may(wantOf(id, { owner: 'pat@example.com' }));
-      expect(other.allowed, id).toBe(false); expect(other.why, id).toMatch(/^Only pat@example.com, who proposed it, can withdraw /);
+      expect(other.may, id).toBe('refused'); expect(other.why, id).toMatch(/^Only pat@example.com, who proposed it, can withdraw /);
     }
   });
 });

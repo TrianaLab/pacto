@@ -245,15 +245,16 @@ describe('R8-06: a draft is its object\'s, its base\'s and its fleet\'s (RC46)',
     expect(drafts.keyOf(r), 'keyed to its object and base').toBe(`${t.kind}:${t.name}@r1`);
     expect(r.fleet, 'filed under the fleet it was made in').toBe('');
     // another fleet (the demo's scale fleet) never reads it, so it is never replayed onto that fleet's objects
-    at('?scale=1000');
+    // RC23: the fleet is the fixture boot.js parsed (bootParam.ts fixture), never an address the page parses itself
+    const G = globalThis as { __pactoFixture?: { id: string; scale: string; usual: string } };
+    G.__pactoFixture = { id: 'scale=1000', scale: '1000', usual: '' };
     expect(drafts.fleetId()).toBe('scale=1000');
-    expect(drafts.fleetId({ search: '?live=0', hash: '#/' }), 'a paused page reads the same fleet').toBe('');
     expect(drafts.read(kind, name), 'refused on another fleet').toBeNull();
     expect(drafts.all(), 'not listed on another fleet').toEqual([]);
     expect(drafts.onObject(t), 'its object on another fleet shows none').toEqual([]);
     drafts.save<V>(kind, name, { ...v, items: ['z'] }, { base: { rev: 's1' }, source: '' });
     expect(drafts.read<V>(kind, name)!.value.items, 'that fleet keeps its own').toEqual(['z']);
-    at('');
+    delete G.__pactoFixture;
     expect(drafts.read<V>(kind, name)!.value.items, 'the first fleet\'s draft is untouched').toEqual(['a']);
     // a start for the same object offers the draft back first, never replaces it silently
     expect(drafts.shadowed(kind, t).map((x) => x.name), 'offered back before a start replaces it').toEqual([name]);

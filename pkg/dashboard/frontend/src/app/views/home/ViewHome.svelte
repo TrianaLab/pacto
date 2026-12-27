@@ -127,7 +127,7 @@
   <section class="card kf" id="tiles" aria-label="Key figures">
     {#if fleet}<p class="answer" id="answer">{#if nErr}<strong>{plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open</strong>{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>Every error is closed: all clear.</strong>{:else}<strong>Pacto knows of no open error.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
     <div class="kf-r">
-      <div class="kf-h"><a class="kf-f" href={drill(figSection('services'), HOME)} data-fig="services" data-fig-scope="view" data-fig-value={FSv?.total}><b class="kf-n" id="svc-v">{#if FSv?.known}<FactFig f={FSv} bare />{:else}{fS.value}{/if}</b> <span class="kf-l" id="svc-sub">{fS.label}</span></a></div>
+      <div class="kf-h"><a class="kf-f" href={drill(figSection('services'), HOME)} data-fig="services" data-fig-scope="view" data-fig-value={FSv.state === 'known' ? FSv.total : undefined}><b class="kf-n" id="svc-v">{#if FSv.state === 'known'}<FactFig f={FSv} bare />{:else}{fS.value}{/if}</b> <span class="kf-l" id="svc-sub">{fS.label}</span></a></div>
       <span class="segbar" aria-hidden="true">{#each SSEG as [k, c] (k)}<span style="--bg:{c};flex:{svcN[k]}"></span>{/each}</span>
     </div>
     <div class="kf-r">

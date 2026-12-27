@@ -1082,6 +1082,16 @@ func (s *ServiceRecord) Inferred() bool { return s.Declaration == DeclarationInf
 // workload; a service only a producer's contribution describes has none.
 func (s *ServiceRecord) inferredWorkload() bool { return s.Inferred() && s.Workload != nil }
 
+// Label is the name a reader sees s by: its name, or for a service inferred
+// from a workload "namespace/kind/name", as a target's DisplayName reads (its
+// key keeps the cluster UID). The fleet map and every caller list say it.
+func (s *ServiceRecord) Label() string {
+	if w := s.Workload; s.Inferred() && w != nil {
+		return w.Namespace + "/" + w.Kind + "/" + w.Name
+	}
+	return s.Name
+}
+
 // inferredSource is the source an inferred service was read from: its
 // workload's, else the first that read its contribution.
 func (s *ServiceRecord) inferredSource() string {

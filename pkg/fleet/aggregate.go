@@ -295,7 +295,7 @@ type OwnerCount struct {
 }
 
 // DomainCount is one business domain's non-compliant services in the matched
-// population (its services are the fact domain.services). Like [OwnerCount] it
+// population (its services are the fact services in its scope). Like [OwnerCount] it
 // is a ranking row.
 type DomainCount struct {
 	Domain       string `json:"domain"`

@@ -212,7 +212,7 @@ type InboxItem struct {
 	Question    string                      `json:"question,omitempty"`
 	Decision    delivery.Decision           `json:"decision,omitempty" doc:"The decision asked for: approve, or accept-unknown"`
 	Owners      []string                    `json:"owners,omitempty" doc:"The teams that may answer; empty means no team is declared: nobody may answer when identities.requireOwnerTeam is true (the default), else any person"`
-	Consumers   []string                    `json:"consumers,omitempty" doc:"The services that made a person necessary"`
+	Consumers   []string                    `json:"consumers" nullable:"true" doc:"Who the change reaches: the consumers its impact floor names (the services that made a person necessary) joined with the services the fleet sees calling the service, each once, as the step evaluation serves them; null when Pacto could not read who calls it"`
 	Order       *delivery.Order             `json:"order,omitempty" doc:"What must move first: the consumers whose declared range does not accept the new version, their Stages and any verified version upstream that can go first"`
 	Publisher   *delivery.PublisherIdentity `json:"publisher,omitempty" doc:"For a trust operation: the CI signer a person is asked to confirm"`
 	// Stages and HiddenStages are a service-wide raise's Stages, split by
@@ -375,6 +375,7 @@ func (s *Server) deliveryInbox(ctx context.Context, in *inboxInput) (*inboxOutpu
 	narrowRows(ctx, api, b.Frozen, caller.Class, access(""))
 	b.Errored, b.ErroredPage = pageOf(errored, in.Errored, in.Limit, inboxPage)
 	visibleStages(b.Errored, byStage)
+	s.itemConsumers(ctx, byStage, b.Held, b.Asked, b.Errored)
 	return out, nil
 }
 

@@ -1,10 +1,13 @@
+import { glyphOf, toneOf, wordOf } from '../data/states.ts';
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { teamHref } from '../data/facts.ts';
+import { teamKey } from '../../lib/team.ts';
 import { pathOf, nav } from '../ui.svelte.ts';
 import { HOST_KEYS, seg } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
 import { builderHref } from './doors.ts';
+import { when as answer, type May } from './acting.ts';
 import { personName, zoneName } from '../../lib/format.ts';
 import { noteShown } from '../../lib/live.svelte.ts';
 
@@ -39,19 +42,19 @@ export const claimHead = (claims: string[], what = 'it') => `${NUM_WORDS[claims.
 // the team that decides its changes until the claimants agree (cold test 12 C19: one ownership story, the one every
 // control and the propose rule read), with why it is that team (cold test 13 C28); said after 'Ask them to agree.'
 // why: the reason that team decides (unified audit round 1, U43: one resolved owner; a fallback never claims a contract names it)
-export const deciderSaid = (decider = '', why = 'its published contract names that team as owner') => (decider ? ` Until they do, team ${decider.replace(/^team-/, '')} decides its changes: ${why}.` : '');
+export const deciderSaid = (decider = '', why = 'its published contract names that team as owner') => (decider ? ` Until they do, team ${teamKey(decider)} decides its changes: ${why}.` : '');
 // the owner line of a person who may not change it: what they change goes to the owner (kit/propose.ts), never 'view only'
 // V03 RC02: drafts are promised only where a draft control is on the page (drafts: an Ask that sends one); with none, the
 // line says who changes it and nothing it cannot keep
-export const ownerOnlySaid = (team: string, drafts = true) => { const t = team.replace(/^team-/, ''); return drafts ? `Owned by team ${t}. Your changes go to them as drafts they review.` : `Owned by team ${t}. Only they change it.`; };
+export const ownerOnlySaid = (team: string, drafts = true) => { const t = teamKey(team); return drafts ? `Owned by team ${t}. Your changes go to them as drafts they review.` : `Owned by team ${t}. Only they change it.`; };
 // the verdict sentence of a page over services (a team, a domain, a cluster): the worst state first; no error and no
 // warning is said as that, never as healthy, since an unknown service is neither
 export const problemsSaid = (e: number, w: number) => (e ? `${plural(e, 'service')} ${e === 1 ? 'has' : 'have'} an error.` : w ? `${plural(w, 'service')} ${w === 1 ? 'has' : 'have'} a warning.` : 'No service reports an error or a warning.');
 // The kind a producer or source id names (crossplane-<kube-system UID> reads crossplane): the UID is an identity, never copy.
 export const srcKind = (id: string) => id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, '');
 // A server reason names the diff classification enum (the change is NON_BREAKING); the dashboard reads it in words.
-const CLASS_WORDS: Record<string, string> = { BREAKING: 'breaking', POTENTIAL_BREAKING: 'potentially breaking', NON_BREAKING: 'non-breaking' };
-export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/g, (m) => CLASS_WORDS[m]);
+// Each classification's words are the server's (pkg/facts States change.classification, RC06).
+export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/g, (m) => wordOf('change.classification', m, m));
 // The one time formatter (flow audit C5): every page writes a time as the reader's clock reads it, "YYYY-MM-DD HH:MM" on
 // 24 hours (cold test 5 B3, M10): the header's as-of, the Timeline, the builder and Delivery. What is no time comes back
 // as it is. A relative time ("5 min ago") is never used on its own: it moves on every reload.
@@ -132,24 +135,18 @@ export function limitWords(code: string): string {
 // decisionHref: one decision's page. Two environments can hold operations of the same name (test and prod each propose
 // payments-webhooks-promote-…), so the address names the namespace too and never turns into the other one (cold test 4 C2).
 export const decisionHref = (ns: string, name: string) => `#/delivery/decisions/${ns ? encodeURIComponent(ns) + '/' : ''}${encodeURIComponent(name)}`;
-// wait: a step a change waits at; pending: a step still ahead of it (never a check, cold test 4 C2)
-// run: a change on its way (approved, moving or verifying), never the unknown '?' (cold test 11 m4)
-export const G: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', reference: 'i', inferred: '◌', external: '○', wait: '⧗', pending: '○', run: '↻' };
-// cold test 14 C5: the one status-to-icon map of a status tone (ok, warn, err, wait): Ready is green, a missing backup warns
-// and only what is still on its way is hollow. Every row, header and dialog that draws a tone glyph reads this.
-export const toneGlyph = (t: string) => G[t === 'wait' ? 'pending' : t] ?? G.unknown;
-// Reference reads "Not judged"; the list state of a service reads that way everywhere.
-export const STL: Record<string, string> = { err: 'Not compliant', warn: 'Warning', unknown: 'Unknown', ok: 'Compliant', reference: 'Not judged', inferred: 'Inferred' };
+// cold test 14 C5: the one status-to-icon rule of a status tone (ok, warn, err, wait): Ready is green, a missing backup warns
+// and only what is still on its way is hollow. Every row, header and dialog that draws a tone glyph reads this; the glyphs
+// are the server's (pkg/facts States tone.glyph, RC06: wait a step a change waits at, pending one still ahead of it, run a
+// change on its way, never the unknown '?').
+export const toneGlyph = (t: string) => glyphOf(t === 'wait' ? 'pending' : t) || glyphOf('unknown');
 export const ORDER = ['err', 'warn', 'unknown', 'ok', 'reference', 'inferred'] as const;
-export const ST: Record<string, [string, string]> = { ok: ['ok', 'Compliant'], warn: ['warn', 'Warning'], err: ['err', 'Not compliant'], unknown: ['unk', 'Unknown'], reference: ['info', 'Reference'], external: ['info', 'External'] };
-// The compliance statuses the API returns, as one table: the tone a glyph takes and the word a reader sees. NotEvaluated
-// and Reference are not judged, so they never read compliant; anything else the API sends reads unknown.
-const COMPLIANCE: Record<string, [State, string]> = { Compliant: ['ok', 'compliant'], NonCompliant: ['err', 'not compliant'], Invalid: ['err', 'invalid'], Warning: ['warn', 'warning'], Unknown: ['unknown', 'unknown'], Reference: ['reference', 'not judged'], NotEvaluated: ['reference', 'not evaluated'] };
-export const complianceTone = (s?: string | null): State => COMPLIANCE[s ?? '']?.[0] ?? 'unknown';
-export const complianceWord = (s?: string | null) => COMPLIANCE[s ?? '']?.[1] ?? 'unknown';
-// sw() tones: the status words a glyph can take; anything it does not know reads unknown.
-const SW: Record<string, string> = { ok: 'ok', verified: 'ok', done: 'ok', 'in-range': 'ok', pass: 'ok', warn: 'warn', warning: 'warn', partial: 'warn', expired: 'warn', err: 'err', error: 'err', unverified: 'err', 'out-of-range': 'err', 'not-done': 'err', unresolved: 'err', fail: 'err', unknown: 'unknown', unsigned: 'unknown', deferred: 'unknown', skip: 'unknown' };
-export const swTone = (s: string) => SW[s] || 'unknown';
+// The compliance statuses the API returns: the tone a glyph takes and the word a reader sees, the server's (pkg/facts States
+// compliance.status, RC06). NotEvaluated and Reference are not judged, so they never read compliant; anything else reads unknown.
+export const complianceTone = (s?: string | null): State => toneOf('compliance.status', s) as State;
+export const complianceWord = (s?: string | null) => wordOf('compliance.status', s, 'unknown');
+// sw() tones: the status words a glyph can take, the server's (pkg/facts States status.word); anything else reads unknown.
+export const swTone = (s: string) => toneOf('status.word', s);
 export const PV: Record<string, [string, string]> = { declared: ['decl', 'D'], observed: ['obs', 'O'], inferred: ['', 'I'], external: ['ext', 'E'], contributed: ['', 'C'], linked: ['obs', 'L'] };
 
 // The hash query of the current route.
@@ -356,8 +353,10 @@ export const capture = (el: Element | undefined | null, id: number) => { try { e
 // takes a team name by its pattern) and warn when the pick takes away the person's own right to change it (from: the owner
 // it has now, '' for a new one; may: whether the person may change what a team owns, session canChange)
 export const ownerChoices = (teams: readonly string[] | null, cur = ''): string[] | null => (teams ? [...new Set([...teams, ...(cur ? [cur] : [])])].sort() : null);
-export const ownerLossWords = (what: string, from: string, to: string, may: (team: string) => boolean) =>
-  to && to !== from && !may(to) && (!from || may(from)) ? `Handing ${what} to ${to} takes away your right to change it: once it is published, only people of ${to} change it, and you can only propose changes to them.` : '';
+// may: the permission answer for a team (RC85): only a refusal for to and an answer that lets the person act for from lose
+// a right; while either loads, nothing is said
+export const ownerLossWords = (what: string, from: string, to: string, may: (team: string) => May) =>
+  to && to !== from && answer(may(to), { loading: false, allowed: false, refused: true }) && (!from || answer(may(from), { loading: false, allowed: true, refused: false })) ? `Handing ${what} to ${to} takes away your right to change it: once it is published, only people of ${to} change it, and you can only propose changes to them.` : '';
 export const isTeamLabel = (l: string | undefined): l is string => !!l && !/^\d+ owners claim it$|^declared by contacts only$/.test(l);
 // askedToFix (V16, RC21): who is asked to fix a finding, the one sentence the drill, the to-do list and the service page
 // say. An owner label that is no team ('2 owners claim it', contacts only) never reads as 'the 2 owners claim it team'.

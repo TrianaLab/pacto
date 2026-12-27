@@ -3,7 +3,7 @@
   import { figAttrs } from '../../data/figures.ts';
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { fact } from '../../data/facts.registry.ts';
+  import { fact, type FactKnown } from '../../data/facts.registry.ts';
   import { listBlocks } from '../../data/ax/reads.ts';
   // touchedBody(): how Pacto relates to each object it touches (managed, adopted, wrapped, observed), read
   // from GET /api/block/list?touched=true, one page. The search and the relation filter narrow the page in place. A read
@@ -30,7 +30,8 @@
   // each relation's tile: the served touched.byRelation over every page of the touched read (the tab and the cluster
   // cards read it too); the list below is the page this read holds, searched in place (its held figure, touched.shown)
   const NF = $derived(Object.fromEntries(REL.map(([k]) => [k, fact('touched.byRelation', { object: k })])));
-  const n = $derived(Object.fromEntries(REL.map(([k]) => [k, NF[k]?.known ? NF[k]!.total : 0])) as Record<string, number>);
+  // a relation Pacto cannot tell (or still reads) is null: worded unknown, drawn at the floor width
+  const n = $derived(Object.fromEntries(REL.map(([k]) => [k, NF[k].state === 'known' ? (NF[k] as FactKnown).total : null])) as Record<string, number | null>);
   const shown = $derived(O.filter((o) => (!rel || o.rel === rel) && (!qv.trim() || `${o.kind} ${o.name} ${o.where} ${o.via}`.toLowerCase().includes(qv.trim().toLowerCase()))));
 </script>
 
@@ -38,7 +39,7 @@
 {:else if page === null}<Empty title="What Pacto touches is unknown" why="Pacto could not read it: {err}." act={{ label: 'See the data sources', href: hrefFor('/sources') }} />
 {:else}
   <Fig question="How does Pacto relate to each object?" answer="Pacto writes labels only on what it manages or owns." key={false}>
-    <div class="tb-bar" role="img" aria-label={REL.map(([k, l]) => `${l} ${n[k]}`).join(', ')}>{#each REL as [k, l] (k)}<span class="tb-s r-{k}" style="flex:{Math.max(n[k], O.length / 60)}" title="{l}: {fmt(n[k])}"></span>{/each}</div>
+    <div class="tb-bar" role="img" aria-label={REL.map(([k, l]) => `${l} ${n[k] ?? 'unknown'}`).join(', ')}>{#each REL as [k, l] (k)}<span class="tb-s r-{k}" style="flex:{Math.max(n[k] ?? 0, O.length / 60)}" title="{l}: {n[k] == null ? 'unknown' : fmt(n[k])}"></span>{/each}</div>
     <ul class="tb-tiles">{#each REL as [k, l, why] (k)}<li class="tb-t r-{k}"><button type="button" data-tbrel={k} aria-pressed={rel === k} onclick={() => (location.hash = withQ(pathOf(), { rel: rel === k ? '' : k }))}><b {...figAttrs('touched.byRelation', k)}><FactFig f={NF[k]} bare /></b> {l}<span class="more">{why}</span></button></li>{/each}</ul>
   </Fig>
   {#if page.partial}<p class="more" data-partial="1">{page.partial}: an object missing here is unknown.</p>{/if}

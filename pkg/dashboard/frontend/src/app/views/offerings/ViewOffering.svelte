@@ -4,13 +4,14 @@
   import WhoCan from '../../kit/WhoCan.svelte';
   import { FOUND_VERB } from '../../data/flows/found.ts';
   import { availNote, availStyle } from '../../data/flows/states.ts';
+  import { toneOf } from '../../data/states.ts';
   import { versionHref } from '../../kit/entities.ts';
   import { ownWant } from '../../kit/acting.ts';
   import Act from '../../kit/Act.svelte';
   import { envName } from '../../data/envName.svelte.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import type { Snippet } from 'svelte';
-  import { mayChange } from '../../data/flows/perm.ts';
+  import { may, door } from '../../data/flows/perm.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   // viewOffering() with what its later wrappers add: who requests the offering and where its resources run,
@@ -73,23 +74,23 @@
   const ref = $derived(inferred ? (o?.ref ?? '') : prov?.consume?.ref ? `${prov.consume.ref}:${prov.currentRevision?.version ?? o?.v ?? ''}` : '');
   const code = $derived<CodeSpec | null>(o?.snippet ? offeringCode(o, page?.decl, `pacto fleet entities --kind offering --text ${o.n}`, 'pacto_fleet_get') : prov?.consume?.yaml ? { title: name, ref: prov.consume.ref ?? '', cmd: `pacto fleet entities --kind offering --text ${name}`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: prov.consume.yaml }] }
     : page?.record ? { title: name, ref: o?.ref ?? '', cmd: `pacto fleet get ${o?.key ?? name}`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'the inferred record Pacto read, not accepted', text: page.record }] } : null);
-  const ENV_TONE: Record<string, string> = { available: 'ok', unavailable: 'err' };
   const left = $derived<FocusNode[]>(cs.map((c) => ({ label: c.consumer.label, sub: [c.compatibility ? `accepts ${c.compatibility}` : '', `the service itself: ${complianceWord(c.consumer.status).toLowerCase()}`].filter(Boolean).join(' · '), tone: complianceTone(c.consumer.status), /* audit r3 W32 (RC40): the mark is the requester's own compliance, said so where it sits, never the range's fit */ ent: 'svc:' + c.consumer.label, href: detailHref('svc', c.consumer.label), edge: { label: 'requests' } })));
   // an inferred offering runs nowhere yet: its one node is where Pacto read it from (the producer and its source object);
   // R7-05 (RC06): a row that names no environment is no environment (runsInEnvs): it only makes the answer partial, never a box
-  const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', href: o!.xrd ? '#/sources?focus=src:crossplane' : undefined, edge: { label: 'read from', style: 'dash' } }] : envs.filter((e) => !!e.environment).map((e) => ({ label: envName(e.environment ?? ''), sub: `${e.reporting} of ${e.targets} reporting${availNote(e.state)}`, tone: ENV_TONE[e.state] ?? 'unknown', edge: { label: 'provisions', style: availStyle(e.state) } })));
+  const right = $derived<FocusNode[]>(inferred ? [{ label: o!.pub || 'a producer', sub: o!.xrd ? `XRD ${o!.src}` : o!.src, tone: 'inferred', href: o!.xrd ? '#/sources?focus=src:crossplane' : undefined, edge: { label: 'read from', style: 'dash' } }] : envs.filter((e) => !!e.environment).map((e) => ({ label: envName(e.environment ?? ''), sub: `${e.reporting} of ${e.targets} reporting${availNote(e.state)}`, tone: toneOf('offeringEnv.state', e.state), edge: { label: 'provisions', style: availStyle(e.state) } })));
   // the environments and the places no environment names are served (pkg/facts offering.runsIn, .unplaced)
   const RI = $derived(fact('offering.runsIn', { object: name })), UP = $derived(fact('offering.unplaced', { object: name }));
   const runsSaid = $derived.by(() => {
-    const at = RI?.total ? `resources run in ${(RI.rows ?? []).map((e) => envName(e) || e).join(', ')}` : 'no environment reports its resources running';
-    return UP?.total ? `${at}; ${factSaid(UP)} Pacto cannot tie to an environment also ${UP.total === 1 ? 'reports' : 'report'} them` : at;
+    const at = RI.state === 'loading' ? 'where its resources run is being read' : RI.state !== 'known' ? 'where its resources run is unknown' : RI.total ? `resources run in ${RI.rows.map((e) => envName(e) || e).join(', ')}` : 'no environment reports its resources running';
+    return UP.state !== 'known' && UP.state !== 'loading' ? `${at}; whether a place no environment names reports them is unknown` : UP.state === 'known' && UP.total ? `${at}; ${factSaid(UP)} Pacto cannot tie to an environment also ${UP.total === 1 ? 'reports' : 'report'} them` : at;
   });
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
     // the services that request it, once each: the count Used by reads (cold test 2, C10)
     : `${plural(o!.consumers, 'service')} ${o!.consumers === 1 ? 'requests' : 'request'} it${o!.hidden ? ` and ${plural(o!.hidden, 'more')} you cannot see` : ''}; ${runsSaid}${availNote(d.availability.state, ', availability ')}.`);
   // R4-05 (RC06): where its resources run, from the one rule the card reads, environments named from the platform map
   // who may change it gets one link to Build's page of it; an inferred one is offered by the platform team
-  const mayEdit = $derived(!!o && mayChange(offeringOwner(o)));
+  // Edit in Build is a door: offered while the answer loads, Build's own actions read it again (RC85)
+  const mayEdit = $derived(!!o && door(may({ owner: offeringOwner(o) || '\u0000', verb: 'publish' })));
   const starter = $derived(o ? starterNote(o) : '');
   const pageN = $derived(pageParam('page', Infinity, route.query));
   // U28: Build's How it is built is levels 2 to 5 in place, one at a time (?lv=): the trail, the level's tag and its step

@@ -84,7 +84,7 @@ describe('a figure labelled with a registry key draws the served value (converge
     expect(bad, 'draw the served fact: <FactFig f={fact(key, scope)} />').toEqual([]);
   });
   it('the detector catches each class (seeded cases)', () => {
-    expect(figNotServed("<p {...figAttrs('step.gates')} class=\"more\">{checks.length ? gatesSaid(checks) : count?.said}</p>"), 'a key over a list length').toBe(1);
+    expect(figNotServed("<p {...figAttrs('ladder.checks')} class=\"more\">{checks.length ? gatesSaid(checks) : count?.said}</p>"), 'a key over a list length').toBe(1);
     expect(figNotServed("<b {...figAttrs('offerings.unavailable')}>{plural(cannotN, 'offering')}</b>"), 'a key over a client sum').toBe(1);
     expect(figNotServed("<span {...figAttrs('todo.repositories')} data-fig-value={x.repos}>x</span>"), 'a value bound to no fact').toBe(1);
     expect(figNotServed("<span {...figAttrs('todo.decide')} data-fig-value={rows.length}>x</span>"), 'a value bound to a length').toBe(1);

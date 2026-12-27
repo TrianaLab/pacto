@@ -8,7 +8,7 @@ import { api } from '../../lib/api.ts';
 describe('WhoCan', () => {
   afterEach(() => { session.data = null; vi.restoreAllMocks(); document.body.innerHTML = ''; });
   it('asks a named member of the owning team, with the action in the subject', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'val@example.com', groups: [] } as never;
+    session.data = { self: { agent: false, teams: [] }, mode: 'shared', signedIn: true, user: 'val@example.com', groups: [] } as never;
     session.loaded = true;
     vi.spyOn(api, 'fleetTeam').mockResolvedValue({ members: [{ identity: 'pat@example.com', email: 'pat@example.com', role: 'member' }] } as never);
     const t = document.body.appendChild(document.createElement('div'));
@@ -22,7 +22,7 @@ describe('WhoCan', () => {
     unmount(c);
   });
   it('asks a named member of the owning team to act for a person on another team, with the action in the subject', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'sam@example.com', groups: ['team-payments'] } as never;
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'sam@example.com', groups: ['team-payments'] } as never;
     session.loaded = true;
     vi.spyOn(api, 'fleetTeam').mockResolvedValue({ members: [{ identity: 'pat@example.com', email: 'pat@example.com', role: 'member' }] } as never);
     const t = document.body.appendChild(document.createElement('div'));

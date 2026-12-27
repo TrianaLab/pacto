@@ -82,6 +82,9 @@ type SegmentGate struct {
 	Stages int    `json:"stages" doc:"How many of the step's Stages run this gate"`
 	Holds  int    `json:"holds" doc:"Changes on this step this gate holds now: each open release change whose step judgement (the step evaluation's) fails this gate or waits on it for a person"`
 	Block  string `json:"block,omitempty" doc:"The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set"`
+	// Threshold is what the gate needs as fields (RC10): the readiness minimum, the vulnerability severity and scan age,
+	// the error budget, the waves and the soak window, as declared; no page reads a figure out of Rule
+	Threshold *facts.GateThreshold `json:"threshold,omitempty" doc:"What the gate needs, one field per figure, as its Stages or its gate block declare it; a figure not declared is absent"`
 	// Platform is counted over the whole step, so a read narrowed to one
 	// service or team says the same count as the fleet's (one count rule).
 	Platform bool `json:"platform" doc:"The platform's check on this step: the published platform map names its gate block; false is a check only the Stages' delivery declarations add (added by the services), however many Stages run it"`
@@ -433,6 +436,10 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 		}
 		if t == GateTypeReadiness && lo >= 0 {
 			g.Rule = readinessRuleOf(lo, hi, undeclared)
+			g.Threshold = &facts.GateThreshold{MinScore: &lo}
+			if hi != lo {
+				g.Threshold.MaxScore = &hi
+			}
 		}
 		switch {
 		case g.Stages < len(into):
@@ -609,20 +616,23 @@ func stageGates(st *delivery.StageObject, production []string, minScores map[str
 		g = append(g, SegmentGate{Type: GateTypeImpact, Rule: "No consumer breaks; a break with no consumer in sight waits for a person"})
 	}
 	if delivery.ProductionEnvironment(st.Spec.Environment, production) {
-		rule := readinessRule
+		rule, th := readinessRule, (*facts.GateThreshold)(nil)
 		if m, ok := minScores[delivery.StageKey(st.Metadata, st.Metadata.Name)]; ok {
 			rule += " of " + strconv.Itoa(m)
+			th = &facts.GateThreshold{MinScore: &m}
 		}
-		g = append(g, SegmentGate{Type: GateTypeReadiness, Rule: rule})
+		g = append(g, SegmentGate{Type: GateTypeReadiness, Rule: rule, Threshold: th})
 	}
 	if v := st.Spec.Gates.Vulnerabilities; v != nil {
-		g = append(g, SegmentGate{Type: GateTypeVuln, Rule: "No open vulnerability at or above " + v.MinSeverity + " in a signed scan no older than " + cmp.Or(v.MaxScanAge, "168h")})
+		// a severity or a scan age the Stage leaves out is the installation's, said as such, never a figure made up here
+		g = append(g, SegmentGate{Type: GateTypeVuln, Rule: "No open vulnerability at or above " + cmp.Or(v.MinSeverity, "the installation's severity") +
+			" in a signed scan no older than " + cmp.Or(v.MaxScanAge, "the installation's scan age"), Threshold: &facts.GateThreshold{Severity: v.MinSeverity, MaxScanAge: v.MaxScanAge}})
 	}
 	if b := st.Spec.Gates.ErrorBudget; b != nil {
-		g = append(g, SegmentGate{Type: GateTypeBudget, Rule: "At least " + strconv.Itoa(b.Min) + "% of the error budget remains"})
+		g = append(g, SegmentGate{Type: GateTypeBudget, Rule: "At least " + strconv.Itoa(b.Min) + "% of the error budget remains", Threshold: &facts.GateThreshold{BudgetMin: &b.Min}})
 	}
 	if w := st.Spec.Gates.Waves; w != nil {
-		g = append(g, SegmentGate{Type: GateTypeWaves, Rule: "Moves in " + strconv.Itoa(w.Waves) + " waves, each verified before the next"})
+		g = append(g, SegmentGate{Type: GateTypeWaves, Rule: "Moves in " + strconv.Itoa(w.Waves) + " waves, each verified before the next", Threshold: &facts.GateThreshold{Waves: &w.Waves, Sizes: w.Sizes, Wait: w.Wait}})
 	}
 	switch lvl := st.Status.Level; {
 	case st.Spec.Approval.Always:
@@ -638,7 +648,7 @@ func stageGates(st *delivery.StageObject, production []string, minScores map[str
 		g = append(g, SegmentGate{Type: GateTypeVerify, Rule: "Verified after release by " + strings.Join(names, ", ")})
 	}
 	if w := st.Spec.Gates.Verify.Window; w != "" {
-		g = append(g, SegmentGate{Type: GateTypeSoak, Rule: "Judged over " + w + " after release"})
+		g = append(g, SegmentGate{Type: GateTypeSoak, Rule: "Judged over " + w + " after release", Threshold: &facts.GateThreshold{Window: w}})
 	}
 	return g
 }

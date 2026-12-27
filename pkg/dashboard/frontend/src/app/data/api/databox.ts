@@ -5,7 +5,7 @@
 import { api } from '../../../lib/api.ts';
 import { runOk, runArrives } from '../builder/states.ts';
 import { cached } from '../core.ts';
-import { is } from '../states.ts';
+import { is, rankOf, toneOf } from '../states.ts';
 import { builderHref } from '../../kit/doors.ts';
 import { releaseOf } from '../previews.ts';
 import { readEnvironments } from './fleet.ts';
@@ -457,7 +457,7 @@ export async function storesOf(service: string): Promise<Store[] | null> {
       const backedUp = is('provisioning.phase', run.phase, 'unreported') && !!per[i]?.policy && !!s.status;
       return { env: e, status: backedUp ? s.status : [run.words, s.status].filter(Boolean).join(', '), tone: toneOf(is('provisioning.phase', run.phase, 'unreported') ? '' : run.phase, s), run };
     });
-    const worst = byEnv.length ? byEnv.reduce<Store['tone']>((w, e) => (TONE_RANK[e.tone] < TONE_RANK[w] ? e.tone : w), 'ok') : toneOf(live, bs);
+    const worst = byEnv.length ? byEnv.reduce<Store['tone']>((w, e) => (rankOf('tone.rank', e.tone) < rankOf('tone.rank', w) ? e.tone : w), 'ok') : toneOf(live, bs);
     return { name: c.name, offering: c.offering, kind: kindWord(fams.get(c.offering) ?? ''), backed: per.some(showsBackups), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
       attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · ') || 'no report yet', tone: worst, envs: byEnv, noBackupIn: envs.filter((_, i) => keepsNoBackup(per[i])) };
   }));
@@ -475,7 +475,7 @@ export function backupStatus(per: readonly (readonly [string, Backups | null])[]
 // order: the service's environments in ladder order (its Where it runs), so every list reads test before prod
 export function dataSummary(stores: readonly Store[] | null, order: readonly string[] = []): { text: string; tone: Store['tone'] } | null {
   if (!stores?.length) return null;
-  const rank = TONE_RANK, worst = [...stores].sort((a, b) => rank[a.tone] - rank[b.tone]);
+  const worst = [...stores].sort((a, b) => rankOf('tone.rank', a.tone) - rankOf('tone.rank', b.tone));
   const shown = worst.slice(0, 3).map((s) => `${s.name}: ${statusLine(s, order)}`), more = stores.length - shown.length;
   return { text: `${shown.join(' · ')}${more > 0 ? ` · ${more} more` : ''}`, tone: worst[0].tone };
 }
@@ -485,8 +485,6 @@ export const storeTone = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store[
 // cold test 14 C9: the version a box comes in is the newest (never "arrives with", which the copy lint holds as stub copy) (a newer publish replaces one that waits), and the one it
 // was added in is said apart when older; every status line of a box says it this way
 export const arrivesWords = (version: string, added?: string) => { const v = releaseOf(version), a = added ? releaseOf(added) : ''; return a && a !== v ? `added in ${a}, it comes with ${v}` : `it comes with ${v}`; };
-// worst first: what a list of tones reads as
-const TONE_RANK = { err: 0, warn: 1, wait: 2, ok: 3 } as const;
 // Where a store stands, in one line (cold test 13 C5): each environment in ladder order (order), said once, and the
 // version it first arrives in where that version does not run yet ("Ready in test, not in prod yet (it comes with
 // 1.9.0)"). The header and the Data section both say it this way, so they never disagree.
@@ -548,11 +546,10 @@ export function liveWord(phases: readonly string[]): string {
 // reports there (liveWord), else that it runs there with no report yet. Never "Can't tell" on one surface beside "Ready"
 // or "not running here yet" on another.
 export type BoxRun = { phase: 'Ready' | 'Creating' | 'Problem' | 'Deleting' | 'arrives' | 'unreported'; tone: Store['tone']; words: string };
-const RUN_TONE: Record<string, Store['tone']> = { Ready: 'ok', Problem: 'err', Creating: 'wait', Deleting: 'wait' };
 export function boxRun(env: string, phases: readonly string[], nd?: { version: string; added?: string } | null): BoxRun {
   if (nd) return { phase: 'arrives', tone: 'wait', words: `not in ${env || 'this environment'} yet (${arrivesWords(nd.version, nd.added)})` };
   const lw = liveWord(phases) as BoxRun['phase'] | '';
-  return lw ? { phase: lw, tone: RUN_TONE[lw], words: lw } : { phase: 'unreported', tone: 'wait', words: NO_REPORT };
+  return lw ? { phase: lw, tone: toneOf('provisioning.phase', lw) as Store['tone'], words: lw } : { phase: 'unreported', tone: 'wait', words: NO_REPORT };
 }
 // How the builder's drawing says a block's BoxRun (cold test 15 C2): the plate's state and mark, its tooltip, the words on
 // its kind line ('' once Ready, as a service that runs says nothing) and the live word its panel says, all from the one rule

@@ -2,12 +2,14 @@
 // where its object lives and its signature, shared by the Audit log page and every page's Audit log section.
 import { identity, operationName, dayTwo, opPast, isClusterSource } from '../../kit/human.ts';
 import { eventSignature } from '../flows/states.ts';
+import { is, wordOf } from '../states.ts';
 import { api, type AuditQuery } from '../../../lib/api.ts';
 import { auditFilters } from './ops.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { sigOf } from '../../kit/vocab.ts';
 import { withQ, localStamp } from '../../kit/kit.ts';
+import { recordHref } from '../ax/events.ts';
 import { zoneName } from '../../../lib/format.ts';
 
 export type AuditPage = components['schemas']['Auditlog.Page'];
@@ -26,8 +28,8 @@ const ACT_WORDS: Record<string, string> = { held: 'waiting', sbomAttached: 'SBOM
 const OUTSIDE_PLAN: Record<string, string> = { outsidePlanAttempted: 'tried a change', outsidePlanApplied: 'changed', outsidePlanNotRecorded: 'made changes Pacto could not record on', outsidePlanDelayed: 'made changes not yet recorded on' };
 // audOutcome (R14-12, RC33): how the operation an event decides ended, when it did not succeed, in the words its run
 // reads, so a failed run's record never reads "promoted" alone; '' for a success or a record that names none
-const OUTCOME_WORDS: Record<string, string> = { '': '', Succeeded: '', Witnessed: '', Failed: 'failed', Errored: 'errored', Cancelled: 'cancelled', Rejected: 'refused', Expired: 'expired', Superseded: 'superseded' };
-export const audOutcome = (e: { outcome?: string }) => OUTCOME_WORDS[e.outcome ?? ''] ?? (e.outcome ?? '').toLowerCase();
+// (pkg/facts States audit.outcome, RC06); an outcome it does not list reads in its own word
+export const audOutcome = (e: { outcome?: string }) => (is('audit.outcome', e.outcome ?? '', 'quiet') ? '' : wordOf('audit.outcome', e.outcome, (e.outcome ?? '').toLowerCase()));
 export const outsidePlan = (a?: string) => !!a && a.startsWith('outsidePlan');
 export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? OUTSIDE_PLAN[a] ?? (opPast(a) || (outsidePlan(a) ? 'changed' : a)) : 'stored');
 // sameDecision: the other decision records on the same version as e (its approvals, rejections and promotion share the
@@ -65,10 +67,10 @@ export function audObjHref(e: AuditEvent): string {
   if (/vnd\.pacto\.block\.offering/.test(e.kind)) return `#/offerings/${o}`;
   if (/vnd\.pacto\.settings|helm/.test(e.kind)) return '#/settings';
   // a referrer of a settings declaration (its signature, an approval) is a record of the Audit log, not of the page
-  if (/(^|\/)pacto-settings$/.test(e.repository)) return withQ('#/audit', { view: 'chain', focus: e.digest });
+  if (/(^|\/)pacto-settings$/.test(e.repository)) return recordHref(e.digest, undefined, { chain: true });
   // so is the evidence of a cluster (a temporary environment's vcluster, under <registry>/.../clusters/<name>): it is no
   // service, and a temporary cluster is gone once its environment ends
-  if (/(^|\/)clusters\/[^/]+$/.test(e.repository)) return withQ('#/audit', { view: 'chain', focus: e.digest });
+  if (/(^|\/)clusters\/[^/]+$/.test(e.repository)) return recordHref(e.digest, undefined, { chain: true });
   if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
   if (isClusterSource(e.object)) return '#/sources/clusters';
   return `#/services/${o}`;

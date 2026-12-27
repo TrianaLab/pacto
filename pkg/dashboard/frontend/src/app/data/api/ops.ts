@@ -3,7 +3,7 @@
 // fleet-providers and get-fleet-clusters, and Add a cluster over get-fleet-clusters-install. Each read is cached per
 // fleet snapshot; a figure the host does not answer stays null and the page says it is unknown, never 0.
 import { readClusters, clusterJoined } from './fleet.ts';
-import { api, type AuditQuery } from '../../../lib/api.ts';
+import { api, type AuditQuery, type ProductStats } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { is, toneOf } from '../states.ts';
@@ -11,7 +11,7 @@ import { scopeQuery } from './home.ts';
 import { isoStamp } from '../../kit/kit.ts';
 
 type S = components['schemas'];
-export type Stats = S['StatsAnswer'];
+export type Stats = ProductStats;
 export type StatsRecords = S['StatsRecordsAnswer'];
 export type RunRecord = S['Runrecord.Record'];
 export type AuditPage = S['Auditlog.Page'];
@@ -39,14 +39,14 @@ export const RUN_PER = 25;
 export const ENV_UNKNOWN = '(unknown)';
 export type Metric = NonNullable<Parameters<typeof api.statsRecords>[0]>['metric'];
 export const METRICS: Metric[] = ['breaking', 'protected', 'changes', 'clear', 'blocked', 'unverified', 'held', 'failed', 'rolledBack', 'verificationFailed', 'changeFailures', 'promotions', 'leadTime', 'coverage', 'backups'];
-export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string; services?: string; environment?: string; environments?: string; configuration?: string; group?: string }) {
+export async function readRuns(o: { window: Window; metric: Metric; week?: number; page: number; service?: string; services?: string; domain?: string; cluster?: string; environment?: string; environments?: string; configuration?: string; group?: string }) {
   let since: string | undefined, until: string | undefined;
   if (o.week != null) {
     const b = (await readStats(o.window)).buckets?.[o.week];
     if (b) ({ since, until } = b);
   }
   // the records keep the address's Showing, as the figure they make up does
-  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, services: o.services || undefined, environment: o.environment || undefined, environments: o.environments || undefined, configuration: o.configuration || undefined, group: o.group || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER, ...scopeQuery() };
+  const query = { window: o.window, metric: o.metric, since, until, service: o.service || undefined, services: o.services || undefined, domain: o.domain || undefined, cluster: o.cluster || undefined, environment: o.environment || undefined, environments: o.environments || undefined, configuration: o.configuration || undefined, group: o.group || undefined, offset: (o.page - 1) * RUN_PER, limit: RUN_PER, ...scopeQuery() };
   return cached(`runs:${JSON.stringify(query)}`, () => api.statsRecords(query));
 }
 

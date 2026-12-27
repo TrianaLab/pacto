@@ -50,14 +50,15 @@ export const removal = (kind: string, name: string, verb: string, version = ''):
 // version sets service.lifecycle.deprecated), remove each offering request (its next version drops the dependency).
 // Pacto cannot tell which offering is stateful, so a request's impact names the default deletionPolicy Orphan.
 // revisions: how many versions are published; with one, its retire is Remove service and says what goes (cold test 4, B4)
-export function svcDelItems(name: string, version: string, consumers: number, claims: { offering: string; dep: string }[], today = new Date().toISOString().slice(0, 10), revisions = 0): DelItem[] {
+// consumers: its served callers, null when Pacto cannot tell (said so, never 0)
+export function svcDelItems(name: string, version: string, consumers: number | null, claims: { offering: string; dep: string }[], today = new Date().toISOString().slice(0, 10), revisions = 0): DelItem[] {
   const it: DelItem[] = [];
   // what uses a version is the kernel's answer (VersionInUse names the consumers whose range accepts no other running
   // version), never a count of every consumer
   const gone = `it leaves the fleet, search and the builder. The Audit log keeps its records.`;
   if (version && revisions === 1) it.push({ key: `retire:${name}@${version}`, label: `${VERB.remove} service`, verb: VERB.remove, kind: 'service', name, uses: [], usesLabel: 'Consumers', away: '#/', change: { kind: 'service', name, action: 'retire', version }, note: `${version} is the only version of ${name}, so this retires it and removes the service ${name}: ${gone}` });
   else if (version) it.push({ key: `retire:${name}@${version}`, label: `${VERB.retire} version ${version}`, verb: VERB.retire, kind: 'contract version', name: `${name} ${version}`, uses: [], usesLabel: 'Consumers', change: { kind: 'service', name, action: 'retire', version }, note: `When ${version} is the only version of ${name}, retiring it removes the service ${name}: ${gone}` });
-  it.push({ key: `deprecate:${name}`, label: `${VERB.deprecate} service`, verb: VERB.deprecate, kind: 'service', name, uses: [`${consumers === 1 ? '1 consumer sees' : consumers + ' consumers see'} a deprecation warning`, 'history and records stay; nothing is hard-deleted'], usesLabel: 'Impact', change: { kind: 'service', name, edit: { 'service.lifecycle.deprecated': today } } });
+  it.push({ key: `deprecate:${name}`, label: `${VERB.deprecate} service`, verb: VERB.deprecate, kind: 'service', name, uses: [`${consumers == null ? 'every consumer (Pacto cannot tell how many) sees' : consumers === 1 ? '1 consumer sees' : consumers + ' consumers see'} a deprecation warning`, 'history and records stay; nothing is hard-deleted'], usesLabel: 'Impact', change: { kind: 'service', name, edit: { 'service.lifecycle.deprecated': today } } });
   // two requests of one offering (a configuration and a dependency on postgresql) are two items, keyed apart by the request
   // the same request listed twice is one item
   claims = claims.filter((c, i) => claims.findIndex((x) => x.offering === c.offering && x.dep === c.dep) === i);
@@ -69,9 +70,9 @@ export function svcDelItems(name: string, version: string, consumers: number, cl
 
 // A golden path's Retire and Delete (its page and Create service), with the services created from it as the impact.
 // created: the served golden.services of it (pkg/facts), never a count of the preview list kids
-export const gpDel = (name: string, kids: string[], created: Fact | null | undefined, version = ''): DelItem[] => [
+export const gpDel = (name: string, kids: string[], created: Fact, version = ''): DelItem[] => [
   { key: 'retire-mgp:' + name, label: 'Retire golden path', verb: 'Retire', kind: 'golden path', name, uses: kids.slice(0, 40), usesLabel: 'Services created from it (they keep running)', change: removal('golden path', name, 'Retire', version) },
-  { key: 'mgp:' + name, label: 'Delete golden path', verb: 'Delete', kind: 'golden path', name, uses: created?.known && created.total ? [`${factSaid(created)} created from it`] : [], usesLabel: 'Services created from it', change: removal('golden path', name, 'Delete') },
+  { key: 'mgp:' + name, label: 'Delete golden path', verb: 'Delete', kind: 'golden path', name, uses: created.state !== 'known' ? [created.state === 'loading' ? 'Reading the services created from it…' : 'Pacto cannot tell which services were created from it'] : created.total ? [`${factSaid(created)} created from it`] : [], usesLabel: 'Services created from it', change: removal('golden path', name, 'Delete') },
 ];
 
 // An offering's Retire and Delete: a retired offering takes no new request, and a delete names the services that request it.

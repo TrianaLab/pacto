@@ -5,11 +5,12 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { causeOf } from './cause.ts';
-import { FAMILY, FAMILY_TITLE } from '../../data/api/findings.ts';
+import { CATEGORIES, familyOf, FAMILY_TITLE } from '../../data/api/findings.ts';
 import { nextStepOf } from '../../data/fix.ts';
 import { askedToFix } from '../../kit/kit.ts';
 import { route } from '../../router.ts';
 import openapi from '../../../lib/generated/openapi.json';
+import { fromWire } from '../../data/fact.svelte.ts';
 
 const repo = join(__dirname, '../../../../../../..');
 const findingCodes = [...readFileSync(join(repo, 'pkg/finding/codes.go'), 'utf8').matchAll(/^\s+Code[A-Za-z0-9]+\s+(?:Code\s+)?=\s+"([A-Za-z_0-9]+)"/gm)].map((m) => m[1]);
@@ -26,7 +27,7 @@ describe('every finding has one cause, owner and next step (W13 RC21)', () => {
     expect(categories.length).toBeGreaterThan(10);
   });
   it('maps every attention category to a family with a title', () => {
-    for (const c of categories) { expect(FAMILY[c as keyof typeof FAMILY], c).toBeTruthy(); expect(FAMILY_TITLE[FAMILY[c as keyof typeof FAMILY]], c).toBeTruthy(); }
+    for (const c of categories) { expect(CATEGORIES, c).toContain(c); expect(FAMILY_TITLE[familyOf(c)], c).toBeTruthy(); }
   });
   for (const code of [...findingCodes, ...attentionCodes]) {
     it(code, () => {
@@ -109,7 +110,7 @@ describe('every next step opens on a verb (R6-15, RC21)', () => {
 // results, and its parts sum to its total.
 import { drillRows } from '../../data/facts.registry.ts';
 import { drillSaid } from './RenderDrill.svelte';
-const served = (key: string, total: number, unit: string, known = true) => ({ key, total, known, unit, rows: [], scope: {}, asOf: '' });
+const served = (key: string, total: number, unit: string, known = true) => fromWire({ key, total, known, unit, rows: [], scope: {}, asOf: '' });
 const NONE = [served('drill.error', 0, 'problem'), served('drill.warning', 0, 'warning'), served('drill.unknown', 0, "finding Pacto can't tell"), served('drill.ok', 0, 'suggestion')];
 const drillFig = (items: { severity?: string | null; category?: string }[], checks: { severity?: string | null }[], runtime: boolean, tally: (ReturnType<typeof served> | null)[] = NONE) => { const rows = drillRows(items, checks, runtime); return { rows, n: rows.length, said: drillSaid(tally, rows, runtime) }; };
 describe('the drill shows one count of what it lists (R7-13)', () => {
@@ -142,7 +143,10 @@ describe('the drill shows one count of what it lists (R7-13)', () => {
 // R8-12 (RC21) property: the text and the drawing classify each row the same way. For every mix of results (checks of every
 // severity; findings of every severity and every attention category) the count the lede says per class equals the number
 // of drawn rows labelled with that class's word, so "2 fail, 1 warn, 1 other" never sits beside Error, Warning, Warning, Error.
-import { CHECK_WORD, FINDING_WORD } from '../../data/facts.registry.ts';
+import { wordOf } from '../../data/states.ts';
+// a check's and a finding's word, as the server says them (pkg/facts States tone.check, tone.finding)
+const CHECK_WORD = { err: wordOf('tone.check', 'err'), warn: wordOf('tone.check', 'warn'), unknown: wordOf('tone.check', 'unknown') };
+const FINDING_WORD = { err: wordOf('tone.finding', 'err'), warn: wordOf('tone.finding', 'warn'), unknown: wordOf('tone.finding', 'unknown'), ok: wordOf('tone.finding', 'ok') };
 describe('the drill text and its drawing agree on every row (R8-12)', () => {
   const SEVS = ['error', 'warning', 'info', 'unknown', undefined];
   it('a runtime drill: each class the lede names is a class of a row drawn with its word', () => {

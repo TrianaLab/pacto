@@ -1,4 +1,6 @@
 <script lang="ts">
+  import FactList from '../../kit/FactList.svelte';
+  import { keyedRow } from '../../data/factRows.ts';
   import { IMPORT_DOOR } from '../../data/flows/found.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { docsAt } from '../../kit/docs.ts';
@@ -83,8 +85,8 @@
   const starters = $derived(cfStarters(k));
   // the starter offerings by group: the served facts (pkg/facts starter.groups, starter.offerings over catalog/starter), so
   // a group's heading and its cards are one answer
-  const SG = $derived(fact('starter.groups', {}));
-  const stGroups = $derived((SG?.rows ?? []).map((r) => { const [gk, ...l] = r.split(' '); const SF = fact('starter.offerings', { object: gk }); return [gk, l.join(' '), (SF?.rows ?? []).map((id) => starters.find((x) => x.id === id)).filter((x) => !!x), SF] as const; }).filter((g) => g[2].length));
+  // RC12: each group's cards are its served starter.offerings rows, the answer its figure counts (a row the starter
+  // catalog does not hold is named, never dropped); a group known to hold none is left out
   // a starter already declared in the catalog cannot be published again from here (NameTaken): its card says so before the
   // pick and opens its page, where Edit changes it (path coverage, root cause 3). Read per starter name, once each.
   // null while Pacto reads whether the catalog has it: the card waits, so nobody picks a starter already in the catalog
@@ -370,14 +372,14 @@
         <ul class="cf-cards">{#each ifacePicks as it (it.id)}{@render scard(it)}{:else}<li class="more">{ifaces ? 'Pacto holds no interface with an adapter yet.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul>
         <p class="more"><a href="#/build/catalog?import=interface" data-cfremote="1">Import an interface</a> another installation publishes.</p>
       {:else if d.tab === 'starter'}
-        {#if k === 'offer' && starters.length}{#each stGroups as [gk, gl, items, SF] (gk)}<section class="st-grp" aria-labelledby="cfg-{gk}"><h3 class="h4" id="cfg-{gk}">{gl} <span class="more" {...figAttrs('starter.offerings', gk)}><FactFig f={SF} bare /></span></h3><ul class="cf-cards">{#each items as it (it.id)}{@render scard(it)}{/each}</ul></section>{/each}
+        {#if k === 'offer' && starters.length}<FactList k="starter.groups" page="sgp" label="the starter groups" tag="div" cls="st-grps">{#snippet row(r)}{@const g = keyedRow(r)}{@const SF = fact('starter.offerings', { object: g.key })}{#if SF.state !== 'known' || SF.total > 0}<section class="st-grp" aria-labelledby="cfg-{g.key}"><h3 class="h4" id="cfg-{g.key}">{g.rest} <span class="more" {...figAttrs('starter.offerings', g.key)}><FactFig f={SF} bare /></span></h3><FactList k="starter.offerings" at={{ object: g.key }} page="sop" label="the starters of {g.rest}" cls="cf-cards">{#snippet row(id)}{@const it = starters.find((x) => x.id === id)}{#if it}{@render scard(it)}{:else}<li class="more">{id}</li>{/if}{/snippet}</FactList></section>{/if}{/snippet}</FactList>
         {:else}<ul class="cf-cards">{#each starters as it (it.id)}{@render scard(it)}{:else}<li class="more">This Pacto ships no starter of this kind.</li>{/each}</ul>{/if}
         <p class="more">Starters come from the catalog Pacto ships. <a href={IMPORT_DOOR.href} data-cfremote="1">Import a remote catalog</a> to add another installation's signed catalog.</p>
       {:else}
         <label class="fld cf-q"><span>Search</span><input type="search" data-cfq="1" bind:value={query} placeholder="Search by name or what it creates" autocomplete="off"></label>
         {#if !cat}<p class="more">Pacto could not read what it found: unknown, not none.</p>{:else if !found.length}<p class="more">{k === 'offer' ? 'Pacto reads no release running that is not offered yet.' : 'Pacto found no template a catalog holds that is not a golden path yet.'}</p>{/if}
         <ul class="cf-cards">{#each shown as it (cfPickKey(it))}{@render fcard(it)}{/each}</ul>
-        {#if rest?.known && rest.total}<p class="more" data-cf-bringin={rest.total}><FactFig f={rest} many="offerings" /> Pacto found {rest.total === 1 ? 'is' : 'are'} brought in from The catalog: <a href={BRING_IN}>Bring in what you already run</a>.</p>{/if}
+        {#if rest?.state === 'known' && rest.total}<p class="more" data-cf-bringin={rest.total}><FactFig f={rest} many="offerings" /> Pacto found {rest.total === 1 ? 'is' : 'are'} brought in from The catalog: <a href={BRING_IN}>Bring in what you already run</a>.</p>{/if}
         {#if k === 'offer'}<details class="cf-adv cf-notlisted"><summary>Not listed? Pick a running release{#if releases?.total}{' '}<span class="more">from the first of the <FactFig f={fact('services.inferred', {})} /> found running</span>{/if}</summary>{#if releases?.length}<div class="form"><label class="fld"><span>Cluster</span><select data-cfnl="cluster" bind:value={nlCluster}>{#each clusters as c (c)}<option value={c}>{c}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-cfnl="ns" bind:value={nlNs}>{#each nss as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Release</span><select data-cfnl="rel" bind:value={nlRel}>{#each rels as w (w.name)}<option value={w.name}>{w.name} ({w.ns})</option>{/each}</select></label>{#if releases.total}<p class="more">From the first running releases Pacto reads; for another one, point to your own.</p>{/if}</div>{:else}<p class="more">{releases ? 'Pacto reads no release running yet.' : 'Pacto could not read what runs: unknown, not none.'}</p>{/if}<button type="button" class="btn" data-cfnluse="1" disabled={!rels.length} onclick={(e) => { const r = rels.find((x) => x.name === nlRel) ?? rels[0]; if (r) { pick(cfRunPick(r)); const f = e.currentTarget.closest('details'); if (f) f.open = false; } }}>Continue with this release</button></details>{/if}
         <p class="more cf-none" role="status" hidden={!!shown.length || !found.length}>{EMPTY_LINE.noMatch}</p>
       {/if}

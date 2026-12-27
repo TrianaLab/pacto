@@ -1,7 +1,10 @@
 // A delivery decision's page and a Stage's page (#600 M8), apart from delivery.ts so the first load carries neither: only
 // the Delivery views that draw them import this module.
 import { checksOf, readStepOf, type StepEvaluation } from './steps.ts';
-import { canEdit } from '../flows/perm.ts';
+import { may as mayOn } from '../flows/perm.ts';
+import { when } from '../../kit/acting.ts';
+// MAY_DECIDE: why a person may decide a change its owners do not hold for themselves
+const MAY_DECIDE = 'You may decide it: you did not propose it, and your cluster role lets you approve it.';
 import { compareHref } from '../../kit/doors.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
@@ -16,12 +19,12 @@ import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
 import { ask, cached } from '../core.ts';
-import { factNow } from '../fact.svelte.ts';
+import { factNow, type Fact } from '../fact.svelte.ts';
 import { prereqsAt, waitingIn, waitingSaid } from './databox.ts';
 import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
-import { T, LEVELS, nsOf, envOfHeld, signerOf, ladderId, digestOf, remember, callerNow, heldNow, budgetText, consumerWords, fleetCallers, type Callers, readCaller, readModel, isRaise, outcomeOf, dlvDone, sendingSaid, stageFile, toYaml, type DecisionM, type DlvModel, type Promo, type Refused, type StageM, type StageTarget, type Station } from './delivery.ts';
+import { T, LEVELS, nsOf, envOfHeld, signerOf, ladderId, digestOf, remember, callerNow, heldNow, budgetText, consumerWords, readCaller, readModel, isRaise, outcomeOf, dlvDone, sendingSaid, stageFile, toYaml, type DecisionM, type DlvModel, type Promo, type Refused, type StageM, type StageTarget, type Station } from './delivery.ts';
 
 type Env = DeliveryEnvironments;
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -51,8 +54,8 @@ export function locate(id: string, env: Env, inbox: DeliveryInbox | null): { ns:
   return h ? { ns: h.namespace, name: id } : null;
 }
 // which source judges a signer, in words (the read's ruleSource)
-const RULE_W: Record<string, string> = { rule: 'the installation\'s publisher rule', policy: 'the signed publisher policy', none: 'none: only a person\'s pin accepts a signer', unknown: 'unknown: Pacto could not read the publisher trust config' };
-export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { callers?: Callers | null; caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null; team?: string; step?: StepEvaluation | null } = {}): DecisionM {
+// (pkg/facts States trust.ruleSource, RC06)
+export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null; team?: string; step?: StepEvaluation | null } = {}): DecisionM {
   const op = A.operation!;
   const ns = op.metadata.namespace ?? '', name = op.metadata.name ?? '', s = op.status, plan = s.plan;
   const row = env.environments?.find((r) => r.namespace === ns && r.stage === op.spec.stage);
@@ -106,8 +109,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const oneOff = !raise && !/\/(promote|rollback|override)$/.test(type);
   const target = op.spec.params?.restore?.configuration || op.spec.params?.claim || '';
   const where = oneOff ? [] : path.map((r, k): Station => ({ name: r, sub: r === where0 ? here : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (gone ? 'pending' : st === 'failed' ? 'err' : st === 'done' ? 'ok' : waiting ? 'wait' : 'run') : k < ri ? 'ok' : 'pending' }));
-  const consumers = plan?.floor?.consumers?.length ? plan.floor.consumers : more.item?.consumers ?? [];
-  const cw = consumerWords(raise, consumers.length ? { names: consumers, said: '' } : more.callers);
+  // RC10: who it reaches is the server's one set, the step evaluation's (or, unread, the inbox item's, the same set)
+  const consumers = (more.step ? more.step.consumers : more.item?.consumers) ?? null;
+  const cw = consumerWords(raise, consumers);
   // the figure answers in the map's words; the operation's own message is the first fact. cold test 17 C4: the server's
   // one-line summary ('delivery.pacto.trianalab.io/promote on Stage x, sha256:a -> sha256:b') is the API's, kept in the
   // Code view, never a fact a person reads
@@ -134,12 +138,14 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // the subject a kind acts on comes first (the signer a trust decision trusts)
   if (rec.subject) facts.unshift(rec.subject);
   // which source judges the artifact's signer: the installation's rule, the signed policy or only a person's pin
-  if (more.trust) facts.push(['Signer rule', `${RULE_W[more.trust.ruleSource] ?? more.trust.ruleSource}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);
+  if (more.trust) facts.push(['Signer rule', `${wordOf('trust.ruleSource', more.trust.ruleSource, more.trust.ruleSource)}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);
   // a decision that stopped waiting is offered to nobody (U44): it says who was asked, never that you are offered it
   const whyYou = !waiting && opConcluded(op.status) && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
     : refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
     : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
-    : plan?.floor?.owners?.length ? `${whoDecides(plan.floor.owners)}. You are offered the decision because you may answer for ${plan.floor.owners.length === 1 ? 'it' : 'one of them'}.` : (more.team && !canEdit(more.team) ? `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` : 'You may decide it: you did not propose it, and your cluster role lets you approve it.');
+    : plan?.floor?.owners?.length ? `${whoDecides(plan.floor.owners)}. You are offered the decision because you may answer for ${plan.floor.owners.length === 1 ? 'it' : 'one of them'}.` : !more.team ? MAY_DECIDE
+    // RC85: while who owns it is read, the reason says what Pacto reads, never that you may decide it or that its owners do
+    : when(mayOn({ owner: more.team, verb: 'edit' }), { loading: (m) => m.why, allowed: MAY_DECIDE, refused: `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` });
   // what holds this change: a failing check of its own (a low error budget its own Stage planned too, said in the record's
   // words with its remedy: cold test 9 B1), never a step's state that another Stage on the step holds
   const fail = checks.find((c) => c.tri === 'Problem' && !c.step);
@@ -257,16 +263,13 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   const op = A.operation, st0 = op.spec.stage, mine = (r: { namespace?: string; stage?: string }) => r.namespace === at.ns && r.stage === st0;
   const svc0 = item?.service || env.environments?.find(mine)?.service || env.moving?.find((m) => m.namespace === at.ns && m.name === at.name)?.service || st0 || '';
   const sp = op.status, to = sp.plan?.to || sp.pointer?.after || op.spec.params?.to;
-  const named = !!(sp.plan?.floor?.consumers?.length || item?.consumers?.length);
-  const [blame, trust, , own, step, callers, refused, pre, waits] = await Promise.all([
+  const [blame, trust, , own, step, refused, pre, waits] = await Promise.all([
     (st0 ? api.deliveryBlame(at.ns, st0) : Promise.resolve(null)).catch(() => null),
     cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null),
     readCaller(),
     // the change's own Stage row, for its error budget: the first page of environments may not hold it
     env.environments?.find(mine) ?? (st0 ? api.deliveryEnvironments({ service: item?.service || st0, environment: A.environment || undefined }).then((x) => x?.environments?.find(mine), () => undefined) : Promise.resolve(undefined)),
     readStepOf(at.ns, at.name).catch(() => null),
-    // a decision that names no consumer says who the fleet sees calling the service (consumerWords)
-    named ? Promise.resolve(undefined) : fleetCallers(svc0).catch(() => null),
     refusedOn(op, svc0),
     // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
     is('operation.outcome', sp.outcome, 'done') ? prereqsAt(svc0, to, [A.environment || env.environments?.find(mine)?.environment || at.ns], true).catch(() => []) : Promise.resolve([]),
@@ -274,7 +277,7 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
     is('operation.outcome', sp.outcome, 'done') && /\/(promote|override)$/.test(op.spec.type ?? '') ? waitingIn(svc0, A.environment || env.environments?.find(mine)?.environment || '').catch(() => []) : Promise.resolve([]),
   ]);
   if (own && !env.environments?.some(mine)) env = { ...env, environments: [...(env.environments ?? []), own] };
-  const D = decisionOf(A, model, env, blame, { ...(callers !== undefined ? { callers } : {}), caller: callerNow(), trust, item, step });
+  const D = decisionOf(A, model, env, blame, { caller: callerNow(), trust, item, step });
   const next = D && handoverOf(D, inbox, envOfHeld);
   const open = D?.st === 'done' ? openSaid(pre) : '';
   const status = D?.st === 'done' ? deliveredStatus(D.status, waitingSaid(waits)) : D?.status ?? '';
@@ -298,12 +301,12 @@ export function lifeOf(L: DeliveryLifecycle | null, ns: string, stage: string): 
   const out = [arrived ? `arrived ${at(arrived.finished || arrived.applied || arrived.since)}` : '', st.verified ? `verification ${st.verified.toLowerCase()}` : '', st.lastCheck ? 're-checked since' : '', st.offered ? 'offered downstream' : '', L.signature ? L.signature : ''].filter(Boolean);
   return `${L.version || short(L.digest)}: ${out.join(', ')}${st.completeness && st.completeness !== 'complete' ? ' (Pacto read only part of its history)' : ''}`;
 }
-// The Stage's served evaluation (pkg/facts stage.evaluation and stage.targets, object <service>/<environment>): whether a
+// The Stage's served evaluation (pkg/facts step.evaluation and stage.targets, object <service>/<environment>): whether a
 // Stage delivers the environment, its tone and the target that sets it, the freeze and its reason, the pause, the versions
 // it runs and each target's tone and why, all computed by the server; stageOf only words them.
-type Served = { known: boolean; rows?: string[] | null } | null | undefined;
-const evalOf = (f: Served) => { const r = f?.known ? f.rows?.[0] : undefined; if (!r) return null; const v = new URLSearchParams(r); return { found: v.get('found') === 'true', tone: v.get('tone') || 'unknown', bad: v.get('bad') ?? '', frozen: v.get('frozen') === 'true', frozenReason: v.get('frozenReason') ?? '', paused: v.get('paused') ?? '', running: v.get('running') ?? '' }; };
-const targetRows = (f: Served) => (f?.known ? f.rows ?? [] : []).map((r) => Object.fromEntries(new URLSearchParams(r)) as Record<'ns' | 'stage' | 'cluster' | 'tone' | 'why' | 'state' | 'version' | 'level', string>);
+type Served = Fact | null | undefined;
+const evalOf = (f: Served) => { const r = f?.state === 'known' ? f.rows[0] : undefined; if (!r) return null; const v = new URLSearchParams(r); return { found: v.get('found') === 'true', tone: v.get('tone') || 'unknown', bad: v.get('bad') ?? '', frozen: v.get('frozen') === 'true', frozenReason: v.get('frozenReason') ?? '', paused: v.get('paused') ?? '', running: v.get('running') ?? '' }; };
+const targetRows = (f: Served) => (f?.state === 'known' ? f.rows : []).map((r) => Object.fromEntries(new URLSearchParams(r)) as Record<'ns' | 'stage' | 'cluster' | 'tone' | 'why' | 'state' | 'version' | 'level', string>);
 // more.status: the served resolved record of this environment (pkg/facts status.perEnv), the one every view words;
 // more.ev and more.tg: its served evaluation and targets
 export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHistory | null, more: { life?: DeliveryLifecycle | null; progress?: DeliveryProgress | null; status?: Resolved | null; ev?: Served; tg?: Served } = {}): StageM {
@@ -321,7 +324,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
   const hist: Promo[] = [];
   for (const sh of H?.histories ?? []) for (const e of sh.entries ?? []) {
     if (e.type && !/promote|rollback|override/.test(e.type)) continue;
-    hist.push({ ver: (e.to && H?.versions?.[e.to]) || short(e.to || ''), rollback: /rollback/.test(e.type || ''), outcome: outcomeOf(e), by: e.actorClass === 'controller' ? 'automatic' : e.actor || 'unknown', date: (e.finished || e.applied || e.since || '').slice(0, 10), rec: e.record || '' });
+    hist.push({ op: e.operation || '', ver: (e.to && H?.versions?.[e.to]) || short(e.to || ''), rollback: /rollback/.test(e.type || ''), outcome: outcomeOf(e), by: e.actorClass === 'controller' ? 'automatic' : e.actor || 'unknown', date: (e.finished || e.applied || e.since || '').slice(0, 10), rec: e.record || '' });
   }
   hist.sort((a, b) => b.date.localeCompare(a.date));
   return {
@@ -338,7 +341,7 @@ export async function readStage(svc: string, envName: string): Promise<StageM> {
   const rows = (env.environments ?? []).filter((r) => r.service === svc && r.environment === envName);
   const r0 = rows[0], ver = r0?.version;
   const at = { object: `${svc}/${envName}` };
-  const [ev, tg] = await Promise.all([factNow('stage.evaluation', at), factNow('stage.targets', at)]);
+  const [ev, tg] = await Promise.all([factNow('step.evaluation', at), factNow('stage.targets', at)]);
   const [H, life, progress, st] = r0 ? await Promise.all([
     ask('deliveryHistory', r0.namespace, r0.stage).catch(() => null),
     ver ? api.deliveryLifecycle({ service: svc, version: ver }).catch(() => null) : null,

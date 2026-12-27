@@ -16,10 +16,14 @@
   // service: the service the records name; env: one environment (a Stage page passes both); services: a group's services
   // (a team, domain, cluster or offering page counts its own, flow audit C11); label: the object's name; kind: data for a
   // data store, whose figures are its service's changes
-  // ponytail: a group page passes the services it read (its first page); the figures of a larger group read that page only
-  // team: a team page's team key (R11-02): its figures are the scope read Metrics Showing the team makes, every service of
-  // the team, never the page of services the team page lists
-  let { service = '', env = '', services = null, team = '', domain = '', cluster = '', label, kind = '', box = '' }: { service?: string; env?: string; services?: string[] | null; team?: string; domain?: string; cluster?: string; label: string; kind?: '' | 'data'; box?: string } = $props();
+  // team, domain, cluster: a team's, a domain's or a cluster's page (its owner key, its name, its id): the figures are the
+  // served metrics over that scope and the drill keeps it (R11-02, RC13), every service in it. Such a page passes no
+  // services: the type refuses services beside a scope, so a group's figures are never read off the page of services it
+  // listed (a cluster read of 50 under a figure of 3000). services is for a group with no scope of its own (an offering's
+  // consumers)
+  type Of = { team: string; domain?: never; cluster?: never; services?: never } | { domain: string; team?: never; cluster?: never; services?: never } | { cluster: string; team?: never; domain?: never; services?: never } | { team?: never; domain?: never; cluster?: never; services?: string[] | null };
+  type Props = Of & { service?: string; env?: string; label: string; kind?: '' | 'data'; box?: string };
+  let { service = '', env = '', services = null, team = '', domain = '', cluster = '', label, kind = '', box = '' }: Props = $props();
   const WEEKS = 90 / 7;
   // a group's figures are the served metrics over its team, domain or cluster scope; services only narrow its drill
   const obj = $derived<Obj>({ service, env, services, team, domain, cluster, kind, box, ...(team ? { scope: { scope: 'teams' as const, teams: team } } : {}) });

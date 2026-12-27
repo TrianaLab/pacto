@@ -198,8 +198,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(api.audit).toHaveBeenLastCalledWith({ kind: ['contract'], limit: 6 });
     api.fleetAffected.mockResolvedValue({ query: 'CVE-1', items: [], summary: {} });
     resetCore(); // the environments read is shared by every page within a snapshot: new ladders are a new snapshot
-    api.deliveryEnvironments.mockResolvedValue({ ladders: [{ segments: [{ from: 'test', to: 'prod', gates: [{ type: 'vuln', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h', state: 'clear', stages: 1, group: 'services' }] }] }] });
-    expect(await loadAt(pages, at('#/vulnerabilities/CVE-1'))).toMatchObject({ adv: { query: 'CVE-1', items: [], summary: {} }, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h' }] });
+    api.deliveryEnvironments.mockResolvedValue({ ladders: [{ segments: [{ from: 'test', to: 'prod', gates: [{ type: 'vuln', rule: 'No open vulnerability at or above critical in a signed scan no older than 168h', threshold: { severity: 'critical', maxScanAge: '168h' }, state: 'clear', stages: 1, group: 'services' }] }] }] });
+    expect(await loadAt(pages, at('#/vulnerabilities/CVE-1'))).toMatchObject({ adv: { query: 'CVE-1', items: [], summary: {} }, gates: [{ into: 'prod', th: { severity: 'critical', maxScanAge: '168h' }, rule: 'No open vulnerability at or above critical in a signed scan no older than 168h' }] });
     expect(api.fleetAffected).toHaveBeenCalledWith('CVE-1', 500, ['affected', 'underInvestigation', 'notAffected']);
     expect(api.fleetAffected).toHaveBeenCalledWith('CVE-1', 50, ['unknown']);
   });
@@ -318,7 +318,7 @@ describe('the arrives-with routes (M10)', () => {
   // access flow reads as a page of Settings > Agents, the one agent-access path
   it('shows a view-only person no Add agent, Edit or Revoke, and keeps the agent flow under Settings', async () => {
     const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list'], namespaces: ['*'], environments: ['dev'] } }];
-    for (const [decl, who] of [[declOf(false), null], [declOf(true), { mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] }]] as const) {
+    for (const [decl, who] of [[declOf(false), null], [declOf(true), { self: { agent: false, teams: ['orders'] }, mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] }]] as const) {
       session.data = who as never;
       const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...decl, agents } } }); flushSync();
       // W34 RC58: a person outside team platform drafts the grant (the form says so); with no write, the access request
@@ -343,7 +343,7 @@ describe('the arrives-with routes (M10)', () => {
     unmount(flow);
   });
 
-  it('draws Settings from the newest settings declaration: its version, its values, its history, read-only without settingsWrite', () => {
+  it('draws Settings from the newest settings declaration: its version, its values, its history, read-only without settingsWrite', async () => {
     location.hash = '#/settings';
     const tab = (t: string, extra = {}) => mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/' + t), inst: null, audit: null, clusters: ['hub'], decl: declOf(false), ...extra } });
     const b = document.body;
@@ -383,7 +383,11 @@ describe('the arrives-with routes (M10)', () => {
     expect(b.querySelector('#set-agents')!.textContent).toContain('No agent access is published');
     unmount(app);
     // Safety rules: the emergency access rule only; its requests and open grants live on a Stage (More > Emergency access)
+    // the accepted risks listed are the served security.exceptions rows (RC12); the settings read dresses each
+    const { serveFacts: serveRisks, settle: settleRisks } = await import('../facts.testkit.ts');
+    serveRisks({ 'security.exceptions': { total: 1, known: true, rows: ['payments-service|CVE-1'], unit: 'exception' } });
     app = tab('safety', { risks: [{ id: 'CVE-1', service: 'payments-service', version: '2.2.0', signer: 'alice@acme.io', expires: '2026-12-30T00:00:00Z', reason: 'no fix yet' }] }); flushSync();
+    await settleRisks();
     expect(b.querySelector('[data-skey="delivery.breakGlass.enabled"]')).not.toBeNull();
     expect(b.querySelector('#breakglass')!.textContent).toContain('requested on a Stage');
     expect(b.querySelector('#set-risks li')!.textContent).toContain('accepted by alice@acme.io until 2026-12-30');
@@ -447,8 +451,13 @@ describe('the arrives-with routes (M10)', () => {
 
   it('draws each route with the arrives-with block naming its story, and API strings as text', async () => {
     const draw = (hash: string, data: object = {}) => { const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(hash), ...data } }); flushSync(); const h = document.body.innerHTML; unmount(app); document.body.innerHTML = ''; return h; };
-    expect(draw('#/settings/safety')).toContain('which gates judge vulnerabilities is unknown');
-    expect(draw('#/settings/safety', { gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'r' }] })).toContain('Into prod');
+    // the gated environments listed are the served settings.gated rows (RC12): unknown says so, known lists them
+    const { serveFacts: serveGated, settle: settleGated } = await import('../facts.testkit.ts');
+    const drawn = async (hash: string, data: object = {}) => { const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(hash), ...data } }); flushSync(); await settleGated(); const h = document.body.innerHTML; unmount(app); document.body.innerHTML = ''; return h; };
+    serveGated({});
+    expect(await drawn('#/settings/safety')).toContain('Pacto cannot tell the environments a vulnerability gate guards');
+    serveGated({ 'settings.gated': { total: 1, known: true, rows: ['prod'], unit: 'environment' } });
+    expect(await drawn('#/settings/safety', { gates: [{ into: 'prod', th: { severity: 'critical', maxScanAge: '168h' }, rule: 'r' }] })).toContain('Into prod');
     expect(draw('#/vulnerabilities/CVE-1', { adv: { query: 'CVE-1', asOf: '', completeness: 'complete', items: [], total: 0, summary: { affected: 0, notAffected: 0, underInvestigation: 0, unknown: 2, notFound: 3 } } })).toContain('No signed SBOM carries CVE-1');
     expect(draw('#/repositories/github.com/o/r', { repo: null })).toContain('No repository named <bdi>github.com/o/r</bdi>');
     const adv = { query: 'CVE-1', asOf: '2026-12-01T00:00:00Z', completeness: 'complete', total: 2, summary: { affected: 1, notAffected: 1, underInvestigation: 0, unknown: 0, notFound: 0, services: 1, owners: 1, consumers: 0 }, items: [
@@ -457,7 +466,7 @@ describe('the arrives-with routes (M10)', () => {
     // the advisory's counts are served (pkg/facts cve.*): the page draws what the facts answer, once they land
     const served: Record<string, [number, string]> = { 'cve.affected': [1, 'service'], 'cve.production': [1, 'service'], 'cve.vex': [1, 'service'], 'cve.owners': [1, 'owner'], 'cve.running': [1, 'service'] };
     api.facts.mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: served[key]?.[0] ?? 0, known: true, rows: [], unit: served[key]?.[1] ?? 'service', scope: {}, asOf: '' })) }));
-    const app0 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/vulnerabilities/CVE-1'), adv, gates: [{ into: 'prod', min: 'critical', age: '168h', rule: '' }] } });
+    const app0 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/vulnerabilities/CVE-1'), adv, gates: [{ into: 'prod', th: { severity: 'critical', maxScanAge: '168h' }, rule: '' }] } });
     for (let i = 0; i < 5; i++) await Promise.resolve();
     flushSync(); const v = document.body.innerHTML, vt = document.body.textContent ?? ''; unmount(app0); document.body.innerHTML = '';
     expect(v).toContain('1 service affected, 1 in production; 1 not affected (VEX)');
@@ -531,8 +540,12 @@ describe('the arrives-with routes (M10)', () => {
     expect(STARTER.some((x) => x.kind === 'template')).toBe(true);
     expect(cfStarters('offer').find((x) => x.id === 'cache')).toMatchObject({ src: 'starter', start: { catalog: '' } });
     const decl = { ...CAT.offerings[0], n: 'postgresql', key: 'offering:postgresql', prov: 'declared' };
+    // the found offerings listed are the served offerings.found rows (RC12)
+    const { serveFacts: serveFound, settle: settleFound } = await import('../facts.testkit.ts');
+    serveFound({ 'offerings.found': { total: 1, known: true, rows: ['offering:xbucket'], unit: 'offering' } });
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/catalog'), cat: { ...CAT, offerings: [...CAT.offerings, decl] }, ifaces: [] } });
     flushSync();
+    await settleFound();
     const rows = [...document.body.querySelectorAll('[data-bk-starter]')].map((b) => b.getAttribute('data-bk-starter'));
     expect(rows).toContain('certificate');
     expect(rows).not.toContain('postgresql');
@@ -669,8 +682,8 @@ describe('the arrives-with routes (M10)', () => {
     api.deliveryEnvironments.mockResolvedValue({ ...EB, ...meta });
     api.blockList.mockResolvedValue({ blocks: [], hidden: 0, pinned: false });
     api.audit.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
-    // (round 3, item 9) the step's gates are the served step.gates of the ladder's step, as GET /api/facts answers it
-    api.facts.mockImplementation(async (q: { keys?: string; object?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => key === 'step.gates' && q.object === 'web/dev>prod'
+    // (round 3, item 9) the step's gates are the served ladder.checks of the ladder's step, as GET /api/facts answers it
+    api.facts.mockImplementation(async (q: { keys?: string; object?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => key === 'ladder.checks' && q.object === 'web/dev>prod'
       ? { key, total: 1, known: true, rows: [new URLSearchParams({ type: 'person', rule: '1 approval', state: 'pass', stages: '1', holds: '0', platform: 'true', block: 'two-approvers' }).toString()], unit: 'gate', scope: {}, asOf: '' }
       : { key, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' }) }));
     const step = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path?focus=' + encodeURIComponent('env:prod/gate:web:dev>prod')), map: mapOf({ ...EB, ...meta } as never), cat: null } });
@@ -965,14 +978,17 @@ describe('the arrives-with routes (M10)', () => {
     expect(edDiff(m, g)).toEqual(['Remove gate approval from web: dev → prod']);
     expect((mapDoc(edGraph(m, g), g).ladders as { gates?: unknown }[])[0].gates).toBeUndefined();
     // the gate block a step's gate is, and the rule its edit starts from; a gate no block sets has none
-    expect(gateEdit({ type: 'readiness', rule: 'Declared readiness at least 85 in production' })).toEqual({ name: 'readiness', rule: { t: 'readiness', min: 85 } });
-    expect(gateEdit({ type: 'person', rule: 'A person approves', block: 'two-approvers' })).toEqual({ name: 'two-approvers', rule: { t: 'approval', n: 1, who: '' } });
-    expect(gateEdit({ type: 'impact', rule: 'No consumer breaks' })?.rule.t).toBe('impact');
-    for (const t of ['check', 'verify', 'soak', 'vuln', 'waves']) expect(gateEdit({ type: t, rule: '' })).toBeNull();
-    // a progressive gate block: its waves, wait and budget from the rule the server writes
-    expect(gateEdit({ type: 'waves', block: 'rollout', rule: 'Moves in 3 waves of 10%, 50%, 100%, waiting 10m between waves, waiting while less than 20% of the error budget remains' }))
+    // RC10: from the threshold the server serves, never the rule's words; a figure it does not declare starts empty
+    expect(gateEdit({ type: 'readiness', threshold: { minScore: 85 } })).toEqual({ name: 'readiness', rule: { t: 'readiness', min: 85 } });
+    expect(gateEdit({ type: 'readiness' })).toEqual({ name: 'readiness', rule: { t: 'readiness', min: undefined } });
+    expect(gateEdit({ type: 'person', block: 'two-approvers' })).toEqual({ name: 'two-approvers', rule: { t: 'approval', n: 1, who: '' } });
+    expect(gateEdit({ type: 'impact' })?.rule.t).toBe('impact');
+    for (const t of ['check', 'verify', 'soak', 'vuln', 'waves']) expect(gateEdit({ type: t })).toBeNull();
+    // a progressive gate block: its waves, wait and budget, as the served threshold's fields
+    expect(gateEdit({ type: 'waves', block: 'rollout', threshold: { waves: 3, sizes: ['10%', '50%'], wait: '10m', budgetMin: 20 } }))
       .toEqual({ name: 'rollout', rule: { t: 'progressive', waves: '10,50,100', wait: '10m', budget: 20 } });
-    expect(gateEdit({ type: 'waves', block: 'r', rule: 'Moves in 4 waves' })?.rule).toMatchObject({ waves: '25,50,75,100', wait: '', budget: null });
+    expect(gateEdit({ type: 'waves', block: 'r', threshold: { waves: 4 } })?.rule).toMatchObject({ waves: '25,50,75,100', wait: '', budget: null });
+    expect(gateEdit({ type: 'waves', block: 'r' })?.rule).toMatchObject({ waves: '', wait: '', budget: null });
   });
   it('keeps the gates of a ladder on the steps it still takes when an environment leaves its path', () => {
     const m = mapOf({ ...ENV, ...meta } as never);

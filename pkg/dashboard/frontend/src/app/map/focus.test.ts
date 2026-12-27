@@ -5,7 +5,7 @@ import { loadFocus } from '../data/api/entity.ts';
 
 vi.mock('../data/api/entity.ts', () => ({ loadFocus: vi.fn() }));
 const load = vi.mocked(loadFocus);
-const model = { name: 'pay', consumers: [], deps: [] } as never;
+const model = { name: 'pay', callers: { key: 'service.callers', object: 'pay' }, callerDress: {}, deps: [] } as never;
 
 // The focus reads the same service model the service page's isometric neighbourhood draws (one drawing, one read).
 describe('focus mode state', () => {

@@ -51,7 +51,7 @@ describe('ops helpers', () => {
     expect((audSupersededBy(ev('sha256:1', '2026-12-01'), [ev('sha256:1', '2026-12-01'), ev('sha256:3', '2026-12-04'), ev('sha256:2', '2026-12-02'), ev('sha256:x', '2026-12-03', 'other')]) as unknown as { digest: string }).digest).toBe('sha256:2');
     expect(audSupersededBy(ev('sha256:3', '2026-12-04'), [ev('sha256:1', '2026-12-01')])).toBeUndefined();
     expect(audObjHref({ kind: 'application/vnd.pacto.settings.v1+yaml', object: 'pacto-settings', repository: 'pacto-settings' } as never)).toBe('#/settings');
-    expect(audObjHref({ kind: 'application/vnd.dev.sigstore.bundle.v0.3+json', object: 'pacto-settings', repository: 'pacto-settings', digest: 'sha256:s', subject: 'sha256:d' } as never)).toBe('#/audit?view=chain&focus=sha256%3As');
+    expect(audObjHref({ kind: 'application/vnd.dev.sigstore.bundle.v0.3+json', object: 'pacto-settings', repository: 'pacto-settings', digest: 'sha256:s', subject: 'sha256:d' } as never)).toBe('#/audit?view=chain&focus=sha256%3As&show=all');
   });
 });
 
@@ -66,10 +66,13 @@ describe('Metrics', () => {
     expect(document.querySelector('.kpis')).toBeNull();
   });
 
-  it('reads Unknown, never 0, for a figure the answer leaves out', () => {
+  it('reads Unknown, never 0, for a figure the answer leaves out', async () => {
     const stats = { asOf: '2026-11-30T10:00:00Z', buckets: [bucket(7, { clear: 2, blocked: 1, unverified: 0 }), bucket(7)], services: [], completeness: 'partial' };
+    // the tiles are the served metric facts only (RC13): none answers, so every tile reads Unknown, never 0
+    serveFacts({});
     app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics') } });
     flushSync();
+    await settle();
     const v = [...document.querySelectorAll('.kpi .v')].map((x) => x.textContent);
     // four key figures: time to prod, change failure rate, changes stopped, promotions
     expect(v).toEqual(['Unknown', 'Unknown', 'Unknown', 'Unknown']);
@@ -77,18 +80,17 @@ describe('Metrics', () => {
     expect([...document.querySelectorAll('a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked', '#/metrics/runs?window=90&week=0&verdict=blocked']);
   });
 
-  it('lays every chart out in the grid with no More details fold, and says the slowest 10% only when it differs from the typical', () => {
+  it('lays every chart out in the grid with no More details fold, and answers the lead time from the tile\'s served fact (RC13)', async () => {
     const lt = (p50: number, p90: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [bucket(7)], services: [], completeness: 'complete', delivery: { environments: ['prod'], promotions: 1, changeFailures: 0, leadTime: { p50Seconds: p50, p90Seconds: p90, joined: 1, unjoined: 0 } }, leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: p50, p90Seconds: p90 }, buckets: [{ p50Seconds: p50 }] }] });
     const ans = () => [...document.querySelectorAll('figure')].find((f) => f.querySelector('.fq')?.textContent === 'How long does a change take to reach prod?')?.querySelector('.fa')?.textContent;
-    app = mount(ViewMetrics, { target: document.body, props: { stats: lt(3600, 3600) as never, route: at('#/metrics') } });
+    // the answer reads metric.leadTime and metric.promotions, the tile's facts, never the stats answer's delivery figures
+    serveFacts({ 'metric.leadTime': { total: 1, known: true, rows: ['r'], unit: 'promotion', value: 2 }, 'metric.promotions': { total: 1, known: true, rows: ['r'], unit: 'promotion' } });
+    app = mount(ViewMetrics, { target: document.body, props: { stats: lt(3600, 7200) as never, route: at('#/metrics') } });
     flushSync();
     expect(document.querySelector('#m-more, details.fold')).toBeNull();
     expect(document.querySelectorAll('.mgrid figure').length).toBe(6);
-    expect(ans()).toMatch(/^Typical [\d.]+ h, per week\.$/);
-    unmount(app);
-    app = mount(ViewMetrics, { target: document.body, props: { stats: lt(3600, 7200) as never, route: at('#/metrics') } });
-    flushSync();
-    expect(ans()).toMatch(/^Typical [\d.]+ h, slowest 10% [\d.]+ h, per week\.$/);
+    await settle();
+    expect(ans()).toMatch(/^Typical 2 h, per week\.$/);
   });
 
   it('shows no cost figure on the Cost lens when no OpenCost source answers: unknown, never zero', () => {
@@ -171,7 +173,7 @@ describe('Audit log', async () => {
   it('says Unknown, not none, when every chosen registry is unreachable', () => {
     app = mount(ViewAudit, { target: document.body, props: { page: page([]) as never, wide: null, ev: null, route: at('#/audit?reg=harbor.example') } });
     flushSync();
-    expect(document.querySelector('#aud-h')?.textContent).toMatch(/^Events: unknown/);
+    expect(document.querySelector('[data-aud-count]')?.textContent).toBe('How many events match is unknown.');
     expect(document.querySelector('.callout.warn')?.textContent).toContain('Missing here means unknown, not none.');
   });
 
@@ -407,17 +409,24 @@ describe('W09 one set per delivery figure', () => {
   const T = (of: number, bad: number) => ({ environments: [{ environment: 'prod', leadTime: {}, failed: { count: bad, of }, rolledBack: { count: 0, of }, changeFailures: { count: bad, of } }] });
   // the server's answer (get-stats delivery): the view draws it, it computes nothing
   const dl = (of: number, bad: number) => ({ environments: ['prod'], promotions: of, changeFailures: bad, ...(of ? { ratePercent: Math.round((100 * bad) / of) } : {}), leadTime: { ...(of ? { p50Seconds: 13320 } : {}), joined: of, unjoined: 0 } });
-  it('draws the tiles and the time-to-prod chart from that set, and drills into exactly it', () => {
+  it('draws the tiles and the time-to-prod chart from that set, and drills into exactly it', async () => {
     let app2: ReturnType<typeof mount> | undefined;
+    // the tiles are the served metrics of the window (RC13: pkg/facts metric.*, never /api/stats): 115 promotions, 2 failed,
+    // a lead time of 3.7 hours over them
+    const M = (total: number, unit: string, value?: number) => ({ total, known: true, rows: Array.from({ length: total }, (_, i) => `r${i}`), unit, ...(value != null ? { value } : {}) });
+    serveFacts({ 'metric.promotions': M(115, 'promotion'), 'metric.changeFailures': M(2, 'failed change'), 'metric.leadTime': M(115, 'promotion', 3.7) });
     const st = (of: number, bad: number) => ({ asOf: '2026-11-30T10:00:00Z', buckets: [], services: [], completeness: 'complete', totals: { changes: 0, breakingCaught: { distinct: 0, runs: 0 }, consumersProtected: { count: 0, unknown: 0 }, gates: { clear: 0, blocked: 0, unverified: 0 }, environments: T(of, bad).environments }, delivery: dl(of, bad), leadTimeGroups: [{ key: 'chain-end', leadTime: { p50Seconds: 13320, p90Seconds: 13320 }, buckets: [{ p50Seconds: 13320 }] }] });
     app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(115, 2) as never, route: at('#/metrics?window=month&svc=pay') } });
     flushSync();
+    await settle();
     expect(document.querySelector('[data-promoted]')!.textContent).toBe('115');
     expect(document.querySelector('#m-cfr a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=changeFailures&group=chain-end&svc=pay');
     expect(document.querySelector('#m-prom a')!.getAttribute('href')).toBe('#/metrics/runs?window=month&metric=promotions&group=chain-end&svc=pay');
     unmount(app2); document.body.innerHTML = '';
+    serveFacts({ 'metric.promotions': M(0, 'promotion'), 'metric.changeFailures': M(0, 'failed change'), 'metric.leadTime': M(0, 'promotion') });
     app2 = mount(ViewMetrics, { target: document.body, props: { stats: st(0, 0) as never, route: at('#/metrics?window=month') } });
     flushSync();
+    await settle();
     expect(document.querySelector('#m-ttp .v')!.textContent).toBe('No data in this window');
     expect(document.querySelector('#m-cfr .v')!.textContent).toBe('No data in this window');
     expect(document.querySelector('svg#ttp, [data-lc="ttp"]'), 'no chart beside No data').toBeNull();

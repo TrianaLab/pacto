@@ -1,8 +1,8 @@
 <script lang="ts">
   // st(): a status with its glyph slot and label.
-  import { ST } from './kit.ts';
+  import { toneOf, wordOf } from '../data/states.ts';
   let { s, label }: { s: string; label?: string } = $props();
-  const [c, l] = $derived(ST[s] || ['unk', s]);
+  const [c, l] = $derived([toneOf('tone.chip', s), wordOf('tone.chip', s) || s]);
 </script>
 
 <span class="st {c}"><i></i>{label || l}</span>

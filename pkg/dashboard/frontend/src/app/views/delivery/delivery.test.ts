@@ -1,3 +1,4 @@
+import { glyphOf } from '../../data/states.ts';
 import { session } from '../../../lib/session.svelte.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { forget } from '../../data/core.ts';
@@ -5,7 +6,7 @@ import { serveFacts } from '../../data/facts.testkit.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, readAutonomy, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf, withHandover } from '../../data/api/decision.ts';
-import { localStamp, G } from '../../kit/kit.ts';
+import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ActionConfirm from '../../kit/ActionConfirm.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -18,9 +19,13 @@ import EnvGrid from './EnvGrid.svelte';
 import DlvHistoryView, { PROMOTIONS, PROMOTION_ACTS } from './DlvHistoryView.svelte';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
 import type { Route } from '../../router.ts';
+import { fromWire } from '../../data/fact.svelte.ts';
+// a served stage fact's rows (step.evaluation, stage.targets) as the client holds it
+const W = (rows: string[]) => fromWire({ key: '', total: rows.length, known: true, rows, unit: '', scope: {}, asOf: '' });
 
 // a gate as the environments read serves it, with the list it is drawn in (SegmentGate.group): no block, so the services'
-const gate = (type: string, rule: string, state = 'clear') => ({ type, rule, state, stages: 2, group: ['soak', 'verify'].includes(type) ? 'after' : 'services' });
+// threshold: what the gate needs, as the server serves it (RC10); a readiness gate's label reads its minimum from it
+const gate = (type: string, rule: string, state = 'clear', threshold?: object) => ({ type, rule, state, stages: 2, group: ['soak', 'verify'].includes(type) ? 'after' : 'services', ...(threshold ? { threshold } : {}) });
 // Two ladders over one graph: dev → staging → prod and dev → data → prod, the same step gated differently per ladder.
 const ENV = {
   asOf: '2026-11-30T10:00:00Z', completeness: 'complete', hiddenClusters: 0,
@@ -29,7 +34,7 @@ const ENV = {
   ladders: [
     { id: 'dev>staging>prod', name: 'dev → staging → prod', colour: 0, stations: ['dev', 'staging', 'prod'], provenance: 'declared', source: 'the installation ladder', services: 4,
       segments: [{ from: 'dev', to: 'staging', stages: 2, gates: [gate('check', 'the contract check passes'), gate('impact', 'no consumer breaks', 'holding')] },
-        { from: 'staging', to: 'prod', stages: 2, gates: [gate('readiness', 'readiness 70 or more'), gate('person', 'one approver who is not the author', 'unknown')] }] },
+        { from: 'staging', to: 'prod', stages: 2, gates: [gate('readiness', 'readiness 70 or more', 'clear', { minScore: 70 }), gate('person', 'one approver who is not the author', 'unknown')] }] },
     { id: 'dev>data>prod', name: 'dev → data → prod', colour: 1, stations: ['dev', 'data', 'prod'], provenance: 'inferred', source: 'the upstream links of 2 Stages', services: 1,
       segments: [{ from: 'dev', to: 'data', stages: 1, gates: [gate('soak', '2 h soak without rollback')] }, { from: 'data', to: 'prod', stages: 1, gates: [] }] },
   ],
@@ -48,11 +53,11 @@ const ENV = {
   temporary: [{ name: 'pr-12-preview', service: 'payments-service', expires: '2026-12-01T09:00:00Z', expired: false }, { name: 'pr-9-preview', service: 'payments-service', expires: '2026-11-29T09:00:00Z', expired: true }],
   pacto: { namespace: 'pacto-system', stages: [{ environment: 'prod', service: 'pacto-dashboard', version: '5.0.0', verified: true }] },
 } as unknown as DeliveryEnvironments;
-// the Stage evaluation the server serves for payments-service in prod over ENV's rows (pkg/facts stage.evaluation and
+// the Stage evaluation the server serves for payments-service in prod over ENV's rows (pkg/facts step.evaluation and
 // stage.targets, TestStageEvaluation): eu-prod verified, staging-west unread, so the environment reads unknown, set by it
 const PAY_PROD = {
-  ev: { known: true, rows: ['found=true&tone=unknown&bad=pay%2Fpay-prod-w&frozen=false&running=&held=0'] },
-  tg: { known: true, rows: ['ns=pay&stage=pay-prod&cluster=eu-prod&tone=ok&why=', 'ns=pay&stage=pay-prod-w&cluster=staging-west&tone=unknown&why=unknown%3A+never+counted+as+current'] },
+  ev: W(['found=true&tone=unknown&bad=pay%2Fpay-prod-w&frozen=false&running=&held=0']),
+  tg: W(['ns=pay&stage=pay-prod&cluster=eu-prod&tone=ok&why=', 'ns=pay&stage=pay-prod-w&cluster=staging-west&tone=unknown&why=unknown%3A+never+counted+as+current']),
 };
 const INBOX = { held: [
   { namespace: 'pay', name: 'payments-promote-2', service: 'payments-service', stage: 'pay-prod', to: 'sha256:a', toVersion: '1.5.0', question: 'approve the promotion', reason: 'readiness 82, minimum 70', consumers: ['orders-service'], readOnly: false },
@@ -189,14 +194,15 @@ describe('the Delivery data layer', () => {
   });
 
   it('says the gate in its short words', () => {
-    expect(gateLabel('readiness', 'readiness 70 or more')).toBe('readiness 70');
-    expect(gateLabel('readiness', 'The declared readiness meets its minimum score (on 3 of 5 Stages)')).toBe('readiness');
-    expect(gateLabel('readiness', 'The declared readiness meets its minimum score of 70 to 90, by Stage; unknown on the 5 whose contract declares no readiness')).toBe('readiness 70–90');
-    expect(gateLabel('soak', '2 h soak')).toBe('soak 2h');
-    expect(gateLabel('person', 'one approver')).toBe('approval');
-    expect(gateLabel('vuln', 'no confirmed critical vulnerability')).toBe('vulnerabilities');
-    expect(gateLabel('waves', 'Moves in 3 waves, each verified before the next (on 1 of 2 Stages)')).toBe('rollout');
-    expect(gateLabel('budget', 'At least 25% of the error budget remains')).toBe('rollout');
+    // RC10: from the served threshold, never the rule's words
+    expect(gateLabel('readiness', { minScore: 70 })).toBe('readiness 70');
+    expect(gateLabel('readiness')).toBe('readiness');
+    expect(gateLabel('readiness', { minScore: 70, maxScore: 90 })).toBe('readiness 70–90');
+    expect(gateLabel('soak', { window: '2h' })).toBe('soak 2h');
+    expect(gateLabel('person')).toBe('approval');
+    expect(gateLabel('vuln', { severity: 'critical' })).toBe('vulnerabilities');
+    expect(gateLabel('waves', { waves: 3 })).toBe('rollout');
+    expect(gateLabel('budget', { budgetMin: 25 })).toBe('rollout');
     // a vulnerability gate keeps the state the server judged from the signed scans
     const L = graphOf({ ...ENV, ladders: [{ ...ENV.ladders![0], segments: [{ from: 'dev', to: 'staging', stages: 1, gates: [gate('vuln', 'no confirmed critical vulnerability', 'clear')] }] }] } as DeliveryEnvironments).ladders[0];
     expect(L.gates['dev>staging'][0]).toMatchObject({ label: 'vulnerabilities', state: 'clear' });
@@ -425,8 +431,8 @@ describe('a decision and a Stage', () => {
     const at = { ...OP, environment: 'staging' } as unknown as DeliveryOperation;
     const D = decisionOf(at, modelOf(ENV, INBOX), ENV, null);
     expect(D.where.map((x) => [x.name, x.state, x.sub])).toEqual([['dev', 'ok', ''], ['staging', 'wait', 'waits for your approval'], ['prod', 'pending', 'next, after its gate']]);
-    expect(G.pending, 'the pending step has a glyph of its own').toBeTruthy();
-    expect(G.pending).not.toBe(G.ok);
+    expect(glyphOf('pending'), 'the pending step has a glyph of its own').toBeTruthy();
+    expect(glyphOf('pending')).not.toBe(glyphOf('ok'));
     expect(D.why).toBe('payments-service 1.5.0 waits for your approval to move into staging');
   });
 
@@ -549,11 +555,11 @@ describe('a decision and a Stage', () => {
     const S = stageOf('payments-service', 'prod', ENV, H, PAY_PROD);
     expect(S.targets.map((t) => [t.label, t.tone])).toEqual([['eu-prod · pay-prod', 'ok'], ['staging-west · pay-prod-w', 'unknown']]);
     expect(S.tone).toBe('unknown');
-    expect(S.hist).toEqual([{ ver: '1.5.0', rollback: false, outcome: 'verified', by: 'ana', date: '2026-11-30', rec: '' }]);
+    expect(S.hist).toEqual([{ op: '', ver: '1.5.0', rollback: false, outcome: 'verified', by: 'ana', date: '2026-11-30', rec: '' }]);
     expect(stageOf('ghost', 'prod', ENV, null)).toMatchObject({ found: false, tone: 'unknown', headline: 'Pacto sees no Stage of ghost in prod: unknown, not absent.' });
     expect(stageOf('payments-service', 'prod', ENV, H, { ...PAY_PROD, progress: { summary: 'Waits for a person.' } as never }).progress).toBe('Waits for a person.');
     // Raise and Lower autonomy (M13c2): one level either way, none past an end or from a level the read does not state
-    const lv = (level?: string) => stageOf('s', 'prod', { ...ENV, environments: [{ service: 's', environment: 'prod', namespace: 'n', stage: 'st', level }] } as never, null, { ev: { known: true, rows: ['found=true&tone=unknown'] }, tg: { known: true, rows: [`ns=n&stage=st&tone=unknown&level=${level ?? ''}`] } }).targets[0];
+    const lv = (level?: string) => stageOf('s', 'prod', { ...ENV, environments: [{ service: 's', environment: 'prod', namespace: 'n', stage: 'st', level }] } as never, null, { ev: W(['found=true&tone=unknown']), tg: W([`ns=n&stage=st&tone=unknown&level=${level ?? ''}`]) }).targets[0];
     expect(lv('advise')).toMatchObject({ level: 'advise', up: 'raise:n/st:auto-nonbreaking', down: 'raise:n/st:observe' });
     expect(lv('autonomous')).toMatchObject({ up: '', down: 'raise:n/st:auto-nonbreaking' });
     expect(lv('observe').down).toBe('');
@@ -572,7 +578,7 @@ describe('Delivery pages', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 
-  it('r4 C1, R11-01: To decide lists the served rows in the server\'s order and marks the decision a newer version replaced', async () => {
+  it('r4 C1, R11-01: To decide lists the served rows in its stated order (DECIDE_ORDER) and marks the decision a newer version replaced', async () => {
     const d = (svc: string, ver: string, env: string) => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: 'delivery.pacto.trianalab.io/promote', title: `${svc} ${ver}`, why: 'Waiting for a person.', href: '#/x', acts: [['approve:x', 'Approve']] as [string, string][] });
     att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-webhooks', '1.9.0', 'test')], drafts: [], ciGap: null, decideRows: ['prod/payments-service-2.2.0 payments-service 2.2.0 prod', 'test/payments-webhooks-1.9.0 payments-webhooks 1.9.0 test'], mine: new Set(['payments-webhooks@1.9.0']) };
     try {
@@ -580,8 +586,9 @@ describe('Delivery pages', () => {
       serveFacts({ 'todo.decide': { total: 2, known: true, rows: ['prod/payments-service-2.2.0', 'test/payments-webhooks-1.9.0'], unit: 'decision' } });
       app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
       await settle();
-      // R11-01: the list is todo.decide's rows in the server's order; the replaced decision follows the newer one it names
-      expect([...document.querySelectorAll('#todo-rail .mq-t')].map((a) => a.textContent)).toEqual(['payments-service 2.2.0', 'payments-webhooks 1.9.0', 'payments-webhooks 1.8.0']);
+      // R11-01: the list is todo.decide's rows (its set and count), read in the order the page states (DECIDE_ORDER, inDecideOrder):
+      // the reader's own change first; the replaced decision follows the newer one it names
+      expect([...document.querySelectorAll('#todo-rail .mq-t')].map((a) => a.textContent)).toEqual(['payments-webhooks 1.9.0', 'payments-webhooks 1.8.0', 'payments-service 2.2.0']);
       expect(document.querySelector('#todo-rail [data-newer]')!.textContent).toBe('Replaced by 1.9.0, which ships its changes too: no separate approval needed');
       // cold test 17 C16: the replaced decision is listed and never counted, so the count agrees with the badge
       expect(document.querySelector('#todo-rail #mq-n')!.textContent).toBe('2');
@@ -591,11 +598,11 @@ describe('Delivery pages', () => {
   it('draws Now in order: To decide beside the ladders live, then Moving now, gates on their steps and chips', async () => {
     // the served row is the decision's operation (namespace/name, then its service, version and environment)
     // (round 3, items 7 and 9) Moving now is the served delivery.moving and its rows; the ladders heading the served ladders;
-    // a step's gates the served step.gates
+    // a step's gates the served ladder.checks
     const gr = (type: string, state: string) => new URLSearchParams({ type, state, rule: type, platform: 'true', stages: '2', holds: '0', group: 'platform' }).toString();
     serveFacts({ 'todo.decide': { total: 1, known: true, rows: ['pay/payments-promote-2 payments-service 1.5.0 prod'], unit: 'decision' }, 'delivery.temporary': { total: 2, known: true, rows: ['preview-a', 'preview-b'], unit: 'temporary environment' },
-      'delivery.moving': { total: 1, known: true, rows: ['ord/orders-promote-1'], unit: 'change' }, ladders: { total: 2, known: true, rows: ['dev → staging → prod', 'dev → data → prod'], unit: 'ladder' },
-      'step.gates|||||dev → staging → prod/staging>prod': { total: 2, known: true, rows: [gr('readiness', 'clear'), gr('person', 'unknown')], unit: 'gate' } });
+      'delivery.moving': { total: 1, known: true, rows: ['ord/orders-promote-1'], unit: 'change' }, 'delivery.waiting': { total: 0, known: true, rows: [], unit: 'change' }, ladders: { total: 2, known: true, rows: ['dev → staging → prod', 'dev → data → prod'], unit: 'ladder' },
+      'ladder.checks|||||dev → staging → prod/staging>prod': { total: 2, known: true, rows: [gr('readiness', 'clear'), gr('person', 'unknown')], unit: 'gate' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
     await settle();
     expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);
@@ -659,7 +666,7 @@ describe('Delivery pages', () => {
 
   it('zooms to one environment with its Audit log section folded in the card', async () => {
     // the card's Stage count is the served delivery.stages of prod (pkg/facts over the delivery read)
-    serveFacts({ 'delivery.stages': { total: 2, known: true, rows: ['a prod (ns/a)', 'b prod (ns/b)'], unit: 'Stage' }, 'environment.services': { total: 2, known: true, rows: ['orders-service', 'payments-service'], unit: 'service' } });
+    serveFacts({ 'delivery.stages': { total: 2, known: true, rows: ['a prod (ns/a)', 'b prod (ns/b)'], unit: 'Stage' }, 'services.staged': { total: 2, known: true, rows: ['orders-service', 'payments-service'], unit: 'service' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery?focus=env:prod') } });
     await settle();
     // the card counts what the map counts, its Stages, and lists them in sight, each linked to its service (cold test 3, C13)
@@ -715,7 +722,8 @@ describe('Delivery pages', () => {
   });
 
   it('a finished step hands over in its figure, and After Approve says the impact in its own sentence (cold test 4 C2)', async () => {
-    const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
+    // who it reaches is the inbox item's served set (RC10), never the plan's floor read here
+    const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null, { item: INBOX.held![0] });
     app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
     await settle();
     expect(document.querySelector('#da-h + p')!.textContent).toBe('Approve sends in 10 s, even if you leave, with Undo until then. Called by orders-service. See in Audit log');
@@ -839,7 +847,7 @@ describe('Delivery pages', () => {
   it('offers Who approves as three choices, the current one pressed, and Freeze and Unfreeze never both', async () => {
     const env = { ...ENV, environments: ENV.environments!.map((r) => (r.service === 'payments-service' && r.environment === 'prod' ? { ...r, level: 'auto-nonbreaking', frozen: true, state: 'frozen' } : r)) };
     // the served evaluation of those rows: both prod Stages frozen at auto-nonbreaking
-    const S = stageOf('payments-service', 'prod', env as never, null, { ev: { known: true, rows: ['found=true&tone=warn&bad=pay%2Fpay-prod&frozen=true&running=&held=0'] }, tg: { known: true, rows: ['ns=pay&stage=pay-prod&cluster=eu-prod&tone=warn&why=frozen&state=frozen&level=auto-nonbreaking', 'ns=pay&stage=pay-prod-w&cluster=staging-west&tone=warn&why=frozen&state=frozen&level=auto-nonbreaking'] } });
+    const S = stageOf('payments-service', 'prod', env as never, null, { ev: W(['found=true&tone=warn&bad=pay%2Fpay-prod&frozen=true&running=&held=0']), tg: W(['ns=pay&stage=pay-prod&cluster=eu-prod&tone=warn&why=frozen&state=frozen&level=auto-nonbreaking', 'ns=pay&stage=pay-prod-w&cluster=staging-west&tone=warn&why=frozen&state=frozen&level=auto-nonbreaking']) });
     forget(); vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(env as never);
     const pr = env.environments!.find((r) => r.service === 'payments-service' && r.environment === 'prod')!;
     vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [{ ...pr, frozen: true, paused: false }] } as never);
@@ -858,10 +866,11 @@ describe('Delivery pages', () => {
 
   it('draws a failed promote as failed and the automatic rollback as the version it put back', async () => {
     const H = { versions: { 'sha256:a': '2.4.0', 'sha256:b': '2.3.0' }, histories: [{ entries: [
-      { type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Failed', verification: 'Unverified', actor: 'pay-agent', actorClass: 'agent', finished: '2026-11-28T09:00:00Z' },
-      { type: 'delivery.pacto.trianalab.io/rollback', to: 'sha256:b', outcome: 'Succeeded', verification: 'Verified', actor: 'pacto-promoter', actorClass: 'controller', finished: '2026-11-29T09:05:00Z' },
+      { type: 'delivery.pacto.trianalab.io/promote', operation: 'a', to: 'sha256:a', outcome: 'Failed', verification: 'Unverified', actor: 'pay-agent', actorClass: 'agent', finished: '2026-11-28T09:00:00Z' },
+      { type: 'delivery.pacto.trianalab.io/rollback', operation: 'b', to: 'sha256:b', outcome: 'Succeeded', verification: 'Verified', actor: 'pacto-promoter', actorClass: 'controller', finished: '2026-11-29T09:05:00Z' },
     ] }] } as unknown as DeliveryHistory;
-    serveFacts({ 'stage.promotions': { total: 2, known: true, rows: ['a', 'b'], unit: 'change' }, 'stage.promotionsRefused': { total: 1, known: true, rows: ['a'], unit: 'change' } });
+    // the list is a page of the served stage.promotions rows (the operations, newest first), each drawn as the history read it
+    serveFacts({ 'stage.promotions': { total: 2, known: true, rows: ['b', 'a'], unit: 'change' }, 'stage.promotionsRefused': { total: 1, known: true, rows: ['a'], unit: 'change' } });
     app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, H, PAY_PROD), route: route('/stages/payments-service/prod') } });
     await settle();
     expect([...document.querySelectorAll('#st-hist .plist li')].map((li) => [...li.children].slice(0, 3).map((c) => c.textContent))).toEqual([
@@ -949,10 +958,10 @@ describe('a Stage whose newest candidate the plan refuses', () => {
     const { rungs, ladders } = graphOf(ENV);
     // the step as GET /api/delivery/steps?blocked=true answers it: judged on the candidate's plan, a gate failing
     const step = { environment: 'prod', namespace: 'ord', stage: 'ord-prod', service: 'orders-service', candidate: '1.4.1', state: 'failing',
-      gates: [{ type: 'readiness', in: true, result: 'fail', rule: 'readiness at least 90', reason: 'readiness 70 is below minScore 90 (missing: load-test)', remedy: 'finish the readiness claims (load-test), then it promotes' }, { type: 'impact', in: true, result: 'pass', rule: 'impact', reason: '0 consumers, none incompatible' }] };
+      gates: [{ type: 'readiness', in: true, result: 'fail', rule: 'readiness at least 90', reason: 'readiness 70 is below minScore 90 (missing: load-test)', remedy: 'finish the readiness claims (load-test), then it promotes' }, { type: 'impact', in: true, result: 'pass', rule: 'impact', reason: 'no consumer it reaches is incompatible' }] };
     const [t] = blockedToks([step as never], rungs, ladders);
     expect(t).toMatchObject({ svc: 'orders-service', ver: '1.4.1', st: 'held', why: 'waits: readiness 70 is below minScore 90 (missing: load-test)', drill: 'checks:orders-service:readiness' });
-    expect(t.pv).toEqual([['Why', 'readiness 70 is below minScore 90 (missing: load-test)'], ['Impact', '✓ 0 consumers, none incompatible'], ['Fix', 'finish the readiness claims (load-test), then it promotes']]);
+    expect(t.pv).toEqual([['Why', 'readiness 70 is below minScore 90 (missing: load-test)'], ['Impact', '✓ no consumer it reaches is incompatible'], ['Fix', 'finish the readiness claims (load-test), then it promotes']]);
     expect(blockedToks([{ ...step, gates: [] } as never], rungs, ladders)).toEqual([]);
   });
 });
@@ -1027,7 +1036,7 @@ describe('the Stage owner line (V03)', () => {
     const src = readFileSync(join(__dirname, 'ViewStage.svelte'), 'utf8');
     // R6-01 (RC02): the one permission per person, object and operation (canAct) decides it
     // R13-01 (RC85): asked of the Stage itself, whose owner the server reads; the page computes no owner
-    expect(src).toMatch(/const may = \$derived\(canAct\(stageRef, 'pause', S\.svc\)\.allowed\)/);
+    expect(src).toMatch(/const may = \$derived\(when\(canAct\(stageRef, 'pause', S\.svc\), \{ loading: false, allowed: true, refused: false \}\)\)/);
     expect(src).toMatch(/const stageRef = \$derived\(objRef\('stage', `\$\{S\.svc\}\/\$\{S\.env\}`\)\)/);
     expect(src).toMatch(/<PageHeader title="\{S\.svc\} in \{S\.env\}"[^>]*drafts=\{may\}/);
   });
@@ -1043,25 +1052,25 @@ it('History asks for the action the recorder writes for a promotion', async () =
   expect(PROMOTION_ACTS).toContain(promote);
 });
 
-// (convergence round 3, item 9, RC10) a step's gates are the served step.gates rows, decoded as the server wrote them: the
+// (convergence round 3, item 9, RC10) a step's gates are the served ladder.checks rows, decoded as the server wrote them: the
 // map, a node's ports and the panels draw this one list, never a step's gates picked from another ladder or deduped here
 import { stepGates } from '../../data/delivery.ts';
 import { settle as settleFacts } from '../../data/facts.testkit.ts';
-describe('stepGates reads the served step.gates', () => {
-  it('decodes each row the server serves for the step, in its order; unknown is none and unread is null', async () => {
+describe('stepGates reads the served ladder.checks', () => {
+  it('decodes each row the server serves for the step, in its order; read and unknown are states, never no gate (RC60)', async () => {
     const row = (v: Record<string, string>) => new URLSearchParams(v).toString();
     const spy = serveFacts({
-      'step.gates|||||main/staging>prod': { total: 2, known: true, unit: 'gate', rows: [row({ type: 'readiness', platform: 'true', state: 'holding', rule: 'readiness of at least 70', stages: '2', holds: '1', block: 'rd', group: 'platform' }), row({ type: 'person', platform: 'false', state: 'clear', rule: 'A person approves', stages: '1', holds: '0', group: 'services' })] },
+      'ladder.checks|||||main/staging>prod': { total: 2, known: true, unit: 'gate', rows: [row({ type: 'readiness', platform: 'true', state: 'holding', rule: 'readiness of at least 70', stages: '2', holds: '1', block: 'rd', group: 'platform', threshold: JSON.stringify({ minScore: 70 }) }), row({ type: 'person', platform: 'false', state: 'clear', rule: 'A person approves', stages: '1', holds: '0', group: 'services' })] },
     });
-    expect(stepGates('main', 'staging', 'prod')).toBeNull();
+    expect(stepGates('main', 'staging', 'prod')).toEqual({ state: 'loading' });
     await settleFacts();
-    expect(stepGates('main', 'staging', 'prod')).toEqual([
-      { type: 'readiness', label: 'readiness 70', state: 'holding', rule: 'readiness of at least 70', stages: 2, holds: 1, platform: true, group: 'platform', block: 'rd' },
+    expect(stepGates('main', 'staging', 'prod')).toEqual({ state: 'known', gates: [
+      { type: 'readiness', label: 'readiness 70', state: 'holding', rule: 'readiness of at least 70', stages: 2, holds: 1, platform: true, group: 'platform', block: 'rd', threshold: { minScore: 70 } },
       { type: 'person', label: expect.any(String), state: 'clear', rule: 'A person approves', stages: 1, holds: 0, platform: false, group: 'services' },
-    ]);
+    ] });
     stepGates('other', 'dev', 'prod');
     await settleFacts();
-    expect(stepGates('other', 'dev', 'prod'), 'a step Pacto cannot tell holds no gate it invents').toEqual([]);
+    expect(stepGates('other', 'dev', 'prod'), 'a step Pacto cannot tell is unknown, never a step with no gate').toEqual({ state: 'unknown' });
     spy.mockRestore();
   });
 });

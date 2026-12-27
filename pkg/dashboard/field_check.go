@@ -3,10 +3,10 @@ package dashboard
 import (
 	"context"
 	"net/http"
-	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -139,7 +139,7 @@ func (s *Server) entityNames(ctx context.Context, kind string) []string {
 	}
 	if me, _ := s.whoIsLooking(ctx, q); fk == "owner" {
 		for _, t := range me.Teams {
-			names = append(names, strings.TrimPrefix(t.OwnerKey, "team:"))
+			names = append(names, contract.TeamName(t.OwnerKey))
 		}
 	}
 	return names

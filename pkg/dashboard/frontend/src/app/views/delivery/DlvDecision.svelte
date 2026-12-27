@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wordOf } from '../../data/states.ts';
   import Act from '../../kit/Act.svelte';
   import NotFound from '../../kit/NotFound.svelte';
   import Acts from '../../kit/Acts.svelte';
@@ -32,7 +33,8 @@
   // Withdraw request in the delete-lifecycle dialog: plan, impact, the
   // change as Code, then the kit's confirm and undo window; the Operation is deleted (delivery-cancel) once the window ends.
   // cold test 16 C4: the gates' heading follows the decision's state, never the confirm step's words after it is decided
-  const GATES_SUB: Record<DecisionM['st'], string> = { waiting: 'the same list appears in the confirm step', moving: 'as Pacto checks them while it moves', done: 'as they stood when it moved', failed: 'as they stood when it ended' };
+  // the gates' heading in the server's words for the decision's state (pkg/facts States decisionGates.state, RC06)
+  const GATES_SUB = (st: DecisionM['st']) => wordOf('decisionGates.state', st);
   const hhmm = $derived(D ? localStamp(D.asOf).slice(11) : '');
   // R10-09 (RC33): the exact object's records in this environment, the decision's own among them (never a free-text search)
   const audit = $derived(D ? objectAuditHref(D.svc, { env: D.env }) : '#/audit');
@@ -66,7 +68,7 @@
 {#if rec && rec.text !== D.status}<p class="more" data-recorded={rec.decision}>{rec.text}</p>{/if}
 {#if D.refused?.length}<div class="callout warn" role="note" data-refused={D.refused.length}><b>Refused on this change.</b><ul class="rows">{#each D.refused as x, i (i)}<li><span class="t1"><bdi>{x.who}</bdi> {x.code === 'AgentsMayNotApprove' ? 'tried to approve' : 'was refused'} · <time datetime={x.at}>{localStamp(x.at)}</time></span></li>{/each}</ul></div>{/if}
 {#if D.move}<ChangeSum at={D.move} head="What it brings to {D.env}" />{/if}
-{#if D.checks?.length}<section class="sec" aria-labelledby="dg-h"><h2 id="dg-h" class="h4">Gates for this change <span class="more" data-gates-sub>{GATES_SUB[D.st]}</span></h2><Checklist checks={D.checks} step="{D.svc}/{D.env}" /></section>{/if}
+{#if D.checks?.length}<section class="sec" aria-labelledby="dg-h"><h2 id="dg-h" class="h4">Gates for this change <span class="more" data-gates-sub>{GATES_SUB(D.st)}</span></h2><Checklist checks={D.checks} step="{D.svc}/{D.env}" /></section>{/if}
 {#if line.length}<p class="more" data-dec-line>{line.map(([k, v]) => (k === 'Running now' ? `Now running in ${D.env}: ${v}` : `Proposed by ${v}`)).join(' · ')}</p>{/if}
 {#if where.length}<Fig question="Where is it now?" answer={now} key={false}><div class="flow">{#each where as s, k (s.name)}{#if k}<span class="arrow"></span>{/if}<Station name={s.name} sub={s.sub} state={s.state} />{/each}</div>{#if D.next?.href}<p class="actions"><a class="btn primary" href={D.next.href} data-dec-next="1">{D.next.label ?? 'Open the next decision'}</a></p>{/if}{@render stageLink()}</Fig>{:else}{@render stageLink()}{/if}
 {#if D.acts.some(([a]) => a.startsWith('approve:'))}<section class="sec" aria-labelledby="da-h"><h2 id="da-h" class="h4">After Approve</h2><p class="more">Approve sends in 10 s, even if you leave, with Undo until then.{D.impact ? ` ${D.impact}` : ''} <a href={audit}>See in Audit log</a></p></section>{:else if D.svc}<p class="more"><a href={audit}>See in Audit log</a></p>{/if}

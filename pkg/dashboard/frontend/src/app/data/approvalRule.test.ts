@@ -86,15 +86,17 @@ describe('the approval rule in words', () => {
       // team payments holds the service hooks (its Home is not the empty one); no repository lacks CI
       vi.spyOn(api, 'fleetEntities').mockImplementation(async (q: { kinds?: readonly string[] | null } = {}) => ({ entities: [], total: q.kinds?.includes('service') ? 1 : 0 }) as never);
       // the approvers' Home: sam, on team payments, reads that team's To decide
-      session.data = { mode: 'shared', signedIn: true, user: 'sam@example.com', groups: ['team-payments'] } as never; session.loaded = true;
+      session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'sam@example.com', groups: ['team-payments'] } as never; session.loaded = true;
       const model = attentionOf(await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team'));
       const h = document.createElement('div'); document.body.append(h);
       const home = mount(TodoRail, { target: h, props: { probs: [], model, decide: { items: model!.decide, ask: {} as never } } });
       flushSync();
+      // the rail lists a page of the served todo.decide rows (offset and rows), read once it lands
+      await settle();
       const onHome = !!h.querySelector('[data-att="prod/hooks-restore-1"]');
       unmount(home); h.remove();
       // the decision page, read by the asker alice
-      session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+      session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
       const d = document.createElement('div'); document.body.append(d);
       app = mount(DlvDecision, { target: d, props: { D: decisionOf(A, modelOf(ENV, null), ENV, null), id: 'hooks-restore-1', team: 'payments' } });
       await vi.waitFor(() => expect(d.querySelector('[data-approvers]')!.textContent).not.toBe('Reading who can approve…'));
@@ -110,9 +112,9 @@ describe('the approval rule in words', () => {
 
 // the delivery reads the attention query is built from: the decision is on its way (inflight) for the teams asked, or not
 function waitsInTheQuery(listed: boolean) {
-  // (convergence round 4, item 10) the approvers' To decide is the served todo.decide of their team (pkg/facts), the rows
+  // (convergence round 4, item 10) the approvers' To decide is the served decisions.waiting of their team (pkg/facts), the rows
   // their Home draws: it lists the decision exactly when it waits there
-  vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string } = {}) => ({ facts: String(q.keys ?? '').split(',').map((key) => (key === 'todo.decide'
+  vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string } = {}) => ({ facts: String(q.keys ?? '').split(',').map((key) => (key === 'decisions.waiting'
     ? { key, total: listed ? 1 : 0, known: true, rows: listed ? ['prod/hooks-restore-1 hooks ? prod'] : [], unit: 'decision', scope: {}, asOf: '' }
     : { key, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' })) }) as never);
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ asOf: '2026-12-18T10:00:00Z', completeness: 'complete', environments: [{ environment: 'prod', namespace: 'prod', service: 'hooks', stage: 'hooks' }] } as never);

@@ -6,7 +6,6 @@
 //   a send of a create flow (ASK_EFFECT sent) takes its local copy away, and a publish of a draft's object clears it;
 //   the builder's new-service starts (views/arrives/canvas.ts blankCanvas + saveCanvas) never clear or overwrite another
 //   new service's draft, which the From scratch then declare collision did when both shared one canvas id;
-//   a person's own publish is remembered (ownPublished), another version is not.
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as store from './draftStore.ts';
 import { localAt } from './builder/drafts.ts';
@@ -90,16 +89,5 @@ describe('R13-10: a new service starts on a drawing of its own (blankCanvas)', (
     c.scope = 'x-svc'; c.nodes[0].start = { k: 'scratch' };
     saveCanvas(c);
     expect(store.all().filter((r) => r.kind === 'canvas')).toHaveLength(1);
-  });
-});
-
-describe('R13-10: your own publish is never a concurrent one (ownPublished)', () => {
-  it('remembers the versions a publish of this person wrote, only those', () => {
-    store.noteOwn({ kind: 'service', name: 'payments-worker' }, { ref: 'oci://reg/acme/payments-worker:1.6.0' });
-    store.noteOwn({ kind: 'service', name: 'payments-worker' }, { steps: [{ name: 'payments-worker', ref: 'oci://reg/acme/payments-worker:1.7.0@sha256:ab' }, { name: 'other', ref: 'oci://reg/acme/other:9.0.0' }] });
-    expect(store.ownPublished({ kind: 'service', name: 'payments-worker' }, '1.6.0')).toBe(true);
-    expect(store.ownPublished({ kind: 'service', name: 'payments-worker' }, 'v1.7.0')).toBe(true);
-    expect(store.ownPublished({ kind: 'service', name: 'payments-worker' }, '1.8.0')).toBe(false);
-    expect(store.ownPublished({ kind: 'service', name: 'other' }, '9.0.0')).toBe(false);
   });
 });

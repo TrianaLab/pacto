@@ -87,6 +87,7 @@ func (s *Server) deliveryInflight(ctx context.Context, in *inflightInput) (*infl
 		items[i] = b.Decisions[i].InboxItem
 	}
 	holdItems(ctx, api, &b.Listing, items, byStage)
+	s.itemConsumers(ctx, byStage, items)
 	for i := range b.Decisions {
 		b.Decisions[i].InboxItem = items[i] // need left out a held step's change, so MayDecide is false there
 	}

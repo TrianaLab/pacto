@@ -41,7 +41,7 @@ it('R12-08: publish then the done address renders the result, never an update-de
 
 import { session } from '../../../lib/session.svelte.ts';
 it('R12-08: a connection proposed to team platform lands on its done page once, with no loop and no stray-key banner', async () => {
-  session.data = { mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['team-payments'], kindOwners: { source: 'team-platform' } } as never;
+  session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['team-payments'], kindOwners: { source: 'team-platform' } } as never;
   session.loaded = true;
   const errs: string[] = [];
   vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => { errs.push(a.map(String).join(' ')); });

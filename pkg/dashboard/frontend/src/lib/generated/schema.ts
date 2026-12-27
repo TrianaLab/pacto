@@ -6348,6 +6348,40 @@ export interface components {
             /** @description The window a metric was taken over */
             window?: string;
         };
+        "Facts.GateThreshold": {
+            /** @description An approval gate block: who it asks (team:<name>, role:<name> or user:<name>) */
+            approvers?: string[] | null;
+            /**
+             * Format: int64
+             * @description An error budget gate, or a progressive rollout's: the percent of the error budget that must remain
+             */
+            budgetMin?: number;
+            /** @description A vulnerability gate: how old a signed scan may be (a Go duration), as the Stage declares it; absent when the installation's applies */
+            maxScanAge?: string;
+            /**
+             * Format: int64
+             * @description A readiness gate: the highest minimum, when the Stages' contracts declare different ones
+             */
+            maxScore?: number;
+            /**
+             * Format: int64
+             * @description A readiness gate: the minimum score (the lowest its Stages' contracts declare)
+             */
+            minScore?: number;
+            /** @description A vulnerability gate: the lowest severity that refuses, as the Stage declares it; absent when the installation's applies */
+            severity?: string;
+            /** @description A progressive rollout: how many targets the waves up to each one cover, every wave but the last */
+            sizes?: string[] | null;
+            /** @description A progressive rollout: how long a wave waits after the waves before it verified (a Go duration) */
+            wait?: string;
+            /**
+             * Format: int64
+             * @description A progressive rollout: how many waves
+             */
+            waves?: number;
+            /** @description A soak gate: how long after release the verify gates judge (a Go duration) */
+            window?: string;
+        };
         "Facts.Scope": {
             cluster?: string;
             configuration?: string;
@@ -9252,7 +9286,7 @@ export interface components {
             r: number;
             /**
              * Format: int64
-             * @description Services in the group, each once (an environment group draws their targets, never counts them), inferred ones included: the fact services.byEnv over an environment group
+             * @description Services in the group, each once (an environment group draws their targets, never counts them), inferred ones included: the fact services over an environment group
              */
             services: number;
             subs?: components["schemas"]["Fleet.MapSub"][] | null;
@@ -12138,8 +12172,8 @@ export interface components {
             actor?: string;
             /** @description The cluster the operation was read from, when the answer reads several; empty for the dashboard's own cluster */
             cluster?: string;
-            /** @description The services that made a person necessary */
-            consumers?: string[] | null;
+            /** @description Who the change reaches: the consumers its impact floor names (the services that made a person necessary) joined with the services the fleet sees calling the service, each once, as the step evaluation serves them; null when Pacto could not read who calls it */
+            consumers: string[] | null;
             /** @description The decision asked for: approve, or accept-unknown */
             decision?: string;
             from?: string;
@@ -12241,8 +12275,8 @@ export interface components {
             actor?: string;
             /** @description The cluster the operation was read from, when the answer reads several; empty for the dashboard's own cluster */
             cluster?: string;
-            /** @description The services that made a person necessary */
-            consumers?: string[] | null;
+            /** @description Who the change reaches: the consumers its impact floor names (the services that made a person necessary) joined with the services the fleet sees calling the service, each once, as the step evaluation serves them; null when Pacto could not read who calls it */
+            consumers: string[] | null;
             /** @description The decision asked for: approve, or accept-unknown */
             decision?: string;
             from?: string;
@@ -14962,6 +14996,8 @@ export interface components {
              * @enum {string}
              */
             state: "clear" | "holding" | "unknown";
+            /** @description What the gate needs, one field per figure, as its Stages or its gate block declare it; a figure not declared is absent */
+            threshold?: components["schemas"]["Facts.GateThreshold"];
             /**
              * @description check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); vuln: the Stage's vulnerability gate (gates.vulnerabilities); budget: the error budget that must remain (gates.errorBudget); waves: the promote moves wave by wave (gates.waves), each wave verified before the next; person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge; policy, window, external and runtime: a gate block of that type the platform map names
              * @enum {string}
@@ -15080,12 +15116,22 @@ export interface components {
             mode: "local" | "shared" | "open" | "none";
             /** @description The signed-in person's name from their ID token (name, else email) */
             name?: string;
+            /** @description Who is looking as every permission reads them (the one person.self record): whether they are an agent and their teams, each named once, as GET /api/me names them */
+            self: components["schemas"]["SessionSelf"];
             /** @description The caller has a live session (shared) or the launch cookie (local) */
             signedIn: boolean;
+            /** @description The identity a signature by the signed-in person names, as a revision they publish lists it among its verified signers: their ID token's email, else its subject, else their username */
+            signsAs?: string;
             /** @description People may sign in by pasting a Kubernetes bearer token */
             tokenLogin?: boolean;
             /** @description The signed-in person's username as the API server names them; every view shows what its Kubernetes RBAC lets this user read */
             user?: string;
+        };
+        SessionSelf: {
+            /** @description Delivery classifies the caller as an agent */
+            agent: boolean;
+            /** @description The caller's teams, each in the one form records key teams by (no team- prefix, no -team suffix) */
+            teams: string[] | null;
         };
         ShadowDecision: {
             candidate: string;
@@ -15814,6 +15860,8 @@ export interface components {
              * @enum {string}
              */
             condition: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "unverified" | "empty" | "verified";
+            /** @description Who the change reaches: the consumers its impact floor names joined with the services the fleet sees calling the service, each once; null when Pacto could not read who calls it */
+            consumers: string[] | null;
             counts: components["schemas"]["StepCounts"];
             environment: string;
             /** @description The environment versions come from; empty on the ladder's first rung */
@@ -19264,6 +19312,8 @@ export interface operations {
                 window?: "7d" | "30d" | "90d" | "month";
                 /** @description Rows each fact lists, -1 for every row; total always counts them all */
                 rows?: number;
+                /** @description The first row each fact lists: a list under a figure pages the rows of that same answer */
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -21393,6 +21443,10 @@ export interface operations {
                 scope?: "me" | "teams" | "fleet";
                 /** @description With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership */
                 teams?: string;
+                /** @description Only the records of the services of this business domain, the services the domain's metric facts count (pacto fleet facts --domain): a domain page's Metrics drill; with services or service, a record must match both */
+                domain?: string;
+                /** @description Only the records of the services observed running on this cluster (its id), the services the cluster's metric facts count: a cluster page's Metrics drill; with services or service, a record must match both */
+                cluster?: string;
             };
             header?: never;
             path?: never;

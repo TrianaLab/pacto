@@ -171,7 +171,7 @@ describe('the one attention count', () => {
   });
   it('lets a newer version replace an older waiting decision', () => {
     const d = (ver: string, name: string) => ({ key: `prod/${name}`, svc: 'payments-service', ver, env: 'prod', type: PROMOTE, title: '', why: '', href: '', acts: [] as [string, string][] });
-    // which one the newer replaces is the server's (pkg/facts TestTodoDecideReplaced): its todo.decide keeps prod/b only
+    // which one the newer replaces is the server's (pkg/facts TestTodoDecideReplaced): its decisions.waiting keeps prod/b only
     const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [d('2.2.0', 'a'), d('2.2.1', 'b')], drafts: [], ciGap: null, decideRows: ['prod/b payments-service 2.2.1 prod'] })!;
     // cold test 15 C3: the older one stays listed, marked replaced by the newer, with no Approve, and counts nothing
     expect(A.decide.map((x) => [x.key, x.newer ?? ''])).toEqual([['prod/b', ''], ['prod/a', '2.2.1']]);
@@ -246,7 +246,7 @@ describe('the one attention count', () => {
     expect(n.act + n.text).not.toContain('1.8.0');
     expect(total(A), 'the pending approval counts once: not at all, it is done').toBe(0);
     // the approval signed: its decision left the list before 1.9.0's prod decision appears; the Stage candidate still names 1.9.0
-    // the server's todo.decide counts the Stage's candidate 1.9.0 too, so it leaves 1.8.0 out (TestTodoDecideReplaced)
+    // the server's decisions.waiting counts the Stage's candidate 1.9.0 too, so it leaves 1.8.0 out (TestTodoDecideReplaced)
     const B = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod')], decideRows: [] })!;
     expect(nextOf(B, 'pay')?.act ?? '').not.toContain('1.8.0');
     expect(total(B), 'R18-31: signing moves no count: the replaced 1.8.0 never counts again').toBe(0);
@@ -358,5 +358,18 @@ describe('the count says what changed', () => {
     expect(countChange([x('a', 'Approve pay 1.8.0 to prod')], [x('b', 'Approve pay 1.9.0 to prod'), x('p', 'Discard the temporary environment')]))
       .toBe('Added: Approve pay 1.9.0 to prod; Discard the temporary environment. Done or gone: Approve pay 1.8.0 to prod');
     expect(countChange([], [x('1', 'a'), x('2', 'b'), x('3', 'c'), x('4', 'd'), x('5', 'e')])).toBe('Added: a; b; c; and more');
+  });
+});
+
+// r4 C1: To decide draws the served rows in DECIDE_ORDER (the model's), never the server's order, so the change the reader
+// just published keeps leading once todo.decide lands; a replaced decision stays right after the newer one that ships it
+import { inDecideOrder } from './attention.svelte.ts';
+describe('inDecideOrder', () => {
+  const it2 = (key: string, svc: string, ver: string, newer?: string) => ({ key, svc, ver, newer }) as never;
+  it('orders the served rows as the model does and keeps a replaced row after its newer one', () => {
+    const mine = it2('mine', 'pw', '1.9.0'), urgent = it2('urgent', 'pa', '1.0.0'), old = it2('old', 'pw', '1.8.0', '1.9.0'), extra = it2('extra', 'x', '1.0.0');
+    const served = [urgent, extra, mine, old];
+    expect(inDecideOrder(served, [mine, urgent]).map((x: { key: string }) => x.key)).toEqual(['mine', 'old', 'urgent', 'extra']);
+    expect(inDecideOrder([old], [mine]).map((x: { key: string }) => x.key), 'a replaced row whose newer one is not listed still shows').toEqual(['old']);
   });
 });

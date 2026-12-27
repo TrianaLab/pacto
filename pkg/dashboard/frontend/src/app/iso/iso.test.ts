@@ -9,7 +9,7 @@ import IsoMini from './IsoMini.svelte';
 import { readFileSync } from 'node:fs';
 import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, rowsOf, sat, shapeOf, SHAPE, plateLines, kindOfOffering, kindCls, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
 import { neighbourhood, deliveryRungs, ladderRows, versionRunsIn, stagesScene, ladderScene, focusScene } from './scenes.ts';
-import { isoDlv, type Gate } from '../data/api/delivery.ts';
+import { isoDlv, ruleWords, type Gate } from '../data/api/delivery.ts';
 import { serveFacts, settle } from '../data/facts.testkit.ts';
 import { checksOf, type StepEvaluation } from '../data/api/steps.ts';
 import { ringOf } from '../data/api/entity.ts';
@@ -119,14 +119,25 @@ describe('ladderStack draws the ladder as steps on one track (feedback 7)', () =
   });
 });
 
-const svc = (o: Partial<ServiceModel> = {}): ServiceModel => ({
-  name: 'checkout', version: '1.2.0', state: 'ok', team: 'team-a', domain: 'shop', consumers: [{ name: 'web', state: 'warn', domain: 'shop' }], deps: [{ name: 'orders', ext: false, required: true, compatibility: '^2.0.0', rangeStatus: 'in-range', recon: 'both', status: undefined, domain: 'shop' }],
+// RC10: a service's callers are the served service.callers (pkg/facts Callers); a test names them with their dress, and
+// callersServed answers the fact with their names, as the server would
+type Called = { name: string; state: string; domain?: string; compatibility?: string; recon?: 'both' | 'declared' | 'observed' };
+const dressOf = (cs: Called[]) => Object.fromEntries(cs.map(({ name, ...d }) => [name, d]));
+const callersServed = (cs: Called[], more: Record<string, unknown> = {}) => serveFacts({ 'service.callers': { total: cs.length, known: true, rows: cs.map((c) => c.name), unit: 'caller' }, ...more } as never);
+const svc = (o: Partial<ServiceModel> & { consumers?: Called[] } = {}): ServiceModel => ({
+  name: 'checkout', version: '1.2.0', state: 'ok', team: 'team-a', domain: 'shop', callers: { key: 'service.callers', object: o.name ?? 'checkout' }, callerDress: dressOf(o.consumers ?? [{ name: 'web', state: 'warn', domain: 'shop' }]), deps: [{ name: 'orders', ext: false, required: true, compatibility: '^2.0.0', rangeStatus: 'in-range', recon: 'both', status: undefined, domain: 'shop' }],
   claims: [], targets: [], dlv: null, origin: undefined, ...o,
 } as unknown as ServiceModel);
+// drawn: the neighbourhood once the served callers (the model's dressed ones, by name) have landed
+const drawn = async (m: ServiceModel, opt: Parameters<typeof neighbourhood>[1] = {}) => {
+  callersServed(Object.entries(m.callerDress).map(([name, d]) => ({ name, ...d })));
+  neighbourhood(m, opt); await settle();
+  return neighbourhood(m, opt);
+};
 
 describe('the scenes on real data', () => {
-  it('draws no provider, registry or agent Pacto did not read, and calls a dependency with no status unknown', () => {
-    const sc = neighbourhood(svc());
+  it('draws no provider, registry or agent Pacto did not read, and calls a dependency with no status unknown', async () => {
+    const sc = await drawn(svc());
     expect(sc.nodes.map((n) => n.kind).sort()).toEqual(['owner', 'service', 'service', 'service']);
     expect(sc.nodes.find((n) => n.name === 'orders')!.state).toBe('unknown');
     expect(sc.plats.map((p) => p.label)).not.toContain('Providers');
@@ -139,7 +150,7 @@ describe('the scenes on real data', () => {
     expect(sc.nodes.find((n) => n.name === 'postgresql')).toMatchObject({ kind: 'offering-database', state: 'unknown' });
     expect(sc.nodes.find((n) => n.name === 'pg-operator')!.kind).toBe('producer');
   });
-  const dlv: ServiceModel['dlv'] = { ladder: { id: 'l', name: 'default', path: ['dev', 'staging', 'prod'], gates: { 'staging>prod': [{ type: 'approval', label: 'approval', state: 'holding', rule: '', stages: 1 }], 'dev>staging': [{ type: 'readiness', label: 'readiness', state: 'clear', rule: '', stages: 1 }] } },
+  const dlv: ServiceModel['dlv'] = { ladder: { id: 'l', name: 'default', path: ['dev', 'staging', 'prod'], gates: { 'staging>prod': [{ type: 'approval', label: 'approval', state: 'holding', rule: ruleWords(''), stages: 1 }], 'dev>staging': [{ type: 'readiness', label: 'readiness', state: 'clear', rule: ruleWords(''), stages: 1 }] } },
     rows: [{ env: 'prod', cluster: 'eu', ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', ver: '' }, { env: 'staging', cluster: 'eu', state: 'waiting', holding: true, tone: 'attention', ver: '1.2.0' }], from: 'stages', why: '',
     // each environment's tone as the server draws it (counts.byEnvironment tone)
     tones: { dev: 'ok', staging: 'attention', prod: 'ok' },
@@ -173,20 +184,20 @@ describe('the scenes on real data', () => {
     const me = sc.nodes.find((n) => n.sel)!, lad = sc.nodes.find((n) => n.kind === 'ladder')!;
     expect(sc.edges.find((e) => e.ids === `${me.id} ${lad.id}`)).toMatchObject({ cls: 'delivers', label: 'follows' });
   });
-  it('labels each call with the range it accepts, and a call no contract declares as inferred', () => {
-    const sc = neighbourhood(svc({ consumers: [{ name: 'web', state: 'ok', domain: 'shop', compatibility: '^1.2.0', recon: 'both' }, { name: 'audit', state: 'ok', domain: 'shop', recon: 'observed' }], deps: [{ name: 'orders', ext: false, required: true, compatibility: '^2.0.0', rangeStatus: 'in-range', recon: 'observed', domain: 'shop' }] as never }));
+  it('labels each call with the range it accepts, and a call no contract declares as inferred', async () => {
+    const sc = await drawn(svc({ consumers: [{ name: 'web', state: 'ok', domain: 'shop', compatibility: '^1.2.0', recon: 'both' }, { name: 'audit', state: 'ok', domain: 'shop', recon: 'observed' }], deps: [{ name: 'orders', ext: false, required: true, compatibility: '^2.0.0', rangeStatus: 'in-range', recon: 'observed', domain: 'shop' }] as never }));
     expect(sc.edges.map((e) => [e.label, e.cls]).filter(([l]) => l !== 'owns')).toEqual([['accepts ^1.2.0', 'called'], ['inferred', 'called inferred'], ['inferred', 'calls inferred']]);
   });
-  it('groups a focus by environment from the environments the focus read names (#600 M15r)', () => {
+  it('groups a focus by environment from the environments the focus read names (#600 M15r)', async () => {
     const m = svc({ consumers: [{ name: 'web', state: 'ok', domain: 'shop', recon: 'both' }, { name: 'batch', state: 'ok', domain: 'shop', recon: 'both' }], runsIn: { web: ['prod'] } } as never);
-    const labels = neighbourhood(m, { by: 'env' }).plats.map((p) => p.label);
+    const labels = (await drawn(m, { by: 'env' })).plats.map((p) => p.label);
     expect(labels).toContain('prod');
     expect(labels).toContain('Where it runs is not read');
     expect(neighbourhood(m).plats.map((p) => p.label)).not.toContain('prod');
   });
-  it('places a model that runs in several environments in each of them, each with its call (#600 M15s)', () => {
+  it('places a model that runs in several environments in each of them, each with its call (#600 M15s)', async () => {
     const m = svc({ consumers: [{ name: 'web', state: 'ok', domain: 'shop', recon: 'both' }], runsIn: { web: ['staging', 'prod'] } } as never);
-    const sc = neighbourhood(m, { by: 'env' });
+    const sc = await drawn(m, { by: 'env' });
     expect(sc.plats.map((p) => p.label)).toEqual(expect.arrayContaining(['staging', 'prod']));
     const webs = sc.nodes.filter((n) => n.name === 'web');
     expect(webs).toHaveLength(2);
@@ -290,9 +301,9 @@ describe('the neighbourhood scales', () => {
   };
   const reach = (sc: Scene) => new Set([...sc.nodes.filter((n) => !n.more).map((n) => n.name), ...Object.values(sc.more ?? {}).flatMap((m) => m.items.map((i) => i.name))]);
   const DOMS = ['search', 'risk', 'reviews', 'pricing', 'messaging', 'mobile', 'media', 'loyalty', 'identity', 'commerce', 'content', 'analytics', 'growth'];
-  it('draws a fan-in of 13 one-caller domains on one compact platform, never a line of one-model platforms', () => {
+  it('draws a fan-in of 13 one-caller domains on one compact platform, never a line of one-model platforms', async () => {
     const consumers = DOMS.map((d) => caller(`${d}-svc`, d));
-    const sc = neighbourhood(svc({ name: 'api-gateway', domain: 'platform', consumers, deps: [dep('auth-service', 'identity'), dep('orders', 'commerce'), dep('payments-service', 'payments')] as never }));
+    const sc = await drawn(svc({ name: 'api-gateway', domain: 'platform', consumers, deps: [dep('auth-service', 'identity'), dep('orders', 'commerce'), dep('payments-service', 'payments')] as never }));
     expect(holds(sc)).toEqual([]);
     const callers = sc.plats.filter((p) => sc.nodes.some((n) => DOMS.some((d) => n.name === `${d}-svc`) && n.x! >= p.x && n.x! <= p.x + p.w && n.y! >= p.y && n.y! <= p.y + p.d));
     expect(callers.map((p) => p.label)).toEqual(['One platform for all domains']);
@@ -323,17 +334,18 @@ describe('the neighbourhood scales', () => {
       expect(agg[1]).toMatchObject({ name: 'More dependencies', href: null });
     } else expect(agg).toHaveLength(0);
   });
-  it('draws the callers a source observed and no contract declares (ringOf), and one more hop on request', () => {
+  it('draws the served callers, dressing those a source observed and no contract declares from the focus read (ringOf), and one more hop on request', async () => {
     const ref = (key: string, businessDomain?: string) => ({ key, label: key, kind: 'service', businessDomain });
     const node = (key: string, x: object = {}) => ({ key, name: key, href: '/api/x', x: 0, y: 0, ...x });
     const ans = { columns: [{ hop: -2, total: 3, nodes: [node('edge-proxy')] }, { hop: -1, total: 3, nodes: [node('web'), node('audit-log', { inferred: true }), node('shop/Deployment', { inferred: true })] }, { hop: 1, total: 1, nodes: [node('orders')] }, { hop: 2, total: 1, nodes: [node('ledger')] }],
       edges: [{ from: ref('edge-proxy', 'edge'), to: ref('web', 'shop') }, { from: ref('web', 'shop'), to: ref('payments-service') }, { from: ref('audit-log', 'ops'), to: ref('payments-service') }, { from: ref('shop/Deployment'), to: ref('payments-service') }, { from: ref('payments-service'), to: ref('orders', 'shop') }, { from: ref('orders', 'shop'), to: ref('ledger', 'finance') }] };
     const base = svc({ name: 'payments-service', consumers: [caller('web', 'shop')], deps: [dep('orders', 'shop')] as never });
     const r = ringOf(base, ans as never);
-    expect(r.seenCallers.map((c) => [c.name, c.recon, c.state, c.domain ?? ''])).toEqual([['audit-log', 'observed', 'inferred', 'ops'], ['shop/Deployment', 'observed', 'inferred', '']]);
+    // the focus read dresses the callers it draws; a caller a contract declares keeps its declared dress
+    expect(Object.entries(r.callerDress).map(([n, c]) => [n, c.recon, c.state, c.domain ?? ''])).toEqual([['web', 'both', 'ok', 'shop'], ['audit-log', 'observed', 'inferred', 'ops'], ['shop/Deployment', 'observed', 'inferred', '']]);
     expect(r.far).toMatchObject({ callers: [{ name: 'edge-proxy', domain: 'edge' }], callees: [{ name: 'ledger', domain: 'finance' }], callersTotal: 3, calleesTotal: 1 });
     const m = { ...base, ...r };
-    const sc = neighbourhood(m);
+    const sc = await drawn(m);
     expect(sc.nodes.find((n) => n.name === 'audit-log')).toMatchObject({ state: 'unknown' });
     expect(sc.edges.filter((e) => e.label === 'inferred' && e.cls === 'called inferred').map((e) => !!e.hover)).toEqual([false, true]); // the second says it on hover
     expect(sc.nodes.some((n) => n.name === 'edge-proxy')).toBe(false);
@@ -850,10 +862,10 @@ describe('RC39 plate labels never break a token', () => {
 // Legend renders, so no ring or icon goes unexplained
 describe('RC40 one mark list', () => {
   it('explains every state glyph, the builder glyphs and the backup marks', async () => {
-    const { MARKS, ST_G } = await import('./geo.ts');
+    const { MARKS, stateGlyph } = await import('./geo.ts');
     const { readFileSync } = await import('node:fs');
     const gs = new Set(MARKS.map((m) => m.g));
-    for (const g of Object.values(ST_G)) expect(gs, `state glyph ${g}`).toContain(g);
+    for (const g of (['ok', 'attention', 'unknown', 'breaking'] as const).map(stateGlyph).filter(Boolean)) expect(gs, `state glyph ${g}`).toContain(g);
     // every literal glyph the builder and the data boxes put on a plate
     const src = ['views/arrives/ServiceBuilder.svelte', 'data/api/databox.ts'].map((f) => readFileSync(`${process.cwd()}/src/app/${f}`, 'utf8')).join('\n');
     for (const g of new Set(src.match(/[⧗✓✕▲]/g) ?? [])) expect(gs, `glyph ${g} drawn by the builder`).toContain(g);
@@ -906,7 +918,7 @@ it('the caption matches the drawing: plates by name, a glossary label explained'
 
 // R5-23 (RC40): every legend list is the drawn list: each state, relation, mark and kind a legend names is drawn, and
 // every glyph a model draws is explained, for every scene (property over generated scenes)
-import { legendOf, ST_G as _STG, MARKS as _MK } from './geo.ts';
+import { legendOf, stateGlyph as _STG, MARKS as _MK } from './geo.ts';
 it('a legend names exactly what its drawing draws (R5-23)', () => {
   const sts = ['ok', 'attention', 'unknown', 'breaking'] as const, kinds = ['service', 'policy', 'offering-database', 'external'];
   const rels = [['calls', 'calls'], ['calls inferred', 'inferred'], ['consumes', 'consumes'], ['other', 'other']] as const;
@@ -916,8 +928,8 @@ it('a legend names exactly what its drawing draws (R5-23)', () => {
     const edges = Array.from({ length: r(4) % 4 }, (_, i) => ({ cls: rels[r(i + 5) % rels.length][0] }));
     const lg = legendOf({ nodes, edges } as never, false, rels);
     expect(lg.states.every((st) => nodes.some((n) => n.state === st))).toBe(true);
-    for (const n of nodes) { const g = n.glyph ?? _STG[n.state]; if (g) expect(lg.marks.some((m) => m.g === g), `glyph ${g} explained`).toBe(true); }
-    expect(lg.marks.every((m) => nodes.some((n) => (n.glyph ?? _STG[n.state]) === m.g))).toBe(true);
+    for (const n of nodes) { const g = n.glyph ?? _STG(n.state); if (g) expect(lg.marks.some((m) => m.g === g), `glyph ${g} explained`).toBe(true); }
+    expect(lg.marks.every((m) => nodes.some((n) => (n.glyph ?? _STG(n.state)) === m.g))).toBe(true);
     expect(lg.edges.every(([c]) => edges.some((e) => c.split(' ').every((w) => e.cls.split(' ').includes(w))))).toBe(true);
     expect([...lg.kinds].sort()).toEqual([...new Set(nodes.map((n) => n.kind))].sort());
   }

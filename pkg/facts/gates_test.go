@@ -1,6 +1,7 @@
 package facts_test
 
 import (
+	"net/url"
 	"slices"
 	"testing"
 
@@ -23,7 +24,7 @@ func TestStepFacts(t *testing.T) {
 	in.Live.Steps = func(svc string) ([]facts.Step, error) { return steps[svc], nil }
 	in.Live.Ladders = func() ([]facts.Ladder, error) {
 		return []facts.Ladder{{Name: "main", Steps: []facts.LadderStep{{From: "staging", To: "prod", Gates: []facts.LadderGate{{Type: "budget", Platform: false}, {Type: "waves", Platform: true},
-			{Type: "person", Platform: true}, {Type: "readiness"}, {Type: "verify"}, {Type: "soak", Platform: true}}}}}}, nil
+			{Type: "person", Platform: true}, {Type: "readiness", Threshold: &facts.GateThreshold{MinScore: new(70)}}, {Type: "verify"}, {Type: "soak", Platform: true}}}}}}, nil
 	}
 	get := func(k, obj string) facts.Fact {
 		t.Helper()
@@ -47,8 +48,17 @@ func TestStepFacts(t *testing.T) {
 	if f := get("step.tone", "a/dev"); !f.Known || f.Total != 0 {
 		t.Errorf("no step into the environment is no tone: %+v", f)
 	}
-	if got := get("ladder.checks", "main/staging>prod").Rows; !slices.Equal(got, []string{"rollout", "person", "readiness"}) {
-		t.Errorf("ladder.checks = %v: each gate once by name, the platform's first", got)
+	var got []string
+	for _, r := range get("ladder.checks", "main/staging>prod").Rows {
+		v, _ := url.ParseQuery(r)
+		got = append(got, v.Get("type")+"/"+v.Get("group"))
+		// RC10: a gate's threshold is served as its fields, never left in the rule's words
+		if want := map[string]string{"readiness": `{"minScore":70}`}[v.Get("type")]; v.Get("threshold") != want {
+			t.Errorf("%s threshold = %q, want %q", v.Get("type"), v.Get("threshold"), want)
+		}
+	}
+	if !slices.Equal(got, []string{"waves/platform", "person/platform", "readiness/services"}) {
+		t.Errorf("ladder.checks = %v: each gate once by name (waves stands for the rollout), the platform's first", got)
 	}
 	if p, v, a := get("ladder.checksPlatform", "main/staging>prod").Total, get("ladder.checksServices", "main/staging>prod").Total, get("ladder.checksAfter", "main/staging>prod").Total; p != 2 || v != 1 || a != 2 {
 		t.Errorf("ladder platform %d services %d after %d", p, v, a)

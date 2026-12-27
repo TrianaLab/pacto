@@ -5,13 +5,14 @@
 import { builderHref } from '../../kit/doors.ts';
 import type { FocusNode, FocusSpec } from '../../kit/Focus.svelte';
 import type { ProductAttentionList, ProductNeighborhood } from '../../data/shell/types.ts';
-import { FAMILY, FAMILY_TITLE, svcOf, type Family } from '../../data/shell/home.ts';
+import { familyOf, CATEGORIES, FAMILY_TITLE, svcOf, type Family } from '../../data/shell/home.ts';
 import { plural } from '../../kit/kit.ts';
+import { wordOf } from '../../data/states.ts';
 import { human } from '../../kit/human.ts';
 import { nextStepOf } from '../../data/fix.ts';
 
 export type AttItem = NonNullable<ProductAttentionList['items']>[number];
-export { FAMILY, FAMILY_TITLE, type Family };
+export { familyOf, CATEGORIES, FAMILY_TITLE, type Family };
 type Edge = NonNullable<ProductNeighborhood['edges']>[number];
 export type Cause = { family: Family; title: string; sentence: string; code: string; next: string; fixTo: string; cli: string; verb: string; facts: [string, string][]; evidence: FocusSpec | null; provider: string };
 
@@ -69,7 +70,7 @@ const vexSum = (v: { notAffected: number; underInvestigation: number; affected: 
 
 // causeOf: the cause of one finding in words, the code as secondary text, the facts that back it and the evidence drawn
 export function causeOf(it: AttItem, edges: Edge[] = []): Cause {
-  const family = FAMILY[it.category] ?? 'knowledge';
+  const family = familyOf(it.category);
   const e = family === 'lifecycle' || family === 'range' ? providerEdge(it, edges) : undefined;
   const facts: [string, string][] = [];
   if (it.check) facts.push(['Check', it.check]);
@@ -128,9 +129,9 @@ export const addsNumbers = (base: string, extra: string) => { const n = (s: stri
 // byVerdict (R13-16, RC21): the drill's column of checks or findings in separate labelled groups, Fail, then Warn, then Can't
 // tell, then Pass, never one "Failing checks" column that holds a warning and an unknown. Stable inside a group, so each
 // row keeps the index its cause opens by. cls: each row's class from the one classification (data/facts.registry drillRows).
-export const VERDICT_GROUP: Readonly<Record<'err' | 'warn' | 'unknown' | 'ok', string>> = { err: 'Fail', warn: 'Warn', unknown: "Can't tell", ok: 'Pass' };
+// Each group's label is the server's (pkg/facts States tone.verdict, RC06).
 const VERDICT_ORDER = ['err', 'warn', 'unknown', 'ok'] as const;
-export function byVerdict<T>(rows: readonly T[], cls: (r: T, i: number) => keyof typeof VERDICT_GROUP): (T & { grp: string })[] {
+export function byVerdict<T>(rows: readonly T[], cls: (r: T, i: number) => (typeof VERDICT_ORDER)[number]): (T & { grp: string })[] {
   const tagged = rows.map((r, i) => ({ r, c: cls(r, i), i }));
-  return VERDICT_ORDER.flatMap((c) => tagged.filter((t) => t.c === c).map((t) => ({ ...t.r, grp: VERDICT_GROUP[c] })));
+  return VERDICT_ORDER.flatMap((c) => tagged.filter((t) => t.c === c).map((t) => ({ ...t.r, grp: wordOf('tone.verdict', c) })));
 }

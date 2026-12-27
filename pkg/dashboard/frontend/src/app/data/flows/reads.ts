@@ -30,7 +30,7 @@ export { edLoad, edSave, edGraph, edNewLadder, availIn, edAvail, type EdDraft, t
 export { type Catalog, isDeclared, type FoundCatalog, catalogWithFacts, offeringPage, goldenPathPage, myServices, type Off, sigOf, type GoldenPathPage, type InferredGoldenPath, offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage, offeringFacts, factsOf, teamOf, LIMIT, type Facts, REQUEST_STATES, requestAt, producesSecret, familyOf, type RequestStatus, requestablePage, requestStatus, myRequests } from '../api/offerings.ts';
 export { ladderHrefOf, type Ladder, type Rung, toYaml } from '../api/delivery.ts';
 export { readInterfaces, interfaceStart, type Iface, type AdapterChoice, confOf, confWords, providedBy, kindLabel, type Implementation, type Provided, settingsWords, facetsOf, groupsOf, famLabel, readCanonical } from '../api/canonical.ts';
-export { revOf, perService, type AffectedItem, ageWords, type VGate, vFacts, vLine, nOf, type VFacts, found, gateVerdict, pkgOf, whereOf, isProd, reasonWords, scanAge } from '../api/vulns.ts';
+export { revOf, perService, type AffectedItem, ageWords, type VGate, vFacts, vLine, nOf, type VFacts, found, gateVerdict, pkgOf, whereOf, isProd, reasonWords, scanAge, sevWords, scanAgeWords } from '../api/vulns.ts';
 export { kindWord } from '../api/audit.ts';
 export { SETG, SETI, setMatch, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView } from '../api/settings.ts';
 export { type Aud, loadIso, platformOrder } from '../api/entity.ts';

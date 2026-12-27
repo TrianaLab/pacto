@@ -17,7 +17,6 @@ func init() {
 	obj := []string{sObject}
 	defs["domain.calledBy"] = Def{Unit: "domain", Scopes: obj, rows: count(domainLinks(true))}
 	defs["domain.calls"] = Def{Unit: "domain", Scopes: obj, rows: count(domainLinks(false))}
-	defs["domain.teams"] = Def{Unit: "team", Scopes: obj, rows: count(domainTeams)}
 	defs["delivery.temporary"] = Def{Unit: "temporary environment", Scopes: nil, rows: count(temporaryEnvironments)}
 	defs["service.versions"] = Def{Unit: "version", Scopes: obj, rows: count(serviceVersions)}
 }
@@ -37,16 +36,6 @@ func domainLinks(callers bool) func(*fleet.Query, Scope) ([]string, error) {
 		}
 		return rows, nil
 	}
-}
-
-// domainTeams is the teams that own the domain's services, most services first.
-func domainTeams(q *fleet.Query, s Scope) ([]string, error) {
-	teams := q.DomainRelations(s.Object).Teams
-	rows := make([]string, len(teams))
-	for i, t := range teams {
-		rows[i] = t.Label
-	}
-	return rows, nil
 }
 
 // temporaryEnvironments is every temporary environment the fleet runs, by name.

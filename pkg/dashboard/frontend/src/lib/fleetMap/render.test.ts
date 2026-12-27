@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { EDGE_DASH, MIN_FONT, NODE_DASH, SEVERITY_GLYPH, lineContrast, onFontsLoaded, placeEdges, placeNodes, render, type DrawnLabel, type Palette, type Scene } from './render';
+import { EDGE_DASH, MIN_FONT, NODE_DASH, severityGlyph, lineContrast, onFontsLoaded, placeEdges, placeNodes, render, type DrawnLabel, type Palette, type Scene } from './render';
 import { mapAnswer, nodesPage, recordingContext, type Call } from './testkit';
 import type { MapEdge, MapGroup, MapNode } from './lens';
 import { L2, L3, kForGap } from './view';
@@ -167,7 +167,7 @@ describe('fleet map render', () => {
       for (const b of res.labels.slice(i + 1)) expect(overlap(a, b), `${a.text} over ${b.text}`).toBe(false);
     }
     // A name carries its version, and a warning its glyph beside it.
-    expect(res.labels.map((l) => l.text)).toEqual(expect.arrayContaining(['1.2.3', SEVERITY_GLYPH.warning]));
+    expect(res.labels.map((l) => l.text)).toEqual(expect.arrayContaining(['1.2.3', severityGlyph('warning')]));
   });
 
   it('details cards show the worst attention item', () => {

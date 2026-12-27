@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toneWord } from '../../data/states.ts';
   // viewExternal: who depends on an outside system and how Pacto sees it. An external nobody owns routes
   // changes to no reviewer; Take ownership opens Declare with the owner team to plan, then sign or save a draft.
   import Crumb from '../../kit/Crumb.svelte';
@@ -13,7 +14,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import { W } from '../../kit/words.ts';
   import EntCause from '../../kit/EntCause.svelte';
-  import { plural, detailHref, STL, q } from '../../kit/kit.ts';
+  import { plural, detailHref, q } from '../../kit/kit.ts';
   import type { ExternalModel } from '../../data/shell/entity.ts';
   let { m }: { m: ExternalModel } = $props();
   // a workload Pacto saw but no contract names reads as namespace/kind/name, never its cluster UID
@@ -22,7 +23,7 @@
   const spec = $derived({
     center: { label: m.label, sub: m.cls, tone: 'reference', ent: 'ext:' + m.name },
     lt: 'Calls it', rt: 'Reported by',
-    left: m.consumers.map((c) => ({ label: short(c.name), sub: STL[c.state] ?? 'Unknown', tone: c.state, ent: 'svc:' + c.name, href: detailHref('svc', c.name), edge: { label: c.prov === 'declared' ? 'declared' : 'observed only', style: (c.prov === 'declared' ? 'solid' : 'dot') as 'solid' | 'dot' } })),
+    left: m.consumers.map((c) => ({ label: short(c.name), sub: toneWord(c.state), tone: c.state, ent: 'svc:' + c.name, href: detailHref('svc', c.name), edge: { label: c.prov === 'declared' ? 'declared' : 'observed only', style: (c.prov === 'declared' ? 'solid' : 'dot') as 'solid' | 'dot' } })),
     right: seen.map((s) => ({ label: s.kind, sub: `${s.match} · ${short(s.service)}`, tone: s.prov === 'inferred' ? 'inferred' : 'ok', edge: { label: 'reports', style: (s.prov === 'inferred' ? 'dash' : 'solid') as 'dash' | 'solid' } })),
   });
 </script>

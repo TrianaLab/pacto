@@ -44,12 +44,8 @@ var (
 // its facts answer unknown.
 func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	l := &facts.Live{}
-	l.Caller = s.factCaller(ctx)
-	if me, _ := s.whoIsLooking(ctx, q); me != nil {
-		for _, t := range me.Teams {
-			l.Mine = append(l.Mine, t.OwnerKey)
-		}
-	}
+	me := s.personSelf(ctx, q)
+	l.Caller = me.caller
 	// one data box's backups view, read by the route its page reads (GET /api/fleet/backups)
 	l.Box = func(service, configuration, environment string) (*fleet.BackupsView, error) {
 		return s.fleetBackups(ctx, q, &fleetBackupsInput{Service: service, Configuration: configuration, Environment: environment})
@@ -214,24 +210,11 @@ func (s *Server) FactsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	return s.factsLive(s.withClock(ctx), q)
 }
 
-// factCaller is who reads as GET /api/session answers them: the identity mode, whether they are an agent (agentCaller,
-// as the drafts store reads an author) and their teams (each group that names no role, no team- prefix); nil while
-// nobody is signed in on a shared dashboard.
+// factCaller is who reads, the caller of the one person.self record (personSelf, RC38): the identity mode, whether
+// they are an agent and their teams, as /api/me names them; nil while nobody is signed in on a shared dashboard.
 func (s *Server) factCaller(ctx context.Context) *facts.Caller {
-	a := s.authSummary(ctx)
-	st := a.State
-	if a.Mode == "shared" && !st.SignedIn {
-		return nil
-	}
-	c := &facts.Caller{Mode: a.Mode, User: st.User, Agent: s.agentCaller(ctx, st)}
-	for _, g := range st.Groups {
-		if !strings.Contains(g, ":") && !strings.HasPrefix(g, "pacto-") {
-			if t := strings.TrimPrefix(g, "team-"); !slices.Contains(c.Teams, t) {
-				c.Teams = append(c.Teams, t)
-			}
-		}
-	}
-	return c
+	q, _ := s.fleetQueryIf(ctx)
+	return s.personSelf(ctx, q).caller
 }
 
 // agentCaller says whether st is an agent as delivery classifies one: by the published identity policy when delivery
@@ -380,7 +363,10 @@ func (s *Server) factSteps(ctx context.Context) func(string) ([]facts.Step, erro
 func factStep(ev StepEvaluation) facts.Step {
 	st := facts.Step{Service: ev.Service, Environment: ev.Environment, Namespace: ev.Namespace, Name: ev.Stage, Candidate: ev.Candidate, Running: ev.Running,
 		Operation: ev.Operation, Recorded: ev.Recorded, State: ev.State, Next: ev.Next, Condition: ev.Condition, Frozen: ev.Frozen, Paused: ev.Paused, Held: ev.Held,
-		Verified: ev.Verified, Approve: ev.Approve}
+		Verified: ev.Verified, Approve: ev.Approve, Consumers: ev.Consumers}
+	for _, a := range ev.Approvals {
+		st.Approvals = append(st.Approvals, a.By+":"+string(a.Decision))
+	}
 	if ev.Hold != nil {
 		st.HoldWhy = ev.Hold.Why
 	}
@@ -406,7 +392,7 @@ func (s *Server) factLadders(ctx context.Context) ([]facts.Ladder, error) {
 		for _, seg := range l.Segments {
 			step := facts.LadderStep{From: seg.From, To: seg.To}
 			for _, g := range seg.Gates {
-				step.Gates = append(step.Gates, facts.LadderGate{Type: g.Type, Block: g.Block, State: g.State, Rule: g.Rule, Platform: g.Platform, Stages: g.Stages, Holds: g.Holds})
+				step.Gates = append(step.Gates, facts.LadderGate{Type: g.Type, Block: g.Block, State: g.State, Rule: g.Rule, Platform: g.Platform, Stages: g.Stages, Holds: g.Holds, Threshold: g.Threshold})
 			}
 			out[i].Steps = append(out[i].Steps, step)
 		}

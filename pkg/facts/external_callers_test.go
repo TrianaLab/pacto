@@ -93,7 +93,7 @@ func TestOutsideSystemOwnerIsItsOneRecord(t *testing.T) {
 	}
 	snap.Externals["stripe"].Claim = &fleet.ExternalClaim{Service: "billing", Owner: "billing", OwnerKey: "team:billing"}
 	for _, o := range []string{"external:stripe", "service:stripe-api"} {
-		if got := ObjectOwner(fleet.NewQuery(snap), nil, o); !got.Known || !slices.Equal(got.Teams, []string{TeamName("billing")}) {
+		if got := ObjectOwner(fleet.NewQuery(snap), nil, o); !got.Known || !slices.Equal(got.Teams, []string{contract.TeamName("billing")}) {
 			t.Errorf("%s claimed: %+v", o, got)
 		}
 	}

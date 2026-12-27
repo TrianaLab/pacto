@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toneWord, glyphOf } from '../data/states.ts';
   import { fact, factSaid } from '../data/facts.registry.ts';
   import { homeScope } from '../data/shell/home.ts';
   // The fleet view (#600 M15t): Home and the full-screen map draw the whole fleet as the 2D map (the server's layout:
@@ -21,7 +22,8 @@
   import { scene, type St } from '../iso/geo.ts';
   import { areaHooks } from '../hooks.ts';
   import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope, problemsOf, itemPk, readAttention } from '../data/shell/home.ts';
-  import { callersOf, type ServiceModel } from '../data/shell/entity.ts';
+  import type { ServiceModel } from '../data/shell/entity.ts';
+  import { rowKeys } from '../data/factRows.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
   import { onTheme } from '../../lib/theme.ts';
   import { agree } from '../../lib/format.ts';
@@ -31,7 +33,7 @@
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
   import { LENS_SHOW, SCOPE, showCur, homeHref, lensHref, LENSES, LENS_LEVEL, lensOf } from '../kit/scope.ts';
-  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
+  import { fmt, plural, q, withQ, pathOf, navTo, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind } from '../../lib/fleetMap/modes';
   import type { ProductAttentionList } from '../../lib/api.ts';
@@ -77,7 +79,10 @@
   $effect(() => { if (items) return; let live = true; readAttention().then((a) => { if (live) readItems = a.items ?? []; }, () => { if (live) readItems = []; }); return () => { live = false; }; });
   const its = $derived(items ?? readItems ?? []);
   const S = $derived(focus.S);
-  const near = $derived(S ? new Set([S.name, ...callersOf(S).map((c) => c.name), ...S.deps.map((d) => d.name), ...(S.seenCallers ?? []).map((c) => c.name)]) : null);
+  // its callers are the served set (RC10, ServiceModel callers), never one the map joins itself
+  const SC = $derived(S ? fact(S.callers.key, { object: S.callers.object }) : null);
+  const callersNear = $derived(SC ? [...(rowKeys(SC) ?? [])] : []);
+  const near = $derived(S ? new Set([S.name, ...callersNear, ...S.deps.map((d) => d.name)]) : null);
   const probs = $derived.by(() => {
     const all = problemsOf(its);
     if (!S || !near) return all;
@@ -108,7 +113,7 @@
   const focusLive = $derived.by(() => {
     const s = focus.S; if (!s) return '';
     const cf = fact('service.callers', { object: s.name }), uf = fact('service.uses', { object: s.name });
-    const calls = sentence`${factSaid(cf, 'services', 'service')} ${agree(cf?.total, 'calls', 'call')} it, it calls ${factSaid(uf, 'dependencies')}`;
+    const calls = sentence`${factSaid(cf, 'services', 'service')} ${agree(cf.state === 'known' ? cf.total : null, 'calls', 'call')} it, it calls ${factSaid(uf, 'dependencies')}`;
     return `Focus on ${s.name}${calls ? `: ${calls}` : ''}. Escape returns to the whole fleet.`;
   });
   function leaveFocus() {
@@ -146,8 +151,8 @@
   let drawnOnce = false;
   let tip = $state<{ l: number; t: number; n?: PlacedNode; g?: MapGroup } | null>(null);
   let hoverGroup: string | null = null;
-  const toneOfNode = (s?: string | null) => (s && s in G ? s : complianceTone(s));
-  const statusText = (n: PlacedNode['node']) => (n.external ? 'External' : n.inferred ? 'Inferred' : STL[toneOfNode(n.status)] ?? 'Unknown');
+  const toneOfNode = (s?: string | null) => (glyphOf(s) ? s! : complianceTone(s));
+  const statusText = (n: PlacedNode['node']) => (n.external ? 'External' : n.inferred ? 'Inferred' : toneWord(toneOfNode(n.status)));
   const nameOf = (n: PlacedNode['node']) => n.name || n.label || n.key;
   const neighbours = (pn: PlacedNode) => ({ out: pedges.filter((e) => e.a === pn).map((e) => e.b), inc: pedges.filter((e) => e.b === pn).map((e) => e.a) });
   // a service is hit from the Services level on (the nearest drawn one), a group bubble only on Groups, where a click zooms into it
@@ -394,7 +399,7 @@
   // Table view (#600 M16 phase 5): the drawing as a searchable, paged table, behind its toggle (?table=1); a focused
   // service lists its neighbourhood
   const tableV = $derived(p.get('table') === '1');
-  const nearRows = $derived(S ? [{ name: S.name, state: '' }, ...S.consumers, ...S.deps.map((d) => ({ name: d.name, state: '' }))].filter((x, i, A) => A.findIndex((y) => y.name === x.name) === i).map((x) => ({ name: x.name, kind: 'Service', team: '', domain: '', status: x.state || 'Unknown', version: '', href: detailHref('svc', x.name) })) : null);
+  const nearRows = $derived(S ? [{ name: S.name, state: '' }, ...callersNear.map((name) => ({ name, state: S.callerDress[name]?.state ?? '' })), ...S.deps.map((d) => ({ name: d.name, state: '' }))].filter((x, i, A) => A.findIndex((y) => y.name === x.name) === i).map((x) => ({ name: x.name, kind: 'Service', team: '', domain: '', status: x.state || 'Unknown', version: '', href: detailHref('svc', x.name) })) : null);
   // the legend draws each line in the dash the map draws it with (render.ts EDGE_DASH), so it cannot drift from the map
   const LEG_MARKS = [['err', 'A problem: a double ring'], ['warn', 'A warning: a single ring'], ['unknown', "Can't tell"], ['inferred', 'Inferred: a dashed ring, muted'], ['external', 'External system']] as const;
   const LEG: [keyof typeof EDGE_DASH, string][] = [['matched', 'Declared and found running'], ['expectedOnly', 'Declared, not found running'], ['observedOnly', 'Found running, not declared'], ['insufficient', "Can't tell: not enough evidence"], ['crossEnvironment', 'Calls across environments']];
@@ -412,7 +417,7 @@
     </span></span>
   <span class="grp"><span class="k" id="lensp-k">Lens</span><span class="seg" role="group" aria-labelledby="lensp-k" id="seg-lenses">{#each Object.entries(LENSES) as [k, [name, what]] (k)}<button type="button" class="btn" id={k === 'security' ? 'sec-lens' : undefined} data-lens-pick={k} aria-pressed={lensOf(p) === k} title={k === 'security' ? 'Draw the services that carry an open advisory in red, and list the open advisories and the exceptions in force' : `Narrow the page to ${what}`} onclick={() => (location.hash = pathOf() === '/' ? lensHref(lensOf(p) === k ? '' : k, { only: '', gap: '' }) : withQ('#' + pathOf(), { lens: lensOf(p) === k ? '' : k, only: '' }))}>{name}</button>{/each}</span></span>
   <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => go({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(answer?.totals?.inferred ?? 0)})</span></label>
-  <details class="map-leg" id="map-leg"><summary>Legend</summary><Legend cls="rows" aria="What the drawing's marks mean" items={LEGEND} key={(x) => x.k}>{#snippet sample(x)}{#if x.g}<span class="g g-{x.g}">{G[x.g]}</span>{:else}<svg width="28" height="8"><line x1="1" y1="4" x2="27" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={EDGE_DASH[x.k as keyof typeof EDGE_DASH].join(' ') || undefined} /></svg>{/if}{/snippet}{#snippet label(x)}{x.l}{/snippet}</Legend></details>
+  <details class="map-leg" id="map-leg"><summary>Legend</summary><Legend cls="rows" aria="What the drawing's marks mean" items={LEGEND} key={(x) => x.k}>{#snippet sample(x)}{#if x.g}<span class="g g-{x.g}">{glyphOf(x.g)}</span>{:else}<svg width="28" height="8"><line x1="1" y1="4" x2="27" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={EDGE_DASH[x.k as keyof typeof EDGE_DASH].join(' ') || undefined} /></svg>{/if}{/snippet}{#snippet label(x)}{x.l}{/snippet}</Legend></details>
   <button type="button" class="btn" id="table-view" aria-pressed={tableV} onclick={() => go({ table: tableV ? '' : '1', tp: '', tq: '' })}>Table view</button>
 </div>{/snippet}
 <!-- the to do list sits left and the drawing right; the drawing's controls sit over the drawing, never above the list -->
@@ -426,7 +431,7 @@
   <div class="graph" data-tour="fleet-map" hidden={tableV}>
     {#if !svc}
       <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
-      <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} data-sec={sec ? (carrierSet && carriersF?.known ? carriersF.total : 'unknown') : undefined} data-fact="security.carriers" aria-label="Fleet map grouped by {groupBy}.{sec ? (carrierSet ? ` Security lens: the ${factSaid(carriersF)} that carry an open advisory are drawn red.` : ' Security lens: no vulnerability evidence is read, so every service is Unknown.') : ''} The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
+      <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} data-sec={sec ? (carrierSet && carriersF?.state === 'known' ? carriersF.total : 'unknown') : undefined} data-fact="security.carriers" aria-label="Fleet map grouped by {groupBy}.{sec ? (carrierSet ? ` Security lens: the ${carriersF ? factSaid(carriersF) : "…"} that carry an open advisory are drawn red.` : ' Security lens: no vulnerability evidence is read, so every service is Unknown.') : ''} The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
       {#if !S}
         <div class="hud">
           <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if crumbs.length || away || pick}<button type="button" onclick={() => { if (pick) go({ [group]: '' }); fit(true); }}>{rootLabel}</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>{rootLabel}</bdi>{/if}</nav>

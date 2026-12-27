@@ -661,27 +661,7 @@ expires.`,
 			sb.Class = class
 			var rep block.Report
 			if planFile == "" && a.req.IntentDigest == "" && len(args) > 0 && len(a.set)+len(a.reset) > 0 {
-				// R14-34 (RC95): a change named with --set is tested as the plan
-				// pacto block plan answers for the same arguments, through the one
-				// resolver plan and publish read (an adapter's implements pinned to
-				// the digest the registry holds, NotPublished before the interface
-				// is), never the published block with the --set ignored
-				p, err := a.publishPlan("", args)
-				if err != nil {
-					return err
-				}
-				bc, err := a.caller(cmd, svc, d, p.Change)
-				if err != nil {
-					return err
-				}
-				bc.Sandbox = sb
-				ctx, k := app.WithBlockCaller(cmd.Context(), bc), d.blockKernel(svc)
-				planned, err := k.PlanChange(ctx, p.Change)
-				if err != nil {
-					return err
-				}
-				p.IntentDigest = planned.IntentDigest
-				return printBlockTest(cmd, v, a.output, k.TestPlan(ctx, p, opts))
+				return a.testSetPlan(cmd, svc, v, d, args, sb, opts)
 			}
 			if planFile == "" && a.req.IntentDigest == "" {
 				if len(args) == 0 {
@@ -700,20 +680,8 @@ expires.`,
 				if rep, err = a.testRef(cmd, svc, d, r, opts, attach, sb); err != nil {
 					return err
 				}
-			} else {
-				if attach {
-					return refusal.New(refusal.ArgumentInvalid, "--attach", "only a published block's verdict is attached: test it by its pinned reference")
-				}
-				p, err := a.publishPlan(planFile, args)
-				if err != nil {
-					return err
-				}
-				bc, err := a.caller(cmd, svc, d, p.Change)
-				if err != nil {
-					return err
-				}
-				bc.Sandbox = sb
-				rep = d.blockKernel(svc).TestPlan(app.WithBlockCaller(cmd.Context(), bc), p, opts)
+			} else if rep, err = a.testPlanFile(cmd, svc, d, planFile, args, attach, sb, opts); err != nil {
+				return err
 			}
 			return printBlockTest(cmd, v, a.output, rep)
 		},
@@ -732,6 +700,48 @@ expires.`,
 	f.BoolVar(&live, "live", false, "run a published adapter's live leg on the cluster your kubeconfig reaches; with --attach, attach its signed conformance proof")
 	f.StringVar(&binding, "binding", "", "with --live, the binding <offering>@<environment> whose platform values the live leg provisions with (an offering name reads under --registry)")
 	return cmd
+}
+
+// testSetPlan tests a change named with --set as the plan pacto block plan
+// answers for the same arguments (R14-34, RC95), through the one resolver
+// plan and publish read (an adapter's implements pinned to the digest the
+// registry holds, NotPublished before the interface is), never the
+// published block with the --set ignored.
+func (a *blockArgs) testSetPlan(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, args []string, sb app.BlockSandbox, opts block.TestOptions) error {
+	p, err := a.publishPlan("", args)
+	if err != nil {
+		return err
+	}
+	bc, err := a.caller(cmd, svc, d, p.Change)
+	if err != nil {
+		return err
+	}
+	bc.Sandbox = sb
+	ctx, k := app.WithBlockCaller(cmd.Context(), bc), d.blockKernel(svc)
+	planned, err := k.PlanChange(ctx, p.Change)
+	if err != nil {
+		return err
+	}
+	p.IntentDigest = planned.IntentDigest
+	return printBlockTest(cmd, v, a.output, k.TestPlan(ctx, p, opts))
+}
+
+// testPlanFile tests the draft a reviewed plan (--plan or --intent) would
+// publish; only a published block's verdict is attached.
+func (a *blockArgs) testPlanFile(cmd *cobra.Command, svc *app.Service, d deps, planFile string, args []string, attach bool, sb app.BlockSandbox, opts block.TestOptions) (block.Report, error) {
+	if attach {
+		return block.Report{}, refusal.New(refusal.ArgumentInvalid, "--attach", "only a published block's verdict is attached: test it by its pinned reference")
+	}
+	p, err := a.publishPlan(planFile, args)
+	if err != nil {
+		return block.Report{}, err
+	}
+	bc, err := a.caller(cmd, svc, d, p.Change)
+	if err != nil {
+		return block.Report{}, err
+	}
+	bc.Sandbox = sb
+	return d.blockKernel(svc).TestPlan(app.WithBlockCaller(cmd.Context(), bc), p, opts), nil
 }
 
 // liveTest is the live leg --live asks for: the platform values of

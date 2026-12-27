@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 )
 
 // The gate types a gate block of the platform map shows as that no Stage
@@ -123,12 +124,15 @@ func nameGate(seg *LadderSegment, name string, values map[string]any) {
 			if r := blockRule(t, values); r != "" {
 				seg.Gates[i].Rule = r + "; " + seg.Gates[i].Rule
 			}
+			if th := blockThreshold(t, values); th != nil {
+				seg.Gates[i].Threshold = th
+			}
 		}
 		return
 	}
 	rule := cmp.Or(blockRule(t, values), "Set by the gate block "+name)
 	// on is empty, never nil: no Stage on the step runs it, so a Stage's step reads it as not run here
-	seg.Gates = append(seg.Gates, SegmentGate{Type: t, Rule: rule + " (the platform map's; no Stage runs it yet)", State: GateClear, Block: name, on: map[string]bool{}})
+	seg.Gates = append(seg.Gates, SegmentGate{Type: t, Rule: rule + " (the platform map's; no Stage runs it yet)", State: GateClear, Block: name, Threshold: blockThreshold(t, values), on: map[string]bool{}})
 }
 
 // blockRule is the rule a gate block's values say in words, for the gate
@@ -150,6 +154,47 @@ func blockRule(t string, v map[string]any) string {
 		}
 	}
 	return ""
+}
+
+// blockThreshold is what a gate block's values set, as fields (RC10): a
+// progressive block's waves, sizes, wait and error budget, an approval
+// block's approvers, the figures blockRule says; nil for any other block, or
+// one that was not read.
+func blockThreshold(t string, v map[string]any) *facts.GateThreshold {
+	if v == nil {
+		return nil
+	}
+	if t == GateTypePerson {
+		who, _ := v["approvers"].([]any)
+		if len(who) == 0 {
+			return nil
+		}
+		th := &facts.GateThreshold{}
+		for _, w := range who {
+			th.Approvers = append(th.Approvers, fmt.Sprint(w))
+		}
+		return th
+	}
+	if t != GateTypeWaves {
+		return nil
+	}
+	num := func(k string) *int {
+		switch n := v[k].(type) {
+		case float64:
+			i := int(n)
+			return &i
+		case int:
+			return &n
+		}
+		return nil
+	}
+	th := &facts.GateThreshold{Waves: num("waves"), BudgetMin: num("budget")}
+	th.Wait, _ = v["wait"].(string)
+	sizes, _ := v["sizes"].([]any)
+	for _, s := range sizes {
+		th.Sizes = append(th.Sizes, fmt.Sprint(s))
+	}
+	return th
 }
 
 // wavesRule is a progressive gate block's rule in words: its waves, the

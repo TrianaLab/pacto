@@ -264,7 +264,7 @@ it('plans the cloud accounts the offering\'s claims may reach, beside Change ada
 it('turns every How it is built editor into a proposal, its action named, with the reason when the person may not change the offering (cold test 11 B5, 12 C23)', async () => {
   const { session } = await import('../../../lib/session.svelte.ts');
   const was = session.data;
-  session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+  session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
   // cold test 14 B1: a proposal plans as its ask stores it, on top of the person's open draft
   const plan = vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ intentDigest: 'sha256:p', refusals: [] } as never);
   const ask = vi.spyOn(api, 'blockDraftAsk').mockResolvedValue({} as never);
@@ -305,7 +305,7 @@ it('turns every How it is built editor into a proposal, its action named, with t
 it('previews a second proposal with the first change of the open draft, field by field', async () => {
   const { session } = await import('../../../lib/session.svelte.ts');
   const was = session.data;
-  session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+  session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
   // the server's one field diff (plan.changes), the same the draft's card and its review read
   vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ kind: 'offering', name: 'postgresql', intentDigest: 'sha256:p', refusals: [], declarations: 'version: 1.0.0\n', base: 'version: 1.0.0\n',
     changes: [{ key: 'adapter', from: 'oci://r/acme/cloudnativepg:1.1.0@sha256:aa', to: 'oci://r/acme/awsRds:1.1.0@sha256:bb' }, { key: 'adapterValues.region', from: '', to: 'eu-west-1' }, { key: 'allowedAccounts', from: '', to: '123456789012' }],
@@ -329,7 +329,7 @@ it('previews a second proposal with the first change of the open draft, field by
 it('reads the open draft: pending badges and a dialog that starts from its values', async () => {
   const { session } = await import('../../../lib/session.svelte.ts');
   const was = session.data;
-  session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+  session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
   (await import('../../data/core.ts')).forget();
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd1', kind: 'offering', name: 'postgresql', author: 'alice@example.com', authorSource: 'reviewed', actorClass: 'person', intentDigest: 'sha256:a', createdAt: '', expiresAt: '',
     fields: ['adapter', 'allowedAccounts'], baseDigest: 'sha256:1', set: { allowedAccounts: ['123456789012'], adapter: 'oci://r/aws-rds:2.0.0@sha256:z' }, notPublishable: 'you planned this draft yourself' }], hidden: 0, asOf: '' } as never);

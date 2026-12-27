@@ -1,9 +1,10 @@
 // Home's data (#600, phase M4): the getters the Home, feed and drill builders read, filled from the generated SDK
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
+import { teamKey } from './identity.ts';
 import type { write } from '../write.ts';
 import { clusterPending } from '../flows/states.ts';
 import { api, type ApiError, type ProductAttentionList, type ProductOverview } from '../../../lib/api.ts';
-import { actions, openAct, canAct, mayNow, objRef, OP_VERB, type Verb } from '../../kit/acting.ts';
+import { actions, openAct, canAct, mayNow, objRef, OP_VERB, door, type Verb } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
 import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { actor } from '../../../lib/session.svelte.ts';
@@ -128,12 +129,12 @@ const PROMOTE = 'delivery.pacto.trianalab.io/promote';
 const promoteTitle = (d: { service?: string; toVersion?: string; to?: string; stage: string }) => `Promote ${d.service ?? ''} ${d.toVersion ?? ''} to ${d.to || d.stage}`.replace(/\s+/g, ' ');
 export const decisionAction = (type: string) => (type === PROMOTE ? 'Promote' : 'Approve');
 // winsOf on the server's run-record totals: what Pacto stopped, cleared and protected in the window, each one a real
-// count that opens its own list; a total the host does not answer is left out, never shown as zero.
+// count that opens its own list; a total the host does not answer is left out, never shown as zero. The gate verdicts are
+// served metric facts and not on the stats answer (RC13, lib/api.ts ProductStats).
 export function winsOf(t: NonNullable<Awaited<ReturnType<typeof api.stats>>['totals']> | undefined): Win[] {
   if (!t) return [];
   const W: Win[] = [];
   if (t.breakingCaught?.distinct) W.push({ k: 'breaking', n: t.breakingCaught.distinct, t: `${plural(t.breakingCaught.distinct, 'breaking change')} stopped at the gate before production`, s: `Caught in ${plural(t.breakingCaught.runs, 'run')}`, h: '#/metrics' });
-  if (t.gates?.clear) W.push({ t: `${plural(t.gates.clear, 'change')} went through the gate`, s: `${fmt(t.gates.blocked)} blocked, ${fmt(t.gates.unverified)} unverified`, h: '#/audit' });
   if (t.consumersProtected?.count) W.push({ t: `${plural(t.consumersProtected.count, 'consumer')} checked on every change`, s: t.consumersProtected.unknown ? `${fmt(t.consumersProtected.unknown)} more could not be checked` : 'Each one was checked before the change shipped', h: '#/metrics' });
   return W;
 }
@@ -434,7 +435,9 @@ export function installPalette(wait = 200) {
         // only a service the person may change brings Change and Add (cold test 4 M11): its owner as the search read it
         // R13-01 (RC85): every permission here is asked of the service itself (its ObjRef): the server reads its owner
         // R12-01: the one served permission (person.may) awaited, never read while it loads
-        const may = new Map(await Promise.all(named.map(async (n) => [n, (await mayNow({ ref: objRef('service', n), verb: 'edit' })).allowed] as const)));
+        // RC85: an answer Pacto could not get this time still offers the command, a link whose page reads the answer again
+        // before it acts (door, R14-01); only a refusal drops it
+        const may = new Map(await Promise.all(named.map(async (n) => [n, door(await mayNow({ ref: objRef('service', n), verb: 'edit' }))] as const)));
         // R7-11: an environment the search names ('freeze payments prod') picks that Stage
         const want = envWord(s);
         // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):
@@ -461,7 +464,7 @@ export function installPalette(wait = 200) {
         const offHits = ents.filter((e) => e.k === 'Offering').map((e) => e.t), offNamed = offHits.includes(ft) ? offHits.filter((t) => t === ft) : offHits.length === 1 ? offHits : [];
         // every Stage operation is offered only when the one permission check allows it (canAct)
         await Promise.all(named.flatMap((n) => [...new Set(Object.values(OP_VERB))].map((verb) => mayNow({ ref: objRef('service', n), verb: verb as Verb }))));
-        const can = (n: string) => (op: string) => canAct(objRef('service', n), op, n).allowed;
+        const can = (n: string) => (op: string) => door(canAct(objRef('service', n), op, n));
         const hits = [...noData, ...named.flatMap((n) => [...svcCommands(n, may.get(n) ?? false, stageOf.get(n), can(n)), ...(may.get(n) ? (stagesOf.get(n) ?? []).slice(1).flatMap((st) => opCommands(n, st, can(n))) : [])]), ...offNamed.flatMap(offCommands), ...boxCmds, ...ents, ...stages, ...advs, ...places];
         const sure = await Promise.all(hits.map(addsOne));
         if (seq !== palSeq) return;
@@ -482,7 +485,7 @@ const refusalText = async (r: { message?: string; code?: string; cli?: string; c
 const digests = new Map<string, { intentDigest: string; signTicket?: string }>();
 // ownerOfService is the team that owns svc as the fleet names it ('' when Pacto reads none)
 export const ownerOfService = async (svc: string): Promise<string> =>
-  ((await Promise.resolve().then(() => api.fleetEntities({ name: svc, kinds: ['service'], limit: 1 })).catch(() => null))?.entities?.[0]?.owner ?? '').replace(/^team[:-]/, '');
+  teamKey((await Promise.resolve().then(() => api.fleetEntities({ name: svc, kinds: ['service'], limit: 1 })).catch(() => null))?.entities?.[0]?.owner ?? '');
 export async function acceptPlan(id: string): Promise<ActionPlan | null> {
   const svc = id.replace(/^accept:range:/, '');
   if (svc === id) return null;

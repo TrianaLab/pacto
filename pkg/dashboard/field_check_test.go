@@ -117,7 +117,7 @@ func TestFieldCheckNamesTheServerHolds(t *testing.T) {
 		t.Errorf("golden paths %v, a kind with no names %v", got, none)
 	}
 	me := NewServer(Options{Fleet: fleetOf(teamsQuery(t)), Auth: &Auth{State: carol}, OwnerPolicy: growthPolicy})
-	if got := me.entityNames(ctx, "team"); !reflect.DeepEqual(got[len(got)-3:], []string{"growth", "team-a", "team-b"}) {
+	if got := me.entityNames(ctx, "team"); !reflect.DeepEqual(got[len(got)-3:], []string{"growth", "a", "b"}) { // each named once by contract.TeamName
 		t.Errorf("the caller's own teams count: %v", got)
 	}
 	observed := NewServer(Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{}))})

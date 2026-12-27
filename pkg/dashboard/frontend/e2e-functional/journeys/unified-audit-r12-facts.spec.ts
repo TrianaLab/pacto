@@ -54,7 +54,7 @@ test.describe('UC-PROMOTE', () => {
     const count = async (show: string) => {
       await page.goto(`?live=0#/delivery?focus=env:prod&show=${show}`);
       await settled(page);
-      const h = page.locator('[data-fact="environment.services"]').first();
+      const h = page.locator('[data-fact="services.staged"]').first();
       await expect(h).toBeVisible();
       await expect(h).not.toHaveText('…');
       return page.locator('[data-env-stage]').count();

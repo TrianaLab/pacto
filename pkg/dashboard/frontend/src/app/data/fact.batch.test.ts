@@ -14,8 +14,8 @@ describe('fact batches', () => {
       return { facts: [{ key: String(keys), total: 3, known: true, rows: [], unit: 'x', scope: {}, asOf: '' }] } as never;
     });
     const [good, bad] = await Promise.all([factNow('good', { team: 'team:a' }), factNow('bad', { team: 'team:a' })]);
-    expect(good.known && good.total).toBe(3);
-    expect(bad.known).toBe(false);
+    expect(good.state === 'known' && good.total).toBe(3);
+    expect(bad.state).toBe('unknown');
     expect(spy.mock.calls.map(([q]) => q.keys)).toEqual(['good,bad', 'good', 'bad']);
   });
 });

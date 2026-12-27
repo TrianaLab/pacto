@@ -38,7 +38,7 @@
   let t = $state(''), dri = $state(''), s = $state(''), dom = $state(''), teamOk = $state(true);
   const hasDomain = $derived(kind === 'service' && domain !== undefined);
   // U04: a pick that takes away the person's own right says so before the plan
-  const lost = $derived(ownerLossWords(`this ${what}`, owner, t.trim(), (o: string) => may({ owner: o || '\u0000', verb: 'own' }).allowed));
+  const lost = $derived(ownerLossWords(`this ${what}`, owner, t.trim(), (o: string) => may({ owner: o || '\u0000', verb: 'own' })));
   let cs = $state<Contact[]>([]);
   // the team picker (round 3 W15, RC38): every team Pacto reads is listed before anything is typed, one click picks it
   let teams = $state<string[]>([]);

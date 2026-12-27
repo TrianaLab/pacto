@@ -27,8 +27,10 @@ const realGroups = (by: 'team' | 'domain') => (demoMap as Record<string, DemoGro
 let app: ReturnType<typeof mount> | null = null;
 afterEach(() => { if (app) unmount(app); app = null; document.body.innerHTML = ''; });
 // the error figure a page draws: Home's row by its data-fact span, a page header by its verdict or its ✕
-const homeRow = (key: string) => { const label = realGroups('team').concat(realGroups('domain')).find((g) => g.key === key)?.label || key; const a = document.querySelector(`#map-list a[data-ent$=":${label}"]`) as HTMLElement | null; return a?.closest('li')?.querySelector('[data-fact="services.error"]')?.textContent?.match(/✕\s*(\d+)/)?.[1] ?? (a ? '0' : null); };
+const homeRow = (key: string) => { const label = realGroups('team').concat(realGroups('domain')).find((g) => g.key === key)?.label || key; const a = document.querySelector(`#map-list li a[data-ent$=":${label}"]`) as HTMLElement | null; return a?.closest('li')?.querySelector('[data-fact="services.error"]')?.textContent?.match(/✕\s*(\d+)/)?.[1] ?? (a ? '0' : null); };
 
+// the lists are pages of the served teams.attention and domains.attention rows (kit/FactList): page until the row is drawn
+const pagedTo = async (key: string, page: string, base: string) => { for (let p = 1; p <= 8 && !document.querySelector(`#map-list li a[data-ent$=":${realGroups('team').concat(realGroups('domain')).find((g) => g.key === key)?.label || key}"]`); p++) { location.hash = `${base}&${page}=${p}`; await settle(); } };
 describe('one key, one number on every page (R11-01)', () => {
   const teams = scoped('services.error', 'team');
   const domains = scoped('services.error', 'domain');
@@ -41,9 +43,10 @@ describe('one key, one number on every page (R11-01)', () => {
     location.hash = '#/?group=team';
     app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'team', groups: around('team', team) as never }), group: 'team', clusters: null } });
     await settle();
+    await pagedTo(team, 'olp', '#/?group=team');
     const onHome = homeRow(team);
     unmount(app); app = null; document.body.innerHTML = '';
-    const d = { meta, entityStatus: es, entity: { kind: 'owner', key: team, label: team.replace(/^team:/, '') }, owner: { services: { total: 0, items: [] } } };
+    const d = { meta, entityStatus: es, entity: { kind: 'owner', key: team, label: team.slice(team.indexOf(':') + 1) }, owner: { services: { total: 0, items: [] } } };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
     await settle();
     const onPage = document.querySelector('.ph')?.textContent?.match(/(\d+) (?:services? (?:has|have) an error|errors?)/)?.[1] ?? document.querySelector('.ph')?.textContent;
@@ -57,7 +60,7 @@ describe('one key, one number on every page (R11-01)', () => {
     app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'team', groups: realGroups('team') as never }), group: 'team', clusters: null } });
     await settle();
     const want = Object.fromEntries(teams);
-    const chips = [...document.querySelectorAll<HTMLAnchorElement>('#map-list .ofoot a.chipl')].map((a) => [a.dataset.ent!.replace(/^team:/, ''), a.textContent!.match(/✕\s*(\d+)/)?.[1]] as const);
+    const chips = [...document.querySelectorAll<HTMLAnchorElement>('#map-list .ofoot a.chipl')].map((a) => [a.dataset.ent!.slice(a.dataset.ent!.indexOf(':') + 1), a.textContent!.match(/✕\s*(\d+)/)?.[1]] as const);
     expect(chips.length, 'the Most errors chips are drawn').toBeGreaterThan(0);
     const key = (label: string) => realGroups('team').find((g) => (g.label || g.key) === label)?.key ?? label;
     for (const [label, n] of chips) expect([label, Number(n)]).toEqual([label, want[key(label)]]);
@@ -67,6 +70,8 @@ describe('one key, one number on every page (R11-01)', () => {
     location.hash = '#/?group=domain';
     app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'domain',  groups: around('domain', dom) as never }), group: 'domain', clusters: null } });
     await settle();
+    // the ranked list is a page of the served domains.attention rows (RC12): a domain past the seventh is on a later page
+    await pagedTo(dom, 'mlp', '#/?group=domain');
     const onHome = homeRow(dom);
     unmount(app); app = null; document.body.innerHTML = '';
     const d = { meta, entityStatus: es, entity: { kind: 'domain', key: dom, label: dom }, domain: { services: { total: 0, items: [] } } };
@@ -88,10 +93,11 @@ describe('services.warning: one number on Home and the team page', () => {
     location.hash = '#/?group=team';
     app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'team', groups: around('team', team) as never }), group: 'team', clusters: null } });
     await settle();
-    const a = document.querySelector(`#map-list a[data-ent$=":${realGroups('team').find((g) => g.key === team)?.label || team}"]`) as HTMLElement | null;
+    await pagedTo(team, 'olp', '#/?group=team');
+    const a = document.querySelector(`#map-list li a[data-ent$=":${realGroups('team').find((g) => g.key === team)?.label || team}"]`) as HTMLElement | null;
     const onHome = a?.closest('li')?.querySelector('[data-fact="services.error"]')?.textContent?.match(/▲\s*(\d+)/)?.[1];
     unmount(app); app = null; document.body.innerHTML = '';
-    const d = { meta, entityStatus: es, entity: { kind: 'owner', key: team, label: team.replace(/^team:/, '') }, owner: { services: { total: 0, items: [] } } };
+    const d = { meta, entityStatus: es, entity: { kind: 'owner', key: team, label: team.slice(team.indexOf(':') + 1) }, owner: { services: { total: 0, items: [] } } };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
     await settle();
     const onPage = document.body.textContent?.match(/▲ (\d+)/)?.[1];

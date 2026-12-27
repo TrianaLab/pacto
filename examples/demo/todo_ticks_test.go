@@ -63,19 +63,7 @@ func TestTodoTicksKeepCountAndRows(t *testing.T) {
 		if i == 0 {
 			first = mine
 		}
-		for _, k := range keys {
-			if mine[k].Total != first[k].Total {
-				t.Errorf("tick %d: team payments %s moved %d -> %d with nobody acting", i, k, first[k].Total, mine[k].Total)
-			}
-		}
-		for _, k := range keys {
-			if x := got[k]; x.Known && x.Total != len(x.Rows) {
-				t.Errorf("tick %d: %s counts %d over %d rows", i, k, x.Total, len(x.Rows))
-			}
-		}
-		if v, d, fx, r := got["todo.view"], got["todo.decide"], got["todo.fix"], got["todo.review"]; v.Total != d.Total+fx.Total+r.Total {
-			t.Errorf("tick %d: todo.view counts %d, its parts %d + %d + %d", i, v.Total, d.Total, fx.Total, r.Total)
-		}
+		checkTodoTick(t, i, keys, first, mine, got)
 		t.Logf("tick %d: %d timers, to do %d (decide %d)", i, len(queue), got["todo.view"].Total, got["todo.decide"].Total)
 		now := got["todo.decide"].Rows
 		for _, w := range waited {
@@ -84,5 +72,22 @@ func TestTodoTicksKeepCountAndRows(t *testing.T) {
 			}
 		}
 		waited = now
+	}
+}
+
+// checkTodoTick: at tick i team payments' figures are the first tick's, every
+// figure counts its rows and the whole is its parts.
+func checkTodoTick(t *testing.T, i int, keys []string, first, mine, got map[string]facts.Fact) {
+	t.Helper()
+	for _, k := range keys {
+		if mine[k].Total != first[k].Total {
+			t.Errorf("tick %d: team payments %s moved %d -> %d with nobody acting", i, k, first[k].Total, mine[k].Total)
+		}
+		if x := got[k]; x.Known && x.Total != len(x.Rows) {
+			t.Errorf("tick %d: %s counts %d over %d rows", i, k, x.Total, len(x.Rows))
+		}
+	}
+	if v, d, fx, r := got["todo.view"], got["todo.decide"], got["todo.fix"], got["todo.review"]; v.Total != d.Total+fx.Total+r.Total {
+		t.Errorf("tick %d: todo.view counts %d, its parts %d + %d + %d", i, v.Total, d.Total, fx.Total, r.Total)
 	}
 }

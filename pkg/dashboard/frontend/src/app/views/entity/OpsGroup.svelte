@@ -50,7 +50,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Term from '../../kit/Term.svelte';
   import { openDialog, closeDialog, toast, ui } from '../../ui.svelte.ts';
-  import { toastAct, windowed, objRef } from '../../kit/acting.ts';
+  import { toastAct, windowed, objRef, when } from '../../kit/acting.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { teamHref } from '../../data/shell/identity.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -87,7 +87,7 @@
   // the owner is read here too when the page names none, for the words that name the team asked (who may act is the
   // server's, by the object: permOf)
   $effect(() => { if (ownerProp) return; const s = svc; resolve('service', s).then((r) => (r && !('candidates' in r) ? detail('service', r.key) : null)).then((d) => { if (s === svc && d && isServiceDetail(d)) owner = d.entity.owner ?? ''; }, () => {}); });
-  const consumers = $derived(CF?.known ? CF.total : undefined);
+  const consumers = $derived(CF?.state === 'known' ? CF.total : undefined);
 
   type Op = (typeof DAY2)[number];
   // the one rule for what the row offers (flow audit B5): only the operation that fits the Stage's state. Freeze when it is
@@ -121,7 +121,9 @@
   const ref = $derived(box ? objRef('databox', `${svc}/${box}`) : objRef('service', svc));
   const permOf = (id: string): May => canAct(ref, id, svc);
   const sec = $derived(permOf('restart'));
-  const may = $derived(sec.allowed);
+  // RC85: operate, read-only (a refusal: who can and the ask) or reading (what Pacto reads, never read-only meanwhile)
+  const ops = $derived(when(sec, { loading: 'reading', allowed: 'operate', refused: 'ro' }));
+  const may = $derived(ops === 'operate');
   let opDenied = $state<May | null>(null);
   // the service's Stages in other environments, to pick from when it has none in env; at is the environment the dialog acts in
   let others = $state<{ namespace: string; stage: string; environment: string }[]>([]);
@@ -285,10 +287,11 @@
   // it opens only when stageOps lists it for the Stage as read (W21 RC11): it waits for that read, and an operation that does
   // not apply now says so in place of a dialog that would plan it
   let opMiss = $state('');
-  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); const r = row; if (!o || (!box && !r) || permOf(o[0]).loading) return; untrack(() => { if (!permOf(o[0]).allowed) { opDenied = permOf(o[0]); if (box) toast(opDenied.why, 6000); } else if (box || (r && opApplies(o[0], stateOf(r), { bgMore }))) open(o); else opMiss = `${o[1]} does not apply to ${svc} in ${env} now.`; history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
+  $effect(() => { const id = new URLSearchParams(location.hash.split('?')[1] ?? '').get('op'); const o = DAY2.find((x) => x[0] === id); const r = row; const verdict = o ? when(permOf(o[0]), { loading: null, allowed: 'go', refused: (x) => x }) : null; if (!o || (!box && !r) || !verdict) return; untrack(() => { if (verdict !== 'go') { opDenied = verdict; if (box) toast(verdict.why, 6000); } else if (box || (r && opApplies(o[0], stateOf(r), { bgMore }))) open(o); else opMiss = `${o[1]} does not apply to ${svc} in ${env} now.`; history.replaceState(history.state, '', location.pathname + location.search + withQ(location.hash, { op: null })); }); });
   const open = (o: Op) => {
-    const p = permOf(o[0]);
-    if (!p.allowed) { opDenied = p; toast(p.why, 6000); return; }
+    // RC85: a refusal names who can (opDenied); while the answer loads the dialog waits, said once, never a refusal
+    const stop = when(permOf(o[0]), { loading: (l) => { toast(l.why, 6000); return true; }, allowed: false, refused: (x) => { opDenied = x; toast(x.why, 6000); return true; } });
+    if (stop) return;
     op = o; plan = null; fail = ''; looked = false; stage = null; others = []; at = env; undo = null; cand = null;
     boxRestore = null; boxRuns = null; boxWhy = ''; boxRange = null; boxRead = null; f = F0(); pitFrom = '';
     // cold test 12 C9: with no environment chosen nothing is read for one: the dialog asks where first
@@ -405,8 +408,8 @@
   async function go(o: Op) {
     if (busy) return;
     // the send reads the same permission: a denied person sends nothing and sees no "being sent" toast
-    const p = permOf(o[0]);
-    if (!p.allowed) { fail = p.why; return; }
+    const stop = when(permOf(o[0]), { loading: (l) => l.why, allowed: '', refused: (x) => x.why });
+    if (stop) { fail = stop; return; }
     await stageRead;
     // a rollback names the change it undoes (undoes): with none on the Stage there is nothing to plan, said beside the Stage
     if (!validation(needs(o)).ok) { tried = true; return; }
@@ -472,12 +475,13 @@
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
   {#if ap && asks(op) && level !== 'observe'}<div class="callout" data-must-approve><p>Before it runs, {approvalLine(teams, { agent })}. Sending it puts it in their To decide.</p><Approvers {teams} {me} /></div>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
-  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], ref, what: svc, off: (op[0] === 'break-glass' ? bgOff : '') || (op[0] === 'rollback' && undo && !undo.ok ? undo.why || NOTHING_TO_UNDO : '') || (looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || v.of('pitr') || fc.of('reason') || planOff) }} class="btn primary" {busy} whyId="ops-why" whyShared onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if !permOf(op[0]).allowed}<!-- the permission comes first: Act says who can act -->{:else if op[0] === 'break-glass' && bgOff}<span class="more" id="ops-why" data-why-disabled data-bg-off>{bgOff}</span>{:else if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<!-- R14-13 (RC60): the fixing action is a link to where a member is added, never a sentence with no way to it --><span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}{#if teams[0]}{' '}<a href={teamHref(teams[0])} data-dclose="1" data-nobody-fix>Add a member to the owner policy of team {teams[0]}</a>{/if}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{:else if fc.of('reason')}<span class="more" id="ops-why" data-why-disabled data-why-reason>{fc.of('reason')}</span>{:else if planOff}<span class="more" id="ops-why" data-why-disabled data-why-plan>{planOff}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
+  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], ref, what: svc, off: (op[0] === 'break-glass' ? bgOff : '') || (op[0] === 'rollback' && undo && !undo.ok ? undo.why || NOTHING_TO_UNDO : '') || (looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || v.of('pitr') || fc.of('reason') || planOff) }} class="btn primary" {busy} whyId="ops-why" whyShared onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if !when(permOf(op[0]), { loading: false, allowed: true, refused: false })}<!-- the permission comes first: Act says who can act -->{:else if op[0] === 'break-glass' && bgOff}<span class="more" id="ops-why" data-why-disabled data-bg-off>{bgOff}</span>{:else if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<!-- R14-13 (RC60): the fixing action is a link to where a member is added, never a sentence with no way to it --><span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}{#if teams[0]}{' '}<a href={teamHref(teams[0])} data-dclose="1" data-nobody-fix>Add a member to the owner policy of team {teams[0]}</a>{/if}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{:else if fc.of('reason')}<span class="more" id="ops-why" data-why-disabled data-why-reason>{fc.of('reason')}</span>{:else if planOff}<span class="more" id="ops-why" data-why-disabled data-why-plan>{planOff}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
 {/if}{/snippet}
 
 <!-- audit r3 W17: no card titled Operations with nothing to operate: a service Pacto sees no Stage of draws none -->
 {#if !box && !(may && row && !row.stage && !row.others)}<section class="card ops" aria-labelledby="ops-h-{env}"><h3 class="h4" id="ops-h-{env}">Operations <span class="more">{svc} in {env}</span></h3>
-  {#if !may}<p class="more" data-ops-ro>{sec.why} {#if sec.who}<WhoCan owner={sec.who} what="operate {svc}" />{/if}</p>
+  {#if ops === 'reading'}<p class="more" data-ops-reading>{sec.why}</p>
+  {:else if ops === 'ro'}<p class="more" data-ops-ro>{sec.why} {#if sec.who}<WhoCan owner={sec.who} what="operate {svc}" />{/if}</p>
   {:else if !row}<p class="more" data-ops-reading>Reading the Stage of {svc} in {env}.</p>
   {:else}{#if opMiss}<p class="callout" role="status" data-op-miss>{opMiss}</p>{/if}{#if opDenied}<p class="callout" role="status" data-op-denied>{opDenied.why} {#if opDenied.who}<WhoCan owner={opDenied.who} what="operate {svc}" />{/if}</p>{/if}<p class="more">Each operation is planned first, follows the operation policy and lands in the Audit log.</p>
   <p class="more ops-facts">Scaling 0 to {top ?? '…'} replicas{#if facts?.replicas != null}, {facts.replicas} now{/if} · {#if facts?.quota && room != null}ResourceQuota {facts.quota}: pods {facts.podsUsed} of {facts.pods} used, room for {room} more{:else if facts && !facts.why}no ResourceQuota limits pods in {facts.namespace}{:else}Pacto reads no ResourceQuota of {possessive(svc)} namespace{/if} · {#if claims.includes('postgresql')}postgresql <Term k="claim" text="claim" />{#if ptDays}: point-in-time window {plural(ptDays, 'day')} ({facts?.pointInTimeVia}){:else}: Pacto reads no point-in-time window in its namespace{/if}{:else}no <Term k="claim" text="claim" /> supports point-in-time recovery{/if}</p>

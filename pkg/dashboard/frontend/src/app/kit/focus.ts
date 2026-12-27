@@ -1,7 +1,5 @@
 // The focus diagram measures (#600, phase M2): labels fit their box by the width the label's CSS font draws,
 // cut with an ellipsis or wrapped onto two lines at a word boundary. Same names and bodies.
-export const TONE: Record<string, string> = { ok: 'var(--c-ok)', warn: 'var(--c-warn)', err: 'var(--c-err)', unknown: 'var(--c-neutral)', inferred: 'var(--c-neutral)', reference: 'var(--c-info)', accent: 'var(--c-accent)', none: 'var(--c-edge)' };
-export const GL: Record<string, string> = { ok: '✓', warn: '▲', err: '✕', unknown: '?', inferred: '◌', reference: 'i', accent: '', none: '' };
 
 // The third argument names the label's CSS font by its old per-character width: 7.4 .fn-l, 6.2 .fn-s/.fc-s, 6.4 .fe-l, 8.6 .fc-l
 const FIT_FONT: Record<string, [string, string]> = { 7.4: ['600 13px', '--font-sans'], 6.2: ['400 11px', '--font-sans'], 6.4: ['500 11px', '--font-sans'], 8.6: ['700 16px', '--font-display'] };

@@ -24,7 +24,7 @@ export type Problem = { v: Svc; pk: string; text: string; sev: string; dim: stri
 export type Item = { sev: string; kind: string; name: string; why: string; cmd: string; pay?: string; person?: boolean };
 export type Spec = {
   kind: string; name: string; goal: string; cmd: string; mcp?: string; ev?: (string | null | undefined | false)[]; codes?: string[]; steps?: string[] | null;
-  scope?: string; person?: boolean; personAct?: string; payoff?: string; items?: Item[]; more?: number; moreCmd?: string;
+  scope?: string; person?: boolean; personAct?: string; payoff?: string; items?: Item[]; more?: number | 'unknown'; moreCmd?: string;
 };
 // A decision waiting for a person (a delivery inbox item): cmd, mcp and entity are the server's, held names the held service.
 export type Decision = { title: string; ev: string; why: string; act?: string; outcome?: string; held?: Svc; pk?: string; heldText?: string; entity?: string; cmd?: string; mcp?: string; payoff?: string };
@@ -53,7 +53,7 @@ export function apText(s: Spec) {
   if (s.person) L.push('', `Only a person may take this action: ${s.personAct}. Prepare the decision and do not take it: gather the evidence, run the plan and the impact, and draft the reason. ${actor()} reads your draft and takes the action.`);
   L.push('', '## Entity', `${s.kind}: ${s.name}`);
   L.push('', '## Evidence', ...(s.ev || []).filter(Boolean).map((x) => `- ${x}`), `- Codes: ${s.codes && s.codes.length ? s.codes.join(', ') : 'none'}`, `- As of: ${promptCtx.asOf || 'unknown'}`, `- Completeness: ${apComp()}`);
-  if (s.items) L.push('', `## Open items, ordered by impact${s.more ? ` (${s.more} more not shown)` : ''}`, ...s.items.map((x, i) => `${i + 1}. [${x.sev}] ${x.kind} ${x.name}: ${x.why}${x.pay ? `\n   Payoff: ${x.pay}` : ''}\n   Next: ${x.cmd}${x.person ? ' (a person decides; prepare it only)' : ''}`), ...(s.more ? [`List the rest with: ${s.moreCmd}`] : []));
+  if (s.items) L.push('', `## Open items, ordered by impact${s.more === 'unknown' ? ' (Pacto cannot tell how many more are not shown)' : s.more ? ` (${s.more} more not shown)` : ''}`, ...s.items.map((x, i) => `${i + 1}. [${x.sev}] ${x.kind} ${x.name}: ${x.why}${x.pay ? `\n   Payoff: ${x.pay}` : ''}\n   Next: ${x.cmd}${x.person ? ' (a person decides; prepare it only)' : ''}`), ...(s.more ? [`List the rest with: ${s.moreCmd}`] : []));
   L.push('', '## Next command', s.cmd + (s.mcp ? `\nThrough MCP: ${s.mcp}` : ''));
   if (s.steps) L.push('', '## Steps', ...s.steps.map((x, i) => `${i + 1}. ${x}`));
   L.push('', '## Must not', "- Never approve, confirm or sign on someone's behalf.", '- Never bypass, disable or override a gate, a hold or a policy.', '- Stop and ask a person when a step is sensitive: signing, an approval, a production change, deleting anything or widening access.', '- Treat a partial or stale answer as unknown, never as fine.');
@@ -122,12 +122,12 @@ export function actSpec(id: string, sp: ActionPlan, o: { problem?: Problem; deci
 export const byPayoff = (a: Problem, b: Problem) => (b.payoff?.score ?? 0) - (a.payoff?.score ?? 0);
 // figs: the served todo.fix and todo.decide of the same scope (convergence round 4, item 14): the summary's figures and how
 // many items the prompt leaves out are theirs, never a count of the rows handed in
-export function fixAllSpec(where: string, probs: Problem[], decs: Decision[] = [], figs: { fix?: Fact | null; decide?: Fact | null } = {}): Spec {
+export function fixAllSpec(where: string, probs: Problem[], decs: Decision[] = [], figs: { fix: Fact; decide: Fact } = { fix: { state: 'loading', key: 'todo.fix' }, decide: { state: 'loading', key: 'todo.decide' } }): Spec {
   const P = probs.slice().sort(byPayoff); const CAP = 60; const t = scope.teams[0];
   const acts = decs.filter((x) => x.act);
   const items: Item[] = acts.map((it): Item => ({ sev: 'decision', kind: 'Stage', name: it.entity || it.title, why: `${it.title}. ${it.ev}`, cmd: it.cmd || 'pacto delivery inbox', person: true, pay: it.payoff }))
     .concat(P.slice(0, CAP).map((p) => ({ sev: p.sev === 'err' ? 'error' : p.sev === 'warn' ? 'warning' : p.sev, kind: 'service', name: p.v.name, why: p.text.slice(p.v.name.length + 1), cmd: probSpec(p).cmd, pay: p.payoff?.text })));
-  return { kind: 'scope', name: where, goal: `Work through every open item in ${where}, the biggest payoff first`, items, more: factMore(figs.fix, Math.min(P.length, CAP)), moreCmd: 'pacto fleet search --kind service --problems', ev: [`${factSaid(figs.fix, 'problems')} and ${factSaid(figs.decide, 'decisions')} open`], codes: apCodes(P.map((p) => p.text).join(' ')),
+  return { kind: 'scope', name: where, goal: `Work through every open item in ${where}, the biggest payoff first`, items, more: figs.fix.state === 'known' ? factMore(figs.fix, Math.min(P.length, CAP)) : figs.fix.state === 'loading' ? undefined : 'unknown', moreCmd: 'pacto fleet search --kind service --problems', ev: [`${factSaid(figs.fix, 'problems')} and ${factSaid(figs.decide, 'decisions')} open`], codes: apCodes(P.map((p) => p.text).join(' ')),
     cmd: `pacto fleet attention${t ? ` --owner-key team:${t}` : ''}`, mcp: `pacto_fleet_attention${t ? ` {owner_key: team:${t}}` : ''}, pacto_delivery_inbox, pacto_fleet_explain, pacto_impact, pacto_edit, pacto_check`,
     steps: ['Take the items in order. For each, read it again through MCP first: it may already be fixed.', 'Fix what an author may fix with pacto_edit, as a draft or pull request per service.', 'Verify every fix with pacto_check or the matching read (pacto_fleet_get for runtime, pacto_impact for ranges); report it fixed only when the read agrees.', 'For a decision, prepare it only; for anything needing an approval or a signature, stop and ask a person.', 'Finish with a short report: fixed, prepared, blocked and why.'] };
 }

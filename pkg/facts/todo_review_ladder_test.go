@@ -21,7 +21,7 @@ func TestTodoReviewLadder(t *testing.T) {
 	in := Input{Q: fleet.NewQuery(snap), Live: &Live{
 		Drafts: func() ([]Draft, error) { return nil, nil },
 		Ladder: func() (string, error) { return digest, nil },
-		Mine:   []string{"team:payments"},
+		Caller: &Caller{Mode: "shared", Teams: []string{"team:payments"}},
 	}}
 	for _, c := range []struct {
 		s    Scope

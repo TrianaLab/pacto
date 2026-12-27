@@ -89,7 +89,7 @@
   // whom it reaches: the served services with a Stage on those ladders (pkg/facts ladders.services), each once, never a sum
   // of each ladder's own count (a service on two ladders counted twice)
   const held = $derived(touched.length ? fact('ladders.services', { object: touched.map((l) => l.name).join(',') }) : null);
-  const holds = $derived(touched.length ? `It applies to ${factSaid(held)} on the ${touched.map((l) => l.name).join(', ')} ${touched.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.` : '');
+  const holds = $derived(touched.length && held ? `It applies to ${factSaid(held)} on the ${touched.map((l) => l.name).join(', ')} ${touched.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.` : '');
   // R6-10 (RC46): Discard is the one removal of a draft (data/facts removeDraft): 10 s Undo puts the draft back whole, and
   // a proposal of it that still waits is named
   const show = (x: EdDraft) => { if (draft && onedit) onedit(x); else own = x; };

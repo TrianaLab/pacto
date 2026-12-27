@@ -3,11 +3,11 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import DrillCause from './DrillCause.svelte';
-import { FAMILY } from './cause.ts';
+import { CATEGORIES } from './cause.ts';
 
 describe('the drill names a next step that exists', () => {
   afterEach(() => { document.body.innerHTML = ''; location.hash = ''; });
-  const cats = Object.keys(FAMILY);
+  const cats = CATEGORIES;
   for (const cat of cats) for (const next of ['', 'Raise readiness to 80']) {
     it(`${cat}${next ? ' with' : ' without'} a next step`, () => {
       location.hash = '#/services/payments-service';
@@ -74,7 +74,7 @@ describe('one fix action per finding (R10-05)', () => {
     expect(t.querySelector('[data-fix]')?.textContent).toMatch(/Fix the range of postgresql/);
     unmount(c);
   });
-  it.each(Object.keys(FAMILY))('%s: one action whatever the fix sources', (cat) => {
+  it.each(CATEGORIES)('%s: one action whatever the fix sources', (cat) => {
     for (const verb of ['', 'accept', 'edit-contract']) for (const fixTo of ['', '#/services/x?edit=1']) for (const onEntity of [false, true]) {
       const a = fixActionOf({ category: cat, service: 'x', provider: { label: 'p' }, providerVersions: ['2.0.0'] } as never, { verb, pk: 'range:x', fixTo, onEntity });
       expect(['accept', 'line', 'editor', '']).toContain(a);

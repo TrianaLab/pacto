@@ -6,6 +6,16 @@ import PendingDrafts from './PendingDrafts.svelte';
 import { draftNeeds } from '../data/api/drafts.ts';
 import { forget } from '../data/core.ts';
 import { api } from '../../lib/api.ts';
+import { serveFacts } from '../data/facts.testkit.ts';
+import { BUILD_DRAFTS } from '../data/api/drafts.ts';
+
+// the served drafts.pending of each object the tests mount, from the same drafts (RC12: the list is these rows)
+const pending = (ds: readonly { id: string; kind: string; name: string }[] | readonly object[]) => {
+  const xs = ds as readonly { id: string; kind: string; name: string }[];
+  const at = (xs: readonly { id: string; kind: string; name: string }[]) => ({ total: xs.length, known: true, rows: xs.map((x) => `${x.id} ${x.kind} ${x.name}`), unit: 'draft' });
+  const not = BUILD_DRAFTS.slice(1).split(',');
+  serveFacts({ 'drafts.pending|||||service/pay': at(xs.filter((x) => x.kind === 'service' && x.name === 'pay')), 'drafts.pending|||||offering/postgresql': at(xs.filter((x) => x.kind === 'offering' && x.name === 'postgresql')), [`drafts.pending|||||${BUILD_DRAFTS}`]: at(xs.filter((x) => !not.includes(x.kind))) });
+};
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); });
@@ -14,7 +24,7 @@ const d = (id: string, kind: string, name: string) => ({ id, kind, name, author:
 const list = { asOf: '2026-12-10T00:00:00Z', hidden: 0, drafts: [d('d1', 'service', 'pay'), d('d2', 'golden-path', 'http'), d('d3', 'policy', 'prod-gate')] };
 
 it('lists the drafts of its object with Review and publish and Withdraw, and Build the kinds no page has', async () => {
-  vi.spyOn(api, 'blockDrafts').mockResolvedValue(list as never);
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue(list as never); pending((list).drafts);
   const a = document.createElement('div'), b = document.createElement('div'); document.body.append(a, b);
   apps.push(mount(PendingDrafts, { target: a, props: { kind: 'service', name: 'pay' } }), mount(PendingDrafts, { target: b, props: { build: true } }));
   await settle();
@@ -36,7 +46,7 @@ it('draws nothing when nothing is pending or the drafts cannot be read', async (
 });
 
 it('names an agent author as the agent, never its raw service account', async () => {
-  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [{ ...d('d1', 'service', 'pay'), author: 'system:serviceaccount:agents:pay-agent' }] } as never);
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [{ ...d('d1', 'service', 'pay'), author: 'system:serviceaccount:agents:pay-agent' }] } as never); pending(({ ...list, drafts: [{ ...d('d1', 'service', 'pay'), author: 'system:serviceaccount:agents:pay-agent' }] }).drafts);
   const a = document.createElement('div'); document.body.append(a);
   apps.push(mount(PendingDrafts, { target: a, props: { kind: 'service', name: 'pay' } }));
   await settle();
@@ -48,7 +58,7 @@ it('names an agent author as the agent, never its raw service account', async ()
 // the published revision, field by field, through the same planDeltas the reviewer's dialog shows
 it('opens what a draft changes, field by field, for the person who proposed it', async () => {
   const mineDraft = { ...d('d1', 'offering', 'postgresql'), actorClass: 'person', author: 'alice', notPublishable: 'you planned this draft yourself', fields: ['adapter', 'allowedAccounts'], baseDigest: 'sha256:1' };
-  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [mineDraft] } as never);
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [mineDraft] } as never); pending(({ ...list, drafts: [mineDraft] }).drafts);
   vi.spyOn(api, 'blockDraftPlan').mockResolvedValue({ kind: 'offering', name: 'postgresql', declarations: 'v: 1\n', base: 'v: 1\n', changes: [{ key: 'adapter', from: 'oci://r/cloudnativepg:1.1.0@sha256:a', to: 'oci://r/awsRds:1.1.0@sha256:b' }, { key: 'allowedAccounts', from: '', to: '123456789012' }], files: { 'producers.yaml': 'adapter: oci://r/awsRds:1.1.0@sha256:b\n' } } as never);
   const { ui } = await import('../ui.svelte.ts');
   const Frame = (await import('../Frame.svelte')).default;
@@ -89,7 +99,7 @@ it('offers Withdraw to the author only and names the person an agent drafted for
   try {
     const own = { ...d('d1', 'service', 'pay'), actorClass: 'person', author: 'alice', notPublishable: 'you planned this draft yourself' };
     const agent = { ...d('d2', 'service', 'pay'), author: 'pay-agent', onBehalfOf: 'alice' };
-    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [own, agent] } as never);
+    vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [own, agent] } as never); pending(({ ...list, drafts: [own, agent] }).drafts);
     const a = document.createElement('div'); document.body.append(a);
     apps.push(mount(PendingDrafts, { target: a, props: { kind: 'service', name: 'pay' } }));
     await settle();

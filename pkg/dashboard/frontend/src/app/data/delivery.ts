@@ -7,8 +7,8 @@ import { ask } from './core.ts';
 import { fails } from './status.ts';
 import { is } from './states.ts';
 // the ladders, the changes moving on them, today's work, the newest versions and the refusals
-export { byGroup, DLV_PART, PUB_PER, historyOf, lastModel, outcomeTone, pactoLine, pullRef, readCaller, readModel, readPublished, readRefusals, readToday, rejectNotes, runWord, stageExists, stepGates, takeFocus, toYaml } from './api/delivery.ts';
-export type { DecisionM, DeliveryPublished, DlvModel, Gate, Rung, Tok, Target, Ladder, Temp, StageM, NeedsYou, ClusterLabels } from './api/delivery.ts';
+export { byGroup, DLV_PART, PUB_PER, historyOf, lastModel, outcomeTone, pactoLine, pullRef, readCaller, readModel, readPublished, readRefusals, readToday, rejectNotes, runWord, stageExists, stepGates, knownGates, gatesSaid, takeFocus, toYaml, ruleWords, ruleSaid, type RuleWords } from './api/delivery.ts';
+export type { DecisionM, DeliveryPublished, DlvModel, Gate, StepGatesRead, Rung, Tok, Target, Ladder, Temp, StageM, NeedsYou, ClusterLabels } from './api/delivery.ts';
 export { readDecision, readStage } from './api/decision.ts';
 // the path to production as the server evaluates it, once per step and candidate (RC10)
 export { readSteps, readStepOf, stepInto, checksOf, stepSaid, stepKey, stepOfStage, stepHoldSaid, stepHeld } from './api/steps.ts';
@@ -17,7 +17,7 @@ export type { StepEvaluation } from './api/steps.ts';
 export { blockFor, edAddEnvFrom, edDeleteEnv, edDeleteLadder, edDiff, edDropGate, edGraph, edLadderPath, edLadderRule, edLimit, edLoad, edMaxLifetime, edPlace, edRenameEnv, edRenameLadder, edRetireEnv, edRetireLadder, edRunsOn, edSave, edTryPath, edUnplace, gateEdit, gateLift, limitOf, limitWords, plcName, readClusterLabels, readClusterNames, readEnvOfferings, readMap, selMatch, selOf, slugName } from './api/arrives.ts';
 export type { EdDraft, EdErr, EdRule, EditRule, LimKey, PlatformMap } from './api/arrives.ts';
 export { NEW_RULE, approversOf, checkKinds, edCheck, edInsertStep, effectiveOf, envNameCheck, followsLine, ruleValues, checkBlockName } from './api/build.ts';
-export { ageWords, vulnRuleWords } from './api/vulns.ts';
+export { vulnWords, sevWords, scanAgeWords } from './api/vulns.ts';
 // the Audit log's page of one object, the Stage operations and what each says
 export { AUD_PER, STAGE_OPS_SAID, auditQuery, readAuditPage } from './api/ops.ts';
 export { DAY2, ON_BOX, opApplies, stageOps, stageRelease, stageStateOf, type StageState } from './stageOps.ts';

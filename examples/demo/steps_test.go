@@ -384,11 +384,11 @@ func TestStepsUIFixture(t *testing.T) {
 		"board": get("/api/delivery/environments"), "held": get("/api/delivery/steps?held=true"), "blocked": get("/api/delivery/steps?blocked=true")}
 	services, ops, byOp := map[string]any{}, map[string]any{}, map[string]any{}
 	for _, svc := range fixtureServices {
-		// the Stage page's served evaluation of each environment (pkg/facts stage.evaluation and stage.targets)
+		// the Stage page's served evaluation of each environment (pkg/facts step.evaluation and stage.targets)
 		stage := map[string]any{}
 		for _, s := range steps(t, h, "service="+svc) {
 			// and the step's served gate figures (pkg/facts step.*: its checks, their results and its tone)
-			stage[s.Environment] = get("/api/facts?keys=stage.evaluation,stage.targets,step.checks,step.checksPlatform,step.checksServices,step.checksFailing,step.checksWaiting,step.checksUnknown,step.checksNotRun,step.checksNotHere,step.checksAccepted,step.checksPassing,step.tone&object=" + url.QueryEscape(svc+"/"+s.Environment))
+			stage[s.Environment] = get("/api/facts?keys=step.evaluation,stage.targets,step.checks,step.checksPlatform,step.checksServices,step.checksFailing,step.checksWaiting,step.checksUnknown,step.checksNotRun,step.checksNotHere,step.checksAccepted,step.checksPassing,step.tone&object=" + url.QueryEscape(svc+"/"+s.Environment))
 		}
 		services[svc] = map[string]any{"steps": get("/api/delivery/steps?service=" + svc), "environments": get("/api/delivery/environments?service=" + svc), "stage": stage}
 		for _, s := range steps(t, h, "service="+svc) {
@@ -399,7 +399,7 @@ func TestStepsUIFixture(t *testing.T) {
 		}
 	}
 	fx["services"], fx["operations"], fx["byOp"] = services, ops, byOp
-	// the served gates of every ladder step the board draws (pkg/facts step.gates over <ladder>/<from>><to>): the one list
+	// the served gates of every ladder step the board draws (pkg/facts ladder.checks over <ladder>/<from>><to>): the one list
 	// the live map's markers, a node's ports, the ladder and environment panels and a gate's dialog read (round 3, item 15),
 	// and Delivery Now's served Waiting and Moving now (delivery.waiting, delivery.moving)
 	ladderGates := ladderGatesOf(t, fx["board"].(json.RawMessage), get)
@@ -453,7 +453,7 @@ func ladderGatesOf(t *testing.T, board json.RawMessage, get func(string) json.Ra
 	for _, l := range bd.Ladders {
 		for _, seg := range l.Segments {
 			o := l.Name + "/" + seg.From + ">" + seg.To
-			out[o] = get("/api/facts?keys=step.gates&object=" + url.QueryEscape(o))
+			out[o] = get("/api/facts?keys=ladder.checks&object=" + url.QueryEscape(o))
 		}
 	}
 	return out

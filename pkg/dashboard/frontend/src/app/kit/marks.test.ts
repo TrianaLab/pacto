@@ -35,7 +35,7 @@ it('draws one Why? per subject on a page', async () => {
 // sides, one side, none) and every state its models carry, the caption names where the entity stands by the plates drawn
 // around it (never a position word: the isometric drawing runs diagonally) and explains every mark a model carries.
 import { focusScene } from '../iso/scenes.ts';
-import { ST_G } from '../iso/geo.ts';
+import { stateGlyph } from '../iso/geo.ts';
 it('every focused scene says where its entity stands and what each drawn mark means, from the drawn list', () => {
   const n = (label: string, tone: string) => ({ label, tone, ent: `svc:${label}` });
   const tones = ['ok', 'warn', 'err', 'none'];
@@ -45,6 +45,6 @@ it('every focused scene says where its entity stands and what each drawn mark me
     expect(note, `${left}${right}${tone}`).not.toMatch(/\b(in the middle|on the left|on the right|bottom|top)\b/i);
     if (left && right) expect(note).toContain('between “Teams” and “Owns”');
     else if (left || right) expect(note).toContain(`beside “${left ? 'Teams' : 'Owns'}”`);
-    for (const g of new Set(sc.nodes.map((x) => x.glyph ?? ST_G[x.state]).filter(Boolean))) expect(note, `${g} explained`).toContain(`${g} `);
+    for (const g of new Set(sc.nodes.map((x) => x.glyph ?? stateGlyph(x.state)).filter(Boolean))) expect(note, `${g} explained`).toContain(`${g} `);
   }
 });

@@ -36,20 +36,6 @@ func TestDemoClockIsOneFixedEpoch(t *testing.T) {
 	}
 }
 
-// V33: a scale asked after boot (#/?show=payments&scale=1000 typed into a running tab) applies on every scope: the tab
-// rebuilds its engine at that scale instead of ignoring it.
-func TestDemoScaleAskedAfterBootReloads(t *testing.T) {
-	b, err := os.ReadFile("boot.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// R14-09: the boot and a hash change read the fleet through one scaleOf, which reads ?scale=
-	if !regexp.MustCompile(`function scaleOf\(\) \{[^\n]*bootParam\("scale"\)`).Match(b) ||
-		!regexp.MustCompile(`addEventListener\("hashchange"[\s\S]{0,200}scaleOf\(\)[\s\S]{0,120}location\.reload\(\)`).Match(b) {
-		t.Fatal("boot.js ignores a scale asked after boot: a hashchange naming a new scale must reload the engine")
-	}
-}
-
 // Round 2 housekeeping: ?reset starts the demo over in a browser, dropping every kept write before the next round.
 func TestDemoResetDropsKeptWrites(t *testing.T) {
 	b, err := os.ReadFile("boot.js")
@@ -82,18 +68,5 @@ func TestDemoBootSeedsAtTheKeptStart(t *testing.T) {
 	}
 }
 
-// R4-12 (RC23): the address decides the fleet. A scale after the hash moves into the query, where the page's hash-only
-// links keep it, and an address that drops it reloads onto the usual fleet instead of keeping the large one.
-func TestDemoAddressDecidesTheFleet(t *testing.T) {
-	b, err := os.ReadFile("boot.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := string(b)
-	if !strings.Contains(s, `if (now !== window.__pactoScale || demoState() !== DEMO_STATE) { window.location.reload(); }`) {
-		t.Fatal("boot.js keeps the large fleet when the address drops the scale")
-	}
-	if !regexp.MustCompile(`\["scale", "fixture", "state", "demo", "empty", "fail", "names"\]\.forEach[\s\S]{0,200}q\.set\(k[\s\S]{0,300}history\.replaceState`).MatchString(s) {
-		t.Fatal("boot.js leaves a hash-only scale where the page's own links drop it")
-	}
-}
+// RC23: the address decides the fleet and navigating keeps the engine: pkg/dashboard/frontend
+// src/app/data/fixture.boot.test.ts runs boot.js in a fake browser and holds it (one Web Worker over five routes).

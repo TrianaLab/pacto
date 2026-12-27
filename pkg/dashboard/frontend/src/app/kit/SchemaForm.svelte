@@ -69,8 +69,9 @@
   import { FIELD_HELP } from './vocab.ts';
   export { labelOf, inSentence };
   // a value in words where its name is a code (cold test 3 M15): a cache's eviction policies, and on or off for a switch
-  const WORDS: Record<string, string> = { 'allkeys-lru': 'least recently used keys first', 'allkeys-lfu': 'least often used keys first', 'volatile-lru': 'least recently used keys with an expiry first', 'volatile-ttl': 'keys closest to their expiry first', noeviction: 'nothing: writes fail when it is full', true: 'on', false: 'off' };
-  export const valueWords = (v: string) => WORDS[v] ?? v;
+  const WORDS: Record<string, string> = { 'allkeys-lru': 'least recently used keys first', 'allkeys-lfu': 'least often used keys first', 'volatile-lru': 'least recently used keys with an expiry first', 'volatile-ttl': 'keys closest to their expiry first', noeviction: 'nothing: writes fail when it is full' };
+  // a switch's true and false read on and off
+  export const valueWords = (v: string) => (v === 'true' ? 'on' : v === 'false' ? 'off' : WORDS[v] ?? v);
   const BY_FORMAT: Record<string, string> = { duration: '15m', hostname: 'api.example.com', 'idn-hostname': 'api.example.com', uri: 'https://api.example.com', email: 'team@example.com', 'date-time': '2026-12-31T10:00:00Z', ipv4: '10.0.0.1', cidr: '10.0.0.0/16', cron: '0 3 * * *', size: '10Gi' };
   const BY_NAME: [RegExp, string][] = [[/cidr/i, '10.0.0.0/16'], [/schedule|cron/i, '0 3 * * *'], [/host|domain/i, 'api.example.com'], [/url|endpoint/i, 'https://collector.example.com:4317'], [/duration|ttl|timeout|interval/i, '15m'], [/version/i, '16'], [/name$/i, 'orders'], [/email/i, 'team@example.com'], [/size|storage|memory/i, '10Gi'], [/issuer/i, 'letsencrypt-prod'], [/class/i, 'small']];
   // the placeholder: the schema's example, its default, else an example for its format or its name
@@ -136,11 +137,11 @@
   // what the field allows, in plain words: its range or length, its form and its default
   export function allowsOf(s: JsonSchema): string {
     const lo = s.minimum ?? s.exclusiveMinimum, hi = s.maximum ?? s.exclusiveMaximum;
-    const rule = s.pattern ? ruleOf(s.pattern) : s.items?.pattern ? ruleOf(s.items.pattern) : '';
+    const form = s.pattern ? ruleOf(s.pattern) : s.items?.pattern ? ruleOf(s.items.pattern) : '';
     const ni = s.minItems, xi = s.maxItems;
     const parts = [ni != null && xi != null ? `${ni} to ${xi} items` : ni != null ? `at least ${ni} items` : xi != null ? `at most ${xi} items` : '',lo != null && hi != null ? `${lo} to ${hi}` : lo != null ? `at least ${lo}` : hi != null ? `at most ${hi}` : '',
-      rule.includes('characters') ? '' : s.minLength != null && s.maxLength != null ? `${s.minLength} to ${s.maxLength} characters` : s.maxLength != null ? `at most ${s.maxLength} characters` : '',
-      rule, s.default != null && s.default !== '' ? `default ${typeof s.default === 'string' ? s.default : JSON.stringify(s.default)}` : ''];
+      form.includes('characters') ? '' : s.minLength != null && s.maxLength != null ? `${s.minLength} to ${s.maxLength} characters` : s.maxLength != null ? `at most ${s.maxLength} characters` : '',
+      form, s.default != null && s.default !== '' ? `default ${typeof s.default === 'string' ? s.default : JSON.stringify(s.default)}` : ''];
     return parts.filter(Boolean).join('; ');
   }
   // a five-field cron schedule in words on the reader's clock (kit/cron.ts, the one wording), capitalized; '' for one it

@@ -10,15 +10,21 @@ package facts
 // word itself. A value not listed means nothing; "" is a record that names no
 // value and "*" any value not listed.
 
-// Meaning is what one state word means.
+// Meaning is what one state word means: its tone, the word it reads as, the
+// flags it carries and, for a dimension a list is ordered by, its rank (1 is
+// the worst; 0 is no rank).
 type Meaning struct {
 	Tone string   `json:"tone,omitempty"`
 	Word string   `json:"word,omitempty"`
 	Is   []string `json:"is,omitempty"`
+	Rank int      `json:"rank,omitempty"`
 }
 
 // m is a meaning with flags is.
 func m(tone, word string, is ...string) Meaning { return Meaning{Tone: tone, Word: word, Is: is} }
+
+// ranked is x ordered at n among its field's values, 1 the worst.
+func (x Meaning) ranked(n int) Meaning { x.Rank = n; return x }
 
 // States is every served state word by record field, then value.
 var States = map[string]map[string]Meaning{
@@ -53,22 +59,27 @@ var States = map[string]map[string]Meaning{
 	// the sources Pacto reads, the registries of the Audit log, a repository's CI plan
 	"source.status":  {"available": m("ok", "", "available"), "partial": m("partial", ""), "stale": m("partial", "", "stale")},
 	"registry.state": {"read": m("ok", "", "read"), "unknown": m("", "", "unknown")},
-	"ciPlan.state":   {"clear": m("ok", ""), "blocked": m("err", "")},
+	"ciPlan.state":   {"clear": m("ok", "checked"), "blocked": m("err", "blocked"), "unverified": m("", "unverified"), "none": m("", "no CI run")},
 	// a producer's state on one member cluster (a source's producers)
 	"producerCluster.state": {"missing": m("", "", "missing")},
 	// clusters, services, their compliance, conformance and vulnerabilities
-	"cluster.state":     {"approved": m("ok", "", "joined"), "removed": m("", "", "removed")},
-	"service.state":     {"err": m("err", "", "problem"), "warn": m("warn", "", "problem"), "inferred": m("", "", "inferred")},
-	"compliance.status": {"NonCompliant": m("err", "", "drifts"), "Warning": m("warn", "", "drifts")},
+	"cluster.state": {"approved": m("ok", "", "joined"), "removed": m("", "", "removed")},
+	"service.state": {"err": m("err", "", "problem"), "warn": m("warn", "", "problem"), "inferred": m("", "", "inferred")},
+	// a compliance status the API returns: the tone a glyph takes and the word a reader sees. NotEvaluated and Reference
+	// are not judged, so they never read compliant; anything else reads unknown
+	"compliance.status": {
+		"Compliant": m("ok", "compliant"), "NonCompliant": m("err", "not compliant", "drifts"), "Invalid": m("err", "invalid"), "Warning": m("warn", "warning", "drifts"),
+		"Unknown": m("unknown", "unknown"), "Reference": m("reference", "not judged"), "NotEvaluated": m("reference", "not evaluated"), "*": m("unknown", "unknown"), "": m("unknown", "unknown"),
+	},
 	"envCheck.status":   {"pass": m("ok", ""), "fail": m("err", ""), "unverified": m("warn", ""), "skip": m("unknown", "")},
 	"conformance.state": {"conformant": m("ok", "", "passes"), "notConformant": m("err", "", "fails")},
 	"security.status":   {"scanned": m("ok", "", "scanned"), "unknown": m("", "", "unknown")},
 	"affected.status": {
-		"notFound": m("", "", "notfound"), "unknown": m("", "", "unknown"), "notAffected": m("ok", "", "vex"),
-		"underInvestigation": m("warn", "", "investigating", "open"), "affected": m("err", "", "open", "affected"),
+		"notFound": m("", "", "notfound"), "unknown": m("", "", "unknown").ranked(3), "notAffected": m("ok", "", "vex").ranked(2),
+		"underInvestigation": m("warn", "", "investigating", "open"), "affected": m("err", "", "open", "affected").ranked(1),
 	},
 	// a preview's boxes
-	"previewBox.state": {"ready": m("ok", "", "ready"), "failed": m("err", "", "failed")},
+	"previewBox.state": {"ready": m("ok", "ready", "ready"), "failed": m("err", "failed", "failed"), "provisioning": m("", "starting"), "unknown": m("", "not reported yet")},
 	// who reads: how the dashboard identifies people, and how a declaration is signed
 	"session.mode": {"shared": m("", "", "shared")},
 	"signing.mode": {"fresh-login": m("", "", "signs")},
@@ -103,7 +114,7 @@ var States = map[string]map[string]Meaning{
 	// a validation stage of a contract check
 	"checkStage.status": {"pass": m("ok", "passed"), "skip": m("unknown", "skipped"), "*": m("err", "failed"), "": m("err", "failed")},
 	// a compared change's classification as its chip's tone
-	"change.classification": {"BREAKING": m("del", ""), "POTENTIAL_BREAKING": m("warn", "")},
+	"change.classification": {"BREAKING": m("del", "breaking"), "POTENTIAL_BREAKING": m("warn", "potentially breaking"), "NON_BREAKING": m("", "non-breaking")},
 	// a temporary environment's readiness when its phase names no word ("" unread)
 	"preview.ready": {"true": m("", "ready"), "false": m("", "starting"), "": m("", "state unknown")},
 	// one of Pacto's own Stages: verified, or not verified yet
@@ -112,4 +123,151 @@ var States = map[string]map[string]Meaning{
 	"range.status": {"in-range": m("", "", "inside"), "out-of-range": m("", "", "outside")},
 	// a promotion History lists, by its outcome
 	"promotion.outcome": {"verified": m("ok", "", "verified")},
+	// RC06: every state word the dashboard words, tones or draws a glyph for is here, so no page keeps its own table.
+	// a status tone itself, as a reader sees it: its glyph, its word in a sentence, its compliance word and the palette
+	// colour a drawing strokes it in (an unlisted tone draws as unknown, never ok)
+	"tone.glyph": {
+		"ok": m("ok", "✓"), "warn": m("warn", "▲"), "err": m("err", "✕"), "unknown": m("unknown", "?"), "reference": m("reference", "i"),
+		"inferred": m("inferred", "◌"), "external": m("", "○"), "wait": m("wait", "⧗"), "pending": m("", "○"), "run": m("", "↻"),
+	},
+	"tone.said": {
+		"err": m("err", "problem"), "warn": m("warn", "warning"), "unknown": m("unknown", "unknown"), "ok": m("ok", "fine"),
+		"inferred": m("inferred", "inferred"), "reference": m("reference", "not judged"),
+	},
+	"tone.palette": {
+		"ok": m("ok", "ok"), "warn": m("warn", "warn"), "err": m("err", "err"), "unknown": m("unknown", "neutral"), "inferred": m("inferred", "neutral"),
+		"reference": m("reference", "info"), "accent": m("", "accent"), "none": m("", "edge"), "": m("", "edge"), "*": m("unknown", "neutral"),
+		// a flow's mark on the changes page: information and the accent
+		"info": m("", "info"), "acc": m("", "accent"),
+	},
+	// a service's list state (its compliance tone) in words: Reference reads Not judged; anything unlisted reads Unknown
+	"compliance.tone": {
+		"err": m("err", "Not compliant"), "warn": m("warn", "Warning"), "unknown": m("unknown", "Unknown"), "ok": m("ok", "Compliant"),
+		"reference": m("reference", "Not judged"), "inferred": m("inferred", "Inferred"), "*": m("unknown", "Unknown"), "": m("unknown", "Unknown"),
+	},
+	// a status chip (kit/St): its class and its label
+	"tone.chip": {
+		"ok": m("ok", "Compliant"), "warn": m("warn", "Warning"), "err": m("err", "Not compliant"), "unknown": m("unk", "Unknown"), "reference": m("info", "Reference"),
+		"external": m("info", "External"), "*": m("unk", ""), "": m("unk", ""),
+	},
+	// a status word as a glyph's tone (kit/Sw): anything unlisted reads unknown, never ok
+	"status.word": {
+		"ok": m("ok", ""), "verified": m("ok", ""), "done": m("ok", ""), "in-range": m("ok", ""), "pass": m("ok", ""), "warn": m("warn", ""), "warning": m("warn", ""),
+		"partial": m("warn", ""), "expired": m("warn", ""), "err": m("err", ""), "error": m("err", ""), "unverified": m("err", ""), "out-of-range": m("err", ""),
+		"not-done": m("err", ""), "unresolved": m("err", ""), "fail": m("err", ""), "unknown": m("unknown", ""), "unsigned": m("unknown", ""), "deferred": m("unknown", ""),
+		"skip": m("unknown", ""), "*": m("unknown", ""), "": m("unknown", ""),
+	},
+	// a status tone, worst first (a data box, a dimension of the status strip, a finding): an unlisted tone ranks as
+	// unknown, before ok and never as it
+	"tone.rank": {
+		"err": m("err", "").ranked(1), "warn": m("warn", "").ranked(2), "wait": m("wait", "").ranked(3), "*": m("unknown", "").ranked(4), "ok": m("ok", "").ranked(5),
+	},
+	// a Stage row as the place it runs, by its one state (delivery.StageState): paused, failed and frozen hold it, unknown is
+	// never counted as current, every other state runs
+	"target.state": {
+		"paused": m("warn", "paused", "held"), "failed": m("warn", "its last change failed", "held"), "frozen": m("warn", "frozen", "held"),
+		"unknown": m("unknown", "unknown: never counted as current", "unknown"),
+	},
+	// a place's mark (target.state's held, unknown, else current) as a summary counts it: a change held at a gate waits
+	"place.mark": {"held": m("wait", "waiting"), "current": m("ok", "current"), "unknown": m("unknown", "unknown"), "*": m("unknown", "unknown")},
+	// a change moving on the map, as its token: verifying runs, waiting waits, anything else moves
+	"movingToken.state": {"verifying": m("", "running"), "waiting": m("wait", "waiting"), "moving": m("", "moving"), "*": m("", "moving"), "": m("", "moving")},
+	// a wave of a promote plan
+	"wave.state": {"verified": m("ok", "✓ verified"), "failed": m("err", "✕ failed"), "pending": m("wait", "⧗ pending"), "*": m("unknown", "? unknown"), "": m("unknown", "? unknown")},
+	// a gate's state on a ladder step, as a fact line and as a checklist row's tri-state
+	"ladderGate.said": {"clear": m("ok", "✓ clear"), "holding": m("wait", "⧗ holding"), "*": m("unknown", "? unknown"), "": m("unknown", "? unknown")},
+	"ladderGate.tri":  {"clear": m("ok", "OK"), "holding": m("err", "Problem"), "*": m("unknown", "Can't tell"), "": m("unknown", "Can't tell")},
+	// an offering's availability in one environment
+	"offeringEnv.state": {"available": m("ok", "available"), "unavailable": m("err", "unavailable"), "*": m("unknown", "unknown"), "": m("unknown", "unknown")},
+	// a drawing's model state: its word, tooltip tone, badge glyph and order (worst first), and a gate's word on a ladder
+	"isoNode.state": {
+		"ok": m("ok", "OK", "fine").ranked(4), "attention": m("warn", "Problem").ranked(2), "unknown": m("neutral", "Unknown").ranked(3), "breaking": m("err", "Breaking").ranked(1),
+		"*": m("neutral", "Unknown").ranked(3), "": m("neutral", "Unknown").ranked(3),
+	},
+	"isoNode.glyph": {"attention": m("warn", "▲"), "unknown": m("unknown", "?"), "breaking": m("err", "✕")},
+	"isoGate.state": {"ok": m("ok", "open", "open"), "attention": m("warn", "closed"), "breaking": m("err", "failed"), "*": m("unknown", "state unknown"), "": m("unknown", "state unknown")},
+	// a change's readiness to send for review, its tri-state and the sentence a sending change reads
+	"readiness.state": {
+		"blocked": m("err", "Problem"), "warn": m("warn", "Warning"), "ok": m("ok", "OK"), "*": m("unknown", "Can't tell"), "": m("unknown", "Can't tell"),
+	},
+	"readiness.sends": {
+		"blocked": m("err", "Not ready to send for review: fix the problems listed here first."),
+		"warn":    m("warn", "You can send it for review, but read the warnings listed here first."),
+		"ok":      m("ok", "Ready to send for review: Pacto checked the change and found no problem."),
+		"*":       m("unknown", "Pacto cannot tell yet whether it is ready to send for review."),
+	},
+	// a version of a service (service.versionStates): where it runs and whether it is published
+	"versionState.state": {
+		"running": m("ok", "", "runs"), "unpublished": m("warn", "no revision of it is published", "runs"), "next": m("wait", "published, not running yet"),
+		"older": m("unknown", "published, runs nowhere"), "*": m("unknown", "Pacto cannot tell where it runs"), "": m("unknown", "Pacto cannot tell where it runs"),
+	},
+	// RC06: a status tone in the words of each place that names it: a dimension's three-word verdict, a check's
+	// result, a finding's kind, a drill's group; an unlisted tone reads Can't tell, never OK
+	"tone.tri":     {"ok": m("ok", "OK"), "warn": m("warn", "Problem"), "err": m("err", "Problem"), "unknown": m("unknown", "Can't tell"), "*": m("unknown", "Can't tell"), "": m("unknown", "Can't tell")},
+	"tone.check":   {"err": m("err", "Fails"), "warn": m("warn", "Warns"), "unknown": m("unknown", "Can't tell"), "ok": m("ok", "Passes"), "*": m("unknown", "Can't tell")},
+	"tone.finding": {"err": m("err", "Problem"), "warn": m("warn", "Warning"), "unknown": m("unknown", "Can't tell"), "ok": m("ok", "Suggestion"), "*": m("unknown", "Can't tell")},
+	"tone.verdict": {"err": m("err", "Fail"), "warn": m("warn", "Warn"), "unknown": m("unknown", "Can't tell"), "ok": m("ok", "Pass"), "*": m("unknown", "Can't tell")},
+	// a page tone and a step's tone as a drawing's four states (its tone field): anything unlisted is unknown, never ok
+	"tone.iso": {
+		"err": m("breaking", ""), "warn": m("attention", ""), "unknown": m("unknown", ""), "inferred": m("unknown", ""), "none": m("unknown", ""), "ok": m("ok", ""),
+		"reference": m("ok", ""), "*": m("unknown", ""), "": m("unknown", ""),
+	},
+	"stepTone.iso": {"warn": m("attention", ""), "wait": m("attention", ""), "unknown": m("unknown", ""), "ok": m("ok", ""), "*": m("unknown", ""), "": m("unknown", "")},
+	// a compliance status as a drawing's state, worst first: anything unlisted is unknown
+	"compliance.iso": {
+		"NonCompliant": m("breaking", "").ranked(1), "Warning": m("attention", "").ranked(2), "Unknown": m("unknown", "").ranked(3), "Compliant": m("ok", "").ranked(4),
+		"*": m("unknown", "").ranked(3), "": m("unknown", "").ranked(3),
+	},
+	// a finding's severity as the fleet map and a drill order and mark it: worst first, its glyph
+	"severity.rank":  {"error": m("err", "").ranked(1), "warning": m("warn", "").ranked(2), "info": m("", "").ranked(3)},
+	"severity.glyph": {"error": m("err", "✕"), "warning": m("warn", "▲"), "info": m("", "i")},
+	// a block on the service builder's drawing: its drawn state (tone), the tooltip's words and its mark
+	"builderBlock.state": {
+		"err": m("breaking", "Pacto refuses it: select it to see why"), "ok": m("ok", "Runs here"), "wait": m("unknown", "Published, not running here yet"), "draft": m("unknown", "Not published yet"),
+		"*": m("unknown", ""), "": m("unknown", ""),
+	},
+	"builderBlock.glyph": {"wait": m("", "⧗"), "draft": m("", "", "none")},
+	// how an Audit log event's operation ended, when it did not succeed (quiet: a success or a record that names none)
+	"audit.outcome": {
+		"": m("", "", "quiet"), "Succeeded": m("", "", "quiet"), "Witnessed": m("", "", "quiet"), "Failed": m("", "failed"), "Errored": m("", "errored"), "Cancelled": m("", "cancelled"),
+		"Rejected": m("", "refused"), "Expired": m("", "expired"), "Superseded": m("", "superseded"),
+	},
+	// an adapter's conformance proof, as an option of the dropdown and as the How it is built row says it
+	"conformance.choice": {"conformant": m("ok", "proven"), "notConformant": m("err", "not proven: its test failed"), "*": m("unknown", "not proven yet"), "": m("unknown", "not proven yet")},
+	"conformance.row": {
+		"conformant": m("ok", "Proven to provide the interface"), "notConformant": m("err", "Not proven: its conformance test failed"),
+		"*": m("unknown", "Not proven yet: Pacto reads no conformance proof for it"), "": m("unknown", "Not proven yet: Pacto reads no conformance proof for it"),
+	},
+	// a data box's operation asked for that ended without running, by its outcome
+	"opEnded.outcome": {
+		"Superseded": m("", "replaced"), "Expired": m("", "expired"), "Cancelled": m("", "withdrawn"), "Rejected": m("", "refused"), "Failed": m("", "failed"), "Errored": m("", "failed"),
+		"*": m("", "ended"), "": m("", "ended"),
+	},
+	// which source judges a signer (the trust read's ruleSource)
+	"trust.ruleSource": {
+		"rule": m("", "the installation's publisher rule"), "policy": m("", "the signed publisher policy"), "none": m("", "none: only a person's pin accepts a signer"),
+		"unknown": m("", "unknown: Pacto could not read the publisher trust config"),
+	},
+	// a decision's gates as its state says them: waiting, moving, done or failed
+	"decisionGates.state": {
+		"waiting": m("", "the same list appears in the confirm step"), "moving": m("", "as Pacto checks them while it moves"), "done": m("", "as they stood when it moved"),
+		"failed": m("", "as they stood when it ended"),
+	},
+	// an attention item's category in words (every category the server sends; an unlisted one reads its own name)
+	"attention.category": {
+		"non-compliant": m("err", "Not compliant"), "unknown": m("unknown", "Compliance unknown"), "stale": m("", "Stale evidence"), "invalid": m("err", "Invalid contract"),
+		"cross-environment": m("", "Call across environments"), "health": m("", "Health check failing"), "provisioning": m("", "Resource provisioning"),
+		"readiness": m("", "Readiness gate"), "unresolved": m("", "Unresolved revision"), "out-of-range": m("", "Version out of range"), "lifecycle": m("", "Deprecated provider"),
+		"undeclared": m("", "Undeclared dependency"), "golden-path": m("", "Golden path running"), "knowledge": m("", "Knowledge gap"), "unowned": m("", "No declared owner"),
+		"cluster": m("", "Member cluster"), "adoption": m("", "No CI connected"), "vulnerability": m("", "Open vulnerability"),
+	},
+	// the family an attention category's cause is told under (the drill's heading and its fix)
+	"attention.family": {
+		"lifecycle": m("", "lifecycle"), "out-of-range": m("", "range"), "undeclared": m("", "range"), "unresolved": m("", "range"), "unowned": m("", "ownership"),
+		"non-compliant": m("", "compliance"), "invalid": m("", "compliance"), "cross-environment": m("", "compliance"), "readiness": m("", "readiness"), "health": m("", "health"),
+		"stale": m("", "evidence"), "unknown": m("", "evidence"), "knowledge": m("", "knowledge"), "cluster": m("", "cluster"), "provisioning": m("", "delivery"),
+		"golden-path": m("", "delivery"), "adoption": m("", "delivery"), "vulnerability": m("", "security"),
+	},
+	// a temporary environment's phase: its word (the hint names the environment, in the view)
+	"previewPhase.state": {"ready": m("ok", "ready", "ready"), "failed": m("err", "did not start", "failed"), "starting": m("wait", "starting"), "*": m("unknown", "state unknown")},
 }

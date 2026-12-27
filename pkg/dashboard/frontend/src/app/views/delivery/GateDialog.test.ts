@@ -10,6 +10,7 @@ import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
 import { mapOf, gateLift, type PlatformMap } from '../../data/api/arrives.ts';
+import { ruleWords } from '../../data/api/delivery.ts';
 import { SETI } from '../../data/api/settings.ts';
 import { route as resolve, type Route } from '../../router.ts';
 import * as drafts from '../../data/draftStore.ts';
@@ -21,7 +22,7 @@ const at = (hash: string) => { const r = resolve(hash); if (r.kind !== 'area') t
 const meta = { asOf: '2026-12-05T10:00:00Z', completeness: 'complete' };
 const ENV = { environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod' }, environments: [], ...meta,
   ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'prod'], services: 2, provenance: 'declared', source: 'stages',
-    segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'readiness', rule: 'Declared readiness at least 80', state: 'clear', stages: 1, group: 'services' }, { type: 'check', rule: 'The contract check passes', state: 'clear', stages: 1, group: 'services' }] }] }] };
+    segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'readiness', rule: 'Declared readiness at least 80', threshold: { minScore: 80 }, state: 'clear', stages: 1, group: 'services' }, { type: 'check', rule: 'The contract check passes', state: 'clear', stages: 1, group: 'services' }] }] }] };
 const map = mapOf(ENV as never) as NonNullable<PlatformMap>;
 // the same map with the readiness gate set by a gate block of the published platform map
 const ENVB = { ...ENV, ladders: [{ ...ENV.ladders[0], segments: [{ ...ENV.ladders[0].segments[0], gates: [{ ...ENV.ladders[0].segments[0].gates[0], block: 'min-80', platform: true, group: 'platform' }, ENV.ladders[0].segments[0].gates[1]] }] }] };
@@ -103,15 +104,17 @@ describe('a gate on a step', () => {
 
   it('sets a waves or error budget gate only the Stages set on the platform map, in place (#600 M15p)', async () => {
     const env = structuredClone(ENV);
-    env.ladders[0].segments[0].gates.push({ type: 'budget', rule: 'At least 25% of the error budget remains', state: 'clear', stages: 1, group: 'services' });
+    env.ladders[0].segments[0].gates.push({ type: 'budget', rule: 'At least 25% of the error budget remains', threshold: { budgetMin: 25 }, state: 'clear', stages: 1, group: 'services' } as never);
     fine();
     const card = await open('budget', env);
     card.querySelector<HTMLButtonElement>('[data-glift]')!.click(); await settle();
     await saveWhenChecked(card);
     expect(draft().ladders[0].gates).toEqual({ 'dev>prod': ['progressive-into-prod'] });
     expect(draft().pol['progressive-into-prod']).toEqual({ type: 'progressive', waves: 1, budget: 25 });
-    expect(gateLift({ type: 'waves', rule: 'Moves in 4 waves, each verified before the next' }, 'prod')).toEqual({ name: 'progressive-into-prod', rule: { t: 'progressive', waves: '25,50,75,100', wait: '', budget: null } });
-    expect(gateLift({ type: 'waves', rule: 'x', block: 'mine' }, 'prod')).toBeNull();
+    expect(gateLift({ type: 'waves', threshold: { waves: 4 } }, 'prod')).toEqual({ name: 'progressive-into-prod', rule: { t: 'progressive', waves: '25,50,75,100', wait: '', budget: null } });
+    expect(gateLift({ type: 'waves', block: 'mine' }, 'prod')).toBeNull();
+    // a budget the server does not serve starts empty, never a made-up 20%
+    expect(gateLift({ type: 'budget' }, 'prod')?.rule.budget).toBeNull();
   });
 
   it('adds an approval check from a team picked from the real teams, and names the kinds the step cannot take', async () => {
@@ -152,7 +155,7 @@ describe('the vulnerability gate verdicts', () => {
     const r = { id: 'prod', name: 'prod', source: '', prov: 'declared', ups: [], envs: [], ladders: [] };
     const tok = { id: 't', svc: 'pay', ver: '1.0.0', st: 'held', why: '1 vulnerabilities at or above high: CVE-2026-48213', k: 0, at: 'c', from: null, lad: '', pi: 0, you: false, key: 'held:pay', href: '' };
     const X = { rungs: [r], ladders: [], toks: [tok], flat: false };
-    apps.push(mount(GateDialog, { target: document.body, props: { X: X as never, g: { type: 'vuln', label: 'vulnerabilities', state: 'holding', rule: 'No open vulnerability at or above high in a signed scan no older than 168h', stages: 1 }, r: r as never } }));
+    apps.push(mount(GateDialog, { target: document.body, props: { X: X as never, g: { type: 'vuln', label: 'vulnerabilities', state: 'holding', rule: ruleWords('No open vulnerability at or above high in a signed scan no older than 168h'), threshold: { severity: 'high', maxScanAge: '168h' }, stages: 1 }, r: r as never } }));
     await settle();
     const a = document.querySelector<HTMLAnchorElement>('[data-gexc="CVE-2026-48213"]')!;
     expect(a.getAttribute('href')).toBe('#/vulnerabilities/CVE-2026-48213?do=exception');

@@ -57,14 +57,7 @@ func checkRefusalNextsRun(t *testing.T, registry string) {
 			continue
 		}
 		if c.code == refusal.ClassNotOffered {
-			if r.Closest != "" {
-				t.Errorf("%s: tiny reads as %q, close to no class", c.name, r.Closest)
-			}
-			if !strings.Contains(r.Message, block.InputSchemaCommand(pg)) {
-				t.Errorf("%s: the refusal names no command that reads the parameters: %s", c.name, r.Message)
-			} else if out, rr := runLine(t, block.InputSchemaCommand(pg)); rr != nil || !strings.HasPrefix(out, "{") {
-				t.Errorf("%s: %s does not run: %+v\n%s", c.name, block.InputSchemaCommand(pg), rr, out)
-			}
+			checkClassRefusal(t, c.name, pg, r)
 		}
 		next := r.CLI
 		for k, v := range c.fill {
@@ -77,6 +70,21 @@ func checkRefusalNextsRun(t *testing.T, registry string) {
 		if out, again := runLine(t, next); again != nil && (again.Code == r.Code && again.Path == r.Path || again.Code == "error") {
 			t.Errorf("%s: the next step %q refuses again: %+v\n%s", c.name, next, again, out)
 		}
+	}
+}
+
+// checkClassRefusal: a class far from every class reads close to none, and
+// its refusal names the command that reads the offering's parameters, which
+// runs.
+func checkClassRefusal(t *testing.T, name, pg string, r *refusal.Refusal) {
+	t.Helper()
+	if r.Closest != "" {
+		t.Errorf("%s: tiny reads as %q, close to no class", name, r.Closest)
+	}
+	if !strings.Contains(r.Message, block.InputSchemaCommand(pg)) {
+		t.Errorf("%s: the refusal names no command that reads the parameters: %s", name, r.Message)
+	} else if out, rr := runLine(t, block.InputSchemaCommand(pg)); rr != nil || !strings.HasPrefix(out, "{") {
+		t.Errorf("%s: %s does not run: %+v\n%s", name, block.InputSchemaCommand(pg), rr, out)
 	}
 }
 

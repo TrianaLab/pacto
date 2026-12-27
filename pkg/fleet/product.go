@@ -870,7 +870,7 @@ type OverviewSummary struct {
 }
 
 // DomainTally counts, for one business domain (its services are the fact
-// domain.services, never a count here), the targets its services run on, how many of those targets are broken, failing their health check, unknown
+// services in its scope, never a count here), the targets its services run on, how many of those targets are broken, failing their health check, unknown
 // or stale, and how many of the services declare no owner, have an owner Pacto
 // cannot read, run nowhere or leave knowledge out. An empty Domain is the No
 // domain row, or the Unknown domain row when DomainUnknown is set.

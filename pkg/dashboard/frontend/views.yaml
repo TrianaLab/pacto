@@ -106,6 +106,7 @@ entries:
     kind: route
     view: domains
     url: '#/domains/payments'
+    aka: [domain page]
     nav: home
     question: Which services form this business domain, and how do they depend on other domains?
     cli: fleet entities
@@ -114,6 +115,7 @@ entries:
     kind: route
     view: clusters
     url: '#/clusters/production'
+    aka: [cluster page]
     nav: sources
     question: What runs on this cluster, and which data source reads it?
     cli: cluster list

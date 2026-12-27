@@ -7,12 +7,13 @@
 </script>
 
 <script lang="ts">
+  import { toneColor, glyphOf, toneSaid } from '../data/states.ts';
   import { figAttrs } from '../data/figures.ts';
   // focus()/drawFocus(): one renderer for every detail page and every drill level. Left nodes point at the
   // centre, the centre points at right nodes. Drawn in real pixels and laid out again when its width changes; under
   // 640 px it stacks (callers above, the subject, then what it reaches). A list longer than seven shows six and a
   // "more" node. dp is the drill path the page is on: a node with a drill step extends it.
-  import { TONE, GL, fitTxt, fitW, wrap2, wrapAll } from './focus.ts';
+  import { fitTxt, fitW, wrap2, wrapAll } from './focus.ts';
   import { withQ, pathOf, detailHref } from './kit.ts';
   import { getContext } from 'svelte';
   import { focusScene, ISO_DETAIL } from '../iso/scenes.ts';
@@ -31,8 +32,6 @@
   const seen = (n: HTMLElement) => { if (n.clientWidth) cw0 = n.clientWidth; };
   const W0 = $derived(Math.max(280, width ?? cw0));
   const narrow = $derived(W0 < 640);
-  const WORD: Record<string, string> = { ok: 'fine', warn: 'warning', err: 'problem', unknown: 'unknown', inferred: 'inferred' };
-  const SAY: Record<string, string> = { err: 'problem', warn: 'warning', unknown: 'unknown', ok: 'fine', inferred: 'inferred', reference: 'not judged' };
   // a side longer than seven shows six and a "+N more" node that opens the rest in the drawing's own panel (#600 M15r):
   // never a silent cap and never a table
   const cap = (a: FocusNode[]): FocusNode[] => (a.length > 7 ? a.slice(0, 6).concat([{ label: `+${a.length - 6} more`, sub: 'open the list', tone: 'none', more: true }]) : a);
@@ -52,7 +51,7 @@
     | { k: 'center'; x: number; y: number; w: number; h: number };
 
   // a marked node's label lines and its height: every line of the label, then its code on a line of its own
-  const markLines = (n: FocusNode, w: number) => wrapAll(n.label, (GL[n.tone || 'none'] ? w - 40 : w - 20), 7.4);
+  const markLines = (n: FocusNode, w: number) => wrapAll(n.label, (glyphOf(n.tone || 'none') ? w - 40 : w - 20), 7.4);
   const subLines = (n: FocusNode, w: number) => (n.sub ? wrapAll(n.sub, w - 18, 6.2) : []);
   // the centre's sub, every line of it (its fit floor: wrapped whole, never cut)
   const cSub = (w: number) => (spec.center.sub ? wrapAll(spec.center.sub, w - 16, 6.2) : []);
@@ -100,7 +99,7 @@
       for (const n of L) {
         if (n.grp && n.grp !== pg) { pg = n.grp; out.push({ k: 't', x: 28, y: y + 12, cls: 'fn-t fn-gt', text: n.grp }); y += 20; }
         const nh = Math.max(44, markH(n, nw));
-        out.push({ k: 'rail', d: `M14,${y + nh / 2} H28`, stroke: TONE[n.edge?.tone || 'none'], arrow: false }, { k: 'node', n, x: 28, y, w: nw, h: nh, side: 'l' }); y += nh + gp;
+        out.push({ k: 'rail', d: `M14,${y + nh / 2} H28`, stroke: toneColor(n.edge?.tone || 'none'), arrow: false }, { k: 'node', n, x: 28, y, w: nw, h: nh, side: 'l' }); y += nh + gp;
       }
       const cy = y + (L.length ? 10 : 0);
       if (L.length) out.push({ k: 'rail', d: `M14,${l0 + 22} V${cy + 30} H24`, stroke: 'var(--c-border-strong)', arrow: true });
@@ -108,14 +107,14 @@
       out.push({ k: 'center', x: 28, y: cy, w: nw, h: chN });
       y = cy + chN + 16; if (spec.rt && R.length) { out.push({ k: 't', x: 28, y: y + 4, cls: 'fn-t', text: spec.rt, fig: spec.rtFig }); y += 14; }
       let lastH = 44, rg: string | null = null;
-      for (const n of R) { if (n.grp && n.grp !== rg) { rg = n.grp; out.push({ k: 't', x: 28, y: y + 12, cls: 'fn-t fn-gt', text: n.grp }); y += 20; } const nh = Math.max(44, markH(n, nw)); lastH = nh; out.push({ k: 'rail', d: `M14,${y + nh / 2} H26`, stroke: TONE[n.edge?.tone || 'none'], arrow: true }, { k: 'node', n, x: 28, y, w: nw, h: nh, side: 'r' }); y += nh + gp; }
+      for (const n of R) { if (n.grp && n.grp !== rg) { rg = n.grp; out.push({ k: 't', x: 28, y: y + 12, cls: 'fn-t fn-gt', text: n.grp }); y += 20; } const nh = Math.max(44, markH(n, nw)); lastH = nh; out.push({ k: 'rail', d: `M14,${y + nh / 2} H26`, stroke: toneColor(n.edge?.tone || 'none'), arrow: true }, { k: 'node', n, x: 28, y, w: nw, h: nh, side: 'r' }); y += nh + gp; }
       if (R.length) out.push({ k: 'rail', d: `M14,${cy + chN} V${y - gp - lastH / 2}`, stroke: 'var(--c-border-strong)', arrow: false });
       H = y + 4;
     }
     return { items: out, H, W };
   });
 
-  const said = (n: FocusNode, grp: boolean) => `${grp && n.grp ? n.grp + ', ' : ''}${n.label}${n.edge?.label ? ' (' + n.edge.label + ')' : ''}${n.tone && GL[n.tone] ? ', ' + SAY[n.tone] : ''}`;
+  const said = (n: FocusNode, grp: boolean) => `${grp && n.grp ? n.grp + ', ' : ''}${n.label}${n.edge?.label ? ' (' + n.edge.label + ')' : ''}${n.tone && glyphOf(n.tone) ? ', ' + toneSaid(n.tone) : ''}`;
   // a side with nothing on it says none, never an empty list ("Teams that call it: .")
   const side = (t: string | undefined, l: FocusNode[] | undefined, inc: boolean) => { const s = (l || []).map((n) => said(n, inc)).join('; '); return t ? `${t}: ${s || 'none'}.` : s ? `${s}.` : ''; };
   const summary = $derived([`${spec.center.label}${spec.center.sub ? `, ${spec.center.sub}` : ''}.`, side(spec.lt, spec.left, true), side(spec.rt, spec.right, false)].filter(Boolean).join(' '));
@@ -129,25 +128,25 @@
 {#snippet tsp(lines: string[], x: number, y: number, lh: number)}{#each lines as l, i (i)}{#if i}{' '}{/if}<tspan {x} y={y + i * lh}>{l}</tspan>{/each}{/snippet}
 
 {#snippet nodeInner(n: FocusNode, x: number, y: number, w: number, h: number, side: 'l' | 'r')}
-  {@const tone = n.tone || 'none'}{@const g = GL[tone] || ''}{@const sub = narrow && n.edge?.label ? `${side === 'l' ? '→ ' : ''}${n.edge.label}` : n.sub}
+  {@const tone = n.tone || 'none'}{@const g = glyphOf(tone) || ''}{@const sub = narrow && n.edge?.label ? `${side === 'l' ? '→ ' : ''}${n.edge.label}` : n.sub}
   {@const NL = n.mark ? Object.assign(markLines(n, w), { small: false }) : wrap2(n.label, g ? w - 40 : w - 20, 7.4)}{@const two = NL.length > 1}
-  {#if n.mark}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={TONE[tone]} stroke-dasharray={tone === 'unknown' || tone === 'inferred' ? '4 3' : undefined}/><text class="fn-l">{@render tsp(NL, x + 10, y + 19, 16)}</text>{#if sub}{@const SL = narrow && n.edge?.label ? [sub] : subLines(n, w)}<text class="fn-s">{@render tsp(SL, x + 10, y + h - 10 - (SL.length - 1) * 14, 14)}</text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + WORD[tone] : ''}</title>
-  {:else}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={TONE[tone]} stroke-dasharray={tone === 'unknown' || tone === 'inferred' || n.more ? '4 3' : undefined}/><text class="fn-l{NL.small ? ' fn-sm' : ''}">{@render tsp(NL, x + 10, y + (sub ? (two ? (h > 50 ? 16 : 13) : 19) : two ? h / 2 - 3 : h / 2 + 5), NL.small ? 14 : 16)}</text>{#if sub}<text x={x + 10} y={y + (two ? (h > 50 ? h - 8 : 42) : h > 50 ? 40 : 36)} class="fn-s">{fitTxt(sub, w - 18, 6.2)}<title>{sub}</title></text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + WORD[tone] : ''}</title>{/if}
+  {#if n.mark}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={toneColor(tone)} stroke-dasharray={tone === 'unknown' || tone === 'inferred' ? '4 3' : undefined}/><text class="fn-l">{@render tsp(NL, x + 10, y + 19, 16)}</text>{#if sub}{@const SL = narrow && n.edge?.label ? [sub] : subLines(n, w)}<text class="fn-s">{@render tsp(SL, x + 10, y + h - 10 - (SL.length - 1) * 14, 14)}</text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + toneSaid(tone) : ''}</title>
+  {:else}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={toneColor(tone)} stroke-dasharray={tone === 'unknown' || tone === 'inferred' || n.more ? '4 3' : undefined}/><text class="fn-l{NL.small ? ' fn-sm' : ''}">{@render tsp(NL, x + 10, y + (sub ? (two ? (h > 50 ? 16 : 13) : 19) : two ? h / 2 - 3 : h / 2 + 5), NL.small ? 14 : 16)}</text>{#if sub}<text x={x + 10} y={y + (two ? (h > 50 ? h - 8 : 42) : h > 50 ? 40 : 36)} class="fn-s">{fitTxt(sub, w - 18, 6.2)}<title>{sub}</title></text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + toneSaid(tone) : ''}</title>{/if}
 {/snippet}
 
 {#snippet node(n: FocusNode, x: number, y: number, w: number, h: number, side: 'l' | 'r')}
-  {@const href = hrefOf(n)}{@const tone = n.tone || 'none'}{@const g = GL[tone] || ''}
-  {#if n.more}<g class="fn fn-more" role="button" tabindex="0" data-more={side} aria-expanded={panel === side} onclick={() => togglePanel(side)} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePanel(side); } }}>{@render nodeInner(n, x, y, w, h, side)}</g>{:else if href}<a {href} class="fn {n.drill ? 'fn-drill' : ''}{n.muted ? ' fn-mute' : ''}" data-ent={n.ent}>{@render nodeInner(n, x, y, w, h, side)}</a>{:else}<g class="fn" data-ent={n.ent}>{@render nodeInner(n, x, y, w, h, side)}</g>{/if}{#if g}<g class="fn-g {(n.pk || n.mark || !n.drill) && ['err', 'warn', 'unknown'].includes(tone) ? 'fn-gp' : ''}" data-drill={n.pk} data-zoom={n.mark && href ? '' : undefined} role={n.mark && href ? 'button' : undefined} onclick={n.mark && href ? () => (location.hash = href) : undefined} onkeydown={n.mark && href ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); location.hash = href; } } : undefined} data-reason={n.pk ? n.label + ': ' + (n.sub || '') : undefined}><circle cx={x + w - 15} cy={y + 14} r="12" class="fn-gh"/><text x={x + w - 15} y={y + 18.5} text-anchor="middle" style="fill:{TONE[tone]}">{g}</text></g>{/if}
+  {@const href = hrefOf(n)}{@const tone = n.tone || 'none'}{@const g = glyphOf(tone) || ''}
+  {#if n.more}<g class="fn fn-more" role="button" tabindex="0" data-more={side} aria-expanded={panel === side} onclick={() => togglePanel(side)} onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePanel(side); } }}>{@render nodeInner(n, x, y, w, h, side)}</g>{:else if href}<a {href} class="fn {n.drill ? 'fn-drill' : ''}{n.muted ? ' fn-mute' : ''}" data-ent={n.ent}>{@render nodeInner(n, x, y, w, h, side)}</a>{:else}<g class="fn" data-ent={n.ent}>{@render nodeInner(n, x, y, w, h, side)}</g>{/if}{#if g}<g class="fn-g {(n.pk || n.mark || !n.drill) && ['err', 'warn', 'unknown'].includes(tone) ? 'fn-gp' : ''}" data-drill={n.pk} data-zoom={n.mark && href ? '' : undefined} role={n.mark && href ? 'button' : undefined} onclick={n.mark && href ? () => (location.hash = href) : undefined} onkeydown={n.mark && href ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); location.hash = href; } } : undefined} data-reason={n.pk ? n.label + ': ' + (n.sub || '') : undefined}><circle cx={x + w - 15} cy={y + 14} r="12" class="fn-gh"/><text x={x + w - 15} y={y + 18.5} text-anchor="middle" style="fill:{toneColor(tone)}">{g}</text></g>{/if}
 {/snippet}
 
 <!-- edge(…, label): the path, or (label) its glyph and label; every label draws after every path, so no later edge covers one -->
 {#snippet edge(x0: number, y0: number, x1: number, y1: number, e: FocusEdge, at?: Label, label = false)}
-  {@const c = TONE[e.tone || 'none'] || TONE.none}{@const mx = (x0 + x1) / 2}{@const toned = !!e.tone && e.tone !== 'none'}
-  {#if !label}<path d="M{x0},{y0} C{mx},{y0} {mx},{y1} {x1},{y1}" fill="none" stroke={c} stroke-width={toned ? 2 : 1.5} stroke-dasharray={e.style === 'dash' ? '6 5' : e.style === 'dot' ? '1.5 4' : undefined} stroke-linecap={e.style === 'dot' ? 'round' : undefined} marker-end={marker}/>{:else}{#if at && e.pk}{@const gx = at[2] === 'start' ? at[0] + 6 : at[0] - 6}<g class="fn-g fn-gp eg" data-drill={e.pk} data-reason={e.label ?? ''}><circle cx={gx} cy={at[1] + 12} r="12" class="fn-gh"/><text x={gx} y={at[1] + 16.5} text-anchor="middle" style="fill:{c};font-weight:700">{GL[e.tone ?? ''] || '▲'}</text></g>{/if}{#if at && e.label}{#if e.href}<a href={e.href} class="fe-a"><text x={at[0]} y={at[1]} text-anchor={at[2]} class="fe-l halo" style={toned ? `fill:${c}` : undefined}>{fitTxt(e.label, at[3], 6.4)}<title>{e.label}</title></text></a>{:else}<text x={at[0]} y={at[1]} text-anchor={at[2]} class="fe-l halo" style={toned ? `fill:${c}` : undefined}>{fitTxt(e.label, at[3], 6.4)}<title>{e.label}</title></text>{/if}{/if}{/if}
+  {@const c = toneColor(e.tone || 'none')}{@const mx = (x0 + x1) / 2}{@const toned = !!e.tone && e.tone !== 'none'}
+  {#if !label}<path d="M{x0},{y0} C{mx},{y0} {mx},{y1} {x1},{y1}" fill="none" stroke={c} stroke-width={toned ? 2 : 1.5} stroke-dasharray={e.style === 'dash' ? '6 5' : e.style === 'dot' ? '1.5 4' : undefined} stroke-linecap={e.style === 'dot' ? 'round' : undefined} marker-end={marker}/>{:else}{#if at && e.pk}{@const gx = at[2] === 'start' ? at[0] + 6 : at[0] - 6}<g class="fn-g fn-gp eg" data-drill={e.pk} data-reason={e.label ?? ''}><circle cx={gx} cy={at[1] + 12} r="12" class="fn-gh"/><text x={gx} y={at[1] + 16.5} text-anchor="middle" style="fill:{c};font-weight:700">{glyphOf(e.tone ?? '') || '▲'}</text></g>{/if}{#if at && e.label}{#if e.href}<a href={e.href} class="fe-a"><text x={at[0]} y={at[1]} text-anchor={at[2]} class="fe-l halo" style={toned ? `fill:${c}` : undefined}>{fitTxt(e.label, at[3], 6.4)}<title>{e.label}</title></text></a>{:else}<text x={at[0]} y={at[1]} text-anchor={at[2]} class="fe-l halo" style={toned ? `fill:${c}` : undefined}>{fitTxt(e.label, at[3], 6.4)}<title>{e.label}</title></text>{/if}{/if}{/if}
 {/snippet}
 
 {#snippet centerInner(x: number, y: number, w: number, h: number)}
-  {@const c = spec.center}{@const CL = wrap2((GL[c.tone ?? ''] ? GL[c.tone ?? ''] + ' ' : '') + c.label, w - 20, 8.6)}{@const two = CL.length > 1}
-  <rect {x} {y} width={w} height={h} rx="8" class="fc-box" stroke={TONE[c.tone || 'accent']}/><text text-anchor="middle" class="fc-l{CL.small ? ' fn-sm' : ''}">{#if narrow}{@render tsp(CL, x + w / 2, y + (two ? 17 : 26), 21)}{:else}{@render tsp(CL, x + w / 2, y + (two ? 24 : 32), 23)}{/if}</text><text text-anchor="middle" class="fn-s">{@render tsp(cSub(w), x + w / 2, y + (narrow ? (two ? 55 : 46) : two ? 66 : 54), 14)}</text>{#if !narrow}<title>{c.label} · {c.sub || ''}</title>{/if}
+  {@const c = spec.center}{@const CL = wrap2((glyphOf(c.tone ?? '') ? glyphOf(c.tone ?? '') + ' ' : '') + c.label, w - 20, 8.6)}{@const two = CL.length > 1}
+  <rect {x} {y} width={w} height={h} rx="8" class="fc-box" stroke={toneColor(c.tone || 'accent')}/><text text-anchor="middle" class="fc-l{CL.small ? ' fn-sm' : ''}">{#if narrow}{@render tsp(CL, x + w / 2, y + (two ? 17 : 26), 21)}{:else}{@render tsp(CL, x + w / 2, y + (two ? 24 : 32), 23)}{/if}</text><text text-anchor="middle" class="fn-s">{@render tsp(cSub(w), x + w / 2, y + (narrow ? (two ? 55 : 46) : two ? 66 : 54), 14)}</text>{#if !narrow}<title>{c.label} · {c.sub || ''}</title>{/if}
 {/snippet}
 <defs><marker id="ar-{id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>{#each layout.items as it, i (i)}{#if it.k === 't'}<text x={it.x} y={it.y} text-anchor={it.end ? 'end' : undefined} class={it.cls} data-fact={it.fig?.key} data-fact-value={it.fig ? it.fig.total : undefined}>{it.text}</text>{:else if it.k === 'edge'}{@render edge(it.x0, it.y0, it.x1, it.y1, it.e, it.at)}{:else if it.k === 'rail'}<path d={it.d} stroke={it.stroke} stroke-width="2" fill="none" marker-end={it.arrow ? marker : undefined}/>{:else if it.k === 'node'}{@render node(it.n, it.x, it.y, it.w, it.h, it.side)}{:else}{#if spec.center.href}<a href={spec.center.href} class="fc fc-a">{@render centerInner(it.x, it.y, it.w, it.h)}</a>{:else}<g class="fc" data-ent={narrow ? undefined : spec.center.ent}>{@render centerInner(it.x, it.y, it.w, it.h)}</g>{/if}{/if}{/each}{#each layout.items as it, i (i)}{#if it.k === 'edge'}{@render edge(it.x0, it.y0, it.x1, it.y1, it.e, it.at, true)}{/if}{/each}</svg>{#if panel && rest.length}<div class="fpanel" data-more-list={panel}><p class="h4">{(panel === 'l' ? spec.lt : spec.rt) || 'More'} <span class="more">the rest</span></p><ul class="rows">{#each rest as n, i (i)}{@const h = hrefOf(n)}<li>{#if h}<a class="t1" href={h} data-ent={n.ent}>{n.label}</a>{:else}<span class="t1">{n.label}</span>{/if}{#if n.sub}<span class="s">{n.sub}</span>{/if}</li>{/each}</ul></div>{/if}<p class="visually-hidden">{summary}</p></div>

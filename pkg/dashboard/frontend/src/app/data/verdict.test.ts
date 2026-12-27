@@ -9,12 +9,13 @@ import { problemsOf, drillItems } from './api/home.ts';
 import { toProblem } from './api/entity.ts';
 import { attentionOf, waitsOf } from './attention.svelte.ts';
 import { modelOf } from './api/delivery.ts';
-import { DIM, FAMILY, keyName, svcOf } from './api/findings.ts';
+import { DIM, CATEGORIES, keyName, svcOf } from './api/findings.ts';
+import { fromWire } from './fact.svelte.ts';
 
 type Item = Parameters<typeof findingOf>[0];
 const it0 = (service: string, category: string, severity: string, summary = `${category} finding`): Item => ({ code: 'X', category, severity, service, summary, entity: { key: `service:${service}`, kind: 'service', label: service, owner: '' } }) as never;
 // one finding of every category the server sends, at each severity
-const DEMO: Item[] = Object.keys(FAMILY).flatMap((c, i) => ['error', 'warning'].map((s) => it0(`svc-${i}-${s}`, c, s)));
+const DEMO: Item[] = CATEGORIES.flatMap((c, i) => ['error', 'warning'].map((s) => it0(`svc-${i}-${s}`, c, s)));
 
 describe('the verdict source', () => {
 
@@ -53,29 +54,6 @@ describe('the verdict source', () => {
 
 });
 
-// r4 C3, r5 C6: the decision listed one gate, the service page counted 7 and the Stage named six. One list of the gates
-// that apply to a change, each with its result, for the decision page, its confirm step, the ladder strip and the Stage.
-describe('a change reads its gates for itself (cold test 6, C1)', () => {
-  it('drops the fleet counts from a step gate rule', async () => {
-    const { ruleForChange } = await import('./verdict.ts');
-    expect(ruleForChange('a person approves: the Stage is at level advise (on 1 of 2 Stages)')).toBe('a person approves: the Stage is at level advise');
-    expect(ruleForChange('of 70; unknown on the 10 whose contract declares no readiness')).toBe('of 70');
-  });
-});
-
-
-describe('cold test 11 C22: a change reads its own gate threshold', () => {
-  it('words a step range as the minimum the service\'s contract sets', async () => {
-    const { ruleForChange } = await import('./verdict.ts');
-    const r = 'The declared readiness meets its minimum score of 80 to 90, by Stage (on 4 of 28 Stages)';
-    // cold test 13 C9: the one gate sentence template
-    // cold test 14 C14: never a range for one service
-    expect(ruleForChange(r)).toBe("this step needs the readiness minimum this service's contract sets");
-    expect(ruleForChange(r, 90)).toBe('this step needs readiness of at least 90');
-    expect(ruleForChange('The declared readiness meets its minimum score of 75')).toBe('this step needs readiness of at least 75');
-    expect(ruleForChange(r)).not.toContain('by Stage');
-  });
-});
 
 // cold test 17 B1: the vulnerability gate reads one evaluation record: the promoter's verdict for this change, else the signed
 // evidence of the version it promotes. It never says OK over an open finding at or above its threshold in that version.
@@ -91,7 +69,7 @@ describe('cold test 14 C8: operation checks in plain sentences', () => {
 
 // (convergence round 2, item 13) a step's gates are counted, judged and toned by the server (pkg/facts step.*, ladder.*,
 // TestStepFacts); these only word the served facts
-const F = (total: number, rows: string[] = []) => ({ key: '', total, known: true, rows, unit: 'gate', scope: {}, asOf: '' });
+const F = (total: number, rows: string[] = []) => fromWire({ key: '', total, known: true, rows, unit: 'gate', scope: {}, asOf: '' });
 const step = (o: Partial<Record<keyof StepFacts, number>>, failing: string[] = []): StepFacts => ({ checks: F(o.checks ?? 0), platform: F(o.platform ?? 0), services: F(o.services ?? 0), failing: F(o.failing ?? 0, failing),
   waiting: F(o.waiting ?? 0), unknown: F(o.unknown ?? 0), notRun: F(o.notRun ?? 0), notHere: F(o.notHere ?? 0), accepted: F(o.accepted ?? 0), passing: F(o.passing ?? 0), tone: F(1, ['ok']) });
 describe('a gate nothing runs', () => {
@@ -103,13 +81,13 @@ describe('a gate nothing runs', () => {
     expect(gatesWords(step({ checks: 3, failing: 1, waiting: 1, passing: 1 }, ['pacto.readiness']))).toBe('3 checks: one does not pass (Readiness), one waits for a person, one passes');
     expect(gatesWords(step({ checks: 2, passing: 2 }))).toBe('2 checks pass');
     expect(gatesWords(step({ checks: 2, failing: 2 }, ['a', 'b']), true), 'the pill names none').toBe('2 checks: 2 do not pass');
-    expect(gatesWords({ ...step({}), checks: { ...F(0), known: false } })).toBe('its gates are unknown');
+    expect(gatesWords({ ...step({}), checks: fromWire({ key: '', total: 0, known: false, rows: [], unit: 'gate', scope: {}, asOf: '' }) })).toBe('its gates are unknown');
   });
   it('words the served check counts and names a draft\'s proposed gates, never counting them', () => {
     expect(checkCountOf(F(7), F(6), F(1)).said).toBe('6 platform gates + 1 added by services');
     expect(checkCountOf(F(7), F(6), F(1)).text, 'the served total, never a sum of the parts').toBe('7');
     expect(checkCountOf(F(1), F(0), F(1), ['Approval']).said).toBe('1 gate added by services; proposed and not published yet: Approval');
-    expect(checkCountOf(null, null, null).text).toBe('…');
+    expect(checkCountOf({ state: 'loading', key: '' }, { state: 'loading', key: '' }, { state: 'loading', key: '' }).text).toBe('…');
   });
 
 });

@@ -15,7 +15,7 @@ export type Figure<T> = { rows: T[]; total: number; unit: string; scope: 'fleet'
 // ── owner (RC56) ── the one key a team name reads as, so a Showing chip, an owner line and the palette name one team alike
 export { teamKey } from './api/identity.ts';
 // ── permission (RC02) ── one answer per person, object and operation, for every write and Stage operation
-export { canAct, OP_VERB, may, accessNow, canEdit, type May } from '../kit/acting.ts';
+export { canAct, OP_VERB, may, accessNow, type May } from '../kit/acting.ts';
 
 // ── pending operations (RC03, RC51) ── what waits on an object, from the one write path's registry (data/write.ts): a
 // change sent and not read back yet, or one that waits for a person. Reactive in a view.
@@ -77,7 +77,7 @@ export { installDrafts } from './api/drafts.ts';
 // ── state words (unified audit round 10, S0: data/ax/figures.ts and data/shell/figures.ts collapsed here) ── a state word or
 // tone a view draws comes from the one map of its state, never a condition in the view (facts.arch.test.ts 'derive').
 import { plural } from '../kit/kit.ts';
-import { is, toneOf, wordOf } from './states.ts';
+import { is, toneOf, wordOf, glyphOf } from './states.ts';
 import { teamSaid } from './api/identity.ts';
 // scanTone: a vulnerability scan that answered is fine; any other state (too old, failed) warns
 export const scanTone = (status?: string) => toneOf('scan.status', status) as 'ok' | 'warn';
@@ -134,11 +134,9 @@ export type ChainBadge = { tag?: { tone: 'ok' | 'warn'; word: string; signedOk?:
 export function chainBadge(v?: string): ChainBadge {
   const tone = toneOf('chain.badge', v), word = wordOf('chain.badge', v);
   if (is('chain.badge', v, 'tag')) return { tag: { tone: tone as 'ok' | 'warn', word, ...(is('chain.badge', v, 'signedOk') ? { signedOk: true as const } : {}) } };
-  if (is('chain.badge', v, 'break')) return { brk: { tone: tone as 'err' | 'warn', glyph: GLYPH[tone] ?? '▲', word } };
+  if (is('chain.badge', v, 'break')) return { brk: { tone: tone as 'err' | 'warn', glyph: glyphOf(tone, '▲'), word } };
   return {};
 }
-// the glyph a break's tone draws (presentation only)
-const GLYPH: Record<string, string> = { err: '✕', warn: '▲' };
 
 // changeTone: a compared change's chip, by its own classification (R8-18, RC56): red only for a breaking change, amber for
 // one that may break, the section's own mark (an addition, an unknown) or none for the rest, so 10 breaking rows of 27

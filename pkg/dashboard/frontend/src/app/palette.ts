@@ -149,8 +149,8 @@ import { teamKey, personHref } from './data/shell/identity.ts';
 export { norm };
 
 // A question about who did what (#600 M16 phase 3): 'who changed prod yesterday' is the Audit log with Where prod and
-// When yesterday (#600 M16 phase 11: the Timeline's own Yesterday). ponytail: environment words are a fixed list (prod, staging, …); any other subject is the log's
-// text search, which matches every field.
+// When yesterday (#600 M16 phase 11: the Timeline's own Yesterday). ponytail: environment words are a fixed list (prod, staging, …); any other subject is the
+// object it names, exactly (RC33: never the log's free-text search, which matched every event naming the word).
 const ENV_WORDS = new Set(['prod', 'production', 'staging', 'stage', 'test', 'dev', 'qa', 'preview', 'sandbox']);
 const STOP = new Set(['the', 'in', 'on', 'to', 'at', 'of', 'a', 'an', 'last', 'this', 'did', 'has', 'have', 'was', 'what']);
 export function auditAnswer(input: string): PaletteItem | null {
@@ -167,11 +167,13 @@ export function auditAnswer(input: string): PaletteItem | null {
     else if (ENV_WORDS.has(w)) p.set('env', w);
     else if (!STOP.has(w)) rest.push(w);
   }
-  // R6-21 (RC15): the verb asked about narrows the log too ('who approved' is the approvals, never the whole log); a verb
-  // that names any change (changed, edited) leaves it open
-  const STEM: Record<string, string> = { approved: 'approve', published: 'publish', promoted: 'promote', deployed: 'promote', rejected: 'reject', froze: 'freeze', unfroze: 'unfreeze', deleted: 'delete', signed: 'sign' };
-  if (rest.length) p.set('q', rest.join(' ')); else if (STEM[m[1]]) p.set('q', STEM[m[1]]);
-  const where = [p.get('env') && `in ${p.get('env')}`, p.get('q') && `about ${p.get('q')}`, p.get('range') && { yesterday: 'yesterday', '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }[p.get('range')!]].filter(Boolean).join(', ');
+  // R6-21 (RC15): the verb asked about narrows the log too ('who approved' is the approvals, never the whole log), by the
+  // actions the records name (a delivery record's operation type, or the verb a write records); a verb that names any change
+  // (changed, edited) leaves it open
+  const ACTS: Record<string, string> = { approved: 'approved,approve', published: 'published', promoted: 'promoted,promote', deployed: 'promoted,promote', rejected: 'rejected,refused', froze: 'froze,freeze', unfroze: 'unfroze,unfreeze', deleted: 'deleted,delete', signed: 'signed,sign' };
+  if (rest.length) p.set('obj', rest.join(','));
+  if (ACTS[m[1]]) p.set('act', ACTS[m[1]]);
+  const where = [p.get('env') && `in ${p.get('env')}`, p.get('obj') && `about ${rest.join(' ')}`, p.get('range') && { yesterday: 'yesterday', '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }[p.get('range')!]].filter(Boolean).join(', ');
   return { k: 'Action', t: `Audit log: who ${m[1]}${where ? ', ' + where : ''}`, h: hrefFor('/audit', Object.fromEntries(p)), pin: 2 };
 }
 

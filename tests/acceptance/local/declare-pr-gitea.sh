@@ -93,7 +93,7 @@ echo "== pacto block publish --pr =="
 openssl ecparam -name prime256v1 -genkey -noout -out "$WORK/declare.key" 2>/dev/null || fail "openssl could not make the signing key"
 cp -R "$ROOT/tests/acceptance/local/declare-fixture" "$WORK/invoices"
 if out="$(PACTO_INSECURE_REGISTRIES="$REG" GITEA_HOST="$GITEA" GITEA_TOKEN="$TOKEN" KUBECONFIG="$WORK/no-kubeconfig" \
-	"$WORK/pacto" block publish service --start workload:invoices --dir "$WORK/invoices" --registry "$REG/acme" --sign-key "$WORK/declare.key" \
+	"$WORK/pacto" block publish service --start workload:invoices --dir "$WORK/invoices" --registry "$REG/acme" --sign-key "$WORK/declare.key" --on-behalf-of dana@acme.io \
 	--repository "http://$GITEA/ana/invoices" --folder deploy --git-host gitea --pr 2>&1)"; then
 	fail "a key opened a pull request to a repository nothing corroborates: $out"
 fi

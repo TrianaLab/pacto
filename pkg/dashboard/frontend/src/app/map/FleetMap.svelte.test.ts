@@ -41,7 +41,7 @@ afterEach(() => { done(); exitFocus(); vi.restoreAllMocks(); vi.unstubAllGlobals
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const VP = { w: 800, h: 500 };
 const item = (svc: string, sev = 'error') => ({ code: 'X', category: 'out-of-range', severity: sev, service: svc, summary: 'its range excludes the provider', entity: { key: `service:${svc}`, label: svc } });
-const model = (name: string, callers: string[] = []) => ({ name, key: name, domain: 'payments', team: 'pay', state: 'ok', version: '1.0.0', consumers: callers.map((c) => ({ name: c, state: 'ok', domain: 'shop', recon: 'both' })), deps: [], claims: [], targets: [], problems: [] });
+const model = (name: string, callers: string[] = []) => ({ name, key: name, domain: 'payments', team: 'pay', state: 'ok', version: '1.0.0', callers: { key: 'service.callers', object: name }, callerDress: Object.fromEntries(callers.map((c) => [c, { state: 'ok', domain: 'shop', recon: 'both' }])), deps: [], claims: [], targets: [], problems: [] });
 async function mountView(props: Record<string, unknown> = {}, over: Parameters<typeof mapAnswer>[1] = {}) {
   const answer = mapAnswer('snap-1', over);
   const map = vi.fn(async (q: { scope?: string }) => (q.scope ? mapAnswer('snap-1', { groups: answer.groups!.slice(0, 1) }) : answer));

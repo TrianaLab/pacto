@@ -5,7 +5,7 @@
 // this module what the server says the word means. A word the server does not list means nothing: tone unknown, no flag.
 import STATES from '../../lib/generated/states.json';
 
-type Meaning = { tone?: string; word?: string; is?: string[] };
+type Meaning = { tone?: string; word?: string; is?: string[]; rank?: number };
 const T = STATES as Record<string, Record<string, Meaning>>;
 export type StateField = keyof typeof STATES;
 
@@ -20,3 +20,14 @@ export const is = (field: StateField, value: string | null | undefined, flag: st
 export const toneOf = (field: StateField, value: string | null | undefined, fallback = 'unknown'): string => meaningOf(field, value).tone ?? fallback;
 // wordOf: the word the server says value of field reads as, fallback when it says none
 export const wordOf = (field: StateField, value: string | null | undefined, fallback = ''): string => meaningOf(field, value).word ?? fallback;
+// valuesOf: every value the server words for field (the record's "" and the server's "*" left out): a list of the values a
+// server enum holds, as its words are served
+export const valuesOf = (field: StateField): string[] => Object.keys(T[field] ?? {}).filter((k) => k && k !== '*');
+// rankOf: where value of field stands in the server's order, 1 the worst; a value with no rank ranks after every ranked one
+export const rankOf = (field: StateField, value: string | null | undefined): number => meaningOf(field, value).rank ?? Number.MAX_SAFE_INTEGER;
+// (RC06) a status tone as a reader sees it, the server's words for it (pkg/facts States): its glyph, its word in a sentence,
+// the palette colour a drawing strokes it in, and a service's compliance word. An unlisted tone draws as unknown, never ok.
+export const glyphOf = (tone: string | null | undefined, fallback = ''): string => wordOf('tone.glyph', tone, fallback);
+export const toneSaid = (tone: string | null | undefined): string => wordOf('tone.said', tone);
+export const toneColor = (tone: string | null | undefined): string => `var(--c-${wordOf('tone.palette', tone, 'neutral')})`;
+export const toneWord = (tone: string | null | undefined): string => wordOf('compliance.tone', tone, 'Unknown');

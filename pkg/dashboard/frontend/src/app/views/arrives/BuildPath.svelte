@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
   import Empty from '../../kit/Empty.svelte';
   import Missing from '../../kit/Missing.svelte';
@@ -14,7 +15,7 @@
   // drafts the same way and the bar asks for the change instead (MapReview); removals stay with who may make them.
   import { untrack } from 'svelte';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
-  import { mayChange } from '../../data/flows/perm.ts';
+  import { may, when } from '../../data/flows/perm.ts';
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
   import MetroCore from '../delivery/MetroCore.svelte';
@@ -88,10 +89,14 @@
     // does not list, such as a budget, is read there)
     if (location.hash !== h) location.hash = h; else { const o = document.querySelector<HTMLElement>(`.mt-card [data-gopen="${CSS.escape(l.id)}|${CSS.escape(g.type)}"]`); if (o) o.click(); else document.querySelector<HTMLElement>('.mt-card button, .mt-card a[href]')?.focus(); }
   };
+  // the offerings an environment has, every one (a draft's own list, else the served environment.offerings), for what Add… offers
+  const availableIn = (r: Rung) => d?.avail?.[r.id] ?? ((f) => (f.state === 'known' ? f.rows : null))(fact('environment.offerings', { object: r.name }));
 </script>
 
-{#snippet avail(r: Rung)}{@const own = d?.avail?.[r.id]}{@const AF = fact('environment.offerings', { object: r.name })}{@const av = own ?? (AF?.known ? AF.rows : null)}<h3 class="h4">Available here {#if own}<span class="more">in this draft</span>{:else}<span class="more"><FactFig f={AF} bare /></span>{/if}</h3><ul class="pe-chips">{#each av ?? [] as n2 (n2)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a><Act action={{ owner: PLATFORM, verb: 'remove', what: `${n2} from ${r.name}` }} aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</Act></li>{:else}<li class="more">{av ? availNone(r.name, mayChange(PLATFORM)) : `Which offerings ${r.name} has is unknown: no target reports them and no platform map lists them.`}</li>{/each}</ul>
-  {@const P = offered.filter((o) => !av?.includes(o.n))}{#if !actor().agent}<details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? setAvail(r, o.n, true) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul></details>{/if}{/snippet}
+{#snippet chip(r: Rung, n2: string)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a><Act action={{ owner: PLATFORM, verb: 'remove', what: `${n2} from ${r.name}` }} aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</Act></li>{/snippet}
+<!-- RC12: the offerings available here are FactList over the heading's environment.offerings (a draft's own list says so) -->
+{#snippet avail(r: Rung)}{@const own = d?.avail?.[r.id]}{@const AF = fact('environment.offerings', { object: r.name })}{@const av = availableIn(r)}{#if own}<h3 class="h4">Available here <span class="more">in this draft</span></h3><ul class="pe-chips">{#each own as n2 (n2)}{@render chip(r, n2)}{:else}<li class="more">{availNone(r.name, when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: true, refused: false }))}</li>{/each}</ul>{:else}<h3 class="h4">Available here <span class="more"><FactFig f={AF} bare /></span></h3><FactList k="environment.offerings" at={{ object: r.name }} page="eop" label="the offerings available in {r.name}" cls="pe-chips">{#snippet row(n2)}{@render chip(r, n2)}{/snippet}{#snippet none()}<ul class="pe-chips"><li class="more">{availNone(r.name, when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: true, refused: false }))}</li></ul>{/snippet}</FactList>{/if}
+  {@const P = offered.filter((o) => !av?.includes(o.n))}{#if !actor().agent}<h3 class="h4 more">Add an offering to {r.name}</h3><details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? setAvail(r, o.n, true) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul></details>{/if}{/snippet}
 
 <Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
 <!-- V41 (RC31): the generated declarations, with the open draft, behind Code in the header -->
@@ -99,14 +104,14 @@
   {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}{/snippet}
 </PageHeader>
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
-{#if !actor().agent && !mayChange(PLATFORM)}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
+{#if !actor().agent && when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: false, refused: true })}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
 <p class="purpose" data-bk-def="1">Environments are where services run. A {LEXICON.ladder[0]} is the order a change moves through them. Gates must pass on each step. A Stage is one service in one environment.</p>
 <p class="more bk-plane" data-bk-plane="1">Also on the platform: <Act action={{ owner: PLATFORM, verb: 'request', what: 'a data source' }} href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</Act> · <Act action={{ owner: PLATFORM, verb: 'request', what: 'a cluster' }} href={BUILD_GOALS.cluster[1]} data-bk-plane-go="cluster">Add a cluster</Act> · <Act action={{ owner: PLATFORM, verb: 'request', what: 'agent permissions' }} href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</Act></p>
 
 {#if !map || !M}<Missing missing={['the environments']} what="the map" />
 {:else if !M.rungs.length}<Empty title={EMPTY.envs.title} why={EMPTY.envs.why} act={{ label: 'New environment', href: mFHref('new:env') }} />
 {:else}
-  {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{ls.map((l) => l.name).join(', ') || 'on no ladder'} · <span data-fact="environment.stages" data-fact-of={r.id}><FactFig f={fact('environment.stages', { object: r.id })} /></span></span></button>{/snippet}
+  {#snippet station(r: Rung, ls: Ladder[])}<button type="button" class="mt-sb" data-mst={r.id}><b>{r.name}</b><span class="more">{ls.map((l) => l.name).join(', ') || 'on no ladder'} · <span data-fact="delivery.stages" data-fact-of={r.id}><FactFig f={fact('delivery.stages', { env: r.id })} /></span></span></button>{/snippet}
   {#snippet marker(l: Ladder, k: number, a: string, b: string, pos: string, first: boolean, mseg: string)}{@const gs = gatesAt(l, a, b)}{@const sp = byGroup(gs)}{@const said = [sp.platform.length ? `platform gates: ${sp.platform.map((g) => g.label || g.type).join(', ')}` : '', sp.services.length ? `added by services: ${sp.services.map((g) => g.label || g.type).join(', ')}` : '', sp.proposed.length ? `proposed and not published yet: ${sp.proposed.map((g) => g.label || g.type).join(', ')}` : ''].filter(Boolean).join('; ') || 'no gate'}{@const i = l.path.indexOf(b)}<span class="mt-gate mt-pair l{k % 6}" data-mseg={mseg} data-edge="{a}>{b}" style={pos}>{#if !actor().agent}<a class="ld-plus" href={mFHref(`ins:${l.id}:${i}`)} data-mins="{l.id}|{i}" title="Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}"><span aria-hidden="true">+</span><span class="visually-hidden">Add an environment between {nmOf(a)} and {nmOf(b)} on {l.name}</span></a>{/if}<a class="mt-dia" href={mFHref(`env:${b}/gate:${l.id}:${a}>${b}`)} data-mgate="{l.id}:{a}>{b}" title="{l.name}: {said} from {nmOf(a)} to {nmOf(b)}"><!-- the draft's gates are this browser's, named and never counted (R11 item 13): ◆ the platform's, ◇ those services added --><span aria-hidden="true" data-mplat={sp.platform.map((g) => g.type).join(' ')} data-msvc={sp.services.map((g) => g.type).join(' ')}>{sp.platform.length || !sp.services.length ? '◆' : ''}{sp.services.length ? '◇' : ''}</span><span class="visually-hidden">{l.name}: {said} from {nmOf(a)} to {nmOf(b)}</span></a></span>{/snippet}
   {#snippet card(f: NonNullable<typeof F>)}{@const r = f.env ? M!.rungs.find((x) => x.id === f.env) : null}{@const l = f.ladder ? M!.ladders.find((x) => x.id === f.ladder) : null}{@const gseg = f.gate ? gateSeg(f.gate) : null}{@const gb = f.a.startsWith('gb:') ? map!.gates.find((x) => x.type === f.a.slice(3)) : null}
     <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
