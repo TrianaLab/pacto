@@ -535,8 +535,8 @@ describe('a decision and a Stage', () => {
   });
 
   it('names how a change ended the same way on History and on a Stage, for every Operation phase and outcome', () => {
-    // no outcome yet, whatever the phase: in flight, never shipped
-    for (const phase of ['Pending', 'Held', 'Running', 'Verifying', 'Concluded']) expect(outcomeOf({ phase } as never)).toBe('');
+    // no outcome yet, verified or not: in flight, never shipped (outcomeOf reads no phase)
+    for (const verification of [undefined, 'Verified']) expect(outcomeOf({ verification })).toBe('');
     // the bucket each one lands in, as the server's HistoryCounts.count buckets it (delivery_history_counts_test.go)
     const cases: [string, string | undefined, string, string, string][] = [
       ['Succeeded', 'Verified', 'verified', 'ok', 'verified'], ['Succeeded', 'AcceptedUnknown', 'unverified', 'warn', 'unverified'], ['Succeeded', 'Unverified', 'unverified', 'warn', 'unverified'], ['Succeeded', undefined, 'unverified', 'warn', 'unverified'],

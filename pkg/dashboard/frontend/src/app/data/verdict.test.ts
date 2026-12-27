@@ -12,7 +12,7 @@ import { servedAll, type AttRead } from '../../test-served.ts';
 // the model is handed the rows the server serves for what it read (src/test-served.ts)
 const attentionOf = (i: AttRead) => attentionOfServed(servedAll(i));
 import { modelOf } from './api/delivery.ts';
-import { DIM, CATEGORIES, keyName, svcOf } from './api/findings.ts';
+import { CATEGORIES, keyName, svcOf } from './api/findings.ts';
 import { fromWire } from './fact.svelte.ts';
 
 type Item = Parameters<typeof findingOf>[0];

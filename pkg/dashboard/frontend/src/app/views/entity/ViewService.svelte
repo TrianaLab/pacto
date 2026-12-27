@@ -1,7 +1,7 @@
 <script lang="ts">
   import { clip } from '../../../lib/format.ts';
   import type { FactRow } from '../../data/fact.svelte.ts';
-  import { toneWord, glyphOf } from '../../data/states.ts';
+  import { toneWord, glyphOf, toneOf } from '../../data/states.ts';
   import ProbRows from '../../kit/ProbRows.svelte';
   import type { Problem } from '../../kit/prompts.ts';
   import Calm from '../../kit/Calm.svelte';
@@ -242,10 +242,10 @@ import { sourceTone } from '../../data/facts.ts';
   // (RC12) the environments are the served service.environmentsObserved rows, each with the namespace of a target there
   let logAt = $state<{ env: string; ns: string } | null>(null);
   // who calls it and what it uses are the served facts (pkg/facts service.callers, service.uses): the heading, the answer
-  // and the list below draw the same rows ("name" or "name route <route>")
+  // and the list below draw the same rows (callerOfRow)
   const CF = $derived(fact('service.callers', { object: m.name }));
-  // the table view's consumers: a page of the served callers (RC10), each dressed with the state the page read of it
-  const callerRowsOf = (rows: readonly FactRow[]) => rows.map((r) => callerOfRow(r).name).map((name): { _muted?: boolean; name: string; state: string } => ({ name, state: m.callerDress[name]?.state ?? 'unknown' }));
+  // the table view's consumers: a page of the served callers (RC10), each with the state its row serves
+  const callerRowsOf = (rows: readonly FactRow[]) => rows.map(callerOfRow).map(({ name, state }): { _muted?: boolean; name: string; state: string } => ({ name, state }));
   const UF = $derived(fact('service.uses', { object: m.name }));
   // RC12: the list under Uses is the served service.uses rows (each dependency once), the answer its figure counts; the
   // page's own reading of each (its claim, its range, its route) only dresses the row it names
@@ -319,7 +319,7 @@ import { sourceTone } from '../../data/facts.ts';
     <SecSection name={m.name} sbom={m.sbom} sec={m.security} />
     <Fold id="s-rt" title="Observed runtime" summary="{m.workload || 'no workload'} declared · {m.observed ? m.observed.tkind || 'workload' : 'nothing'} observed"><dl class="kvg"><dt>workload</dt><dd>{m.workload || 'not declared'} <span class="more">declared</span>{#if m.observed}{' · '}{m.observed.tkind || 'unknown kind'} <span class="more">observed</span>{/if}</dd>{#if m.observed}{#each m.observed.runtime as r (r.key)}<dt>{r.key}{#if r.key === 'image'}{' '}<Pmk prov="observed" />{/if}</dt><dd>{#if r.key === 'image'}<Copyable full={r.value} shown={r.value.length > 48 ? r.value.slice(0, 48) + '…' : r.value} />{:else}{r.value}{/if}</dd>{/each}<dt>observed</dt><dd>{asOfText(m.observed.evidenceAt)}{m.observed.source ? ` by ${m.observed.source}` : ''} on <a href="#/targets/{m.observed.key.split('/').map(encodeURIComponent).join('/')}">{m.observed.name}</a></dd>{:else}<dt>observed</dt><dd><Sw status="unknown" word="unknown" /> no target of {m.name} reports what it runs</dd>{/if}</dl></Fold>
     <Fold id="s-comp" title="Contract completeness" summary="which sections its contract declares">
-      <p><a href="#/services/{encodeURIComponent(m.name)}/contract">Open the contract</a></p><div class="ringwrap"><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span>{k} <span class="more">{s}</span></li>{/each}</ul></div>
+      <p><a href="#/services/{encodeURIComponent(m.name)}/contract">Open the contract</a></p><div class="ringwrap"><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{toneOf('completeness.section', s)}" data-drill={k === firstGap ? `gap:${m.name}` : undefined}>{glyphOf(toneOf('completeness.section', s))}</span>{k} <span class="more">{s}</span></li>{/each}</ul></div>
     </Fold>
     <Fold id="s-ev" title="Evidence" summary="{factSaid(SRC)} · {factSaid(CAP)}">
       <h3 class="h4">Sources <span class="more"><FactFig f={SRC} bare /></span></h3><FactList k="service.sources" at={so} page="ssrp" label="the sources that report {m.name}" tag="div" cls="chips">{#snippet row(r)}{@const k = rowText(r)}{@const s = m.sources.find((x) => x.key === k) ?? { key: k, label: k, status: 'unknown' }}<a class="chipl" href={detailHref('src', s.key)} data-ent="src:{s.key}"><span class="g g-{sourceTone(s.status)}">{glyphOf(sourceTone(s.status))}</span>{s.label}</a>{/snippet}</FactList><h3 class="h4">Capabilities <span class="more"><FactFig f={CAP} bare /></span></h3><FactList k="service.capabilities" at={so} page="scap" label="the capabilities of {m.name}" tag="div" cls="chips">{#snippet row(c)}<span class="chipl">{c}</span>{/snippet}</FactList>

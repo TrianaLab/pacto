@@ -24,7 +24,7 @@
   import { is, toneOf, wordOf } from '../../data/states.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { rowKeys, rowText, versionOfRow } from '../../data/factRows.ts';
+  import { callersOf, rowKeys, rowText, versionOfRow } from '../../data/factRows.ts';
   import { readPending, staleBase, publishedVersion, publisherOf } from '../../data/builder/drafts.ts';
   import { identity } from '../../kit/human.ts';
   import { waitingOfferings, sharedOffered } from '../../data/builder/catalog.ts';
@@ -240,14 +240,15 @@
   // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
   // uses and what attaches to each (from its current revision)
   // (once the catalog is read: a claim is drawn as the offering the catalog names)
-  $effect(() => { const m = model, e = env; if (!m || !scope || !read) return; untrack(() => seedScope(m, e)); });
+  // the callers a contract declares seed from the served callers (RC10), so it waits while they are read
+  $effect(() => { const m = model, e = env; if (!m || !scope || !read || CALLERS?.state === 'loading') return; untrack(() => seedScope(m, e)); });
   function seedScope(m: ServiceModel, e: string) {
     if (c.env !== e || c.scope !== m.name) return;
     // one node per service: the node a person drew for a service they just published is the one the fleet now reads
     const add = (name: string, extra: Partial<CNode> = {}) => { const had = c.nodes.find((n) => n.kind === 'service' && n.name === name); if (had) return had.id; const id = `stage:${name}`; c.nodes.push({ id, kind: 'service', name, start: { k: 'existing' }, pub: true, ...extra }); return id; };
     const me = add(m.name);
     // a published dependency on it is a contract that declares it (a caller only a source observed declares none)
-    for (const [name] of Object.entries(m.callerDress).filter(([, d]) => d.recon !== 'observed')) { const id = add(name); const eid = `dep:${name}:${m.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: id, to: me, pub: true }); }
+    for (const name of callerRows.filter((d) => d.recon === 'declared' || d.recon === 'both').map((d) => d.name)) { const id = add(name); const eid = `dep:${name}:${m.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: id, to: me, pub: true }); }
     for (const d of m.deps.filter((x) => !x.offering && !x.unresolved)) { const id = add(d.name, d.ext ? { start: { k: 'external', identity: d.name } } : {}); const eid = `dep:${m.name}:${d.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: me, to: id, pub: true }); }
     void seedClaims(node(c, me)!, e).then(() => { seeded = m.name; });
     // what its published revision says of its own fields, which an edit of them is planned against (cold test 5 C12)
@@ -473,7 +474,8 @@
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && !sameTeam(gwFacts[g].owner, model?.team) ? [{ name: g, owner: gwFacts[g].owner }] : [])));
   // the services that call it: the served set (RC10, ServiceModel callers), never one the builder joins itself
   const CALLERS = $derived(model ? fact(model.callers.key, { object: model.callers.object }) : null);
-  const callers = $derived(CALLERS ? [...(rowKeys(CALLERS) ?? [])] : []);
+  const callerRows = $derived(callersOf(CALLERS));
+  const callers = $derived(callerRows.map((c) => c.name));
   // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
   // a service not published yet runs nowhere until someone chooses where (cold test 11 C20); a model not read yet is unknown
   // R13-14 (RC64): delivery is said from the Stage records alone (the environments a Stage delivers the service into, as

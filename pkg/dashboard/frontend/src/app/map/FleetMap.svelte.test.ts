@@ -44,7 +44,8 @@ afterEach(() => { done(); exitFocus(); vi.restoreAllMocks(); vi.unstubAllGlobals
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const VP = { w: 800, h: 500 };
 const item = (svc: string, sev = 'error') => ({ code: 'X', category: 'out-of-range', severity: sev, service: svc, summary: 'its range excludes the provider', entity: { key: `service:${svc}`, label: svc } });
-const model = (name: string, callers: string[] = []) => ({ name, key: name, domain: 'payments', team: 'pay', state: 'ok', version: '1.0.0', callers: { key: 'service.callers', object: name }, callerDress: Object.fromEntries(callers.map((c) => [c, { state: 'ok', domain: 'shop', recon: 'both' }])), deps: [], claims: [], targets: [], problems: [] });
+// the service model as loadFocus answers it: its callers are the served service.callers (serveFacts), never a list it carries
+const model = (name: string) => ({ name, key: name, domain: 'payments', team: 'pay', state: 'ok', version: '1.0.0', callers: { key: 'service.callers', object: name }, deps: [], claims: [], targets: [], problems: [] });
 async function mountView(props: Record<string, unknown> = {}, over: Parameters<typeof mapAnswer>[1] = {}) {
   const answer = mapAnswer('snap-1', over);
   const map = vi.fn(async (q: { scope?: string }) => (q.scope ? mapAnswer('snap-1', { groups: answer.groups!.slice(0, 1) }) : answer));
@@ -103,7 +104,7 @@ describe('the fleet view', () => {
   });
 
   it('opens the 3D neighbourhood of the service under a click, with Whole fleet › domain › service', async () => {
-    vi.mocked(loadFocus).mockResolvedValue(model('payments-0', ['web']) as never);
+    vi.mocked(loadFocus).mockResolvedValue(model('payments-0') as never);
     const { target, cv, at } = await mountView();
     click(cv!, at(0, 0)); // payments-0 sits on the payments group's centre
     await vi.waitFor(() => expect(target.querySelector('.graph > .iso-stage')).not.toBeNull());
@@ -123,7 +124,7 @@ describe('the fleet view', () => {
   it('lists the problems of the whole fleet; a selected node filters the list to it and offers its page', async () => {
     const { target } = await mountView();
     await vi.waitFor(() => expect(names(target, '#me-queue .mq-t b')).toEqual(expect.arrayContaining(['payments-0', 'cart'])));
-    setFocus(model('payments-0', ['cart']) as never);
+    setFocus(model('payments-0') as never);
     flushSync();
     await vi.waitFor(() => expect(names(target, '#me-queue .mq-t b')).toEqual(['payments-0']));
     expect(target.querySelector('#mapwrap')?.getAttribute('data-focus')).toBe('payments-0');

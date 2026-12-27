@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -155,7 +156,10 @@ func TestDataShapes(t *testing.T) {
 	}
 	in := Input{Q: q, Live: live}
 	// a caller routed through the gateway keeps its route, however else the fleet sees it calling (an observed edge too)
-	if rows, err := serviceCallers(q, Scope{Object: a.Name}); err != nil || !slices.Contains(rows, b.Name+" route route-1") {
+	if rows, err := serviceCallers(q, Scope{Object: a.Name}); err != nil || !slices.ContainsFunc(rows, func(r string) bool {
+		v, _ := url.ParseQuery(r)
+		return v.Get("name") == b.Name && v.Get("route") == "route-1"
+	}) {
 		t.Errorf("service.callers of the gateway = %v %v, want %s route route-1", rows, err, b.Name)
 	}
 	for _, c := range []struct{ key, object string }{{"service.callers", a.Name}, {"sbom.licences", a.Name}, {"status.perEnv", a.Name}, {"service.versionStates", a.Name}} {

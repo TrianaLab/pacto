@@ -3,7 +3,7 @@
 // the layout is a plain description that IsoStage.svelte draws through Svelte's templating, so no API string reaches an
 // HTML sink.
 import { measure } from '../kit/focus.ts';
-import { is, wordOf, rankOf } from '../data/states.ts';
+import { is, wordOf, rankOf, toneColor } from '../data/states.ts';
 
 /* ── Projection: world x runs down-right, y down-left, z up. One unit is U px along an axis. ── */
 export const U = 30;
@@ -166,21 +166,22 @@ export const kindCls = (kind: string) => (FAMILY[kind] ? ` k-${FAMILY[kind]}` : 
 let DEFS: [string, Shape[]][] | null = null;
 export const defs = () => (DEFS ||= Object.entries(M).map(([k, m]) => [k, m[3]()]));
 export const EDGE_CLS = ['calls', 'called', 'consumes', 'provisions', 'delivers', 'other', 'breaking', 'track'] as const;
-export const EDGE_COL: Record<string, string> = { calls: 'var(--c-accent)', called: 'var(--c-warn)', consumes: 'var(--c-info)', provisions: 'var(--c-text-3)', delivers: 'var(--c-ok)', other: 'var(--c-edge)', breaking: 'var(--c-err)', track: 'var(--c-text-2)' };
+export const EDGE_COL: Record<string, string> = { calls: 'var(--c-accent)', called: toneColor('warn'), consumes: toneColor('reference'), provisions: 'var(--c-text-3)', delivers: toneColor('ok'), other: 'var(--c-edge)', breaking: toneColor('err'), track: 'var(--c-text-2)' };
 export type St = 'ok' | 'attention' | 'unknown' | 'breaking';
 // RC06: a model's state word, tone, badge glyph and order are the server's (pkg/facts States isoNode.state, isoNode.glyph)
 export const stateGlyph = (st: St): string => wordOf('isoNode.glyph', st);
 // RC40 (unified audit round 2 V43, cold test 18 R18-36), the one mark list: every mark a drawing puts on a block or its
 // plate, with the words its tooltip and the Legend say. The Legend renders exactly this list (IsoStage; kit/Legend takes
 // it too, re-exported by scenes.ts), and iso.test.ts fails a glyph a drawing draws that this list does not explain. edit: shown only while editing.
-export type Mark = { k: string; g: string; text: string; edit?: boolean };
+// tone: the class a legend draws the mark's sample in (the drawing's own marks, never a served state)
+export type Mark = { k: string; g: string; text: string; edit?: boolean; tone?: string };
 export const MARKS: readonly Mark[] = [
   { k: 'port', g: '◯', text: 'Ring at a block\'s corner: drag it onto another block to connect them', edit: true },
   { k: 'attention', g: '▲', text: 'Problem: select the block to see what needs a look' },
   { k: 'unknown', g: '?', text: 'Unknown: Pacto cannot read its state yet' },
-  { k: 'breaking', g: '✕', text: 'Breaking, refused or failed: select the block to see why' },
+  { k: 'breaking', g: '✕', text: 'Breaking, refused or failed: select the block to see why', tone: 'err' },
   { k: 'wait', g: '⧗', text: 'Published, not running here yet' },
-  { k: 'backup-ok', g: '✓', text: 'Its newest backup succeeded' },
+  { k: 'backup-ok', g: '✓', text: 'Its newest backup succeeded', tone: 'ok' },
   { k: 'sel', g: '◇', text: 'Outline on the ground: the block you selected' },
   // R14-05 (RC10): the one proposed pattern, listed whenever a drawing draws something a draft proposes
   { k: 'proposed', g: '┈', text: 'Dotted outline: proposed in a draft, not published yet' },

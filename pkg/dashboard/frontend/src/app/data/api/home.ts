@@ -19,13 +19,13 @@ import { teamLabel } from '../attention.svelte.ts';
 import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
 import { appHref, hrefFor } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
-import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
+import { dimOf, checkName, itemPk, itemHref, svcOf } from './findings.ts';
 import { sevOf, questionWords } from '../verdict.ts';
 import { NOT_REPORTED } from '../status.ts';
 import { stageStateOf } from '../stageOps.ts';
 import { readSteps, stepOfStage, stepKey } from './steps.ts';
 import { searchIndex, hitKind, hitHref } from '../shell/search.ts';
-export { DIM, itemPk } from './findings.ts';
+export { itemPk } from './findings.ts';
 
 // The entity pages of the dashboard's scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
 
@@ -248,7 +248,7 @@ export function problemsOf(items: AttItem[]): Problem[] {
     const pk = itemPk(it);
     if (seen.has(pk)) continue;
     const name = svcOf(it);
-    const dim = (DIM[it.category] ?? [it.category])[0];
+    const dim = dimOf(it.category);
     seen.set(pk, { v: { name, team: it.owner || it.entity?.owner }, pk, href: itemHref(it), text: `${name} ${it.summary}`, sev: sevOf(it), dim, payoff: { text: payoffText(name, dim, pk, it.nextStep), origin: it.source ?? '', score: it.severity === 'error' ? 2 : 1 }, ...(it.nextAction ? { accept: it.nextAction.verb === 'accept' } : {}) });
   }
   return [...seen.values()];
@@ -273,8 +273,8 @@ export function drillItems(key: string, items: AttItem[]): DrillMatch | null {
   const dim = DRILL_DIM[type] ?? d0;
   // a status strip's dimension folds several finding dimensions (entity.ts statusOf): its mark opens all of them
   const dims = STRIP[dim ?? ''] ?? [dim];
-  const hit = items.filter((it) => svcOf(it) === svc && (!dim || dims.includes((DIM[it.category] ?? [it.category])[0])) && (type !== 'range' || it.category === 'out-of-range'));
-  const lbl = Object.values(DIM).find(([d]) => d === dim)?.[1] ?? dim ?? 'its checks';
+  const hit = items.filter((it) => svcOf(it) === svc && (!dim || dims.includes(dimOf(it.category))) && (type !== 'range' || it.category === 'out-of-range'));
+  const lbl = dim ? checkName(dim) : 'its checks';
   return { svc, dim: dim ?? '', label: lbl, items: hit };
 }
 // The drill reads its own service's attention, not the page's: a drill opened from a link can name a service outside the

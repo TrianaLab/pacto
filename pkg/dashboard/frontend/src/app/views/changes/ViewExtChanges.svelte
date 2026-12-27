@@ -13,7 +13,7 @@
   import { detailHref } from '../../kit/kit.ts';
   import type { ProductImpact } from '../../../lib/api.ts';
   import type { Svc, Consumer } from '../../data/api/changes.ts';
-  import { GATE, EFFECT } from './changes.ts';
+  import { impactGate, EFFECT } from './changes.ts';
 
   let { name, ext, imp, page }: { name: string; ext: Svc | null; imp: ProductImpact | null; page: number } = $props();
 
@@ -22,7 +22,7 @@
   const n = $derived({ att: (by.attention ?? 0) + (by.breaks ?? 0), unk: (by['may-degrade'] ?? 0) + (by.unknown ?? 0) });
   const ch = $derived(imp?.external?.change);
   const moved = $derived(!ch ? 'no change read' : ch.openapiTo ? 'OpenAPI document moved' : ch.engineTo ? 'observed engines moved' : `${(ch.added?.length ?? 0) + (ch.removed?.length ?? 0)} surface values changed`);
-  const gate = $derived(GATE[imp?.gate ?? ''] ?? ['Unknown', 'unk']);
+  const gate = $derived(impactGate(imp?.gate ?? ''));
   const answer = $derived(!ch ? `Pacto has read no change of ${name}: its inferred contract has one revision. The gate reads ${gate[0]}.` : `${name} moved ${ch.from} → ${ch.to}, ${ch.checked ? 'checked: this installation signed both revisions' : 'unchecked: no source checked these revisions'}. The gate reads ${gate[0]}.`);
   const muted = (c: Consumer) => c.effect !== 'attention' && c.effect !== 'breaks';
   const cols: Col<Consumer & { _muted?: boolean }>[] = [

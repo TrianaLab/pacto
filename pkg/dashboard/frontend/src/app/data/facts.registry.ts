@@ -18,7 +18,7 @@
 // data/builder/counts.ts, data/flows/counts.ts, views/ops/ops.ts countWhere/srcAgg/srcTitle) collapsed into this file.
 import { plural } from '../kit/kit.ts';
 import { sevOf, findingTri } from './verdict.ts';
-import { wordOf } from './states.ts';
+import { toneOf, wordOf } from './states.ts';
 import type { Catalog, Off } from './api/offerings.ts';
 import type { ServiceNames } from './api/entity.ts';
 import type { PlatformMap } from './api/arrives.ts';
@@ -195,7 +195,7 @@ export type Counted<T> = { rows: readonly T[]; total: number; unit: string; scop
 // so the text and the drawing's row labels cannot disagree ──
 type Sev = { severity?: string | null; category?: string };
 export type RowClass = 'err' | 'warn' | 'unknown' | 'ok';
-export const checkClass = (severity?: string | null): RowClass => (severity === 'error' ? 'err' : severity === 'warning' ? 'warn' : 'unknown');
+export const checkClass = (severity?: string | null): RowClass => toneOf('severity.rank', severity) as RowClass;
 // R10-05: a finding listed in a drill is never labelled OK; an info finding is a suggestion, in the tally and on its edge:
 // a check's and a finding's word are the server's (pkg/facts States tone.check, tone.finding, RC06)
 const findingClass = (it: Sev): RowClass => { const x = it as Parameters<typeof sevOf>[0]; return findingTri(x) === 'OK' ? 'ok' : sevOf(x); };

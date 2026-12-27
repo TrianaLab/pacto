@@ -136,7 +136,7 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "old"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "orders"},
 			Status: delivery.OperationStatus{Phase: delivery.PhaseConcluded, Verdicts: []delivery.Verdict{{Gate: delivery.GateContract, Result: delivery.Fail}}}},
 	}
-	seg := segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, operationsByStage(ops), nil)
+	seg := segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, operationsByStage(ops), releaseOps(ops), nil)
 	var types []string
 	got := map[string]SegmentGate{}
 	for _, g := range seg.Gates {
@@ -158,7 +158,7 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 	key := func(st *delivery.StageObject) string { return delivery.StageKey(st.Metadata, st.Metadata.Name) }
 	mins := map[string]int{key(&strict): 70, key(&loose): 70, key(&newer): 70}
 	readiness := func() SegmentGate {
-		for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, nil, mins).Gates {
+		for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, nil, nil, mins).Gates {
 			if g.Type == GateTypeReadiness {
 				return g
 			}
@@ -318,7 +318,7 @@ func TestSegmentWavesAndBudget(t *testing.T) {
 	ops := []delivery.OperationObject{{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p1"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments"},
 		Status: delivery.OperationStatus{Phase: delivery.PhaseHeld, Verdicts: []delivery.Verdict{{Gate: delivery.GateWaves, Result: delivery.Fail}, {Gate: delivery.GateErrorBudget, Result: delivery.Unknown}}}}}
 	got := map[string]SegmentGate{}
-	for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&st}, nil, operationsByStage(ops), nil).Gates {
+	for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&st}, nil, operationsByStage(ops), releaseOps(ops), nil).Gates {
 		got[g.Type] = g
 	}
 	expect(t, got[GateTypeWaves].State == GateHolding && got[GateTypeWaves].Rule == "Moves in 3 waves, each verified before the next", "waves: %+v", got[GateTypeWaves])
@@ -339,7 +339,7 @@ func TestSegmentIgnoresOneOffRequests(t *testing.T) {
 			Status: delivery.OperationStatus{Phase: delivery.PhaseHeld}}}
 	}
 	person := func(ops []delivery.OperationObject) string {
-		for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&st}, nil, operationsByStage(ops), nil).Gates {
+		for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&st}, nil, operationsByStage(ops), releaseOps(ops), nil).Gates {
 			if g.Type == GateTypePerson {
 				return g.State
 			}
@@ -348,4 +348,10 @@ func TestSegmentIgnoresOneOffRequests(t *testing.T) {
 	}
 	expect(t, person(held(delivery.TypeRestore)) == GateClear, "a held restore: %s", person(held(delivery.TypeRestore)))
 	expect(t, person(held(delivery.TypePromote)) == GateHolding, "a held promotion: %s", person(held(delivery.TypePromote)))
+}
+
+// releaseOps is the release changes of ops by Stage, as deliveryLadders hands segmentOf them.
+func releaseOps(ops []delivery.OperationObject) map[string][]*delivery.OperationObject {
+	r, _ := stepOps(ops)
+	return r
 }

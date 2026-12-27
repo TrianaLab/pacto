@@ -517,9 +517,9 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 	out := []StepGateResult{}
 	d := decisionsOf(j.approvals)
 	byType := gateVerdicts(j.verdicts)
+	// a change held for a person on a step whose level lets changes go on their own (a gate it failed made a person
+	// necessary), or one a person decided, lists the person's gate, so a recorded approval is never left out
 	if (j.asked || d.approved != nil || d.rejected != nil) && !slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == GateTypePerson }) {
-		// a change held for a person on a step whose level lets changes go on their own (a gate it failed made a person
-		// necessary), or one a person decided: the person's gate is listed, so a recorded approval is never left out
 		gates = append(slices.Clip(gates), SegmentGate{Type: GateTypePerson, Rule: "A person approves: this change needs one"})
 		slices.SortStableFunc(gates, func(a, b SegmentGate) int {
 			return cmp.Compare(slices.Index(mapGateOrder, a.Type), slices.Index(mapGateOrder, b.Type))
@@ -536,6 +536,24 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 			continue
 		}
 		out = append(out, verdictGate(t, v))
+	}
+	return out
+}
+
+// judgedGates are the gates a Stage's step evaluation judges of gates (the Stage's own, stageGates): every gate
+// judgeGates returns for j but a check the step draws no gate for and one the Stage does not run here. The ladder step
+// folds these over its Stages (segmentOf), so its gates are a projection of the step evaluations, never a second rule.
+func judgedGates(gates []SegmentGate, j gateJudgement) []SegmentGate {
+	var out []SegmentGate
+	for _, r := range judgeGates(gates, j) {
+		if r.Name != "" || r.Result == StepNotHere {
+			continue
+		}
+		g := SegmentGate{Type: r.Type, Rule: r.Rule, Block: r.Block}
+		if i := slices.IndexFunc(gates, func(x SegmentGate) bool { return x.Type == r.Type }); i >= 0 {
+			g = gates[i]
+		}
+		out = append(out, g)
 	}
 	return out
 }

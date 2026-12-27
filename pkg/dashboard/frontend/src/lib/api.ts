@@ -64,7 +64,11 @@ type JSON200<T extends OpsWith200> =
 
 export type ProductOverview = JSON200<'fleet-overview'>;
 export type ProductEntityList = JSON200<'fleet-entities'>;
-export type ProductEntityDetail = JSON200<'fleet-entity-detail'>;
+type RawEntityDetail = JSON200<'fleet-entity-detail'>;
+// RC10: who calls a service is the served service.callers (pkg/facts Callers), each caller with how it reads; the
+// detail's declared dependents are one part of it, so the client's view of a service detail has none to read as a
+// caller set of its own (callers.one.arch.test.ts holds it with the real types)
+export type ProductEntityDetail = Omit<RawEntityDetail, 'service'> & { service?: Omit<NonNullable<RawEntityDetail['service']>, 'dependents' | 'dependentsStatus'> };
 export type ProductNeighborhood = JSON200<'fleet-neighborhood'>;
 export type ProductAttentionList = JSON200<'fleet-attention'>;
 export type ProductImpact = JSON200<'fleet-impact-post'>;

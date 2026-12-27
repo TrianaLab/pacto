@@ -1,6 +1,7 @@
 <script lang="ts">
   import { teamOwnerKey } from '../../../lib/team.ts';
   import { figAttrs } from '../../data/figures.ts';
+  import { toneOf } from '../../data/states.ts';
   import Cli from '../../kit/Cli.svelte';
   // viewRepo() (#600, M10c) on the repository answer (508-S9): what a repository publishes and for whom,
   // whether its CI calls Pacto, its publish and CI runs, its README badges and how to connect its CI. Run records are
@@ -32,7 +33,7 @@
   const base = $derived(typeof location === 'undefined' ? '' : location.origin + '/');
   const provTip = $derived(f?.provenance === 'attested' ? 'Attested: a verified CI certificate names this repository as the source of a published version.' : 'Inferred: only a pacto.inferred.yaml names this repository. Inferred never clears a gate.');
   const spec = $derived(r && f ? {
-    center: { label: name, sub: `${callerWord(f.caller)} · ${pw}`, tone: plan === 'blocked' ? 'err' : f.caller === 'none' ? 'warn' : 'accent' },
+    center: { label: name, sub: `${callerWord(f.caller)} · ${pw}`, tone: toneOf('ciPlan.verdict', plan) === 'err' ? 'err' : f.caller === 'none' ? 'warn' : 'accent' },
     lt: 'Owned by', rt: 'Publishes',
     left: (r.owners ?? []).map((o) => ({ label: o.label, sub: 'team', tone: 'none', ent: teamOwnerKey(o.label), href: detailHref('team', o.label), edge: { label: 'owns' } })),
     right: (r.services ?? []).map((s) => ({ label: s.label, sub: s.version ? `contract ${s.version}` : 'service', tone: complianceTone(s.status), ent: 'svc:' + s.label, href: detailHref('svc', s.label), edge: { label: 'publishes' } })),
@@ -46,7 +47,7 @@
   <NotFound kind="Repository" name={path} back={['Data sources', '#/sources']} />
 {:else}
   <Crumb parts={[['Data sources', '#/sources'], ['Repositories', '#/sources/repositories'], [name]]} />
-  <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unknown'} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <!-- R9-31 (RC40): the mark says its word beside it, never a bare letter --><span class="more" data-repo-prov><Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} /> {f.provenance === 'attested' ? 'attested by a signed report' : 'inferred from what Pacto read'}</span>{/snippet}</PageHeader>
+  <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={toneOf('ciPlan.verdict', plan)} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <!-- R9-31 (RC40): the mark says its word beside it, never a bare letter --><span class="more" data-repo-prov><Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} /> {f.provenance === 'attested' ? 'attested by a signed report' : 'inferred from what Pacto read'}</span>{/snippet}</PageHeader>
   {#if f.caller === 'none'}<div class="banner"><Sw status="warn" word="adoption gap" /> No CI publish from this repository was verified{f.gap ? ', and a declared service names it as its source' : ''}. To connect it, {CI_STEP}: the steps are under CI connection below.</div>
   {:else if f.caller === 'old'}<div class="banner"><Sw status="warn" word="CI on an old version" /> Its newest verified publish was signed by the retired pacto-actions. {CALLER_NEXT}: the steps are under CI connection below.</div>{/if}
   <Fig question="What does {name} publish, and for whom?" answer="The teams that own it on the left and the services it publishes on the right; {callerWord(f.caller).toLowerCase()}, last plan {pw}{f.plan.ref ? ' on ' + f.plan.ref : ''}{f.plan.at ? ', ' + asOfText(f.plan.at) : ''}."><Focus spec={spec!} /></Fig>
@@ -63,7 +64,7 @@
     <!-- who may show a badge is the installation's dashboard.badges setting: this fold gives the snippet and links there (#600 M15l) -->
     <Fold id="r-badges" title="Badges" summary={badges.length ? 'services that may show a badge' : 'no badge served'} open={q().has('badges')}>
       <p class="more">Which services may show a badge without sign-in is the installation's <code>dashboard.badges</code> setting. <a href="#/settings?q=dashboard.badges" data-badgeset="1">Change who may show badges</a></p>
-      {#if badges.length}{#each badges as svc (svc)}<div class="hchips"><span class="bdg"><span class="bl">Pacto plan</span>{' '}<span class="bv bv-{plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unk'}">{pw}</span></span><span class="more">{svc}</span></div><Copyable full={badgeLine(base, svc, key, badges.length === 1)} shown="{svc}: README Markdown" />{/each}<p class="more">Badges read the same answers as this page; unknown is never green.</p>
+      {#if badges.length}{#each badges as svc (svc)}<div class="hchips"><span class="bdg"><span class="bl">Pacto plan</span>{' '}<span class="bv bv-{toneOf('tone.chip', toneOf('ciPlan.verdict', plan))}">{pw}</span></span><span class="more">{svc}</span></div><Copyable full={badgeLine(base, svc, key, badges.length === 1)} shown="{svc}: README Markdown" />{/each}<p class="more">Badges read the same answers as this page; unknown is never green.</p>
       {:else}<p class="more">The installation serves no badges for its services.</p>{/if}
     </Fold>
     <Fold id="r-ci" title="CI connection" summary={callerWord(f.caller)} open={f.caller !== 'workflow'}>

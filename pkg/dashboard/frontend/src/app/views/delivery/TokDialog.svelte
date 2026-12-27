@@ -6,12 +6,12 @@
   import Acts from '../../kit/Acts.svelte';
   import { objRef, teamRef } from '../../kit/acting.ts';
   import WhyLink from '../../kit/WhyLink.svelte';
-  import { TKG, type MapX } from './delivery.ts';
+  import { tokMark, type MapX } from './delivery.ts';
   import type { NeedsYou, Tok } from '../../data/api/delivery.ts';
   let { X, t, needs }: { X: MapX; t: Tok; needs: NeedsYou[] } = $props();
   const lad = $derived(X.ladders.find((l) => l.id === t.lad));
   const n = $derived(needs.find((x) => x.key === t.key));
-  const g = $derived(TKG[t.st] || ['warn', '▲']);
+  const g = $derived(tokMark(t.st));
   // how far it goes on its own along its ladder, and the next step up to ask for
   const names = $derived(lad?.path ?? []);
   // the environment it moves into: its Stage page there

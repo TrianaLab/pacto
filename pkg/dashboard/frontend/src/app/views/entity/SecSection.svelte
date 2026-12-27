@@ -15,6 +15,7 @@ import { scanTone } from '../../data/facts.ts';
   import Sw from '../../kit/Sw.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { fmt, plural } from '../../kit/kit.ts';
+  import { toneOf } from '../../data/states.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { promptOf, promptCtx } from '../../kit/prompts.ts';
   import { scanAge, secState } from '../../data/shell/entity.ts';
@@ -34,10 +35,11 @@ import { scanTone } from '../../data/facts.ts';
     : [sec?.format || sbom ? `SBOM ${sec?.format || sbom?.format}` : '', sec || sbom ? plural(sec?.packages || sbom?.packages || 0, 'package') : '', vulnWord, scan].filter(Boolean).join(' · '));
   // the VSEV strip and VTONE_D diagram tones: severity as colour
   const VSEV = [['critical', 'Critical'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const;
-  const VT: Record<string, string> = { critical: 'err', high: 'warn', medium: 'reference', low: 'none' };
+  // an advisory's severity as its tone, the server's (pkg/facts States advisory.severity, RC06)
+  const VT = (sev: string) => toneOf('advisory.severity', sev);
   const vHref = (id: string) => withQ('#/vulnerabilities/' + encodeURIComponent(id), {});
-  const pkgs: FocusSpec | null = $derived(sec?.findings.length ? { center: { label: name, sub: `${plural(sec.packages, 'package')} · ${sec.format || sbom?.format || 'SBOM'}`, tone: VT[sec.findings[0].sev] ?? 'unknown', ent: 'svc:' + name }, rt: 'Packages with an advisory',
-    right: sec.findings.map((f) => ({ label: `${f.pkg || 'unknown package'} ${f.version}`.trim(), sub: `${f.id} · ${f.fix ? `fixed in ${f.fix}` : 'no fix yet'}`, tone: VT[f.sev] ?? 'unknown', href: vHref(f.id), edge: { label: f.sev, tone: VT[f.sev] ?? 'unknown', href: vHref(f.id) } })) } : null);
+  const pkgs: FocusSpec | null = $derived(sec?.findings.length ? { center: { label: name, sub: `${plural(sec.packages, 'package')} · ${sec.format || sbom?.format || 'SBOM'}`, tone: VT(sec.findings[0].sev), ent: 'svc:' + name }, rt: 'Packages with an advisory',
+    right: sec.findings.map((f) => ({ label: `${f.pkg || 'unknown package'} ${f.version}`.trim(), sub: `${f.id} · ${f.fix ? `fixed in ${f.fix}` : 'no fix yet'}`, tone: VT(f.sev), href: vHref(f.id), edge: { label: f.sev, tone: VT(f.sev), href: vHref(f.id) } })) } : null);
   const cmd = SECW.rescan;
   // RC12: the bars are the served sbom.licences rows ('<licence>: <count>'), the answer the heading counts
   const LF = $derived(fact('sbom.licences', { object: name }));

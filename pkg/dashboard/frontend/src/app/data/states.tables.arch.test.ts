@@ -1,11 +1,17 @@
 // RC06: what a state word means for a reader (its word, its tone, its glyph, its colour, its rank) is the server's,
-// decided once in Go (pkg/facts States) and read through data/states.ts (wordOf, toneOf, rankOf, glyphOf, toneColor).
+// decided once in Go (pkg/facts States) and read through data/states.ts (wordOf, toneOf, markOf, rankOf, glyphOf).
 // A lookup table of state words anywhere else is a second vocabulary: each page words, tones or orders the same state
-// its own way, and a state the table does not list reads as nothing, or as ok. This rule is keyed by what a table IS,
-// never by how it is reached: every object literal (and every new Map of pairs) in every module and component (tests
-// too) whose keys are mostly (two or more, over half) values of one served state field, whose values are words or numbers, and out of which
-// a value is looked up by a key worked out at run time (T[x], T.get(x)) is such a table, however it is named, aliased,
-// indexed (by a parameter, another field, a call result) or written inline.
+// its own way, and a state the table does not list reads as nothing, or as ok. This rule is keyed by what a table DOES,
+// never by its name, its values' shape or how it is reached: every object literal (and every new Map of pairs) in every
+// module and component (tests too) out of which a value is looked up by a key worked out at run time (T[x], T.get(x)),
+// and that either is keyed by one served state field (two or more of its keys, over half, are that field's values),
+// whatever its values are (a word, a number, a [tone, word] tuple, a { label, tone } record), or assigns a status tone
+// to whatever key it is looked up by (a vocabulary of states the server never served is still one), is such a table,
+// however it is named, aliased, indexed (by a parameter, another field, a call result) or written inline.
+// The same vocabulary written as code is the same table (RC06 debt): a ternary chain, an if chain or a switch that
+// compares a value to two or more state words (string literals that are no tone themselves) and answers a tone (or a
+// class named after one) on two or more of its branches tones those states on the client, whatever the value is called
+// or where it came from (a served field, a parameter, an alias), so it fails here too (branchOffenders).
 import { it, expect } from 'vitest';
 import ts from 'typescript';
 import STATES from '../../lib/generated/states.json';
@@ -15,20 +21,36 @@ import { sources, parsed, lineOf, unwrap } from '../arch.testkit.ts';
 const FIELDS = Object.entries(STATES as Record<string, Record<string, unknown>>).map(([f, m]) => [f, new Set(Object.keys(m).filter((k) => k && k !== '*'))] as const);
 const keyOf = (n: ts.PropertyName | ts.Expression): string | null =>
   ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isNumericLiteral(n) ? n.text : null;
-const isWord = (e: ts.Expression): boolean => ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || ts.isNumericLiteral(e) || ts.isTemplateExpression(e)
-  || (ts.isPrefixUnaryExpression(e) && ts.isNumericLiteral(e.operand));
 // fieldOf: the served field whose state words are two or more of keys, and most of them (a table of other things that
 // shares a word or two with a field, a dimension's name or a category, is no table of its states); '' when none
 const fieldOf = (keys: string[]) => FIELDS.find(([, ws]) => { const n = keys.filter((k) => ws.has(k)).length; return n >= 2 && 2 * n > keys.length; })?.[0] ?? '';
 
-// tableOf: the served field an object literal (or a new Map of pairs) is a table of: two or more of its keys are words of
-// one field and each value is a word or a number; '' for any other value
+// TONES: the status tones the server ranks a state by (pkg/facts States tone.rank, tone.check, and the tones tone.chip
+// gives): ok, warn, err, wait, unknown; a table value that carries one assigns a state its meaning
+const S = STATES as Record<string, Record<string, { tone?: string }>>;
+const TONES = new Set([...Object.keys(S['tone.rank']), ...Object.keys(S['tone.check']), ...Object.values(S['tone.chip']).map((v) => v.tone ?? '')].filter((t) => t && t !== '*'));
+// toneWord: a tone itself, or a class or colour named after one (h-err, g-warn, var(--c-ok)): a CSS class per state is a tone
+const toneWord = (t: string): boolean => TONES.has(t) || (/^[a-z(-]+[-(][a-z-]+\)?$/.test(t) && t.split(/[-()]+/).slice(1).some((w) => TONES.has(w)));
+// toneIn: whether a table's value assigns a tone, as itself, inside a tuple or as a property of a record ({ label, tone })
+const toneIn = (e: ts.Expression): boolean => {
+  const u = unwrap(e);
+  if (ts.isStringLiteral(u) || ts.isNoSubstitutionTemplateLiteral(u)) return toneWord(u.text);
+  if (ts.isArrayLiteralExpression(u)) return u.elements.some((x) => toneIn(x));
+  if (ts.isObjectLiteralExpression(u)) return u.properties.some((p) => ts.isPropertyAssignment(p) && toneIn(p.initializer));
+  return false;
+};
+
+// tableOf: what an object literal (or a new Map of pairs) of two or more named entries is a table of, by what it does:
+// the served field two or more (and most) of its keys are state words of, whatever its values are (a word, a number, a
+// [tone, word] tuple, a { label, tone } record); or, keyed by anything, a table whose values assign a tone (a state
+// vocabulary of words the server never served is still one); '' for any other object
 function tableOf(n: ts.Node): string {
   let pairs: [string | null, ts.Expression][] | null = null;
   if (ts.isObjectLiteralExpression(n)) pairs = n.properties.map((p) => (ts.isPropertyAssignment(p) ? [keyOf(p.name), p.initializer] : [null, p as unknown as ts.Expression]));
   if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'Map' && n.arguments?.[0] && ts.isArrayLiteralExpression(n.arguments[0]))
     pairs = n.arguments[0].elements.map((el) => (ts.isArrayLiteralExpression(el) && el.elements.length === 2 ? [keyOf(el.elements[0]), el.elements[1]] : [null, el]));
-  return pairs && pairs.length >= 2 && pairs.every(([k, v]) => k !== null && isWord(v)) ? fieldOf(pairs.map(([k]) => k!)) : '';
+  if (!pairs || pairs.length < 2 || pairs.some(([k]) => k === null)) return '';
+  return fieldOf(pairs.map(([k]) => k!)) || (pairs.some(([, v]) => toneIn(v)) ? 'tones' : '');
 }
 
 // a table is a lookup: a value read out of it by a key worked out at run time (T[x], T.get(x)), the table reached through
@@ -66,9 +88,64 @@ export function offenders(sf: ts.SourceFile, exported: ReadonlyMap<string, strin
   return bad;
 }
 
-it('no table of state words outside the server\'s States: every word, tone, glyph, colour and rank reads data/states.ts (RC06)', () => {
+const EQ = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
+const litOf = (e: ts.Expression): string | null => { const u = unwrap(e); return ts.isStringLiteral(u) || ts.isNoSubstitutionTemplateLiteral(u) ? u.text : null; };
+// wordsIn: the string literals a condition compares a value to (x === 'a', 'b' !== y, ['a', 'b'].includes(x))
+const wordsIn = (c: ts.Node): string[] => {
+  const out: string[] = [];
+  const v = (x: ts.Node) => {
+    if (ts.isBinaryExpression(x) && EQ.has(x.operatorToken.kind)) for (const e of [x.left, x.right]) { const l = litOf(e); if (l !== null) out.push(l); }
+    if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && x.expression.name.text === 'includes' && ts.isArrayLiteralExpression(x.expression.expression))
+      for (const e of x.expression.expression.elements) { const l = litOf(e); if (l !== null) out.push(l); }
+    ts.forEachChild(x, v);
+  };
+  v(c);
+  return out;
+};
+const toneLit = (e: ts.Expression | undefined) => { const l = e && litOf(e); return l != null && toneWord(l); };
+// a vocabulary: two or more distinct state words compared (a tone compared to a tone is the served tone passed on) and
+// two or more branches that answer a tone
+const vocabulary = (words: string[], tones: number) => tones >= 2 && new Set(words.filter((w) => !TONES.has(w))).size >= 2;
+
+export function branchOffenders(sf: ts.SourceFile): string[] {
+  const bad: string[] = [];
+  const visit = (n: ts.Node) => {
+    // a ternary chain, from its outermost conditional: its conditions and the values its branches answer
+    if (ts.isConditionalExpression(n) && !ts.isConditionalExpression(unwrapParent(n))) {
+      const leaves: ts.Expression[] = [], conds: ts.Expression[] = [];
+      const walk = (c: ts.Expression) => { const u = unwrap(c); if (ts.isConditionalExpression(u)) { conds.push(u.condition); walk(u.whenTrue); walk(u.whenFalse); } else leaves.push(u); };
+      walk(n);
+      if (vocabulary(conds.flatMap(wordsIn), leaves.filter((l) => toneLit(l)).length)) bad.push(`${lineOf(sf, n)} (a ternary that tones state words)`);
+    }
+    // an if chain or a switch in one function body: each branch that returns a tone, and the words its condition compares
+    if (ts.isFunctionLike(n) && 'body' in n && n.body && ts.isBlock(n.body)) {
+      const words: string[] = [];
+      let tones = 0;
+      const returned = (st: ts.Statement | undefined): ts.Expression | undefined => {
+        if (st && ts.isReturnStatement(st)) return st.expression;
+        if (st && ts.isBlock(st) && st.statements.length === 1) return returned(st.statements[0]);
+        return undefined;
+      };
+      const own = (x: ts.Node) => {
+        if (ts.isFunctionLike(x)) return;
+        if (ts.isIfStatement(x) && toneLit(returned(x.thenStatement))) { tones++; words.push(...wordsIn(x.expression)); }
+        if (ts.isCaseClause(x) && litOf(x.expression) !== null && toneLit(x.statements.map(returned).find(Boolean))) { tones++; words.push(litOf(x.expression)!); }
+        ts.forEachChild(x, own);
+      };
+      ts.forEachChild(n.body, own);
+      if (vocabulary(words, tones)) bad.push(`${lineOf(sf, n)} (an if chain or switch that tones state words)`);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return bad;
+}
+// unwrapParent: the node a conditional sits in, past parentheses (a chain written (a ? 'x' : (b ? 'y' : 'z')))
+const unwrapParent = (n: ts.Node): ts.Node => { let p = n.parent; while (p && ts.isParenthesizedExpression(p)) p = p.parent; return p; };
+
+it('no table of state words outside the server\'s States: every word, tone, glyph, colour and rank reads data/states.ts (RC06)', { timeout: 60000 }, () => {
   const all = sources().map(({ sf }) => sf), exported = exportedTables(all);
-  const bad = all.flatMap((sf) => offenders(sf, exported));
+  const bad = all.flatMap((sf) => [...offenders(sf, exported), ...branchOffenders(sf)]);
   expect(bad, 'read the served meaning through data/states.ts (wordOf, toneOf, rankOf, glyphOf, toneColor); a meaning it lacks is added to pkg/facts States').toEqual([]);
 });
 
@@ -83,6 +160,26 @@ it('the rule sees a table of state words however it is named, reached or written
   // a table another module exports, indexed where it is imported
   const lib = parsed('lib.ts', "export const SEV_WORD = { ok: 'OK', warn: 'Problem', err: 'Problem' };");
   expect(offenders(parsed('y.ts', "import { SEV_WORD as W } from './lib.ts'; const w = W[x.s];"), exportedTables([lib]))).toHaveLength(1);
+  // RC06 debt: a table is a table whatever its values are and whatever its keys are, once it assigns a tone
+  expect(hits("const CONF = { conformant: ['ok', '✓', 'yes'], notConformant: ['err', '✗', 'no'] }; const c = CONF[s ?? ''];")).toBe(1);
+  expect(hits("const META = { Compliant: { label: 'Compliant', tone: 'ok' }, Warning: { label: 'Warning', tone: 'warn' } }; META[s]?.tone;")).toBe(1);
+  expect(hits("const DIM = { 'non-compliant': ['runtime', 'Runtime conforms'], invalid: ['contract', 'Contract valid'] }; DIM[it.category];")).toBe(1);
+  expect(hits("const V = { pass: ['ok', 'passes'], blocked: ['err', 'blocked'], hmm: ['unknown', 'wait'] }; const t = V[g.v][0];")).toBe(1);
+  expect(hits("const TKG = { zooming: ['wait', '⧗'], cruising: ['ok', '→'] }; TKG[t.st];")).toBe(1);
+  expect(hits("const ALIASES = { pg: ['postgres'], db: ['database'] }; ALIASES[w];")).toBe(0);
   // a record of counts read by its names is no lookup
   expect(hits("const sum = { affected: 1, notAffected: 0, unknown: 2 }; const n = sum.affected + sum['unknown'];")).toBe(0);
+});
+
+it('the rule sees a state vocabulary written as a ternary, an if chain or a switch, however its value is reached', () => {
+  const hits = (code: string) => branchOffenders(parsed('x.ts', code)).length;
+  // the pre-fix outcomeTone and storeTone (RC06 debt): the client toned promotion.outcome and provisioning.phase itself
+  expect(hits("export const outcomeTone = (o: Outcome): string => (o === 'verified' ? 'ok' : o === 'unverified' ? 'warn' : o === 'failed' || o === 'refused' ? 'err' : 'unknown');")).toBe(1);
+  expect(hits("const storeTone = (lw, s) => (lw === 'Problem' || s.tone === 'err' ? 'err' : s.tone === 'warn' ? 'warn' : lw === 'Creating' ? 'wait' : lw === 'Ready' ? 'ok' : s.status ? s.tone : 'wait');")).toBe(1);
+  expect(hits("function t(p) { if (p === 'Ready') return 'ok'; if (p.phase === 'Problem') { return 'err'; } return 'wait'; }")).toBe(1);
+  expect(hits("function t(p) { switch (p) { case 'clear': return 'ok'; case 'blocked': return 'err'; default: return 'unknown'; } }")).toBe(1);
+  expect(hits("const cls = (o) => (['failed', 'refused'].includes(o) ? 'h-err' : o === 'unverified' ? 'h-warn' : '');")).toBe(1);
+  // one word decided, a served tone passed on, a fact's read state or values that are no tones are no vocabulary
+  expect(hits("const t = f.kind === 'slow' ? 'warn' : 'err'; const u = s.tone === 'err' ? 'err' : s.tone === 'warn' ? 'warn' : 'ok';")).toBe(0);
+  expect(hits("const n = f.state !== 'known' ? 'unknown' : String(f.total); const w = r.mode === 'auto' ? 'Auto' : r.mode === 'manual' ? 'Manual' : '';")).toBe(0);
 });

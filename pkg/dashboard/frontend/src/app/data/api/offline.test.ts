@@ -15,7 +15,7 @@ describe('the offline export', () => {
 
   it('draws a service page from the legacy details, partial and never positive where it cannot know', () => {
     const m = offlineService(d);
-    expect(m).toMatchObject({ kind: 'service', name: 'payments', team: 'billing', state: 'ok', status: null, meta: { completeness: 'partial' }, callerDress: {}, targets: [] });
+    expect(m).toMatchObject({ kind: 'service', name: 'payments', team: 'billing', state: 'ok', status: null, meta: { completeness: 'partial' }, hiddenConsumers: null, targets: [] });
     expect(m.deps.map((x) => [x.name, x.ext, x.compatibility, x.rangeStatus])).toEqual([['ledger', false, '^1.0.0', 'unknown'], ['stripe', true, '', 'unknown']]);
     expect(m.code.files).toHaveLength(1);
   });

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { toneColor, glyphOf, rankOf } from '../../data/states.ts';
+  import { toneColor, glyphOf, rankOf, is, toneOf } from '../../data/states.ts';
   // vRing(): the package at the centre; the revisions that carry it on a ring, grouped by where they run (a
   // band per group); the consumers that call them as the outer ring, the consumers it reaches. VEX not affected is muted; Unknown
   // is hatched, never safe. Same geometry; the labels are text nodes, never markup from the API.
@@ -14,7 +14,8 @@
   const wo = { production: 0, running: 1, none: 2 };
   const WHERE = { production: 'In production', running: 'Running', none: 'Published, not deployed' };
   const grp = (h: RingHit) => (h.st === 'notAffected' ? 'Not affected (VEX)' : h.st === 'unknown' ? `Unknown: ${h.why}` : WHERE[h.where]);
-  const tone = (h: RingHit) => (h.st === 'unknown' ? 'unknown' : h.st === 'notAffected' ? 'none' : h.where === 'production' ? 'err' : 'warn');
+  // the server's (pkg/facts States affected.status, affected.where, RC06): unknown is unknown, VEX draws plain, else by where it runs
+  const tone = (h: RingHit) => (is('affected.status', h.st, 'unknown') ? 'unknown' : is('affected.status', h.st, 'vex') ? 'none' : toneOf('affected.where', h.where));
   const nm = (h: RingHit) => (h.st === 'unknown' ? h.svc : `${h.svc} ${h.rev}`);
   const f1 = (x: number) => x.toFixed(1);
   const sans = () => (typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim()) || 'system-ui';
@@ -53,7 +54,7 @@
 </script>
 
 <div class="vring-w"><svg class="fsvg vring" viewBox="0 0 {W} {H}" role="group" aria-label="{id}: {line}"><defs><pattern id="vr-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" class="vr-hl"/></pattern></defs>
-  {#each blast as b, j (j)}{#each b.dots as d, k (k)}<line x1={f1(d.hx)} y1={f1(d.hy)} x2={f1(d.dx)} y2={f1(d.dy)} class="vr-cl"/><a href={href(`dep:${d.x.name}>${b.h.svc}`)} class="vr-d"><circle cx={f1(d.dx)} cy={f1(d.dy)} r="6" class="vr-dot" fill={toneColor(b.h.where === 'production' ? 'err' : 'warn')}/><title>{d.x.name} ({d.x.owner || 'no owner'}) calls {b.h.svc}</title></a>{/each}{/each}
+  {#each blast as b, j (j)}{#each b.dots as d, k (k)}<line x1={f1(d.hx)} y1={f1(d.hy)} x2={f1(d.dx)} y2={f1(d.dy)} class="vr-cl"/><a href={href(`dep:${d.x.name}>${b.h.svc}`)} class="vr-d"><circle cx={f1(d.dx)} cy={f1(d.dy)} r="6" class="vr-dot" fill={toneColor(toneOf('affected.where', b.h.where))}/><title>{d.x.name} ({d.x.owner || 'no owner'}) calls {b.h.svc}</title></a>{/each}{/each}
   {#each bands as g, j (j)}<path d={g.d} class="vr-band" stroke={toneColor(g.tone)}/>{/each}
   {#each R as h, i (i)}{@const p = node(h, i)}<a href={href('edge:' + h.svc)} class="vr-ln"><line x1={cx} y1={cy} x2={f1(p.x)} y2={f1(p.y)} class="vr-l{h.st === 'unknown' ? ' vr-dot2' : h.st === 'notAffected' ? ' vr-dash' : ''}" stroke={toneColor(p.t)}/><line x1={cx} y1={cy} x2={f1(p.x)} y2={f1(p.y)} class="vr-hit"/><title>{h.st === 'unknown' ? `${h.svc}: ${h.why}, Unknown` : `${h.svc} ${h.rev} carries ${h.ver}${h.st === 'notAffected' ? ', not affected (VEX)' : ''}`}</title></a>{/each}
   {#each bands as g, j (j)}<text x={f1(g.at.lx)} y={f1(g.at.ly + 4)} text-anchor={g.at.an as 'middle'} class="fn-t vr-gl halo">{g.g}</text>{/each}

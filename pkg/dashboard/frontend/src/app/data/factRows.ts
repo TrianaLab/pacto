@@ -1,6 +1,7 @@
 // One reader per row kind a fact answers (pkg/facts stageRow, decisionRow and the findings' rows): a page draws a fact's
 // row through these, never with a split of its own, so a row format changes in one place.
 import { keyName } from './api/findings.ts';
+import { toneOf, wordOf } from './states.ts';
 import type { Fact, FactRow } from './fact.svelte.ts';
 import type { components } from '../../lib/generated/schema';
 import type { RuleWords } from './api/delivery.ts';
@@ -119,17 +120,20 @@ export const checkedRow = (r0: Row) => {
   const a = r.indexOf(' '), b = a < 0 ? -1 : r.indexOf(' ', a + 1);
   return { severity: a < 0 ? r : r.slice(0, a), code: a < 0 ? '' : b < 0 ? r.slice(a + 1) : r.slice(a + 1, b), message: b < 0 ? '' : r.slice(b + 1) };
 };
-// a caller row of service.callers: "<service>" or "<service> route <route>"
-export const callerOfRow = (r0: Row) => {
-  const r = txt(r0);
-  const at = r.indexOf(' route ');
-  return at < 0 ? { name: r, how: '' } : { name: r.slice(0, at), how: `route ${r.slice(at + 7)}` };
+// a caller row of service.callers and external.callers (pkg/facts callerRow): its fields as a query string, name first,
+// and how a reader sees it, served with it (RC10: no page dresses a caller from a read of its own): the route it calls
+// through, whether a contract declares the call, a source observed it or both, its compliance tone (inferred when Pacto
+// only inferred it, unknown when unread), its business domain and the range its contract accepts
+export type Caller = { name: string; how: string; state: string; recon?: 'both' | 'declared' | 'observed'; domain?: string; compatibility?: string; inferred: boolean };
+export const callerOfRow = (r: Row): Caller => {
+  const v = new URLSearchParams(txt(r)), route = v.get('route') ?? '', inferred = v.get('inferred') === 'true';
+  return { name: v.get('name') ?? '', how: route ? `route ${route}` : '', state: inferred ? 'inferred' : toneOf('compliance.status', v.get('status')), inferred,
+    ...(v.get('recon') ? { recon: v.get('recon') as Caller['recon'] } : {}), ...(v.get('domain') ? { domain: v.get('domain')! } : {}), ...(v.get('compatibility') ? { compatibility: v.get('compatibility')! } : {}) };
 };
 // a status row of status.perEnv: "<env>: published=OK delivered=Problem observed=Unknown conformant=OK" (data/status.ts words it)
-const TRI: Record<string, Tri> = { OK: 'OK', Problem: 'Problem', Unknown: "Can't tell" };
 export function resolvedOf(row0: Row): Resolved {
   const [env, rest = ''] = txt(row0).split(': ');
-  const part = (k: string): Tri => TRI[new RegExp(`\\b${k}=(\\w+)`).exec(rest)?.[1] ?? ''] ?? "Can't tell";
+  const part = (k: string): Tri => wordOf('status.part', new RegExp(`\\b${k}=(\\w+)`).exec(rest)?.[1], "Can't tell") as Tri;
   return { env, published: part('published'), approved: part('approved'), delivered: part('delivered'), observed: part('observed'), conformant: part('conformant') };
 }
 // a preview row of todo.review: "preview:<environment> <ready> <seconds left> <service> <from>"; null for a row of anything else
@@ -187,3 +191,5 @@ export const observedOfRow = (r: Row) => {
   const [env = '', comp = '', key = ''] = txt(r).split('\t');
   return { env, comp: comp || 'Unknown', key, ns: key.split('/')[1] ?? '' };
 };
+// callersOf: the callers a caller fact serves (the page of rows its answer holds, as rowKeys reads one), none until known
+export const callersOf = (f: Fact | null | undefined): Caller[] => (f?.state === 'known' ? f.rows.map(callerOfRow) : []);
