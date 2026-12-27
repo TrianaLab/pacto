@@ -57,11 +57,14 @@ func init() {
 // (frontend/src/lib/generated/gates.json); no surface keeps a table of its own.
 var GateKinds = struct {
 	DrawnAs map[string]string `json:"drawnAs"`
-	Groups  map[string]string `json:"groups"`
-	Names   map[string]string `json:"names"`
+	// Dimensions is the check dimension a failing gate of each type reads (the Fix key's checks:<service>:<dimension>)
+	Dimensions map[string]string `json:"dimensions"`
+	Groups     map[string]string `json:"groups"`
+	Names      map[string]string `json:"names"`
 }{
-	DrawnAs: map[string]string{"approval": "person", "vulnerability": "vuln", "progressive": "waves"},
-	Groups:  map[string]string{"waves": "rollout", "budget": "rollout", "errorBudget": "rollout"},
+	DrawnAs:    map[string]string{"approval": "person", "vulnerability": "vuln", "progressive": "waves"},
+	Dimensions: map[string]string{"readiness": "readiness", "check": "contract", "health": "health", "verify": "runtime"},
+	Groups:     map[string]string{"waves": "rollout", "budget": "rollout", "errorBudget": "rollout"},
 	Names: map[string]string{
 		"check": "Contract check", "impact": "Impact check", "readiness": "Readiness minimum", "person": "Approval",
 		"vuln": "Vulnerability check", "rollout": "Progressive rollout", "verify": "Verification", "soak": "Soak time",

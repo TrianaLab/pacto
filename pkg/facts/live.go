@@ -511,7 +511,55 @@ func todoFix(in Input, s Scope) ([]Asked, bool, error) {
 			rows = append(rows, ask(in, pk, ref, "edit"))
 		}
 	}
-	return rows, true, nil
+	return keepsFirst(in, rows), true, nil
+}
+
+// keepsFirst puts first the Fix rows a release waits on: the check (checks:<service>:<dimension>) a failing gate reads
+// on a step into a production environment that nothing proposed yet. Every page of the To do is a slice of this one
+// order, so its first rows are the Fixes that stop a change on its way to prod; the rest keep their order. A dashboard
+// with no delivery read, or a step read that fails, orders none.
+func keepsFirst(in Input, rows []Asked) []Asked {
+	if in.Live == nil || in.Live.Steps == nil {
+		return rows
+	}
+	keeps, read := map[string]bool{}, map[string]bool{}
+	for _, r := range rows {
+		rest, ok := strings.CutPrefix(r.Row, "checks:")
+		svc, _, ok2 := strings.Cut(rest, ":")
+		if !ok || !ok2 || read[svc] {
+			continue
+		}
+		read[svc] = true
+		stepKeeps(in, svc, keeps)
+	}
+	slices.SortStableFunc(rows, func(a, b Asked) int {
+		switch {
+		case keeps[a.Row] == keeps[b.Row]:
+			return 0
+		case keeps[a.Row]:
+			return -1
+		}
+		return 1
+	})
+	return rows
+}
+
+// stepKeeps marks in keeps each check of svc a failing gate reads on an unproposed step into production.
+func stepKeeps(in Input, svc string, keeps map[string]bool) {
+	sts, err := in.Live.Steps(svc)
+	if err != nil {
+		return // ponytail: an unread step orders nothing; the Fix itself still lists
+	}
+	for _, st := range sts {
+		if st.Operation != "" || st.State != "failing" || !fleet.ProductionEnvironment(st.Environment, nil) {
+			continue
+		}
+		for _, g := range st.Gates {
+			if dim := GateKinds.Dimensions[g.Type]; dim != "" && g.Result == "fail" {
+				keeps["checks:"+svc+":"+dim] = true
+			}
+		}
+	}
 }
 
 // todoReview is the drafts the caller may publish, the installation ladder

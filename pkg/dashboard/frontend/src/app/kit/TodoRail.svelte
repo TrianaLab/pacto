@@ -92,7 +92,8 @@
   const dec = $derived(inDecideOrder(byRows(FDp.state === 'known' ? FDp.rows : null, decItems, 'decide').filter((x) => decide || keep(x)), decItems));
   // the served rows in the model's order (attentionOf): a Fix that keeps a release waiting first, since it stops a change on its
   // way to prod; the set and its count stay the served fact's, only the order is the model's (a stable sort)
-  const fix = $derived(decide ? [] : byRows(FFp.state === 'known' ? FFp.rows : null, M?.fix ?? [], 'fix').filter(keep).sort((a, b) => +(b.keeps !== WAITS) - +(a.keeps !== WAITS)));
+  // the served order puts first the Fixes a release waits on (pkg/facts keepsFirst): a page is a slice of it, never re-sorted
+  const fix = $derived(decide ? [] : byRows(FFp.state === 'known' ? FFp.rows : null, M?.fix ?? [], 'fix').filter(keep));
   const rev = $derived(decide ? [] : byRows(FRp.state === 'known' ? FRp.rows : null, M?.review ?? [], 'review').filter(keep));
   // R4-09 (RC60): a part Pacto could not read is unknown (null), never the count of what answered; one still on its way is
   // undefined, which the sum says as … and marks busy, never unknown

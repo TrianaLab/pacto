@@ -4,6 +4,12 @@
     "progressive": "waves",
     "vulnerability": "vuln"
   },
+  "dimensions": {
+    "check": "contract",
+    "health": "health",
+    "readiness": "readiness",
+    "verify": "runtime"
+  },
   "groups": {
     "budget": "rollout",
     "errorBudget": "rollout",

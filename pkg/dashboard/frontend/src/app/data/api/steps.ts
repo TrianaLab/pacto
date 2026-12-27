@@ -5,7 +5,7 @@
 import { cached } from '../core.ts';
 import { is, wordOf } from '../states.ts';
 import { api, type StepEvaluation } from '../../../lib/api.ts';
-import { gateName } from '../../kit/vocab.ts';
+import { gateName, gateDimension } from '../../kit/vocab.ts';
 import { gateLabel, type Check, type GateState, type Tri } from '../verdict.ts';
 
 export type { StepEvaluation };
@@ -52,6 +52,5 @@ export const stepSaid = (s: StepEvaluation | null | undefined) => ({
 
 // a blocked step (GET /api/delivery/steps?blocked=true): the gate that fails it, and the finding dimension that gate reads
 // as (the Why? drawer's checks:<svc>:<dim>)
-const GATE_DIM: Record<string, string> = { readiness: 'readiness', check: 'contract', health: 'health', verify: 'runtime' };
 export const blockedFail = (b: StepEvaluation) => (b.gates ?? []).find((g) => is('gate.result', g.result, 'failed')) ?? null;
-export const blockedDim = (b: StepEvaluation) => GATE_DIM[blockedFail(b)?.type ?? ''] ?? '';
+export const blockedDim = (b: StepEvaluation) => gateDimension(blockedFail(b)?.type ?? '');

@@ -50,11 +50,13 @@ export const CI_STEP_SAID = "add Pacto's CI step to the repository (Ask an agent
 // The gate vocabulary is the server's one record (pkg/facts GateKinds, mirrored as lib/generated/gates.json by
 // TestGateKindsMirror): the step type a gate block type draws as, the group a gate type is part of (waves and an error
 // budget are one Progressive rollout) and each group's one name, on every surface. No table here restates it (RC10).
-const GK = GATES as { drawnAs: Record<string, string>; groups: Record<string, string>; names: Record<string, string> };
+const GK = GATES as { drawnAs: Record<string, string>; dimensions: Record<string, string>; groups: Record<string, string>; names: Record<string, string> };
 export const GATE_NAMES: Readonly<Record<string, string>> = GK.names;
 export const drawnAs = (t: string): string => GK.drawnAs[t] ?? t;
 export const gateGroup = (t: string): string => GK.groups[drawnAs(t)] ?? drawnAs(t);
 export const gateName = (t: string): string => GK.names[gateGroup(t)] ?? t;
+// gateDimension: the check dimension a failing gate of type t reads (a Fix's checks:<service>:<dimension>), '' for none
+export const gateDimension = (t: string): string => GK.dimensions[t] ?? '';
 // New ladder, the one action every page offers (#600 M15l): Path to production adds a ladder to the shared draft and
 // opens its panel there, so the Create menu and the palette link here
 export const NEW_LADDER = '#/build/path?new=ladder';
