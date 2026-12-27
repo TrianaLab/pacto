@@ -51,6 +51,10 @@ func TestReadinessBelowMinimumAttention(t *testing.T) {
 	if zero := items["zero"]; zero.Check != "" || zero.NextStep != "Raise the readiness score in the contract of zero to its minimum and run pacto ci" {
 		t.Errorf("zero = %+v", zero)
 	}
+	// R15-fields: the minimum the reason names is a field, the one every surface says it from
+	if zero := items["zero"]; zero.MinScore == nil || *zero.MinScore != 80 || zero.Score == nil || *zero.Score != 0 || items["exp"].MinScore != nil {
+		t.Errorf("minScore = %v, exp %v", zero.MinScore, items["exp"].MinScore)
+	}
 }
 
 func TestReadinessExpiredAttentionNamesDays(t *testing.T) {

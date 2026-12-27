@@ -146,7 +146,8 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
   const where = (n: ts.Node) => `${rel(n.getSourceFile())}:${lineOf(n.getSourceFile(), n.getStart())}`;
   // every assignment to a symbol, for the variables a site reads
   const assigned = new Map<ts.Symbol, ts.Expression[]>();
-  const symOf = (n: ts.Node) => { let s = checker.getSymbolAtLocation(n); if (s && s.flags & ts.SymbolFlags.Alias) s = checker.getAliasedSymbol(s); return s; };
+  // a shorthand property ({ to }) reads the variable it names, never the property it makes
+  const symOf = (n: ts.Node) => { let s = ts.isShorthandPropertyAssignment(n.parent) && n.parent.name === n ? checker.getShorthandAssignmentValueSymbol(n.parent) : checker.getSymbolAtLocation(n); if (s && s.flags & ts.SymbolFlags.Alias) s = checker.getAliasedSymbol(s); return s; };
   for (const sf of program.getSourceFiles().filter(ours)) {
     const v = (n: ts.Node) => { if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(n.left)) { const s = symOf(n.left); if (s) assigned.set(s, [...(assigned.get(s) ?? []), n.right]); } ts.forEachChild(n, v); };
     v(sf);
@@ -216,32 +217,165 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
     };
     go(root);
   };
-  // ── a finding built on the client (R15-fields, third adversarial review): every finding, check and refusal of a draft
-  // edit a person reads is the server's, so none is made here. Known by shape and by type, never by a name:
-  // - an object literal with a code that is a server's code word (it starts with a capital: a refusal or finding catalog
-  //   code, never a step's lowercase key) and the words a person reads of it (text): a Review finding, a prerequisite, a
-  //   backup finding;
-  // - a [code, words] pair: a code word and its words (the draft editor's EdErr);
-  // - a cast to the served Finding (data/served.ts) anywhere but data/served.ts, and a Finding made by fromServer from an
-  //   object literal: both make the server's brand out of the client's words.
+  // ── a finding built on the client (R15-fields, third and fourth adversarial reviews): every finding, check, verdict and
+  // refusal a person reads is the server's, so none is made here. Known by role (shape and type), never by a name:
+  // - an object literal that carries a code the refusal catalog holds (pkg/refusal, pinned in its testdata/codes.txt),
+  //   whatever else it holds ({code, why}, {code, message}, {v, code, why});
+  // - an object literal with a server code word (it starts with a capital, never a step's lowercase key) and words a person
+  //   reads under any key (text, why, message, ...);
+  // - an object literal with a verdict word (pass, blocked, unknown, ok, err) beside a code: a verdict made here, with the
+  //   code an agent would get ({v, code, why});
+  // - a tuple with a catalog code, or a code word the tuple's type names code (EdErr's) beside words;
+  // - a cast to the served Finding (data/served.ts) anywhere but data/served.ts, and a Finding made by fromServer of
+  //   anything not traced to a served answer (an object or a list built here, under any name, at any depth).
   const CODE_WORD = /^[A-Z][A-Za-z0-9_]+$/;
   // the refusal catalog's codes (pkg/refusal, pinned append-only in its testdata/codes.txt)
   const CATALOG = new Set(readFileSync(join(SRCDIR, '..', '..', '..', 'refusal', 'testdata', 'codes.txt'), 'utf8').split('\n').filter(Boolean));
-  const codeLit = (e?: ts.Expression) => !!e && (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) && CODE_WORD.test(e.text);
-  // words a person reads: a sentence (it holds a space) or one composed here, never a second code (a list of two codes)
-  const wordsLit = (e?: ts.Expression) => !!e && ((ts.isStringLiteralLike(e) && /\s/.test(e.text)) || ts.isTemplateExpression(e));
+  const VERDICT_WORDS = new Set(['pass', 'blocked', 'unknown', 'ok', 'err']);
+  const lit = (e?: ts.Expression): e is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral => !!e && (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e));
+  const codeLit = (e?: ts.Expression) => lit(e) && CODE_WORD.test(e.text);
+  // a literal in any branch of a choice (v ? 'pass' : 'blocked'); with defaults, a fallback too (r.code ?? 'Refused'): a code
+  // made here when the server's is missing, while a served word's display default (x.severity ?? 'unknown') is no verdict
+  const branches = (e: ts.Expression | undefined, f: (x: ts.Expression) => boolean, defaults: boolean): boolean => {
+    if (!e) return false;
+    const x = bare(e);
+    if (ts.isConditionalExpression(x)) return branches(x.whenTrue, f, defaults) || branches(x.whenFalse, f, defaults);
+    if (defaults && ts.isBinaryExpression(x) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(x.operatorToken.kind)) return branches(x.left, f, defaults) || branches(x.right, f, defaults);
+    return f(x);
+  };
+  const catalogLit = (e?: ts.Expression) => branches(e, (x) => lit(x) && CATALOG.has(x.text), true);
+  const verdictLit = (e?: ts.Expression) => branches(e, (x) => lit(x) && VERDICT_WORDS.has(x.text), false);
+  // words a person reads: a sentence (it holds a space) or one composed here, in any branch of a choice; never a second code
+  const wordsLit = (e?: ts.Expression): boolean => {
+    if (!e) return false;
+    const x = bare(e);
+    if (ts.isConditionalExpression(x)) return wordsLit(x.whenTrue) || wordsLit(x.whenFalse);
+    if (ts.isBinaryExpression(x) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(x.operatorToken.kind)) return wordsLit(x.left) || wordsLit(x.right);
+    return (ts.isStringLiteralLike(x) && /\s/.test(x.text)) || ts.isTemplateExpression(x);
+  };
   const findingLit = (n: ts.Node): boolean => {
     if (ts.isObjectLiteralExpression(n)) {
-      const prop = (k: string) => n.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === k);
-      return codeLit(prop('code')?.initializer) && !!(prop('text') ?? n.properties.find((p) => ts.isShorthandPropertyAssignment(p) && p.name.text === 'text'));
+      const props = n.properties.filter((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p));
+      const key = (p: ts.PropertyAssignment) => (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : '');
+      const code = props.find((p) => key(p) === 'code');
+      const words = props.some((p) => p !== code && wordsLit(p.initializer)) || n.properties.some((p) => ts.isShorthandPropertyAssignment(p) && p.name.text === 'text');
+      if (props.some((p) => catalogLit(p.initializer))) return true;
+      if (codeLit(code?.initializer) && words) return true;
+      return props.some((p) => verdictLit(p.initializer)) && !!code;
     }
+    if (!ts.isArrayLiteralExpression(n) || n.elements.length < 2) return false;
     // a pair is a refusal when its code is one the refusal catalog holds, or its type names the slot code (EdErr's)
-    const labelled = () => { const t = checker.getContextualType(n as ts.Expression); const tt = t && checker.isTupleType(t) ? ((t as ts.TypeReference).target as ts.TupleType) : undefined; const d = tt?.labeledElementDeclarations?.[0]; return !!d && ts.isNamedTupleMember(d) && d.name.text === 'code'; };
-    return ts.isArrayLiteralExpression(n) && n.elements.length === 2 && codeLit(n.elements[0]) && wordsLit(n.elements[1]) && (CATALOG.has((n.elements[0] as ts.StringLiteral).text) || labelled());
+    const labelled = () => { const t = checker.getContextualType(n); const tt = t && checker.isTupleType(t) ? ((t as ts.TypeReference).target as ts.TupleType) : undefined; const d = tt?.labeledElementDeclarations?.[0]; return !!d && ts.isNamedTupleMember(d) && d.name.text === 'code'; };
+    // a list of codes alone names codes, never a refusal
+    return (n.elements.some((e) => catalogLit(e)) && n.elements.some((e) => !codeLit(e))) || (codeLit(n.elements[0]) && n.elements.some((e) => wordsLit(e)) && labelled());
   };
   const isServedFinding = (t: ts.Type): boolean => (t.isUnion() ? t.types.some(isServedFinding) : !!(t.aliasSymbol ?? t.getSymbol())?.declarations?.some((d) => d.getSourceFile().fileName.endsWith('data/served.ts') && ts.isTypeAliasDeclaration(d) && d.name.text === 'Finding'))
     || (checker.isArrayType(t) && (checker.getTypeArguments(t as ts.TypeReference) ?? []).some(isServedFinding));
-  const bare = (e: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isNonNullExpression(e) ? bare(e.expression) : e);
+  const bare = (e: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isNonNullExpression(e) || ts.isAwaitExpression(e) ? bare(e.expression) : e);
+  // (G2) served: whether a value is traced to a served answer (a lib/api.ts operation's answer, or a part of one), following
+  // every name to its declaration, every parameter to the arguments its calls hand it (a callback's to the list it walks),
+  // every call to what it returns and every property read into the object it reads (path: the properties still to read).
+  // Built here (an object or a list literal, a literal) is no served answer; nothing (null, undefined, []) is. Where the
+  // program shows no source (a component prop, a parameter no call reaches) the declared type decides: a type the server's
+  // schema declares (lib/generated/schema.ts, lib/api.ts).
+  const fromSchema = (t: ts.Type): boolean => (t.isUnion() ? t.types.filter((x) => !(x.flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined))).every(fromSchema) : checker.isArrayType(t) ? (checker.getTypeArguments(t as ts.TypeReference) ?? []).every(fromSchema) : !!(t.aliasSymbol ?? t.getSymbol())?.declarations?.some((d) => /lib\/(generated\/schema|api)\.ts$/.test(d.getSourceFile().fileName)));
+  // the type a path reads out of a value of type t (an element of a list, a property), for the type that decides at a dead end
+  const typeAt = (t: ts.Type, path: string[], at: ts.Node): ts.Type | undefined => {
+    let x: ts.Type | undefined = t;
+    for (const k of path) {
+      if (!x) return undefined;
+      x = checker.getNonNullableType(x);
+      if (k === '[]') x = checker.getIndexTypeOfType(x, ts.IndexKind.Number) ?? (x.isUnion() ? undefined : undefined);
+      else { const sy = checker.getPropertyOfType(x, k); x = sy ? checker.getTypeOfSymbolAtLocation(sy, at) : undefined; }
+    }
+    return x;
+  };
+  const decides = (t: ts.Type, path: string[], at: ts.Node) => { const x = typeAt(t, path, at); return !!x && fromSchema(checker.getNonNullableType(x)); };
+  // every assignment to a property (s.plans = ...), by the property's symbol
+  const setProp = new Map<ts.Symbol, ts.Expression[]>();
+  for (const sf of program.getSourceFiles().filter(ours)) {
+    const v = (n: ts.Node) => { if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(n.left)) { const sy = checker.getSymbolAtLocation(n.left.name); if (sy) setProp.set(sy, [...(setProp.get(sy) ?? []), n.right]); } ts.forEachChild(n, v); };
+    v(sf);
+  }
+  const WALKS = new Set(['map', 'flatMap', 'filter', 'find', 'findLast', 'forEach', 'some', 'every']);
+  const PARTS = new Set(['filter', 'find', 'findLast', 'at', 'slice', 'flat', 'concat', 'toSorted', 'toReversed', 'reverse', 'sort']);
+  const tracing = new Set<string>();
+  const served = (e0: ts.Expression, path: string[] = []): boolean => {
+    const e = bare(e0);
+    const id = `${e.getSourceFile().fileName}:${e.getStart()}:${e.getEnd()}:${path.join('.')}`;
+    if (tracing.has(id)) return true; // a cycle adds nothing built here
+    tracing.add(id);
+    try {
+      if (e.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(e) && e.text === 'undefined') || (ts.isArrayLiteralExpression(e) && !e.elements.length)) return true;
+      if (ts.isConditionalExpression(e)) return served(e.whenTrue, path) && served(e.whenFalse, path);
+      if (ts.isBinaryExpression(e) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(e.operatorToken.kind)) return served(e.left, path) && served(e.right, path);
+      if (ts.isObjectLiteralExpression(e)) {
+        if (!path.length) return false;
+        for (const p of e.properties) {
+          // a property, and every later assignment to it (s.plans = ...)
+          if (ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === path[0]) { const sy = checker.getSymbolAtLocation(p.name); return served(p.initializer, path.slice(1)) && (setProp.get(sy!) ?? []).every((r) => served(r, path.slice(1))); }
+          if ((ts.isGetAccessorDeclaration(p) || ts.isMethodDeclaration(p)) && p.name.getText() === path[0]) return returns(p, path.slice(1));
+          if (ts.isShorthandPropertyAssignment(p) && p.name.text === path[0]) { const d = checker.getShorthandAssignmentValueSymbol(p)?.valueDeclaration; return !!d && servedDecl(d, path.slice(1)); }
+        }
+        const spreads = e.properties.filter(ts.isSpreadAssignment);
+        return spreads.length > 0 && spreads.every((p) => served(p.expression, path));
+      }
+      if (ts.isArrayLiteralExpression(e)) return path.length > 0 && e.elements.every((x) => served(ts.isSpreadElement(x) ? x.expression : x, ts.isSpreadElement(x) ? path : path.slice(1)));
+      if (ts.isPropertyAccessExpression(e)) return served(e.expression, [e.name.text, ...path]);
+      if (ts.isElementAccessExpression(e)) return served(e.expression, ['[]', ...path]);
+      if (ts.isCallExpression(e)) {
+        const callee = e.expression;
+        const decls = symOf(ts.isPropertyAccessExpression(callee) ? callee.name : callee)?.declarations ?? [];
+        if (decls.some((d) => /lib\/api\.ts$/.test(d.getSourceFile().fileName))) return true;
+        if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'then' && e.arguments[0] && ts.isFunctionLike(e.arguments[0])) return returns(e.arguments[0] as ts.SignatureDeclaration, path);
+        if (ts.isPropertyAccessExpression(callee) && PARTS.has(callee.name.text)) return served(callee.expression, path);
+        // an element of map's answer is what its callback returns; an element of flatMap's, an element of what it returns
+        if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'map' && e.arguments[0] && ts.isFunctionLike(e.arguments[0])) return returns(e.arguments[0] as ts.SignatureDeclaration, path[0] === '[]' ? path.slice(1) : path);
+        if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'flatMap' && e.arguments[0] && ts.isFunctionLike(e.arguments[0])) return returns(e.arguments[0] as ts.SignatureDeclaration, path);
+        const fn = decls.map((d) => (ts.isVariableDeclaration(d) && d.initializer && ts.isFunctionLike(d.initializer) ? d.initializer : d)).find((d) => ts.isFunctionLike(d) && ours(d.getSourceFile()) && (d as ts.FunctionLikeDeclaration).body);
+        if (fn) return returns(fn as ts.SignatureDeclaration, path);
+        return decides(checker.getTypeAtLocation(e0), path, e0);
+      }
+      if (ts.isIdentifier(e)) { const d = symOf(e)?.valueDeclaration ?? symOf(e)?.declarations?.[0]; return !!d && servedDecl(d, path, e0); }
+      return false;
+    } finally { tracing.delete(id); }
+  };
+  // what a function returns, every return of it (an expression body is its one return)
+  const returns = (fn: ts.SignatureDeclaration, path: string[]): boolean => {
+    const body = (fn as ts.FunctionLikeDeclaration).body;
+    if (!body) return false;
+    if (!ts.isBlock(body)) return served(body, path);
+    const rs: ts.Expression[] = [];
+    const v = (n: ts.Node) => { if (ts.isFunctionLike(n) && n !== fn) return; if (ts.isReturnStatement(n) && n.expression) rs.push(n.expression); ts.forEachChild(n, v); };
+    v(body);
+    return rs.length > 0 && rs.every((r) => served(r, path));
+  };
+  const servedDecl = (d: ts.Declaration, path: string[], at?: ts.Expression): boolean => {
+    if (!ours(d.getSourceFile())) return decides(checker.getTypeAtLocation((d as ts.NamedDeclaration).name ?? d), path, d);
+    if (ts.isVariableDeclaration(d) && d.initializer && !(ts.isCallExpression(d.initializer) && ts.isIdentifier(d.initializer.expression) && RUNES.has(d.initializer.expression.text) && !d.initializer.arguments.length)) {
+      const init = ts.isCallExpression(d.initializer) && ts.isIdentifier(d.initializer.expression) && RUNES.has(d.initializer.expression.text) ? d.initializer.arguments[0] : d.initializer;
+      const sy = checker.getSymbolAtLocation(d.name);
+      return served(init, path) && (assigned.get(sy!) ?? []).every((r) => served(r, path));
+    }
+    if (ts.isVariableDeclaration(d) && ts.isForOfStatement(d.parent.parent)) return served(d.parent.parent.expression, ['[]', ...path]);
+    if (ts.isBindingElement(d)) {
+      const key = d.propertyName ? d.propertyName.getText() : d.name.getText();
+      const parent = d.parent.parent;
+      if (ts.isVariableDeclaration(parent) && parent.initializer && !(ts.isCallExpression(parent.initializer) && ts.isIdentifier(parent.initializer.expression) && RUNES.has(parent.initializer.expression.text))) return served(parent.initializer, [key, ...path]);
+      if (ts.isParameter(parent)) return servedParam(parent, [key, ...path], d);
+      return decides(checker.getTypeAtLocation(d), path, d);
+    }
+    if (ts.isParameter(d)) return servedParam(d, path, d);
+    return at ? decides(checker.getTypeAtLocation(at), path, at) : false;
+  };
+  const servedParam = (p: ts.ParameterDeclaration, path: string[], typed: ts.Node): boolean => {
+    const fn = p.parent, i = fn.parameters.indexOf(p);
+    // a callback's parameter is an element of the list it walks
+    if (ts.isCallExpression(fn.parent) && fn.parent.arguments.includes(fn as ts.Expression) && ts.isPropertyAccessExpression(fn.parent.expression) && (WALKS.has(fn.parent.expression.name.text) || fn.parent.expression.name.text === 'then')) return fn.parent.expression.name.text === 'then' ? served(fn.parent.expression.expression, path) : i === 0 ? served(fn.parent.expression.expression, ['[]', ...path]) : true;
+    const cs = calls.get(fn) ?? [];
+    if (cs.length) return cs.every((c) => !c.arguments[i] || served(c.arguments[i], path));
+    return decides(checker.getTypeAtLocation(typed), path, typed);
+  };
   const findings = new Map<string, Hit>();
   const found = (n: ts.Node, what: string) => { const at = where(n); if (!findings.has(at)) findings.set(at, { at, what: `${what}: ${n.getText().slice(0, 90)}`, from: at }); };
   for (const sf of program.getSourceFiles().filter(ours)) {
@@ -249,7 +383,7 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
     const v = (n: ts.Node) => {
       if (findingLit(n)) found(n, 'a finding built here');
       if ((ts.isAsExpression(n) || ts.isTypeAssertionExpression(n)) && isServedFinding(checker.getTypeFromTypeNode(n.type))) found(n, 'a cast to the served Finding');
-      if (ts.isCallExpression(n) && declIn(n, 'data/served.ts', 'fromServer') && n.arguments[0] && ts.isObjectLiteralExpression(bare(n.arguments[0]))) found(n, 'a Finding made of words written here');
+      if (ts.isCallExpression(n) && declIn(n, 'data/served.ts', 'fromServer') && n.arguments[0] && !served(n.arguments[0])) found(n, 'a Finding made of words written here');
       ts.forEachChild(n, v);
     };
     v(sf);

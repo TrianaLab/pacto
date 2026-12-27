@@ -5,6 +5,7 @@
 package semver
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"sync"
@@ -130,3 +131,27 @@ type Constraints = semver.Constraints
 
 // NewConstraint parses a version range such as "^1.2.0".
 func NewConstraint(c string) (*Constraints, error) { return semver.NewConstraint(c) }
+
+// Widen is the range rng that also accepts version v (R15-fields): rng || the
+// caret range of v's major (^17.0.0 for 17.3.0), the caret range alone when rng
+// is empty, "" when v is not semver. A 0.x or prerelease v takes the caret of
+// v itself, since ^0.0.0 excludes 0.3.0 and a range without a prerelease
+// excludes every prerelease. The one rule the dashboard's Fix, the CLI and MCP
+// serve on an attention item (fleet.AttentionItem.FixRange).
+func Widen(rng, v string) string {
+	p, err := lenient(v)
+	if err != nil {
+		return ""
+	}
+	r := fmt.Sprintf("^%d.0.0", p.Major())
+	if p.Major() == 0 || p.Prerelease() != "" {
+		r = fmt.Sprintf("^%d.%d.%d", p.Major(), p.Minor(), p.Patch())
+		if p.Prerelease() != "" {
+			r += "-" + p.Prerelease()
+		}
+	}
+	if rng == "" {
+		return r
+	}
+	return rng + " || " + r
+}

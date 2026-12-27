@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // vclusterFleet is a view holding the starter catalog's vcluster 2.0.0.
@@ -71,6 +72,12 @@ func TestBlockPreviewRoute(t *testing.T) {
 		{BlockPreviewInput{Changes: []BlockPublishInput{edit("sha256:i")}, Offering: &BlockPreviewOffering{Ref: "oci://r/x@sha256:1"}}, http.StatusUnprocessableEntity},
 	} {
 		postJSON(t, base+"/api/block/preview", c.in, c.status, nil)
+	}
+	// R15-fields: a preview of no change is the server's refusal, in its words, before any offering is read
+	var none DeliveryError
+	postJSON(t, base+"/api/block/preview", BlockPreviewInput{Offering: &BlockPreviewOffering{Name: "eks"}}, http.StatusUnprocessableEntity, &none)
+	if none.Code != refusal.ArgumentInvalid || none.Message != block.NothingToPreview {
+		t.Fatalf("empty preview: %+v", none.Refusal)
 	}
 	fleetErr = errors.New("down")
 	postJSON(t, base+"/api/block/preview", BlockPreviewInput{Changes: []BlockPublishInput{edit("sha256:i")}}, http.StatusServiceUnavailable, nil)

@@ -43,12 +43,9 @@ export const sameDecision = <T extends { kind: string; digest: string; subject?:
 export const audKind = (e: { kind: string; action?: string }) => (/vnd\.pacto\.decision/.test(e.kind) && dayTwo(e.action) ? 'operation' : kindWord(e.kind));
 // Where an event happened: its environment and the cluster it was seen on, when it names them.
 export const audWhere = (e: { environment?: string; cluster?: string }) => [e.environment, e.cluster && e.cluster !== e.environment ? `on ${e.cluster}` : ''].filter(Boolean).join(' ');
-// The version an event names: its first tag, without the action a record of the same version may append to keep its tag
-// apart from the artifact's ("0.2.0-refused" names 0.2.0; the action already says refused). A prerelease stays.
-const ACT_SUFFIX = /^(\d+\.\d+\.\d+)-(?:refused|requested|signed|approved|rejected|today)(?:-[\w.-]+)?$/;
-// A declaration tagged '<object>-<n>' (a gate or placement document, 'readiness-6') reads as its revision, never the record
-// name (round 3 W10, RC33); any other tag is a record name ('run-0012-promoted'), never a version, so it reads as none
-export const audVer = (e: { tags?: string[] | null; object?: string }) => { const t = (e.tags?.[0] ?? '').replace(ACT_SUFFIX, '$1'); const n = e.object && t.startsWith(e.object + '-') ? t.slice(e.object.length + 1) : ''; return /^\d+$/.test(n) ? `revision ${n}` : /^v?\d+\.\d+/.test(t) ? t : ''; };
+// The version an event names (R15-fields): the server's (auditlog.VersionOf, the event's version), never a tag parsed here:
+// a version without the action a record appends, revision N for a declaration tagged <object>-N, else none
+export const audVer = (e: { version?: string }) => e.version ?? '';
 // When, on the reader's clock, written as every page writes a time (localStamp, cold test 5 M10).
 // R12-37 (RC34): with the zone named on the row (an Audit row read "02:08" while the header said GMT+1), as evidence is quoted
 export const audWhen = (t: string) => { const s = localStamp(t); return Number.isNaN(Date.parse(t)) ? s : `${s} ${zoneName()}`; };
@@ -124,7 +121,7 @@ const auditAbout = (objs: string[], o: { match?: string; env?: string }): AuditQ
 // auditAboutFilters: readAuditAbout's filters as the object of the fact audit.events, so a section states the served total
 // of the very read it lists the newest of (every audit list states its served total)
 export const auditAboutFilters = (objs: string[], o: { match?: string; env?: string } = {}) => auditFilters(auditAbout(objs, o));
-// What the Audit search looks through, in words: pkg/auditlog MatchCovers, the same text (audit.covers.test.ts), so a
+// What the Audit search looks through, in words: pkg/auditlog MatchCovers, the same text (data/api/audit.test.ts), so a
 // search that finds nothing says what it searched (R12-12, RC60)
 export const AUD_SEARCH_COVERS = 'digest, run id, name@version, environment, who did it, action and object';
 // The signature states the Audit log filters by, as the reader reads them.

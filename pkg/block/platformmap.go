@@ -337,7 +337,8 @@ func cmpNil(s []string) []string {
 // gates a segment the ladder does not take (LadderNotLinear), a ladder
 // that passes through one environment twice (LadderCycle at its path) and
 // environments that take their versions from each other (LadderCycle), and
-// an assignment to a ladder the map does not hold (NotFound).
+// an assignment to a ladder the map does not hold (NotFound) and a second
+// default assignment (NameTaken: LadderOf would follow the first alone).
 func (m PlatformMap) Check() []refusal.Refusal {
 	var out []refusal.Refusal
 	add := func(code refusal.Code, path, msg string) { out = append(out, *refusal.New(code, path, msg)) }
@@ -361,12 +362,35 @@ func (m PlatformMap) Check() []refusal.Refusal {
 	if c := m.cycle(); c != nil && !repeats { // a step twice in one path is that ladder's cycle, said at its path
 		add(refusal.LadderCycle, "environments."+c[0], "the environments take their versions from each other: "+strings.Join(c, " > "))
 	}
+	first := -1
 	for i, a := range m.Assignments {
 		if !slices.ContainsFunc(m.Ladders, func(l MapLadder) bool { return l.Name == a.Ladder }) {
 			add(refusal.NotFound, "assignments."+strconv.Itoa(i)+".ladder", "the platform map holds no ladder "+a.Ladder)
 		}
+		switch {
+		case a.Default && first < 0:
+			first = i
+		case a.Default:
+			add(refusal.NameTaken, "assignments."+strconv.Itoa(i)+".default", "assignment "+strconv.Itoa(first)+" is the default already (ladder "+m.Assignments[first].Ladder+"): one assignment is the default")
+		}
 	}
 	return out
+}
+
+// Unassigned is the LadderUnassigned note when m holds two or more
+// ladders, every one ruled by an assignment, with no default assignment
+// and no ladder named default: a service no rule matches then follows no
+// ladder (LadderOf). nil when every service follows one.
+func (m PlatformMap) Unassigned() *Note {
+	if len(m.Ladders) < 2 || slices.ContainsFunc(m.Assignments, func(a MapAssignment) bool { return a.Default }) {
+		return nil
+	}
+	for _, l := range m.Ladders {
+		if l.Name == "default" || !slices.ContainsFunc(m.Assignments, func(a MapAssignment) bool { return a.Ladder == l.Name }) {
+			return nil
+		}
+	}
+	return &Note{Code: refusal.LadderUnassigned, Path: "assignments", Message: "every ladder is ruled by an assignment and none is the default, so a service no rule matches follows no ladder: mark one assignment default, or name one ladder default"}
 }
 
 // checkLadder is LadderNotLinear for each step of l that names no

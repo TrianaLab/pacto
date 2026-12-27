@@ -53,6 +53,7 @@ export const findingKey = (it: Pick<AttItem, 'code' | 'provider' | 'entity'>) =>
 // confirmed drift is the check it fails ("Runtime conforms"), never also "Operational target has confirmed drift" or its
 // code; any other finding is named by its summary
 export const findingName = (it: Pick<AttItem, 'category' | 'summary' | 'label'>) => (it.category === 'non-compliant' ? `${wordOf('attention.check', 'non-compliant')} fails` : it.summary || it.label);
-// readinessScore: the score and minimum a readiness finding's reason states (pkg/fleet status.go words it "readiness scores
-// 50, below its minimum of 80"), so the drill says "50 of 80" and never only "no"; null when the reason states none
-export const readinessScore = (it: Pick<AttItem, 'reason'>): [number, number] | null => { const m = (it.reason ?? '').match(/scores (\d+),[^.;]*?minimum of (\d+)/); return m ? [+m[1], +m[2]] : null; };
+// readinessScore: the score and minimum of a readiness finding, its served fields (pkg/fleet AttentionItem score and
+// minScore, R15-fields: never read out of its reason), so the drill says "50 of 80" and never only "no"; null when it
+// carries none
+export const readinessScore = (it: { score?: number; minScore?: number }): [number, number] | null => (it.score != null && it.minScore != null ? [it.score, it.minScore] : null);

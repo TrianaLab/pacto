@@ -48,12 +48,11 @@ export function docsFor(hash: string): DocRef {
 }
 export const routeDocs = () => [...Object.values(BY_ROUTE), ...Object.values(BY_GOAL)];
 
-// docsHref: the section in the docs of the installed release (mike publishes every release at /<version>/; a build with
-// no release version reads latest)
-export function docsHref(r: DocRef, version: string): string {
-  const v = /^\d+\.\d+\.\d+$/.test(version) ? version : 'latest';
-  return `https://pacto.run/${v}/${r.page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '/')}${r.anchor ? '#' + r.anchor : ''}`;
+// docsHref: the section in the docs of the installed release: docs is the release the server names (health docs, R15-fields:
+// the version of a release, latest for any other build), never a version shape judged here
+export function docsHref(r: DocRef, docs: string): string {
+  return `https://pacto.run/${docs || 'latest'}/${r.page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '/')}${r.anchor ? '#' + r.anchor : ''}`;
 }
 // docsAt (R8-36): the one docs-version source for every docs link a page writes: the installed release's docs, the same
 // version Learn more opens. docs.test.ts fails a pacto.run address written anywhere else.
-export const docsAt = (page: string, anchor = ''): string => docsHref(ref(page, anchor, ''), frame.version);
+export const docsAt = (page: string, anchor = ''): string => docsHref(ref(page, anchor, ''), frame.docs);

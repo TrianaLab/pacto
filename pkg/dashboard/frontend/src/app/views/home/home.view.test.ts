@@ -233,7 +233,7 @@ describe('Home', () => {
     const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
     const items = [
       { severity: 'warning', category: 'lifecycle', code: 'DEPENDENCY_SERVICE_DEPRECATED', label: 'orders uses pg', summary: 'Uses a deprecated provider', reason: 'pg@16.1.0 is deprecated since 2026-11-01', service: 'orders', entity: ent },
-      { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'orders uses postgresql', summary: "Its range excludes the provider's successor", reason: 'orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: "Widen the range in the contract of orders to accept 17.0.0", nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'orders', entity: ent, provider: { key: 'service:postgresql', kind: 'service', label: 'postgresql', href: '' }, successor: '17.0.0', accepts: '^16.0.0' },
+      { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'orders uses postgresql', summary: "Its range excludes the provider's successor", reason: 'orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: "Widen the range in the contract of orders to accept 17.0.0", nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'orders', entity: ent, provider: { key: 'service:postgresql', kind: 'service', label: 'postgresql', href: '' }, successor: '17.0.0', accepts: '^16.0.0', fixRange: '^16.0.0 || ^17.0.0' },
     ] as never;
     await showDrill(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Alifecycle', full);
     const c = document.querySelector('.drill .dcause')!;

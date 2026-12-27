@@ -478,7 +478,7 @@ async function fixflow(c: Case, answer: Case | null): Promise<Seen> {
   planned(answer, 'service'); vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ refusals: [] } as never);
   frame();
   const g = host();
-  apps.push(mount(FixFlow, { target: g, props: { it: { category: 'out-of-range', code: 'OUT_OF_RANGE', entity: { label: 'orders', kind: 'service' }, service: 'orders', provider: { label: 'payments-api', kind: 'service' }, providerVersions: ['2.0.0'], accepts: '^1.0.0', owner: 'orders' } as never } }));
+  apps.push(mount(FixFlow, { target: g, props: { it: { category: 'out-of-range', code: 'OUT_OF_RANGE', entity: { label: 'orders', kind: 'service' }, service: 'orders', provider: { label: 'payments-api', kind: 'service' }, providerVersions: ['2.0.0'], accepts: '^1.0.0', fixRange: '^1.0.0 || ^2.0.0', owner: 'orders' } as never } }));
   flushSync(); g.querySelector<HTMLButtonElement>('[data-fix]')!.click(); await settle();
   const f = inDialog<HTMLInputElement>('[data-fix-to]');
   typeIn(f, String(c.input.to)); await checked();

@@ -73,7 +73,7 @@
   import { prereqOf, resolvedBy, askTeam, type Prereq } from '../../data/prereq.ts';
   import { fromServer, type Act as Action, type Said } from '../../data/served.ts';
   import type { Step } from '../../kit/readiness.ts';
-  import { newestFirst } from '../../data/versions.ts';
+  import { newestFirst, acceptsOf } from '../../data/versions.ts';
   import { mapPlan } from '../../data/builder/mapReview.ts';
   import { edFrom, edGraph, edAvail, availIn, mapChanges, mapYaml, readMap, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { byEnvOrder } from '../../data/builder/reads.ts';
@@ -85,7 +85,7 @@
   import { toastAct, mayNow, may, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
-  import { gwCovered, coveredSchema, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { gwCovered, coveredSchema, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start, refTag } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -389,7 +389,8 @@
     // a call names the called service by its published reference, else by name: planned once the registry's answer of
     // each is read, so a reference read late never turns a call into one by name
     if (refUnread.length) return { code: 'Reading', message: `Pacto is reading what the registry holds of ${andList(refUnread)}` };
-    const { now } = changesOf(c, offs, refs, where);
+    if (!acc) return { code: 'Reading', message: 'Pacto is reading the range each call accepts' };
+    const { now } = changesOf(c, offs, refs, where, acc);
     const m = mapDirty && map && G && md ? (mapChanges(G, md, () => [], mapYaml(G, md), 'canvas') as BlockChangeBody[]) : [];
     return [...m, ...now];
   }
@@ -397,7 +398,7 @@
   // services it created (their claims, routes and attachments), planned against the revisions it published
   // R4-04 (RC02): a published service's owner decides who publishes: the page's owner line, Review's Who publishes and the
   // verb read the one decision (a person on another team sends it to them as a draft)
-  const flow = createBlockFlow(changes, { named: true, set: true, owner: () => (me && node(c, me.id)?.pub ? (node(c, me.id)?.base?.owner ?? owners[me.name] ?? '') : ''), then: (done) => changesOf(c, offs, { ...refs, ...Object.fromEntries(publishedRefs(done.steps)) }, where).later });
+  const flow = createBlockFlow(changes, { named: true, set: true, owner: () => (me && node(c, me.id)?.pub ? (node(c, me.id)?.base?.owner ?? owners[me.name] ?? '') : ''), then: async (done) => { const r = { ...refs, ...Object.fromEntries(publishedRefs(done.steps)) }; return changesOf(c, offs, r, where, await acceptsOf(Object.values(r).map(refTag))).later; } });
   // one item an action (an attachment with the claim it brings), each claim with the environments it reaches; once
   // planned, the service's first item says the version it goes to
   // the gateways a drafted route goes through: who owns each and where its Stages run, said with the route (cold test 2, C8)
@@ -451,7 +452,7 @@
   // field check): a host another service, or this service in another environment, holds on the cluster is refused there
   function addrPlan(): PlanCheck | null {
     let ch: BlockChangeBody | undefined;
-    try { ch = changesOf(c, offs, refs, where).now.find((x) => x.kind === 'service' && x.name === scope && 'edit' in x); } catch { return null; } /* a draft that does not plan yet has nothing to check */
+    try { ch = changesOf(c, offs, refs, where, acc ?? {}).now.find((x) => x.kind === 'service' && x.name === scope && 'edit' in x); } catch { return null; } /* a draft that does not plan yet has nothing to check */
     return ch ? () => planBlock(ch).then((p) => p.refusals ?? []) : null;
   }
   function addrOf(x: CNode | CEdge, g: string) { const typed = 'values' in x ? x.values?.host ?? '' : ''; return addressesOf(gwWhere[g], runsIn, { ...Object.fromEntries(runsIn.map((e) => [e, typed])), ...x.hosts }, tunable(offOfAddr(x), 'host')); }
@@ -527,6 +528,12 @@
   // drawn or offered here has its answer, so nothing is refused while it is read
   const refNames = $derived.by(() => [...new Set([...c.nodes.filter((n) => n.kind === 'service' && !isNewN(n)).map((n) => n.name), ...gwCands.map((x) => x.n)])]);
   const refs = $derived(Object.fromEntries(refNames.flatMap((n) => { const f = fact('registry.held', { object: n }); return (f.state === 'known' ? [f] : []).flatMap((k) => (k.rows[0] ? [[n, rowText(k.rows[0])]] : [])); })) as Record<string, string>);
+  // R15-fields: the range each call accepts is the server's (data/versions.ts acceptsOf, pkg/semver Widen), read once per
+  // set of references; null until it answers for the references the page holds now
+  const refTags = $derived(Object.values(refs).map(refTag));
+  let accepts = $state<{ key: string; of: Record<string, string> } | null>(null);
+  $effect(() => { const key = JSON.stringify(refTags), tags = refTags; void acceptsOf(tags).then((of) => (accepts = { key, of }), () => (accepts = { key, of: {} })); });
+  const acc = $derived(accepts?.key === JSON.stringify(refTags) ? accepts.of : null);
   const refsWhole = $derived(refNames.every((n) => fact('registry.held', { object: n }).state === 'known'));
   // the services the draft calls whose registry answer is not read yet (a call to one waits for it, changes)
   const refUnread = $derived(refsWhole ? [] : [...new Set(c.edges.filter((e) => e.kind === 'dep' && !e.pub).map((e) => node(c, e.to)).filter((t) => t?.kind === 'service' && !isNewN(t) && !refs[t.name]).map((t) => t!.name))]);
@@ -538,11 +545,11 @@
   // the publish button names what it adds when the change is one offering for the service (a new one is two items: Add
   // it, then the service uses it)
   const what = $derived.by(() => { const cl = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id); const t = cl.length === 1 ? node(c, cl[0].to) : undefined; return t && items.length === 1 ? `${t.offering} for ${scope}` : ''; });
-  const left = $derived(changesOf(c, offs, refs, where).now.length);
+  const left = $derived(changesOf(c, offs, refs, where, acc ?? {}).now.length);
   // the Code view: the draft's changes as YAML with the CLI and MCP calls, kept current while it is open
   const code = $state(codeOf('', []));
   // R4-06 (RC08): once planned, Code is the plan's own declarations (what Review shows); before, the draft as held here
-  $effect(() => { const pl = plannedCode(scope || 'a service', flow.plans.length ? flow.plans : probe.plans); if (pl) { Object.assign(code, pl); return; } let cs: BlockChangeBody[] = []; try { const x = changesOf(c, offs, refs, where); cs = [...x.now, ...x.later]; } catch { /* a draft that does not plan shows none */ } Object.assign(code, codeOf(scope || 'a service', cs, templateFiles(c))); });
+  $effect(() => { const pl = plannedCode(scope || 'a service', flow.plans.length ? flow.plans : probe.plans); if (pl) { Object.assign(code, pl); return; } let cs: BlockChangeBody[] = []; try { const x = changesOf(c, offs, refs, where, acc ?? {}); cs = [...x.now, ...x.later]; } catch { /* a draft that does not plan shows none */ } Object.assign(code, codeOf(scope || 'a service', cs, templateFiles(c))); });
   // after a publish: what it published is drawn live; the services it created get their edges in the next round
   let doneSet = '';
   $effect(() => {
@@ -1312,8 +1319,10 @@
       for (let tries = 0; tries < 75; tries++) { clearTimeout(timer); await probe.preview(); if (!probe.busy && probe.refused?.code !== 'Reading') break; await new Promise((r) => setTimeout(r, 200)); }
       if (probe.refused) throw probe.refused;
       const svc = probe.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest);
-      // a service change whose plan is refused says that refusal (its fix), never Nothing to try (path-graph: Services to call)
-      if (!svc.length) throw probe.plans.filter((p) => p.c.kind === 'service').map((p) => p.refused ?? p.plan?.refusals?.[0]).find(Boolean) ?? { code: 'ArgumentInvalid', message: 'Nothing to try: a temporary environment runs new services and service changes. Place a service first.' };
+      // a service change whose plan is refused says that refusal (its fix), never Nothing to try (path-graph: Services to call);
+      // with no service change at all the server refuses the preview itself, in its words (R15-fields: CheckPreviewable)
+      const refused = svc.length ? undefined : probe.plans.filter((p) => p.c.kind === 'service').map((p) => p.refused ?? p.plan?.refusals?.[0]).find(Boolean);
+      if (refused) throw refused;
       pvChanges = svc.map((p) => ({ ...p.c, intentDigest: p.plan!.intentDigest! }) as BlockChangeBody);
       pv = await send('blockPreview', { changes: pvChanges as never });
       try { localStorage.setItem(PV_START + pv.environment, new Date().toISOString()); } catch { /* private mode: its logs stay unfiltered */ }

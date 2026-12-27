@@ -2,10 +2,13 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"testing"
 	"testing/fstest"
 	"time"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -103,4 +106,30 @@ func TestExplainReadinessOverMCP(t *testing.T) {
 	if checks, _ := full["checks"].([]any); len(checks) != 2 {
 		t.Errorf("detail full checks = %v", full["checks"])
 	}
+}
+
+// TestReadinessAttentionFiguresOverMCP (R15-fields): an agent reads a
+// readiness item's score and minimum as the dashboard does, from the
+// item's served fields, never from its reason's words.
+func TestReadinessAttentionFiguresOverMCP(t *testing.T) {
+	session := connectFleetServer(t, readinessQuery(t, claims("2099-12-31", contract.StatusDone, contract.StatusNotDone), "production"), nil)
+	res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_fleet_attention", Arguments: map[string]any{}})
+	if err != nil || res.IsError {
+		t.Fatalf("attention: %v %s", err, contentText(res))
+	}
+	var m struct {
+		Items []fleet.AttentionItem `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(contentText(res)), &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range m.Items {
+		if it.Code == delivery.CodeReadinessBelowMinimum {
+			if it.Score == nil || it.MinScore == nil || *it.Score != 50 || *it.MinScore != 100 {
+				t.Fatalf("figures %v of %v", it.Score, it.MinScore)
+			}
+			return
+		}
+	}
+	t.Fatalf("no readiness item in %+v", m.Items)
 }

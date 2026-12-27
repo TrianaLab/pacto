@@ -16,7 +16,7 @@ import type { Prereq } from '../data/prereq.ts';
 
 export type Svc = { name: string; team?: string; version?: string; consumers?: number; repo?: string };
 export type Payoff = { text: string; origin?: string; score: number };
-// One problem: its key (pk: range:a:b, undecl:a:b, held:a, gap:a, checks:a:dim), the reason in words (starting with the
+// One problem: its key (pk: range:a:b, undecl:a:b, gap:a, checks:a:dim), the reason in words (starting with the
 // service name), its severity and dimension; ref is the other service of a range, src the source that is not answering,
 // accept is false when the server names another next step than accepting proposed ranges (nothing is proposed)
 // href: the page the row's name opens (findings.ts itemHref); absent, the service page of v
@@ -26,8 +26,8 @@ export type Spec = {
   kind: string; name: string; goal: string; cmd: string; mcp?: string; ev?: (string | null | undefined | false)[]; codes?: string[]; steps?: string[] | null;
   scope?: string; person?: boolean; personAct?: string; payoff?: string; items?: Item[]; more?: number | 'unknown'; moreCmd?: string;
 };
-// A decision waiting for a person (a delivery inbox item): cmd, mcp and entity are the server's, held names the held service.
-export type Decision = { title: string; ev: string; why: string; act?: string; outcome?: string; held?: Svc; pk?: string; heldText?: string; entity?: string; cmd?: string; mcp?: string; payoff?: string };
+// A decision waiting for a person (a delivery inbox item): cmd, mcp and entity are the server's.
+export type Decision = { title: string; ev: string; why: string; act?: string; outcome?: string; entity?: string; cmd?: string; mcp?: string; payoff?: string };
 // What the server says an action will do, before you confirm it.
 // refused: the server's plan predicts a refusal, in words; the confirm button is disabled and the refusal shows instead
 // checks: the release checks the action rests on (kit/Checklist), the same list the page it was opened from draws.
@@ -66,8 +66,6 @@ export const apTeam = (v?: Svc) => v?.team || 'no owner';
 // the contract file in the service's repository; with no repository known, the one in the folder the agent works in
 const repoOf = (v: Svc) => (v.repo ? `${v.repo}/` : '');
 const callers = (v: Svc) => (v.consumers == null ? '' : `; ${plural(v.consumers, 'service calls', 'services call')} it`);
-const nextMajor = (v: Svc) => (v.version ? `${parseInt(v.version, 10) + 1}.0.0` : 'the next major version');
-
 export function probSpec(p: Problem): Spec {
   const v = p.v, n = v.name, [kind, a, b] = p.pk.split(':'), why = p.text.slice(n.length + 1);
   const po = p.payoff; const payoff = po ? po.text + (po.origin ? ` (${po.origin})` : '') : undefined;
@@ -77,8 +75,6 @@ export function probSpec(p: Problem): Spec {
     steps: [`Read why ${a} rejects ${d} ${B?.version || ''} with pacto_fleet_explain.`, `Run pacto_impact on ${d} to confirm ${B?.version || 'the running version'} keeps every operation ${a} calls.`, `If it does, widen dependencies.${b || '<dependency>'}.compatibility in ${possessive(a)} pacto.yaml with pacto_edit; if not, stop and report what breaks.`, `Verify with pacto_check and open a pull request for ${apTeam(v)} to review. Accepting the range signs a record: leave that to a person.`] }; }
   if (kind === 'undecl') return { ...base, goal: `Declare the call from ${a} to ${b} in ${possessive(a)} contract`, cmd: `pacto fleet get service:${a}`, mcp: 'pacto_fleet_get, then pacto_edit and pacto_check',
     steps: [`Confirm the observed edge ${a} → ${b} with pacto_fleet_get and note its source.`, `Add ${b} under dependencies with the range of the version that runs, using pacto_edit.`, 'Verify with pacto_check and open a pull request.'] };
-  if (kind === 'held') { const maj = nextMajor(v); return { ...base, codes: ['BREAKING_CHANGE'], goal: `Unblock ${n} ${maj} to production without bypassing the hold`, cmd: `pacto impact ${n}@${v.version || '<running>'}..${maj}`, mcp: 'pacto_impact',
-    steps: ['List every consumer that still calls the removed operation, with its owner and clusters.', `Draft a migration note per consumer owner, or propose keeping the operation in ${maj}.`, 'Re-run the impact after each change. The gate releases on its own when nothing breaks.'] }; }
   if (kind === 'gap') return { ...readinessSpec(v, null), payoff };
   const dim = b || p.dim;
   if (dim === 'runtime') return { ...base, goal: `Make the running ${n} conform to its contract`, cmd: `pacto fleet get service:${n}`, mcp: 'pacto_fleet_get, then pacto_check',
@@ -98,8 +94,6 @@ export function readinessSpec(v: Svc, R: Readiness | null): Spec {
 }
 
 export function decSpec(it: Decision): Spec {
-  const hv = it.held;
-  if (hv) return { ...probSpec({ v: hv, pk: it.pk || 'held:' + hv.name, text: `${hv.name} ${it.ev}`, dim: 'deps', sev: 'err' }), kind: 'Stage', name: it.entity || `${hv.name} · production` };
   return { person: true, personAct: it.outcome || it.title, kind: 'Stage', name: it.entity || it.title, goal: `Prepare the decision: ${it.title}`, ev: [it.ev, it.why.replace(/^You approve/, `${actor()} approves`).replace(/^You /, `${actor()} `).replace(/ and are not/, ' and is not')], codes: [], cmd: it.cmd || 'pacto delivery inbox', mcp: `${it.mcp || 'pacto_delivery_inbox'}, pacto_impact`,
     steps: ['Gather the evidence this decision rests on and check each item is current.', 'Run the plan and the impact; list every consumer or cluster it reaches.', 'Draft a one-paragraph reason to approve or decline, with anything that argues against it.', `Hand the draft to ${actor()}. Do not approve, confirm or sign.`] };
 }

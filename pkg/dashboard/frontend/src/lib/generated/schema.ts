@@ -1976,6 +1976,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/refusal-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the words a person reads for each refusal
+         * @description Per refusal code with words of its own, the cause and the next step a person takes in the dashboard, as pacto://refusals serves them over MCP. Writes nothing.
+         */
+        get: operations["refusal-words"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/services": {
         parameters: {
             query?: never;
@@ -2207,7 +2227,7 @@ export interface paths {
         put?: never;
         /**
          * Order versions by semver
-         * @description Orders versions by semver precedence, newest first, the order every Pacto read uses. A version that is not semver is left out. Writes nothing.
+         * @description Orders versions by semver precedence, newest first, the order every Pacto read uses, with the range a dependency that pins each accepts. A version that is not semver is left out. Writes nothing.
          */
         post: operations["version-order"];
         delete?: never;
@@ -2524,6 +2544,8 @@ export interface components {
              * @enum {string}
              */
             verdict: "verified" | "unsigned" | "invalid" | "untrusted" | "unknown";
+            /** @description The version the event names, from its first tag (VersionOf): a semver version without the action a record's tag appends (0.2.0-refused names 0.2.0), revision N for a declaration tagged <object>-N, empty when it names none */
+            version?: string;
         };
         "Auditlog.Facets": {
             actions: components["schemas"]["Auditlog.Count"][] | null;
@@ -3049,6 +3071,8 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             };
+            /** @description The values set once as the YAML (or JSON) text an edited Code view holds, in place of values: text Pacto cannot read, or that is no map, is ArgumentInvalid at valuesYaml */
+            valuesYaml?: string;
             /** @description With start golden_path, the golden path's template variables, checked against its template/variables.schema.json */
             variables?: {
                 [key: string]: unknown;
@@ -3433,6 +3457,8 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             };
+            /** @description The values set once as the YAML (or JSON) text an edited Code view holds, in place of values: text Pacto cannot read, or that is no map, is ArgumentInvalid at valuesYaml */
+            valuesYaml?: string;
             /** @description With start golden_path, the golden path's template variables, checked against its template/variables.schema.json */
             variables?: {
                 [key: string]: unknown;
@@ -10253,6 +10279,8 @@ export interface components {
             namespace: string;
             /** @description How it ended, for an ended one: Superseded, Expired, Cancelled, Rejected, Failed or Errored */
             outcome?: string;
+            /** @description The teams that may answer while it waits; empty means no team is declared: nobody may answer when identities.requireOwnerTeam is true (the default), else any person */
+            owners?: string[] | null;
             /** @description Where it is: Held when it waits for a person */
             phase: string;
             /** @description What a person is asked, and of whom, when it waits */
@@ -11413,10 +11441,20 @@ export interface components {
             drill?: components["schemas"]["Fleet.EntityRef"];
             /** @description Contract: the block and field of the first error, <configuration>.<key>, that a person's editor opens; empty when the error names no configuration */
             field?: string;
+            /**
+             * Format: int64
+             * @description Readiness: the minimum score the contract asks for, when it declares one
+             */
+            minScore?: number;
             /** @enum {string} */
             name: "contract" | "runtime" | "dependencies" | "health" | "readiness";
             /** @description Why the part is in its state, in words */
             reason: string;
+            /**
+             * Format: int64
+             * @description Readiness: the score the contract's readiness reaches, when it declares one
+             */
+            score?: number;
             /** @enum {string} */
             state: "ok" | "warn" | "err" | "unknown";
         };
@@ -11733,6 +11771,11 @@ export interface components {
             version?: string;
         };
         HealthOutputBody: {
+            /**
+             * @description The docs release every docs link opens (pacto.run/<docs>/): the version when it is a release, else latest
+             * @example 1.2.3
+             */
+            docs?: string;
             /**
              * @description Health status
              * @example ok
@@ -13067,7 +13110,14 @@ export interface components {
             entity: components["schemas"]["ProductRef"];
             /** @description An invalid contract: the block and field of its first error, <configuration>.<key>, that a person's editor opens */
             field?: string;
+            /** @description The range that fixes an out-of-range item: the accepted range widened to also accept the provider's newest version, or its successor; empty when no range edit fixes it */
+            fixRange?: string;
             label: string;
+            /**
+             * Format: int64
+             * @description A readiness item below its minimum: the minimum score the contract asks for
+             */
+            minScore?: number;
             /** @description NextStep as an operation an existing tool makes. Pacto infers it from the item's code; it grants nothing, and the edit decides */
             nextAction?: components["schemas"]["Fleet.NextAction"];
             nextStep?: string;
@@ -13078,6 +13128,11 @@ export interface components {
             /** @description The versions of the provider the fleet holds that the range is checked against */
             providerVersions?: string[] | null;
             reason: string;
+            /**
+             * Format: int64
+             * @description A readiness item below its minimum: the score the contract's readiness reaches
+             */
+            score?: number;
             service?: string;
             /** @enum {string} */
             severity: "error" | "warning" | "info";
@@ -15003,6 +15058,15 @@ export interface components {
              */
             status: string;
         };
+        "Refusal.Person": {
+            cause: string;
+            code: string;
+            find?: string;
+            /** @enum {string} */
+            page?: "connect" | "sources" | "settings" | "catalog" | "security" | "delivery" | "service-changes" | "team" | "home";
+            role?: boolean;
+            step: string;
+        };
         "Refusal.Refusal": {
             agent?: string;
             cli: string;
@@ -15012,6 +15076,10 @@ export interface components {
             message: string;
             path: string;
             subject?: string;
+        };
+        RefusalWords: {
+            /** @description Per refusal code with words of its own: the cause in plain words, the next step a person takes in the dashboard ({field} is the field the refusal's path names), where that step leads and whether it refuses the person's role. Any other code reads by its refusal's message */
+            codes: components["schemas"]["Refusal.Person"][] | null;
         };
         RefusalsOutputBody: {
             asOf: string;
@@ -16397,6 +16465,10 @@ export interface components {
             version: string;
         };
         VersionOrder: {
+            /** @description For each version in versions, the range a dependency that pins it accepts: its major (^2.0.0 for 2.3.1) */
+            accepts?: {
+                [key: string]: string;
+            };
             /** @description Each distinct version that is semver, newest first by semver precedence (a prerelease before its release); a version that is not semver is left out, so its order is unknown */
             versions: string[] | null;
         };
@@ -21445,6 +21517,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefreshOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "refusal-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalWords"];
                 };
             };
             /** @description Error */

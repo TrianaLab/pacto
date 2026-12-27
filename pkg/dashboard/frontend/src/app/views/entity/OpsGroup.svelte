@@ -226,7 +226,7 @@
   const apKey = $derived(`${op?.[0]}|${stage?.namespace}/${stage?.stage}|${f.tns.trim()}`);
   $effect(() => { if (plan) { const k = untrack(() => apKey); approval = { key: k, floor: plan.floor, question: plan.question }; } });
   const ap = $derived(plan ?? (approval?.key === apKey ? approval : null));
-  const teams = $derived(ap ? teamsOf(ap.floor?.owners, ap.question) : opOwner ? [opOwner] : []);
+  const teams = $derived(ap ? teamsOf(ap.floor?.owners) : opOwner ? [opOwner] : []);
   // cold test 14 C8: a check only a person can clear (a restore that replaces data) asks a person too, as the toast says
   // R9-05: an agent's request and an emergency access always wait for a person, before and after a plan (a sent one's plan
   // never weakens the approver line to "nobody else approves")
@@ -449,7 +449,7 @@
           // cold test 14 C7: the page that showed the action follows the operation it wrote until it is done
           window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: n, type: o[0] } }));
           // who asked never decides it (OwnChange): it waits in the To decide of someone else in the team asked
-          const asked = teamsOf(r.operation?.status?.plan?.floor?.owners, r.operation?.status?.question ?? '');
+          const asked = teamsOf(r.operation?.status?.plan?.floor?.owners);
           toast(`${what(o)} in ${where} ${ph === 'Held' ? `waits until ${approvalLine(asked, { agent })}` : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'is running' : 'is requested'}. Open its record.`, { href: ph === 'Held' ? decisionHref(r.operation?.metadata?.namespace ?? ns, n) : objectAuditHref(svc, { env: at || env }), ms: 8000 }); // R10-09: an operation that runs is read in the Audit log, by its object and environment
         },
         // R8-15 (RC51): a request the same as one still waiting links to it, never a dead end

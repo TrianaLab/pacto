@@ -132,13 +132,13 @@ export const notReplaced = (x: { newer?: string }) => !x.newer;
 export const replacedSaid = (newer: string) => `Replaced by ${newer}, which ships its changes too: no separate approval needed`;
 // actionOf: what a person does about a finding, the words a Fix item leads with ('accept postgresql 17.0.0'); a finding
 // with no action of its own reads its summary
-const minOf = (s = '') => s.match(/minimum of (\d+)/)?.[1];
 export function actionOf(it: AttRaw): string {
   const p = it.provider?.label;
   if (it.code === 'SUCCESSOR_OUT_OF_RANGE' && p) return `accept ${p}${it.successor ? ' ' + it.successor : "'s next version"}`;
   if (it.category === 'lifecycle' && p) return `move off ${p} before it retires`;
   if (it.category === 'out-of-range' && p) return `accept the ${p} version that runs`;
-  if (it.category === 'readiness') return `raise readiness${minOf(it.reason) ? ' to ' + minOf(it.reason) : ''}`;
+  // R15-fields: the minimum is the item's served field (pkg/fleet AttentionItem.minScore), never read out of its reason
+  if (it.category === 'readiness') return `raise readiness${it.minScore != null ? ' to ' + it.minScore : ''}`;
   const t = findingName(it);
   return t ? t[0].toLowerCase() + t.slice(1) : 'look at it';
 }

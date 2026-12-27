@@ -166,6 +166,7 @@ var notPageReads = map[string]string{
 	"delivery-day2-facts":        "one Stage's workload, pod quota and backups (at most 20), no fleet volume",
 	"delivery-logs":              "the newest lines of at most 10 pods of one service, no fleet volume",
 	"fleet-backups":              "one data box of one service's newest revision: its policy and at most 20 runs, no fleet volume",
+	"refusal-words":              "the refusal catalog's fixed words, never sized by the fleet",
 	"field-rules":                "constant bounds and source-field labels, never sized by the fleet",
 	"block-host-suggestion":      "one host from the request's own values, never sized by the fleet",
 	"fleet-gateway-fit":          "one gateway's newest revision against one service's addresses, never sized by services",

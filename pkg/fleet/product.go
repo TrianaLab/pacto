@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // ProductSchemaVersion is the wire version of the product-oriented dashboard API
@@ -1324,6 +1325,11 @@ type AttentionItem struct {
 	// Check is the readiness check a readiness item's drill opens.
 	Field string `json:"field,omitempty" doc:"An invalid contract: the block and field of its first error, <configuration>.<key>, that a person's editor opens"`
 	Check string `json:"check,omitempty" doc:"The id of the readiness check a readiness item's drill opens: the first one that earns no full credit"`
+	// Score and MinScore are the readiness score and minimum a readiness
+	// item's reason names (R15-fields): a reader says them from here, never
+	// from the reason.
+	Score    *int `json:"score,omitempty" doc:"A readiness item below its minimum: the score the contract's readiness reaches"`
+	MinScore *int `json:"minScore,omitempty" doc:"A readiness item below its minimum: the minimum score the contract asks for"`
 	// Provider, Accepts, ProviderVersions and Successor are the structured
 	// evidence of a dependency item (out-of-range, lifecycle, undeclared), so a
 	// reader draws the versions without parsing Reason.
@@ -1331,6 +1337,10 @@ type AttentionItem struct {
 	Accepts          string     `json:"accepts,omitempty" doc:"The range of the provider the consumer's contract accepts, empty when it declares none"`
 	ProviderVersions []string   `json:"providerVersions,omitempty" doc:"The versions of the provider the fleet holds that the range is checked against"`
 	Successor        string     `json:"successor,omitempty" doc:"The version of the successor the provider's lifecycle names, when Pacto resolves it"`
+	// FixRange is the range Fix writes (R15-fields): Accepts widened by
+	// semver.Widen to the version the item is about, so the dashboard, the CLI
+	// and MCP suggest the same line.
+	FixRange string `json:"fixRange,omitempty" doc:"The range that fixes an out-of-range item: the accepted range widened to also accept the provider's newest version, or its successor; empty when no range edit fixes it"`
 	// Advisory is the open vulnerability a vulnerability item reports.
 	Advisory *AttentionAdvisory `json:"advisory,omitempty" doc:"The open vulnerability a vulnerability item reports, with the package, the fix and the exceptions and VEX statements in force on the revision"`
 	// Also are the entities the item names beside its anchor: the source of
@@ -1954,6 +1964,7 @@ func (q *Query) unresolvedAttention() []AttentionItem {
 		if category == categoryOutOfRange {
 			item.Accepts, item.ProviderVersions = rel.Compatibility, providerVersions(q.snap, rel)
 			sort.Strings(item.ProviderVersions)
+			item.FixRange = semver.Widen(rel.Compatibility, semver.Newest(item.ProviderVersions))
 			if p := q.snap.Services[rel.ToService]; p != nil {
 				ref := serviceEntityRef(p)
 				item.Provider = &ref

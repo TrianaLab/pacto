@@ -126,6 +126,7 @@ export type FieldCheckBody = operations['field-check']['requestBody']['content']
 export type FieldCheck = components['schemas']['FieldCheck'];
 export type VersionOrder = components['schemas']['VersionOrder'];
 export type FieldRules = components['schemas']['FieldRules'];
+export type RefusalWords = components['schemas']['RefusalWords'];
 type CreateServiceAcceptBody = operations['fleet-create-service-accept']['requestBody']['content']['application/json'];
 export type ProductRevisionDocument = JSON200<'fleet-revision-document'>;
 export type ProductOfferingVersions = JSON200<'fleet-versions'>;
@@ -728,6 +729,9 @@ export const api = {
   /** The field rules' bounds (a name's shape and length, a reason's length, an exception's last day) and the source types' field labels. */
   fieldRules: (): Promise<FieldRules> =>
     unwrap(client.GET('/api/field-rules')),
+  /** The words a person reads for each refusal code with its own: the cause, the next step and where it leads (R15-fields). */
+  refusalWords: (): Promise<RefusalWords> =>
+    unwrap(client.GET('/api/refusal-words')),
   /** Plans a change to any block through the kernel: the exact declarations it would publish. It writes nothing. */
   blockPlan: (body: BlockChangeBody): Promise<BlockPlan> =>
     unwrap(client.POST('/api/block/plan', { body })),

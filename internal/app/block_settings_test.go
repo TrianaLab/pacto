@@ -143,6 +143,13 @@ func TestLadderPlanChecksTheMap(t *testing.T) {
 	if len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.EnvironmentInUse || p.Refusals[0].Path != "environments.qa" || !strings.Contains(p.Refusals[0].Message, "orders") {
 		t.Fatalf("dropped environment in use: %+v", p.Refusals)
 	}
+	// every ladder ruled and none the default: planned, with the LadderUnassigned warning
+	ruled := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev"}}, Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev"}}, {Name: "data", Path: []string{"dev"}}},
+		Assignments: []block.MapAssignment{{Ladder: "web", Domain: "shop"}, {Ladder: "data", Team: "analytics"}}}
+	p, err = pl.Plan(t.Context(), block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: ruled.Values()}})
+	if err != nil || len(p.Refusals) != 0 || !slices.ContainsFunc(p.Notes, func(n block.Note) bool { return n.Code == refusal.LadderUnassigned }) {
+		t.Fatalf("unassigned: %+v %+v %v", p.Refusals, p.Notes, err)
+	}
 }
 
 // TestGateTypeOncePerStepOnLadderAndPolicyPlans: a ladder step listing two

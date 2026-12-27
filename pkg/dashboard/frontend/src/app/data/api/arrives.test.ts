@@ -84,8 +84,10 @@ describe('the arrives-with routes (M10)', () => {
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
     api.fleetEntities.mockResolvedValue({ entities: [], count: 0, total: 0, meta });
     const m = (await loadAt(pages, at('#/build'))).map as NonNullable<PlatformMap>; const d = edFrom(m);
-    expect(ladderChange(m, d, mapYaml(m, d).replace('- prod\n', '- staging\n'))).toEqual({ kind: 'ladder', name: 'platform-map', values: { environments: [{ name: 'dev' }, { name: 'prod' }], ladders: [{ name: 'web', path: ['dev', 'staging'], gates: { 'dev>prod': ['approval'] } }] } });
-    expect(ladderChange(m, d, mapYaml(m, d) + 'oops\n')).toMatchObject({ code: 'ArgumentInvalid', message: expect.stringMatching(/line \d+: expected key: value, read oops/) });
+    // R15-fields: the edited text goes to the server as it is (valuesYaml), which reads it or refuses it at valuesYaml
+    const edited = mapYaml(m, d).replace('- prod\n', '- staging\n');
+    expect(ladderChange(m, d, edited)).toEqual({ kind: 'ladder', name: 'platform-map', valuesYaml: edited });
+    expect(ladderChange(m, d, mapYaml(m, d))).toMatchObject({ kind: 'ladder', name: 'platform-map', values: { environments: [{ name: 'dev' }, { name: 'prod' }] } });
   });
 
   it('splits the offerings repository into each declared offering\'s own', async () => {

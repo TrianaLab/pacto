@@ -108,8 +108,23 @@ it('the client-finding detector reads shapes and types, never names (R15-fields)
   expect(at("export const e = (v: string) => (v ? null : ['NameTaken', `${v} is taken`]);")).toEqual(['a finding built here']);
   expect(at("import type { Finding } from '../data/served.ts'; export const c = { code: 'X' } as unknown as Finding;", [served])).toEqual(['a cast to the served Finding']);
   expect(at("import { fromServer } from '../data/served.ts'; export const c = fromServer({ code: 'NoBackup', message: 'm' });", [served])).toEqual(['a Finding made of words written here']);
-  // what is no finding: a step after publishing (a lowercase key), a served note read through fromServer, a refusal's words
-  expect(at("import { fromServer } from '../data/served.ts'; export const s = { code: 'deliver', text: 'Deliver it.' }; export const ok = (n: { code: string; message: string }) => fromServer(n);", [served])).toEqual([]);
+  // (G1) by role, under any key: a catalog code with words under any key, a verdict word beside a code ({v, code, why})
+  expect(at("export const r = (v: string) => (v ? null : { code: 'NotFound', why: `${v} is gone` });")).toEqual(['a finding built here']);
+  expect(at("export const r = (v: string) => (v ? null : { code: 'ParameterRequired', message: 'Pick one first.' });")).toEqual(['a finding built here']);
+  expect(at("export const r = (v: string) => ({ v: v ? 'pass' : 'blocked', code: '', why: v ? 'below the threshold' : 'it carries it' });")).toEqual(['a finding built here']);
+  expect(at("export const r = (v: string) => (v ? { v: 'pass' as const, code: '' }\n  : { v: 'blocked' as const, code: 'VulnerabilityBlocksPromotion' });")).toHaveLength(2);
+  expect(at("export const r = (why: string): [string, string] => ['NoBackup', why];")).toEqual(['a finding built here']);
+  // (G2) fromServer of anything not traced to a served answer, under any name, at any depth
+  const schema = { path: join(SRCDIR, 'lib', 'generated', 'schema.ts'), src: readFileSync(join(SRCDIR, 'lib', 'generated', 'schema.ts'), 'utf8') };
+  const kit = [served, schema];
+  const head = "import { fromServer } from '../data/served.ts'; import type { components } from '../../lib/generated/schema.ts'; type Note = components['schemas']['Block.Note'];";
+  expect(at(`${head} const n = { code: 'X', message: 'built here' }; export const c = fromServer(n);`, kit)).toEqual(['a Finding made of words written here']);
+  expect(at(`${head} const mk = (w: string): Note => ({ code: 'X', message: w } as Note); export const c = fromServer(mk('a'));`, kit)).toEqual(['a Finding made of words written here']);
+  expect(at(`${head} const wrap = (n: Note) => fromServer(n); export const c = wrap({ code: 'X', message: 'built here' } as Note);`, kit)).toEqual(['a Finding made of words written here']);
+  expect(at(`${head} const notes: Note[] = []; notes.push({ code: 'X', message: 'm' }); const list = [{ code: 'X', message: 'built' } as Note]; export const c = list.map((n) => fromServer(n));`, kit)).toEqual(['a Finding made of words written here']);
+  // what is no finding: a step after publishing (a lowercase key), a served note read through fromServer (a parameter
+  // typed by the server's schema, an element of a served list), a refusal's words
+  expect(at(`${head} export const s = { code: 'deliver', text: 'Deliver it.' }; export const ok = (n: Note) => fromServer(n); export const each = (plan: { notes?: Note[] }) => (plan.notes ?? []).filter((n) => !!n.code).map((n) => fromServer(n));`, kit)).toEqual([]);
 }, 120_000);
 
 // R15-fields (item 3): a form told it is quiet hides the server's ParameterRequired at its fields because the page says
@@ -216,7 +231,7 @@ it('every field whose input reaches a write or a plan takes its error from the o
 }, 120_000);
 
 it('the region detector finds a write form by role: bind:value into the change a flow plans, never by a name (H4)', () => {
-  const KIT = ['kit/fieldCheck.svelte.ts', 'kit/validation.ts', 'kit/keep.ts', 'data/errors.ts', 'data/flows/reads.ts', 'data/blockFlow.svelte.ts', 'data/write.ts'].map((f) => ({ path: join(SRCDIR, 'app', f), src: readFileSync(join(SRCDIR, 'app', f), 'utf8') }));
+  const KIT = ['kit/fieldCheck.svelte.ts', 'kit/validation.ts', 'kit/keep.ts', 'data/errors.ts', 'data/flows/reads.ts', 'data/blockFlow.svelte.ts', 'data/write.ts', 'data/draftStore.ts'].map((f) => ({ path: join(SRCDIR, 'app', f), src: readFileSync(join(SRCDIR, 'app', f), 'utf8') }));
   const run = (src: string) => verdictHits([...KIT, { path: join(SRCDIR, 'app', 'views', 'AnyName.svelte'), src }]).regions.map((r) => `${r.what} ${r.bound}`);
   const head = `<script lang="ts">import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; import { createBlockFlow } from '../data/blockFlow.svelte.ts'; let to = $state(''); let q = $state('');`;
   // a field bound into the change a flow plans is a write form's field: unbound it is caught, bound to a check it passes
@@ -224,6 +239,12 @@ it('the region detector finds a write form by role: bind:value into the change a
   expect(run(`${head} const flow = createBlockFlow(() => [{ kind: 'service', name: 'a', edit: { range: to.trim() } }]); const fc = new FieldCheck(() => ruleCheck('version', 'a', to, 'to'));</script><input bind:value={to} aria-invalid={fc.invalid('to')}>`)).toEqual(['<input> true']);
   // a value that reaches no write or plan (a filter of what the page shows) makes no editable form
   expect(run(`${head} const shown = $derived(q.toLowerCase());</script><select bind:value={q}><option>a</option></select>{shown}`)).toEqual([]);
+  // (G5) a draft edit is a write: a field whose input reaches data/draftStore.ts save or replace, directly or through a
+  // helper of the page, is a write form's field, caught unbound and passing bound to a check
+  const draft = `<script lang="ts">import { save, replace } from '../data/draftStore.ts'; import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; let to = $state('');`;
+  expect(run(`${draft} const keep = () => save('platform-map', 'm', { to }, { base: { rev: '' }, source: 'x' });</script><input bind:value={to} oninput={keep}>`)).toEqual(['<input> false']);
+  expect(run(`${draft} const keep = () => replace('platform-map', 'm', { rev: '', value: { to }, base: null, asked: null, source: 'x' });</script><input bind:value={to} oninput={keep}>`)).toEqual(['<input> false']);
+  expect(run(`${draft} const fc = new FieldCheck(() => ruleCheck('name', 'environment', to, 'to')); const keep = () => save('platform-map', 'm', { to }, { base: { rev: '' }, source: 'x' });</script><input bind:value={to} oninput={keep} aria-invalid={fc.invalid('to')}>`)).toEqual(['<input> true']);
 });
 
 it('the detector fires on a hand-written rule wherever a verdict is made, never by a name', () => {

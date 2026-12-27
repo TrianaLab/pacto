@@ -129,10 +129,36 @@ func TestPlatformMapCheckCodes(t *testing.T) {
 			Ladders: []MapLadder{{Name: "a", Path: []string{"dev", "dev", "production"}}}}, refusal.EnvironmentSelfUpstream, "ladders.a.path"},
 		"missing ladder": {PlatformMap{Environments: []MapEnvironment{{Name: "dev"}}, Ladders: []MapLadder{{Name: "a", Path: []string{"dev"}}},
 			Assignments: []MapAssignment{{Ladder: "b", Team: "x"}}}, refusal.NotFound, "assignments.0.ladder"},
+		"two defaults": {PlatformMap{Environments: []MapEnvironment{{Name: "dev"}}, Ladders: []MapLadder{{Name: "a", Path: []string{"dev"}}, {Name: "b", Path: []string{"dev"}}},
+			Assignments: []MapAssignment{{Ladder: "a", Default: true}, {Ladder: "b", Team: "x"}, {Ladder: "b", Default: true}}}, refusal.NameTaken, "assignments.2.default"},
 	} {
 		r := tc.m.Check()
 		if len(r) != 1 || r[0].Code != tc.code || r[0].Path != tc.path {
 			t.Errorf("%s: %+v", name, r)
+		}
+	}
+}
+
+// TestPlatformMapUnassigned: two or more ladders, every one ruled, with no
+// default rule and none named default, leave a service no rule matches on
+// no ladder: the LadderUnassigned warning; any fallback clears it.
+func TestPlatformMapUnassigned(t *testing.T) {
+	ruled := PlatformMap{Ladders: []MapLadder{{Name: "web"}, {Name: "data"}}, Assignments: []MapAssignment{{Ladder: "web", Domain: "shop"}, {Ladder: "data", Team: "analytics"}}}
+	n := ruled.Unassigned()
+	if n == nil || n.Code != refusal.LadderUnassigned || n.Path != "assignments" || !refusal.WarningNote(n.Code) {
+		t.Fatalf("%+v", n)
+	}
+	if l, _ := ruled.LadderOf(LadderSubject{Labels: map[string]string{}}); l.Name != "" {
+		t.Fatalf("the note says what LadderOf does: %s", l.Name)
+	}
+	for name, m := range map[string]PlatformMap{
+		"a default rule":         {Ladders: ruled.Ladders, Assignments: append(slices.Clone(ruled.Assignments), MapAssignment{Ladder: "web", Default: true})},
+		"a ladder named default": {Ladders: []MapLadder{{Name: "web"}, {Name: "default"}}, Assignments: []MapAssignment{{Ladder: "web", Domain: "shop"}, {Ladder: "default", Team: "x"}}},
+		"a ladder no rule names": {Ladders: append(slices.Clone(ruled.Ladders), MapLadder{Name: "edge"}), Assignments: ruled.Assignments},
+		"one ladder":             {Ladders: ruled.Ladders[:1], Assignments: ruled.Assignments[:1]},
+	} {
+		if n := m.Unassigned(); n != nil {
+			t.Errorf("%s: %+v", name, n)
 		}
 	}
 }

@@ -567,6 +567,10 @@ const (
 	// unknown (R15-fields: the server's code, never a client match of the
 	// note's words).
 	ConformanceUnknown Code = "ConformanceUnknown"
+	// LadderUnassigned: a platform map whose every ladder is ruled by an
+	// assignment, with no default rule and no ladder named default, so a
+	// service no rule matches follows no ladder.
+	LadderUnassigned Code = "LadderUnassigned"
 )
 
 // EnvironmentDeclareCLI and EnvironmentDeclareMCP are how a service
@@ -989,6 +993,7 @@ var catalog = []Entry{
 	{Code: AdaptersMustFollow, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the adapters that implement the interface, and a change of its core needs each of them to follow before an offering binds the new version", Next: "plan each adapter the note names against the new interface version, then bind it", MCP: "pacto_block_plan", Sentence: "Changing the interface means every adapter that implements it must be updated before offerings use the new version"},
 	{Code: DraftMoved, Family: FamilyInfo, Meaning: "Pacto checked that the draft this tab keeps is still the newest copy, and another tab or window changed, published or discarded it since this one opened it", Next: "reload the page to continue from the newest copy of the draft", MCP: replan},
 	{Code: ConformanceUnknown, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the conformance proofs of the adapter the change binds and could not read or verify them, so whether the adapter conforms is unknown", Next: "run pacto block test adapter/<name> with the trust list that reads its proofs (pacto block plan --trust-file, pacto mcp --trust-file), or a person on the platform team approves the binding", MCP: "pacto_block_test", Person: true, Sentence: "Conformance unknown: Pacto could not read or verify the adapter's conformance proofs, so it cannot say the adapter conforms until it reads them"},
+	{Code: LadderUnassigned, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the platform map's assignments and every ladder is ruled by one, with no default rule and no ladder named default, so a service no rule matches follows no ladder", Next: "mark one assignment default: true, or name one ladder default", MCP: "pacto_block_plan"},
 }
 
 // A parameter refusal a caller fixes itself is answered, on every surface

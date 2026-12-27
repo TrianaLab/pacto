@@ -107,3 +107,17 @@ func TestNewest(t *testing.T) {
 		}
 	}
 }
+
+func TestWiden(t *testing.T) {
+	for _, c := range []struct{ rng, v, want string }{
+		{"^16.0.0", "17.0.0", "^16.0.0 || ^17.0.0"},
+		{"", "v2.1.0", "^2.0.0"},
+		{"", "0.3.1", "^0.3.1"},
+		{"^1.0.0", "2.0.0-rc.1", "^1.0.0 || ^2.0.0-rc.1"},
+		{"^1.0.0", "latest", ""},
+	} {
+		if got := Widen(c.rng, c.v); got != c.want {
+			t.Errorf("Widen(%q, %q) = %q, want %q", c.rng, c.v, got, c.want)
+		}
+	}
+}

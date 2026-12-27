@@ -35,6 +35,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // ContentSecurityPolicy is sent with every answer. The page holds sessions and
@@ -517,6 +518,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerFieldCheck(api)
 	s.registerVersionOrder(api)
 	s.registerFieldRules(api)
+	s.registerRefusalWords(api)
 	s.registerLiveOperation(api)
 	// A live host registers only the refusal components of what it serves;
 	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.
@@ -548,6 +550,7 @@ type healthOutput struct {
 	Body struct {
 		Status  string `json:"status" example:"ok" doc:"Health status"`
 		Version string `json:"version,omitempty" example:"1.2.3" doc:"Pacto version"`
+		Docs    string `json:"docs,omitempty" example:"1.2.3" doc:"The docs release every docs link opens (pacto.run/<docs>/): the version when it is a release, else latest"`
 	}
 }
 
@@ -577,7 +580,19 @@ func (s *Server) health(_ context.Context, _ *struct{}) (*healthOutput, error) {
 	out := &healthOutput{}
 	out.Body.Status = "ok"
 	out.Body.Version = s.opts.Version
+	out.Body.Docs = docsRelease(s.opts.Version)
 	return out, nil
+}
+
+// docsRelease is the docs release a build's docs links open (R15-fields): mike
+// publishes every release at /<MAJOR.MINOR.PATCH>/, so a release version opens
+// its own docs and any other build (a prerelease, a dev build, none) latest.
+func docsRelease(version string) string {
+	v, err := semver.Parse(strings.TrimPrefix(version, "v"), semver.Strict)
+	if err != nil || v.Prerelease() != "" || v.Metadata() != "" {
+		return "latest"
+	}
+	return v.String()
 }
 
 // publishedQuery returns the currently published fleet query as the caller
