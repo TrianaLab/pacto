@@ -89,7 +89,7 @@ func TestRestrictExternalCountsHiddenConsumers(t *testing.T) {
 		}
 	}
 	l, _ := q.Restrict(anyCluster(shopView), anyClusterKind(nil)).Entities(EntityFilter{Kinds: []EntityKind{KindExternal}})
-	if row := l.Entities[0]; row.Consumers != 1 || row.HiddenConsumers != 0 {
+	if row := l.Entities[0]; row.Consumers != 1 || row.HiddenConsumers != nil {
 		t.Fatalf("restricted list row = %+v", row)
 	}
 }

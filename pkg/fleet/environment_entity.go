@@ -64,7 +64,7 @@ type EnvironmentDetailData struct {
 	ReadyReason  string                       `json:"readyReason,omitempty"`
 	Readiness    *ProductReadiness            `json:"readiness,omitempty" doc:"The offering revision's own readiness, when it declares one"`
 	Running      int                          `json:"running" doc:"The targets you can see that run in the environment"`
-	Hidden       int                          `json:"hidden,omitempty" doc:"Targets in the environment your permissions hide, counted and never named"`
+	Hidden       int                          `json:"hidden" doc:"Targets in the environment your permissions hide, counted and never named"`
 	Services     *RelatedList                 `json:"services,omitempty" doc:"The services that declare the environment or run there; explain carries them in related instead"`
 }
 

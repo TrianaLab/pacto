@@ -101,7 +101,7 @@ type RepositoryFacts struct {
 	// ServicesTotal counts every visible one; HiddenServices those the
 	// caller's permissions hide, never named.
 	ServicesTotal  int      `json:"servicesTotal"`
-	HiddenServices int      `json:"hiddenServices,omitempty" doc:"Its services the caller's permissions hide; never named"`
+	HiddenServices int      `json:"hiddenServices" doc:"Its services the caller's permissions hide; never named"`
 	Owners         []string `json:"owners,omitempty" doc:"The canonical owner keys of its services, at most 5"`
 	Provenance     string   `json:"provenance" enum:"attested,inferred" doc:"attested when a verified CI certificate names it, inferred when only a pacto.inferred.yaml does"`
 	Rungs          []string `json:"rungs,omitempty" doc:"How the pacto.inferred.yaml records that name it found it"`

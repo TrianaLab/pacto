@@ -715,7 +715,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     ...contactsOf(r.ownership?.contacts),
     completeness: (r.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     ifaces: (r.interfaces?.items ?? []).map((i) => { const x = i as { name?: string; type?: string; ref?: string; visibility?: string; operationsKnown?: boolean; operations?: { total?: number } }; return { name: x.name ?? '', type: x.type ?? '', ref: x.ref ?? '', visibility: x.visibility ?? '', ops: x.operationsKnown ? (x.operations?.total ?? 0) : null }; }),
-    deps, hiddenDeps: r.hiddenDependencies ?? 0,
+    deps, hiddenDeps: r.hiddenDependencies,
     operations: (r.interfaces?.items ?? []).flatMap((i) => ((i as { operations?: { items?: { name?: string; interface?: string; method?: string; path?: string; summary?: string; mutating?: boolean }[] } }).operations?.items ?? []).map((o) => ({ iface: o.interface || (i as { name?: string }).name || '', method: (o.method || '').toUpperCase(), path: o.path || o.name || '', summary: o.summary ?? '', mutating: !!o.mutating }))),
     configs: (r.configurations?.items ?? []).map((c) => { const x = c as { name?: string; ref?: string; schema?: string; required?: boolean }; return { name: x.name ?? '', ref: x.ref ?? '', schema: x.schema ?? '', required: !!x.required }; }),
     findings: (r.validation?.items ?? []).map((f) => { const x = f as { severity?: string; code?: string; contractPath?: string; message?: string }; return { severity: x.severity ?? 'unknown', code: x.code ?? '', path: x.contractPath ?? '', message: x.message ?? '' }; }),

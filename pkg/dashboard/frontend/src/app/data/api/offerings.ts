@@ -30,7 +30,7 @@ export type Off = {
   // a declared offering's owner team (Edit starts from it and its summary); owners: each team its providers claim when
   // they disagree, and owner is then absent (the fleet's 'N owners claim it' label is no team)
   owner?: string; owners?: string[];
-  fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number; requestable: boolean; ref?: string;
+  fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number | undefined; requestable: boolean; ref?: string;
   // the catalogs its providers' current revisions were imported from
   from?: string[];
   // what a service adds to its contract to consume it, as the server writes it
@@ -114,7 +114,7 @@ function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>, U: Fact
   for (const u of o.consumers?.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, complianceTone(u.consumer.status));
   // its users (offering.consumers, served: every one, each service once), the environments its resources run in and whether
   // that answer is partial; an unread fact leaves them unknown
-  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs: E.state === 'known' ? E.rows.map(rowText) : [], envsPartial: E.state !== 'known' || P.state !== 'known' || P.total > 0, total: U.state === 'known' ? U.total : null, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers ?? 0 };
+  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs: E.state === 'known' ? E.rows.map(rowText) : [], envsPartial: E.state !== 'known' || P.state !== 'known' || P.total > 0, total: U.state === 'known' ? U.total : null, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers };
 }
 
 // The shape of an offering: every field of its providers' closed configuration schemas is a parameter a consumer may
@@ -299,7 +299,8 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
   return {
     n: r.label, key: r.key, v: p?.version ?? r.version ?? '', prov: 'declared', pub: p?.publisher || (r.ownerClaims?.length ? '' : r.owner) || '',
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,
-    life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers ?? 0, requestable: !!p,
+    // hidden: the offering list counts it (0 included); undefined where nothing counted it, never read as none
+    life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers, requestable: !!p,
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
     summary: r.summary || undefined, owner: (!r.ownerClaims?.length && r.owner) || undefined, owners: r.ownerClaims?.length ? r.ownerClaims : undefined,
     iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined,

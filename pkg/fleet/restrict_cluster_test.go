@@ -14,7 +14,7 @@ import (
 // goldenVisible and goldenWorkloads, recorded on the code before Restrict read
 // clusters (re-recorded when source states began naming their cluster): a
 // predicate that ignores the cluster gives the same view.
-const restrictGoldenID = "sha256:1b34c99c3b80a3f0aaa20688273017a92b211eb9da501fcfb91ded6b89b04a73"
+const restrictGoldenID = "sha256:71c0787abc325eb34de4a3b6ea445cd8f5abfb2b306ba8185f9d3fdd6397e0fd"
 
 func goldenVisible(ns string) bool        { return ns != "shop" && ns != "" }
 func goldenWorkloads(ns, _ string) bool   { return ns == "prod" }
