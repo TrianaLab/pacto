@@ -197,7 +197,7 @@ describe('ChangeFlow', () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
     const chk = fromServer({ code: 'PROVISIONING_NONCONFORMANT', message: 'Until 1.2.0 is delivered, the workload does not read the cache connection Secret.', next: 'Deliver 1.2.0 after you publish.' });
     // RC84: the callers are the object's one served caller list (service.callers), never a list the host passes
-    serveFacts({ 'service.callers': { total: 1, known: true, rows: ['router'], unit: 'caller' } });
+    serveFacts({ 'service.callers': { total: 1, known: true, rows: ['name=router'], unit: 'caller' } });
     const { q } = put({ sentences: [{ text: 'x' }], drawer: true, checks: [chk, { ...chk }], from: { label: 'What pv-1 runs', note: 'n', ready: true, same: false, removes: 'pv-1', publish: vi.fn() } });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     const dr = document.querySelector('[data-cf-drawer]')!;

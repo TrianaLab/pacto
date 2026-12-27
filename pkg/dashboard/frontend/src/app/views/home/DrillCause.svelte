@@ -30,7 +30,7 @@
   // asked to fix it (the finding's owner, else the service's)
   // checks: the conformance checks a drift item is the parent of (R5-15), each listed with its own fix
   let { it, edges = [], callers = [], nbErr = false, find, checks = [], asOf = '', partial = false, impactHref, drawEvidence = true, kind, owner = '' }: {
-    it: AttItem; edges?: Edge[]; callers?: Ref[]; nbErr?: boolean; find?: DrillFinding; checks?: DrillFinding[]; asOf?: string; partial?: boolean; impactHref: string; drawEvidence?: boolean; kind?: string; owner?: string;
+    it: AttItem; edges?: Edge[]; callers?: Ref[] | null; nbErr?: boolean; find?: DrillFinding; checks?: DrillFinding[]; asOf?: string; partial?: boolean; impactHref: string; drawEvidence?: boolean; kind?: string; owner?: string;
   } = $props();
   const c = $derived(causeOf(it, edges));
   const svc = $derived(it.service || it.entity?.label || it.label);
@@ -82,8 +82,8 @@
     {:else if act === 'editor'}<a class="btn sm primary" href={c.fixTo} data-dc-fix="1">Fix it in the contract editor</a>{/if}
     <AgentPrompt {spec} />
   </div>
-  {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if callers.length}<span {...figAttrs('service.callers', svc)}><FactFig f={fact('service.callers', { object: svc })} /></span>{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
-  {#if callers.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={svcLink({ name: r.label })}>{r.label}</a></li>{/each}{#if callers.length > 6}{@const FC = fact('service.callers', { object: svc })}<li><a href={impactHref}>{FC.state === 'known' ? factMore(FC, 6) : factSaid(FC)} more</a></li>{/if}</ul>{/if}
+  {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if !callers}<span {...figAttrs('service.callers', svc)}><FactFig f={fact('service.callers', { object: svc })} /></span>{:else if callers.length}<span {...figAttrs('service.callers', svc)}><FactFig f={fact('service.callers', { object: svc })} /></span>{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
+  {#if callers?.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={svcLink({ name: r.label })}>{r.label}</a></li>{/each}{#if callers.length > 6}{@const FC = fact('service.callers', { object: svc })}<li><a href={impactHref}>{FC.state === 'known' ? factMore(FC, 6) : factSaid(FC)} more</a></li>{/if}</ul>{/if}
   {#if asOf}<p class="more">As of {asOfText(asOf)}{partial ? '; partial, so a missing item is unknown' : ''}.</p>{/if}
   <details class="dc-more"><summary>More details</summary><dl class="kvg">{#each facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}<dt>Check</dt><dd class="dc-code">{c.code ? human(c.code) : 'not named'}</dd></dl></details>
 </section>

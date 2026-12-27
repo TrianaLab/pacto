@@ -191,5 +191,6 @@ export const observedOfRow = (r: Row) => {
   const [env = '', comp = '', key = ''] = txt(r).split('\t');
   return { env, comp: comp || 'Unknown', key, ns: key.split('/')[1] ?? '' };
 };
-// callersOf: the callers a caller fact serves (the page of rows its answer holds, as rowKeys reads one), none until known
-export const callersOf = (f: Fact | null | undefined): Caller[] => (f?.state === 'known' ? f.rows.map(callerOfRow) : []);
+// callersOf: the callers a caller fact serves (the page of rows its answer holds, as rowKeys reads one); null while it is read
+// or when Pacto cannot tell (never no caller)
+export const callersOf = (f: Fact | null | undefined): Caller[] | null => (f?.state === 'known' ? f.rows.map(callerOfRow) : null);

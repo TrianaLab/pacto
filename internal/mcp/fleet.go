@@ -499,7 +499,7 @@ func fleetGetTool() *mcpsdk.Tool {
 			"errorBudget":  {Type: "boolean", Description: "For a service: also read, as this process's user, the error budget the delivery promoter last read on each of its Stages ('errorBudgets': each with remaining percent, source and asOf, or unknown with why; 'read' says how completely)"},
 			"backups": {Type: "string", Description: "With service, a configuration that claims PostgreSQL, a bucket or a volume: instead, its backups: the attached policy (null for none), what its offering restores, " +
 				"runs that succeeded or failed and the range a restore reaches; 'unread' says why runs are missing. Back up or restore with pacto_delivery_operation_plan"},
-			"prerequisites": {Type: "boolean", Description: "With service: instead, what its newest revision needs that Pacto does not make (DNS record, gateway running, gateway certificate, workload change), as pacto_block_plan answers a draft's prerequisites"},
+			"prerequisites": {Type: "boolean", Description: "With service: instead, what its newest revision needs that Pacto does not make"},
 
 			"environment": {Type: "string", Description: "A preview's environment, preview-<id> (use instead of service): its owner, expires and ttlLeft, each box's state (ready, provisioning, failed or unknown, a route's url) and each connection's ok (null when unknown)"},
 		}, nil),

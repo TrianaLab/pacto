@@ -255,7 +255,8 @@
     const add = (name: string, extra: Partial<CNode> = {}) => { const had = c.nodes.find((n) => n.kind === 'service' && n.name === name); if (had) return had.id; const id = `stage:${name}`; c.nodes.push({ id, kind: 'service', name, start: { k: 'existing' }, pub: true, ...extra }); return id; };
     const me = add(m.name);
     // a published dependency on it is a contract that declares it (a caller only a source observed declares none)
-    for (const name of callerRows.filter((d) => d.recon === 'declared' || d.recon === 'both').map((d) => d.name)) { const id = add(name); const eid = `dep:${name}:${m.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: id, to: me, pub: true }); }
+    // callers Pacto cannot tell seed nothing: the drawing never shows a contract it did not read
+    if (callerRows) for (const name of callerRows.filter((d) => d.recon === 'declared' || d.recon === 'both').map((d) => d.name)) { const id = add(name); const eid = `dep:${name}:${m.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: id, to: me, pub: true }); }
     for (const d of m.deps.filter((x) => !x.offering && !x.unresolved)) { const id = add(d.name, d.ext ? { start: { k: 'external', identity: d.name } } : {}); const eid = `dep:${m.name}:${d.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: me, to: id, pub: true }); }
     void seedClaims(node(c, me)!, e).then(() => { seeded = m.name; });
     // what its published revision says of its own fields, which an edit of them is planned against (cold test 5 C12)
@@ -518,7 +519,7 @@
   // published revision), read by the declare check, this Add list and the route panel alike; refsWhole once every name
   // drawn or offered here has its answer, so nothing is refused while it is read
   const refNames = $derived.by(() => [...new Set([...c.nodes.filter((n) => n.kind === 'service' && !isNewN(n)).map((n) => n.name), ...gwCands.map((x) => x.n)])]);
-  const refs = $derived(Object.fromEntries(refNames.flatMap((n) => { const f = fact('registry.held', { object: n }); const r = f.state === 'known' && f.rows[0] ? rowText(f.rows[0]) : undefined; return r ? [[n, r]] : []; })) as Record<string, string>);
+  const refs = $derived(Object.fromEntries(refNames.flatMap((n) => { const f = fact('registry.held', { object: n }); return (f.state === 'known' ? [f] : []).flatMap((k) => (k.rows[0] ? [[n, rowText(k.rows[0])]] : [])); })) as Record<string, string>);
   const refsWhole = $derived(refNames.every((n) => fact('registry.held', { object: n }).state === 'known'));
   // the services the draft calls whose registry answer is not read yet (a call to one waits for it, changes)
   const refUnread = $derived(refsWhole ? [] : [...new Set(c.edges.filter((e) => e.kind === 'dep' && !e.pub).map((e) => node(c, e.to)).filter((t) => t?.kind === 'service' && !isNewN(t) && !refs[t.name]).map((t) => t!.name))]);

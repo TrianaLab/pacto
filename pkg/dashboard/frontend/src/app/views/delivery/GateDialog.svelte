@@ -101,7 +101,7 @@
   // that Pacto cannot tell is never a step without this gate: Where it is used says so
   const gatesAt = (l: Ladder | MapLadder, a: string, b: string): StepGatesRead => gatesOfStep(l, a, b);
   const steps = $derived(G ? L.flatMap((l) => l.path.slice(1).map((b, i) => ({ l, a: l.path[i], b, gs: gatesAt(l, l.path[i], b) }))) : []);
-  const uses = $derived(G ? steps.flatMap(({ l, a, b, gs }) => { const x = gs.state === 'known' ? gs.gates.find((y) => y.type === G.type) : undefined; return x ? [{ key: `${l.id}:${a}>${b}`, lid: l.id, name: l.name, a, b, g: x }] : []; }) : []);
+  const uses = $derived(G ? steps.flatMap(({ l, a, b, gs }) => (gs.state === 'known' ? [gs] : []).flatMap((k) => k.gates.filter((y) => y.type === G.type).slice(0, 1)).map((x) => ({ key: `${l.id}:${a}>${b}`, lid: l.id, name: l.name, a, b, g: x }))) : []);
   const usesOpen = $derived(steps.some((s) => s.gs.state !== 'known'));
   // the vulnerability gate's threshold and scan age: the fields the server serves (RC10), the installation's when absent
   const into = $derived(r?.name ?? 'production');
@@ -143,7 +143,7 @@
   // (the served steps, stepGates, whatever draft is open: what it holds now is the published map's)
   const served = $derived(G ? X.ladders.flatMap((l) => l.path.slice(1).map((b, i) => ({ b, gs: stepGates(l.name, l.path[i], b) }))) : []);
   const guardedUnknown = $derived(served.some((s) => s.gs.state !== 'known' && s.gs.state !== 'loading'));
-  const guarded = $derived(G && served.every((s) => s.gs.state === 'known') ? [...new Set(served.flatMap((s) => (s.gs.state === 'known' && s.gs.gates.some((y) => y.type === G.type) ? [s.b] : [])))].sort().join(',') : '');
+  const guarded = $derived(G && served.every((s) => s.gs.state === 'known') ? [...new Set(served.filter((s) => s.gs.state === 'known' && s.gs.gates.some((y) => y.type === G.type)).map((s) => s.b))].sort().join(',') : '');
   const holdsNow = $derived(guarded ? fact('gate.holdsNow', { ...shownSc(), object: guarded }) : null);
   // the services a gate into r would hold: those with a Stage there (pkg/facts services.staged)
   const svcsHere = $derived(r ? fact('services.staged', { ...shownSc(), object: r.id }) : null);
