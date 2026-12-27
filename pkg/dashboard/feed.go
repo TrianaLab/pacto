@@ -15,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -171,7 +172,7 @@ func snapshotChanges(next *fleet.Query, seen map[fleet.RevisionKey]bool, prev, n
 			continue
 		}
 		name := snap.Services[k].Name
-		if p.OwnerKey != n.OwnerKey {
+		if (p.OwnerKey != "" || n.OwnerKey != "") && !contract.SameOwnerKey(p.OwnerKey, n.OwnerKey) {
 			out = append(out, FeedEvent{At: at, Type: FeedOwnership, Source: "snapshot", service: k,
 				Text: fmt.Sprintf("%s: owner changed from %s to %s", name, ownerWords(p.OwnerKey), ownerWords(n.OwnerKey))})
 		}

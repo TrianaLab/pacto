@@ -18,8 +18,8 @@ const classes = Object.fromEntries((inf.entities || []).filter((r) => !r.inferre
 const cons = await fetchJson('/api/fleet/entities?kinds=offering&consumable=true&limit=500');
 const params = Object.fromEntries((cons.entities || []).map((r) => [r.label, (r.consumable?.providers?.[0]?.parameters || []).map((x) => x.path)]));
 // a token only one offering owns (camelCase or with a digit, so plain words never count)
-const owners = new Map(); for (const [o, ps] of Object.entries(params)) for (const t of ps.map((x) => x.split('.').pop())) if (/[a-z][A-Z]|\d/.test(t)) owners.set(t, owners.has(t) && owners.get(t) !== o ? null : o);
-const only = [...owners].filter(([, o]) => o);
+const offeringOf = new Map(); for (const [o, ps] of Object.entries(params)) for (const t of ps.map((x) => x.split('.').pop())) if (/[a-z][A-Z]|\d/.test(t)) offeringOf.set(t, offeringOf.has(t) && offeringOf.get(t) !== o ? null : o);
+const only = [...offeringOf].filter(([, o]) => o);
 const leaks = (text, own) => only.filter(([t, o]) => o !== own && new RegExp(`(^|[^\\w.-])${t}($|[^\\w-])`).test(text)).map(([t, o]) => `${t} (of ${o})`);
 
 const items = [];

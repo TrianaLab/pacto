@@ -13,7 +13,7 @@ class Focus {
   /** The mounted fleet view: with none, a focus has nowhere to be drawn. */
   store: FleetMapStore | null = null;
   /** The fleet view that owns the focus: the view a route change leaves never clears the next view's focus. */
-  owner: object | null = null;
+  holder: object | null = null;
 }
 export const focus = new Focus();
 let seq = 0;

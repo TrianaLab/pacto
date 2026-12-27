@@ -48,7 +48,7 @@ func twoTeams(t *testing.T, q *fleet.Query) (owner map[string]string, a, b strin
 	owner = map[string]string{}
 	for _, sv := range snap.Services {
 		if rev := fleet.NewestRevision(snap, sv, nil); rev != nil && rev.Contract != nil && rev.Contract.Service.Owner.Team != "" {
-			owner[sv.Name] = "team:" + rev.Contract.Service.Owner.Team
+			owner[sv.Name] = rev.Contract.Service.Owner.KeyString()
 		}
 	}
 	for n, o := range owner {

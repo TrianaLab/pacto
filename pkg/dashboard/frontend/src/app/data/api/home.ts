@@ -1,5 +1,7 @@
 // Home's data (#600, phase M4): the getters the Home, feed and drill builders read, filled from the generated SDK
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
+import { decisionKey } from '../factRows.ts';
+import { sameTeam } from '../../../lib/team.ts';
 import { teamKey } from './identity.ts';
 import type { write } from '../write.ts';
 import { clusterPending } from '../flows/states.ts';
@@ -19,7 +21,7 @@ import { teamLabel } from '../attention.svelte.ts';
 import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
 import { appHref, hrefFor } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
-import { dimOf, checkName, itemPk, itemHref, svcOf } from './findings.ts';
+import { dimOf, checkName, itemPk, itemHref, parseDrill, svcOf } from './findings.ts';
 import { sevOf, questionWords } from '../verdict.ts';
 import { NOT_REPORTED } from '../status.ts';
 import { stageStateOf } from '../stageOps.ts';
@@ -82,7 +84,7 @@ export function attentionTally(): Promise<ProductAttentionList> {
   return cached(`attention1:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: 1 }));
 }
 const decisionOf = (stageOf: (ns: string, stage: string) => string) => (d: NonNullable<Awaited<ReturnType<typeof api.deliveryInflight>>['decisions']>[number]): Decision =>
-  ({ name: d.name, title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}`, stage: stageOf(d.namespace, d.stage) });
+  ({ name: d.name, title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${decisionKey(d.namespace, d.name)}`, stage: stageOf(d.namespace, d.stage) });
 // act is the decision's data-act id, approve:<namespace>/<name>, the id Delivery's confirmation plans
 // stage: the Stage page the decision is about, from the delivery read ('' when it names none Pacto can place)
 export type Decision = { name: string; title: string; why: string; outcome: string; service: string; mayDecide: boolean; act: string; stage?: string };
@@ -236,7 +238,7 @@ const PAYOFF: Record<string, (n: string) => string> = {
   health: (n) => `Fix this to restore the health evidence the callers of ${n} rely on`,
 };
 export function payoffText(name: string, dim: string, pk: string, next?: string): string {
-  const why = pk.startsWith('range:') ? `Fix this so the next publish of ${name} clears the gate` : PAYOFF[dim]?.(name) ?? '';
+  const why = parseDrill(pk).type === 'range' ? `Fix this so the next publish of ${name} clears the gate` : PAYOFF[dim]?.(name) ?? '';
   return [why, next ?? ''].filter(Boolean).join('. ');
 }
 // problemsOf: one row per service and dimension, worst first, as probRows reads them; the payoff
@@ -259,13 +261,12 @@ const DRILL_DIM: Record<string, string> = { range: 'deps', undecl: 'deps', gap: 
 const STRIP: Record<string, string[]> = { deps: ['deps', 'lifecycle'], contract: ['contract', 'readiness'], runtime: ['runtime', 'evidence'] };
 export type DrillMatch = { svc: string; dim: string; label: string; items: AttItem[]; ent?: { kind: string; key: string } };
 export function drillItems(key: string, items: AttItem[]): DrillMatch | null {
-  const [type, s0, d0] = key.split(':');
+  const { type, svc: s0, dim: d0, ent } = parseDrill(key);
   // an entity that is no service (ent:<kind>:<key>): its own findings, by kind and key
   if (type === 'ent') {
-    const k = s0 && d0 ? decodeURIComponent(d0) : '';
-    if (!k) return null;
-    const hit = items.filter((it) => it.entity?.kind === s0 && it.entity.key === k);
-    return { svc: hit[0]?.entity?.label || k, dim: '', label: 'its findings', items: hit, ent: { kind: s0, key: k } };
+    if (!ent) return null;
+    const hit = items.filter((it) => it.entity?.kind === ent.kind && it.entity.key === ent.key);
+    return { svc: hit[0]?.entity?.label || ent.key, dim: '', label: 'its findings', items: hit, ent };
   }
   // the short alias: a bare range opens the first service with a dependency outside its range
   const svc = s0 || (type === 'range' ? items.find((it) => it.category === 'out-of-range') : undefined)?.service;
@@ -323,7 +324,7 @@ export const paletteItem = (e: Ref): PaletteItem => {
   const undelivered = k === 'Service' && e.kind === 'service' && !e.targets;
   // R8-10 (RC15): an external system says which services call it, so 'stripe' relates Stripe to the services behind it
   const calls = e.kind === 'external' && e.consumers != null ? plural(e.consumers, 'service calls', 'services call') + ' it' : '';
-  return { k, t: e.label, s: [e.owner, e.domain, calls].filter(Boolean).join(' · '), state: undelivered ? NOT_REPORTED : undefined, h: hitHref(e), mine: !!e.owner && scope.teams.includes(e.owner) };
+  return { k, t: e.label, s: [e.owner, e.domain, calls].filter(Boolean).join(' · '), state: undelivered ? NOT_REPORTED : undefined, h: hitHref(e), mine: !!e.owner && scope.teams.some((t) => sameTeam(t, e.owner)) };
 };
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;

@@ -1,13 +1,15 @@
 // ── the one identity record of a team (unified audit round 3, M6, RC38) ──
 // A team is read under one key whatever spelling names it (team-bookings, team bookings, team/commerce, Team Bookings,
 // payments-team, team:payments). RC38: the one client team module, held to pkg/contract TeamName by
-// team-name.golden.test.ts over the table both read; TestNoLocalTeamTrim fails a team trimmed, tested, keyed or compared
+// team-name.golden.test.ts over the table both read; team.rule.test.ts fails a team trimmed, tested, keyed or compared
 // anywhere else.
 export const teamKey = (t: string): string => t.trim().toLowerCase().replace(/^(?:team[-/:\s]+|teams\/+)+/, '').replace(/(?:[-/\s]+team)+$/, '').replace(/\s+/g, '-');
 // teamOwnerKey: the owner key of a team in any spelling (team:payments), the one way a page builds one
 export const teamOwnerKey = (t: string): `team:${string}` => `team:${teamKey(t)}`;
 // sameTeam: whether two team references (a label, a key, any spelling) name one team, the one team comparison
 export const sameTeam = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && !!teamKey(a) && teamKey(a) === teamKey(b);
+// inTeamForm: whether a team is written in teamKey's one form already (payments, not payments-team), pkg/contract InTeamForm
+export const inTeamForm = (t: string): boolean => teamKey(t) === t;
 // sameOwner: whether two owner keys name one owner, the one owner comparison (pkg/contract SameOwnerKey): the same kind,
 // and for a team the same team in any spelling (team:payments-team is team:payments), for a DRI the same value; two
 // references that are no owner keys compare as written

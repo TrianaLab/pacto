@@ -109,10 +109,8 @@ func serviceOwnerTeams(q *fleet.Query) map[string][]string {
 	out := map[string][]string{}
 	for _, s := range q.SnapshotForSerialization().Services {
 		teams := out[s.Name]
-		if t := contract.TeamName(s.Owner.Team); t != "" && !slices.Contains(teams, t) {
-			teams = append(teams, t)
-			slices.Sort(teams)
-		}
+		teams = contract.AppendTeam(teams, contract.TeamName(s.Owner.Team))
+		slices.Sort(teams)
 		out[s.Name] = teams
 	}
 	return out

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sameTeam } from '../../../lib/team.ts';
   import { hrefFor } from '../../router.ts';
   // Change owner (#600 M13c2, M15l): the one dialog that changes who owns a published contract, for every kind that has
   // service.owner (a service, an offering, a golden path, an interface, an adapter; a claimed external system is a service). The next
@@ -54,11 +55,11 @@
     if (domMoved) {
       e.domain = dom.trim();
       if (summary !== undefined && s.trim() && s.trim() !== summary) e.summary = s.trim();
-      if (t.trim() && t.trim() !== owner) e.owner = t.trim();
+      if (t.trim() && !sameTeam(t, owner)) e.owner = t.trim();
       return e;
     }
     if (summary !== undefined && s.trim() !== summary) e['service.summary'] = s.trim() || null;
-    if (t.trim() && t.trim() !== owner) e['service.owner.team'] = t.trim();
+    if (t.trim() && !sameTeam(t, owner)) e['service.owner.team'] = t.trim();
     if (dri.trim()) e['service.owner.dri'] = dri.trim();
     if (listed && JSON.stringify(clean(cs)) !== JSON.stringify(clean(contacts!))) e['service.owner.contacts'] = clean(cs).length ? clean(cs) : null;
     return e;

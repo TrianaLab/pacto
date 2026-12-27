@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sameTeam } from '../../../lib/team.ts';
   import FactList from '../../kit/FactList.svelte';
   import { keyedRow, rowText } from '../../data/factRows.ts';
   import { IMPORT_DOOR } from '../../data/flows/found.ts';
@@ -176,7 +177,7 @@
   const shows = (e: { f: string; step: number; code?: string }) => (touched[e.f] || tried[e.step] || e.code === 'NameTaken') && e.step <= at;
   const fe = (f: string) => errs.find((x) => x.f === f && shows(x));
   // Where and who starts with your team as the owner: team platform when you are on it, else your one team
-  $effect(() => { if (builds && at === 3 && !d.owner && !touched.owner) { const t = actor().teams; d.owner = t.includes(PLATFORM) ? PLATFORM : t.length === 1 ? t[0] : ''; } });
+  $effect(() => { if (builds && at === 3 && !d.owner && !touched.owner) { const t = actor().teams; d.owner = t.some((x) => sameTeam(x, PLATFORM)) ? PLATFORM : t.length === 1 ? t[0] : ''; } });
 
   let query = $state('');
   const shown = $derived(found.filter((it) => !query.trim() || (it.title + ' ' + it.says + ' ' + it.tag).toLowerCase().includes(query.trim().toLowerCase())));

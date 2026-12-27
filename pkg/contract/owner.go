@@ -186,7 +186,7 @@ func (o Owner) IsKey(key string) bool {
 // contract over. [Owner.ContactSet] is the normalized form this comparison and any
 // presentation of the block both read.
 func (o Owner) Equal(other Owner) bool {
-	if o.Team != other.Team || o.DRI != other.DRI {
+	if (o.Team != "" || other.Team != "") && !SameTeam(o.Team, other.Team) || o.DRI != other.DRI {
 		return false
 	}
 	a, b := o.ContactSet(), other.ContactSet()

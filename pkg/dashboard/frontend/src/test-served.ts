@@ -2,7 +2,7 @@
 // server that keeps every item the reads dress (RC02: the served rows are the model's only source). It writes no server row
 // format of its own: each row is the one todoKeyOfRow reads back to the key of an item the model dresses (dressingsOf), and
 // a key no row can name fails here. The row formats themselves are held to the real server's rows by
-// attention.fixture.test.ts; a test of what the server leaves out sets served itself.
+// attention.fixture.test.ts and attention.decide.fixture.test.ts; a test of what the server leaves out sets served itself.
 import { dressingsOf, type AttInput, type Group } from './app/data/attention.svelte.ts';
 import { todoKeyOfRow } from './app/data/factRows.ts';
 import { asRows } from './app/data/facts.testkit.ts';

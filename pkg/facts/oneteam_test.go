@@ -12,7 +12,7 @@ import (
 // when MayOf lets the caller edit what each of its teams owns.
 func TestOneTeamComparison(t *testing.T) {
 	spell := func(n string) []string {
-		return []string{"team:" + n, "team:" + n + "-team", "team:team-" + n, "team:Team/" + n, n, n + "-team"}
+		return []string{contract.Owner{Team: n}.KeyString(), contract.Owner{Team: n + "-team"}.KeyString(), contract.Owner{Team: "team-" + n}.KeyString(), contract.Owner{Team: "Team/" + n}.KeyString(), n, n + "-team"}
 	}
 	for _, mine := range spell("commerce") {
 		c := Caller{Mode: "shared", Teams: []string{mine}, User: "ana"}

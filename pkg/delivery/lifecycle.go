@@ -130,20 +130,18 @@ func DeclaredApprovers(plan *Plan) []string {
 }
 
 // namesApprover reports whether a's author is the approver t a declared
-// approval gate lists: the person t, or a member of the group t (a
-// team:<name> is the team name, with TeamGroupPrefix when set). A system:
-// group names no one.
+// approval gate lists: the person t, or a member of the team t names (a
+// team:<name> is the team name), by the one group rule InTeams reads too
+// (contract.GroupNamesTeam).
 func (p ClassPolicy) namesApprover(a ApprovalSpec, t string) bool {
 	if samePerson(a.By, t) {
 		return true
 	}
 	team := t
-	if k, err := contract.ParseOwnerKey(t); err == nil && k.Kind == contract.OwnerKindTeam {
-		team = k.Value
+	if tm, ok := contract.TeamOfKey(t); ok {
+		team = tm
 	}
-	return slices.ContainsFunc(a.Groups, func(g string) bool {
-		return !strings.HasPrefix(g, "system:") && (g == team || p.TeamGroupPrefix != "" && g == p.TeamGroupPrefix+team)
-	})
+	return slices.ContainsFunc(a.Groups, func(g string) bool { return contract.GroupNamesTeam(g, p.TeamGroupPrefix, team) })
 }
 
 // mayAnswer reports whether a's author may answer the question plan asks of

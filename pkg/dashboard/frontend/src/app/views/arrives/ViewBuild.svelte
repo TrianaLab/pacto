@@ -1,6 +1,6 @@
 <script lang="ts">
   import { objRef } from '../../kit/acting.ts';
-  import { teamKey } from '../../../lib/team.ts';
+  import { sameTeam } from '../../../lib/team.ts';
   import FactFig from '../../kit/FactFig.svelte';
   // #/build, the Build home: three doors into one builder (maintainer, 2026-12-17). A service (level 1: new or existing,
   // with its data, routes, certificates and agents), The platform (environments, ladders, gates, data sources and agent
@@ -78,7 +78,7 @@
   const drafts = latest(() => readPending(), () => 'build-drafts');
   const mineD = $derived(mineOf(drafts.value ?? null, actor().name));
   // round 3 W10 (RC33): one Audit section on Build, about the platform map, your team's services and the declared offerings
-  const teamSvcs = $derived(svcs ? Object.entries(svcs.owners).filter(([, o]) => actor().teams.includes(teamKey(o))).map(([n]) => n) : []);
+  const teamSvcs = $derived(svcs ? Object.entries(svcs.owners).filter(([, o]) => actor().teams.some((t) => sameTeam(t, o))).map(([n]) => n) : []);
   let hidden = $state((() => { try { return localStorage.getItem('pacto-build-start') === 'hide'; } catch { return false; } })());
   const hide = () => { hidden = true; try { localStorage.setItem('pacto-build-start', 'hide'); } catch { /* storage off: hidden for this page */ } };
 </script>

@@ -19,6 +19,20 @@ export const svcOf = (it: AttItem) => { const k = it.service || it.entity?.paren
 // link), escaped as the server escapes it (pkg/fleet fixKey: every byte but letters, digits and -_.~), so it is the key
 // the item carries
 export const entPk = (kind: string, key: string) => `ent:${kind}:${encodeURIComponent(key).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+// drillKey: the drill key of a service's findings (checks:<service>[:<dimension>], the dimension as dimOf names it), the
+// grammar the server's Fix key (pkg/fleet fixKey) writes for a service's finding: a page that names a service's findings
+// with no attention item of them (a status tile, a palette entry, a blocked Stage) builds its key here, never by hand
+export const drillKey = (svc: string, dim?: string) => `checks:${svc}${dim ? `:${dim}` : ''}`;
+// rangeKey: the drill key of a service's dependencies outside their range (range:<service>, the server's Fix key of an
+// out-of-range finding), naming one dependency when the page knows which (range:<service>:<dependency>)
+export const rangeKey = (svc: string, dep?: string) => `range:${svc}${dep ? `:${dep}` : ''}`;
+// parseDrill: what a drill or Fix key names, the one reader of the grammar: its type (checks, range, ent, or a drill alias
+// such as undecl and gap), its service and dimension, or the entity of an ent: key (its key unescaped)
+export function parseDrill(key: string): { type: string; svc: string; dim: string; ent?: { kind: string; key: string } } {
+  const [type = '', a = '', b = ''] = key.split(':');
+  if (type === 'ent') return { type, svc: '', dim: '', ...(a && b ? { ent: { kind: a, key: decodeURIComponent(b) } } : {}) };
+  return { type, svc: a, dim: b };
+}
 // itemPk: the key of the Fix an item is part of, as the server serves it (AttentionItem.fixKey, the one key todo.fix names
 // its rows by, RC02): never worked out here
 export const itemPk = (it: AttItem) => it.fixKey;

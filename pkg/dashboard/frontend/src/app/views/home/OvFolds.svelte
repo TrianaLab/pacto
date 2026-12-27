@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { drillKey } from '../../data/shell/home.ts';
   import type { FactRow } from '../../data/fact.svelte.ts';
   import FactList from '../../kit/FactList.svelte';
   import { unitOf } from '../../kit/marks.ts';
@@ -59,7 +60,7 @@
   const PK = $derived(lensOf(p) === 'security' ? 'security.carriers' : lensOf(p) === 'unowned' ? 'findings.unowned' : 'services.problem');
   const FP = $derived(fact(PK, homeScope()));
   const PSAID: Record<string, string> = { 'security.carriers': 'carrying an open advisory in this view', 'findings.unowned': 'of no owner in this view', 'services.problem': 'with a problem in this view' };
-  const probOf = (k: FactRow): Problem => { const { name } = problemOfRow(k); return probs.find((x) => x.v.name === name) ?? ({ v: { name }, pk: `checks:${name}:runtime`, text: name, sev: 'unknown', dim: '' } as Problem); };
+  const probOf = (k: FactRow): Problem => { const { name } = problemOfRow(k); return probs.find((x) => x.v.name === name) ?? ({ v: { name }, pk: drillKey(name), text: name, sev: 'unknown', dim: '' } as Problem); };
   type Ext = NonNullable<HomeExtra['externals']>['rows'][number];
   const extOf = (r: FactRow): Ext => { const { key, name } = kindKeyOfRow(r); return (externals?.rows ?? []).find((e) => e.key === key) ?? { key, label: name, href: '', consumers: 0, owner: '', unclaimed: false }; };
   const ext = $derived(externals?.rows ?? []);

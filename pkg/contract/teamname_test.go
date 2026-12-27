@@ -52,10 +52,39 @@ func TestTeamOfGroup(t *testing.T) {
 	}
 }
 
-// TestNoLocalTeamTrim (RC38): a team is read in one form by one function, contract.TeamName on the server and the
-// functions of the dashboard's lib/team.ts in the client; a team prefix or suffix taken off, tested or added anywhere
-// else, a team string cut or sliced by hand, or two teams compared as raw strings is a second resolver ("commerce-team"
-// beside "commerce"). Every Go, TypeScript, JavaScript module and Svelte source of the repository is read, tests included.
+// TestTeamComparisons: SameTeam reads both sides in TeamName's form, GroupNamesTeam a group with and without a prefix, and
+// InTeamForm whether a spelling already is that form.
+func TestTeamComparisons(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{{"payments-team", "team:payments", true}, {"payments", "billing", false}, {"", "", false}} {
+		if got := contract.SameTeam(c.a, c.b); got != c.want {
+			t.Errorf("SameTeam(%q, %q) = %v", c.a, c.b, got)
+		}
+	}
+	for _, c := range []struct {
+		group, prefix, team string
+		want                bool
+	}{{"payments-team", "", "payments", true}, {"acme:payments", "acme:", "team-payments", true}, {"payments", "acme:", "payments", false},
+		{"system:authenticated", "", "system:authenticated", false}, {"billing", "", "payments", false}} {
+		if got := contract.GroupNamesTeam(c.group, c.prefix, c.team); got != c.want {
+			t.Errorf("GroupNamesTeam(%q, %q, %q) = %v", c.group, c.prefix, c.team, got)
+		}
+	}
+	if got := contract.AppendTeam(contract.AppendTeam(contract.AppendTeam(nil, "payments"), "payments-team"), ""); !slices.Equal(got, []string{"payments"}) {
+		t.Errorf("AppendTeam holds each team once: %q", got)
+	}
+	if !contract.InTeamForm("payments") || contract.InTeamForm("payments-team") {
+		t.Error("InTeamForm reads payments as the one form and payments-team as another spelling")
+	}
+}
+
+// TestNoLocalTeamTrim (RC38): a team is read in one form by one module, pkg/contract team.go (TeamName, SameTeam,
+// SameOwnerKey, GroupNamesTeam); a team prefix or suffix taken off, tested or added anywhere else, a team string cut,
+// sliced or case-folded by hand, an owner key built by hand, or a team compared or looked up as a raw string is a second
+// resolver ("commerce-team" beside "commerce"). Every Go source of the repository is read, tests included; the
+// dashboard's scripts are held to their twin, lib/team.ts, by its team.rule.test.ts with the TypeScript compiler.
 func TestNoLocalTeamTrim(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -69,7 +98,7 @@ func TestNoLocalTeamTrim(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(bad) > 0 {
-		t.Errorf("a team read outside the one team module (pkg/contract/team.go; lib/team.ts in the dashboard): read, normalise and compare it through those:\n%s", strings.Join(bad, "\n"))
+		t.Errorf("a team read outside the one team module (pkg/contract/team.go): read, normalise and compare it through it:\n%s", strings.Join(bad, "\n"))
 	}
 }
 
@@ -106,10 +135,26 @@ func TestTeamResolverRuleCatches(t *testing.T) {
 		"result":         "func who(o struct{ @TT string }) string { return o.@TT }\nfunc f(o struct{ @TT string }) string { return who(o)[1:] }",
 		"handed to team": "func f(w string) string { if contract.TeamName(w) == \"\" { return \"\" }; return strings.ToLower(w) }",
 		"normalised cut": "func f(w string) (string, bool) { return strings.CutPrefix(contract.TeamName(w), \"external/\") }",
+		// RC38 (second review): two teams compared, a team owner key built, a team reaching a value through a struct field, a
+		// map value or a closure parameter
+		"raw equal":         "func f(a, b struct{ @TT string }) bool { return a.@TT == b.@TT }",
+		"owner key equal":   "func f(a, b struct{ OwnerKey string }) bool { return a.OwnerKey != b.OwnerKey }",
+		"literal equal":     "func f(o struct{ @TT string }) bool { return o.@TT == \"external/stripe\" }",
+		"param equal":       "func f(o struct{ @TT string }, owner string) bool { return o.@TT == owner }",
+		"normalised equal":  "func f(a, b string) bool { return contract.TeamName(a) == contract.TeamName(b) }",
+		"sprintf key":       "func f(o struct{ @TT string }) string { return fmt.Sprintf(\"@T:%s\", o.@TT) }",
+		"concat key":        "func f(x string) string { return \"@T:\" + x }",
+		"contains":          "func f(ts []string, o struct{ @TT string }) bool { return slices.Contains(ts, o.@TT) }",
+		"struct field":      "type W struct{ V string }\nfunc f(o struct{ @TT string }) string { w := W{V: o.@TT}; return strings.ToLower(w.V) }",
+		"struct field set":  "type W struct{ V string }\nfunc f(o struct{ @TT string }) string { var w W; w.V = o.@TT; return strings.ToLower(w.V) }",
+		"map value":         "func f(o struct{ @TT string }) string { m := map[string]string{\"k\": o.@TT}; return strings.ToLower(m[\"k\"]) }",
+		"map set":           "func f(o struct{ @TT string }) string { m := map[string]string{}; m[\"k\"] = o.@TT; return strings.ToLower(m[\"k\"]) }",
+		"closure param":     "func f(o struct{ @TT string }) { g := func(s string) string { return strings.ToLower(s) }; g(o.@TT) }",
+		"closure over list": "func f(o struct{ @TTs []string }, x string) bool { return slices.ContainsFunc(o.@TTs, func(s string) bool { return s == x }) }",
 	}
 	for name, body := range goCases {
 		body = strings.NewReplacer("@TT", "Te"+"am", "@T", "te"+"am").Replace(body)
-		if got := goTeamResolvers(map[string][]byte{"x.go": []byte("package x\nimport \"example.com/pkg/contract\"\n" + body + "\n")}); len(got) == 0 {
+		if got := goTeamResolvers(map[string][]byte{"x.go": []byte("package x\nimport (\n\"example.com/pkg/contract\"\n\"fmt\"\n\"slices\"\n\"strings\"\n)\n" + body + "\n")}); len(got) == 0 {
 			t.Errorf("go %s: the rule lets %q through", name, body)
 		}
 	}
@@ -122,52 +167,14 @@ func TestTeamResolverRuleCatches(t *testing.T) {
 	if got := goTeamResolvers(vendor); len(got) == 0 {
 		t.Error("go: the rule lets a team parameter named owner through")
 	}
-	clean := "package x\nfunc f(a, b struct{ Team string }) bool { return contract.TeamName(a.Team) == contract.TeamName(b.Team) }\nfunc g(o struct{ Team string }) bool { return o.Team == \"\" }\nfunc h(s struct{ Team string }) []string { return strings.Split(s.Team, \",\") }\nfunc k(m string) bool { return m != MapGroupByTeam }\n"
+	clean := "package x\nfunc f(a, b struct{ Team string }) bool { return contract.SameTeam(a.Team, b.Team) }\nfunc g(o struct{ Team string }) bool { return o.Team == \"\" }\nfunc h(s struct{ Team string }) []string { return strings.Split(s.Team, \",\") }\nfunc k(m string) bool { return m != MapGroupByTeam }\n"
 	if got := goTeamResolvers(map[string][]byte{"x.go": []byte(clean)}); len(got) > 0 {
 		t.Errorf("go: the rule flags a comparison through TeamName: %v", got)
-	}
-	// @T stands for the word, so this file never matches itself
-	tsCases := []string{
-		"const k = `@T:${v}`;",
-		"who.includes(`@T:${t}`)",
-		"if (k.startsWith('@T:')) return k.slice(5);",
-		"const n = '@T-'.length;",
-		"x.replace(/^@T-/, '')",
-		"x.replace(/^(@T|dri|service):/, '')",
-		"w.replace(/^(@T|role|user):/, '$1 ')",
-		"/^(@T|dri):/.test(label)",
-		"s.replace(/\\b@T:([a-z0-9][\\w-]*)/g, '@T $1')",
-		"x.replace(/-@T$/, '')",
-		"x.replace(/(?:[-/\\s]+@T)+$/, '')",
-		"l.owner?.startsWith('@T:external/')",
-		"@T.split('/')[1]",
-		"@TKey.slice(@TKey.indexOf(':') + 1)",
-		"const own = scope.@Ts.some((t) => ownerKey(t) === @T);",
-		"if (gw.owner !== model?.@T) go();",
-		"const k = '@T:' + v;",
-		"const SK = { domain: 'dom:', @T: '@T:' };",
-		// two owner keys compared as raw strings: team:payments-team and team:payments are one owner (sameOwner)
-		"f.affected.rows.filter((it) => it.owner === owner)",
-		"if (a.ownerKey !== b.owner) go();",
-	}
-	for _, c := range tsCases {
-		c = strings.ReplaceAll(c, "@T", "te"+"am")
-		if got := scriptTeamResolvers([]byte(c)); len(got) == 0 {
-			t.Errorf("ts: the rule lets %q through", c)
-		}
-	}
-	for _, c := range []string{"const own = sameTeam(t, @T);", "S.@T === 'external system'", "@TKey(owner)", "owner.trim()",
-		"p.@T === o.svc", "focus.owner === me", "sameOwner(it.owner, owner)", "// a '-@T' suffix", "/^(services|@Ts|people)$/.test(s)",
-		"r.replace(/(owners|@Ts)\\/x/, '')", "'@T-' + i", "`@T-${i}`", "const t = a / @T.length / b;"} {
-		c = strings.ReplaceAll(c, "@T", "te"+"am")
-		if got := scriptTeamResolvers([]byte(c)); len(got) > 0 {
-			t.Errorf("ts: the rule flags %q: %v", c, got)
-		}
 	}
 }
 
 // teamResolvers walks root: every Go package directory is read as a whole (a marker passed to a function of another
-// file still counts), every script on its own.
+// file still counts).
 func teamResolvers(root string) ([]string, error) {
 	pkgs := map[string]map[string][]byte{}
 	mods := map[string]string{}
@@ -190,31 +197,18 @@ func teamResolvers(root string) ([]string, error) {
 			}
 			return nil
 		}
-		ext := filepath.Ext(p)
-		switch ext {
-		case ".go", ".ts", ".mjs", ".svelte":
-		default:
+		if filepath.Ext(p) != ".go" {
 			return nil
 		}
 		src, err := os.ReadFile(p)
 		if err != nil {
 			return err
 		}
-		if ext == ".go" {
-			dir := filepath.Dir(p)
-			if pkgs[dir] == nil {
-				pkgs[dir] = map[string][]byte{}
-			}
-			pkgs[dir][p] = src
-			return nil
+		dir := filepath.Dir(p)
+		if pkgs[dir] == nil {
+			pkgs[dir] = map[string][]byte{}
 		}
-		if teamLib(root, p) {
-			return nil // the client's one team module, the twin of TeamName
-		}
-		rel, _ := filepath.Rel(root, p)
-		for _, b := range scriptTeamResolvers(src) {
-			bad = append(bad, rel+":"+b)
-		}
+		pkgs[dir][p] = src
 		return nil
 	})
 	byPath := map[string]map[string][]byte{}
@@ -246,11 +240,6 @@ func importPathOf(mods map[string]string, dir string) string {
 			return dir
 		}
 	}
-}
-
-// teamLib reports whether p is the dashboard's one client team module, the TypeScript twin of TeamName.
-func teamLib(root, p string) bool {
-	return p == filepath.Join(root, "pkg", "dashboard", "frontend", "src", "lib", "team.ts")
 }
 
 // pieceCalls are the strings and bytes functions that take a piece off a string, test for one, find one or replace one:
@@ -288,9 +277,10 @@ var bareTeam = regexp.MustCompile(`(?i)^` + `teams?$`)
 // alternation (^team-, ^(team|dri):, \bteam:, (?i)team[-:/], -team$).
 var teamRegexp = regexp.MustCompile(`(?i)(?:\^|\\b)(?:\(\?i\))?(?:\((?:\?:)?)?(?:\w+\|)*` + `teams?(?:[-/:_ \[\\(|)]|\?)|[-_ \]/]teams?\)?[+*]?\$`)
 
-// teamName is the name of a value that holds a team: team, Team, ownerTeam, stackTeam, teamName, teamKey, TeamRef. An
-// exported name that only ends in Team (OwnerKindTeam, MapGroupByTeam) is a kind constant, not a team.
-var teamName = regexp.MustCompile(`^(?:[tT]eam|[a-z]\w*Team)(?:Name|Key|Ref|Label)?$`)
+// teamName is the name of a value that holds a team, a list of teams or an owner key: team, Team, ownerTeam, stackTeam,
+// teamName, teamKey, TeamRef, Teams, OwnerKey. An exported name that only ends in Team (OwnerKindTeam, MapGroupByTeam) is a
+// kind constant, not a team.
+var teamName = regexp.MustCompile(`^(?:(?:[tT]eam|[a-z]\w*Team)(?:Name|Key|Ref|Label)?|[oO]wnerKey)s?$`)
 
 // namesTeam reports whether e is a value that holds a team: an identifier or field named as one (team, o.Team,
 // rec.Owner.Team), or an index into or a dereference of one.
@@ -558,8 +548,33 @@ func (tf *teamFlow) fnTeams(pkg string, imports map[string]string, fn *ast.FuncD
 	for changed := true; changed; {
 		changed = false
 		mark := func(e ast.Expr) {
-			if id, ok := e.(*ast.Ident); ok && id.Name != "_" && !local[id.Name] {
-				local[id.Name], changed = true, true
+			if k := localKey(e); k != "" && k != "_" && !local[k] {
+				local[k], changed = true, true
+			}
+		}
+		// fields: a struct literal bound to a name hands each team it sets to that name's field (w := W{V: team}: w.V)
+		fields := func(l, r ast.Expr) {
+			if u, ok := r.(*ast.UnaryExpr); ok && u.Op == token.AND {
+				r = u.X
+			}
+			if cl, ok := r.(*ast.CompositeLit); ok && localKey(l) != "" {
+				for _, el := range cl.Elts {
+					if kv, ok := el.(*ast.KeyValueExpr); ok && tf.isTeam(pkg, imports, local, kv.Value) {
+						if k, ok := kv.Key.(*ast.Ident); ok {
+							mark(&ast.SelectorExpr{X: ast.NewIdent(localKey(l)), Sel: k})
+						}
+					}
+				}
+			}
+		}
+		funcs := map[string]*ast.FuncLit{} // the closures a name is bound to
+		bind := func(l, r ast.Expr) {
+			if fl, ok := r.(*ast.FuncLit); ok && localKey(l) != "" {
+				funcs[localKey(l)] = fl
+			}
+			fields(l, r)
+			if tf.isTeam(pkg, imports, local, r) {
+				mark(l)
 			}
 		}
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
@@ -567,27 +582,53 @@ func (tf *teamFlow) fnTeams(pkg string, imports map[string]string, fn *ast.FuncD
 			case *ast.AssignStmt:
 				if len(n.Lhs) == len(n.Rhs) {
 					for j := range n.Lhs {
-						if tf.isTeam(pkg, imports, local, n.Rhs[j]) {
-							mark(n.Lhs[j])
-						}
+						bind(n.Lhs[j], n.Rhs[j])
 					}
 				} else if len(n.Rhs) == 1 && tf.isTeam(pkg, imports, local, n.Rhs[0]) { // r, ok := strings.CutPrefix(team, …)
 					mark(n.Lhs[0])
 				}
 			case *ast.ValueSpec:
 				for j, id := range n.Names {
-					if j < len(n.Values) && tf.isTeam(pkg, imports, local, n.Values[j]) {
-						mark(id)
+					if j < len(n.Values) {
+						bind(id, n.Values[j])
 					}
 				}
 			case *ast.RangeStmt:
 				if n.Value != nil && tf.isTeam(pkg, imports, local, n.X) {
 					mark(n.Value)
 				}
-			case *ast.CallExpr: // what the code hands to the one team module as a team is a team wherever else it is used
+			case *ast.CallExpr:
+				id := callee(pkg, imports, n)
 				for j, a := range n.Args {
-					if tf.module[callee(pkg, imports, n)][j] {
+					if tf.module[id][j] { // what the code hands to the one team module as a team is a team wherever else it is used
 						mark(a)
+					}
+				}
+				// a closure called with a team reads it as its parameter: g := func(s string) {…}; g(team), func(s string){…}(team)
+				var fl *ast.FuncLit
+				switch f := n.Fun.(type) {
+				case *ast.FuncLit:
+					fl = f
+				case *ast.Ident:
+					fl = funcs[f.Name]
+				}
+				if fl != nil {
+					names := funcLitParams(fl)
+					for j, a := range n.Args {
+						if j < len(names) && tf.isTeam(pkg, imports, local, a) {
+							mark(names[j])
+						}
+					}
+				}
+				// a closure a slices function calls on the teams of a list reads each as its parameters:
+				// slices.ContainsFunc(teams, func(t string) bool {…})
+				if strings.HasPrefix(id, "slices.") && len(n.Args) > 1 && tf.isTeam(pkg, imports, local, n.Args[0]) {
+					for _, a := range n.Args[1:] {
+						if fl, ok := a.(*ast.FuncLit); ok {
+							for _, p := range funcLitParams(fl) {
+								mark(p)
+							}
+						}
 					}
 				}
 			}
@@ -597,27 +638,82 @@ func (tf *teamFlow) fnTeams(pkg string, imports map[string]string, fn *ast.FuncD
 	return local
 }
 
+// localKey is the name a local team is held under: a variable (w) or a field of one (w.V); "" for any other expression.
+// An element of a map or list is its container's (m["k"] = team makes m a map of teams).
+func localKey(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return x.Name
+	case *ast.SelectorExpr:
+		if id, ok := x.X.(*ast.Ident); ok {
+			return id.Name + "." + x.Sel.Name
+		}
+	case *ast.IndexExpr:
+		return localKey(x.X)
+	case *ast.StarExpr:
+		return localKey(x.X)
+	}
+	return ""
+}
+
+// prose reports whether e is a string literal of words, which a team concatenated to makes a sentence, not a team.
+func prose(e ast.Expr) bool {
+	b, ok := e.(*ast.BasicLit)
+	return ok && b.Kind == token.STRING && strings.ContainsAny(b.Value, " \n")
+}
+
+// funcLitParams is each parameter of a closure, in order.
+func funcLitParams(fl *ast.FuncLit) []ast.Expr {
+	var out []ast.Expr
+	for _, fld := range fl.Type.Params.List {
+		for _, n := range fld.Names {
+			out = append(out, n)
+		}
+		if len(fld.Names) == 0 {
+			out = append(out, ast.NewIdent("_"))
+		}
+	}
+	return out
+}
+
 // isTeam reports whether e holds a team, local the team names of its function.
 func (tf *teamFlow) isTeam(pkg string, imports map[string]string, local map[string]bool, e ast.Expr) bool {
 	switch x := e.(type) {
 	case *ast.Ident:
 		return local[x.Name] || namesTeam(x)
-	case *ast.SelectorExpr, *ast.StarExpr:
+	case *ast.SelectorExpr:
+		return local[localKey(x)] || namesTeam(x)
+	case *ast.StarExpr:
 		return namesTeam(x)
+	case *ast.CompositeLit: // a map or list literal of teams: every value it holds is one
+		switch x.Type.(type) {
+		case *ast.MapType, *ast.ArrayType:
+		default:
+			return false
+		}
+		return len(x.Elts) > 0 && !slices.ContainsFunc(x.Elts, func(el ast.Expr) bool {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				el = kv.Value
+			}
+			return !tf.isTeam(pkg, imports, local, el)
+		})
 	case *ast.ParenExpr:
 		return tf.isTeam(pkg, imports, local, x.X)
 	case *ast.IndexExpr:
 		return tf.isTeam(pkg, imports, local, x.X)
 	case *ast.SliceExpr:
 		return tf.isTeam(pkg, imports, local, x.X)
-	case *ast.BinaryExpr:
-		return x.Op == token.ADD && (tf.isTeam(pkg, imports, local, x.X) || tf.isTeam(pkg, imports, local, x.Y))
+	case *ast.BinaryExpr: // a prefix and a team are a team (prefix + team); a team in a sentence (team + " members") is prose
+		return x.Op == token.ADD && !prose(x.X) && !prose(x.Y) && (tf.isTeam(pkg, imports, local, x.X) || tf.isTeam(pkg, imports, local, x.Y))
 	case *ast.CallExpr:
 		if sel, ok := x.Fun.(*ast.SelectorExpr); ok && stringsPkg(sel) {
 			return len(x.Args) > 0 && tf.isTeam(pkg, imports, local, x.Args[0])
 		}
 		if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "string" && len(x.Args) == 1 {
 			return tf.isTeam(pkg, imports, local, x.Args[0])
+		}
+		if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "KeyString" && len(x.Args) == 0 {
+			return true // an owner's key (o.KeyString()) names a team as team:<name>
 		}
 		if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "append" && len(x.Args) > 1 {
 			return slices.ContainsFunc(x.Args[1:], func(a ast.Expr) bool { return tf.isTeam(pkg, imports, local, a) })
@@ -798,6 +894,7 @@ func goRepoTeamResolvers(byPath map[string]map[string][]byte) []string {
 func goFileTeamResolvers(fset *token.FileSet, f *ast.File, src []byte, params map[string][]int, tf *teamFlow, pkg string) []string {
 	consts := fileConsts(f)
 	imports := fileImports(f)
+	test := strings.HasSuffix(fileNames[f], "_test.go")
 	var out []string
 	at := func(n ast.Node) {
 		pos := fset.Position(n.Pos())
@@ -867,11 +964,18 @@ func goFileTeamResolvers(fset *token.FileSet, f *ast.File, src []byte, params ma
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.FuncDecl, *ast.GenDecl:
+			if !slices.ContainsFunc(f.Decls, func(d ast.Decl) bool { return d == n }) {
+				break // a var inside a function body is the function's
+			}
 			local = locals[n.Pos()]
 			if local == nil {
 				local = map[string]bool{}
 			}
 		case *ast.CallExpr:
+			if id := callee(pkg, imports, n); !test && (id == "slices.Contains" || id == "slices.Index") && len(n.Args) == 2 && (isTeam(n.Args[0]) || isTeam(n.Args[1])) {
+				at(n) // a team looked up in a list as a raw string: payments-team is not found among payments
+				return false
+			}
 			switch fn := n.Fun.(type) {
 			case *ast.SelectorExpr:
 				if !stringsPkg(fn) {
@@ -904,11 +1008,11 @@ func goFileTeamResolvers(fset *token.FileSet, f *ast.File, src []byte, params ma
 				}
 			}
 		case *ast.BasicLit:
-			if v, err := strconv.Unquote(n.Value); err == nil && n.Kind == token.STRING && teamRegexp.MatchString(v) && !teamMarker.MatchString(v) {
+			if v, err := strconv.Unquote(n.Value); err == nil && n.Kind == token.STRING && (teamRegexp.MatchString(v) && !teamMarker.MatchString(v) || teamKeyFmt.MatchString(v)) {
 				at(n)
 			}
 		case *ast.SliceExpr:
-			if isTeam(n.X) {
+			if isTeam(n.X) && !teamList(n.X) {
 				at(n)
 				return false
 			}
@@ -929,7 +1033,18 @@ func goFileTeamResolvers(fset *token.FileSet, f *ast.File, src []byte, params ma
 				}
 			}
 		case *ast.BinaryExpr:
+			if l, ok := strLit(consts, n.X); ok && n.Op == token.ADD && teamKeyHead.MatchString(l) {
+				at(n) // "team:" + x: a team's owner key built by hand (contract.Owner{Team: x}.KeyString())
+				return false
+			}
 			if (n.Op == token.EQL || n.Op == token.NEQ) && (isPiece(n.X) && teamLit(n.Y) || isPiece(n.Y) && teamLit(n.X)) {
+				at(n)
+				return false
+			}
+			// a team compared as a raw string, to another team, a literal or any other value: payments-team and payments are
+			// one team (contract.SameTeam, contract.SameOwnerKey). Asking whether a team is set (== "") is no comparison. A
+			// test's assertion holds what the code wrote to the spelling it expects, which decides no identity.
+			if !test && (n.Op == token.EQL || n.Op == token.NEQ) && (isTeam(n.X) && !unset(n.Y) || isTeam(n.Y) && !unset(n.X)) {
 				at(n)
 				return false
 			}
@@ -939,50 +1054,42 @@ func goFileTeamResolvers(fset *token.FileSet, f *ast.File, src []byte, params ma
 	return out
 }
 
-// scriptRules are the local team resolvers of a TypeScript, JavaScript module or Svelte source, read as text (there is
-// no TypeScript syntax tree in Go) with its comment lines blanked; each is written in pieces so this file never matches
-// itself.
-var scriptRules = func() []*regexp.Regexp {
-	const q = `['"` + "`" + `]`
-	const chain = `(?:[\w$\[\]]+(?:\?\.|!\.|\.))*`
-	teamish := chain + `(?:` + `team(?:Key|Name|Ref|Label)?|(?:ownerKey|teamRef|teamOwnerKey)\([^()]*\))`
-	ownerish := chain + `(?:` + `owner(?:Key)?)`
-	end := `(?:[^\w$.(]|$)`
-	// the body of a regular expression literal: a character class (which may hold a slash), an escape, any other character
-	const rxClass = `\[(?:[^\]\\\n]|\\.)*\]`
-	const rxBody = `(?:` + rxClass + `|[^/\n\\]|\\.)*?`
-	return []*regexp.Regexp{
-		// an owner key of a team built by hand: 'team:' + x, `team:${x}`, { team: 'team:' }
-		regexp.MustCompile(q + `team:(?:` + q + `|\$\{)`),
-		// a team marker tested, found, cut or replaced by a string method: x.startsWith('team:'), who.includes(`team:${t}`)
-		regexp.MustCompile(`\.(?:startsWith|endsWith|indexOf|lastIndexOf|includes|replace|replaceAll|split|slice)\(\s*` + q + `(?:teams?[-/:]|[-/:]teams?)`),
-		// a regular expression literal that reads a team prefix or suffix: /^team-/, /^(team|dri):/, /\bteam:/, /-team$/
-		regexp.MustCompile(`(?:^|[=(,:;!&|?{}\[\s])/` + rxBody + `(?:(?:\^|\\b|\(\?:|\()` + `teams?(?:\[|[-:])|\((?:\?:)?(?:\w+\|)*` + `teams?(?:\|\w+)*\)[-:]|(?:-|\\s|` + rxClass + `\+?)` + `teams?\)?[+*]?\$)` + rxBody + `/[gimsuy]*`),
-		// a team string's length used as a slice bound: 'team-'.length
-		regexp.MustCompile(q + `teams?[-/:]?` + q + `\.length`),
-		// a string cut, sliced, searched or case-folded on a value named as a team: team.slice(5), S.team.toLowerCase()
-		regexp.MustCompile(`(?:^|[^\w$])` + chain + `team(?:Key|Name|Ref|Label)?\??!?\.(?:slice|substring|substr|split|replace|replaceAll|indexOf|lastIndexOf|startsWith|endsWith|match|matchAll|search|at|charAt|toLowerCase|toUpperCase)\(`),
-		// two team references compared as raw strings: ownerKey(t) === team, owner !== model?.team
-		regexp.MustCompile(`(?:^|[^\w$.])` + teamish + `\s*[!=]==\s*(?:` + teamish + `|` + ownerish + `)` + end),
-		regexp.MustCompile(`(?:^|[^\w$.])` + ownerish + `\s*[!=]==\s*(?:` + teamish + `|` + ownerish + `)` + end),
-	}
-}()
-
-// commentLine is a line that is only a comment, and an HTML comment of a Svelte template: blanked before the rules run.
-var commentLine = regexp.MustCompile(`(?m)^[ \t]*(?://|/\*|\*).*$|<!--(?s:.*?)-->`)
-
-// scriptTeamResolvers is every local team resolver of a script source, by line.
-func scriptTeamResolvers(src []byte) []string {
-	src = commentLine.ReplaceAllFunc(src, func(c []byte) []byte { return regexp.MustCompile(`[^\n]`).ReplaceAll(c, []byte(" ")) })
-	var out []string
-	for _, re := range scriptRules {
-		for _, loc := range re.FindAllIndex(src, -1) {
-			out = append(out, lineOf(src, loc[0])+" "+strings.TrimSpace(string(src[loc[0]:loc[1]])))
+// teamList reports whether e is a list or map of teams by its name (teams, o.Teams, ownerKeys["a"]): a slice of it takes
+// teams off a list, not a piece off a team.
+func teamList(e ast.Expr) bool {
+	for {
+		switch x := e.(type) {
+		case *ast.ParenExpr:
+			e = x.X
+		case *ast.StarExpr:
+			e = x.X
+		case *ast.IndexExpr:
+			e = x.X
+		case *ast.Ident:
+			return strings.HasSuffix(x.Name, "s")
+		case *ast.SelectorExpr:
+			return strings.HasSuffix(x.Sel.Name, "s")
+		default:
+			return false
 		}
 	}
-	return out
 }
 
-func lineOf(src []byte, off int) string {
-	return strconv.Itoa(1 + strings.Count(string(src[:off]), "\n"))
+// teamKeyFmt is a format that builds a team's owner key by hand ("team:%s"), teamKeyHead a string a team's owner key is
+// concatenated onto ("team:" + x).
+var (
+	teamKeyFmt  = regexp.MustCompile(`(?i)(?:^|[^\w-])` + `teams?:%`)
+	teamKeyHead = regexp.MustCompile(`(?i)(?:^|[^\w-])` + `teams?:$`)
+)
+
+// unset reports whether e is the empty string, nil or "\x00" (the owner that names nobody, which the dashboard asks a
+// permission of): a team compared to it is asked whether it is set.
+func unset(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.BasicLit:
+		return x.Kind == token.STRING && (x.Value == `""` || x.Value == "``" || x.Value == `"\x00"`)
+	case *ast.Ident:
+		return x.Name == "nil"
+	}
+	return false
 }

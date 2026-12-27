@@ -11,7 +11,7 @@ import { actorWord, samePerson } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
 import { refreshFacts, factNow, type FactRow } from './fact.svelte.ts';
-import { decisionOfRow, previewOfRow, pathOfRow, todoKeyOfRow, fixOfRow, reviewOfRow, draftOfRow } from './factRows.ts';
+import { decisionKey, decisionOfRow, previewOfRow, pathOfRow, todoKeyOfRow, fixOfRow, reviewOfRow, draftOfRow } from './factRows.ts';
 import { previewItem, previewRow } from './previewTodo.ts';
 import { draftHref } from './api/drafts.ts';
 import type { FigId } from './figures.ts';
@@ -327,7 +327,6 @@ export function nextOf(A: Attention | null, svc: string, ver = '', envs?: readon
 // ── the reads ──
 export type Sq = { scope?: 'me' | 'teams' | 'fleet'; teams?: string };
 const verOf = (d: Pick<Dec, 'toVersion'>) => d.toVersion ?? '';
-const opKey = (ns: string, name: string) => `${ns}/${name}`;
 // where a change waits, as a person names it: the environment of its Stage, never a digest (it stays on the decision page)
 // envOf: the environment the delivery read names for a Stage (namespace, stage); the Stage's namespace when it names none
 export type EnvOf = (ns: string, stage: string) => string;
@@ -350,7 +349,7 @@ export function waitWhy(d: Pick<Held, 'question' | 'reason' | 'owners' | 'toVers
 export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: EnvOf = (ns) => ns): WaitingDecision[] {
   const all = new Map<string, WaitingDecision>();
   const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason' | 'owners' | 'actor' | 'since'> & Partial<Pick<Held, 'to' | 'from' | 'fromVersion'>>, may: boolean) => {
-    const k = opKey(d.namespace, d.name); if (all.has(k)) return;
+    const k = decisionKey(d.namespace, d.name); if (all.has(k)) return;
     const env = envOf(d.namespace, d.stage) || d.namespace;
     all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, type: d.type ?? '', title: waitingTitle(d, env), why: waitWhy(d), href: decisionHref(d.namespace, d.name),
       acts: may ? [[`approve:${k}`, 'Approve'], [`hold:${k}`, 'Reject']] : [], by: d.actor ?? '', since: d.since ?? '',

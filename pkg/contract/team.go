@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -31,6 +32,10 @@ func TeamName(s string) string {
 	return strings.Join(strings.Fields(s), "-")
 }
 
+// InTeamForm reports whether s is written in TeamName's one form already (payments, not payments-team): a spelling
+// question, which a hint that names the one form asks.
+func InTeamForm(s string) bool { return TeamName(s) == s }
+
 // TeamOfKey is the team an owner key names, in TeamName's one form (team:payments-team reads payments), and whether key
 // is a team's owner key at all: the one reading of a team key, so no caller tests a team: prefix by hand (RC38).
 func TeamOfKey(key string) (string, bool) {
@@ -39,6 +44,12 @@ func TeamOfKey(key string) (string, bool) {
 		return "", false
 	}
 	return TeamName(k.Value), true
+}
+
+// SameTeam reports whether two team references name one team in any spelling (payments-team is payments): the one team
+// comparison (RC38), as lib/team.ts sameTeam reads it. A reference that names no team names none other.
+func SameTeam(a, b string) bool {
+	return TeamName(a) != "" && TeamName(a) == TeamName(b)
 }
 
 // SameOwnerKey reports whether two owner keys name one owner: the same kind, and for a team the same TeamName (RC38: one
@@ -68,6 +79,26 @@ func ExternalVendorID(team string) (string, bool) {
 		return id, true
 	}
 	return "", false
+}
+
+// AppendTeam is teams with team added, unless it is empty or one of them already names it (SameTeam): a list of teams
+// holds each team once, in the spelling that named it first.
+func AppendTeam(teams []string, team string) []string {
+	if team == "" || slices.ContainsFunc(teams, func(t string) bool { return SameTeam(t, team) }) {
+		return teams
+	}
+	return append(teams, team)
+}
+
+// GroupNamesTeam reports whether an identity-provider group names team, both in any spelling: the group itself, or with a
+// prefix only the prefix followed by the team. A Kubernetes system: group names no team, as every user carries one. The
+// one group membership rule (RC38), so an approval and a team narrowing never disagree on who is on a team.
+func GroupNamesTeam(group, prefix, team string) bool {
+	if strings.HasPrefix(group, "system:") {
+		return false
+	}
+	rest, ok := strings.CutPrefix(group, prefix)
+	return ok && SameTeam(rest, team)
 }
 
 // TeamOfGroup is the team a session group names, in TeamName's one form, and whether it names one: a plain group name

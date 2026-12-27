@@ -1375,7 +1375,7 @@ func TestNarrowWindowInvertedIsEmpty(t *testing.T) {
 func TestStatsBusiestGroups(t *testing.T) {
 	var gs []StatsEnvironmentGroup
 	for i := range statsPage + 5 {
-		gs = append(gs, StatsEnvironmentGroup{Key: fmt.Sprintf("team:%02d", i), Environments: []stats.EnvironmentMetrics{{Operations: i}}})
+		gs = append(gs, StatsEnvironmentGroup{Key: contract.Owner{Team: fmt.Sprintf("%02d", i)}.KeyString(), Environments: []stats.EnvironmentMetrics{{Operations: i}}})
 	}
 	kept := busiest(slices.Clone(gs))
 	if len(kept) != statsPage || kept[0].Key != "team:05" || kept[len(kept)-1].Key != "team:29" {

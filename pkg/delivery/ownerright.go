@@ -270,7 +270,7 @@ func (p *OwnerPolicy) RulesOf(team string) []SignerRule {
 		return out
 	}
 	for _, t := range slices.Sorted(maps.Keys(p.Teams)) {
-		if contract.TeamName(t) == contract.TeamName(team) {
+		if contract.SameTeam(t, team) {
 			out = append(out, p.Teams[t]...)
 		}
 	}

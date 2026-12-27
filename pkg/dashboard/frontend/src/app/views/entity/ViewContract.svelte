@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rangeKey } from '../../data/shell/home.ts';
   import type { FactRow } from '../../data/fact.svelte.ts';
   import FactList from '../../kit/FactList.svelte';
   import { is, toneOf, wordOf, glyphOf } from '../../data/states.ts';
@@ -83,7 +84,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
     lt: 'Offers', rt: 'Needs',
     // Focus caps each side itself: +N more opens the rest in the drawing's own panel
     left: m.ifaces.map((i) => ({ label: i.name, sub: `${i.type} · ${i.ops == null ? 'operations unknown' : plural(i.ops, 'operation')}`, tone: i.ops == null ? 'unknown' : 'ok', edge: { label: i.visibility } })),
-    right: svcDeps.map((d): FocusNode => d.ext ? { label: d.name, sub: 'external system', tone: 'reference', ent: 'ext:' + d.name, edge: { label: `${d.required ? 'required' : 'optional'} · external`, style: d.required ? 'solid' : 'dash' } } : { label: d.name, sub: d.rangeStatus.replace(/-/g, ' '), tone: toneOf('range.status', d.rangeStatus), ent: 'svc:' + d.name, href: detailHref('svc', d.name), edge: { label: `${d.required ? '' : 'optional · '}${d.compatibility ? 'accepts ' + d.compatibility : 'declared'}`, style: d.required ? 'solid' : 'dash', tone: toneOf('range.edge', d.rangeStatus), pk: d.rangeStatus === 'out-of-range' ? `range:${m.name}:${d.name}` : undefined } }),
+    right: svcDeps.map((d): FocusNode => d.ext ? { label: d.name, sub: 'external system', tone: 'reference', ent: 'ext:' + d.name, edge: { label: `${d.required ? 'required' : 'optional'} · external`, style: d.required ? 'solid' : 'dash' } } : { label: d.name, sub: d.rangeStatus.replace(/-/g, ' '), tone: toneOf('range.status', d.rangeStatus), ent: 'svc:' + d.name, href: detailHref('svc', d.name), edge: { label: `${d.required ? '' : 'optional · '}${d.compatibility ? 'accepts ' + d.compatibility : 'declared'}`, style: d.required ? 'solid' : 'dash', tone: toneOf('range.edge', d.rangeStatus), pk: d.rangeStatus === 'out-of-range' ? rangeKey(m.name, d.name) : undefined } }),
   });
   // RC12 (lane factunion): a caption counts only what the body under it lists. These folds list the revision's own read
   // (client-filtered), so their captions name what they hold in words and each count stands with the list that pages it

@@ -2,6 +2,7 @@
 // generated SDK instead of its seed. The environments read (P37d) gives the ladders, the gates on each step, the changes
 // moving and the temporary environments; the inbox gives what waits for a person; history and published give the other
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
+import { drillKey } from './findings.ts';
 import { humanText } from '../../kit/human.ts';
 import { teamKey } from './identity.ts';
 import { fails } from '../status.ts';
@@ -22,7 +23,7 @@ import { scopeQuery, homeScope } from './home.ts';
 import { ask, cached, forget, settle } from '../core.ts';
 import { send } from '../write.ts';
 import { refreshFacts, fact } from '../fact.svelte.ts';
-import { gateOfRow } from '../factRows.ts';
+import { decisionKey, gateOfRow } from '../factRows.ts';
 import type { components } from '../../../lib/generated/schema';
 import { envOrder, envOrderOf } from './envOrder.ts';
 import { live } from '../../../lib/live.svelte.ts';
@@ -276,7 +277,6 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
     why: env ? `No Stage delivers ${service}, so these are the environments its targets report.` : `Pacto reads no Stage of ${service} here, so these are the environments its targets report.` };
 }
 
-const opKey = (ns: string, name: string) => `${ns}/${name}`;
 
 // The changes on the map: one token per moving change, at the gate into its environment while it waits or moves along
 // the step, inside it while it verifies. A change waiting for this person carries "needs you".
@@ -314,7 +314,7 @@ export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine:
     const pi = lad ? lad.path.indexOf(m.environment) : -1;
     const from = m.from || (lad && pi > 0 ? lad.path[pi - 1] : null);
     const st = wordOf('movingToken.state', m.state, 'moving') as Tok['st'];
-    const key = opKey(m.namespace, m.name);
+    const key = decisionKey(m.namespace, m.name);
     const pv: [string, string][] = [['Stage', m.stage], ['Environment', m.environment]];
     if (from) pv.push(['From', from]);
     if (m.progress) pv.push(['Verify gates', `${m.progress.done} of ${m.progress.total} passed`]);
@@ -334,7 +334,7 @@ export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine:
 const envAt = new Map<string, string>();
 // the namespace of every change the map read, by operation name: a decision page still finds it once it concluded
 export const nsOf = new Map<string, string>();
-export const envOfHeld = (h: Pick<Held, 'namespace' | 'name'>) => envAt.get(opKey(h.namespace, h.name)) || h.namespace;
+export const envOfHeld = (h: Pick<Held, 'namespace' | 'name'>) => envAt.get(decisionKey(h.namespace, h.name)) || h.namespace;
 // What waits for this person: the inbox's held decisions they may answer, each with Approve and Hold.
 // The Needs-you line names the change and the decision in a few words (the "billing 1.5.0 → production: confirm
 // placement"); the full question is the line's tooltip and the decision page's.
@@ -357,18 +357,18 @@ export type AskedRow = { key: string; title: string; why: string; href: string }
 export function askedOf(asked: Held[]): AskedRow[] {
   return asked.map((h) => {
     const env = envOfHeld(h), op = h.type.split('/').pop() ?? '', teams = (h.owners ?? []).map(teamKey);
-    return { key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name),
+    return { key: decisionKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name),
       title: isPromote(h.type) ? needTitle(h, env) : `${op.charAt(0).toUpperCase()}${op.slice(1)} of ${h.service || h.stage} in ${env}`,
       why: `Waits for someone else${teams.length ? ` in team ${teams.join(' or ')}` : ''} to approve it` };
   });
 }
 export function needsOf(held: Held[]): NeedsYou[] {
   return held.filter((h) => !h.readOnly).map((h, i) => [h, i] as const).sort(([a, i], [b, j]) => needRank(a) - needRank(b) || i - j).map(([h]) => ({
-    key: opKey(h.namespace, h.name),
+    key: decisionKey(h.namespace, h.name),
     title: needTitle(h, envOfHeld(h)),
     ev: [h.question, h.reason].filter(Boolean).join(' ') || 'waits for your decision', held: false, href: decisionHref(h.namespace, h.name), svc: h.service,
-    stage: h.service && envAt.has(opKey(h.namespace, h.name)) ? `#/stages/${encodeURIComponent(h.service)}/${encodeURIComponent(envAt.get(opKey(h.namespace, h.name))!)}` : '',
-    acts: [[`approve:${opKey(h.namespace, h.name)}`, 'Approve'], ...(isRaise(h.type) ? [] : [[`hold:${opKey(h.namespace, h.name)}`, 'Reject'] as [string, string]])],
+    stage: h.service && envAt.has(decisionKey(h.namespace, h.name)) ? `#/stages/${encodeURIComponent(h.service)}/${encodeURIComponent(envAt.get(decisionKey(h.namespace, h.name))!)}` : '',
+    acts: [[`approve:${decisionKey(h.namespace, h.name)}`, 'Approve'], ...(isRaise(h.type) ? [] : [[`hold:${decisionKey(h.namespace, h.name)}`, 'Reject'] as [string, string]])],
     owner: teamKey(h.owners?.[0] ?? ''),
   }));
 }
@@ -378,7 +378,7 @@ export function needsOf(held: Held[]): NeedsYou[] {
 const shortCause = (r: string) => { const m = r.match(/readiness (\d+)/); return m ? `readiness ${m[1]}` : /break/i.test(r) ? 'breaks consumers' : /rolled back/i.test(r) ? 'rolled back' : 'it failed'; };
 export function heldOf(errored: Held[]): NeedsYou[] {
   return errored.filter((h) => !h.readOnly).map((h) => ({
-    key: opKey(h.namespace, h.name), title: `${h.service || h.stage}${h.toVersion ? ' ' + h.toVersion : ''}: failed, ${shortCause(h.reason || '')}`,
+    key: decisionKey(h.namespace, h.name), title: `${h.service || h.stage}${h.toVersion ? ' ' + h.toVersion : ''}: failed, ${shortCause(h.reason || '')}`,
     ev: h.reason || 'its operation errored and the Stage stays frozen', held: true, href: decisionHref(h.namespace, h.name), svc: h.service, acts: [],
   }));
 }
@@ -389,7 +389,7 @@ export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows
     const env = envOfHeld(h); const k = idx.get(env); if (k == null) return [];
     const lad = ladders.find((l) => l.path.includes(env)); const pi = lad ? lad.path.indexOf(env) : -1;
     return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', g: 'err', why: `failed: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
-      you: false, owner: teamKey(h.owners?.[0] ?? ''), key: opKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name), pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
+      you: false, owner: teamKey(h.owners?.[0] ?? ''), key: decisionKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name), pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
       ...(lad && h.service ? reachOf(h.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
 }
@@ -431,7 +431,7 @@ export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[]
     const ver = b.candidate ?? '', dim = blockedDim(b), why = v.reason || v.rule;
     const rd = v.score != null && v.minScore != null ? { score: v.score, min: v.minScore } : undefined;
     return [{ id: `${b.service}@${ver || b.stage}:blocked`, svc: b.service, ver, st: 'held', why: `waits: ${why}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
-      you: false, key: `blocked:${b.namespace}/${b.stage}`, href: `#/stages/${encodeURIComponent(b.service)}/${encodeURIComponent(b.environment)}`, ...(dim ? { drill: `checks:${b.service}:${dim}` } : {}), ...(rd ? { readiness: rd } : {}),
+      you: false, key: `blocked:${b.namespace}/${b.stage}`, href: `#/stages/${encodeURIComponent(b.service)}/${encodeURIComponent(b.environment)}`, ...(dim ? { drill: drillKey(b.service, dim) } : {}), ...(rd ? { readiness: rd } : {}),
       pv: [['Why', why], ['Impact', imp ? `${is('gate.result', imp.result, 'pass') ? '✓' : '?'} ${imp.reason || imp.rule}` : 'not read: the plan judged no impact'], ['Fix', v.remedy || 'fix the cause, then it promotes']], ns: b.namespace, name: b.stage,
       ...(lad ? reachOf(b.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
   });
@@ -461,8 +461,8 @@ let ladderProposal: DeliveryInbox['ladder'] | undefined;
 export function withAsk(toks: Tok[], held: Held[], steps: readonly StepEvaluation[]): Tok[] {
   return toks.map((t) => {
     if (t.st !== 'waiting') return t;
-    const h = held.find((x) => opKey(x.namespace, x.name) === t.key);
-    const ev = steps.find((s) => !!s.operation && opKey(s.namespace, s.operation) === t.key);
+    const h = held.find((x) => decisionKey(x.namespace, x.name) === t.key);
+    const ev = steps.find((s) => !!s.operation && decisionKey(s.namespace, s.operation) === t.key);
     const rd = ev?.gates?.find((g) => g.type === 'readiness');
     const ask: [string, string][] = [
       ['Consumers', consumerWords(isRaise(h?.type), h?.consumers).fact],
@@ -475,7 +475,7 @@ export function withAsk(toks: Tok[], held: Held[], steps: readonly StepEvaluatio
 export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?: DeliveryInflight | null; autonomy?: DeliveryAutonomy | null; clusters?: ClusterJoinList | null; decl?: string; blocked?: Blocked[]; held?: StepEvaluation[]; all?: Row[] } = {}): DlvModel {
   const proposals = more.autonomy ? new Map((more.autonomy.stages ?? []).filter((s) => s.proposal?.level || s.proposal?.blockers?.length).map((s) => [`${s.namespace}/${s.stage}`, { level: s.proposal!.level ?? '', stops: (s.proposal!.blockers ?? []).map((b) => b.message || `${b.subject}: ${b.kind.replaceAll('-', ' ')}`) }])) : undefined;
   const { rungs, ladders } = graphOf(env, clusterLabels(more.clusters ?? null), more.clusters?.hub?.name ?? '', more.held ?? []);
-  for (const m of env.moving ?? []) { envAt.set(opKey(m.namespace, m.name), m.environment); nsOf.set(m.name, m.namespace); }
+  for (const m of env.moving ?? []) { envAt.set(decisionKey(m.namespace, m.name), m.environment); nsOf.set(m.name, m.namespace); }
   const mine = new Set(needsOf(inbox?.held ?? []).map((n) => n.key));
   ladderProposal = inbox?.ladder ?? undefined;
   const lad = ladderNeed(inbox?.ladder);
@@ -587,7 +587,7 @@ export const takeFocus = () => { const k = focusKey; focusKey = null; return k; 
 // lmRefresh: the reader's own action redraws at once, wherever they read (never behind the updates bar)
 const lmRefresh = () => { live.tick++; };
 function decide(p: { verb: string; ns: string; name: string }) {
-  const key = opKey(p.ns, p.name); const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
+  const key = decisionKey(p.ns, p.name); const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
   const what = h ? `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}` : p.name; const to = h ? envOfHeld(h) : '';
   const text = p.verb === 'hold' ? `You rejected ${what}${to ? ' for ' + to : ''}` : p.verb === 'withdraw' ? `You withdrew ${what}${to ? ' to ' + to : ''}` : `You ${p.verb === 'accept' ? 'accepted the unknown of' : 'approved'} ${what}${to ? ' to ' + to : ''}`;
   // R8-08 (RC50): no count moves inside the Undo window: the to-do leaves the counts once the decision is written (done)
@@ -610,8 +610,8 @@ export function leftBoard(M: Pick<DlvModel, 'toks' | 'needs'>, rows: { service?:
     // cold test 14 C3: the notice is written from the decision's outcome, never board jargon: where the version runs now and
     // the next decision its service waits on ('1.9.0 now runs in test; prod waits for your approval'), or that it no longer
     // waits and its record says how it ended
-    const next = held.find((h) => h.service === w.svc && opKey(h.namespace, h.name) !== k);
-    const yours = next && M.needs.some((n) => n.key === opKey(next.namespace, next.name));
+    const next = held.find((h) => h.service === w.svc && decisionKey(h.namespace, h.name) !== k);
+    const yours = next && M.needs.some((n) => n.key === decisionKey(next.namespace, next.name));
     const then = next ? `; ${envOfHeld(next) || 'the next step'} waits for ${yours ? 'your approval' : 'a person to approve it'}` : '';
     const note = runs ? `${w.what} now runs in ${w.env}${then}.` : `${w.what} no longer waits for ${w.env}: its record says how it ended.`;
     // nobody asked for this notice: it joins a toast still showing (the decision's signed receipt) instead of replacing it
@@ -851,7 +851,7 @@ export function withdrawPlan(A: DeliveryOperation | null): ActionPlan | null {
 // and Home list. [] when Pacto cannot read it.
 const sumCache = new Map<string, Promise<string[]>>();
 export function summaryOfHeld(h: Pick<Pending, 'namespace' | 'name' | 'service' | 'stage' | 'to' | 'from' | 'toVersion' | 'fromVersion'>): Promise<string[]> {
-  const k = `${h.namespace}/${h.name}`;
+  const k = decisionKey(h.namespace, h.name);
   if (!sumCache.has(k)) sumCache.set(k, (async () => {
     const { changeSummary, summaryLines } = await import('./databox.ts');
     const env = envOfHeld(h);
@@ -919,13 +919,13 @@ export async function undoWrite(ns: string, name: string) {
 }
 // the reason a person gives on the decision page for rejecting a change (flow audit C13), recorded with the decision
 export const rejectNotes = new Map<string, string>();
-const WRITES: Writes = { decide: (ns, name, d) => send('deliveryDecide', ns, name, d, d === 'reject' ? rejectNotes.get(opKey(ns, name))?.trim() ?? '' : ''), cancel: (ns, name) => send('deliveryCancel', ns, name), undo: undoWrite, read: (ns, name) => api.deliveryOperation(ns, name) };
+const WRITES: Writes = { decide: (ns, name, d) => send('deliveryDecide', ns, name, d, d === 'reject' ? rejectNotes.get(decisionKey(ns, name))?.trim() ?? '' : ''), cancel: (ns, name) => send('deliveryCancel', ns, name), undo: undoWrite, read: (ns, name) => api.deliveryOperation(ns, name) };
 // The decision is written after the undo window. Undo inside it writes nothing; Undo once it is written asks the server for the
 // undo (delivery-undo) and proposes it; an undo proposed by mistake is withdrawn with delivery-cancel.
 export function confirmOf(id: string, w: Writes = WRITES): Done {
   const p = parse(id)!;
   const write = () => (p.verb === 'withdraw' ? w.cancel(p.ns, p.name) : p.verb === 'undo' ? w.undo(p.ns, p.name) : w.decide(p.ns, p.name, p.verb === 'approve' ? 'approve' : p.verb === 'accept' ? 'accept-unknown' : 'reject'));
-  const key = opKey(p.ns, p.name);
+  const key = decisionKey(p.ns, p.name);
   if (p.verb !== 'undo') decide(p);
   // the commit store holds it (windowed): leaving the page keeps its clock, leaving the tab commits it (cold test 9 B5)
   return windowed<unknown>(write, {

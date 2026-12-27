@@ -1,5 +1,6 @@
 // A delivery decision's page and a Stage's page (#600 M8), apart from delivery.ts so the first load carries neither: only
 // the Delivery views that draw them import this module.
+import { decisionKey } from '../factRows.ts';
 import { checksOf, readStepOf, type StepEvaluation } from './steps.ts';
 import { may as mayOn } from '../flows/perm.ts';
 import { when } from '../../kit/acting.ts';
@@ -98,7 +99,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const path = lad ? lad.path : [where0];
   const ri = path.indexOf(where0);
   // inside the undo window the page reads as the reader decided it (the Approve result, cold test 4 C2)
-  const key = `${ns}/${name}`;
+  const key = decisionKey(ns, name);
   const dd = waiting ? dlvDone(key) : '';
   // where it is, in plain words: the step it waits at (or the Approve just given), the steps it passed, and a step still
   // ahead pending, never a green check (cold test 4, C2)

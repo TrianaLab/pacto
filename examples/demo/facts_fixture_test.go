@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -33,7 +34,7 @@ var fixtureSubjects = []string{"payments", "checkout"}
 // frontend test answers each from what the handler answered here and answers
 // any other request 404, which those pages read as unknown.
 func pageReads(s string) []string {
-	team := url.QueryEscape("team:" + s)
+	team := url.QueryEscape(contract.Owner{Team: s}.KeyString())
 	return []string{
 		"/api/fleet/entities?name=" + s + "&limit=50&kinds=domain", "/api/fleet/entities?name=" + s + "&limit=50&kinds=owner",
 		"/api/fleet/entities/domain?key=" + s, "/api/fleet/entities/owner?key=" + team,

@@ -4,6 +4,7 @@
 // feeds its own list in, so Home (which holds the fleet's scoped list) and a service page can no longer explain one finding
 // with two cause lists, two counts or two environments. The page's list only resolves the bare range alias (?drill=range),
 // which names no subject to read.
+import { parseDrill } from '../api/findings.ts';
 import { rankOf } from '../states.ts';
 import type { ProductAttentionList } from '../../../lib/api.ts';
 import { drillItems, type DrillMatch } from '../api/home.ts';
@@ -15,8 +16,8 @@ export const worstFirst = <T extends { severity?: string }>(a: readonly T[]): T[
 
 // subjectOf: what a drill key reads its findings for ('' for the bare range alias, which names none)
 export function subjectOf(key: string): { ent: string; svc: string } {
-  const ent = key.startsWith('ent:') ? key : '';
-  return { ent, svc: ent ? '' : key.split(':')[1] || '' };
+  const d = parseDrill(key);
+  return { ent: d.ent ? key : '', svc: d.ent ? '' : d.svc };
 }
 // drillSet: the drill's finding set, from the subject's own read (own: undefined while it reads, null when it failed);
 // page: the opening page's list, read only for a key that names no subject

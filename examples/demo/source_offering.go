@@ -498,7 +498,7 @@ const demoPlatformTeam = "team-platform"
 // change stays a draft a person publishes, and a test's writer (no groups)
 // checks no team.
 func (w demoBlockWriter) MayPublish(r *http.Request, c block.Change) error {
-	if w.groups == nil || c.Kind == block.KindService || newService(c) || !w.person(r) || slices.Contains(w.groups(r), demoPlatformTeam) {
+	if w.groups == nil || c.Kind == block.KindService || newService(c) || !w.person(r) || slices.ContainsFunc(w.groups(r), func(g string) bool { return contract.SameTeam(g, demoPlatformTeam) }) {
 		return nil
 	}
 	return refusal.New(refusal.NotAllowed, "kind", "only team platform publishes "+kindNoun(c.Kind)+": your change goes to them as a draft they review")

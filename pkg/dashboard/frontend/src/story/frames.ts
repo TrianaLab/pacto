@@ -3,13 +3,14 @@
 // 4 approve it, 5 find both in the Audit log. Each frame opens a route, spotlights one control, detects its one action
 // from the address and the dashboard's own landmarks, and Skip performs that same action. Where the dashboard states a
 // fact in its own words, the dashboard wins.
+import { drillKey } from '../app/data/shell/home.ts';
 import { api, type BlockChangeBody } from '../lib/api.ts';
 import type { Frame, Story } from './frames.types.ts';
 import { send } from '../app/data/write.ts';
 
 const SERVICE = 'payments-service';
 // The Fix Home offers on payments-service: it accepts postgresql ^16.0.0, which excludes the platform's 17.0.0.
-const FIX = `checks:${SERVICE}:lifecycle`;
+const FIX = drillKey(SERVICE, 'lifecycle');
 const FIXED: BlockChangeBody = { kind: 'service', name: SERVICE, edit: { 'dependencies.postgresql.compatibility': '^16.0.0 || ^17.0.0' } };
 const HOME = `#/?focus=${SERVICE}`;
 const SVC = `#/services/${SERVICE}`;

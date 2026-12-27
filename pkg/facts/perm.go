@@ -32,7 +32,7 @@ type Caller struct {
 // OnTeam reports whether the caller is on team (a name or an owner key, in any spelling): the one comparison every reader
 // of Teams makes (RC38), so a permission and a scope of the caller's own teams never disagree on team:commerce-team.
 func (c Caller) OnTeam(team string) bool {
-	return slices.ContainsFunc(c.Teams, func(t string) bool { return contract.TeamName(t) == contract.TeamName(team) })
+	return slices.ContainsFunc(c.Teams, func(t string) bool { return contract.SameTeam(t, team) })
 }
 
 // draftVerbs are the verbs a draft can carry: the owning team reviews it and publishes it.

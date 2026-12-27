@@ -9,13 +9,13 @@
 import { nav, toast } from '../ui.svelte.ts';
 import { scope, afterTeams, runPending } from './scopeState.svelte.ts';
 import { teamRef } from './acting.ts';
-import { isOwnerKey } from '../../lib/team.ts';
+import { isOwnerKey, sameTeam } from '../../lib/team.ts';
 export { scope };
 // ownerKey is the owner key a team label in ?show= names: one of the reader's own is the key /api/me paired it with (a
 // DRI's dri: included), a label that is already a key stays as it is, and any other team is named through the one team
 // normaliser (teamRef). RC38: the server matches a team key in every spelling (contract.SameOwnerKey), so team:commerce
 // reads the fleet's team:commerce-team
-export const ownerKey = (label: string): string => scope.mine.find((t) => t.label === label)?.key ?? (isOwnerKey(label) ? label : teamRef(label) ?? '');
+export const ownerKey = (label: string): string => scope.mine.find((t) => sameTeam(t.label, label))?.key ?? (isOwnerKey(label) ? label : teamRef(label) ?? '');
 
 // the Audit log reads Showing as every other page does (unified audit round 1, U37: one scope selector)
 const SHOW_PAGES = ['', 'delivery', 'metrics', 'audit', 'me'];
@@ -32,14 +32,14 @@ export const onShowPage = () => { void nav.hash; return SHOW_PAGES.includes(page
 export const SCOPE = {
   get: (): 'fleet' | 'team' | 'me' => {
     if (!onShowPage()) return 'fleet';
-    const sh = showParam(); if (sh === 'all' || sh.split(',').every((v) => v.startsWith('inst:'))) return 'fleet'; if (sh && !(sh === scope.teams[0])) return 'team'; /* R5-18: ?show=<your team> is the default scope */
+    const sh = showParam(); if (sh === 'all' || sh.split(',').every((v) => v.startsWith('inst:'))) return 'fleet'; if (sh && !sameTeam(sh, scope.teams[0])) return 'team'; /* R5-18: ?show=<your team> is the default scope */
     return scope.teams.length ? 'me' : 'fleet';
   },
 };
 const meTeams = () => scope.teams.slice(0, 1);
-export function inScope(v: { team?: string }) { const s = SCOPE.get(); if (s === 'fleet') return true; const ts = s === 'me' ? meTeams() : showParam() ? showParam().split(',').filter((x) => !x.startsWith('inst:')) : scope.teams; return ts.includes(v.team ?? ''); }
+export function inScope(v: { team?: string }) { const s = SCOPE.get(); if (s === 'fleet') return true; const ts = s === 'me' ? meTeams() : showParam() ? showParam().split(',').filter((x) => !x.startsWith('inst:')) : scope.teams; return ts.some((t) => sameTeam(t, v.team)); }
 // R5-18: ?show=<your team> reads as the default does, "payments (your team)"
-export function showCur() { const sh = showParam(); const mine = scope.teams; const L = sh.split(',').filter(Boolean).map((v) => v.replace(/^inst:/, '')).map((v) => (v === mine[0] ? `${v} (your team)` : v)); return sh === 'all' || (!sh && !mine.length) ? 'Everything' : L.length ? (L.length <= 2 ? L.join(', ') : `${L.slice(0, 2).join(', ')} and more`) : `${mine[0]} (your team)`; }
+export function showCur() { const sh = showParam(); const mine = scope.teams; const L = sh.split(',').filter(Boolean).map((v) => v.replace(/^inst:/, '')).map((v) => (sameTeam(v, mine[0]) ? `${v} (your team)` : v)); return sh === 'all' || (!sh && !mine.length) ? 'Everything' : L.length ? (L.length <= 2 ? L.join(', ') : `${L.slice(0, 2).join(', ')} and more`) : `${mine[0]} (your team)`; }
 // the teams Showing names, as its label says: the teams picked, else your team, else none (everything)
 export const showTeams = () => { const sh = showParam(); return sh === 'all' ? [] : sh ? sh.split(',').filter((v) => v && !v.startsWith('inst:')) : scope.teams.slice(0, 1); };
 export const scopeLabel = () => { const s = SCOPE.get(); return s === 'fleet' ? 'Showing everything' : s === 'me' ? `Showing ${meTeams()[0] || 'your team'}` : `Showing ${showCur()}`; };

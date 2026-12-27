@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -771,7 +772,7 @@ func (p ClassPolicy) InTeams(groups, teams []string) bool {
 		return true
 	}
 	for _, t := range teams {
-		if g := p.TeamGroupPrefix + t; !strings.HasPrefix(g, "system:") && slices.Contains(groups, g) {
+		if slices.ContainsFunc(groups, func(g string) bool { return contract.GroupNamesTeam(g, p.TeamGroupPrefix, t) }) {
 			return true
 		}
 	}

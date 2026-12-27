@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -209,7 +210,7 @@ func sameTeamFigures(t *testing.T, get func(string, any), teams map[string]bool,
 	t.Helper()
 	checked := 0
 	for team := range teams {
-		f := url.Values{"scope": {"teams"}, "teams": {"team:" + team}}
+		f := url.Values{"scope": {"teams"}, "teams": {contract.Owner{Team: team}.KeyString()}}
 		page := pageFigures(get, f)
 		sameFigures(t, "team "+team, page, stripFigures(get, f))
 		if page.Delivery.Promotions > fleetPage.Delivery.Promotions {
@@ -310,7 +311,7 @@ func TestStatsWindowTotalsAreFacts(t *testing.T) {
 			same("fleet", url.Values{"window": {"90d"}}, url.Values{})
 			// a team's consumers are those of the blocked changes the team's metric.blocked lists: one scope, one set of records
 			for team := range teams {
-				same("team "+team, url.Values{"window": {"90d"}, "scope": {"teams"}, "teams": {"team:" + team}}, url.Values{"team": {"team:" + team}})
+				same("team "+team, url.Values{"window": {"90d"}, "scope": {"teams"}, "teams": {contract.Owner{Team: team}.KeyString()}}, url.Values{"team": {contract.Owner{Team: team}.KeyString()}})
 				consumersOfBlocked(t, get, team)
 			}
 		})
@@ -392,7 +393,7 @@ func samePerBucket(t *testing.T, get func(string, any), what string, stats, fact
 func consumersOfBlocked(t *testing.T, get func(string, any), team string) {
 	t.Helper()
 	var a facts.Answer
-	get("/api/facts?"+url.Values{"keys": {"metric.blocked,metric.consumersProtected,metric.consumersUnchecked"}, "window": {"90d"}, "team": {"team:" + team}, "rows": {"-1"}}.Encode(), &a)
+	get("/api/facts?"+url.Values{"keys": {"metric.blocked,metric.consumersProtected,metric.consumersUnchecked"}, "window": {"90d"}, "team": {contract.Owner{Team: team}.KeyString()}, "rows": {"-1"}}.Encode(), &a)
 	if len(a.Facts) != 3 {
 		t.Fatalf("team %s: %d facts", team, len(a.Facts))
 	}

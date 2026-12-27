@@ -1,6 +1,6 @@
 // One reader per row kind a fact answers (pkg/facts stageRow, decisionRow and the findings' rows): a page draws a fact's
 // row through these, never with a split of its own, so a row format changes in one place.
-import { keyName } from './api/findings.ts';
+import { keyName, parseDrill } from './api/findings.ts';
 import { toneOf, wordOf } from './states.ts';
 import type { Fact, FactRow } from './fact.svelte.ts';
 import type { components } from '../../lib/generated/schema';
@@ -21,6 +21,10 @@ export const stageOfRow = (r0: Row) => {
   const [svc = '', env = ''] = r.split(' ');
   return { svc, env };
 };
+// decisionKey: the one key of a decision (its operation, '<namespace>/<name>'), the first word of its served row: the
+// attention model and Delivery key a decision by it, and decisionOfRow reads it back (attention.decide.fixture.test.ts
+// holds the two to every demo fixture's served rows)
+export const decisionKey = (ns: string, name: string): string => `${ns}/${name}`;
 // a decision row: "<namespace>/<name> <service> <version or ?> <environment>"
 export const decisionOfRow = (r0: Row) => {
   const r = txt(r0);
@@ -148,8 +152,8 @@ export const reviewOfRow = (r0: Row) => {
 };
 // a row of todo.fix: the finding's drill key "<kind>:<a>[:<b>]", an entity's ("ent:<kind>:<service, URI-encoded>") naming its service last
 export const fixOfRow = (r0: Row) => {
-  const key = txt(r0), [kind, a = '', b = ''] = key.split(':');
-  return { key, svc: kind === 'ent' ? decodeURIComponent(b) : a };
+  const key = txt(r0), d = parseDrill(key);
+  return { key, svc: d.ent ? d.ent.key : d.svc };
 };
 // a referrer row of registry.referrers: "<kind> <digest>"
 export const referrerOfRow = (r0: Row) => {
