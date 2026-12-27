@@ -250,7 +250,8 @@ func deliverySaid(d dashboard.StatsDelivery) string {
 // RC13 (lane factunion debt): a window figure comes only from a fact. The stats answer's totals the Metrics page and
 // Home's wins used to read beside the metric facts (the changes caught BREAKING, the consumers the blocked changes held
 // back and those no impact run could check) are served facts now; this holds each fact to the stats aggregate it
-// replaces, for the fleet and every team, on the default fleet and at scale 1000, so the two can never part again.
+// replaces for the fleet, and every team's consumers to the blocked changes the same scope lists, on the default fleet
+// and at scale 1000, so the two can never part again.
 func TestStatsWindowTotalsAreFacts(t *testing.T) {
 	q := fleet.NewQuery(demoFleet(t))
 	all, err := q.Search(fleet.SearchFilter{Limit: fleet.MaxSearchLimit})
@@ -299,8 +300,24 @@ func TestStatsWindowTotalsAreFacts(t *testing.T) {
 				}
 			}
 			same("fleet", url.Values{"window": {"90d"}}, url.Values{})
+			// a team's consumers are those of the blocked changes the team's metric.blocked lists: one scope, one set of records
 			for team := range teams {
-				same("team "+team, url.Values{"window": {"90d"}, "scope": {"teams"}, "teams": {"team:" + team}}, url.Values{"team": {"team:" + team}})
+				var a facts.Answer
+				get("/api/facts?"+url.Values{"keys": {"metric.blocked,metric.consumersProtected,metric.consumersUnchecked"}, "window": {"90d"}, "team": {"team:" + team}, "rows": {"-1"}}.Encode(), &a)
+				if len(a.Facts) != 3 {
+					t.Fatalf("team %s: %d facts", team, len(a.Facts))
+				}
+				blocked := map[string]bool{}
+				for _, r := range a.Facts[0].Rows {
+					blocked[r] = true
+				}
+				for _, f := range a.Facts[1:] {
+					for _, r := range f.Rows {
+						if id, _, _ := strings.Cut(r, " #"); !blocked[id] {
+							t.Errorf("team %s: %s row %q is of no change metric.blocked lists", team, f.Key, r)
+						}
+					}
+				}
 			}
 		})
 	}

@@ -133,6 +133,10 @@ var searchScopes = append(slices.Clone(viewScopes), sObject)
 // metricScopes: a view's scopes, the window, one service and one of its data boxes (configuration).
 var metricScopes = append(slices.Clone(viewScopes), sWindow, sService, sConfig)
 
+// ciScopes: a metric of the CI runs, which judge a change before any environment runs it: the metric scopes but the
+// environment (the newest BREAKING record of a change is the fleet's, whatever environment a narrower read keeps).
+var ciScopes = slices.DeleteFunc(slices.Clone(metricScopes), func(s string) bool { return s == sEnv })
+
 // defs is the registry: one function per key. The dashboard's
 // facts.registry.ts names the same keys (TestRegistryKeysAreServed).
 var defs = map[string]Def{
@@ -196,7 +200,7 @@ var defs = map[string]Def{
 	"metric.unverified":     {Unit: "change", Scopes: metricScopes, rows: metric("unverified")},
 	// the window's figures the stats answer no longer carries (RC13): the changes caught BREAKING, and the consumers the
 	// blocked changes held back and those no impact run could check, one row per consumer of each blocked change
-	"metric.breaking":           {Unit: "breaking change", Scopes: metricScopes, rows: metric("breaking")},
+	"metric.breaking":           {Unit: "breaking change", Scopes: ciScopes, rows: metric("breaking")},
 	"metric.consumersProtected": {Unit: "consumer", Scopes: metricScopes, rows: metric("consumersProtected")},
 	"metric.consumersUnchecked": {Unit: "consumer", Scopes: metricScopes, rows: metric("consumersUnchecked")},
 }
