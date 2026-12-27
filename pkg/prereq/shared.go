@@ -52,3 +52,26 @@ func SharedFit(svc string, envs []string, g *Gateway) string {
 	}
 	return "not offered: " + only + ", not " + strings.Join(miss, " or ")
 }
+
+// Address is where a service answers in Env.
+type Address struct {
+	Env  string `json:"env"`
+	Host string `json:"host" doc:"Its address there; empty where Pacto cannot tell"`
+}
+
+// AddressesOf is where a service labelled label answers through a gateway
+// whose base domain in each environment is domains (R15-fields, the
+// builder's Public address reads it): each of envs' address by the host
+// rule (HostFor), and once, the address of a host set once in the contract,
+// <label>.<base> under the first environment's base domain; "" where the
+// gateway has none.
+func AddressesOf(label string, envs []string, domains map[string]string) (per []Address, once string) {
+	per = []Address{}
+	for _, e := range envs {
+		per = append(per, Address{Env: e, Host: HostFor(label, e, domains[e])})
+		if once == "" && domains[e] != "" {
+			once = label + "." + domains[e]
+		}
+	}
+	return per, once
+}

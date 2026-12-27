@@ -12,6 +12,9 @@ export const readBlock = (...a: Parameters<typeof api.blockGet>) => api.blockGet
 export const listBlocks = (...a: Parameters<typeof api.blockList>) => api.blockList(...a);
 // readConnection: what connecting two blocks wires (the env a consumer reads, the secret it mounts)
 export const readConnection = (...a: Parameters<typeof api.blockConnection>) => api.blockConnection(...a);
+// cold test 12 C2 and 16 C1, R15-fields: the TLS record What the app receives draws (its variables, its mount and the
+// snippet) is the server's (pkg/prereq TLSOf on GET /api/block/connection, the record the WorkloadNeedsTls finding names)
+export type ServedTls = NonNullable<Awaited<ReturnType<typeof api.blockConnection>>['tls']>[number];
 // readAttachments: what may attach to a block, from the catalog's data
 export const readAttachments = (...a: Parameters<typeof api.blockAttachments>) => api.blockAttachments(...a);
 // readPreviewState: a temporary environment's state (its revisions and its end)

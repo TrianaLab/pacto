@@ -14,8 +14,7 @@ import { keptFor } from '../../../lib/format.ts';
 import * as store from '../../data/draftStore.ts';
 import { pendingRows } from '../../data/builder/catalog.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
-import { hostFor, tlsRecord, tlsVars, type Tls } from '../../data/prereq.ts';
-export { tlsVars, type Tls };
+import type { ServedTls } from '../../data/builder/reads.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
 import { routeSign, teamWords, madeKind } from '../../data/changeFlow.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
@@ -317,7 +316,7 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
   // r5 B4: a block that names a gateway answers at its public address in each environment: written once, and in the
   // values file of each environment where it differs (declaring the service's environments the contract lacks)
   const address = (cfg: string, gw: string, own: Record<string, string> = {}, perEnv = false): string => {
-    const hs = addressesOf(s.name, where?.gws[gw], where?.envs ?? [], own, perEnv), top = hs[0]?.host ?? '';
+    const hs = addressesOf(where?.gws[gw], where?.envs ?? [], own, perEnv), top = hs[0]?.host ?? '';
     const apart = hs.slice(1).filter((h) => h.host && h.host !== top);
     for (const h of apart) push('set_environment_values', { environment: h.env, configuration: cfg, values: { host: h.host } });
     // an environment declared here gets its file: the address apart, else the one written once (a declared file must exist)
@@ -520,25 +519,29 @@ export const tlsSecret = async (x: Pick<Tls, 'app' | 'cert'>, env: string, domai
 // cold test 16 B1: one snippet per environment the service runs in, each mounting that environment's Secret by its literal
 // name from tlsSecret, the resolver What the app receives reads. Kubernetes expands $(VAR) only in env values, command and
 // args, so a volume's secretName never carries one.
-export async function tlsSnippets(x: Tls, vars: readonly { name: string; value: string }[], envs: readonly string[], domain = ''): Promise<{ env: string; secret: string; text: string }[]> {
-  return Promise.all(envs.map(async (env) => { const secret = await tlsSecret(x, env, domain); return { env, secret, text: tlsSnippet(x, vars, secret) }; }));
+export async function tlsSnippets(x: Tls, rec: ServedTls, envs: readonly string[], domain = ''): Promise<{ env: string; secret: string; text: string }[]> {
+  return Promise.all(envs.map(async (env) => { const secret = await tlsSecret(x, env, domain); return { env, secret, text: tlsSnippet(x, rec, secret) }; }));
 }
+// a certificate attached to a block, as drawn (R15-fields): what it changes in the workload, its variables and its mount,
+// is the server's record (GET /api/block/connection with certificates, pkg/prereq TLSOf), asked with certsOf
+export type Tls = { cert: string; host: string; issuer: string; app: string; target: string };
+export const certsOf = (ts: readonly Tls[]) => ts.map((t) => `${t.cert}:${t.host}`);
 export function tlsOf(c: Canvas, target: string): Tls[] {
   const t = node(c, target), app = t?.kind === 'offering' ? node(c, ownerOf(c, t.id) ?? '')?.name ?? '' : '';
   if (!t || !app) return [];
   return c.edges.filter((e) => e.kind === 'attach' && e.to === target).flatMap((e) => {
     const a = node(c, e.from), host = a?.values?.host ?? '';
-    return a && host ? [tlsRecord(app, a.name, host, a.values?.issuer ?? '', t.name)] : [];
+    return a && host ? [{ cert: a.name, host, issuer: a.values?.issuer ?? '', app, target: t.name }] : [];
   });
 }
 // cold test 14 C1: the TLS variable that replaces a plain connection key: an address (uri, url, dsn) by <PREFIX>TLS_URI;
 // '' for a key nothing replaces (the password stays, a host or port the TLS URI carries is kept for apps that build their own)
 export const replacedBy = (key: string, tlsNames: readonly string[]) => (/^(uri|url|dsn)$/i.test(key) ? tlsNames.find((n) => n.endsWith('TLS_URI')) ?? '' : '');
 // the workload change as a snippet to copy: the variables and the ca.crt mount in the container, the Secret's volume in the pod
-export function tlsSnippet(x: Tls, vars: readonly { name: string; value: string }[], secret: string): string {
+export function tlsSnippet(x: Tls, rec: ServedTls, secret: string): string {
   const vol = `${x.cert}-ca`.slice(0, 63);
-  return [`# ${x.app}: in the container that connects to ${x.target}`, 'env:', ...vars.flatMap((v) => [`  - name: ${v.name}`, `    value: ${JSON.stringify(v.value)}`]),
-    'volumeMounts:', `  - name: ${vol}`, `    mountPath: /etc/tls/${x.cert}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
+  return [`# ${x.app}: in the container that connects to ${x.target}`, 'env:', ...rec.variables.flatMap((v) => [`  - name: ${v.name}`, `    value: ${JSON.stringify(v.value)}`]),
+    'volumeMounts:', `  - name: ${vol}`, `    mountPath: ${rec.mount.slice(0, rec.mount.lastIndexOf('/'))}`, '    readOnly: true', `# ${x.app}: in the pod`, 'volumes:', `  - name: ${vol}`, '    secret:', `      secretName: ${secret}`, '      items:', '        - key: ca.crt', '          path: ca.crt'].join('\n');
 }
 // cold test 12 C3, one naming rule for every attachable: a block attached to another is named <target>-<kind> (on the
 // service itself, its kind alone), so what the promoter generates from it, <service>-<block>-<environment>, reads
@@ -1136,13 +1139,6 @@ export function extendMinutes(expires: string | undefined, now: number, add: num
 }
 
 // ── cold test 2 (2026-12-14) ──
-// M2: the variable name an app usually reads a key under: the configuration's name and the key, in capitals
-// (postgresql's uri reads POSTGRESQL_URI), never a bare lower-case key; a key already in that form stays
-export function envSuggest(cfg: string, key: string): string {
-  const up = (s: string) => s.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase();
-  const p = up(cfg), k = up(key);
-  return k.startsWith(p + '_') ? k : `${p}_${k}`;
-}
 // M3: what an offering gives when nothing is changed, in words: each default its schema sets, with its unit
 // C7 (cold test 3): a backup's schedule comes first, in words; a choice reads with the label its schema gives it
 // (x-pacto-labels, cold test 11 C16), never its code; a database's own retention is
@@ -1250,23 +1246,19 @@ function seedRoute(c: Canvas, svc: CNode, cfg: string, g: string, port: string) 
 // whether a gateway and a service share no environment, once Pacto read where both run
 export const apartOf = (gw: { envs: readonly string[] }, svc: { envs: readonly string[] }) => !!(gw.envs.length && svc.envs.length && !gw.envs.some((e) => svc.envs.includes(e)));
 // What Pacto read of a gateway: its owner team, where its Stages run and its base domain in each (unread: undefined)
-export type GwFacts = { owner: string; envs: readonly string[]; running?: readonly string[]; domains?: Readonly<Record<string, string>>; certs?: readonly string[] };
+// addresses and address: where the service answers through it, served (GET /api/fleet/gateway-fit, pkg/prereq AddressesOf)
+export type GwFacts = { owner: string; envs: readonly string[]; running?: readonly string[]; domains?: Readonly<Record<string, string>>; certs?: readonly string[]; addresses?: readonly { env: string; host: string }[]; address?: string };
 // The one rule of what an environment may set (cold test 11 B2): only a field its offering's schema marks tunable
 // (x-pacto-tier, pkg/validation TierNotTunable, the check the fleet runs on every published revision); a field set
 // once in the contract keeps one value in every environment. Read from catalog data, the same for every block kind.
 export const tunable = (o: { tune: readonly { k: string; p?: { tier?: string } }[] } | undefined, k: string) => o?.tune.find((t) => t.k === k)?.p?.tier === 'tunable';
-// The host rule: <service>.<env>.<base> where the host may differ per environment, so no two environments share one; a
-// base domain that already names the environment (test.apps.example.io) is not named twice. A host set once in the
-// contract is <service>.<base>, the same in every environment. '' with no base domain.
-export { hostFor };
-// r5 B4: the public address of a block named label in each environment the service runs in: the one set apart for it,
-// else the host rule under the gateway's base domain there ('' when the gateway has none or it is unread). perEnv false
-// (the host is set once in the contract): every environment lists the one address, the first one set or built.
-export function addressesOf(label: string, gw: GwFacts | undefined, envs: readonly string[], own: Readonly<Record<string, string>> = {}, perEnv = true) {
-  const lines = envs.map((env) => ({ env, host: own[env] || hostFor(label, env, gw?.domains?.[env] ?? '', perEnv) }));
-  if (perEnv) return lines;
-  const one = envs.map((e) => own[e]).find(Boolean) || lines.find((l) => l.host)?.host || '';
-  return envs.map((env) => ({ env, host: one }));
+// r5 B4: the public address of the service in each environment it runs in: the one set apart for it, else the address
+// the server's host rule gives under the gateway's base domain there (gw.addresses, pkg/prereq HostFor; '' while unread or
+// where the gateway has none). perEnv false (the host is set once in the contract): every environment lists the one
+// address, the first one set, else the server's (gw.address).
+export function addressesOf(gw: GwFacts | undefined, envs: readonly string[], own: Readonly<Record<string, string>> = {}, perEnv = true) {
+  if (!perEnv) { const one = envs.map((e) => own[e]).find(Boolean) || gw?.address || ''; return envs.map((env) => ({ env, host: one })); }
+  return envs.map((env) => ({ env, host: own[env] || gw?.addresses?.find((a) => a.env === env)?.host || '' }));
 }
 // Where both sides run, checked the moment two services are connected (cold test 4, B2): what the plan notes as
 // RouteServesNoEnvironment, said at once; '' when they share an environment or Pacto has not read where one of them runs.
@@ -1301,7 +1293,7 @@ export function gatewayNote(gw: { name: string; owner: string; envs: readonly st
 // gateway runs in too, its public address, and the ones it does not serve and why; Can't tell until Pacto read both
 // route: what it routes, in words (its interface, never the generated configuration name); envs: where the version that
 // has the route runs (cold test 10 C16); host: its address, one for every environment or each environment's own
-// said: the route's open prerequisites in one combined status (data/prereq.ts routeSaid): the row never reads OK over them
+// said: the route's one combined status, served (pkg/prereq RoutesOf): the row never reads OK over it
 export function routeStatus(route: string, gw: ({ name: string } & GwFacts) | undefined, envs: readonly string[], host: string | readonly { env: string; host: string }[], said = ''): { tone: string; word: string; what: string } {
   if (!gw || !envs.length || !gw.envs.length) return { tone: 'unknown', word: "Can't tell", what: `routes ${route} through it; Pacto has not read where both run` };
   const serves = envs.filter((e) => gw.envs.includes(e)), not = envs.filter((e) => !serves.includes(e));
@@ -1406,6 +1398,3 @@ export function coveredSchema<S extends { properties?: Record<string, unknown>; 
   const drop = new Set([...cov.fields, ...(cov.host ? ['host'] : [])]);
   return { ...sc, properties: Object.fromEntries(Object.entries(sc.properties).filter(([k]) => !drop.has(k))), required: (sc.required ?? []).filter((k) => !drop.has(k)) };
 }
-// R14-17 (RC67): the variables a certificate on a block gives the app, one source for the connection panel (ConnectionEnv)
-// and the temporary environment's line, so one never says the app receives nothing while the other names POSTGRESQL_SSLROOTCERT
-export const tlsVarsOn = (c: Canvas, target: string, offering: string, fam = '') => tlsOf(c, target).flatMap((t) => tlsVars(t, { offering, fam }));
