@@ -22,6 +22,7 @@ const api = vi.hoisted(() => ({
   fleetDeclare: vi.fn(),
   // R15-forms: the field rules (POST /api/field-check) hold every value these tests type
   fieldCheck: vi.fn(async () => ({ refusals: [] })),
+  fieldRules: vi.fn(),
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
@@ -34,6 +35,7 @@ import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
 import { resetCore } from '../core.ts';
+import { fieldRules } from '../fieldRules.svelte.ts';
 import AreaPage from '../../testdata/AreaPage.svelte';
 import EnvPanel from '../../views/delivery/EnvPanel.svelte';
 import { pages } from '../../views/arrives/index.ts';
@@ -44,6 +46,8 @@ import { route as resolve, type Route } from '../../router.ts';
 import * as drafts from '../draftStore.ts';
 
 const at = (hash: string) => { const r = resolve(hash); if (r.kind !== 'area') throw new Error(hash + ' is not ported'); return r.route as Route; };
+// the served field rules' bounds (GET /api/field-rules)
+const RULES = { namePattern: '^[a-z]+$', nameMax: 63, reasonMax: 500, exceptionDays: 30, rules: [], sourceFields: {} };
 const meta = { asOf: '2026-11-30T10:00:00Z', completeness: 'complete' };
 const ENV = {
   environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod' }, environments: [],
@@ -52,7 +56,7 @@ const ENV = {
 
 describe('the arrives-with routes (M10)', () => {
   // the unsaved changes bar every Build page draws reads the joined clusters: unread by default, a test answers its own
-  beforeEach(() => { resetCore(); for (const f of Object.values(api)) f.mockReset(); api.fleetClusters.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.blockList.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.audit.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); document.body.innerHTML = ''; });
+  beforeEach(() => { resetCore(); for (const f of Object.values(api)) f.mockReset(); api.fleetClusters.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.blockList.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.audit.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.fieldRules.mockResolvedValue(RULES); document.body.innerHTML = ''; });
 
   it('reads the platform map from the ladders of the environments read and the catalog', async () => {
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
@@ -496,7 +500,7 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   // #600 M15l: the advisory page's security words and flows, one per finding of the product audit's security group
-  it('says the VEX statement is a download, shows the exception on the revision and keeps one CLI line and one Audit log link', () => {
+  it('says the VEX statement is a download, shows the exception on the revision and keeps one CLI line and one Audit log link', async () => {
     const draw = (hash: string, data: object = {}) => { location.hash = hash; const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(hash), ...data } }); flushSync(); const b = document.body.cloneNode(true) as HTMLElement; unmount(app); document.body.innerHTML = ''; location.hash = ''; return b; };
     const exc = { until: '2026-12-20', signer: 'ana@acme.io', reason: 'not reachable' };
     const adv = { query: 'CVE-1', asOf: '2026-12-01T00:00:00Z', completeness: 'complete', total: 2, summary: { affected: 2, notAffected: 0, underInvestigation: 0, unknown: 0, notFound: 0, services: 2, owners: 1, consumers: 0 }, items: [
@@ -519,6 +523,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(fit.querySelector('[data-fitexc]')!.textContent).toContain('expires 2026-12-20, signed by ana@acme.io · not reachable');
     expect([...fit.querySelectorAll('[data-fitexc] a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Change expiry', '#/vulnerabilities/CVE-1?do=exception&exc=update%3Apay'], ['Withdraw', '#/vulnerabilities/CVE-1?do=exception&exc=withdraw%3Apay']]);
     // P13: the exception drawer prints the form's one CLI line; P6: ?exc= opens the form on that exception; P5: expires
+    // the bound is the served one (GET /api/field-rules): the drawer is drawn once it landed
+    await vi.waitFor(() => expect(fieldRules()).not.toBeNull());
     const d = draw('#/vulnerabilities/CVE-1?do=exception&exc=update:pay', { adv, gates: null, aud });
     const drawer = d.querySelector('.drawer') ?? d;
     expect([...drawer.querySelectorAll('.mono')].filter((x) => /pacto block plan/.test(x.textContent ?? ''))).toHaveLength(1);

@@ -15,7 +15,7 @@ const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
-it('the rule: known teams only, and a pick that leaves the person without the right says so', () => {
+it('the rule: known teams only, and a pick that leaves the person without the right says so', async () => {
   expect(ownerChoices(['b', 'a'], 'c')).toEqual(['a', 'b', 'c']);
   expect(ownerChoices(null)).toBeNull();
   const mine = (t: string): May => (t === 'payments' ? { may: 'allowed', why: '', who: t } : { may: 'refused', why: 'x', who: t, ask: 'draft' });
@@ -29,7 +29,9 @@ it('the rule: known teams only, and a pick that leaves the person without the ri
   expect(ownerLossWords('pay', 'payments', 'billing', (t) => (t === 'billing' ? mine(t) : reading()))).toBe('');
   // the builder's service form reads the same choices: an unknown team cannot be picked
   expect(serviceSchema(true, true, ['payments', 'billing']).properties!.owner.enum).toEqual(['payments', 'billing']);
-  expect(serviceSchema(true).properties!.owner.pattern).toBeTruthy();
+  // with no teams read, the owner takes the served name shape (GET /api/field-rules) once it lands
+  vi.spyOn(api, 'fieldRules').mockResolvedValue({ namePattern: '^[a-z]+$', nameMax: 63, reasonMax: 500, exceptionDays: 30, rules: [], sourceFields: {} });
+  await vi.waitFor(() => expect(serviceSchema(true).properties!.owner.pattern).toBe('^[a-z]+$'));
   // R7-15: a published service's owner changes through Change owner alone, never a second field in the builder
   expect(serviceSchema(false, true, ['payments']).properties!.owner).toBeUndefined();
 });
