@@ -198,7 +198,7 @@ func TestAutonomyGateRefuses(t *testing.T) {
 	noStore := ready
 	noStore.Conditions = []Condition{readyGuarded(), {Type: ConditionRecordStoreReady, Status: "False"}}
 	fails("no record store", autonomy(LevelAdvise, LevelAutoNonBreaking, noStore, ClassHuman, running), "no-record-store")
-	if v := verdict(t, autonomy(LevelAdvise, LevelAutoNonBreaking, noStore, ClassHuman, running), GateAutonomy); strings.Contains(v.Message, "no-record-store") || v.Citation["blocker"] != BlockerNoRecordStore {
+	if v := verdict(t, autonomy(LevelAdvise, LevelAutoNonBreaking, noStore, ClassHuman, running), GateAutonomy); strings.Contains(v.Message, "no-record-store") || v.Citation["blocker"] != BlockerNoRecordStore || v.Citation["next"] != blockerFix[BlockerNoRecordStore] {
 		t.Fatalf("the blocker kind is the citation's key, never the sentence: %+v", v)
 	}
 	if p := autonomy(LevelObserve, LevelAdvise, noStore, ClassHuman, running); p.Predicted != PredictHeld {

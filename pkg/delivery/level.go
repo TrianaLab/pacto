@@ -138,7 +138,7 @@ func autonomyGate(in PlanInput, p *Plan) {
 		// its words alone (unified audit RC22: no raw code in a sentence)
 		v.Message = why
 		if kind != "" {
-			v.Citation["blocker"] = kind
+			v.Citation["blocker"], v.Citation["next"] = kind, blockerFix[kind]
 		}
 		return
 	}
@@ -172,6 +172,15 @@ func lowerRefusal(class ActorClass, from, to Level) string {
 		return "the promoter only steps a Stage down one level from an automatic level"
 	}
 	return ""
+}
+
+// blockerFix is the way forward from each blocker that refuses a raise
+// outright (docs/autonomy-reference.md, Blockers): the step a person takes,
+// in words, so a refused raise never ends at its reason.
+var blockerFix = map[string]string{
+	BlockerUnlabelledApplyRef: "label the applyRef " + ApplyRefLabel + ", then ask again",
+	BlockerNoObservedDigest:   "point the GitOps source at a digest-addressed artifact, then ask again",
+	BlockerNoRecordStore:      "turn on the recorder for this Stage, then ask again",
 }
 
 // raiseRefusal is why a raise is refused outright, and the blocker kind
