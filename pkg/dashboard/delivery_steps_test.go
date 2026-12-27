@@ -214,12 +214,12 @@ func TestJudgeOnTheLadder(t *testing.T) {
 		{Gate: delivery.GateReadiness, Result: delivery.Fail}, {Gate: delivery.GateErrorBudget, Result: delivery.Unknown}}})
 	restore := operation("prod", "r", "s", delivery.OperationStatus{Phase: delivery.PhaseHeld})
 	restore.Spec.Type = delivery.TypeRestore
-	expect(t, judgeAll(states, holds, gates, []*delivery.OperationObject{&o, &restore}) == 1, "one held release")
+	expect(t, judgeAll(states, holds, gates, []*delivery.OperationObject{&o, &restore}, gateJudgement{}) == 1, "one held release")
 	expect(t, states[GateTypeReadiness] == GateHolding && states[GateTypeBudget] == GateUnknown && states[GateTypePerson] == GateHolding, "%v", states)
 	expect(t, holds[GateTypeReadiness] == 1 && holds[GateTypePerson] == 1 && holds[GateTypeBudget] == 0, "%v", holds)
 	// an unknown never clears a holding state
 	o2 := operation("prod", "q", "s", delivery.OperationStatus{Phase: delivery.PhaseRunning, Verdicts: []delivery.Verdict{{Gate: delivery.GateReadiness, Result: delivery.Unknown}}})
-	judge(states, holds, gates, &o2)
+	judge(states, holds, gates, &o2, gateJudgement{})
 	expect(t, states[GateTypeReadiness] == GateHolding, "%v", states)
 	hs := gateHolds([]DeliveryLadder{
 		{Segments: []LadderSegment{{From: "a", To: "b", Gates: []SegmentGate{{Type: GateTypeReadiness, Holds: 2, State: GateHolding}, {Type: GateTypeBudget, State: GateUnknown}}}}},

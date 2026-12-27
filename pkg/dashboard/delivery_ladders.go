@@ -437,13 +437,16 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 			g.on = map[string]bool{key: true}
 			byType[g.Type] = &g
 		}
-		seg.Held += judgeAll(states, holds, base, opsOf[key])
+		seg.Held += judgeAll(states, holds, base, opsOf[key], gateJudgement{env: st.Spec.Environment, stage: key})
 	}
-	// waves and an error budget are one progressive rollout (GateGroups): a Stage runs it once whichever it declares
-	if w, b := byType[GateTypeWaves], byType[GateTypeBudget]; w != nil && b != nil {
-		on := maps.Clone(w.on)
-		maps.Copy(on, b.on)
-		w.on, b.on = on, on
+	// the gates of one group (facts.GateGroup: waves and an error budget are one progressive rollout) run on the same
+	// Stages: a Stage runs the group once whichever of its gates it declares
+	for t, g := range byType {
+		for u, h := range byType {
+			if t != u && facts.GateGroup(t) == facts.GateGroup(u) {
+				maps.Copy(g.on, h.on)
+			}
+		}
 	}
 	for _, t := range gateTypeOrder {
 		g := byType[t]
@@ -489,12 +492,16 @@ func readinessRuleOf(lo, hi, undeclared int) string {
 // tell is unknown; one a person approved or accepted past is clear. Only a
 // change that moves a version passes a step's release gates: a held restore,
 // backup or any other one-off request is never counted as the step waiting
-// (cold test 17 C9); judge reports whether o is one.
-func judge(states map[string]string, holds map[string]int, gates []SegmentGate, o *delivery.OperationObject) bool {
+// (cold test 17 C9); judge reports whether o is one. at is the Stage o moves on (its environment and key): o is
+// judged as the Stage's own step evaluation judges a change (judgementOf on its environment), so a gate the Stage does
+// not run here never holds the ladder's step (RC10 debt 2: one judgement, never a step-less second one).
+func judge(states map[string]string, holds map[string]int, gates []SegmentGate, o *delivery.OperationObject, at gateJudgement) bool {
 	if _, release := promotionVerbs[o.Spec.Type]; !release {
 		return false
 	}
-	for _, r := range judgeGates(gates, judgementOf(o, "", "")) {
+	j := judgementOf(o, at.env, "")
+	j.stage = at.stage
+	for _, r := range judgeGates(gates, j) {
 		switch r.Result {
 		case StepFail, StepWaiting:
 			states[r.Type] = GateHolding
@@ -510,10 +517,10 @@ func judge(states map[string]string, holds map[string]int, gates []SegmentGate, 
 
 // judgeAll judges each of ops on gates (judge) and counts the release changes
 // among them held for a person's decision.
-func judgeAll(states map[string]string, holds map[string]int, gates []SegmentGate, ops []*delivery.OperationObject) int {
+func judgeAll(states map[string]string, holds map[string]int, gates []SegmentGate, ops []*delivery.OperationObject, at gateJudgement) int {
 	held := 0
 	for _, o := range ops {
-		if judge(states, holds, gates, o) && o.Status.Phase == delivery.PhaseHeld {
+		if judge(states, holds, gates, o, at) && o.Status.Phase == delivery.PhaseHeld {
 			held++
 		}
 	}

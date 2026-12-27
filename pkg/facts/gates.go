@@ -51,8 +51,10 @@ func init() {
 	liveKeys["ladder.tone"] = true
 }
 
-// gateName is the one name a gate type is listed under: waves and an error budget are one progressive rollout.
-func gateName(t string) string {
+// GateGroup is the one gate a gate type is part of: waves and an error budget are one progressive rollout. It is the only
+// place that says so: the ladder step merges the Stages a group runs on by it, the step evaluation folds a group's results
+// by it and every list draws one gate per group by it (RC10 debt 2).
+func GateGroup(t string) string {
 	if t == "waves" || t == "budget" || t == "errorBudget" {
 		return "rollout"
 	}
@@ -123,10 +125,10 @@ func GateGroups(gs []LadderGate) []string {
 	seen := map[string]bool{}
 	for _, platformFirst := range []bool{true, false} {
 		for i, g := range gs {
-			if g.Platform != platformFirst || seen[gateName(g.Type)] {
+			if g.Platform != platformFirst || seen[GateGroup(g.Type)] {
 				continue
 			}
-			seen[gateName(g.Type)] = true
+			seen[GateGroup(g.Type)] = true
 			switch {
 			case afterRelease[g.Type]:
 				out[i] = "after"
