@@ -38,6 +38,10 @@ const (
 	OutsidePlanDelayed = "delayed"
 )
 
+// OutsidePlanOutcomes is every outcome an outside-plan record names: Check
+// refuses any other.
+var OutsidePlanOutcomes = []string{OutsidePlanAttempted, OutsidePlanApplied, OutsidePlanNotRecorded, OutsidePlanDelayed}
+
 // OutsidePlanActionPrefix starts the io.pacto.action of every outside-plan
 // record, so a reader badges them "outside a plan".
 const OutsidePlanActionPrefix = "outsidePlan"
@@ -116,17 +120,15 @@ func (p OutsidePlan) Check() error {
 	if _, err := time.Parse(time.RFC3339, p.At); err != nil {
 		return fmt.Errorf("at %q: want RFC 3339", p.At)
 	}
-	switch p.Outcome {
-	case OutsidePlanAttempted, OutsidePlanApplied:
+	switch {
+	case !slices.Contains(OutsidePlanOutcomes, p.Outcome):
+		return fmt.Errorf("outcome %q is not attempted, applied, not-recorded or delayed", p.Outcome)
+	case p.Outcome == OutsidePlanAttempted || p.Outcome == OutsidePlanApplied:
 		if p.Kind == "" || p.Name == "" || p.Operation == "" {
 			return errors.New("a write record needs its operation, kind and name")
 		}
-	case OutsidePlanNotRecorded, OutsidePlanDelayed:
-		if p.Count <= 0 {
-			return errors.New("a " + p.Outcome + " record needs a count")
-		}
-	default:
-		return fmt.Errorf("outcome %q is not attempted, applied, not-recorded or delayed", p.Outcome)
+	case p.Count <= 0: // not-recorded or delayed
+		return errors.New("a " + p.Outcome + " record needs a count")
 	}
 	return nil
 }

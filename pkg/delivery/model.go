@@ -116,6 +116,10 @@ const (
 	AcceptUnknown Decision = "accept-unknown"
 )
 
+// Decisions is every decision a person answers an operation with: the
+// lifecycle refuses any other (NotADecision).
+var Decisions = []Decision{Approve, AcceptUnknown, Reject}
+
 // ActorClass is who raised an operation, as the promoter classifies the
 // apiserver identity. It is derived, never asserted by the client.
 type ActorClass string

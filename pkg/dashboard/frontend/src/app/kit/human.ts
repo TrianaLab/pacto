@@ -5,8 +5,8 @@ import { TEAM_KEYS, teamSaid } from '../../lib/team.ts';
 import { actorWord } from '../../lib/format.ts';
 import { localClock, durText } from './kit.ts';
 import { GATE_WORDS, DRAWN_AS, GATE_ID, WHO_APPROVES } from './vocab.ts';
+import { actionIs, actionPast, actionNoun, actionsWith } from '../data/actions.ts';
 
-const OPS: Record<string, string> = { restart: 'Restart', pause: 'Freeze', freeze: 'Freeze', resume: 'Unfreeze', unfreeze: 'Unfreeze', 'scale-override': 'Scale', 'rotate-secret': 'Secret rotation', promote: 'Promotion', rollback: 'Roll back', backup: 'Backup', restore: 'Restore' };
 // the acronyms a code spells (W39: never "Aws rds"); each reads in capitals wherever a code turns into words
 const ACRONYM = new Set(['aws', 'rds', 'gcp', 'gcs', 's3', 'iam', 'oci', 'cve', 'vex', 'sbom', 'tls', 'dns', 'api', 'url', 'uri', 'oidc', 'ci', 'cd', 'id', 'http', 'https', 'sql', 'mcp', 'pitr', 'slo', 'sla', 'k8s', 'crd', 'xrd', 'json', 'yaml', 'sso']);
 const acr = (s: string) => s.replace(/\b[a-z][a-z0-9]*\b/g, (w) => (ACRONYM.has(w) ? w.toUpperCase() : w));
@@ -22,12 +22,9 @@ const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDut
 // The day-2 operations (unified audit round 1, U12, RC11): a restart, freeze, scale or secret rotation is an operation
 // record, never a promotion. dayTwo names one by its type (a full type or its last segment) as a noun ('Restart') and in
 // the past tense ('restarted'), or null for a promotion, a rollback or an autonomy change; every row, record page and
-// Timeline reads it from here.
-const PAST: Record<string, string> = { restart: 'restarted', pause: 'froze', freeze: 'froze', resume: 'unfroze', unfreeze: 'unfroze', 'scale-override': 'scaled', 'rotate-secret': 'rotated the secret of', backup: 'backed up', restore: 'restored' };
-export const dayTwo = (type?: string): { noun: string; past: string } | null => { const k = (type ?? '').split('/').pop() ?? ''; return PAST[k] ? { noun: OPS[k], past: PAST[k] } : null; };
-// opPast: an action an Audit log row names in the past tense: a day-2 operation, a promotion or a rollback ('' for any
-// other action)
-export const opPast = (a?: string): string => dayTwo(a)?.past ?? ({ promote: 'promoted', rollback: 'rolled back' } as Record<string, string>)[a ?? ''] ?? '';
+// Timeline reads it from here. RC33: which actions are operations, their nouns and their past tense are the Audit log's one
+// vocabulary (pkg/auditlog Actions, data/actions.ts), never a table of ours.
+export const dayTwo = (type?: string): { noun: string; past: string } | null => { const k = (type ?? '').split('/').pop() ?? ''; return actionIs(k, 'operation') ? { noun: actionNoun(k), past: actionPast(k) } : null; };
 
 // opTitle (V24, R18-38): what a waiting decision of a type that is no promotion asks, in words: 'Approve a new signer for
 // audit-log in prod', never 'Approve the trust of' or 'the adopt of'
@@ -46,11 +43,16 @@ const CLUSTER_SRC = /^targets-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 const clusterNames = new Map<string, string>();
 export const nameClusters = (cs: readonly { uid?: string; name?: string }[]) => { for (const c of cs) if (c.uid && c.name) clusterNames.set(c.uid, c.name); };
 export const isClusterSource = (name: string) => CLUSTER_SRC.test(name);
+// the operation types an operation's generated name may end in: every action the server names an operation of (RC33);
+// inside prose, only the day-2 operations' (a promotion's name stays as written there)
+const alt = (ts: string[]) => ts.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+const OP_NAME = new RegExp(`^(.+?)-(${alt(actionsWith((s) => !!s.noun))})-\\d+(?:-[a-z-]+)?$`);
+const OP_IN_PROSE = new RegExp(`\\b[a-z][\\w-]*-(?:${alt(actionsWith((s) => !!s.is?.includes('operation')))})-\\d+(?:-[a-z-]+)?\\b`, 'g');
 export function operationName(name: string): string {
   const cl = name.match(CLUSTER_SRC);
   if (cl) return clusterNames.has(cl[1]) ? `cluster ${clusterNames.get(cl[1])}` : 'a member cluster';
-  const m = name.match(/^(.+?)-(restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret|promote|rollback|backup|restore)-\d+(?:-[a-z-]+)?$/);
-  return m ? `${OPS[m[2]]} of ${m[1]}` : name;
+  const m = name.match(OP_NAME);
+  return m ? `${actionNoun(m[2])} of ${m[1]}` : name;
 }
 
 // digest: a content digest reads as its first 12 hexadecimal characters; the full one stays behind Code
@@ -164,4 +166,4 @@ export const humanText = (s: string): string => localClock(digest(actorWord(fiel
   .replace(/\bapplication\/[a-z0-9.-]+\+(?:json|yaml|tar|gzip)s?\b/gi, (m) => human(m))
   // a Go duration inside a sentence (1h0m0s, 168h) reads in units (W38)
   .replace(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)\b/g, (m) => durText(m))
-  .replace(/\b[a-z][\w-]*-(?:restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret)-\d+(?:-[a-z-]+)?\b/g, operationName))));
+  .replace(OP_IN_PROSE, operationName))));

@@ -8,12 +8,20 @@ import (
 func TestGroupNamesEveryActionsKind(t *testing.T) {
 	for a, want := range map[string]string{
 		"published": GroupPublished, "sbomAttached": GroupPublished, "approved": GroupApproved, "promote": GroupApproved,
-		"provision": GroupApproved, "io.pacto.dev/restart": GroupApproved, "restore": GroupApproved, "pause": GroupWaiting,
-		"held": GroupWaiting, "rollback": GroupWaiting, "break-glass requested": GroupWaiting, "refused": GroupRefused,
-		"retired": GroupOther, "": GroupOther, "x/held": GroupOther, "outsidePlanApplied": GroupOther,
+		"provision": GroupApproved, "restart": GroupApproved, "restore": GroupApproved, "pause": GroupWaiting,
+		"held": GroupWaiting, "rollback": GroupWaiting, "break-glass": GroupWaiting, "refused": GroupRefused, "rejected": GroupRefused,
+		"retired": GroupOther, "": GroupOther, "x/held": GroupOther, "outsidePlanApplied": GroupWaiting,
 	} {
 		if got := Group(a); got != want {
 			t.Errorf("Group(%q) = %q, want %q", a, got, want)
+		}
+	}
+}
+
+func TestWordsReadsTheVocabularyElseTheAction(t *testing.T) {
+	for a, want := range map[string]string{"": "stored", "sbomAttached": "SBOM attached", "approved": "approved", "asked for a restore of": "asked for a restore of"} {
+		if got := Words(a); got != want {
+			t.Errorf("Words(%q) = %q, want %q", a, got, want)
 		}
 	}
 }

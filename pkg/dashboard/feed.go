@@ -14,6 +14,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
@@ -416,8 +417,6 @@ func stageRef(q *fleet.Query, st delivery.StageObject) productview.ProductRef {
 
 var promotionVerbs = map[string]string{delivery.TypePromote: "promoted", delivery.TypeRollback: "rolled back", delivery.TypeOverride: "overridden"}
 
-var decisionVerbs = map[delivery.Decision]string{delivery.Approve: "approved", delivery.Reject: "rejected", delivery.AcceptUnknown: "accepted the unknowns of"}
-
 // entryEvents are the promotion e is, when it moved a Stage at or after
 // start, and the approvals it consumed at or after start.
 func entryEvents(st delivery.StageObject, e delivery.HistoryEntry, ref productview.ProductRef, start time.Time) []FeedEvent {
@@ -435,7 +434,7 @@ func entryEvents(st delivery.StageObject, e delivery.HistoryEntry, ref productvi
 	for _, a := range e.Approvals {
 		if at, ok := timeAtOrAfter(a.AuthTime, start); ok {
 			out = append(out, FeedEvent{At: at, Type: FeedApproval, Entity: ref, Actor: a.By, Source: "delivery", Record: a.Record,
-				Text: a.By + " " + cmp.Or(decisionVerbs[a.Decision], string(a.Decision)) + " a change to " + where + reasonOf(a.Note)})
+				Text: a.By + " " + auditlog.Words(string(a.Decision)) + " a change to " + where + reasonOf(a.Note)})
 		}
 	}
 	return out

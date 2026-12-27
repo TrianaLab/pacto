@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { kindWord, actWord, AUD_SIGS, type AuditEvent, type AuditPage, AUD_RANGES } from '../data/ax/reads.ts';
+  import { kindWord, actionWords, AUD_SIGS, type AuditEvent, type AuditPage, AUD_RANGES } from '../data/ax/reads.ts';
   import { regsDown } from '../data/facts.ts';
   import type { Snippet } from 'svelte';
   // timelineFilters() (#600 M16 phase 5): the Timeline's filter row. Who | Where | When (with Yesterday) and Search, with
@@ -26,7 +26,7 @@
   const range = $derived(q.get('range') || '');
   // R10-36: a filter with one value to choose filters nothing: it is offered once it has two, or while it is set
   const many = (o: Opt[], k: string) => o.length > 1 || !!q.get(k);
-  const kindOpts = $derived(opts(F?.kinds, kindWord)), actOpts = $derived(opts(F?.actions, actWord)), objOpts = $derived(opts(F?.objects));
+  const kindOpts = $derived(opts(F?.kinds, kindWord)), actOpts = $derived(opts(F?.actions, actionWords(page))), objOpts = $derived(opts(F?.objects));
   const more = $derived(['reg', 'sig', 'type', 'act', 'obj'].some((k) => !!q.get(k)));
   // R6-09 (RC52): the search writes its own page's address only: a pause that ends after the person left (Audit, then
   // Metrics) never carries q onto the page they went to
@@ -50,4 +50,4 @@
     {#if many(kindOpts, 'type')}<Lbx id="af-type" key="type" label="Object" multi ph="Find an object type" groups={[['', kindOpts]]} />{/if}
     {#if many(actOpts, 'act')}<Lbx id="af-act" key="act" label="Action" multi ph="Find an action" groups={[['', actOpts]]} />{/if}
     {#if many(objOpts, 'obj')}<Lbx id="af-obj" key="obj" label="Service or block" multi ph="Find a service or block" groups={[['', objOpts]]} />{/if}
-  </div>{@render extra?.()}</details></div><LbxChips items={[['actor', 'who', identity], ['env', 'where'], ['reg', 'registry'], ['sig', 'signature'], ['type', 'object', kindWord], ['act', 'action', actWord], ['did', 'who'], ['obj', 'service or block']]} />
+  </div>{@render extra?.()}</details></div><LbxChips items={[['actor', 'who', identity], ['env', 'where'], ['reg', 'registry'], ['sig', 'signature'], ['type', 'object', kindWord], ['act', 'action', actionWords(page)], ['did', 'who'], ['obj', 'service or block']]} />

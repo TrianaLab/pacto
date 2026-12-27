@@ -18,7 +18,7 @@ import { api, type DeliveryOperation } from '../../../lib/api.ts';
 import { mFocus, lgCols, shortWhy, flipPlay, ladderCode, ladSrc, whereRuns, targetGroups, TG_KEY, movesOn } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import EnvGrid from './EnvGrid.svelte';
-import DlvHistoryView, { PROMOTIONS, PROMOTION_ACTS } from './DlvHistoryView.svelte';
+import DlvHistoryView, { PROMOTIONS } from './DlvHistoryView.svelte';
 import { auditQuery, AUD_FILTERS } from '../../data/ax/reads.ts';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
 import type { Route } from '../../router.ts';
@@ -875,7 +875,7 @@ describe('Delivery pages', () => {
   });
 
   it('History is the Timeline filtered to promotions: sentence rows, its filters and the same Audit log', async () => {
-    const ev = (i: number, action: string) => ({ registry: 'demo.pacto.local', repository: `decisions/prod/s${i}`, digest: `sha256:${i}`, kind: PROMOTIONS, action, actor: 'alice@example.com', object: `s${i}`, environment: 'prod', time: `2026-01-0${i}T09:00:00Z`, verdict: 'verified' as const, tags: ['1.0.0'] });
+    const ev = (i: number, action: string) => ({ registry: 'demo.pacto.local', repository: `decisions/prod/s${i}`, digest: `sha256:${i}`, kind: PROMOTIONS, action, words: action, actor: 'alice@example.com', object: `s${i}`, environment: 'prod', time: `2026-01-0${i}T09:00:00Z`, verdict: 'verified' as const, tags: ['1.0.0'] });
     const page = { events: [ev(2, 'approved'), ev(1, 'rejected')], total: 2, completeness: 'complete' as const, buckets: [], facets: null, registries: [] };
     app = mount(DlvHistoryView, { target: document.body, props: { page: page as never, asOf: '', route: route('/delivery/history?env=prod') } });
     await settle();
@@ -1064,15 +1064,8 @@ describe('the Stage owner line (V03)', () => {
   });
 });
 
-// a live promotion's record carries the operation type's last step as its action (pkg/deliveryrecord index_annotations.go,
-// delivery.TypePromote): History that asks only for the demo's 'promoted' showed a live installation no promotion
-it('History asks for the action the recorder writes for a promotion', async () => {
-  const { readFileSync } = await import('node:fs');
-  const { join } = await import('node:path');
-  const goTypes = readFileSync(join(__dirname, '../../../../../../delivery/types.go'), 'utf8');
-  const promote = goTypes.match(/TypePromote\s*=\s*"[^"]*\/([^"/]+)"/)![1];
-  expect(PROMOTION_ACTS).toContain(promote);
-});
+// a live promotion's record is one History reads: History asks the server's verb decided, and pkg/auditlog
+// TestEveryVerbFindsWhatTheLiveWritersRecord holds the recorder's promote record to it
 
 // (convergence round 3, item 9, RC10) a step's gates are the served ladder.checks rows, decoded as the server wrote them: the
 // map, a node's ports and the panels draw this one list, never a step's gates picked from another ladder or deduped here

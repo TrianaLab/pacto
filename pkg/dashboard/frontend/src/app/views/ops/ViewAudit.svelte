@@ -26,7 +26,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
   import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { zoomUnder, zoomOutKey, audFile, audIso, kindWord, actWord, type AuditPage, type AuditEvent } from './ops.ts';
+  import { zoomUnder, zoomOutKey, audFile, audIso, kindWord, actionWords, type AuditPage, type AuditEvent } from './ops.ts';
   import type { Route } from '../../router.ts';
   import type { AuditQuery } from '../../../lib/api.ts';
 
@@ -77,7 +77,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
   // the view's name: what the person types, else one made of its filters (unified audit round 1, U38: Save has a name field)
   // R6-40: the name a view is offered names every filter it keeps (the environment, the signature, the search and a group's
   // scope too), so a view saved under it never reads as fewer filters than it applies
-  const autoName = $derived([p.get('scope') ?? '', ...sel('act').map(actWord), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...(p.get('scope') ? [] : sel('obj')), ...sel('env'), ...sel('sig').map((s) => `signature ${s}`), (p.get('q') || '').trim() ? `“${(p.get('q') || '').trim()}”` : '', range === 'custom' ? rangeTxt : AUD_RANGES.find((r) => r[0] === range)?.[1]].filter(Boolean).join(' · ') || 'Everything');
+  const autoName = $derived([p.get('scope') ?? '', ...sel('act').map(actionWords(page)), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...(p.get('scope') ? [] : sel('obj')), ...sel('env'), ...sel('sig').map((s) => `signature ${s}`), (p.get('q') || '').trim() ? `“${(p.get('q') || '').trim()}”` : '', range === 'custom' ? rangeTxt : AUD_RANGES.find((r) => r[0] === range)?.[1]].filter(Boolean).join(' · ') || 'Everything');
   // R10-09: the one empty state reads the filters that are on (a time range only when one is chosen: under Any time it never
   // says to widen the range)
   const emptyWhy = $derived(`No event the registries hold matches ${autoName === 'Everything' ? 'the search' : autoName}${range ? '' : ', at any time'}.${range ? ' Choose Any time to look further back.' : ''}${(p.get('q') || '').trim() ? ` The search looked through each event's ${AUD_SEARCH_COVERS}.` : ''}`);
