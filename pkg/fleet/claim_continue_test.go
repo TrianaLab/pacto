@@ -36,7 +36,7 @@ func TestStandingContract(t *testing.T) {
 			"stripe":     {Key: "stripe", Name: "stripe"},
 		},
 		Externals: map[ExternalKey]*ExternalRecord{
-			"stripe": {Key: "stripe", Aliases: []string{"stripe-api"}, Claim: &ExternalClaim{Service: "claimer"},
+			"stripe": {Key: "stripe", Aliases: []string{"stripe-api"}, Catalog: &ExternalCatalogMatch{Entry: "stripe"}, Claim: &ExternalClaim{Service: "claimer"},
 				Vendor: &ExternalVendor{Service: "stripe-api"}},
 			"twilio": {Key: "twilio"},
 		},
@@ -54,6 +54,12 @@ func TestStandingContract(t *testing.T) {
 	snap.Externals["stripe"].Vendor = nil
 	if got := snap.ClaimName("stripe"); got != "stripe" {
 		t.Fatal("identity and alias, first by key:", got)
+	}
+	// sec-c SEC-C3-SUPPLY-01: an identity no catalog entry classifies is a
+	// name a dependency declares, so the service of that name stands for none
+	snap.Services["twilio"] = &ServiceRecord{Key: "twilio", Name: "twilio"}
+	if snap.Standing("twilio") != nil {
+		t.Fatal("an unclassified identity names a standing contract")
 	}
 	if (*FleetSnapshot)(nil).Standing("stripe") != nil {
 		t.Fatal("a nil snapshot holds no standing contract")
