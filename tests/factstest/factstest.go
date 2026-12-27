@@ -120,10 +120,10 @@ func ScopesOf(t testing.TB, q *fleet.Query, n int) Scopes {
 		}
 		for _, l := range pm.Ladders {
 			for st := range l.Gates {
-				sc.Objects["step.gates"] = append(sc.Objects["step.gates"], l.Name+"/"+st)
+				sc.Objects["ladder.checks"] = append(sc.Objects["ladder.checks"], l.Name+"/"+st)
 			}
 		}
-		slices.Sort(sc.Objects["step.gates"])
+		slices.Sort(sc.Objects["ladder.checks"])
 	}
 	return sc
 }

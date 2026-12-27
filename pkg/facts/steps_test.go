@@ -196,18 +196,19 @@ func namedByRepositories(t *testing.T, q *fleet.Query, repos *fleet.EntityList) 
 	return named
 }
 
-// TestStepEvaluationServed (R11-03): the step into a service's environment
-// is served from the one evaluation Live.Steps reads: step.evaluation lists
-// the gates on the way in with their result, measured value, threshold and
-// the step's hold, step.after those judged after release, and
-// stage.evaluation carries the counts, tone and state of the worst step. A
-// ladder step's gates count once per gate, the platform's first, the
-// gates judged after release apart.
+// TestStepEvaluationServed (R11-03, RC10): the step into a service's
+// environment is served as ONE record from the one evaluation Live.Steps
+// reads: step.evaluation carries the counts, tone and state of the worst
+// step, each gate on the way in with its result, the approvals recorded, the
+// consumers the change reaches, the freeze and the pause. A ladder step's
+// gates (ladder.checks) count once per gate, the platform's first, the gates
+// judged after release apart.
 func TestStepEvaluationServed(t *testing.T) {
 	q := genQuery(t, 4)
 	steps := []facts.Step{
 		{Service: "pay", Environment: "prod", Namespace: "a", Name: "pay-prod", Candidate: "1.3.0", State: "clear", Gates: []facts.StepGate{{Type: "check", Result: "pass", In: true}}},
 		{Service: "pay", Environment: "prod", Namespace: "b", Name: "pay-prod", Candidate: "1.3.0", Operation: "op-1", State: "frozen", Frozen: true, Next: "Frozen: incident",
+			Condition: "frozen", HoldWhy: "incident", Consumers: []string{"cart", "orders"}, Approvals: []string{"alice:approve"},
 			Gates: []facts.StepGate{
 				{Type: "budget", Result: "fail", Measured: "12%", Threshold: "at least 25%", Blocking: true, Platform: true, In: true},
 				{Type: "person", Result: "waiting", In: true},
@@ -227,17 +228,17 @@ func TestStepEvaluationServed(t *testing.T) {
 		},
 	}}
 	ev, err := facts.Compute(in, "step.evaluation", facts.Scope{Object: "pay/prod"})
-	if err != nil || !ev.Known || ev.Total != 3 {
-		t.Fatalf("step.evaluation = %+v, %v: the worst step's three gates on the way in", ev, err)
+	if err != nil || !ev.Known || ev.Total != 1 {
+		t.Fatalf("step.evaluation = %+v, %v: one record", ev, err)
 	}
-	wantQuery(t, "gate", ev.Rows[0], map[string]string{"type": "budget", "result": "fail", "measured": "12%", "threshold": "at least 25%", "blocking": "true", "effect": "frozen", "stage": "b/pay-prod", "candidate": "1.3.0"})
-	if after, _ := facts.Compute(in, "step.after", facts.Scope{Object: "pay/prod"}); after.Total != 1 {
-		t.Errorf("step.after = %v", after.Rows)
+	wantQuery(t, "step.evaluation", ev.Rows[0], map[string]string{"gates": "3", "platformGates": "1", "fail": "1", "waiting": "1", "notRun": "1", "pass": "0", "gatesTone": "warn",
+		"step": "frozen", "operation": "op-1", "candidate": "1.3.0", "frozen": "true", "frozenReason": "incident", "consumersKnown": "true", "approval": "alice:approve"})
+	v, _ := url.ParseQuery(ev.Rows[0])
+	if !slices.Equal(v["gate"], []string{"budget:fail", "person:waiting", "readiness:notrun"}) || !slices.Equal(v["consumer"], []string{"cart", "orders"}) {
+		t.Errorf("the record's gates %v and consumers %v", v["gate"], v["consumer"])
 	}
-	st, _ := facts.Compute(in, "stage.evaluation", facts.Scope{Object: "pay/prod"})
-	wantQuery(t, "stage.evaluation", st.Rows[0], map[string]string{"gates": "3", "platformGates": "1", "fail": "1", "waiting": "1", "notRun": "1", "pass": "0", "gatesTone": "warn", "step": "frozen", "operation": "op-1", "candidate": "1.3.0"})
-	if dev, _ := facts.Compute(in, "stage.evaluation", facts.Scope{Object: "pay/dev"}); dev.Known && strings.Contains(dev.Rows[0], "gatesTone=warn") {
-		t.Errorf("dev reads prod's gates: %v", dev.Rows)
+	if dev, _ := facts.Compute(in, "step.evaluation", facts.Scope{Object: "pay/dev"}); dev.Known && strings.Contains(dev.Rows[0], "gatesTone=warn") || strings.Contains(dev.Rows[0], "consumersKnown=true") {
+		t.Errorf("dev reads prod's gates or consumers: %v", dev.Rows)
 	}
 	checkLadderStepGates(t, in)
 	if u, _ := facts.Compute(facts.Input{Q: q}, "step.evaluation", facts.Scope{Object: "pay/prod"}); u.Known {
@@ -245,11 +246,6 @@ func TestStepEvaluationServed(t *testing.T) {
 	}
 	if _, err := facts.Compute(in, "step.evaluation", facts.Scope{Object: "pay"}); err == nil {
 		t.Error("a step with no environment is refused")
-	}
-	// a paused step is each gate's effect; a step the ladder does not draw has no gates, an unknown ladder is unknown
-	steps[1].Frozen, steps[1].Paused = false, true
-	if p, _ := facts.Compute(in, "step.evaluation", facts.Scope{Object: "pay/prod"}); !strings.Contains(p.Rows[0], "effect=paused") {
-		t.Errorf("paused: %v", p.Rows)
 	}
 	checkLadderEdges(t, in)
 	checkFailedStepReads(t, q, in.Live.Offers)
@@ -269,14 +265,14 @@ func wantQuery(t *testing.T, what, row string, want map[string]string) {
 // checkLadderStepGates: a ladder step's gates count once per gate, the platform's first, those after release apart.
 func checkLadderStepGates(t *testing.T, in facts.Input) {
 	t.Helper()
-	sg, _ := facts.Compute(in, "step.gates", facts.Scope{Object: "main/dev>prod"})
+	sg, _ := facts.Compute(in, "ladder.checks", facts.Scope{Object: "main/dev>prod"})
 	var types []string
 	for _, r := range sg.Rows {
 		x, _ := url.ParseQuery(r)
-		types = append(types, x.Get("type"))
+		types = append(types, x.Get("type")+"/"+x.Get("group"))
 	}
-	if !slices.Equal(types, []string{"budget", "person", "check"}) {
-		t.Errorf("step.gates = %v, want the platform's budget (waves counted with it) and person, then the services' check", types)
+	if !slices.Equal(types, []string{"check/services", "budget/platform", "person/platform"}) {
+		t.Errorf("ladder.checks = %v, want the services' check, the platform's budget (waves counted with it) and person", types)
 	}
 	if p, _ := facts.Compute(in, "ladder.checksPlatform", facts.Scope{Object: "main/dev>prod"}); p.Total != 2 {
 		t.Errorf("ladder.checksPlatform = %v", p.Rows)
@@ -289,7 +285,7 @@ func checkLadderStepGates(t *testing.T, in facts.Input) {
 // checkLadderEdges: a step the ladder does not draw has no gates, an unknown ladder is unknown, a step with no > is refused.
 func checkLadderEdges(t *testing.T, in facts.Input) {
 	t.Helper()
-	if n, _ := facts.Compute(in, "step.gates", facts.Scope{Object: "main/prod>dev"}); !n.Known || n.Total != 0 {
+	if n, _ := facts.Compute(in, "ladder.checks", facts.Scope{Object: "main/prod>dev"}); !n.Known || n.Total != 0 {
 		t.Errorf("a step the ladder does not draw = %+v", n)
 	}
 	if n, _ := facts.Compute(in, "ladder.checksAfter", facts.Scope{Object: "nope/dev>prod"}); n.Known {
@@ -306,7 +302,7 @@ func checkFailedStepReads(t *testing.T, q *fleet.Query, offers func(string) ([]f
 	down := facts.Input{Q: q, Live: &facts.Live{Offers: offers,
 		Steps:   func(string) ([]facts.Step, error) { return nil, context.DeadlineExceeded },
 		Ladders: func() ([]facts.Ladder, error) { return nil, context.DeadlineExceeded }}}
-	for _, k := range []string{"stage.evaluation", "step.evaluation"} {
+	for _, k := range []string{"step.evaluation"} {
 		if _, err := facts.Compute(down, k, facts.Scope{Object: "pay/prod"}); err == nil {
 			t.Errorf("%s over a failed steps read answered", k)
 		}

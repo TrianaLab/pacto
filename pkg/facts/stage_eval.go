@@ -8,20 +8,20 @@ import (
 )
 
 // The Stage evaluation (convergence round 1, RC10 RC06): one record per
-// service and environment (object: <service>/<environment>). stage.evaluation
+// service and environment (object: <service>/<environment>). step.evaluation
 // is that one record, taken over the one step evaluation (Live.Steps: the
 // steps into the environment, their condition, hold and running version) and
 // the decisions waiting on the step (step.held); stage.targets each Stage it is
 // taken over, with the version and level the delivery read lists (Live.Offers).
 // Both tone a Stage by one function (targetTone). Every surface that says
-// whether the environment is frozen, paused, what runs there and which target
-// holds it reads these; none derives them from the rows.
+// whether the environment is frozen, paused, what runs there, which target
+// holds it, its gates and who the change reaches reads these; none derives
+// them from the rows.
 
 func init() {
 	obj := []string{sObject}
 	for k, d := range map[string]Def{
-		"stage.evaluation": {Unit: "evaluation", Scopes: obj, rows: live(stageEvaluation)},
-		"stage.targets":    {Unit: "target", Scopes: obj, rows: live(stageTargets)},
+		"stage.targets": {Unit: "target", Scopes: obj, rows: live(stageTargets)},
 	} {
 		defs[k] = d
 		liveKeys[k] = true
@@ -96,15 +96,16 @@ func worstStep(steps []Step) *Step {
 	return bad
 }
 
-// stageEvaluation is the environment's one record, taken over the one step
+// stepEvaluation is the environment's one record, taken over the one step
 // evaluation (envSteps: Live.Steps, pkg/dashboard evaluateStep) and the
 // decisions waiting on the step (stepHeld, the step.held fact): found (a Stage
 // delivers it), its tone (no Stage: unknown; else the first warn step, else
 // the first unknown, else ok) and the Stage that sets it (bad: ns/stage),
 // frozen and why, the pause's message, the versions it runs and how many
 // decisions wait on it; then the step into it (stepRecord): candidate, step
-// state, next, its gates by result and tone. Nothing here reads a Stage row.
-func stageEvaluation(in Input, s Scope) ([]string, bool, error) {
+// state, next, its gates by result and tone, the approvals recorded and the
+// consumers the change reaches. Nothing here reads a Stage row.
+func stepEvaluation(in Input, s Scope) ([]string, bool, error) {
 	steps, known, err := envSteps(in, s)
 	if !known {
 		return nil, false, err

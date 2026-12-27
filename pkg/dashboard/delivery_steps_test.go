@@ -1,10 +1,12 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -431,10 +433,11 @@ func TestMeasureSealsTheGate(t *testing.T) {
 	expect(t, got.Result == StepAccepted && got.Measured == "12%", "%+v", got)
 }
 
-// TestStepFactsAreTheStepsRoute: step.evaluation and stage.evaluation serve
-// the steps route's own evaluation of each step (Live.Steps reads
-// deliverySteps), and step.gates the ladders GET /api/delivery/environments
-// answers, so a gate list, its count and the route never disagree.
+// TestStepFactsAreTheStepsRoute: the step.evaluation record serves the steps
+// route's own evaluation of each step (Live.Steps reads deliverySteps): its
+// gates on the way in, its state, Approve and consumers; ladder.checks the
+// ladders GET /api/delivery/environments answers, so a gate list, its count
+// and the route never disagree.
 func TestStepFactsAreTheStepsRoute(t *testing.T) {
 	f := sampleCluster("acme:team-checkout")
 	f.stages = append(f.stages, ladderStage("payments", "test", ""), ladderStage("payments", "edge", "test"))
@@ -447,18 +450,21 @@ func TestStepFactsAreTheStepsRoute(t *testing.T) {
 		s := x.(map[string]any)
 		obj := "payments/" + s["environment"].(string)
 		var a facts.Answer
-		getJSON(t, base+"/api/facts?rows=-1&keys=step.evaluation,step.after,stage.evaluation&object="+url.QueryEscape(obj), http.StatusOK, &a)
-		in, after := 0, 0
+		getJSON(t, base+"/api/facts?rows=-1&keys=step.evaluation&object="+url.QueryEscape(obj), http.StatusOK, &a)
+		var in []string
 		for _, g := range s["gates"].([]any) {
-			if g.(map[string]any)["in"] == true {
-				in++
-			} else {
-				after++
+			if g := g.(map[string]any); g["in"] == true {
+				in = append(in, cmp.Or(g["name"], g["type"]).(string)+":"+g["result"].(string))
 			}
 		}
-		expect(t, len(a.Facts) == 3 && a.Facts[0].Known && a.Facts[0].Total == in && a.Facts[1].Total == after, "%s: facts %+v, route gates in %d after %d", obj, a.Facts, in, after)
-		v, _ := url.ParseQuery(a.Facts[2].Rows[0])
-		expect(t, v.Get("step") == s["state"] && v.Get("gates") == strconv.Itoa(in) && v.Get("approve") == strconv.FormatBool(s["approve"].(bool)), "%s: stage.evaluation %v, route %v", obj, v, s)
+		expect(t, len(a.Facts) == 1 && a.Facts[0].Known && a.Facts[0].Total == 1, "%s: facts %+v", obj, a.Facts)
+		v, _ := url.ParseQuery(a.Facts[0].Rows[0])
+		var cons []string
+		for _, c := range s["consumers"].([]any) {
+			cons = append(cons, c.(string))
+		}
+		expect(t, v.Get("step") == s["state"] && v.Get("gates") == strconv.Itoa(len(in)) && slices.Equal(v["gate"], in) && slices.Equal(v["consumer"], cons) &&
+			v.Get("approve") == strconv.FormatBool(s["approve"].(bool)), "%s: step.evaluation %v, route %v", obj, v, s)
 	}
 	var env struct {
 		Ladders []DeliveryLadder `json:"ladders"`
@@ -474,12 +480,12 @@ func TestStepFactsAreTheStepsRoute(t *testing.T) {
 	expect(t, segs > 0, "the sample cluster draws no ladder step")
 }
 
-// segmentFactsMatchLadder: step.gates and ladder.checksAfter of one ladder step are the gates the environments read
+// segmentFactsMatchLadder: ladder.checks and ladder.checksAfter of one ladder step are the gates the environments read
 // draws on it (TestStepFactsAreTheStepsRoute).
 func segmentFactsMatchLadder(t *testing.T, base, ladder string, seg LadderSegment) {
 	t.Helper()
 	var a facts.Answer
-	getJSON(t, base+"/api/facts?rows=-1&keys=step.gates,ladder.checksAfter&object="+url.QueryEscape(ladder+"/"+seg.From+">"+seg.To), http.StatusOK, &a)
+	getJSON(t, base+"/api/facts?rows=-1&keys=ladder.checks,ladder.checksAfter&object="+url.QueryEscape(ladder+"/"+seg.From+">"+seg.To), http.StatusOK, &a)
 	after := 0
 	for _, g := range seg.Gates {
 		if g.Type == GateTypeVerify || g.Type == GateTypeSoak {

@@ -107,6 +107,7 @@ type StepEvaluation struct {
 	Gates       []StepGateResult   `json:"gates"`
 	Counts      StepCounts         `json:"counts"`
 	Approvals   []StepApproval     `json:"approvals"`
+	Consumers   []string           `json:"consumers" nullable:"true" doc:"Who the change reaches: the consumers its impact floor names joined with the services the fleet sees calling the service, each once; null when Pacto could not read who calls it"`
 	Waits       string             `json:"waits,omitempty" doc:"What waits for a person's decision on this Stage: the version a held release brings, or the request and who asked (the restore asked by alice)"`
 	Approve     bool               `json:"approve" doc:"The caller is offered Approve now: a person's decision is asked, nothing holds the step and the caller's decision would count"`
 	Refusal     string             `json:"refusal,omitempty" doc:"Why Approve is not offered while a decision is asked (a refusal code)"`
@@ -266,6 +267,7 @@ func (s *Server) serviceSteps(ctx context.Context, sc stepsCtx, judged *delivery
 	paused, held := pausesOf(ctx, sc.api, sc.listing, mine), heldByStage(sc.ops)
 	access := f.access(mine)
 	opsOf, heldOps := stepOps(sc.ops)
+	consumers := s.changeConsumers(ctx)
 	read := describedAll(ctx, f, nil, stepDigests(mine, opsOf, sc.byKey)...)
 	for i := range mine {
 		st := &mine[i]
@@ -280,6 +282,7 @@ func (s *Server) serviceSteps(ctx context.Context, sc stepsCtx, judged *delivery
 		}
 		ev := evaluateStep(stepIn{st: st, op: op, plan: plan, hold: stepHold(st, paused[k]), ladders: ladders, upstream: upstreamEnv(st, sc.byKey), read: read})
 		ev.Counts = countStep(ev.Gates)
+		ev.Consumers = consumers(service, floorConsumers(op))
 		ev.Condition = stageState(*st, held, paused)
 		ev.Held = delivery.StateHolds(ev.Condition)
 		ev.Frozen, ev.Paused, ev.Verified = st.Status.Frozen, paused[k] != nil, slices.Contains(st.Status.Verified, st.Status.Pointer)
@@ -399,6 +402,14 @@ func approveOn(ctx context.Context, ev *StepEvaluation, op *delivery.OperationOb
 			return delivery.OperationAccess(ctx, access, it.Namespace, op.Spec)
 		}, nowOf(ctx)), "NotPermitted")
 	}
+}
+
+// floorConsumers are the consumers op's plan names in its impact floor; nil with no change or plan.
+func floorConsumers(op *delivery.OperationObject) []string {
+	if op == nil || op.Status.Plan == nil {
+		return nil
+	}
+	return op.Status.Plan.Floor.Consumers
 }
 
 // candidateOf is the change a step's gates are judged for: its open release

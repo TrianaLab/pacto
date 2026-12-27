@@ -1,6 +1,7 @@
 package facts_test
 
 import (
+	"net/url"
 	"slices"
 	"testing"
 
@@ -47,8 +48,13 @@ func TestStepFacts(t *testing.T) {
 	if f := get("step.tone", "a/dev"); !f.Known || f.Total != 0 {
 		t.Errorf("no step into the environment is no tone: %+v", f)
 	}
-	if got := get("ladder.checks", "main/staging>prod").Rows; !slices.Equal(got, []string{"rollout", "person", "readiness"}) {
-		t.Errorf("ladder.checks = %v: each gate once by name, the platform's first", got)
+	var got []string
+	for _, r := range get("ladder.checks", "main/staging>prod").Rows {
+		v, _ := url.ParseQuery(r)
+		got = append(got, v.Get("type")+"/"+v.Get("group"))
+	}
+	if !slices.Equal(got, []string{"waves/platform", "person/platform", "readiness/services"}) {
+		t.Errorf("ladder.checks = %v: each gate once by name (waves stands for the rollout), the platform's first", got)
 	}
 	if p, v, a := get("ladder.checksPlatform", "main/staging>prod").Total, get("ladder.checksServices", "main/staging>prod").Total, get("ladder.checksAfter", "main/staging>prod").Total; p != 2 || v != 1 || a != 2 {
 		t.Errorf("ladder platform %d services %d after %d", p, v, a)

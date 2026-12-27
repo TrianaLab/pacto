@@ -363,7 +363,10 @@ func (s *Server) factSteps(ctx context.Context) func(string) ([]facts.Step, erro
 func factStep(ev StepEvaluation) facts.Step {
 	st := facts.Step{Service: ev.Service, Environment: ev.Environment, Namespace: ev.Namespace, Name: ev.Stage, Candidate: ev.Candidate, Running: ev.Running,
 		Operation: ev.Operation, Recorded: ev.Recorded, State: ev.State, Next: ev.Next, Condition: ev.Condition, Frozen: ev.Frozen, Paused: ev.Paused, Held: ev.Held,
-		Verified: ev.Verified, Approve: ev.Approve}
+		Verified: ev.Verified, Approve: ev.Approve, Consumers: ev.Consumers}
+	for _, a := range ev.Approvals {
+		st.Approvals = append(st.Approvals, a.By+":"+string(a.Decision))
+	}
 	if ev.Hold != nil {
 		st.HoldWhy = ev.Hold.Why
 	}

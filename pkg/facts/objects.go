@@ -36,11 +36,10 @@ func init() {
 		// security: every service that depends on a revision one advisory affects (object: the advisory), never a page of them
 		"cve.consumers": {Unit: "consumer", Scopes: obj, rows: count(cveConsumers)},
 		"sbom.missing":  {Unit: "service", Scopes: viewScopes, rows: count(sbomMissing)},
-		// RC10: the platform map's ladders, environments, gates and one step's gates
+		// RC10: the platform map's ladders, environments and gates (a ladder step's gates are ladder.checks)
 		"ladders":               {Unit: "ladder", Scopes: []string{sTeam, sDomain, sEnv}, rows: live(laddersAll)},
 		"platform.environments": {Unit: "environment", Scopes: nil, rows: live(platformEnvironments)},
 		"platform.gates":        {Unit: "gate", Scopes: nil, rows: live(platformGates)},
-		"step.gates":            {Unit: "gate", Scopes: obj, rows: live(stepGates)},
 		"environment.offerings": {Unit: "offering", Scopes: obj, rows: live(environmentOfferings)},
 	} {
 		defs[k] = d
@@ -507,40 +506,6 @@ func platformGates(in Input, _ Scope) ([]string, bool, error) {
 		}
 	}
 	return rows, true, nil
-}
-
-// stepGates is the release gates on one ladder step, s.Object as
-// <ladder>/<from>><to>: the one count the ladder, the decision page,
-// Delivery and Code say for that step. With the delivery's ladders read it
-// is their step's gates, the platform map's and those the Stages add, once
-// per gate (ladderStepGates); otherwise the gate blocks the platform map
-// names there, each the platform's.
-func stepGates(in Input, s Scope) ([]string, bool, error) {
-	lad, step, ok := strings.Cut(s.Object, "/")
-	if !ok || !strings.Contains(step, ">") {
-		return nil, false, &Error{"step.gates names one step as <ladder>/<from>><to>"}
-	}
-	if in.Live != nil && in.Live.Ladders != nil {
-		return ladderStepGates(func(LadderGate) bool { return true })(in, s)
-	}
-	pm, known, err := platformMap(in)
-	if pm == nil {
-		return nil, known, err
-	}
-	for _, l := range pm.Ladders {
-		if l.Name == lad {
-			gs := make([]LadderGate, len(l.Gates[step]))
-			for i, b := range l.Gates[step] {
-				gs[i] = LadderGate{Type: b, Block: b, Platform: true, State: "unknown"}
-			}
-			rows := make([]string, len(gs))
-			for i, grp := range GateGroups(gs) {
-				rows[i] = ladderGateRow(gs[i], grp)
-			}
-			return rows, true, nil
-		}
-	}
-	return nil, false, &Error{"no ladder " + lad + " in the platform map"}
 }
 
 // environmentOfferings is the offerings the platform map makes available in

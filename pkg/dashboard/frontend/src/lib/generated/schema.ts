@@ -12063,8 +12063,8 @@ export interface components {
             actor?: string;
             /** @description The cluster the operation was read from, when the answer reads several; empty for the dashboard's own cluster */
             cluster?: string;
-            /** @description The services that made a person necessary */
-            consumers?: string[] | null;
+            /** @description Who the change reaches: the consumers its impact floor names (the services that made a person necessary) joined with the services the fleet sees calling the service, each once, as the step evaluation serves them; null when Pacto could not read who calls it */
+            consumers: string[] | null;
             /** @description The decision asked for: approve, or accept-unknown */
             decision?: string;
             from?: string;
@@ -12166,8 +12166,8 @@ export interface components {
             actor?: string;
             /** @description The cluster the operation was read from, when the answer reads several; empty for the dashboard's own cluster */
             cluster?: string;
-            /** @description The services that made a person necessary */
-            consumers?: string[] | null;
+            /** @description Who the change reaches: the consumers its impact floor names (the services that made a person necessary) joined with the services the fleet sees calling the service, each once, as the step evaluation serves them; null when Pacto could not read who calls it */
+            consumers: string[] | null;
             /** @description The decision asked for: approve, or accept-unknown */
             decision?: string;
             from?: string;
@@ -15747,6 +15747,8 @@ export interface components {
              * @enum {string}
              */
             condition: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "unverified" | "empty" | "verified";
+            /** @description Who the change reaches: the consumers its impact floor names joined with the services the fleet sees calling the service, each once; null when Pacto could not read who calls it */
+            consumers: string[] | null;
             counts: components["schemas"]["StepCounts"];
             environment: string;
             /** @description The environment versions come from; empty on the ladder's first rung */

@@ -42,7 +42,7 @@ func TestStageEvaluation(t *testing.T) {
 			{Namespace: "b", Name: "op-2", Service: "pay", Environment: "prod", Version: "1.4.0"}, {Namespace: "a", Name: "op-3", Service: "pay", Environment: "dev"}}, nil
 	}}
 	in := facts.Input{Q: fleet.NewQuery(snap), Live: live}
-	f, err := facts.Compute(in, "stage.evaluation", facts.Scope{Object: "pay/prod"})
+	f, err := facts.Compute(in, "step.evaluation", facts.Scope{Object: "pay/prod"})
 	if err != nil || !f.Known || f.Total != 1 {
 		t.Fatalf("stage.evaluation = %+v, %v", f, err)
 	}
@@ -63,19 +63,19 @@ func TestStageEvaluation(t *testing.T) {
 	}
 	noDecisions := *live
 	noDecisions.Decisions = nil
-	if f, _ := facts.Compute(facts.Input{Q: in.Q, Live: &noDecisions}, "stage.evaluation", facts.Scope{Object: "pay/prod"}); !f.Known {
+	if f, _ := facts.Compute(facts.Input{Q: in.Q, Live: &noDecisions}, "step.evaluation", facts.Scope{Object: "pay/prod"}); !f.Known {
 		t.Error("with no decision read the record is still known")
 	} else if v, _ := url.ParseQuery(f.Rows[0]); v.Has("held") {
 		t.Errorf("held with no decision read = %q, want absent (unknown)", v.Get("held"))
 	}
-	none, _ := facts.Compute(in, "stage.evaluation", facts.Scope{Object: "pay/staging"})
+	none, _ := facts.Compute(in, "step.evaluation", facts.Scope{Object: "pay/staging"})
 	if v, _ := url.ParseQuery(none.Rows[0]); v.Get("found") != "false" || v.Get("tone") != "unknown" {
 		t.Errorf("no Stage = %v", none.Rows)
 	}
-	if u, _ := facts.Compute(facts.Input{Q: in.Q}, "stage.evaluation", facts.Scope{Object: "pay/prod"}); u.Known {
+	if u, _ := facts.Compute(facts.Input{Q: in.Q}, "step.evaluation", facts.Scope{Object: "pay/prod"}); u.Known {
 		t.Error("with no delivery read the evaluation is unknown")
 	}
-	if _, err := facts.Compute(in, "stage.evaluation", facts.Scope{Object: "pay"}); err == nil {
+	if _, err := facts.Compute(in, "step.evaluation", facts.Scope{Object: "pay"}); err == nil {
 		t.Error("an object with no environment is refused")
 	}
 }
@@ -133,7 +133,7 @@ func TestStageTargetTones(t *testing.T) {
 			t.Errorf("row %d = %q, want %q", i, got, want[i])
 		}
 	}
-	ev, _ := facts.Compute(in, "stage.evaluation", facts.Scope{Object: "s/e"})
+	ev, _ := facts.Compute(in, "step.evaluation", facts.Scope{Object: "s/e"})
 	if v, _ := url.ParseQuery(ev.Rows[0]); v.Get("paused") != "promoter not seen" || v.Get("bad") != "a/p" {
 		t.Errorf("evaluation = %v", ev.Rows)
 	}
@@ -189,7 +189,7 @@ func TestStageEvaluationDecisionsUnread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := facts.Compute(facts.Input{Q: fleet.NewQuery(snap), Live: live}, "stage.evaluation", facts.Scope{Object: "pay/prod"}); !errors.Is(err, boom) {
+	if _, err := facts.Compute(facts.Input{Q: fleet.NewQuery(snap), Live: live}, "step.evaluation", facts.Scope{Object: "pay/prod"}); !errors.Is(err, boom) {
 		t.Fatalf("stage.evaluation with decisions unread = %v, want %v", err, boom)
 	}
 }
