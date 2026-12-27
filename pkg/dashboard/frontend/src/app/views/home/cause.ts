@@ -27,7 +27,6 @@ function providerEdge(it: AttItem, edges: Edge[]): Edge | undefined {
   const text = `${it.label} ${it.reason}`;
   return out.filter((e) => e.relation === 'dependency' && text.includes(e.to.label)).sort((a, b) => b.to.label.length - a.to.label.length)[0];
 }
-const SAY_RANGE: Record<string, string> = { satisfied: 'fits', unsatisfied: 'does not fit', unknown: 'fit unknown' };
 const TONE_OF = (sev: string) => (sev === 'error' ? 'err' : 'warn');
 const MAX_VERSIONS = 4;
 
@@ -54,7 +53,7 @@ function depEvidence(it: AttItem, e: Edge | undefined): FocusSpec | null {
     return { lt: 'Consumer', rt: 'Versions the fleet holds', center: { label: p, sub: 'range does not fit', tone: TONE_OF(it.severity) }, left: [consumer], right };
   }
   const st = claim?.rangeStatus;
-  return { lt: 'Consumer', rt: '', center: { label: `${p}${e?.to.version ? ' ' + e.to.version : ''}`, sub: undecl ? (inferred ? 'inferred, observed calls' : 'observed, not declared') : st ? `range ${SAY_RANGE[st] ?? st}` : 'provider', tone: inferred ? 'inferred' : TONE_OF(it.severity) }, left: [consumer], right: [] };
+  return { lt: 'Consumer', rt: '', center: { label: `${p}${e?.to.version ? ' ' + e.to.version : ''}`, sub: undecl ? (inferred ? 'inferred, observed calls' : 'observed, not declared') : st ? `range ${wordOf('claim.rangeStatus', st, st)}` : 'provider', tone: inferred ? 'inferred' : TONE_OF(it.severity) }, left: [consumer], right: [] };
 }
 
 // the evidence of an open advisory: the running revision that carries it, the package and version it is in, and the

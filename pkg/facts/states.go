@@ -121,6 +121,8 @@ var States = map[string]map[string]Meaning{
 	"pactoStage.verified": {"true": m("ok", "verified"), "false": m("unknown", "not verified yet")},
 	// a claim's provider version against the range the service accepts (Dep.rangeStatus)
 	"range.status": {"in-range": m("", "", "inside"), "out-of-range": m("", "", "outside")},
+	// a declared claim's range verdict (fleet DeclaredClaim.RangeStatus): its word, and which side of the range it reads
+	"claim.rangeStatus": {"satisfied": m("", "fits", "inRange"), "unsatisfied": m("", "does not fit", "outOfRange"), "*": m("", "fit unknown"), "": m("", "fit unknown")},
 	// a promotion History lists, by its outcome
 	"promotion.outcome": {"verified": m("ok", "", "verified")},
 	// RC06: every state word the dashboard words, tones or draws a glyph for is here, so no page keeps its own table.

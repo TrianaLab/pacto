@@ -455,6 +455,26 @@
       "word": "unverified"
     }
   },
+  "claim.rangeStatus": {
+    "": {
+      "word": "fit unknown"
+    },
+    "*": {
+      "word": "fit unknown"
+    },
+    "satisfied": {
+      "word": "fits",
+      "is": [
+        "inRange"
+      ]
+    },
+    "unsatisfied": {
+      "word": "does not fit",
+      "is": [
+        "outOfRange"
+      ]
+    }
+  },
   "cluster.state": {
     "approved": {
       "tone": "ok",

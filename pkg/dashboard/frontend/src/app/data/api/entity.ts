@@ -254,8 +254,9 @@ export function declareHref(m: Pick<InferredModel, 'name' | 'key'>): string {
   const workload = k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : ''; // k8s:<cluster>/<ns>/<kind>/<name>, as workloadOf reads it
   return declareDoor(workload || m.name, workload ? { name: m.name } : {});
 }
-// The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree
-export const rangeOf = (s?: string) => (s === 'satisfied' ? 'in-range' : s === 'unsatisfied' ? 'out-of-range' : 'unknown');
+// The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree,
+// read as the server says it (pkg/facts States claim.rangeStatus, RC06)
+export const rangeOf = (s?: string) => (is('claim.rangeStatus', s, 'inRange') ? 'in-range' : is('claim.rangeStatus', s, 'outOfRange') ? 'out-of-range' : 'unknown');
 // owner and version: the provider's owner and current version, read on the service page only
 export type Dep = Row & { key?: string; name: string; ext: boolean; required: boolean; compatibility: string; rangeStatus: string; recon: 'both' | 'declared' | 'observed'; status?: string; unresolved?: boolean; offering?: string; owner?: string; version?: string; domain?: string;
   // claim: what the contract declares for it (its ref, pacto.lock pin, behavioural requirements), read on the contract page
