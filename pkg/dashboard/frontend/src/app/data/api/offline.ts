@@ -35,8 +35,8 @@ export function offlineService(d: Details): ServiceModel {
     contacts: (d.owner?.contacts ?? []).map((c) => ({ type: c.type, value: c.value, purpose: c.purpose ?? '' })), contactsTruncated: false,
     status: null, state: complianceTone(d.contractStatus), meta: META,
     callers: { key: 'service.callers', object: d.name }, hiddenConsumers: null, deps: depsOf(d), targets: [], completeness: [], sources: [{ key: d.source, label: d.source, status: 'unknown' }],
-    capabilities: [], limitations: [], offering: d.offering, problems: [], problemsTotal: 0, code: codeOf(d),
-    envs: envs(d), envTotal: d.environments?.length ?? 0, claims: [], sbom: null, aud: NONE, wins: [],
+    capabilities: [], limitations: [], offering: d.offering, problems: [], code: codeOf(d),
+    envs: envs(d), claims: [], sbom: null, aud: NONE, wins: [],
     workload: '', observed: null, stages: null, ladders: null, runs: null, budgets: null, cost: null, obsUrl: '', security: null,
   };
 }
@@ -54,7 +54,7 @@ export function offlineContract(d: Details): ContractModel {
     stages: (d.stages ?? []).map((s) => ({ name: s.name, status: s.status })),
     readiness: d.readiness ? { score: d.readiness.score, minScore: d.readiness.minScore, expires: d.readiness.expires, expired: d.readiness.expired } : null,
     metadata: Object.entries(d.metadata ?? {}).map(([key, value]) => ({ key, value })), history: null, code: codeOf(d),
-    envs: envs(d), envTotal: d.environments?.length ?? 0,
+    envs: envs(d),
     keys: (d.configurations ?? []).flatMap((c) => (c.values ?? []).map((x) => ({ key: x.key, block: c.name ?? '', value: x.value, secretRef: /^\$\{[^}]+\}$/.test(x.value) }))),
     // a static export reads no configuration schema: its keys list names the values only
     props: (d.configurations ?? []).flatMap((c) => (c.values ?? []).map((x) => ({ key: x.key, block: c.name ?? '', type: '', def: '', required: false, description: '', secretRef: /^\$\{[^}]+\}$/.test(x.value) ? x.value : '' }))),

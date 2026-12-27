@@ -328,7 +328,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
   }
   hist.sort((a, b) => b.date.localeCompare(a.date));
   return {
-    svc, env: envName, asOf: env.asOf, completeness: env.completeness, running, found, frozen: found ? !!ev?.frozen : null, frozenWhy: ev?.frozenReason ?? '', paused: ev?.paused ?? '',
+    svc, env: envName, asOf: env.asOf, completeness: env.completeness, running, found, frozen: found ? !!ev?.frozen : null, paused: ev?.paused ?? '',
     life: rows[0] ? lifeOf(more.life ?? null, rows[0].namespace, rows[0].stage) : '', progress: more.progress?.summary || '',
     tone: ev?.tone ?? 'unknown', from, targets, hist, status: more.status ?? null,
     values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',

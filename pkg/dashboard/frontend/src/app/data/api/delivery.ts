@@ -43,7 +43,6 @@ type Held = NonNullable<DeliveryInbox['held']>[number];
 // One gate on a step, as the map draws it: its type (the icon), its short label, its state and its rule in words.
 // block: the gate block the published platform map names for the gate on its step; unset for a gate only Stages set
 // platform: the read counted it the platform's over the whole step (SegmentGate.platform); absent on a gate the read did not mark
-// measured: on a decision, the value its own Stage read for the gate (the error budget left)
 // group: the list the step draws it in, as the server groups a step's gates (SegmentGate.group, pkg/facts GateGroups):
 // platform, services, after, '' when another gate of the same name stands for it; proposed: a gate the reader's own draft
 // of the platform map adds (edGraph), never live and never counted
@@ -61,7 +60,7 @@ export const ruleWords = (s: string): RuleWords => s as unknown as RuleWords;
 // ruleSaid: the rule's words as text, for a sentence written out whole (an agent's evidence, a copied line); nothing reads
 // a figure out of what it returns (rule.words.arch.test.ts)
 export const ruleSaid = (r: RuleWords): string => r as unknown as string;
-export type Gate = { type: string; label: string; state: string; rule: RuleWords; stages?: number; holds?: number; block?: string; platform?: boolean; measured?: number; here?: boolean; group?: string; threshold?: Threshold };
+export type Gate = { type: string; label: string; state: string; rule: RuleWords; stages?: number; holds?: number; block?: string; platform?: boolean; here?: boolean; group?: string; threshold?: Threshold };
 // byGroup: a step's gates in the lists the server put them in (each gate's served group), read only: nothing here
 // judges, dedupes or counts a gate
 export const byGroup = <G extends { group?: string }>(gs: readonly G[]) => {
@@ -721,8 +720,6 @@ export type StageM = {
   svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
   // frozen: a person froze the Stage (nothing promotes into it until Unfreeze); null when Pacto reads no Stage
   frozen: boolean | null;
-  // frozenWhy: the freeze's reason as the Stage records it, empty when it is not frozen
-  frozenWhy: string;
   // paused: why the Stage's promoter reports it paused (it cannot see the applier or the registry, so nothing applies);
   // '' when it is not (round 3 W14/W21, RC10: every hold carries its reason and what releases it)
   paused?: string;

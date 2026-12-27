@@ -22,7 +22,7 @@ import { envOrderOf, byEnvOrder } from './envOrder.ts';
 import { envName, knowPlatform } from '../envName.svelte.ts';
 // the delivery reads load with the page that draws a service's Stages, never with the first page load (TestFirstLoadBudget)
 const dlvMod = () => import('./delivery.ts');
-import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type RevisionCompare, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
+import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached } from '../core.ts';
 import { fact, factNow, type Fact } from '../fact.svelte.ts';
@@ -289,9 +289,9 @@ export type ServiceModel = {
   targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string; env: string; version: string; match: string; findings: number; first: string })[];
   completeness: [string, string][]; sources: { key: string; label: string; status: string }[]; capabilities: string[];
   limitations: { code: string; source: string; message: string }[]; origin?: { path: string; revision: string; digest: string; behind?: { newest: string; upgrade: string } };
-  offering?: string; problems: Problem[]; problemsTotal: number; code: CodeSpec;
+  offering?: string; problems: Problem[]; code: CodeSpec;
   // the current revision's environments; null when Pacto could not read that revision
-  envs: Env[] | null; envTotal: number;
+  envs: Env[] | null;
   // its claims, its software inventory (null: the current revision carries none Pacto can read), the Audit log about it,
   // what Pacto did for it in the last 24 hours
   claims: Claim[]; sbom: Prov['sbom']; aud: Aud; wins: Win[];
@@ -422,8 +422,8 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     limitations: (s.limitations?.items ?? []).map((l) => { const x = l as { code?: string; source?: string; message?: string }; return { code: x.code ?? '', source: x.source ?? '', message: x.message ?? '' }; }),
     // goldenPath and revision are entity refs: the path's name and the revision's version, never the object itself
     origin: o?.goldenPath ? { path: refName(o.goldenPath), revision: o.revision?.version ?? '', digest: o.digest || '', ...(o.behind ? { behind: { newest: o.behind.newest, upgrade: o.behind.upgrade } } : {}) } : undefined,
-    offering: ref?.offering, problems: problems.list, problemsTotal: problems.total, code,
-    envs: rv ? envsOf(rv) : null, envTotal: rv?.environments?.total ?? 0,
+    offering: ref?.offering, problems: problems.list, code,
+    envs: rv ? envsOf(rv) : null,
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
     workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, dlv: x.dlv ?? null, ladders: x.ladders ?? null, runs: x.runs ?? null, budgets: x.budgets ?? null, cost: x.cost ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
     security: securityOf(s),
@@ -571,7 +571,7 @@ export async function loadIso(name: string): Promise<ServiceModel | null> {
 // null when Pacto reads neither.
 const bare = (p: Pick<ServiceModel, 'name' | 'key' | 'callers' | 'deps'> & Partial<ServiceModel>): ServiceModel => ({
   kind: 'service', team: '', domain: '', version: '', summary: '', contacts: [], contactsTruncated: false, status: null, state: 'inferred', meta: {} as Meta, hiddenConsumers: null,
-  targets: [], completeness: [], sources: [], capabilities: [], limitations: [], problems: [], problemsTotal: 0, code: arrivesCode('', ''), envs: null, envTotal: 0, claims: [], sbom: null as unknown as ServiceModel['sbom'],
+  targets: [], completeness: [], sources: [], capabilities: [], limitations: [], problems: [], code: arrivesCode('', ''), envs: null, claims: [], sbom: null as unknown as ServiceModel['sbom'],
   aud: { page: null, objs: [], label: '' }, wins: [], workload: '', observed: null, stages: null, dlv: null, ladders: null, runs: null, budgets: null, cost: null, obsUrl: '', security: null, ...p });
 export async function loadFocus(name: string): Promise<ServiceModel | null> {
   const m = await loadIso(name); if (m) return m;
@@ -653,7 +653,7 @@ export type ContractModel = {
   findings: { severity: string; code: string; path: string; message: string }[]; stages: { name: string; status: string }[];
   readiness: { score: number; minScore: number; expires: string; expired: boolean } | null;
   metadata: { key: string; value: string }[]; history: HistoryWindow | null; code: CodeSpec;
-  envs: Env[]; envTotal: number; keys: CfgKey[]; props: CfgProp[]; prov: Prov; breaks: { reason: string; consumer: string; expires: string }[]; breaksHidden: number;
+  envs: Env[]; keys: CfgKey[]; props: CfgProp[]; prov: Prov; breaks: { reason: string; consumer: string; expires: string }[]; breaksHidden: number;
   accepted: { field: string; signer: string; state: string }[]; fields: Field[] | null; fieldsHidden: number;
   // the breaks accepted on this bundle; null when no source read its acceptance records (unknown, never none)
   acceptedBreaks: { provider: string; version: string; signer: string; state: string; reason: string }[] | null; acceptedBreaksHidden: number; acceptedWhy: string;
@@ -723,7 +723,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     stages: ((r.stages ?? []) as { name?: string; status?: string }[]).map((s) => ({ name: s.name ?? '', status: s.status ?? '' })),
     readiness: rd && rd.score != null ? { score: rd.score, minScore: rd.minScore ?? 0, expires: rd.expires ?? '', expired: !!rd.expired } : null,
     metadata: ((r.metadata?.items ?? []) as { key?: string; value?: string }[]).map((m) => ({ key: m.key ?? '', value: m.value ?? '' })), history, code,
-    envs: envsOf(r), envTotal: r.environments?.total ?? 0,
+    envs: envsOf(r),
     props: cfgProps(r as never),
     keys: (r.configurations?.items ?? []).flatMap((c) => (c.values?.items ?? []).map((v) => ({ key: v.key ?? '', block: c.name, value: v.value ?? '', secretRef: isSecretRef(v.value ?? '') }))),
     prov: provOf(r),
@@ -837,7 +837,7 @@ type OwnerDetail = OwnerEntityDetail;
 export type OwnerModel = {
   kind: 'owner'; name: string; key: string; meta: Meta; status: Status | null;
   services: (Row & { name: string; state: string; domain: string })[]; domains: string[];
-  team: TeamAnswer | null; problems: Problem[]; problemsTotal: number; code: CodeSpec; aud: Aud; wins: Win[];
+  team: TeamAnswer | null; problems: Problem[]; code: CodeSpec; aud: Aud; wins: Win[];
   // the Stages its services are delivered through (service and environment); null when the delivery read did not answer
   stages: { svc: string; env: string }[] | null;
   // the repositories that publish its contracts (the repository kind); null when the read did not answer
@@ -854,7 +854,7 @@ export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: { 
   return {
     kind: 'owner', name: d.entity.label, key: d.entity.key, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv,
     domains: [...new Set(sv.map((s) => s.domain).filter(Boolean))],
-    team, problems: problems.list, problemsTotal: problems.total, code: arrivesCode(d.entity.label, `pacto fleet get owner:${d.entity.key}`), aud, wins, stages, repos,
+    team, problems: problems.list, code: arrivesCode(d.entity.label, `pacto fleet get owner:${d.entity.key}`), aud, wins, stages, repos,
   };
 }
 export async function loadOwner(name: string) {
@@ -914,8 +914,8 @@ type DomainDetail = DomainEntityDetail;
 export type DomSide = { name: string; key: string; n: number; bad: number };
 // teams: the teams that carry it, most services first; key is empty for its services with no identified or an unknown owner
 // sev: the domain's services at their worst open finding, counted by the server over the domain's whole attention list
-// (facts services.error, services.warning; erring names the services with an error), null when it did not answer
-export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; sev: { errors: number; warnings: number; erring: string[] | null } | null; services: { name: string; state: string }[]; calledBy: DomSide[]; calls: DomSide[]; teams: { name: string; key: string; n: number }[]; code: CodeSpec; aud: Aud };
+// (facts services.error, services.warning), null when it did not answer
+export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; sev: { errors: number; warnings: number } | null; services: { name: string; state: string }[]; calledBy: DomSide[]; calls: DomSide[]; teams: { name: string; key: string; n: number }[]; code: CodeSpec; aud: Aud };
 export function domainModel(d: DomainDetail, aud: Aud = { page: null, objs: [], label: d.entity.label }, sev: DomainModel['sev'] = null): DomainModel {
   const dm = d.domain;
   type Link = { domain?: string; label?: string; dependencies?: number; problems?: number };
@@ -975,5 +975,5 @@ export async function loadCluster(name: string) {
 }
 
 // Every answer an entity page draws, by kind (EntityPage's VIEWS): nocontract is a service with no contract yet.
-export type EntityModel = ServiceModel | InferredModel | ContributedModel | (ContractModel & { cmp?: RevisionCompare; cmpErr?: { a: string; b: string; why: string }; hread?: HistoryRead | null })
+export type EntityModel = ServiceModel | InferredModel | ContributedModel | (ContractModel & { hread?: HistoryRead | null })
   | TargetModel | ExternalModel | OwnerModel | PersonModel | DomainModel | ClusterModel | { kind: 'nocontract'; name: string };

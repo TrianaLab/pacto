@@ -51,10 +51,12 @@ export function movesOn(t: Pick<Tok, 'key' | 'why' | 'href' | 'svc' | 'drill' | 
 // a station's drawn height on the live map: its target groups (up to four rows of ten) and its changes (a layout
 // estimate, no figure: changes is the served delivery.envChanges total, read by the map)
 // changes: the served changes on their way into it; one read or unknown keeps the one line that words it
+// the one line a station draws in place of its changes while they are read or unknown
+const UNKNOWN_LINE = 1;
 export function stationHeight(r: Rung, changes: Fact): number {
   const g = new Map<string, number>(); r.envs.forEach((e) => g.set(e.group, (g.get(e.group) || 0) + 1));
   const rows = [...g.values()].sort((x, y) => y - x).slice(0, 4).reduce((n, c) => n + Math.ceil(c / 10), 0);
-  return 80 + rows * 20 + (changes.state === 'known' ? changes.total : 1) * 50;
+  return 80 + rows * 20 + (changes.state === 'known' ? changes.total : UNKNOWN_LINE) * 50;
 }
 // The environment graph's layers: an environment's depth is one more than its deepest upstream (a cycle stops at 0).
 export function lgLayers(rungs: Rung[]): Record<string, number> {

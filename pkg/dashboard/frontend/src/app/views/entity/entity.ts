@@ -25,17 +25,15 @@ async function load(r: Route) {
       // diffFor: ?compare=a..b opens What changed from a to b at the top of the contract page
       const [a, b] = (r.query.get('compare') ?? '').split('..');
       // historySection: the whole history read for the address (window, filters, jump), beside the contract
-      // a compare that does not answer says so, never draws nothing
       // R7-06 (RC56): a compare describes the revisions in its address: its status, map and offers read the compare's to
       // revision, never the newest whatever the address says. B may be a word (latest, running in prod, last breaking):
       // the compare resolves it, so the contract read waits for the compare's own B; a compare that fails keeps the newest
       const cmpP = a && b ? compareOf(name, a, b).catch((e: unknown) => ({ err: e instanceof Error ? e.message : String(e) })) : Promise.resolve(null);
       const atB = sub === 'v' ? ver : a && b ? cmpP.then((x) => (x && !('err' in x) ? x.b?.version || b : undefined)) : undefined;
-      const [c, cmp, hread] = await Promise.all([Promise.resolve(atB).then((v) => loadContract(name, v)), cmpP, loadHistory(name, r.query).catch(() => null)]);
+      const [c, hread] = await Promise.all([Promise.resolve(atB).then((v) => loadContract(name, v)), loadHistory(name, r.query).catch(() => null)]);
       // a version the service never had is a missing version of a service that exists, not a missing service
       if (!c.model && 'version' in c && c.version) return { ...base, noun: 'contract version', name: `${name} ${c.version}` };
-      const cmpPart = !cmp ? {} : 'err' in cmp ? { cmpErr: { a, b, why: cmp.err } } : { cmp };
-      return { ...base, ...(c.model ? { ...c, model: { ...c.model, ...cmpPart, hread } } : c) };
+      return { ...base, ...(c.model ? { ...c, model: { ...c.model, hread } } : c) };
     }
     case 'targets': return { ...base, name: r.seg.slice(1).join('/'), ...(await loadTarget(r.seg.slice(1))) };
     case 'externals': return { ...base, ...(sub ? missing : await loadExternal(name)) };
