@@ -1849,7 +1849,7 @@
  },
  "services|team:payments-team||||": {
   "key": "services",
-  "total": 31,
+  "total": 30,
   "known": true,
   "rows": [
    "billing-cycles",
@@ -1880,7 +1880,6 @@
    "registry.pacto.demo%2Fstory/pay-agent",
    "registry.pacto.demo%2Fstory/payments",
    "settlement-reports",
-   "stripe-api",
    "subscription-billing",
    "wallet-service"
   ],
@@ -2143,7 +2142,7 @@
  },
  "services|team:team/payments||||": {
   "key": "services",
-  "total": 31,
+  "total": 30,
   "known": true,
   "rows": [
    "billing-cycles",
@@ -2174,7 +2173,6 @@
    "registry.pacto.demo%2Fstory/pay-agent",
    "registry.pacto.demo%2Fstory/payments",
    "settlement-reports",
-   "stripe-api",
    "subscription-billing",
    "wallet-service"
   ],

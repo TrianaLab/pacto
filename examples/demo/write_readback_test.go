@@ -48,7 +48,7 @@ var writeReadBack = map[string]struct{ read, proof string }{
 }
 
 // the POST routes that write nothing: they plan, check, project or re-read
-var readOnlyRoutes = []string{"verify-audit-event", "block-check", "field-check", "block-draft-ask-plan", "block-draft-plan", "block-plan", "block-test", "delivery-plan", "fleet-accept", "fleet-declare", "fleet-impact-post", "fleet-create-service", "refresh"}
+var readOnlyRoutes = []string{"verify-audit-event", "block-check", "field-check", "version-order", "block-draft-ask-plan", "block-draft-plan", "block-plan", "block-test", "delivery-plan", "fleet-accept", "fleet-declare", "fleet-impact-post", "fleet-create-service", "refresh"}
 
 func TestDemoEveryWriteRouteReadsBack(t *testing.T) {
 	api := humago.New(http.NewServeMux(), dashboard.APIConfig())
