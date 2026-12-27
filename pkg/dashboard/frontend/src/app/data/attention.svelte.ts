@@ -370,8 +370,9 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     // rows, never a client list of the temporary environments
     soft(factNow('todo.review', factScope)),
   ]);
-  const previewRows = (rev?.state === 'known' ? rev.rows : []).filter((r) => r.startsWith('preview:'));
-  const previews = previewRows.length ? await import('./previewTodo.ts').then((m) => previewRows.flatMap((r) => m.previewRow(r) ?? [])) : [];
+  // previews: undefined when Pacto cannot tell the Review (its served figure then reads unknown), never no preview
+  const previewRows = rev?.state === 'known' ? rev.rows.filter((r) => r.startsWith('preview:')) : undefined;
+  const previews = previewRows?.length ? await import('./previewTodo.ts').then((m) => previewRows.flatMap((r) => m.previewRow(r) ?? [])) : previewRows && [];
   const part = decisionPart(raw, own, DLV_PART);
   return {
     agent: caller?.class === 'agent', label, viewOnly,

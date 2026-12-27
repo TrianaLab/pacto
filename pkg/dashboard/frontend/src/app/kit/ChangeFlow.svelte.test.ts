@@ -155,6 +155,8 @@ describe('ChangeFlow', () => {
   });
   it('C2: says what the change affects, that it is ready and why the version moves, in plain sentences', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o', grade: 'NON_BREAKING' } as never);
+    // known to have no caller: only then is no other service affected (survivor 5: an unknown caller list never reads so)
+    serveFacts({ 'service.callers': { total: 0, known: true, rows: [], unit: 'caller' } });
     const { q, d } = put({ sentences: [{ text: 'pay gets a postgresql database in test and prod' }], version: 'pay goes from 1.8.0 to 1.9.0: each publish is a new version, and what runs today keeps its version until it is delivered.' });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect(q('[data-cf-impact]')!.textContent).toBe('No other service is affected. Nothing that is published breaks.');

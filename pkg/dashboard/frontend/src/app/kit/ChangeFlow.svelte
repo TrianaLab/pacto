@@ -65,7 +65,8 @@
   // RC84: the services that call what the change edits, named in What changes even when none of them needs a change: the
   // object's one served caller list (pkg/facts service.callers, external.callers), never a list its host assembles
   const CF = $derived(kind === 'external system' ? fact('external.callers', { object: name }) : kind === 'service' || kind === 'canvas' ? fact('service.callers', { object: name }) : null);
-  const callers = $derived(CF?.state === 'known' ? CF.rows.map((r) => r.split(' route ')[0]) : []);
+  // a kind no caller list serves has none; a list still read or that Pacto cannot tell is its state, never no caller
+  const callers = $derived(CF?.state === 'known' ? CF.rows.map((r) => r.split(' route ')[0]) : CF ? CF.state : []);
   // RC02: Publish is the one action component's, asked of the one permission selector: a change sent to the owning team
   // (a proposal, a draft a person accepts) is a request of them; any other publishes what its owner owns (own: a host that
   // names no owner still asks of the team its changes name, never of nobody, which person.may refuses as noowner)

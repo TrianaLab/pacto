@@ -712,7 +712,8 @@ export type StageM = {
   // paused: why the Stage's promoter reports it paused (it cannot see the applier or the registry, so nothing applies);
   // '' when it is not (round 3 W14/W21, RC10: every hold carries its reason and what releases it)
   paused?: string;
-  from: { label: string; sub: string; href?: string } | null; targets: StageTarget[]; hist: Promo[]; found: boolean;
+  // targets: each Stage of the service here with its tone (stage.targets); null when Pacto cannot tell them, never none
+  from: { label: string; sub: string; href?: string } | null; targets: StageTarget[] | null; hist: Promo[]; found: boolean;
   // the Code view: each Stage of the service in the environment as the environments read answers it
   code: CodeSpec | null;
   // the values file the applier selects (status.applier.values) and the artifact the Stage runs; empty when not read

@@ -5,11 +5,14 @@ import { andList } from '../../kit/kit.ts';
 import { hrefFor } from '../../router.ts';
 
 // impactSaid: who else a planned change reaches and whether it breaks what is published (ChangeFlow's What changes)
-export function impactSaid(o: { planning: boolean; reached: string[]; callers: string[]; name: string; holds: string; grade: string }): string {
+// callers: the served callers, or the state of a read that has none to give (loading, unknown): never "no other service"
+export function impactSaid(o: { planning: boolean; reached: string[]; callers: string[] | 'loading' | 'unknown'; name: string; holds: string; grade: string }): string {
   if (o.planning) return 'Pacto is planning it…';
   const who = o.reached.length ? `It also affects ${andList(o.reached)}.`
-    : o.callers.length ? `${andList(o.callers)} ${o.callers.length === 1 ? `calls ${o.name}; it needs no change` : `call ${o.name}; none of them needs a change`}.`
-    : o.holds || 'No other service is affected.';
+    : typeof o.callers !== 'string' && o.callers.length ? `${andList(o.callers)} ${o.callers.length === 1 ? `calls ${o.name}; it needs no change` : `call ${o.name}; none of them needs a change`}.`
+    : o.holds || (o.callers === 'loading' ? `Pacto is reading which services call ${o.name}…`
+      : o.callers === 'unknown' ? `Pacto cannot tell which services call ${o.name}, so it cannot say whether another one is affected.`
+      : 'No other service is affected.');
   const breaks = !o.grade ? '' : o.grade === 'NON_BREAKING' ? ' Nothing that is published breaks.' : o.grade === 'BREAKING' ? ' It breaks what is published: the services that use it need a change too.' : ' It may break what is published.';
   return who + breaks;
 }

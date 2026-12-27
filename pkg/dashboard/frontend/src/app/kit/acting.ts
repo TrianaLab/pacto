@@ -243,9 +243,10 @@ export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
 // R13-01: asked by reference (MINE), so the server names the team from the person, never from the Showing filter
 export const ownWant = (verb: Verb, what: string): Want => ({ ref: MINE, verb, what });
 // mineTeam: the team that owns what the reader makes new, as the server reads "mine" (pkg/facts ObjectOwner, served as
-// object.owner): their first team, else team platform; '' while it is read. A Want is a reference (ownWant), never an owner
-// to read back: a page that needs the team itself (a new service's owner) reads it here
-export const mineTeam = (): string => { const f = fact('object.owner', { object: MINE }); return f.state === 'known' ? f.rows[0] ?? '' : ''; };
+// object.owner): their first team, else team platform; undefined while it is read or when Pacto cannot tell (never '', which
+// a caller would read as no team). A Want is a reference (ownWant), never an owner to read back: a page that needs the team
+// itself (a new service's owner) reads it here
+export const mineTeam = (): string | undefined => { const f = fact('object.owner', { object: MINE }); return f.state === 'known' ? f.rows[0] ?? '' : undefined; };
 export const may = (want: Want): May => (want === 'local' ? ALLOWED() : mayOf(served(want.ref ? refKey(want.ref) : want.owner ?? '', want.verb), { ...want, what: want.what || (want.ref ? refWhat(want.ref) : '') }));
 // accessNow: the reader's access to what owner owns (change, view or none, with who may and why), for WhoCan's ask
 export function accessNow(owner: string): Access {

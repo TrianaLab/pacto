@@ -36,6 +36,7 @@ import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { plural, complianceTone } from '../../kit/kit.ts';
+import { agree } from '../../../lib/format.ts';
 import type { HistoryRead } from './changes.ts';
 
 type Ref = components['schemas']['ProductRef'];
@@ -182,7 +183,8 @@ export type Claim = { offering: string; provider: string; phase: string; tone: s
 export async function claimsOf(deps: Dep[], _svcKey: string, name: string): Promise<Claim[]> {
   const cs = deps.filter((d) => d.offering && !d.unresolved);
   const F = await factNow('service.claims', { object: name });
-  const served = new Map((F.state === 'known' ? F.rows : []).map((r) => { const [o, phase, tone, word] = r.split('\t'); return [o, { phase, tone, word }] as const; }));
+  // claims Pacto cannot tell (unknown, a failed read) serve no phase: each claim then reads Can't tell below, never a phase
+  const served = new Map(F.state === 'known' ? F.rows.map((r) => { const [o, phase, tone, word] = r.split('\t'); return [o, { phase, tone, word }] as const; }) : null);
   return Promise.all(cs.map(async (d) => {
     const ph = served.get(d.offering!) ?? { phase: 'unknown', tone: 'unknown', word: "Can't tell" };
     const pd = d.key ? await detail('service', d.key).catch(() => null) : null;
@@ -363,14 +365,14 @@ export async function serviceNames(): Promise<ServiceNames | null> {
 // what they can change) of the fleet's (services.declared); a person on no team (a local dashboard) changes them all
 export function serviceWords(fleet: Fact, yours: Fact | null): string {
   const n = (f: Fact) => (f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : f.total.toLocaleString('en-US'));
-  if (!yours) return `${n(fleet)} ${fleet.state === 'known' && fleet.total === 1 ? 'service' : 'services'} to change`;
+  if (!yours) return `${n(fleet)} ${agree(fleet.state === 'known' ? fleet.total : null, 'service', 'services')} to change`;
   return `${n(yours)} your team can change · ${n(fleet)} in the fleet`;
 }
 // teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
-// services are in, '' when none of them names one
-export function teamDomain(team: string): string {
+// services are in, '' when none of them names one, undefined while it is read or when Pacto cannot tell (never '')
+export function teamDomain(team: string): string | undefined {
   const f = team ? fact('team.domains', { object: `team:${teamKey(team)}` }) : null;
-  return f?.state === 'known' ? f.rows[0] ?? '' : '';
+  return f?.state === 'known' ? f.rows[0] ?? '' : undefined;
 }
 // ringOf: the fleet map's focus read of a service: how each caller it draws is dressed (a caller no contract declares is
 // observed), one more hop on each side, and the owner and environments of each neighbour. Who calls it is never decided
@@ -817,7 +819,10 @@ export async function loadTarget(seg: string[]) {
 }
 
 // ── external ─────────────────────────────────────────────────────────────────
-export type ExternalModel = { kind: 'external'; name: string; label: string; cls: string; meta: Meta; consumers: (Row & { name: string; prov: string; state: string })[]; owner: string; vendor: { owner: string; service: string } | null; sources: { kind: string; service: string; prov: string; match: string }[]; change: { from: string; to: string; checked: boolean } | null; code: CodeSpec };
+// ExternalOwner: the object.owner fact of the system as the page reads it: known with a team, known with nobody (team null:
+// the one state that offers Take ownership) or unknown (the read failed or Pacto cannot tell), never collapsed into ''
+export type ExternalOwner = { state: 'known'; team: string | null } | { state: 'unknown' };
+export type ExternalModel = { kind: 'external'; name: string; label: string; cls: string; meta: Meta; consumers: (Row & { name: string; prov: string; state: string })[]; owner: ExternalOwner; vendor: { owner: string; service: string } | null; sources: { kind: string; service: string; prov: string; match: string }[]; change: { from: string; to: string; checked: boolean } | null; code: CodeSpec };
 // an entity's findings by kind and key (an external system, a source), read for the page's Why? and its drill
 export const drillEntAttention = (kind: string, key: string) => cached(`drill:att:${kind}:${key}`, () => api.fleetAttention({ kind: kind as never, key, limit: 100 }));
 export async function loadExternal(name: string) {
@@ -829,14 +834,14 @@ export async function loadExternal(name: string) {
   const x = d.external as unknown as { external?: { label?: string; class?: string; sources?: { kind?: string; service?: string; provenance?: string; match?: string }[]; vendor?: { owner?: string; service?: string }; provider?: { change?: { from?: string; to?: string; checked?: boolean } } }; consumers?: { service?: Ref; provenance?: string }[] };
   const e = x.external ?? {};
   const ch = e.provider?.change;
-  const owner = own?.state === 'known' ? own.rows[0] ?? '' : '';
+  const owner: ExternalOwner = own?.state === 'known' ? { state: 'known', team: own.rows[0] || null } : { state: 'unknown' };
   const model: ExternalModel = {
     kind: 'external', name, label: e.label || d.entity.label, cls: e.class || d.entity.secondary || '', meta: metaOf(d.meta),
     consumers: (x.consumers ?? []).map((c) => ({ name: refName(c.service), prov: c.provenance ?? 'declared', state: complianceTone(c.service?.status) })),
     // a contract owned by the vendor (external/stripe) is a link, never an owner (U43)
     owner, vendor: e.vendor?.owner ? { owner: e.vendor.owner, service: e.vendor.service ?? '' } : null,
     sources: (e.sources ?? []).map((s) => ({ kind: s.kind ?? '', service: s.service ?? '', prov: s.provenance ?? '', match: s.match ?? '' })),
-    change: ch?.from && ch.to ? { from: ch.from, to: ch.to, checked: !!ch.checked } : null, code: entityCode('external', name, `pacto fleet get external:${name}`, [['kind', 'ExternalSystem'], ['name', name], ...(e.class ? [['class', e.class] as [string, string]] : []), ['owner', owner || (own?.state === 'known' ? 'nobody' : 'unknown')], ...(e.vendor?.owner ? [['vendor', e.vendor.owner] as [string, string]] : []), ['consumers', (x.consumers ?? []).map((c) => refName(c.service))]]),
+    change: ch?.from && ch.to ? { from: ch.from, to: ch.to, checked: !!ch.checked } : null, code: entityCode('external', name, `pacto fleet get external:${name}`, [['kind', 'ExternalSystem'], ['name', name], ...(e.class ? [['class', e.class] as [string, string]] : []), ['owner', owner.state === 'known' ? owner.team ?? 'nobody' : 'unknown'], ...(e.vendor?.owner ? [['vendor', e.vendor.owner] as [string, string]] : []), ['consumers', (x.consumers ?? []).map((c) => refName(c.service))]]),
   };
   return { model };
 }

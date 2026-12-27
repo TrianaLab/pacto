@@ -553,13 +553,17 @@ describe('a decision and a Stage', () => {
   it('reads a Stage: its targets at their own state, where it comes from, its promotions, and Pacto seeing none as unknown', () => {
     const H = { versions: { 'sha256:a': '1.5.0' }, histories: [{ entries: [{ type: 'delivery.pacto.trianalab.io/promote', to: 'sha256:a', outcome: 'Succeeded', verification: 'Verified', actor: 'ana', actorClass: 'human', finished: '2026-11-30T09:00:00Z' }] }] } as unknown as DeliveryHistory;
     const S = stageOf('payments-service', 'prod', ENV, H, PAY_PROD);
-    expect(S.targets.map((t) => [t.label, t.tone])).toEqual([['eu-prod · pay-prod', 'ok'], ['staging-west · pay-prod-w', 'unknown']]);
+    expect(S.targets!.map((t) => [t.label, t.tone])).toEqual([['eu-prod · pay-prod', 'ok'], ['staging-west · pay-prod-w', 'unknown']]);
     expect(S.tone).toBe('unknown');
     expect(S.hist).toEqual([{ op: '', ver: '1.5.0', rollback: false, outcome: 'verified', by: 'ana', date: '2026-11-30', rec: '' }]);
     expect(stageOf('ghost', 'prod', ENV, null)).toMatchObject({ found: false, tone: 'unknown', headline: 'Pacto sees no Stage of ghost in prod: unknown, not absent.' });
+    // survivor 5: targets Pacto cannot tell are unknown (null), never a Stage placed nowhere
+    expect(stageOf('ghost', 'prod', ENV, null).targets).toBeNull();
+    expect(stageOf('s', 'prod', ENV, null, { tg: fromWire({ key: 'stage.targets', total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' } as Parameters<typeof fromWire>[0]) }).targets).toBeNull();
+    expect(stageOf('s', 'prod', ENV, null, { tg: W([]) }).targets).toEqual([]);
     expect(stageOf('payments-service', 'prod', ENV, H, { ...PAY_PROD, progress: { summary: 'Waits for a person.' } as never }).progress).toBe('Waits for a person.');
     // Raise and Lower autonomy (M13c2): one level either way, none past an end or from a level the read does not state
-    const lv = (level?: string) => stageOf('s', 'prod', { ...ENV, environments: [{ service: 's', environment: 'prod', namespace: 'n', stage: 'st', level }] } as never, null, { ev: W(['found=true&tone=unknown']), tg: W([`ns=n&stage=st&tone=unknown&level=${level ?? ''}`]) }).targets[0];
+    const lv = (level?: string) => stageOf('s', 'prod', { ...ENV, environments: [{ service: 's', environment: 'prod', namespace: 'n', stage: 'st', level }] } as never, null, { ev: W(['found=true&tone=unknown']), tg: W([`ns=n&stage=st&tone=unknown&level=${level ?? ''}`]) }).targets![0];
     expect(lv('advise')).toMatchObject({ level: 'advise', up: 'raise:n/st:auto-nonbreaking', down: 'raise:n/st:observe' });
     expect(lv('autonomous')).toMatchObject({ up: '', down: 'raise:n/st:auto-nonbreaking' });
     expect(lv('observe').down).toBe('');

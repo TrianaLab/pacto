@@ -22,6 +22,8 @@ export const W = {
   newEnvironment: 'New environment',
   // R8-19 (RC38): what nobody owns is said one way on every page: the lens, a tag and a dot (never Unclaimed)
   noOwner: 'No owner',
+  // what Pacto cannot tell the owner of (a failed or unknown object.owner read): never No owner, never offered to claim
+  ownerUnknown: 'Owner unknown',
 } as const;
 
 // What a signed decision or acceptance says once it is written (r4 M5): who signed it, by the name the header shows, and

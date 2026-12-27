@@ -501,7 +501,7 @@ describe('the entity pages', () => {
   });
 
   it('external: consumers as the server sees them, unclaimed when nobody owns it', () => {
-    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [{ name: 'payments-service', prov: 'declared', state: 'ok' }], owner: '', vendor: null, sources: [], change: null, code };
+    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [{ name: 'payments-service', prov: 'declared', state: 'ok' }], owner: { state: 'known', team: null }, vendor: null, sources: [], change: null, code };
     app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
     flushSync();
     expect(text('h1')).toBe('Stripe');
@@ -510,7 +510,7 @@ describe('the entity pages', () => {
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
   it('external: U43 a contract owned by the vendor reads Run by its vendor, never Unclaimed, and claims nothing', () => {
-    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: '', vendor: { owner: 'external/stripe', service: 'stripe-api' }, sources: [], change: null, code };
+    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: { state: 'known', team: null }, vendor: { owner: 'external/stripe', service: 'stripe-api' }, sources: [], change: null, code };
     app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
     flushSync();
     expect(text('.ph [data-ext-vendor]')).toBe('Run by its vendor');
@@ -520,18 +520,18 @@ describe('the entity pages', () => {
   // R7-15: a claimed vendor system keeps Run by its vendor (a claim never changes kind), and Take ownership is no green lead
   it('external: R7-15 a vendor system keeps Run by its vendor once a team owns it, and Take ownership never leads', () => {
     const vendor = { owner: 'external/stripe', service: 'stripe-api' };
-    app = mount(ViewExternal, { target: document.body, props: { m: { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: '', vendor, sources: [], change: null, code } as never } });
+    app = mount(ViewExternal, { target: document.body, props: { m: { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: { state: 'known', team: null }, vendor, sources: [], change: null, code } as never } });
     flushSync();
     expect(document.querySelector('[data-declare].primary'), 'Take ownership is not the page\'s green lead').toBeNull();
     unmount(app); document.body.innerHTML = '';
-    app = mount(ViewExternal, { target: document.body, props: { m: { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: 'payments', vendor, sources: [], change: null, code } as never } });
+    app = mount(ViewExternal, { target: document.body, props: { m: { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: { state: 'known', team: 'payments' }, vendor, sources: [], change: null, code } as never } });
     flushSync();
     expect(text('.ph [data-ext-vendor]')).toBe('Run by its vendor');
   });
   // R15-06 (RC84): the vendor runs the system and is no owner: no line calls its team the owner
   it('external: R15-06 the vendor is never worded as an owner', () => {
     const vendor = { owner: 'external/stripe', service: 'stripe-api' };
-    app = mount(ViewExternal, { target: document.body, props: { m: { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: '', vendor, sources: [], change: null, code } as never } });
+    app = mount(ViewExternal, { target: document.body, props: { m: { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: { state: 'known', team: null }, vendor, sources: [], change: null, code } as never } });
     flushSync();
     const said = document.body.textContent ?? '';
     expect(said).toContain('published under the vendor external/stripe');
@@ -545,10 +545,29 @@ describe('the entity pages', () => {
     vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [] } as never);
     const { loadExternal } = await import('./entity.ts');
     const r = await loadExternal('stripe');
-    expect((r as { model: { owner: string } }).model.owner).toBe('billing');
+    expect((r as { model: { owner: unknown } }).model.owner).toEqual({ state: 'known', team: 'billing' });
+  });
+  // survivor 5: an owner read Pacto cannot tell (or that failed) is unknown, never "no owner": the page offers no claim
+  it('external: an unknown or failed owner read is unknown, never nobody', async () => {
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ meta, entity: { kind: 'external', key: 'stripe', label: 'Stripe' }, external: { external: { label: 'Stripe' }, consumers: [] } } as never);
+    vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [] } as never);
+    const { loadExternal } = await import('./entity.ts');
+    serveFacts({ 'object.owner': { total: 0, known: false, rows: [], unit: 'team' } } as never);
+    expect(((await loadExternal('stripe')) as { model: { owner: unknown } }).model.owner).toEqual({ state: 'unknown' });
+    serveFacts({ 'object.owner': { total: 0, known: true, rows: [], unit: 'team' } } as never);
+    expect(((await loadExternal('stripe')) as { model: { owner: unknown } }).model.owner).toEqual({ state: 'known', team: null });
+  });
+  it('external: an unknown owner reads Owner unknown and offers no Take ownership', () => {
+    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: { state: 'unknown' }, vendor: null, sources: [], change: null, code };
+    app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
+    flushSync();
+    expect(text('.ph [data-ext-owner-unknown]')).toBe('Owner unknown');
+    expect(document.querySelector('[data-declare]'), 'no claim of what Pacto cannot tell the owner of').toBeNull();
+    expect(text('figure .fa, figure details p.fa')).toContain('Pacto cannot tell who owns it');
+    expect(document.body.textContent).not.toMatch(/No owner|Nobody has claimed/);
   });
   it('external: says Pacto cannot check it yet and offers no operation or retirement, owned or not', () => {
-    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [{ name: 'payments-service', prov: 'declared', state: 'ok' }], owner: 'payments', vendor: null, sources: [], change: null, code };
+    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [{ name: 'payments-service', prov: 'declared', state: 'ok' }], owner: { state: 'known', team: 'payments' }, vendor: null, sources: [], change: null, code };
     app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
     flushSync();
     expect(text('.ph-verdict')).toBe("Pacto can't check this yet: no contract validation, no runtime signal.");
@@ -810,7 +829,7 @@ describe('the frame on every entity page', () => {
   });
 
   it('external: an unclaimed system offers Take ownership', () => {
-    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: '', vendor: null, sources: [], change: null, code };
+    const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: { state: 'known', team: null }, vendor: null, sources: [], change: null, code };
     app = mount(ViewExternal, { target: document.body, props: { m: m as never } });
     flushSync();
     expect(document.querySelector('[data-declare="external:stripe"]')!.textContent).toBe('Take ownership');
@@ -877,14 +896,15 @@ describe('gatewayNote', () => {
 // cold test 5 C12: a new service's domain defaults to the one its owning team's services are in, served (pkg/facts
 // team.domains, most services first)
 describe('teamDomain', () => {
-  it('is the first of the served team.domains, else none', async () => {
-    serveFacts({ 'team.domains|||||team:payments': { total: 2, known: true, rows: ['payments', 'billing'], unit: 'domain' } });
-    teamDomain('payments'); teamDomain('nobody');
+  it('is the first of the served team.domains, else none, and unknown (undefined) when Pacto cannot tell', async () => {
+    serveFacts({ 'team.domains|||||team:payments': { total: 2, known: true, rows: ['payments', 'billing'], unit: 'domain' }, 'team.domains|||||team:ops': { total: 0, known: true, rows: [], unit: 'domain' } });
+    teamDomain('payments'); teamDomain('nobody'); teamDomain('ops');
     await settle();
     expect(teamDomain('payments')).toBe('payments');
     expect(teamDomain('team-payments'), 'a team- key is the same team').toBe('payments');
-    expect(teamDomain('nobody')).toBe('');
-    expect(teamDomain('')).toBe('');
+    expect(teamDomain('ops'), 'known: none of its services names a domain').toBe('');
+    expect(teamDomain('nobody'), 'an answer Pacto cannot tell is unknown, never none').toBeUndefined();
+    expect(teamDomain('')).toBeUndefined();
   });
 });
 

@@ -1,7 +1,7 @@
 // One reader per row kind a fact answers (pkg/facts stageRow, decisionRow and the findings' rows): a page draws a fact's
 // row through these, never with a split of its own, so a row format changes in one place.
 import { keyName } from './api/findings.ts';
-import type { Fact } from './fact.svelte.ts';
+import type { Fact, FactKnown } from './fact.svelte.ts';
 import type { components } from '../../lib/generated/schema';
 import type { RuleWords } from './api/delivery.ts';
 
@@ -46,7 +46,7 @@ export const keyedRow = (r: string) => {
 };
 // rowKeys: the first word of every row of the facts given, once all of them are known (null until then): the set a
 // drawing keeps its items to (a membership, never a list of its own)
-export const rowKeys = (...fs: Fact[]): Set<string> | null => (fs.every((f) => f.state === 'known') ? new Set(fs.flatMap((f) => (f.state === 'known' ? f.rows.map((r) => keyedRow(r).key) : []))) : null);
+export const rowKeys = (...fs: Fact[]): Set<string> | null => (fs.every((f): f is FactKnown => f.state === 'known') ? new Set(fs.flatMap((f) => f.rows.map((r) => keyedRow(r).key))) : null);
 // a counted row: "<label>: <count>" (a licence and the packages that carry it)
 export const countedRow = (r: string) => {
   const at = r.lastIndexOf(': ');

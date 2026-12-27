@@ -9,6 +9,7 @@ import type { ProductAttentionList } from '../../lib/api.ts';
 import { DIM, familyOf, itemPk, svcOf, findingName } from './api/findings.ts';
 import { GATE_ID, gateName } from '../kit/vocab.ts';
 import { fact, type Fact, type FactKnown } from './fact.svelte.ts';
+import { agree } from '../../lib/format.ts';
 
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
 
@@ -112,7 +113,7 @@ export type CheckCount = { all: Fact; platform: Fact; services: Fact; text: stri
 // all: the served total of the step's checks (ladder.checks, step.checks), never a sum of its parts
 export function checkCountOf(all: Fact, p: Fact, v: Fact, proposed: readonly string[] = []): CheckCount {
   const n = (f: Fact) => (f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : String(f.total));
-  const g = (f: Fact) => (f.state === 'known' && f.total === 1 ? 'gate' : 'gates');
+  const g = (f: Fact) => agree(f.state === 'known' ? f.total : null, 'gate', 'gates');
   // a part is left out only when it is known to hold no gate: one read or unknown is said as such
   const none = (f: Fact) => f.state === 'known' && !f.total;
   const total = n(all);

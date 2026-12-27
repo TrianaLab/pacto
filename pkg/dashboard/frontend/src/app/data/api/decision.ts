@@ -306,18 +306,19 @@ export function lifeOf(L: DeliveryLifecycle | null, ns: string, stage: string): 
 // it runs and each target's tone and why, all computed by the server; stageOf only words them.
 type Served = Fact | null | undefined;
 const evalOf = (f: Served) => { const r = f?.state === 'known' ? f.rows[0] : undefined; if (!r) return null; const v = new URLSearchParams(r); return { found: v.get('found') === 'true', tone: v.get('tone') || 'unknown', bad: v.get('bad') ?? '', frozen: v.get('frozen') === 'true', frozenReason: v.get('frozenReason') ?? '', paused: v.get('paused') ?? '', running: v.get('running') ?? '' }; };
-const targetRows = (f: Served) => (f?.state === 'known' ? f.rows : []).map((r) => Object.fromEntries(new URLSearchParams(r)) as Record<'ns' | 'stage' | 'cluster' | 'tone' | 'why' | 'state' | 'version' | 'level', string>);
+// null when Pacto cannot tell the Stage's targets (the read failed or is unknown): never no target
+const targetRows = (f: Served) => (f?.state === 'known' ? f.rows : null)?.map((r) => Object.fromEntries(new URLSearchParams(r)) as Record<'ns' | 'stage' | 'cluster' | 'tone' | 'why' | 'state' | 'version' | 'level', string>);
 // more.status: the served resolved record of this environment (pkg/facts status.perEnv), the one every view words;
 // more.ev and more.tg: its served evaluation and targets
 export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHistory | null, more: { life?: DeliveryLifecycle | null; progress?: DeliveryProgress | null; status?: Resolved | null; ev?: Served; tg?: Served } = {}): StageM {
   const rows = (env.environments ?? []).filter((r) => r.service === svc && r.environment === envName);
   const ev = evalOf(more.ev);
   const running = ev?.running ?? '';
-  const targets = targetRows(more.tg).map((r): StageTarget => {
+  const targets = targetRows(more.tg)?.map((r): StageTarget => {
     const i = LEVELS.indexOf(r.level ?? ''); const at = (j: number) => (i >= 0 && LEVELS[j] ? `raise:${r.ns}/${r.stage}:${LEVELS[j]}` : '');
     return { label: `${r.cluster || r.ns} · ${r.stage}`, sub: r.why || (more.status ? statusSaid(more.status, r.version || '') : `${r.version || 'a version Pacto cannot name'}: its status is still read`), tone: r.tone, ns: r.ns, stage: r.stage, level: i >= 0 ? r.level : '', up: at(i + 1), down: at(i - 1) };
-  });
-  const bad = ev?.bad ? targets.find((t) => `${t.ns}/${t.stage}` === ev.bad) : undefined;
+  }) ?? null;
+  const bad = ev?.bad ? targets?.find((t) => `${t.ns}/${t.stage}` === ev.bad) : undefined;
   const found = !!ev?.found;
   const up = rows.find((r) => r.upstream)?.upstream;
   const from = !up ? null : up.kind === 'stage' && up.environment ? { label: up.environment, sub: `the Stage ${up.namespace}/${up.stage}`, href: `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(up.environment)}` } : { label: 'artifact feed', sub: up.repository || 'its source repository' };

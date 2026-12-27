@@ -8,7 +8,7 @@
   import { plural, asOfText, fmt } from './kit.ts';
   import type { Fact } from '../data/fact.svelte.ts';
   let { f, bare = false, many, cls = '' }: { f: Fact; bare?: boolean; many?: string; cls?: string } = $props();
-  const unit = $derived(f.state === 'known' ? plural(f.total, f.unit, many ?? f.many) : '');
+  const unit = $derived(f.state === 'known' ? plural(f.total, f.unit, many ?? f.many) : undefined);
   const where = $derived(f.state !== 'loading' ? Object.entries(f.scope ?? {}).filter(([, v]) => v).map(([k, v]) => `${k} ${String(v).split(',').map((x) => (k === 'team' ? teamKey(x) : x)).join(', ')}`).join(', ') || 'everything you can read' : '');
   // one fact is its key over its scope: a figure about one object (an environment, a Stage, a service, a cluster, a data box)
   // names that scope as data-fact-of, so two environments' figures of one key are two facts and one environment's figure is

@@ -185,7 +185,8 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
       const key = what + ':' + nodes.length /* an id unique in the scene, never a figure */, worst = rest.map(stOf).sort((a, b) => stRank(a) - stRank(b))[0];
       // the aggregate's figure is the served fact behind the side (its total past the models drawn); a side no fact counts
       // names what it holds, never a count the client makes (R11-01, RC12)
-      const n = f?.state === 'known' ? factMore(f, shown.length) : 0;
+      // null while the fact is read or when Pacto cannot tell: the aggregate then names what it holds, never a count
+      const n = f?.state === 'known' ? factMore(f, shown.length) : null;
       const agg = add({ kind: 'service', name: n ? `+${n.toLocaleString('en-US')} more` : `More ${what}`, state: worst, sub: n ? `${plural(n, what.replace(/s$/, ''), what)} not drawn` : `${what} not drawn`, act: 'Select to list them', href: null, more: key });
       rest.forEach((x) => at.set(x.name, agg));
       more[key] = { title: n ? plural(n, 'more ' + what.replace(/s$/, ''), 'more ' + what) : `More ${what}`, items: rest.map((x) => ({ name: x.name, href: x.href ?? detailHref(x.external ? 'ext' : 'svc', x.name), sub: x.external ? 'external system' : domOf(x), state: stOf(x) })), ...(note ? { note } : {}) };
@@ -201,7 +202,9 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   // RC10: the callers are the served set (pkg/facts Callers: declared, observed and routed, each once), dressed by what the
   // page read of each; a caller only a source saw, with no domain read, groups as an observed caller
   const CF = fact(m.callers.key, { object: m.callers.object });
-  const consAll: X[] = (CF.state === 'known' ? CF.rows.map(callerOfRow) : []).map(({ name }): X => { const d = m.callerDress[name] ?? { state: 'unknown' }; return d.domain || d.recon !== 'observed' ? { name, ...d } : { name, ...d, group: 'Observed callers' }; }).map(own);
+  // callers Pacto cannot tell (or still reads) stand as one unknown node that opens nothing, never as a service nobody calls
+  const consAll: X[] = CF.state === 'known' ? CF.rows.map(callerOfRow).map(({ name }): X => { const d = m.callerDress[name] ?? { state: 'unknown' }; return d.domain || d.recon !== 'observed' ? { name, ...d } : { name, ...d, group: 'Observed callers' }; }).map(own)
+    : [{ name: CF.state === 'loading' ? 'Reading who calls it' : 'Callers unknown', state: 'unknown', group: 'Who calls it', href: '' }];
   const unres = m.deps.filter((d) => d.unresolved); const depsAll = m.deps.filter((d) => !d.unresolved);
   const deps = depsAll.filter((d) => !d.ext); const exts = depsAll.filter((d) => d.ext);
   const F = opt.far && m.far ? m.far : null;
@@ -209,6 +212,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   // the callers, and in front of them the callers of its callers (one more hop), so the drawing grows in depth, not in a line
   const xC = 0;
   const c0 = block(consAll, xC, 'callers', hidden, 0, CF);
+  if (CF.state !== 'known') Object.assign(c0.at.get(consAll[0].name)!, { sub: CF.state === 'loading' ? 'Pacto is reading who calls it' : 'Pacto cannot tell who calls it', href: null });
   const fc = F?.callers.length ? block(unread(F.callers, 'Callers of callers'), xC, 'callers of callers', F.callersTotal > F.callers.length ? `${(F.callersTotal - F.callers.length).toLocaleString('en-US')} more Pacto does not list here: open a caller to see its callers.` : '', c0.h + GAP) : null;
   const W0 = xC + Math.max(c0.w, fc?.w ?? 0);
   // the service on its domain platform, its owner and the golden path it came from; the bus row runs at me.y
