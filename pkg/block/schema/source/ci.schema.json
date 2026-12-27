@@ -15,12 +15,15 @@
       "const": "ci"
     },
     "issuer": {
+      "title": "Endpoint",
+      "x-pacto-format": "an https:// URL",
       "type": "string",
       "format": "uri",
       "pattern": "^https://",
       "maxLength": 512
     },
     "identity": {
+      "title": "Trusted publisher identity",
       "type": "string",
       "minLength": 1,
       "maxLength": 512

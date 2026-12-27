@@ -62,7 +62,7 @@ func TestCheckSource(t *testing.T) {
 		{"unknown type", `{"type":"jenkins"}`, read, "ArgumentInvalid@values.type"},
 		{"inline token", `{"type":"grafana","url":"https://g.acme.io","datasource":"prom","token":"s3cr3t"}`, read, "ArgumentInvalid@values.token"},
 		{"unknown field", `{"type":"kubernetes","member":"eu-prod","endpoint":"https://1.2.3.4"}`, read, "ArgumentInvalid@values"},
-		{"missing field", `{"type":"flux","cluster":"eu-prod"}`, read, "ArgumentInvalid@values"},
+		{"missing field", `{"type":"flux","cluster":"eu-prod"}`, read, "ParameterRequired@values.namespace"},
 		{"bad currency", `{"type":"cost","url":"https://opencost.acme.io","clusters":["eu-prod"],"currency":"euro"}`, read, "ArgumentInvalid@values.currency"},
 		{"plain http", `{"type":"backstage","url":"http://bs.acme.io"}`, read, "ArgumentInvalid@values.url"},
 		{"allowed wildcard", `{"type":"cost","url":"https://opencost.acme.io","clusters":["eu-prod"],"currency":"EUR","token":{"secretKeyRef":{"name":"oc","key":"t"}}}`, read, ""},
@@ -231,5 +231,36 @@ func TestHostRefusalExported(t *testing.T) {
 	}
 	if r = HostRefusal(src("x", `{"type":"argocd","url":"https://evil.example"}`), Facts{Read: true, Trust: &Trust{}}); r == nil || !strings.Contains(r.Message, "it allows none yet") {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// TestCheckSourceSaysTheFieldByItsLabel (R15-forms): the source check judges
+// the name too, refuses a new connection under a name another holds, and
+// names each field by the label its schema declares, the label the form
+// shows (SourceFields), so the dashboard keeps no copy of either.
+func TestCheckSourceSaysTheFieldByItsLabel(t *testing.T) {
+	f := Facts{Read: true, Trust: &Trust{Sources: SourceSettings{AllowedHosts: []string{"*.acme.io"}}}}
+	held := []Source{{Name: "argocd", Doc: map[string]any{"type": "argocd", "url": "https://a.acme.io", "cluster": "hub", "namespace": "apps"}}}
+	for _, c := range []struct {
+		name, s string
+		doc     map[string]any
+		isNew   bool
+		want    string
+	}{
+		{"a name that is no name", "Argo", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}, false, `NameInvalid@name "Argo" is no source name: use lower-case letters, digits and dashes, starting and ending with a letter or digit`},
+		{"a new connection under a held name", "argocd", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}, true, "NameTaken@name a source named argocd is already connected: name this one differently, or edit argocd from Data sources"},
+		{"a missing endpoint", "bs", map[string]any{"type": "backstage"}, false, "ParameterRequired@values.url Endpoint is required: give an https:// URL"},
+		{"a registry that is no registry", "reg", map[string]any{"type": "registry", "ref": "https://ghcr.io"}, false, "ArgumentInvalid@values.ref Registry: use a registry and path, such as ghcr.io/acme"},
+		{"a field with no format", "ci", map[string]any{"type": "ci", "issuer": "https://t.acme.io", "identity": ""}, false, "ArgumentInvalid@values.identity Trusted publisher identity: minLength: got 0, want 1"},
+		{"a part of a field left out", "bs", map[string]any{"type": "backstage", "url": "https://b.acme.io", "token": map[string]any{"secretKeyRef": map[string]any{"name": "bs"}}}, false, "ParameterRequired@values.token.secretKeyRef.key Secret reference: key is required"},
+		{"a whole field left out", "reg", map[string]any{"type": "registry"}, false, "ParameterRequired@values.ref Registry is required: give a registry and path, such as ghcr.io/acme"},
+	} {
+		got, _ := CheckSource(Source{Name: c.s, Doc: c.doc, New: c.isNew}, held, f)
+		if len(got) == 0 || string(got[0].Code)+"@"+got[0].Path+" "+got[0].Message != c.want {
+			t.Errorf("%s: got %+v, want %s", c.name, got, c.want)
+		}
+	}
+	if SourceFields()["cloud-inventory"]["account"].Title != "Cloud account" {
+		t.Fatal("a source field's label is its schema title")
 	}
 }

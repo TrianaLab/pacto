@@ -10,7 +10,9 @@
   // is affected or under_investigation. The product is the package, never a digest: the document speaks about the image
   // it is attached to.
   import { human } from '../../kit/human.ts';
-  import { validation, reasonWhy, form } from '../../kit/validation.ts';
+  import { validation, form } from '../../kit/validation.ts';
+  import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
+  import RULES from '../../../lib/generated/field-rules.json';
   import { toast } from '../../ui.svelte.ts';
   import { revOf, perService, type AffectedItem } from '../../data/flows/reads.ts';
   import { vexInForce } from '../../data/flows/vuln.ts';
@@ -32,9 +34,10 @@
   const file = $derived(`vex/${id.toLowerCase()}.openvex.json`);
   const doc = $derived(JSON.stringify({ '@context': 'https://openvex.dev/ns/v0.2.0', '@id': `https://openvex.dev/docs/${target?.service ?? 'service'}/${id.toLowerCase()}`, author: target?.owner || 'the service owner', timestamp: stamp, version: 1,
     statements: [{ vulnerability: { name: id }, products: [{ '@id': target?.packages?.[0]?.purl || target?.service || '<package purl>' }], status, ...(status === 'not_affected' ? { justification: just } : {}), ...(why.trim() ? { [status === 'not_affected' ? 'impact_statement' : 'status_notes']: why.trim() } : {}) }] }, null, 2));
-  // R6-19 (RC05): one validation result drives the reason's message and Download, with the one reason rule every reason
-  // input reads (kit/validation.ts reasonWhy): a one-character reason is refused where it is typed
-  const v = $derived(validation([['svc', !target, 'Pick the service the statement is for.'], ['why', status === 'not_affected' && !!reasonWhy(why), reasonWhy(why, "Write the owner's reason")]]));
+  // R6-19, R15-forms (RC05): one validation result drives the reason's message and Download; the reason is judged by the
+  // server's one reason rule (POST /api/field-check), the rule every record that keeps a reason applies
+  const fc = new FieldCheck(() => (status === 'not_affected' ? ruleCheck('reason', "the owner's reason", why, 'why') : null));
+  const v = $derived(validation([['svc', !target, 'Pick the service the statement is for.'], ...fc.rules]));
   function start(m: Mode, it?: AffectedItem) { mode = m; svc = it?.service ?? ''; status = m === 'withdraw' ? 'under_investigation' : it?.vex ? snake(it.vex.status) : 'not_affected'; just = it?.vex?.justification || JUST[0]; why = ''; saved = ''; stamp = new Date().toISOString(); }
   function download() {
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([doc], { type: 'application/json' })), download: file.slice(4) });
@@ -49,7 +52,7 @@
   {#if mode === 'add'}<label class="fld"><span>Service</span><select data-vexsvc="1" data-field="svc" bind:value={svc} onchange={() => (saved = '')}>{#each svcs as it (it.service)}<option value={it.service}>{it.service}</option>{/each}</select></label>{/if}
   <label class="fld"><span>Status</span><select data-vexstatus="1" data-field="status" bind:value={status} onchange={() => (saved = '')}>{#each STATUS[mode] as s (s)}<option value={s}>{human(s)}</option>{/each}</select></label>
   {#if status === 'not_affected'}<label class="fld"><span>Justification</span><select data-vexjust="1" data-field="just" bind:value={just} onchange={() => (saved = '')}>{#each JUST as j (j)}<option value={j}>{human(j)}</option>{/each}</select></label>{/if}
-  <label class="fld"><span>{status === 'not_affected' ? "The owner's reason, in their words" : 'Notes (optional)'}</span><textarea data-vexwhy="1" data-field="why" bind:value={why} oninput={() => (saved = '')} maxlength="500" rows="2" aria-describedby="vex-why-e"></textarea><p class="ferr" id="vex-why-e" hidden={!(v.of('why') && why.trim())}>{why.trim() ? v.of('why') : ''}</p></label>
+  <label class="fld"><span>{status === 'not_affected' ? "The owner's reason, in their words" : 'Notes (optional)'}</span><textarea data-vexwhy="1" data-field="why" bind:value={why} oninput={() => (saved = '')} maxlength={RULES.reasonMax} rows="2" aria-describedby="vex-why-e"></textarea><p class="ferr" id="vex-why-e" hidden={!(v.of('why') && why.trim())}>{why.trim() ? v.of('why') : ''}</p></label>
   <div class="actions"><button type="button" class="btn primary" data-vexdl="1" data-form-uses onclick={download}>Download {file.slice(4)}</button></div>
 </div>
 <details class="md"><summary>{file}</summary><pre class="code">{doc}</pre></details>

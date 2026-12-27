@@ -7,6 +7,7 @@ import { SOURCE_MCP } from '../../kit/vocab.ts';
 import { localStamp } from '../../kit/kit.ts';
 import { bucketAgo } from '../../../lib/format.ts';
 import { showTeams } from '../../kit/scope.ts';
+import SOURCE_FIELDS from '../../../lib/generated/source-fields.json';
 
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/ax/reads.ts';
 
@@ -121,53 +122,38 @@ export function connectCode(kind: string, name: string, values: Record<string, u
 // ── Connect a data source ──
 // The source block each Connect kind publishes (pkg/block/schema/source): its type, the field the Endpoint fills, the scope
 // it reads (a joined member, a member cluster, or a cluster and namespace an applier deploys to), whether it can read a
-// token from a Secret (required: it must), and its other fields [field, label, example, values key, choices]. Examples
-// are placeholders, never values: the reader types every value.
+// token from a Secret (required: it must), and its other fields [field, example, values key, choices, optional]. Examples
+// are placeholders, never values: the reader types every value. Every field's label is its schema's (srcLabel), the label
+// the server's source check names it by, and every verdict on a value is that check's (R15-forms): none lives here.
 // ep 'account' is a cloud account as provider:account (aws:123456789012), the source's provider and account fields; a field
 // marked opt is optional (no required mark, left out when empty).
-export type SrcDoc = { type: string; ep?: 'url' | 'ref' | 'issuer' | 'account'; scope?: 'member' | 'cluster' | 'ns'; token?: boolean | 'required'; f: [f: string, label: string, example: string, key: string, opts?: string[] | null, opt?: boolean][] };
+export type SrcDoc = { type: string; ep?: 'url' | 'ref' | 'issuer' | 'account'; scope?: 'member' | 'cluster' | 'ns'; token?: boolean | 'required'; f: [f: string, example: string, key: string, opts?: string[] | null, opt?: boolean][] };
 export const SRC_DOC: Record<string, SrcDoc> = {
   k8s: { type: 'kubernetes', scope: 'member', token: true, f: [] },
   oci: { type: 'registry', ep: 'ref', f: [] },
-  ci: { type: 'ci', ep: 'issuer', f: [['identity', 'Trusted publisher identity', 'repo:<org>/*:ref:refs/heads/main', 'identity']] },
+  ci: { type: 'ci', ep: 'issuer', f: [['identity', 'repo:<org>/*:ref:refs/heads/main', 'identity']] },
   argocd: { type: 'argocd', ep: 'url', scope: 'ns', token: true, f: [] },
   flux: { type: 'flux', scope: 'ns', f: [] },
   backstage: { type: 'backstage', ep: 'url', token: true, f: [] },
   crossplane: { type: 'crossplane', scope: 'cluster', f: [] },
   tfstate: { type: 'terraform-state', ep: 'url', token: true, f: [] },
-  cloud: { type: 'cloud-inventory', ep: 'account', token: true, f: [['regions', 'Regions', 'eu-west-1, us-east-1', 'regions', null, true]] },
-  traces: { type: 'grafana', ep: 'url', token: true, f: [['datasource', 'Data source', 'tempo', 'datasource']] },
+  cloud: { type: 'cloud-inventory', ep: 'account', token: true, f: [['regions', 'eu-west-1, us-east-1', 'regions', null, true]] },
+  traces: { type: 'grafana', ep: 'url', token: true, f: [['datasource', 'tempo', 'datasource']] },
   // the currency its amounts are in (E104): empty takes the one the OpenCost API reports; the Cost lens names it beside each figure
-  opencost: { type: 'cost', ep: 'url', token: true, f: [['clusters', 'Clusters it prices', 'cluster-a, cluster-b', 'clusters'], ['currency', 'Currency', 'an ISO 4217 code', 'currency', null, true]] },
+  opencost: { type: 'cost', ep: 'url', token: true, f: [['clusters', 'cluster-a, cluster-b', 'clusters'], ['currency', 'an ISO 4217 code', 'currency', null, true]] },
   pacto: { type: 'pacto-installation', ep: 'url', token: 'required', f: [] },
 };
-const EP_HINT = { url: 'an https:// URL', issuer: 'an https:// URL', ref: 'a registry and path, such as ghcr.io/acme', account: 'aws:, gcp: or azure: and the account, such as aws:123456789012' } as const;
-// R7-30 (RC05): the field's own label, which every message about it names (a cloud account is never called an endpoint)
-export const EP_LABEL = { url: 'Endpoint', issuer: 'Endpoint', ref: 'Registry', account: 'Cloud account' } as const;
-// The endpoint rule the source schema states: an https URL, or a registry host and path; anything else is refused with
-// its code before Pacto plans it. Whether the host is allowed is the server's check (HostNotAllowed).
-export function connectCheck(ep: string, key: SrcDoc['ep'] = 'url'): { code: string; msg: string } | null {
-  if (!key) return null;
-  // a cloud prefix alone (the provider tab writes it) is an account not typed yet, never a wrong one
-  if (!(key === 'account' ? ep.replace(/^(aws|gcp|azure):/, '') : ep).trim()) return { code: 'ParameterRequired', msg: `${EP_LABEL[key]}: type where Pacto reads it from, ${EP_HINT[key]}.` };
-  const ok = key === 'ref' ? /^[a-z0-9.-]+(:[0-9]+)?(\/[a-z0-9._-]+)+$/.test(ep.replace(/^oci:\/\//, '')) : key === 'account' ? /^(aws|gcp|azure):\S{1,128}$/.test(ep.trim()) : /^https:\/\/[^\s/]+/.test(ep);
-  return ok ? null : { code: 'ParameterOutOfRange', msg: `${EP_LABEL[key]}: use ${EP_HINT[key]}.` };
-}
-// One validation result for Connect (round 3 W04, RC05): every required field counts, the conditional Secret reference
-// too, and each says what is missing in one wording. Review, Publish and the step pills read it (ViewConnect). The
-// read-as choice lives under its own page key, auth=static, never the session's as= (round 3 W05, RC52).
-export function connectRules(kind: string, p: URLSearchParams, cluster: string): [field: string, failing: boolean, why: string][] {
-  const d = SRC_DOC[kind];
-  if (!d) return [];
-  const ep = d.ep ? connectCheck(p.get('ep') ?? '', d.ep) : null;
-  const sec = (p.get('secret') ?? '').trim();
-  const needSecret = d.token === 'required' || (!!d.token && p.get('auth') === 'static');
-  return [
-    ['ep', !!ep, ep?.msg ?? ''],
-    ...d.f.filter(([, , , , opts, opt]) => !opt && !opts).map(([f, l]): [string, boolean, string] => [f, !(p.get(f) ?? '').trim(), `Give the ${l.toLowerCase()}.`]),
-    ['secret', needSecret && !/^[^/\s]+\/[^/\s]+$/.test(sec), sec ? 'Write the Secret reference as secret-name/key.' : 'Give the Secret reference, as secret-name/key.'],
-    ['scl', !!d.scope && !cluster, 'Pick a member cluster.'],
-  ];
+// srcLabel: the label a source type's schema gives a field (its title, served as lib/generated/source-fields.json by
+// pkg/dashboard TestSourceFieldsMirror), the words every refusal about it names
+export const srcLabel = (type: string, key: string): string => (SOURCE_FIELDS as Record<string, Record<string, { title: string }>>)[type]?.[key]?.title ?? key;
+// srcField: the form field a refusal's path names (values.url is the endpoint, values.cluster the scope), '' for none
+export function srcField(d: SrcDoc, path: string): string {
+  if (path === 'name') return 'name';
+  const key = path.replace(/^values\./, '').split('.')[0];
+  if (['url', 'ref', 'issuer', 'provider', 'account'].includes(key) && d.ep) return 'ep';
+  if (['member', 'cluster', 'namespace'].includes(key) && d.scope) return 'scl';
+  if (key === 'token' && d.token) return 'secret';
+  return d.f.find(([, , k]) => k === key)?.[0] ?? '';
 }
 // R8-16 (RC05): what already exists, read once for Connect's one validation result: every name Data sources lists (a
 // connected source, an applier or engine the installation runs) and each applier's clusters and namespaces ('*' every one,
@@ -188,15 +174,6 @@ export function connectHeld(d: SrcData | null | undefined): Held {
   }));
   return { names, appliers };
 }
-// connectOverlap: the applier already applying where an applier connection would (cluster and namespace), null when none
-export function connectOverlap(kind: string, cluster: string, ns: string, h: Held, self = ''): Held['appliers'][number] | null {
-  if (!APPLIERS.includes(kind) || SRC_DOC[kind]?.scope !== 'ns') return null;
-  return h.appliers.find((a) => a.n !== self && a.clusters.includes(cluster) && (a.ns === '*' || ns === '*' || a.ns.includes(ns))) ?? null;
-}
-// freeCluster: the first cluster where an applier connection would overlap no applier, so the form never opens on a
-// refusal it chose itself; the first cluster when every one overlaps
-export const freeCluster = (kind: string, clusters: readonly string[], ns: string, h: Held, self = ''): string => clusters.find((c) => !connectOverlap(kind, c, ns, h, self)) ?? clusters[0] ?? '';
-export const overlapSaid = (o: Held['appliers'][number], cluster: string, ns: string) => `${o.n} already applies on cluster ${cluster}${ns === '*' ? '' : `, namespace ${ns}`}${o.ns === '*' ? ' in every namespace' : ''}: one applier per cluster and namespace. Pick another cluster or namespace, or edit ${o.n} from Data sources.`;
 // The source document the Connect form describes, from its address: what POST /api/block/plan checks as the values of
 // a source block. Empty fields stay out, so the server names each one missing.
 export function sourceDoc(kind: string, p: URLSearchParams, member = ''): Record<string, unknown> {
@@ -209,11 +186,13 @@ export function sourceDoc(kind: string, p: URLSearchParams, member = ''): Record
   if (d.scope === 'member') set('member', p.get('scl') || member);
   if (d.scope === 'cluster' || d.scope === 'ns') set('cluster', p.get('scl') || member);
   if (d.scope === 'ns') set('namespace', p.get('sns') || '*');
-  for (const [f, , , k] of d.f) set(k, p.get(f));
+  for (const [f, , k] of d.f) set(k, p.get(f));
   // a list field (clusters, regions) is typed comma separated
   for (const l of ['clusters', 'regions']) if (typeof doc[l] === 'string') doc[l] = (doc[l] as string).split(',').map((x) => x.trim()).filter(Boolean);
-  const [name, key] = (p.get('secret') ?? '').split('/');
-  if (d.token && (d.token === 'required' || p.get('auth') === 'static') && name?.trim() && key?.trim()) doc.token = { secretKeyRef: { name: name.trim(), key: key.trim() } };
+  // the Secret reference as typed (secret-name/key), whole or not: the source check judges it, and a token asked for (read
+  // as a static token) but not typed goes as an empty reference, which the check refuses at the field
+  const sec = (p.get('secret') ?? '').trim(), [name = '', ...key] = sec.split('/');
+  if (d.token && (sec || p.get('auth') === 'static') && (d.token === 'required' || p.get('auth') === 'static')) doc.token = { secretKeyRef: { name: name.trim(), key: key.join('/').trim() } };
   return doc;
 }
 // The Connect address fields a published source block fills that the address p does not carry yet: its endpoint and its

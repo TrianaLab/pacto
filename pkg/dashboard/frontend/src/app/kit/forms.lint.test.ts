@@ -44,20 +44,21 @@ it('a refusing result disables every consuming control, names the field beside i
   a.destroy(); el.remove();
 });
 
-// R6-19 (RC05), the class: every reason a record keeps (a field bound to reason or why) reads the one reason rule
-// (validation.ts reasonWhy) inside its form's one validation result, so no form accepts a one-character reason
-it('every reason input reads reasonWhy in its validation result', () => {
-  const reasons = files.filter((f) => /<(textarea|input)\b[^>]*bind:value=\{(reason|why)\}/.test(f.src));
-  expect(reasons.length, 'the detector sees the reason inputs').toBeGreaterThan(0);
-  expect(reasons.filter((f) => !/reasonWhy\(/.test(f.src) || !/use:form=\{/.test(f.src)).map((f) => f.rel)).toEqual([]);
+// R6-19, R15-forms (RC05), the class: every reason a record keeps (a field bound to reason or why) is judged by the server's
+// one reason rule through the form's field check (kit/fieldCheck.svelte.ts: POST /api/field-check or the plan the form
+// writes through), inside its form's one validation result, so no form keeps a reason rule of its own
+it('every reason input takes its verdict from the field check in its validation result', () => {
+  const reasons = files.filter((f) => /<(textarea|input)\b[^>]*bind:value=\{(f\.)?(reason|why)\}/.test(f.src));
+  expect(reasons.length, 'the detector sees the reason inputs').toBeGreaterThan(2);
+  expect(reasons.filter((f) => !/new FieldCheck\(/.test(f.src) || !/use:form=\{/.test(f.src)).map((f) => f.rel)).toEqual([]);
 });
 
-// R14-36 (RC05): one rule per field type. A Kubernetes name (a cluster, a data source, an environment, a team) is held to
-// the 63 characters the server holds it to by kit/validation.ts alone (NAME_PATTERN, validName, nameWhy): no other file
-// writes the name pattern again, so no form accepts an 83-character Argo CD name while another stops at 63.
-it('no file but kit/validation.ts writes the Kubernetes name rule (R14-36)', () => {
+// R14-36, R15-forms (RC05): one rule per field type. A Kubernetes name (a cluster, a data source, an environment, a team) is
+// judged by the server's name rule (pkg/validation NameRefusal, POST /api/field-check) and its shape served once
+// (lib/generated/field-rules.json): no file writes the name pattern, so no form accepts a name the server refuses.
+it('no file writes the Kubernetes name rule (R14-36)', () => {
   const walkAll = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkAll(join(dir, e.name)) : /\.(svelte|ts)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [join(dir, e.name)] : []));
   const K8S_NAME = /\/\^\[a-z0-9\]\(\[-a-z0-9\]|'\^\[a-z0-9\]\(\[-a-z0-9\]\{0,61\}/;
-  const bad = walkAll(APP).filter((f) => !f.endsWith('kit/validation.ts') && K8S_NAME.test(readFileSync(f, 'utf8'))).map((f) => relative(APP, f));
-  expect(bad, 'import NAME_PATTERN, validName or nameWhy from kit/validation.ts').toEqual([]);
+  const bad = walkAll(APP).filter((f) => K8S_NAME.test(readFileSync(f, 'utf8'))).map((f) => relative(APP, f));
+  expect(bad, 'judge a name with ruleCheck(\'name\', ...) and read its shape from lib/generated/field-rules.json').toEqual([]);
 });

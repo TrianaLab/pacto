@@ -573,6 +573,9 @@ func admitRefusal(in PlanInput) string {
 	if why := pausedRefusal(in); why != "" {
 		return why
 	}
+	if why := reasonRefusal(in); why != "" {
+		return why
+	}
 	if why := AdmitDay2(in.Spec, in.Namespace, in.Now, in.BreakGlassMinutes); why != "" {
 		return why
 	}
@@ -583,6 +586,32 @@ func admitRefusal(in PlanInput) string {
 		return why
 	}
 	return AdmitAcknowledge(in.Spec, in.Stage)
+}
+
+// reasonAsks are the operations whose record keeps the reason a person gives,
+// and what that reason answers.
+var reasonAsks = map[string]string{
+	TypeFreeze:        "why it is frozen",
+	TypeUnfreeze:      "why it is unfrozen",
+	TypeRestart:       "why it restarts",
+	TypeScaleOverride: "why it is overridden",
+	TypeBreakGlass:    "why access is elevated",
+}
+
+// reasonRefusal is why an operation a person or an agent raises, of a type
+// that keeps a reason, is refused for the one it gives, by the one reason
+// rule (validation.ReasonRefusal), or "". The message starts with the
+// parameter it names, reason. What the controller raises on its own says
+// its own why.
+func reasonRefusal(in PlanInput) string {
+	ask, ok := reasonAsks[in.Spec.Type]
+	if !ok || (in.Class != ClassHuman && in.Class != ClassAgent) {
+		return ""
+	}
+	if r := validation.ReasonRefusal("reason", ask, in.Spec.Reason); r != nil {
+		return string(r.Code) + ": reason: " + r.Message
+	}
+	return ""
 }
 
 // planPromoteRefusal is why a promote is rejected before any gate runs, or "":

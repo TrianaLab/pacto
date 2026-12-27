@@ -36,6 +36,8 @@ const modulePrefix = "github.com/trianalab/pacto/v5/"
 // jsonschema, semver and pkg/refusal.
 // pkg/decodememo is allowed because crossfield.go remembers whether each
 // distinct interface spec decodes; it imports only the standard library.
+// pkg/k8sname is allowed because fields.go judges a name by the RFC 1123
+// label rule (the field rules every surface serves); it imports only regexp.
 var allowedInternal = map[string]bool{
 	modulePrefix + "pkg/contract":    true,
 	modulePrefix + "pkg/evidence":    true,
@@ -49,6 +51,7 @@ var allowedInternal = map[string]bool{
 	modulePrefix + "pkg/adapterkit":  true,
 	modulePrefix + "pkg/producer":    true,
 	modulePrefix + "pkg/decodememo":  true,
+	modulePrefix + "pkg/k8sname":     true,
 }
 
 // Impure imports the pure engine must never pull in, even from stdlib or outside
@@ -60,7 +63,7 @@ var forbiddenPrefix = []string{"k8s.io/", "sigs.k8s.io/"}
 func disallowedImport(path string) string {
 	if strings.HasPrefix(path, modulePrefix) {
 		if !allowedInternal[path] {
-			return "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, semver, adapterkit, producer, decodememo)"
+			return "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, semver, adapterkit, producer, decodememo, k8sname)"
 		}
 		return ""
 	}
@@ -112,7 +115,7 @@ func TestDisallowedImport(t *testing.T) {
 		{"fmt", ""},
 		{"strings", ""},
 		// disallowed: module-internal not on allowlist
-		{modulePrefix + "pkg/oci", "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, semver, adapterkit, producer, decodememo)"},
+		{modulePrefix + "pkg/oci", "internal import not on allowlist (contract, evidence, externalid, finding, graph, schemax, refusal, envoffering, semver, adapterkit, producer, decodememo, k8sname)"},
 		// disallowed: forbidden exact
 		{"os", "forbidden exact import (engine must stay pure)"},
 		{"net", "forbidden exact import (engine must stay pure)"},

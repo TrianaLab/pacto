@@ -245,7 +245,7 @@ describe('Data sources model', () => {
 
 describe('Source page', async () => {
   const { default: ViewSource } = await import('./ViewSource.svelte');
-  const { sourceOf, connectCheck } = await import('./ops.ts');
+  const { sourceOf, srcField, srcLabel, SRC_DOC: DOC } = await import('./ops.ts');
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
   const s = { id: 'mesh-a', kind: 'mesh', status: 'partial', revisionCount: 4, targetCount: 0, namespaces: ['a', 'b'], namespacesTotal: 5 };
@@ -293,15 +293,18 @@ describe('Source page', async () => {
     // a source with no pinned reference shows no endpoint, never its kind in its place
     expect(srcModel({ providers: { meta: { sources: [{ id: 'pacto-installation:labs', kind: 'pacto-installation', status: 'unavailable' }] } }, sources: [], clusters: null, caps: null } as never).find((k) => k.id === 'pacto')!.I[0].ep).toBe('');
   });
-  it('refuses an endpoint Pacto cannot read with its code', () => {
-    expect(connectCheck('ftp://nope')?.code).toBe('ParameterOutOfRange');
-    expect(connectCheck('')?.code).toBe('ParameterRequired');
-    expect(connectCheck('https://argocd.example')).toBeNull();
-    expect(connectCheck('oci://ghcr.io/acme', 'ref')).toBeNull();
-    expect(connectCheck('https://ghcr.io/acme', 'ref')?.code).toBe('ParameterOutOfRange');
-    expect(connectCheck('aws:123456789012', 'account')).toBeNull();
-    expect(connectCheck('123456789012', 'account')?.code).toBe('ParameterOutOfRange');
-    expect(connectCheck('gcp:', 'account')?.code).toBe('ParameterRequired');
+  // R15-forms: the source check judges every value; the form names each field by the label the check names it by and
+  // shows each refusal at the field its path names
+  it('shows the source check\'s refusal at the field its path names, under the schema\'s label', () => {
+    expect(srcField(DOC.argocd, 'values.url')).toBe('ep');
+    expect(srcField(DOC.argocd, 'values.namespace')).toBe('scl');
+    expect(srcField(DOC.argocd, 'values.token.secretKeyRef.key')).toBe('secret');
+    expect(srcField(DOC.cloud, 'values.provider')).toBe('ep');
+    expect(srcField(DOC.traces, 'values.datasource')).toBe('datasource');
+    expect(srcField(DOC.oci, 'name')).toBe('name');
+    expect(srcField(DOC.oci, 'values.token')).toBe('');
+    expect(srcLabel('cloud-inventory', 'account')).toBe('Cloud account');
+    expect(srcLabel('registry', 'ref')).toBe('Registry');
   });
   it('builds the source document a Connect form describes, a token only from a Secret reference', async () => {
     const { sourceDoc, sourceName } = await import('./ops.ts');
@@ -314,6 +317,10 @@ describe('Source page', async () => {
     expect(sourceDoc('oci', q('ep=oci://ghcr.io/acme'))).toEqual({ type: 'registry', ref: 'ghcr.io/acme' });
     expect(sourceDoc('backstage', q('ep=https://b.example&auth=static&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example', token: { secretKeyRef: { name: 'bs', key: 'token' } } });
     expect(sourceDoc('backstage', q('ep=https://b.example&secret=bs/token'))).toEqual({ type: 'backstage', url: 'https://b.example' });
+    // a token asked for and typed whole or not goes as typed: the source check refuses it at the Secret reference
+    expect(sourceDoc('argocd', q('ep=https://a.example&auth=static&secret=nokey')).token).toEqual({ secretKeyRef: { name: 'nokey', key: '' } });
+    expect(sourceDoc('argocd', q('ep=https://a.example&auth=static')).token).toEqual({ secretKeyRef: { name: '', key: '' } });
+    expect(sourceDoc('pacto', q('ep=https://p.example')).token, 'a required token not typed is missing: the check says so').toBeUndefined();
     expect(sourceName('cloud', q(''))).toBe('cloud-inventory');
     expect(sourceName('argocd', q('ep=https://argocd.hub.acme.io'))).toBe('argocd');
     expect(sourceName('k8s', q(''), 'eu-prod')).toBe('k8s-eu-prod');
@@ -394,21 +401,6 @@ describe('Data sources gap sentence (M16 phase 11)', async () => {
   });
 });
 
-// round 3 W04 (RC05): Connect's one validation counts every required field, the conditional Secret reference included
-import { connectRules } from './ops.ts';
-import { validation } from '../../kit/validation.ts';
-it('W04: connectRules names each missing required field', () => {
-  const q = (s: string) => new URLSearchParams(s);
-  const v = (k: string, s: string, c = 'eu-prod') => validation(connectRules(k, q(s), c));
-  expect(v('argocd', 'ep=https://a.example').ok).toBe(true);
-  expect(v('argocd', 'ep=https://a.example&auth=static').of('secret')).toBe('Give the Secret reference, as secret-name/key.');
-  expect(v('argocd', 'ep=https://a.example&auth=static&secret=nokey').of('secret')).toBe('Write the Secret reference as secret-name/key.');
-  expect(v('pacto', 'ep=https://p.example').of('secret')).not.toBe('');
-  expect(v('traces', 'ep=https://g.example').of('datasource')).toBe('Give the data source.');
-  expect(v('flux', '', '').of('scl')).toBe('Pick a member cluster.');
-  expect(v('cloud', 'ep=aws:1').of('regions')).toBe('');
-});
-
 // round 3 W09 (RC13): one set per figure. Promotions, the change failure rate and time to prod count the window's run
 // records; no promotion reads No data for all of them, never 0 beside "2 of 115" or "No data" beside a chart
 describe('W09 one set per delivery figure', () => {
@@ -459,13 +451,3 @@ it('W10: withSubjects reads the subjects an action-filtered chain refers to', as
   expect((w.events ?? []).map((e) => e.digest)).toEqual(['sha256:r', 'sha256:s']);
 });
 
-describe('connectOverlap reads only what Pacto observes (round 9 Connect)', () => {
-  it('an applier no read places on a cluster refuses no scope; one placed on a cluster refuses that cluster only', async () => {
-    const { connectOverlap, freeCluster } = await import('./ops.ts');
-    const h = { names: [], appliers: [{ n: 'flux', kind: 'flux', clusters: [] as string[], ns: '*' as const }, { n: 'argocd', kind: 'argocd', clusters: ['eu-prod'], ns: '*' as const }] };
-    expect(connectOverlap('argocd', 'hub', '*', h)).toBeNull();
-    expect(connectOverlap('flux', 'eu-prod', '*', h)?.n).toBe('argocd');
-    expect(freeCluster('flux', ['eu-prod', 'hub'], '*', h)).toBe('hub');
-    expect(freeCluster('flux', ['eu-prod'], '*', h), 'every cluster held: the first').toBe('eu-prod');
-  });
-});

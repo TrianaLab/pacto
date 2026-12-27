@@ -20,6 +20,8 @@ const api = vi.hoisted(() => ({
   blockList: vi.fn(),
   deliveryAdoptions: vi.fn(),
   fleetDeclare: vi.fn(),
+  // R15-forms: the field rules (POST /api/field-check) hold every value these tests type
+  fieldCheck: vi.fn(async () => ({ refusals: [] })),
 }));
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
@@ -1059,7 +1061,7 @@ describe('one environment editor (#600 M15i)', () => {
   const d0 = () => ({ envs: [{ id: 'dev', name: 'dev' }, { id: 'prod', name: 'prod' }, { id: 'lab', name: 'lab' }], ladders: [{ id: 'web', name: 'web', path: ['dev', 'prod'] }] });
   it('renames, places, retires and deletes an environment in the draft, refusing at the field', () => {
     const x = d0();
-    expect(edRenameEnv(x, 'dev', 'Dev!')?.[0]).toBe('NameInvalid');
+    // R15-forms: the name rule is the server's (EnvPanel asks POST /api/field-check before the draft takes a name)
     expect(edRenameEnv(x, 'dev', 'prod')?.[0]).toBe('NameTaken');
     expect(edRenameEnv(x, 'dev', 'develop')).toBeNull();
     expect(x.envs[0].name).toBe('develop');

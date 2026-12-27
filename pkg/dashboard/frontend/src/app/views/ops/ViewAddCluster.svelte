@@ -14,7 +14,8 @@
   import { withQ, pathOf, detailHref, plural } from '../../kit/kit.ts';
   import { copyText } from '../../ui.svelte.ts';
   import Act from '../../kit/Act.svelte';
-  import { validation, nameWhy, shellArg, shown, form } from '../../kit/validation.ts';
+  import { validation, shellArg, shown, form } from '../../kit/validation.ts';
+  import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
   import { foundClusters, clusterMembers, clusterName as clName, type readSources } from '../../data/flows/reads.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { mayChange, decision, canAct, publishes, objRef } from '../../data/flows/perm.ts';
@@ -51,7 +52,10 @@
   const nm = $derived((typed ?? (p.get('nm') || (m ? '' : name))).trim());
   // one validation result (RC05): the field's message, Copy, I ran it and the agent prompt all read it
   const isMember = $derived(!!nm && members.some((c) => clName(c) === nm));
-  const v = $derived(validation([['nm', !!nameWhy(nm, 'a cluster name'), nameWhy(nm, 'a cluster name')], ['nm', isMember, `${nm} is already in the fleet: open it in Data sources.`]]));
+  // R15-forms (RC05): the name is judged by the server's name rule (POST /api/field-check), the rule pacto cluster approve
+  // --name applies, as it is typed; a name the fleet already holds is said from the fleet Pacto read
+  const fc = new FieldCheck(() => ruleCheck('name', 'cluster', nm, 'nm'));
+  const v = $derived(validation([...fc.rules, ['nm', isMember, `${nm} is already in the fleet: open it in Data sources.`]]));
   const bad = $derived(!v.ok);
   const registry = $derived((CL?.repository || '<registry>/pacto-targets').replace(/\/pacto-targets$/, ''));
   const helm = $derived(`helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \\\n  --kube-context ${shellArg(nm || 'CLUSTER')} --namespace pacto --create-namespace \\\n  --set registry=${registry}`);

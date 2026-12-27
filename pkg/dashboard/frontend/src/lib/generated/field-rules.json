@@ -1,0 +1,11 @@
+{
+  "exceptionDays": 30,
+  "nameMax": 63,
+  "namePattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+  "reasonMax": 500,
+  "rules": [
+    "name",
+    "reason",
+    "selector"
+  ]
+}

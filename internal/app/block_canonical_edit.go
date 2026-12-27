@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
+	"math"
 	"path"
 	"slices"
 	"strings"
@@ -15,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // editsCanonical says c edits a published interface or adapter revision:
@@ -177,10 +180,57 @@ func setCore(files map[string][]byte, segs []string, v any) error {
 	if core == "" || c.Interface == nil {
 		return errNoCore
 	}
+	if len(segs) > 1 && segs[0] == "properties" && v != nil {
+		if err := coreFieldError(segs[1], v); err != nil {
+			return err
+		}
+	}
 	if err := setJSONFile(files, core, segs, v); err != nil || segs[0] != "properties" || c.Interface.XRD == "" {
 		return err
 	}
 	return setXRDSpec(files, c.Interface.XRD, segs[1], v)
+}
+
+// coreFieldError is why a core property cannot be named name or hold node
+// v: a name that is no parameter name (schemax.ValidPropertyName), or a
+// default its own type does not hold (R15-forms: the field form says this
+// rule, never a copy of it). nil when it holds.
+func coreFieldError(name string, v any) error {
+	if !schemax.ValidPropertyName(name) {
+		return fmt.Errorf("%q is no field name: start with a letter, then letters or digits, at most 63 characters", name)
+	}
+	node, _ := v.(map[string]any)
+	d, set := node["default"]
+	if !set || d == nil {
+		return nil
+	}
+	holds := map[string]struct {
+		ok   func(any) bool
+		said string
+	}{
+		"integer": {integral, "a whole number"},
+		"boolean": {func(x any) bool { _, ok := x.(bool); return ok }, "true or false"},
+		"string":  {func(x any) bool { _, ok := x.(string); return ok }, "text"},
+	}
+	if t, _ := node["type"].(string); holds[t].ok != nil && !holds[t].ok(d) {
+		return fmt.Errorf("the default of %s is no %s: give %s", name, t, holds[t].said)
+	}
+	return nil
+}
+
+// integral reports whether x is a whole number, as JSON decodes one or as
+// Go holds one.
+func integral(x any) bool {
+	switch n := x.(type) {
+	case int, int32, int64:
+		return true
+	case float64:
+		return n == math.Trunc(n)
+	case json.Number:
+		_, err := n.Int64()
+		return err == nil
+	}
+	return false
 }
 
 // errNoCore is why an interface's core is not set: it declares none.

@@ -94,7 +94,7 @@ const planFileUsage = "a file path: the plan pacto block plan -o json printed, s
 func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.start, "start", "", "where the draft starts: scratch (a blank contract), scratch:<folder> (an existing service folder, read as pacto init reads it), workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live")
 	f.StringVar(&a.block, "block", "", "the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters")
-	f.StringVar(&a.action, "action", "", "what the change does to the block: edit (the default), delete or retire")
+	f.StringVar(&a.action, "action", "", "what the change does to the block: edit (the default), create (a new block: a data source whose name another holds is refused), delete or retire")
 	f.StringVar(&a.values, "values", "", "a YAML or JSON file of the values the change sets (with golden-path: offering -> values)")
 	f.StringVar(&a.valuesJSON, "values-json", "", "the values the change sets, as one JSON object")
 	f.StringArrayVar(&a.envValues, "environment-values", nil, "an environment's values as <environment>=<file>; repeat it for more")
@@ -242,8 +242,8 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	kind, name, _ := strings.Cut(subject, "/")
 	c := block.Change{Kind: block.Kind(kind), Name: name, Registry: a.req.Registry, Version: a.req.Version, Owner: a.req.Owner, Action: block.Action(a.action)}
 	switch {
-	case !slices.Contains([]block.Action{"", block.ActionEdit, block.ActionDelete, block.ActionRetire}, c.Action):
-		return c, refusal.New(refusal.ArgumentInvalid, "--action", "no action "+a.action+": use edit, delete or retire")
+	case !slices.Contains([]block.Action{"", block.ActionCreate, block.ActionEdit, block.ActionDelete, block.ActionRetire}, c.Action):
+		return c, refusal.New(refusal.ArgumentInvalid, "--action", "no action "+a.action+": use create, edit, delete or retire")
 	case a.upgrade && a.start != "":
 		return c, refusal.New(refusal.ArgumentInvalid, "--upgrade-origin", "--upgrade-origin is --start upgrade-origin: with no ref: pass one of them")
 	case a.upgrade:

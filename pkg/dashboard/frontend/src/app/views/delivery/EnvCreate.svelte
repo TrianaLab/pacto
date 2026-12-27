@@ -15,11 +15,12 @@
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
-  import { readClusterNames, edAddEnvFrom, edSave, edRunsOn, selOf, type EdDraft, type PlatformMap } from '../../data/delivery.ts';
+  import { readClusterNames, edAddEnvFrom, edSave, edRunsOn, type EdDraft, type PlatformMap } from '../../data/delivery.ts';
   import { envNameCheck, edInsertStep, ownerOfService } from '../../data/delivery.ts';
   import { mFHref } from './delivery.ts';
   import Act from '../../kit/Act.svelte';
-  import { validation, form, validName } from '../../kit/validation.ts';
+  import { validation, form } from '../../kit/validation.ts';
+  import { FieldCheck, ruleCheck, type PlanCheck } from '../../kit/fieldCheck.svelte.ts';
   import { untrack } from 'svelte';
   import { ownerOfKind, PLATFORM } from '../../data/flows/perm.ts';
   import { teamWords } from '../../data/changeFlow.ts';
@@ -35,9 +36,9 @@
   let svcOk = $state(true), teamOk = $state(true);
   // R14-18 (RC64): the expiry is a native date and time field (its value YYYY-MM-DDTHH:MM on the reader's clock); every
   // line that names it writes it as the dashboard writes a time (YYYY-MM-DD HH:MM, expSaid)
-  const expAt = $derived(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$/.test(exp.trim()) ? +new Date(exp.trim().replace(' ', 'T')) : NaN);
+  const expAt = $derived(exp.trim() ? +new Date(exp.trim().replace(' ', 'T')) : NaN);
   const expSaid = $derived(exp.trim().replace('T', ' '));
-  const tmpErr = $derived<[string, string] | null>(life !== 'temporary' ? null : !svc.trim() ? ['ParameterRequired', 'Name the service that declares it.'] : !svcOk ? ['NotFound', `No service ${svc.trim()} is in the catalog.`] : !exp.trim() ? ['ParameterRequired', 'Pick when it expires.'] : Number.isNaN(expAt) ? ['ParameterInvalid', 'Pick a day and a time.'] : expAt <= Date.now() ? ['ParameterOutOfRange', 'Pick a moment in the future.'] : !teamOk ? ['NotFound', `No team ${team.trim()} is one Pacto reads.`]: team.trim() && !validName(team.trim()) ? ['ParameterInvalid', 'A team name is lowercase letters, digits and dashes.'] : null);
+  const tmpErr = $derived<[string, string] | null>(life !== 'temporary' ? null : !svc.trim() ? ['ParameterRequired', 'Name the service that declares it.'] : !svcOk ? ['NotFound', `No service ${svc.trim()} is in the catalog.`] : !exp.trim() ? ['ParameterRequired', 'Pick when it expires.'] : !teamOk ? ['NotFound', `No team ${team.trim()} is one Pacto reads.`] : null);
   const tName = $derived.by(() => edit?.name ?? name.trim());
   // R6-40: the result names the environment it made or changed, never only the service version that carries it
   const doneSaid = $derived(edit ? `${tName} of ${svc.trim()} now expires ${expSaid}.` : `The temporary environment ${tName} of ${svc.trim()} is published, expiring ${expSaid}.`);
@@ -84,11 +85,18 @@
   $effect.pre(() => { if (!opts.lifetimes.includes(life)) life = opts.lifetimes[0]; });
   const like = $derived(chk.like && !l?.path.includes(chk.like.id) ? chk.like : null);
   // a name taken by the environment Use it here offers reads as that offer, never as an error
-  const err = $derived(chk.err && !(like && chk.err[0] === 'NameTaken') ? chk.err : null);
+  // R15-forms (RC05): a name, a team and a Runs on selector are judged by the server's field rules (POST /api/field-check)
+  // as they are typed; whether an expiry is still ahead is the service plan's (Review), never a rule here
+  const fc = new FieldCheck(() => {
+    const jobs = [opts.uniqueName && name.trim() ? ruleCheck('name', 'environment', name, 'name') : null, !using && !cluster && !off.trim() && sel.trim() ? ruleCheck('selector', 'the clusters it runs on', sel, 'sel') : null, life === 'temporary' && team.trim() ? ruleCheck('name', 'team', team, 'tmp') : null].filter((j): j is PlanCheck => !!j);
+    return jobs.length ? () => Promise.all(jobs.map((j) => j())).then((r) => r.flat()) : null;
+  });
+  const nameRef = $derived(fc.at('name')[0]);
+  const err = $derived<[string, string] | null>(chk.err && !(like && chk.err[0] === 'NameTaken') ? chk.err : nameRef ? [nameRef.code, nameRef.message] : null);
   // one validation result (round 3 W04, RC05): the name first, then a temporary environment's fields, each reason naming
   // its field; it drives Add to draft and the temporary flow's Review (ChangeFlow blocked), so the label never flips
   // R8-24: once Use it here picked the existing environment, its taken name is the point, never a refusal of Put it here
-  const v = $derived(validation([['name', opts.uniqueName && !name.trim(), 'Give the environment a name.'], ['name', opts.uniqueName && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ['sel', !using && !cluster && !off.trim() && !!sel.trim() && !selOf(sel), 'Use label=value, e.g. region=eu.'], ['tmp', !!tmpErr, tmpErr?.[1] ?? '']]));
+  const v = $derived(validation([['name', opts.uniqueName && !name.trim(), 'Give the environment a name.'], ['name', opts.uniqueName && !!chk.err, chk.err ? `Name: ${chk.err[1]}` : ''], ...fc.rules.map(([f, x, w]): [string, unknown, string] => [f, x, f === 'name' ? `Name: ${w}` : w]), ['tmp', !!tmpErr, tmpErr?.[1] ?? '']]));
   const problems = $derived(v.reasons);
   // R13-30 (RC69): the team that owns a persistent environment, read from the kind owners the session serves (the platform
   // map's), the fact both lifetimes state
@@ -122,7 +130,7 @@
   <EntityPick kind="service" label="Service that declares it" bind:value={svc} bind:ok={svcOk} disabled={!!edit} hint="A temporary environment is a field of this service's contract." attrs={{ 'data-envc-svc': '1' }} oninput={() => flow.reset()} />
   <label class="fld"><span>Expires</span><input type="datetime-local" data-envc-exp="1" bind:value={exp} oninput={() => flow.reset()}><small>Pacto removes what runs in it at this time, in your time zone.</small></label>
   <EntityPick kind="team" blank label="Owner team" bind:value={team} bind:ok={teamOk} disabled={!!edit} placeholder={edit ? 'the service owner' : 'leave empty for the service owner'} attrs={{ 'data-envc-owner': '1' }} oninput={() => flow.reset()} />
-  {#if tmpErr && (svc || exp || edit)}<p class="ferr" role="alert" data-code={tmpErr[0]}>{tmpErr[1]}</p>{/if}
+  {#if tmpErr && (svc || exp || edit)}<p class="ferr" role="alert" data-code={tmpErr[0]}>{tmpErr[1]}</p>{:else if fc.of('tmp')}<p class="ferr" role="alert" data-code={fc.at('tmp')[0]?.code}>{fc.of('tmp')}</p>{/if}
 {/snippet}
 {#if edit}<div class="envp envcr" data-envc="edit" use:form={v}>
   <h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Change {edit.name} <span class="more">temporary environment of {edit.service}</span></h3>

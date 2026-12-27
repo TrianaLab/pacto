@@ -1,6 +1,7 @@
 // cold test 7 C1: an unknown or failing gate is pinned next to Approve with "I accept: <reason>", and Approve stays
 // disabled until each is ticked; a gate that passes or a person's approval the change waits for asks nothing
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { api } from '../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import ActionConfirm from './ActionConfirm.svelte';
 import { ui } from '../ui.svelte.ts';
@@ -35,14 +36,20 @@ describe('the confirm step accepts each gate it cannot tell', () => {
     expect(gates.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   // R7-07 (RC50) with R6-19 (RC05): a Reject ticks no gate, but asks why: Reject stays off until the reason reads as one
-  it('asks no gate on a Reject, only why, and Reject is on once the reason holds', () => {
+  // R15-forms: the reason's verdict is the server's one reason rule (POST /api/field-check), answered as the server answers
+  it('asks no gate on a Reject, only why, and Reject is on once the reason holds', async () => {
+    const check = vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.value.trim() ? [] : [{ code: 'ReasonRequired', path: 'reason', message: 'say why you reject it: the record keeps it' }] }) as never);
     const d = put('hold:payments/op-1');
+    await new Promise((r) => setTimeout(r, 300)); flushSync();
     expect(d.querySelectorAll('[data-accept-gate]')).toHaveLength(0);
     const btn = d.querySelector<HTMLButtonElement>('[data-confirm]')!;
     expect(btn.disabled).toBe(true);
     const t = d.querySelector<HTMLTextAreaElement>('[data-reject-note]')!;
     t.value = 'readiness must reach 80 first'; t.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
+    expect(check).toHaveBeenLastCalledWith({ rule: 'reason', what: 'why you reject it', value: 'readiness must reach 80 first', path: 'reason' });
     expect(btn.disabled).toBe(false);
+    vi.restoreAllMocks();
   });
   // cold test 14 C4: the shared dialog opens at its top with its title focused, never on the Approve button at its foot
   it('opens at its top with the title focused', () => {

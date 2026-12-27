@@ -1,11 +1,12 @@
 // unified audit round 1, U42 (RC37): Add a cluster lists each cluster once, and every command it shows is complete:
 // for every member state and every typed name, no command a person may copy carries a <placeholder>.
-import { it, expect, afterEach } from 'vitest';
+import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import ViewAddCluster from './ViewAddCluster.svelte';
 import { route } from '../../router.ts';
 import { session } from '../../../lib/session.svelte.ts';
 import type { Route } from '../../router.ts';
+import { api } from '../../../lib/api.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
@@ -31,7 +32,9 @@ for (const [state, members] of [['none', []], ['pending', [{ uid: 'u-1', name: '
 
 // round 3 W04/W05 (RC05, RC52): one validation result drives Copy and I ran it; nothing is prefilled; a name that arrives
 // by the address replaces what was typed; a view-only person sees Approve off with its reason
-it('R5-12: an empty or invalid name draws no command, no Copy and no cluster calling home; the reason stands once, at the field', () => {
+// R15-forms: the name's verdict is the server's name rule (POST /api/field-check), answered here as the server answers
+it('R5-12: an empty or invalid name draws no command, no Copy and no cluster calling home; the reason stands once, at the field', async () => {
+  const check = vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.value === 'payments-asia-1' ? [] : [{ code: 'NameInvalid', path: b.path ?? 'value', message: `"${b.value}" is no cluster name: use lower-case letters, digits and dashes, starting and ending with a letter or digit` }] }) as never);
   session.loaded = true;
   app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster') } });
   flushSync();
@@ -43,15 +46,19 @@ it('R5-12: an empty or invalid name draws no command, no Copy and no cluster cal
   expect(document.querySelector('[data-install-wait]')).not.toBeNull();
   for (const [val, ok] of [['Bad Name!', false], ['Payments Asia_1', false], ['payments-asia-1', true]] as const) {
     inp.value = val; inp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
+    expect(check).toHaveBeenLastCalledWith({ rule: 'name', what: 'cluster', value: val, path: 'nm' });
     expect(!!copy(), val).toBe(ok);
     expect(!!document.querySelector('[data-install-cmd]'), val).toBe(ok);
     if (!ok) expect(document.body.textContent, val).not.toContain(`Once ${val} calls home`);
     if (!ok) {
       const msgs = [...document.querySelectorAll('.ferr:not([hidden]), [data-act-why], [data-form-why]')].map((x) => x.textContent?.trim()).filter((t) => t && /lower-case/.test(t));
+      check.mock.calls.length; // the message is the server's, said once
       expect(msgs, val).toHaveLength(1);
     }
     if (ok) expect(document.querySelector('[aria-label="Member install command"]')!.textContent).toContain('--kube-context payments-asia-1 --namespace');
   }
+  vi.restoreAllMocks();
 });
 it('W05: a name arriving by a hash change replaces the typed one', () => {
   session.loaded = true;

@@ -270,7 +270,7 @@ type BlockAcceptVulnerability struct {
 type BlockChangeInput struct {
 	Kind                string                    `json:"kind" minLength:"1" maxLength:"64" doc:"The block's kind, such as service, offering or golden-path"`
 	Name                string                    `json:"name,omitempty" maxLength:"253" doc:"The block's name"`
-	Action              string                    `json:"action,omitempty" enum:"edit,delete,retire" doc:"What the change does to the block; edit when empty"`
+	Action              string                    `json:"action,omitempty" enum:"create,edit,delete,retire" doc:"What the change does to the block; edit when empty. create makes a new block: a data source whose name another holds is refused with NameTaken"`
 	Registry            string                    `json:"registry,omitempty" maxLength:"512" doc:"The registry the block is published under: the dashboard's (the default) or a path below it"`
 	Version             string                    `json:"version,omitempty" maxLength:"64" doc:"The version published, MAJOR.MINOR.PATCH above the newest"`
 	Owner               string                    `json:"owner,omitempty" maxLength:"253" doc:"The team that owns the block"`

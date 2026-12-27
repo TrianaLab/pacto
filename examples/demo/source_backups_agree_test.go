@@ -146,7 +146,7 @@ func gateAgreesWithDialog(t *testing.T, d *demoDelivery, v *fleet.BackupsView, s
 		}
 		refused := false
 		for _, g := range p.Verdicts {
-			refused = refused || g.Gate == delivery.GateRestore && strings.Contains(g.Message, "to restore to")
+			refused = refused || g.Gate == delivery.GateRestore && strings.HasPrefix(g.Message, "pointInTime ")
 		}
 		if dialog := v.Range.Refusal(c.at) != ""; refused != c.refused || dialog != c.refused {
 			t.Errorf("%s: gate refused %v, dialog refused %v, want %v: %+v", c.at, refused, dialog, c.refused, p.Verdicts)

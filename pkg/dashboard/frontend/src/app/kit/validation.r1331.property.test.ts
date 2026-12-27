@@ -6,11 +6,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { form, validation, required, reasonWhy, type Rule } from './validation.ts';
+import { form, validation, required, type Rule } from './validation.ts';
 
 afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const FORMS: [string, (v: Record<string, string>) => Rule[]][] = [
-  ['a reason', (v) => [['reason', !!reasonWhy(v.reason ?? ''), reasonWhy(v.reason ?? '')]]],
+  ['a reason', (v) => [required('reason', v.reason, 'why')]],
   ['a name and an owner', (v) => [required('name', v.name, 'it a name'), required('owner', v.owner, 'its owner team')]],
   ['an expiry only for a temporary environment', (v) => [required('name', v.name, 'it a name'), required('expires', v.expires, 'when it ends', v.temp === '1')]],
 ];
@@ -32,10 +32,10 @@ describe('R13-31: every form says its one result, after input, beside its field 
       expect(el.querySelector(`[data-field="${v.reasons[0].field}"]`)!.getAttribute('aria-invalid')).toBe('true');
     }
   });
-  it('the stage operation dialog shows its reason only once touched, and its send names the same message', () => {
+  it('the stage operation dialog shows its reason only once touched, and its send names the plan\'s message', () => {
     const src = readFileSync(join(__dirname, '../views/entity/OpsGroup.svelte'), 'utf8');
-    expect(src).toMatch(/reasonShown = \$derived\(shownWhy\(reasonLive, \{ touched: reasonTouched \}\)\)/);
-    expect(src).not.toMatch(/aria-invalid=\{reasonLive/);
-    expect(src).toMatch(/data-why-reason>\{reasonLive\}</);
+    // R15-forms: the reason's verdict is the plan's (pkg/delivery reasonRefusal), shown at the field once touched
+    expect(src).toMatch(/aria-invalid=\{v\.invalid\('reason', reasonTouched\)\}/);
+    expect(src).toMatch(/data-why-reason>\{fc\.of\('reason'\)\}</);
   });
 });

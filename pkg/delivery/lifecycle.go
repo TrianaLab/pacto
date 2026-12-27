@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // Login freshness is off unless the promoter runs with --auth-freshness:
@@ -610,4 +611,15 @@ func LevelRefusal(spec OperationSpec, stage StageSpec, st StageStatus) string {
 		return "PointerBusy: operation " + st.Locks[FacetPointer] + " holds the pointer, so it cannot be adopted now"
 	}
 	return ""
+}
+
+// DecisionNoteRefusal refuses a rejection whose note says no reason, by the
+// one reason rule (validation.ReasonRefusal): a rejection is recorded with
+// why. Every surface that writes a decision asks it before it writes; the
+// promoter counts the decisions already recorded as they are.
+func DecisionNoteRefusal(decision Decision, note string) *refusal.Refusal {
+	if decision != Reject {
+		return nil
+	}
+	return validation.ReasonRefusal("note", "why you reject it", note)
 }

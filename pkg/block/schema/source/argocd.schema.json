@@ -16,6 +16,8 @@
       "const": "argocd"
     },
     "url": {
+      "title": "Endpoint",
+      "x-pacto-format": "an https:// URL",
       "type": "string",
       "format": "uri",
       "pattern": "^https://",
@@ -23,12 +25,15 @@
       "description": "an https URL whose host sources.allowedHosts lists"
     },
     "project": {
+      "title": "Argo CD project",
       "type": "string",
       "minLength": 1,
       "maxLength": 253,
       "description": "the Argo CD project its applications belong to; Argo CD's default project when absent"
     },
     "cluster": {
+      "title": "Member cluster",
+      "x-pacto-format": "a cluster member of this installation",
       "type": "string",
       "minLength": 1,
       "maxLength": 253,
@@ -36,6 +41,8 @@
       "description": "a cluster member of this installation, by name (an inventory ref, never an endpoint)"
     },
     "namespace": {
+      "title": "Namespace",
+      "x-pacto-format": "a namespace, or * for every namespace",
       "type": "string",
       "minLength": 1,
       "maxLength": 63,
@@ -43,6 +50,8 @@
       "description": "a namespace, or * for every namespace of the cluster"
     },
     "token": {
+      "title": "Secret reference",
+      "x-pacto-format": "a Secret name and key, as secret-name/key",
       "type": "object",
       "additionalProperties": false,
       "required": [

@@ -766,6 +766,7 @@ func blockRows() []surfaceRow {
 	const whyCLIPage = "the CLI moves on with the index's own position; MCP and the dashboard carry it in an opaque cursor"
 	const whyOutput = "the CLI prints text or JSON; MCP and the dashboard answer JSON"
 	const whyDetail = "the CLI prints the summary and the input schema together; MCP and the dashboard answer one view per call"
+	const whyFieldCheck = "browser only: the dashboard says a field rule's refusal as the value is typed; the CLI and MCP apply the same rule (pkg/validation) where the value is written, so no command checks one value alone"
 	const whyCheckDoc = "pacto block check checks a block's document as pacto validate does; pacto_block_check and POST /api/block/check check a consumer's values against a published block"
 	const list, get = "GET /api/block/list", "GET /api/block/get"
 	const whySchema = "the CLI explains a block's fields with --detail schema, paged; pacto_block_get.detail answers one view per call"
@@ -820,6 +821,12 @@ func blockRows() []surfaceRow {
 			{"", "pacto_block_get.provider", get + "?provider", whyDetail},
 			{"block check --values", "pacto_block_check.values", "POST /api/block/check body.values", whyCheckDoc},
 			{"", "pacto_block_check.environments", "POST /api/block/check body.environments", whyCheckDoc},
+			// R15-forms: the field rules (pkg/validation CheckField) a form says as a value is typed; the CLI and MCP apply
+			// the same rules where the value is written (pacto block plan, pacto delivery propose and approve, their tools)
+			{"", "", "POST /api/field-check body.rule", whyFieldCheck},
+			{"", "", "POST /api/field-check body.what", whyFieldCheck},
+			{"", "", "POST /api/field-check body.value", whyFieldCheck},
+			{"", "", "POST /api/field-check body.path", whyFieldCheck},
 			{"block plan --values", "pacto_block_plan.values", plan + " body.values", why},
 			{"block plan --values-json", "", "", "the values as one JSON object on the command line: MCP takes values as a typed object"},
 			{"block plan --environment-values", "pacto_block_plan.environments", plan + " body.environments", why},

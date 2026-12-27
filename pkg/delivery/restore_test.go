@@ -287,7 +287,7 @@ func TestRestoreReadsTheBackupInventory(t *testing.T) {
 		{"snapshot listed", RestoreParams{Snapshot: mine.Name}, &BackupInventory{Runs: []Backup{mine}}, Pass, ""},
 		{"snapshot not listed", RestoreParams{Snapshot: "nightly"}, &BackupInventory{Runs: []Backup{mine}}, Fail, "no backup nightly to restore from"},
 		{"point in time", RestoreParams{PointInTime: "2026-12-18T05:00:00Z"}, &BackupInventory{Logs: logs}, Pass, ""},
-		{"before created", RestoreParams{PointInTime: "2026-12-17T05:00:00Z"}, &BackupInventory{Logs: logs}, Fail, "no point 2026-12-17T05:00:00Z to restore to: the earliest moment it can return to is 2026-12-18T04:00:00Z"},
+		{"before created", RestoreParams{PointInTime: "2026-12-17T05:00:00Z"}, &BackupInventory{Logs: logs}, Fail, "pointInTime 2026-12-17T05:00:00Z is no moment database can return to: the earliest moment it can return to is 2026-12-18T04:00:00Z"},
 		{"after now", RestoreParams{PointInTime: "2026-12-18T09:00:00Z"}, &BackupInventory{Logs: logs}, Fail, "the latest moment it can return to is 2026-12-18T08:00:00Z"},
 		{"no log of its own", RestoreParams{PointInTime: "2026-12-18T05:00:00Z"}, &BackupInventory{Runs: []Backup{mine}, Logs: logs[1:]}, Fail, "point-in-time restore needs a backup bucket"},
 		{"not read", RestoreParams{}, nil, Pass, ""},

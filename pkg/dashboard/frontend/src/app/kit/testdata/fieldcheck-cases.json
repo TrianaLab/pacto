@@ -50,5 +50,155 @@
     "code": "ParameterOutOfRange",
     "path": "",
     "message": "replicas must be between 0 and 10, not 15: the namespace's pod quota leaves room for no more"
+  },
+  {
+    "name": "a registry that is no registry and path",
+    "form": "connect",
+    "input": {
+      "ep": "https://ghcr.io",
+      "kind": "oci",
+      "name": "registry"
+    },
+    "code": "ArgumentInvalid",
+    "path": "values.ref",
+    "message": "Registry: use a registry and path, such as ghcr.io/acme"
+  },
+  {
+    "name": "a name that is no name",
+    "form": "connect",
+    "input": {
+      "ep": "ghcr.io/acme",
+      "kind": "oci",
+      "name": "Bad_Name"
+    },
+    "code": "NameInvalid",
+    "path": "name",
+    "message": "\"Bad_Name\" is no source name: use lower-case letters, digits and dashes, starting and ending with a letter or digit"
+  },
+  {
+    "name": "a trusted publisher identity left empty",
+    "form": "connect",
+    "input": {
+      "ep": "https://token.actions.githubusercontent.com",
+      "kind": "ci",
+      "name": "ci"
+    },
+    "code": "ParameterRequired",
+    "path": "values.identity",
+    "message": "Trusted publisher identity is required"
+  },
+  {
+    "name": "a field name that is no parameter name",
+    "form": "iface",
+    "input": {
+      "default": "7",
+      "name": "retention-days"
+    },
+    "code": "ArgumentInvalid",
+    "path": "edit.core.properties.retention-days",
+    "message": "\"retention-days\" is no field name: start with a letter, then letters or digits, at most 63 characters"
+  },
+  {
+    "name": "a default its type does not hold",
+    "form": "iface",
+    "input": {
+      "default": "seven",
+      "name": "retentionDays"
+    },
+    "code": "ArgumentInvalid",
+    "path": "edit.core.properties.retentionDays",
+    "message": "the default of retentionDays is no integer: give a whole number"
+  },
+  {
+    "name": "a cluster name that is no name",
+    "form": "addcluster",
+    "input": {
+      "name": "EU West"
+    },
+    "code": "NameInvalid",
+    "path": "nm",
+    "message": "\"EU West\" is no cluster name: use lower-case letters, digits and dashes, starting and ending with a letter or digit"
+  },
+  {
+    "name": "a rejection with no reason",
+    "form": "reject",
+    "input": {
+      "reason": " "
+    },
+    "code": "ReasonRequired",
+    "path": "reason",
+    "message": "say why you reject it: the record keeps it"
+  },
+  {
+    "name": "a VEX reason past the bound",
+    "form": "vex",
+    "input": {
+      "why": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "code": "ArgumentInvalid",
+    "path": "why",
+    "message": "say the owner's reason in at most 500 characters"
+  },
+  {
+    "name": "an agent access name that is no name",
+    "form": "agentaccess",
+    "input": {
+      "name": "Agents!"
+    },
+    "code": "NameInvalid",
+    "path": "name",
+    "message": "\"Agents!\" is no agent access name: use lower-case letters, digits and dashes, starting and ending with a letter or digit"
+  },
+  {
+    "name": "an environment name that is no name",
+    "form": "envcreate",
+    "input": {
+      "name": "Pr 42"
+    },
+    "code": "NameInvalid",
+    "path": "name",
+    "message": "\"Pr 42\" is no environment name: use lower-case letters, digits and dashes, starting and ending with a letter or digit"
+  },
+  {
+    "name": "a Runs on that is no selector",
+    "form": "envsel",
+    "input": {
+      "sel": "region"
+    },
+    "code": "ParameterOutOfRange",
+    "path": "sel",
+    "message": "name the clusters it runs on as label=value, such as region=eu, not \"region\""
+  },
+  {
+    "name": "an expiry past the ceiling",
+    "form": "exception",
+    "input": {
+      "reason": "not reachable",
+      "until": "2027-02-01"
+    },
+    "code": "ArgumentInvalid",
+    "path": "--until",
+    "message": "the exception ends after today and at most 30 days ahead: 2027-02-01 is outside that"
+  },
+  {
+    "name": "an exception with no reason",
+    "form": "exception",
+    "input": {
+      "reason": "",
+      "until": "2027-01-01"
+    },
+    "code": "ReasonRequired",
+    "path": "--reason",
+    "message": "say why the vulnerability is accepted: the record keeps it"
+  },
+  {
+    "name": "a Freeze with no reason",
+    "form": "freeze",
+    "input": {
+      "reason": ""
+    },
+    "code": "ReasonRequired",
+    "path": "",
+    "message": "reason: say why it is frozen: the record keeps it"
   }
 ]

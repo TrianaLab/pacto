@@ -118,6 +118,9 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 	if err := s.decisionSession(ctx, cli); err != nil {
 		return nil, err
 	}
+	if r := delivery.DecisionNoteRefusal(in.Body.Decision, in.Body.Note); r != nil {
+		return nil, Refuse(http.StatusBadRequest, r.Code, r.Message)
+	}
 	if err := s.inScope(in.Namespace); err != nil {
 		return nil, err
 	}

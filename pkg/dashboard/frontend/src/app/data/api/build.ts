@@ -2,15 +2,14 @@
 // ladder with its one checks question, the check kinds a step can take (each one it cannot take named with the reason), a
 // check's effective value, the approvers an approval check starts from and who follows each ladder (the default ladder
 // plus its exceptions). Every edit goes into the shared ladder draft that the sticky bar's Review and publish plans.
-import { validName } from '../../kit/validation.ts';
 import { edGraph, edLadderPath, edDropGate, blockFor, slugName, type EdDraft, type EdErr, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
 import { gateName, DRAWN_AS } from '../../kit/vocab.ts';
 import type { Gate } from './delivery.ts';
 import { findByName } from '../names.ts';
 
-const ENV_NAME = { test: validName };
-// The live name check of a new environment: err is the refusal shown at the field (and counted), like the environment it
-// exactly duplicates, offered as Use it here, with the ladders it is on. An empty name says nothing yet.
+// The live taken check of a new environment: err is the refusal shown at the field (and counted), like the environment it
+// exactly duplicates, offered as Use it here, with the ladders it is on. An empty name says nothing yet. Whether the name
+// is a name at all is the server's name rule (POST /api/field-check), which the form runs beside it (R15-forms).
 export type NameCheck = { err?: EdErr; like?: { id: string; name: string; on: string[] } };
 export function envNameCheck(x: EdDraft, v: string): NameCheck {
   v = v.trim();
@@ -18,7 +17,7 @@ export function envNameCheck(x: EdDraft, v: string): NameCheck {
   const on = (id: string) => x.ladders.filter((l) => l.path.includes(id)).map((l) => l.name);
   // RC68: only an exact identity is the same environment (data/names.ts); a near miss is a new name
   const same = findByName(x.envs, v);
-  if (!same) return ENV_NAME.test(v) ? {} : { err: ['NameInvalid', 'Lowercase letters, digits and dashes, at most 63.'] };
+  if (!same) return {};
   const o = on(same.id);
   return { err: ['NameTaken', `${same.name} already exists${o.length ? ` on ladder ${o.join(', ')}` : ''}.`], like: { id: same.id, name: same.name, on: o } };
 }

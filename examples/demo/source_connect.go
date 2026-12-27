@@ -40,7 +40,7 @@ func (demoSourcePlanner) Plan(_ context.Context, c block.Change) (block.Plan, er
 		values = c.Edit.Values
 	}
 	facts := block.Facts{Read: true, Trust: &block.Trust{Sources: block.SourceSettings{AllowedHosts: demoSourceHosts()}}}
-	refused, person := block.CheckSource(block.Source{Name: c.Name, Doc: values}, []block.Source{}, facts)
+	refused, person := block.CheckSource(block.Source{Name: c.Name, Doc: values, New: c.Action == block.ActionCreate}, []block.Source{}, facts)
 	p := block.Plan{Name: c.Name, NeedsPerson: person}
 	if len(refused) > 0 {
 		p.Refusals = refused

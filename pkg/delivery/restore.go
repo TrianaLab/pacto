@@ -354,7 +354,7 @@ func restoreInventoryNotes(in PlanInput, r RestoreParams, restore []string) []no
 		at, _ := time.Parse(time.RFC3339, r.PointInTime) // restoreRefusal admitted it
 		if why := fleet.Recovery(mine, fleet.BoxLogs(in.Backups.Logs, svc, env, confs...), restore, in.Now).Refusal(at); why != "" {
 			return []note{{Fail, refusal.RestoreNotAllowed, "pick a moment inside the range " + r.Configuration + " can return to, or one of its backups",
-				"no point " + r.PointInTime + " to restore to: " + why}}
+				"pointInTime " + r.PointInTime + " is no moment " + r.Configuration + " can return to: " + why}}
 		}
 		return nil
 	}

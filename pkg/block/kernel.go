@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"maps"
 	"path"
 	"reflect"
@@ -21,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // Scratch starts a block from nothing: Dir is the folder a person wrote,
@@ -124,8 +124,11 @@ func (s *Start) Name() string {
 // Action is what a change does to its block.
 type Action string
 
-// The actions; the zero value is an edit.
+// The actions; the zero value is an edit. A create is an edit that makes a
+// new block: a kind whose planner tells a new instance from the next
+// version of one (a data source) refuses a create whose name is held.
 const (
+	ActionCreate Action = "create"
 	ActionEdit   Action = "edit"
 	ActionDelete Action = "delete"
 	ActionRetire Action = "retire"
@@ -776,8 +779,8 @@ func (k *Kernel) precheck(ctx context.Context, spec KindSpec, c Change) Plan {
 		}
 	case strayOverlay(c):
 		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay narrows a block you import: pass it with an import start, or narrow the values instead")}
-	case c.Start != nil && c.Name != "" && !contract.ValidSlug(c.Name):
-		p.Refusals = []refusal.Refusal{*refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no name a contract can carry: a block is named in lower-case letters, digits and dashes, at most 63 characters", c.Name))}
+	case c.Start != nil && c.Name != "" && validation.NameRefusal("name", string(c.Kind), c.Name) != nil:
+		p.Refusals = []refusal.Refusal{*validation.NameRefusal("name", string(c.Kind), c.Name)}
 	default:
 		edit, notes := k.checkEdit(ctx, c)
 		// A rule the check could not judge is unknown, never a pass: a

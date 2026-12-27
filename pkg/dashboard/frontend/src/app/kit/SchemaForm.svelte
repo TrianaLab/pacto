@@ -1,6 +1,5 @@
 <script lang="ts" module>
   import { cronPhrase } from './cron.ts';
-  import { NAME_PATTERN, nameWhy } from './validation.ts';
   // A block parameter form drawn from its input_schema only (#600, M10b; the block system's SchemaForm), in the
   // create flow's markup (viewCreateInfra's ci-envv fieldset): an enum or a boolean is a select, a number an input within its
   // bounds, an object its fields by dotted name, a writeOnly field a locked control that never takes a literal, and in an
@@ -68,7 +67,6 @@
   // a field's label in plain words, kept in labels.ts so a data module reads it without this component (first-load budget)
   import { labelOf, inSentence } from './labels.ts';
   import { FIELD_HELP } from './vocab.ts';
-  import { hostError, internalIssuer, inCluster } from '../data/prereq.ts';
   export { labelOf, inSentence };
   // a value in words where its name is a code (cold test 3 M15): a cache's eviction policies, and on or off for a switch
   const WORDS: Record<string, string> = { 'allkeys-lru': 'least recently used keys first', 'allkeys-lfu': 'least often used keys first', 'volatile-lru': 'least recently used keys with an expiry first', 'volatile-ttl': 'keys closest to their expiry first', noeviction: 'nothing: writes fail when it is full', true: 'on', false: 'off' };
@@ -106,7 +104,6 @@
   // caller names an example instead.
   const DNS = '[a-z0-9]([-a-z0-9]*[a-z0-9])?';
   const RULES: Record<string, string> = {
-    [NAME_PATTERN]: 'lowercase letters, numbers and dashes, up to 63 characters',
     [`^${DNS}$`]: 'lowercase letters, numbers and dashes',
     [`^(${DNS})?$`]: 'lowercase letters, numbers and dashes, or nothing',
     '^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$': 'lowercase letters, numbers, dashes and dots',
@@ -146,44 +143,10 @@
       rule, s.default != null && s.default !== '' ? `default ${typeof s.default === 'string' ? s.default : JSON.stringify(s.default)}` : ''];
     return parts.filter(Boolean).join('; ');
   }
-  // a host closed against the installation's allowed domains (x-pacto-allowed: domains, with the list the fleet read in
-  // x-pacto-domains), judged by the one host rule pkg/validation HostAllowedFor applies at plan (cold test 15 B1): the
-  // issuer beside it decides whether a name inside the cluster is allowed too
-  function domainError(s: JsonSchema, v: string, issuer: string): string {
-    const ds = s['x-pacto-allowed'] === 'domains' ? s['x-pacto-domains'] : undefined;
-    return ds ? hostError(v, issuer, ds) : '';
-  }
   // a five-field cron schedule in words on the reader's clock (kit/cron.ts, the one wording), capitalized; '' for one it
   // cannot say plainly
   export function cronWords(c: string): string { const w = cronPhrase(c); return w && w[0].toUpperCase() + w.slice(1); }
   const isCron = (k: string, s: JsonSchema) => s.format === 'cron' || /(^|\.)(schedule|cron)$/i.test(k);
-  // the inline check as the person types, in plain words; '' when the value reads fine here (the plan judges the rest)
-  // issuer: the issuer set beside the field (a host's certificate), which the host rule reads
-  export function inlineError(s: JsonSchema, v: string, issuer = ''): string {
-    if (v === '') return '';
-    const dom = domainError(s, v, issuer); if (dom) return dom;
-    // a name inside the cluster the rule allows is never refused by an older shape check beside it
-    if (s['x-pacto-allowed'] === 'domains' && internalIssuer(issuer) && inCluster(v)) return '';
-    const t = Array.isArray(s.type) ? s.type.find((y) => y !== 'null') : s.type;
-    if (t === 'integer' || t === 'number') {
-      const n = Number(v), lo = s.minimum ?? s.exclusiveMinimum, hi = s.maximum ?? s.exclusiveMaximum;
-      if (!Number.isFinite(n) || (t === 'integer' && !Number.isInteger(n))) return `Use ${t === 'integer' ? 'a whole number' : 'a number'}.`;
-      if ((lo != null && n < lo) || (hi != null && n > hi)) return `Use a number ${lo != null && hi != null ? `from ${lo} to ${hi}` : lo != null ? `of at least ${lo}` : `of at most ${hi}`}.`;
-      return '';
-    }
-    if (s.maxLength != null && v.length > s.maxLength) return `Use at most ${s.maxLength} characters.`;
-    if (s.minLength != null && v.length < s.minLength) return `Use at least ${s.minLength} characters.`;
-    // R10-15 (RC05): a name field reads the one name rule (kit/validation nameWhy: the length said as the length)
-    if (s.pattern === NAME_PATTERN && v.trim().length > 63) return nameWhy(v);
-    try { if (s.pattern && !new RegExp(s.pattern, 'u').test(v)) { const r = ruleOf(s.pattern), ex = r.includes('such as') ? '' : exampleOf('', s); return `Use ${r || 'the set format'}${ex ? `, such as ${ex}` : ''}.`; } } catch { /* a pattern this browser does not read is the plan's to judge */ }
-    return '';
-  }
-  // a list's count in words, named by its label (Enter 1 to 5 security groups.); '' while it holds an allowed number of items
-  export function listError(k: string, s: JsonSchema, v: string): string {
-    const items = itemsOf(v).filter((x) => x.trim()), n = items.length, lo = s.minItems, hi = s.maxItems, what = inSentence(labelOf(k));
-    if ((lo == null || n >= lo) && (hi == null || n <= hi)) return '';
-    return `Enter ${lo != null && hi != null ? `${lo} to ${hi}` : lo != null ? `at least ${lo}` : `at most ${hi}`} ${what}.`;
-  }
   // a list's items are one control each when they are plain values; a list of objects stays one advanced field
   export const isList = (s: JsonSchema) => typeOf(s) === 'array' && !!s.items && ['string', 'integer', 'number', ''].includes(typeOf(s.items)) && !s.items.properties;
   // a free-form object (no fields of its own) is for the platform team: it waits under Advanced (builder round 10 C22)
@@ -275,7 +238,6 @@
   const all = $derived(leaves(schema));
   const keyNames = $derived(all.map((l) => l.k));
   // the issuer set beside field k (a sibling closed against the installation's issuers), which the host rule reads
-  const issuerBy = (k: string) => { const at = k.includes('.') ? k.slice(0, k.lastIndexOf('.') + 1) : ''; const i = all.find((l) => l.s['x-pacto-allowed'] === 'issuers' && l.k.startsWith(at) && !l.k.slice(at.length).includes('.')); return i ? vals[i.k] ?? '' : ''; };
   // required fields first, then the fields naming another block and the optional ones that hold a value of their own;
   // the other optional fields fold away under More settings (cold test 5 M15). Split once per schema, so a field never
   // jumps out of the fold as it is typed: the values are copied untracked, since reading a key of the untracked proxy
@@ -318,7 +280,7 @@
   const missing = (k: string): (Refusal & { local?: boolean })[] => { const l = all.find((x) => x.k === k); return touched && check && l?.required && l.s.default === undefined && !String(vals[k] ?? '').trim() ? [{ code: 'ParameterRequired', path: prefix + k, message: `${prefix + k} is required by this offering and has no value`, local: true }] : []; };
   const at = (k: string) => { const rs = (judged[k] ?? '') === String(vals[k] ?? '').trim() ? (refusals ?? []).filter((r) => r.path === prefix + k && shown(r)) : []; return rs.length ? rs : missing(k); };
   // a field's one validation result: the plan check's refusals at it, or what the schema says as it is typed (extra)
-  const fv = (k: string, extra = '') => fieldResult(k, extra || at(k)[0]?.message || '');
+  const fv = (k: string) => fieldResult(k, at(k));
   const keys = $derived(new Set(all.map((l) => prefix + l.k)));
   const loose = $derived((refusals ?? []).filter((r) => shown(r) && !keys.has(r.path) && (env || atPath ? r.path.startsWith(prefix) : !r.path.startsWith('environments['))));
   const eid = (k: string) => 'sf-e-' + (env ? env + '-' : '') + k.replace(/\W+/g, '-');
@@ -338,19 +300,19 @@
     {#if s.writeOnly}<label class="fld"><span>🔒︎ {titled(l.k)}</span><input name={name(l.k)} value="" placeholder="set by the platform" disabled aria-describedby={eid(l.k)}><small id={eid(l.k)}>Locked: sensitive: its value comes from a secret the platform supplies, never from the request</small></label>
     {:else if s.enum?.length || t === 'boolean' || s['x-pacto-dependency']}{@const opts = t === 'boolean' && !s.enum?.length ? ['true', 'false'] : choicesOf(s)}{@const rec = s['x-pacto-recommended']}{@const v = vals[l.k] ?? ''}
       <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{l.required && s.default === undefined ? ' *' : ''}</span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={fv(l.k).invalid(l.k)} aria-describedby={eid(l.k)} onchange={(e) => { const el = e.target as HTMLSelectElement, dep = s['x-pacto-dependency']; if (el.value === ADD && dep) { el.value = v; adddep?.(l.k, dep); } else set(l.k, el.value); }}>{#if s.default === undefined && (!l.required || !v || !opts.length)}<option value="">{l.required ? 'Choose one' : 'Not set'}</option>{/if}{#if v && !opts.includes(v)}<option value={v}>{valueWords(v)}</option>{/if}{#each opts as x (x)}<option value={x}>{choiceLabel(s, x)}{x === rec ? ' (recommended)' : ''}</option>{/each}{#if s['x-pacto-dependency'] && adddep && addable?.(s['x-pacto-dependency'])}<option value={ADD} data-sf-adddep={s['x-pacto-dependency']}>Add a {s['x-pacto-dependency']}…</option>{/if}</select><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
-    {:else if isList(s)}{@const items = itemsOf(vals[l.k])}{@const rows = items.length ? items : Array.from({ length: Math.max(s.minItems ?? 1, 1) }, () => '')}{@const cnt = touched && vals[l.k] != null ? listError(l.k, s, vals[l.k] ?? '') : ''}{@const put = (xs: string[]) => set(l.k, JSON.stringify(xs))}
+    {:else if isList(s)}{@const items = itemsOf(vals[l.k])}{@const rows = items.length ? items : Array.from({ length: Math.max(s.minItems ?? 1, 1) }, () => '')}{@const put = (xs: string[]) => set(l.k, JSON.stringify(xs))}
       <fieldset class="fld sf-list" data-changed={changedFrom(l.k) != null || undefined} name={name(l.k)} data-sf-list={l.k} aria-describedby={eid(l.k)}><legend>{titled(l.k)}{l.required ? ' *' : ''}</legend>
-        {#each rows as x, i (i)}{@const bad = inlineError(s.items ?? {}, x)}<div class="sf-li"><input data-sf-item={l.k} aria-label="{titled(l.k)} {i + 1}" value={x} placeholder={exampleSaid(exampleOf(l.k, s.items ?? {}))} autocomplete="off" spellcheck="false" aria-invalid={fv(l.k, bad).invalid(l.k)} oninput={(e) => put(rows.map((y, j) => (j === i ? (e.target as HTMLInputElement).value : y)))}><button type="button" class="btn sm" data-sf-remove={l.k} aria-label="Remove {inSentence(titled(l.k))} {i + 1}" disabled={rows.length <= 1} onclick={() => put(rows.filter((_, j) => j !== i))}>Remove</button>{#if bad}<p class="ferr" role="alert" data-sf-live={l.k}>{bad}</p>{/if}</div>{/each}
+        {#each rows as x, i (i)}<div class="sf-li"><input data-sf-item={l.k} aria-label="{titled(l.k)} {i + 1}" value={x} placeholder={exampleSaid(exampleOf(l.k, s.items ?? {}))} autocomplete="off" spellcheck="false" aria-invalid={fv(l.k).invalid(l.k)} oninput={(e) => put(rows.map((y, j) => (j === i ? (e.target as HTMLInputElement).value : y)))}><button type="button" class="btn sm" data-sf-remove={l.k} aria-label="Remove {inSentence(titled(l.k))} {i + 1}" disabled={rows.length <= 1} onclick={() => put(rows.filter((_, j) => j !== i))}>Remove</button></div>{/each}
         <button type="button" class="btn sm" data-sf-add={l.k} disabled={s.maxItems != null && rows.length >= s.maxItems} onclick={() => put([...rows, ''])}>Add one</button>
-        <small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small>{#if cnt}<p class="ferr" role="alert" data-sf-count={l.k}>{cnt}</p>{/if}</fieldset>
-    {:else}{@const num = t === 'integer' || t === 'number'}{@const unit = unitOf(l.k)}{@const live = inlineError(s, vals[l.k] ?? '', issuerBy(l.k))}
-      <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''}</span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleSaid(exampleOf(l.k, s))} autocomplete="off" spellcheck="false" aria-invalid={fv(l.k, live).invalid(l.k)} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
-      {#if live}<p class="ferr" role="alert" data-sf-live={l.k}>{live}</p>{:else if isCron(l.k, s) && cronWords(vals[l.k] ?? '')}<p class="more" data-sf-cron={l.k}>{cronWords(vals[l.k] ?? '')}</p>{/if}
+        <small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></fieldset>
+    {:else}{@const num = t === 'integer' || t === 'number'}{@const unit = unitOf(l.k)}
+      <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''}</span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleSaid(exampleOf(l.k, s))} autocomplete="off" spellcheck="false" aria-invalid={fv(l.k).invalid(l.k)} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
+      {#if isCron(l.k, s) && cronWords(vals[l.k] ?? '')}<p class="more" data-sf-cron={l.k}>{cronWords(vals[l.k] ?? '')}</p>{/if}
     {/if}
     {#each er.filter((r) => !('local' in r) && !(quiet && r.code === 'ParameterRequired')) as r, i (i)}{@const raw = rawOf(r, titled)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, titled)}</p>{#if raw}<details class="sf-raw" data-sf-raw={l.k}><summary>Code</summary><code class="mono">{raw}</code></details>{/if}{/each}{@render after?.(l.k, s)}
     </div>
   {/snippet}
   {#each split.shown as l (l.k)}{@render field(l)}{/each}
   {#if split.adv.length}<details class="sf-more" data-sf-adv use:openWhen={split.adv.some((l) => at(l.k).length)}><summary>Advanced, for your platform team</summary><div>{#each split.adv as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
-  {#if split.folded.length}<details class="sf-more" data-sf-more use:openWhen={split.folded.some((l) => at(l.k).length || !!inlineError(l.s, vals[l.k] ?? '', issuerBy(l.k)))}><summary>More settings</summary><div>{#each split.folded as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
+  {#if split.folded.length}<details class="sf-more" data-sf-more use:openWhen={split.folded.some((l) => at(l.k).length)}><summary>More settings</summary><div>{#each split.folded as l (l.k)}{@render field(l)}{/each}</div></details>{/if}
 </fieldset>
