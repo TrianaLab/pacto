@@ -72,7 +72,7 @@ export function detail(kind: EntityKind, key: string): Promise<NarrowedEntityDet
 
 // ── one truth: the status strip ──────────────────────────────────────────────
 // The server's states map to the tones; anything unrecognised is unknown, never fine.
-export const tone = (s?: string): Dim['s'] => (s === 'ok' ? 'ok' : s === 'warn' || s === 'warning' ? 'warn' : s === 'err' || s === 'error' ? 'err' : 'unknown');
+export const tone = (s?: string): Dim['s'] => toneOf('status.word', s) as Dim['s'];
 // worst first, as the server orders a tone (pkg/facts States tone.rank, RC06): a lower rank is worse
 const worseThan = (a: string, b: string) => rankOf('tone.rank', a) < rankOf('tone.rank', b);
 const worse = (a: Dim, b: Dim) => (worseThan(b.s, a.s) ? b : a);
@@ -412,8 +412,8 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     // who calls it is the served set (callers); each caller this read names is dressed with the range it accepts and
     // whether a contract declares the call, a source observed it or both
     callers: { key: 'service.callers', object: name },
-    // a restricted answer counts the callers it hides (pkg/fleet HiddenDependents, omitted when it hides none)
-    hiddenConsumers: s.hiddenDependents ?? 0, deps,
+    // a restricted answer counts the callers it hides (pkg/fleet HiddenDependents, always served: 0 when it hides none)
+    hiddenConsumers: s.hiddenDependents, deps,
     targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: complianceTone(t.status), comp: t.status ?? 'Unknown', env: envName(t.environment ?? ''), version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],

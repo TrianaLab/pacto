@@ -425,7 +425,8 @@ type ServiceDetailData struct {
 	// never named.
 	HiddenDependencies int `json:"hiddenDependencies,omitempty"`
 	HiddenProviders    int `json:"hiddenProviders,omitempty" doc:"At least this many resources this service uses come from providers you may not see; counted from your own contract and reports, never named"`
-	HiddenDependents   int `json:"hiddenDependents,omitempty"`
+	// HiddenDependents is always served, 0 when nothing is hidden, so a reader never stands in a count of its own for it
+	HiddenDependents int `json:"hiddenDependents" doc:"The callers of this service your permissions hide, never named; 0 when none is hidden"`
 	// DependentsStatus tallies every visible dependent by its status, over the
 	// complete population, never the bounded Dependents preview. Hidden
 	// dependents are counted in HiddenDependents only.

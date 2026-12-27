@@ -14170,8 +14170,11 @@ export interface components {
             findings: components["schemas"]["ProductAttributedFindingsPreview"];
             /** Format: int64 */
             hiddenDependencies?: number;
-            /** Format: int64 */
-            hiddenDependents?: number;
+            /**
+             * Format: int64
+             * @description The callers of this service your permissions hide, never named; 0 when none is hidden
+             */
+            hiddenDependents: number;
             /**
              * Format: int64
              * @description At least this many resources this service uses come from providers you may not see; counted from your own contract and reports, never named
