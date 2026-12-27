@@ -55,10 +55,10 @@ it('every reason input takes its verdict from the field check in its validation 
 
 // R14-36, R15-forms (RC05): one rule per field type. A Kubernetes name (a cluster, a data source, an environment, a team) is
 // judged by the server's name rule (pkg/validation NameRefusal, POST /api/field-check) and its shape served once
-// (lib/generated/field-rules.json): no file writes the name pattern, so no form accepts a name the server refuses.
+// (GET /api/field-rules): no file writes the name pattern, so no form accepts a name the server refuses.
 it('no file writes the Kubernetes name rule (R14-36)', () => {
   const walkAll = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkAll(join(dir, e.name)) : /\.(svelte|ts)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [join(dir, e.name)] : []));
   const K8S_NAME = /\/\^\[a-z0-9\]\(\[-a-z0-9\]|'\^\[a-z0-9\]\(\[-a-z0-9\]\{0,61\}/;
   const bad = walkAll(APP).filter((f) => K8S_NAME.test(readFileSync(f, 'utf8'))).map((f) => relative(APP, f));
-  expect(bad, 'judge a name with ruleCheck(\'name\', ...) and read its shape from lib/generated/field-rules.json').toEqual([]);
+  expect(bad, 'judge a name with ruleCheck(\'name\', ...) and read its shape from fieldRules() (GET /api/field-rules)').toEqual([]);
 });

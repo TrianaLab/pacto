@@ -12,7 +12,9 @@
   import { human } from '../../kit/human.ts';
   import { validation, form, required } from '../../kit/validation.ts';
   import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
-  import RULES from '../../../lib/generated/field-rules.json';
+  import { fieldRules } from '../../data/fieldRules.svelte.ts';
+  // the bounds a native hint states (GET /api/field-rules): absent until they land
+  const RULES = $derived(fieldRules());
   import { toast } from '../../ui.svelte.ts';
   import { revOf, perService, type AffectedItem } from '../../data/flows/reads.ts';
   import { vexInForce } from '../../data/flows/vuln.ts';
@@ -52,7 +54,7 @@
   {#if mode === 'add'}<label class="fld"><span>Service</span><select data-vexsvc="1" data-field="svc" bind:value={svc} onchange={() => (saved = '')}>{#each svcs as it (it.service)}<option value={it.service}>{it.service}</option>{/each}</select></label>{/if}
   <label class="fld"><span>Status</span><select data-vexstatus="1" data-field="status" bind:value={status} onchange={() => (saved = '')}>{#each STATUS[mode] as s (s)}<option value={s}>{human(s)}</option>{/each}</select></label>
   {#if status === 'not_affected'}<label class="fld"><span>Justification</span><select data-vexjust="1" data-field="just" bind:value={just} onchange={() => (saved = '')}>{#each JUST as j (j)}<option value={j}>{human(j)}</option>{/each}</select></label>{/if}
-  <label class="fld"><span>{status === 'not_affected' ? "The owner's reason, in their words" : 'Notes (optional)'}</span><textarea data-vexwhy="1" data-field="why" bind:value={why} oninput={() => (saved = '')} maxlength={RULES.reasonMax} rows="2" aria-describedby="vex-why-e"></textarea><p class="ferr" id="vex-why-e" hidden={!(v.of('why') && why.trim())}>{why.trim() ? v.of('why') : ''}</p></label>
+  <label class="fld"><span>{status === 'not_affected' ? "The owner's reason, in their words" : 'Notes (optional)'}</span><textarea data-vexwhy="1" data-field="why" bind:value={why} oninput={() => (saved = '')} maxlength={RULES?.reasonMax} rows="2" aria-describedby="vex-why-e"></textarea><p class="ferr" id="vex-why-e" hidden={!(v.of('why') && why.trim())}>{why.trim() ? v.of('why') : ''}</p></label>
   <div class="actions"><button type="button" class="btn primary" data-vexdl="1" data-form-uses onclick={download}>Download {file.slice(4)}</button></div>
 </div>
 <details class="md"><summary>{file}</summary><pre class="code">{doc}</pre></details>

@@ -20,7 +20,7 @@ export const shellArg = (v: string) => (/^[A-Za-z0-9_./:=@%+-]+$/.test(v) ? v : 
 
 // R15-forms (RC05): no rule on a value lives here. A name, a reason, a date or a selector is judged by the server's rule
 // (pkg/validation, the plan checks), which each form shows through its field check (kit/fieldCheck.svelte.ts); the
-// bounds a native hint states (a maxlength, a picker's last day, a schema pattern) come from lib/generated/field-rules.json.
+// bounds a native hint states (a maxlength, a picker's last day, a schema pattern) come from the served field rules (GET /api/field-rules).
 // shown: a message a field shows while the person types only once they left the field or tried the action (no "No team is
 // called bil" mid-word); the action's enabled state reads the result at once either way
 export const shown = (why: string, f: { touched?: boolean; tried?: boolean }) => (f.touched || f.tried ? why : '');

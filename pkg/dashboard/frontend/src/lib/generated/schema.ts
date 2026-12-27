@@ -1068,6 +1068,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/field-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the field rules' bounds
+         * @description The bounds every field rule states (a name's shape and length, a reason's length, how far ahead an exception expires) and the label each source type's schema gives its fields. Writes nothing.
+         */
+        get: operations["field-rules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/accept": {
         parameters: {
             query?: never;
@@ -2902,6 +2922,10 @@ export interface components {
             clusters: string[] | null;
             /** @description The namespaces the form offers; * is every namespace */
             namespaces: string[] | null;
+        };
+        "Block.SourceField": {
+            format?: string;
+            title: string;
         };
         "Block.SourceHold": {
             /** @description The applier source that claims the scope */
@@ -6530,6 +6554,33 @@ export interface components {
             value: string;
             /** @description What the value names (a cluster, an environment) or what the reason answers (why you reject it); for entity, the kind: team, cluster, environment, service or offering */
             what: string;
+        };
+        FieldRules: {
+            /**
+             * Format: int64
+             * @description The most days ahead a vulnerability exception expires
+             */
+            exceptionDays: number;
+            /**
+             * Format: int64
+             * @description The most characters a Kubernetes name has
+             */
+            nameMax: number;
+            /** @description The shape of a Kubernetes name, as a regular expression */
+            namePattern: string;
+            /**
+             * Format: int64
+             * @description The most characters a reason a record keeps has
+             */
+            reasonMax: number;
+            /** @description Every field rule POST /api/field-check judges by, in order */
+            rules: string[] | null;
+            /** @description For every source type, the label and shape its schema gives each of its fields: the words every refusal about the field names it by */
+            sourceFields: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["Block.SourceField"];
+                };
+            };
         };
         "Finding.EvidenceRef": {
             collector?: string;
@@ -19475,6 +19526,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FieldCheck"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "field-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldRules"];
                 };
             };
             /** @description Error */

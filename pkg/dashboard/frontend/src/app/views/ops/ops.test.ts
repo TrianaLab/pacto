@@ -1,4 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { api } from '../../../lib/api.ts';
+import { resetCore } from '../../data/core.ts';
 import { serveFacts, settle } from '../../data/facts.testkit.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import ViewMetrics from './ViewMetrics.svelte';
@@ -310,7 +312,7 @@ describe('Source page', async () => {
   });
   // R15-forms: the source check judges every value; the form names each field by the label the check names it by and
   // shows each refusal at the field its path names
-  it('shows the source check\'s refusal at the field its path names, under the schema\'s label', () => {
+  it('shows the source check\'s refusal at the field its path names, under the schema\'s label', async () => {
     expect(srcField(DOC.argocd, 'values.url')).toBe('ep');
     expect(srcField(DOC.argocd, 'values.namespace')).toBe('scl');
     expect(srcField(DOC.argocd, 'values.token.secretKeyRef.key')).toBe('secret');
@@ -318,8 +320,13 @@ describe('Source page', async () => {
     expect(srcField(DOC.traces, 'values.datasource')).toBe('datasource');
     expect(srcField(DOC.oci, 'name')).toBe('name');
     expect(srcField(DOC.oci, 'values.token')).toBe('');
-    expect(srcLabel('cloud-inventory', 'account')).toBe('Cloud account');
-    expect(srcLabel('registry', 'ref')).toBe('Registry');
+    // the label is the served schema title (GET /api/field-rules), the key until it lands
+    const served = vi.spyOn(api, 'fieldRules').mockResolvedValue({ namePattern: '', nameMax: 0, reasonMax: 0, exceptionDays: 0, rules: [], sourceFields: { 'cloud-inventory': { account: { title: 'Cloud account' } } } });
+    resetCore();
+    expect(srcLabel('cloud-inventory', 'account')).toBe('account');
+    await vi.waitFor(() => expect(srcLabel('cloud-inventory', 'account')).toBe('Cloud account'));
+    expect(srcLabel('registry', 'ref')).toBe('ref');
+    served.mockRestore(); resetCore();
   });
   it('builds the source document a Connect form describes, a token only from a Secret reference', async () => {
     const { sourceDoc, sourceName } = await import('./ops.ts');

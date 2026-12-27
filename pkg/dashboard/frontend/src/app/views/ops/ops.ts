@@ -8,7 +8,6 @@ import { SOURCE_MCP } from '../../kit/vocab.ts';
 import { localStamp } from '../../kit/kit.ts';
 import { bucketAgo } from '../../../lib/format.ts';
 import { showTeams } from '../../kit/scope.ts';
-import SOURCE_FIELDS from '../../../lib/generated/source-fields.json';
 
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/ax/reads.ts';
 
@@ -145,9 +144,8 @@ export const SRC_DOC: Record<string, SrcDoc> = {
   opencost: { type: 'cost', ep: 'url', token: true, f: [['clusters', 'cluster-a, cluster-b', 'clusters'], ['currency', 'an ISO 4217 code', 'currency', null, true]] },
   pacto: { type: 'pacto-installation', ep: 'url', token: 'required', f: [] },
 };
-// srcLabel: the label a source type's schema gives a field (its title, served as lib/generated/source-fields.json by
-// pkg/dashboard TestSourceFieldsMirror), the words every refusal about it names
-export const srcLabel = (type: string, key: string): string => (SOURCE_FIELDS as Record<string, Record<string, { title: string }>>)[type]?.[key]?.title ?? key;
+// srcLabel: the label a source type's schema gives a field, served (GET /api/field-rules, data/fieldRules.svelte.ts)
+export { srcLabel } from '../../data/fieldRules.svelte.ts';
 // srcField: the form field a refusal's path names (values.url is the endpoint, values.cluster the scope), '' for none
 export function srcField(d: SrcDoc, path: string): string {
   if (path === 'name') return 'name';

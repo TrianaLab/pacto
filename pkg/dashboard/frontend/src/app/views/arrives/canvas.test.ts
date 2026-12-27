@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { api } from '../../../lib/api.ts';
+import { resetCore } from '../../data/core.ts';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
-import RULES from '../../../lib/generated/field-rules.json';
 import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
@@ -1128,13 +1129,18 @@ describe('a service edits its own fields', () => {
     expect(later).toEqual([]);
     expect(changeItemsOf(c)[0].text).toBe('Create service n1 from scratch, owned by payments, in the domain payments');
   });
-  it('its form is the shared schema: name only while it is new, then owner and domain', () => {
+  it('its form is the shared schema: name only while it is new, then owner and domain', async () => {
     expect(Object.keys(serviceSchema(true).properties ?? {})).toEqual(['name', 'owner', 'domain']);
     // R7-15: a published service's owner changes through OwnerEdit alone
     expect(Object.keys(serviceSchema(false).properties ?? {})).toEqual(['domain']);
     expect(Object.keys(serviceSchema(true, false).properties ?? {}), 'a golden path start takes no domain').toEqual(['name', 'owner']);
-    // R15-forms: the name's shape is the server's, served once (lib/generated/field-rules.json), never written here
-    expect([serviceSchema(true).properties?.name.pattern, serviceSchema(true).properties?.name.maxLength]).toEqual([RULES.namePattern, RULES.nameMax]);
+    // R15-forms: the name's shape is the server's, served once (GET /api/field-rules), never written here: absent until it lands
+    resetCore();
+    const served = vi.spyOn(api, 'fieldRules').mockResolvedValue({ namePattern: '^served$', nameMax: 7, reasonMax: 1, exceptionDays: 1, rules: [], sourceFields: {} });
+    expect(serviceSchema(true).properties?.name.pattern).toBeUndefined();
+    await vi.waitFor(() => expect([serviceSchema(true).properties?.name.pattern, serviceSchema(true).properties?.name.maxLength]).toEqual(['^served$', 7]));
+    expect(served).toHaveBeenCalledTimes(1);
+    served.mockRestore(); resetCore();
     // a new service's name is required, so the form shows it first, never folded under More settings (round 9)
     expect([serviceSchema(true, false).required, serviceSchema(false).required]).toEqual([['name', 'owner'], []]);
   });

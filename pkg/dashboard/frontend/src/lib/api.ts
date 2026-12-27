@@ -125,6 +125,7 @@ export type BlockCheckBody = operations['block-check']['requestBody']['content']
 export type FieldCheckBody = operations['field-check']['requestBody']['content']['application/json'];
 export type FieldCheck = components['schemas']['FieldCheck'];
 export type VersionOrder = components['schemas']['VersionOrder'];
+export type FieldRules = components['schemas']['FieldRules'];
 type CreateServiceAcceptBody = operations['fleet-create-service-accept']['requestBody']['content']['application/json'];
 export type ProductRevisionDocument = JSON200<'fleet-revision-document'>;
 export type ProductOfferingVersions = JSON200<'fleet-versions'>;
@@ -724,6 +725,9 @@ export const api = {
   /** Orders versions by semver precedence, newest first; what is not semver is left out. Writes nothing. */
   versionOrder: (versions: string[]): Promise<VersionOrder> =>
     unwrap(client.POST('/api/versions/order', { body: { versions } })),
+  /** The field rules' bounds (a name's shape and length, a reason's length, an exception's last day) and the source types' field labels. */
+  fieldRules: (): Promise<FieldRules> =>
+    unwrap(client.GET('/api/field-rules')),
   /** Plans a change to any block through the kernel: the exact declarations it would publish. It writes nothing. */
   blockPlan: (body: BlockChangeBody): Promise<BlockPlan> =>
     unwrap(client.POST('/api/block/plan', { body })),
