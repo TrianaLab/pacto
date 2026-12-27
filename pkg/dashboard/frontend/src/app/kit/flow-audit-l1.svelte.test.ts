@@ -20,7 +20,7 @@ import { themeOf, nav } from '../ui.svelte.ts';
 import type { AuditEvent } from '../data/api/audit.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; scope.teams = []; scope.keys = []; history.replaceState(null, '', '#/'); nav.hash = '#/'; });
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; scope.mine = []; history.replaceState(null, '', '#/'); nav.hash = '#/'; });
 const put = (C: unknown, props: Record<string, unknown>, host?: HTMLElement) => { const d = document.createElement('div'); (host ?? document.body).append(d); apps.push(mount(C as never, { target: d, props: props as never })); flushSync(); return d; };
 const at = (h: string) => { history.replaceState(null, '', h); nav.hash = h; };
 const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
@@ -48,12 +48,12 @@ describe('the scope store (B2)', () => {
     expect(scoped('#/')).toBe('#/?group=team');
   });
   it('switching person drops Showing, so the page reads as the new person\'s team', () => {
-    scope.teams = ['payments'];
+    scope.mine = [{ label: 'payments', key: 'team:payments' }];
     at('#/?show=orders&group=team');
     expect(showCur()).toBe('orders');
     resetScope();
     expect(location.hash).toBe('#/?group=team');
-    scope.teams = ['platform'];
+    scope.mine = [{ label: 'platform', key: 'team:platform' }];
     expect(showCur()).toBe('platform (your team)');
     at('#/?show=observed');
     resetScope();

@@ -1,6 +1,6 @@
 // The one scope store (#600 M2; flow audit B2): Me, My teams or Everything, kept in the address as ?show= on the pages
 // that scope (Home, Delivery, Metrics, the Audit log, Me). Which teams are "mine" is the data layer's answer (the session's teams from
-// /api/me); with none, the scope is the whole fleet. keys are the same teams as canonical owner keys, which the API reads.
+// /api/me); with none, the scope is the whole fleet.
 // The rules every lane follows:
 //   - every query reads the scope through data/api/home.ts scopeQuery(), never ?show= directly;
 //   - every outbound in-app link goes through scoped(href) (drill() already does), so the scope survives a click;
@@ -8,9 +8,13 @@
 //   - the scope changes the data, never the layout: a view may not branch its structure on SCOPE.get().
 import { nav, toast } from '../ui.svelte.ts';
 import { scope, afterTeams, runPending } from './scopeState.svelte.ts';
+import { teamRef } from './acting.ts';
 export { scope };
-// ownerKey is the owner key a team label in ?show= names: a label that is already a key stays as it is
-export const ownerKey = (label: string) => (scope.keys.find((k) => k.slice(k.indexOf(':') + 1) === label) ?? (/^(team|dri):/.test(label) ? label : `team:${label}`));
+// ownerKey is the owner key a team label in ?show= names: one of the reader's own is the key /api/me paired it with (a
+// DRI's dri: included), a label that is already a key stays as it is, and any other team is named through the one team
+// normaliser (teamRef). RC38: the server matches a team key in every spelling (contract.SameOwnerKey), so team:commerce
+// reads the fleet's team:commerce-team
+export const ownerKey = (label: string): string => scope.mine.find((t) => t.label === label)?.key ?? (/^(team|dri):/.test(label) ? label : teamRef(label) ?? '');
 
 // the Audit log reads Showing as every other page does (unified audit round 1, U37: one scope selector)
 const SHOW_PAGES = ['', 'delivery', 'metrics', 'audit', 'me'];

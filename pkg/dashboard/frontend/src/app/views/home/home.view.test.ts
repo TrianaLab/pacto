@@ -377,7 +377,7 @@ describe('Home', () => {
   it('lists the repositories with a contract but no CI run under Review in the queue', async () => {
     const { api } = await import('../../../lib/api.ts');
     const { resetCore } = await import('../../data/core.ts');
-    resetCore(); scope.teams = ['payments'];
+    resetCore(); scope.mine = [{ label: 'payments', key: 'team:payments' }];
     try {
       const ents = vi.spyOn(api, 'fleetEntities');
       // R11 item 18: the gap is the served todo.repositories for the team, never a raw noCi entity read; the served Review
@@ -391,7 +391,7 @@ describe('Home', () => {
       const r = document.querySelector('#me-queue #mq-review')?.closest('section');
       expect(r?.querySelector('.mq-t')?.textContent).toBe('Add the CI step to 1 repository with a contract');
       expect(r?.querySelector('a.mq-main')?.getAttribute('href'), 'R8-09: the one repository it names').toBe('#/repositories/github.com/o/b');
-    } finally { scope.teams = []; resetCore(); vi.restoreAllMocks(); }
+    } finally { scope.mine = []; resetCore(); vi.restoreAllMocks(); }
   });
 
   it('reads one service\'s findings for its own page and never the scope\'s CI gap (flow audit C6)', async () => {
@@ -409,10 +409,10 @@ describe('Home', () => {
   });
 
   it('folds what the signed-in person did today under the queue', () => {
-    scope.teams = ['payments'];
+    scope.mine = [{ label: 'payments', key: 'team:payments' }];
     try {
       show(mapAnswer(), attention(), '#/', { ...full, done: [{ t: 'requested payments', at: '2026-11-22T08:10:00Z' }] });
       expect(document.querySelector('#me-queue .mq-done > summary')?.textContent).toBe('Done today');
-    } finally { scope.teams = []; }
+    } finally { scope.mine = []; }
   });
 });
