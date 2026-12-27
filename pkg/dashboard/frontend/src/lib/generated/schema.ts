@@ -3311,6 +3311,8 @@ export interface components {
             changes?: components["schemas"]["Block.FieldChange"][] | null;
             /** @description Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path */
             checks?: components["schemas"]["Block.Note"][] | null;
+            /** @description For a vulnerability exception: the revisions (by version) its record covers, the one scope its review names and the Audit log records */
+            covers?: string[] | null;
             /** @description The exact declarations the change would publish */
             declarations?: string;
             /** @description The draft's other files, by path */
@@ -6039,6 +6041,8 @@ export interface components {
             closest?: string;
             code: string;
             configuration?: string;
+            /** @description For a vulnerability exception: the revisions (by version) its record covers, the one scope its review names and the Audit log records */
+            covers?: string[] | null;
             /** @description The exact declarations the change would publish */
             declarations?: string;
             /** @description Kept for compatibility; read message */

@@ -68,7 +68,11 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 			return block.Plan{}, err
 		}
 		record, _ := json.Marshal(p.record) // plain data; marshalling cannot fail
-		return block.Plan{Name: p.Service, Declarations: record, IntentDigest: p.IntentDigest}, nil
+		out := block.Plan{Name: p.Service, Declarations: record, IntentDigest: p.IntentDigest}
+		if p.Vulnerability != nil {
+			out.Covers = []string{p.Version} // the record is attached to that one revision's bundle (publish.ReadExceptions)
+		}
+		return out, nil
 	case c.Start.Name() == "scratch":
 		return planScratch(ctx, pl.s, c)
 	}

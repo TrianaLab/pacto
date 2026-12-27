@@ -28,6 +28,8 @@ type BlockPlanDoc struct {
 	Prerequisites []prereq.Finding `json:"prerequisites,omitempty"`
 	Impact        []block.Affected `json:"impact,omitempty"`
 	IntentDigest  string           `json:"intentDigest,omitempty"`
+	// Covers are the revisions a vulnerability exception's record covers.
+	Covers []string `json:"covers,omitempty"`
 	// Render is the objects the draft writes at its defaults, every secret
 	// value scrubbed.
 	Render   []block.Object    `json:"render,omitempty"`
@@ -127,7 +129,7 @@ func codeStrings(codes []refusal.Code) []string {
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	p = ShownPlan(p)
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, Prerequisites: p.Prerequisites, Impact: p.Impact, IntentDigest: p.IntentDigest, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
+		Notes: p.Notes, Prerequisites: p.Prerequisites, Impact: p.Impact, IntentDigest: p.IntentDigest, Covers: p.Covers, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
 		Next: BlockPlanNext(p)}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment
