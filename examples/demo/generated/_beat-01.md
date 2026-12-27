@@ -5,7 +5,7 @@ pacto fleet search --local examples/demo/bundles
 ```
 
 ```console
-46 of 46 service(s):
+45 of 45 service(s):
   analytics-pipeline           NotEvaluated owner=data-platform  domain=-            offering=-            revs=2 targets=0
   api-gateway                  NotEvaluated owner=platform-foundations domain=platform     offering=-            revs=4 targets=0
   audit-log                    NotEvaluated owner=platform-foundations-security domain=platform     offering=-            revs=2 targets=0
@@ -47,7 +47,6 @@ pacto fleet search --local examples/demo/bundles
   search-indexer               NotEvaluated owner=catalog-team   domain=search       offering=-            revs=2 targets=0
   shipping-rates               NotEvaluated owner=logistics-team domain=fulfillment  offering=-            revs=4 targets=0
   storefront-web               Invalid      owner=frontend-team  domain=commerce     offering=-            revs=7 targets=0
-  stripe-api                   NotEvaluated owner=payments       domain=payments     offering=-            revs=3 targets=0
   support-assistant            NotEvaluated owner=support-team   domain=support      offering=-            revs=2 targets=0
   support-portal               NotEvaluated owner=support-team   domain=-            offering=-            revs=1 targets=0
   ticketing-service            NotEvaluated owner=support-team   domain=support      offering=-            revs=4 targets=0
