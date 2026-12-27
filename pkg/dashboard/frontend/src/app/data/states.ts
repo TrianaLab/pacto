@@ -16,6 +16,11 @@ const meaningOf = (field: StateField, value: string | null | undefined): Meaning
 };
 // is: whether value of field means flag (held, done, ready...), as the server says
 export const is = (field: StateField, value: string | null | undefined, flag: string): boolean => !!meaningOf(field, value).is?.includes(flag);
+// prodEnv (R15-fields): whether the server calls an environment production (fleet.ProductionEnvironment, the one
+// predicate): a name production goes by on its own (environment.name), or the tier the environments answer serves for it
+// (environmentTiers, read through environment.tier); never a name compared here
+export const prodEnv = (name: string | null | undefined, tiers?: Readonly<Record<string, string>> | null): boolean =>
+  is('environment.name', name, 'production') || is('environment.tier', name ? tiers?.[name] : undefined, 'production');
 // toneOf: the dashboard tone the server gives value of field (ok, warn, err, wait), 'unknown' when it gives none
 export const toneOf = (field: StateField, value: string | null | undefined, fallback = 'unknown'): string => meaningOf(field, value).tone ?? fallback;
 // wordOf: the word the server says value of field reads as, fallback when it says none

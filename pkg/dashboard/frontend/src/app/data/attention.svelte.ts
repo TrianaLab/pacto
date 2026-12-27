@@ -27,6 +27,7 @@ import { opAsk } from '../kit/human.ts';
 import { possessive } from '../kit/words.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
 import { viewOnlyNow } from './flows/perm.ts';
+import { prodEnv } from './states.ts';
 import { scope, ownerKey } from '../kit/scope.ts';
 import { teamSaid } from './api/identity.ts';
 import { sameTeam } from '../../lib/team.ts';
@@ -431,7 +432,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
 type RawRead = Awaited<ReturnType<typeof import('./api/delivery.ts').readRaw>>;
 function decisionPart(raw: RawRead | null, inbox: boolean, part: { inbox: string; inflight: string }) {
   return {
-    decisions: decisionsOf(raw?.inflight ?? null, inbox ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? '', (e) => raw?.env.environmentTiers?.[e] === 'prod'),
+    decisions: decisionsOf(raw?.inflight ?? null, inbox ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? '', (e) => prodEnv(e, raw?.env.environmentTiers)),
     known: raw ? !raw.missing.some((m) => m === part.inbox || m === part.inflight) : null,
   };
 }

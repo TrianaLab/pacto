@@ -26,6 +26,25 @@ func CanonicalEnvironment(name string) string {
 	return name
 }
 
+// EnvironmentSynonyms is each synonym and its canonical form (prod is
+// production), a copy: the words the dashboard's state table serves for
+// CanonicalEnvironment (R15-fields).
+func EnvironmentSynonyms() map[string]string { return maps.Clone(environmentSynonyms) }
+
+// ProductionNames are the names production is called by on its own (its
+// canonical form and each synonym of it), sorted: the words the dashboard's
+// state table serves as production (R15-fields).
+func ProductionNames() []string {
+	out := []string{"production"}
+	for k, v := range environmentSynonyms {
+		if v == "production" {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // ProductionEnvironment says whether the environment name is production: its
 // canonical form, or that of any dash-separated segment (prod-eu, eu-prod), is
 // production or the canonical form of an entry of production (the published

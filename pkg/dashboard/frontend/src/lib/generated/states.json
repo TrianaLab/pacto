@@ -788,6 +788,45 @@
       "word": "unverified"
     }
   },
+  "environment.canonical": {
+    "dev": {
+      "word": "development"
+    },
+    "prod": {
+      "word": "production"
+    },
+    "stage": {
+      "word": "staging"
+    }
+  },
+  "environment.name": {
+    "prod": {
+      "word": "production",
+      "is": [
+        "production"
+      ]
+    },
+    "production": {
+      "word": "production",
+      "is": [
+        "production"
+      ]
+    }
+  },
+  "environment.tier": {
+    "dev": {
+      "word": "development"
+    },
+    "prod": {
+      "word": "production",
+      "is": [
+        "production"
+      ]
+    },
+    "test": {
+      "word": "test"
+    }
+  },
   "gate.result": {
     "accepted": {
       "tone": "ok",

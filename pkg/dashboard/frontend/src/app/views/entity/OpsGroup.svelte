@@ -10,6 +10,7 @@
   export const opCmd = (type: string, stage = '<stage>', extra = '') => `pacto delivery propose --stage ${stage} --type ${type}${extra} --reason "<why>"`;
   // a refused delivery plan's conflicts and failed gates at the dialog's fields (data/stageOps.ts conflictsAt)
   import { conflictsAt, conflictOf } from '../../data/stageOps.ts';
+  import { prodEnv } from '../../data/states.ts';
   export { conflictsAt };
   // the conflicts no field shows, which the plan's callout says
   export const looseConflicts = (cs: string[] | null | undefined) => (cs ?? []).filter((c) => !conflictOf(c).path);
@@ -147,7 +148,7 @@
   const F0 = () => ({ replicas: '', expires: '4h', reason: '', restart: true, from: 'snapshot', snap: snaps[0]?.name ?? '', pitr: '', tns: '', dur: '1 hour', role: 'view', behalf: '' });
   let f = $state(F0());
   // production, or the Stage's environment whose tier the server infers from its name as prod
-  const prod = $derived((at || env) === 'production' || tiers[at || env] === 'prod');
+  const prod = $derived(prodEnv(at || env, tiers));
   const runs = (o: Op) => (o[0] !== 'rollback' || !!undo?.ok) && (o[0] !== 'promote' || !!cand?.ok);
   // the installation level: observe shows the command and the prompt and runs nothing
   const level = $derived(frame.level || 'govern');
@@ -254,7 +255,7 @@
     const mine = (e?.environments ?? []).filter((x) => x.service === svc);
     tiers = e?.environmentTiers ?? {};
     // env itself, else the one Stage it has, else (asked for production) its Stage in the prod tier; several left to choose from
-    const r = mine.find((x) => x.environment === env) ?? (mine.length === 1 ? mine[0] : env === 'production' ? mine.find((x) => tiers[x.environment] === 'prod') : undefined);
+    const r = mine.find((x) => x.environment === env) ?? (mine.length === 1 ? mine[0] : prodEnv(env, tiers) ? mine.find((x) => prodEnv(x.environment, tiers)) : undefined);
     stage = r ? { namespace: r.namespace, stage: r.stage } : null;
     if (r) { at = r.environment; void readFacts(r.namespace, r.stage); } else if (ns) void readFacts(ns, '');
     const u = r?.offers?.find((x) => x.action === 'undo');
