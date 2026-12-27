@@ -69,9 +69,9 @@ export async function effectsOf(service: string, to?: string, from?: string, env
     return [c.name ?? '', { offering: offeringOfRef(c.ref ?? ''), gateway: v('gateway'), host: v('host') }];
   }));
   const a = blocks(now), b = blocks(was);
-  // a route's address in env, as that environment's values set it (the service's differences), else the one host it names
+  // a route's address in env as the server serves it (pkg/prereq RoutesOf, R15-fields); none said while it is unread
   const routes = env && [...a].some(([n, x]) => x.gateway && !b.has(n)) ? await routesOf(service).catch(() => null) : null;
-  for (const [n, x] of a) x.host = routes?.find((r) => r.route === n)?.byEnv[env] || x.host;
+  for (const [n, x] of a) if (env && x.gateway) x.host = routes?.find((r) => r.route === n)?.byEnv[env] ?? '';
   return [...[...a].filter(([n]) => !b.has(n)).map(([n, x]) => blockLine(service, 'add', n, x)), ...[...b].filter(([n]) => !a.has(n)).map(([n, x]) => blockLine(service, 'remove', n, x))];
 }
 // cold test 16 C2: the ONE change summary of a promotion, read by the confirm dialog, the decision page (before and after
@@ -122,10 +122,11 @@ function blockLine(svc: string, how: 'add' | 'remove', name: string, b: { offeri
 export const prereqsFor = (service: string, o: { to?: string; envs: readonly string[]; delivered?: boolean }): Promise<Prereq[]> => readPrereqs(service, o).then((x) => x.findings);
 // readPrereqs: the findings with each route's served address per environment, whether it answers there and its one
 // combined status (pkg/prereq RoutesOf, R15-fields): the service page draws them, never working them out from the findings
-export async function readPrereqs(service: string, o: { to?: string; envs: readonly string[]; delivered?: boolean }): Promise<{ findings: Prereq[]; routes: ServedRoute[] }> {
-  if (o.to && !o.to.startsWith('sha256:')) return { findings: [], routes: [] };
+// certificates: the configurations that are certificates, by name (pkg/prereq CertificatesOf)
+export async function readPrereqs(service: string, o: { to?: string; envs: readonly string[]; delivered?: boolean }): Promise<{ findings: Prereq[]; routes: ServedRoute[]; certificates: string[] }> {
+  if (o.to && !o.to.startsWith('sha256:')) return { findings: [], routes: [], certificates: [] };
   const v = await api.fleetPrerequisites(service, { ...(o.to ? { revision: o.to } : {}), environments: o.envs, ...(o.delivered ? { delivered: true } : {}) }).catch(() => null);
-  return { findings: (v?.findings ?? []).map(prereqOf), routes: v?.routes ?? [] };
+  return { findings: (v?.findings ?? []).map(prereqOf), routes: v?.routes ?? [], certificates: v?.certificates ?? [] };
 }
 // (the approve dialog before a delivery; delivered: the decision page once it delivered)
 export const prereqsAt = (service: string, to: string | undefined, envs: readonly string[], delivered = false): Promise<Prereq[]> => (to?.startsWith('sha256:') ? prereqsFor(service, { to, envs, delivered }) : Promise.resolve([]));
@@ -133,9 +134,9 @@ export const prereqsAt = (service: string, to: string | undefined, envs: readonl
 // and each certificate not issued yet, with the reason in a few words. A delivery reads as verified only once this is
 // empty, so "verified" never sits beside "no report yet"; [] when nothing waits (or Pacto read none of it)
 export async function waitingIn(service: string, env: string): Promise<{ name: string; why: string }[]> {
-  const [stores, boxes, m] = await Promise.all([storesOf(service).catch(() => null), boxesOf(service).catch(() => null), loadIso(service).catch(() => null)]);
+  const [stores, boxes, m, pre] = await Promise.all([storesOf(service).catch(() => null), boxesOf(service).catch(() => null), loadIso(service).catch(() => null), readPrereqs(service, { envs: [env] })]);
   const data = (stores ?? []).flatMap((x) => { const r = x.envs?.find((e) => e.env === env); return r && !is('provisioning.phase', r.run?.phase, 'ready') && r.tone !== 'ok' ? [{ name: x.name, why: r.run?.words || r.status || NO_REPORT }] : []; }); // a backup that succeeded there proves it runs (R18-54)
-  const certs = (boxes ?? []).filter((b) => b.values.host && b.values.issuer).flatMap((b) => { const ph = m?.claims.find((c) => c.offering === b.offering)?.phase ?? ''; return ph === 'ready' ? [] : [{ name: b.name, why: ph === 'failed' ? 'not issued: a problem' : ph ? 'being issued' : 'not issued yet' }]; });
+  const certs = (boxes ?? []).filter((b) => pre.certificates.includes(b.name)).flatMap((b) => { const ph = m?.claims.find((c) => c.offering === b.offering)?.phase ?? ''; return ph === 'ready' ? [] : [{ name: b.name, why: ph === 'failed' ? 'not issued: a problem' : ph ? 'being issued' : 'not issued yet' }]; });
   return [...data, ...certs];
 }
 // the words of a delivery that landed while some of what it creates has not reported: "delivered, waiting for postgresql to
@@ -164,7 +165,6 @@ function boxesFrom(r: RevItems) {
 // Any service reads this way, so where the other end of a connection runs is read by one call.
 // running: the environments a target reports the gateway running in (cold test 17 B2: delivered is not running)
 export type GatewayFacts = { owner: string; envs: string[]; running?: string[]; domains?: Record<string, string>; certs?: string[] };
-type Diff = { configuration: string; path: string; values?: Record<string, unknown> };
 export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
   const m = await loadIso(name);
   if (!m) return null;
@@ -175,28 +175,20 @@ export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
 // The routes of a service's published revision through a gateway (cold test 10 C16): each with the interface it routes
 // and its declared host in each environment, the environment's own value where its values file sets one, else the one set
 // once. null when Pacto could not read the revision.
+// byEnv: each environment's address as the server serves it (wildcards left out); an environment absent is unknown
 export type RouteFacts = { gateway: string; route: string; iface: string; host: string; byEnv: Record<string, string> };
 export async function routesOf(service: string): Promise<RouteFacts[] | null> {
-  const [cfgs, d] = await Promise.all([boxesOf(service), serviceOf(service).catch(() => null)]);
-  return cfgs ? served(service, routeHosts(cfgs, diffsOf(d)), await gatewayEnvs(cfgs)) : null;
+  const cfgs = await boxesOf(service);
+  return cfgs ? served(service, cfgs.filter((x) => x.gateway).map((x) => ({ gateway: x.gateway, route: x.name, iface: x.values.interface ?? '', host: x.values.host ?? '', byEnv: {} })), await gatewayEnvs(cfgs)) : null;
 }
 // cold test 17 B2, R15-fields: each route's address in every environment its gateway runs in, as the server reads the
 // revision's own values files (pkg/prereq RoutesOf), which the differences of a revision not delivered yet do not show, so
 // the service page, the approve dialog and Review name the same address per environment
 async function served(service: string, rs: RouteFacts[], gws: Readonly<Record<string, GatewayFacts | undefined>>): Promise<RouteFacts[]> {
   const envs = [...new Set(Object.values(gws).flatMap((g) => Object.keys(g?.domains ?? {})))];
-  const routes = envs.length && rs.length ? (await readPrereqs(service, { envs })).routes : [];
-  return rs.map((x) => ({ ...x, byEnv: { ...x.byEnv, ...Object.fromEntries((routes.find((r) => r.block === x.route)?.addresses ?? []).filter((a) => a.host && a.host !== x.host).map((a) => [a.env, a.host!])) } }));
-}
-const diffsOf = (d: unknown): Diff[] => (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [];
-// each route configuration's gateway and its address in every environment whose values differ (the placement differences)
-function routeHosts(cfgs: readonly { name: string; gateway: string; values: Record<string, string> }[], diffs: readonly Diff[]): RouteFacts[] {
-  const hostOf = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'object' && v && 'host' in v ? String((v as { host: unknown }).host ?? '') : '');
-  return cfgs.filter((x) => x.gateway).map((x) => {
-    const own = diffs.filter((f) => f.configuration === x.name && /host/i.test(f.path + JSON.stringify(f.values ?? {})));
-    const byEnv = Object.fromEntries(own.flatMap((f) => Object.entries(f.values ?? {}).map(([e, v]) => [e, hostOf(v)] as const)).filter(([, h]) => h));
-    return { gateway: x.gateway, route: x.name, iface: x.values.interface ?? '', host: x.values.host ?? '', byEnv };
-  });
+  // no gateway read: the environments its targets report the service in (the server's default)
+  const routes = rs.length ? (await readPrereqs(service, { envs })).routes : [];
+  return rs.map((x) => ({ ...x, byEnv: Object.fromEntries((routes.find((r) => r.block === x.route)?.addresses ?? []).filter((a) => a.host).map((a) => [a.env, a.host!])) }));
 }
 // the environments a service's published revision declares (its values files), null unread
 export const declaredOf = async (service: string): Promise<string[] | null> => { const r = await revisionOf(service); return r ? (r.environments?.items ?? []).map((e) => e.name) : null; };

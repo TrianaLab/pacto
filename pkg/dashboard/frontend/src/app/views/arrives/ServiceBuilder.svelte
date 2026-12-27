@@ -29,7 +29,7 @@
   import { callersOf, rowKeys, rowText, versionOfRow } from '../../data/factRows.ts';
   import { readPending, staleBase, publishedVersion, publisherOf } from '../../data/builder/drafts.ts';
   import { identity } from '../../kit/human.ts';
-  import { waitingOfferings, sharedOffered, gatewayFit, gatewayAddresses, certHost } from '../../data/builder/catalog.ts';
+  import { waitingOfferings, sharedOffered, gatewayFit, gatewayAddresses, certHost, type CertAnswer } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import Act from '../../kit/Act.svelte';
@@ -85,7 +85,7 @@
   import { toastAct, mayNow, may, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
-  import { gwCovered, coveredSchema, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start, refTag } from './canvas.ts';
+  import { gwCovered, coveredSchema, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start, refTag } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -905,7 +905,7 @@
     const r = connect(c, a, to, P, port);
     if ('why' in r) { say(r.why); if (r.fix) { fixSel = r.fix; requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-cb-fixsel]')?.focus()); } if (r.options) choices = { from: a, ids: r.options }; return; }
     const was = node(c, r.from)?.name ?? '';
-    if (r.kind === 'attach') { nameAttached(r.from, r.to); presetIssuer(r.from, r.to); presetTarget(r.from); void presetHost(r.from); }
+    if (r.kind === 'attach') { nameAttached(r.from, r.to); presetTarget(r.from); void presetCert(r.from); }
     // cold test 13 C1: a rename the attach makes is said, never silent
     const renamed = r.kind === 'attach' && was && node(c, r.from)?.name !== was ? ` Renamed ${was} to ${node(c, r.from)?.name}, after what it goes on.` : '';
     if (!fold) { undo.push(before); edits++; }
@@ -945,18 +945,17 @@
   }
   // cold test 3 C4: an attachable that names an issuer gets one picked for what it goes on (internal inside the cluster)
   const issuersOf = (o?: Off) => { const t = o?.tune.find((x) => x.k === 'issuer'); return [...new Set(t?.vals ?? (t?.p?.allowed ?? []).flatMap((a) => a.values))]; };
-  function presetIssuer(from: string, to: string) {
-    const a = node(c, from), t = to === 'env' ? undefined : node(c, to), d = defaultIssuer(issuersOf(offs.find((x) => x.n === a?.offering)), t?.kind === 'offering' && offs.find((x) => x.n === t.offering)?.fam !== 'route');
-    if (a && d && !a.values?.issuer) a.values = { ...(a.values ?? {}), issuer: d };
-  }
   // the values the target an attachable goes on recommends (attachDefaults, cold test 5 C5), over the catalog default only
   const recOf = (n: CNode) => { const e = c.edges.find((x) => x.kind === 'attach' && x.from === n.id); const t = e && e.to !== 'env' ? node(c, e.to) : undefined; return attachDefaults(offs.find((x) => x.n === n.offering), offs.find((x) => x.n === t?.offering)); };
   // cold test 15 C5: the host the one host rule suggests is applied on attach, so publish never waits on a second click
-  async function presetHost(from: string) {
+  // R15-fields: the issuer and the host the server picks are applied on attach, each only where none is set yet
+  async function presetCert(from: string) {
     const a = node(c, from), q = a ? hostAsk(a) : null;
-    const h = q ? q.own || await askHost(q) : '';
-    const now = node(c, from);
-    if (now && h && !now.values?.host) { now.values = { ...(now.values ?? {}), host: h }; keep(); }
+    if (!q) return;
+    const ans = await askCert(q), now = node(c, from), h = q.host && q.on ? q.own || ans.host : '';
+    if (!now) return;
+    const set = { ...(ans.issuer && !now.values?.issuer ? { issuer: ans.issuer } : {}), ...(h && !now.values?.host ? { host: h } : {}) };
+    if (Object.keys(set).length) { now.values = { ...(now.values ?? {}), ...set }; keep(); }
   }
   function presetTarget(from: string) {
     const a = node(c, from), o = offs.find((x) => x.n === a?.offering); if (!a || !o) return;
@@ -1608,12 +1607,13 @@
   // the backup's locations
   // C4: the host a certificate on a block names, suggested from that block and the installation's allowed domains
   // R15-fields: the target's own host, else the host the server suggests (certHostAsk, read once per ask into certHosts)
-  const hostAsk = (n: CNode) => { const o = offs.find((x) => x.n === n.offering), t = o?.tune.find((x) => x.k === 'host'); const on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id); const tn = on && on.to !== 'env' ? node(c, on.to) : undefined; return t && tn ? certHostAsk(tn, scope, [...new Set((t.p?.allowedList === 'domains' ? t.p.allowed ?? [] : []).flatMap((a) => a.values))], String(n.values?.issuer ?? '')) : null; };
-  let certHosts = $state<Record<string, string>>({});
-  const certAsked = new Map<string, Promise<string>>();
-  const askHost = (a: NonNullable<ReturnType<typeof hostAsk>>) => { let p = certAsked.get(a.key); if (!p) { p = certHost(a.q).catch(() => ''); certAsked.set(a.key, p); void p.then((h) => { certHosts[a.key] = h; }); } return p; };
-  $effect(() => { for (const n of c.nodes) { const a = hostAsk(n); if (a && !a.own) untrack(() => void askHost(a)); } });
-  const hostOf = (n: CNode) => { const a = hostAsk(n); return a ? a.own || certHosts[a.key] || '' : ''; };
+  // host: the offering takes a host; on: it is attached to a block (only then is a host suggested)
+  const hostAsk = (n: CNode) => { const o = offs.find((x) => x.n === n.offering), t = o?.tune.find((x) => x.k === 'host'), iss = issuersOf(o); if (!t && !iss.length) return null; const on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id); const tn = on && on.to !== 'env' ? node(c, on.to) : undefined; return { ...certHostAsk(tn, scope, [...new Set((t?.p?.allowedList === 'domains' ? t.p.allowed ?? [] : []).flatMap((a) => a.values))], String(n.values?.issuer ?? ''), iss, tn?.kind === 'offering' && offs.find((x) => x.n === tn.offering)?.fam !== 'route'), host: !!t, on: !!tn }; };
+  let certAns = $state<Record<string, CertAnswer>>({});
+  const certAsked = new Map<string, Promise<CertAnswer>>();
+  const askCert = (a: NonNullable<ReturnType<typeof hostAsk>>) => { let p = certAsked.get(a.key); if (!p) { p = certHost(a.q); certAsked.set(a.key, p); void p.then((x) => { certAns[a.key] = x; }); } return p; };
+  $effect(() => { for (const n of c.nodes) { const a = hostAsk(n); if (a) untrack(() => void askCert(a)); } });
+  const hostOf = (n: CNode) => { const a = hostAsk(n); return a?.host && a.on ? a.own || certAns[a.key]?.host || '' : ''; };
   // the configurations of an offering this service has (or a new one no service claims yet): what a field naming one picks from
   const depNames = (dep: string) => c.nodes.filter((n) => n.kind === 'offering' && n.offering === dep && (!ownerOf(c, n.id) || ownerOf(c, n.id) === me?.id)).map((n) => n.name);
   // cold test 15 C6: whether a field that names another block offers Add one, the one rule every form of a block reads,
@@ -1829,7 +1829,7 @@
             {@const yg = unplaced.has(selN.id) ? '' : youGet(selOff, selN.values ?? {})}{#if yg}<p class="more" data-cb-youget>{Object.keys(selN.values ?? {}).length ? 'As set below, you get' : 'By default you get'} {yg}. Change any of it below.</p>{/if}
             {@const hs = hostOf(selN)}{@const dns = blockPre.find((p) => p.code === 'HostNeedsDnsRecord' && p.block === selN.name)}{@const pick = dns?.use?.host || hs}{#if hs}{@const tn = node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name ?? ''}<p class="more" data-cb-hostwhy>The host is the name the app reaches {tn} by: the certificate is valid for that name only, under a domain your platform allows or, for an issuer trusted only inside the platform, a name inside the cluster.{dns ? ` ${dnsWords(dns.host || hs, tn)}` : ''}</p>{/if}{#if pick && selN.values?.host !== pick && can}<p class="more cb-usehost"><span>Suggested: <code class="mono">{pick}</code>{dns?.use ? ', which needs no DNS record' : ''}</span> <button type="button" class="btn sm" data-cb-usehost={pick} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: pick }; })} title="Use the host {pick}">Use {pick}</button></p>{/if}
             {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else if unplaced.has(selN.id)}<p class="more" data-cb-settingslater>Its settings follow from what it goes on: attach it first, and Pacto suggests them for that block.</p>{:else}{#key selN.id}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager={selN.pub} proposed={!selN.pub} quiet checked={(rs) => { if (selN) answered = { id: selN.id, rs }; }} addable={depAddable} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/key}{/if}
-            {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}
+            {@const iss = certAns[hostAsk(selN)?.key ?? '']?.issuers ?? []}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i.name)}<li><span class="mono">{i.name}</span>: {i.hint}</li>{/each}</ul>{/if}
           {/if}
         {/if}
         {#each refusedOf(selN).filter((r) => selN?.kind !== 'service' || !sbField(selN, r.path ?? '')) as r (r.code + r.message)}{@const fld = fieldOf(r)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}{#if fld}{' '}<button type="button" class="btn sm" data-cb-refusedgo={r.path} onclick={() => sideEl?.querySelector<HTMLElement>(fld)?.focus()}>Change it</button>{/if}</p>{/each}

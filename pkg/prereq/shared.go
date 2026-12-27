@@ -88,6 +88,9 @@ func AddressesOf(label string, envs []string, domains map[string]string) (per []
 // plan judges the host it is given by the one host rule
 // (validation.HostAllowedFor).
 func CertHost(target, service string, onService bool, issuer string, domains []string) string {
+	if target == "" {
+		return ""
+	}
 	if validation.InternalIssuer(issuer) {
 		return target
 	}
@@ -99,4 +102,54 @@ func CertHost(target, service string, onService bool, issuer string, domains []s
 		return target + "." + domains[i]
 	}
 	return HostFor(target, service, domains[i])
+}
+
+// Issuer is an issuer a certificate may be signed by, in a person's words
+// (cold test 3 C4, R15-fields): Internal when it signs certificates trusted
+// only inside the platform (validation.InternalIssuer), and Hint, what it is
+// for.
+type Issuer struct {
+	Name     string `json:"name"`
+	Internal bool   `json:"internal" doc:"It signs certificates trusted only inside the platform"`
+	Hint     string `json:"hint" doc:"What it is for, in a person's words"`
+}
+
+// ponytail: the installation's allowed list names issuers without a kind or
+// a description, so the name decides; give each allowed issuer both in the
+// installation list when a name says nothing.
+func publicIssuer(name string) bool {
+	n := strings.ToLower(name)
+	return strings.Contains(n, "public") || strings.Contains(n, "letsencrypt") || strings.Contains(n, "acme")
+}
+
+// IssuersOf is each of names in a person's words.
+func IssuersOf(names []string) []Issuer {
+	out := []Issuer{}
+	for _, n := range names {
+		x := Issuer{Name: n, Internal: validation.InternalIssuer(n), Hint: "an issuer your platform team allows: ask it which one fits"}
+		switch {
+		case x.Internal:
+			x.Hint = "trusted only inside the platform: for connections between blocks in the cluster, such as an app to its database"
+		case publicIssuer(n):
+			x.Hint = "trusted by browsers and outside clients: for a host people open from the internet"
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+// DefaultIssuer is the issuer a certificate is given when none is picked:
+// the only one allowed, else an internal one for a block the app reaches
+// inside the cluster (inCluster) and a public one otherwise; "" when none
+// fits.
+func DefaultIssuer(names []string, inCluster bool) string {
+	if len(names) == 1 {
+		return names[0]
+	}
+	for _, n := range names {
+		if inCluster && validation.InternalIssuer(n) || !inCluster && publicIssuer(n) {
+			return n
+		}
+	}
+	return ""
 }

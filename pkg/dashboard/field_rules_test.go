@@ -41,5 +41,14 @@ func TestHostSuggestionRoute(t *testing.T) {
 	if out.Host != "pay.apps.io" {
 		t.Fatalf("on the service: %+v", out)
 	}
-	getJSON(t, base+"/api/block/host-suggestion", http.StatusUnprocessableEntity, nil)
+	// an issuer is picked and said by the server: an internal one inside the cluster, which names the in-cluster host
+	out = HostSuggestion{}
+	getJSON(t, base+"/api/block/host-suggestion?target=postgresql&issuers=letsencrypt,internal-ca&inCluster=true", http.StatusOK, &out)
+	if out.Issuer != "internal-ca" || out.Host != "postgresql" || len(out.Issuers) != 2 || !out.Issuers[1].Internal || out.Issuers[0].Hint == "" {
+		t.Fatalf("issuers: %+v", out)
+	}
+	getJSON(t, base+"/api/block/host-suggestion?domains=apps.io", http.StatusOK, &out)
+	if out.Host != "" || out.Issuers == nil {
+		t.Fatalf("no target: %+v", out)
+	}
 }

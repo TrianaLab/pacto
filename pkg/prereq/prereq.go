@@ -198,8 +198,7 @@ func GatewayOf(ct *contract.Contract, fsys fs.FS, envs []string) *Gateway {
 	g := &Gateway{Owner: ct.Service.Owner.Team, Certs: []string{}, Domains: map[string]string{}}
 	in := ValuesIn(ct, fsys)
 	for _, c := range ct.Configurations {
-		host, _ := c.Values["host"].(string)
-		if issuer, _ := c.Values["issuer"].(string); host != "" && issuer != "" {
+		if host, ok := certHost(c.Values); ok {
 			g.Certs = append(g.Certs, host)
 		}
 	}
@@ -213,6 +212,27 @@ func GatewayOf(ct *contract.Contract, fsys fs.FS, envs []string) *Gateway {
 		}
 	}
 	return g
+}
+
+// certHost is the host a configuration's values make a certificate for: a
+// block whose values set both a host and an issuer is a certificate.
+func certHost(values map[string]any) (string, bool) {
+	host, _ := values["host"].(string)
+	issuer, _ := values["issuer"].(string)
+	return host, host != "" && issuer != ""
+}
+
+// CertificatesOf is every configuration of ct that is a certificate (its
+// values set both a host and an issuer), by name (R15-fields): the service
+// page and the delivery's wait read it, never the rule.
+func CertificatesOf(ct *contract.Contract) []string {
+	out := []string{}
+	for _, c := range ct.Configurations {
+		if _, ok := certHost(c.Values); ok {
+			out = append(out, c.Name)
+		}
+	}
+	return out
 }
 
 var hostKey = regexp.MustCompile(`(?i)host(name)?$`)

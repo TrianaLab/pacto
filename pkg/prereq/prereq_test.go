@@ -151,6 +151,9 @@ func TestGatewayOf(t *testing.T) {
 		t.Errorf("%+v", g)
 	}
 	// files that do not read leave each environment its own values
+	if got := CertificatesOf(c); !slices.Equal(got, []string{"edge-tls"}) {
+		t.Errorf("certificates: %v", got)
+	}
 	if g := GatewayOf(c, fstest.MapFS{}, []string{"prod"}); g.Domains["prod"] != "test.acme.io" {
 		t.Errorf("unread: %+v", g)
 	}

@@ -3,7 +3,7 @@ import { api } from '../../../lib/api.ts';
 import { resetCore } from '../../data/core.ts';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
-import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, youGet, certHostAsk, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsSnippet, tlsSnippets, tlsSecret, certsOf, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge, refTag } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, youGet, certHostAsk, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsSnippet, tlsSnippets, tlsSecret, certsOf, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge, refTag } from './canvas.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
@@ -708,7 +708,10 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });
     expect(certHostAsk(route, 'payments-webhooks', []).own, 'a route: its own host').toBe('pay.example.com');
     const ask = certHostAsk(db, 'payments-webhooks', ['*.apps.example.com', 'apps.example.io'], 'internal-ca');
-    expect(ask).toEqual({ own: '', q: { target: 'postgresql', service: 'payments-webhooks', onService: false, issuer: 'internal-ca', domains: ['*.apps.example.com', 'apps.example.io'] }, key: JSON.stringify(ask.q) });
+    expect(ask).toEqual({ own: '', q: { target: 'postgresql', service: 'payments-webhooks', onService: false, issuer: 'internal-ca', domains: ['*.apps.example.com', 'apps.example.io'], issuers: [], inCluster: false }, key: JSON.stringify(ask.q) });
+    // cold test 3 C4: the issuers and whether the target is reached inside the cluster ride with the ask; no target, no host asked
+    expect(certHostAsk(db, 'x', [], '', ['internal-ca', 'public-ca'], true).q).toMatchObject({ issuers: ['internal-ca', 'public-ca'], inCluster: true });
+    expect(certHostAsk(undefined, 'x', [], '', ['corp']).q.target).toBe('');
     expect(certHostAsk(a, 'payments-webhooks', ['example.com']).q.onService, 'on the service itself').toBe(true);
     expect(certHostAsk(db, 'payments-webhooks', [], 'public-ca').key, 'each ask is its own').not.toBe(ask.key);
   });
@@ -1032,19 +1035,6 @@ describe('the builder\'s Add list and backup mark (cold test 2 M1, backlog item 
   });
 });
 
-describe('a certificate\'s issuer (cold test 3 C4)', () => {
-  it('defaults to the internal issuer for an in-cluster target, the public one for a host people open, the only one when there is one', () => {
-    expect(defaultIssuer(['internal-ca', 'public-ca'], true)).toBe('internal-ca');
-    expect(defaultIssuer(['internal-ca', 'public-ca'], false)).toBe('public-ca');
-    expect(defaultIssuer(['corp'], true)).toBe('corp');
-    expect(defaultIssuer(['a', 'b'], true), 'no telling which: the person picks').toBe('');
-  });
-  it('gives each option one line', () => {
-    expect(issuerHint('internal-ca')).toMatch(/inside the platform/);
-    expect(issuerHint('public-ca')).toMatch(/browsers/);
-    expect(issuerHint('corp')).toMatch(/platform team/);
-  });
-});
 
 describe('a block\'s own code (cold test 3 C12)', () => {
   it('shows the selected box\'s definition, then the change its service makes', () => {

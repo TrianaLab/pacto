@@ -854,6 +854,8 @@ func blockRows() []surfaceRow {
 			{"", "", "GET /api/block/host-suggestion?onService", whyHostSuggestion},
 			{"", "", "GET /api/block/host-suggestion?issuer", whyHostSuggestion},
 			{"", "", "GET /api/block/host-suggestion?domains", whyHostSuggestion},
+			{"", "", "GET /api/block/host-suggestion?issuers", whyHostSuggestion},
+			{"", "", "GET /api/block/host-suggestion?inCluster", whyHostSuggestion},
 			{"block plan --values", "pacto_block_plan.values", plan + " body.values", why},
 			{"block plan --values-json", "", "", "the values as one JSON object on the command line: MCP takes values as a typed object"},
 			{"block plan --environment-values", "pacto_block_plan.environments", plan + " body.environments", why},

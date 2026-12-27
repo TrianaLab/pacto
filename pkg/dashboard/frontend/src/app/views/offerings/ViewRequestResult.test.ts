@@ -23,7 +23,7 @@ describe('the request page', () => {
   });
   it('a route whose environments each set a host says each one', async () => {
     svcEnvs = ['test', 'prod'];
-    routes.mockResolvedValueOnce([{ gateway: 'edge-gateway', route: 'web', iface: 'api', host: 'webhooks.apps.example.io', byEnv: { prod: 'webhooks.prod.apps.example.io' } }]);
+    routes.mockResolvedValueOnce([{ gateway: 'edge-gateway', route: 'web', iface: 'api', host: 'webhooks.apps.example.io', byEnv: { test: 'webhooks.apps.example.io', prod: 'webhooks.prod.apps.example.io' } }]);
     boxes.mockResolvedValue([{ name: 'web', ref: 'r', offering: 'http-route', uses: [], gateway: 'edge-gateway', values: { host: 'webhooks.apps.example.io', path: '/', gateway: 'edge-gateway' } }]);
     try { expect(await page('http-route')).toMatch(/^web answers at https:\/\/webhooks\.apps\.example\.io\/ in test and https:\/\/webhooks\.prod\.apps\.example\.io\/ in prod through edge-gateway\./); } finally { svcEnvs = ['prod']; }
   });

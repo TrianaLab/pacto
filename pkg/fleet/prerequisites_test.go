@@ -33,6 +33,9 @@ func TestPrerequisitesOfARevision(t *testing.T) {
 		v.Routes[0].Addresses[0].Answers || len(v.Routes[0].Addresses[0].WaitsOn) != 3 || !strings.HasPrefix(v.Routes[0].Said, "route configured, ") {
 		t.Fatalf("routes: %+v", v.Routes)
 	}
+	if v.Certificates == nil {
+		t.Fatalf("certificates are served, empty when none: %+v", v)
+	}
 	v, err = q.Prerequisites(fleet.PrerequisitesQuery{Service: "orders", Revision: "sha256:" + strings.Repeat("1", 64), Environments: []string{"test"}, Delivered: true})
 	if err != nil || len(v.Findings) != 1 || v.Findings[0].Code != refusal.GatewayNotRunning || v.Findings[0].Request != "Please deliver edge in test: orders' address https://orders.acme.io/ answers there only once edge runs there." {
 		t.Fatalf("named revision: %+v %v", v, err)

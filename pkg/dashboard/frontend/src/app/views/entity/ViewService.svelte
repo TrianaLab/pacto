@@ -151,7 +151,7 @@ import { sourceTone } from '../../data/facts.ts';
     // cold test 10 C16: where the version that has the route runs, each environment's declared address and the interface in
     // words; a route of a version not delivered anywhere yet says so
     const runs = versionRunsIn(m, m.version);
-    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered${saidOf(r.route) ? `; even then: ${saidOf(r.route)}` : ''}` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: r.byEnv[env] || r.host })), saidOf(r.route))) }; });
+    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered${saidOf(r.route) ? `; even then: ${saidOf(r.route)}` : ''}` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: addrOf(r.route, env)?.host ?? '' })), saidOf(r.route))) }; });
     return [...cl, ...ds, ...rt];
   });
 
@@ -219,10 +219,12 @@ import { sourceTone } from '../../data/facts.ts';
   let prereqs = $state<Prereq[]>([]);
   // R15-fields: each route's served address per environment, whether it answers there and its one combined status
   let routes = $state<ServedRoute[]>([]);
+  // R15-fields: which configurations are certificates is the server's (pkg/prereq CertificatesOf)
+  let certNames = $state<string[]>([]);
   const saidOf = (route: string) => routes.find((x) => x.block === route)?.said ?? '';
   const addrOf = (route: string, env: string) => routes.find((x) => x.block === route)?.addresses.find((a) => a.env === env);
   // (a read that answers after the page left or moved on is dropped: on, never the page's props read after it unmounts)
-  $effect(() => { const n = m.name, envs = [...order], delivered = !m.undelivered; let on = true; void live.tick; untrack(() => void readPrereqs(n, { envs, delivered }).then((x) => { if (on) { prereqs = x.findings; routes = x.routes; } }, () => {})); return () => { on = false; }; });
+  $effect(() => { const n = m.name, envs = [...order], delivered = !m.undelivered; let on = true; void live.tick; untrack(() => void readPrereqs(n, { envs, delivered }).then((x) => { if (on) { prereqs = x.findings; routes = x.routes; certNames = x.certificates; } }, () => {})); return () => { on = false; }; });
   // cold test 14 B3: a prerequisite still open is said in the verdict, so the page never reads OK over its warning
   // cold test 16 C1: compliant with a to-do still open reads "Compliant, 1 open to-do" in the verdict and on the runtime
   // mark, until the finding resolves (runtime evidence shows the change), never a plain OK
@@ -236,12 +238,12 @@ import { sourceTone } from '../../data/facts.ts';
   const verdict = $derived(sentences(m.undelivered && next ? [undelivered] : [undelivered, ...(next ? [next.text] : rolling ? [rolling, m.status?.headline] : [m.status?.headline])]));
   // cold test 14 B3: each certificate's issued and reachable state once delivered: issued is its claim's phase, reachable is
   // issued with no prerequisite of the rule left open on it
-  const certs = $derived(boxes.filter((b) => b.values.host && b.values.issuer).map((b) => {
+  const certs = $derived(boxes.filter((b) => certNames.includes(b.name)).map((b) => {
     const ph = m.claims.find((c) => c.offering === b.offering)?.phase ?? '', open = openPrereqs(prereqs, b.name).length > 0;
     const [tone, word] = certWord(ph, open ? openPrereqs(prereqs, b.name).map((p) => p.short).join(', ') : '', m.undelivered ?? '');
     return { name: b.name, host: b.values.host, on: boxes.find((t) => t.uses.includes(b.name))?.name ?? m.name, tone, word };
   }));
-  const addrs = $derived((ladderRows(m)?.rows ?? []).flatMap((r) => via.map((x) => ({ env: r.env, gw: x.gateway, host: x.byEnv[r.env] || (x.host.startsWith('*') ? '' : x.host), runs: r.vers.includes(m.version), gwRuns: addrOf(x.route, r.env)?.answers ?? false, said: addrOf(x.route, r.env)?.said ?? '' }))).filter((a) => a.host).map((a) => ({ ...a, live: a.runs && a.gwRuns })));
+  const addrs = $derived((ladderRows(m)?.rows ?? []).flatMap((r) => via.map((x) => ({ env: r.env, gw: x.gateway, host: addrOf(x.route, r.env)?.host ?? '', runs: r.vers.includes(m.version), gwRuns: addrOf(x.route, r.env)?.answers ?? false, said: addrOf(x.route, r.env)?.said ?? '' }))).filter((a) => a.host).map((a) => ({ ...a, live: a.runs && a.gwRuns })));
   // cold test 13 C16: its logs in each environment it runs in (ladder order), read in the page when the person picks one
   // (RC12) the environments are the served service.environmentsObserved rows, each with the namespace of a target there
   let logAt = $state<{ env: string; ns: string } | null>(null);

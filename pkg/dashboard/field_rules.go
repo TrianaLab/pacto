@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 
@@ -48,21 +49,28 @@ func (s *Server) registerFieldRules(api huma.API) {
 		Summary:     "Suggest a certificate's host",
 		Description: "The host a certificate on a block suggests (pkg/prereq CertHost): for an issuer trusted only inside the platform, the name the app reaches the block by inside the cluster; else the block under the first allowed domain named outright, under the service by the host rule, or alone when the certificate is on the service itself. Empty when neither holds. The plan judges the host it is given by the one host rule. Writes nothing.",
 	}, func(_ context.Context, in *hostSuggestionInput) (*hostSuggestionOutput, error) {
-		return &hostSuggestionOutput{Body: HostSuggestion{Host: prereq.CertHost(in.Target, in.Service, in.OnService, in.Issuer, in.Domains)}}, nil
+		issuer := cmp.Or(in.Issuer, prereq.DefaultIssuer(in.Issuers, in.InCluster))
+		return &hostSuggestionOutput{Body: HostSuggestion{Host: prereq.CertHost(in.Target, in.Service, in.OnService, issuer, in.Domains),
+			Issuer: prereq.DefaultIssuer(in.Issuers, in.InCluster), Issuers: prereq.IssuersOf(in.Issuers)}}, nil
 	})
 }
 
 type hostSuggestionInput struct {
-	Target    string   `query:"target" required:"true" minLength:"1" maxLength:"253" doc:"The block the certificate goes on, by name: the service itself with onService"`
+	Target    string   `query:"target" maxLength:"253" doc:"The block the certificate goes on, by name: the service itself with onService; with none, no host is suggested"`
 	Service   string   `query:"service" maxLength:"253" doc:"The service the block belongs to"`
 	OnService bool     `query:"onService" doc:"The certificate goes on the service itself"`
 	Issuer    string   `query:"issuer" maxLength:"253" doc:"The issuer that signs the certificate"`
 	Domains   []string `query:"domains" maxItems:"100" doc:"The domains the installation allows hosts under, as the certificate offering's input schema lists them (comma-separated)"`
+	Issuers   []string `query:"issuers" maxItems:"100" doc:"The issuers the installation allows, as the certificate offering's input schema lists them (comma-separated)"`
+	InCluster bool     `query:"inCluster" doc:"The block is one the app reaches inside the cluster, so an internal issuer is picked"`
 }
 
-// HostSuggestion is the host a certificate suggests, "" when none.
+// HostSuggestion is the host a certificate suggests, "" when none, the
+// issuer it is given when none is picked and each allowed issuer in words.
 type HostSuggestion struct {
-	Host string `json:"host" doc:"The suggested host; empty when Pacto suggests none"`
+	Host    string          `json:"host" doc:"The suggested host, signed by the issuer given or else the one picked; empty when Pacto suggests none"`
+	Issuer  string          `json:"issuer" doc:"The issuer a certificate is given when none is picked (pkg/prereq DefaultIssuer); empty when none fits"`
+	Issuers []prereq.Issuer `json:"issuers" nullable:"false" doc:"Each allowed issuer: whether it signs certificates trusted only inside the platform, and what it is for"`
 }
 
 type hostSuggestionOutput struct{ Body HostSuggestion }

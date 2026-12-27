@@ -37,9 +37,9 @@ describe('a served prerequisite (R15-fields)', () => {
     expect(spy).toHaveBeenCalledWith('pay', { environments: ['test', 'prod'], delivered: true });
     expect(got.routes).toEqual(routes);
     expect(got.findings.map((p) => [p.id, p.state])).toEqual(before.map((p) => [p.id, 'open']));
-    expect(await readPrereqs('pay', { to: 'v1', envs: [] })).toEqual({ findings: [], routes: [] });
+    expect(await readPrereqs('pay', { to: 'v1', envs: [] })).toEqual({ findings: [], routes: [], certificates: [] });
     spy.mockRejectedValue(new Error('down'));
-    expect(await readPrereqs('pay', { envs: [] }), 'unread: nothing is said').toEqual({ findings: [], routes: [] });
+    expect(await readPrereqs('pay', { envs: [] }), 'unread: nothing is said').toEqual({ findings: [], routes: [], certificates: [] });
     spy.mockRestore();
   });
 });

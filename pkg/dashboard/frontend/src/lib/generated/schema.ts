@@ -10337,6 +10337,8 @@ export interface components {
             version: string;
         };
         "Fleet.PrerequisitesView": {
+            /** @description The configurations that are certificates (their values set both a host and an issuer), by name (R15-fields) */
+            certificates: string[];
             environments: string[] | null;
             findings: components["schemas"]["Prereq.Finding"][] | null;
             revision: string;
@@ -11868,8 +11870,12 @@ export interface components {
             };
         };
         HostSuggestion: {
-            /** @description The suggested host; empty when Pacto suggests none */
+            /** @description The suggested host, signed by the issuer given or else the one picked; empty when Pacto suggests none */
             host: string;
+            /** @description The issuer a certificate is given when none is picked (pkg/prereq DefaultIssuer); empty when none fits */
+            issuer: string;
+            /** @description Each allowed issuer: whether it signs certificates trusted only inside the platform, and what it is for */
+            issuers: components["schemas"]["Prereq.Issuer"][];
         };
         "Impact.Acceptance": {
             /** @description The break the record accepts, for a break acceptance */
@@ -13033,6 +13039,13 @@ export interface components {
             text: string;
             use?: components["schemas"]["Prereq.Use"];
             who: string;
+        };
+        "Prereq.Issuer": {
+            /** @description What it is for, in a person's words */
+            hint: string;
+            /** @description It signs certificates trusted only inside the platform */
+            internal: boolean;
+            name: string;
         };
         "Prereq.Route": {
             addresses: components["schemas"]["Prereq.RouteAddress"][];
@@ -17152,9 +17165,9 @@ export interface operations {
     };
     "block-host-suggestion": {
         parameters: {
-            query: {
-                /** @description The block the certificate goes on, by name: the service itself with onService */
-                target: string;
+            query?: {
+                /** @description The block the certificate goes on, by name: the service itself with onService; with none, no host is suggested */
+                target?: string;
                 /** @description The service the block belongs to */
                 service?: string;
                 /** @description The certificate goes on the service itself */
@@ -17163,6 +17176,10 @@ export interface operations {
                 issuer?: string;
                 /** @description The domains the installation allows hosts under, as the certificate offering's input schema lists them (comma-separated) */
                 domains?: string[] | null;
+                /** @description The issuers the installation allows, as the certificate offering's input schema lists them (comma-separated) */
+                issuers?: string[] | null;
+                /** @description The block is one the app reaches inside the cluster, so an internal issuer is picked */
+                inCluster?: boolean;
             };
             header?: never;
             path?: never;

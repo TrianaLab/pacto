@@ -30,10 +30,14 @@ it('names a route by its gateway and address', async () => {
   const route = { name: 'http-route-edge-gateway-api', ref: 'oci://r/http-route:1@sha256:4', values: { items: [{ key: 'gateway', value: 'edge-gateway' }, { key: 'host', value: 'pay.test.apps.example.io' }] } };
   vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (_k: string, key: string) => (key.endsWith('sha256:b') ? rev([route]) : rev([])) as never);
   expect(await effectsOf('pay', 'sha256:b', 'sha256:a')).toEqual(['Routes pay through edge-gateway, answering at https://pay.test.apps.example.io/']);
-  // in prod, the address prod's values set (the service's differences)
+  // R15-fields: in prod, the address the server serves for prod (pkg/prereq RoutesOf); none said while it is unread
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'service', key: 'pay', label: 'pay' }] } as never);
-  vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (k: string, key: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { publishedRevision: { key: 'pay@sha256:b' }, placement: { differences: [{ configuration: route.name, path: 'host', values: { prod: 'pay.prod.apps.example.io' } }] } } } : key.endsWith('sha256:b') ? rev([route]) : rev([])) as never);
+  vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (k: string, key: string) => (k === 'service' ? { entity: { kind: 'service' }, service: { publishedRevision: { key: 'pay@sha256:b' } } } : key.endsWith('sha256:b') ? rev([route]) : rev([])) as never);
+  const pre = vi.spyOn(api, 'fleetPrerequisites').mockResolvedValue({ findings: [], certificates: [], routes: [{ block: route.name, gateway: 'edge-gateway', addresses: [{ env: 'prod', host: 'pay.prod.apps.example.io', answers: true }] }] } as never);
   expect(await effectsOf('pay', 'sha256:b', 'sha256:a', 'prod')).toEqual(['Routes pay through edge-gateway, answering at https://pay.prod.apps.example.io/']);
+  pre.mockRejectedValue(new Error('down'));
+  resetCore();
+  expect(await effectsOf('pay', 'sha256:b', 'sha256:a', 'prod'), 'unread: no address said').toEqual(['Routes pay through edge-gateway']);
   vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (_k: string, key: string) => (key.endsWith('sha256:d') ? rev([]) : rev([route])) as never);
   expect(await effectsOf('pay3', 'sha256:d', 'sha256:c')).toEqual(['Stops routing pay3 through edge-gateway']);
 });

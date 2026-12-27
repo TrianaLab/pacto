@@ -23,6 +23,7 @@ type PrerequisitesView struct {
 	Revision     string           `json:"revision"`
 	Environments []string         `json:"environments"`
 	Findings     []prereq.Finding `json:"findings"`
+	Certificates []string         `json:"certificates" nullable:"false" doc:"The configurations that are certificates (their values set both a host and an issuer), by name (R15-fields)"`
 	Routes       []prereq.Route   `json:"routes" nullable:"false" doc:"Each route through a shared gateway: its address in each environment, whether it answers there and its one combined status (R15-fields)"`
 }
 
@@ -67,7 +68,7 @@ func (q *Query) Prerequisites(pq PrerequisitesQuery) (*PrerequisitesView, error)
 	in := prereq.Input{Service: s.Name, Owner: rev.Contract.Service.Owner.Team, Environments: envs, Delivered: pq.Delivered, Gateways: gws}
 	found := append([]prereq.Finding{}, prereq.Of(rev.Contract, rev.BundleFS(), in)...)
 	return &PrerequisitesView{Service: s.Name, Revision: rev.Digest, Environments: append([]string{}, envs...),
-		Findings: found, Routes: prereq.RoutesOf(rev.Contract, rev.BundleFS(), in, found)}, nil
+		Findings: found, Certificates: prereq.CertificatesOf(rev.Contract), Routes: prereq.RoutesOf(rev.Contract, rev.BundleFS(), in, found)}, nil
 }
 
 // GatewayFitView is what is read of a shared gateway (pkg/prereq GatewayOf:
