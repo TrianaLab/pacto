@@ -1,25 +1,37 @@
 // One reader per row kind a fact answers (pkg/facts stageRow, decisionRow and the findings' rows): a page draws a fact's
 // row through these, never with a split of its own, so a row format changes in one place.
 import { keyName } from './api/findings.ts';
-import type { Fact } from './fact.svelte.ts';
+import type { Fact, FactRow } from './fact.svelte.ts';
 import type { components } from '../../lib/generated/schema';
 import type { RuleWords } from './api/delivery.ts';
+import type { Tri } from './verdict.ts';
+import type { Resolved } from './status.ts';
+import type { PreviewTodo } from './previewTodo.ts';
+
+// a reader takes a fact's row (opaque everywhere else: FactRow) or a key of the same shape a page already holds
+type Row = FactRow | string;
+const txt = (r: Row) => r as string;
+// rowText: the row whole, as one key, label or href part, never cut (a cut is a reader of this module)
+export const rowText = (r: FactRow): string => r as unknown as string;
 
 // a Stage row: "<service> <environment> (<namespace>/<name>)"
-export const stageOfRow = (r: string) => {
+export const stageOfRow = (r0: Row) => {
+  const r = txt(r0);
   const [svc = '', env = ''] = r.split(' ');
   return { svc, env };
 };
 // a decision row: "<namespace>/<name> <service> <version or ?> <environment>"
-export const decisionOfRow = (r: string) => {
+export const decisionOfRow = (r0: Row) => {
+  const r = txt(r0);
   const [op = '', svc = '', ver = '', env = ''] = r.split(' ');
   const at = op.indexOf('/');
-  return { ns: at < 0 ? '' : op.slice(0, at), name: op.slice(at + 1), svc, ver: ver === '?' ? '' : ver, env };
+  return { key: op, ns: at < 0 ? '' : op.slice(0, at), name: op.slice(at + 1), svc, ver: ver === '?' ? '' : ver, env };
 };
 // the page a finding's entity has: a service's (its target's, its revision's) or the entity's own
 const PAGE: Record<string, string> = { service: 'services', target: 'services', revision: 'services', external: 'externals', source: 'sources', cluster: 'clusters', offering: 'offerings', owner: 'teams', domain: 'domains' };
 // a finding row: "<kind>:<key> <code> <reason>"; a service's finding names its service by name
-export const findingOfRow = (r: string) => {
+export const findingOfRow = (r0: Row) => {
+  const r = txt(r0);
   const sp = r.indexOf(' '), ent = sp < 0 ? r : r.slice(0, sp), rest = sp < 0 ? '' : r.slice(sp + 1);
   const at = ent.indexOf(':'), kind = ent.slice(0, at), key = ent.slice(at + 1);
   const cs = rest.indexOf(' ');
@@ -27,7 +39,8 @@ export const findingOfRow = (r: string) => {
   return { kind, key, name, href: `#/${PAGE[kind] ?? 'services'}/${encodeURIComponent(name)}`, code: cs < 0 ? rest : rest.slice(0, cs), why: cs < 0 ? '' : rest.slice(cs + 1) };
 };
 // a gate row of ladder.checks (pkg/facts ladderGateRow): its fields as a query string, every one written
-export const gateOfRow = (row: string) => {
+export const gateOfRow = (row0: Row) => {
+  const row = txt(row0);
   const v = new URLSearchParams(row);
   const s = (k: string) => v.get(k) ?? '';
   // a count the row does not write (or writes as no number) is absent, unknown, never 0 (RC60)
@@ -37,14 +50,16 @@ export const gateOfRow = (row: string) => {
     ...(v.get('threshold') ? { threshold: JSON.parse(s('threshold')) as components['schemas']['Facts.GateThreshold'] } : {}) };
 };
 // an entity row: its key (an offering's, a golden path's, a found release's), and the name its last part gives
-export const entityOfRow = (r: string) => ({ key: r, name: r.slice(r.lastIndexOf('/') + 1).replace(/^offering:/, '') });
+export const entityOfRow = (r0: Row) => { const r = txt(r0); return { key: r, name: r.slice(r.lastIndexOf('/') + 1).replace(/^offering:/, '') }; };
 // a bundled offering row of golden.bundled: "<offering> via <dependency>"
-export const bundleOfRow = (r: string) => {
+export const bundleOfRow = (r0: Row) => {
+  const r = txt(r0);
   const at = r.indexOf(' via ');
   return at < 0 ? { offering: r, dep: r } : { offering: r.slice(0, at), dep: r.slice(at + 5) };
 };
 // a row keyed by its first word: "<key> <words…>" (a starter group and its label, a draft id and its kind and name)
-export const keyedRow = (r: string) => {
+export const keyedRow = (r0: Row) => {
+  const r = txt(r0);
   const sp = r.indexOf(' ');
   return sp < 0 ? { key: r, rest: '' } : { key: r.slice(0, sp), rest: r.slice(sp + 1) };
 };
@@ -52,45 +67,104 @@ export const keyedRow = (r: string) => {
 // drawing keeps its items to (a membership, never a list of its own)
 export const rowKeys = (...fs: Fact[]): Set<string> | null => (fs.every((f) => f.state === 'known') ? new Set(fs.flatMap((f) => (f.state === 'known' ? f.rows.map((r) => keyedRow(r).key) : []))) : null);
 // an exception row of security.exceptions (pkg/facts security): "<service>|<advisory id>"
-export const exceptionOfRow = (r: string) => {
+export const exceptionOfRow = (r0: Row) => {
+  const r = txt(r0);
   const at = r.indexOf('|');
   return { svc: at < 0 ? r : r.slice(0, at), id: at < 0 ? '' : r.slice(at + 1) };
 };
 // a draft row of drafts.pending and drafts.review: "<id> <kind> <name>"
-export const draftOfRow = (r: string) => {
+export const draftOfRow = (r0: Row) => {
+  const r = txt(r0);
   const { key, rest } = keyedRow(r), sp = rest.indexOf(' ');
   return { id: key, kind: sp < 0 ? rest : rest.slice(0, sp), name: sp < 0 ? '' : rest.slice(sp + 1) };
 };
 // a claim row of service.claims: "<offering>\t<phase>\t<tone>\t<word>"
-export const claimOfRow = (r: string) => {
+export const claimOfRow = (r0: Row) => {
+  const r = txt(r0);
   const [offering = '', phase = '', tone = '', word = ''] = r.split('\t');
   return { offering, phase, tone, word };
 };
 // a version row of service.versionStates: "<version>\t<state>\t<environments, comma-separated>"
-export const versionOfRow = (r: string) => {
+export const versionOfRow = (r0: Row) => {
+  const r = txt(r0);
   const [v = '', state = '', envs = ''] = r.split('\t');
   return { v, state, envs: envs ? envs.split(',') : [] };
 };
 // an accepted break row of contract.acceptedBreaks: "<consumer and provider>@<version>"
-export const breakOfRow = (r: string) => {
+export const breakOfRow = (r0: Row) => {
+  const r = txt(r0);
   const at = r.lastIndexOf('@');
   return at < 0 ? { who: r, version: '' } : { who: r.slice(0, at), version: r.slice(at + 1) };
 };
 // a target row (a target key, "<cluster uid>/<namespace>/<kind>/<name>"): its name and the page it opens
-export const targetOfRow = (k: string) => ({ key: k, name: keyName(k), href: `#/targets/${k.split('/').map(encodeURIComponent).join('/')}` });
+// a path row (a repository's "<host>/<owner>/<name>", a target key): its parts, each URI-encoded, for the page it opens
+export const pathOfRow = (r: Row) => txt(r).split('/').map(encodeURIComponent).join('/');
+export const targetOfRow = (k0: Row) => { const k = txt(k0); return { key: k, name: keyName(k), href: `#/targets/${pathOfRow(k)}` }; };
 // a counted row: "<label>: <count>" (a licence and the packages that carry it)
-export const countedRow = (r: string) => {
+export const countedRow = (r0: Row) => {
+  const r = txt(r0);
   const at = r.lastIndexOf(': '), x = at < 0 ? '' : r.slice(at + 2).trim();
   // a row with no count, or one that is no number, says none: unknown, never 0 (RC60)
   return at < 0 || x === '' || !Number.isFinite(Number(x)) ? { id: at < 0 ? r : r.slice(0, at), n: undefined } : { id: r.slice(0, at), n: Number(x) };
 };
 // a validation finding row: "<severity> <code> <message>"
-export const checkedRow = (r: string) => {
+export const checkedRow = (r0: Row) => {
+  const r = txt(r0);
   const a = r.indexOf(' '), b = a < 0 ? -1 : r.indexOf(' ', a + 1);
   return { severity: a < 0 ? r : r.slice(0, a), code: a < 0 ? '' : b < 0 ? r.slice(a + 1) : r.slice(a + 1, b), message: b < 0 ? '' : r.slice(b + 1) };
 };
 // a caller row of service.callers: "<service>" or "<service> route <route>"
-export const callerOfRow = (r: string) => {
+export const callerOfRow = (r0: Row) => {
+  const r = txt(r0);
   const at = r.indexOf(' route ');
   return at < 0 ? { name: r, how: '' } : { name: r.slice(0, at), how: `route ${r.slice(at + 7)}` };
 };
+// a status row of status.perEnv: "<env>: published=OK delivered=Problem observed=Unknown conformant=OK" (data/status.ts words it)
+const TRI: Record<string, Tri> = { OK: 'OK', Problem: 'Problem', Unknown: "Can't tell" };
+export function resolvedOf(row0: Row): Resolved {
+  const [env, rest = ''] = txt(row0).split(': ');
+  const part = (k: string): Tri => TRI[new RegExp(`\\b${k}=(\\w+)`).exec(rest)?.[1] ?? ''] ?? "Can't tell";
+  return { env, published: part('published'), approved: part('approved'), delivered: part('delivered'), observed: part('observed'), conformant: part('conformant') };
+}
+// a preview row of todo.review: "preview:<environment> <ready> <seconds left> <service> <from>"; null for a row of anything else
+export const previewOfRow = (r0: Row): PreviewTodo | null => {
+  const [k = '', ready = '', ttl = '', service = '', from = ''] = txt(r0).split(' ');
+  return k.startsWith('preview:') ? { name: k.slice('preview:'.length), service, from, ready: ready === 'true', ttlLeft: Number(ttl) || 0 } : null;
+};
+// a row of todo.review: the installation ladder proposal ("ladder:<digest>"), a preview, the CI step ("review:ci") or a draft
+export const reviewOfRow = (r0: Row) => {
+  const { key } = keyedRow(r0), preview = previewOfRow(r0);
+  return key.startsWith('ladder:') ? { type: 'ladder' as const, key } : preview ? { type: 'preview' as const, key, preview } : key === 'review:ci' ? { type: 'ci' as const, key } : { type: 'draft' as const, key, ...draftOfRow(r0) };
+};
+// a row of todo.fix: the finding's drill key "<kind>:<a>[:<b>]", an entity's ("ent:<kind>:<service, URI-encoded>") naming its service last
+export const fixOfRow = (r0: Row) => {
+  const key = txt(r0), [kind, a = '', b = ''] = key.split(':');
+  return { key, svc: kind === 'ent' ? decodeURIComponent(b) : a };
+};
+// a referrer row of registry.referrers: "<kind> <digest>"
+export const referrerOfRow = (r0: Row) => {
+  const [kind = '', digest = ''] = txt(r0).split(' ');
+  return { kind, digest };
+};
+// a problem row of services.problem, security.carriers or findings.unowned: a finding row or a service key; the service it names
+export const problemOfRow = (r0: Row) => {
+  const r = txt(r0);
+  return { key: r, name: r.includes(' ') ? findingOfRow(r).name : keyName(r) };
+};
+// an entity key row "<kind>:<name>" (an external system's): its key and the name after its kind
+export const kindKeyOfRow = (r0: Row) => {
+  const r = txt(r0);
+  return { key: r, name: r.slice(r.indexOf(':') + 1) };
+};
+// a permission row of person.may (pkg/facts MayOf): its fields as a query string
+export const mayOfRow = (r: Row) => {
+  const q = new URLSearchParams(txt(r));
+  return { allowed: q.get('allowed') === 'true', ask: q.get('ask') ?? '', who: q.get('who') ?? '', why: q.get('why') ?? '', na: q.get('na') ?? '' };
+};
+// a service key row (a service's or a target's key, its name its last part): its key and that name
+export const svcKeyOfRow = (r0: Row) => {
+  const r = txt(r0);
+  return { key: r, name: keyName(r) };
+};
+// a message row (a backup's failure): its sentence without the closing stop, for a page to quote inside its own sentence
+export const messageOfRow = (r: Row) => txt(r).replace(/[.\s]+$/, '');

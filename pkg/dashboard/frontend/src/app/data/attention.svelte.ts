@@ -10,7 +10,8 @@
 import { actorWord } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
-import { refreshFacts, factNow } from './fact.svelte.ts';
+import { refreshFacts, factNow, type FactRow } from './fact.svelte.ts';
+import { decisionOfRow, previewOfRow, pathOfRow } from './factRows.ts';
 import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
@@ -90,7 +91,7 @@ export type AttInput = {
   extra?: AttItem[];
   // what the previews the signed-in person asked for ask of them: the served todo.review's preview rows (previewTodo.ts)
   previews?: AttItem[];
-  ciGap: { n: number; names: string[] } | null;
+  ciGap: { n: number; names: FactRow[] } | null;
   // which reads answered: the delivery read (Decide) and the attention list (Fix); both when absent
   known?: { decide: boolean; fix: boolean };
   // keys acted on in this tab and not read back yet: they leave every surface at once
@@ -106,7 +107,7 @@ export type AttInput = {
   // round 4, item 10): which waiting decisions count, a promotion a newer version of the same service replaces left out by
   // the server's own semver order (newestPromotions). null while it is read or when Pacto cannot tell: nothing is marked
   // replaced then, and nothing here orders versions itself
-  decideRows?: readonly string[] | null;
+  decideRows?: readonly FactRow[] | null;
   // the scope holds no service (V09): nothing is listed or counted for it
   empty?: boolean;
 };
@@ -148,10 +149,10 @@ export function attentionOf(i: AttInput): Attention | null {
   const promos = decs.filter(isPromo);
   // a newer version of the same service waiting anywhere replaces an older one: it stays, marked, after the rest (r4 C1).
   // Which is replaced is the server's (decisions.waiting leaves it out); the version that replaces it is the one the server keeps
-  const served = i.decideRows ? i.decideRows.map((r) => r.split(' ')) : null;
-  const kept = new Set(served?.map((r) => r[0]) ?? []);
-  const keptVer = new Map(served?.map((r) => [r[1], r[2]] as const) ?? []);
-  const replacedBy = (d: { key: string; svc: string }) => (served && !kept.has(d.key) ? keptVer.get(d.svc) ?? 'a newer version' : '');
+  const served = i.decideRows ? i.decideRows.map(decisionOfRow) : null;
+  const kept = new Set(served?.map((r) => r.key) ?? []);
+  const keptVer = new Map(served?.map((r) => [r.svc, r.ver] as const) ?? []);
+  const replacedBy = (d: { key: string; svc: string }) => (served && !kept.has(d.key) ? keptVer.get(d.svc) || 'a newer version' : '');
   // cold test 12 C5: a replaced decision is withdrawn: it offers no Approve (only Reject, which dismisses it) and counts
   // nothing, while its label says which version replaced it
   for (const d of promos) {
@@ -183,7 +184,7 @@ export function attentionOf(i: AttInput): Attention | null {
   for (const x of i.previews ?? []) add(x);
   // R8-09 (RC52): the href is built by the target's parser (hrefFor): one repository opens its page, where Ask an agent
   // has the CI step; several open Data sources > Repositories filtered to those with no CI run
-  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', repos: i.ciGap.n, title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${i.ciGap.names[0].split("/").map(encodeURIComponent).join("/")}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
+  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', repos: i.ciGap.n, title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${pathOfRow(i.ciGap.names[0])}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
   // a view-only person is never told a decision or a review waits for them (U02): what they read is the Fix list
   const items = [...out.values()].filter((x) => !i.viewOnly || x.group === 'fix');
   // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
@@ -370,7 +371,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     // rows, never a client list of the temporary environments
     soft(factNow('todo.review', factScope)),
   ]);
-  const previewRows = (rev?.state === 'known' ? rev.rows : []).filter((r) => r.startsWith('preview:'));
+  const previewRows = (rev?.state === 'known' ? rev.rows : []).filter((r) => previewOfRow(r));
   const previews = previewRows.length ? await import('./previewTodo.ts').then((m) => previewRows.flatMap((r) => m.previewRow(r) ?? [])) : [];
   const part = decisionPart(raw, own, DLV_PART);
   return {
@@ -411,7 +412,7 @@ function decisionPart(raw: RawRead | null, inbox: boolean, part: { inbox: string
 export async function waitsInToDecide(key: string, teams: readonly string[]): Promise<boolean> {
   for (const t of teams) {
     const f = await soft(factNow('decisions.waiting', { team: ownerKey(t) }));
-    if (f?.state === 'known' && f.rows.some((r) => r.split(' ')[0] === key)) return true;
+    if (f?.state === 'known' && f.rows.some((r) => decisionOfRow(r).key === key)) return true;
   }
   return false;
 }

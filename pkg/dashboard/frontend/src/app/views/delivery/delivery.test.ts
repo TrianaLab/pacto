@@ -1,3 +1,4 @@
+import { asRows } from '../../data/facts.testkit.ts';
 import { glyphOf } from '../../data/states.ts';
 import { session } from '../../../lib/session.svelte.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
@@ -580,7 +581,7 @@ describe('Delivery pages', () => {
 
   it('r4 C1, R11-01: To decide lists the served rows in its stated order (DECIDE_ORDER) and marks the decision a newer version replaced', async () => {
     const d = (svc: string, ver: string, env: string) => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: 'delivery.pacto.trianalab.io/promote', title: `${svc} ${ver}`, why: 'Waiting for a person.', href: '#/x', acts: [['approve:x', 'Approve']] as [string, string][] });
-    att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-webhooks', '1.9.0', 'test')], drafts: [], ciGap: null, decideRows: ['prod/payments-service-2.2.0 payments-service 2.2.0 prod', 'test/payments-webhooks-1.9.0 payments-webhooks 1.9.0 test'], mine: new Set(['payments-webhooks@1.9.0']) };
+    att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-webhooks', '1.9.0', 'test')], drafts: [], ciGap: null, decideRows: asRows('prod/payments-service-2.2.0 payments-service 2.2.0 prod', 'test/payments-webhooks-1.9.0 payments-webhooks 1.9.0 test'), mine: new Set(['payments-webhooks@1.9.0']) };
     try {
       // the count is the served todo.decide (pkg/facts: a replaced promotion counts nothing), as GET /api/facts answers it
       serveFacts({ 'todo.decide': { total: 2, known: true, rows: ['prod/payments-service-2.2.0', 'test/payments-webhooks-1.9.0'], unit: 'decision' } });

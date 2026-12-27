@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { FactRow } from '../../data/fact.svelte.ts';
   import FactList from '../../kit/FactList.svelte';
   import { unitOf } from '../../kit/marks.ts';
   import LoadError from '../../kit/LoadError.svelte';
@@ -31,7 +32,7 @@
   import { nav } from '../../ui.svelte.ts';
   import { problemsOf, teamRows, listPage, keyName, type HomeExtra, type ListPage, type ListRow, type TeamRow, homeScope } from '../../data/shell/home.ts';
   import type { Problem } from '../../kit/prompts.ts';
-  import { findingOfRow } from '../../data/factRows.ts';
+  import { problemOfRow, kindKeyOfRow } from '../../data/factRows.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../data/shell/types.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
   // services: the server's count of the scope's services at their worst open finding (facts services.error, services.warning)
@@ -58,9 +59,9 @@
   const PK = $derived(lensOf(p) === 'security' ? 'security.carriers' : lensOf(p) === 'unowned' ? 'findings.unowned' : 'services.problem');
   const FP = $derived(fact(PK, homeScope()));
   const PSAID: Record<string, string> = { 'security.carriers': 'carrying an open advisory in this view', 'findings.unowned': 'of no owner in this view', 'services.problem': 'with a problem in this view' };
-  const probOf = (k: string): Problem => { const name = k.includes(' ') ? findingOfRow(k).name : keyName(k); return probs.find((x) => x.v.name === name) ?? ({ v: { name }, pk: `checks:${name}:runtime`, text: name, sev: 'unknown', dim: '' } as Problem); };
+  const probOf = (k: FactRow): Problem => { const { name } = problemOfRow(k); return probs.find((x) => x.v.name === name) ?? ({ v: { name }, pk: `checks:${name}:runtime`, text: name, sev: 'unknown', dim: '' } as Problem); };
   type Ext = NonNullable<HomeExtra['externals']>['rows'][number];
-  const extOf = (k: string): Ext => (externals?.rows ?? []).find((e) => e.key === k) ?? { key: k, label: k.slice(k.indexOf(':') + 1), href: '', consumers: 0, owner: '', unclaimed: false };
+  const extOf = (r: FactRow): Ext => { const { key, name } = kindKeyOfRow(r); return (externals?.rows ?? []).find((e) => e.key === key) ?? { key, label: name, href: '', consumers: 0, owner: '', unclaimed: false }; };
   const ext = $derived(externals?.rows ?? []);
   // the fleet's outside systems and those no contract claims: the served facts (pkg/facts), never a count of the page listed
   const FX = $derived(fact('services.external', {})), FU = $derived(fact('externals.unclaimed', {}));

@@ -23,7 +23,7 @@
   import { is, toneOf, wordOf } from '../../data/states.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { rowKeys } from '../../data/factRows.ts';
+  import { rowKeys, rowText, versionOfRow } from '../../data/factRows.ts';
   import { readPending, staleBase, publishedVersion } from '../../data/builder/drafts.ts';
   import { identity } from '../../kit/human.ts';
   import { waitingOfferings, sharedOffered } from '../../data/builder/catalog.ts';
@@ -497,7 +497,7 @@
   // published revision), read by the declare check, this Add list and the route panel alike; refsWhole once every name
   // drawn or offered here has its answer, so nothing is refused while it is read
   const refNames = $derived.by(() => [...new Set([...c.nodes.filter((n) => n.kind === 'service' && !isNewN(n)).map((n) => n.name), ...gwCands.map((x) => x.n)])]);
-  const refs = $derived(Object.fromEntries(refNames.flatMap((n) => { const f = fact('registry.held', { object: n }); const r = f.state === 'known' ? f.rows[0] : undefined; return r ? [[n, r]] : []; })) as Record<string, string>);
+  const refs = $derived(Object.fromEntries(refNames.flatMap((n) => { const f = fact('registry.held', { object: n }); const r = f.state === 'known' && f.rows[0] ? rowText(f.rows[0]) : undefined; return r ? [[n, r]] : []; })) as Record<string, string>);
   const refsWhole = $derived(refNames.every((n) => fact('registry.held', { object: n }).state === 'known'));
   const blocked = $derived(blockedOf(c, offs, pairs ?? undefined, reading, refsWhole ? refs : undefined));
   // cold test 13 C4: an attachable that goes on nothing yet asks for its target first; its host and issuer follow from it
@@ -1434,7 +1434,7 @@
   // (RC06, R11-04) where the service runs, for a box's run words: the server's version states (pkg/facts
   // service.versionStates: a target reports it or a Stage applied it), never a reading of the builder's own lists
   const VS = $derived(scope ? fact('service.versionStates', { object: scope }) : null);
-  const servedWhere = $derived(byEnvOrder([...new Set((VS?.state === 'known' ? VS.rows : []).map((x) => x.split('\t')).filter(([, st]) => st === 'running' || st === 'unpublished').flatMap(([, , e]) => (e ? e.split(',') : [])))], envs.map((r) => r.name)));
+  const servedWhere = $derived(byEnvOrder([...new Set((VS?.state === 'known' ? VS.rows : []).map(versionOfRow).filter(({ state }) => state === 'running' || state === 'unpublished').flatMap(({ envs }) => envs))], envs.map((r) => r.name)));
   const boxRuns = (n: CNode) => { const o = node(c, ownerOf(c, n.id) ?? '')?.name ?? 'its service'; const r = runOf(n); return r && runArrived(r) ? `${o} runs it in ${env}: ${r.words}` : boxRunWords({ owner: o, where: o === scope ? servedWhere : [], undelivered: o === scope ? model?.undelivered ?? '' : '', live: !!liveOf(n), env }); };
   const stOf = (n: CNode) => { const r = refusedOf(n); return r.length ? 'err' : n.pub ? (liveOf(n) ? 'ok' : 'wait') : 'draft'; };
 

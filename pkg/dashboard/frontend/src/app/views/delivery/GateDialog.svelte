@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { rowText } from '../../data/factRows.ts';
   import { edGraph, edDropGate, blockFor, type EdDraft, type EdErr, type PlatformMap, gateUnknown } from '../../data/delivery.ts';
 </script>
 
@@ -143,7 +144,7 @@
   const svcsHere = $derived(r ? fact('services.staged', { ...shownSc(), object: r.id }) : null);
   // the first three of them, named inline before "and N more": one page of three of the served rows, never a cut of the default page
   const first3 = $derived(r ? fact('services.staged', { ...shownSc(), object: r.id, offset: 0, rows: 3 }) : null);
-  const stages = $derived(first3?.state === 'known' ? first3.rows : []);
+  const stages = $derived(first3?.state === 'known' ? first3.rows.map(rowText) : []);
   const per = $derived(from && r ? X.ladders.filter((l) => l.path.some((x, i) => i && l.path[i - 1] === from && x === r.id)) : []);
 </script>
 

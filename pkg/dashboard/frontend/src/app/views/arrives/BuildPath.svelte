@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rowText } from '../../data/factRows.ts';
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
   import Empty from '../../kit/Empty.svelte';
@@ -90,12 +91,12 @@
     if (location.hash !== h) location.hash = h; else { const o = document.querySelector<HTMLElement>(`.mt-card [data-gopen="${CSS.escape(l.id)}|${CSS.escape(g.type)}"]`); if (o) o.click(); else document.querySelector<HTMLElement>('.mt-card button, .mt-card a[href]')?.focus(); }
   };
   // the offerings an environment has, every one (a draft's own list, else the served environment.offerings), for what Add… offers
-  const availableIn = (r: Rung) => d?.avail?.[r.id] ?? ((f) => (f.state === 'known' ? f.rows : null))(fact('environment.offerings', { object: r.name }));
+  const availableIn = (r: Rung) => d?.avail?.[r.id] ?? ((f) => (f.state === 'known' ? f.rows.map(rowText) : null))(fact('environment.offerings', { object: r.name }));
 </script>
 
 {#snippet chip(r: Rung, n2: string)}<li class="pe-chip"><a class="apv" href="#/offerings/{encodeURIComponent(n2)}">{n2}</a><Act action={{ owner: PLATFORM, verb: 'remove', what: `${n2} from ${r.name}` }} aria-label="Remove {n2} from {r.name}" data-avail-rm="{r.id}|{n2}" onclick={() => setAvail(r, n2, false)}>×</Act></li>{/snippet}
 <!-- RC12: the offerings available here are FactList over the heading's environment.offerings (a draft's own list says so) -->
-{#snippet avail(r: Rung)}{@const own = d?.avail?.[r.id]}{@const AF = fact('environment.offerings', { object: r.name })}{@const av = availableIn(r)}{#if own}<h3 class="h4">Available here <span class="more">in this draft</span></h3><ul class="pe-chips">{#each own as n2 (n2)}{@render chip(r, n2)}{:else}<li class="more">{availNone(r.name, when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: true, refused: false }))}</li>{/each}</ul>{:else}<h3 class="h4">Available here <span class="more"><FactFig f={AF} bare /></span></h3><FactList k="environment.offerings" at={{ object: r.name }} page="eop" label="the offerings available in {r.name}" cls="pe-chips">{#snippet row(n2)}{@render chip(r, n2)}{/snippet}{#snippet none()}<ul class="pe-chips"><li class="more">{availNone(r.name, when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: true, refused: false }))}</li></ul>{/snippet}</FactList>{/if}
+{#snippet avail(r: Rung)}{@const own = d?.avail?.[r.id]}{@const AF = fact('environment.offerings', { object: r.name })}{@const av = availableIn(r)}{#if own}<h3 class="h4">Available here <span class="more">in this draft</span></h3><ul class="pe-chips">{#each own as n2 (n2)}{@render chip(r, n2)}{:else}<li class="more">{availNone(r.name, when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: true, refused: false }))}</li>{/each}</ul>{:else}<h3 class="h4">Available here <span class="more"><FactFig f={AF} bare /></span></h3><FactList k="environment.offerings" at={{ object: r.name }} page="eop" label="the offerings available in {r.name}" cls="pe-chips">{#snippet row(n2)}{@render chip(r, rowText(n2))}{/snippet}{#snippet none()}<ul class="pe-chips"><li class="more">{availNone(r.name, when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: true, refused: false }))}</li></ul>{/snippet}</FactList>{/if}
   {@const P = offered.filter((o) => !av?.includes(o.n))}{#if !actor().agent}<h3 class="h4 more">Add an offering to {r.name}</h3><details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p><ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" aria-disabled={av ? undefined : 'true'} onclick={() => (av ? setAvail(r, o.n, true) : (addMsg = `Not added: which offerings ${r.name} has is unknown.`))}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul></details>{/if}{/snippet}
 
 <Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />

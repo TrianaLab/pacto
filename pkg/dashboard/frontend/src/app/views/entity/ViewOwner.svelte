@@ -1,8 +1,9 @@
 <script lang="ts">
+  import type { FactRow } from '../../data/fact.svelte.ts';
   import { toneWord } from '../../data/states.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { stageOfRow, decisionOfRow, findingOfRow } from '../../data/factRows.ts';
+  import { stageOfRow, decisionOfRow, findingOfRow, svcKeyOfRow } from '../../data/factRows.ts';
   import Calm from '../../kit/Calm.svelte';
   import { figAttrs } from '../../data/figures.ts';
   // viewOwner (#600 M16 phase 11): the team page is its members, one contact line, its to do rail (the attention
@@ -23,7 +24,6 @@
   import { keptFold } from '../../kit/keep.ts';
   import { plural, problemsSaid, detailHref, q, withQ, pathOf, ORDER, decisionHref } from '../../kit/kit.ts';
   import { type OwnerModel } from '../../data/shell/entity.ts';
-  import { keyName } from '../../data/shell/home.ts';
   import Empty from '../../kit/Empty.svelte';
   import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
@@ -68,8 +68,8 @@
   const byName = $derived(new Map(m.services.map((v) => [v.name, v])));
   const per = 24;
   // one page of the answer's rows, grouped: a row the page's models do not hold is drawn by its name (Domain not declared)
-  const groupsOf = (rows: readonly string[]) => {
-    const list = rows.map((k) => byName.get(keyName(k)) ?? { name: keyName(k), state: 'unknown', domain: '' } as (typeof m.services)[number]);
+  const groupsOf = (rows: readonly FactRow[]) => {
+    const list = rows.map(svcKeyOfRow).map(({ name }) => byName.get(name) ?? { name, state: 'unknown', domain: '' } as (typeof m.services)[number]);
     const s = list.slice().sort((a, b) => (grp === 'state' ? ORDER.indexOf(a.state as never) - ORDER.indexOf(b.state as never) : a.domain.localeCompare(b.domain)));
     const g = new Map<string, typeof list>(); for (const v of s) { const k = grp === 'state' ? toneWord(v.state) : v.domain || 'Domain not declared'; (g.get(k) || g.set(k, []).get(k)!).push(v); } return [...g];
   };

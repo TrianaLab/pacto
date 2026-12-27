@@ -2,6 +2,7 @@
 // decision. Every page that names a finding or a check reads it from here, so a finding has one name and one result
 // everywhere (Home, the service, the Why? drawer, the Stage) and a decision's checklist is the confirm step's checklist.
 // Pure: the data layer hands it what it read.
+import { rowText } from './factRows.ts';
 import { humanText } from '../kit/human.ts';
 import { fails, passes } from './status.ts';
 export { fails, passes };
@@ -171,7 +172,7 @@ export function gatesWords(f: StepFacts, short = false): string {
   const known = parts0.flatMap((x) => (x.state === 'known' ? [x] : []));
   if (known.length < parts0.length) return 'its gates are unknown';
   const [failing, , , , , accepted] = known;
-  const names = (x: FactKnown) => (short || !x.rows.length ? '' : ` (${x.rows.map(gateLabel).join(', ')})`);
+  const names = (x: FactKnown) => (short || !x.rows.length ? '' : ` (${x.rows.map((g) => gateLabel(rowText(g))).join(', ')})`);
   const [fail, wait, unk, notRun, here, acc, pass, all] = known.map((x) => x.total);
   const parts = [
     ...(fail ? [`${fail === 1 ? 'one does' : `${fail} do`} not pass${names(failing)}`] : []),

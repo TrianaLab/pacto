@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { FactRow } from '../../data/fact.svelte.ts';
+  import { rowText } from '../../data/factRows.ts';
   import { ownerKey } from '../../kit/scope.ts';
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
@@ -30,7 +32,7 @@
   const FK = $derived(group === 'team' ? 'teams.attention' : 'domains.attention');
   const FA = $derived(fact(FK, homeScope()));
   // a page of the served rows (kit/FactList), each dressed by the map's group of that name
-  const rankOf = (rows: readonly string[]) => rows.map((n) => ({ n, g: G.find((x) => nm(x) === n) }));
+  const rankOf = (rows: readonly FactRow[]) => rows.map(rowText).map((n) => ({ n, g: G.find((x) => nm(x) === n) }));
   // a team row of the served teams.attention, dressed by the map's team row of that name
   const teamOf = (n: string) => T.find((x) => x.k === n || x.key === ownerKey(n)) ?? { key: ownerKey(n), k: n, n: 0, err: null, warn: null, dom: '', worst: '' };
   const G = $derived([...all].filter((g) => !isSpecial(g)).sort((a, b) => b.attention.errors - a.attention.errors || b.attention.warnings - a.attention.warnings || b.services - a.services));
@@ -56,7 +58,7 @@
   {:else if group === 'team'}{#if none}<p class="ov-unowned"><span class="g g-warn" aria-hidden="true">▲</span> <a href={lensHref('unowned')}>{plural(none, 'service')} declare no owner</a></p>{/if}
     {#each disputes as d (d)}<p class="ov-unowned ov-conflict"><span class="g g-warn" aria-hidden="true">▲</span> {d}</p>{/each}
     <h2 class="h2" id="ml-h">Teams by attention <span class="more" {...figAttrs('teams.attention')}><FactFig f={FA} /></span></h2>
-    <FactList k={FK} at={homeScope()} per={8} page="olp" label="teams">{#snippet row(n)}{@const x = teamOf(n)}<li class="orow"><span class="k"><a href={detailHref('team', x.k)} data-ent="team:{x.k}">{x.k}</a></span><span class="ldb" role="img" aria-label={plural(x.n, 'service')}><i style="inline-size:{(x.n / tMax) * 100}%"></i><b>{x.n}</b></span><span>{@render sevOf({ team: x.key })}</span><span class="more">{x.dom}</span>{#if x.worst}<span class="sub" title={x.worst}>{x.worst}</span>{/if}</li>{/snippet}</FactList>
+    <FactList k={FK} at={homeScope()} per={8} page="olp" label="teams">{#snippet row(n)}{@const x = teamOf(rowText(n))}<li class="orow"><span class="k"><a href={detailHref('team', x.k)} data-ent="team:{x.k}">{x.k}</a></span><span class="ldb" role="img" aria-label={plural(x.n, 'service')}><i style="inline-size:{(x.n / tMax) * 100}%"></i><b>{x.n}</b></span><span>{@render sevOf({ team: x.key })}</span><span class="more">{x.dom}</span>{#if x.worst}<span class="sub" title={x.worst}>{x.worst}</span>{/if}</li>{/snippet}</FactList>
     {#if T.some((x) => x.err)}<h3 class="h4 ofoot-h">Most errors</h3><div class="ofoot"><span class="chips">{#each T.filter((x) => x.err).slice(0, 5) as x (x.k)}<a class="chipl" href={detailHref('team', x.k)} data-ent="team:{x.k}" data-fact="services.error" data-fact-of={x.key} data-fact-value={x.err}><span class="g g-err" aria-hidden="true">✕</span>{x.err} · {x.k}</a>{/each}</span></div>{/if}
   {:else}<h2 class="h2" id="ml-h">{group === 'team' ? 'Teams' : 'Domains'} by attention <span class="more" {...figAttrs(group === 'team' ? 'teams.attention' : 'domains.attention')}><FactFig f={FA} /></span></h2><div class="ml-g"><div><FactList k={FK} at={homeScope()} per={7} page="mlp" label="{group === 'team' ? 'teams' : 'domains'} by attention">{#snippet list(rows)}<ol class="rows ranked">{#each rankOf(rows) as r (r.n)}{#if r.g}{@render row(r.g)}{:else}<li>{r.n}</li>{/if}{/each}</ol>{/snippet}</FactList></div>
    <div class="ml-links"><h3 class="h4">Links with problems</h3>{#each bad as l (l.k)}<a class="chipl" href={detailHref(K[group], l.a)} data-ent="{K[group]}:{l.a}" title="{l.a} → {l.b}: {l.bad} with problems"><span class="g g-err pmark-in" aria-hidden="true">✕</span>{l.a} → {l.b} · {fmt(l.bad)}</a>{:else}<span class="more">none</span>{/each}<h3 class="h4">Strongest links</h3>{#each links.slice(0, 6) as l (l.k)}<span class="lk"><span title="{l.a} → {l.b}: {plural(l.n, 'dependency', 'dependencies')}">{l.a} → {l.b}</span><span class="bar"><i style="inline-size:{(l.n / maxP) * 100}%"></i></span><span>{fmt(l.n)}</span></span>{:else}<span class="more" data-links-none>none: no {group === 'team' ? 'team' : 'domain'} calls another in this view</span>{/each}</div></div>{/if}

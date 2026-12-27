@@ -1,5 +1,6 @@
 // Home's preview to-do (#452 Lane M item 12): a ready preview asks its requester to try it, then publish or discard it;
 // under an hour left it reminds them it ends; it opens the canvas in Preview.
+import { asRows } from './facts.testkit.ts';
 import { describe, it, expect } from 'vitest';
 import { attentionOf, canvasHref, newTodoNote, keepKnown } from './attention.svelte.ts';
 import { previewItem, previewRow } from './previewTodo.ts';
@@ -41,9 +42,9 @@ describe('preview to-do', () => {
     expect(canvasHref('preview-ab12', 'pay ments', 'prod')).toBe('#/services/pay%20ments?edit=1&env=prod&preview=preview-ab12');
   });
   it('words each preview row of the served Review (pkg/facts todo.review), and nothing else', () => {
-    expect(previewRow('preview:preview-ab12 true 900 payments prod')).toMatchObject({ key: 'preview:preview-ab12', title: 'Your temporary environment is ready: try it, then publish or discard', href: '#/services/payments?edit=1&env=prod&preview=preview-ab12' });
-    expect(previewRow('preview:preview-ab12 false 1500  ')).toMatchObject({ title: 'Your temporary environment preview-ab12 ends soon', href: '#/build/service?preview=preview-ab12' });
-    expect(previewRow('ladder:sha256:a')).toBeNull();
-    expect(previewRow('review:ci')).toBeNull();
+    expect(previewRow(asRows('preview:preview-ab12 true 900 payments prod')[0])).toMatchObject({ key: 'preview:preview-ab12', title: 'Your temporary environment is ready: try it, then publish or discard', href: '#/services/payments?edit=1&env=prod&preview=preview-ab12' });
+    expect(previewRow(asRows('preview:preview-ab12 false 1500  ')[0])).toMatchObject({ title: 'Your temporary environment preview-ab12 ends soon', href: '#/build/service?preview=preview-ab12' });
+    expect(previewRow(asRows('ladder:sha256:a')[0])).toBeNull();
+    expect(previewRow(asRows('review:ci')[0])).toBeNull();
   });
 });

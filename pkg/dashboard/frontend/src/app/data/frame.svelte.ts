@@ -85,9 +85,9 @@ export function fromOverview(o: ProductOverview) {
   // same rows); the sources read adds only the names of the ones that did not answer and what they read
   // R14-02 (RC12): the names are the served sources.down rows, the same answer as its count, so "4 of 32" names all 4
   // (a partial or stale source included); what they read is the sources read's words for each kind
-  void Promise.all([import('./api/ops.ts'), import('./sources.ts'), import('./fact.svelte.ts')]).then(async ([o, S, F]) => {
+  void Promise.all([import('./api/ops.ts'), import('./sources.ts'), import('./fact.svelte.ts'), import('./factRows.ts')]).then(async ([o, S, F, R]) => {
     const [d, f] = await Promise.all([F.factNow('sources.down'), o.readSources().then(S.sourcesDownOf)]);
-    if (frame.sources && d.state === 'known') frame.sources = { ...frame.sources, down: d.total, affects: f.affects, names: d.rows };
+    if (frame.sources && d.state === 'known') frame.sources = { ...frame.sources, down: d.total, affects: f.affects, names: d.rows.map(R.rowText) };
   }).catch(() => {});
   promptCtx.asOf = o.meta?.asOf ?? '';
   promptCtx.completeness = o.meta?.completeness ?? '';

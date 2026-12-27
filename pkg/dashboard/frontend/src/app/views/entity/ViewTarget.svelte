@@ -1,7 +1,7 @@
 <script lang="ts">
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
-  import { checkedRow, keyedRow } from '../../data/factRows.ts';
+  import { checkedRow, keyedRow, rowText } from '../../data/factRows.ts';
   import { figAttrs } from '../../data/figures.ts';
   // viewTarget: one running workload against the revision it runs. Findings name the contract path they
   // contradict; coverage says how many checks ran, and unknown never counts as compliant.
@@ -54,7 +54,7 @@
 <div class="folds">
   <Fold id="t-find" title="Conformance findings" summary={m.findings.length ? `${factSaid(NF)} of ${factSaid(NK)}` : 'none'} open>
     <!-- RC12: the kinds and the findings are pages of the served target.findingKinds and target.findings rows (kit/FactList) -->
-    <FactList k="target.findingKinds" at={o} page="tkp" label="the kinds of finding of {m.name}" tag="div" cls="chips">{#snippet row(c)}<span class="chipl" data-code={c}>{said(c)} <FactFig f={fact('target.findingsCode', { object: `${m.key}|${c}` })} bare /></span>{/snippet}</FactList>
+    <FactList k="target.findingKinds" at={o} page="tkp" label="the kinds of finding of {m.name}" tag="div" cls="chips">{#snippet row(r)}{@const c = rowText(r)}<span class="chipl" data-code={c}>{said(c)} <FactFig f={fact('target.findingsCode', { object: `${m.key}|${c}` })} bare /></span>{/snippet}</FactList>
     <FactList k="target.findings" at={o} per={10} page="tfp" label="findings">{#snippet row(r)}{@const c = checkedRow(r)}{@const f = m.findings.find((y) => y.severity === c.severity && y.code === c.code && y.message === c.message)}<li data-code={c.code}><span class="k"><Sw status={c.severity} word={c.severity} /> {said(c.code)}</span><span title={f?.path}>{f?.path ?? ''}</span><span style="grid-column:span 2" title={c.message}>{c.message}</span>{#if m.service}{@const st = checkStepOf({ code: c.code, env: m.ns, subject: f?.subject }, m.service)}<a style="grid-column:span 2" href={st.href} data-fix={st.flow}>{st.label}</a>{/if}</li>{/snippet}</FactList>
   </Fold>
   {#if m.coverage}<Fold id="t-cov" title="Coverage" summary="{m.coverage.evaluated} of {m.coverage.required} checks evaluated"><div class="meter" role="img" aria-label="{m.coverage.evaluated} of {m.coverage.required} evaluated"><i class={m.coverage.evaluated < m.coverage.required ? 'low' : ''} style="inline-size:{(m.coverage.evaluated / Math.max(1, m.coverage.required)) * 100}%"></i></div><p class="more">Some checks could not run: no source reports them. Unknown never counts as compliant.</p></Fold>{/if}

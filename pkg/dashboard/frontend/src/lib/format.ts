@@ -106,3 +106,5 @@ export function joinParts(parts: readonly (string | null | undefined | false)[] 
   const xs = (typeof parts === 'string' ? parts.split(/\s*·\s*/) : parts).map((p) => (p || '').trim()).filter(Boolean);
   return xs.filter((p, i) => !(p.toLowerCase() === 'unknown' && xs.slice(0, i).some((q) => /\bunknown\b/i.test(q)))).join(sep);
 }
+// clip: a label cut to n characters for a narrow cell, its last two given to an ellipsis (the whole stays in its title)
+export const clip = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 2) + '…' : s);

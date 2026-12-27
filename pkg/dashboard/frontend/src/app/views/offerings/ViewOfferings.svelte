@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { FactRow } from '../../data/fact.svelte.ts';
   import FactList from '../../kit/FactList.svelte';
   import { entityOfRow, draftOfRow } from '../../data/factRows.ts';
   import FactFig from '../../kit/FactFig.svelte';
@@ -85,7 +86,7 @@
   const DGp = $derived(fact('drafts.pending', { object: 'golden-path' })), DOff = $derived(fact('drafts.pending', { object: 'offering' }));
   const DAll = $derived(fact('drafts.pending', { object: 'golden-path,offering' }));
   // RC12: each pending list is its figure's served drafts.pending rows ('<id> <kind> <name>'), dressed by the page's read
-  const served = (rows: readonly string[], all: W[]) => rows.map((r) => { const { id, name } = draftOfRow(r); return all.find((w) => w.name === name) ?? { id, name, said: 'waits for review' }; });
+  const served = (rows: readonly FactRow[], all: W[]) => rows.map((r) => { const { id, name } = draftOfRow(r); return all.find((w) => w.name === name) ?? { id, name, said: 'waits for review' }; });
   const onWay = (all: W[], F: typeof DGp) => all.filter((w) => !(F.state === 'known' ? F.rows : []).some((r) => draftOfRow(r).name === w.name)).map((w) => w.name);
   // one filter row: the categories, then the families of the chosen one (or the family an address already names)
   const cats = $derived(facetsOf(catalog.ifaces ?? null).cats);
@@ -136,5 +137,5 @@
   {:else if can.length === 0}<Empty title="Nothing to request yet" why="Your platform team offers databases, caches and queues in Build." act={{ label: 'Offer something in Build', href: hrefFor('/build/catalog') }} />
   {:else}<h2 class="vh">Offerings you can add</h2><div class="cards offcards">{#each groupsOf(can).flatMap((g) => g.items) as o (o.key)}{@render card(o)}{/each}</div>{/if}
   {#if OF.requestable.state === 'known'}<Pager k="pk" n={OF.requestable.total} per={LIMIT} p={pk} label="Offerings" unit="offerings you can request" />{/if}
-  {#if NA.state !== 'known' || NA.total}<details class="md" data-not-available={NA.state === 'known' ? NA.total : ''}><summary>Not available to you: <span {...figAttrs('offerings.notAvailable')}><FactFig f={NA} /> (<FactFig f={OF.unavailable} bare /> declared{#if OF.found.state !== 'loading' && (OF.found.state !== 'known' || OF.found.total)}, <FactFig f={OF.found} bare /> Pacto found running{/if})</span></summary><!-- RC12: the fold lists the rows of the very fact its summary counts (offerings.notAvailable), paged on the server --><FactList k="offerings.notAvailable" at={naAt} per={25} page="nap" label="offerings not available to you" cls="rows">{#snippet row(r)}{@const o = offOf.get(r)}{@const n = o?.n ?? entityOfRow(r).name}<li class={o?.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', n)}>{n}</a><span class="s">{o ? why(o) : 'open it for why it is not available to you'}</span></li>{/snippet}</FactList></details>{/if}
+  {#if NA.state !== 'known' || NA.total}<details class="md" data-not-available={NA.state === 'known' ? NA.total : ''}><summary>Not available to you: <span {...figAttrs('offerings.notAvailable')}><FactFig f={NA} /> (<FactFig f={OF.unavailable} bare /> declared{#if OF.found.state !== 'loading' && (OF.found.state !== 'known' || OF.found.total)}, <FactFig f={OF.found} bare /> Pacto found running{/if})</span></summary><!-- RC12: the fold lists the rows of the very fact its summary counts (offerings.notAvailable), paged on the server --><FactList k="offerings.notAvailable" at={naAt} per={25} page="nap" label="offerings not available to you" cls="rows">{#snippet row(r)}{@const e = entityOfRow(r)}{@const o = offOf.get(e.key)}{@const n = o?.n ?? e.name}<li class={o?.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', n)}>{n}</a><span class="s">{o ? why(o) : 'open it for why it is not available to you'}</span></li>{/snippet}</FactList></details>{/if}
 {/if}

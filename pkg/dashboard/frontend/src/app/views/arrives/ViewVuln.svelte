@@ -1,9 +1,10 @@
 <script lang="ts">
+  import type { FactRow } from '../../data/fact.svelte.ts';
+  import { svcKeyOfRow, rowText } from '../../data/factRows.ts';
   import { glyphOf } from '../../data/states.ts';
   import FactList from '../../kit/FactList.svelte';
   import LoadError from '../../kit/LoadError.svelte';
   import Empty from '../../kit/Empty.svelte';
-  import { keyName } from '../../data/shell/home.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { figAttrs } from '../../data/figures.ts';
@@ -73,7 +74,7 @@
   // never the first 50), drawn from its rows; a consumer the advisory's page read keeps its owner and the service it calls
   const CF = $derived(fact('cve.consumers', { object: id })), MS = $derived(fact('cve.missingSbom', { object: id }));
   // RC12: the consumers drawn and tabled are a page of the served cve.consumers rows (kit/FactList), dressed by the page read
-  const consOf = (rows: readonly string[]) => rows.map((k) => { const name = keyName(k); return F.consumers.rows.find((x) => x.name === name) ?? { name, owner: '', via: '' }; });
+  const consOf = (rows: readonly FactRow[]) => rows.map(svcKeyOfRow).map(({ name }) => F.consumers.rows.find((x) => x.name === name) ?? { name, owner: '', via: '' });
   type Cons = ReturnType<typeof consOf>;
   const specOf = (cons: Cons) => ({
     center: { label: pkg, sub: `${id} · ${sev}${fix ? ` · fixed in ${fix}` : ''}`, tone: TONE[sev] ?? 'unknown', href: vHref({ focus: 'pkg' }) },
@@ -160,5 +161,5 @@
   {:else if d === 'plan'}<Drawer title="Plan the {pkg} upgrade" closeHref={vHref()} foot={planFoot}><p class="more">{fix ? `${pkg} ${fix} fixes ${id}. ` : ''}The owner bumps the package and rebuilds; then a contract bump goes through the same gates.</p><ul class="vplan">{#each A as it (it.service)}<li><p><a href={svcHref(it)}>{it.service}</a> {revOf(it)} <span class="tag">contract bump</span></p><div class="actions"><Act action={{ owner: it.owner, verb: 'request', what: `a change to ${it.service}` }} class="btn sm primary" href={builderHref({ svc: it.service, upgrade: fix ? `${pkg}@${fix}` : pkg, cve: id })} data-vplan-open={it.service}>Change {it.service}</Act></div></li>{/each}</ul><Cli s="pacto block plan service/<name>" mcp="pacto_block_plan" /></Drawer>
   {:else if d === 'vex'}<Drawer title="{SECW.vexDl} for {id}" closeHref={vHref()}>{#snippet foot()}<AgentPrompt spec={vexSpec} /><a class="btn" href={vHref()}>Close</a>{/snippet}<p class="more">A VEX statement says whether a revision is affected, and why. Pacto does not record it here: you download the OpenVEX document, commit it in the contract directory's <span class="mono">vex/</span> folder and the next CI scan attaches it to the image signed. Nothing changes until that scan runs; then the affected list shows a not affected revision muted.</p><VexForm {id} items={hits} /><Cli s="pacto ci scan" mcp="pacto_fleet_affected" /></Drawer>
   {:else if d === 'exception'}<Drawer title={excTitle} closeHref={vHref()}>{#snippet foot()}<AgentPrompt spec={excSpec} /><a class="btn" href={vHref()}>Close</a>{/snippet}<p class="callout info">An exception lets every revision of one service that this advisory lists pass the production gate despite a confirmed vulnerability, until it expires, at most 30 days ahead. Only a person who owns the service signs it; an agent writes a draft. The newest record wins: a new expiry replaces the exception and a withdrawal ends it.</p><ExceptionForm {id} items={exceptable(F.affected.rows)} asOf={adv.asOf} pick={p.get('exc') || ''} /></Drawer>
-  {:else if d === 'notify'}<Drawer title="Notify the owners about {id}" closeHref={vHref()}>{#snippet foot()}<AgentPrompt spec={notifySpec} /><a class="btn" href={vHref()}>Close</a>{/snippet}<p class="more">Pacto sends no message itself: each owner below gets their revisions, where they run and their consumers through your own channel.</p><ul class="rows">{#each c.owners.state === 'known' ? c.owners.rows : [] as o (o)}{@const msg = notifyText(o)}<li><span class="t1">{o}</span><span class="s">{ownerRevisions(F, o)}</span><span class="r"><button type="button" class="btn sm" data-notify-copy={o} onclick={() => copyText(msg, `Message for ${o} copied`)}>Copy the message</button></span></li>{:else}<li><span class="t1">{EMPTY_LINE.owners}</span></li>{/each}</ul></Drawer>{/if}
+  {:else if d === 'notify'}<Drawer title="Notify the owners about {id}" closeHref={vHref()}>{#snippet foot()}<AgentPrompt spec={notifySpec} /><a class="btn" href={vHref()}>Close</a>{/snippet}<p class="more">Pacto sends no message itself: each owner below gets their revisions, where they run and their consumers through your own channel.</p><ul class="rows">{#each c.owners.state === 'known' ? c.owners.rows.map(rowText) : [] as o (o)}{@const msg = notifyText(o)}<li><span class="t1">{o}</span><span class="s">{ownerRevisions(F, o)}</span><span class="r"><button type="button" class="btn sm" data-notify-copy={o} onclick={() => copyText(msg, `Message for ${o} copied`)}>Copy the message</button></span></li>{:else}<li><span class="t1">{EMPTY_LINE.owners}</span></li>{/each}</ul></Drawer>{/if}
 {/if}

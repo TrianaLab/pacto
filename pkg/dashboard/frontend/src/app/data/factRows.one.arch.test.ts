@@ -1,69 +1,106 @@
-// One reader per fact row (RC12, lane factunion debt): a fact's row ('<key> <words>', '<svc>|<id>', a gate's query string)
-// is read by data/factRows.ts alone, so a row format changes in one place. Judged by what the code does with a row, wherever
-// it is: a value that IS a fact row (a FactList row or list snippet's parameter, an element of a fact's rows walked by a
-// callback or a for..of, a fact read with fact() or factNow()) is never split, sliced, searched, matched or parsed outside
-// data/factRows.ts; it is handed to a reader of that module (or used whole: a key, a label, an href part). No file and no
-// folder is left out but the readers' own module.
+// One reader per fact row (RC12, lane factunion debt): a fact's row is read by data/factRows.ts alone, so a row format
+// changes in one place. The compiler holds it: FactKnown.rows and kit/FactList's row and list snippets are FactRow, an
+// opaque type with no string method, so a split, slice, search or URLSearchParams of a row anywhere but data/factRows.ts
+// does not compile, whatever wraps the row (a ternary, soft(), a function taking rows, a callback). fact.typetest.ts holds
+// that type. Two ways out remain, and this rule closes both on the syntax tree of every source under src/app and src/lib
+// (the Svelte compiler's parse; a module is parsed as a component's script), no folder and no file left out:
+//   whole  rowText(r) hands a row over whole, as one key, label or href part: its value (rowText(r), a name bound to it, an
+//          element of rows.map(rowText), a callback's or an {#each}'s item over one) is never cut, split or searched;
+//   cast   no source but the fact client (data/fact.svelte.ts) and the readers (data/factRows.ts) casts to or from FactRow.
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { parse } from 'svelte/compiler';
 
+type N = { type: string; start: number; end: number; [k: string]: unknown };
 const APP = join(__dirname, '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : /\.(ts|svelte)$/.test(f) && !/\.(test|typetest)\.ts$|\.d\.ts$/.test(f) ? [p] : []; });
-const PARSE = '(?:split|slice|substring|substr|indexOf|lastIndexOf|match|matchAll|replace|replaceAll|startsWith|endsWith|search|charAt|trim)';
-const esc = (x: string) => x.replace(/[$]/g, '\\$');
+const PARSE = new Set(['split', 'slice', 'substring', 'substr', 'indexOf', 'lastIndexOf', 'includes', 'match', 'matchAll', 'replace', 'replaceAll', 'startsWith', 'endsWith', 'search', 'charAt', 'at', 'trim', 'padStart', 'padEnd']);
+const OWN = new Set(['data/fact.svelte.ts', 'data/factRows.ts']);
 
-// rowScopes: each name a source binds to one fact row, with the source it is bound in (the snippet's body, the callback's,
-// the loop's), so a name another value takes elsewhere in the file is never mistaken for a row
-type Scope = { name: string; body: string };
-const balanced = (src: string, open: number) => { let d = 0; for (let i = open; i < src.length; i++) { if (src[i] === '(' || src[i] === '{') d++; else if (src[i] === ')' || src[i] === '}') { d--; if (!d) return src.slice(open, i + 1); } } return src.slice(open); };
-export function rowScopes(src: string): Scope[] {
-  const out: Scope[] = [];
-  // a FactList's row snippet parameter, and each element its list snippet's rows are walked as
-  for (const m of src.matchAll(/\{#snippet\s+row\(\s*([A-Za-z_$][\w$]*)/g)) out.push({ name: m[1], body: src.slice(m.index, src.indexOf('{/snippet}', m.index) + 1 || undefined) });
-  const lists = [...src.matchAll(/\{#snippet\s+list\(\s*([A-Za-z_$][\w$]*)/g)].map((m) => m[1]);
-  // a fact read: a name bound to fact(..) or (await) factNow(..), or a fact's rows walked directly
-  const facts = [...src.matchAll(/(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:\$derived\()?(?:await\s+)?(?:fact|factNow)\(/g)].map((m) => m[1]);
-  const recv = [...lists.map(esc), ...facts.map((f) => `${esc(f)}\\??\\.rows`), 'fact(?:Now)?\\([^)]*\\)\\??\\.rows'].join('|');
-  for (const m of src.matchAll(new RegExp(`(?:${recv})\\s*\\.\\s*(?:map|forEach|filter|find|findIndex|some|every|flatMap|sort|toSorted)(\\()\\s*\\(?\\s*([A-Za-z_$][\\w$]*)`, 'g'))) out.push({ name: m[2], body: balanced(src, m.index + m[0].indexOf('(')) });
-  for (const m of src.matchAll(new RegExp(`for\\s*\\(\\s*const\\s+([A-Za-z_$][\\w$]*)\\s+of\\s+(?:${recv})\\s*\\)`, 'g'))) { const b = src.indexOf('{', m.index + m[0].length); out.push({ name: m[1], body: balanced(src, b) }); }
-  for (const m of src.matchAll(new RegExp(`\\{#each\\s+(?:${recv})\\s+as\\s+([A-Za-z_$][\\w$]*)`, 'g'))) out.push({ name: m[1], body: src.slice(m.index, src.indexOf('{/each}', m.index) + 1 || undefined) });
-  // a row handed to a function of the file (verOf(x), rows.map(probOf)) is that function's parameter: its body is judged too
-  for (let i = 0; i < out.length; i++) {
-    const { name, body } = out[i];
-    for (const c of body.matchAll(new RegExp(`(?<![\\w$.])([A-Za-z_$][\\w$]*)\\(\\s*${esc(name)}\\s*[,)]|\\.(?:map|filter|find|some|flatMap)\\(\\s*([A-Za-z_$][\\w$]*)\\s*\\)`, 'g'))) {
-      const fn = c[1] ?? c[2];
-      const d = new RegExp(`(?:const|let)\\s+${esc(fn)}\\s*=\\s*(?:\\$derived\\()?\\(\\s*([A-Za-z_$][\\w$]*)[^)]*\\)(?:\\s*:\\s*[^=]+)?\\s*=>`).exec(src);
-      if (d && !out.some((o) => o.name === d[1] && o.body.startsWith(src.slice(d.index, d.index + 20)))) out.push({ name: d[1], body: src.slice(d.index, src.indexOf('\n', d.index + d[0].length) + 1 || undefined) });
-    }
+function walk(n: unknown, at: (n: N) => void) {
+  if (!n || typeof n !== 'object') return;
+  if (Array.isArray(n)) { for (const x of n) walk(x, at); return; }
+  const o = n as N;
+  if (typeof o.type === 'string') at(o);
+  for (const [k, v] of Object.entries(o)) if (k !== 'parent' && k !== 'metadata' && v && typeof v === 'object') walk(v, at);
+}
+const isId = (n: unknown, name?: string): n is N & { name: string } => !!n && (n as N).type === 'Identifier' && (name == null || (n as { name: string }).name === name);
+const prop = (n: N) => (n.type === 'MemberExpression' && !n.computed && isId(n.property) ? (n.property as { name: string }).name : '');
+// wholeCall: rowText(..)
+const wholeCall = (n: unknown) => !!n && (n as N).type === 'CallExpression' && isId((n as N).callee, 'rowText');
+// wholeList: an expression whose elements are whole rows: X.map(rowText), and anything chained after it that keeps the
+// elements (filter, sort, slice, ...), or a name bound to one
+function wholeList(n: unknown, lists: Set<string>): boolean {
+  const e = n as N;
+  if (!e) return false;
+  if (isId(e)) return lists.has(e.name);
+  if (e.type === 'ConditionalExpression') return wholeList(e.consequent, lists) || wholeList(e.alternate, lists);
+  if (e.type === 'LogicalExpression') return wholeList(e.left, lists) || wholeList(e.right, lists);
+  if (e.type === 'CallExpression' && isId(e.callee, '$derived')) return wholeList((e.arguments as N[])[0], lists);
+  if (e.type === 'CallExpression' && (e.callee as N).type === 'MemberExpression') {
+    const m = prop(e.callee as N), args = e.arguments as N[];
+    if (m === 'map' && isId(args[0], 'rowText')) return true;
+    if (['filter', 'sort', 'toSorted', 'slice', 'reverse', 'concat'].includes(m)) return wholeList((e.callee as N).object, lists);
   }
-  return out;
+  return false;
 }
 
-// parseOffences: each place a source parses a fact row itself
-export function parseOffences(f: string, src: string): string[] {
-  if (f === 'data/factRows.ts') return [];
-  const out: string[] = [];
-  for (const { name: n, body } of rowScopes(src)) {
-    // a label cut for display (n.slice(0, 24)) is no parse; any other cut, split or search is
-    for (const m of body.matchAll(new RegExp(`(?<![\\w$.])${esc(n)}\\s*\\.\\s*(?!slice\\(\\s*0\\s*,\\s*\\d+\\s*\\))${PARSE}\\(|new URLSearchParams\\(\\s*${esc(n)}\\s*\\)|JSON\\.parse\\(\\s*${esc(n)}\\s*\\)`, 'g'))) out.push(`${f}: ${m[0]} (a fact row read outside data/factRows.ts)`);
+// offences: each place a source cuts a whole row, or casts to or from FactRow, with its line
+export function offences(f: string, src: string): string[] {
+  if (OWN.has(f)) return [];
+  const code = f.endsWith('.svelte') ? src : `<script lang="ts">${src}</script>`;
+  const ast = parse(code, { modern: true }) as unknown as N;
+  const at = (n: N) => `${f}:${code.slice(0, n.start).split('\n').length}: ${code.slice(n.start, n.end).slice(0, 80)}`;
+  // the names bound to a whole row and to a list of them, to a fixpoint (a callback's or an {#each}'s item over a list,
+  // a const or {@const} of rowText(..) or of an element of a list)
+  const rows = new Set<string>(), lists = new Set<string>();
+  for (let grew = true; grew;) {
+    grew = false;
+    const add = (s: Set<string>, n: unknown) => { if (isId(n) && !s.has(n.name)) { s.add(n.name); grew = true; } };
+    walk(ast, (n) => {
+      if (n.type === 'VariableDeclarator') {
+        const init = n.init as N;
+        const v = init?.type === 'CallExpression' && isId(init.callee, '$derived') ? (init.arguments as N[])[0] : init;
+        if (wholeCall(v) || v?.type === 'ConditionalExpression' && (wholeCall(v.consequent) || wholeCall(v.alternate)) || init?.type === 'MemberExpression' && init.computed && wholeList(init.object, lists)) add(rows, n.id);
+        if (wholeList(init, lists)) add(lists, n.id);
+      }
+      if (n.type === 'CallExpression' && (n.callee as N).type === 'MemberExpression' && wholeList((n.callee as N).object, lists)) {
+        const fn = (n.arguments as N[])[0];
+        if (fn && /ArrowFunctionExpression|FunctionExpression/.test(fn.type)) add(rows, (fn.params as N[])[0]);
+      }
+      if (n.type === 'EachBlock' && wholeList(n.expression, lists)) add(rows, n.context);
+    });
   }
+  const isRow = (o: N): boolean => wholeCall(o) || isId(o) && rows.has(o.name) || o.type === 'MemberExpression' && !!o.computed && wholeList(o.object, lists) || o.type === 'ChainExpression' && isRow(o.expression as N);
+  const out: string[] = [];
+  walk(ast, (n) => {
+    if (n.type === 'CallExpression' && (n.callee as N).type === 'MemberExpression' && PARSE.has(prop(n.callee as N)) && isRow((n.callee as N).object as N)) out.push(`${at(n)} (a whole row cut outside data/factRows.ts)`);
+    if (n.type === 'NewExpression' && isId(n.callee, 'URLSearchParams') && isRow((n.arguments as N[])[0] ?? ({} as N))) out.push(`${at(n)} (a whole row parsed outside data/factRows.ts)`);
+    if ((n.type === 'TSAsExpression' || n.type === 'TSTypeAssertion') && /\bFactRow\b/.test(code.slice(n.start, n.end))) out.push(`${at(n)} (a cast to or from FactRow outside the fact client and its readers)`);
+  });
   return [...new Set(out)];
 }
 
 describe('one reader per fact row (RC12)', () => {
-  it('no file parses a fact row itself', () => {
+  it('no source cuts a whole row or casts a fact row', () => {
     const every = files(APP).concat(files(join(APP, '..', 'lib'))).map((p) => [relative(APP, p), readFileSync(p, 'utf8')] as const);
-    expect(every.flatMap(([f, s]) => parseOffences(f, s))).toEqual([]);
+    expect(every.length).toBeGreaterThan(400);
+    expect(every.flatMap(([f, s]) => offences(f, s))).toEqual([]);
   });
   it('the rule catches the shapes it names', () => {
-    expect(parseOffences('kit/PendingDrafts.svelte', `<FactList k="drafts.pending">{#snippet row(row)}{@const [rid, rkind] = row.split(' ')}<li>{rid}</li>{/snippet}</FactList>`)).toHaveLength(1);
-    expect(parseOffences('views/x/A.svelte', `<FactList k="security.exceptions">{#snippet row(key)}{@const [svc, id] = key.split('|')}{/snippet}</FactList>`)).toHaveLength(1);
-    expect(parseOffences('data/api/offerings.ts', `const f = await factNow('service.claims', {}); return f.rows.map((r) => r.split('\\t'));`)).toHaveLength(1);
-    expect(parseOffences('views/x/A.svelte', `<FactList k="x">{#snippet list(rows)}{#each rows.map((r) => r.slice(1)) as x (x)}{x}{/each}{/snippet}</FactList>`)).toHaveLength(1);
-    expect(parseOffences('views/x/A.svelte', `<script>const F = $derived(fact('x'));</script>{#each F.rows as r (r)}{new URLSearchParams(r).get('a')}{/each}`)).toHaveLength(1);
-    expect(parseOffences('views/x/A.svelte', `<FactList k="x">{#snippet row(r)}{@const e = exceptionOfRow(r)}<a href="#/{r}" title={r.slice(0, 24)}>{e.svc}</a>{/snippet}</FactList>`)).toEqual([]);
-    // a row handed to a parser of the component's own
-    expect(parseOffences('views/changes/Versions.svelte', `<script>const verOf = (x: string) => { const [v] = x.split('\\t'); return v; };</script><FactList k="x">{#snippet row(x)}{@const r = verOf(x)}{r}{/snippet}</FactList>`)).toHaveLength(1);
+    expect(offences('data/a.ts', `const n = rowText(r); n.split(' ');`)).toHaveLength(1);
+    expect(offences('data/a.ts', `rowText(r).slice(1);`)).toHaveLength(1);
+    expect(offences('data/a.ts', `const xs = f.rows.map(rowText); xs[0].indexOf('/');`)).toHaveLength(1);
+    expect(offences('data/a.ts', `f.rows.map(rowText).filter((x) => x.startsWith('preview:'));`)).toHaveLength(1);
+    expect(offences('data/a.ts', `const xs = (F.state === 'known' ? F.rows : []).map(rowText); const ys = xs.filter(Boolean); ys.map((y) => y.split('\\t'));`)).toHaveLength(1);
+    expect(offences('data/a.ts', `new URLSearchParams(rowText(r));`)).toHaveLength(1);
+    expect(offences('data/a.ts', `const s = r as unknown as string;`)).toHaveLength(0);
+    expect(offences('data/a.ts', `const s = (r as unknown as FactRow);`)).toHaveLength(1);
+    expect(offences('views/x/A.svelte', `<FactList k="x">{#snippet row(r)}{@const n = rowText(r)}{n.split(' ')[0]}{/snippet}</FactList>`)).toHaveLength(1);
+    expect(offences('views/x/A.svelte', `<script>const F = $derived(fact('x'));</script>{#each F.state === 'known' ? F.rows.map(rowText) : [] as e (e)}{e.slice(0, 16)}{/each}`)).toHaveLength(1);
+    // a whole row used whole: a key, a label, an href part
+    expect(offences('views/x/A.svelte', `<FactList k="x">{#snippet row(r)}{@const n = rowText(r)}<a href="#/{n}" title={n}>{n}</a>{/snippet}</FactList>`)).toEqual([]);
+    expect(offences('data/factRows.ts', `const n = rowText(r); n.split(' ');`)).toEqual([]);
   });
 });

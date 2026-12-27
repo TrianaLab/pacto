@@ -6,6 +6,7 @@
 // The dashboard's addresses stay canonical: a segment containing ':' is a key as-is, otherwise it is an exact-name lookup
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
+import { claimOfRow, rowText } from '../factRows.ts';
 import { servicesQ } from '../population.ts';
 import { declareDoor } from '../../kit/doors.ts';
 import { teamKey } from './identity.ts';
@@ -182,7 +183,7 @@ export type Claim = { offering: string; provider: string; phase: string; tone: s
 export async function claimsOf(deps: Dep[], _svcKey: string, name: string): Promise<Claim[]> {
   const cs = deps.filter((d) => d.offering && !d.unresolved);
   const F = await factNow('service.claims', { object: name });
-  const served = new Map((F.state === 'known' ? F.rows : []).map((r) => { const [o, phase, tone, word] = r.split('\t'); return [o, { phase, tone, word }] as const; }));
+  const served = new Map((F.state === 'known' ? F.rows : []).map((r) => { const { offering, phase, tone, word } = claimOfRow(r); return [offering, { phase, tone, word }] as const; }));
   return Promise.all(cs.map(async (d) => {
     const ph = served.get(d.offering!) ?? { phase: 'unknown', tone: 'unknown', word: "Can't tell" };
     const pd = d.key ? await detail('service', d.key).catch(() => null) : null;
@@ -370,7 +371,7 @@ export function serviceWords(fleet: Fact, yours: Fact | null): string {
 // services are in, '' when none of them names one
 export function teamDomain(team: string): string {
   const f = team ? fact('team.domains', { object: `team:${teamKey(team)}` }) : null;
-  return f?.state === 'known' ? f.rows[0] ?? '' : '';
+  return f?.state === 'known' && f.rows[0] ? rowText(f.rows[0]) : '';
 }
 // ringOf: the fleet map's focus read of a service: how each caller it draws is dressed (a caller no contract declares is
 // observed), one more hop on each side, and the owner and environments of each neighbour. Who calls it is never decided

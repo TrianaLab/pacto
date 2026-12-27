@@ -4,6 +4,7 @@
  * does NOT compile; if one ever compiled again, the unused directive would itself fail lint. It runs no code.
  */
 import { fact, factNow, factSaid, factMore, type Fact, type FactKnown } from './fact.svelte.ts';
+import { claimOfRow } from './factRows.ts';
 
 declare const f: Fact;
 
@@ -57,3 +58,16 @@ export const noGate: import('./api/delivery.ts').Gate[] = stepGates('main', 'sta
 // @ts-expect-error a step's gates are read only once known
 export const gateCount = stepGates('main', 'staging', 'prod').gates.length;
 export const gatesKnown = ((g) => (g.state === 'known' ? g.gates.length : undefined))(stepGates('main', 'staging', 'prod'));
+
+// RC12 (lane factunion debt): a fact's row is read by data/factRows.ts alone. A row has no string method, so no page cuts
+// one itself, whatever wraps it (data/api/entity.ts split service.claims rows; ServiceBuilder split service.versionStates)
+declare const kf: FactKnown;
+// @ts-expect-error a row is no string: a split of it is a reader of data/factRows.ts
+export const split = kf.rows[0].split('\t');
+// @ts-expect-error nor does a ternary over the rows hand out strings
+export const viaTernary = (f: Fact) => (f.state === 'known' ? f.rows : []).map((r) => r.startsWith('preview:'));
+// @ts-expect-error nor a function that takes rows as strings
+export const asStrings: readonly string[] = kf.rows;
+// @ts-expect-error a FactList's row snippet hands its row over as a row
+export const rowSnippet: NonNullable<import('svelte').ComponentProps<typeof import('../kit/FactList.svelte').default>['row']> = null as unknown as import('svelte').Snippet<[string, number]>;
+export const read = kf.rows.map(claimOfRow).map((c) => c.offering);

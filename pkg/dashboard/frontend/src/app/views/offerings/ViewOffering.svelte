@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rowText } from '../../data/factRows.ts';
   import { possessive } from '../../kit/words.ts';
   import { fact, factSaid } from '../../data/fact.svelte.ts';
   import WhoCan from '../../kit/WhoCan.svelte';
@@ -81,7 +82,7 @@
   // the environments and the places no environment names are served (pkg/facts offering.runsIn, .unplaced)
   const RI = $derived(fact('offering.runsIn', { object: name })), UP = $derived(fact('offering.unplaced', { object: name }));
   const runsSaid = $derived.by(() => {
-    const at = RI.state === 'loading' ? 'where its resources run is being read' : RI.state !== 'known' ? 'where its resources run is unknown' : RI.total ? `resources run in ${RI.rows.map((e) => envName(e) || e).join(', ')}` : 'no environment reports its resources running';
+    const at = RI.state === 'loading' ? 'where its resources run is being read' : RI.state !== 'known' ? 'where its resources run is unknown' : RI.total ? `resources run in ${RI.rows.map(rowText).map((e) => envName(e) || e).join(', ')}` : 'no environment reports its resources running';
     return UP.state !== 'known' && UP.state !== 'loading' ? `${at}; whether a place no environment names reports them is unknown` : UP.state === 'known' && UP.total ? `${at}; ${factSaid(UP)} Pacto cannot tie to an environment also ${UP.total === 1 ? 'reports' : 'report'} them` : at;
   });
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)

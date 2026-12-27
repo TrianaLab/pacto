@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rowText } from '../../data/factRows.ts';
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
   import { figAttrs } from '../../data/figures.ts';
@@ -144,6 +145,6 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
 <!-- R8-36: Save this view sits below the filters it saves -->
 <AudSaved views={saved} cur={curView} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span></div>{/if}
 <div class="aud-regs" role="group" aria-label="The registries Pacto reads"><p class="more aud-comp" title={regs.map(registryRead).join('\n')}>Reading <FactFig f={fact('audit.registriesRead', {})} bare /> of <FactFig f={fact('audit.registries', {})} /> · <FactFig f={UR} bare /> unknown, their events not counted</p>
-<FactList k="audit.registriesUnread" at={{}} per={8} page="aurp" label="the registries Pacto could not read" cls="more aud-down">{#snippet row(r)}{@const d = downOf.get(r)}<li>{r} · Unknown{d?.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}</li>{/snippet}</FactList></div>
+<FactList k="audit.registriesUnread" at={{}} per={8} page="aurp" label="the registries Pacto could not read" cls="more aud-down">{#snippet row(x)}{@const r = rowText(x)}{@const d = downOf.get(r)}<li>{r} · Unknown{d?.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}</li>{/snippet}</FactList></div>
 <!-- Back to the list is the filters' one chain toggle (aud-chainl) -->{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

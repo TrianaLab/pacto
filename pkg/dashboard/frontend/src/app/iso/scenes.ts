@@ -14,7 +14,7 @@ import { breaks } from '../data/builder/states.ts';
 import { knownTone } from '../data/status.ts';
 import { stepChecks, stepTone, gatesWords, checkCountOf, type Check, type CheckCount, type GateState } from '../data/verdict.ts';
 import { wordOf, toneOf, rankOf } from '../data/states.ts';
-import { callerOfRow } from '../data/factRows.ts';
+import { callerOfRow, rowText } from '../data/factRows.ts';
 // R10-36: a hint names the gesture the reader has: Tap on a touch screen (a coarse pointer, no hover), else Hover
 export const pointWord = () => (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches ? 'Tap' : 'Hover');
 
@@ -305,7 +305,7 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[], pub
   const st = (r?: RungIn): St => (r?.envs.some((e) => e.st === 'held') ? 'attention' : r?.envs.some((e) => e.st === 'unknown') ? 'unknown' : 'ok');
   const R: Rung[] = lad.path.map((env, i) => { const r = rungs.find((x) => x.id === env || x.name === env); const gs = i ? lad.gates[`${lad.path[i - 1]}>${env}`] ?? [] : [];
     const cls = [...new Set((r?.envs ?? []).map((e) => e.name))];
-    const pEnv = pr.steps.has(env), seg = i ? `${lad.path[i - 1]}>${env}` : '', g0 = gateNode(segChecks(gs), env, i ? lad.path[i - 1] : '', lad.id, i && !pr.gates.has(seg) ? ((f) => (f.state === 'known' ? f.rows[0] : 'unknown'))(fact('ladder.tone', { object: `${lad.name}/${seg}` })) : 'unknown');
+    const pEnv = pr.steps.has(env), seg = i ? `${lad.path[i - 1]}>${env}` : '', g0 = gateNode(segChecks(gs), env, i ? lad.path[i - 1] : '', lad.id, i && !pr.gates.has(seg) ? ((f) => (f.state === 'known' && f.rows[0] ? rowText(f.rows[0]) : 'unknown'))(fact('ladder.tone', { object: `${lad.name}/${seg}` })) : 'unknown');
     return { env: { kind: 'environment', name: r?.name || env, state: pEnv ? 'unknown' : st(r), ...(pEnv ? { proposed: true, stw: 'Proposed, not published' } : {}), kl: 'environment', sub: pEnv ? 'proposed environment, not published yet' : r ? 'environment' : 'environment Pacto read no Stage in', href: withQ('#/build', { focus: 'env:' + env }), act: 'Select to open this environment' },
       gate: g0 && pr.gates.has(seg) ? { ...g0, proposed: true, stw: 'Proposed, not published', sub: `proposed gate before ${env}, not published yet` } : g0,
       clusters: cls.map((c) => ({ kind: 'cluster-member', name: c, state: (r!.envs.find((e) => e.name === c)!.st === 'unknown' ? 'unknown' : 'ok') as St, kl: 'runs on', sub: 'cluster member', href: detailHref('cl', c) })) }; });
