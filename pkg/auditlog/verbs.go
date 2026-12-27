@@ -114,8 +114,24 @@ var Actions = map[string]Meaning{
 	"withdrew the draft of":  {Group: GroupOther},
 	"withdrawn":              {Group: GroupOther, Words: "withdrew"},
 	"claimed":                {Group: GroupOther},
-	"retired":                {Group: GroupOther},
-	"removed":                {Group: GroupOther},
+
+	// what a delivery record a writer names no action for is indexed under:
+	// its kind (deliveryrecord.KindAction)
+	"approval":         {Group: GroupApproved, Words: "recorded a decision on"},
+	"intent":           {Group: GroupOther, Words: "recorded the intent to change"},
+	"pin":              {Group: GroupOther, Words: "pinned the signer of"},
+	"join":             {Group: GroupOther, Words: "joined"},
+	"groupMapping":     {Group: GroupOther, Words: "mapped the groups of"},
+	"refusal":          {Group: GroupRefused, Words: "refused an apply to"},
+	"publishRefusal":   {Group: GroupRefused, Words: "refused a publish of"},
+	"ladder":           {Group: GroupOther, Words: "recorded the ladder of"},
+	"request":          {Group: GroupOther, Words: "asked for a change to"},
+	"outcome":          {Group: GroupOther, Words: "recorded the outcome of"},
+	"provisionIntent":  {Group: GroupOther, Words: "asked to provision"},
+	"provisionRefusal": {Group: GroupRefused, Words: "refused to provision"},
+	"outsidePlan":      {Group: GroupWaiting, Words: "changed outside a plan"},
+	"retired":          {Group: GroupOther},
+	"removed":          {Group: GroupOther},
 }
 
 var op, outside = []string{IsOperation}, []string{IsOutsidePlan}

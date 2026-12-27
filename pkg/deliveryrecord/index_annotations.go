@@ -49,15 +49,22 @@ func IndexAnnotations(st delivery.Statement) map[string]string {
 // inside the signed statement.
 func indexFields(a map[string]string, kind string) {
 	if a[ociindex.AnnAction] == "" {
-		head, tail, _ := strings.Cut(kind, "-")
-		if tail != "" {
-			tail = strings.ToUpper(tail[:1]) + tail[1:]
-		}
-		a[ociindex.AnnAction] = head + tail
+		a[ociindex.AnnAction] = KindAction(kind)
 	}
 	if at := a[AnnAt]; at != "" {
 		a[ociindex.AnnCreated] = at
 	}
+}
+
+// KindAction is the action a record of kind is indexed under when its
+// writer names none: the kind in lowerCamelCase (publish-refusal reads
+// publishRefusal).
+func KindAction(kind string) string {
+	head, tail, _ := strings.Cut(kind, "-")
+	if tail != "" {
+		tail = strings.ToUpper(tail[:1]) + tail[1:]
+	}
+	return head + tail
 }
 
 // ApprovalAnnotations are the annotations [Push] is given for an approval

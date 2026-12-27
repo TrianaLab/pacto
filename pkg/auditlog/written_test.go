@@ -9,10 +9,13 @@ import (
 	"go/token"
 	"go/types"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,22 +38,28 @@ import (
 //     holds it), the fields of that one struct type, a function's returns,
 //     map and slice literals, ranges, conversions, cmp.Or and
 //     concatenation;
-//   - every action the delivery record writers compute, run over the whole
-//     domain they compute it from: deliveryrecord.IndexAnnotations over every
-//     operation type (delivery.Types) and deliveryrecord.ApprovalAnnotations
-//     over every decision a person makes (delivery.Decisions) and
-//     deliveryrecord.OutsidePlanAnnotations over every outcome
-//     (delivery.OutsidePlanOutcomes).
+//   - every action a writer computes at run time (a stdlib call, a
+//     concatenation past what the trace reads), run here over the whole
+//     domain it computes it from (domainWriters).
 //
-// A value the trace cannot read adds nothing, so a spelling a writer only
-// builds at run time is no spelling a table may key on.
+// A write the trace cannot read is no exemption: every write site, found by
+// its role, either resolves to the values it holds or is the call or the
+// body of a writer domainWriters runs over its whole domain, else
+// TestEveryActionWriteIsRead fails it.
 func writtenActions(t *testing.T) map[string]string {
 	t.Helper()
-	w := computedActions()
-	if traced == nil {
-		traced = newTracer(t).written()
+	tr := theTracer(t)
+	w := map[string]string{}
+	for _, d := range domainWriters {
+		vs, ok := d.run(tr)
+		if !ok {
+			t.Fatalf("%s: the trace cannot read the whole domain it computes its action from", funcName(d.fn))
+		}
+		for _, v := range vs {
+			w[v] = funcName(d.fn)
+		}
 	}
-	for v, at := range traced {
+	for v, at := range tr.found {
 		if _, ok := w[v]; !ok {
 			w[v] = at
 		}
@@ -58,24 +67,62 @@ func writtenActions(t *testing.T) map[string]string {
 	return w
 }
 
-// traced is what the tracer read, once per test binary.
-var traced map[string]string
+// tracerOnce is the tracer, its writes read, once per test binary.
+var tracerOnce *tracer
 
-// computedActions is every action the delivery record writers compute, run
-// over the whole domain each computes it from, with the writer and input.
-func computedActions() map[string]string {
-	w := map[string]string{}
-	for _, ty := range delivery.Types() {
-		w[deliveryrecord.IndexAnnotations(delivery.Statement{Predicate: delivery.RecordPredicate{Type: &delivery.RecordType{ID: ty.ID}}})[ociindex.AnnAction]] = "deliveryrecord.IndexAnnotations " + ty.ID
+func theTracer(t *testing.T) *tracer {
+	t.Helper()
+	if tracerOnce == nil {
+		tracerOnce = newTracer(t)
+		tracerOnce.written()
 	}
-	for _, d := range delivery.Decisions {
-		w[deliveryrecord.ApprovalAnnotations(delivery.ApprovalStatement{Predicate: delivery.ApprovalPredicate{Decision: d}})[ociindex.AnnAction]] = "deliveryrecord.ApprovalAnnotations " + string(d)
-	}
-	for _, o := range delivery.OutsidePlanOutcomes {
-		w[deliveryrecord.OutsidePlanAnnotations(delivery.OutsidePlan{Outcome: o})[ociindex.AnnAction]] = "deliveryrecord.OutsidePlanAnnotations " + o
-	}
-	return w
+	return tracerOnce
 }
+
+// domainWriter is a writer that computes an action at run time, and every
+// action it writes over the whole domain it computes it from: false when
+// the trace cannot read that domain.
+type domainWriter struct {
+	fn  any
+	run func(tr *tracer) ([]string, bool)
+}
+
+// domainWriters: deliveryrecord.IndexAnnotations over every operation type
+// (delivery.Types), deliveryrecord.ApprovalAnnotations over every decision a
+// person makes (delivery.Decisions), deliveryrecord.OutsidePlanAnnotations
+// over every outcome (delivery.OutsidePlanOutcomes), and
+// deliveryrecord.KindAction over every kind any caller hands it, as the
+// trace reads them.
+var domainWriters = []domainWriter{
+	{deliveryrecord.IndexAnnotations, func(*tracer) (out []string, _ bool) {
+		for _, ty := range delivery.Types() {
+			out = append(out, deliveryrecord.IndexAnnotations(delivery.Statement{Predicate: delivery.RecordPredicate{Type: &delivery.RecordType{ID: ty.ID}}})[ociindex.AnnAction])
+		}
+		return out, true
+	}},
+	{deliveryrecord.ApprovalAnnotations, func(*tracer) (out []string, _ bool) {
+		for _, d := range delivery.Decisions {
+			out = append(out, deliveryrecord.ApprovalAnnotations(delivery.ApprovalStatement{Predicate: delivery.ApprovalPredicate{Decision: d}})[ociindex.AnnAction])
+		}
+		return out, true
+	}},
+	{deliveryrecord.OutsidePlanAnnotations, func(*tracer) (out []string, _ bool) {
+		for _, o := range delivery.OutsidePlanOutcomes {
+			out = append(out, deliveryrecord.OutsidePlanAnnotations(delivery.OutsidePlan{Outcome: o})[ociindex.AnnAction])
+		}
+		return out, true
+	}},
+	{deliveryrecord.KindAction, func(tr *tracer) (out []string, ok bool) {
+		kinds, ok := tr.args(funcName(deliveryrecord.KindAction), 0)
+		for k := range kinds {
+			out = append(out, deliveryrecord.KindAction(k))
+		}
+		return out, ok
+	}},
+}
+
+// funcName is a function's full name, as types.Func.FullName spells it.
+func funcName(fn any) string { return runtime.FuncForPC(reflect.ValueOf(fn).Pointer()).Name() }
 
 // tracer reads the tree's Go packages type-checked (every module of the
 // workspace, as go list builds them), so an expression it follows resolves
@@ -105,11 +152,14 @@ type tracer struct {
 	callers map[types.Object][]site
 
 	found map[string]string
-	memo  map[ast.Expr]map[string]bool
-	pass  map[ast.Expr]bool // read in this pass
-	over  map[ast.Expr]bool // past maxSpellings
-	deps  map[ast.Expr]dep
-	grew  bool
+	// unread is every write site the trace cannot read, with its writers:
+	// the function it calls and the one it is in
+	unread map[string][]string
+	memo   map[ast.Expr]map[string]bool
+	pass   map[ast.Expr]bool // read in this pass
+	over   map[ast.Expr]bool // past maxSpellings
+	deps   map[ast.Expr]dep
+	grew   bool
 }
 
 // site is an expression and the file it is in.
@@ -154,7 +204,7 @@ func newTracer(t *testing.T) *tracer {
 		t.Fatal(err)
 	}
 	tr := &tracer{fset: token.NewFileSet(), info: map[*ast.File]*types.Info{}, typed: map[string]bool{}, assigns: map[types.Object][]site{}, ranges: map[types.Object][]site{},
-		calls: map[types.Object][]site{}, params: map[*types.Var]param{}, results: map[types.Object][]site{}, found: map[string]string{},
+		calls: map[types.Object][]site{}, params: map[*types.Var]param{}, results: map[types.Object][]site{}, found: map[string]string{}, unread: map[string][]string{},
 		memo: map[ast.Expr]map[string]bool{}, over: map[ast.Expr]bool{}, deps: map[ast.Expr]dep{}}
 	export := map[string]string{}
 	gc := importer.ForCompiler(tr.fset, "gc", func(p string) (io.ReadCloser, error) { return os.Open(export[p]) })
@@ -440,10 +490,19 @@ func (tr *tracer) funcs(v types.Object, seen map[types.Object]bool) map[types.Ob
 // the Action of a registry index entry), are read in passes until no value
 // grows.
 func (tr *tracer) written() map[string]string {
-	writes := slices.Clone(tr.assigns[tr.action])
+	var writes []write
+	for _, a := range tr.assigns[tr.action] {
+		writes = append(writes, write{a, []string{tr.called(a.f, a.e), tr.enclosing(a.f, a.e)}})
+	}
 	for _, f := range tr.files {
+		var in string // the function the inspection is in
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch n := n.(type) {
+			case *ast.FuncDecl:
+				in = ""
+				if fn, ok := tr.info[f].Defs[n.Name].(*types.Func); ok {
+					in = fn.FullName()
+				}
 			case *ast.CompositeLit:
 				if _, ok := tr.info[f].Types[n].Type.Underlying().(*types.Map); !ok {
 					return true
@@ -451,7 +510,7 @@ func (tr *tracer) written() map[string]string {
 				for _, el := range n.Elts {
 					if kv, ok := el.(*ast.KeyValueExpr); ok {
 						if k, ok := tr.str(f, kv.Key); ok && k == ociindex.AnnAction {
-							writes = append(writes, site{f, kv.Value})
+							writes = append(writes, write{site{f, kv.Value}, []string{tr.called(f, kv.Value), in}})
 						}
 					}
 				}
@@ -459,7 +518,7 @@ func (tr *tracer) written() map[string]string {
 				for i, l := range n.Lhs {
 					if ix, ok := l.(*ast.IndexExpr); ok && i < len(n.Rhs) {
 						if k, ok := tr.str(f, ix.Index); ok && k == ociindex.AnnAction {
-							writes = append(writes, site{f, n.Rhs[i]})
+							writes = append(writes, write{site{f, n.Rhs[i]}, []string{tr.called(f, n.Rhs[i]), in}})
 						}
 					}
 				}
@@ -474,18 +533,80 @@ func (tr *tracer) written() map[string]string {
 		}
 	}
 	for _, w := range writes {
-		for v := range tr.values(w.f, w.e) {
+		at := tr.fset.Position(w.e.Pos()).String()
+		vs := tr.values(w.f, w.e)
+		if len(vs) == 0 {
+			tr.unread[at] = w.writers
+		}
+		for v := range vs {
 			if _, ok := tr.found[v]; !ok && v != "" {
-				tr.found[v] = tr.fset.Position(w.e.Pos()).String()
+				tr.found[v] = at
 			}
 		}
 	}
 	return tr.found
 }
 
-// maxSpellings bounds what one expression may read as: past it the value is
-// data (a name, a path), never one of a writer's actions, and reads as
-// unreadable.
+// write is a write site and its writers: the function it calls ("" for
+// none) and the one it is in.
+type write struct {
+	site
+	writers []string
+}
+
+// called is the full name of the function e calls, "" when e is no call of
+// a declared function.
+func (tr *tracer) called(f *ast.File, e ast.Expr) string {
+	if c, ok := ast.Unparen(e).(*ast.CallExpr); ok {
+		if fn, ok := tr.object(f, c.Fun).(*types.Func); ok {
+			return fn.FullName()
+		}
+	}
+	return ""
+}
+
+// enclosing is the full name of the function declaration e sits in, ""
+// for none.
+func (tr *tracer) enclosing(f *ast.File, e ast.Expr) string {
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Pos() <= e.Pos() && e.End() <= fd.End() {
+			if fn, ok := tr.info[f].Defs[fd.Name].(*types.Func); ok {
+				return fn.FullName()
+			}
+		}
+	}
+	return ""
+}
+
+// args is every value the i-th argument of the function named full holds,
+// over every call that reaches it; false when one of them reads as nothing
+// the trace can tell, or nothing calls it.
+func (tr *tracer) args(full string, i int) (map[string]bool, bool) {
+	out, ok := map[string]bool{}, false
+	for fn, cs := range tr.callers {
+		if f, isFn := fn.(*types.Func); !isFn || f.FullName() != full {
+			continue
+		}
+		for _, c := range cs {
+			args := c.e.(*ast.CallExpr).Args
+			if i >= len(args) {
+				return nil, false
+			}
+			vs := tr.values(c.f, args[i])
+			if len(vs) == 0 {
+				return nil, false
+			}
+			maps.Copy(out, vs)
+			ok = true
+		}
+	}
+	return out, ok
+}
+
+// maxSpellings bounds what one expression may read as, so a value built in
+// a cycle settles: past it the expression reads as unreadable, and a write
+// site that reads so fails TestEveryActionWriteIsRead unless a domain writer
+// computes it.
 const maxSpellings = 64
 
 // values is every string e can hold, as far as the source says. The trace
@@ -656,6 +777,29 @@ func TestEveryWrittenActionIsOneTheLogNames(t *testing.T) {
 		if w := auditlog.Words(a); w == a && !plain.MatchString(a) {
 			t.Errorf("%s writes %q, which a row reads as its raw spelling: give it words", at, a)
 		}
+	}
+}
+
+// TestEveryActionWriteIsRead (RC33 debt 3): every write site of an action,
+// found by its role, resolves to the values it holds, or is a domain
+// writer's call or body, run over its whole domain (domainWriters). A writer
+// whose value comes from a call the trace cannot follow (strings.ToLower(x),
+// fmt.Sprintf), or that reads as more spellings than the trace bounds, fails
+// here, so no write adds nothing.
+func TestEveryActionWriteIsRead(t *testing.T) {
+	tr := theTracer(t)
+	run := map[string]bool{}
+	for _, d := range domainWriters {
+		run[funcName(d.fn)] = true
+	}
+	for at, writers := range tr.unread {
+		if !slices.ContainsFunc(writers, func(w string) bool { return run[w] }) {
+			t.Errorf("%s writes an action the trace cannot read (by %q): write a value it follows, or run its writer over its whole domain in domainWriters", at, writers)
+		}
+	}
+	// the rule sees what it guards: the computed writers' sites read as unread and are run
+	if len(tr.unread) == 0 {
+		t.Error("no write reads as unread: the computed writers' sites should")
 	}
 }
 
