@@ -344,11 +344,11 @@ export async function advisoryItems(text: string): Promise<PaletteItem[]> {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const F = await cached('home:advisories', () => factNow('security.advisories', { rows: -1 })).catch(() => null);
   const href = (id: string) => '#/vulnerabilities/' + encodeURIComponent(id);
-  // a list Pacto cannot read (or still reads) lists no advisory and says so in one row, never an empty list (RC60)
+  // a list Pacto cannot read lists no advisory and says so in one row, never an empty list (RC60)
   const rows = F?.state === 'known' ? F.rows.map(advisoryOfRow) : null;
   const hits = rows ? rows.map((a): PaletteItem => ({ k: 'Advisory', t: a.id, s: [a.package, a.severity].filter(Boolean).join(' · '), h: href(a.id) }))
     .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || (x.s ?? '').toLowerCase().includes(w))).slice(0, 20)
-    : [{ k: 'Advisory', t: 'Advisories', s: F?.state === 'loading' ? 'still being read' : 'Pacto cannot read the advisories now', h: hrefFor('/', { show: 'all', lens: 'security' }), state: 'unknown' } satisfies PaletteItem];
+    : [{ k: 'Advisory', t: 'Advisories', s: 'Pacto cannot read the advisories now', h: hrefFor('/', { show: 'all', lens: 'security' }), state: 'unknown' } satisfies PaletteItem];
   const t = text.trim();
   const typed = /^cve-\d{4}-\d{4,}$/i.test(t) ? t.toUpperCase() : /^ghsa(-[0-9a-z]{4}){3}$/i.test(t) ? 'GHSA' + t.slice(4).toLowerCase() : '';
   return typed && !hits.some((x) => x.t === typed) ? [{ k: 'Advisory', t: typed, s: 'open the advisory', h: href(typed) }, ...hits] : hits;
