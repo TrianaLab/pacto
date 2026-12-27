@@ -72,11 +72,17 @@ func Callers(q *fleet.Query, service string) ([]ServiceCaller, error) {
 		return nil, &Error{"no service " + service + " in this view"}
 	}
 	snap, seen := q.SnapshotForSerialization(), map[string]bool{}
+	// a caller routed through the gateway carries its (first) route however
+	// else it is seen calling: the route is the caller's, never a second row
+	routes, behind := map[string]string{}, q.RoutesBehind(v.Service.Key)
+	for _, r := range slices.Backward(behind) {
+		routes[r.Service] = r.Configuration
+	}
 	var out []ServiceCaller
-	add := func(c ServiceCaller) {
-		if !seen[c.Name] {
-			seen[c.Name] = true
-			out = append(out, c)
+	add := func(name string) {
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, ServiceCaller{Name: name, Route: routes[name]})
 		}
 	}
 	// a contract that stands for an outside system (stripe-api is Stripe) is
@@ -85,13 +91,13 @@ func Callers(q *fleet.Query, service string) ([]ServiceCaller, error) {
 		cs, _ := q.ExternalCallers(string(ext))
 		for _, c := range cs {
 			if c.Service != v.Service.Key {
-				add(ServiceCaller{Name: c.Name})
+				add(c.Name)
 			}
 		}
 	}
 	for _, k := range v.Dependents {
 		if sv := snap.Services[k]; sv != nil {
-			add(ServiceCaller{Name: sv.Name})
+			add(sv.Name)
 		}
 	}
 	if g, err := q.Graph(fleet.GraphQuery{Service: string(v.Service.Key), Direction: fleet.DirectionDependents, IncludeObserved: true}); err == nil {
@@ -100,11 +106,11 @@ func Callers(q *fleet.Query, service string) ([]ServiceCaller, error) {
 			if sv := snap.Services[n.Key]; sv != nil {
 				name = sv.Label()
 			}
-			add(ServiceCaller{Name: name})
+			add(name)
 		}
 	}
-	for _, r := range q.RoutesBehind(v.Service.Key) {
-		add(ServiceCaller{Name: r.Service, Route: r.Configuration})
+	for _, r := range behind {
+		add(r.Service)
 	}
 	return out, nil
 }

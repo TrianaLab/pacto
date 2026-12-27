@@ -11,7 +11,8 @@
   import { fact } from './data/fact.svelte.ts';
   import { scope, ownerKey } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
-  import SignIn from './SignIn.svelte';
+  // the sign-in screen draws only on a shared dashboard before sign-in: its chunk stays out of the first load's budget
+  const SIGN_IN = () => import('./SignIn.svelte');
   import { session, hostSignsIn } from '../lib/session.svelte.ts';
 
   // a shared dashboard people sign in to shows only its sign-in screen until they do; a host that signs people in itself
@@ -43,7 +44,7 @@
 </script>
 
 {#snippet movedNote()}{#if moved}<p class="callout info" role="note" data-moved-from={moved.from}>The address <span class="mono">{moved.from}</span> is an old one, so Pacto opened the page that answers it now. <button type="button" class="linkb" onclick={() => (moved = null)}>Got it</button></p>{/if}{/snippet}
-{#if gated}<SignIn />{:else}
+{#if gated}<Chunk load={SIGN_IN}>{#snippet children(S)}<S.default />{/snippet}</Chunk>{:else}
 <Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable || ownTodo?.state !== 'known' || badge()?.viewOnly ? null : ownTodo} attLabel={badge()?.label ?? ''} attChange={att.change} sources={frame.sources} {overview}>
   {#snippet home()}{#if overview}{@render movedNote()}<RenderView {res} />{/if}{/snippet}
   {#snippet children()}{#if !overview}{@render movedNote()}<RenderView {res} />{#if drill}<Chunk load={DRILL}>{#snippet children(D)}<D.default />{/snippet}</Chunk>{/if}{/if}{/snippet}
