@@ -219,6 +219,15 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		rule("a ladder renamed to a name another ladder holds", "ladderpanel", map[string]any{"name": "main", "held": []string{"main"}}, validation.RuleName, "#name", "ladder", "main", "main"),
 		rule("a Runs on offering named by a tag", "envpanel", map[string]any{"field": "sel", "value": "ghcr.io/acme/offerings/vcluster:1.0.0"}, validation.RuleRunsOn, "sel", "where it runs", "ghcr.io/acme/offerings/vcluster:1.0.0"),
 	)
+	// a step's gates (GateDialog): a second gate of one kind there, by the ladder planner's plan of the platform map
+	stepMap := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev"}, {Name: "prod"}},
+		Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev", "prod"}, Gates: map[string][]string{"dev>prod": {"approval", "managers"}}}}}
+	sp, _ := ladderPlanner{documentPlanner{block.KindLadder}, nil, nil}.Plan(WithBlockCaller(t.Context(), BlockCaller{Gates: map[string]string{"approval": "approval", "managers": "approval"}}),
+		block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: stepMap.Values()}})
+	if len(sp.Refusals) == 0 {
+		t.Fatal("a second gate of one kind on a step: want a refusal, got none")
+	}
+	got = append(got, fieldCase{Name: "a second gate of one kind on a step", Form: "gatedialog", Input: map[string]any{"kind": "window"}, Code: string(sp.Refusals[0].Code), Path: sp.Refusals[0].Path, Message: sp.Refusals[0].Message})
 	// a Fix of a dependency's range, by the service's own lifecycle plan of the next version
 	pay := "pactoVersion: \"2.6\"\nservice:\n  name: pay\n  version: 1.0.0\n  owner: {team: billing}\ndependencies:\n  - name: invoices\n    ref: oci://" + rev.registry + "/invoices\n    compatibility: \"^0.3.0\"\n"
 	rev.pushBundle(t, rev.registry+"/pay", "1.0.0", pay, rev.vendor)

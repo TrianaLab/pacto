@@ -423,6 +423,16 @@
     "message": "name the environment offering by its digest, such as registry.example.com/offerings/vcluster@sha256:…, not \"ghcr.io/acme/offerings/vcluster:1.0.0\": a tag may change what it resolves to"
   },
   {
+    "name": "a second gate of one kind on a step",
+    "form": "gatedialog",
+    "input": {
+      "kind": "window"
+    },
+    "code": "GateAlreadyOnStep",
+    "path": "ladders.web.gates.dev\u003eprod",
+    "message": "managers is a approval gate and approval is already the approval gate on this step: a step holds one gate of each type, so edit approval"
+  },
+  {
     "name": "a range that is no semver range",
     "form": "fix",
     "input": {

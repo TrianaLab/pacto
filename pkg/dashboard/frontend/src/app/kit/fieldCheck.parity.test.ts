@@ -34,6 +34,7 @@ import CfOther from '../views/arrives/CfOther.svelte';
 import EnvCreate from '../views/delivery/EnvCreate.svelte';
 import EnvPanel from '../views/delivery/EnvPanel.svelte';
 import LadderPanel from '../views/delivery/LadderPanel.svelte';
+import GateDialog from '../views/delivery/GateDialog.svelte';
 import IfaceFields from '../views/arrives/IfaceFields.svelte';
 import ExceptionForm from '../views/arrives/ExceptionForm.svelte';
 import Declare from './Declare.svelte';
@@ -57,7 +58,7 @@ import Producers from '../views/ops/Producers.svelte';
 import BuildAdvanced from '../views/arrives/BuildAdvanced.svelte';
 import OwnerEdit from '../views/entity/OwnerEdit.svelte';
 import { refusalLine } from '../data/refusal.ts';
-import { mapOf } from '../data/api/arrives.ts';
+import { mapOf, edFrom } from '../data/api/arrives.ts';
 
 type Case = { name: string; form: string; input: Record<string, unknown>; code: string; path: string; message: string };
 const CASES = JSON.parse(readFileSync(join(__dirname, 'testdata', 'fieldcheck-cases.json'), 'utf8')) as Case[];
@@ -604,6 +605,22 @@ async function ladderpanel(c: Case, answer: Case | null): Promise<Seen> {
   return { said: stateSaid(g.querySelector('[data-ferr="name"]')), invalid, confirmOff: invalid };
 }
 
+// a step's gates (GateDialog): a second gate of one kind on the step is the platform map plan's GateAlreadyOnStep at the
+// step, shown under that ladder's gates; Add a gate waits on it
+async function gatedialog(c: Case, answer: Case | null): Promise<Seen> {
+  panelReads(); (sessionStorage.clear(), localStorage.clear());
+  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(PANEL_ENV as never);
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'ladder', name: 'platform-map', declarations: 'x', intentDigest: 'sha256:p', refusals: answer ? [{ code: answer.code, path: answer.path, message: answer.message }] : [] } as never);
+  const m = mapOf(PANEL_ENV as never), d = edFrom(m);
+  const g = host();
+  apps.push(mount(GateDialog, { target: g, props: { X: { rungs: m.rungs, ladders: m.ladders, toks: [], flat: false } as never, r: m.rungs[1], from: 'dev', lad: 'web', draft: d } }));
+  await settle(); await checked();
+  const f = g.querySelector<HTMLSelectElement>('[data-gsel]')!;
+  f.value = String(c.input.kind); f.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+  const add = g.querySelector<HTMLButtonElement>('[data-gadd]')!;
+  return { said: stateSaid(g.querySelector('[data-ferr="step:web"]')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: add.disabled || add.getAttribute('aria-disabled') === 'true' };
+}
+
 // every form, the component file it mounts and how; presence: the form's only rule is required(), and these are its words
 // words: a form that shows a refusal through the one refusal renderer (SchemaForm's plainRefusal) says the server's
 // message in those words
@@ -643,6 +660,7 @@ const FORMS: Record<string, Entry> = {
   owner: { file: 'app/views/entity/OwnerEdit.svelte', run: ownerform },
   envpanel: { file: 'app/views/delivery/EnvPanel.svelte', run: envpanel, words: (c) => refusalLine(c) },
   ladderpanel: { file: 'app/views/delivery/LadderPanel.svelte', run: ladderpanel, words: (c) => refusalLine(c) },
+  gatedialog: { file: 'app/views/delivery/GateDialog.svelte', run: gatedialog, words: (c) => refusalLine(c) },
 };
 
 describe('the field validator is the plan check (R15-09)', () => {
