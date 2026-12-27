@@ -6472,6 +6472,8 @@ export interface components {
             /** @description The exception that covers the finding when coveredBy is exception */
             exception?: components["schemas"]["Fleet.AffectedException"];
             fixedIn?: string;
+            /** @description Set when the query asks for a gate: the promotion gate's verdict on this revision for the finding (pass, fail or unknown, its refusal code and why) */
+            gate?: components["schemas"]["Vuln.GateDecision"];
             /** Format: date-time */
             lastScan?: string;
             owner?: string;
@@ -7506,7 +7508,10 @@ export interface components {
             fetchedAt?: string;
             /** @description How the cluster groups an inferred service, on list rows */
             group?: components["schemas"]["Fleet.InferredGroup"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Set, 0 included, on an offering list answer: the consumers the viewer may not see; absent where nothing counted them
+             */
             hiddenConsumers?: number;
             /** Format: int64 */
             hiddenProviders?: number;
@@ -7666,7 +7671,7 @@ export interface components {
              * Format: int64
              * @description Targets in the environment your permissions hide, counted and never named
              */
-            hidden?: number;
+            hidden: number;
             /**
              * @description joined: the produced cluster is a member; waiting: the provider reports it Ready and it has not joined; unknown: nothing tells. Absent without an offering
              * @enum {string}
@@ -8080,12 +8085,12 @@ export interface components {
              * Format: int64
              * @description How many consumers the caller's permissions hide
              */
-            hiddenConsumers?: number;
+            hiddenConsumers: number;
             /**
              * Format: int64
              * @description How many of its managed resources the caller's permissions hide
              */
-            hiddenResources?: number;
+            hiddenResources: number;
             /**
              * @description How its consumers join it, the strongest match among its sources: identity, catalog-alias, host or normalized-name (joined by name only)
              * @enum {string}
@@ -8194,7 +8199,7 @@ export interface components {
              * Format: int64
              * @description Fields hidden by your permissions: read from a workload, or naming a service, you may not see
              */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["Fleet.FieldProvenance"][] | null;
             /** Format: int64 */
             total: number;
@@ -8459,7 +8464,7 @@ export interface components {
             /** @description The revision an impact analysis compares from */
             from?: string;
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             note?: string;
             /** @description The revision an impact analysis compares to */
             to?: string;
@@ -8553,14 +8558,14 @@ export interface components {
         };
         "Fleet.InferredHiddenCounts": {
             /** Format: int64 */
-            callers?: number;
+            callers: number;
             /**
              * Format: int64
              * @description Cluster fields left out because you may not read the workload the declaration came from or the service they name
              */
-            fields?: number;
+            fields: number;
             /** Format: int64 */
-            services?: number;
+            services: number;
         };
         "Fleet.InferredOfferingFacts": {
             /** @description The declared offering, or adapter, a person accepted it as, when visible */
@@ -9662,7 +9667,7 @@ export interface components {
              * Format: int64
              * @description Consumers the caller's permissions hide; never named
              */
-            hiddenConsumers?: number;
+            hiddenConsumers: number;
             name: string;
             /** @description Empty for a cluster-scoped XR */
             namespace?: string;
@@ -9695,7 +9700,7 @@ export interface components {
              * Format: int64
              * @description Resources in namespaces or clusters the caller may not read; never named
              */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["Fleet.OfferingResource"][] | null;
             /** Format: int64 */
             total: number;
@@ -9772,7 +9777,7 @@ export interface components {
             beyond: components["schemas"]["Fleet.OriginCount"];
             byPath?: components["schemas"]["Fleet.PathCount"][] | null;
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             none: components["schemas"]["Fleet.OriginCount"];
             /** Format: int64 */
             paths?: number;
@@ -9850,7 +9855,7 @@ export interface components {
              * Format: int64
              * @description The external systems only services the caller's permissions hide declare; never named
              */
-            hiddenExternals?: number;
+            hiddenExternals: number;
             /** Format: int64 */
             inferredTargetLinks: number;
             /**
@@ -10003,7 +10008,7 @@ export interface components {
         };
         "Fleet.PathCount": {
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             key: string;
             label: string;
             /** Format: int64 */
@@ -10455,7 +10460,7 @@ export interface components {
              * Format: int64
              * @description Items your permissions hide, counted and never named
              */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["Fleet.RelatedItem"][] | null;
             /**
              * Format: int64
@@ -10581,7 +10586,7 @@ export interface components {
              * Format: int64
              * @description Its services the caller's permissions hide; never named
              */
-            hiddenServices?: number;
+            hiddenServices: number;
             /** @description The canonical owner keys of its services, at most 5 */
             owners?: string[] | null;
             plan: components["schemas"]["Fleet.CIPlan"];
@@ -10675,7 +10680,7 @@ export interface components {
              * Format: int64
              * @description Accepted breaks of providers hidden by your permissions
              */
-            hiddenBreaks?: number;
+            hiddenBreaks: number;
             /** @description Records accepting proposed dependency fields */
             ranges: components["schemas"]["Fleet.RevisionAcceptance"][] | null;
             /** @description Why the records could not all be read; the lists may be incomplete */
@@ -10901,13 +10906,13 @@ export interface components {
             declaration: "declared" | "inferred";
             domain?: string;
             /** Format: int64 */
-            hiddenCreated?: number;
+            hiddenCreated: number;
             /** Format: int64 */
-            hiddenDependencies?: number;
+            hiddenDependencies: number;
             /** Format: int64 */
-            hiddenDependents?: number;
+            hiddenDependents: number;
             /** Format: int64 */
-            hiddenPolicyReferrers?: number;
+            hiddenPolicyReferrers: number;
             /** @description A business domain a source outside every contract reports. Never fills businessDomain */
             inferredBusinessDomain?: components["schemas"]["Fleet.InferredFact"];
             /** @description An owner a source outside every contract reports, as an owner key (team:<name> or dri:<name>). Never an owner claim; ownerProvenance is inferred only when no declared, attested or declared-via-target owner exists */
@@ -11000,7 +11005,7 @@ export interface components {
              * Format: int64
              * @description Replacements of this service whose workload you may not see
              */
-            replacesHidden?: number;
+            replacesHidden: number;
             /**
              * Format: int64
              * @description How many inferred services this service replaced
@@ -12860,7 +12865,7 @@ export interface components {
             /** Format: int64 */
             count: number;
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["ProductBreakItem"][] | null;
             /** Format: int64 */
             total: number;
@@ -13020,7 +13025,7 @@ export interface components {
              * Format: int64
              * @description When external systems or repositories are listed, how many the caller's permissions hide; never named
              */
-            hidden?: number;
+            hidden: number;
             /** @description With template only: golden paths catalogs hold that no registry publishes, inferred and listed apart from the declared ones; declaration declared leaves them out */
             inferredTemplates?: components["schemas"]["Fleet.InferredTemplateList"];
             /**
@@ -13485,9 +13490,9 @@ export interface components {
             expansions?: string[] | null;
             focus?: boolean;
             /** Format: int64 */
-            hiddenDependencies?: number;
+            hiddenDependencies: number;
             /** Format: int64 */
-            hiddenDependents?: number;
+            hiddenDependents: number;
             owner?: string;
             ref: components["schemas"]["ProductRef"];
             revisionState?: string;
@@ -13525,7 +13530,7 @@ export interface components {
             /** Format: int64 */
             hiddenObservedConsumers: number;
             /** Format: int64 */
-            hiddenProviders?: number;
+            hiddenProviders: number;
             observedConsumers: components["schemas"]["ProductObservedConsumersPreview"];
             providers: components["schemas"]["ProductOfferingProvidersPreview"];
             resources: components["schemas"]["ProductOfferingResourcesPreview"];
@@ -13585,7 +13590,7 @@ export interface components {
              * Format: int64
              * @description Consumers the caller's permissions hide; never named
              */
-            hiddenConsumers?: number;
+            hiddenConsumers: number;
             name: string;
             /** @description Empty for a cluster-scoped XR */
             namespace?: string;
@@ -13618,7 +13623,7 @@ export interface components {
              * Format: int64
              * @description Resources in namespaces or clusters the caller may not read; never named
              */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["ProductOfferingResource"][] | null;
             /** Format: int64 */
             total: number;
@@ -13881,7 +13886,10 @@ export interface components {
             fetchedAt?: string;
             /** @description How the cluster groups an inferred service, on list rows */
             group?: components["schemas"]["Fleet.InferredGroup"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Set, 0 included, on an offering list answer: the consumers the viewer may not see; absent where nothing counted them
+             */
             hiddenConsumers?: number;
             /** Format: int64 */
             hiddenProviders?: number;
@@ -14053,7 +14061,7 @@ export interface components {
             exactTargets: components["schemas"]["ProductRefPreview"];
             extensions: components["schemas"]["Fleet.RuntimePreview"];
             /** Format: int64 */
-            hiddenDependencies?: number;
+            hiddenDependencies: number;
             identity: components["schemas"]["Fleet.RevisionIdentity"];
             inferred?: components["schemas"]["Fleet.InferredField"][] | null;
             inferredCoverage?: components["schemas"]["Fleet.InferredCoverageRow"][] | null;
@@ -14169,7 +14177,7 @@ export interface components {
             fields?: components["schemas"]["Fleet.FieldsPreview"];
             findings: components["schemas"]["ProductAttributedFindingsPreview"];
             /** Format: int64 */
-            hiddenDependencies?: number;
+            hiddenDependencies: number;
             /**
              * Format: int64
              * @description The callers of this service your permissions hide, never named; 0 when none is hidden
@@ -14179,7 +14187,7 @@ export interface components {
              * Format: int64
              * @description At least this many resources this service uses come from providers you may not see; counted from your own contract and reports, never named
              */
-            hiddenProviders?: number;
+            hiddenProviders: number;
             /** @description A business domain a source outside every contract reports, set only when the service declares none. Never a domain */
             inferredBusinessDomain?: components["schemas"]["Fleet.InferredFact"];
             inferredFields: components["schemas"]["Fleet.InferredPreview"];
@@ -14202,7 +14210,7 @@ export interface components {
              * Format: int64
              * @description Replacements of this service whose workload you may not see
              */
-            replacesHidden?: number;
+            replacesHidden: number;
             /**
              * Format: int64
              * @description How many inferred services this service replaced
@@ -14288,9 +14296,9 @@ export interface components {
             byRevision?: components["schemas"]["Fleet.RevisionUsage"][] | null;
             createdServices: components["schemas"]["ProductRefPreview"];
             /** Format: int64 */
-            hiddenCreatedServices?: number;
+            hiddenCreatedServices: number;
             /** Format: int64 */
-            hiddenRequirements?: number;
+            hiddenRequirements: number;
             instantiate?: components["schemas"]["Fleet.TemplateInstantiation"];
             instantiateReason?: string;
             /** @description The ladder the services created from the golden path follow */
@@ -16099,6 +16107,16 @@ export interface components {
             medium: number;
             /** Format: int64 */
             unknown: number;
+        };
+        "Vuln.GateDecision": {
+            code?: string;
+            ids?: string[] | null;
+            message: string;
+            reason?: string;
+            /** @enum {string} */
+            result: "pass" | "fail" | "unknown";
+            /** Format: date-time */
+            scannedAt?: string;
         };
         "Vuln.OpenFinding": {
             fixedIn?: string;
@@ -19346,6 +19364,10 @@ export interface operations {
                 status?: ("affected" | "underInvestigation" | "unknown" | "notAffected" | "notFound")[] | null;
                 /** @description Only revisions a target runs */
                 running?: boolean;
+                /** @description Judge each item at a vulnerability gate: the promotion gate's verdict on it for the finding */
+                gate?: boolean;
+                /** @description With gate: the gate's severity floor as its Stages declare it; absent is the installation's */
+                minSeverity?: "critical" | "high" | "medium" | "low";
                 /** @description How old a scan may be before it reads scanTooOld, a Go duration such as 72h (default the installation's vulnerabilities.scanMaxAge, else 168h) */
                 maxScanAge?: string;
                 /** @description nextCursor of an earlier page with the same parameters; it answers while the snapshot holds the same content */

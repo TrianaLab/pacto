@@ -25,7 +25,7 @@ import type { Route } from '../../router.ts';
 import { famLabel, type Iface } from './canonical.ts';
 import { resolve, detail, audAbout, sourceAvailable } from './entity.ts';
 import { is, toneOf, wordOf } from '../states.ts';
-import { readAffected, readVGates, vexOf } from './vulns.ts';
+import { readAffected, readVGates, readGateJudged, gateInto, vexOf } from './vulns.ts';
 import type { RepositoryEntityDetail, RevisionEntityDetail } from '../../../lib/api.ts';
 import { versionOf, type SetDecl } from './settings.ts';
 import { actions } from '../../kit/acting.ts';
@@ -1054,9 +1054,10 @@ export async function readSettingsPage() { const [inst, audit, clusters, gates, 
 // audSection of the advisory: the Audit log about the services that carry it; #/vulnerabilities alone redirects
 export async function readVulnPage(r: Route) {
   const id = r.seg[1] ?? '';
-  if (!id) return { id, adv: null, gates: null };
+  if (!id) return { id, adv: null, gates: null, judged: null };
   const [adv, gates] = await Promise.all([readAffected(id), readVGates()]);
+  const judged = await readGateJudged(id, gateInto(gates));
   const aud = await audAbout([...new Set((adv?.items ?? []).filter((it) => vexOf(it).found).map((it) => it.service))], id);
-  return { id, adv, gates, aud };
+  return { id, adv, gates, aud, judged };
 }
 export async function readRepoPage(r: Route) { const path = r.seg.slice(1).join('/'); return { path, repo: await readRepository(path) }; }

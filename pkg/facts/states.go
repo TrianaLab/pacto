@@ -46,6 +46,8 @@ var States = map[string]map[string]Meaning{
 		"waiting": m("", "", "waiting"), "notrun": m("", "unknown", "notrun"),
 		// a check the Stage does not run: its evidence is not observable here, never a pass and never a failure (drawn hollow)
 		"nothere": m("", "none", "nothere"),
+		// a gate Pacto cannot judge (the vulnerability gate's unknown): never a pass
+		"unknown": m("unknown", "unknown"),
 	},
 	"verdict.result": {"Pass": m("ok", "✓ passed", "passes"), "Fail": m("err", "✕ failed", "fails"), "Unknown": m("", "? unknown")},
 	"gate.state":     {"holding": m("", "", "holding"), "unknown": m("", "", "unknown")},
@@ -399,7 +401,8 @@ var States = map[string]map[string]Meaning{
 	// an advisory's severity as one tone on every drawing of it
 	"advisory.severity": {"critical": m("err", ""), "high": m("err", ""), "medium": m("warn", ""), "low": m("warn", ""), "*": m("unknown", ""), "": m("unknown", "")},
 	// a service against a vulnerability gate: passes, blocked, or unknown until a person decides
-	"vulnGate.verdict": {"pass": m("ok", "passes"), "blocked": m("err", "blocked"), "*": m("unknown", "Unknown, waits for a person"), "": m("unknown", "Unknown, waits for a person")},
+	// (its words; its tone is the gate result's, gate.result: one tone for one gate verdict)
+	"vulnGate.verdict": {"pass": m("", "passes"), "fail": m("", "blocked"), "*": m("", "Unknown, waits for a person"), "": m("", "Unknown, waits for a person")},
 	// a change's impact gate on the changes page: its word and its chip's class
 	// (its tone is ciPlan.state's: a CI plan is the impact gate's verdict, one tone for one state; its chip reads tone.chip)
 	"impact.gate": {"clear": m("ok", "Clear"), "blocked": m("err", "Blocked"), "unverified": m("unknown", "Unverified"), "*": m("unknown", "Unknown"), "": m("unknown", "Unknown")},

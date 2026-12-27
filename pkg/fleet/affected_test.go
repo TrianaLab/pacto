@@ -430,3 +430,26 @@ func TestNewerRevisionFirstEitherWay(t *testing.T) {
 		t.Fatalf("newer first: got %d and %d", newerRevisionFirst(cur, old), newerRevisionFirst(old, cur))
 	}
 }
+
+// TestAffectedGateIsTheServersVerdict (RC06 debt 2): asked for a gate, every
+// item carries the promotion gate's own verdict for the finding at the
+// gate's floor (vuln.DecideFor), the one the advisory page reads: a carrier at
+// the floor fails, one whose evidence cannot tell is unknown, and a floor the
+// caller does not hold never passes a carrier. Without the ask no item does.
+func TestAffectedGateIsTheServersVerdict(t *testing.T) {
+	q := securityFleet(t)
+	if it := secItem(t, secAffected(t, q, AffectedQuery{Query: "CVE-2026-0001"}), "payments", "1.0.0"); it.Gate != nil {
+		t.Fatalf("a read that asks for no gate judges one: %+v", it.Gate)
+	}
+	a := secAffected(t, q, AffectedQuery{Query: "CVE-2026-0001", Gate: true, GateSeverity: vuln.SeverityLow})
+	if g := secItem(t, a, "payments", "1.0.0").Gate; g == nil || g.Result != vuln.ResultFail || g.Code != vuln.CodeVulnerabilityBlocksPromotion {
+		t.Errorf("a carrier at the floor: %+v", g)
+	}
+	if g := secItem(t, a, "ledger", "1.0.0").Gate; g == nil || g.Result != vuln.ResultUnknown {
+		t.Errorf("a revision with no SBOM: %+v", g)
+	}
+	inst := secAffected(t, q, AffectedQuery{Query: "CVE-2026-0001", Gate: true})
+	if g := secItem(t, inst, "payments", "1.0.0").Gate; g == nil || g.Result != vuln.ResultUnknown || g.Code != vuln.CodeVulnerabilityUnknown {
+		t.Errorf("a carrier at the installation's floor: %+v", g)
+	}
+}

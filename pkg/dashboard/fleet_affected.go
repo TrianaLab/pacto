@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
 // registerAffectedOperation registers which revisions a vulnerability or a
@@ -24,12 +25,14 @@ func (s *Server) registerAffectedOperation(api huma.API) {
 }
 
 type fleetAffectedInput struct {
-	Query      string   `query:"query" required:"true" doc:"A vulnerability id such as CVE-2026-0001, or package@range such as openssl@<3.0.8 or a pkg: purl"`
-	Status     []string `query:"status" enum:"affected,underInvestigation,unknown,notAffected,notFound" doc:"Only items with these statuses"`
-	Running    bool     `query:"running" doc:"Only revisions a target runs"`
-	MaxScanAge string   `query:"maxScanAge" doc:"How old a scan may be before it reads scanTooOld, a Go duration such as 72h (default the installation's vulnerabilities.scanMaxAge, else 168h)"`
-	Cursor     string   `query:"cursor" doc:"nextCursor of an earlier page with the same parameters; it answers while the snapshot holds the same content"`
-	PageSize   int      `query:"pageSize" minimum:"0" doc:"Items per page (0 = 50, at most 500)"`
+	Query       string   `query:"query" required:"true" doc:"A vulnerability id such as CVE-2026-0001, or package@range such as openssl@<3.0.8 or a pkg: purl"`
+	Status      []string `query:"status" enum:"affected,underInvestigation,unknown,notAffected,notFound" doc:"Only items with these statuses"`
+	Running     bool     `query:"running" doc:"Only revisions a target runs"`
+	Gate        bool     `query:"gate" doc:"Judge each item at a vulnerability gate: the promotion gate's verdict on it for the finding"`
+	MinSeverity string   `query:"minSeverity" enum:"critical,high,medium,low" doc:"With gate: the gate's severity floor as its Stages declare it; absent is the installation's"`
+	MaxScanAge  string   `query:"maxScanAge" doc:"How old a scan may be before it reads scanTooOld, a Go duration such as 72h (default the installation's vulnerabilities.scanMaxAge, else 168h)"`
+	Cursor      string   `query:"cursor" doc:"nextCursor of an earlier page with the same parameters; it answers while the snapshot holds the same content"`
+	PageSize    int      `query:"pageSize" minimum:"0" doc:"Items per page (0 = 50, at most 500)"`
 }
 
 // ProductAffected is the affected answer with the cursor of its next page.
@@ -49,7 +52,7 @@ func (s *Server) fleetAffected(ctx context.Context, in *fleetAffectedInput) (*fl
 	if err != nil {
 		return nil, huma.Error503ServiceUnavailable("fleet snapshot unavailable", err)
 	}
-	aq := fleet.AffectedQuery{Query: in.Query, Status: in.Status, Running: in.Running}
+	aq := fleet.AffectedQuery{Query: in.Query, Status: in.Status, Running: in.Running, Gate: in.Gate, GateSeverity: vuln.Severity(in.MinSeverity)}
 	if in.MaxScanAge != "" {
 		if aq.MaxScanAge, err = time.ParseDuration(in.MaxScanAge); err != nil {
 			return nil, huma.Error422UnprocessableEntity("maxScanAge is not a duration such as 72h", err)

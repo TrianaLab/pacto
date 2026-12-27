@@ -34,7 +34,6 @@ export type { AffectedItem };
 // One vulnerability gate on a ladder step: the environment it guards and its threshold (severity and scan age), as the
 // Stages declare it; a field they leave out is the installation's, unknown here.
 export type VGate = { into: string; th: VThreshold; rule: string };
-export type Verdict = { v: 'pass' | 'blocked' | 'unknown'; code: string; why: string };
 
 // Every revision that carries the advisory (affected, under investigation or cleared by VEX), then the first 50 Unknown
 // ones: a fleet with no SBOMs answers hundreds of Unknown rows, which must never push a carrier off the page. The table
@@ -58,24 +57,17 @@ export function vGatesOf(env: DeliveryEnvironments): VGate[] {
 // vexOf: one revision's state for the advisory, read once from its status word (every surface of an advisory reads it here)
 const vex = (it: AffectedItem, flag: string) => is('affected.status', it.status, flag);
 export const vexOf = (it: AffectedItem) => ({ found: !vex(it, 'notfound'), unknown: vex(it, 'unknown'), vex: vex(it, 'vex'), investigating: vex(it, 'investigating'), open: vex(it, 'open'), affected: vex(it, 'affected') });
-const SEV = ['critical', 'high', 'medium', 'low'];
-// atLeast: a finding of unknown severity meets every threshold, as the promotion gate reads it
-const atLeast = (s: string | undefined, min: string) => !s || s === 'unknown' || SEV.indexOf(s) <= SEV.indexOf(min);
-// gateVerdict: what the Stage's vulnerability gate says about one revision for this advisory, with the refusal code
-// an agent gets (VulnerabilityBlocksPromotion, ScanTooOld, EvidenceUnsigned, VulnerabilityUnknown)
-// a gate whose severity is the installation's (not read here) cannot say whether a carrier blocks: unknown, never a pass
-export function gateVerdict(it: AffectedItem, g: VGate): Verdict {
-  const min = g.th.severity;
-  if (vexOf(it).affected && it.coveredBy !== 'exception' && !min) return { v: 'unknown', code: 'VulnerabilityUnknown', why: `${pkgOf(it)} carries it (${it.severity ?? 'unknown severity'}); the gate's severity is the installation's, which Pacto does not read here` };
-  if (vexOf(it).affected && it.coveredBy !== 'exception' && min && atLeast(it.severity, min))
-    return { v: 'blocked', code: 'VulnerabilityBlocksPromotion', why: `${pkgOf(it)} carries it (${it.severity ?? 'unknown severity'}); no VEX statement or exception covers it` };
-  if (vexOf(it).unknown) {
-    const code = it.reason === 'scanTooOld' ? 'ScanTooOld' : it.reason === 'evidenceUnsigned' ? 'EvidenceUnsigned' : 'VulnerabilityUnknown';
-    return { v: 'unknown', code, why: it.reason === 'noSbom' ? 'no SBOM, so Pacto cannot tell what it carries; waits for a person' : `${it.reason ?? 'unknown'}; waits for a person` };
-  }
-  return { v: 'pass', code: '', why: vexOf(it).vex ? 'a VEX statement says the vulnerable code does not run' : it.coveredBy === 'exception' ? 'covered by an exception' : `below ${sevWords(g.th)}` };
-}
+// gateInto: the gate an advisory page judges at, the one into production, else the first a Stage declares
+export const gateInto = (gates: readonly VGate[] | null) => (gates ?? []).find((g) => isProd(g.into)) ?? (gates ?? [])[0];
+// readGateJudged: the running revisions that carry the advisory, each judged by the server at the gate's severity floor
+// (pkg/vuln GateFor: the promotion gate's own judgement, its refusal code and why); no page judges the gate itself
+export const readGateJudged = (id: string, g: VGate | undefined): Promise<ProductAffected | null> => (g ? soft(cached(`vulngate:${id}:${g.th.severity ?? ''}`, () =>
+  api.fleetAffected(id, 50, ['affected', 'underInvestigation', 'unknown', 'notAffected'], { running: true, gate: true, minSeverity: g.th.severity as 'critical' | 'high' | 'medium' | 'low' | undefined }))) : Promise.resolve(null));
 
+// gateRows: the gate strip, one box per service, each verdict the server's (AffectedItem.gate): its result, its refusal
+// code and why; a revision the server has not judged reads unknown, never a pass
+export const gateRows = (judged: ProductAffected | null) => perService(judged?.items ?? []).slice(0, 8)
+  .map((it) => ({ it, v: it.gate?.result ?? 'unknown', code: it.gate?.code ?? '', why: it.gate?.message ?? 'Pacto has not judged it yet' }));
 export const pkgOf = (it: AffectedItem) => (it.packages ?? []).map((p) => `${p.name}${p.version ? ' ' + p.version : ''}`).join(', ');
 export const revOf = (it: AffectedItem) => it.revision.version || it.revision.key.split('@').pop() || '';
 export const isProd = (env?: string) => /prod/i.test(env ?? '');

@@ -464,7 +464,9 @@ describe('the arrives-with routes (M10)', () => {
     // the advisory's counts are served (pkg/facts cve.*): the page draws what the facts answer, once they land
     const served: Record<string, [number, string]> = { 'cve.affected': [1, 'service'], 'cve.production': [1, 'service'], 'cve.vex': [1, 'service'], 'cve.owners': [1, 'owner'], 'cve.running': [1, 'service'] };
     api.facts.mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: served[key]?.[0] ?? 0, known: true, rows: [], unit: served[key]?.[1] ?? 'service', scope: {}, asOf: '' })) }));
-    const app0 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/vulnerabilities/CVE-1'), adv, gates: [{ into: 'prod', th: { severity: 'critical', maxScanAge: '168h' }, rule: '' }] } });
+    const app0 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/vulnerabilities/CVE-1'), adv, gates: [{ into: 'prod', th: { severity: 'critical', maxScanAge: '168h' }, rule: '' }],
+      // the gate strip draws the server's verdict on each running carrier (AffectedItem.gate), never its own
+      judged: { ...adv, items: [{ ...adv.items[0], gate: { result: 'fail', code: 'VulnerabilityBlocksPromotion', message: 'it carries it (critical); no VEX statement or exception covers it' } }] } } });
     for (let i = 0; i < 5; i++) await Promise.resolve();
     flushSync(); const v = document.body.innerHTML, vt = document.body.textContent ?? ''; unmount(app0); document.body.innerHTML = '';
     expect(v).toContain('1 service affected, 1 in production; 1 not affected (VEX)');

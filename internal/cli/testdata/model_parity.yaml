@@ -176,7 +176,7 @@ enums:
       core: [vuln.SeverityCritical, vuln.SeverityHigh, vuln.SeverityMedium, vuln.SeverityLow]
       cli: "n/a: the threshold is the settings key vulnerabilities.severityThreshold (pacto block plan settings/<name>), and a Stage's stricter spec.gates.vulnerabilities.minSeverity; pacto delivery plan cites the one it applied in the pacto.vulnerabilities verdict"
       mcp: "n/a: the threshold is the settings key vulnerabilities.severityThreshold (pacto_block_plan {kind: settings}); pacto_delivery_operation_plan cites the one it applied in the pacto.vulnerabilities verdict"
-      api: "n/a: the threshold is the settings key vulnerabilities.severityThreshold (POST /api/block/plan); POST /api/delivery/plan cites the one it applied in the pacto.vulnerabilities verdict"
+      api: ["GET /api/fleet/affected?minSeverity"]
       chart: [vulnerabilities.severityThreshold]
       dashboard: "pending: #600"
       docs: [docs/vulnerabilities.md]
