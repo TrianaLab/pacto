@@ -314,7 +314,7 @@ func standsForExternal(snap *fleet.FleetSnapshot, rec *fleet.ExternalRecord, s *
 		if r == nil || r.Contract == nil {
 			return false
 		}
-		id, ok := strings.CutPrefix(r.Contract.Service.Owner.Team, "external/")
+		id, ok := contract.ExternalVendorID(r.Contract.Service.Owner.Team)
 		return ok && slices.Contains(ids, id)
 	})
 }

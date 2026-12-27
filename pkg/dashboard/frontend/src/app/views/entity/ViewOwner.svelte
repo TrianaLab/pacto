@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { externalVendor, isTeamKey, teamOwnerKey } from '../../../lib/team.ts';
   import { toneWord } from '../../data/states.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
@@ -30,7 +31,7 @@
   import { live } from '../../../lib/live.svelte.ts';
   let { m }: { m: OwnerModel } = $props();
   // the outside system an owner external/<identity> is the vendor of (fleet ExternalVendor, U43)
-  const vendorOf = $derived(m.name.startsWith('external/') ? m.name.slice('external/'.length) : '');
+  const vendorOf = $derived(externalVendor(m.name));
   // the team's to-do count: the attention query with this team as the scope, the number Home shows with it selected
   let tin = $state<AttInput | null>(null);
   const tk = $derived(m.key.includes(':') ? m.key : ownerKey(m.name));
@@ -75,23 +76,23 @@
   };
   const rel = $derived(m.team?.relations);
   const tn = (l: { owner?: string; label?: string; dependencies?: number }) => {
-    const ext = l.owner?.startsWith('team:external/');
+    const ext = !!l.owner && isTeamKey(l.owner) && !!externalVendor(l.owner);
     const name = l.label || l.owner || '';
     return ext ? { label: name.replace(/^external\//, ''), sub: 'external system', tone: 'reference', href: detailHref('ext', name.replace(/^external\//, '')), edge: { label: plural(l.dependencies ?? 0, 'call') } }
-      : { label: name, sub: l.owner ? 'team' : 'owner unknown', tone: l.owner ? 'none' : 'unknown', ent: l.owner ? 'team:' + name : undefined, href: l.owner ? detailHref('team', name) : undefined, edge: { label: plural(l.dependencies ?? 0, 'call') } };
+      : { label: name, sub: l.owner ? 'team' : 'owner unknown', tone: l.owner ? 'none' : 'unknown', ent: l.owner ? teamOwnerKey(name) : undefined, href: l.owner ? detailHref('team', name) : undefined, edge: { label: plural(l.dependencies ?? 0, 'call') } };
   };
   // one unknown bucket per side (#600 M16 phase 11): every caller or callee with no owner is one 'Owner unknown' node
   type Rl = { owner?: string; label?: string; dependencies?: number };
   // the Owner unknown node's calls: the served team.unknownDependencies on that side (pkg/facts, the edges the relations sum)
   const UC = $derived(fact('team.unknownDependencies', { object: `${tk}|callers` })), UE = $derived(fact('team.unknownDependencies', { object: `${tk}|callees` }));
   const merged = (L: Rl[], U: typeof UC) => [...L.filter((l) => l.owner).map(tn), ...(L.some((l) => !l.owner) ? [{ label: 'Owner unknown', sub: 'no owner declared', tone: 'unknown', edge: { label: factSaid(U) } }] : [])];
-  const spec = $derived({ center: { label: m.name, sub: sev ? `${factSaid(S)} · ✕ ${sev.err} ▲ ${sev.warn}` : factSaid(S), tone: sev?.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? [], UC).slice(0, 6), right: merged(rel?.callees ?? [], UE).slice(0, 6) });
+  const spec = $derived({ center: { label: m.name, sub: sev ? `${factSaid(S)} · ✕ ${sev.err} ▲ ${sev.warn}` : factSaid(S), tone: sev?.err ? 'err' : 'accent', ent: teamOwnerKey(m.name) }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? [], UC).slice(0, 6), right: merged(rel?.callees ?? [], UE).slice(0, 6) });
 </script>
 
 <Crumb parts={[[m.name]]} />
 <!-- an owner team external/<identity> is the vendor of an outside system, no team here (U43): it names the system and is no
      owner a change goes to -->
-<PageHeader title={vendorOf ? m.name : `Team ${m.name}`} asOf={m.meta.asOf} code={m.code} verdict={sevSaid}>{#snippet sub()}<span {...figAttrs('services', m.name)}><FactFig f={S} /></span>{#if sev} · ✕ <span {...figAttrs('services.error', 'team:' + m.name)}><FactFig f={E} bare /></span> ▲ <span {...figAttrs('services.warning', 'team:' + m.name)}><FactFig f={W} bare /></span>{/if}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
+<PageHeader title={vendorOf ? m.name : `Team ${m.name}`} asOf={m.meta.asOf} code={m.code} verdict={sevSaid}>{#snippet sub()}<span {...figAttrs('services', m.name)}><FactFig f={S} /></span>{#if sev} · ✕ <span {...figAttrs('services.error', teamOwnerKey(m.name))}><FactFig f={E} bare /></span> ▲ <span {...figAttrs('services.warning', teamOwnerKey(m.name))}><FactFig f={W} bare /></span>{/if}{#each m.domains as d, i (d)}{i ? ', ' : ' · '}<a href={detailHref('dom', d)}>{d}</a>{/each}{/snippet}</PageHeader>
 <!-- round 3 W03 (RC02): "Ask for access" lands here naming what was asked for and how to ask -->
 {#if p.get('ask')}<p class="callout info" role="status" data-team-ask={p.get('ask')}>To use {p.get('ask')}, ask team {m.name} for access: Pacto has sent nothing yet. Its members and contact line are below.</p>{/if}
 

@@ -375,3 +375,27 @@ func TestSameOwnerKey(t *testing.T) {
 		}
 	}
 }
+
+// TestTeamOfKey (RC38): a team's owner key reads its team in TeamName's one form; a DRI key or a raw name is no team key.
+func TestTeamOfKey(t *testing.T) {
+	for key, want := range map[string]string{"team:payments": "payments", "team:payments-team": "payments", "team:Team/Risk": "risk"} {
+		if got, ok := TeamOfKey(key); !ok || got != want {
+			t.Errorf("TeamOfKey(%q) = %q, %v; want %q", key, got, ok, want)
+		}
+	}
+	for _, key := range []string{"dri:alice", "payments", "team:", ""} {
+		if got, ok := TeamOfKey(key); ok || got != "" {
+			t.Errorf("TeamOfKey(%q) = %q, %v; want no team", key, got, ok)
+		}
+	}
+}
+
+// TestExternalVendorID: owner.team external/<identity> names the outside system it is the vendor of.
+func TestExternalVendorID(t *testing.T) {
+	if id, ok := ExternalVendorID("external/stripe"); !ok || id != "stripe" {
+		t.Errorf("ExternalVendorID(external/stripe) = %q, %v", id, ok)
+	}
+	if _, ok := ExternalVendorID("payments"); ok {
+		t.Error("a team names no vendor")
+	}
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sameTeam } from '../../../lib/team.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { possessive, withArticle } from '../../kit/words.ts';
   import { figAttrs } from '../../data/figures.ts';
@@ -472,7 +473,7 @@
   const resolved = $derived(resolvedBy(pubPre, prereqs));
   const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment')), ...resolved]), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...backupChecks(c, offs, runsIn, scope && model ? scope : ''), ...secretChecks(c, offs, scope, me?.id, (id) => { sel = id; flow.reset(); }), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id, runsAs: model ? '' : adopting }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it with Discard in its row once you are done trying the change.` }] : [])]);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
-  const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
+  const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && !sameTeam(gwFacts[g].owner, model?.team) ? [{ name: g, owner: gwFacts[g].owner }] : [])));
   // the services that call it: the served set (RC10, ServiceModel callers), never one the builder joins itself
   const CALLERS = $derived(model ? fact(model.callers.key, { object: model.callers.object }) : null);
   const callers = $derived(CALLERS ? [...(rowKeys(CALLERS) ?? [])] : []);

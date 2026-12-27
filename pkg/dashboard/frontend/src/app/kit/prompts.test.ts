@@ -1,6 +1,7 @@
 // The Agent prompt text, word for word: each case gives the spec builder its inputs (team, consumers, version,
 // repository, payoff, plan), and the prompt has to be the one recorded in prompts.fixtures.json. The signed-in person,
 // asOf and completeness are set to the recorded ones.
+import { teamOwnerKey } from '../../lib/team.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
 import fixtures from './prompts.fixtures.json';
 import { apText, probSpec, readinessSpec, decSpec, fixAllSpec, envSpec, ownerPolicySpec, costSpec, emptySpec, actSpec, btnSpec, connJSON, promptCtx, agentTools, agtFor, type Problem } from './prompts.ts';
@@ -20,7 +21,7 @@ const P: Problem[] = [
 
 beforeEach(() => {
   Object.assign(promptCtx, { actor: 'alice@acme.io', asOf: fx.asof.html, completeness: fx.comp.html });
-  scope.mine = [{ label: fx.myteam.html, key: `team:${fx.myteam.html}` }];
+  scope.mine = [{ label: fx.myteam.html, key: teamOwnerKey(fx.myteam.html) }];
   history.replaceState(null, '', '#/');
 });
 

@@ -51,7 +51,7 @@ func TestOneIdentity(t *testing.T) {
 		me, _ := s.whoIsLooking(ctx, q)
 		var looking []string
 		for _, tm := range me.Teams {
-			if strings.HasPrefix(tm.OwnerKey, "team:") && !slices.Contains(looking, tm.OwnerKey) {
+			if _, ok := contract.TeamOfKey(tm.OwnerKey); ok && !slices.Contains(looking, tm.OwnerKey) {
 				looking = append(looking, tm.OwnerKey)
 			}
 		}

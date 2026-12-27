@@ -2168,7 +2168,7 @@ func buildSuggestions(c *contract.Contract, bundleFS fs.FS, valid bool, inferred
 	if team := c.Service.Owner.Team; pactify.OwnerHint(team) != "" {
 		suggestions = append(suggestions, Suggestion{
 			Message:  pactify.OwnerHint(team) + ".",
-			ToolCall: &ToolCall{Tool: "pacto_edit", Params: map[string]any{"owner": team[strings.Index(team, "/")+1:]}},
+			ToolCall: &ToolCall{Tool: "pacto_edit", Params: map[string]any{"owner": contract.TeamName(team)}},
 		})
 	}
 

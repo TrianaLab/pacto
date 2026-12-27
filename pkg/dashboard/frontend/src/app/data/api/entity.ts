@@ -6,6 +6,7 @@
 // The dashboard's addresses stay canonical: a segment containing ':' is a key as-is, otherwise it is an exact-name lookup
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
+import { teamOwnerKey } from '../../../lib/team.ts';
 import { servicesQ } from '../population.ts';
 import { declareDoor } from '../../kit/doors.ts';
 import { teamKey } from './identity.ts';
@@ -369,7 +370,7 @@ export function serviceWords(fleet: Fact, yours: Fact | null): string {
 // teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
 // services are in, '' when none of them names one
 export function teamDomain(team: string): string {
-  const f = team ? fact('team.domains', { object: `team:${teamKey(team)}` }) : null;
+  const f = team ? fact('team.domains', { object: teamOwnerKey(team) }) : null;
   return f?.state === 'known' ? f.rows[0] ?? '' : '';
 }
 // ringOf: the fleet map's focus read of a service: how each caller it draws is dressed (a caller no contract declares is
@@ -862,7 +863,7 @@ export async function loadOwner(name: string) {
   if (!r || 'candidates' in r) return { name, candidates: r && 'candidates' in r ? r.candidates : [] };
   const d = await detail('owner', r.key);
   if (!d || !isOwnerDetail(d)) return { name, candidates: [] };
-  const team = await cached(`team:${r.key}`, () => api.fleetTeam(r.key)).catch(() => null);
+  const team = await cached(teamOwnerKey(r.key), () => api.fleetTeam(r.key)).catch(() => null);
   const names = (d.owner.services?.items ?? []).map(refName);
   const [problems, aud, ev, dlv, rp] = await Promise.all([problemsOf({ ownerKey: r.key }, d.entity.label, 500), audAbout(names, d.entity.label), feedAbout(names), readEnvironments().catch(() => null),
     cached(`repos:${r.key}`, () => api.fleetEntities({ kinds: ['repository'], ownerKey: r.key, limit: 30 })).catch(() => null)]);

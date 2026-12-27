@@ -1,6 +1,7 @@
 // The one humanizer (unified audit round 1, U24, RC22): every code, enum, key, id and identity a page shows as text goes
 // through it, so raw machine strings appear only behind Code. Each rule is one family; human() applies the one that
 // matches the whole value and leaves a value that is already words as it is.
+import { TEAM_KEYS, teamSaid } from '../../lib/team.ts';
 import { actorWord } from '../../lib/format.ts';
 import { localClock, durText } from './kit.ts';
 import { GATE_WORDS, DRAWN_AS, GATE_ID, WHO_APPROVES } from './vocab.ts';
@@ -143,7 +144,7 @@ export const humanText = (s: string): string => localClock(digest(actorWord(fiel
   .replace(/[^\s"'()]*%[0-9A-Fa-f]{2}[^\s"'()]*/g, decodePct)
   .replace(API_PATH, "$1Pacto's API")
   .replace(CODE_HEAD, (m, pre: string, code: string, c: string) => (BRAND.has(code) ? m : pre + c.toUpperCase()))
-  .replace(/\bteam:([a-z0-9][\w-]*)/g, 'team $1').replace(/\bpod-spec\b/g, 'pod spec')
+  .replace(TEAM_KEYS, (k) => teamSaid(k)).replace(/\bpod-spec\b/g, 'pod spec')
   // R8-19 (RC38): what nobody owns reads 'no owner' (W.noOwner), never the server's Unclaimed
   .replace(/\bUnclaimed\b/g, 'No owner').replace(/\bunclaimed\b/g, 'without an owner')
   .replace(LEVEL_RE, (_, a: string, b: string) => `from "${LEVEL_WORDS[a]}" to "${LEVEL_WORDS[b]}"`)

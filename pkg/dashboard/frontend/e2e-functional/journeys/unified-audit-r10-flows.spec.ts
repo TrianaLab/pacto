@@ -4,6 +4,7 @@
 // envModes.test.ts (RC69, every mode x option), kit/time.test.ts (RC34), kit/OwnerLine.test.ts (RC63) and
 // data/api/identity.shape.test.ts (RC38).
 import { test, expect, open, view, LIVE } from './lib';
+import { teamKey } from '../../src/lib/team.ts';
 
 test.describe('UC-REFUSALS', () => {
   test.skip(LIVE, 'the demo personas');
@@ -109,6 +110,6 @@ test.describe('UC-OWNERS', () => {
     const asks = view(page).locator('[data-ask]:visible');
     expect(await asks.count(), 'one ask per screen').toBeLessThanOrEqual(1);
     const hrefs = await view(page).locator('a[href^="#/teams/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
-    expect(hrefs.filter((h) => /teams\/(team[-%]|.*-team$)/.test(h)), 'a team link with another spelling').toEqual([]);
+    expect(hrefs.filter((h) => { const n = decodeURIComponent(h.replace(/^#\/teams\//, '').split(/[?#]/)[0]); return teamKey(n) !== n; }), 'a team link with another spelling').toEqual([]);
   });
 });

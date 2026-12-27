@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { teamOwnerKey } from '../../lib/team.ts';
   import { possessive } from './words.ts';
   // WhoCan (unified audit round 1, U02, RC02): what a person who may not take an action sees in its place. It names who
   // can and offers a working ask (round 3, W03): a named member of the owning team, by email with the action and the object
@@ -29,7 +30,7 @@
     if (!team) return;
     let live = true;
     // a host that cannot read teams (a test's api, a static export) keeps the team page alone
-    void Promise.resolve().then(() => readOnce('fleetTeam', `team:${team}`)).then((t) => { const m = (t?.members ?? []).find((x) => x.email); if (live && m) ask = { name: m.identity, email: m.email! }; }, () => {});
+    void Promise.resolve().then(() => readOnce('fleetTeam', teamOwnerKey(team))).then((t) => { const m = (t?.members ?? []).find((x) => x.email); if (live && m) ask = { name: m.identity, email: m.email! }; }, () => {});
     return () => { live = false; };
   });
   const subject = $derived(what ? `Please ${what}` : `A change to something team ${a.who} owns`);

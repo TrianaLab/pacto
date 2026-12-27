@@ -1,8 +1,9 @@
 package facts
 
 import (
-	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // TestOneTeamComparison (RC38, property): the scope of the caller's own teams (callersTeams, which lists the ladder and
@@ -17,7 +18,7 @@ func TestOneTeamComparison(t *testing.T) {
 		c := Caller{Mode: "shared", Teams: []string{mine}, User: "ana"}
 		for _, n := range []string{"commerce", "billing"} {
 			for _, scope := range spell(n) {
-				if !strings.HasPrefix(scope, "team:") {
+				if _, ok := contract.TeamOfKey(scope); !ok {
 					continue // a scope names owner keys
 				}
 				own, may := callersTeams(&c, scope), MayOf(c, scope, "edit").Allowed

@@ -4,10 +4,24 @@ import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { teamKey } from './identity.ts';
+import { sameTeam, teamOwnerKey } from '../../../lib/team.ts';
 
 const { cases } = JSON.parse(readFileSync(join(__dirname, '../../../../../../contract/testdata/team-names.json'), 'utf8')) as { cases: [string, string][] };
 
 it('teamKey is contract.TeamName on every case', () => {
   expect(cases.length).toBeGreaterThan(5);
   for (const [in_, want] of cases) expect(teamKey(in_), in_).toBe(want);
+});
+
+// the one comparison and the one key are the same table read: a team in any spelling, label or key, is one team, so a
+// scope arriving as team:payments-team is the reader's payments and a gate rule never offers a team it already holds
+it('sameTeam and teamOwnerKey read every case as its one team', () => {
+  for (const [in_, want] of cases) {
+    if (!want) { expect(sameTeam(in_, want), in_).toBe(false); continue; }
+    expect(sameTeam(in_, want), in_).toBe(true);
+    expect(sameTeam(teamOwnerKey(in_), want), in_).toBe(true);
+    expect(sameTeam(teamOwnerKey(in_), teamOwnerKey(want)), in_).toBe(true);
+    expect(teamOwnerKey(in_), in_).toBe(teamOwnerKey(want));
+  }
+  expect(sameTeam('team:payments', 'team:checkout')).toBe(false);
 });

@@ -13,7 +13,7 @@ import { mapAnswer } from '../../lib/fleetMap/testkit.ts';
 import { ownerModel, domainModel } from './api/entity.ts';
 import { serveFacts, settle, type Served } from './facts.testkit.ts';
 import golden from './testdata/facts-demo.json';
-import { teamKey } from '../../lib/team.ts';
+import { isTeamKey, ownerName, sameTeam } from '../../lib/team.ts';
 import demoMap from './testdata/map-demo.json';
 
 const served = golden as unknown as Served;
@@ -29,7 +29,7 @@ let app: ReturnType<typeof mount> | null = null;
 afterEach(() => { if (app) unmount(app); app = null; document.body.innerHTML = ''; });
 // the error figure a page draws: Home's row by its data-fact span, a page header by its verdict or its ✕
 // RC38: a team key names its team in every spelling (team:checkout-team is the group team:checkout), as the server reads it
-const same = (a: string, b: string) => a === b || (a.startsWith('team:') && b.startsWith('team:') && teamKey(a.slice(5)) === teamKey(b.slice(5)));
+const same = (a: string, b: string) => a === b || (isTeamKey(a) && isTeamKey(b) && sameTeam(a, b));
 const homeRow = (key: string) => { const label = realGroups('team').concat(realGroups('domain')).find((g) => same(g.key, key))?.label || key; const a = document.querySelector(`#map-list li a[data-ent$=":${label}"]`) as HTMLElement | null; return a?.closest('li')?.querySelector('[data-fact="services.error"]')?.textContent?.match(/✕\s*(\d+)/)?.[1] ?? (a ? '0' : null); };
 
 // the lists are pages of the served teams.attention and domains.attention rows (kit/FactList): page until the row is drawn
@@ -49,7 +49,7 @@ describe('one key, one number on every page (R11-01)', () => {
     await pagedTo(team, 'olp', '#/?group=team');
     const onHome = homeRow(team);
     unmount(app); app = null; document.body.innerHTML = '';
-    const d = { meta, entityStatus: es, entity: { kind: 'owner', key: team, label: team.slice(team.indexOf(':') + 1) }, owner: { services: { total: 0, items: [] } } };
+    const d = { meta, entityStatus: es, entity: { kind: 'owner', key: team, label: ownerName(team) }, owner: { services: { total: 0, items: [] } } };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
     await settle();
     const onPage = document.querySelector('.ph')?.textContent?.match(/(\d+) (?:services? (?:has|have) an error|errors?)/)?.[1] ?? document.querySelector('.ph')?.textContent;
@@ -100,7 +100,7 @@ describe('services.warning: one number on Home and the team page', () => {
     const a = document.querySelector(`#map-list li a[data-ent$=":${realGroups('team').find((g) => g.key === team)?.label || team}"]`) as HTMLElement | null;
     const onHome = a?.closest('li')?.querySelector('[data-fact="services.error"]')?.textContent?.match(/▲\s*(\d+)/)?.[1];
     unmount(app); app = null; document.body.innerHTML = '';
-    const d = { meta, entityStatus: es, entity: { kind: 'owner', key: team, label: team.slice(team.indexOf(':') + 1) }, owner: { services: { total: 0, items: [] } } };
+    const d = { meta, entityStatus: es, entity: { kind: 'owner', key: team, label: ownerName(team) }, owner: { services: { total: 0, items: [] } } };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
     await settle();
     const onPage = document.body.textContent?.match(/▲ (\d+)/)?.[1];

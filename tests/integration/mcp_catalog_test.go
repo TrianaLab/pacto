@@ -16,6 +16,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/trianalab/pacto/v5/pkg/catalog"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // The catalog discovery E2E drives the shipped binary over stdio, exactly as an
@@ -569,7 +570,7 @@ func TestMCPFleetDemoSurface(t *testing.T) {
 		} `json:"entities"`
 	}
 	call("pacto_fleet_entities", map[string]any{"kind": "owner"}, &owners)
-	if len(owners.Entities) == 0 || !strings.HasPrefix(owners.Entities[0].Key, "team:") {
+	if len(owners.Entities) == 0 || !isTeamOwnerKey(owners.Entities[0].Key) {
 		t.Fatalf("pacto_fleet_entities kind=owner = %+v", owners.Entities)
 	}
 	var owner struct {
@@ -614,3 +615,6 @@ func TestMCPFleetDemoSurface(t *testing.T) {
 		t.Errorf("the child had to be signalled to stop; stderr:\n%s", stderr)
 	}
 }
+
+// isTeamOwnerKey reports whether key is a team's owner key, read by contract.TeamOfKey.
+func isTeamOwnerKey(key string) bool { _, ok := contract.TeamOfKey(key); return ok }

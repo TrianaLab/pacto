@@ -29,6 +29,7 @@ import { viewOnlyNow } from './flows/perm.ts';
 import { todoKeyOfRow } from './factRows.ts';
 import { scope, ownerKey } from '../kit/scope.ts';
 import { teamSaid } from './api/identity.ts';
+import { sameTeam } from '../../lib/team.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -366,7 +367,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   // V09 RC32: a team scope reads whether it holds any service; the person's own inbox joins only their own scope, so another
   // team's page never lists their decisions
   const team = sq.scope === 'teams' && !service ? sq.teams ?? '' : '';
-  const own = !team || scope.teams.some((t) => ownerKey(t) === team || t === team);
+  const own = !team || scope.teams.some((t) => sameTeam(ownerKey(t), team));
   const factScope = service ? { service } : sq.teams ? { team: sq.teams } : sq.scope === 'teams' ? { team: scope.teams.map(ownerKey).join(',') } : {};
   // RC02: each part's served rows are what the model lists (membership), read whole up to the attention list's own limit
   const part = (key: string) => soft(factNow(key, { ...factScope, rows: TODO_READ })).then((f) => (f?.state === 'known' ? f.rows : null));

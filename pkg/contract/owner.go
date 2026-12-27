@@ -172,6 +172,25 @@ func (o Owner) IsKey(key string) bool {
 	return k != "" && SameOwnerKey(k, key)
 }
 
+// TeamOfKey is the team an owner key names, in TeamName's one form (team:payments-team reads payments), and whether key
+// is a team's owner key at all: the one reading of a team key, so no caller tests a team: prefix by hand (RC38).
+func TeamOfKey(key string) (string, bool) {
+	k, err := ParseOwnerKey(key)
+	if err != nil || k.Kind != OwnerKindTeam {
+		return "", false
+	}
+	return TeamName(k.Value), true
+}
+
+// externalOwnerPrefix marks an owner team that is an external system's vendor: owner.team external/stripe names Stripe.
+const externalOwnerPrefix = "external/"
+
+// ExternalVendorID is the external system an owner team names as its vendor (external/stripe reads stripe), and whether
+// it names one: the one reading of that form.
+func ExternalVendorID(owner string) (string, bool) {
+	return strings.CutPrefix(owner, externalOwnerPrefix)
+}
+
 // SameOwnerKey reports whether two owner keys name one owner: the same kind, and for a team the same TeamName (RC38: one
 // comparison rule for every team key, whoever spelled it), for a DRI the same value.
 func SameOwnerKey(a, b string) bool {
@@ -237,16 +256,13 @@ func (o Owner) ContactSet() []OwnerContact {
 
 // MatchesFilter reports whether the query matches team, DRI, or any contact value.
 func (o Owner) MatchesFilter(q string) bool {
+	// free text over every value the block holds, as written: a search, never an identity (that is IsKey)
 	q = strings.ToLower(q)
-	if strings.Contains(strings.ToLower(o.Team), q) || strings.Contains(strings.ToLower(o.DRI), q) {
-		return true
-	}
+	values := []string{o.Team, o.DRI}
 	for _, c := range o.Contacts {
-		if strings.Contains(strings.ToLower(c.Value), q) {
-			return true
-		}
+		values = append(values, c.Value)
 	}
-	return false
+	return slices.ContainsFunc(values, func(v string) bool { return strings.Contains(strings.ToLower(v), q) })
 }
 
 // The owner names the contract accepts, as owner.team and owner.dri.
@@ -267,12 +283,19 @@ func ValidDRIName(s string) bool { return driNameRE.MatchString(s) }
 func ValidSlug(s string) bool { return k8sname.Label(s) }
 
 // TeamName is a team reference in the one form every record is keyed by (R13-08, RC38): the one team normaliser, every team comparison and record key reads it; no package trims a team- prefix or -team suffix of its own: team-commerce, team/commerce,
-// commerce-team and team:commerce all read commerce.
+// commerce-team, teams/commerce and team:commerce all read commerce.
 // Spaces count as a separator (Team Bookings, payments team), and inner spaces read as hyphens.
 func TeamName(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	sep := func(r rune) bool { return r == '-' || r == '/' || r == ':' || unicode.IsSpace(r) }
-	for r, ok := strings.CutPrefix(s, "team"); ok && r != "" && sep(rune(r[0])); r, ok = strings.CutPrefix(s, "team") {
+	for {
+		r, ok := strings.CutPrefix(s, "team")
+		if ok && strings.HasPrefix(r, "s/") { // teams/ is the path form of the same prefix
+			r = r[1:]
+		}
+		if !ok || r == "" || !sep(rune(r[0])) {
+			break
+		}
 		s = strings.TrimLeftFunc(r, sep)
 	}
 	for r, ok := strings.CutSuffix(s, "team"); ok && r != "" && r[len(r)-1] != ':' && sep(rune(r[len(r)-1])); r, ok = strings.CutSuffix(s, "team") {

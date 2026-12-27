@@ -9,12 +9,13 @@
 import { nav, toast } from '../ui.svelte.ts';
 import { scope, afterTeams, runPending } from './scopeState.svelte.ts';
 import { teamRef } from './acting.ts';
+import { isOwnerKey } from '../../lib/team.ts';
 export { scope };
 // ownerKey is the owner key a team label in ?show= names: one of the reader's own is the key /api/me paired it with (a
 // DRI's dri: included), a label that is already a key stays as it is, and any other team is named through the one team
 // normaliser (teamRef). RC38: the server matches a team key in every spelling (contract.SameOwnerKey), so team:commerce
 // reads the fleet's team:commerce-team
-export const ownerKey = (label: string): string => scope.mine.find((t) => t.label === label)?.key ?? (/^(team|dri):/.test(label) ? label : teamRef(label) ?? '');
+export const ownerKey = (label: string): string => scope.mine.find((t) => t.label === label)?.key ?? (isOwnerKey(label) ? label : teamRef(label) ?? '');
 
 // the Audit log reads Showing as every other page does (unified audit round 1, U37: one scope selector)
 const SHOW_PAGES = ['', 'delivery', 'metrics', 'audit', 'me'];

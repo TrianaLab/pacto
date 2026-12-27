@@ -196,7 +196,7 @@ func TestOneIdentityOverTheDemo(t *testing.T) {
 				}
 				var looking []string
 				for _, tm := range me.Teams {
-					if strings.HasPrefix(tm.OwnerKey, "team:") && !slices.Contains(looking, tm.Label) {
+					if _, ok := contract.TeamOfKey(tm.OwnerKey); ok && !slices.Contains(looking, tm.Label) {
 						looking = append(looking, tm.Label)
 					}
 				}
@@ -215,7 +215,7 @@ func TestOneIdentityOverTheDemo(t *testing.T) {
 				// included, so carol's commerce is the fleet's team:commerce-team
 				in := facts.Input{Q: w.fold.cur.Load(), Live: srv.FactsLive(context.Background(), w.fold.cur.Load())}
 				for _, tm := range me.Teams {
-					if !strings.HasPrefix(tm.OwnerKey, "team:") {
+					if _, ok := contract.TeamOfKey(tm.OwnerKey); !ok {
 						continue
 					}
 					for _, key := range []string{"services", "todo.view", "todo.review"} {

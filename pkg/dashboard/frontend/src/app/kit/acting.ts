@@ -4,7 +4,7 @@
 // publish); the kit only asks and shows. Nothing is done client-side: until the data layer answers, the plan is empty
 // and confirming says it cannot be done here.
 import { ui, openDialog, closeDialog, toast } from '../ui.svelte.ts';
-import { teamKey } from '../../lib/team.ts';
+import { teamOwnerKey, isTeamKey } from '../../lib/team.ts';
 import type { ActionPlan } from './prompts.ts';
 import { holding, cancelHold, HOLD_CANCELLED } from '../../lib/transport.ts';
 import { PLATFORM, draftAuthors, type Access } from '../../lib/session.svelte.ts';
@@ -149,11 +149,11 @@ export type Want = { owner?: string | null | undefined; ref?: ObjRef; verb: Verb
 export type ObjRef = `${string}:${string}` | 'mine';
 export const objRef = (kind: string, name: string): ObjRef => `${kind}:${name}`;
 // teamRef: what a team a served record names owns (a decision's deciders, a platform object): never a page's own guess
-export const teamRef = (team: string | null | undefined): ObjRef | null => (team ? `team:${teamKey(team)}` : null);
-export const PLATFORM_REF: ObjRef = 'team:platform';
+export const teamRef = (team: string | null | undefined): ObjRef | null => (team ? teamOwnerKey(team) : null);
+export const PLATFORM_REF: ObjRef = teamOwnerKey('platform');
 export const MINE: ObjRef = 'mine';
 // refWhat: the object a reference names, in words (its name), for a reason that names its object
-const refWhat = (ref: ObjRef): string => (ref === MINE || ref.startsWith('team:') ? 'it' : ref.slice(ref.indexOf(':') + 1).split('/')[0] || 'it');
+const refWhat = (ref: ObjRef): string => (ref === MINE || isTeamKey(ref) ? 'it' : ref.slice(ref.indexOf(':') + 1).split('/')[0] || 'it');
 // refKey: the person.may owner part for a reference ('' when the page names no object: the no-owner rule)
 const refKey = (ref: ObjRef | null | undefined): string => (ref ? `@${ref}` : '');
 // hidden (R10-14): the operation does not apply to the object's state (Re-approve on a cluster already available, Withdraw

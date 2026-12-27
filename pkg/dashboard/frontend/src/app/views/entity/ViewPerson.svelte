@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { teamOwnerKey } from '../../../lib/team.ts';
   // viewPerson: the teams a person belongs to and what they decided lately, from the owner policy, the IdP
   // group mapping and the contracts that name them.
   import { ROLE_SAID } from '../../data/shell/identity.ts';
@@ -24,7 +25,7 @@
   const spec = $derived({
     center: { label: m.id, sub: ident, tone: 'accent' },
     lt: 'Member of',
-    left: teams.slice(0, 7).map((t) => ({ label: t.label, sub: `${role(t.role)} · ${t.provenance}`, tone: m.probs?.[t.ownerKey]?.sev ?? 'none', pk: m.probs?.[t.ownerKey]?.pk, ent: 'team:' + t.label, href: detailHref('team', t.label), edge: { label: role(t.role) } })),
+    left: teams.slice(0, 7).map((t) => ({ label: t.label, sub: `${role(t.role)} · ${t.provenance}`, tone: m.probs?.[t.ownerKey]?.sev ?? 'none', pk: m.probs?.[t.ownerKey]?.pk, ent: teamOwnerKey(t.label), href: detailHref('team', t.label), edge: { label: role(t.role) } })),
     // with no decision lately the right side is not drawn: an empty side once read as a "?" (flow audit M6)
     ...(acts.length ? { rt: 'Recent decisions', right: acts.map((a) => ({ label: a.subject || a.what, sub: `${a.what} · ${asOfText(a.at)}`, tone: 'none', href: a.href ?? undefined, edge: { label: a.what } })) } : {}),
   });

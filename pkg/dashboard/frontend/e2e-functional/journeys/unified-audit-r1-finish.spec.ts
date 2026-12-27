@@ -3,6 +3,7 @@
 import fs from 'fs';
 import * as yaml from 'js-yaml';
 import { test, expect, open, view, api } from './lib';
+import { teamOwnerKey } from '../../src/lib/team.ts';
 
 test.describe('UC-AUDIT', () => {
   test('[UC-AUDIT] edge: U39 the CSV export writes every time on the reader clock with its offset', async ({ page }) => {
@@ -273,7 +274,7 @@ test.describe('UC-AUDIT', () => {
       await open(page, `#/audit?show=${encodeURIComponent(t)}`);
       await expect(view(page).locator('.show-f .show-btn')).toContainText(t);
       const n = await total();
-      const want = (await api(page, 'GET', `/api/audit?limit=1&scope=teams&teams=${encodeURIComponent('team:' + t)}`)).body as { total: number };
+      const want = (await api(page, 'GET', `/api/audit?limit=1&scope=teams&teams=${encodeURIComponent(teamOwnerKey(t))}`)).body as { total: number };
       expect(n, `${t}: the page counts what the API counts for the team`).toBe(want.total);
       expect(n, `${t}: never more than the whole log`).toBeLessThanOrEqual(all);
       if (n < all) narrower = true;

@@ -1,9 +1,10 @@
 // cold test 10 B5: the approval policy line is generated from the approval rule, the decision page lists who can approve
 // with an Ask them action, and the decision page, the operation toast and the confirm dialog say the one rule.
+import { teamOwnerKey } from '../../lib/team.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
-vi.mock('./api/entity.ts', async (orig) => ({ ...(await orig<typeof import('./api/entity.ts')>()), resolve: async (_k: string, name: string) => ({ key: `team:${name}` }) }));
+vi.mock('./api/entity.ts', async (orig) => ({ ...(await orig<typeof import('./api/entity.ts')>()), resolve: async (_k: string, name: string) => ({ key: teamOwnerKey(name) }) }));
 import { api } from '../../lib/api.ts';
 import { approvalLine, teamsOf, approversOf, askSaid } from './approvalRule.ts';
 import { ui } from '../ui.svelte.ts';
