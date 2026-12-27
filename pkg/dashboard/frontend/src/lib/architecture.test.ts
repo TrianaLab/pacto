@@ -268,3 +268,48 @@ describe('JSON modules', () => {
     expect(bare("import S from '../x/states.json';\nimport G from './g.json' with { type: 'json' };")).toEqual(["import S from '../x/states.json';"]);
   });
 });
+
+// The browser specs (e2e*/) import app modules that node loads natively and that no svelte-check run covers: a module that
+// needs Svelte's compiler (a .svelte file, or runes in a .svelte.ts) fails the whole shard at load ($state is not defined),
+// and a name the module no longer exports fails it too (FAMILY after familyOf replaced it). Both are judged here, on every
+// spec's imports into src, transitively.
+describe('the browser specs import only what node runs', () => {
+  const ROOT = join(SRC, '..');
+  const specs = readdirSync(ROOT, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith('e2e')).flatMap((e) => {
+    const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((x) => (x.isDirectory() ? (x.name === 'node_modules' ? [] : walk(join(d, x.name))) : /\.(ts|mts)$/.test(x.name) ? [join(d, x.name)] : []));
+    return walk(join(ROOT, e.name));
+  }).filter((f) => /from\s+['"](\.\.\/)+src\//.test(readFileSync(f, 'utf8')));
+  const resolveFrom = (from: string, spec: string) => {
+    const f = join(from, '..', spec);
+    return [f, `${f}.ts`, join(f, 'index.ts')].find((c) => { try { return readdirSync(join(c, '..')).includes(c.slice(c.lastIndexOf('/') + 1)) && !c.endsWith('/'); } catch { return false; } });
+  };
+  // compiled: the chain from a spec to the first module that needs Svelte's compiler, '' for none
+  const compiled = (spec: string): string => {
+    const prev = new Map<string, string | null>([[spec, null]]), q = [spec];
+    while (q.length) {
+      const f = q.shift()!;
+      for (const m of readFileSync(f, 'utf8').matchAll(/^\s*import\s+(?!type\b)[^;]*?from\s+['"](\.{1,2}\/[^'"]+)['"]/gm)) {
+        const r = resolveFrom(f, m[1]);
+        if (!r || prev.has(r)) continue;
+        prev.set(r, f);
+        if (/\.svelte(\.ts)?$/.test(r)) { const chain: string[] = []; for (let x: string | null | undefined = r; x; x = prev.get(x)) chain.unshift(relative(ROOT, x)); return chain.join(' -> '); }
+        if (r.endsWith('.ts')) q.push(r);
+      }
+    }
+    return '';
+  };
+  it('finds the specs that import the app', () => {
+    expect(specs.length).toBeGreaterThan(3);
+  });
+  it('no spec reaches a module that needs the Svelte compiler', () => {
+    expect(specs.map(compiled).filter(Boolean)).toEqual([]);
+  });
+  it('every name a spec imports from the app exists', async () => {
+    const ts = (await import('typescript')).default;
+    const program = ts.createProgram(specs, { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowImportingTsExtensions: true, resolveJsonModule: true, noEmit: true, skipLibCheck: true, types: ['node'] });
+    // the import diagnostics alone: no module, no such export
+    const IMPORT = new Set([2305, 2307, 2614, 2724, 2459, 2460]);
+    const bad = specs.flatMap((f) => program.getSemanticDiagnostics(program.getSourceFile(f)).filter((d) => IMPORT.has(d.code)).map((d) => `${relative(ROOT, f)}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`));
+    expect(bad).toEqual([]);
+  });
+});

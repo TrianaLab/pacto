@@ -36,7 +36,7 @@ describe('R9-13: every builder door round-trips (RC25)', () => {
 // R10-08 (RC25): a door's intent survives a reload. After the builder consumed every once-only intent (DOOR_ONCE) and
 // wrote the new service it started (draft=<name>, never consumed), the reloaded address still names the door's title and
 // the draft to reopen; an edit door reads Change or Propose a change from the one permission answer.
-import { editDoor } from './doors.ts';
+import { editDoor } from './acting.ts';
 describe('R10-08: every door survives a reload, and the edit door follows the permission answer (RC25)', () => {
   const DOORS: [string, string][] = [
     ['declare', declareDoor('shop/Deployment/legacy-billing', { name: 'legacy-billing' })],

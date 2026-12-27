@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { appReady } from './page';
 import { whitespaceCheck, oneOfEachFamily } from './whitespace';
-import { FAMILY, itemPk } from '../src/app/data/api/findings';
+import { familyOf, itemPk } from '../src/app/data/api/findings';
 
 // Why? answers on open and uses the screen (#600 M15o). For every finding family the demo fleet holds (the
 // finding catalog, data/api/findings.ts), the drill of one of its findings opens at 1440 and 390 with the cause in
@@ -14,7 +14,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await appReady(page, '/index.html?live=0#/');
     const fams = await oneOfEachFamily(page);
     expect(fams.length, 'the demo holds findings of several families').toBeGreaterThan(8);
-    expect(fams.map((it) => FAMILY[it.category]), 'an open advisory has its drill').toContain('security');
+    expect(fams.map((it) => familyOf(it.category)), 'an open advisory has its drill').toContain('security');
     expect(fams.some((it) => !it.service), 'an entity that is no service has its drill').toBe(true);
     const problems: string[] = [];
     for (const it of fams) {
@@ -26,7 +26,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await expect(page.locator('.drill .dcause .dc-next').first(), `${key}: the next step is on screen`).toBeInViewport();
       if (it.code) expect(await why.innerText(), `${key}: the cause is in words, not a code`).not.toContain(it.code);
       await page.waitForTimeout(300); // the neighbourhood read redraws the evidence once
-      for (const p of await whitespaceCheck(page)) problems.push(`${FAMILY[it.category]} ${key}: ${p}`);
+      for (const p of await whitespaceCheck(page)) problems.push(`${familyOf(it.category)} ${key}: ${p}`);
     }
     expect(problems, problems.join('\n')).toEqual([]);
   });

@@ -26,8 +26,8 @@
   import { changesLine, changeText, isBreaking, gateOf, svcTabs } from './changes.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import Act from '../../kit/Act.svelte';
-  import { editDoor, compareHref } from '../../kit/doors.ts';
-  import { may } from '../../kit/acting.ts';
+  import { compareHref } from '../../kit/doors.ts';
+  import { may, editDoor } from '../../kit/acting.ts';
 
   // mode: compare two revisions (''), or what happens if the service (with offering, every provider of a platform offering)
   // becomes unavailable, is removed or regressed; rev is the revision a regression names (a version or an artifact digest)
