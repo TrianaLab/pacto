@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wordOf } from '../../data/states.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { factNow } from '../../data/fact.svelte.ts';
@@ -96,8 +97,7 @@
   const cPts = $derived(series(B.map((b) => (b.coverage?.contracts?.judged ? Math.round((100 * (b.coverage.contracts.fullyDescribed ?? 0)) / b.coverage.contracts.judged) : null))));
   // afterHeadline: contract completeness from fleet-map's knowledge tally; none judged reads unknown
   const C = $derived(map.knowledge?.contractCompleteness);
-  const SECT: Record<string, string> = { interfaces: 'interface documents', configuration: 'configuration schema' };
-  const miss = $derived((C?.mostMissing ?? []).slice(0, 3).map((m) => `${SECT[m.section] ?? m.section} ${fmt(m.count)}`).join(' · '));
+  const miss = $derived((C?.mostMissing ?? []).slice(0, 3).map((m) => `${wordOf('completeness.name', m.section, m.section)} ${fmt(m.count)}`).join(' · '));
   const sev = $derived(attention.severities);
   const items = $derived(attention.items ?? []);
   const nErr = $derived(sev?.errors ?? 0);

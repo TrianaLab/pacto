@@ -93,7 +93,7 @@ export const unsignedBlock = (v?: string) => is('signer.verdict', v, 'unsigned')
 
 // sourceTone: a data source's status as its tone, the one rule (rounds 6 and 7 kept two: stale read unknown on the shell
 // pages and warn on the ax pages): available is fine, partial or stale warns, unavailable is unknown
-export const sourceTone = (status?: string) => toneOf('sourceTone.status', status) as 'ok' | 'warn' | 'unknown';
+export const sourceTone = (status?: string) => toneOf('source.status', status) as 'ok' | 'warn' | 'unknown';
 // registryRead: one registry of the Audit log, in words: how many events it holds, or Unknown
 export const registryRead = (r: { registry: string; state: string; events: number }) => `${r.registry}: ${isRead(r) ? plural(r.events, 'event') : 'Unknown'}`;
 

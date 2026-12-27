@@ -1,5 +1,6 @@
 <script lang="ts">
 import { changeTone } from '../../data/facts.ts';
+import { is, wordOf } from '../../data/states.ts';
   // aggDiff(): what changed from A to B, every change by section with the revision it landed in (added, removed or changed in), then
   // the same changes as a table. One fleet-compare answer; a change no compared step shows is listed as not comparable.
   import Fig from '../../kit/Fig.svelte';
@@ -46,7 +47,9 @@ import { changeTone } from '../../data/facts.ts';
   const shown = $derived(sections.filter(([, arr]) => arr.length));
   // a zero of Not comparable is no category: every change was compared (R8-18)
   const empty = $derived(sections.filter(([h, arr]) => !arr.length && h !== 'Not comparable').map(([h]) => h));
-  const verdict = $derived(cmp.classification === 'BREAKING' ? 'breaking' : cmp.completeness === 'partial' ? 'unknown' : cmp.classification === 'POTENTIAL_BREAKING' ? 'potentially breaking' : 'compatible');
+  // overall: a breaking change is breaking; otherwise a partial compare reads unknown, else the class's word (pkg/facts States)
+  const partial = $derived(is('change.classification', cmp.classification, 'breaks') ? '' : wordOf('compare.completeness', cmp.completeness));
+  const verdict = $derived(partial || wordOf('change.classification', cmp.classification, 'compatible'));
   const a = $derived(cmp.a.version || cmp.a.key), b = $derived(cmp.b.version || cmp.b.key);
   const vHref = (v: string) => `#/services/${encodeURIComponent(name)}/v/${v}`;
   const rows = $derived<Row[]>(all.map((c) => ({ ver: c.introducedBy?.version ? stepTag(c.type, c.introducedBy.version) : '', t: text(c) })));

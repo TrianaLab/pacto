@@ -57,9 +57,85 @@ var States = map[string]map[string]Meaning{
 	"history.outcome":    {"Superseded": m("", "", "superseded")},
 	"publishStep.status": {"published": m("ok", "", "published")},
 	// the sources Pacto reads, the registries of the Audit log, a repository's CI plan
-	"source.status":  {"available": m("ok", "", "available"), "partial": m("partial", ""), "stale": m("partial", "", "stale")},
+	// how much a source's egress or resources row read (fleet SourceRow.coverage): a row that names none is its source
+	"source.coverage": {"complete": m("ok", ""), "partial": m("warn", ""), "unavailable": m("unknown", ""), "*": m("unknown", ""), "": m("ok", "")},
+	// a source's status, and its tone on its cards (one key, RC06 debt 2): available is fine, unavailable or unread is
+	// unknown, partial or stale warns
+	"source.status": {
+		"available": m("ok", "", "available"), "partial": m("warn", ""), "stale": m("warn", "", "stale"), "unavailable": m("unknown", ""), "": m("unknown", ""), "*": m("warn", ""),
+	},
 	"registry.state": {"read": m("ok", "", "read"), "unknown": m("", "", "unknown")},
-	"ciPlan.state":   {"clear": m("ok", "checked"), "blocked": m("err", "blocked"), "unverified": m("", "unverified"), "none": m("", "no CI run")},
+	// a repository's CI plan, and a run record's gate verdict (one field, one key, RC06 debt 2): clear passes, blocked
+	// refuses, anything else is unknown, never checked
+	"ciPlan.state": {
+		"clear": m("ok", "checked"), "blocked": m("err", "blocked"), "unverified": m("unknown", "unverified"), "none": m("unknown", "no CI run", "norun"),
+		"unknown": m("unknown", "unknown"), "*": m("unknown", "unknown"), "": m("unknown", "unknown"),
+	},
+	// what calls Pacto in a repository's CI (fleet RepositoryFacts.caller): no CI run warns
+	"repo.caller": {
+		"old": m("", "CI on an old version (pacto-actions)"), "workflow": m("", "CI from its own workflow"), "none": m("warn", "No CI run", "norun"),
+		"*": m("", "CI unknown"), "": m("", "CI unknown"),
+	},
+	// RC06 debt 2: the words of every served field a page used to word in a table of its own
+	// a Pacto mode (InstallDetail.level): what it does, beside its name
+	"pacto.level": {
+		"observe": m("", "Pacto reads and checks"), "govern": m("", "Pacto also gates promotions and checks conformance"),
+		"platform": m("", "Pacto also serves offerings and installs producers"),
+	},
+	// a backup's kind, in words: anything unlisted is a backup
+	"backup.kind": {
+		"VolumeSnapshot": m("", "volume snapshot"), "Backup.velero.io": m("", "objects backup"), "Backup.postgresql.cnpg.io": m("", "database backup"),
+		"*": m("", "backup"), "": m("", "backup"),
+	},
+	// why Pacto offers a person no decision on an operation (AcceptRefusal.code)
+	"decision.refusal": {
+		"AgentsMayNotApprove": m("", "You are an agent: you may prepare this decision, and a person decides it."),
+		"OwnChange":           m("", "You proposed it, so you may not decide it. You can withdraw it."),
+		"NotYourTeam":         m("", "Only a person in one of the teams it is asked of may decide it."),
+		"FreshLoginRequired":  m("", "Sign in again to decide: the Stage asks for a fresh login."),
+		"NoApprovalRights":    m("", "You may not create approvals in this namespace."),
+		"PolicyUnknown":       m("", "Pacto could not read the published identity policy, so it offers no decision."),
+		"DecisionsNotServed":  m("", "This session may not decide."),
+		// the step's hold (delivery_step.go), the one rule every decision list and the Stage header read
+		"StagePaused": m("", "Nobody decides it while its Stage is paused: nothing applies there until Pacto reads the Stage again."),
+	},
+	// an SBOM's format by name
+	"sbom.format": {"spdx": m("", "SPDX"), "cyclonedx": m("", "CycloneDX")},
+	// why a revision has no vulnerability answer (AffectedItem.reason); none named is no evidence
+	"vuln.reason": {
+		"noSbom": m("", "no SBOM"), "notScanned": m("", "not scanned"), "scanTooOld": m("", "scan too old"), "evidenceUnsigned": m("", "evidence unsigned"),
+		"evidenceUnreadable": m("", "evidence unreadable"), "sbomTooLarge": m("", "SBOM too large"), "versionUnreadable": m("", "version unreadable"),
+		"indexIncomplete": m("", "index incomplete"), "": m("", "no evidence"),
+	},
+	// a recorded decision, as its outcome reads
+	"decision.recorded": {"reject": m("", "Rejected"), "approve": m("", "Approved"), "accept-unknown": m("", "Unknown accepted")},
+	// an entity's kind as a search hit names it; the kinds the map does not draw open their own page
+	"entity.kind": {
+		"service": m("", "Service"), "external": m("", "External system"), "owner": m("", "Team"), "domain": m("", "Domain"),
+		"offering": m("", "Offering", "ownPage"), "interface": m("", "Interface", "ownPage"), "adapter": m("", "Adapter", "ownPage"), "repository": m("", "Repository", "ownPage"),
+	},
+	// a status part by its name (StatusPart.name), as its check reads
+	"statusPart.name": {"contract": m("", "Contract valid"), "runtime": m("", "Runtime conforms"), "deps": m("", "Dependencies fit"), "health": m("", "Health")},
+	// how a change entered a revision (ChangeEvent.change), before its version
+	"change.step": {"added": m("", "added in"), "removed": m("", "removed in"), "modified": m("", "changed in"), "*": m("", "changed in"), "": m("", "changed in")},
+	// a data box action a person asks for
+	"provision.ask": {"restore": m("", "Ask for restore"), "backup": m("", "Ask for a backup")},
+	// where a team membership is read from (MeTeam.why)
+	"team.via": {
+		"contract-dri": m("", "declared in contracts"), "contract-contact": m("", "declared in contracts"), "owner-policy": m("", "owner policy"),
+		"idp": m("", "identity provider group"), "backstage": m("", "Backstage"),
+	},
+	// a contract section the fleet misses most, by its name
+	"completeness.name": {"interfaces": m("", "interface documents"), "configuration": m("", "configuration schema")},
+	// how a piece of evidence names an external system (fleet ExternalSource.provenance): inferred is drawn as inferred
+	"evidence.provenance": {"declared": m("ok", ""), "observed": m("ok", ""), "inferred": m("inferred", "", "inferred"), "*": m("unknown", ""), "": m("unknown", "")},
+	// a provenance marker: its letter and what it says (an unread provenance is unknown, never declared)
+	"provenance.mark": {"declared": m("", "D"), "accepted": m("", "A"), "attested": m("", "T"), "inferred": m("", "I"), "observed": m("", "O"), "*": m("", "?"), "": m("", "?")},
+	"provenance.said": {
+		"declared": m("", "Declared in pacto.yaml"), "accepted": m("", "Accepted: a person signed a proposed value"), "attested": m("", "Attested: a signed report from a producer"),
+		"inferred": m("", "Inferred: read from the workload or a catalog; never clears a gate"), "observed": m("", "Observed by a source"),
+		"*": m("", "Provenance unknown: Pacto reads no source for it"), "": m("", "Provenance unknown: Pacto reads no source for it"),
+	},
 	// a producer's state on one member cluster (a source's producers)
 	"producerCluster.state": {"missing": m("", "", "missing")},
 	// clusters, services, their compliance, conformance and vulnerabilities
@@ -87,8 +163,6 @@ var States = map[string]map[string]Meaning{
 	"scan.status": {"scanned": m("ok", ""), "*": m("warn", ""), "": m("warn", "")},
 	// a data source as the inferred view reads it: one that answered observed it, any other inferred it
 	"seen.status": {"available": m("ok", ""), "*": m("inferred", ""), "": m("inferred", "")},
-	// a data source's tone on its cards: available is fine, unavailable or unread is unknown, partial or stale warns
-	"sourceTone.status": {"available": m("ok", ""), "unavailable": m("unknown", ""), "": m("unknown", ""), "*": m("warn", "")},
 	// a producer on one member cluster, and its health word
 	"member.state": {
 		"installed": m("ok", "installed"), "missing": m("warn", "missing, needed"), "*": m("unknown", "not read"), "": m("unknown", "not read"),
@@ -112,9 +186,12 @@ var States = map[string]map[string]Meaning{
 	"acceptance.state":    {"counted": m("ok", ""), "verified": m("ok", ""), "*": m("err", ""), "": m("err", "")},
 	"acceptedBreak.state": {"counted": m("ok", ""), "*": m("err", ""), "": m("err", "")},
 	// a validation stage of a contract check
-	"checkStage.status": {"pass": m("ok", "passed"), "skip": m("unknown", "skipped"), "*": m("err", "failed"), "": m("err", "failed")},
+	"checkStage.status": {"pass": m("ok", "passed"), "skip": m("unknown", "skipped"), "fail": m("err", "failed"), "unverified": m("warn", "unverified"), "*": m("err", "failed"), "": m("err", "failed")},
 	// a compared change's classification as its chip's tone
-	"change.classification": {"BREAKING": m("del", "breaking"), "POTENTIAL_BREAKING": m("warn", "potentially breaking"), "NON_BREAKING": m("", "non-breaking")},
+	// a revision compare's completeness (RevisionCompare.completeness): a partial compare of a change that does not break
+	// reads unknown, never compatible
+	"compare.completeness": {"partial": m("unknown", "unknown")},
+	"change.classification": {"BREAKING": m("del", "breaking", "breaks"), "POTENTIAL_BREAKING": m("warn", "potentially breaking"), "NON_BREAKING": m("", "non-breaking")},
 	// a temporary environment's readiness when its phase names no word ("" unread)
 	"preview.ready": {"true": m("", "ready"), "false": m("", "starting"), "": m("", "state unknown")},
 	// one of Pacto's own Stages: verified, or not verified yet
@@ -122,7 +199,7 @@ var States = map[string]map[string]Meaning{
 	// a claim's provider version against the range the service accepts (Dep.rangeStatus)
 	"range.status": {"in-range": m("ok", "", "inside"), "out-of-range": m("warn", "", "outside")},
 	// the line to a claimed provider as its range reads: outside warns, unknown is unknown, inside or unread draws plain
-	"range.edge": {"out-of-range": m("warn", ""), "unknown": m("unknown", ""), "*": m("none", ""), "": m("none", "")},
+	"range.edge": {"in-range": m("none", ""), "out-of-range": m("warn", ""), "unknown": m("unknown", ""), "*": m("none", ""), "": m("none", "")},
 	// a declared claim's range verdict (fleet DeclaredClaim.RangeStatus): its word, and which side of the range it reads
 	"claim.rangeStatus": {"satisfied": m("", "fits", "inRange"), "unsatisfied": m("", "does not fit", "outOfRange"), "*": m("", "fit unknown"), "": m("", "fit unknown")},
 	// a promotion History lists, by its outcome
@@ -131,11 +208,14 @@ var States = map[string]map[string]Meaning{
 	},
 	// a consumer's lane in a change's impact: its compatibility verdict, or what an event does to it (breaks or not)
 	"consumer.compatibilityVerdict": {"incompatible": m("inc", ""), "compatible": m("ok", ""), "*": m("unk", ""), "": m("unk", "")},
-	"consumer.effect":               {"breaks": m("inc", ""), "*": m("unk", ""), "": m("unk", "")},
+	// what an event does to a consumer, every value the API serves (impact AffectedConsumer.effect): its lane and its word;
+	// breaks and attention (an external system it uses changed) are the ones a reader acts on
+	"consumer.effect": {
+		"breaks": m("inc", "Breaks", "hits"), "may-degrade": m("unk", "May degrade"), "attention": m("unk", "Problem", "hits"), "unknown": m("unk", "Unknown"),
+		"*": m("unk", "Unknown"), "": m("unk", "Unknown"),
+	},
 	// a station of a change's path where it is now, by the change's word (operation.outcome's, or waiting)
 	"station.state": {"failed": m("err", ""), "done": m("ok", ""), "waiting": m("wait", ""), "*": m("run", ""), "": m("run", "")},
-	// a repository's CI plan, and a run record's gate verdict: clear passes, blocked refuses
-	"ciPlan.verdict": {"clear": m("ok", ""), "blocked": m("err", ""), "*": m("unknown", ""), "": m("unknown", "")},
 	// a revision on a service's history by its class
 	"revision.class": {"breaking": m("err", ""), "held": m("warn", ""), "unknown": m("unknown", ""), "potential": m("unknown", ""), "*": m("ok", ""), "": m("ok", "")},
 	// where an affected revision runs, on the vulnerability ring: in production is a problem, anywhere else a warning
@@ -198,9 +278,12 @@ var States = map[string]map[string]Meaning{
 	"wave.state": {"verified": m("ok", "✓ verified"), "failed": m("err", "✕ failed"), "pending": m("wait", "⧗ pending"), "*": m("unknown", "? unknown"), "": m("unknown", "? unknown")},
 	// a gate's state on a ladder step, as a fact line and as a checklist row's tri-state
 	"ladderGate.said": {"clear": m("ok", "✓ clear"), "holding": m("wait", "⧗ holding"), "*": m("unknown", "? unknown"), "": m("unknown", "? unknown")},
-	"ladderGate.tri":  {"clear": m("ok", "OK"), "holding": m("err", "Problem"), "*": m("unknown", "Can't tell"), "": m("unknown", "Can't tell")},
+	"ladderGate.tri":  {"clear": m("", "OK"), "holding": m("", "Problem"), "*": m("", "Can't tell"), "": m("", "Can't tell")},
 	// an offering's availability in one environment
-	"offeringEnv.state": {"available": m("ok", "available"), "unavailable": m("err", "unavailable"), "*": m("unknown", "unknown"), "": m("unknown", "unknown")},
+	"offeringEnv.state": {
+		"available": m("ok", "available"), "degraded": m("warn", "degraded"), "unavailable": m("err", "unavailable"), "unknown": m("unknown", "unknown"),
+		"*": m("unknown", "unknown"), "": m("unknown", "unknown"),
+	},
 	// a drawing's model state: its word, tooltip tone, badge glyph and order (worst first), and a gate's word on a ladder
 	"isoNode.state": {
 		"ok": m("ok", "OK", "fine").ranked(4), "attention": m("warn", "Problem").ranked(2), "unknown": m("neutral", "Unknown").ranked(3), "breaking": m("err", "Breaking").ranked(1),
@@ -232,14 +315,9 @@ var States = map[string]map[string]Meaning{
 	// a page tone and a step's tone as a drawing's four states (its tone field): anything unlisted is unknown, never ok
 	"tone.iso": {
 		"err": m("breaking", ""), "warn": m("attention", ""), "unknown": m("unknown", ""), "inferred": m("unknown", ""), "none": m("unknown", ""), "ok": m("ok", ""),
-		"reference": m("ok", ""), "*": m("unknown", ""), "": m("unknown", ""),
+		"reference": m("ok", ""), "run": m("ok", ""), "*": m("unknown", ""), "": m("unknown", ""),
 	},
 	"stepTone.iso": {"warn": m("attention", ""), "wait": m("attention", ""), "unknown": m("unknown", ""), "ok": m("ok", ""), "*": m("unknown", ""), "": m("unknown", "")},
-	// a compliance status as a drawing's state, worst first: anything unlisted is unknown
-	"compliance.iso": {
-		"NonCompliant": m("breaking", "").ranked(1), "Warning": m("attention", "").ranked(2), "Unknown": m("unknown", "").ranked(3), "Compliant": m("ok", "").ranked(4),
-		"*": m("unknown", "").ranked(3), "": m("unknown", "").ranked(3),
-	},
 	// a finding's severity as the fleet map and a drill order and mark it: worst first, its glyph
 	"severity.rank":  {"error": m("err", "").ranked(1), "warning": m("warn", "").ranked(2), "info": m("", "").ranked(3)},
 	"severity.glyph": {"error": m("err", "✕"), "warning": m("warn", "▲"), "info": m("", "i")},
@@ -323,7 +401,8 @@ var States = map[string]map[string]Meaning{
 	// a service against a vulnerability gate: passes, blocked, or unknown until a person decides
 	"vulnGate.verdict": {"pass": m("ok", "passes"), "blocked": m("err", "blocked"), "*": m("unknown", "Unknown, waits for a person"), "": m("unknown", "Unknown, waits for a person")},
 	// a change's impact gate on the changes page: its word and its chip's class
-	"impact.gate": {"clear": m("ok", "Clear"), "blocked": m("err", "Blocked"), "unverified": m("unk", "Unverified"), "*": m("unk", "Unknown"), "": m("unk", "Unknown")},
+	// (its tone is ciPlan.state's: a CI plan is the impact gate's verdict, one tone for one state; its chip reads tone.chip)
+	"impact.gate": {"clear": m("ok", "Clear"), "blocked": m("err", "Blocked"), "unverified": m("unknown", "Unverified"), "*": m("unknown", "Unknown"), "": m("unknown", "Unknown")},
 	// a change on the delivery map and a target of an environment, as a glyph's tone and the glyph
 	"token.mark":  {"waiting": m("wait", "⧗"), "running": m("run", "→"), "moving": m("run", "→"), "held": m("warn", "▲"), "*": m("unknown", "?"), "": m("unknown", "?")},
 	"target.mark": {"current": m("ok", "✓"), "rolling": m("run", "→"), "held": m("warn", "▲"), "unknown": m("unknown", "?"), "*": m("unknown", "?"), "": m("unknown", "?")},

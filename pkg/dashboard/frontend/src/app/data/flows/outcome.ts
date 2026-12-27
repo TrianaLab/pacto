@@ -4,10 +4,10 @@
 // reads "nobody approved", and its reason is never lost between the confirm step and the record.
 import { actorWord } from '../../../lib/format.ts';
 import { localStamp } from '../../kit/kit.ts';
+import { wordOf } from '../states.ts';
 
 export type Approval = { by: string; decision: string; note?: string; authTime?: string; accessAt?: string };
 export type Recorded = { decision: 'reject' | 'approve' | 'accept-unknown'; verb: string; by: string; at: string; reason: string; text: string };
-const VERB: Record<Recorded['decision'], string> = { reject: 'Rejected', approve: 'Approved', 'accept-unknown': 'Unknown accepted' };
 
 // reasonSaid: a decision's reason as every surface says it
 export const reasonSaid = (r: string) => (r.trim() ? `Reason: ${r.trim()}` : 'No reason given');
@@ -20,6 +20,6 @@ export function recordedOutcome(approvals: readonly Approval[] | null | undefine
   if (!a) return null;
   const decision = a.decision as Recorded['decision'];
   const at = a.accessAt || a.authTime || '', by = actorWord(a.by), reason = (a.note ?? '').trim();
-  const text = `${VERB[decision]} by ${by}${at ? ' at ' + localStamp(at) : ''}${decision === 'reject' ? `. ${reasonSaid(reason)}.` : reason ? `. ${reasonSaid(reason)}.` : '.'}`;
-  return { decision, verb: VERB[decision], by, at, reason, text };
+  const text = `${wordOf('decision.recorded', decision)} by ${by}${at ? ' at ' + localStamp(at) : ''}${decision === 'reject' ? `. ${reasonSaid(reason)}.` : reason ? `. ${reasonSaid(reason)}.` : '.'}`;
+  return { decision, verb: wordOf('decision.recorded', decision), by, at, reason, text };
 }

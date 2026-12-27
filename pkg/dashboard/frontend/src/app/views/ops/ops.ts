@@ -35,8 +35,8 @@ export const NO_DATA = 'No data in this window';
 // reads NO_DATA for every one of them; a promotion with no publish record leaves time to prod Unknown.
 
 // A run record's gate verdict as the status word key.
-// (RC06) the server's: pkg/facts States ciPlan.verdict
-export const verdictTone = (v?: string) => toneOf('ciPlan.verdict', v);
+// (RC06) the server's: pkg/facts States ciPlan.state (a run's gate verdict is its CI plan's state, one key)
+export const verdictTone = (v?: string) => toneOf('ciPlan.state', v);
 
 // ── Audit log ──
 type Ev = import('../../data/api/audit.ts').AuditEvent;

@@ -34,7 +34,7 @@ export const findingTri = (it: Pick<AttItem, 'severity' | 'category'>): Tri =>
 // The mark a finding draws on every page (err, warn or unknown): a Can't tell finding is unknown whatever its severity,
 // so Home, the service, the team, the Why? drawer and the Stage never disagree about it.
 export const sevOf = (it: Pick<AttItem, 'severity' | 'category'>): 'err' | 'warn' | 'unknown' =>
-  findingTri(it) !== 'Problem' ? 'unknown' : toneOf('severity.rank', it.severity, 'warn') as 'err' | 'warn';
+  toneOf('tri.tone', findingTri(it)) !== 'err' ? 'unknown' : toneOf('severity.rank', it.severity) as 'err' | 'warn' | 'unknown';
 
 // A change the promoter will not move on: the service, the version, where it waits and the dimension that keeps it there.
 // why and href: the failing check in words ('Readiness 50, minimum 80: Problem') and the Stage it waits at, when the read names them

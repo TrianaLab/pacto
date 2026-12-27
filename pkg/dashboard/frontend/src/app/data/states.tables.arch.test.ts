@@ -15,15 +15,40 @@
 import { it, expect } from 'vitest';
 import ts from 'typescript';
 import STATES from '../../lib/generated/states.json';
+import OPENAPI from '../../lib/generated/openapi.json';
 import { sources, parsed, lineOf, unwrap } from '../arch.testkit.ts';
 
 // each served field's state words (its keys, the record's "" and the server's "*" left out)
-const FIELDS = Object.entries(STATES as Record<string, Record<string, unknown>>).map(([f, m]) => [f, new Set(Object.keys(m).filter((k) => k && k !== '*'))] as const);
+const WORDED = Object.entries(STATES as Record<string, Record<string, unknown>>).map(([f, m]) => [f, new Set(Object.keys(m).filter((k) => k && k !== '*'))] as const);
+// RC06 debt 2: every enum the API serves (lib/generated/openapi.json, the server's own contract), by where it is served. A
+// served field is known by its values, never by whether States words it yet: a table keyed by consumer.effect's four
+// values is a table of that field even when States words only one of them
+export const ENUMS: (readonly [string, Set<string>])[] = [];
+const seenEnum = (n: unknown, at: string): void => {
+  if (!n || typeof n !== 'object') return;
+  const o = n as Record<string, unknown>;
+  if (Array.isArray(o.enum) && o.enum.length >= 2 && o.enum.every((v) => typeof v === 'string')) ENUMS.push([`API field ${at}`, new Set(o.enum as string[])]);
+  for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object') seenEnum(v, k === 'properties' || k === 'items' ? at : at ? `${at}.${k}` : k);
+};
+seenEnum((OPENAPI as { components?: unknown }).components, '');
+// FIELDS: a state field, one whose values the server tones (a States key that gives one a tone), and every served enum
+// that holds two or more of such a key's words and all of them: a table of its values, whatever it holds, is the same
+// field's second vocabulary. A field the server only words (a kind, a source) is a vocabulary of words: a table of reader
+// words for it is one (READER), a table of pages per kind is no state
+const TONED = WORDED.filter(([f]) => Object.values((STATES as Record<string, Record<string, { tone?: string }>>)[f]).some((m) => m.tone));
+const FIELDS = [...TONED, ...ENUMS.filter(([, e]) => TONED.some(([, ws]) => ws.size >= 2 && [...ws].every((w) => e.has(w))))];
+const READER = [...WORDED, ...ENUMS];
+// SERVED: every state word the server serves or words
+const SERVED = new Set(FIELDS.flatMap(([, ws]) => [...ws]));
 const keyOf = (n: ts.PropertyName | ts.Expression): string | null =>
   ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isNumericLiteral(n) ? n.text : null;
 // fieldOf: the served field whose state words are two or more of keys, and most of them (a table of other things that
 // shares a word or two with a field, a dimension's name or a category, is no table of its states); '' when none
-const fieldOf = (keys: string[]) => FIELDS.find(([, ws]) => { const n = keys.filter((k) => ws.has(k)).length; return n >= 2 && 2 * n > keys.length; })?.[0] ?? '';
+const majority = (keys: string[]) => ([, ws]: readonly [string, Set<string>]) => { const n = keys.filter((k) => ws.has(k)).length; return n >= 2 && 2 * n > keys.length; };
+const fieldOf = (keys: string[]) => FIELDS.find(majority(keys))?.[0] ?? '';
+// readerText: a value a reader reads (words, never a route or an identifier): a table of reader words keyed by the values
+// of any served field (a States key or an API enum) words that field on the client (CALLER, KIND, EFFECT)
+const readerText = (e: ts.Expression): boolean => { const u = unwrap(e); return (ts.isStringLiteral(u) || ts.isNoSubstitutionTemplateLiteral(u)) && /^[A-Z]| /.test(u.text) && !/^[#/]/.test(u.text); };
 
 // TONES: the status tones the server ranks a state by (pkg/facts States tone.rank, tone.check, and the tones tone.chip
 // gives): ok, warn, err, wait, unknown; a table value that carries one assigns a state its meaning
@@ -50,7 +75,8 @@ function tableOf(n: ts.Node): string {
   if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'Map' && n.arguments?.[0] && ts.isArrayLiteralExpression(n.arguments[0]))
     pairs = n.arguments[0].elements.map((el) => (ts.isArrayLiteralExpression(el) && el.elements.length === 2 ? [keyOf(el.elements[0]), el.elements[1]] : [null, el]));
   if (!pairs || pairs.length < 2 || pairs.some(([k]) => k === null)) return '';
-  return fieldOf(pairs.map(([k]) => k!)) || (pairs.some(([, v]) => toneIn(v)) ? 'tones' : '');
+  const keys = pairs.map(([k]) => k!);
+  return fieldOf(keys) || (pairs.every(([, v]) => readerText(v)) ? READER.find(majority(keys))?.[0] ?? '' : '') || (pairs.some(([, v]) => toneIn(v)) ? 'tones' : '');
 }
 
 // a table is a lookup: a value read out of it by a key worked out at run time (T[x], T.get(x)), the table reached through
@@ -103,9 +129,10 @@ const wordsIn = (c: ts.Node): string[] => {
   return out;
 };
 const toneLit = (e: ts.Expression | undefined) => { const l = e && litOf(e); return l != null && toneWord(l); };
-// a vocabulary: two or more distinct state words compared (a tone compared to a tone is the served tone passed on) and
-// two or more branches that answer a tone
-const vocabulary = (words: string[], tones: number) => tones >= 2 && new Set(words.filter((w) => !TONES.has(w))).size >= 2;
+// a vocabulary: one branch that answers a tone on a comparison to a state word the server serves (a tone compared to a
+// tone is the served tone passed on). RC06 debt 2: keyed by what the branch does, toning a served state, never by how
+// many words it compares: sev === 'error' ? 'err' : 'warn' tones severity on the client as much as a three-word chain
+const vocabulary = (words: string[], tones: number) => tones >= 1 && words.some((w) => !TONES.has(w) && SERVED.has(w));
 
 export function branchOffenders(sf: ts.SourceFile): string[] {
   const bad: string[] = [];
@@ -149,6 +176,37 @@ it('no table of state words outside the server\'s States: every word, tone, glyp
   expect(bad, 'read the served meaning through data/states.ts (wordOf, toneOf, rankOf, glyphOf, toneColor); a meaning it lacks is added to pkg/facts States').toEqual([]);
 });
 
+// duplicateKeys (RC06 debt 2): two States keys that tone one served field. Two keys that share two or more words are of
+// one field when a served enum holds every word of both (the smallest such enum is the field); two keys that both give its values a tone are two meanings of one state unless
+// every value reads the same tone in both (a value's tone is its own, else the key's "*"; "" names none). One field, one
+// tone: ViewRepo toned a plan through ciPlan.verdict while the Runs list toned it through ciPlan.state.
+export function duplicateKeys(states: Record<string, Record<string, { tone?: string }>>, enums: readonly (readonly [string, Set<string>])[]): string[] {
+  const words = (k: string) => Object.keys(states[k]).filter((w) => w && w !== '*');
+  const tone = (k: string, v: string) => (v in states[k] ? states[k][v] : states[k]['*'])?.tone ?? '';
+  const toned = Object.keys(states).filter((k) => words(k).length && words(k).some((w) => tone(k, w)));
+  // fieldsOf: the smallest served enums that hold every word of both keys
+  const fieldsOf = (ws: string[]) => { const holds = enums.filter(([, e]) => ws.every((w) => e.has(w))); const min = Math.min(...holds.map(([, e]) => e.size)); return holds.filter(([, e]) => e.size === min); };
+  const bad: string[] = [];
+  for (const [i, a] of toned.entries()) for (const b of toned.slice(i + 1)) {
+    if (words(a).filter((w) => states[b][w]).length < 2) continue;
+    for (const [at, e] of fieldsOf([...words(a), ...words(b)])) {
+      const differ = [...e].filter((v) => tone(a, v) !== tone(b, v));
+      if (differ.length) bad.push(`${a} and ${b} tone ${at} two ways (${differ.join(', ')})`);
+    }
+  }
+  return [...new Set(bad)];
+}
+
+it('one served field is toned by one States key: no two keys give its values two tones (RC06 debt 2)', () => {
+  expect(duplicateKeys(S, ENUMS), 'keep one key per served field (pkg/facts States); a second word for a value is a word-only key').toEqual([]);
+});
+
+it('the duplicate-key rule sees two keys that tone one field', () => {
+  const en = [['API field Plan.state', new Set(['clear', 'blocked', 'unverified', 'none'])]] as const;
+  expect(duplicateKeys({ 'a.state': { clear: { tone: 'ok' }, blocked: { tone: 'err' }, unverified: {} }, 'a.verdict': { clear: { tone: 'ok' }, blocked: { tone: 'err' }, '*': { tone: 'unknown' } } }, en)).toHaveLength(1);
+  expect(duplicateKeys({ 'a.state': { clear: { tone: 'ok' }, blocked: { tone: 'err' } }, 'a.said': { clear: {}, blocked: {} } }, en)).toEqual([]);
+});
+
 it('the rule sees a table of state words however it is named, reached or written', () => {
   const hits = (code: string) => offenders(parsed('x.ts', code)).length;
   expect(hits("const WORD: Record<string, string> = { ok: 'fine', warn: 'warning', err: 'problem' }; const w = WORD[tone];")).toBe(1);
@@ -167,6 +225,10 @@ it('the rule sees a table of state words however it is named, reached or written
   expect(hits("const V = { pass: ['ok', 'passes'], blocked: ['err', 'blocked'], hmm: ['unknown', 'wait'] }; const t = V[g.v][0];")).toBe(1);
   expect(hits("const TKG = { zooming: ['wait', '⧗'], cruising: ['ok', '→'] }; TKG[t.st];")).toBe(1);
   expect(hits("const ALIASES = { pg: ['postgres'], db: ['database'] }; ALIASES[w];")).toBe(0);
+  // RC06 debt 2: a table of words for a served field's values is that field's second vocabulary, whatever States words of
+  // it yet (the pre-fix EFFECT: consumer.effect worded only breaks) and whatever the field (a repository's CI caller)
+  expect(hits("export const EFFECT: Record<string, string> = { breaks: 'Breaks', 'may-degrade': 'May degrade', attention: 'Problem', unknown: 'Unknown' }; EFFECT[c.effect || 'unknown'];")).toBe(1);
+  expect(hits("const CALLER: Record<string, string> = { old: 'CI on an old version (pacto-actions)', workflow: 'CI from its own workflow', none: 'No CI run' }; CALLER[c ?? ''];")).toBe(1);
   // a record of counts read by its names is no lookup
   expect(hits("const sum = { affected: 1, notAffected: 0, unknown: 2 }; const n = sum.affected + sum['unknown'];")).toBe(0);
 });
@@ -179,7 +241,11 @@ it('the rule sees a state vocabulary written as a ternary, an if chain or a swit
   expect(hits("function t(p) { if (p === 'Ready') return 'ok'; if (p.phase === 'Problem') { return 'err'; } return 'wait'; }")).toBe(1);
   expect(hits("function t(p) { switch (p) { case 'clear': return 'ok'; case 'blocked': return 'err'; default: return 'unknown'; } }")).toBe(1);
   expect(hits("const cls = (o) => (['failed', 'refused'].includes(o) ? 'h-err' : o === 'unverified' ? 'h-warn' : '');")).toBe(1);
-  // one word decided, a served tone passed on, a fact's read state or values that are no tones are no vocabulary
+  // RC06 debt 2: one served word toned is a vocabulary (the pre-fix TONE_OF in home/cause.ts)
+  expect(hits("const TONE_OF = (sev: string) => (sev === 'error' ? 'err' : 'warn');")).toBe(1);
+  expect(hits("function t(sev) { if (sev === 'error') return 'err'; return 'warn'; }")).toBe(1);
+  // a word the server never serves (a fetch's own kind), a served tone passed on, a fact's read state or values that are
+  // no tones are no vocabulary
   expect(hits("const t = f.kind === 'slow' ? 'warn' : 'err'; const u = s.tone === 'err' ? 'err' : s.tone === 'warn' ? 'warn' : 'ok';")).toBe(0);
   expect(hits("const n = f.state !== 'known' ? 'unknown' : String(f.total); const w = r.mode === 'auto' ? 'Auto' : r.mode === 'manual' ? 'Manual' : '';")).toBe(0);
 });

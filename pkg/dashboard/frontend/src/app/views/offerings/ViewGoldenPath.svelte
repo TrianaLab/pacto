@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toneOf } from '../../data/states.ts';
   import { svcKeyOfRow } from '../../data/factRows.ts';
   import FactList from '../../kit/FactList.svelte';
   import { figAttrs } from '../../data/figures.ts';
@@ -59,7 +60,7 @@
   // one answer for its signature (flow audit B4): the template's own status, else the newest Audit log record of it, which
   // the History tab draws (a page once said "signature Unknown" above a log that showed it signed)
   const newest = $derived(gp?.audit?.events?.[0]);
-  const sig = $derived(sigOf(gpSignature(t, newest)));
+  const sigStatus = $derived(gpSignature(t, newest)), sig = $derived(sigOf(sigStatus));
   const owner = $derived(gp?.d.service.ownership?.owner ?? '');
   // Edit in Build is a door: offered while the answer loads, Build's own actions read it again (RC85)
   const mayEdit = $derived(door(may({ owner: owner || PLATFORM, verb: 'publish' })));
@@ -99,7 +100,7 @@
   <!-- audit r3 W18: one definition of a golden path, the one the builder's start list reads (GP_IS) -->
   <p class="purpose" data-gp-is>{GP_IS}{edit ? '' : ` Start from it to get a service with what it brings; the platform team keeps it up to date.`}</p>
   {#snippet use()}<section class="gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><!-- R8-23 (RC67): one way forward on the page, Start from it; the raw command stays behind Code (PageHeader) -->{#if !edit}<p class="more" data-gp-how>Start from it names the service and its team, then publishes its first contract; {cmd ? 'the same command is under Code, for a terminal' : 'Pacto read no command for a terminal'}.</p>{/if}<p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p {...figAttrs('golden.services', name)} class="more">Who uses it: <FactFig f={GS} /> created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/snippet}{#snippet fig()}
-  {#snippet drawn(right: FocusNode[])}<Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: sig === 'signed' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />{/snippet}
+  {#snippet drawn(right: FocusNode[])}<Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: toneOf('signature.verdict', sigStatus) === 'ok' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />{/snippet}
   <Fig question="What does {name} start from, and what did it create?" {answer}>
     <FactList k="golden.services" at={{ object: name }} per={7} page="gsp" label="the services created from {name}">{#snippet list(rows)}{@render drawn(rightOf(rows))}{/snippet}{#snippet none()}{@render drawn([])}{/snippet}</FactList>
   </Fig>

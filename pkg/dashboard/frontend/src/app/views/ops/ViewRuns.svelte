@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wordOf } from '../../data/states.ts';
   import { joinParts } from '../../../lib/format.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { metricFact } from '../../data/facts.registry.ts';
@@ -36,8 +37,8 @@
   // the kind and the service; the short revision beside it is Code, never copy
   const runLabel = (r: RunRecord) => [r.type || r.kind, r.service].filter(Boolean).join(' ');
   const runName = (r: RunRecord) => [runLabel(r), rev(r)].filter(Boolean).join(' · ');
-  // the classification enum in words: NON_BREAKING reads non-breaking
-  const words = (x?: string) => (x ? x.toLowerCase().replace(/_/g, '-') : 'Unknown');
+  // the classification in the server's words (pkg/facts States change.classification)
+  const words = (x?: string) => wordOf('change.classification', x, x || 'Unknown');
   const actor = (r: RunRecord) => (r.actorClass ? ` · ${r.actorClass}${r.delegated ? ', delegated' : ''}` : '');
   const sub = (r: RunRecord) => joinParts([consumers(r) == null ? 'consumers unknown' : plural(consumers(r)!, 'consumer'), r.coverage ? `coverage ${r.coverage.completeness}` : '', r.heldFor ? 'held ' + ageWords(r.heldFor) : '']);
   const total = $derived(runs?.total ?? 0);

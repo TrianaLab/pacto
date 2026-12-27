@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryInflight, type DeliveryOperation, type StepEvaluation } from '../../lib/api.ts';
 import { stageOf, decisionOf } from './api/decision.ts';
+import { wordOf } from './states.ts';
 import { modelOf, isoDlv, decisionPlan, setHeld } from './api/delivery.ts';
 import Checklist from '../kit/Checklist.svelte';
 import { att, attention, decisionsOf } from './attention.svelte.ts';
@@ -62,7 +63,7 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
         return { facts: (q.keys ?? '').split(',').map((key) => served.find((f) => f.key === key) ?? { key, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' }) } as never;
       });
       const gatesIn = (step.gates ?? []).filter((g) => g.in);
-      const want = gatesIn.map((g) => `${g.type}:${g.result === 'notrun' ? 'unknown' : g.result}`);
+      const want = gatesIn.map((g) => `${g.type}:${wordOf('gate.result', g.result, g.result)}`);
       expect(want.length, 'the step carries gates').toBeGreaterThan(0);
       expect(want, 'a change on the step waits for a person').toContain('person:waiting');
 

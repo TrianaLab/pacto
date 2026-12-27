@@ -975,10 +975,9 @@ export function installSettingsActs() {
 }
 
 // A repository's words (508-S9): what calls Pacto in its CI and its last plan in the D9 words; unknown is never checked.
-const CALLER: Record<string, string> = { old: 'CI on an old version (pacto-actions)', workflow: 'CI from its own workflow', none: 'No CI run' };
-export const callerWord = (c?: string) => CALLER[c ?? ''] ?? 'CI unknown';
-// a repository's last CI plan in the server's words (pkg/facts States ciPlan.state, RC06); unknown is never checked
-export const planWord = (s?: string) => wordOf('ciPlan.state', s, 'unknown');
+// (pkg/facts States repo.caller and ciPlan.state, RC06): unknown is never checked
+export const callerWord = (c?: string) => wordOf('repo.caller', c);
+export const planWord = (s?: string) => wordOf('ciPlan.state', s);
 export const CALLER_NEXT = 'Move to trianalab/pacto@v5';
 type RepoDetail = RepositoryEntityDetail['repository'];
 // R9-31 (RC40): the run strip's caption, from the marks it draws (the newest 60, oldest first): how many of each word, so a

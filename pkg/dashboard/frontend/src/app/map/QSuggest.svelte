@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { is, wordOf } from '../data/states.ts';
   // The find box (qSuggest, qGlyph, qMark, qPick, find): type-ahead over the one search index the palette reads too
   // (data/shell/search.ts, R7-11 RC15), so both boxes find the same names. R14-16 (RC84): an outside system reads as one
   // (never under a domain or a team it does not belong to), and a count the index did not answer is left out, never 0. A team or domain groups the fleet view by it; a
@@ -12,8 +13,8 @@
   import { rankHits, searchText } from './rank.ts';
   import NoMatch from '../kit/NoMatch.svelte';
   type Hit = { key: string; kind: string; name: string; sub: string; inferred?: boolean; href: string };
-  // the kinds the map does not draw open their own page
-  const SUB: Record<string, string> = { offering: 'Offering', interface: 'Interface', adapter: 'Adapter', repository: 'Repository' };
+  // the kinds the map does not draw open their own page (pkg/facts States entity.kind)
+  const ownPage = (kind: string) => is('entity.kind', kind, 'ownPage');
   let text = $state('');
   let hits = $state<Hit[]>([]);
   let total = $state(0);
@@ -35,7 +36,7 @@
     t = setTimeout(async () => {
       const r = await searchIndex(searchText(s), 10).catch(() => null);
       if (n !== seq) return;
-      hits = rankHits((r?.entities ?? []).map((e) => ({ key: e.key, kind: e.kind, name: e.label, href: hitHref(e), sub: e.kind === 'domain' ? (e.services != null ? `Domain · ${plural(e.services, 'service')}` : 'Domain') : e.kind === 'owner' ? ((e.services ?? e.owned) != null ? `Team · ${plural((e.services ?? e.owned)!, 'service')}` : 'Team') : e.kind === 'external' ? ['Outside system', e.owner].filter(Boolean).join(' · ') : SUB[e.kind] ? [SUB[e.kind], e.owner].filter(Boolean).join(' · ') : [e.domain, e.owner].filter(Boolean).join(' · '), inferred: e.declaration === 'inferred' })), s);
+      hits = rankHits((r?.entities ?? []).map((e) => ({ key: e.key, kind: e.kind, name: e.label, href: hitHref(e), sub: e.kind === 'domain' ? (e.services != null ? `Domain · ${plural(e.services, 'service')}` : 'Domain') : e.kind === 'owner' ? ((e.services ?? e.owned) != null ? `Team · ${plural((e.services ?? e.owned)!, 'service')}` : 'Team') : e.kind === 'external' ? ['Outside system', e.owner].filter(Boolean).join(' · ') : ownPage(e.kind) ? [wordOf('entity.kind', e.kind), e.owner].filter(Boolean).join(' · ') : [e.domain, e.owner].filter(Boolean).join(' · '), inferred: e.declaration === 'inferred' })), s);
       total = r?.total ?? 0; act = hits.length ? 0 : -1; open = true; msg = r ? '' : 'Search did not answer';
     }, 150);
   }
@@ -43,7 +44,7 @@
   function clear() { text = ''; open = false; hits = []; msg = ''; clearTimeout(t); seq++; document.getElementById('q')?.focus(); }
   function pick(h: Hit) {
     text = h.name; open = false;
-    if (SUB[h.kind]) { location.hash = h.href; return; }
+    if (ownPage(h.kind)) { location.hash = h.href; return; }
     if (h.kind === 'domain' || h.kind === 'owner') { const g = h.kind === 'domain' ? 'domain' : 'team'; location.hash = homeHref({ group: g, [g]: h.name }); return; }
     // a service focuses the map on it; without a map or an answer it opens
     void focusService(h.name).then((ok) => { if (ok) (document.querySelector('#mapwrap .iso-stage') as HTMLElement | null)?.focus({ preventScroll: true }); else location.hash = svcLink({ name: h.name, external: h.kind === 'external' }); });

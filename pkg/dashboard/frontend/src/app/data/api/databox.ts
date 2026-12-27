@@ -5,7 +5,7 @@
 import { api } from '../../../lib/api.ts';
 import { runOk, runArrives } from '../builder/states.ts';
 import { cached } from '../core.ts';
-import { is, rankOf, toneOf } from '../states.ts';
+import { is, rankOf, toneOf, wordOf } from '../states.ts';
 import { builderHref } from '../../kit/doors.ts';
 import { releaseOf } from '../previews.ts';
 import { readEnvironments } from './fleet.ts';
@@ -352,8 +352,7 @@ export function restoreImpact(o: { box: string; svc: string; ns: string; where?:
 }
 // What holds a backup, in words (cold test 12 C11): every list of runs and the restore dialog say it this way, never as
 // Kind.group; an unknown kind reads as a backup
-const BACKUP_KIND: Record<string, string> = { VolumeSnapshot: 'volume snapshot', 'Backup.velero.io': 'objects backup', 'Backup.postgresql.cnpg.io': 'database backup' };
-export const backupKind = (kind?: string) => (kind ? BACKUP_KIND[kind] ?? 'backup' : 'backup');
+export const backupKind = (kind?: string) => wordOf('backup.kind', kind);
 // restoreRuns (unified audit round 1, U40, RC35): the backups a restore of one box offers, the box's own kind first: a
 // database backup, then a volume snapshot, and a namespace's objects backup (Velero) last, newest first within a kind.
 // The dialog preselects the first, so a database restore never starts from an objects backup while one of its own exists.
