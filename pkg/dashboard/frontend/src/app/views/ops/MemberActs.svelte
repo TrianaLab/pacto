@@ -18,6 +18,7 @@
   import { canAct } from '../../data/facts.ts';
   import { objRef, when } from '../../data/flows/perm.ts';
   import Refusal from '../../kit/Refusal.svelte';
+  import { refusalOf } from '../../data/errors.ts';
   type Props = { name: string; uid: string; keyID: string; repo: string; pending: boolean; canApprove?: boolean; envs?: string[]; remove?: boolean };
   // remove: false where the page header offers the removal under its More (R13-22, RC63: PageHeader dels)
   let { name, uid, keyID, repo, pending, canApprove: hub = true, envs = [], remove = true }: Props = $props();
@@ -40,7 +41,7 @@
       // a pending member goes on to its join, which ends at Joined; a joined one reads again in place
       if (pending) location.hash = '#/sources/add-cluster?cl=' + encodeURIComponent(name); else window.dispatchEvent(new Event('pacto:refresh'));
     }
-    catch (e) { const x = e as Error & { code?: string }; err = { code: x.code || 'Unknown', message: x.message }; } finally { busy = false; }
+    catch (e) { err = refusalOf(e); } finally { busy = false; } // the served refusal, read the one way (R15-fields)
   }
   const ask = () => { err = null; openDialog({ kind: 'custom', label: `${verb} ${name}`, body: confirm }); };
 </script>

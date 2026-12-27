@@ -106,6 +106,12 @@ it('the client-finding detector reads shapes and types, never names (R15-fields)
   const served = { path: join(SRCDIR, 'app', 'data', 'served.ts'), src: readFileSync(join(SRCDIR, 'app', 'data', 'served.ts'), 'utf8') };
   expect(at("export const f = (v: string) => (/x/.test(v) ? [{ code: 'VersionOutOfRange', text: `${v} is outside` }] : []);")).toEqual(['a finding built here']);
   expect(at("export const e = (v: string) => (v ? null : ['NameTaken', `${v} is taken`]);")).toEqual(['a finding built here']);
+  // a code word used as the default of a served code is a code made here, in or out of the catalog (R15-fields)
+  expect(at("export const r = (a: { code?: string; message?: string }) => ({ code: a.code ?? 'NoPlan', message: a.message });")).toEqual(['a finding built here']);
+  expect(at("export const r = (a: { code?: string }) => ({ code: a.code || 'Unknown' });")).toEqual(['a finding built here']);
+  expect(at("export const r = (a: { code: string; status: number }) => ({ code: a.code || String(a.status) });")).toEqual([]);
+  expect(at("export const r = (c: string, m: string) => ({ code: m ? c : 'Rejected', message: m });")).toEqual(['a finding built here']);
+  expect(at("export const r = (ok: boolean) => ({ code: ok ? 'Granted' : 'Denied' });")).toEqual([]);
   expect(at("import type { Finding } from '../data/served.ts'; export const c = { code: 'X' } as unknown as Finding;", [served])).toEqual(['a cast to the served Finding']);
   expect(at("import { fromServer } from '../data/served.ts'; export const c = fromServer({ code: 'NoBackup', message: 'm' });", [served])).toEqual(['a Finding made of words written here']);
   // (G1) by role, under any key: a catalog code with words under any key, a verdict word beside a code ({v, code, why})

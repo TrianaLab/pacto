@@ -253,6 +253,12 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
     if (ts.isBinaryExpression(x) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(x.operatorToken.kind)) return wordsLit(x.left) || wordsLit(x.right);
     return (ts.isStringLiteralLike(x) && /\s/.test(x.text)) || ts.isTemplateExpression(x);
   };
+  const fallbackCode = (e: ts.Expression): boolean => {
+    const x = bare(e);
+    // a choice whose one branch is a code word and the other a served value (rest.length ? code : 'Rejected') defaults it too
+    if (ts.isConditionalExpression(x)) return fallbackCode(x.whenTrue) || fallbackCode(x.whenFalse) || [[x.whenTrue, x.whenFalse], [x.whenFalse, x.whenTrue]].some(([a, b]) => codeLit(bare(a)) && !ts.isStringLiteralLike(bare(b)));
+    return ts.isBinaryExpression(x) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(x.operatorToken.kind) && (codeLit(bare(x.right)) || fallbackCode(x.right));
+  };
   const findingLit = (n: ts.Node): boolean => {
     if (ts.isObjectLiteralExpression(n)) {
       const props = n.properties.filter((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p));
@@ -261,6 +267,9 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
       const words = props.some((p) => p !== code && wordsLit(p.initializer)) || n.properties.some((p) => ts.isShorthandPropertyAssignment(p) && p.name.text === 'text');
       if (props.some((p) => catalogLit(p.initializer))) return true;
       if (codeLit(code?.initializer) && words) return true;
+      // a code made here when the served one is missing (r.code ?? 'NoPlan', bad.code || 'Unknown'): the server always sends
+      // the code it means, so a fallback code word is the client inventing one, catalog or not (R15-fields)
+      if (code && fallbackCode(code.initializer)) return true;
       return props.some((p) => verdictLit(p.initializer)) && !!code;
     }
     if (!ts.isArrayLiteralExpression(n) || n.elements.length < 2) return false;

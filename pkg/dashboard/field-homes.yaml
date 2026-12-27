@@ -2189,6 +2189,7 @@ api:
     "plan.predicted": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.provision": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.question": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.refusals": {today: "none", home: {page: stage, section: undo}}
     "plan.to": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.toVersion": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.type": {today: "UndoPanel", home: {page: stage, section: undo}}

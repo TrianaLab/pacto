@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // fakeDeclarer records what the routes hand it.
@@ -288,5 +289,25 @@ func TestDashboardRefusalEnumExcludesPRCodes(t *testing.T) {
 		if slices.Contains(enum, code) {
 			t.Errorf("the dashboard refusal enum lists %s", code)
 		}
+	}
+}
+
+// TestDeclareAnswerCarriesPlanOrRefusal (R15-fields): a declare answer with
+// neither a plan nor a refusal is answered Unplannable, so a page never words
+// a missing plan; a plan, a refusal and an error pass through as they are.
+func TestDeclareAnswerCarriesPlanOrRefusal(t *testing.T) {
+	answer := func(a *DeclareAnswer, err error) func(*http.Request, DeclareWorkload, DeclareInput) (*DeclareAnswer, error) {
+		return func(*http.Request, DeclareWorkload, DeclareInput) (*DeclareAnswer, error) { return a, err }
+	}
+	a, err := planOrRefusal(answer(&DeclareAnswer{}, nil))(nil, DeclareWorkload{}, DeclareInput{ServiceKey: "service:pay"})
+	if err != nil || a.Refusal == nil || a.Refusal.Code != refusal.Unplannable || !strings.Contains(a.Refusal.Message, "service:pay") {
+		t.Fatalf("%+v %v", a, err)
+	}
+	plan := &DeclareAnswer{Plan: &DeclarePlan{IntentDigest: "sha256:i"}}
+	if a, _ := planOrRefusal(answer(plan, nil))(nil, DeclareWorkload{}, DeclareInput{}); a.Refusal != nil {
+		t.Fatalf("%+v", a)
+	}
+	if _, err := planOrRefusal(answer(nil, errors.New("down")))(nil, DeclareWorkload{}, DeclareInput{}); err == nil {
+		t.Fatal("an error passes through")
 	}
 }

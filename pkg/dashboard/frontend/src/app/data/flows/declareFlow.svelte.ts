@@ -78,7 +78,8 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
         s.off = off;
         const c = { kind, name: pl?.service || o.name, ...(pl?.version ? { version: pl.version } : {}) } as unknown as BlockChangeBody;
         p = a.refusal || !pl
-          ? { c, plan: null, refused: { code: a.refusal?.code ?? 'NoPlan', message: a.refusal?.message || `Pacto has no plan to declare ${o.name}.` } }
+          // R15-fields: an answer with no plan always carries its refusal (the route's planOrRefusal): shown as served
+          ? { c, plan: null, refused: a.refusal! }
           : { c, refused: null, plan: { intentDigest: pl.intentDigest, declarations: pl.contract?.text ?? '', notes: [...(pl.unchanged ? [`${pl.service} is already declared at ${pl.unchanged}: nothing changes.`] : []), ...(pl.notes ?? [])].map((message) => ({ message })), ...(off ? { notPublishable: off } : {}) } as unknown as BlockPlan };
         planned = body;
       } catch (e) { p = { c: { kind, name: o.name } as unknown as BlockChangeBody, plan: null, refused: refusalOf(e), error: e }; }

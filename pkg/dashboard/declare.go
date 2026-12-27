@@ -305,7 +305,7 @@ func (s *Server) registerDeclareOperations(api huma.API) {
 				"credentials: pacto.yaml, pacto.inferred.yaml, the version, the proposed ranges, the drafts waiting and whether " +
 				"the person can sign here. It writes nothing. Signed-in and local viewers only.",
 			Tags: []string{"Fleet"},
-		}, func(in *DeclareInput) string { return in.ServiceKey }, d.Plan,
+		}, func(in *DeclareInput) string { return in.ServiceKey }, planOrRefusal(d.Plan),
 		d.CanWrite(), huma.Operation{
 			OperationID: "fleet-declare-accept",
 			Method:      http.MethodPost,
@@ -316,6 +316,19 @@ func (s *Server) registerDeclareOperations(api huma.API) {
 				"on the workload and writes only into the service's bundle repository.",
 			Tags: []string{"Fleet"},
 		}, func(in *DeclareAcceptInput) string { return in.ServiceKey }, d.Accept)
+}
+
+// planOrRefusal is plan with the guarantee every declare answer keeps
+// (R15-fields): it carries a plan or the refusal that says why it has none,
+// so no surface words a missing plan itself.
+func planOrRefusal(plan func(*http.Request, DeclareWorkload, DeclareInput) (*DeclareAnswer, error)) func(*http.Request, DeclareWorkload, DeclareInput) (*DeclareAnswer, error) {
+	return func(r *http.Request, w DeclareWorkload, in DeclareInput) (*DeclareAnswer, error) {
+		a, err := plan(r, w, in)
+		if err == nil && a.Plan == nil && a.Refusal == nil {
+			a.Refusal = Refused(refusal.New(refusal.Unplannable, RequestPath, "Pacto built no declaration plan for "+in.ServiceKey+" and named no reason: plan it again"))
+		}
+		return a, err
+	}
 }
 
 // declares reports whether the caller can be identified for a declaration:

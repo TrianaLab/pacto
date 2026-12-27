@@ -37,7 +37,7 @@
       "replicas": 99999
     },
     "code": "ParameterOutOfRange",
-    "path": "",
+    "path": "replicas",
     "message": "replicas must be between 0 and 1000, not 99999"
   },
   {
@@ -48,7 +48,7 @@
       "replicas": 15
     },
     "code": "ParameterOutOfRange",
-    "path": "",
+    "path": "replicas",
     "message": "replicas must be between 0 and 10, not 15: the namespace's pod quota leaves room for no more"
   },
   {
@@ -208,7 +208,7 @@
       "reason": ""
     },
     "code": "ReasonRequired",
-    "path": "",
+    "path": "reason",
     "message": "reason: say why it is frozen: the record keeps it"
   },
   {
@@ -330,7 +330,7 @@
       "pitr": "2026-12-17T05:00:00Z"
     },
     "code": "RestoreNotAllowed",
-    "path": "",
+    "path": "pointInTime",
     "message": "pointInTime 2026-12-17T05:00:00Z is no moment database can return to: the earliest moment it can return to is 2026-12-18T04:00:00Z: it recorded no changes before then"
   },
   {

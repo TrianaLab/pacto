@@ -76,7 +76,7 @@ describe('the day-2 operations dialog', () => {
   // round 3 W14, R15-forms: a freeze carries its reason, so a frozen Stage can say what holds it: the plan refuses an empty one
   it('asks Freeze for its reason: the plan refuses an empty one at the field', async () => {
     envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
-    vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted: 'Rejected', conflicts: ['ReasonRequired: reason: say why it is frozen: the record keeps it'] } as never);
+    vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted: 'Rejected', conflicts: ['ReasonRequired: reason: say why it is frozen: the record keeps it'], refusals: [{ code: 'ReasonRequired', path: 'reason', message: 'reason: say why it is frozen: the record keeps it' }] } as never);
     (await ready()).querySelector<HTMLButtonElement>('[data-op^="pause|"]')!.click();
     await settle();
     const dlg = document.querySelector('[role=dialog]')!;
@@ -415,7 +415,7 @@ describe('the Operations row follows the Stage', () => {
     apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
     const r = await row([{ frozen: false }]);
     // R15-forms: the plan is the one reason rule (pkg/delivery reasonRefusal): it refuses an empty reason at the reason
-    vi.spyOn(api, 'deliveryPlan').mockImplementation(((b: { reason?: string }) => Promise.resolve(b.reason ? { intentDigest: 'sha256:i', predicted: 'Approve' } : { predicted: 'Rejected', conflicts: [`ReasonRequired: ${FROZEN}`] })) as never);
+    vi.spyOn(api, 'deliveryPlan').mockImplementation(((b: { reason?: string }) => Promise.resolve(b.reason ? { intentDigest: 'sha256:i', predicted: 'Approve' } : { predicted: 'Rejected', conflicts: [`ReasonRequired: ${FROZEN}`], refusals: [{ code: 'ReasonRequired', path: 'reason', message: FROZEN }] })) as never);
     r.g.querySelector<HTMLButtonElement>('[data-op^="pause|"]')!.click();
     await settle();
     await vi.waitFor(() => { flushSync(); expect(document.querySelector('[role=dialog] [data-why-reason]')?.textContent).toBe(FROZEN); }, { timeout: 3000 });
@@ -580,7 +580,7 @@ describe('a data box\'s restore and backup dialogs', () => {
 
   // R15-forms: a moment is judged by the restore gate (the plan's pacto.restore verdict), never by a copy of its rule here
   const EARLY = 'pointInTime 2026-11-20T00:00:00.000Z is no moment database can return to: the earliest moment it can return to is 2026-12-01T00:00:00Z';
-  const gate = (plan: { mockImplementation: (f: (b: { restore?: { pointInTime?: string } }) => Promise<unknown>) => unknown }) => plan.mockImplementation(async (b) => ((b.restore?.pointInTime ?? '9') < '2026-12-01' ? { predicted: 'Rejected', verdicts: [{ gate: 'pacto.restore', result: 'Fail', message: EARLY, citation: { code: 'RestoreNotAllowed' } }] } : { intentDigest: 'sha256:r', predicted: 'Approve' }));
+  const gate = (plan: { mockImplementation: (f: (b: { restore?: { pointInTime?: string } }) => Promise<unknown>) => unknown }) => plan.mockImplementation(async (b) => ((b.restore?.pointInTime ?? '9') < '2026-12-01' ? { predicted: 'Rejected', verdicts: [{ gate: 'pacto.restore', result: 'Fail', message: EARLY, citation: { code: 'RestoreNotAllowed' } }], refusals: [{ code: 'RestoreNotAllowed', path: 'pointInTime', message: EARLY }] } : { intentDigest: 'sha256:r', predicted: 'Approve' }));
   it('cold test 11 B3: the restore gate refuses a moment outside the recovery record at the field, and the picker is bounded by it', async () => {
     const { open, plan } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
     gate(plan as never);
