@@ -887,6 +887,12 @@ describe('Delivery pages', () => {
     expect([...document.querySelectorAll('.aud-l1')].map((x) => x.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['alice@example.com approved s2 1.0.0 · prod', 'alice@example.com rejected s1 1.0.0 · prod']);
     expect(document.querySelector('[aria-label="Filter the events"]')).not.toBeNull();
     expect(document.querySelector<HTMLAnchorElement>('[data-hist-audit]')!.getAttribute('href')).toContain('env=prod');
+    // RC33: History's filters, never its free-text search or an open record
+    app && unmount(app);
+    app = mount(DlvHistoryView, { target: document.body, props: { page: page as never, asOf: '', route: route('/delivery/history?env=prod&q=payments&focus=sha256:1&actor=alice') } });
+    await settle();
+    const h = new URLSearchParams(document.querySelector<HTMLAnchorElement>('[data-hist-audit]')!.getAttribute('href')!.split('?')[1]);
+    expect([h.get('env'), h.get('actor'), h.get('q'), h.get('focus')]).toEqual(['prod', 'alice', null, null]);
     expect(document.body.textContent).not.toMatch(/automatic/);
     // R12-17 (RC33): History reads through the Showing scope, so it draws the Showing control as Now does
     expect(document.querySelector('.ph')!.textContent).toContain('Showing');

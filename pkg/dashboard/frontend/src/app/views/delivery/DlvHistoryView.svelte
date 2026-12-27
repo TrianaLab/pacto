@@ -15,7 +15,10 @@
   import type { CodeSpec } from '../../ui.svelte.ts';
   let { page, asOf, code = null, route, teams = null }: { page: AuditPage; asOf: string; code?: CodeSpec | null; route: Route; teams?: string[] | null } = $props();
   const events = $derived(page.events ?? []);
-  const audit = $derived(withQ('#/audit', { ...Object.fromEntries(route.query), type: PROMOTIONS, act: route.query.get('act') || PROMOTION_ACTS.join(','), hp: '' }));
+  // the Audit log with History's filters, each named (RC33): never the page's whole address, whose free-text search (q) and
+  // open record (focus) the Audit log would read as its own
+  const kept = (k: string) => route.query.get(k) ?? '';
+  const audit = $derived(withQ('#/audit', { show: kept('show'), actor: kept('actor'), env: kept('env'), range: kept('range'), reg: kept('reg'), sig: kept('sig'), obj: kept('obj'), type: PROMOTIONS, act: kept('act') || PROMOTION_ACTS.join(','), hp: '' }));
 </script>
 
 <script module lang="ts">
