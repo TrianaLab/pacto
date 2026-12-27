@@ -82,15 +82,13 @@ export function attentionTally(): Promise<ProductAttentionList> {
   const sq = scopeQuery();
   return cached(`attention1:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: 1 }));
 }
-const decisionOf = (stageOf: (ns: string, stage: string) => string) => (d: NonNullable<Awaited<ReturnType<typeof api.deliveryInflight>>['decisions']>[number]): Decision =>
-  ({ name: d.name, title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}`, stage: stageOf(d.namespace, d.stage) });
-// act is the decision's data-act id, approve:<namespace>/<name>, the id Delivery's confirmation plans
-// stage: the Stage page the decision is about, from the delivery read ('' when it names none Pacto can place)
-export type Decision = { name: string; title: string; why: string; outcome: string; service: string; mayDecide: boolean; act: string; stage?: string };
+const decisionOf = (d: NonNullable<Awaited<ReturnType<typeof api.deliveryInflight>>['decisions']>[number]): Decision =>
+  ({ name: d.name, title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), service: d.service ?? '', mayDecide: d.mayDecide });
+export type Decision = { name: string; title: string; service: string; mayDecide: boolean };
 // k: which total it is; n: its count
 export type HomeExtra = {
-  inflight: { decisions: Decision[]; complete: boolean } | null;
-  externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[]; total: number } | null;
+  inflight: { decisions: Decision[] } | null;
+  externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[] } | null;
   teams: string[];
   clusters: { hub: string; members: number; pending: string } | null;
   // what the signed-in person did today, from the Audit log by actor; no person, no list
@@ -143,15 +141,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
   const fleetWide = SCOPE.get() === 'fleet';
   // Now and what is in flight move without a new fleet snapshot (a promoter steps on its own), so every read asks again.
   const infP = soft(api.deliveryInflight(sq));
-  // where each decision's Stage is, so its row opens that Stage page too: the Stages of the decisions' services only, so a
-  // large fleet's every Stage is never read for a handful of rows
-  const dlvP = full ? Promise.resolve(null) : infP.then(async (inf) => {
-    const svcs = [...new Set((inf?.decisions ?? []).map((d) => d.service ?? '').filter(Boolean))].slice(0, 20);
-    if (!svcs.length) return null;
-    const rs = await Promise.all(svcs.map((service) => soft(readEnvironments({ service }))));
-    return { environments: rs.flatMap((r) => r?.environments ?? []) };
-  });
-  const [inf, ext, owners, cl, aud, st, ov, dlv] = await Promise.all([
+  const [inf, ext, owners, cl, aud, st, ov] = await Promise.all([
     infP,
     full ? Promise.resolve(null) : soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
     readTeams(),
@@ -159,16 +149,11 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     who && !full ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),
     fleetWide ? soft(cached('home:status', () => api.fleetStatus())) : Promise.resolve(null),
     soft(cached('home:overview', () => api.fleetOverview())),
-    dlvP,
   ]);
-  const stageOf = (ns: string, stage: string) => { const r = dlv?.environments?.find((x) => x.namespace === ns && x.stage === stage && x.service); return r ? `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` : ''; };
   if (inf) palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })));
   return {
-    inflight: inf && {
-      complete: inf.completeness === 'complete',
-      decisions: (inf.decisions ?? []).map(decisionOf(stageOf)),
-    },
-    externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed })) },
+    inflight: inf && { decisions: (inf.decisions ?? []).map(decisionOf) },
+    externals: ext && { rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed })) },
     teams: owners ?? [],
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter(clusterPending).map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     // the newest 20 of the day, and the day's true total the fold states (a busy day has more than it lists)
@@ -213,7 +198,7 @@ export async function listPage(text: string, page: number, lens = ''): Promise<L
 // The Repositories fold: the repositories of the address's scope with the CI that
 // calls Pacto in each and its last plan, filtered by a segment (?rf) and a search (?rq), and the tally the segments count.
 export type RepoRow = { _muted?: boolean; k: string; caller: string; plan: string; n: number; owners: string[] };
-export type ReposAnswer = { rows: RepoRow[]; total: number; tally: components['schemas']['Fleet.RepositoryTally'] | null; all: number; partial: boolean; asOf: string };
+export type ReposAnswer = { rows: RepoRow[]; total: number; tally: components['schemas']['Fleet.RepositoryTally'] | null; all: number; partial: boolean };
 const RF: Record<string, { caller?: 'workflow' | 'old'; noCi?: boolean; plan?: 'blocked' | 'unverified' }> = { workflow: { caller: 'workflow' }, old: { caller: 'old' }, gap: { noCi: true }, blocked: { plan: 'blocked' }, unverified: { plan: 'unverified' } };
 // ponytail: one read of at most 200 repositories, paged in the page; a larger fleet says it shows the first 200
 export async function reposOf(text: string, rf: string): Promise<ReposAnswer> {
@@ -227,7 +212,7 @@ export async function reposOf(text: string, rf: string): Promise<ReposAnswer> {
   return {
     rows: (l.entities ?? []).map((e) => ({ k: e.label || e.key, caller: e.repositoryFacts?.caller ?? 'unknown', plan: e.repositoryFacts?.plan.state ?? 'unknown', n: e.repositoryFacts?.servicesTotal ?? 0, owners: e.repositoryFacts?.owners ?? [] })),
     total: l.total, tally: all.aggregate?.repositories ?? null, all: all.total,
-    partial: [all, l].some((x) => x.truncated || x.meta?.completeness === 'partial'), asOf: all.meta?.asOf ?? '',
+    partial: [all, l].some((x) => x.truncated || x.meta?.completeness === 'partial'),
   };
 }
 

@@ -23,7 +23,7 @@ export type Backups = Awaited<ReturnType<typeof api.fleetBackups>>;
 // env: the environment the page acts in (the one asked for, else the first where it runs); blocked: each environment where
 // Back up now and Restore cannot act, with why (r4 C13: only those are closed); attached: what attaches to it (its
 // values name another configuration: a backup, a certificate), shown on it and never as a use of its own (r4 C12)
-export type DataBox = { service: string; name: string; offering: string; ref: string; envs: string[]; backups: Backups | null; why?: string; env?: string; blocked?: Record<string, string>; attached?: { name: string; offering: string }[]; status?: RequestStatus | null; nd?: Record<string, { version: string; added?: string }> };
+export type DataBox = { name: string; offering: string; envs: string[]; backups: Backups | null; env?: string; blocked?: Record<string, string>; attached?: { name: string; offering: string }[]; status?: RequestStatus | null; nd?: Record<string, { version: string; added?: string }> };
 // the offering a configuration ref names: the last path segment of its repository
 export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
 
@@ -156,8 +156,7 @@ function boxesFrom(r: RevItems) {
 // '' where none is. owner and envs: its team and the environments its Stages deliver; certs: the hosts its certificates
 // cover (cold test 16 C1, unread when its revision is). null when Pacto could not read it.
 // Any service reads this way, so where the other end of a connection runs is read by one call.
-// running: the environments a target reports the gateway running in (cold test 17 B2: delivered is not running)
-export type GatewayFacts = { owner: string; envs: string[]; running?: string[]; domains?: Record<string, string>; certs?: string[] };
+export type GatewayFacts = { owner: string; envs: string[]; domains?: Record<string, string>; certs?: string[] };
 const WILD = /"host(?:name)?":"\*\.([^"]+)"/;
 type Diff = { configuration: string; path: string; values?: Record<string, unknown> };
 export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
@@ -165,7 +164,7 @@ export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
   if (!m) return null;
   const envs = m.stages ?? [];
   // a revision Pacto could not read has unknown domains, never none
-  return { owner: m.team, envs, running: [...new Set(m.targets.map((t) => t.env).filter(Boolean))], domains: cfgs ? domainsFrom(cfgs, (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [], envs) : undefined, ...(cfgs ? { certs: cfgs.filter((x) => x.values.issuer && x.values.host).map((x) => x.values.host) } : {}) };
+  return { owner: m.team, envs, domains: cfgs ? domainsFrom(cfgs, (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [], envs) : undefined, ...(cfgs ? { certs: cfgs.filter((x) => x.values.issuer && x.values.host).map((x) => x.values.host) } : {}) };
 }
 // the base domain of each environment from a service's configuration values and its environments' differences: a
 // configuration whose environments disagree on a host reads each environment's own value (arrays compare whole)
@@ -229,7 +228,7 @@ export async function readDataBox(service: string, name: string, env = ''): Prom
   const backups = per.find(([e]) => e === at)?.[1] ?? (at ? await read(at) : per[0][1]);
   const attached = (cfgs ?? []).filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering }));
   const nd = Object.fromEntries(per.filter(([e, b]) => e && b?.notDelivered).map(([e, b]) => [e, b!.notDelivered!]));
-  return { service, ...c, envs, backups, env: at, blocked, attached, status, nd };
+  return { ...c, envs, backups, env: at, blocked, attached, status, nd };
 }
 // cold test 15 C2: each environment a box is delivered to, standing as the one rule says (boxRun), with the Secret and
 // reason its provider's report there names; [] while what its provider reports is unread
@@ -262,11 +261,11 @@ export function restoreChoices(box: string, runs: readonly { status?: string }[]
 // header, the restore dialog's option, field and check. It is the fleet's record (fleet.Recovery) read at now: with a
 // continuous log the latest moment is now, never the moment the record was read, and the window is inclusive at both
 // ends at the field's precision (whole minutes): first is the record's earliest moment rounded up to its minute, last is
-// now rounded down. Every time reads in the time zone of the field it is typed into (tz). empty: a continuous log with no
+// now rounded down. Every time reads in the time zone of the field it is typed into. empty: a continuous log with no
 // whole minute to return to yet (a database created seconds ago). refusal(at) is the rule the restore gate refuses by
 // (fleet.BackupRange.Refusal) in the dialog's words.
 export type RecoveryView = {
-  kind: 'none' | 'backups' | 'moments'; first: Date | null; last: Date | null; empty: boolean; tz: string;
+  kind: 'none' | 'backups' | 'moments'; first: Date | null; last: Date | null; empty: boolean;
   // the field's bounds (datetime-local values), the sentence the page and the dialog say, the short status and why the
   // point in time cannot be picked ('' when it can)
   min?: string; max?: string; words: string; summary: string; pitWhy: string;
@@ -287,12 +286,12 @@ const MIN = 6e4;
 const stampOf = (d: Date) => localStamp(d.toISOString());
 export function recoveryOf(r: Recovery | null | undefined, now: Date = new Date()): RecoveryView {
   const tz = timeZone();
-  if (!r) return { kind: 'none', first: null, last: null, empty: true, tz, words: '', summary: 'no backup', pitWhy: NO_PIT, refusal: () => `There is nothing to restore from: no backup yet, and ${NO_PIT}.` };
+  if (!r) return { kind: 'none', first: null, last: null, empty: true, words: '', summary: 'no backup', pitWhy: NO_PIT, refusal: () => `There is nothing to restore from: no backup yet, and ${NO_PIT}.` };
   const from = r.from ? new Date(r.from) : null, to = r.to ? new Date(r.to) : null;
   if (!r.continuous) {
     // cold test 14 M8: one backup reads as one moment, never "from 13:14 to 13:14"
     const one = from && to && stampOf(from) === stampOf(to);
-    return { kind: 'backups', first: from, last: to, empty: !from, tz, words: one ? `You can return to its one backup, taken at ${stampOf(to!)} (${tz}).` : `You can return to one of its backups, from ${from ? stampOf(from) : 'the oldest'} to ${to ? stampOf(to) : 'the newest'} (${tz}).`,
+    return { kind: 'backups', first: from, last: to, empty: !from, words: one ? `You can return to its one backup, taken at ${stampOf(to!)} (${tz}).` : `You can return to one of its backups, from ${from ? stampOf(from) : 'the oldest'} to ${to ? stampOf(to) : 'the newest'} (${tz}).`,
       summary: to ? `backed up ${stampOf(to)}` : 'no backup', pitWhy: `it returns only to one of its backups: ${NO_PIT}`, refusal: () => `It returns only to one of its backups: ${NO_PIT}.` };
   }
   const end = new Date(Math.max(+now, to ? +to : 0)); // a continuous log reaches now
@@ -304,7 +303,7 @@ export function recoveryOf(r: Recovery | null | undefined, now: Date = new Date(
   const why = r.since === 'created' ? 'it recorded no changes before then' : `it keeps changes for ${plural(r.days ?? 0, 'day')}`;
   const nothing = `Nothing to return to yet: it started recording changes at ${from ? stampOf(from) : 'a moment Pacto does not know'}, and the first whole minute it can return to is ${first ? stampOf(first) : 'unknown'} (${tz}).`;
   return {
-    kind: 'moments', first, last, empty, tz, min: first ? stampOf(first).replace(' ', 'T') : undefined, max: stampOf(last).replace(' ', 'T'),
+    kind: 'moments', first, last, empty, min: first ? stampOf(first).replace(' ', 'T') : undefined, max: stampOf(last).replace(' ', 'T'),
     words: empty ? nothing : `You can return to any moment from ${stampOf(first!)} (${since}) to now, ${stampOf(last)} (${tz}).`,
     summary: empty ? 'nothing to return to yet' : `returns to any moment since ${stampOf(first!)}`,
     pitWhy: empty ? 'nothing to return to yet' : '',
@@ -407,14 +406,13 @@ export function boxCommands(svc: string, stores: readonly Store[], backedOnly = 
 // Restore…. The service page's Data section and the palette's backup commands read this one list. null: unread.
 const DATA = ['relational', 'keyValue', 'object', 'queue', 'volume', 'block'];
 // backup: the backup configuration attached to it and its offering, listed with it (null: none)
-// attached: what attaches to it (its values name another configuration), listed on it; live: where it stands as its provider
-// reports it (Ready, Creating, Problem), '' when no report names it (r4 C12); kind: what it is in words, from its
-// offering's family (the postgresql database, the cache bucket), the one word every label of it uses (cold test 12 C9);
+// attached: what attaches to it (its values name another configuration), listed on it (r4 C12); kind: what it is in words,
+// from its offering's family (the postgresql database, the cache bucket), the one word every label of it uses (cold test 12 C9);
 // envs: where it stands in each environment it runs in (cold test 12 C7), one status per environment
 // arrives: the version it first arrives in, set where that version does not run yet; asked: the restores asked for and not
 // done yet in any environment (cold test 13 M4)
 // noBackupIn: the environments where it keeps no backup (keepsNoBackup), the one record its warnings read (cold test 14 C5)
-export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'warn' | 'err' | 'wait'; noBackupIn?: string[]; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; live?: string; kind?: string; envs?: { env: string; status: string; tone: Store['tone']; arrives?: string; added?: string; run?: BoxRun }[] };
+export type Store = { name: string; offering: string; status: string; tone: 'ok' | 'warn' | 'err' | 'wait'; noBackupIn?: string[]; backed: boolean; backup?: { name: string; offering: string } | null; attached?: { name: string; offering: string }[]; kind?: string; envs?: { env: string; status: string; tone: Store['tone']; arrives?: string; added?: string; run?: BoxRun }[] };
 // the word a data offering's family reads as
 const KIND_WORD: Record<string, string> = { relational: 'database', keyValue: 'cache', object: 'bucket', queue: 'queue', volume: 'volume', block: 'volume' };
 export const kindWord = (family: string) => KIND_WORD[family] ?? 'data store';
@@ -459,7 +457,7 @@ export async function storesOf(service: string): Promise<Store[] | null> {
     });
     const worst = byEnv.length ? byEnv.reduce<Store['tone']>((w, e) => (rankOf('tone.rank', e.tone) < rankOf('tone.rank', w) ? e.tone : w), 'ok') : toneOf(live, bs);
     return { name: c.name, offering: c.offering, kind: kindWord(fams.get(c.offering) ?? ''), backed: per.some(showsBackups), backup: b?.policy ? { name: b.policy.configuration, offering: b.policy.offering } : null,
-      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), live, status: [live, bs.status].filter(Boolean).join(' · ') || 'no report yet', tone: worst, envs: byEnv, noBackupIn: envs.filter((_, i) => keepsNoBackup(per[i])) };
+      attached: cfgs.filter((x) => c.uses.includes(x.name)).map((x) => ({ name: x.name, offering: x.offering })), status: [live, bs.status].filter(Boolean).join(' · ') || 'no report yet', tone: worst, envs: byEnv, noBackupIn: envs.filter((_, i) => keepsNoBackup(per[i])) };
   }));
 }
 // The backup status of a box across the environments it runs in (cold test 12 C8): the newest backup any of them took
@@ -531,11 +529,11 @@ export const keepsNoBackup = (b: Backups | null) => !!b?.noBackup;
 // env: one environment (the approve dialog's), '' for every environment it lacks one in (the Data section's row)
 // the one sentence a missing backup says (cold test 15 C3): Review and publish, the Data section and the approve dialog
 export const noBackupSaid = (box: string, envs: readonly string[]) => `${box} keeps no backup in ${andList([...envs])}: if its data is lost there, nothing can bring it back. Add a backup before it runs there.`;
-export type Finding = { code: 'NoBackup'; box: string; envs: string[]; text: string; href: string };
+export type Finding = { box: string; envs: string[]; text: string; href: string };
 export function backupFindings(svc: string, stores: readonly Store[] | null, env = ''): Finding[] {
   return (stores ?? []).flatMap((s): Finding[] => {
     const envs = (s.noBackupIn ?? []).filter((e) => !env || e === env);
-    return envs.length ? [{ code: 'NoBackup', box: s.name, envs, href: addBackupHref(svc, s.name, envs[0]), text: noBackupSaid(s.name, envs) }] : [];
+    return envs.length ? [{ box: s.name, envs, href: addBackupHref(svc, s.name, envs[0]), text: noBackupSaid(s.name, envs) }] : [];
   });
 }
 // Where a box stands across its environments, worst first: Problem, Creating, Ready; '' when no report names it

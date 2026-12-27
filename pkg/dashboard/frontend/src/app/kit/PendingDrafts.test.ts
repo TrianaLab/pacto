@@ -3,7 +3,6 @@
 import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import PendingDrafts from './PendingDrafts.svelte';
-import { draftNeeds } from '../data/api/drafts.ts';
 import { forget } from '../data/core.ts';
 import { api } from '../../lib/api.ts';
 import { serveFacts } from '../data/facts.testkit.ts';
@@ -33,8 +32,6 @@ it('lists the drafts of its object with Review and publish and Withdraw, and Bui
   expect(a.querySelector('[data-draft="d1"] .s')!.textContent).not.toContain('d1');
   // R7-09 (RC46): Build lists every build-area proposal (a golden path's too), so none sent from Build goes missing there
   expect([...b.querySelectorAll('[data-act^="draft-publish:"]')].map((x) => x.getAttribute('data-act'))).toEqual(['draft-publish:d2', 'draft-publish:d3']);
-  // the Needs-you row opens the page that lists it
-  expect(draftNeeds(list as never).map((n) => n.href)).toEqual(['#/services/pay', '#/build/golden-paths/http', '#/build']);
 });
 
 it('draws nothing when nothing is pending or the drafts cannot be read', async () => {

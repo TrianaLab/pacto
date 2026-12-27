@@ -155,7 +155,7 @@ describe('the scenes on real data', () => {
     expect(sc.nodes.find((n) => n.name === 'pg-operator')!.kind).toBe('producer');
   });
   const dlv: ServiceModel['dlv'] = { ladder: { id: 'l', name: 'default', path: ['dev', 'staging', 'prod'] },
-    rows: [{ env: 'prod', cluster: 'eu', ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', ver: '' }, { env: 'staging', cluster: 'eu', state: 'waiting', holding: true, tone: 'attention', ver: '1.2.0' }], from: 'stages', why: '',
+    rows: [{ env: 'prod', cluster: 'eu', ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', ver: '' }, { env: 'staging', cluster: 'eu', state: 'waiting', tone: 'attention', ver: '1.2.0' }], from: 'stages', why: '',
     // each environment's tone as the server draws it (counts.byEnvironment tone)
     tones: { dev: 'ok', staging: 'attention', prod: 'ok' },
     // each step's gates as the server evaluates them (GET /api/delivery/steps): the drawing reads these, never the ladder's

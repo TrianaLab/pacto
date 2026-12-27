@@ -21,14 +21,14 @@ vi.mock('../../data/attention.svelte.ts', async (orig) => ({ ...(await orig<type
 const seed = (a: ProductAttentionList, x: HomeExtra) => {
   att.acted = [];
   att.input = servedAll({ agent: false, label: 'the payments team', findings: a.items ?? [], waits: [], drafts: [], ciGap: null,
-    decisions: decisionsOf(x.inflight && { decisions: x.inflight.decisions.map((d) => ({ namespace: d.act.split(':')[1].split('/')[0], name: d.name, service: d.service, stage: 'production', type: 'delivery.pacto.trianalab.io/promote', mayDecide: d.mayDecide, question: d.why })) as never }, null),
+    decisions: decisionsOf(x.inflight && { decisions: x.inflight.decisions.map((d) => ({ namespace: 'pacto-delivery', name: d.name, service: d.service, stage: 'production', type: 'delivery.pacto.trianalab.io/promote', mayDecide: d.mayDecide, question: 'staging verified' })) as never }, null),
     known: { decide: !!x.inflight, fix: true } });
 };
 
 const none: HomeExtra = { inflight: null, externals: null, teams: [], clusters: null };
 const full: HomeExtra = {
-  inflight: { complete: true, decisions: [{ name: 'payments-promote-2', title: 'Promote payments 2.0.0 to production', why: 'staging verified', outcome: 'Approve', service: 'payments', mayDecide: true, act: 'approve:pacto-delivery/payments-promote-2' }] },
-  externals: { total: 1, rows: [{ key: 'external:stripe', label: 'stripe', href: '#/externals/stripe', consumers: 4, owner: '', unclaimed: true }] },
+  inflight: { decisions: [{ name: 'payments-promote-2', title: 'Promote payments 2.0.0 to production', service: 'payments', mayDecide: true }] },
+  externals: { rows: [{ key: 'external:stripe', label: 'stripe', href: '#/externals/stripe', consumers: 4, owner: '', unclaimed: true }] },
   teams: ['payments'], clusters: null,
 };
 

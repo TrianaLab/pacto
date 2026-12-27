@@ -20,15 +20,10 @@ const list = (o: Partial<BlockDraftList> = {}): BlockDraftList => ({
 describe('agent drafts in Needs you', () => {
   beforeEach(() => { localStorage.removeItem('pacto.pending'); resetPending(); plan.mockReset(); publish.mockReset(); withdraw.mockReset(); blockList.mockReset().mockResolvedValue({ blocks: [] }); blockGet.mockReset(); });
 
-  it('lists each draft with Review and publish and Withdraw, never applied, and counts what the view hides', () => {
+  it('lists each draft with Review and publish and Withdraw', () => {
     const [n] = draftNeeds(list({ hidden: 2 }));
     expect(n.key).toBe('draft:draft-3');
-    expect(n.title).toBe("service legacy-billing: an agent's draft to review");
-    expect(n.href).toBe('#/services/legacy-billing');
     expect(n.acts).toEqual([['draft-publish:draft-3', 'Review and publish'], ['draft-withdraw:draft-3', 'Withdraw']]);
-    expect(n.ev).toContain('planned by claude@acme');
-    expect(n.ev).toContain('never applied');
-    expect(n.ev).toMatch(/2 more drafts you may not see$/);
   });
 
   it('links each draft to the page that owns its kind and lists it there, never a page without it (#600 M15l P10)', async () => {
@@ -124,11 +119,7 @@ describe('agent drafts in Needs you', () => {
     // audit r2 V05: a draft on no published revision starts its block, named per instance
     expect(draftTitle({ ...d, baseDigest: undefined, kind: 'source', name: 'argocd-2', fields: ['values.url'] })).toBe('New source argocd-2');
     expect(draftCredit(d)).toBe('proposed by alice@example.com');
-    const [n] = draftNeeds(list({ drafts: [d] }));
-    expect(n.title).toBe('Change adapters and allowed accounts of offering postgresql: a draft to review');
-    expect(n.ev).toContain('Proposed by alice@example.com');
-    expect(n.ev).not.toContain(n.key.slice(6));
-    expect(n.ev).not.toMatch(/agent/);
+    expect(draftTitle(d)).toBe('Change adapters and allowed accounts of offering postgresql');
   });
 
   // cold test 12 B8 and C4: what the server says the person may not publish never counts as needing them; their own waits

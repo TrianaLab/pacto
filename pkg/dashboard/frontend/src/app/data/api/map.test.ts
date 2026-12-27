@@ -55,7 +55,6 @@ describe('fleet map store', () => {
     s.request(1, ['big']);
     await tick(); await tick();
     expect(fetchers.nodes).toHaveBeenCalledTimes(2);
-    expect(s.page('big')).toMatchObject({ total: 4, complete: true });
     expect(s.page('big')?.nodes).toHaveLength(4);
   });
 

@@ -33,9 +33,6 @@ export interface GroupPage {
   group: string;
   nodes: MapNode[];
   edges: MapEdge[];
-  total: number;
-  /** Every page of the group is in. */
-  complete: boolean;
 }
 
 export interface Palette {

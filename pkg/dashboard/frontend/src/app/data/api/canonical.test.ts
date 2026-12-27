@@ -28,7 +28,7 @@ describe('interfaces and adapters', () => {
     entities.mockResolvedValueOnce(list([adapter]));
     detail.mockImplementation(async (k: string) => (k === 'adapter' ? { meta: meta(), entity: adapter } : offering([binding('cloudnativepg', 'prod'), binding('aws-rds', 'staging', 'unknown')])));
     const p = (await readCanonical('adapter', 'postgresql-cloudnativepg'))!;
-    expect(p).toMatchObject({ kind: 'adapter', n: 'postgresql-cloudnativepg', v: '1.0.0', cat: 'database', unread: [], partial: false });
+    expect(p).toMatchObject({ kind: 'adapter', n: 'postgresql-cloudnativepg', v: '1.0.0', cat: 'database' });
     expect(p.bindings.map((x) => [x.offering, x.b.environment, x.b.conformance.state])).toEqual([['postgresql', 'prod', 'conformant']]);
   });
 
@@ -38,13 +38,11 @@ describe('interfaces and adapters', () => {
     expect((await readCanonical('adapter', 'cloudnativepg'))?.n).toBe('postgresql-cloudnativepg');
   });
 
-  it('reads an interface page with every binding, and an offering whose bindings it could not read as unknown', async () => {
+  it('reads an interface page with every binding, and none of an offering whose bindings it could not read', async () => {
     entities.mockResolvedValueOnce(list([iface]));
     detail.mockImplementation(async (k: string) => (k === 'interface' ? { meta: meta(), entity: iface } : offering([], 'producers.yaml: forbidden')));
     const p = (await readCanonical('interface', 'postgresql'))!;
     expect(p.bindings).toEqual([]);
-    expect(p.unread).toEqual(['postgresql']);
-    expect(p.partial).toBe(true);
     resetCore(); entities.mockResolvedValueOnce(list([]));
     expect(await readCanonical('interface', 'nope')).toBeNull();
   });

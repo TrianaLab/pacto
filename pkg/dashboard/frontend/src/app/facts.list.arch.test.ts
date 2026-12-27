@@ -443,26 +443,44 @@ export function collapseOffences(f: string, src: string): string[] {
   return out;
 }
 
-// rowReaderOffences (RC60, lane factunion debt 2): a reader of a fact's rows never invents a number. Judged by what a function
-// does, wherever it sits: one that takes a row (a parameter typed FactRow, or an alias of it) or that a list of rows is
-// mapped through (F.rows.map(..), rows.flatMap(..)) never falls back to a number of its own when the row writes none there
-// (Number(ttl) || 0 read a preview with no seconds left as expired now): a count the row does not write is absent, unknown
-export function rowReaderOffences(f: string, src: string): string[] {
+// rowReaderOffences (RC60, lane factunion debt 2): a reader of a fact's rows never makes a number up. A row reader is judged by
+// its role, wherever it sits: a function that takes a row (a parameter typed FactRow, or an alias of it), a callback or a
+// named helper a list of rows is walked through (F.rows.map(..), rows.flatMap(extOf) in a FactList's list snippet), and the
+// body of a snippet a pager (kit/FactList, and each that hands its k to one) draws its rows with ({#snippet row(r)},
+// {#snippet list(rows)}). In it, no number of its own stands in when the row writes none there (Number(ttl) || 0 read a
+// preview with no seconds left as expired now), and no local parser reads one (Number(''), parseInt, +x turn an empty or
+// missing count into 0 or NaN): a count is read by the one reader in data/factRows (num), absent when the row writes none
+export function rowReaderOffences(f: string, src: string, pagers: ReadonlySet<string> = new Set(['FactList'])): string[] {
   const { ast, code } = tree(f, src);
   const out: string[] = [];
+  const id = (n: N | undefined) => (n && n.type === 'Identifier' ? (n as unknown as { name: string }).name : '');
   // the aliases of a row this file declares (type Row = FactRow | string)
   const aliases = new Set(['FactRow']);
   for (const m of code.matchAll(/type\s+([A-Za-z_$][\w$]*)\s*=\s*([^;\n]*)/g)) if (/\bFactRow\b/.test(m[2])) aliases.add(m[1]);
   const typed = (p: N) => { const a = (p.typeAnnotation as N | undefined) ?? ((p.left as N | undefined)?.typeAnnotation as N | undefined); return !!a && [...aliases].some((x) => new RegExp(`\\b${x}\\b`).test(text(code, a))); };
   const FN = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration']);
-  // a callback a fact's rows are mapped through: the rows of a fact (F.rows, the known answer's rows member)
-  const overRows = (fn: N, up: N[]) => { const call = up[up.length - 1]; if (!call || call.type !== 'CallExpression' || !(call.arguments as N[]).includes(fn)) return false; const c = call.callee as N, o = c.type === 'MemberExpression' ? (c.object as N) : null; return !!o && o.type === 'MemberExpression' && (o.property as { name?: string }).name === 'rows'; };
+  const inPager = (up: N[]) => { const c = [...up].reverse().find((u) => u.type === 'Component'); return !!c && pagers.has(c.name as string); };
+  // the snippets a pager draws its rows with, and the names their parameters bind (a row, or a page of rows)
+  const snippets: N[] = [], rowNames = new Set<string>();
+  walk(ast, (n, up) => { if (n.type === 'SnippetBlock' && inPager(up)) { snippets.push(n); for (const p of (n.parameters as N[]) ?? []) walk(p, (x) => { if (x.type === 'Identifier') rowNames.add(id(x)); }); } });
+  // a list of rows: a fact's rows member (F.rows) or a pager snippet's parameter
+  const rowsList = (o: N | undefined) => !!o && ((o.type === 'MemberExpression' && (o.property as { name?: string }).name === 'rows') || rowNames.has(id(o)));
+  const fns = new Map<string, N>();
+  walk(ast, (n) => {
+    if (n.type === 'FunctionDeclaration' && id(n.id as N)) fns.set(id(n.id as N), n);
+    if (n.type === 'VariableDeclarator' && id(n.id as N) && n.init && FN.has((n.init as N).type)) fns.set(id(n.id as N), n.init as N);
+  });
+  const readers = new Set<N>(snippets);
+  walk(ast, (n) => {
+    if (FN.has(n.type) && ((n.params as N[]) ?? []).some(typed)) readers.add(n);
+    if (n.type !== 'CallExpression' || (n.callee as N).type !== 'MemberExpression' || !rowsList((n.callee as N).object as N)) return;
+    for (const a of n.arguments as N[]) { if (FN.has(a.type)) readers.add(a); else if (fns.has(id(a))) readers.add(fns.get(id(a))!); }
+  });
   const num = (x: N) => x.type === 'Literal' && typeof (x as unknown as { value: unknown }).value === 'number';
-  walk(ast, (fn, up) => {
-    if (!FN.has(fn.type) || !(((fn.params as N[]) ?? []).some(typed) || overRows(fn, up))) return;
-    walk(fn.body, (x) => {
-      if ((x.type === 'LogicalExpression' && ['??', '||'].includes(x.operator as string) && num(x.right as N)) || (x.type === 'ConditionalExpression' && (num(x.consequent as N) || num(x.alternate as N)))) out.push(`${f}: ${text(code, x).slice(0, 120)}`);
-    });
+  const PARSERS = /^(?:Number|parseInt|parseFloat|Number\.parseInt|Number\.parseFloat)$/;
+  for (const r of readers) walk(r.body, (x) => {
+    if ((x.type === 'LogicalExpression' && ['??', '||'].includes(x.operator as string) && num(x.right as N)) || (x.type === 'ConditionalExpression' && (num(x.consequent as N) || num(x.alternate as N)))) out.push(`${f}: ${text(code, x).slice(0, 120)} stands in a number the row does not write`);
+    if ((x.type === 'CallExpression' && PARSERS.test(text(code, x.callee as N))) || (x.type === 'UnaryExpression' && x.operator === '+' && !num(x.argument as N))) out.push(`${f}: ${text(code, x).slice(0, 120)} parses a count of its own; read it with the row reader in data/factRows`);
   });
   return [...new Set(out)];
 }
@@ -494,36 +512,167 @@ export function toneOffences(f: string, src: string): string[] {
   return out;
 }
 
-// deadFieldOffences (RC12, lane factunion debt 2): a page model carries no field no page reads. A model is an object type a
-// reader exports from data/api (what a page draws from); a field of it is read when some source outside the tests reads
-// it (.f, ?.f, a destructuring, or its parent object indexed or walked whole: open[k], Object.entries(open)). A dead count
-// kept beside the fact that counts the same thing (envTotal beside service.environmentsDeclared, problemsTotal beside
-// findings.open) is a second source waiting for a page to read it again, and it collapses a missing answer to 0
-export function deadFieldOffences(models: readonly (readonly [string, string])[], corpus: string): string[] {
-  const out: string[] = [];
-  const esc = (x: string) => x.replace(/[$]/g, '\\$');
-  // a read: a member read, a destructuring ({ f } =, { a, f }), an index by the field's name; never the field written (f: v)
-  const read = (k: string) => new RegExp(`\\??\\.${esc(k)}(?![\\w$])|[{,]\\s*${esc(k)}\\s*[,}=](?!=)|\\[\\s*['"\`]${esc(k)}['"\`]\\s*\\]`).test(corpus);
-  const whole = (k: string) => new RegExp(`\\.${esc(k)}\\s*\\[|Object\\.(?:entries|keys|values)\\([^)]*\\.${esc(k)}\\b`).test(corpus);
-  for (const [f, src] of models) {
-    const sf = ts.createSourceFile(f, src, ts.ScriptTarget.Latest, true);
-    const visit = (n: ts.Node) => {
-      if (ts.isTypeAliasDeclaration(n) && n.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
-        const lit = (t: ts.Node, parent: string) => {
-          if (ts.isTypeLiteralNode(t)) for (const m of t.members) {
-            if (!ts.isPropertySignature(m) || !m.name || !ts.isIdentifier(m.name)) continue;
-            const k = m.name.text;
-            if (!read(k) && !(parent && whole(parent))) out.push(`${f}: ${n.name.text}.${k}`);
-            if (m.type) lit(m.type, k);
-          } else ts.forEachChild(t, (c) => lit(c, parent));
-        };
-        lit(n.type, '');
+// asTs: a component as the TypeScript a checker reads (its scripts, then its markup as statements in the scope it binds: an
+// {#if} an if, an {#each} a for over its items, a snippet an arrow over its parameters, an {@const} a const), so a read in
+// markup (m.envs, t.name in an {#each} of m.targets) resolves to the member of the type it reads
+const TPL = new Set(['Fragment', 'Text', 'Comment', 'ExpressionTag', 'HtmlTag', 'ConstTag', 'DebugTag', 'RenderTag', 'AttachTag', 'RegularElement', 'Component', 'SvelteElement', 'SvelteComponent', 'SvelteSelf', 'SlotElement', 'TitleElement', 'SvelteHead', 'SvelteBody', 'SvelteWindow', 'SvelteDocument', 'SvelteFragment', 'SvelteBoundary', 'SvelteOptions', 'IfBlock', 'EachBlock', 'AwaitBlock', 'KeyBlock', 'SnippetBlock', 'Attribute', 'SpreadAttribute', 'BindDirective', 'ClassDirective', 'StyleDirective', 'OnDirective', 'UseDirective', 'TransitionDirective', 'AnimateDirective', 'LetDirective']);
+function asTs(src: string): string {
+  const ast = parse(src, { modern: true }) as unknown as N;
+  const t = (n: N) => src.slice(n.start, n.end);
+  const emit = (n: unknown): string => {
+    if (!n || typeof n !== 'object') return '';
+    if (Array.isArray(n)) return n.map(emit).join('\n');
+    const o = n as N;
+    switch (o.type) {
+      case 'Text': case 'Comment': case 'SvelteOptions': return '';
+      case 'IfBlock': return `if (${t(o.test as N)}) {\n${emit(o.consequent)}\n} else {\n${emit(o.alternate)}\n}`;
+      case 'EachBlock': return `for (const ${o.context ? t(o.context as N) : '__x'} of __each(${t(o.expression as N)})) {\n${o.index ? `const ${o.index} = 0;` : ''}${o.key ? `(${t(o.key as N)});` : ''}\n${emit(o.body)}\n}\n${emit(o.fallback)}`;
+      case 'AwaitBlock': return `(async () => { const __v = await (${t(o.expression as N)}); { ${o.value ? `const ${t(o.value as N)} = __v;` : ''} ${emit(o.then)} } ${emit(o.pending)} { const ${o.error ? t(o.error as N) : '__e'}: any = null; ${emit(o.catch)} } })();`;
+      case 'SnippetBlock': return `const ${t(o.expression as N)} = (${((o.parameters as N[]) ?? []).map(t).join(', ')}) => {\n${emit(o.body)}\n};`;
+      case 'ConstTag': return `const ${t(((o.declaration as N).declarations as N[])[0])};`;
+      // a component is a call of its props: a value handed to one flows into the type its props declare, a snippet it is
+      // handed is typed by the props it fills ({#snippet row(t)} in a PagedList of m.targets reads a target)
+      case 'Component': {
+        const val = (v: unknown) => (v === true ? 'true' : Array.isArray(v) ? (v.length === 1 && (v[0] as N).type === 'ExpressionTag' ? `(${t((v[0] as N).expression as N)})` : `[${(v as N[]).map((x) => (x.type === 'Text' ? JSON.stringify(x.data) : `(${t(x.expression as N)})`)).join(', ')}].join('')`) : `(${t((v as N).expression as N)})`);
+        const props: string[] = [], rest: string[] = [];
+        for (const a of o.attributes as N[]) {
+          if (a.type === 'Attribute') props.push(`${JSON.stringify(a.name)}: ${val(a.value)}`);
+          else if (a.type === 'SpreadAttribute') props.push(`...(${t(a.expression as N)})`);
+          else if (a.type === 'BindDirective') props.push(`${JSON.stringify(a.name)}: (${t(a.expression as N)})`);
+          else rest.push(emit(a));
+        }
+        const kids = ((o.fragment as N).nodes as N[]);
+        for (const k of kids) if (k.type === 'SnippetBlock') props.push(`${JSON.stringify(t(k.expression as N))}: (${((k.parameters as N[]) ?? []).map(t).join(', ')}) => {\n${emit(k.body)}\n}`);
+        const other = kids.filter((k) => k.type !== 'SnippetBlock' && !(k.type === 'Text' && !String(k.data).trim()));
+        if (other.length) props.push(`children: () => {\n${emit(other)}\n}`);
+        return `${rest.join('\n')}\n${o.name}(null as any, { ${props.join(',\n')} });`;
       }
-      ts.forEachChild(n, visit);
+    }
+    if (typeof o.type === 'string' && !TPL.has(o.type)) return `(${t(o)});`;
+    return Object.entries(o).filter(([k]) => k !== 'metadata' && k !== 'parent').map(([, v]) => emit(v)).join('\n');
+  };
+  const inst = (ast.instance as N | undefined)?.content as N | undefined;
+  const body = (inst?.body as N[]) ?? [];
+  const gen = ((ast.instance as N | undefined)?.attributes as N[] | undefined)?.find((x) => x.name === 'generics');
+  const g = gen && Array.isArray(gen.value) ? String(((gen.value as N[])[0]).data) : '';
+  // the generics' names, the parameters at depth 0 (R extends { id: string; name: string }, L extends ..)
+  let depth = 0, cur = '';
+  const names: string[] = [];
+  for (const c of g + ',') { if ('{[(<'.includes(c)) depth++; if ('}])>'.includes(c)) depth--; if (c === ',' && !depth) { names.push(cur.trim().split(/\s/)[0]); cur = ''; } else cur += c; }
+  // the props: the type the $props() binding declares
+  // (one type, named __P, so a read in the component and a value handed to it meet on the same members)
+  let P: N | null = null;
+  walk(inst, (n) => { if (n.type === 'VariableDeclarator' && (n.init as N | undefined)?.type === 'CallExpression' && t(((n.init as N).callee) as N) === '$props' && ((n.id as N).typeAnnotation as N | undefined)) P = ((n.id as N).typeAnnotation as N).typeAnnotation as N; });
+  const p = P as N | null;
+  const tt = (n: N) => (p && p.start >= n.start && p.end <= n.end ? `type __P = ${t(p)};\n${src.slice(n.start, p.start)}__P${src.slice(p.end, n.end)}` : t(n));
+  const mod = (ast.module as N | undefined)?.content as N | undefined;
+  const imports = body.filter((x) => x.type === 'ImportDeclaration').map(t), code = body.filter((x) => x.type !== 'ImportDeclaration').map(tt);
+  return [mod ? t(mod) : '', ...imports, ...(g
+    ? [`function __render<${g}>() {`, ...code, emit(ast.fragment), `return null as unknown as ${p ? '__P' : 'any'}; }`, `export default function <${g}>(__i: any, __p: ReturnType<typeof __render<${names.join(', ')}>>): any { void __p; }`]
+    : [...code, 'function __markup() {', emit(ast.fragment), '}', `export default function (__i: any, __p: ${p ? '__P' : 'any'}): any { void __p; }`])].join('\n');
+}
+
+// deadFieldOffences (RC12, lane factunion debt 2): a page model carries no field no page reads. A model is an object type (an
+// exported type alias or interface) a reader declares in data/api (what a page draws from); a member of it is read when a
+// source outside the tests reads that member, judged by the TypeScript checker over every module and every component (its
+// markup too, asTs): a read whose symbol is the member (.f, ?.f, ['f'], a destructuring), or the object that holds it walked
+// whole (open[k], Object.entries(open), a spread). A read of another type's member of the same name (a fact's total beside a
+// model's total) is not a read of it; a read the checker cannot type (an untyped snippet parameter) is a read of each member
+// of its name. A dead count kept beside the fact that counts the same thing (envTotal beside service.environmentsDeclared,
+// problemsTotal beside findings.open) is a second source waiting for a page to read it again, and it collapses a missing
+// answer to 0
+const SVELTE_TYPES = join(APP, '..', '..', 'node_modules', 'svelte', 'types', 'index.d.ts');
+export function deadFieldOffences(sources: readonly (readonly [string, string])[]): string[] {
+  // the program: each module as written, each component as asTs reads it (Foo.svelte imported as Foo.svelte.ts)
+  const mem = new Map<string, string>(sources.map(([f, s]) => (f.endsWith('.svelte') ? [join(APP, f) + '.ts', asTs(s)] : [join(APP, f), s])));
+  mem.set(join(APP, '__each.d.ts'), 'declare function __each<T>(x: ArrayLike<T> | Iterable<T> | null | undefined): T[];');
+  const options: ts.CompilerOptions = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, moduleResolution: ts.ModuleResolutionKind.Bundler, strict: true, noEmit: true, skipLibCheck: true, allowImportingTsExtensions: true, types: [] };
+  const host = ts.createCompilerHost(options, true);
+  const { getSourceFile, fileExists, readFile } = host;
+  host.fileExists = (p) => mem.has(p) || fileExists(p);
+  host.readFile = (p) => mem.get(p) ?? readFile(p);
+  host.getSourceFile = (p, v, ...r) => (mem.has(p) ? ts.createSourceFile(p, mem.get(p)!, v, true) : getSourceFile(p, v, ...r));
+  const program = ts.createProgram([...mem.keys(), SVELTE_TYPES], options, host);
+  const ck = program.getTypeChecker();
+  // the members of every model, nested object types too
+  const members = new Map<ts.Declaration, string>();
+  for (const [f] of sources) {
+    if (!f.startsWith('data/api/') || !f.endsWith('.ts')) continue;
+    const sf = program.getSourceFile(join(APP, f))!;
+    const lit = (n: ts.Node, at: string) => {
+      const k = ts.isPropertySignature(n) && n.name && ts.isIdentifier(n.name) ? `${at}.${n.name.text}` : at;
+      if (k !== at) members.set(n as ts.PropertySignature, `${f}: ${k}`);
+      ts.forEachChild(n, (c) => lit(c, k));
     };
-    visit(sf);
+    sf.forEachChild((n) => { if ((ts.isTypeAliasDeclaration(n) || ts.isInterfaceDeclaration(n)) && n.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) lit(n, n.name.text); });
   }
-  return out;
+  const read = new Set<ts.Declaration>(), untyped = new Set<string>();
+  const declsOf = (sym: ts.Symbol) => ck.getRootSymbols(sym).flatMap((r) => r.declarations ?? []);
+  const mark = (sym: ts.Symbol | undefined) => { for (const d of sym ? declsOf(sym) : []) read.add(d); };
+  // a value handed on: a read of the member of the type it flows into (a parameter, a component's props, a typed binding,
+  // a return) is a read of the member it came from (counts.ts persistenceSaid(st) reads the model's state.criticality)
+  const from = new Map<ts.Declaration, Set<ts.Declaration>>(), linked = new Set<string>();
+  const each = (ty: ts.Type) => (ty.isUnion() || ty.isIntersection() ? ty.types : [ty]).map((u) => ck.getApparentType(u));
+  const link = (S: ts.Type, C: ts.Type, depth = 0) => {
+    const key = `${(S as unknown as { id: number }).id}>${(C as unknown as { id: number }).id}`;
+    if (depth > 4 || linked.has(key)) return;
+    linked.add(key);
+    for (const s of each(S)) for (const c of each(C)) {
+      if (c.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) continue;
+      for (const p of ck.getPropertiesOfType(s)) {
+        const q = ck.getPropertyOfType(c, p.name);
+        if (!q || q === p) continue;
+        // a value handed to a library or sent to the server (a type the generated schema or a package declares) is read whole
+        if (declsOf(q).some((d) => /\/node_modules\/|\/lib\/generated\//.test(d.getSourceFile().fileName))) for (const a of declsOf(p)) read.add(a as ts.Declaration);
+        for (const b of declsOf(q)) { const set = from.get(b) ?? new Set(); for (const a of declsOf(p)) set.add(a); from.set(b, set); }
+        link(ck.getTypeOfSymbol(p), ck.getTypeOfSymbol(q), depth + 1);
+      }
+      const se = ck.getIndexTypeOfType(s, ts.IndexKind.Number), ce = ck.getIndexTypeOfType(c, ts.IndexKind.Number);
+      if (se && ce) link(se, ce, depth + 1);
+      // a function handed where another is expected (a view in a map of Components) is called with what that one is called
+      // with: a read of its parameter is a read of the parameter it stands for
+      const [ss] = ck.getSignaturesOfType(s, ts.SignatureKind.Call), [cs] = ck.getSignaturesOfType(c, ts.SignatureKind.Call);
+      if (ss && cs) ss.parameters.forEach((x, i) => { if (cs.parameters[i]) link(ck.getTypeOfSymbol(cs.parameters[i]), ck.getTypeOfSymbol(x), depth + 1); });
+    }
+  };
+  const flows = (e: ts.Node) => { const p = e.parent; return !!p && (ts.isCallLikeExpression(p) && !ts.isTaggedTemplateExpression(p) && (p as ts.CallExpression).arguments?.includes(e as ts.Expression) || ts.isPropertyAssignment(p) && p.initializer === e || ts.isVariableDeclaration(p) && p.initializer === e && !!p.type || ts.isReturnStatement(p) || ts.isArrowFunction(p) && p.body === e || ts.isArrayLiteralExpression(p) || ts.isShorthandPropertyAssignment(p)); };
+  // a read by name: the member it resolves to, or each member of its name when the checker cannot type the object
+  const byName = (obj: ts.Expression | ts.BindingPattern, name: string, at?: ts.Node) => {
+    const ty = ck.getTypeAtLocation(obj);
+    // a generic reader (R extends { _muted?: boolean }) reads that member of every type it is handed
+    if (ty.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeParameter)) { untyped.add(name); return; }
+    const s = at && ck.getSymbolAtLocation(at);
+    if (s) return mark(s);
+    for (const u of ty.isUnion() ? ty.types : [ty]) mark(ck.getPropertyOfType(ck.getApparentType(u), name));
+  };
+  // an object walked whole: every member of its type
+  const whole = (e: ts.Expression) => { const ty = ck.getTypeAtLocation(e); for (const u of ty.isUnion() ? ty.types : [ty]) for (const p of ck.getPropertiesOfType(ck.getApparentType(u))) mark(p); };
+  const visit = (n: ts.Node) => {
+    if (ts.isPropertyAccessExpression(n) && !(ts.isBinaryExpression(n.parent) && n.parent.left === n && n.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken)) byName(n.expression, n.name.text, n.name);
+    if (ts.isElementAccessExpression(n)) { if (ts.isStringLiteralLike(n.argumentExpression)) byName(n.expression, n.argumentExpression.text, n.argumentExpression); else whole(n.expression); }
+    if (ts.isObjectBindingPattern(n)) for (const el of n.elements) { const k = el.propertyName ?? el.name; if (!el.dotDotDotToken && (ts.isIdentifier(k) || ts.isStringLiteral(k))) byName(n, k.text); }
+    // a spread copies: its members flow into the object or list it builds ({ ...base, ...c }), a for-in walks it whole
+    if ((ts.isSpreadElement(n) || ts.isSpreadAssignment(n)) && (ts.isObjectLiteralExpression(n.parent) || ts.isArrayLiteralExpression(n.parent))) link(ck.getTypeAtLocation(n.expression), ck.getTypeAtLocation(n.parent));
+    else if (ts.isSpreadElement(n) || ts.isSpreadAssignment(n)) whole(n.expression);
+    if (ts.isForInStatement(n)) whole(n.expression);
+    if (ts.isCallExpression(n) && /^Object\.(?:entries|keys|values)$/.test(n.expression.getText()) && n.arguments[0]) whole(n.arguments[0]);
+    // a value that becomes the value of an expression around it (a ?? b, c ? a : b, a return): the checker folds a member
+    // whose type matches another's into one (a ?? b of two { version } is the first's), so each operand flows into the whole
+    if (ts.isBinaryExpression(n) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(n.operatorToken.kind)) for (const x of [n.left, n.right]) link(ck.getTypeAtLocation(x), ck.getTypeAtLocation(n));
+    if (ts.isConditionalExpression(n)) for (const x of [n.whenTrue, n.whenFalse]) link(ck.getTypeAtLocation(x), ck.getTypeAtLocation(n));
+    if ((ts.isReturnStatement(n) && n.expression) || (n.parent && ts.isArrowFunction(n.parent) && n.parent.body === n && ts.isExpression(n))) {
+      const fn = ts.isReturnStatement(n) ? ts.findAncestor(n, ts.isFunctionLike) : n.parent, e = ts.isReturnStatement(n) ? n.expression! : (n as ts.Expression);
+      const sig = fn && ck.getSignatureFromDeclaration(fn as ts.SignatureDeclaration);
+      if (sig) { const rt = ck.getReturnTypeOfSignature(sig); link(ck.getTypeAtLocation(e), ck.getAwaitedType(rt) ?? rt); }
+    }
+    if ((ts.isExpression(n) || ts.isShorthandPropertyAssignment(n)) && flows(n)) { const e = ts.isShorthandPropertyAssignment(n) ? n.name : n, c = ck.getContextualType(e); if (c) link(ck.getTypeAtLocation(e), c); }
+    ts.forEachChild(n, visit);
+  };
+  for (const p of mem.keys()) visit(program.getSourceFile(p)!);
+  // a read reaches each member it was handed from, however many hands
+  const todo = [...read];
+  while (todo.length) for (const a of from.get(todo.pop()!) ?? []) if (!read.has(a)) { read.add(a); todo.push(a); }
+  return [...members].filter(([d]) => !read.has(d) && !untyped.has(((d as ts.PropertySignature).name as ts.Identifier).text)).map(([, l]) => l);
 }
 
 const every = files(APP).concat(files(join(APP, '..', 'lib'))).map((p) => [relative(APP, p), readFileSync(p, 'utf8')] as const);
@@ -561,19 +710,34 @@ describe('fact readers (RC12, RC13, RC60)', () => {
     expect(collapseOffences('x/A.svelte', `<script lang="ts">const wk = fs.map(([c], i) => (c.state === 'known' ? { i, state: 'known', c: c.total } : { i, state: c.state }));</script>`)).toEqual([]);
   });
   it('no reader of a fact\'s rows invents a number the row does not write (RC60)', () => {
-    expect(every.flatMap(([f, s]) => rowReaderOffences(f, s))).toEqual([]);
-    expect(rowReaderOffences('x/factRows.ts', `type Row = FactRow | string; export const previewOfRow = (r0: Row) => { const [k, ttl] = txt(r0).split(' '); return { k, ttlLeft: Number(ttl) || 0 }; };`), 'a preview with no seconds left read as expired').toHaveLength(1);
-    expect(rowReaderOffences('x/A.svelte', `<script lang="ts">const xs = $derived(F.rows.map((r) => Number(rowText(r)) ?? 0));</script>`), 'a row mapped through a callback').toHaveLength(1);
+    expect(every.flatMap(([f, s]) => rowReaderOffences(f, s, PAGERS))).toEqual([]);
+    expect(rowReaderOffences('x/factRows.ts', `type Row = FactRow | string; export const previewOfRow = (r0: Row) => { const [k, ttl] = txt(r0).split(' '); return { k, ttlLeft: Number(ttl) || 0 }; };`), 'a preview with no seconds left read as expired').toHaveLength(2);
+    expect(rowReaderOffences('x/A.svelte', `<script lang="ts">const xs = $derived(F.rows.map((r) => Number(rowText(r)) ?? 0));</script>`), 'a row mapped through a callback').toHaveLength(2);
     expect(rowReaderOffences('x/factRows.ts', `type Row = FactRow | string; export const ok = (r0: Row) => num(txt(r0));`)).toEqual([]);
+    // the shapes beside it: a FactList's page of rows walked in its list snippet, a row snippet's body, a named helper the rows
+    // are mapped through, and a local parser with no fallback at all (Number('') is 0, the same expired now; parseInt is NaN)
+    expect(rowReaderOffences('x/A.svelte', `<FactList k="x" label="x">{#snippet list(rows)}{@const xs = rows.map((r) => Number(rowText(r)) || 0)}<i>{xs}</i>{/snippet}</FactList>`), 'a page of rows in a list snippet').toHaveLength(2);
+    expect(rowReaderOffences('x/A.svelte', `<FactList k="x" label="x">{#snippet row(r)}{@const n = Number(rowText(r)) || 0}<i>{n}</i>{/snippet}</FactList>`), 'a row snippet').toHaveLength(2);
+    expect(rowReaderOffences('x/A.svelte', `<Waffle k="x">{#snippet row(r)}<i>{parseInt(rowText(r))}</i>{/snippet}</Waffle>`, new Set(['FactList', 'Waffle'])), 'a pager that hands its k to a FactList').toHaveLength(1);
+    expect(rowReaderOffences('x/A.svelte', `<script lang="ts">const ttlOf = (s: string) => ({ ttl: Number(s.split(' ')[1]) });</script><FactList k="x" label="x">{#snippet list(rows)}{@const xs = rows.map(ttlOf)}<i>{xs}</i>{/snippet}</FactList>`), 'a named helper the rows are mapped through').toHaveLength(1);
+    expect(rowReaderOffences('x/factRows.ts', `type Row = FactRow | string; export const p = (r0: Row) => ({ ttlLeft: Number(txt(r0).split(' ')[1]) });`), 'a bare Number on a row').toHaveLength(1);
+    expect(rowReaderOffences('x/A.svelte', `<FactList k="x" label="x">{#snippet list(rows)}{@const xs = rows.map(countedRow)}{#each xs as x (x.id)}<i style="inline-size:{(x.n ?? 0) * 10}%"></i>{/each}{/snippet}</FactList>`), 'an unknown count drawn as an empty bar').toHaveLength(1);
+    expect(rowReaderOffences('x/A.svelte', `<FactList k="x" label="x">{#snippet list(rows)}{@const xs = rows.map(countedRow)}{#each xs as x (x.id)}<i>{x.n ?? 'unknown'}</i>{/each}{/snippet}</FactList>`)).toEqual([]);
+    expect(rowReaderOffences('x/A.svelte', `<PagedList items={m.xs} key="k">{#snippet row(x)}<i>{Number(x.n) || 0}</i>{/snippet}</PagedList>`), 'a model list, no fact\'s rows').toEqual([]);
   });
   it('a page model carries no field no page reads (RC12)', () => {
-    const models = every.filter(([f]) => f.startsWith('data/api/') && f.endsWith('.ts'));
-    // the reads: every source outside the tests, the declaring lines of the models' own types left out
-    const corpus = every.map(([, s]) => s.replace(/^export type [\s\S]*?;$/gm, '')).join('\n');
-    expect(deadFieldOffences(models, corpus)).toEqual([]);
-    expect(deadFieldOffences([['data/api/x.ts', 'export type M = { envs: string[]; envTotal: number };']], 'const m = read(); m.envs.map((e) => e);'), 'a count no page reads').toEqual(['data/api/x.ts: M.envTotal']);
-    expect(deadFieldOffences([['data/api/x.ts', 'export type M = { open: { low: number; high: number } };']], 'SEV.map((k) => m.open[k]);')).toEqual([]);
-  });
+    expect(deadFieldOffences(every)).toEqual([]);
+    const M = (src: string, ...rest: [string, string][]) => deadFieldOffences([['data/api/x.ts', src], ...rest]);
+    expect(M('export type M = { envs: string[]; envTotal: number }; export const m: M = { envs: [], envTotal: 0 }; m.envs.map((e) => e);'), 'a count no page reads').toEqual(['data/api/x.ts: M.envTotal']);
+    // a read of another type's member of the same name is not a read of the model's (a dead total beside a fact's total)
+    expect(M('export type M = { envs: string[]; total: number }; export type Fact = { total: number };', ['views/A.svelte', `<script lang="ts">import type { M, Fact } from '../data/api/x.ts'; let { m, f }: { m: M; f: Fact } = $props();</script>{#each m.envs as e (e)}<i>{e}</i>{/each}<b>{f.total}</b>`]), 'a total beside a fact\'s total').toEqual(['data/api/x.ts: M.total']);
+    expect(M('export interface M { envs: string[]; envTotal: number }', ['views/a.ts', `import type { M } from '../data/api/x.ts'; export const n = (m: M) => m.envs.length;`]), 'an interface model').toEqual(['data/api/x.ts: M.envTotal']);
+    expect(M('export type M = { open: { low: number; high: number }; svcs: { name: string; n: number }[] };', ['views/A.svelte', `<script lang="ts">import type { M } from '../data/api/x.ts'; let { m }: { m: M } = $props(); const SEV = ['low', 'high'] as const;</script>{#each SEV as k (k)}<i>{m.open[k]}</i>{/each}{#each m.svcs as { name, n } (name)}<i>{name} {n}</i>{/each}`])).toEqual([]);
+    // a value handed on is read where it lands (a component's props, a helper's parameter of its own shape); a copy is not a read
+    expect(M('export type M = { name: string; total: number };', ['views/Card.svelte', `<script lang="ts">let { m }: { m: { name: string } } = $props();</script><b>{m.name}</b>`], ['views/A.svelte', `<script lang="ts">import Card from './Card.svelte'; import type { M } from '../data/api/x.ts'; let { m }: { m: M } = $props(); const c = { ...m };</script><Card m={c} />`]), 'a total copied and handed on, read nowhere').toEqual(['data/api/x.ts: M.total']);
+    // the checker folds two members of one shape into one (a ?? b): each operand is read where the whole is
+    expect(M('export type R = { pub?: { version?: string }; cur?: { version?: string } }; export const v = (r: R) => (r.pub ?? r.cur)?.version;')).toEqual([]);
+  }, 180_000);
   it('the rules catch the shapes they name', () => {
     const sec = `<script lang="ts">const FA = fact('security.advisories');</script><h2>Open advisories <FactFig f={FA} /></h2><ul>{#each V.advisories as a (a.id)}<li>{a.id}</li>{/each}</ul>`;
     expect(listOffences('x/SecLens.svelte', sec)).toHaveLength(1);

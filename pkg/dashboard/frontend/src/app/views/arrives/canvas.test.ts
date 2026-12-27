@@ -316,7 +316,7 @@ describe('the canvas model (#452 Lane M)', () => {
   });
 
   it('lists every catalog offering and golden path, grouped, and says which are not offered yet', () => {
-    const gps: Gp[] = [{ n: 'http-service', key: 'svc:gp', v: '1', prov: 'declared', pub: 'p', sig: '', created: 0 }, { n: 'found', key: 'k', v: '', prov: 'inferred', pub: 'p', sig: '', created: 0 }];
+    const gps: Gp[] = [{ n: 'http-service', key: 'svc:gp', v: '1', prov: 'declared', pub: 'p' }, { n: 'found', key: 'k', v: '', prov: 'inferred', pub: 'p' }];
     const p = paletteOf([...OFFS, off('redis', 'keyValue', { prov: 'inferred', cat: 'cache-things' })], gps);
     expect(p.map((x) => `${x.group}/${x.label}${x.muted ? ' (' + x.muted + ')' : ''}`)).toEqual([
       'Data/backup', 'Data/postgresql', 'Data/redis (not offered yet)', 'Golden paths/found (not accepted yet)', 'Golden paths/http-service',
@@ -1040,7 +1040,7 @@ describe('seedRevision', () => {
 
 describe('the builder\'s Add list and backup mark (cold test 2 M1, backlog item 9)', () => {
   it('M1: each offering shows its summary, the same words the Offerings cards show, and a golden path its own', () => {
-    const p = paletteOf([off('postgresql', 'relational', { cat: 'data', summary: 'A managed PostgreSQL database' }), off('redis', 'keyValue')], [{ n: 'http-service', key: 'k', v: '1', prov: 'declared', pub: 'p', sig: '', created: 0, summary: 'An HTTP service' }]);
+    const p = paletteOf([off('postgresql', 'relational', { cat: 'data', summary: 'A managed PostgreSQL database' }), off('redis', 'keyValue')], [{ n: 'http-service', key: 'k', v: '1', prov: 'declared', pub: 'p', summary: 'An HTTP service' }]);
     expect(p.map((x) => [x.label, x.sum])).toEqual([['postgresql', 'A managed PostgreSQL database'], ['redis', undefined], ['http-service', 'An HTTP service']]);
   });
   it('M1: the attaches tag says in plain words what attaching means and what it goes on', () => {

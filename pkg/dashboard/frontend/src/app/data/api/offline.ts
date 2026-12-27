@@ -12,8 +12,8 @@ import { envsOf, type ContractModel, type Dep, type ServiceModel } from './entit
 
 type Details = components['schemas']['ServiceDetails'];
 
-// One contract is never the whole picture: every offline answer is partial and carries no snapshot time.
-const META = { completeness: 'partial' };
+// An offline answer carries no snapshot time.
+const META = {};
 const NONE = { page: null, objs: [] as string[], label: '' };
 
 const depsOf = (d: Details): Dep[] => (d.dependencies ?? []).map((x) => ({
@@ -37,7 +37,7 @@ export function offlineService(d: Details): ServiceModel {
     callers: { key: 'service.callers', object: d.name }, hiddenConsumers: null, deps: depsOf(d), targets: [], completeness: [], sources: [{ key: d.source, label: d.source, status: 'unknown' }],
     capabilities: [], limitations: [], offering: d.offering, problems: [], code: codeOf(d),
     envs: envs(d), claims: [], sbom: null, aud: NONE, wins: [],
-    workload: '', observed: null, stages: null, ladders: null, runs: null, budgets: null, cost: null, obsUrl: '', security: null,
+    workload: '', observed: null, stages: null, ladders: null, budgets: null, cost: null, obsUrl: '', security: null,
   };
 }
 
@@ -58,7 +58,7 @@ export function offlineContract(d: Details): ContractModel {
     keys: (d.configurations ?? []).flatMap((c) => (c.values ?? []).map((x) => ({ key: x.key, block: c.name ?? '', value: x.value, secretRef: /^\$\{[^}]+\}$/.test(x.value) }))),
     // a static export reads no configuration schema: its keys list names the values only
     props: (d.configurations ?? []).flatMap((c) => (c.values ?? []).map((x) => ({ key: x.key, block: c.name ?? '', type: '', def: '', required: false, description: '', secretRef: /^\$\{[^}]+\}$/.test(x.value) ? x.value : '' }))),
-    prov: { source: d.source, sig: null, ownerRight: null, signers: [], referrers: null, referrersWhy: 'A static export carries no bundle', checkedAt: '', sbom: null },
+    prov: { source: d.source, sig: null, ownerRight: null, referrers: null, referrersWhy: 'A static export carries no bundle', checkedAt: '', sbom: null },
     breaks: (d.breaks ?? []).flatMap((b) => (b.consumers ?? []).map((consumer) => ({ reason: b.reason, consumer, expires: b.expires ?? '' }))), breaksHidden: 0,
     accepted: [], fields: null, fieldsHidden: 0, aud: NONE,
     // a static export reads no acceptance records, targets or bundle: unknown, never none
