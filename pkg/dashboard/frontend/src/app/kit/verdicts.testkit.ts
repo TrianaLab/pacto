@@ -241,6 +241,7 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
   };
   const isServedFinding = (t: ts.Type): boolean => (t.isUnion() ? t.types.some(isServedFinding) : !!(t.aliasSymbol ?? t.getSymbol())?.declarations?.some((d) => d.getSourceFile().fileName.endsWith('data/served.ts') && ts.isTypeAliasDeclaration(d) && d.name.text === 'Finding'))
     || (checker.isArrayType(t) && (checker.getTypeArguments(t as ts.TypeReference) ?? []).some(isServedFinding));
+  const bare = (e: ts.Expression): ts.Expression => (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isNonNullExpression(e) ? bare(e.expression) : e);
   const findings = new Map<string, Hit>();
   const found = (n: ts.Node, what: string) => { const at = where(n); if (!findings.has(at)) findings.set(at, { at, what: `${what}: ${n.getText().slice(0, 90)}`, from: at }); };
   for (const sf of program.getSourceFiles().filter(ours)) {
@@ -248,7 +249,7 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
     const v = (n: ts.Node) => {
       if (findingLit(n)) found(n, 'a finding built here');
       if ((ts.isAsExpression(n) || ts.isTypeAssertionExpression(n)) && isServedFinding(checker.getTypeFromTypeNode(n.type))) found(n, 'a cast to the served Finding');
-      if (ts.isCallExpression(n) && declIn(n, 'data/served.ts', 'fromServer') && n.arguments[0] && ts.isObjectLiteralExpression(ts.skipOuterExpressions(n.arguments[0]))) found(n, 'a Finding made of words written here');
+      if (ts.isCallExpression(n) && declIn(n, 'data/served.ts', 'fromServer') && n.arguments[0] && ts.isObjectLiteralExpression(bare(n.arguments[0]))) found(n, 'a Finding made of words written here');
       ts.forEachChild(n, v);
     };
     v(sf);
