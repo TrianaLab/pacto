@@ -162,17 +162,14 @@ export function clusterLabels(j: ClusterJoinList | null): ClusterLabels {
 }
 // targetOf is one Stage row as the place it runs: held when frozen or failed, unknown when its hold is unknown. A row of the
 // dashboard's own cluster (no cluster named) runs on the hub when the clusters read names it, else in its namespace.
-// a place's mark and its hold in words, by the Stage's one state (delivery.StageState, the row's state): paused, failed and
-// frozen hold it, unknown is never counted as current, every other state runs (one colon at most, R9-39)
-const TARGET_ST: Record<string, { st: Target['st']; why: (r: Row) => string }> = {
-  paused: { st: 'held', why: () => 'paused' }, failed: { st: 'held', why: () => 'its last change failed' },
-  frozen: { st: 'held', why: () => 'frozen' }, unknown: { st: 'unknown', why: () => 'unknown: never counted as current' },
-};
+// a place's mark and its hold in words, by the Stage's one state (delivery.StageState, the row's state), as the server words
+// it (pkg/facts States target.state, RC06): paused, failed and frozen hold it, unknown is never counted as current, every
+// other state runs (one colon at most, R9-39)
 export function targetOf(r: Row, L: ClusterLabels = null, hub = '', held: readonly StepEvaluation[] = []): Target {
-  const t = TARGET_ST[r.state];
   // a paused or frozen hold says itself in the server's words (its step's next sentence, the held read) when one is read
   const said = is('stage.state', r.state, 'holds') ? stepHoldSaid(stepOfStage(held, stepKey(r))) : '';
-  const st: Target['st'] = t?.st ?? 'current', why = said || (t?.why(r) ?? '');
+  const st: Target['st'] = is('target.state', r.state, 'held') ? 'held' : is('target.state', r.state, 'unknown') ? 'unknown' : 'current';
+  const why = said || wordOf('target.state', r.state);
   const pl = r.placement; const cl = r.cluster || hub; const labels = cl ? L?.get(cl) : undefined;
   return { name: cl || r.namespace, group: cl ? `cluster ${cl}` : `namespace ${r.namespace}`, st, why, ...(labels ? { labels } : {}), ...(pl ? { place: { provenance: pl.provenance, source: pl.source ?? '', evidence: pl.evidence ?? '', confirmedBy: pl.confirmedBy ?? '' } } : {}) };
 }
@@ -252,7 +249,6 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
     why: env ? `No Stage delivers ${service}, so these are the environments its targets report.` : `Pacto reads no Stage of ${service} here, so these are the environments its targets report.` };
 }
 
-const TOK_ST: Record<string, Tok['st']> = { moving: 'moving', verifying: 'running', waiting: 'waiting' };
 const opKey = (ns: string, name: string) => `${ns}/${name}`;
 
 // The changes on the map: one token per moving change, at the gate into its environment while it waits or moves along
@@ -290,7 +286,7 @@ export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine:
     const lad = ladders.find((l) => l.id === m.ladder) ?? ladders.find((l) => l.path.includes(m.environment));
     const pi = lad ? lad.path.indexOf(m.environment) : -1;
     const from = m.from || (lad && pi > 0 ? lad.path[pi - 1] : null);
-    const st = TOK_ST[m.state] ?? 'moving';
+    const st = wordOf('movingToken.state', m.state, 'moving') as Tok['st'];
     const key = opKey(m.namespace, m.name);
     const pv: [string, string][] = [['Stage', m.stage], ['Environment', m.environment]];
     if (from) pv.push(['From', from]);
@@ -737,8 +733,7 @@ const reqOf = (p: NonNullable<ReturnType<typeof parseP>>) => ({ namespace: p.ns,
 // promoter read, observed with its source and time; an unread budget is Unknown with why, never a pass.
 type PlanWaves = NonNullable<Awaited<ReturnType<typeof api.deliveryPlan>>['waves']>;
 type Budget = NonNullable<Awaited<ReturnType<typeof api.deliveryPlan>>['errorBudget']>;
-const WAVE_ST: Record<string, string> = { verified: '✓ verified', failed: '✕ failed', pending: '⧗ pending' };
-export const wavesText = (w: PlanWaves) => `wave ${w.current} of ${(w.waves ?? []).length}: ` + (w.waves ?? []).map((x) => `${x.number} ${WAVE_ST[x.state] ?? x.state} (${plural((x.stages ?? []).length, 'Stage')})`).join(', ');
+export const wavesText = (w: PlanWaves) => `wave ${w.current} of ${(w.waves ?? []).length}: ` + (w.waves ?? []).map((x) => `${x.number} ${wordOf('wave.state', x.state)} (${plural((x.stages ?? []).length, 'Stage')})`).join(', ');
 export const budgetText = (b: Budget) => b.completeness === 'complete' && b.remaining != null
   ? `${b.remaining < 0 ? `overspent by ${-b.remaining}%` : `${b.remaining}% left`}, observed by ${b.source || b.sourceType || 'a source'} at ${localStamp(b.asOf)}`
   : `Unknown: ${b.why || 'no source answered'}`;
@@ -772,7 +767,6 @@ export const setHeld = (h: Pending[]) => { held = h; };
 export const remember = (h: Pending) => { held = [...held.filter((x) => x.namespace !== h.namespace || x.name !== h.name), h]; };
 const parse = (id: string) => { const m = id.match(/^(approve|accept|hold|withdraw|undo):([^/]+)\/(.+)$/); return m ? { verb: m[1], ns: m[2], name: m[3] } : null; };
 
-const GATE_ST: Record<string, string> = { clear: '✓ clear', holding: '⧗ holding', unknown: '? unknown' };
 export function planOf(id: string): ActionPlan | null {
   const p = parse(id); if (!p) return null;
   const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
@@ -792,7 +786,7 @@ function decisionPlanOf(p: NonNullable<ReturnType<typeof parse>>, h: Pending): A
   if (p.verb === 'approve' && isPromote(h.type)) facts.push(h.question ? ['Pacto asks', h.question] : ['Approvals', cap(approvalLine(h.owners ?? [], { asker: 'the person who asked' }))]);
   // a raise moves nothing, so it waits at no step: the readiness gate it leaves in place is the one into production on the
   // service's ladder (the "Readiness gate ✓ 78, minimum 75 (production only)")
-  if (isRaise(h.type)) { const l = last?.ladders.find((x) => x.id === last?.toks.find((t) => t.svc === h.service)?.lad) ?? last?.ladders[0]; const g = l && Object.entries(l.gates).find(([k]) => /prod/i.test(k.split('>')[1] ?? ''))?.[1].find((x) => x.type === 'readiness'); if (g) facts.push(['Readiness gate', `${GATE_ST[g.state] ?? g.state}: ${g.rule} (production only)`]); }
+  if (isRaise(h.type)) { const l = last?.ladders.find((x) => x.id === last?.toks.find((t) => t.svc === h.service)?.lad) ?? last?.ladders[0]; const g = l && Object.entries(l.gates).find(([k]) => /prod/i.test(k.split('>')[1] ?? ''))?.[1].find((x) => x.type === 'readiness'); if (g) facts.push(['Readiness gate', `${wordOf('ladderGate.said', g.state)}: ${g.rule} (production only)`]); }
   facts.push(signerOf(caller));
   // the gates that apply to it are the server's evaluation of its step (decisionPlan adds them, readStepOf), never judged here
   const checks: Check[] = [];

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glyphOf } from '../../data/states.ts';
   import FactList from '../../kit/FactList.svelte';
   import LoadError from '../../kit/LoadError.svelte';
   import Empty from '../../kit/Empty.svelte';
@@ -37,7 +38,7 @@
   import { vulnFacts, vState, vulnHeading, ownerRevisions, vulnBar, exceptable } from '../../data/flows/vuln.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { promptOf, promptCtx } from '../../kit/prompts.ts';
-  import { plural, withQ, q, G, localStamp, short } from '../../kit/kit.ts';
+  import { plural, withQ, q, localStamp, short } from '../../kit/kit.ts';
   import { SECW } from '../../kit/vocab.ts';
   let { id, adv, gates, aud = null }: { id: string; adv: ProductAffected | null; gates: VGate[] | null; aud?: Aud | null } = $props();
   // a crumb never writes the reader's scope (round 3 W11, RC32): the Security lens opens at the scope they have
@@ -147,7 +148,7 @@
     {#each vgroups as g (g.label)}<h3 class="vgrp">{g.label} <span class="more">{g.said}</span></h3><ul class="rows">{#each g.items as it (it.service)}{@const vs = vState(it)}{#if vs.unknown}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a></span><span class="r"><Sw status="unknown" word="Unknown, never safe" /></span><span class="s">{reasonWords(it.reason)} · runs in {where(it)} · owner {owner(it)}</span></li>{:else}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a> {revOf(it)}</span><span class="r"><Sw status={vs.sw} word={vs.word} /></span><span class="s">{pkgOf(it)} · runs in {where(it)} · owner {owner(it)} · {plural(it.consumers.total, 'consumer')}{it.exception ? ` · ${SECW.covered}, ${SECW.expires} ${it.exception.until}` : it.coveredBy === 'exception' ? ` · ${SECW.covered}` : ''}</span></li>{/if}{/each}</ul>{/each}
   </section>
   {#if G0}<section class="sec" aria-labelledby="v-gate"><h2 class="h4" id="v-gate">At the gate into {G0.into} <span class="more">{G0.min} or above, scans no older than {ageWords(G0.age)}</span></h2>
-    <ul class="vg-strip">{#each vg as g (g.it.service)}<li class="vg-b vg-{g.v}" data-code={g.code || undefined}><a href={svcHref(g.it)}><span class="vg-h"><span class="g g-{VVERD[g.v][0]}" aria-hidden="true">{G[VVERD[g.v][0]]}</span><b title={g.it.service}>{g.it.service}</b><span>{revOf(g.it)}</span></span><span class="vg-v">{VVERD[g.v][1]}: {g.why}</span></a></li>{/each}</ul>
+    <ul class="vg-strip">{#each vg as g (g.it.service)}<li class="vg-b vg-{g.v}" data-code={g.code || undefined}><a href={svcHref(g.it)}><span class="vg-h"><span class="g g-{VVERD[g.v][0]}" aria-hidden="true">{glyphOf(VVERD[g.v][0])}</span><b title={g.it.service}>{g.it.service}</b><span>{revOf(g.it)}</span></span><span class="vg-v">{VVERD[g.v][1]}: {g.why}</span></a></li>{/each}</ul>
     <p class="more"><a href="#/delivery">Where the gate sits</a> · <a href="#/settings?open=security">Thresholds per environment</a></p></section>{/if}
   {#if aud}<AuditSection {...aud} ref="vulnerability/{id}" />{/if}
   <Tv><Table cols={[{ l: 'Service', w: '22%', v: (it) => it.service }, { l: 'Revision', w: '12%', v: (it) => revOf(it) }, { l: 'State', w: '16%', v: (it) => vState(it).word }, { l: 'Where', w: '22%', v: (it) => where(it) }, { l: 'Package', w: '12%', v: (it) => pkgOf(it) || 'Unknown' }, { l: 'Owner', w: '16%', v: (it) => owner(it) }]} rows={L.map((it) => ({ ...it, _muted: vState(it).vex }))} label="Affected revisions" page={+(p.get('page') || 1)} /><FactList k="cve.consumers" at={{ object: id }} per={50} page="cpage" label="Consumers">{#snippet list(rows)}<Table cols={[{ l: 'Consumer', w: '40%', v: (x) => x.name }, { l: 'Owner', w: '30%', v: (x) => x.owner || 'no owner' }, { l: 'Calls', w: '30%', v: (x) => x.via }]} rows={consOf(rows)} label="Consumers" per={50} />{/snippet}</FactList>{#if F.more}<p class="more">More revisions past this page: Ask an agent, at the top of the page, lists them all.</p>{/if}</Tv>

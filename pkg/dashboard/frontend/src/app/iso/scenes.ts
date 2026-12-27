@@ -33,9 +33,9 @@ const GT: Record<string, St> = { warn: 'attention', wait: 'attention', unknown: 
 // tone: the step's one tone, served (pkg/facts step.tone for a service's step, ladder.tone for a ladder's), never judged here
 const gateNode = (cs: Check[], env: string, from = '', lad = '', tone = 'unknown'): INode | null => { return cs.length ? { kind: 'gate-closed', name: cs.length > 1 ? `${cs[0].label} +${cs.length - 1}` : cs[0].label, state: GT[tone] ?? 'unknown', sub: `gate before ${env}`,
   href: lad && from ? withQ('#/build/path', { focus: `env:${env}/gate:${lad}:${from}>${env}` }) : '#/build/path', act: lad && from ? 'Select to open this gate' : 'Select to open the gates of this ladder' } as INode : null; };
-// the platform's ladder on Build (no candidate): each gate on a step in the server's segment state, clear, holding or unknown
-const SEG: Record<string, Check['tri']> = { clear: 'OK', holding: 'Problem' };
-const segChecks = (gs: readonly Gate[]): Check[] => gs.map((g) => ({ gate: g.type, label: g.label, tri: SEG[g.state] ?? "Can't tell", state: wordOf('ladderGate.state', g.state, 'unknown') as GateState, text: `${g.label}: ${g.rule}` }));
+// the platform's ladder on Build (no candidate): each gate on a step in the server's segment state, clear, holding or unknown,
+// as the server says it (pkg/facts States ladderGate.tri)
+const segChecks = (gs: readonly Gate[]): Check[] => gs.map((g) => ({ gate: g.type, label: g.label, tri: wordOf('ladderGate.tri', g.state, "Can't tell") as Check['tri'], state: wordOf('ladderGate.state', g.state, 'unknown') as GateState, text: `${g.label}: ${g.rule}` }));
 const tHref = (key: string) => `#/targets/${key.split('/').map(enc).join('/')}`;
 type Builder = () => { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; add: (o: INode) => INode };
 const builder: Builder = () => { const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; return { nodes, plats, edges, add: (o) => { o.id = nodes.length; nodes.push(o); return o; } }; };

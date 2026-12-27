@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toneWord, glyphOf } from '../data/states.ts';
   import { fact, factSaid } from '../data/facts.registry.ts';
   import { homeScope } from '../data/shell/home.ts';
   // The fleet view (#600 M15t): Home and the full-screen map draw the whole fleet as the 2D map (the server's layout:
@@ -31,7 +32,7 @@
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
   import { LENS_SHOW, SCOPE, showCur, homeHref, lensHref, LENSES, LENS_LEVEL, lensOf } from '../kit/scope.ts';
-  import { fmt, plural, q, withQ, pathOf, navTo, STL, G, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
+  import { fmt, plural, q, withQ, pathOf, navTo, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind } from '../../lib/fleetMap/modes';
   import type { ProductAttentionList } from '../../lib/api.ts';
@@ -146,8 +147,8 @@
   let drawnOnce = false;
   let tip = $state<{ l: number; t: number; n?: PlacedNode; g?: MapGroup } | null>(null);
   let hoverGroup: string | null = null;
-  const toneOfNode = (s?: string | null) => (s && s in G ? s : complianceTone(s));
-  const statusText = (n: PlacedNode['node']) => (n.external ? 'External' : n.inferred ? 'Inferred' : STL[toneOfNode(n.status)] ?? 'Unknown');
+  const toneOfNode = (s?: string | null) => (glyphOf(s) ? s! : complianceTone(s));
+  const statusText = (n: PlacedNode['node']) => (n.external ? 'External' : n.inferred ? 'Inferred' : toneWord(toneOfNode(n.status)));
   const nameOf = (n: PlacedNode['node']) => n.name || n.label || n.key;
   const neighbours = (pn: PlacedNode) => ({ out: pedges.filter((e) => e.a === pn).map((e) => e.b), inc: pedges.filter((e) => e.b === pn).map((e) => e.a) });
   // a service is hit from the Services level on (the nearest drawn one), a group bubble only on Groups, where a click zooms into it
@@ -412,7 +413,7 @@
     </span></span>
   <span class="grp"><span class="k" id="lensp-k">Lens</span><span class="seg" role="group" aria-labelledby="lensp-k" id="seg-lenses">{#each Object.entries(LENSES) as [k, [name, what]] (k)}<button type="button" class="btn" id={k === 'security' ? 'sec-lens' : undefined} data-lens-pick={k} aria-pressed={lensOf(p) === k} title={k === 'security' ? 'Draw the services that carry an open advisory in red, and list the open advisories and the exceptions in force' : `Narrow the page to ${what}`} onclick={() => (location.hash = pathOf() === '/' ? lensHref(lensOf(p) === k ? '' : k, { only: '', gap: '' }) : withQ('#' + pathOf(), { lens: lensOf(p) === k ? '' : k, only: '' }))}>{name}</button>{/each}</span></span>
   <label class="chk"><input type="checkbox" id="show-inf" checked={inf} onchange={(e) => go({ inf: e.currentTarget.checked ? '' : '0' })}> <span id="inf-label">Show inferred ({fmt(answer?.totals?.inferred ?? 0)})</span></label>
-  <details class="map-leg" id="map-leg"><summary>Legend</summary><Legend cls="rows" aria="What the drawing's marks mean" items={LEGEND} key={(x) => x.k}>{#snippet sample(x)}{#if x.g}<span class="g g-{x.g}">{G[x.g]}</span>{:else}<svg width="28" height="8"><line x1="1" y1="4" x2="27" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={EDGE_DASH[x.k as keyof typeof EDGE_DASH].join(' ') || undefined} /></svg>{/if}{/snippet}{#snippet label(x)}{x.l}{/snippet}</Legend></details>
+  <details class="map-leg" id="map-leg"><summary>Legend</summary><Legend cls="rows" aria="What the drawing's marks mean" items={LEGEND} key={(x) => x.k}>{#snippet sample(x)}{#if x.g}<span class="g g-{x.g}">{glyphOf(x.g)}</span>{:else}<svg width="28" height="8"><line x1="1" y1="4" x2="27" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={EDGE_DASH[x.k as keyof typeof EDGE_DASH].join(' ') || undefined} /></svg>{/if}{/snippet}{#snippet label(x)}{x.l}{/snippet}</Legend></details>
   <button type="button" class="btn" id="table-view" aria-pressed={tableV} onclick={() => go({ table: tableV ? '' : '1', tp: '', tq: '' })}>Table view</button>
 </div>{/snippet}
 <!-- the to do list sits left and the drawing right; the drawing's controls sit over the drawing, never above the list -->

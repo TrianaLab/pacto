@@ -5,6 +5,7 @@ import { publishedSaid } from '../kit/vocab.ts';
 import { toYaml } from './flows/yaml.ts';
 import { teamSaid } from './api/identity.ts';
 import { readiness, type Check, type Readiness } from '../kit/readiness.ts';
+import { wordOf } from './states.ts';
 
 // madeKind (R5-02, RC08): the kind of object a change makes. The kernel plans a new service from a golden path as kind
 // golden-path with start golden_path, but it makes a service: who publishes it (blockFlow's decision) and how every surface
@@ -105,10 +106,5 @@ export function verdictOf(o: { checks: readonly Check[]; notes?: readonly string
   const unread: Check[] = unreadOf(o.notes ?? []).map((n) => ({ code: CONFORMANCE_UNKNOWN, text: `Conformance unknown: ${n.replace(/\.$/, '')}. Pacto cannot say it conforms until it reads them.` }));
   const r = readiness([...o.checks, ...unread], o.errs ?? 0);
   if (!o.sends) return r;
-  return { ...r, text: SENDS_SAID[r.state] };
+  return { ...r, text: wordOf('readiness.sends', r.state) };
 }
-const SENDS_SAID: Record<Readiness['state'], string> = {
-  blocked: 'Not ready to send for review: fix the problems listed here first.',
-  warn: 'You can send it for review, but read the warnings listed here first.',
-  ok: 'Ready to send for review: Pacto checked the change and found no problem.',
-};

@@ -6,7 +6,7 @@
 import { api, type BlockChangeBody } from '../../lib/api.ts';
 import { refusalOf } from './errors.ts';
 import { send } from './write.ts';
-import { is } from './states.ts';
+import { is, wordOf } from './states.ts';
 import { windowed, actions, openAct } from '../kit/acting.ts';
 
 export type KeptPreview = {
@@ -165,9 +165,9 @@ export type PreviewPhase = { state: 'requested' | 'starting' | 'ready' | 'failed
 export function previewPhase(environment: string, status: PreviewStatus | null, published: string): PreviewPhase {
   if (published) return { state: 'published', word: `published as ${published}`, hint: `Published as ${published}. The temporary environment ${environment} is no longer needed: discard it when you are done.` };
   if (!status) return { state: 'requested', word: 'requested', hint: `The temporary environment ${environment} is requested.` };
-  return {
-    ready: { state: 'ready', word: 'ready', hint: `The temporary environment ${environment} is ready: try it, then publish or discard it.` },
-    failed: { state: 'failed', word: 'did not start', hint: `The temporary environment ${environment} did not start: ${status.line}.` },
-    starting: { state: 'starting', word: 'starting', hint: `The temporary environment ${environment} is ${status.line}.` },
-  }[status.state] as PreviewPhase;
+  // RC06: the phase's word is the server's (pkg/facts States previewPhase.state); the hint names the environment
+  const f = 'previewPhase.state', word = wordOf(f, status.state);
+  const hint = is(f, status.state, 'ready') ? `The temporary environment ${environment} is ready: try it, then publish or discard it.`
+    : is(f, status.state, 'failed') ? `The temporary environment ${environment} did not start: ${status.line}.` : `The temporary environment ${environment} is ${status.line}.`;
+  return { state: status.state, word, hint };
 }

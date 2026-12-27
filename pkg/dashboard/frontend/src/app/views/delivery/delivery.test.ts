@@ -1,3 +1,4 @@
+import { glyphOf } from '../../data/states.ts';
 import { session } from '../../../lib/session.svelte.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { forget } from '../../data/core.ts';
@@ -5,7 +6,7 @@ import { serveFacts } from '../../data/facts.testkit.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, readAutonomy, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf, withHandover } from '../../data/api/decision.ts';
-import { localStamp, G } from '../../kit/kit.ts';
+import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ActionConfirm from '../../kit/ActionConfirm.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -428,8 +429,8 @@ describe('a decision and a Stage', () => {
     const at = { ...OP, environment: 'staging' } as unknown as DeliveryOperation;
     const D = decisionOf(at, modelOf(ENV, INBOX), ENV, null);
     expect(D.where.map((x) => [x.name, x.state, x.sub])).toEqual([['dev', 'ok', ''], ['staging', 'wait', 'waits for your approval'], ['prod', 'pending', 'next, after its gate']]);
-    expect(G.pending, 'the pending step has a glyph of its own').toBeTruthy();
-    expect(G.pending).not.toBe(G.ok);
+    expect(glyphOf('pending'), 'the pending step has a glyph of its own').toBeTruthy();
+    expect(glyphOf('pending')).not.toBe(glyphOf('ok'));
     expect(D.why).toBe('payments-service 1.5.0 waits for your approval to move into staging');
   });
 

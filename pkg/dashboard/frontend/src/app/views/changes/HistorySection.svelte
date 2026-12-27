@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glyphOf } from '../../data/states.ts';
   import { figAttrs } from '../../data/figures.ts';
   import Empty from '../../kit/Empty.svelte';
   import { fact } from '../../data/fact.svelte.ts';
@@ -12,7 +13,7 @@
   import { COMPARE_VIEW, compareHref } from '../../kit/doors.ts';
   import CursorPager from '../../kit/CursorPager.svelte';
   import DrawStrip from './DrawStrip.svelte';
-  import { fmt, plural, withQ, pathOf, q, G } from '../../kit/kit.ts';
+  import { fmt, plural, withQ, pathOf, q } from '../../kit/kit.ts';
   import type { HistoryWindow } from '../../../lib/api.ts';
   import { nav } from '../../ui.svelte.ts';
 
@@ -90,7 +91,7 @@
   }
 </script>
 
-{#snippet step(h: Step, prev: boolean)}{@const t = tone(h)}{@const v = h.version || h.key}{@const picked = v === ca ? 'A' : v === cb ? 'B' : ''}<span class="vlink vl2-{t}" aria-hidden={!prev}>{#if prev}<span class="g g-{t}" data-drill={t === 'err' ? `held:${name}` : t === 'unknown' ? `gap:${name}` : undefined} title="{h.class}{h.reason ? ': ' + h.reason : ''}">{G[t]}</span>{/if}</span><span class="vs2 {v === curVer ? 'on' : ''} {v === hl ? 'hl' : ''} {picked ? 'pk' : ''}"><a class="vstep2" data-ver={v} href={vHref(v)} title="{v} · {day(h.at) || 'undated'} · {(h.signers ?? []).join(', ') || 'no verified signature'} · {h.digest || ''}" onclick={(e) => e.shiftKey && pick(e, v)} onkeydown={stepKey}><b>{v}</b><span class="more">{day(h.at) || 'undated'}</span></a><button type="button" class="pick" data-pick={v} aria-pressed={!!picked} aria-label="{picked || 'A/B'}: pick {v} for compare" onclick={(e) => pick(e, v)}>{picked || 'A/B'}</button></span>{/snippet}
+{#snippet step(h: Step, prev: boolean)}{@const t = tone(h)}{@const v = h.version || h.key}{@const picked = v === ca ? 'A' : v === cb ? 'B' : ''}<span class="vlink vl2-{t}" aria-hidden={!prev}>{#if prev}<span class="g g-{t}" data-drill={t === 'err' ? `held:${name}` : t === 'unknown' ? `gap:${name}` : undefined} title="{h.class}{h.reason ? ': ' + h.reason : ''}">{glyphOf(t)}</span>{/if}</span><span class="vs2 {v === curVer ? 'on' : ''} {v === hl ? 'hl' : ''} {picked ? 'pk' : ''}"><a class="vstep2" data-ver={v} href={vHref(v)} title="{v} · {day(h.at) || 'undated'} · {(h.signers ?? []).join(', ') || 'no verified signature'} · {h.digest || ''}" onclick={(e) => e.shiftKey && pick(e, v)} onkeydown={stepKey}><b>{v}</b><span class="more">{day(h.at) || 'undated'}</span></a><button type="button" class="pick" data-pick={v} aria-pressed={!!picked} aria-label="{picked || 'A/B'}: pick {v} for compare" onclick={(e) => pick(e, v)}>{picked || 'A/B'}</button></span>{/snippet}
 
 {#snippet answer()}<b>{plural(full.revisions, 'revision')}</b> from {day(an.first?.at) || 'an undated first revision'} to {day(an.latest?.at) || 'an undated latest revision'}: {plural((full.ticks ?? []).length, 'major release')}, <FactFig f={HB} bare /> breaking (✕){HH.state === 'known' && HH.total ? ' plus one breaking release waiting before production (▲)' : HH.state !== 'known' && HH.state !== 'loading' ? ' (whether a breaking release waits before production is unknown)' : ''}, <FactFig f={HU} bare /> unknown (?, drawn at most once per 12 px){full.undated ? `; ${plural(full.undated, 'revision')} no source dates sit in no bar` : ''}{full.completeness === 'partial' ? `. Partial: ${full.completenessReason || 'a source did not answer'}` : ''}. Drag across the strip to zoom the steps below.{/snippet}
 <Fig question="How has this contract changed over time?" {answer} long>

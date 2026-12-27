@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toneWord } from '../../data/states.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { stageOfRow, decisionOfRow, findingOfRow } from '../../data/factRows.ts';
@@ -20,7 +21,7 @@
   import FleetMap from '../../map/FleetMap.svelte';
   import TodoRail from '../../kit/TodoRail.svelte';
   import { keptFold } from '../../kit/keep.ts';
-  import { plural, problemsSaid, detailHref, q, withQ, pathOf, STL, ORDER, decisionHref } from '../../kit/kit.ts';
+  import { plural, problemsSaid, detailHref, q, withQ, pathOf, ORDER, decisionHref } from '../../kit/kit.ts';
   import { type OwnerModel } from '../../data/shell/entity.ts';
   import { keyName } from '../../data/shell/home.ts';
   import Empty from '../../kit/Empty.svelte';
@@ -70,7 +71,7 @@
   const groupsOf = (rows: readonly string[]) => {
     const list = rows.map((k) => byName.get(keyName(k)) ?? { name: keyName(k), state: 'unknown', domain: '' } as (typeof m.services)[number]);
     const s = list.slice().sort((a, b) => (grp === 'state' ? ORDER.indexOf(a.state as never) - ORDER.indexOf(b.state as never) : a.domain.localeCompare(b.domain)));
-    const g = new Map<string, typeof list>(); for (const v of s) { const k = grp === 'state' ? STL[v.state] ?? 'Unknown' : v.domain || 'Domain not declared'; (g.get(k) || g.set(k, []).get(k)!).push(v); } return [...g];
+    const g = new Map<string, typeof list>(); for (const v of s) { const k = grp === 'state' ? toneWord(v.state) : v.domain || 'Domain not declared'; (g.get(k) || g.set(k, []).get(k)!).push(v); } return [...g];
   };
   const rel = $derived(m.team?.relations);
   const tn = (l: { owner?: string; label?: string; dependencies?: number }) => {

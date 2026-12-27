@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { toneWord, glyphOf } from '../data/states.ts';
   // waffle(): a unit chart grouped by state, one square per service, labelled groups, paged past 400.
   // A square opens its service; the squares are hidden from assistive tech (the table view carries the list).
   // RC12: the squares are the rows of the served fact k (golden.services) in at, paged on the server (kit/FactList), so
   // the figure and its squares are one answer; dress only colours a row (by its service name) by the state the page read for it
-  import { ORDER, G, STL, detailHref, navTo } from './kit.ts';
+  import { ORDER, detailHref, navTo } from './kit.ts';
   import FactList from './FactList.svelte';
   import type { FactScope } from '../data/fact.svelte.ts';
   import { keyName } from '../data/shell/home.ts';
@@ -15,4 +16,4 @@
   };
 </script>
 
-<FactList {k} {at} {per} page="wpage" {label}>{#snippet list(rows)}<div class="waffle">{#each groupsOf(rows) as [s, a] (s)}<div class="wg"><span class="wl"><span class="g g-{s}">{G[s]}</span>{STL[s]}</span><span class="wsq">{#each a as v, i (i)}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --><span class="sq s-{s}" data-href={detailHref('svc', v.name)} data-ent="svc:{v.name}" title="{v.name}: {STL[s]}" aria-hidden="true" onclick={() => navTo(detailHref('svc', v.name))}></span>{/each}</span></div>{/each}</div>{/snippet}</FactList>
+<FactList {k} {at} {per} page="wpage" {label}>{#snippet list(rows)}<div class="waffle">{#each groupsOf(rows) as [s, a] (s)}<div class="wg"><span class="wl"><span class="g g-{s}">{glyphOf(s)}</span>{toneWord(s)}</span><span class="wsq">{#each a as v, i (i)}<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions --><span class="sq s-{s}" data-href={detailHref('svc', v.name)} data-ent="svc:{v.name}" title="{v.name}: {toneWord(s)}" aria-hidden="true" onclick={() => navTo(detailHref('svc', v.name))}></span>{/each}</span></div>{/each}</div>{/snippet}</FactList>

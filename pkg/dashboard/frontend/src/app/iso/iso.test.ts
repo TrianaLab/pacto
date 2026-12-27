@@ -850,10 +850,10 @@ describe('RC39 plate labels never break a token', () => {
 // Legend renders, so no ring or icon goes unexplained
 describe('RC40 one mark list', () => {
   it('explains every state glyph, the builder glyphs and the backup marks', async () => {
-    const { MARKS, ST_G } = await import('./geo.ts');
+    const { MARKS, stateGlyph } = await import('./geo.ts');
     const { readFileSync } = await import('node:fs');
     const gs = new Set(MARKS.map((m) => m.g));
-    for (const g of Object.values(ST_G)) expect(gs, `state glyph ${g}`).toContain(g);
+    for (const g of (['ok', 'attention', 'unknown', 'breaking'] as const).map(stateGlyph).filter(Boolean)) expect(gs, `state glyph ${g}`).toContain(g);
     // every literal glyph the builder and the data boxes put on a plate
     const src = ['views/arrives/ServiceBuilder.svelte', 'data/api/databox.ts'].map((f) => readFileSync(`${process.cwd()}/src/app/${f}`, 'utf8')).join('\n');
     for (const g of new Set(src.match(/[⧗✓✕▲]/g) ?? [])) expect(gs, `glyph ${g} drawn by the builder`).toContain(g);
@@ -906,7 +906,7 @@ it('the caption matches the drawing: plates by name, a glossary label explained'
 
 // R5-23 (RC40): every legend list is the drawn list: each state, relation, mark and kind a legend names is drawn, and
 // every glyph a model draws is explained, for every scene (property over generated scenes)
-import { legendOf, ST_G as _STG, MARKS as _MK } from './geo.ts';
+import { legendOf, stateGlyph as _STG, MARKS as _MK } from './geo.ts';
 it('a legend names exactly what its drawing draws (R5-23)', () => {
   const sts = ['ok', 'attention', 'unknown', 'breaking'] as const, kinds = ['service', 'policy', 'offering-database', 'external'];
   const rels = [['calls', 'calls'], ['calls inferred', 'inferred'], ['consumes', 'consumes'], ['other', 'other']] as const;
@@ -916,8 +916,8 @@ it('a legend names exactly what its drawing draws (R5-23)', () => {
     const edges = Array.from({ length: r(4) % 4 }, (_, i) => ({ cls: rels[r(i + 5) % rels.length][0] }));
     const lg = legendOf({ nodes, edges } as never, false, rels);
     expect(lg.states.every((st) => nodes.some((n) => n.state === st))).toBe(true);
-    for (const n of nodes) { const g = n.glyph ?? _STG[n.state]; if (g) expect(lg.marks.some((m) => m.g === g), `glyph ${g} explained`).toBe(true); }
-    expect(lg.marks.every((m) => nodes.some((n) => (n.glyph ?? _STG[n.state]) === m.g))).toBe(true);
+    for (const n of nodes) { const g = n.glyph ?? _STG(n.state); if (g) expect(lg.marks.some((m) => m.g === g), `glyph ${g} explained`).toBe(true); }
+    expect(lg.marks.every((m) => nodes.some((n) => (n.glyph ?? _STG(n.state)) === m.g))).toBe(true);
     expect(lg.edges.every(([c]) => edges.some((e) => c.split(' ').every((w) => e.cls.split(' ').includes(w))))).toBe(true);
     expect([...lg.kinds].sort()).toEqual([...new Set(nodes.map((n) => n.kind))].sort());
   }

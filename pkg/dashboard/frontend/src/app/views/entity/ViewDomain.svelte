@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { glyphOf } from '../../data/states.ts';
   import { agree } from '../../../lib/format.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
@@ -13,7 +14,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import Metrics from '../../kit/Metrics.svelte';
   import FactList from '../../kit/FactList.svelte';
-  import { plural, problemsSaid, detailHref, G } from '../../kit/kit.ts';
+  import { plural, problemsSaid, detailHref } from '../../kit/kit.ts';
   import type { DomainModel, DomSide } from '../../data/shell/entity.ts';
   let { m }: { m: DomainModel } = $props();
   // R11-01 (RC12): the domain's services with an error and with a warning at worst, and its services, are the served facts
@@ -41,6 +42,6 @@
 <PageHeader title={m.name} asOf={m.meta.asOf} code={m.code} verdict={E.state === 'known' && W.state === 'known' ? problemsSaid(E.total, W.total) : E.state === 'loading' || W.state === 'loading' ? 'Reading its open problems…' : 'Pacto cannot tell its open problems'}>{#snippet sub()}<span {...figAttrs('services', m.name)}><FactFig f={D} /></span> · ✕ <span {...figAttrs('services.error', 'dom:' + m.name)}><FactFig f={E} bare /></span> ▲ <span {...figAttrs('services.warning', 'dom:' + m.name)}><FactFig f={W} bare /></span>{/snippet}{#snippet primary()}<a class="btn primary" href="#/?domain={encodeURIComponent(m.name)}">See each service</a>{/snippet}</PageHeader>
 {#snippet drawing(L: readonly string[])}<FactList k="domain.calls" at={{ object: m.name }} per={12} page="dcp" label="the domains {m.name} calls">{#snippet list(R)}<Focus spec={specOf(L, R)} />{/snippet}{#snippet none()}<Focus spec={specOf(L, [])} />{/snippet}</FactList>{/snippet}
 <Fig question="Which domains does {m.name} serve and rely on?" answer="{factSaid(CB)} {agree(CB.state === 'known' ? CB.total : null, 'calls', 'call')} into {m.name}; it calls {factSaid(CL)}."><FactList k="domain.calledBy" at={{ object: m.name }} per={12} page="dbp" label="the domains that call {m.name}">{#snippet list(L)}{@render drawing(L)}{/snippet}{#snippet none()}{@render drawing([])}{/snippet}</FactList></Fig>
-<div class="folds"><Fold title="Services with errors" summary={factSaid(E)} open><FactList k="services.error" at={{ domain: m.name }} page="dep" label="the services of {m.name} with an error" tag="div" cls="chips">{#snippet row(v)}<a class="chipl" href={detailHref('svc', v)} data-ent="svc:{v}"><span class="g g-err" data-drill="gap:{v}">{G.err}</span>{v}</a>{/snippet}</FactList></Fold>
+<div class="folds"><Fold title="Services with errors" summary={factSaid(E)} open><FactList k="services.error" at={{ domain: m.name }} page="dep" label="the services of {m.name} with an error" tag="div" cls="chips">{#snippet row(v)}<a class="chipl" href={detailHref('svc', v)} data-ent="svc:{v}"><span class="g g-err" data-drill="gap:{v}">{glyphOf('err')}</span>{v}</a>{/snippet}</FactList></Fold>
 <Fold title="Teams that carry it" summary={factSaid(TA)}><FactList k="teams.attention" at={{ domain: m.name }} page="dtp" label="the teams that carry {m.name}">{#snippet list(rows)}<Treemap items={tilesOf(rows)} label="Teams in {m.name}" H={340} />{/snippet}</FactList></Fold></div>
 <Metrics domain={m.name} label={m.name} /><AuditSection {...m.aud} ref="domain/{m.name}" />

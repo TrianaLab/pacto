@@ -3,6 +3,7 @@
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
 import type { Fact } from '../../data/fact.svelte.ts';
 import { withQ, envHref } from '../../kit/kit.ts';
+import { wordOf } from '../../data/states.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/delivery.ts';
 import { byGroup } from '../../data/delivery.ts';
@@ -22,9 +23,8 @@ export const pv0 = () => (typeof matchMedia === 'function' && matchMedia('(hover
   ? 'Hover a chip, gate or environment for a preview; select it for details.'
   : 'Select a chip, gate or environment for its details.');
 
-// a target's state in the lexicon's words: a change held at a gate reads waiting (kit/vocab.ts)
-const ST_WORD: Record<string, string> = { held: 'waiting' };
-export const envSummary = (envs: { st: string }[]) => { const c: Record<string, number> = {}; envs.forEach((e) => (c[e.st] = (c[e.st] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${ST_WORD[k] ?? k}`).join(', '); };
+// a target's state in the server's words (pkg/facts States place.mark, RC06): a change held at a gate reads waiting
+export const envSummary = (envs: { st: string }[]) => { const c: Record<string, number> = {}; envs.forEach((e) => (c[e.st] = (c[e.st] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${wordOf('place.mark', k)}`).join(', '); };
 
 // the reason a held change shows on its chip, in one or two words
 export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; const m = w.match(/readiness (\d+)/); if (m) return `readiness ${m[1]}`; if (/breaks/.test(w)) return 'breaks consumers'; if (/^paused/i.test(w)) return 'paused'; if (/frozen/i.test(w)) return 'frozen'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/rejected by you/.test(w)) return 'rejected by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };

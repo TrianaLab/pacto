@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toneWord } from '../../data/states.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { human } from '../../kit/human.ts';
   import Fold from '../../kit/Fold.svelte';
@@ -19,7 +20,7 @@
   import { hrefFor } from '../../router.ts';
   import { envHref } from '../../kit/kit.ts';
   import EntCause from '../../kit/EntCause.svelte';
-  import { plural, problemsSaid, fmt, asOfText, detailHref, STL } from '../../kit/kit.ts';
+  import { plural, problemsSaid, fmt, asOfText, detailHref } from '../../kit/kit.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import FactList from '../../kit/FactList.svelte';
   import Calm from '../../kit/Calm.svelte';
@@ -64,7 +65,7 @@ import { sourceTone, liveChannel, clusterPending } from '../../data/facts.ts';
 <div data-live="cluster-lead"><Fig question="What does Pacto see in {m.name}?" answer="Who reports {m.name} and what it hosts; the services it runs are listed below."><Focus {spec} /></Fig>{#if m.environments.length}<p class="more cl-envs">Environments: {#each m.environments as e, i (e)}{#if i}, {/if}<a href={envHref(e)}>{e}</a>{/each}</p>{/if}</div>
 <div class="folds"><Fold title="Coverage by kind of evidence">{#snippet summary()}{m.srcs == null ? 'unknown' : m.srcs.length ? evidenceOf(m.srcs.map((x) => x.kind)).join(', ') : 'no source reports it'}{/snippet}<div data-live="coverage">{#if m.srcs?.length}<ul class="rows">{#each m.srcs as x (x.id)}<li><span class="t1"><a href={'#/sources/' + encodeURIComponent(x.id)}>{x.label}</a></span><span class="s">{evidenceOf([x.kind])[0] ?? human(x.kind)} · <St s={sourceTone(x.status)} label={x.status} /> · last successful sync {x.lastSuccessfulSync ? asOfText(x.lastSuccessfulSync) : 'never'}</span></li>{/each}</ul>{:else}<p class="more">{m.srcs == null ? unread(`which sources report ${m.name}`) : `No source reports ${m.name} yet, so what runs there is unknown.`}</p>{/if}</div></Fold></div>
 <!-- the services the count names, listed here (flow audit B8: "12 services run here" once listed none) -->
-<section class="sec" id="cl-svcs" aria-labelledby="cl-svcs-h"><h2 class="h4" id="cl-svcs-h">Services that run here <span class="more" {...figAttrs('services', m.uid)}><FactFig f={F} /></span></h2><FactList k="services" at={{ cluster: m.uid }} per={50} page="clp" label="services that run in {m.name}">{#snippet row(k)}{@const v = byName.get(keyName(k))}<li data-cl-service={keyName(k)}><a class="t1" href={detailHref('svc', keyName(k))}>{keyName(k)}</a>{#if v}<span class="r"><St s={v.state} label={STL[v.state] ?? 'Unknown'} /></span>{/if}</li>{/snippet}{#snippet none()}<Calm>Nothing Pacto knows of runs in {m.name}.</Calm>{/snippet}</FactList></section>
+<section class="sec" id="cl-svcs" aria-labelledby="cl-svcs-h"><h2 class="h4" id="cl-svcs-h">Services that run here <span class="more" {...figAttrs('services', m.uid)}><FactFig f={F} /></span></h2><FactList k="services" at={{ cluster: m.uid }} per={50} page="clp" label="services that run in {m.name}">{#snippet row(k)}{@const v = byName.get(keyName(k))}<li data-cl-service={keyName(k)}><a class="t1" href={detailHref('svc', keyName(k))}>{keyName(k)}</a>{#if v}<span class="r"><St s={v.state} label={toneWord(v.state)} /></span>{/if}</li>{/snippet}{#snippet none()}<Calm>Nothing Pacto knows of runs in {m.name}.</Calm>{/snippet}</FactList></section>
 <!-- every place that knows of found workloads lists them with the one declare door (U10, RC09) -->
 <section class="sec" id="cl-found" aria-labelledby="cl-found-h"><h2 class="h4" id="cl-found-h">Found running here, no contract </h2>{#if m.found == null}<p class="more">{unread(`what runs in ${m.name} that no contract describes`)}</p>{:else if m.found.length}<ul class="rows" data-cl-found={m.found.length}>{#each m.found as f (f.name + f.what)}<li><a class="t1" href={detailHref('svc', f.name)}>{f.name}</a><span class="s more">{f.what}</span><a class="r" href={detailHref('svc', f.name)} aria-label="Describe {f.name} in a contract">Describe it in a contract</a></li>{/each}</ul>{#if m.foundTotal > m.found.length}<p class="more">More workloads found here are not in this answer.</p>{/if}{:else}<p class="more">Pacto found nothing in {m.name} that no contract describes.</p>{/if}</section>
 <Metrics cluster={m.uid} label={m.name} /><AuditSection {...m.aud} ref="cluster/{m.name}" />

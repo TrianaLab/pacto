@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { is, wordOf, toneOf } from '../../data/states.ts';
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact } from '../../data/facts.registry.ts';
@@ -24,17 +25,13 @@
 
   // RC12: the versions listed are a page of the served service.versionStates rows (kit/FactList), the heading's answer
   const verOf = (x: string): VerRow => { const [v = '', state = '', envs = ''] = x.split('\t'); return { v, key: state === 'unpublished' ? '' : v, envs: envs ? envs.split(',') : [], state: state as VerRow['state'] }; };
-  const SAID: Record<VerRow['state'], (r: VerRow) => string> = {
-    running: (r) => (r.envs.length ? `runs in ${r.envs.join(', ')}` : used),
-    unpublished: (r) => `${r.envs.length ? `runs in ${r.envs.join(', ')}` : used}; no revision of it is published`,
-    next: () => 'published, not running yet',
-    older: () => 'published, runs nowhere',
-  };
-  const TONE: Record<VerRow['state'], string> = { running: 'ok', unpublished: 'warn', next: 'wait', older: 'unknown' };
+  // RC06: a version's state in the server's words and tone (pkg/facts States versionState.state); where it runs leads
+  // for a version that runs, and an unlisted state reads unknown, never running
+  const said = (r: VerRow) => (is('versionState.state', r.state, 'runs') ? [r.envs.length ? `runs in ${r.envs.join(', ')}` : used, wordOf('versionState.state', r.state)].filter(Boolean).join('; ') : wordOf('versionState.state', r.state));
 </script>
 
 <!-- a service's versions draw once the server answered them; while read or unknown the section waits, as the service page's other reads do -->
 {#if !seen}<div class="chg-vers-at" use:inView aria-hidden="true"></div>{:else if VF?.state === 'known'}<section class="sec chg-vers" aria-labelledby="vers-h"><h2 id="vers-h" class="h4">{what} <span class="more"><FactFig f={VF} /></span></h2>{#if note}<p class="more">{note}</p>{/if}
-  {#if VF}<FactList k="service.versionStates" at={{ object: of }} per={max} page="vvp" label="versions">{#snippet row(x)}{@const r = verOf(x)}<li data-ver={r.state} data-v={r.v}><span class="t1">{#if r.key}<a href={href(r.v)}>{r.v}</a>{:else}{r.v}{/if}</span><span class="s"><span class="g g-{TONE[r.state]}" aria-hidden="true">●</span> {SAID[r.state](r)}</span></li>{/snippet}{#snippet none()}<p class="more">Pacto knows no version of it yet: nothing is published and no target reports one.</p>{/snippet}</FactList>{#if more && VF.state === 'known' && VF.total > max}<p class="more"><a href={more}>See the history</a></p>{/if}{/if}
+  {#if VF}<FactList k="service.versionStates" at={{ object: of }} per={max} page="vvp" label="versions">{#snippet row(x)}{@const r = verOf(x)}<li data-ver={r.state} data-v={r.v}><span class="t1">{#if r.key}<a href={href(r.v)}>{r.v}</a>{:else}{r.v}{/if}</span><span class="s"><span class="g g-{toneOf('versionState.state', r.state)}" aria-hidden="true">●</span> {said(r)}</span></li>{/snippet}{#snippet none()}<p class="more">Pacto knows no version of it yet: nothing is published and no target reports one.</p>{/snippet}</FactList>{#if more && VF.state === 'known' && VF.total > max}<p class="more"><a href={more}>See the history</a></p>{/if}{/if}
 </section>
 {/if}
