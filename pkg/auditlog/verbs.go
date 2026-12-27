@@ -41,10 +41,10 @@ var Actions = map[string]Meaning{
 	"vexAttached":       {Group: GroupPublished, Words: "VEX statement recorded"},
 
 	"approve":        {Group: GroupApproved, Verbs: []string{"approved"}, Words: "approved"},
-	"approved":       {Group: GroupApproved, Verbs: []string{"approved"}},
+	"approved":       {Group: GroupApproved, Verbs: []string{"approved", "decided"}},
 	"accept-unknown": {Group: GroupApproved, Words: "accepted the unknowns of"},
-	"promote":        {Group: GroupApproved, Verbs: []string{"promoted", "deployed"}, Words: "promoted"},
-	"promoted":       {Group: GroupApproved, Verbs: []string{"promoted", "deployed"}},
+	"promote":        {Group: GroupApproved, Verbs: []string{"promoted", "deployed", "decided"}, Words: "promoted"},
+	"promoted":       {Group: GroupApproved, Verbs: []string{"promoted", "deployed", "decided"}},
 	"provision":      {Group: GroupApproved, Words: "provisioned"},
 	"restart":        {Group: GroupApproved, Words: "restarted"},
 	"resume":         {Group: GroupApproved, Words: "unfroze"},
@@ -60,8 +60,10 @@ var Actions = map[string]Meaning{
 	"held":     {Group: GroupWaiting, Words: "waiting"},
 
 	"reject":   {Group: GroupRefused, Verbs: []string{"rejected"}, Words: "rejected"},
-	"rejected": {Group: GroupRefused, Verbs: []string{"rejected"}},
-	"refused":  {Group: GroupRefused, Verbs: []string{"rejected"}},
+	"rejected": {Group: GroupRefused, Verbs: []string{"rejected", "decided"}},
+	"refused":  {Group: GroupRefused, Verbs: []string{"rejected", "decided"}},
+
+	"requested": {Group: GroupOther, Verbs: []string{"decided"}},
 
 	"delete-data":      {Group: GroupOther, Verbs: []string{"deleted"}, Words: "deleted the data of"},
 	"autonomy":         {Group: GroupOther, Words: "set who approves"},
@@ -109,7 +111,11 @@ func Group(action string) string {
 // it. A verb that names any change (changed, edited) is no verb: it leaves
 // the log open.
 var Verbs = map[string][]string{
-	"approved":  nil,
+	"approved": nil,
+	// decided: every decision about a change on its way through the
+	// ladders (requested, approved, rejected, refused, promoted), never a
+	// day-2 operation: Delivery's History reads it
+	"decided":   nil,
 	"rejected":  nil,
 	"promoted":  nil,
 	"deployed":  nil,

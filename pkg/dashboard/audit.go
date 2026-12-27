@@ -65,7 +65,7 @@ type AuditFilterParams struct {
 	Object      []string `query:"object" doc:"Services or blocks (io.pacto.object), comma-separated"`
 	Verdict     []string `query:"verdict" doc:"Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown or dangling for referrers whose subject is gone"`
 	Environment []string `query:"environment" doc:"Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one"`
-	Did         []string `query:"did" enum:"approved,deleted,deployed,froze,promoted,published,rejected,signed,unfroze" doc:"Verbs, comma-separated: the events a person asks about as who did them (who approved), each verb the actions its writers record (auditlog.Verbs)"`
+	Did         []string `query:"did" enum:"approved,decided,deleted,deployed,froze,promoted,published,rejected,signed,unfroze" doc:"Verbs, comma-separated: the events a person asks about as who did them (who approved), each verb the actions its writers record (auditlog.Verbs)"`
 	Since       string   `query:"since" doc:"RFC 3339 time, inclusive"`
 	Until       string   `query:"until" doc:"RFC 3339 time, exclusive"`
 	Match       string   `query:"match" doc:"Text the events contain in their digest, run id, name@version, environment, actor, action or object"`

@@ -158,7 +158,7 @@ export { norm };
 // every verb the Audit log answers, as the server serves them (get-audit's did): the compiler refuses one it does not
 // serve and one it leaves out, so the question asks only what the server can answer
 type Did = NonNullable<AuditQuery['did']>[number];
-const DID: Record<Did, true> = { approved: true, deleted: true, deployed: true, froze: true, promoted: true, published: true, rejected: true, signed: true, unfroze: true };
+const DID: Record<Did, true> = { approved: true, decided: true, deleted: true, deployed: true, froze: true, promoted: true, published: true, rejected: true, signed: true, unfroze: true };
 const isDid = (v: string): v is Did => Object.hasOwn(DID, v);
 const WHO = new RegExp(`^who (changed|edited|${Object.keys(DID).join('|')})\\b(.*)$`);
 const ENV_WORDS = new Set(['prod', 'production', 'staging', 'stage', 'test', 'dev', 'qa', 'preview', 'sandbox']);

@@ -30,6 +30,7 @@ func TestEveryVerbFindsWhatTheLiveWritersRecord(t *testing.T) {
 	}
 	written := map[string]*ociindex.Entry{
 		"approved":  approval(delivery.Approve),
+		"decided":   entry(ociindex.KindDecision, map[string]string{ociindex.AnnAction: "requested"}), // the browser demo's request (written_test.go holds it to its writer)
 		"rejected":  approval(delivery.Reject),
 		"promoted":  op(delivery.TypePromote),
 		"deployed":  op(delivery.TypePromote),
@@ -49,6 +50,10 @@ func TestEveryVerbFindsWhatTheLiveWritersRecord(t *testing.T) {
 				t.Errorf("who %s: the record its writer makes (kind %s, action %q) is found by %q: %v", verb, e.Kind, e.Action, other, !same)
 			}
 		}
+	}
+	// Delivery's History asks did=decided: the record the recorder writes for a live promotion is one
+	if !auditlog.Did("decided", op(delivery.TypePromote)) {
+		t.Error("the record a live promotion leaves is no decision History reads")
 	}
 	if auditlog.Did("waved", op(delivery.TypePromote)) {
 		t.Error("an unknown verb names an event")
