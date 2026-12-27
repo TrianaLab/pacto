@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SIG, sigOf, advIds, agentSaid, MACHINE, PACTO_COMMANDS } from './vocab.ts';
+import { sigOf, advIds, agentSaid, MACHINE, PACTO_COMMANDS } from './vocab.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { complianceTone, complianceWord, swTone, money } from './kit.ts';
@@ -21,8 +21,8 @@ describe('signature vocabulary (D5)', () => {
     ['verified', 'ok'], ['signed', 'ok'], ['unsigned', 'unknown'], ['untrusted', 'warn'], ['dangling', 'err'],
     ['invalid', 'err'], ['unverified', 'err'], ['not-checked', 'unknown'], ['unknown', 'unknown'], ['nonsense', 'unknown'],
   ])('%s is %s', (v, tone) => expect(sigOf(v)[0]).toBe(tone));
-  it('a dangling event is an error whatever its verdict', () => expect(sigOf({ verdict: 'verified', dangling: true })).toBe(SIG.dangling));
-  it('reads a missing verdict as unknown', () => expect(sigOf(null)).toBe(SIG.unknown));
+  it('a dangling event is an error whatever its verdict', () => expect(sigOf({ verdict: 'verified', dangling: true })).toEqual(sigOf('dangling')));
+  it('reads a missing verdict as unknown', () => expect(sigOf(null)).toEqual(sigOf('unknown')));
 });
 
 describe('sw tones', () => {

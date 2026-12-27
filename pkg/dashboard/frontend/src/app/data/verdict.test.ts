@@ -9,7 +9,7 @@ import { problemsOf, drillItems } from './api/home.ts';
 import { toProblem } from './api/entity.ts';
 import { attentionOf, waitsOf } from './attention.svelte.ts';
 import { modelOf } from './api/delivery.ts';
-import { DIM, CATEGORIES, keyName, svcOf } from './api/findings.ts';
+import { CATEGORIES, keyName, svcOf } from './api/findings.ts';
 import { fromWire } from './fact.svelte.ts';
 
 type Item = Parameters<typeof findingOf>[0];

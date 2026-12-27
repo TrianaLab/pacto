@@ -228,11 +228,10 @@ describe('cold test 14 C9: a box arrives with the newest version', () => {
 // U06 (RC06): a box whose backups succeed runs, so it never reads Can't tell beside them
 import { boxWord } from './databox.ts';
 describe('boxWord', () => {
-  it('reads the provider first, then what the backups prove', () => {
-    expect(boxWord('Ready', null)).toEqual(['ok', 'Ready']);
-    expect(boxWord('', { runs: [{ status: 'succeeded' }] } as never)).toEqual(['ok', 'Running: its backups succeed']);
-    expect(boxWord('', { runs: [{ status: 'failed' }] } as never)).toEqual(['unknown', "Can't tell"]);
-    expect(boxWord('', { runs: [{ status: 'failed' }, { status: 'succeeded' }] } as never)).toEqual(['unknown', "Can't tell"]);
+  it('reads what the backups prove', () => {
+    expect(boxWord({ runs: [{ status: 'succeeded' }] } as never)).toEqual(['ok', 'Running: its backups succeed']);
+    expect(boxWord({ runs: [{ status: 'failed' }] } as never)).toEqual(['unknown', "Can't tell"]);
+    expect(boxWord({ runs: [{ status: 'failed' }, { status: 'succeeded' }] } as never)).toEqual(['unknown', "Can't tell"]);
   });
 });
 

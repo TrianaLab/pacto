@@ -18,10 +18,9 @@ export const STATUS_PARTS = ['published', 'approved', 'delivered', 'observed', '
 // "<env>: published=OK delivered=Problem observed=Unknown conformant=OK", each part from its own fact (the registry's
 // revisions, the Stage's applied version, the version a target reports, its compliance; approved: the Stage applied it, or a
 // decision waits for a person to move it there). This module only reads it into words; no caller assembles the facts.
-const TRI: Record<string, Tri> = { OK: 'OK', Problem: 'Problem', Unknown: "Can't tell" };
 export function resolvedOf(row: string): Resolved {
   const [env, rest = ''] = row.split(': ');
-  const part = (k: string): Tri => TRI[new RegExp(`\\b${k}=(\\w+)`).exec(rest)?.[1] ?? ''] ?? "Can't tell";
+  const part = (k: string): Tri => wordOf('status.part', new RegExp(`\\b${k}=(\\w+)`).exec(rest)?.[1], "Can't tell") as Tri;
   return { env, published: part('published'), approved: part('approved'), delivered: part('delivered'), observed: part('observed'), conformant: part('conformant') };
 }
 // servedStatus: the served record of one environment from a status.perEnv fact, null while it is read or when Pacto reads

@@ -3,14 +3,12 @@
 import type { ProductAttentionList } from '../../../lib/api.ts';
 import { wordOf, valuesOf } from '../states.ts';
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
-// the dimension of a finding, as the drill keys name it (checks:<service>:<dimension>)
-export const DIM: Record<string, [dim: string, label: string]> = {
-  'non-compliant': ['runtime', 'Runtime conforms'], invalid: ['contract', 'Contract valid'], health: ['health', 'Health'], 'out-of-range': ['deps', 'Dependencies in range'],
-  undeclared: ['deps', 'Dependencies in range'], unresolved: ['deps', 'Dependencies in range'], readiness: ['readiness', 'Readiness'], knowledge: ['knowledge', 'Contract complete'],
-  stale: ['evidence', 'Evidence current'], unknown: ['evidence', 'Evidence current'], unowned: ['owner', 'Owned'], cluster: ['cluster', 'Cluster reachable'],
-  lifecycle: ['lifecycle', 'Lifecycle'], 'golden-path': ['template', 'Golden path current'], provisioning: ['provisioning', 'Provisioned'], 'cross-environment': ['environments', 'Environments agree'],
-  vulnerability: ['security', 'No vulnerability at or above the gate floor'],
-};
+// dimOf: the dimension of a finding, as the drill keys name it (checks:<service>:<dimension>), as the server says it
+// (pkg/facts States attention.dimension, RC06); a category it does not list is its own dimension
+export const dimOf = (category?: string) => wordOf('attention.dimension', category, category ?? '');
+// checkName: a dimension's check, the same name on every page (Readiness, Dependencies in range), as the server names the
+// check of a category of that dimension (attention.check); a dimension the server does not name reads its own name
+export const checkName = (dim: string) => wordOf('attention.check', valuesOf('attention.check').find((c) => dimOf(c) === dim), dim);
 // keyName: the service a fleet service key names. A key in a domain names its domain first, each part escaped
 // (registry.pacto.demo%2Fstory/orders); every page names the service by its name (orders), as Home and its address do.
 // ponytail: two domains that both hold an orders read as one name here; carry the domain when the fleet holds such a pair
@@ -22,7 +20,7 @@ export const svcOf = (it: AttItem) => { const k = it.service || it.entity?.paren
 const SVC_KINDS = new Set(['service', 'target', 'revision']);
 export const entPk = (kind: string, key: string) => `ent:${kind}:${encodeURIComponent(key)}`;
 export const itemPk = (it: AttItem) => (!it.service && it.entity?.kind && !SVC_KINDS.has(it.entity.kind) ? entPk(it.entity.kind, it.entity.key)
-  : it.category === 'out-of-range' ? `range:${svcOf(it)}` : `checks:${svcOf(it)}:${(DIM[it.category] ?? [it.category])[0]}`);
+  : it.category === 'out-of-range' ? `range:${svcOf(it)}` : `checks:${svcOf(it)}:${dimOf(it.category)}`);
 
 // the page an item's name opens: the entity it is about when that is no service (an external system, a source, a cluster,
 // an offering), else its service; one map, so Home's rows, the queue and entity pages link a name the same way
@@ -54,7 +52,7 @@ export const findingKey = (it: Pick<AttItem, 'code' | 'provider' | 'entity'>) =>
 // findingName (R5-15, RC21): one name per problem on every surface (the drill's box, its cause, the to-do row): a target's
 // confirmed drift is the check it fails ("Runtime conforms"), never also "Operational target has confirmed drift" or its
 // code; any other finding is named by its summary
-export const findingName = (it: Pick<AttItem, 'category' | 'summary' | 'label'>) => (it.category === 'non-compliant' ? `${DIM['non-compliant'][1]} fails` : it.summary || it.label);
+export const findingName = (it: Pick<AttItem, 'category' | 'summary' | 'label'>) => (it.category === 'non-compliant' ? `${wordOf('attention.check', 'non-compliant')} fails` : it.summary || it.label);
 // readinessScore: the score and minimum a readiness finding's reason states (pkg/fleet status.go words it "readiness scores
 // 50, below its minimum of 80"), so the drill says "50 of 80" and never only "no"; null when the reason states none
 export const readinessScore = (it: Pick<AttItem, 'reason'>): [number, number] | null => { const m = (it.reason ?? '').match(/scores (\d+),[^.;]*?minimum of (\d+)/); return m ? [+m[1], +m[2]] : null; };

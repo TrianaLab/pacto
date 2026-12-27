@@ -3,7 +3,7 @@
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
 import type { Fact } from '../../data/fact.svelte.ts';
 import { withQ, envHref } from '../../kit/kit.ts';
-import { wordOf } from '../../data/states.ts';
+import { wordOf, markOf } from '../../data/states.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/delivery.ts';
 import { byGroup } from '../../data/delivery.ts';
@@ -13,10 +13,9 @@ import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 // (the changes verified into an environment today are the served environment.verifiedToday, read by the station)
 export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; gateHolds?: Record<string, number | 'unknown'> };
 
-// a target's glyph by its state
-export const ENV_G: Record<string, [string, string]> = { current: ['ok', '✓'], rolling: ['run', '→'], held: ['warn', '▲'], unknown: ['unknown', '?'], running: ['run', '→'], passed: ['ok', '✓'], expired: ['warn', '▲'] };
-// a change's glyph by its state
-export const TKG: Record<string, [string, string]> = { waiting: ['wait', '⧗'], running: ['run', '→'], moving: ['run', '→'], passed: ['ok', '✓'] };
+// a target's and a change's glyph by its state, the server's (pkg/facts States target.mark, token.mark, RC06): its tone and glyph
+export const envMark = (st: string) => markOf('target.mark', st);
+export const tokMark = (st: string) => markOf('token.mark', st);
 // a screen with no hover (touch) is never told to hover (R9-39): it selects for details
 // R10-36: read when the line is drawn, and only a screen that can hover is told to (an unknown screen selects)
 export const pv0 = () => (typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches

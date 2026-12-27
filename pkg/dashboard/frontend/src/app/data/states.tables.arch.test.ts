@@ -1,11 +1,13 @@
 // RC06: what a state word means for a reader (its word, its tone, its glyph, its colour, its rank) is the server's,
-// decided once in Go (pkg/facts States) and read through data/states.ts (wordOf, toneOf, rankOf, glyphOf, toneColor).
+// decided once in Go (pkg/facts States) and read through data/states.ts (wordOf, toneOf, markOf, rankOf, glyphOf).
 // A lookup table of state words anywhere else is a second vocabulary: each page words, tones or orders the same state
-// its own way, and a state the table does not list reads as nothing, or as ok. This rule is keyed by what a table IS,
-// never by how it is reached: every object literal (and every new Map of pairs) in every module and component (tests
-// too) whose keys are mostly (two or more, over half) values of one served state field, whose values are words or numbers, and out of which
-// a value is looked up by a key worked out at run time (T[x], T.get(x)) is such a table, however it is named, aliased,
-// indexed (by a parameter, another field, a call result) or written inline.
+// its own way, and a state the table does not list reads as nothing, or as ok. This rule is keyed by what a table DOES,
+// never by its name, its values' shape or how it is reached: every object literal (and every new Map of pairs) in every
+// module and component (tests too) out of which a value is looked up by a key worked out at run time (T[x], T.get(x)),
+// and that either is keyed by one served state field (two or more of its keys, over half, are that field's values),
+// whatever its values are (a word, a number, a [tone, word] tuple, a { label, tone } record), or assigns a status tone
+// to whatever key it is looked up by (a vocabulary of states the server never served is still one), is such a table,
+// however it is named, aliased, indexed (by a parameter, another field, a call result) or written inline.
 import { it, expect } from 'vitest';
 import ts from 'typescript';
 import STATES from '../../lib/generated/states.json';
@@ -15,20 +17,34 @@ import { sources, parsed, lineOf, unwrap } from '../arch.testkit.ts';
 const FIELDS = Object.entries(STATES as Record<string, Record<string, unknown>>).map(([f, m]) => [f, new Set(Object.keys(m).filter((k) => k && k !== '*'))] as const);
 const keyOf = (n: ts.PropertyName | ts.Expression): string | null =>
   ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isNumericLiteral(n) ? n.text : null;
-const isWord = (e: ts.Expression): boolean => ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || ts.isNumericLiteral(e) || ts.isTemplateExpression(e)
-  || (ts.isPrefixUnaryExpression(e) && ts.isNumericLiteral(e.operand));
 // fieldOf: the served field whose state words are two or more of keys, and most of them (a table of other things that
 // shares a word or two with a field, a dimension's name or a category, is no table of its states); '' when none
 const fieldOf = (keys: string[]) => FIELDS.find(([, ws]) => { const n = keys.filter((k) => ws.has(k)).length; return n >= 2 && 2 * n > keys.length; })?.[0] ?? '';
 
-// tableOf: the served field an object literal (or a new Map of pairs) is a table of: two or more of its keys are words of
-// one field and each value is a word or a number; '' for any other value
+// TONES: the status tones the server ranks a state by (pkg/facts States tone.rank, tone.check, and the tones tone.chip
+// gives): ok, warn, err, wait, unknown; a table value that carries one assigns a state its meaning
+const S = STATES as Record<string, Record<string, { tone?: string }>>;
+const TONES = new Set([...Object.keys(S['tone.rank']), ...Object.keys(S['tone.check']), ...Object.values(S['tone.chip']).map((v) => v.tone ?? '')].filter((t) => t && t !== '*'));
+// toneIn: whether a table's value assigns a tone, as itself, inside a tuple or as a property of a record ({ label, tone })
+const toneIn = (e: ts.Expression): boolean => {
+  const u = unwrap(e);
+  if (ts.isStringLiteral(u) || ts.isNoSubstitutionTemplateLiteral(u)) return TONES.has(u.text);
+  if (ts.isArrayLiteralExpression(u)) return u.elements.some((x) => toneIn(x));
+  if (ts.isObjectLiteralExpression(u)) return u.properties.some((p) => ts.isPropertyAssignment(p) && toneIn(p.initializer));
+  return false;
+};
+
+// tableOf: what an object literal (or a new Map of pairs) of two or more named entries is a table of, by what it does:
+// the served field two or more (and most) of its keys are state words of, whatever its values are (a word, a number, a
+// [tone, word] tuple, a { label, tone } record); or, keyed by anything, a table whose values assign a tone (a state
+// vocabulary of words the server never served is still one); '' for any other object
 function tableOf(n: ts.Node): string {
   let pairs: [string | null, ts.Expression][] | null = null;
   if (ts.isObjectLiteralExpression(n)) pairs = n.properties.map((p) => (ts.isPropertyAssignment(p) ? [keyOf(p.name), p.initializer] : [null, p as unknown as ts.Expression]));
   if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'Map' && n.arguments?.[0] && ts.isArrayLiteralExpression(n.arguments[0]))
     pairs = n.arguments[0].elements.map((el) => (ts.isArrayLiteralExpression(el) && el.elements.length === 2 ? [keyOf(el.elements[0]), el.elements[1]] : [null, el]));
-  return pairs && pairs.length >= 2 && pairs.every(([k, v]) => k !== null && isWord(v)) ? fieldOf(pairs.map(([k]) => k!)) : '';
+  if (!pairs || pairs.length < 2 || pairs.some(([k]) => k === null)) return '';
+  return fieldOf(pairs.map(([k]) => k!)) || (pairs.some(([, v]) => toneIn(v)) ? 'tones' : '');
 }
 
 // a table is a lookup: a value read out of it by a key worked out at run time (T[x], T.get(x)), the table reached through
@@ -83,6 +99,13 @@ it('the rule sees a table of state words however it is named, reached or written
   // a table another module exports, indexed where it is imported
   const lib = parsed('lib.ts', "export const SEV_WORD = { ok: 'OK', warn: 'Problem', err: 'Problem' };");
   expect(offenders(parsed('y.ts', "import { SEV_WORD as W } from './lib.ts'; const w = W[x.s];"), exportedTables([lib]))).toHaveLength(1);
+  // RC06 debt: a table is a table whatever its values are and whatever its keys are, once it assigns a tone
+  expect(hits("const CONF = { conformant: ['ok', '✓', 'yes'], notConformant: ['err', '✗', 'no'] }; const c = CONF[s ?? ''];")).toBe(1);
+  expect(hits("const META = { Compliant: { label: 'Compliant', tone: 'ok' }, Warning: { label: 'Warning', tone: 'warn' } }; META[s]?.tone;")).toBe(1);
+  expect(hits("const DIM = { 'non-compliant': ['runtime', 'Runtime conforms'], invalid: ['contract', 'Contract valid'] }; DIM[it.category];")).toBe(1);
+  expect(hits("const V = { pass: ['ok', 'passes'], blocked: ['err', 'blocked'], hmm: ['unknown', 'wait'] }; const t = V[g.v][0];")).toBe(1);
+  expect(hits("const TKG = { zooming: ['wait', '⧗'], cruising: ['ok', '→'] }; TKG[t.st];")).toBe(1);
+  expect(hits("const ALIASES = { pg: ['postgres'], db: ['database'] }; ALIASES[w];")).toBe(0);
   // a record of counts read by its names is no lookup
   expect(hits("const sum = { affected: 1, notAffected: 0, unknown: 2 }; const n = sum.affected + sum['unknown'];")).toBe(0);
 });

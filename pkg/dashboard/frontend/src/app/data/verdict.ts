@@ -4,9 +4,10 @@
 // Pure: the data layer hands it what it read.
 import { humanText } from '../kit/human.ts';
 import { fails, passes } from './status.ts';
+import { toneOf, wordOf } from './states.ts';
 export { fails, passes };
 import type { ProductAttentionList } from '../../lib/api.ts';
-import { DIM, familyOf, itemPk, svcOf, findingName } from './api/findings.ts';
+import { dimOf as dimOfCategory, familyOf, itemPk, svcOf, findingName } from './api/findings.ts';
 import { GATE_ID, gateName } from '../kit/vocab.ts';
 import { fact, type Fact, type FactKnown } from './fact.svelte.ts';
 
@@ -17,7 +18,8 @@ export type Tri = 'OK' | 'Problem' | "Can't tell";
 // A mark's word (ok, warn, err, unknown) in the same three results, so a tile that draws ▲ or ✕ says Problem like the
 // list beside it (cold test 5 C6), never "warnings" or "no", is the server's (pkg/facts States tone.tri, RC06).
 export const sevPhrase = (s: 'ok' | 'warn' | 'err' | 'unknown') => (s === 'err' ? 'an error' : s === 'warn' ? 'a warning' : s === 'unknown' ? 'an unknown state' : 'no problem');
-export const TRI_TONE: Record<Tri, 'ok' | 'err' | 'unknown'> = { OK: 'ok', Problem: 'err', "Can't tell": 'unknown' };
+// triTone: a three-word result as a tone, as the server says it (pkg/facts States tri.tone): Can't tell is unknown, never ok
+export const triTone = (t: Tri) => toneOf('tri.tone', t);
 
 // A release check's result: only a pass is OK and a failing check is always a Problem, never Can't tell.
 export const checkTri = (result: string | undefined): Tri => (result === 'Pass' ? 'OK' : result === 'Fail' ? 'Problem' : "Can't tell");
@@ -47,7 +49,7 @@ export type Finding = {
   // the release it keeps waiting, or null
   waits: Waits | null;
 };
-const dimOf = (it: Pick<AttItem, 'category'>) => (DIM[it.category] ?? [it.category, it.category]);
+const dimOf = (it: Pick<AttItem, 'category'>) => [dimOfCategory(it.category), wordOf('attention.check', it.category, it.category)] as const;
 
 // findingOf names one attention item the one way every page names it.
 export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; waits?: Waits[] } = {}): Finding {

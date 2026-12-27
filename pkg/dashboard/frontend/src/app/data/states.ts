@@ -31,3 +31,5 @@ export const glyphOf = (tone: string | null | undefined, fallback = ''): string 
 export const toneSaid = (tone: string | null | undefined): string => wordOf('tone.said', tone);
 export const toneColor = (tone: string | null | undefined): string => `var(--c-${wordOf('tone.palette', tone, 'neutral')})`;
 export const toneWord = (tone: string | null | undefined): string => wordOf('compliance.tone', tone, 'Unknown');
+// markOf: value of field as a mark, its tone and its word (a glyph or a short word), as the server says them
+export const markOf = (field: StateField, value: string | null | undefined): [tone: string, word: string] => [toneOf(field, value), wordOf(field, value)];

@@ -31,7 +31,7 @@ import { fact, factNow, type Fact } from '../fact.svelte.ts';
 export const sourceAvailable = (x: { status?: string }) => is('source.status', x.status, 'available');
 export type Revs = { publishedRevision?: { key?: string; version?: string }; currentRevision?: { key?: string; version?: string } };
 export const pageRevision = (s: Revs) => s.publishedRevision ?? s.currentRevision;
-import { DIM, itemPk, itemHref, svcOf } from './findings.ts';
+import { dimOf, itemPk, itemHref, svcOf } from './findings.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
@@ -128,7 +128,7 @@ export function toProblem(it: AttentionItem, team?: string): Problem {
   const reason = it.reason || it.summary || it.label || '';
   // a finding that names a provider is about a dependency (a range that excludes the provider's successor is a lifecycle
   // finding of the dependency): it reads on Dependencies
-  const dim = it.provider ? 'deps' : (DIM[it.category ?? ''] ?? [it.category ?? 'contract'])[0];
+  const dim = it.provider ? 'deps' : dimOf(it.category) || 'contract';
   // two targets of one service can report the same reason: the row names its target so the two read apart
   const where = it.entity?.kind === 'target' ? ` (${it.entity.label})` : '';
   return { v: { name: svc, team }, pk: itemPk(it), href: itemHref(it), text: (reason.startsWith(svc) ? reason : `${svc} ${reason}`) + where, sev: sevOf(it), dim, src: it.source, ...(it.provider?.label ? { ref: { name: it.provider.label } } : {}) };

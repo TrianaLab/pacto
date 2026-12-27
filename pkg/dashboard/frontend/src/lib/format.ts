@@ -1,39 +1,6 @@
 import { session } from './session.svelte.ts';
 /** Shared formatting/classification helpers used across views. */
 
-/** The badge class a status is drawn in. `reference` shares the info colours. */
-export type StatusClass = 'ok' | 'warn' | 'err' | 'info' | 'neutral' | 'reference';
-
-/**
- * Every compliance status: the one wording it is shown under and the one tone it is
- * drawn in, decided together.
- *
- * They were three tables — the badge class here, the legend tone in distributions.ts
- * and the node colour in graph.ts — and they disagreed. "Unknown" was a blue badge on a
- * row, an amber swatch in the legend above it and a grey node in the graph beside it:
- * one state, three colours, one screen. Unknown is neutral and drawn as the grey hatch
- * (isUnknownStatus): a target Pacto cannot evaluate is an open question, never a status
- * tone and never green, and the hatch keeps it from reading as the benign flat grey of
- * "Not evaluated", where nothing is running to evaluate.
- */
-const STATUS_META: Record<string, { label: string; tone: StatusClass }> = {
-  Compliant: { label: 'Compliant', tone: 'ok' },
-  Warning: { label: 'Warning', tone: 'warn' },
-  // Sentence case, matching the attention vocabulary these badges sit beside. The
-  // Title-Case-With-Hyphens forms were transliterations of the wire enum, so one screen
-  // could show "Not compliant" as a triage category and "Non-Compliant" as the badge on
-  // the very service it was describing.
-  NonCompliant: { label: 'Not compliant', tone: 'err' },
-  Invalid: { label: 'Invalid', tone: 'err' },
-  Unknown: { label: 'Unknown', tone: 'neutral' },
-  Reference: { label: 'Reference', tone: 'reference' },
-  NotEvaluated: { label: 'Not evaluated', tone: 'neutral' },
-};
-
-export function statusClass(status: string | undefined): StatusClass {
-  return STATUS_META[status || '']?.tone || 'neutral';
-}
-
 // ── Counts ──
 
 const COUNT = new Intl.NumberFormat('en-US');
