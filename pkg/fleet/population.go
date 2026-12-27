@@ -1,6 +1,9 @@
 package fleet
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+)
 
 // entityPopulation is every row f matches, sorted, before any page: the one
 // population [Query.Entities] pages and [Query.EntityKeys] counts. It fills
@@ -41,7 +44,7 @@ func (q *Query) entityPopulation(f *EntityFilter) (filtered []EntityRef, derived
 // [Query.Entities] lists them, never paged: the rows a count fact (pkg/facts)
 // is taken over, so the figure and the list it heads are one population.
 func (q *Query) EntityKeys(f EntityFilter) ([]string, error) {
-	rows, _, _, err := q.entityPopulation(&f)
+	rows, err := q.entityKeyRows(f)
 	if err != nil {
 		return nil, err
 	}
@@ -161,4 +164,48 @@ func (q *Query) InferredAccepted() func(k string) bool {
 		s := q.snap.Services[ServiceKey(k)]
 		return s != nil && s.inferredOffering != nil && accepted[s.inferredOffering.Producer+"/"+s.Name] != nil
 	}
+}
+
+// entityKeyRows is entityPopulation's rows for f, memoized per filter and query. A per-offering filter (Consumes, a fact per offering card) keeps the
+// rows of the same filter without it that consume the offering: that population is sorted and filtered once per query
+// (Memo) and each offering only narrows it, so N offerings cost one population instead of N (build-catalog at x100 read
+// offering.consumers for each of its 100 offerings, ~70 ms each). A phase or consumable filter is its own population.
+func (q *Query) entityKeyRows(f EntityFilter) ([]EntityRef, error) {
+	if err := validateEntityFilter(f); err != nil {
+		return nil, err
+	}
+	// one population per filter per query: facts that share a filter (offerings.requestable, .unavailable and .all each read
+	// the consumable offerings, ~130 ms native at x100) compute it once; f is valid, so its population never errors
+	pop := func(f EntityFilter) []EntityRef {
+		return q.Memo(fmt.Sprintf("fleet.entityPopulation:%#v", f), func() any { r, _, _, _ := q.entityPopulation(&f); return r }).([]EntityRef)
+	}
+	if f.Consumes == "" || f.Phase != "" || f.Consumable {
+		return pop(f), nil
+	}
+	base := f
+	base.Consumes = ""
+	rows := pop(base)
+	consumers := q.offeringConsumers(f.Consumes)
+	var out []EntityRef
+	for _, r := range rows {
+		if r.Kind == KindService && consumers[ServiceKey(r.Key)] {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// consumersByOffering is offeringConsumers of every offering, in one pass over the relationships.
+func (q *Query) consumersByOffering() map[string]map[ServiceKey]bool {
+	out := map[string]map[ServiceKey]bool{}
+	for i := range q.snap.Relationships {
+		rel := &q.snap.Relationships[i]
+		if p := q.snap.Services[rel.ToService]; offeringRelationship(rel, "") && p != nil && p.Offering != "" {
+			if out[p.Offering] == nil {
+				out[p.Offering] = map[ServiceKey]bool{}
+			}
+			out[p.Offering][rel.FromService] = true
+		}
+	}
+	return out
 }
