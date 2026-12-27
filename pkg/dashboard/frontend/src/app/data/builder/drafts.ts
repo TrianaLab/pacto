@@ -94,15 +94,15 @@ export const pendingNames = (l: BlockDraftList | null, kind: string): string[] =
 // server reads on that revision's bundle (provenance.bundle.signers, the subjects whose signature of its digest verified,
 // each with its class), read here. A Served is only made by publishedVersion (its brand is this module's own symbol, so the
 // compiler refuses one written anywhere else), so staleBase cannot be answered from a guess: another tab, a cleared
-// storage or a publish answer without a reference all read the same server record. read: the server answered (signers
-// empty when it names nobody: an unsigned bundle, or one signed by a key); unread: a read of it failed, which says
+// storage or a publish answer without a reference all read the same server record. read true: the server answered (signers
+// empty when it names nobody: an unsigned bundle, or one signed by a key); read false: a read of it failed, which says
 // nothing about who signed it.
 declare const SERVED: unique symbol;
 type Signer = Pick<components['schemas']['Fleet.VerifiedSigner'], 'subject' | 'class'>;
-export type Served = ({ readonly state: 'read'; readonly signers: readonly Signer[] } | { readonly state: 'unread' }) & { readonly version: string; readonly [SERVED]: true };
+export type Served = ({ readonly read: true; readonly signers: readonly Signer[] } | { readonly read: false }) & { readonly version: string; readonly [SERVED]: true };
 export async function publishedVersion(service: string, version: string): Promise<Served> {
-  const unread = { state: 'unread', version } as unknown as Served;
-  if (!version) return { state: 'read', version, signers: [] } as unknown as Served;
+  const unread = { read: false, version } as unknown as Served;
+  if (!version) return { read: true, version, signers: [] } as unknown as Served;
   try {
     const r = await resolve('service', service);
     const key = r && 'key' in r ? r.key : '';
@@ -111,8 +111,8 @@ export async function publishedVersion(service: string, version: string): Promis
     const rev = hist?.jumped?.version === version ? hist.jumped.key : '';
     if (!rev) return unread;
     const d = await detail('revision', rev);
-    if (!isRevisionDetail(d)) return unread;
-    return { state: 'read', version, signers: (d.revision.provenance?.bundle?.signers ?? []).map((x) => ({ subject: x.subject, class: x.class })) } as unknown as Served;
+    if (!d || !isRevisionDetail(d)) return unread;
+    return { read: true, version, signers: (d.revision.provenance?.bundle?.signers ?? []).map((x) => ({ subject: x.subject, class: x.class })) } as unknown as Served;
   } catch {
     return unread;
   }
@@ -132,12 +132,12 @@ export function staleBase(draft: { rev?: string }, served: Served, signsAs: stri
   const from = draft.rev, to = served.version;
   if (!from || !to || bare(from) === bare(to)) return 'same';
   if (bare(to).localeCompare(bare(from), undefined, { numeric: true }) <= 0) return 'behind';
-  if (served.state === 'unread') return 'unread';
+  if (!served.read) return 'unread';
   const people = served.signers.filter((x) => x.class === 'human');
   if (!people.length) return 'unknown';
   return people.some((x) => samePerson(x.subject, signsAs)) ? 'own' : 'other';
 }
 // publisherOf: the person a served version names as its signer, for the words that say someone else published it
-export const publisherOf = (served: Served): string => (served.state === 'read' ? served.signers.find((x) => x.class === 'human')?.subject ?? '' : '');
+export const publisherOf = (served: Served): string => (served.read ? served.signers.find((x) => x.class === 'human')?.subject ?? '' : '');
 
 export const FACT: Fact = { id: 'pending-drafts', kind: 'pending', selector: 'data/builder/drafts.ts#pendingAt', read: 'blockDrafts', surfaces: ['data-draft'] };
