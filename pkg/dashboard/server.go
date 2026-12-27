@@ -517,6 +517,7 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerFieldCheck(api)
 	s.registerVersionOrder(api)
 	s.registerFieldRules(api)
+	s.registerRefusalWords(api)
 	s.registerLiveOperation(api)
 	// A live host registers only the refusal components of what it serves;
 	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.

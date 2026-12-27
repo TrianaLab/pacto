@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -281,6 +282,7 @@ type BlockChangeInput struct {
 	Without             []string                  `json:"without,omitempty" maxItems:"16" doc:"With start golden_path, the offerings the golden path requests that the service leaves out, such as postgresql; one it does not request is ArgumentInvalid at without"`
 	Block               string                    `json:"block,omitempty" maxLength:"1024" doc:"The reference of the block the values fill, oci://repo:version@digest"`
 	Values              map[string]any            `json:"values,omitempty" doc:"The values set once"`
+	ValuesYAML          string                    `json:"valuesYaml,omitempty" maxLength:"1048576" doc:"The values set once as the YAML (or JSON) text an edited Code view holds, in place of values: text Pacto cannot read, or that is no map, is ArgumentInvalid at valuesYaml"`
 	Environments        map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
 	Accept              []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
 	Overlay             map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
@@ -294,8 +296,12 @@ type BlockChangeInput struct {
 // change is the kernel change in names, decoded as pacto_block_plan
 // decodes its arguments.
 func (in BlockChangeInput) change() (block.Change, error) {
+	values, err := in.values()
+	if err != nil {
+		return block.Change{}, err
+	}
 	a := block.ChangeArgs{Kind: in.Kind, Name: in.Name, Action: in.Action, Registry: in.Registry, Version: in.Version, Owner: in.Owner,
-		Language: in.Language, Variables: in.Variables, Without: in.Without, Block: in.Block, Values: in.Values, Environments: in.Environments, Overlay: in.Overlay, Edit: in.Edit,
+		Language: in.Language, Variables: in.Variables, Without: in.Without, Block: in.Block, Values: values, Environments: in.Environments, Overlay: in.Overlay, Edit: in.Edit,
 		Origin: in.Origin}
 	if in.Start != nil {
 		a.Start, _ = json.Marshal(in.Start) // a decoded JSON object always marshals
@@ -309,6 +315,28 @@ func (in BlockChangeInput) change() (block.Change, error) {
 	c, err := a.Change()
 	c.Scopes = in.Scopes
 	return c, err
+}
+
+// values are the values in sets, read from its valuesYaml text when it
+// carries one: the server reads the text an edited Code view holds, so no
+// client judges it (R15-fields). A number reads as JSON decodes it.
+func (in BlockChangeInput) values() (map[string]any, error) {
+	if in.ValuesYAML == "" {
+		return in.Values, nil
+	}
+	if in.Values != nil {
+		return nil, refusal.New(refusal.ArgumentInvalid, "valuesYaml", "name exactly one of values and valuesYaml")
+	}
+	var doc any
+	if err := yaml.Unmarshal([]byte(in.ValuesYAML), &doc); err != nil {
+		return nil, refusal.New(refusal.ArgumentInvalid, "valuesYaml", "the edited Code view is not YAML Pacto can read ("+strings.TrimPrefix(err.Error(), "yaml: ")+"): fix that line, or discard the edit to plan the form")
+	}
+	b, _ := json.Marshal(doc) // a key JSON cannot hold leaves b empty, which no map decodes from
+	var out map[string]any
+	if json.Unmarshal(b, &out) != nil || out == nil {
+		return nil, refusal.New(refusal.ArgumentInvalid, "valuesYaml", "the edited Code view is not a map of keys: write each top-level setting as a key, or discard the edit to plan the form")
+	}
+	return out, nil
 }
 
 // BlockPlan is what a change would publish, written nowhere.

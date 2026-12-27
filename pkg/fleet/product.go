@@ -1324,6 +1324,11 @@ type AttentionItem struct {
 	// Check is the readiness check a readiness item's drill opens.
 	Field string `json:"field,omitempty" doc:"An invalid contract: the block and field of its first error, <configuration>.<key>, that a person's editor opens"`
 	Check string `json:"check,omitempty" doc:"The id of the readiness check a readiness item's drill opens: the first one that earns no full credit"`
+	// Score and MinScore are the readiness score and minimum a readiness
+	// item's reason names (R15-fields): a reader says them from here, never
+	// from the reason.
+	Score    *int `json:"score,omitempty" doc:"A readiness item below its minimum: the score the contract's readiness reaches"`
+	MinScore *int `json:"minScore,omitempty" doc:"A readiness item below its minimum: the minimum score the contract asks for"`
 	// Provider, Accepts, ProviderVersions and Successor are the structured
 	// evidence of a dependency item (out-of-range, lifecycle, undeclared), so a
 	// reader draws the versions without parsing Reason.

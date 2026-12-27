@@ -1303,8 +1303,10 @@
       for (let tries = 0; tries < 75; tries++) { clearTimeout(timer); await probe.preview(); if (!probe.busy && probe.refused?.code !== 'Reading') break; await new Promise((r) => setTimeout(r, 200)); }
       if (probe.refused) throw probe.refused;
       const svc = probe.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest);
-      // a service change whose plan is refused says that refusal (its fix), never Nothing to try (path-graph: Services to call)
-      if (!svc.length) throw probe.plans.filter((p) => p.c.kind === 'service').map((p) => p.refused ?? p.plan?.refusals?.[0]).find(Boolean) ?? { code: 'ArgumentInvalid', message: 'Nothing to try: a temporary environment runs new services and service changes. Place a service first.' };
+      // a service change whose plan is refused says that refusal (its fix), never Nothing to try (path-graph: Services to call);
+      // with no service change at all the server refuses the preview itself, in its words (R15-fields: CheckPreviewable)
+      const refused = svc.length ? undefined : probe.plans.filter((p) => p.c.kind === 'service').map((p) => p.refused ?? p.plan?.refusals?.[0]).find(Boolean);
+      if (refused) throw refused;
       pvChanges = svc.map((p) => ({ ...p.c, intentDigest: p.plan!.intentDigest! }) as BlockChangeBody);
       pv = await send('blockPreview', { changes: pvChanges as never });
       try { localStorage.setItem(PV_START + pv.environment, new Date().toISOString()); } catch { /* private mode: its logs stay unfiltered */ }

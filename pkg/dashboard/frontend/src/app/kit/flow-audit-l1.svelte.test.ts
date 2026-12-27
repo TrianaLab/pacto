@@ -110,14 +110,15 @@ describe('the refusal renderer (B6)', () => {
     expect(s.cause).toBe('This host is not on the list of hosts Pacto may connect to. evil.example.com is not in allowed hosts.');
     expect(s.next).toEqual({ text: 'Use an allowed host, or ask a person on team platform to add this one to the allowed hosts in Settings', href: '#/settings?q=allowed%20hosts' });
     expect(refusalSaid({ code: 'ErrorBudgetLow', message: '' }).next.text, 'a person may still approve (L4 budget verdict)').toMatch(/may still approve/);
-    expect(refusalSaid({ code: 'ScanTooOld', message: 'last scan 40 days ago' }).next).toEqual({ text: 'Scan again from CI', cli: 'pacto ci scan' });
+    // the served step in words; the command the refusal carries (its cli) stays behind Code
+    expect(refusalSaid({ code: 'ScanTooOld', message: 'last scan 40 days ago', cli: 'pacto ci scan' }).next).toEqual({ text: 'Scan again from CI', cli: 'pacto ci scan' });
   });
   it('draws the cause and a linked next step, with the code only on data-code', () => {
-    const d = put(Refusal, { r: { code: 'NonCompliant', message: 'NonCompliant', subject: 'service:orders' } });
+    const d = put(Refusal, { r: { code: 'InterfaceInvalid', message: 'InterfaceInvalid', subject: 'service:orders' } });
     const p = d.querySelector('[data-refusal]')!;
-    expect(p.getAttribute('data-code')).toBe('NonCompliant');
-    expect(p.textContent).toBe('What runs does not match its contract. See what differs.');
-    expect(p.querySelector('a')!.getAttribute('href')).toBe('#/services/orders');
+    expect(p.getAttribute('data-code')).toBe('InterfaceInvalid');
+    expect(p.textContent).toBe('The interface changed in a way its callers do not accept. See who it breaks.');
+    expect(p.querySelector('a')!.getAttribute('href')).toBe('#/services/orders/changes');
   });
 });
 

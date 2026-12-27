@@ -58,7 +58,7 @@
   // the platform map as declarations: typed text is the draft's own until the next form edit, checked a moment after a key
   let draft = $state<string | null>(edCode());
   const src = $derived(draft ?? (M ? mapYaml(M, d) : ''));
-  const flow = createBlockFlow(() => { const c = M ? ladderChange(M, d, src) : null; return !c ? { code: 'NotFound', message: 'Pacto could not read the platform map.' } : 'code' in c ? c : [c]; });
+  const flow = createBlockFlow(() => { const c = M ? ladderChange(M, d, src) : null; return !c ? { code: 'NotFound', message: 'Pacto could not read the platform map.' } : [c]; });
   let checkT: ReturnType<typeof setTimeout> | undefined;
   const spec = promptOf({ kind: 'platform', name: 'your platform', goal: 'Build the platform map with me: environments, ladders and their gates', cmd: 'pacto block plan ladder/platform-map', mcp: 'pacto_block_plan',
     steps: ['Read the environments and ladders with pacto_delivery_environments.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });

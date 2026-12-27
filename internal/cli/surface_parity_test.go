@@ -760,6 +760,7 @@ const whyOrphan = "confirming that a lowered profile leaves managed objects unma
 func blockRows() []surfaceRow {
 	const why = "MCP plans and publishes over stdio and over an authenticated /mcp with 510-S10 P13b; the dashboard plans and publishes as the person, a shared one only from a subject in their view"
 	const whyKey = "covered by pacto_block_plan: a shared dashboard plans and publishes only from a subject the viewer's view shows, named as POST /api/fleet/declare names it; the CLI and MCP name the subject in the start"
+	const whyValuesYAML = "browser only: the dashboard's Code view sends the text a person edited, which the server reads as YAML; the CLI reads YAML files itself (--values) and pacto_block_plan takes values as a typed object"
 	const whyPub = "covered by pacto_block_publish: publish takes the change it planned again with the reviewed intent; MCP keeps its plans by intent digest, the CLI reads them from --plan"
 	const plan, pub = "POST /api/block/plan", "POST /api/block/publish"
 	const pubSet = "POST /api/block/publish/set"
@@ -854,6 +855,9 @@ func blockRows() []surfaceRow {
 			{"block publish --on-behalf-of", "pacto_block_publish.on_behalf_of", "", why},
 			{"", "", plan + " body.serviceKey", whyKey},
 			{"", "", pub + " body.serviceKey", whyKey},
+			// R15-fields: the text an edited Code view holds, which the server reads; no client parses it
+			{"", "", plan + " body.valuesYaml", whyValuesYAML},
+			{"", "", pub + " body.valuesYaml", whyValuesYAML},
 			// R15-forms: the scopes Connect offers an applier source, which its plan answers held and free
 			{"", "", plan + " body.scopes", whyScopes},
 			{"", "", pub + " body.scopes", whyScopes},
@@ -929,9 +933,9 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
 		draftRows(whyOutput, whyKey),
 		body("", "", "POST /api/block/drafts/ask", "covered by pacto_block_plan: an agent's plan is kept as a pending draft; a person on the dashboard asks with the same change body as POST /api/block/plan",
-			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes"),
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes", "values-yaml"),
 		body("", "", "POST /api/block/drafts/ask/plan", "covered by pacto_block_plan: the dashboard previews an ask on top of the open draft with the same change body as POST /api/block/plan, and writes nothing",
-			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes"),
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes", "values-yaml"),
 		[]surfaceRow{{"block plan --without", "pacto_block_plan.without", plan + " body.without", why},
 			{"block publish --without", "", pub + " body.without", whyPub}},
 		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why},
@@ -1132,6 +1136,7 @@ var excludedRoutes = map[string]string{
 	"GET /api/delivery/inflight":                  "covered by pacto_delivery_environments: Home's Now strip, a count over what the CLI (pacto delivery environments, pacto delivery inbox) and MCP (pacto_delivery_environments, pacto_delivery_inbox) list in full",
 	"GET /api/fleet/federation":                   "covered by pacto_fleet_status: what a parent installation reads from this one with its fleet-read token, answered to agents as the parent's installations",
 	"GET /api/field-rules":                        "browser only: the bounds a form states as native hints (a name's shape, a reason's length, an exception's last day) and the label a source schema gives each field; the CLI and MCP get every verdict from the same rules in the plan",
+	"GET /api/refusal-words":                      "covered by pacto_block_plan: every refusal a plan answers names its code, and the pacto://refusals resource serves the same cause and step a person reads; the CLI prints each refusal's own message and next step",
 	"GET /api/session":                            "browser only: the sign-in state and CSRF token of the dashboard's own pages; the CLI and MCP authenticate on every call",
 	"GET /api/sources":                            "covered by pacto_fleet_status: the dashboard's Data sources page; the CLI and MCP report each source's status in every fleet answer",
 	"GET /api/live/stream":                        "browser only: tells the dashboard in a browser when the published snapshot changed so it rereads; the CLI and MCP build a fresh snapshot, with its asOf, on every call",

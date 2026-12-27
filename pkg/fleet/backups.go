@@ -79,11 +79,14 @@ type PendingOperation struct {
 	Type      string `json:"type" enum:"restore,backup" doc:"What was asked"`
 	Phase     string `json:"phase" doc:"Where it is: Held when it waits for a person"`
 	Question  string `json:"question,omitempty" doc:"What a person is asked, and of whom, when it waits"`
-	By        string `json:"by,omitempty" doc:"Who asked for it"`
-	Created   string `json:"created,omitempty" doc:"When it was asked for, RFC 3339"`
-	Outcome   string `json:"outcome,omitempty" doc:"How it ended, for an ended one: Superseded, Expired, Cancelled, Rejected, Failed or Errored"`
-	Reason    string `json:"reason,omitempty" doc:"Why it ended, for an ended one"`
-	Finished  string `json:"finished,omitempty" doc:"When it ended, RFC 3339, for an ended one"`
+	// Owners are the teams Question asks, its plan's floor (R15-fields): a
+	// reader names who is asked from here, never from the question's words.
+	Owners   []string `json:"owners,omitempty" doc:"The teams that may answer while it waits; empty means no team is declared: nobody may answer when identities.requireOwnerTeam is true (the default), else any person"`
+	By       string   `json:"by,omitempty" doc:"Who asked for it"`
+	Created  string   `json:"created,omitempty" doc:"When it was asked for, RFC 3339"`
+	Outcome  string   `json:"outcome,omitempty" doc:"How it ended, for an ended one: Superseded, Expired, Cancelled, Rejected, Failed or Errored"`
+	Reason   string   `json:"reason,omitempty" doc:"Why it ended, for an ended one"`
+	Finished string   `json:"finished,omitempty" doc:"When it ended, RFC 3339, for an ended one"`
 }
 
 // BackupsNotDelivered names the version that brings a data box to the

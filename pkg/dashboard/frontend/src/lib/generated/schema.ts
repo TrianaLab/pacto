@@ -1956,6 +1956,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/refusal-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the words a person reads for each refusal
+         * @description Per refusal code with words of its own, the cause and the next step a person takes in the dashboard, as pacto://refusals serves them over MCP. Writes nothing.
+         */
+        get: operations["refusal-words"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/services": {
         parameters: {
             query?: never;
@@ -3029,6 +3049,8 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             };
+            /** @description The values set once as the YAML (or JSON) text an edited Code view holds, in place of values: text Pacto cannot read, or that is no map, is ArgumentInvalid at valuesYaml */
+            valuesYaml?: string;
             /** @description With start golden_path, the golden path's template variables, checked against its template/variables.schema.json */
             variables?: {
                 [key: string]: unknown;
@@ -3413,6 +3435,8 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             };
+            /** @description The values set once as the YAML (or JSON) text an edited Code view holds, in place of values: text Pacto cannot read, or that is no map, is ArgumentInvalid at valuesYaml */
+            valuesYaml?: string;
             /** @description With start golden_path, the golden path's template variables, checked against its template/variables.schema.json */
             variables?: {
                 [key: string]: unknown;
@@ -10217,6 +10241,8 @@ export interface components {
             namespace: string;
             /** @description How it ended, for an ended one: Superseded, Expired, Cancelled, Rejected, Failed or Errored */
             outcome?: string;
+            /** @description The teams that may answer while it waits; empty means no team is declared: nobody may answer when identities.requireOwnerTeam is true (the default), else any person */
+            owners?: string[] | null;
             /** @description Where it is: Held when it waits for a person */
             phase: string;
             /** @description What a person is asked, and of whom, when it waits */
@@ -11375,10 +11401,20 @@ export interface components {
             drill?: components["schemas"]["Fleet.EntityRef"];
             /** @description Contract: the block and field of the first error, <configuration>.<key>, that a person's editor opens; empty when the error names no configuration */
             field?: string;
+            /**
+             * Format: int64
+             * @description Readiness: the minimum score the contract asks for, when it declares one
+             */
+            minScore?: number;
             /** @enum {string} */
             name: "contract" | "runtime" | "dependencies" | "health" | "readiness";
             /** @description Why the part is in its state, in words */
             reason: string;
+            /**
+             * Format: int64
+             * @description Readiness: the score the contract's readiness reaches, when it declares one
+             */
+            score?: number;
             /** @enum {string} */
             state: "ok" | "warn" | "err" | "unknown";
         };
@@ -12987,6 +13023,11 @@ export interface components {
             /** @description An invalid contract: the block and field of its first error, <configuration>.<key>, that a person's editor opens */
             field?: string;
             label: string;
+            /**
+             * Format: int64
+             * @description A readiness item below its minimum: the minimum score the contract asks for
+             */
+            minScore?: number;
             /** @description NextStep as an operation an existing tool makes. Pacto infers it from the item's code; it grants nothing, and the edit decides */
             nextAction?: components["schemas"]["Fleet.NextAction"];
             nextStep?: string;
@@ -12997,6 +13038,11 @@ export interface components {
             /** @description The versions of the provider the fleet holds that the range is checked against */
             providerVersions?: string[] | null;
             reason: string;
+            /**
+             * Format: int64
+             * @description A readiness item below its minimum: the score the contract's readiness reaches
+             */
+            score?: number;
             service?: string;
             /** @enum {string} */
             severity: "error" | "warning" | "info";
@@ -14922,6 +14968,15 @@ export interface components {
              */
             status: string;
         };
+        "Refusal.Person": {
+            cause: string;
+            code: string;
+            find?: string;
+            /** @enum {string} */
+            page?: "connect" | "sources" | "settings" | "catalog" | "security" | "delivery" | "service-changes" | "team" | "home";
+            role?: boolean;
+            step: string;
+        };
         "Refusal.Refusal": {
             agent?: string;
             cli: string;
@@ -14931,6 +14986,10 @@ export interface components {
             message: string;
             path: string;
             subject?: string;
+        };
+        RefusalWords: {
+            /** @description Per refusal code with words of its own: the cause in plain words, the next step a person takes in the dashboard ({field} is the field the refusal's path names), where that step leads and whether it refuses the person's role. Any other code reads by its refusal's message */
+            codes: components["schemas"]["Refusal.Person"][] | null;
         };
         RefusalsOutputBody: {
             asOf: string;
@@ -21322,6 +21381,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefreshOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "refusal-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalWords"];
                 };
             };
             /** @description Error */
