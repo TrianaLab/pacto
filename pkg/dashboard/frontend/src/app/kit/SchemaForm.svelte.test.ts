@@ -108,6 +108,17 @@ describe('SchemaForm', () => {
     });
   }
 
+  it('R15-fields: a quiet form hands the page every answer of its check, and marks no ParameterRequired under a field', async () => {
+    vi.useFakeTimers();
+    const schema: JsonSchema = { type: 'object', required: ['class'], properties: { class: { type: 'string' }, size: { type: 'integer' } } };
+    const answers: (readonly Refusal[])[] = [];
+    const rs: Refusal[] = [{ code: 'ParameterRequired', path: 'values.class', message: 'class is required by offering postgresql 1.0.0 and has no value' }];
+    const el = show({ schema, vals: held({ size: '2' }), eager: true, quiet: true, check: async () => rs, checked: (r: readonly Refusal[]) => answers.push(r) });
+    await waitCheck();
+    expect(answers.at(-1), 'the server\'s answer, as the fields read it').toEqual(rs);
+    expect(el.querySelector('.ferr[data-err]'), 'the page says the missing value itself').toBeNull();
+  });
+
   it('says a check that cannot run leaves the values not checked, never fine', async () => {
     vi.useFakeTimers();
     const schema: JsonSchema = { type: 'object', properties: { size: { type: 'integer', minimum: 1, maximum: 5 } } };

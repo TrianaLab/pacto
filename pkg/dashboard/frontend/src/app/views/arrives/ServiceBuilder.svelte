@@ -73,6 +73,7 @@
   import { prereqOf, resolvedBy, askTeam, type Prereq } from '../../data/prereq.ts';
   import { fromServer, type Act as Action, type Said } from '../../data/served.ts';
   import type { Step } from '../../kit/readiness.ts';
+  import { newestFirst } from '../../data/versions.ts';
   import { mapPlan } from '../../data/builder/mapReview.ts';
   import { edFrom, edGraph, edAvail, availIn, mapChanges, mapYaml, readMap, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { byEnvOrder } from '../../data/builder/reads.ts';
@@ -84,7 +85,7 @@
   import { toastAct, mayNow, may, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
-  import { gwCovered, coveredSchema, tlsVarsOn, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { gwCovered, coveredSchema, tlsVarsOn, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -267,10 +268,10 @@
     // server's record of who signed the newest version and the identity the person's signature names (the session's
     // signsAs): the person's own publish re-bases without a word, whatever this browser remembers; a read older than the
     // draft's base never re-bases it backwards
-    if (m.version) void publishedVersion(m.name, m.version).then((served) => {
+    if (m.version) void publishedVersion(m.name, m.version, c.rev ?? '').then((served) => {
       if (c.scope !== m.name) return;
       const sb = staleBase(c, served, session.data?.signsAs ?? '');
-      if (sb === 'behind' || !rebase(c, m.name, served.version, { owner: m.team || undefined, domain: m.domain || undefined })) return;
+      if (sb === 'behind' || !rebase(c, m.name, served.version, { owner: m.team || undefined, domain: m.domain || undefined }, served.newer)) return;
       if (sb === 'other') say(`${m.name} ${served.version} was published by ${identity(served.signers[0])} since this draft started: your changes now apply to ${served.version}.`);
       else if (sb === 'unknown') say(`${m.name} ${served.version} was published since this draft started: your changes now apply to ${served.version}.`);
       keep();
@@ -465,7 +466,12 @@
   const runsNow = $derived(model ? andList((ladderRows(model)?.rows ?? []).filter((r) => r.vers.length).map((r) => `${r.env} runs ${andList(r.vers)}`)) : '');
   // cold test 16 C2: an environment that runs an older version than the newest published gets both once delivered, said
   // by the same rule the approve dialog and the decision page read (carriedBetween, carriesLine)
-  const carried = $derived.by(() => { const rows = model ? ladderRows(model)?.rows ?? [] : []; const pub = [model?.version ?? '', ...rows.flatMap((r) => r.vers)]; return rows.flatMap((r) => { const runs = r.vers[0] ?? '', cs = runs ? carriedBetween(pub, runs, nextV) : []; return cs.length ? [`${carriesLine(r.env, runs, cs).replace(/^Also ships/, `Delivering ${nextV} to ${r.env} also ships`)}.`] : []; }).join(' '); });
+  // (the order is the server's, R15-fields: data/versions.ts newestFirst over what is published, what runs and nextV)
+  const carriedRows = $derived(model ? ladderRows(model)?.rows ?? [] : []);
+  const carriedPub = $derived([model?.version ?? '', ...carriedRows.flatMap((r) => r.vers)]);
+  let carriedOrder = $state<string[]>([]);
+  $effect(() => { const vs = [...carriedPub, nextV]; let on = true; void newestFirst(vs).then((o) => { if (on) carriedOrder = o; }, () => { if (on) carriedOrder = []; }); return () => { on = false; }; });
+  const carried = $derived.by(() => { const rows = carriedRows, pub = carriedPub; return rows.flatMap((r) => { const runs = r.vers[0] ?? '', cs = runs ? carriedBetween(carriedOrder, pub, runs, nextV) : []; return cs.length ? [`${carriesLine(r.env, runs, cs).replace(/^Also ships/, `Delivering ${nextV} to ${r.env} also ships`)}.`] : []; }).join(' '); });
   const bump = $derived(!nextV ? '' : model?.version && model.version !== nextV ? `${scope} ${nextV} follows ${model.version}, the newest published.\n${runsNow ? `${runsNow[0].toUpperCase()}${runsNow.slice(1)}; each keeps its version until ${nextV} is delivered there.${carried ? '\n' + carried.split('. ').join('.\n') : ''}` : `Nothing runs ${scope} yet.`}` : `${scope} gets its first version, ${nextV}.`);
   // R15-fields: every finding Review lists is the server's, never one the builder computes: the plan's notes it marks a
   // warning (a version the service does not accept, the connection Secret a data block gives the workload, a block that
@@ -571,10 +577,12 @@
   // stale: an edit queued a new check, so the last check's answers are about a draft that is gone and never show meanwhile
   let stale = $state(false);
   const queuePlan = () => { clearTimeout(timer); stale = true; timer = setTimeout(() => { stale = false; if (nChanges) void probe.preview(); else probe.reset(); }, 400); };
-  // a published block's form names the required values it lacks the moment it opens (r5 M15); a block just placed is
-  // marked, not refused: Fill in … (data-cb-missing) says what it needs with the way forward, and the values the builder
-  // placed count as proposed, not as the person's, until the person types
-  const missKeysOf = (n: CNode) => missingOf(c, offs, true).find((x) => x.node.id === n.id)?.keys ?? [];
+  // a block's form names the required values it lacks the moment it opens (r5 M15): the server's ParameterRequired at its
+  // values (R15-fields), the answer of the check its own form runs (SchemaForm checked, POST /api/block/check), never a
+  // reading of the schema's required marks here. Fill in … (data-cb-missing) says them with the way forward, so the form
+  // marks none of them again under its field (quiet)
+  let answered = $state<{ id: string; rs: readonly Refusal[] } | null>(null);
+  const missing = $derived.by(() => (selN && answered?.id === selN.id ? [...new Set(answered.rs.filter((r) => r.code === 'ParameterRequired' && r.path?.startsWith('values.')).map((r) => r.path!.slice('values.'.length)))] : []));
   // the field of the block's panel a refusal names: a start's workload, folder or identity, or one of its values
   const fieldOf = (r: Refusal) => { const p = r.path ?? ''; const st = p.match(/^start\.(workload|scratch\.dir|external\.identity)$/); if (st) return `[data-cb-${({ workload: 'workload', 'scratch.dir': 'dir', 'external.identity': 'identity' } as Record<string, string>)[st[1]]}]`;
     const v = p.match(/^values\.(.+)$/); if (v) return `[name="p.${CSS.escape(v[1])}"]`;
@@ -1250,14 +1258,17 @@
 
   // ── preview: the reviewed services in a temporary environment (vcluster by default), read live ──
   let pv = $state<BlockPreview | null>(null);
-  // the action a served note carries here, by its code: the claim whose keys the app must read, the builder's backup
+  // the action a served note carries here: the request a prerequisite asks its owning team for (the prerequisite the note
+  // is, by its code, block and words), the claim whose keys the app must read, the builder's backup
   const actOf = (n: Said & { path?: string }): Action => {
-    const b = n.path?.split('.')[1] ?? '', claim = c.edges.find((e) => e.kind === 'claim' && e.from === me?.id && node(c, e.to)?.name === b);
+    const b = n.path?.split('.')[1] ?? '', pre = prereqs.find((p) => p.code === n.code && p.block === b && p.text === n.message);
+    if (pre) return { act: pre.action, run: () => askTeam(pre) };
+    const claim = c.edges.find((e) => e.kind === 'claim' && e.from === me?.id && node(c, e.to)?.name === b);
     if (n.code === 'ConnectionSecretUnread' && claim) return { act: 'Show what the app must read', run: () => { sel = claim.id; flow.reset(); } };
     return n.code === 'NoBackup' && scope && model ? { href: addBackupHref(scope, b, runsIn[0]) } : {};
   };
-  const served = $derived([...prereqs.map((p) => fromServer({ code: p.code, message: p.text, next: p.fix }, { act: p.action, run: () => askTeam(p) })),
-    ...planned.flatMap((p) => p.notes ?? []).filter((n) => n.warning).map((n) => fromServer(n, actOf(n)))]);
+  // every note the plan marks a warning, prerequisites included (each is a note too), with its action
+  const served = $derived(planned.flatMap((p) => p.notes ?? []).filter((n) => n.warning).map((n) => fromServer(n, actOf(n))));
   // and what only happens after publishing is the next step, never a finding (r5 C2): one this change resolves is said
   // as a step after it (cold test 15 C1), never a warning
   const steps = $derived<Step[]>([...resolved.map((p) => ({ code: 'resolved', text: `Resolved by this change: ${p.solved}.` })), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id, runsAs: model ? '' : adopting }),
@@ -1740,7 +1751,7 @@
       <div class="cb-tabs" role="tablist">{#each [['settings', 'Settings'], ...(renderOf(selN).length ? [['produces', 'Produces']] : []), ['live', 'Live']] as [k, t] (k)}<button type="button" role="tab" class="chip" aria-selected={tab === k} data-cb-tab={k} onclick={() => (tab = k as typeof tab)}>{t}</button>{/each}</div>
       {#if tab === 'settings'}
         <!-- a required value the block lacks, said as it opens and above its form, published or not (cold test 5 C17) -->
-        {@const miss = selN.tmpl || unplaced.has(selN.id) ? undefined : missingOf(c, offs, true).find((x) => x.node.id === selN.id)}{#if miss}<p class="callout warn" data-cb-missing>Fill in {andList(miss.keys.map((k) => inSentence(labelOf(k))))} before you publish: {selN.pub ? `${selN.name} has no value for ${miss.keys.length > 1 ? 'them' : 'it'}, and a change to it is refused until it has` : `${selN.name} cannot be created without ${miss.keys.length > 1 ? 'them' : 'it'}`}. <button type="button" class="btn sm" data-cb-fill={miss.keys[0]} onclick={() => { const f = sideEl?.querySelector<HTMLElement>(`[name="p.${miss.keys[0]}"]`); (f?.checkVisibility?.() === false ? f.parentElement?.querySelector<HTMLElement>('[role=combobox]') ?? f.nextElementSibling?.querySelector<HTMLElement>('[role=combobox]') : f)?.focus(); }}>Fill in {inSentence(labelOf(miss.keys[0]))}</button></p>{/if}
+        {@const miss = selN.tmpl || unplaced.has(selN.id) || !missing.length ? undefined : { keys: missing }}{#if miss}<p class="callout warn" data-cb-missing>Fill in {andList(miss.keys.map((k) => inSentence(labelOf(k))))} before you publish: {selN.pub ? `${selN.name} has no value for ${miss.keys[1] ? 'them' : 'it'}, and a change to it is refused until it has` : `${selN.name} cannot be created without ${miss.keys[1] ? 'them' : 'it'}`}. <button type="button" class="btn sm" data-cb-fill={miss.keys[0]} onclick={() => { const f = sideEl?.querySelector<HTMLElement>(`[name="p.${miss.keys[0]}"]`); (f?.checkVisibility?.() === false ? f.parentElement?.querySelector<HTMLElement>('[role=combobox]') ?? f.nextElementSibling?.querySelector<HTMLElement>('[role=combobox]') : f)?.focus(); }}>Fill in {inSentence(labelOf(miss.keys[0]))}</button></p>{/if}
         {#if selN.pub && selN.kind === 'service' && selN.id !== me.id}
           <p data-cb-neighbour>{c.edges.some((e) => e.from === selN.id && e.to === me.id) ? `${selN.name} calls ${scope}.` : c.nodes.some((x) => x.kind === 'offering' && x.values?.gateway === selN.name) ? `${scope} is reached through ${selN.name} by ${andList(c.nodes.filter((x) => x.kind === 'offering' && x.values?.gateway === selN.name).map((x) => x.name))}.` : c.edges.some((e) => e.from === me.id && e.to === selN.id) ? `${scope} ${selN.gateway ? 'is reached through' : 'calls'} ${selN.name}.` : `Not connected to ${scope} yet: drag from ${scope} onto it, or`}{#if !c.edges.some((e) => (e.from === selN.id && e.to === me.id) || (e.from === me.id && e.to === selN.id)) && !c.nodes.some((x) => x.kind === 'offering' && x.values?.gateway === selN.name)}{' '}<button type="button" class="btn sm" data-cb-connect={selN.name} disabled={!can} onclick={() => { from = me!.id; join(selN!.id); }}>{selN.gateway ? `Route ${scope} through ${selN.name}` : `Call ${selN.name} from ${scope}`}</button>{/if}</p>
           <p class="more">To change {selN.name} itself, edit it on its own page.</p>
@@ -1773,7 +1784,7 @@
         {:else if selN.pub && selOff}<p class="more" data-cb-runs>{boxRuns(selN)}.{selOff.tune.length ? ' Changing a value writes it again when you publish.' : ''}</p>
           {@const bk0 = backupOf(selN)}{#if bk0}<p class="more" data-cb-backed>Backed up by {bk0.name}.</p>{@const own = node(c, ownerOf(c, selN.id) ?? '')?.name}{#if own}<p><a class="linkb more" href={boxHref(own, selN.name)} data-cb-mark title="Its backups, back up now and restore are on its own page">{marks[selN.id]?.text ?? 'Its backups'}</a></p>{/if}
           {:else if backupKind(selN) && can && (!selN.pub || (!dependsOnly(selN) && c.edges.some((e) => e.kind === 'claim' && e.to === selN.id)))}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}{#if can}{#each attachActs(selN) as a (a)}<button type="button" class="btn sm cb-attachact" data-cb-attachact={a} title="Adds {a} on {selN.name}" onclick={() => attachTo(a, selN)}>Add {a}</button>{/each}{@render attachWhy(selN)}{/if}
-          {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}{#key selN.id}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; selN.changed = true; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager={selN.pub || !missKeysOf(selN).length} proposed={!selN.pub && !!missKeysOf(selN).length} quiet={!!missKeysOf(selN).length} addable={depAddable} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/key}{/if}
+          {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}{#key selN.id}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; selN.changed = true; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager={selN.pub} proposed={!selN.pub} quiet checked={(rs) => { if (selN) answered = { id: selN.id, rs }; }} addable={depAddable} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/key}{/if}
         {:else if selN.pub}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}.</p>
         {:else}{#key selN.id}<BlockName name={selN.name} held={c.nodes.filter((x) => x.id !== selN.id).map((x) => x.name)} onrename={(v) => selN && renamed(selN, v)} />{/key}
           {#if selOff}
@@ -1786,7 +1797,7 @@
             {:else if backupKind(selN) && can && (!selN.pub || (!dependsOnly(selN) && c.edges.some((e) => e.kind === 'claim' && e.to === selN.id)))}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}{#if can}{#each attachActs(selN) as a (a)}<button type="button" class="btn sm cb-attachact" data-cb-attachact={a} title="Adds {a} on {selN.name}" onclick={() => attachTo(a, selN)}>Add {a}</button>{/each}{@render attachWhy(selN)}{/if}
             {@const yg = unplaced.has(selN.id) ? '' : youGet(selOff, selN.values ?? {})}{#if yg}<p class="more" data-cb-youget>{Object.keys(selN.values ?? {}).length ? 'As set below, you get' : 'By default you get'} {yg}. Change any of it below.</p>{/if}
             {@const hs = hostOf(selN)}{@const dns = blockPre.find((p) => p.code === 'HostNeedsDnsRecord' && p.block === selN.name)}{@const pick = dns?.use?.host || hs}{#if hs}{@const tn = node(c, c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)?.to ?? '')?.name ?? ''}<p class="more" data-cb-hostwhy>The host is the name the app reaches {tn} by: the certificate is valid for that name only, under a domain your platform allows or, for an issuer trusted only inside the platform, a name inside the cluster.{dns ? ` ${dnsWords(dns.host || hs, tn)}` : ''}</p>{/if}{#if pick && selN.values?.host !== pick && can}<p class="more cb-usehost"><span>Suggested: <code class="mono">{pick}</code>{dns?.use ? ', which needs no DNS record' : ''}</span> <button type="button" class="btn sm" data-cb-usehost={pick} onclick={() => edit(() => { selN.values = { ...(selN.values ?? {}), host: pick }; })} title="Use the host {pick}">Use {pick}</button></p>{/if}
-            {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else if unplaced.has(selN.id)}<p class="more" data-cb-settingslater>Its settings follow from what it goes on: attach it first, and Pacto suggests them for that block.</p>{:else}{#key selN.id}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager={selN.pub || !missKeysOf(selN).length} proposed={!selN.pub && !!missKeysOf(selN).length} quiet={!!missKeysOf(selN).length} addable={depAddable} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/key}{/if}
+            {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else if unplaced.has(selN.id)}<p class="more" data-cb-settingslater>Its settings follow from what it goes on: attach it first, and Pacto suggests them for that block.</p>{:else}{#key selN.id}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager={selN.pub} proposed={!selN.pub} quiet checked={(rs) => { if (selN) answered = { id: selN.id, rs }; }} addable={depAddable} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/key}{/if}
             {@const iss = issuersOf(selOff)}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i)}<li><span class="mono">{i}</span>: {issuerHint(i)}</li>{/each}</ul>{/if}
           {/if}
         {/if}

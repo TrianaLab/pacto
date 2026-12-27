@@ -2,6 +2,7 @@
 // history and the compare of two revisions. Every answer comes from the generated SDK through the facade: fleet-entities
 // resolves a name and lists revisions, fleet-impact (POST) answers who a change reaches, fleet-history and fleet-compare
 // answer the history and the compare. The recent services the picker offers stay in this browser (a UI preference).
+import { newestFirst } from '../versions.ts';
 import { servicesQ } from '../population.ts';
 import { resolve as resolveEntity, detail } from './entity.ts';
 import { api, isServiceDetail, type ProductImpact, type HistoryWindow, type RevisionCompare, type FeedAnswer } from '../../../lib/api.ts';
@@ -33,22 +34,24 @@ export async function resolve(kind: 'service' | 'external', seg: string): Promis
   if (kind === 'service') {
     const d = await detail('service', s.key).catch(() => null);
     s.running = d && isServiceDetail(d) ? (d.service.deployments?.items ?? []).filter((t) => t.running?.version).map((t) => ({ v: t.running!.version!, env: t.environment || t.label })) : [];
-    s.version = runningVersion(s.running.map((x) => x.v)) || s.version;
+    s.version = (await runningVersion(s.running.map((x) => x.v))) || s.version;
   }
   return s;
 }
 
-// runningVersion: the oldest version its targets run, so the next change is what has not reached every target yet; ''
-// when no target names one (then the next change is the newest against the one before it)
-export const runningVersion = (vs: string[]): string => vs.filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))[0] ?? '';
-// ponytail: numeric localeCompare orders x.y.z; a pre-release sorts after its release, which a picker can live with
-const byVersionDesc = (a: Rev, b: Rev) => b.v.localeCompare(a.v, undefined, { numeric: true });
+// runningVersion: the oldest version its targets run in the server's semver order (data/versions.ts, R15-fields), so the
+// next change is what has not reached every target yet; '' when no target names one the server orders (then the next
+// change is the newest against the one before it)
+export const runningVersion = async (vs: readonly string[]): Promise<string> => (await newestFirst(vs).catch(() => [])).at(-1) ?? '';
 
 // The service's revisions, newest first: the newest is tagged newest, the one the service reads as current running.
 // At most 200: a picker never lists the whole universe of a long history (the history strip pages it instead).
 export async function revisionsOf(svc: Svc): Promise<Rev[]> {
   const page = await cached(`chg:revs:${svc.key}`, () => api.fleetEntities({ kinds: ['revision'], service: svc.key, limit: 200 }));
-  const out = (page.entities ?? []).map((e) => ({ key: e.key, v: e.version || e.label })).sort(byVersionDesc);
+  const revs = (page.entities ?? []).map((e) => ({ key: e.key, v: e.version || e.label }));
+  // newest first in the server's semver order (a prerelease before its release); one it cannot order goes last
+  const order = await newestFirst(revs.map((r) => r.v)).catch(() => [] as string[]), rank = (v: string) => { const i = order.indexOf(v); return i < 0 ? order.length : i; };
+  const out = revs.sort((a, b) => rank(a.v) - rank(b.v));
   const runs = new Set((svc.running ?? []).map((x) => x.v));
   return out.map((r, i) => ({ ...r, tag: runs.has(r.v) || r.v === svc.version ? 'running' : i === 0 ? 'newest' : undefined }));
 }

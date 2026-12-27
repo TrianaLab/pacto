@@ -1,17 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { afterPublish, deliverOf, nextSteps } from './review.ts';
-import { changeItemsOf, missingOf, attachDefaults, attachesTo, type Canvas } from './canvas.ts';
+import { changeItemsOf, attachDefaults, attachesTo, type Canvas } from './canvas.ts';
 import type { Off } from '../../data/api/offerings.ts';
 
 const pg = { n: 'postgresql', v: '17.2.0', fam: 'database', tune: [{ k: 'version', kind: 'enum', vals: ['16', '17', '18'], def: '17', p: { path: 'version', required: true } }, { k: 'class', kind: 'enum', vals: ['small', 'medium'], p: { path: 'class', required: true } }] } as unknown as Off;
-
-describe('an existing block says what it lacks as it opens (r5 C17)', () => {
-  it('a published block this change does not write is still read for its empty required values', () => {
-    const c: Canvas = { env: 'test', nodes: [{ id: 'p', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true, values: {} }], edges: [] };
-    expect(missingOf(c, [pg]), 'not written: no finding').toEqual([]);
-    expect(missingOf(c, [pg], true).map((x) => x.keys)).toEqual([['class']]);
-  });
-});
 
 describe('an attachable takes the values its target recommends (r5 C5, M1)', () => {
   const backup = { n: 'backup', fam: 'backup', tune: [{ k: 'method', kind: 'enum', vals: ['csiSnapshot', 'fileCopy', 'databaseNative'], def: 'csiSnapshot' }] } as unknown as Off;

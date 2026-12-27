@@ -5,6 +5,8 @@ import { api } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 
 afterEach(() => { vi.restoreAllMocks(); resetCore(); });
+// the server's semver order (POST /api/versions/order) as pkg/semver answers these fixtures: newest first, a non-semver left out
+const serverOrder = () => vi.spyOn(api, 'versionOrder').mockImplementation(async (vs) => ({ versions: [...new Set(vs)].filter((v) => /^\d+\.\d+\.\d+$/.test(v)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true })) }));
 const rev = (items: { name: string; ref: string; values?: unknown }[]) => ({ entity: { kind: 'revision' }, revision: { configurations: { items } } });
 
 it('names what the version adds and drops against the one it replaces, and nothing it cannot read', async () => {
@@ -43,14 +45,18 @@ it('diffs what the target runs against the version promoted, with the versions b
     groups: [{ label: '1.x', steps: [{ version: '1.9.0' }, { version: '1.8.0' }, { version: '1.7.0' }, { version: '1.6.0' }] }] } as never);
   // the operation's own from digest is not one the fleet holds: the revision the fleet sees running in prod answers
   vi.spyOn(api, 'fleetEntityDetail').mockImplementation(async (_k: string, key: string) => (key === 'pay@sha256:new' ? rev([{ name: 'cache', ref: 'oci://r/cache:1@sha256:3' }]) : key === 'pay@sha256:run' ? rev([]) : key === 'pay@sha256:t' ? rev([{ name: 'cache', ref: 'oci://r/cache:1@sha256:3' }]) : Promise.reject(new Error('404'))) as never);
+  serverOrder();
   const s = await changeSummary('pay', { to: 'sha256:new', toVersion: '1.9.0', from: '', fromVersion: '', env: 'prod', superseded: ['1.8.0', '1.5.0'] });
   expect(s).toEqual({ effects: ['Creates cache'], carries: ['1.8.0'], supersedes: ['1.8.0'], runs: '1.7.0' });
   expect(summaryLines(s, 'prod')).toEqual(['Creates cache in prod', 'Also ships 1.8.0: prod runs 1.7.0, so its changes come too', 'Approving it also closes the waiting 1.8.0 decision for prod']);
   // the same version into test, which runs 1.8.0, carries nothing
   expect(summaryLines(await changeSummary('pay', { to: 'sha256:new', toVersion: '1.9.0', env: 'test' }), 'test')).toEqual([]);
 });
-it('lists the versions strictly between the running one and the one promoted, oldest first', () => {
-  expect(carriedBetween(['1.10.0', '1.8.0', '1.9.0', '1.9.0', 'x', '1.7.0'], '1.7.0', '1.10.0')).toEqual(['1.8.0', '1.9.0']);
-  expect(carriedBetween(['1.8.0'], '', '1.10.0')).toEqual([]);
+it('lists the versions strictly between the running one and the one promoted, oldest first, in the server\'s order', () => {
+  // R15-fields: the order is the server's (newest first); a prerelease of the promoted version sits below it, which string
+  // order got wrong
+  const order = ['1.10.0', '1.10.0-rc.1', '1.9.0', '1.8.0', '1.7.0'];
+  expect(carriedBetween(order, ['1.10.0', '1.8.0', '1.9.0', '1.9.0', 'x', '1.7.0', '1.10.0-rc.1'], '1.7.0', '1.10.0')).toEqual(['1.8.0', '1.9.0', '1.10.0-rc.1']);
+  expect(carriedBetween(order, ['1.8.0'], '', '1.10.0'), 'an end the server does not order: none').toEqual([]);
   expect(summaryLines({ effects: [], carries: ['1.8.0', '1.9.0'], supersedes: [], runs: '1.7.0' }, 'prod')).toEqual(['Also ships 1.8.0 and 1.9.0: prod runs 1.7.0, so their changes come too']);
 });

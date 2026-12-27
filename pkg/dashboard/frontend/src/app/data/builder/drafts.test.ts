@@ -1,12 +1,12 @@
 // R8-06 (RC46): every registered draft kind is listed on the page of its object, from this browser, until it is sent; the
 // pending count of a page says how many of all it lists. R8-36: a withdrawal of your own draft never says "its author".
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as store from '../draftStore.ts';
-import { EDIT_AT, localAt, pendingAt, draftObject, listsOn, staleBase, pendingNames, type Served } from './drafts.ts';
+import { EDIT_AT, localAt, pendingAt, draftObject, listsOn, staleBase, publishedVersion, pendingNames, type Served } from './drafts.ts';
 import { sourceName } from '../../views/ops/ops.ts';
 import { withdrawnSaid } from '../draftWords.ts';
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => { localStorage.clear(); vi.restoreAllMocks(); });
 describe('drafts not sent yet are listed on their object (R8-06)', () => {
   it('every registered draft kind says where it is edited again', () => expect(Object.keys(EDIT_AT).sort()).toEqual(Object.keys(store.DRAFT_KINDS).sort()));
   it('a builder draft of a published service is listed on its page, a new service\'s on Build; another person\'s on neither', () => {
@@ -57,17 +57,31 @@ describe('withdrawing a draft names its author per person (R8-36)', () => {
 // nothing; the person's own publish re-bases silently; a version someone else signed is said; a revision nobody signed
 // claims no one
 it('says a newer base was published only when the server records someone else', () => {
-  // a served record as publishedVersion makes it (staleBase.server.test.ts reads it through the server's answers)
-  const served = (version: string, ...signers: string[]) => ({ version, signers }) as unknown as Served;
+  // a served record as publishedVersion makes it, with the server's order of it against the draft's base (newer)
+  const served = (version: string, newer: boolean | null, ...signers: string[]) => ({ version, newer, signers }) as unknown as Served;
   const me = 'alice@example.com';
-  expect(staleBase({ rev: '1.9.0' }, served('1.8.0', me), me), 'a read behind the draft').toBe('behind');
-  expect(staleBase({ rev: '1.8.0' }, served('1.9.0', me), me), 'the person\'s own publish').toBe('own');
-  expect(staleBase({ rev: '1.8.0' }, served('1.9.0', 'ci@example.com', me), me), 'co-signed by the person').toBe('own');
-  expect(staleBase({ rev: '1.9.0' }, served('1.10.0', 'bob@example.com'), me), 'someone else\'s, ordered by number').toBe('other');
-  expect(staleBase({ rev: '1.9.0' }, served('1.10.0', me), ''), 'nobody signed in names no one as themselves').toBe('other');
-  expect(staleBase({ rev: '1.9.0' }, served('1.10.0'), me), 'a revision nobody signed').toBe('unknown');
-  expect(staleBase({ rev: '1.9.0' }, served('v1.9.0', 'bob@example.com'), me)).toBe('same');
-  expect(staleBase({}, served('1.9.0', 'bob@example.com'), me), 'a draft with no base takes it silently').toBe('same');
+  expect(staleBase({ rev: '1.9.0' }, served('1.8.0', false, me), me), 'a read behind the draft').toBe('behind');
+  expect(staleBase({ rev: '1.8.0' }, served('1.9.0', true, me), me), 'the person\'s own publish').toBe('own');
+  expect(staleBase({ rev: '1.8.0' }, served('1.9.0', true, 'ci@example.com', me), me), 'co-signed by the person').toBe('own');
+  expect(staleBase({ rev: '1.9.0' }, served('1.10.0', true, 'bob@example.com'), me), 'someone else\'s').toBe('other');
+  expect(staleBase({ rev: '1.9.0' }, served('1.10.0', true, me), ''), 'nobody signed in names no one as themselves').toBe('other');
+  expect(staleBase({ rev: '1.9.0' }, served('1.10.0', true), me), 'a revision nobody signed').toBe('unknown');
+  expect(staleBase({ rev: '1.9.0' }, served('v1.9.0', null, 'bob@example.com'), me)).toBe('same');
+  expect(staleBase({}, served('1.9.0', null, 'bob@example.com'), me), 'a draft with no base takes it silently').toBe('same');
+});
+
+// R15-fields: which of two versions is newer is the server's semver order (POST /api/versions/order), never a comparison
+// here: a prerelease of the draft's own base (1.10.0-rc.1 under 1.10.0) is behind it, which numeric string order got wrong
+it('orders the read against the draft\'s base by the server\'s semver order', async () => {
+  const { api } = await import('../../../lib/api.ts');
+  const order = vi.spyOn(api, 'versionOrder').mockResolvedValue({ versions: ['1.10.0', '1.10.0-rc.1'] });
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+  const s = await publishedVersion('pay', '1.10.0-rc.1', '1.10.0');
+  expect(order).toHaveBeenCalledWith(['1.10.0-rc.1', '1.10.0']);
+  expect(s.newer).toBe(false);
+  expect(staleBase({ rev: '1.10.0' }, s, 'alice@example.com'), 'a prerelease of the base is behind it').toBe('behind');
+  order.mockResolvedValue({ versions: [] });
+  expect((await publishedVersion('pay', 'next', 'latest')).newer, 'the server cannot order them: unknown').toBeNull();
 });
 
 // R14-08 (RC46): a new connection's default name skips every name a pending draft of its kind holds (Alice's own argocd

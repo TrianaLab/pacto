@@ -119,3 +119,4 @@ metrics: {not-a-capability: "the server's Prometheus metrics"}
 refresh: {not-a-capability: "rebuilds the server's snapshot: a fleet answer always carries its asOf"}
 session: {not-a-capability: "the browser's own sign-in session"}
 verify-audit-event: {tool: pacto_fleet_audit} # each event carries its verdict
+version-order: {tool: pacto_fleet_get} # a service's versions as every read serves them, newest first by the one semver order (pkg/semver)

@@ -277,10 +277,15 @@ describe('the changes data', () => {
     expect(pairOf(revs, { ...svc, version: '2.0.0' }, null)).toBeNull();
     expect(pairOf(revs, { ...svc, version: '2.0.0' }, '1.4.0..2.0.0')!.map((r) => r.v)).toEqual(['1.4.0', '2.0.0']);
   });
-  it('reads what runs now as the oldest version its targets run; none named is unknown', () => {
-    expect(runningVersion(['2.2.0', '2.1.3', '', '2.1.3'])).toBe('2.1.3');
-    expect(runningVersion(['10.0.0', '9.1.0'])).toBe('9.1.0');
-    expect(runningVersion(['', ''])).toBe('');
+  it('reads what runs now as the oldest version its targets run, in the server\'s semver order; none named is unknown', async () => {
+    // R15-fields: the order is the server's (POST /api/versions/order); a prerelease runs before its release
+    const order = vi.spyOn(api, 'versionOrder').mockImplementation(async (vs) => ({ versions: [...vs].reverse() }));
+    order.mockResolvedValueOnce({ versions: ['2.2.0', '2.2.0-rc.1'] });
+    expect(await runningVersion(['2.2.0-rc.1', '2.2.0', '', '2.2.0-rc.1']), 'the server\'s order, never string order').toBe('2.2.0-rc.1');
+    expect(order).toHaveBeenCalledWith(['2.2.0-rc.1', '2.2.0']);
+    expect(await runningVersion(['', ''])).toBe('');
+    order.mockRejectedValueOnce(new Error('down'));
+    expect(await runningVersion(['10.0.0', '9.1.0']), 'an order Pacto could not read is unknown').toBe('');
   });
   it('never reads Clear with an incompatible caller', () => {
     expect(gateOf('clear', { inc: 1 })).toEqual(['Blocked', 'err']);

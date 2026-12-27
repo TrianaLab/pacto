@@ -87,7 +87,7 @@
   // said in What changes in place of 'No other service is affected' (R6-12: the gate's scope reaches the review)
   // keep: where Keep editing goes when the form is a page step of its own (a wizard's Choices), so the review has one way back
   const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
-  // a note the server marks a warning is a finding, listed once under the verdict, never again as a line of its own
+  // the plan's notes a person reads as lines; one the server marks a warning is a finding of the verdict instead, listed once
   const planNotes = $derived([...new Set(plans.flatMap((p) => (p.notes ?? []).filter((x) => !x.warning).map((x) => x.message)).filter(Boolean))]);
   // the one verdict (readiness.ts): the worst finding sets it, each finding once, a next step listed apart
   // R13-14 (RC64): the one verdict (data/changeFlow verdictOf) over the served findings, every plan note the server marks a
