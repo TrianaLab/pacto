@@ -344,6 +344,30 @@ export function listOffences(f: string, src: string, lists: Map<string, Set<stri
   return [...new Set(out)];
 }
 
+// dressOffences (RC12, lane factunion debt): a FactList row the page dresses from another read (a lookup of the row in it:
+// {@const e = E.get(key)}, {@const l = m.limitations.find(..)}) says so when that read does not hold the row, past its first
+// page: a branch on the dress has an {:else} that words the undressed row, and no field of it falls back to a blank or a
+// made-up word (l?.source ?? ''). An expiry and a signer that vanish past row 100 with no word read as none.
+export function dressOffences(f: string, src: string, pagers: Set<string> = new Set(['FactList'])): string[] {
+  if (!f.endsWith('.svelte')) return [];
+  const { ast, code } = tree(f, src);
+  const out: string[] = [];
+  const lookup = (e: N | undefined) => !!e && e.type === 'CallExpression' && (e.callee as N).type === 'MemberExpression' && ['get', 'find'].includes(((e.callee as N).property as { name?: string }).name ?? '');
+  walk(ast.fragment, (n, up) => {
+    if (n.type !== 'ConstTag' || !up.some((u) => u.type === 'Component' && pagers.has(u.name as string))) return;
+    const d = ((n.declaration as N).declarations as N[])[0];
+    if (!d || (d.id as N).type !== 'Identifier' || !lookup(d.init as N)) return;
+    const name = (d.id as unknown as { name: string }).name;
+    // the dress's scope: the snippet body the {@const} sits in
+    const body = [...up].reverse().find((u) => u.type === 'SnippetBlock' || u.type === 'EachBlock') ?? ast;
+    walk(body, (x) => {
+      if (x.type === 'IfBlock' && (x.test as N).type === 'Identifier' && (x.test as unknown as { name: string }).name === name && !x.alternate) out.push(`${f}: {#if ${name}} with no {:else} for a row ${code.slice(d.start, d.end).slice(0, 60)} does not dress`);
+      if (x.type === 'LogicalExpression' && ['??', '||'].includes(x.operator as string) && (x.right as N).type === 'Literal' && /^\s*[A-Za-z_$][\w$]*\?\./.test(code.slice((x.left as N).start, (x.left as N).end)) && code.slice((x.left as N).start, (x.left as N).end).startsWith(name + '?.')) out.push(`${f}: ${code.slice(x.start, x.end)} draws an undressed row blank`);
+    });
+  });
+  return [...new Set(out)];
+}
+
 export function collapseOffences(f: string, src: string): string[] {
   const { ast, code } = tree(f, src);
   const out: string[] = [];
@@ -402,6 +426,13 @@ describe('fact readers (RC12, RC13, RC60)', () => {
     expect(toneOffences('x/ViewTarget.svelte', `<script lang="ts">const has = (c: string) => m.findings.some((f) => f.code === c); const t = r.key === 'image' && has('X') ? 'err' : 'ok';</script>`), 'a finding never read').toHaveLength(1);
     expect(toneOffences('x/A.svelte', `<script lang="ts">const c = { tone: !sev ? 'unknown' : sev.err ? 'err' : 'accent' };</script>`)).toEqual([]);
     expect(toneOffences('x/A.svelte', `<script lang="ts">const c = exact ? 'ok' : 'unknown';</script>`)).toEqual([]);
+  });
+  it('a FactList row the page dresses from another read words the row that read does not hold (RC12)', () => {
+    expect(every.flatMap(([f, s]) => dressOffences(f, s, PAGERS))).toEqual([]);
+    expect(dressOffences('x/SecLens.svelte', `<FactList k="security.exceptions" label="x">{#snippet row(key)}{@const e = E.get(rowText(key))}<li>{#if e}<span>{e.expires}</span>{/if}</li>{/snippet}</FactList>`), 'an expiry that vanishes past the first page').toHaveLength(1);
+    expect(dressOffences('x/ViewService.svelte', `<FactList k="service.limitations" label="x">{#snippet row(r)}{@const l = m.limitations.find((y) => y.code === r)}<li>{l?.source ?? ''}</li>{/snippet}</FactList>`), 'a source drawn blank').toHaveLength(1);
+    expect(dressOffences('x/A.svelte', `<FactList k="x" label="x">{#snippet row(r)}{@const e = E.get(rowText(r))}<li>{#if e}{e.a}{:else}open it for its expiry{/if}</li>{/snippet}</FactList>`)).toEqual([]);
+    expect(dressOffences('x/A.svelte', `{#each xs as r (r)}{@const e = E.get(r)}{#if e}{e.a}{/if}{/each}`), 'no FactList row').toEqual([]);
   });
   it('no reader turns a fact it narrowed into a 0', () => {
     expect(every.flatMap(([f, s]) => collapseOffences(f, s))).toEqual([]);
