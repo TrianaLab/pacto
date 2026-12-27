@@ -7,6 +7,7 @@ import { teamKey } from './identity.ts';
 import { fails } from '../status.ts';
 import { opConcluded, opHeld } from '../write.ts';
 import { is, toneOf, wordOf } from '../states.ts';
+import { actionNoun } from '../actions.ts';
 import { operationName } from '../../kit/human.ts';
 import { markActed, unmarkActed, markSending, unmarkSending, sendingSaid, canvasHref } from '../attention.svelte.ts';
 export { sendingSaid };
@@ -836,8 +837,8 @@ const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
 export const movesVersion = (type?: string) => /(^|\/)(promote|rollback|override)$/.test(type ?? '');
 // cold test 10 B3: Withdraw has its own plan, read from the operation itself, so it plans whatever request it is (a
 // restore that never sat in the held list too): 'Withdraw this restore request?', confirmed with Withdraw
-const REQ_W: Record<string, string> = { promote: 'promotion', 'scale-override': 'scale', 'rotate-secret': 'secret rotation', 'break-glass': 'emergency access', freeze: 'freeze', unfreeze: 'unfreeze' };
-export const requestWord = (type: string) => { const t = type.split('/').pop() ?? ''; return REQ_W[t] ?? t.replace(/-/g, ' '); };
+// (RC33) what an operation of the type is called is the server's one vocabulary of actions (data/actions.ts)
+export const requestWord = (type: string) => { const t = type.split('/').pop() ?? ''; return actionNoun(t, t.replace(/-/g, ' ')).toLowerCase(); };
 export function withdrawPlan(A: DeliveryOperation | null): ActionPlan | null {
   const op = A?.operation; if (!op) return null;
   const kind = requestWord(op.spec.type);

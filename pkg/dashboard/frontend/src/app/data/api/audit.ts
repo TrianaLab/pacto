@@ -3,6 +3,7 @@
 import { identity, operationName, dayTwo, isClusterSource } from '../../kit/human.ts';
 import { eventSignature } from '../flows/states.ts';
 import { is, wordOf } from '../states.ts';
+import { actionIs } from '../actions.ts';
 import { api, type AuditQuery } from '../../../lib/api.ts';
 import { auditFilters } from './ops.ts';
 import type { components } from '../../../lib/generated/schema';
@@ -22,7 +23,9 @@ export const kindWord = (mt: string) => KIND_WORDS.find(([re]) => re.test(mt))?.
 // reads, so a failed run's record never reads "promoted" alone; '' for a success or a record that names none
 // (pkg/facts States audit.outcome, RC06); an outcome it does not list reads in its own word
 export const audOutcome = (e: { outcome?: string }) => (is('audit.outcome', e.outcome ?? '', 'quiet') ? '' : wordOf('audit.outcome', e.outcome, (e.outcome ?? '').toLowerCase()));
-export const outsidePlan = (a?: string) => !!a && a.startsWith('outsidePlan');
+// outsidePlan: an action written straight to the cluster, not through a published plan, as the server's one vocabulary of
+// actions says (pkg/auditlog IsOutsidePlan, data/actions.ts), never a reading of its spelling (RC33)
+export const outsidePlan = (a?: string) => actionIs(a, 'outsidePlan');
 // actionWords (RC33): an action value in words, as the page the server served names it (facets.actions[].words,
 // auditlog.Words): the one vocabulary of actions is the server's, and a selected value is always among the facet's values.
 // An event reads its own served words (AuditEvent.words).

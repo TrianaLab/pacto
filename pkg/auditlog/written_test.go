@@ -1,13 +1,19 @@
 package auditlog_test
 
 import (
+	"encoding/json"
 	"go/ast"
+	"go/constant"
+	"go/importer"
 	"go/parser"
 	"go/token"
+	"go/types"
+	"io"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,11 +27,14 @@ import (
 // writtenActions is every action (io.pacto.action) the tree's writers
 // record, read from what the code does, never from a list kept by hand:
 //
-//   - every value a non-test Go file in the tree stores as an action, by its
-//     role: under the io.pacto.action key of a map, or as the Action of a
-//     registry index entry (ociindex.Fields), traced through constants,
-//     locals, parameters (every call site of the function), struct fields,
-//     map literals, string conversions, cmp.Or and concatenation;
+//   - every value a non-test Go file of the workspace stores as an action,
+//     by its role: under the io.pacto.action key of a map, or as the Action
+//     of a registry index entry (ociindex.Fields), traced over the
+//     type-checked code through constants, locals, parameters (every call
+//     that reaches that one function, directly or through a variable that
+//     holds it), the fields of that one struct type, a function's returns,
+//     map and slice literals, ranges, conversions, cmp.Or and
+//     concatenation;
 //   - every action the delivery record writers compute, run over the whole
 //     domain they compute it from: deliveryrecord.IndexAnnotations over every
 //     operation type (delivery.Types) and deliveryrecord.ApprovalAnnotations
@@ -38,13 +47,19 @@ import (
 func writtenActions(t *testing.T) map[string]string {
 	t.Helper()
 	w := computedActions()
-	for v, at := range newTracer(t).written() {
+	if traced == nil {
+		traced = newTracer(t).written()
+	}
+	for v, at := range traced {
 		if _, ok := w[v]; !ok {
 			w[v] = at
 		}
 	}
 	return w
 }
+
+// traced is what the tracer read, once per test binary.
+var traced map[string]string
 
 // computedActions is every action the delivery record writers compute, run
 // over the whole domain each computes it from, with the writer and input.
@@ -62,31 +77,60 @@ func computedActions() map[string]string {
 	return w
 }
 
-// tracer reads the tree's Go source, a package per directory.
+// tracer reads the tree's Go packages type-checked (every module of the
+// workspace, as go list builds them), so an expression it follows resolves
+// to the one object it names: a field of one struct type, a parameter of one
+// function, a constant of one package. Nothing is matched by its spelling.
 type tracer struct {
-	root   string
-	fset   *token.FileSet
-	pkgs   map[string][]*ast.File // directory -> its non-test files
-	mods   map[string]string      // module path -> directory
-	found  map[string]string
-	memo   map[ast.Expr]map[string]bool
-	pass   map[ast.Expr]bool // read in this pass
-	over   map[ast.Expr]bool // past maxSpellings
-	deps   map[ast.Expr]dep
-	grew   bool
-	consts map[string]map[string]site // directory -> constant -> its value
-	vars   map[string]map[string]site // directory -> package variable -> its value
-	calls  map[string]map[string][]site
-	// aliases are the names a function value is called under, by directory
-	aliases map[string]map[string][]string
-	fields  map[string][]site // field name -> every value a struct literal gives it
+	fset  *token.FileSet
+	files []*ast.File
+	info  map[*ast.File]*types.Info
+	// typed is every file type-checked, by its path
+	typed map[string]bool
+	// assigns is every value given a variable or a field (its origin, so an
+	// instance of a generic struct is its declaration's field)
+	assigns map[types.Object][]site
+	// ranges is every range expression a variable takes its elements from
+	ranges map[types.Object][]site
+	// calls is every call of a function or a func-valued variable
+	calls map[types.Object][]site
+	// params is the function a parameter belongs to and its position
+	params map[*types.Var]param
+	// results is every value a function of one result returns
+	results map[types.Object][]site
+	// action is the Action field of a registry index entry (ociindex.Fields)
+	action types.Object
+	// callers is every call that reaches a function, directly or through
+	// the variables that hold it
+	callers map[types.Object][]site
+
+	found map[string]string
+	memo  map[ast.Expr]map[string]bool
+	pass  map[ast.Expr]bool // read in this pass
+	over  map[ast.Expr]bool // past maxSpellings
+	deps  map[ast.Expr]dep
+	grew  bool
 }
 
-// site is an expression and where it is.
+// site is an expression and the file it is in.
 type site struct {
-	dir string
-	f   *ast.File
-	e   ast.Expr
+	f *ast.File
+	e ast.Expr
+}
+
+// param is a parameter's function (a declaration's object, or the literal's
+// own key) and its position.
+type param struct {
+	fn types.Object
+	i  int
+}
+
+// listed is what go list says of one package.
+type listed struct {
+	ImportPath, Dir, Export string
+	GoFiles                 []string
+	Module                  *struct{ Main bool }
+	Error                   *struct{ Err string }
 }
 
 func newTracer(t *testing.T) *tracer {
@@ -95,252 +139,348 @@ func newTracer(t *testing.T) *tracer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr := &tracer{root: strings.TrimSpace(string(out)), fset: token.NewFileSet(), pkgs: map[string][]*ast.File{}, mods: map[string]string{}, found: map[string]string{},
-		memo: map[ast.Expr]map[string]bool{}, over: map[ast.Expr]bool{}, deps: map[ast.Expr]dep{}, consts: map[string]map[string]site{}, vars: map[string]map[string]site{}, calls: map[string]map[string][]site{}, aliases: map[string]map[string][]string{}, fields: map[string][]site{}}
-	ls, err := exec.Command("git", "-C", tr.root, "ls-files", "--", "*.go", "*go.mod").Output()
+	root := strings.TrimSpace(string(out))
+	// every module of the workspace, as go.work names them
+	mods := exec.Command("go", "list", "-m", "-f", "{{.Dir}}/...")
+	mods.Dir = root
+	ms, err := mods.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := exec.Command("go", append([]string{"list", "-e", "-deps", "-export", "-json=ImportPath,Dir,GoFiles,Export,Module,Error"}, strings.Fields(string(ms))...)...)
+	list.Dir = root
+	js, err := list.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := &tracer{fset: token.NewFileSet(), info: map[*ast.File]*types.Info{}, typed: map[string]bool{}, assigns: map[types.Object][]site{}, ranges: map[types.Object][]site{},
+		calls: map[types.Object][]site{}, params: map[*types.Var]param{}, results: map[types.Object][]site{}, found: map[string]string{},
+		memo: map[ast.Expr]map[string]bool{}, over: map[ast.Expr]bool{}, deps: map[ast.Expr]dep{}}
+	export := map[string]string{}
+	gc := importer.ForCompiler(tr.fset, "gc", func(p string) (io.ReadCloser, error) { return os.Open(export[p]) })
+	checked := map[string]*types.Package{}
+	imp := importerFunc(func(p string) (*types.Package, error) {
+		if pk, ok := checked[p]; ok {
+			return pk, nil
+		}
+		return gc.Import(p)
+	})
+	// go list -deps lists every package after the ones it imports
+	for d := json.NewDecoder(strings.NewReader(string(js))); d.More(); {
+		var p listed
+		if err := d.Decode(&p); err != nil {
+			t.Fatal(err)
+		}
+		if p.Error != nil {
+			t.Fatalf("go list %s: %s", p.ImportPath, p.Error.Err)
+		}
+		if p.Module == nil || !p.Module.Main {
+			export[p.ImportPath] = p.Export
+			continue
+		}
+		var files []*ast.File
+		for _, g := range p.GoFiles {
+			full := filepath.Join(p.Dir, g)
+			af, err := parser.ParseFile(tr.fset, full, nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, af)
+			tr.typed[full] = true
+		}
+		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
+		var errs []error
+		pk, _ := (&types.Config{Importer: imp, FakeImportC: true, Error: func(err error) { errs = append(errs, err) }}).Check(p.ImportPath, tr.fset, files, info)
+		if len(errs) > 0 {
+			t.Fatalf("type-check %s: %v", p.ImportPath, errs[0])
+		}
+		checked[p.ImportPath] = pk
+		for _, f := range files {
+			tr.info[f] = info
+		}
+		tr.files = append(tr.files, files...)
+	}
+	ix := checked["github.com/trianalab/pacto/v5/pkg/ociindex"]
+	if ix == nil {
+		t.Fatal("the registry index (pkg/ociindex) is no package of the tree")
+	}
+	fields, _ := ix.Scope().Lookup("Fields").Type().Underlying().(*types.Struct)
+	for i := range fields.NumFields() {
+		if fields.Field(i).Name() == "Action" {
+			tr.action = fields.Field(i)
+		}
+	}
+	for _, f := range tr.files {
+		tr.index(f)
+	}
+	tr.callers = tr.reach()
+	tr.untyped(t, root, checked)
+	return tr
+}
+
+type importerFunc func(string) (*types.Package, error)
+
+func (f importerFunc) Import(p string) (*types.Package, error) { return f(p) }
+
+// untyped fails a tracked Go file no package of this build type-checks (a
+// file of another platform, a module outside the workspace) that names the
+// action annotation's key: its writes would go unread.
+func (tr *tracer) untyped(t *testing.T, root string, checked map[string]*types.Package) {
+	t.Helper()
+	names := []string{strconv.Quote(ociindex.AnnAction)}
+	for _, pk := range checked {
+		for _, n := range pk.Scope().Names() {
+			if c, ok := pk.Scope().Lookup(n).(*types.Const); ok && c.Val().Kind() == constant.String && constant.StringVal(c.Val()) == ociindex.AnnAction {
+				names = append(names, n)
+			}
+		}
+	}
+	ls, err := exec.Command("git", "-C", root, "ls-files", "--", "*.go").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range strings.Fields(string(ls)) {
-		full := filepath.Join(tr.root, f)
-		if strings.HasSuffix(f, "go.mod") {
-			b, err := os.ReadFile(full)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for l := range strings.Lines(string(b)) {
-				if m, ok := strings.CutPrefix(strings.TrimSpace(l), "module "); ok {
-					tr.mods[strings.TrimSpace(m)] = filepath.Dir(f)
-				}
-			}
+		full := filepath.Join(root, f)
+		if strings.HasSuffix(f, "_test.go") || tr.typed[full] {
 			continue
 		}
-		if strings.HasSuffix(f, "_test.go") {
-			continue // a test writes nothing the served log holds
-		}
-		af, err := parser.ParseFile(tr.fset, full, nil, parser.SkipObjectResolution)
+		b, err := os.ReadFile(full)
 		if err != nil {
 			t.Fatal(err)
 		}
-		tr.pkgs[filepath.Dir(f)] = append(tr.pkgs[filepath.Dir(f)], af)
-	}
-	for dir, files := range tr.pkgs {
-		tr.consts[dir], tr.vars[dir], tr.calls[dir], tr.aliases[dir] = map[string]site{}, map[string]site{}, map[string][]site{}, map[string][]string{}
-		for _, f := range files {
-			for _, d := range f.Decls {
-				g, ok := d.(*ast.GenDecl)
-				if !ok || (g.Tok != token.CONST && g.Tok != token.VAR) {
-					continue
-				}
-				for _, s := range g.Specs {
-					vs := s.(*ast.ValueSpec)
-					for i, n := range vs.Names {
-						if i < len(vs.Values) {
-							m := tr.vars[dir]
-							if g.Tok == token.CONST {
-								m = tr.consts[dir]
-							}
-							m[n.Name] = site{dir, f, vs.Values[i]}
-						}
-					}
-				}
+		for _, n := range names {
+			if strings.Contains(string(b), n) {
+				t.Errorf("%s names the action annotation (%s) but no package of this build type-checks it, so its writes go unread", f, n)
 			}
-			ast.Inspect(f, func(n ast.Node) bool {
-				switch n := n.(type) {
-				case *ast.CallExpr:
-					switch fun := n.Fun.(type) {
-					case *ast.Ident:
-						tr.calls[dir][fun.Name] = append(tr.calls[dir][fun.Name], site{dir, f, n})
-					case *ast.SelectorExpr:
-						tr.calls[dir][fun.Sel.Name] = append(tr.calls[dir][fun.Sel.Name], site{dir, f, n})
-					}
-				case *ast.CompositeLit:
-					tr.indexFields(dir, f, n)
-					for _, el := range n.Elts {
-						if kv, ok := el.(*ast.KeyValueExpr); ok {
-							tr.alias(dir, kv.Key, kv.Value)
-						}
-					}
-				case *ast.AssignStmt:
-					for i, l := range n.Lhs {
-						if len(n.Lhs) == len(n.Rhs) {
-							tr.alias(dir, l, n.Rhs[i])
-						}
-					}
-				}
+		}
+	}
+}
+
+// object is the object an identifier or a selector names, its origin when
+// it is an instance of a generic declaration.
+func (tr *tracer) object(f *ast.File, e ast.Expr) types.Object {
+	var id *ast.Ident
+	switch e := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		id = e
+	case *ast.SelectorExpr:
+		id = e.Sel
+	case *ast.IndexExpr:
+		return tr.object(f, e.X)
+	case *ast.IndexListExpr:
+		return tr.object(f, e.X)
+	default:
+		return nil
+	}
+	o := tr.info[f].Uses[id]
+	if o == nil {
+		o = tr.info[f].Defs[id]
+	}
+	switch o := o.(type) {
+	case *types.Var:
+		return o.Origin()
+	case *types.Func:
+		return o.Origin()
+	}
+	return o
+}
+
+// str is e's value when it is a string constant.
+func (tr *tracer) str(f *ast.File, e ast.Expr) (string, bool) {
+	if v := tr.info[f].Types[e].Value; v != nil && v.Kind() == constant.String {
+		return constant.StringVal(v), true
+	}
+	return "", false
+}
+
+// index records, for f, every value given a variable or a field, every call,
+// every parameter and every value a function returns.
+func (tr *tracer) index(f *ast.File) {
+	info := tr.info[f]
+	give := func(l, r ast.Expr) {
+		if o := tr.object(f, l); o != nil {
+			if _, ok := o.(*types.Var); ok {
+				tr.assigns[o] = append(tr.assigns[o], site{f, r})
+			}
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncDecl:
+			fn, _ := info.Defs[n.Name].(*types.Func)
+			if fn == nil {
 				return true
-			})
+			}
+			sig := fn.Type().(*types.Signature)
+			for i := range sig.Params().Len() {
+				tr.params[sig.Params().At(i)] = param{fn, i}
+			}
+			if n.Body != nil && sig.Results().Len() == 1 {
+				ast.Inspect(n.Body, func(m ast.Node) bool {
+					switch m := m.(type) {
+					case *ast.FuncLit:
+						return false
+					case *ast.ReturnStmt:
+						if len(m.Results) == 1 {
+							tr.results[fn] = append(tr.results[fn], site{f, m.Results[0]})
+						}
+					}
+					return true
+				})
+			}
+		case *ast.FuncLit:
+			sig, _ := info.Types[n].Type.(*types.Signature)
+			if sig != nil {
+				for i := range sig.Params().Len() {
+					tr.params[sig.Params().At(i)] = param{litKey(n), i}
+				}
+			}
+		case *ast.CallExpr:
+			if o := tr.object(f, n.Fun); o != nil {
+				tr.calls[o] = append(tr.calls[o], site{f, n})
+			}
+		case *ast.CompositeLit:
+			st, _ := info.Types[n].Type.Underlying().(*types.Struct)
+			for i, el := range n.Elts {
+				if kv, ok := el.(*ast.KeyValueExpr); ok {
+					if st != nil {
+						give(kv.Key, kv.Value)
+					}
+				} else if st != nil && i < st.NumFields() {
+					tr.assigns[st.Field(i).Origin()] = append(tr.assigns[st.Field(i).Origin()], site{f, el})
+				}
+			}
+		case *ast.AssignStmt:
+			if len(n.Lhs) == len(n.Rhs) && (n.Tok == token.ASSIGN || n.Tok == token.DEFINE) {
+				for i, l := range n.Lhs {
+					give(l, n.Rhs[i])
+				}
+			}
+		case *ast.ValueSpec:
+			for i, nm := range n.Names {
+				if i < len(n.Values) {
+					give(nm, n.Values[i])
+				}
+			}
+		case *ast.RangeStmt:
+			if n.Value != nil {
+				if o := tr.object(f, n.Value); o != nil {
+					tr.ranges[o] = append(tr.ranges[o], site{f, n.X})
+				}
+			}
 		}
-	}
-	return tr
+		return true
+	})
 }
 
-// alias records that the function value v is called under the name to
-// takes (d.recorded = audit.operation: a call d.recorded(...) calls
-// operation).
-func (tr *tracer) alias(dir string, to, v ast.Expr) {
-	name := func(e ast.Expr) string {
-		switch e := e.(type) {
-		case *ast.Ident:
-			return e.Name
-		case *ast.SelectorExpr:
-			return e.Sel.Name
-		}
-		return ""
+// lits are the function literals a param names, each its own object.
+var lits = map[*ast.FuncLit]types.Object{}
+
+func litKey(l *ast.FuncLit) types.Object {
+	if o, ok := lits[l]; ok {
+		return o
 	}
-	if a, fn := name(to), name(v); a != "" && fn != "" && a != fn {
-		tr.aliases[dir][fn] = append(tr.aliases[dir][fn], a)
-	}
+	o := types.NewLabel(l.Pos(), nil, "func literal")
+	lits[l] = o
+	return o
 }
 
-// indexFields records the values lit gives its fields, keyed or by their
-// position in the struct type it spells (a literal of an anonymous struct,
-// or a slice of them).
-func (tr *tracer) indexFields(dir string, f *ast.File, lit *ast.CompositeLit) {
-	var st *ast.StructType
-	switch ty := lit.Type.(type) {
-	case *ast.StructType:
-		st = ty
-	case *ast.ArrayType:
-		if s, ok := ty.Elt.(*ast.StructType); ok {
-			for _, el := range lit.Elts {
-				if el, ok := el.(*ast.CompositeLit); ok && el.Type == nil {
-					tr.positional(dir, f, s, el)
+// reach is every call that reaches each function: its own calls and those of
+// every variable (a field, a parameter, a local) that holds it.
+func (tr *tracer) reach() map[types.Object][]site {
+	out := map[types.Object][]site{}
+	for callee, cs := range tr.calls {
+		if _, ok := callee.(*types.Var); !ok {
+			out[callee] = append(out[callee], cs...)
+			continue
+		}
+		for fn := range tr.funcs(callee, map[types.Object]bool{}) {
+			out[fn] = append(out[fn], cs...)
+		}
+	}
+	return out
+}
+
+// funcs is every function the variable v may hold.
+func (tr *tracer) funcs(v types.Object, seen map[types.Object]bool) map[types.Object]bool {
+	out := map[types.Object]bool{}
+	if seen[v] {
+		return out
+	}
+	seen[v] = true
+	held := tr.assigns[v]
+	if p, ok := v.(*types.Var); ok {
+		if pa, ok := tr.params[p]; ok {
+			for _, c := range tr.calls[pa.fn] {
+				if args := c.e.(*ast.CallExpr).Args; pa.i < len(args) {
+					held = append(held, site{c.f, args[pa.i]})
 				}
 			}
 		}
 	}
-	for _, el := range lit.Elts {
-		if kv, ok := el.(*ast.KeyValueExpr); ok {
-			if k, ok := kv.Key.(*ast.Ident); ok {
-				tr.fields[k.Name] = append(tr.fields[k.Name], site{dir, f, kv.Value})
+	for _, s := range held {
+		if l, ok := ast.Unparen(s.e).(*ast.FuncLit); ok {
+			out[litKey(l)] = true
+			continue
+		}
+		switch o := tr.object(s.f, s.e).(type) {
+		case *types.Func:
+			out[o] = true
+		case *types.Var:
+			for fn := range tr.funcs(o, seen) {
+				out[fn] = true
 			}
 		}
 	}
-	if st != nil {
-		tr.positional(dir, f, st, lit)
-	}
+	return out
 }
 
-func (tr *tracer) positional(dir string, f *ast.File, st *ast.StructType, lit *ast.CompositeLit) {
-	var names []string
-	for _, fl := range st.Fields.List {
-		for _, n := range fl.Names {
-			names = append(names, n.Name)
-		}
-		if len(fl.Names) == 0 {
-			names = append(names, "")
-		}
-	}
-	for i, el := range lit.Elts {
-		if _, kv := el.(*ast.KeyValueExpr); !kv && i < len(names) && names[i] != "" {
-			tr.fields[names[i]] = append(tr.fields[names[i]], site{dir, f, el})
-		}
-	}
-}
-
-// written is every action value the tree stores, with where: its writes
-// are found once, then read in passes until no value grows.
+// written is every action value the tree stores, with where: its writes,
+// found by their role (under the action annotation's key of a map, or as
+// the Action of a registry index entry), are read in passes until no value
+// grows.
 func (tr *tracer) written() map[string]string {
-	tr.pass = map[ast.Expr]bool{}
-	var writes []site
-	for dir, files := range tr.pkgs {
-		for _, f := range files {
-			ast.Inspect(f, func(n ast.Node) bool {
-				switch n := n.(type) {
-				case *ast.CompositeLit:
-					for _, el := range n.Elts {
-						kv, ok := el.(*ast.KeyValueExpr)
-						if ok && (tr.isActionKey(dir, f, kv.Key) || tr.isFieldsAction(dir, f, n, kv.Key)) {
-							writes = append(writes, site{dir, f, kv.Value})
-						}
-					}
-				case *ast.AssignStmt:
-					for i, l := range n.Lhs {
-						if ix, ok := l.(*ast.IndexExpr); ok && i < len(n.Rhs) && tr.isActionKey(dir, f, ix.Index) {
-							writes = append(writes, site{dir, f, n.Rhs[i]})
+	writes := slices.Clone(tr.assigns[tr.action])
+	for _, f := range tr.files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.CompositeLit:
+				if _, ok := tr.info[f].Types[n].Type.Underlying().(*types.Map); !ok {
+					return true
+				}
+				for _, el := range n.Elts {
+					if kv, ok := el.(*ast.KeyValueExpr); ok {
+						if k, ok := tr.str(f, kv.Key); ok && k == ociindex.AnnAction {
+							writes = append(writes, site{f, kv.Value})
 						}
 					}
 				}
-				return true
-			})
-		}
+			case *ast.AssignStmt:
+				for i, l := range n.Lhs {
+					if ix, ok := l.(*ast.IndexExpr); ok && i < len(n.Rhs) {
+						if k, ok := tr.str(f, ix.Index); ok && k == ociindex.AnnAction {
+							writes = append(writes, site{f, n.Rhs[i]})
+						}
+					}
+				}
+			}
+			return true
+		})
 	}
 	for tr.grew = true; tr.grew; {
 		tr.grew, tr.pass = false, map[ast.Expr]bool{}
 		for _, w := range writes {
-			tr.values(w.dir, w.f, w.e)
+			tr.values(w.f, w.e)
 		}
 	}
 	for _, w := range writes {
-		tr.collect(w.dir, w.f, w.e)
+		for v := range tr.values(w.f, w.e) {
+			if _, ok := tr.found[v]; !ok && v != "" {
+				tr.found[v] = tr.fset.Position(w.e.Pos()).String()
+			}
+		}
 	}
 	return tr.found
-}
-
-func (tr *tracer) collect(dir string, f *ast.File, e ast.Expr) {
-	for v := range tr.values(dir, f, e) {
-		if _, ok := tr.found[v]; !ok && v != "" {
-			tr.found[v] = tr.fset.Position(e.Pos()).String()
-		}
-	}
-}
-
-// isActionKey: k is a constant whose value is the action annotation's key.
-func (tr *tracer) isActionKey(dir string, f *ast.File, k ast.Expr) bool {
-	switch k.(type) {
-	case *ast.BasicLit, *ast.Ident, *ast.SelectorExpr:
-		vs := tr.values(dir, f, k)
-		return len(vs) == 1 && vs[ociindex.AnnAction]
-	}
-	return false
-}
-
-// isFieldsAction: k is the Action of a registry index entry's fields.
-func (tr *tracer) isFieldsAction(dir string, f *ast.File, lit *ast.CompositeLit, k ast.Expr) bool {
-	const ix = "github.com/trianalab/pacto/v5/pkg/ociindex"
-	if id, ok := k.(*ast.Ident); !ok || id.Name != "Action" {
-		return false
-	}
-	switch ty := lit.Type.(type) {
-	case *ast.Ident:
-		return ty.Name == "Fields" && dir == tr.importDir(ix)
-	case *ast.SelectorExpr:
-		x, ok := ty.X.(*ast.Ident)
-		return ok && ty.Sel.Name == "Fields" && tr.importOf(f, x.Name) == ix
-	}
-	return false
-}
-
-// importDir is the directory of an import path inside the tree, "" outside.
-func (tr *tracer) importDir(p string) string {
-	best := ""
-	for m := range tr.mods {
-		if (p == m || strings.HasPrefix(p, m+"/")) && len(m) > len(best) {
-			best = m
-		}
-	}
-	if best == "" {
-		return ""
-	}
-	return filepath.Join(tr.mods[best], strings.TrimPrefix(strings.TrimPrefix(p, best), "/"))
-}
-
-// importOf is the import path name stands for in f.
-func (tr *tracer) importOf(f *ast.File, name string) string {
-	for _, im := range f.Imports {
-		p, _ := strconv.Unquote(im.Path.Value)
-		n := path.Base(p)
-		if im.Name != nil {
-			n = im.Name.Name
-		} else if strings.HasPrefix(n, "v") && len(n) > 1 && strings.Trim(n[1:], "0123456789") == "" {
-			n = path.Base(path.Dir(p))
-		}
-		if n == name {
-			return p
-		}
-	}
-	return ""
 }
 
 // maxSpellings bounds what one expression may read as: past it the value is
@@ -350,9 +490,8 @@ const maxSpellings = 64
 
 // values is every string e can hold, as far as the source says. The trace
 // is a fixed point (written repeats its pass until no value grows), so a
-// value read through a cycle (a function that calls itself through a field)
-// is whole once the passes settle.
-func (tr *tracer) values(dir string, f *ast.File, e ast.Expr) map[string]bool {
+// value read through a cycle is whole once the passes settle.
+func (tr *tracer) values(f *ast.File, e ast.Expr) map[string]bool {
 	if e == nil || tr.over[e] {
 		return nil
 	}
@@ -367,7 +506,7 @@ func (tr *tracer) values(dir string, f *ast.File, e ast.Expr) map[string]bool {
 	}
 	d, ok := tr.deps[e]
 	if !ok {
-		d = tr.dep(dir, f, e)
+		d = tr.dep(f, e)
 		tr.deps[e] = d
 	}
 	add := func(v string) {
@@ -379,12 +518,12 @@ func (tr *tracer) values(dir string, f *ast.File, e ast.Expr) map[string]bool {
 		add(v)
 	}
 	for _, u := range d.union {
-		for v := range tr.values(u.dir, u.f, u.e) {
+		for v := range tr.values(u.f, u.e) {
 			add(v)
 		}
 	}
 	if d.cat != nil {
-		xs, ys := tr.values(d.cat[0].dir, d.cat[0].f, d.cat[0].e), tr.values(d.cat[1].dir, d.cat[1].f, d.cat[1].e)
+		xs, ys := tr.values(d.cat[0].f, d.cat[0].e), tr.values(d.cat[1].f, d.cat[1].e)
 		if len(xs)*len(ys) > maxSpellings {
 			tr.over[e], tr.grew = true, true
 			return nil
@@ -410,153 +549,83 @@ type dep struct {
 	cat   *[2]site
 }
 
-func (tr *tracer) dep(dir string, f *ast.File, e ast.Expr) dep {
-	one := func(x ast.Expr) dep { return dep{union: []site{{dir, f, x}}} }
+func (tr *tracer) dep(f *ast.File, e ast.Expr) dep {
+	if s, ok := tr.str(f, e); ok {
+		return dep{lits: []string{s}}
+	}
 	switch e := e.(type) {
-	case *ast.BasicLit:
-		if s, err := strconv.Unquote(e.Value); err == nil && e.Kind == token.STRING {
-			return dep{lits: []string{s}}
-		}
 	case *ast.ParenExpr:
-		return one(e.X)
+		return dep{union: []site{{f, e.X}}}
 	case *ast.BinaryExpr:
 		if e.Op == token.ADD {
-			return dep{cat: &[2]site{{dir, f, e.X}, {dir, f, e.Y}}}
+			return dep{cat: &[2]site{{f, e.X}, {f, e.Y}}}
 		}
 	case *ast.CallExpr:
-		switch fn := e.Fun.(type) {
-		case *ast.Ident:
-			if fn.Name == "string" && len(e.Args) == 1 {
-				return one(e.Args[0])
+		if tr.info[f].Types[e.Fun].IsType() && len(e.Args) == 1 {
+			return dep{union: []site{{f, e.Args[0]}}} // a conversion
+		}
+		fn, _ := tr.object(f, e.Fun).(*types.Func)
+		if fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "cmp" && fn.Name() == "Or" {
+			var d dep
+			for _, a := range e.Args {
+				d.union = append(d.union, site{f, a})
 			}
-		case *ast.SelectorExpr:
-			if x, ok := fn.X.(*ast.Ident); ok && tr.importOf(f, x.Name) == "cmp" && fn.Sel.Name == "Or" {
-				var d dep
-				for _, a := range e.Args {
-					d.union = append(d.union, site{dir, f, a})
-				}
-				return d
-			}
+			return d
+		}
+		if fn != nil {
+			return dep{union: tr.results[fn]}
 		}
 	case *ast.IndexExpr:
-		return dep{union: tr.mapValues(dir, f, e.X)}
-	case *ast.Ident:
-		return dep{union: tr.ident(dir, f, e)}
-	case *ast.SelectorExpr:
-		if x, ok := e.X.(*ast.Ident); ok {
-			if p := tr.importOf(f, x.Name); p != "" {
-				if s, ok := tr.consts[tr.importDir(p)][e.Sel.Name]; ok {
-					return dep{union: []site{s}}
-				}
-				return dep{}
-			}
+		return dep{union: tr.elems(f, e.X, map[types.Object]bool{})}
+	case *ast.Ident, *ast.SelectorExpr:
+		v, _ := tr.object(f, e).(*types.Var)
+		if v == nil {
+			return dep{}
 		}
-		return dep{union: tr.fields[e.Sel.Name]}
+		if p, ok := tr.params[v]; ok {
+			var d dep
+			for _, c := range tr.callers[p.fn] {
+				if args := c.e.(*ast.CallExpr).Args; p.i < len(args) {
+					d.union = append(d.union, site{c.f, args[p.i]})
+				}
+			}
+			return d
+		}
+		d := dep{union: slices.Clone(tr.assigns[v])}
+		for _, r := range tr.ranges[v] {
+			d.union = append(d.union, tr.elems(r.f, r.e, map[types.Object]bool{})...)
+		}
+		return d
 	}
 	return dep{}
 }
 
-// ident: a local, a parameter or a package constant.
-func (tr *tracer) ident(dir string, f *ast.File, id *ast.Ident) []site {
-	if fn := enclosing(f, id.Pos()); fn != nil {
-		if i := paramIndex(fn, id.Name); i >= 0 {
-			var out []site
-			for _, name := range append([]string{fn.Name.Name}, tr.aliases[dir][fn.Name.Name]...) {
-				for _, c := range tr.calls[dir][name] {
-					if args := c.e.(*ast.CallExpr).Args; i < len(args) {
-						out = append(out, site{c.dir, c.f, args[i]})
-					}
-				}
-			}
-			return out
-		}
+// elems are the elements of the map, slice or array literal x is, or every
+// literal the variable x names is given.
+func (tr *tracer) elems(f *ast.File, x ast.Expr, seen map[types.Object]bool) []site {
+	switch x := ast.Unparen(x).(type) {
+	case *ast.CompositeLit:
 		var out []site
-		local := false
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.AssignStmt:
-				for i, l := range n.Lhs {
-					if li, ok := l.(*ast.Ident); ok && li.Name == id.Name && len(n.Lhs) == len(n.Rhs) {
-						local = true
-						out = append(out, site{dir, f, n.Rhs[i]})
-					}
-				}
-			case *ast.RangeStmt:
-				if v, ok := n.Value.(*ast.Ident); ok && v.Name == id.Name {
-					local = true
-					if lit, ok := n.X.(*ast.CompositeLit); ok {
-						for _, el := range lit.Elts {
-							out = append(out, site{dir, f, el})
-						}
-					}
-				}
-			case *ast.ValueSpec:
-				for i, nm := range n.Names {
-					if nm.Name == id.Name {
-						local = true
-						if i < len(n.Values) {
-							out = append(out, site{dir, f, n.Values[i]})
-						}
-					}
-				}
+		for _, el := range x.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				el = kv.Value
 			}
-			return true
-		})
-		if local {
-			return out
+			out = append(out, site{f, el})
 		}
-	}
-	if s, ok := tr.consts[dir][id.Name]; ok {
-		return []site{s}
+		return out
+	case *ast.Ident, *ast.SelectorExpr:
+		v, _ := tr.object(f, x).(*types.Var)
+		if v == nil || seen[v] {
+			return nil
+		}
+		seen[v] = true
+		var out []site
+		for _, s := range tr.assigns[v] {
+			out = append(out, tr.elems(s.f, s.e, seen)...)
+		}
+		return out
 	}
 	return nil
-}
-
-// mapValues are the values of a map literal x names, directly or through a
-// package variable.
-func (tr *tracer) mapValues(dir string, f *ast.File, x ast.Expr) []site {
-	lit, _ := x.(*ast.CompositeLit)
-	if id, ok := x.(*ast.Ident); ok {
-		if s, ok := tr.vars[dir][id.Name]; ok {
-			lit, _ = s.e.(*ast.CompositeLit)
-			f = s.f
-		}
-	}
-	if lit == nil {
-		return nil
-	}
-	var out []site
-	for _, el := range lit.Elts {
-		if kv, ok := el.(*ast.KeyValueExpr); ok {
-			out = append(out, site{dir, f, kv.Value})
-		}
-	}
-	return out
-}
-
-func enclosing(f *ast.File, p token.Pos) *ast.FuncDecl {
-	for _, d := range f.Decls {
-		if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil && fn.Pos() <= p && p < fn.End() {
-			return fn
-		}
-	}
-	return nil
-}
-
-func paramIndex(fn *ast.FuncDecl, name string) int {
-	i := 0
-	for _, fl := range fn.Type.Params.List {
-		for _, n := range fl.Names {
-			if n.Name == name {
-				return i
-			}
-			i++
-		}
-		if len(fl.Names) == 0 {
-			i++
-		}
-	}
-	return -1
 }
 
 // TestEveryActionSpellingIsOneAWriterWrites (RC33): the Audit log's one
@@ -571,13 +640,37 @@ func TestEveryActionSpellingIsOneAWriterWrites(t *testing.T) {
 	}
 }
 
-// TestEveryComputedActionReadsAsWords (RC33): every action a delivery record
-// writer computes (an operation type, a decision, an outside-plan outcome)
-// reads as words on a row (auditlog.Words), never its raw id.
-func TestEveryComputedActionReadsAsWords(t *testing.T) {
-	for a, at := range computedActions() {
-		if auditlog.Actions[a].Words == "" {
-			t.Errorf("%s writes %q, which the Audit log's actions give no words", at, a)
+// TestEveryWrittenActionIsOneTheLogNames (RC33): every action a writer
+// records (a live writer's, the CLI's, the delivery record writers' over
+// their whole domain and the browser demo's) is one the Audit log's
+// vocabulary names, so its strip groups it, and its row reads it as words:
+// its Meaning's, or its own spelling when that is plain words. An action
+// written as an id (evidenceAccepted) and named nowhere fails here.
+func TestEveryWrittenActionIsOneTheLogNames(t *testing.T) {
+	plain := regexp.MustCompile(`^[a-z]+( [a-z]+)*$`)
+	for a, at := range writtenActions(t) {
+		if _, ok := auditlog.Actions[a]; !ok {
+			t.Errorf("%s writes %q, an action the Audit log's actions do not name", at, a)
+			continue
+		}
+		if w := auditlog.Words(a); w == a && !plain.MatchString(a) {
+			t.Errorf("%s writes %q, which a row reads as its raw spelling: give it words", at, a)
+		}
+	}
+}
+
+// TestOutsidePlanIsWhatItsWriterRecords (RC33): the actions the Audit log
+// calls outside a plan (IsOutsidePlan) are exactly the ones the outside-plan
+// writer records over every outcome, so the row's tag never rests on a
+// guess at their spelling.
+func TestOutsidePlanIsWhatItsWriterRecords(t *testing.T) {
+	want := map[string]bool{}
+	for _, o := range delivery.OutsidePlanOutcomes {
+		want[deliveryrecord.OutsidePlanAnnotations(delivery.OutsidePlan{Outcome: o})[ociindex.AnnAction]] = true
+	}
+	for a, m := range auditlog.Actions {
+		if slices.Contains(m.Is, auditlog.IsOutsidePlan) != want[a] {
+			t.Errorf("action %q: outside a plan %v, but the outside-plan writer records it: %v", a, !want[a], want[a])
 		}
 	}
 }
