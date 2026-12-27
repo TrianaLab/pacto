@@ -13,7 +13,7 @@ export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../.
 type Bucket = components['schemas']['StatsBucket'];
 
 // The label under each bucket, newest last: weeks for weekly buckets, days for daily ones.
-export function bucketLabels(B: Bucket[]): string[] {
+export function bucketLabels(B: readonly Pick<Bucket, 'days'>[]): string[] {
   const n = B.length;
   const weekly = B.some((b) => b.days >= 7);
   return B.map((_, i) => bucketAgo(n - 1 - i, weekly));

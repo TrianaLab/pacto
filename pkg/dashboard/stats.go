@@ -819,20 +819,15 @@ func narrowWindow(w stats.Window, since, until time.Time) stats.Window {
 // statsBuckets parts w into days for a 7-day window and weeks otherwise,
 // aligned back from until so only the first bucket can be short.
 func statsBuckets(w stats.Window) []StatsBucket {
-	size := 7 * day
-	if w.Until.Sub(w.Since) <= 7*day {
-		size = day
-	}
 	var out []StatsBucket
-	for end := w.Until; end.After(w.Since); end = end.Add(-size) {
-		start := end.Add(-size)
-		if start.Before(w.Since) {
-			start = w.Since
-		}
-		span := end.Sub(start)
-		out = append(out, StatsBucket{Since: start, Until: end, Partial: span < size, Days: int((span + day - 1) / day)})
+	full := 7 * day
+	if w.Until.Sub(w.Since) <= 7*day {
+		full = day
 	}
-	slices.Reverse(out)
+	for _, b := range stats.Buckets(w) {
+		span := b.Until.Sub(b.Since)
+		out = append(out, StatsBucket{Since: b.Since, Until: b.Until, Partial: span < full, Days: int((span + day - 1) / day)})
+	}
 	return out
 }
 

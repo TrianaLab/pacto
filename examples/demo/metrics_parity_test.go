@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,24 +19,29 @@ import (
 // wires it, so every read below runs the server's real stats path.
 func metricsServer(t *testing.T, q *fleet.Query, s demoScale) func(path string, out any) {
 	t.Helper()
-	d, err := newDemoDelivery(time.Now, nil)
+	// one instant for every read: the demo's promoter moves its changes on as the clock runs, so a stats answer and a
+	// facts answer read on a running clock seconds apart (a loaded full-package run) count different records and part
+	// for no reason of their own; on one instant any difference is a difference of definition
+	at := time.Now()
+	now := func() time.Time { return at }
+	d, err := newDemoDelivery(now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := d.SetPersona("alice", false); err != nil {
 		t.Fatal(err)
 	}
-	d.orgDelivery(time.Now())
+	d.orgDelivery(at)
 	d.useScale(s)
-	grown, err := s.runRecords(time.Now(), s.chains(q))
+	grown, err := s.runRecords(at, s.chains(q))
 	if err != nil {
 		t.Fatal(err)
 	}
-	read, err := demoStats(time.Now(), nil, grown...)
+	read, err := demoStats(at, nil, grown...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Stats: read}
+	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Stats: read, Now: now}
 	d.wire(&opts)
 	h := demoHandler(opts)
 	return func(path string, out any) {
@@ -298,10 +305,12 @@ func TestStatsWindowTotalsAreFacts(t *testing.T) {
 						t.Errorf("%s: %s is %d (known %v), the stats answer %d", what, f.Key, f.Total, f.Known, want[i])
 					}
 				}
+				samePerBucket(t, get, what, stats, factQ)
 			}
 			same("fleet", url.Values{"window": {"90d"}}, url.Values{})
 			// a team's consumers are those of the blocked changes the team's metric.blocked lists: one scope, one set of records
 			for team := range teams {
+				same("team "+team, url.Values{"window": {"90d"}, "scope": {"teams"}, "teams": {"team:" + team}}, url.Values{"team": {"team:" + team}})
 				var a facts.Answer
 				get("/api/facts?"+url.Values{"keys": {"metric.blocked,metric.consumersProtected,metric.consumersUnchecked"}, "window": {"90d"}, "team": {"team:" + team}, "rows": {"-1"}}.Encode(), &a)
 				if len(a.Facts) != 3 {
@@ -320,5 +329,73 @@ func TestStatsWindowTotalsAreFacts(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// samePerBucket holds the Metrics page's per-bucket verdicts and its services caught BREAKING, both served facts
+// (metric.verdictsByBucket, metric.breakingByService), to the stats answer's buckets and service rows in the same scope:
+// the weekly bars and the tile above them read one definition, and so do the services list and the BREAKING figure.
+func samePerBucket(t *testing.T, get func(string, any), what string, stats, factQ url.Values) {
+	t.Helper()
+	type row struct {
+		Label   string `json:"label"`
+		Metrics struct {
+			BreakingCaught struct{ Distinct int } `json:"breakingCaught"`
+		} `json:"metrics"`
+	}
+	var st struct {
+		Buckets []struct {
+			Since   time.Time `json:"since"`
+			Metrics *struct {
+				Gates struct{ Clear, Unverified, Blocked int } `json:"gates"`
+			} `json:"metrics"`
+		} `json:"buckets"`
+		Services      []row `json:"services"`
+		ServicesTotal int   `json:"servicesTotal"`
+	}
+	var svcs []row
+	for off := 0; off == 0 || off < st.ServicesTotal; off += 100 {
+		q := url.Values{}
+		for k, v := range stats {
+			q[k] = v
+		}
+		q.Set("servicesOffset", strconv.Itoa(off))
+		q.Set("servicesLimit", "100")
+		get("/api/stats?"+q.Encode(), &st)
+		svcs = append(svcs, st.Services...)
+	}
+	factQ.Set("keys", "metric.verdictsByBucket,metric.breakingByService")
+	factQ.Set("rows", "-1")
+	var a facts.Answer
+	get("/api/facts?"+factQ.Encode(), &a)
+	var buckets []string
+	for _, b := range st.Buckets {
+		var g [3]int
+		if b.Metrics != nil {
+			g = [3]int{b.Metrics.Gates.Clear, b.Metrics.Gates.Unverified, b.Metrics.Gates.Blocked}
+		}
+		buckets = append(buckets, fmt.Sprintf("%s %d %d %d", b.Since.UTC().Format(time.RFC3339), g[0], g[1], g[2]))
+	}
+	var got []string
+	for _, r := range a.Facts[0].Rows {
+		f := strings.Split(r, "\t")
+		got = append(got, f[0]+" "+strings.Join(f[2:], " "))
+	}
+	if !slices.Equal(got, buckets) {
+		t.Errorf("%s: metric.verdictsByBucket %q, the stats answer's buckets %q", what, got, buckets)
+	}
+	var broke []string
+	for _, r := range svcs {
+		if n := r.Metrics.BreakingCaught.Distinct; n > 0 {
+			broke = append(broke, fmt.Sprintf("%s: %d", r.Label, n))
+		}
+	}
+	slices.Sort(broke)
+	served := slices.Sorted(slices.Values(a.Facts[1].Rows))
+	if !slices.Equal(served, broke) {
+		t.Errorf("%s: metric.breakingByService %q, the stats answer's services %q", what, served, broke)
+	}
+	if what == "fleet" && len(broke) == 0 {
+		t.Errorf("the demo's services catch no BREAKING change, so the services are compared with nothing")
 	}
 }

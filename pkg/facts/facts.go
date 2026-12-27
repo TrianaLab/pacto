@@ -206,6 +206,11 @@ var defs = map[string]Def{
 	"metric.breaking":           {Unit: "breaking change", Scopes: ciScopes, rows: metric("breaking")},
 	"metric.consumersProtected": {Unit: "consumer", Scopes: metricScopes, rows: metric("consumersProtected")},
 	"metric.consumersUnchecked": {Unit: "consumer", Scopes: metricScopes, rows: metric("consumersUnchecked")},
+	// RC13 (lane factunion debt): the window's gate verdicts per bucket (a day of a 7-day window, else a week, the stats
+	// answer's bucketing: stats.Buckets), each counted as metric.clear, .unverified and .blocked count the window, so a
+	// weekly bar and a tile read one definition; and the services whose changes Pacto caught BREAKING, most first
+	"metric.verdictsByBucket":  {Unit: "bucket", Scopes: metricScopes, rows: metric("verdictsByBucket")},
+	"metric.breakingByService": {Unit: "service", Scopes: ciScopes, rows: metric("breakingByService")},
 }
 
 // Keys is every key, sorted.
@@ -751,8 +756,13 @@ func metricWindow(since string, now time.Time) (stats.Window, error) {
 
 // metricBehind is the run records behind one metric over w in env, and the value a lead time takes over them.
 func metricBehind(p *stats.Prepared, w stats.Window, name, env string) ([]string, *float64, error) {
-	if name == "consumersProtected" || name == "consumersUnchecked" {
+	switch name {
+	case "consumersProtected", "consumersUnchecked":
 		return consumerRows(p, w, name == "consumersUnchecked", env)
+	case "verdictsByBucket":
+		return verdictRows(p, w, env), nil, nil
+	case "breakingByService":
+		return breakingRows(p, w), nil, nil
 	}
 	recs, err := p.Behind(stats.Query{Window: w}, name, env)
 	if err != nil {
@@ -789,6 +799,36 @@ func consumerRows(p *stats.Prepared, w stats.Window, unknown bool, env string) (
 		}
 	}
 	return rows, nil, nil
+}
+
+// verdictRows is one row per bucket of w: "<since>\t<until>\t<clear>\t<unverified>\t<blocked>", each count the records
+// metric.clear, .unverified and .blocked list over that bucket (RFC 3339 times, UTC).
+func verdictRows(p *stats.Prepared, w stats.Window, env string) []string {
+	n := func(b stats.Window, m string) int {
+		recs, _ := p.Behind(stats.Query{Window: b}, m, env) // ponytail: Behind errs only on a metric name it does not know
+		return len(recs)
+	}
+	var rows []string
+	for _, b := range stats.Buckets(w) {
+		rows = append(rows, fmt.Sprintf("%s\t%s\t%d\t%d\t%d", b.Since.UTC().Format(time.RFC3339), b.Until.UTC().Format(time.RFC3339), n(b, "clear"), n(b, "unverified"), n(b, "blocked")))
+	}
+	return rows
+}
+
+// breakingRows is "<service>: <changes caught BREAKING>" for every service metric.breaking lists a change of, most first,
+// then by name.
+func breakingRows(p *stats.Prepared, w stats.Window) []string {
+	recs, _ := p.Behind(stats.Query{Window: w}, "breaking", "") // ponytail: Behind errs only on a metric name it does not know
+	by := map[string]int{}
+	for _, r := range recs {
+		by[r.Service]++
+	}
+	svcs := slices.SortedFunc(maps.Keys(by), func(a, b string) int { return cmp.Or(by[b]-by[a], strings.Compare(a, b)) })
+	rows := make([]string, len(svcs))
+	for i, sv := range svcs {
+		rows[i] = fmt.Sprintf("%s: %d", sv, by[sv])
+	}
+	return rows
 }
 
 // recordsInScope is the run records of the services in s (every record when s names no service scope).

@@ -40,3 +40,31 @@ func TestConsumerRowsListTheStatsCounts(t *testing.T) {
 		t.Fatalf("unchecked rows %v, the aggregate counts %d", un, want.ConsumersProtected.Unknown)
 	}
 }
+
+// TestBreakingAndVerdictRows (RC13): metric.breakingByService counts each service's changes metric.breaking lists, most
+// first, and metric.verdictsByBucket counts each bucket's changes as metric.clear, .unverified and .blocked count them.
+func TestBreakingAndVerdictRows(t *testing.T) {
+	now := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
+	rec := func(svc, rev, verdict string, at time.Duration) runrecord.Record {
+		return runrecord.Record{Version: runrecord.Version, ID: runrecord.ID(runrecord.KindImpact, svc, "sha256:old", rev), Kind: runrecord.KindImpact,
+			Service: svc, OldRevision: "sha256:old", NewRevision: rev, Outcome: runrecord.OutcomePassed, RecordedAt: now.Add(-at), Classification: "BREAKING",
+			Gate: &runrecord.Gate{Verdict: verdict}, Completeness: string(fleet.CompletenessComplete)}
+	}
+	var set stats.RecordSet
+	for i, r := range []runrecord.Record{
+		rec("orders", "sha256:a", runrecord.VerdictBlocked, time.Hour),
+		rec("orders", "sha256:b", runrecord.VerdictClear, 9*24*time.Hour),
+		rec("billing", "sha256:c", runrecord.VerdictBlocked, 2*time.Hour),
+	} {
+		set.Entries = append(set.Entries, stats.Entry{Record: r, Digest: "sha256:" + strings.Repeat("0", 63) + string(rune('a'+i)), Anchor: runrecord.AnchorTag(r.Service)})
+	}
+	w := stats.Window{Since: now.Add(-14 * 24 * time.Hour), Until: now}
+	p := stats.Prepare(set, stats.Scope{}, now)
+	if got := breakingRows(p, w); !slices.Equal(got, []string{"orders: 2", "billing: 1"}) {
+		t.Errorf("breaking by service %q", got)
+	}
+	got := verdictRows(p, w, "")
+	if len(got) != 2 || !strings.HasSuffix(got[0], "\t1\t0\t0") || !strings.HasSuffix(got[1], "\t0\t0\t2") {
+		t.Errorf("verdicts by bucket %q", got)
+	}
+}

@@ -48,3 +48,17 @@ func TestParseWindow(t *testing.T) {
 		})
 	}
 }
+
+// TestBuckets parts a window into days up to 7 days and weeks above, aligned back from its end, only the first one short.
+func TestBuckets(t *testing.T) {
+	until := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
+	const day = 24 * time.Hour
+	d := Buckets(Window{Since: until.Add(-7 * day), Until: until})
+	if len(d) != 7 || !d[0].Since.Equal(until.Add(-7*day)) || !d[6].Until.Equal(until) {
+		t.Errorf("7 days: %v", d)
+	}
+	w := Buckets(Window{Since: until.Add(-30 * day), Until: until})
+	if len(w) != 5 || w[0].Until.Sub(w[0].Since) != 2*day || w[4].Until.Sub(w[4].Since) != 7*day || !w[4].Until.Equal(until) {
+		t.Errorf("30 days: %v", w)
+	}
+}

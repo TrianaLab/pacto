@@ -46,9 +46,13 @@ export const failures = stats.delivery.changeFailures;
 export const protectedN = stats.totals?.consumersProtected.count;
 // @ts-expect-error the changes caught BREAKING are metric.breaking
 export const breaking = stats.totals?.breakingCaught.distinct;
-// what no fact serves stays: the environments the delivery figures pool, a figure per week
-export const pooled = stats.delivery.environments;
+// @ts-expect-error a bucket's verdicts are metric.verdictsByBucket, the tiles' own definition per week
 export const weekly = stats.buckets?.[0]?.metrics?.gates.blocked;
+// @ts-expect-error a service's changes caught BREAKING are metric.breakingByService
+export const perService = stats.services?.[0]?.metrics.breakingCaught.distinct;
+// what no fact serves stays: the environments the delivery figures pool, a bucket's span and coverage record
+export const pooled = stats.delivery.environments;
+export const span = stats.buckets?.[0]?.days;
 
 // RC60: a step's gates still read, or that Pacto cannot tell, are no step without gates (five callers wrote
 // `stepGates(..) ?? []` and drew loading as "no gate")
