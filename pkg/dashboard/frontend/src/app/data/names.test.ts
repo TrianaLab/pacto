@@ -31,28 +31,22 @@ describe('every duplicate check reads the one name index (RC68)', () => {
   }, 60_000);
 });
 
-// every kind a name can be taken for (an environment, a ladder, a placement on a cluster): a near miss is a new name
+// a near miss is a new name: Use it here offers only an exact duplicate (RC68). Whether a name is taken is the server's
+// name rule (pkg/validation TakenRefusal), which the panels run beside the draft: the draft edits write the name as given
 import { envNameCheck } from './api/build.ts';
-import { edPlace, edErrors, edRenameEnv, edRenameLadder, type EdDraft } from './api/arrives.ts';
-describe('every kind refuses only an exact duplicate (RC68)', () => {
+import { edPlace, edRenameEnv, edRenameLadder, type EdDraft } from './api/arrives.ts';
+describe('Use it here offers only an exact duplicate (RC68); the draft edits judge no name', () => {
   const draft = (): EdDraft => ({ envs: [{ id: 'staging', name: 'staging' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'main', name: 'main', path: ['staging', 'prod'] }, { id: 'edge', name: 'edge', path: ['staging', 'prod'] }] } as unknown as EdDraft);
   const NEAR = ['staging-2', 'staging-eu', 'stagingx', 'prod-3'];
-  it.each(NEAR)('environment %s: no duplicate, no Use it here', (v) => {
-    expect(envNameCheck(draft(), v).like).toBeUndefined();
-    expect(edRenameEnv(draft(), 'prod', v)).toBeNull();
+  it.each(NEAR)('environment %s: no duplicate, no Use it here', (v) => expect(envNameCheck(draft(), v).like).toBeUndefined());
+  it('environment: the exact name is the duplicate, case folded', () => expect(envNameCheck(draft(), 'Staging').like?.id).toBe('staging'));
+  it('a rename writes the name as given, taken or not: the server refuses a taken one at the field', () => {
+    const d = draft(); edRenameEnv(d, 'prod', ' staging '); edRenameLadder(d, 'edge', 'main');
+    expect(d.envs[1].name).toBe('staging');
+    expect(d.ladders[1].name).toBe('main');
   });
-  it('environment: the exact name is the duplicate, case folded', () => {
-    expect(envNameCheck(draft(), 'Staging').like?.id).toBe('staging');
-    expect(edRenameEnv(draft(), 'prod', 'staging')?.[0]).toBe('NameTaken');
-  });
-  it.each(['main-2', 'mainx', 'edge-eu'])('ladder %s: no duplicate', (v) => expect(edRenameLadder(draft(), 'edge', v)).toBeNull());
-  it('ladder: the exact name is the duplicate', () => expect(edRenameLadder(draft(), 'edge', 'main')?.[0]).toBe('NameTaken'));
-  it('placement: a near-miss placement is a new one, an exact one is refused', () => {
-    expect(edPlace(draft(), 'staging', 'eu-1', ['staging-eu-10'])).toBeNull();
-    expect(edPlace(draft(), 'staging', 'eu-1', ['Staging-eu-1'])?.[0]).toBe('AlreadyExists');
-  });
-  it('the map draft: two environments whose names differ only in case share a name', () => {
-    const d = draft(); d.envs.push({ id: 'x', name: 'Prod' } as never);
-    expect(edErrors(d, { rungs: [], ladders: [] } as never).map((e) => e[0])).toContain('NameTaken');
+  it('placing on a cluster twice is one placement', () => {
+    const d = draft(); edPlace(d, 'staging', 'eu-1'); edPlace(d, 'staging', 'eu-1'); edPlace(d, 'staging', 'eu-10');
+    expect(d.envs[0].place?.map((p) => p.name)).toEqual(['staging-eu-1', 'staging-eu-10']);
   });
 });

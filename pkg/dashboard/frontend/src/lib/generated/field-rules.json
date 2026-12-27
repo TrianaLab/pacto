@@ -12,6 +12,10 @@
     "chartRepo",
     "chartRef",
     "label",
-    "entity"
+    "entity",
+    "pinnedRef",
+    "runsOn",
+    "quantity",
+    "lifetime"
   ]
 }

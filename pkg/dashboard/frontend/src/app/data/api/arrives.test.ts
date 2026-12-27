@@ -28,7 +28,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfPickKey, cfAcceptHref, cfChartPick, releasesOf, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edRebase, cfSave } from './arrives.ts';
+import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfPickKey, cfAcceptHref, cfChartPick, releasesOf, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edRebase, cfSave } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 import { ui } from '../../ui.svelte.ts';
@@ -745,10 +745,13 @@ describe('the arrives-with routes (M10)', () => {
     const input = () => document.body.querySelector<HTMLInputElement>('[data-led-off="dev"]');
     await vi.waitFor(() => expect(input()?.value).toBe(off));
     expect(document.body.querySelector('[data-led-off="prod"]')).toBeNull();
+    // R15-forms: Runs on shows the server's runsOn rule's verdict on what the draft holds, at the field
+    api.fieldCheck.mockImplementation((async (b: { rule: string; value: string; path: string }) => ({ refusals: b.rule === 'runsOn' && !b.value.includes('@sha256:') ? [{ code: 'BlockRefNotPinned', path: b.path, message: 'name the environment offering by its digest' }] : [] })) as never);
     input()!.value = 'reg.io/offerings/vcluster:1';
     input()!.dispatchEvent(new Event('change', { bubbles: true }));
     flushSync();
-    expect(document.body.querySelector('[data-refusal][data-code="BlockRefNotPinned"]')).not.toBeNull();
+    await vi.waitFor(() => expect(document.body.querySelector('[data-ferr="sel"] [data-refusal][data-code="BlockRefNotPinned"]')).not.toBeNull());
+    expect(api.fieldCheck).toHaveBeenCalledWith(expect.objectContaining({ rule: 'runsOn', value: 'reg.io/offerings/vcluster:1', path: 'sel' }));
     input()!.value = next;
     input()!.dispatchEvent(new Event('change', { bubbles: true }));
     flushSync();
@@ -974,7 +977,7 @@ describe('the arrives-with routes (M10)', () => {
     const m = mapOf({ ...ENV, ...meta } as never);
     const g = edFrom(m); const onStep = () => edGraph(m, g).ladders[0].gates['dev>prod'].map((x) => x.type);
     expect(onStep()).toEqual(['approval']);
-    expect(edDropGate(g, 'web', 'dev>prod', 'approval')).toBeNull();
+    edDropGate(g, 'web', 'dev>prod', 'approval');
     expect(onStep()).toEqual([]);
     expect(edDiff(m, g)).toEqual(['Remove gate approval from web: dev → prod']);
     expect((mapDoc(edGraph(m, g), g).ladders as { gates?: unknown }[])[0].gates).toBeUndefined();
@@ -1008,22 +1011,17 @@ describe('the arrives-with routes (M10)', () => {
     const m = mapOf({ ...ENV, gateBlocksRead: true, ladders: [{ ...ENV.ladders[0], segments: [{ from: 'dev', to: 'prod', stages: 1, gates: [{ type: 'person', rule: 'A person approves', state: 'clear', stages: 1, block: 'two-approvers', group: 'platform' }, { type: 'verify', rule: 'Verified', state: 'clear', stages: 1, group: 'after' }] }] }], ...meta } as never);
     expect((mapDoc(m).ladders as { gates?: Record<string, string[]> }[])[0].gates).toEqual({ 'dev>prod': ['two-approvers'] });
   });
-  it('edits the ladders as a draft that refuses a broken path at the field and plans the rest', async () => {
+  it('edits the ladders as a draft whose refusals are the server plan\'s, shown at the field, and plans the rest', async () => {
     const m = mapOf({ ...ENV, environmentNames: ['dev', 'staging', 'prod'], ladders: [{ ...ENV.ladders[0], stations: ['dev', 'staging', 'prod'] }, { ...ENV.ladders[0], id: 'data', name: 'data', services: 0, stations: ['dev', 'prod'] }], ...meta } as never);
     const d = edFrom(m);
-    expect(edTryPath(d, 'web', ['dev', 'prod', 'dev'])?.[0]).toBe('LadderNotLinear');
-    // a loop between ladders is the server plan's to refuse (pkg/block platformmap_test LadderCycle), never a client check
-    expect(edTryPath(d, 'data', ['prod', 'dev'])).toBeNull();
-    expect(edErrors(d, m)).toEqual([]);
     const x = { envs: [...d.envs, { id: 'new-1', name: 'Bad Name' }], ladders: [{ ...d.ladders[0], path: ['dev'] }, d.ladders[1]] };
-    expect(edErrors(x, m).map((e) => e[0])).toEqual(['NameInvalid', 'ParameterOutOfRange']);
     expect(edDiff(m, x)).toEqual(['Add environment Bad Name', 'Ladder web: dev']);
     expect(edGraph(m, x).rungs.find((r) => r.id === 'prod')?.ups).toEqual(['dev']);
-    // a new ladder's rule needs a value, one ladder takes everything else, and the rules are written as assignments
-    const r = { envs: d.envs, ladders: [{ ...d.ladders[0], rule: { k: 'team' as const, v: '' } }, { ...d.ladders[1], rule: { k: 'domain' as const, v: 'data' } }] };
-    expect(edErrors(r, m).map((e) => e[1])).toEqual(['One ladder takes "everything else".', 'A rule needs a value.']);
-    r.ladders[0].rule = { k: 'default' as never, v: '' };
-    expect(edErrors(r, m)).toEqual([]);
+    // a step into an environment the draft deleted stays in the document the plan judges (LadderNotLinear at its path)
+    const gone = { envs: d.envs.filter((e) => e.id !== 'staging'), ladders: d.ladders };
+    expect((mapDoc(edGraph(m, gone), gone).ladders as { path: string[] }[])[0].path).toEqual(['dev', 'staging', 'prod']);
+    // the rules are written as assignments, as the person set them: an empty one is the document schema's refusal
+    const r = { envs: d.envs, ladders: [{ ...d.ladders[0], rule: { k: 'default' as const } }, { ...d.ladders[1], rule: { k: 'domain' as const, v: 'data' } }] };
     expect(mapDoc(edGraph(m, r), r).assignments).toEqual([{ ladder: 'web', default: true }, { ladder: 'data', domain: 'data' }]);
     expect(edDiff(m, r)).toEqual(['web takes everything else', 'data takes domain = data']);
     // Add to… (build-14): an environment's whole offerings list once the draft adds one there, written under it
@@ -1032,13 +1030,15 @@ describe('the arrives-with routes (M10)', () => {
     expect(edDiff(m, a)).toEqual(['Offerings in prod: postgres, redis']);
     // Runs on (D-16.6): a label=value selector, matched against the clusters' labels, said in the diff
     const sel = { ...d, envs: d.envs.map((e) => (e.id === 'prod' ? { ...e, sel: 'region=eu' } : e)) };
-    expect(edErrors(sel, m)).toEqual([]);
     expect(edDiff(m, sel)).toEqual(['prod runs on region=eu']);
-    expect(edErrors({ ...d, envs: [{ id: 'prod', name: 'prod', sel: 'eu' }] }, m).map((e) => e[0])).toContain('ParameterOutOfRange');
     expect(selMatch('region=eu', ['a', 'b'], new Map([['a', { region: 'eu' }], ['b', { region: 'us' }]]))).toEqual(['a']);
 
     (sessionStorage.clear(), localStorage.clear());
-    api.blockPlan.mockRejectedValue(new ApiError(400, 'no planner is registered for kind ladder', 'ArgumentInvalid'));
+    // the platform map plan of the draft: LadderInUse at the ladder services follow, the server's (internal/app laddersUsed)
+    api.blockPlan.mockImplementation(async (c: { values?: { ladders?: { name: string }[] } }) => {
+      if (c.values?.ladders?.some((l) => l.name === 'web')) return { kind: 'ladder', declarations: 'x', intentDigest: 'sha256:p', refusals: [] };
+      return { kind: 'ladder', declarations: 'x', intentDigest: 'sha256:p', refusals: [{ code: 'LadderInUse', path: 'ladders.web', message: 'ladder web is followed by 2 services: assign them another ladder first' }] };
+    });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.blockList.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path?focus=ladder:web'), map: m, cat: null } });
@@ -1048,16 +1048,16 @@ describe('the arrives-with routes (M10)', () => {
     (document.body.querySelector('[aria-label="Move dev later"]') as HTMLButtonElement).click();
     flushSync();
     expect(web()).toEqual(['staging', 'dev', 'prod']);
+    expect(drafts.read<EdDraft>('platform-map', 'platform')!.value.ladders[0].path).toEqual(['staging', 'dev', 'prod']);
+    // Delete ladder goes into the draft; the platform map plan refuses it while services follow it (LadderInUse), which
+    // the one Review and publish shows
     (document.body.querySelector('[data-ld-del="web"]') as HTMLButtonElement).click();
     flushSync();
-    // Delete ladder on a ladder services follow is refused at its panel with LadderInUse, and the ladder stays
-    expect(document.body.querySelector('.ladp .ed-bad [data-refusal]')?.getAttribute('data-code')).toBe('LadderInUse');
-    expect(edDeleteEnv(drafts.read<EdDraft>('platform-map', 'platform')!.value, 'staging')?.[0]).toBe('EnvironmentInUse');
-    expect(drafts.read<EdDraft>('platform-map', 'platform')!.value.ladders[0].path).toEqual(['staging', 'dev', 'prod']);
+    expect(drafts.read<EdDraft>('platform-map', 'platform')!.value.ladders.map((l) => l.id)).toEqual(['data']);
     document.body.querySelector<HTMLButtonElement>('[data-bk-bar] [data-cf-review]')!.click();
-    await vi.waitFor(() => expect(document.body.querySelector('[data-cf-drawer]')?.textContent).toContain('no planner is registered for kind ladder'));
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cf-drawer] [data-refusal][data-code="LadderInUse"]')).not.toBeNull());
     expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ladder', name: 'platform-map' }));
-    expect(document.body.textContent).toContain('Ladder web: staging → dev → prod');
+    expect(document.body.textContent).toContain('Delete ladder web');
     unmount(app);
   });
 });
@@ -1078,20 +1078,18 @@ describe('platform map words (#600 M15c)', () => {
 
 describe('one environment editor (#600 M15i)', () => {
   const d0 = () => ({ envs: [{ id: 'dev', name: 'dev' }, { id: 'prod', name: 'prod' }, { id: 'lab', name: 'lab' }], ladders: [{ id: 'web', name: 'web', path: ['dev', 'prod'] }] });
-  it('renames, places, retires and deletes an environment in the draft, refusing at the field', () => {
+  it('renames, places, retires and deletes an environment in the draft, as the person did it (the server judges)', () => {
     const x = d0();
-    // R15-forms: the name rule is the server's (EnvPanel asks POST /api/field-check before the draft takes a name)
-    expect(edRenameEnv(x, 'dev', 'prod')?.[0]).toBe('NameTaken');
-    expect(edRenameEnv(x, 'dev', 'develop')).toBeNull();
+    // R15-forms: the name, Runs on and delete are the server's to judge (POST /api/field-check, the platform map plan)
+    edRenameEnv(x, 'dev', ' develop ');
     expect(x.envs[0].name).toBe('develop');
-    expect(edRunsOn(x, 'lab', 'reg.io/offerings/vcluster:1')?.[0]).toBe('BlockRefNotPinned');
-    expect(edRunsOn(x, 'lab', 'eu')?.[0]).toBe('ParameterOutOfRange');
-    expect(edRunsOn(x, 'lab', 'region=eu')).toBeNull();
+    edRunsOn(x, 'lab', 'reg.io/offerings/vcluster:1');
+    expect(x.envs[2]).toEqual({ id: 'lab', name: 'lab', sel: undefined, off: 'reg.io/offerings/vcluster:1' });
+    edRunsOn(x, 'lab', 'region=eu');
     expect(x.envs[2]).toEqual({ id: 'lab', name: 'lab', sel: 'region=eu', off: undefined });
-    expect(edDeleteEnv(x, 'prod')?.[0]).toBe('EnvironmentInUse');
     edRetireEnv(x, 'prod');
     expect(x.ladders[0].path).toEqual(['dev']);
-    expect(edDeleteEnv(x, 'prod')).toBeNull();
+    edDeleteEnv(x, 'prod');
     expect(x.envs.map((e) => e.id)).toEqual(['dev', 'lab']);
     expect(edAddEnv(x)).toBe('new-1');
   });

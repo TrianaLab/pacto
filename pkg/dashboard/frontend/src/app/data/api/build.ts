@@ -2,7 +2,7 @@
 // ladder with its one checks question, the check kinds a step can take (each one it cannot take named with the reason), a
 // check's effective value, the approvers an approval check starts from and who follows each ladder (the default ladder
 // plus its exceptions). Every edit goes into the shared ladder draft that the sticky bar's Review and publish plans.
-import { edGraph, edLadderPath, edDropGate, blockFor, slugName, type EdDraft, type EdErr, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
+import { edGraph, edLadderPath, edDropGate, blockFor, slugName, type EdDraft, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
 import { gateName, DRAWN_AS } from '../../kit/vocab.ts';
 import type { Gate } from './delivery.ts';
 import { findByName } from '../names.ts';
@@ -20,19 +20,18 @@ export function envNameCheck(x: EdDraft, v: string): NameCheck {
 // The '+' on a ladder: env goes into the ladder's path at position at (0 is before the first step, path.length after the
 // last). A check guards the way into its environment, so inserting between two steps keeps the checks on the step into
 // the old target by default (inserting never weakens prod); move puts the checks the platform map sets there on the step
-// into the new environment instead. A check a Stage sets is that Stage's and always stays.
-export function edInsertStep(m: NonNullable<PlatformMap>, x: EdDraft, lid: string, at: number, env: string, move = false): EdErr | null {
-  const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
-  if (at < 0 || at > l.path.length) return ['ParameterOutOfRange', `No position ${at} on ${l.name}.`];
+// into the new environment instead. A check a Stage sets is that Stage's and always stays. An environment already on the
+// ladder goes in too: the platform map plan refuses the ladder that passes through it twice, at its path.
+export function edInsertStep(m: NonNullable<PlatformMap>, x: EdDraft, lid: string, at: number, env: string, move = false) {
+  const l = x.ladders.find((y) => y.id === lid); if (!l) return;
   const prev = l.path[at - 1], next = l.path[at];
   const moving = move && prev && next ? (edGraph(m, x).ladders.find((y) => y.id === lid)?.gates[`${prev}>${next}`] ?? []).filter((g) => !!g.block || g.state.startsWith('draft')) : [];
-  const bad = edLadderPath(x, lid, [...l.path.slice(0, at), env, ...l.path.slice(at)]); if (bad) return bad;
+  edLadderPath(x, lid, [...l.path.slice(0, at), env, ...l.path.slice(at)]);
   for (const g of moving) {
     const b = g.block ?? blockFor(m, g.type);
     edDropGate(x, lid, `${prev}>${next}`, g.type, g.block);
     l.gates = { ...(l.gates ?? {}), [`${prev}>${env}`]: [...(l.gates?.[`${prev}>${env}`] ?? []), b] };
   }
-  return null;
 }
 
 // The check kinds a gate block takes (policy.schema.json), drawn as the gate types a step shows. A kind the step cannot take
@@ -114,18 +113,16 @@ export function ruleValues(r: EditRule, tz = Intl.DateTimeFormat().resolvedOptio
 export const NEW_RULE: Record<string, EditRule> = { approval: { t: 'approval', n: 1, who: '' }, readiness: { t: 'readiness', min: 70 }, window: { t: 'window', days: [], hours: '' }, policy: { t: 'policy', bundle: '' }, progressive: { t: 'progressive', waves: '10,50,100', wait: '', budget: null }, external: { t: 'external', prov: '' }, impact: { t: 'impact' }, runtime: { t: 'runtime' } };
 
 // A check set on a step in the draft: its gate block's values go into the draft (planned with the platform map by the
-// one Review and publish) and a new block is put on the step. name is the block a published check already is.
-export function edCheck(m: NonNullable<PlatformMap>, x: EdDraft, lid: string, seg: string, r: EditRule, name?: string): EdErr | null {
+// one Review and publish) and a new block is put on the step. name is the block a published check already is. A second
+// check of one kind on a step is the platform map plan's refusal there (GateAlreadyOnStep at ladders.<l>.gates.<step>).
+export function edCheck(x: EdDraft, lid: string, seg: string, r: EditRule, name?: string) {
   const to = seg.split('>')[1];
   const block = name ?? checkBlockName(r.t, x.envs.find((e) => e.id === to)?.name ?? to);
   if (!name) {
-    const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
-    const t = DRAWN_AS[r.t] ?? r.t;
-    if ((edGraph(m, x).ladders.find((y) => y.id === lid)?.gates[seg] ?? []).some((g) => g.type === t && (!!g.block || g.state.startsWith('draft')))) return ['GateAlreadyOnStep', `${gateName(r.t)} is already on this step: one of each kind per step.`];
+    const l = x.ladders.find((y) => y.id === lid); if (!l) return;
     l.gates = { ...(l.gates ?? {}), [seg]: [...(l.gates?.[seg] ?? []), block] };
   }
   x.pol = { ...(x.pol ?? {}), [block]: ruleValues(r) };
-  return null;
 }
 
 // RC08 (audit r3 W18), the one golden-path expansion: a golden path's start reads its published template once, the

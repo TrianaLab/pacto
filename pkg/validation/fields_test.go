@@ -1,6 +1,8 @@
 package validation
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -50,6 +52,28 @@ func TestFieldRules(t *testing.T) {
 		{RuleEntity, "team", "billing", "NotFound", "no team is called billing", []string{"payments"}},
 		{RuleEntity, "team", "Payments", "", "", []string{"payments"}},
 		{RuleEntity, "team", " ", "", "", nil},
+		{RulePinnedRef, "the environment offering", "vcluster", "ArgumentInvalid", "names its registry and repository", nil},
+		{RulePinnedRef, "the environment offering", "ghcr.io/acme/offerings/vcluster:1.0.0", "BlockRefNotPinned", "name the environment offering by its digest", nil},
+		{RulePinnedRef, "the environment offering", "ghcr.io/acme/offerings/vcluster@sha256:" + strings.Repeat("a", 64), "", "", nil},
+		{RuleRunsOn, "", " ", "", "", nil},
+		{RuleRunsOn, "", "region=eu", "", "", nil},
+		{RuleRunsOn, "", "region=", "ParameterOutOfRange", "label=value", nil},
+		{RuleRunsOn, "", "ghcr.io/acme/offerings/vcluster:1.0.0", "BlockRefNotPinned", "by its digest", nil},
+		{RuleRunsOn, "", "ghcr.io/acme/offerings/vcluster@sha256:" + strings.Repeat("a", 64), "", "", nil},
+		{RuleRunsOn, "", "eu", "ParameterOutOfRange", "label=value, such as region=eu, or an environment offering", nil},
+		{RuleQuantity, "CPU", "", "", "", nil},
+		{RuleQuantity, "CPU", "500m", "", "", nil},
+		{RuleQuantity, "memory", "64Gi", "", "", nil},
+		{RuleQuantity, "memory", "1.5e3", "", "", nil},
+		{RuleQuantity, "pods", ".5", "", "", nil},
+		{RuleQuantity, "CPU", "lots", "ParameterOutOfRange", `"lots" is no quantity for CPU`, nil},
+		{RuleQuantity, "memory", "64GB", "ParameterOutOfRange", "no quantity", nil},
+		{RuleLifetime, "", "", "", "", nil},
+		{RuleLifetime, "", "14d", "", "", nil},
+		{RuleLifetime, "", "9999d", "", "", nil},
+		{RuleLifetime, "", "10000d", "ParameterOutOfRange", "at most 9999d", nil},
+		{RuleLifetime, "", "0d", "ParameterOutOfRange", "such as 14d", nil},
+		{RuleLifetime, "", "2w", "ParameterOutOfRange", "such as 14d", nil},
 		{FieldRule("nope"), "", "", "ArgumentInvalid", "no field rule", nil},
 	} {
 		got, path := CheckField(c.rule, "value", c.what, c.v, c.held...), "value"
@@ -62,5 +86,51 @@ func TestFieldRules(t *testing.T) {
 		case c.code != "" && (len(got) != 1 || string(got[0].Code) != c.code || !strings.Contains(got[0].Message, c.frag) || got[0].Path != path):
 			t.Errorf("%s %q: got %+v, want %s %q", c.rule, c.v, got, c.code, c.frag)
 		}
+	}
+}
+
+// TestPlatformMapPatternsAreTheFieldRules: the platform map's limits and
+// maxLifetime (ladder.schema.json) carry the quantity and lifetime field
+// rules' own patterns, so a plan and a field check of one value agree.
+func TestPlatformMapPatternsAreTheFieldRules(t *testing.T) {
+	raw, err := os.ReadFile("../block/schema/ladder.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var quantities, lifetimes int
+	var walk func(any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			if p, ok := x["pattern"].(string); ok {
+				switch {
+				case strings.Contains(p, "[KMGTPE]") || strings.Contains(p, "[eE]"):
+					quantities++
+					if p != quantity.String() {
+						t.Errorf("a limit's pattern %q is not the quantity rule %q", p, quantity.String())
+					}
+				case strings.HasSuffix(p, "d$"):
+					lifetimes++
+					if p != lifetime.String() {
+						t.Errorf("maxLifetime's pattern %q is not the lifetime rule %q", p, lifetime.String())
+					}
+				}
+			}
+			for _, c := range x {
+				walk(c)
+			}
+		case []any:
+			for _, c := range x {
+				walk(c)
+			}
+		}
+	}
+	var doc any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	walk(doc)
+	if quantities != 5 || lifetimes != 1 {
+		t.Fatalf("read %d quantity and %d lifetime patterns, want 5 and 1", quantities, lifetimes)
 	}
 }

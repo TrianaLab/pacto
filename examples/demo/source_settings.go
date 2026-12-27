@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -197,6 +198,7 @@ const demoDocumentNoPublish = "the demo publishes the installation's own documen
 type demoDocumentPlanner struct {
 	kind block.Kind
 	tab  *tabPublished
+	q    func() *fleet.Query // the tab's fleet, who follows a ladder (the ladder planner's)
 }
 
 // demoDocDetail is the plan detail the dashboard reads by its JSON shape.
@@ -229,6 +231,7 @@ func (p demoDocumentPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 			out.Refusals = m.Check()
 		}
 		out.Refusals = append(out.Refusals, demoEnvironmentsUsed(p.was(c.Name), c.Edit.Values)...)
+		out.Refusals = append(out.Refusals, demoLaddersUsed(p.was(c.Name), c.Edit.Values, p.q)...)
 	}
 	return out, nil
 }
@@ -247,6 +250,28 @@ func demoEnvironmentsUsed(was, next map[string]any) []refusal.Refusal {
 		}
 		out = append(out, *refusal.New(refusal.EnvironmentInUse, "environments."+e.Name,
 			e.Name+" offers "+strings.Join(e.Offerings, ", ")+": move what requests them there first"))
+	}
+	return out
+}
+
+// demoLaddersUsed is the installation's LadderInUse for the tab: a ladder of
+// the published platform map that the next one drops while a service of the
+// tab's fleet still follows it (fleet.LadderFollowers, as the installation's
+// ladder planner reads it).
+func demoLaddersUsed(was, next map[string]any, q func() *fleet.Query) []refusal.Refusal {
+	if q == nil {
+		return nil
+	}
+	w, _ := block.ParsePlatformMap(was)
+	n, _ := block.ParsePlatformMap(next)
+	var out []refusal.Refusal
+	for _, l := range w.Ladders {
+		if slices.ContainsFunc(n.Ladders, func(x block.MapLadder) bool { return x.Name == l.Name }) {
+			continue
+		}
+		if uses := fleet.LadderFollowers(w, q().SnapshotForSerialization(), l.Name); len(uses) > 0 {
+			out = append(out, *refusal.New(refusal.LadderInUse, "ladders."+l.Name, "ladder "+l.Name+" is followed by "+block.Places(uses)+": assign them another ladder first"))
+		}
 	}
 	return out
 }

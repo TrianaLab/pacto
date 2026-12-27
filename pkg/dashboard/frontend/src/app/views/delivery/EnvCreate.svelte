@@ -89,7 +89,7 @@
   // R15-forms (RC05): a name, a team and a Runs on selector are judged by the server's field rules (POST /api/field-check)
   // as they are typed; whether an expiry is still ahead is the service plan's (Review), never a rule here
   const fc = new FieldCheck(() => {
-    const jobs = [opts.uniqueName && name.trim() ? ruleCheck('name', 'environment', name, 'name', { held: draft?.envs.map((e) => e.name) }) : null, !using && !cluster && !off.trim() && sel.trim() ? ruleCheck('selector', 'the clusters it runs on', sel, 'sel') : null, life === 'temporary' && team.trim() ? ruleCheck('name', 'team', team, 'tmp') : null].filter((j): j is PlanCheck => !!j);
+    const jobs = [opts.uniqueName && name.trim() ? ruleCheck('name', 'environment', name, 'name', { held: draft?.envs.map((e) => e.name) }) : null, !using && !cluster && !off.trim() && sel.trim() ? ruleCheck('selector', 'the clusters it runs on', sel, 'sel') : null, !using && !cluster && off.trim() ? ruleCheck('pinnedRef', 'the environment offering', off, 'off') : null, life === 'temporary' && team.trim() ? ruleCheck('name', 'team', team, 'tmp') : null].filter((j): j is PlanCheck => !!j);
     return jobs.length ? () => Promise.all(jobs.map((j) => j())).then((r) => r.flat()) : null;
   });
   const nameRef = $derived(fc.at('name')[0]);
@@ -109,7 +109,6 @@
   // R13-30 (RC69): the team that owns a persistent environment, read from the kind owners the session serves (the platform
   // map's), the fact both lifetimes state
   const mapOwner = $derived(teamWords(ownerOfKind('ladder') || PLATFORM));
-  let bad = $state<[string, string] | null>(null);
   function commit(x: EdDraft, focus: string) { edSave(x); onedit?.(x); location.hash = mFHref(focus); }
   // Use it here: the existing environment joins the ladder at this place, its cluster and namespace as they are
   // R14-28 (RC69): with no place picked yet it stays in the form and asks where inline (the Where on the path field, focused),
@@ -118,19 +117,16 @@
     if (!map || !draft) { location.hash = mFHref('env:' + id); return; }
     if (!l) { using = id; queueMicrotask(() => document.querySelector<HTMLElement>('[data-envc-where]')?.focus()); return; }
     if (prev && next && using !== id) { using = id; return; }
-    const x = $state.snapshot(draft) as EdDraft; const e = edInsertStep(map, x, pl, pat, id, move);
-    if (e) { bad = e; return; } commit(x, 'ladder:' + pl);
+    const x = $state.snapshot(draft) as EdDraft; edInsertStep(map, x, pl, pat, id, move);
+    commit(x, 'ladder:' + pl);
   }
   function add() {
     if (problems.length || !map || !draft) return;
     const x = $state.snapshot(draft) as EdDraft;
-    const e = edAddEnvFrom(x, { name: name.trim(), joins: {}, ...(off.trim() ? { off: off.trim() } : cluster ? { cluster, ns: ns.trim() || undefined } : {}) });
-    if (e) { bad = e; return; }
-    const id = x.envs[x.envs.length - 1].id;
-    const es = !off.trim() && !cluster && sel.trim() ? edRunsOn(x, id, sel) : null;
-    if (es) { bad = es; return; }
-    const e2 = l ? edInsertStep(map, x, pl, pat, id, move) : null;
-    if (e2) { bad = e2; return; } commit(x, 'env:' + id);
+    const id = edAddEnvFrom(x, { name: name.trim(), joins: {}, ...(off.trim() ? { off: off.trim() } : cluster ? { cluster, ns: ns.trim() || undefined } : {}) });
+    if (!off.trim() && !cluster && sel.trim()) edRunsOn(x, id, sel);
+    if (l) edInsertStep(map, x, pl, pat, id, move);
+    commit(x, 'env:' + id);
   }
 </script>
 
@@ -165,9 +161,8 @@
   {#if !using}<label class="fld"><span>Cluster</span><select data-envc-cluster="1" data-field="cluster" bind:value={cluster}><option value="">Choose a cluster</option>{#each clusters ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select><small>{clusters ? 'Joined members only. Leave it unchosen to place it later.' : unread('the joined clusters')}</small></label>
   <label class="fld"><span>Namespace</span><input data-envc-ns="1" data-field="ns" bind:value={ns} autocomplete="off" spellcheck="false" disabled={!cluster}><small>Empty takes the environment's name.</small></label>
   <label class="fld"><span>Or every cluster with a label</span><input data-envc-sel="1" data-field="sel" bind:value={sel} placeholder="region=eu" autocomplete="off" spellcheck="false" disabled={!!cluster || !!off.trim()}><small>Every joined cluster whose labels match runs it.</small></label>
-  <details class="md"><summary>Or a new cluster per request</summary><label class="fld"><span>Environment offering</span><input data-envc-off="1" data-field="off" bind:value={off} autocomplete="off" spellcheck="false" disabled={!!cluster}><small>An environment offering such as vcluster, by its reference pinned by digest. It replaces the cluster.</small></label></details>{:else}<p class="more" data-envc-using={using}>{like?.name} joins {where || 'the place you pick above'} as it is: its clusters and namespace stay.</p>{/if}
+  <details class="md"><summary>Or a new cluster per request</summary><label class="fld"><span>Environment offering</span><input data-envc-off="1" data-field="off" bind:value={off} autocomplete="off" spellcheck="false" disabled={!!cluster}><small>An environment offering such as vcluster, by its reference pinned by digest. It replaces the cluster.</small></label>{#each fc.at('off') as x, i (i)}<p class="ferr" role="alert" data-ferr="off" data-code={x.code}>{x.message}</p>{/each}</details>{:else}<p class="more" data-envc-using={using}>{like?.name} joins {where || 'the place you pick above'} as it is: its clusters and namespace stay.</p>{/if}
   {#if prev && next}<div class="fld envc-mv"><p class="more">The checks now on {nm(prev)} → {nm(next)} stay on the step into {nm(next)}.</p><label class="chk"><input type="checkbox" bind:checked={move} data-envc-mv="move"> Move them to the step into {using && like ? like.name : name.trim() || 'the new environment'}</label></div>{/if}
-  {#if bad}<p class="ed-bad" role="alert" data-code={bad[0]}><span class="g g-err" aria-hidden="true">✕</span> {bad[1]}</p>{/if}
   <div class="actions">{#if using && like?.id === using}<Act action="local" class="btn primary" data-envc-useadd={using} why={l ? '' : `Pick where on the path ${like.name} joins.`} onclick={() => useIt(using!)}>Add to draft</Act> <button type="button" class="btn" onclick={() => (using = null)}>Make a new one instead</button>{:else}<Act action="local" class="btn primary" data-envc-add="1" why={v.why} onclick={add}>Add to draft</Act>{/if}</div>
   {/if}
 </div>{/if}

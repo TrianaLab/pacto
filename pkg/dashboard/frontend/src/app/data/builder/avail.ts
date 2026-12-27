@@ -13,5 +13,5 @@ export const availSaid = (map: PlatformMap, avail: Record<string, string[]> | un
 export function availChanges(map: PlatformMap, avail: Record<string, string[]> | undefined, origin = ''): BlockChangeBody[] {
   if (!map || !availSaid(map, avail).length) return [];
   const md = availDraft(map, avail), G = edGraph(map, md);
-  return mapChanges(map, G, md, () => [], mapYaml(G, md), origin) as BlockChangeBody[];
+  return mapChanges(G, md, () => [], mapYaml(G, md), origin) as BlockChangeBody[];
 }

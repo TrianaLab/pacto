@@ -13,10 +13,8 @@ import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
-import { sameName, exists, nameKey } from '../names.ts';
 import { readTeams, readClusters, readEnvironments, clusterJoined } from './fleet.ts';
 import { parseYaml } from '../../yaml.ts';
-import { plural } from '../../kit/kit.ts';
 import { graphOf, gateHoldsOf, clusterLabels, toYaml, ruleWords, type ClusterLabels, type Rung, type Ladder, type Gate, type RuleWords } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
 import { foundHome, foundSaid } from '../flows/found.ts';
@@ -431,7 +429,6 @@ export const readEnvOfferings = (): Promise<Record<string, string> | null> => so
   // ponytail: one page (the kernel's most); a second page reads unknown, page through when placements outgrow it
   return l.partial || l.nextCursor ? null : out;
 })));
-export const PINNED = /^[^@\s]+@sha256:[a-f0-9]{64}$/;
 export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
 
 // The platform map as its document takes it (ladder.schema.json): the environments, the named ladders over them
@@ -457,8 +454,10 @@ export function mapDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string,
   const next = modelDoc(m, d);
   return m.doc ? patchDoc(m.doc, modelDoc(m.was ?? m), next) : next;
 }
+// A ladder's path is the draft's as the person left it: a step into an environment the draft deleted stays, named as
+// published, so the plan refuses the ladder that still passes through it (LadderNotLinear) instead of the step vanishing.
 function modelDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unknown> {
-  const env = (id: string) => slugName(m.rungs.find((r) => r.id === id)?.name ?? id);
+  const env = (id: string) => slugName((m.rungs.find((r) => r.id === id) ?? m.was?.rungs.find((r) => r.id === id))?.name ?? id);
   const rules = (d?.ladders ?? []).flatMap((l) => (l.rule ? [[m.ladders.find((x) => x.id === l.id)?.name ?? l.name, l.rule] as const] : []));
   // what the draft does not change is written as published: an environment's limits and interfaces, and maxLifetime
   const ml = d && d.maxLifetime !== undefined ? d.maxLifetime : (m.doc?.maxLifetime as string | undefined);
@@ -468,7 +467,7 @@ function modelDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unkn
     environments: m.rungs.map((r) => { const o = d?.avail?.[r.id] ?? m.avail?.[slugName(r.name)]; return { name: slugName(r.name), ...(o?.length ? { offerings: o } : {}), ...(extra(r) ?? {}) }; }),
     ladders: m.ladders.map((l) => {
       const g = Object.entries(l.gates).map(([k, v]) => [k, [...new Set(v.map((x) => blockOf(l, x)).filter(Boolean))]] as const).filter(([, v]) => v.length);
-      return { name: slugName(l.name), path: l.path.map(env), ...(g.length ? { gates: Object.fromEntries(g.map(([k, v]) => [k.split('>').map(env).join('>'), v])) } : {}) };
+      return { name: slugName(l.name), path: (d?.ladders.find((x) => x.id === l.id)?.path ?? l.path).map(env), ...(g.length ? { gates: Object.fromEntries(g.map(([k, v]) => [k.split('>').map(env).join('>'), v])) } : {}) };
     }),
     ...(rules.length ? { assignments: rules.map(([n, r]) => ({ ladder: slugName(n), [r.k]: r.k === 'default' ? true : r.v ?? '' })) } : {}),
   };
@@ -486,14 +485,19 @@ export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: strin
 
 // The platform map draft as the block changes one Review and publish plans (MapReview and the canvas): the draft's gate
 // blocks, the platform map (ladder/platform-map) and every placement its environments write. A draft that does not plan
-// throws its refusal. origin: canvas on a change the canvas draws, so an environment it adds denies by default.
-export function mapChanges(m: NonNullable<PlatformMap>, G: NonNullable<PlatformMap>, d: EdDraft, runsOn: (sel: string) => string[], src: string, origin = ''): Record<string, unknown>[] {
-  const errs = edErrors(d, m);
-  if (errs.length) throw { code: errs[0][0], message: errs[0][1] };
+// throws its refusal (an edited Code view Pacto cannot read); everything else in it is the plan's to judge. origin: canvas on
+// a change the canvas draws, so an environment it adds denies by default.
+export function mapChanges(G: NonNullable<PlatformMap>, d: EdDraft, runsOn: (sel: string) => string[], src: string, origin = ''): Record<string, unknown>[] {
   const c = ladderChange(G, d, src); if ('code' in c) throw c;
   const pol = Object.entries(d.pol ?? {}).map(([name, values]) => ({ kind: 'policy', name, values }));
   return [...pol, origin ? { ...c, origin } : c, ...edPlacements(d, runsOn)];
 }
+
+// The platform map plan's refusals of draft d (POST /api/block/plan of ladder/platform-map), each at the path it names:
+// what only the whole map judges (a ladder that passes through an environment twice, two of one name, a step into an
+// environment the draft deleted, a gate twice on a step, a ladder services still follow). A panel shows the ones at its
+// fields through the one field validator (kit/fieldCheck.svelte.ts FieldCheck), never a judgement of its own.
+export const mapRefusals = (m: NonNullable<PlatformMap>, d: EdDraft) => { const G = edGraph(m, d); const values = mapDoc(G, d); return () => api.blockPlan({ kind: 'ladder', name: 'platform-map', values }).then((p) => p.refusals ?? []); };
 
 // A Runs on selector as [label, value], null when it is not label=value; and the clusters whose labels match it.
 export const selOf = (sel: string): [string, string] | null => { const m = sel.trim().match(/^([^=\s]+)=([^=\s]+)$/); return m ? [m[1], m[2]] : null; };
@@ -527,7 +531,6 @@ export type EdRule = { k: 'default' | 'domain' | 'team' | 'label'; v?: string };
 // and published before the platform map that names them (#600 M16 phase 9).
 export type EdPlace = { name: string; cluster: string; ns?: string };
 export type EdDraft = { envs: { id: string; name: string; sel?: string; off?: string; doc?: Record<string, unknown>; place?: EdPlace[]; unplace?: string[] }[]; ladders: { id: string; name: string; path: string[]; rule?: EdRule; gates?: Record<string, string[]>; drop?: Record<string, string[]> }[]; avail?: Record<string, string[]>; maxLifetime?: string; pol?: Record<string, Record<string, unknown>> };
-export type EdErr = [code: string, msg: string];
 const ED_KEY = 'pacto-ladder-draft';
 export const edFrom = (m: NonNullable<PlatformMap>): EdDraft => ({ envs: m.rungs.map((r) => { const doc = docEnv(m, r.name); return { id: r.id, name: r.name, ...(doc ? { doc } : {}) }; }), ladders: m.ladders.map((l) => { const rule = m.rules?.[slugName(l.name)]; return { id: l.id, name: l.name, path: [...l.path], ...(rule ? { rule } : {}) }; }) });
 // Audit r3 W02 (RC46): the draft is stored with the published map it edits (from) and the state already asked for (asked):
@@ -619,55 +622,46 @@ export function availIn(d: EdDraft | null, map: PlatformMap, cat: Catalog | null
   return d?.avail?.[r.id] ?? map?.avail?.[slugName(r.name)] ?? fromCat;
 }
 // One environment's edits in the draft (#600 M15i), the only ones the dashboard makes: the environment panel calls them
-// from Build and from Delivery alike. Each answers the refusal it hits at the field, and then the draft is unchanged.
-export function edRenameEnv(x: EdDraft, id: string, v: string): EdErr | null {
-  v = v.trim();
-  if (x.envs.some((e) => e.id !== id && sameName(e.name, v))) return ['NameTaken', `${v} is already the name of another environment.`];
-  const e = x.envs.find((y) => y.id === id); if (!e) return ['NotFound', `No environment ${id} in the draft.`];
-  e.name = v; return null;
+// from Build and from Delivery alike. Each writes what the person did and judges nothing: the server's field rules (POST
+// /api/field-check) and the platform map plan refuse a value at its field (R15-forms).
+export function edRenameEnv(x: EdDraft, id: string, v: string) {
+  const e = x.envs.find((y) => y.id === id); if (e) e.name = v.trim();
 }
-// Runs on takes a cluster selector (region=eu) or an environment offering by reference, pinned by digest
-// (registry/path@sha256:…); was is the offering its published placement names, so writing it again changes nothing
-export function edRunsOn(x: EdDraft, id: string, v: string, was?: string): EdErr | null {
-  const e = x.envs.find((y) => y.id === id); if (!e) return ['NotFound', `No environment ${id} in the draft.`];
+// Runs on takes a cluster selector (label=value) or an environment offering by reference, pinned by digest
+// (registry/path@sha256:…), as the server's runsOn rule reads it; was is the offering its published placement names, so
+// writing it again changes nothing
+export function edRunsOn(x: EdDraft, id: string, v: string, was?: string) {
+  const e = x.envs.find((y) => y.id === id); if (!e) return;
   v = v.trim();
-  if (/^[a-z0-9.-]+(:\d+)?\/[^\s=]+$/i.test(v)) {
-    if (!PINNED.test(v)) return ['BlockRefNotPinned', 'Name the environment offering by digest, such as registry.example.com/offerings/vcluster@sha256:…'];
-    e.sel = undefined; e.off = v !== was ? v : undefined;
-  } else {
-    if (v && !selOf(v)) return ['ParameterOutOfRange', 'Use label=value, e.g. region=eu.'];
-    e.sel = v || undefined; e.off = undefined;
-  }
-  return null;
+  if (!v || v.includes('=')) { e.sel = v || undefined; e.off = undefined; }
+  else { e.sel = undefined; e.off = v !== was ? v : undefined; }
 }
 // Retire takes the environment off every ladder: nothing new promotes into it, what runs there keeps running
 export const edRetireEnv = (x: EdDraft, id: string) => x.ladders.forEach((l) => (l.path = l.path.filter((p) => p !== id)));
-// Delete leaves the draft only once no ladder passes through it: retire it first
-export function edDeleteEnv(x: EdDraft, id: string): EdErr | null {
-  const used = x.ladders.filter((l) => l.path.includes(id)).map((l) => l.name);
-  if (used.length) return ['EnvironmentInUse', `used by ${used.join(', ')}; retire it or remove it from ${used.length === 1 ? 'that ladder' : 'those ladders'} first.`];
-  x.envs = x.envs.filter((e) => e.id !== id); return null;
+// Delete takes it out of the draft; a ladder that still passes through it keeps the step, which the platform map plan
+// refuses at that ladder's path (pkg/block PlatformMap.Check, LadderNotLinear): retire it first
+export function edDeleteEnv(x: EdDraft, id: string) {
+  x.envs = x.envs.filter((e) => e.id !== id);
 }
 export function edAddEnv(x: EdDraft): string {
   let n = 1; while (x.envs.some((e) => e.id === `new-${n}`)) n++;
   x.envs.push({ id: `new-${n}`, name: `env-${n}` }); return `new-${n}`;
 }
 // A placement on a joined cluster, named as Pacto names it (<environment>-<cluster>) in the namespace named after the
-// environment: one the draft removed comes back, one already there is refused at the field
+// environment: one the draft removed comes back, and placing it again where it is placed is the same placement (one per
+// name); a cluster the placement plan cannot take is refused there
 export const plcName = (env: string, c: string) => slugName(`${env}-${c.split('/')[0]}`);
-export function edPlace(x: EdDraft, id: string, cluster: string, published: string[] = [], p?: Partial<EdPlace>): EdErr | null {
-  const e = x.envs.find((y) => y.id === id); if (!e) return ['NotFound', `No environment ${id} in the draft.`];
-  if (!cluster) return ['ParameterRequired', 'Pick a joined cluster.'];
+export function edPlace(x: EdDraft, id: string, cluster: string, p?: Partial<EdPlace>) {
+  const e = x.envs.find((y) => y.id === id); if (!e) return;
   const name = p?.name ?? plcName(e.name, cluster);
-  if (e.unplace?.includes(name)) { e.unplace = e.unplace.filter((u) => u !== name); return null; }
-  if (exists([...published, ...(e.place ?? []).map((q) => q.name)], name)) return ['AlreadyExists', `${e.name} is already placed on ${cluster}.`];
-  e.place = [...(e.place ?? []), { name, cluster, ns: p && 'ns' in p ? p.ns : slugName(e.name) }]; return null;
+  if (e.unplace?.includes(name)) { e.unplace = e.unplace.filter((u) => u !== name); return; }
+  e.place = [...(e.place ?? []).filter((q) => q.name !== name), { name, cluster, ns: p && 'ns' in p ? p.ns : slugName(e.name) }];
 }
 // a placement the draft added leaves the draft; a published one is planned as a delete
-export function edUnplace(x: EdDraft, id: string, name: string): EdErr | null {
-  const e = x.envs.find((y) => y.id === id); if (!e) return ['NotFound', `No environment ${id} in the draft.`];
-  if (e.place?.some((q) => q.name === name)) { e.place = e.place.filter((q) => q.name !== name); return null; }
-  e.unplace = [...new Set([...(e.unplace ?? []), name])]; return null;
+export function edUnplace(x: EdDraft, id: string, name: string) {
+  const e = x.envs.find((y) => y.id === id); if (!e) return;
+  if (e.place?.some((q) => q.name === name)) { e.place = e.place.filter((q) => q.name !== name); return; }
+  e.unplace = [...new Set([...(e.unplace ?? []), name])];
 }
 // An environment's limits (ladder.schema.json environments[].limits), one field at a time; the fields the panel does not
 // show (a node selector, namespace labels) are kept as published
@@ -688,30 +682,29 @@ export function setLimit(l: Lim, k: LimKey, v: string | boolean): Lim {
   else if (v === '') delete out.ingressClassName; else out.ingressClassName = String(v);
   return out;
 }
-export function edLimit(x: EdDraft, id: string, k: LimKey, v: string | boolean): EdErr | null {
-  const e = x.envs.find((y) => y.id === id); if (!e) return ['NotFound', `No environment ${id} in the draft.`];
-  if (QUOTA[k] || k === 'defCpu') { if (typeof v === 'string' && v.trim() && !/^[+-]?[0-9.]+([eE][+-]?[0-9]+|[a-zA-Z]{0,2})?$/.test(v.trim())) return ['ParameterOutOfRange', `${v} is no quantity: use a number with an optional unit, such as 4, 500m or 64Gi.`]; }
+// a quantity is judged by the server's quantity rule at the field and by the plan (ladder.schema.json), never here
+export function edLimit(x: EdDraft, id: string, k: LimKey, v: string | boolean) {
+  const e = x.envs.find((y) => y.id === id); if (!e) return;
   const lim = setLimit((e.doc?.limits as Lim) ?? {}, k, typeof v === 'string' ? v.trim() : v);
   const doc = { ...(e.doc ?? {}) }; if (Object.keys(lim).length) doc.limits = lim; else delete doc.limits;
-  e.doc = doc; return null;
+  e.doc = doc;
 }
-// The platform map's cap on every temporary environment, in days ('' takes it off)
-export function edMaxLifetime(x: EdDraft, v: string): EdErr | null {
-  v = v.trim(); if (v && !/^[1-9][0-9]{0,3}d$/.test(v)) return ['ParameterOutOfRange', 'Days, such as 14d: at most 9999d.'];
-  x.maxLifetime = v; return null;
+// The platform map's cap on every temporary environment, in days ('' takes it off), judged by the server's lifetime rule
+export function edMaxLifetime(x: EdDraft, v: string) {
+  x.maxLifetime = v.trim();
 }
 // The create-an-environment form's draft as one new environment of the shared draft (#600 M15l): its name, its limits, the
 // ladders it joins (after which environment in each) and where it runs (a cluster and namespace, or an environment
 // offering pinned by digest). Nothing publishes here: the one Review and publish plans it with the rest of the draft.
 export type EnvNew = { name: string; limits?: Record<string, unknown>; joins: Record<string, string>; cluster?: string; ns?: string; off?: string };
-export function edAddEnvFrom(x: EdDraft, n: EnvNew): EdErr | null {
-  const id = edAddEnv(x); const bad = edRenameEnv(x, id, n.name);
-  if (bad) { x.envs = x.envs.filter((e) => e.id !== id); return bad; }
+// Returns the new environment's id.
+export function edAddEnvFrom(x: EdDraft, n: EnvNew): string {
+  const id = edAddEnv(x); edRenameEnv(x, id, n.name);
   const e = x.envs.find((y) => y.id === id)!;
   if (n.limits) e.doc = { limits: n.limits };
   if (n.off) e.off = n.off; else if (n.cluster) e.place = [{ name: slugName(n.name), cluster: n.cluster, ...(n.ns ? { ns: n.ns } : {}) }];
   for (const [lid, after] of Object.entries(n.joins)) { const l = x.ladders.find((y) => y.id === lid); if (l) l.path.splice(l.path.indexOf(after) + 1, 0, id); }
-  return null;
+  return id;
 }
 // Every placement the draft plans with the ladders: the clusters an environment's Runs on selector matches, its new
 // environment offering, and the placements added in its panel or by the create form
@@ -724,52 +717,37 @@ export function edPlacements(d: EdDraft, runsOn: (sel: string) => string[]): Plc
     ...(e.place ?? []).map((p): PlcChange => ({ kind: 'placement', name: p.name, values: { environment, target: { cluster: p.cluster, ...(p.ns ? { namespace: p.ns } : {}) } } })),
   ]; });
 }
-// A path that repeats an environment is refused at the field and never enters the draft. Whether the ladders together
-// make a loop is the server's judgement of the planned platform map (pkg/block PlatformMap.Check, LadderCycle at the field it
-// names), which the editor's plan shows: no second cycle check here.
-export function edTryPath(d: EdDraft, _lid: string, path: string[]): EdErr | null {
-  const nm = (id: string) => d.envs.find((e) => e.id === id)?.name ?? id;
-  const dup = path.find((x, i) => path.indexOf(x) !== i);
-  return dup ? ['LadderNotLinear', `${nm(dup)} is already on this ladder; a ladder is one straight path.`] : null;
-}
 // One ladder's edits in the draft (#600 M15i), the only ones the dashboard makes: the ladder panel calls them from Build,
-// Path to production and Delivery alike. Each answers the refusal it hits at the field, and then the draft is unchanged.
-export function edRenameLadder(x: EdDraft, lid: string, v: string): EdErr | null {
-  v = v.trim();
-  if (x.ladders.some((l) => l.id !== lid && sameName(l.name, v))) return ['NameTaken', `${v} is already the name of another ladder.`];
-  const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
-  l.name = v; return null;
+// Path to production and Delivery alike. Each writes what the person did and judges nothing: a name is the server's name
+// rule's, and a path that repeats an environment, a ladder two ladders name, or one services still follow is the platform
+// map plan's refusal at that ladder (pkg/block PlatformMap.Check, the plan's LadderInUse), shown at the field it names.
+export function edRenameLadder(x: EdDraft, lid: string, v: string) {
+  const l = x.ladders.find((y) => y.id === lid); if (l) l.name = v.trim();
 }
-export function edLadderPath(x: EdDraft, lid: string, path: string[]): EdErr | null {
-  const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
-  const bad = edTryPath(x, lid, path); if (bad) return bad;
-  if (path.length < 2) return ['ParameterOutOfRange', 'A ladder needs at least two environments.'];
-  l.path = path; return null;
+export function edLadderPath(x: EdDraft, lid: string, path: string[]) {
+  const l = x.ladders.find((y) => y.id === lid); if (l) l.path = path;
 }
 // which services follow a ladder: an unset rule keeps the published one, which the read does not name
-export function edLadderRule(x: EdDraft, lid: string, k: string, v?: string): EdErr | null {
-  const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
-  l.rule = k ? { k: k as EdRule['k'], v: k === 'default' ? undefined : (v ?? l.rule?.v ?? '').trim().toLowerCase() } : undefined; return null;
+export function edLadderRule(x: EdDraft, lid: string, k: string, v?: string) {
+  const l = x.ladders.find((y) => y.id === lid); if (!l) return;
+  l.rule = k ? { k: k as EdRule['k'], v: k === 'default' ? undefined : (v ?? l.rule?.v ?? '').trim().toLowerCase() } : undefined;
 }
 // Retire: no new service is assigned to it; promotions already on it finish
-export function edRetireLadder(x: EdDraft, lid: string): EdErr | null {
-  const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
-  delete l.rule; return null;
+export function edRetireLadder(x: EdDraft, lid: string) {
+  const l = x.ladders.find((y) => y.id === lid); if (l) delete l.rule;
 }
-// Delete: refused while services follow it (services, from the read); give them another ladder first
-export function edDeleteLadder(x: EdDraft, lid: string, services: number): EdErr | null {
-  if (services) return ['LadderInUse', `${plural(services, 'service follows', 'services follow')} it; give them another ladder first.`];
-  x.ladders = x.ladders.filter((l) => l.id !== lid); return null;
+// Delete: the plan refuses it while services follow it (LadderInUse at ladders.<name>); give them another ladder first
+export function edDeleteLadder(x: EdDraft, lid: string) {
+  x.ladders = x.ladders.filter((l) => l.id !== lid);
 }
 // the gate block a gate type is: the published block that draws as it, else the type's name
 export const blockFor = (m: Pick<NonNullable<PlatformMap>, 'blocks'>, type: string) => Object.entries(m.blocks ?? {}).find(([, t]) => t === type)?.[0] ?? type;
 // A gate taken off a ladder's step in the draft: one this draft put there leaves the draft, one the read gives is dropped.
-export function edDropGate(d: EdDraft, lid: string, seg: string, type: string, block?: string): EdErr | null {
-  const l = d.ladders.find((x) => x.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
+export function edDropGate(d: EdDraft, lid: string, seg: string, type: string, block?: string) {
+  const l = d.ladders.find((x) => x.id === lid); if (!l) return;
   const mine = l.gates?.[seg]?.find((t) => t === type || (!!block && t === block));
-  if (mine) { l.gates![seg] = l.gates![seg].filter((t) => t !== mine); return null; }
+  if (mine) { l.gates![seg] = l.gates![seg].filter((t) => t !== mine); return; }
   l.drop = { ...(l.drop ?? {}), [seg]: [...new Set([...(l.drop?.[seg] ?? []), type])] };
-  return null;
 }
 // The gate block a gate on a step is (the block the published platform map names, else the type's name, as mapDoc writes
 // a new one) and the rule its edit starts from: the block's own values when Pacto read them, else the threshold the server
@@ -806,22 +784,6 @@ export function gateLift(g: Pick<Gate, 'type' | 'block' | 'threshold'>, to: stri
   const name = slugName(`progressive-into-${to}`).slice(0, 63);
   if (g.type === 'budget') return { name, rule: { t: 'progressive', waves: '100', wait: '', budget: g.threshold?.budgetMin ?? null } };
   return { name, rule: gateEdit({ ...g, block: name })!.rule };
-}
-// A name the read already answers keeps its form (a Stage may name an environment cluster/namespace); a name written here
-// follows the kernel's rule.
-export function edErrors(d: EdDraft, m: NonNullable<PlatformMap>): EdErr[] {
-  const errs: EdErr[] = []; const en = d.envs.map((e) => e.name), ln = d.ladders.map((l) => l.name);
-  const known = new Set([...m.rungs.map((r) => r.name), ...m.ladders.map((l) => l.name)]);
-  if ([...en, ...ln].some((n) => !known.has(n) && !/^[a-z][a-z0-9-]*$/.test(n))) errs.push(['NameInvalid', 'Names: lowercase letters, digits and dashes; start with a letter.']);
-  // RC68: two names are the same only as exact identities (data/names.ts nameKey), case and spaces folded
-  if (new Set(en.map(nameKey)).size !== en.length) errs.push(['NameTaken', 'Two environments share a name.']);
-  if (new Set(ln.map(nameKey)).size !== ln.length) errs.push(['NameTaken', 'Two ladders share a name.']);
-  if (d.ladders.some((l) => l.path.length < 2)) errs.push(['ParameterOutOfRange', 'A ladder needs at least two environments.']);
-  if (d.ladders.length && d.ladders.every((l) => l.rule) && !d.ladders.some((l) => l.rule!.k === 'default')) errs.push(['ParameterRequired', 'One ladder takes "everything else".']);
-  if (d.ladders.some((l) => l.rule && l.rule.k !== 'default' && !(l.rule.v ?? '').trim())) errs.push(['ParameterRequired', 'A rule needs a value.']);
-  if (d.envs.some((e) => e.sel && !selOf(e.sel))) errs.push(['ParameterOutOfRange', 'Use label=value, e.g. region=eu.']);
-  if (d.envs.some((e) => e.off && !PINNED.test(e.off))) errs.push(['BlockRefNotPinned', 'Name the environment offering by digest, such as registry.example.com/offerings/vcluster@sha256:…']);
-  return errs;
 }
 // An environment's limits in words: the quota, the default request, the network policy and the ingress class
 export function limitWords(l: Lim | undefined): string {

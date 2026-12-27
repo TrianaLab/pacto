@@ -53,10 +53,22 @@ const (
 	// cluster, an environment, a service, an offering): judged against the
 	// names the caller passes as held, the ones the reader reads.
 	RuleEntity FieldRule = "entity"
+	// RulePinnedRef is an OCI reference pinned by its sha256 digest: an
+	// environment offering an environment runs on.
+	RulePinnedRef FieldRule = "pinnedRef"
+	// RuleRunsOn is where an environment runs: a cluster label selector
+	// (label=value) or an environment offering pinned by digest.
+	RuleRunsOn FieldRule = "runsOn"
+	// RuleQuantity is a Kubernetes resource quantity (4, 500m, 64Gi): an
+	// environment's namespace limits.
+	RuleQuantity FieldRule = "quantity"
+	// RuleLifetime is a number of days, 1d to 9999d: the platform map's cap
+	// on every temporary environment.
+	RuleLifetime FieldRule = "lifetime"
 )
 
 // FieldRules is every field rule, in order.
-var FieldRules = []FieldRule{RuleName, RuleReason, RuleSelector, RuleVersion, RuleOCIRef, RuleChartRepo, RuleChartRef, RuleLabel, RuleEntity}
+var FieldRules = []FieldRule{RuleName, RuleReason, RuleSelector, RuleVersion, RuleOCIRef, RuleChartRepo, RuleChartRef, RuleLabel, RuleEntity, RulePinnedRef, RuleRunsOn, RuleQuantity, RuleLifetime}
 
 // MaxReason is the longest reason a record keeps, in characters.
 const MaxReason = 500
@@ -127,6 +139,67 @@ func OCIRefRefusal(path, what, v string) *refusal.Refusal {
 	t := contract.TrimOCIScheme(strings.TrimSpace(v))
 	if _, err := contract.ParseOCIReference(t); err != nil || !strings.ContainsAny(t[:strings.Index(t, "/")], ".:") && !strings.HasPrefix(t, "localhost/") {
 		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("an OCI reference of %s names its registry and repository, such as ghcr.io/acme/adapters/postgresql@sha256:…, not %q", what, t))
+	}
+	return nil
+}
+
+// pinned is an OCI reference pinned by its sha256 digest, the form the
+// placement document takes (target.offering).
+var pinned = regexp.MustCompile(`^[^@\s]+@sha256:[a-f0-9]{64}$`)
+
+// PinnedRefRefusal refuses v as the OCI reference of what pinned by digest:
+// one OCIRefRefusal refuses, or one that names no sha256 digest
+// (BlockRefNotPinned: what it resolves to may change). nil when it holds.
+func PinnedRefRefusal(path, what, v string) *refusal.Refusal {
+	if r := OCIRefRefusal(path, what, v); r != nil {
+		return r
+	}
+	if t := strings.TrimSpace(v); !pinned.MatchString(t) {
+		return refusal.New(refusal.BlockRefNotPinned, path, fmt.Sprintf("name %s by its digest, such as registry.example.com/offerings/vcluster@sha256:…, not %q: a tag may change what it resolves to", what, t))
+	}
+	return nil
+}
+
+// RunsOnRefusal refuses v as where an environment runs: a cluster label
+// selector when it holds a '=' (SelectorRefusal), else an environment
+// offering pinned by digest (PinnedRefRefusal); a value that is neither
+// form is ParameterOutOfRange. Empty runs it where it runs now. nil when it
+// holds.
+func RunsOnRefusal(path, v string) *refusal.Refusal {
+	t := strings.TrimSpace(v)
+	switch {
+	case t == "":
+		return nil
+	case strings.Contains(t, "="):
+		return SelectorRefusal(path, "the clusters it runs on", t)
+	case strings.Contains(t, "/"):
+		return PinnedRefRefusal(path, "the environment offering", t)
+	}
+	return refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("write a cluster label as label=value, such as region=eu, or an environment offering pinned by digest, not %q", t))
+}
+
+// quantity is a Kubernetes resource quantity: a signed decimal number and
+// a binary (Ki..Ei) or decimal (m, k..E) suffix or an exponent.
+var quantity = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([KMGTPE]i|[mkMGTPE]|[eE][+-]?[0-9]+)?$`)
+
+// QuantityRefusal refuses v as a Kubernetes resource quantity of what (the
+// CPU for all services together). Empty takes the limit off. nil when it
+// holds.
+func QuantityRefusal(path, what, v string) *refusal.Refusal {
+	if t := strings.TrimSpace(v); t != "" && !quantity.MatchString(t) {
+		return refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("%q is no quantity for %s: use a number with an optional unit, such as 4, 500m or 64Gi", t, what))
+	}
+	return nil
+}
+
+// lifetime is a number of days, 1d to 9999d.
+var lifetime = regexp.MustCompile(`^[1-9][0-9]{0,3}d$`)
+
+// LifetimeRefusal refuses v as a number of days, 1d to 9999d. Empty caps
+// none. nil when it holds.
+func LifetimeRefusal(path, v string) *refusal.Refusal {
+	if t := strings.TrimSpace(v); t != "" && !lifetime.MatchString(t) {
+		return refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("write days, such as 14d, at most 9999d, not %q", t))
 	}
 	return nil
 }
@@ -222,6 +295,14 @@ func CheckField(rule FieldRule, path, what, v string, held ...string) []refusal.
 		r = cmpRefusal(LabelRefusal(path, v), TakenRefusal(path, what, v, held))
 	case RuleEntity:
 		r = EntityRefusal(path, what, v, held)
+	case RulePinnedRef:
+		r = PinnedRefRefusal(path, what, v)
+	case RuleRunsOn:
+		r = RunsOnRefusal(path, v)
+	case RuleQuantity:
+		r = QuantityRefusal(path, what, v)
+	case RuleLifetime:
+		r = LifetimeRefusal(path, v)
 	default:
 		r = refusal.New(refusal.ArgumentInvalid, "rule", fmt.Sprintf("%q is no field rule", rule))
 	}

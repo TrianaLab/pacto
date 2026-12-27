@@ -165,7 +165,7 @@ describe('P3: a draft belongs to the object and revision it edits', () => {
     const { edCheck } = await import('./api/build.ts');
     const m = { rungs: [{ id: 'test', name: 'test' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'l', name: 'default', path: ['test', 'prod'], gates: {} }], blocks: {} } as never;
     const x = { envs: [{ id: 'test', name: 'test' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'l', name: 'default', path: ['test', 'prod'] }] };
-    expect(edCheck(m, x as never, 'l', 'test>prod', { t: 'window', days: ['mon'], hours: '09-17' } as never)).toBeNull();
+    edCheck(x as never, 'l', 'test>prod', { t: 'window', days: ['mon'], hours: '09-17' } as never);
     expect(edDiff(m, x as never)).toHaveLength(1);
   });
 

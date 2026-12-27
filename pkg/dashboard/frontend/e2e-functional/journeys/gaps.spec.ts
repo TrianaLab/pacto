@@ -541,7 +541,9 @@ test.describe('UC-ENVIRONMENTS', () => {
     const vis = (label: string | RegExp) => v.getByLabel(label).filter({ visible: true }).first();
     await selects(vis('Services that follow it'));
     { const r = vis('Services that follow it'); const lb = await r.getAttribute('aria-controls'); await r.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`, { hasText: 'domain =' }).click({ timeout: 3000 }); await edits(vis(/^Value$/), 'payments'); }
-    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('.ladp .ed-bad [data-refusal]').first(), 'Delete ladder is refused at its panel with LadderInUse while services follow it').toHaveAttribute('data-code', 'LadderInUse', { timeout: 3000 }); }
+    // Delete ladder goes into the draft; the platform map plan refuses it while services follow it (LadderInUse), shown at
+    // the ladder the panel keeps drawn (R15-forms: the server's verdict, never a client rule); Discard keeps the ladder
+    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('.ladp [data-ferr="ladder"] [data-refusal]').first(), 'Delete ladder is refused at its panel with LadderInUse while services follow it').toHaveAttribute('data-code', 'LadderInUse', { timeout: 5000 }); await page.locator('[data-bk-bar] [data-bk-discard]').click({ timeout: 3000 }); }
     // '+' between two steps opens the environment panel's create mode, named and placed there
     { await v.locator('.ladp [data-ld-ins]').nth(1).click({ timeout: 3000 }); await edits(v.locator('[data-envc-name]'), 'perf-e2e'); }
     await expect(page.locator('[data-bk-bar] [data-cf-review]'), 'the edit waits in the unsaved changes bar').toBeVisible({ timeout: 3000 });

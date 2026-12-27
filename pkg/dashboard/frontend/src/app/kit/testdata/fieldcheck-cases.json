@@ -388,6 +388,41 @@
     "message": "values.environments is required by this ladder and has no value"
   },
   {
+    "name": "a limit that is no quantity",
+    "form": "envpanel",
+    "input": {
+      "field": "pods",
+      "value": "lots"
+    },
+    "code": "ParameterOutOfRange",
+    "path": "lim.pods",
+    "message": "\"lots\" is no quantity for pods: use a number with an optional unit, such as 4, 500m or 64Gi"
+  },
+  {
+    "name": "a ladder renamed to a name another ladder holds",
+    "form": "ladderpanel",
+    "input": {
+      "held": [
+        "main"
+      ],
+      "name": "main"
+    },
+    "code": "NameTaken",
+    "path": "#name",
+    "message": "main already names another ladder: pick a new name"
+  },
+  {
+    "name": "a Runs on offering named by a tag",
+    "form": "envpanel",
+    "input": {
+      "field": "sel",
+      "value": "ghcr.io/acme/offerings/vcluster:1.0.0"
+    },
+    "code": "BlockRefNotPinned",
+    "path": "sel",
+    "message": "name the environment offering by its digest, such as registry.example.com/offerings/vcluster@sha256:…, not \"ghcr.io/acme/offerings/vcluster:1.0.0\": a tag may change what it resolves to"
+  },
+  {
     "name": "a range that is no semver range",
     "form": "fix",
     "input": {
