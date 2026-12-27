@@ -23,13 +23,18 @@ import (
 // live host answers for a start it cannot read.
 // A golden path start pins the origin to the revision of q's fleet it names,
 // as pacto init --from does.
-func demoNewService(c block.Change, q *fleet.Query) (p block.Plan, ok bool, err error) {
+func demoNewService(c block.Change, q *fleet.Query, bundle func(ref string) *contract.Bundle) (p block.Plan, ok bool, err error) {
 	s := c.Start
 	if s == nil || (s.Scratch == nil && s.External == nil && s.GoldenPath == nil && s.Workload == nil) {
 		return block.Plan{}, false, nil
 	}
 	if !contract.ValidServiceName(c.Name) {
 		return block.Plan{}, true, refusal.New(refusal.ArgumentInvalid, "name", "a new service is named in lower-case letters, digits and dashes")
+	}
+	if s.External != nil && s.External.Identity != "" {
+		if pl, ok, err := claimPlan(c, q, bundle); ok {
+			return pl, true, err // the contract standing for the system: the claim continues its series
+		}
 	}
 	fields, err := ownerField("name: "+c.Name+", version: 0.1.0", c.Owner)
 	if err != nil {

@@ -33,7 +33,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/externalid"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
-	"github.com/trianalab/pacto/v5/pkg/inferredcontract"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/signing"
@@ -104,7 +103,8 @@ type DeclareRequest struct {
 	draft string
 	// Owner and Name are set only on a claim (Service external:<identity>):
 	// the team the claim names as owner and the service name it publishes
-	// under (the identity's last segment when empty). Owner also names the
+	// under (when empty, ClaimName: the contract standing for the system in
+	// Fleet, else the identity's last segment). Owner also names the
 	// owner of an accepted offering (Service offering:<name>).
 	Owner, Name string
 	// Version, From and Detected are set only on an offering acceptance:
@@ -183,10 +183,13 @@ func (req DeclareRequest) claimed() (fleet.ExternalKey, bool) {
 	return fleet.ExternalKey(k), true
 }
 
-// claimName is the service name a claim publishes under.
-func (req DeclareRequest) claimName() string {
+// ClaimName is the service name a claim publishes under: req.Name, else
+// the contract that already stands for the claimed system in req.Fleet, so
+// the claim continues its series, else the identity's own name
+// (fleet.FleetSnapshot.ClaimName).
+func (req DeclareRequest) ClaimName() string {
 	k, _ := req.claimed()
-	return cmp.Or(req.Name, inferredcontract.ServiceName(k))
+	return cmp.Or(req.Name, req.Fleet.ClaimName(k))
 }
 
 // store is the registry req reads and writes through, listing each
@@ -379,7 +382,7 @@ type CreateError struct {
 func (e *CreateError) Unwrap() error { return e.DeclareError }
 
 // firstDeclaration is the version of a service its registry holds none of.
-const firstDeclaration = "0.1.0"
+const firstDeclaration = contract.FirstDeclaredVersion
 
 // plannedPerson is the asker of a planned declaration before the person
 // logs in: the declared record is rebuilt with the login's identity.
@@ -620,7 +623,7 @@ func inferredRepo(repo string) bool {
 // folder's, which a different --owner may not change. A claim with no owner
 // is refused: a claim exists to name one.
 func (pl *declarePlanner) claimNameOwner() (name, owner, offering string, err error) {
-	name, owner = pl.req.claimName(), pl.req.Owner
+	name, owner = pl.req.ClaimName(), pl.req.Owner
 	if pl.req.Dir != "" {
 		b, err := readLocalBundle(pl.req.Dir)
 		if err != nil {
@@ -904,8 +907,9 @@ func (pl *declarePlanner) judge(ctx context.Context, tm root.TrustedMaterial, di
 	return false, signer, cmp.Or(v.Reason, "signed by no publisher the installation trusts")
 }
 
-// checkBaseline refuses a baseline that names another bundle repository or
-// is below pactoVersion 2.5, the first a declaration's record has.
+// checkBaseline refuses a baseline that names another bundle repository or,
+// except for a claim, which migrates it, is below pactoVersion 2.5, the
+// first a declaration's record has.
 func (pl *declarePlanner) checkBaseline(base *contract.Bundle) error {
 	if err := cmp.Or(pl.checkExternalBaseline(base), pl.checkOfferingBaseline(base)); err != nil {
 		return err
@@ -914,19 +918,24 @@ func (pl *declarePlanner) checkBaseline(base *contract.Bundle) error {
 		return refusal.New(refusal.BundleRepoMismatch, "--registry", fmt.Sprintf("the baseline declares publish.bundle %s, not %s: declare with the registry it publishes to",
 			publish.Repo(pub.Bundle), pl.repo()))
 	}
-	if v := base.Contract.PactoVersion; contract.Older(v, "2.5") {
+	if v := base.Contract.PactoVersion; !pl.claiming && contract.Older(v, "2.5") { // a claim migrates its baseline (reclaim)
 		return refusal.New(refusal.BaselineNeedsMigration, pl.repo(), "the baseline is at pactoVersion "+v+", and a declaration needs 2.5 or newer: migrate it and publish it first").WithCLI("pacto migrate <dir>")
 	}
 	return nil
 }
 
 // checkExternalBaseline refuses a claim whose repository holds a service
-// that describes another external system, or none (Decision 5).
+// that describes another external system, or none (Decision 5), unless it
+// is the contract that already stands for the claimed system in the
+// caller's fleet (fleet.FleetSnapshot.Standing): the claim continues it.
 func (pl *declarePlanner) checkExternalBaseline(base *contract.Bundle) error {
-	if !pl.claiming || base.Contract.Service.External == string(pl.claim) {
+	svc := base.Contract.Service
+	if !pl.claiming || svc.External == string(pl.claim) {
 		return nil
 	}
-	svc := base.Contract.Service
+	if s := pl.req.Fleet.Standing(pl.claim); s != nil && svc.External == "" && s.Name == svc.Name {
+		return nil
+	}
 	return refusal.New(refusal.ExternalMismatch, "--name", fmt.Sprintf("%s already holds %s %s, which describes %s: claim with --name <other-name>",
 		pl.repo(), svc.Name, svc.Version, cmp.Or(svc.External, "no external")))
 }
@@ -960,7 +969,7 @@ func baselineDeploy(ctx context.Context, reg publish.Registry, base *contract.Bu
 // declaration and is kept as it is.
 func (pl *declarePlanner) redraft(ctx context.Context, base *contract.Bundle) error {
 	if pl.claiming {
-		return pl.reclaim(base)
+		return pl.reclaim(ctx, base)
 	}
 	if pl.offering {
 		pl.reoffer(base)
@@ -981,16 +990,20 @@ func (pl *declarePlanner) redraft(ctx context.Context, base *contract.Bundle) er
 	return pl.draft(ctx, pl.object, []string{ns})
 }
 
-// reclaim keeps the baseline of a re-claim with the claim's owner: its
-// pacto.yaml and files, the owner set to the one the claim names.
-func (pl *declarePlanner) reclaim(base *contract.Bundle) error {
+// reclaim continues the baseline of a claim (fleet.ContinueClaim): its
+// pacto.yaml and files, migrated to the current pactoVersion (a plan note
+// says so), describing the claimed system and owned by the claim's owner.
+// A baseline the migration cannot raise is refused.
+func (pl *declarePlanner) reclaim(ctx context.Context, base *contract.Bundle) error {
 	_ = os.RemoveAll(pl.dir)
-	owner := pl.folder.Service.Owner
-	// ponytail: the baseline parsed as a contract, so its service is a mapping.
-	pl.raw, _ = contract.SetServiceOwner(base.RawYAML, owner)
-	c := *base.Contract
-	c.Service.Owner = owner
-	pl.folder = &c
+	cc, err := fleet.ContinueClaim(ctx, base, pl.claim, pl.folder.Service.Owner, pl.s.env().now())
+	if err != nil {
+		return refusal.New(refusal.BaselineNeedsMigration, pl.repo(), err.Error()+": migrate it and publish it first").WithCLI("pacto migrate <dir>")
+	}
+	if cc.Note != "" {
+		pl.plan.Notes = append(pl.plan.Notes, cc.Note)
+	}
+	pl.raw, pl.folder = cc.Raw, cc.Contract
 	return pl.copyFolder(contract.WithoutInferredRecord(base.FS))
 }
 
@@ -1616,8 +1629,8 @@ func (req DeclareRequest) command(intent string) string {
 	}
 	if k, ok := req.claimed(); ok {
 		subject, owner, offering := "service", "", ""
-		if req.Name != "" {
-			subject += "/" + req.Name
+		if name := req.ClaimName(); req.Name != "" || name != k.ServiceName() {
+			subject += "/" + name // a standing contract's name, which a replay without the fleet would not choose
 		}
 		if req.FromDraft == "" {
 			owner, offering = cmp.Or(req.Owner, "<team>"), req.Offering
@@ -1728,7 +1741,7 @@ func (d *declaration) redeclare(dec *contract.InferredDeclaration) error {
 func (s *Service) fromDraft(ctx context.Context, req DeclareRequest) (*DeclarePlan, *declaration, error) {
 	name := req.Service
 	if _, ok := req.claimed(); ok {
-		name = req.claimName()
+		name = req.ClaimName()
 	}
 	if o, ok := req.offered(); ok {
 		name = o
@@ -1861,7 +1874,7 @@ func draftSubject(repo string, req DeclareRequest, dr *draftRead, rec *contract.
 		return err
 	}
 	if k, ok := req.claimed(); ok {
-		if rec.Declaration.InferredFrom != contract.ExternalInferredFrom(string(k)) || name != req.claimName() {
+		if rec.Declaration.InferredFrom != contract.ExternalInferredFrom(string(k)) || name != req.ClaimName() {
 			return refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" claims another system, not "+string(k))
 		}
 		return nil

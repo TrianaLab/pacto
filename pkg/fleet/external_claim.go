@@ -286,7 +286,10 @@ func (q *Query) unownedExternalAttention() []AttentionItem {
 // again under its own name. Incomplete sources make no claim unknown.
 func (q *Query) unownedWhy(k ExternalKey, rec *ExternalRecord) (reason, step string, action *NextAction) {
 	// a claim continues the contract that already stands for the system (its vendor's): one entity, one name
-	id, name := string(k), standingName(q.snap, rec)
+	id, name := string(k), ""
+	if svc := q.snap.Standing(k); svc != nil {
+		name = svc.Name
+	}
 	switch c := rec.Claim; {
 	case rec.Claimants > 1:
 		return strconv.Itoa(rec.Claimants) + " services claim it, so no claim counts", claimantsStep, nil
@@ -406,21 +409,6 @@ func (r *ExternalRecord) Owner() string {
 		return ""
 	}
 	return r.Claim.OwnerKey
-}
-
-// standingName is the name of the contract that stands for rec, its vendor's
-// first, "" when none does.
-func standingName(snap *FleetSnapshot, rec *ExternalRecord) string {
-	keys := slices.Sorted(maps.Keys(aliasServices(snap, rec)))
-	if v := vendorService(rec); v != "" {
-		keys = append([]ServiceKey{v}, keys...)
-	}
-	for _, k := range keys {
-		if s := snap.Services[k]; s != nil {
-			return s.Name
-		}
-	}
-	return ""
 }
 
 func vendorService(rec *ExternalRecord) ServiceKey {

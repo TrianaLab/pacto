@@ -2,13 +2,16 @@ package main
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"testing/fstest"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -27,27 +30,94 @@ const demoClaimNoDraft = "the demo claims an external system only with a person'
 const demoClaimPolicy = "The demo has no owner policy: on a cluster only a default approver of the installation's owner policy sets an external system's first owner"
 
 // demoClaim is the claim of one external system signed in this tab: its
-// owner, service name, version and the revision the fleet reads.
+// owner, service name and version, its pacto.yaml (text) and the other files
+// of the contract it continues, the note that says it migrates that
+// contract ("" for none) and the revision the fleet reads.
 type demoClaim struct {
 	owner, name, version string
-	n                    int // how many claims of this system the tab signed
+	text, note           string
+	files                map[string][]byte
 	rev                  fleet.RawRevision
 }
 
-// notName matches every character a service name may not hold.
-var notName = regexp.MustCompile(`[^a-z0-9-]`)
-
-// claimName is the service name a claim of id defaults to, as
-// inferredcontract.ServiceName names it.
-// ponytail: a copy, since that package links Kubernetes into the wasm build;
-// TestDemoClaimNameMatchesInferredContract keeps the two in step.
-func claimName(id fleet.ExternalKey) string {
-	seg := string(id)[strings.LastIndexByte(string(id), '/')+1:]
-	name := strings.Trim(notName.ReplaceAllString(seg, "-"), "-")
-	if len(name) > 63 {
-		name = strings.TrimRight(name[:63], "-")
+// newClaim is the claim of id for in.Owner, by the rule the server's claim
+// path follows (fleet.ClaimName, fleet.ContinueClaim): under the contract
+// that already stands for id in view, continuing its series from its newest
+// revision (or from the tab's own earlier claim under that name), else under
+// id's own name as the first version of its own series.
+func (d *demoDeclarer) newClaim(id fleet.ExternalKey, in dashboard.ClaimInput, view *fleet.Query) (demoClaim, error) {
+	snap := snapshotOf(view)
+	name := cmp.Or(in.Name, snap.ClaimName(id))
+	base := standingBundle(snap, d.bundle, id, name)
+	if prev := d.claims[id]; prev.rev.Bundle != nil && prev.name == name {
+		base = prev.rev.Bundle // the tab's own claim is the newest revision of the series
 	}
-	return name
+	if base == nil {
+		c := demoClaim{owner: in.Owner, name: name, version: contract.FirstDeclaredVersion}
+		c.text = fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %q\n  version: %q\n  external: %q\n  owner:\n    team: %q\n", contract.Current(), c.name, c.version, string(id), c.owner)
+		return c, nil
+	}
+	return continueClaim(base, id, name, in.Owner)
+}
+
+// snapshotOf is view's snapshot, read only; nil for no view.
+func snapshotOf(view *fleet.Query) *fleet.FleetSnapshot {
+	if view == nil {
+		return nil
+	}
+	return view.SnapshotForSerialization()
+}
+
+// standingBundle is the newest bundle of the contract named name that
+// stands for id in snap (fleet.FleetSnapshot.Standing), read through
+// bundle; nil when name is no such contract or the tab cannot read it.
+func standingBundle(snap *fleet.FleetSnapshot, bundle func(ref string) *contract.Bundle, id fleet.ExternalKey, name string) *contract.Bundle {
+	svc := snap.Standing(id)
+	if svc == nil || svc.Name != name || bundle == nil {
+		return nil
+	}
+	if r := fleet.NewestRevision(snap, svc, nil); r != nil {
+		return bundle(r.ResolvedRef)
+	}
+	return nil
+}
+
+// continueClaim is the claim of id under name for owner that continues
+// base (fleet.ContinueClaim): its pacto.yaml at the next version, base's
+// other files and the note that says it migrates base. A base the migration
+// cannot raise is refused as the server refuses it.
+func continueClaim(base *contract.Bundle, id fleet.ExternalKey, name, owner string) (demoClaim, error) {
+	cc, err := fleet.ContinueClaim(context.Background(), base, id, contract.Owner{Team: owner}, demoNow())
+	if err != nil {
+		return demoClaim{}, refusal.New(refusal.BaselineNeedsMigration, dashboard.RequestPath, err.Error()+": migrate it and publish it first").WithCLI("pacto migrate <dir>")
+	}
+	raw, _ := contract.SetServiceVersion(cc.Raw, cc.Version) // ponytail: cc.Raw parsed as a contract
+	files := adapterkit.FilesOf(contract.WithoutInferredRecord(base.FS))
+	delete(files, contractFile)
+	return demoClaim{owner: owner, name: name, version: cc.Version, note: cc.Note, text: string(raw), files: files}, nil
+}
+
+// claimPlan is the block plan of c, a claim of c.Start.External under
+// c.Name, when c.Name is the contract standing for that system in q: it
+// continues that contract's series (continueClaim), as the server's claim
+// path does. ok is false for any other name, whose claim starts its own
+// series (demoNewService).
+func claimPlan(c block.Change, q *fleet.Query, bundle func(ref string) *contract.Bundle) (block.Plan, bool, error) {
+	id := fleet.ExternalKey(c.Start.External.Identity)
+	base := standingBundle(snapshotOf(q), bundle, id, c.Name)
+	switch {
+	case base == nil:
+		return block.Plan{}, false, nil
+	case c.Owner == "":
+		return block.Plan{}, true, refusal.New(refusal.OwnerRequired, "owner", "claiming "+string(id)+" names its owner: set the owner team")
+	}
+	cl, err := continueClaim(base, id, c.Name, c.Owner)
+	if err != nil {
+		return block.Plan{}, true, err
+	}
+	files := maps.Clone(cl.files)
+	files[contractFile] = []byte(cl.text)
+	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files)}, true, nil
 }
 
 // person reports whether who signs as a person: an agent's service account
@@ -55,9 +125,10 @@ func claimName(id fleet.ExternalKey) string {
 func person(who string) bool { return who != "" && !strings.HasPrefix(who, "system:serviceaccount:") }
 
 // planClaim is what claiming id for in.Owner would publish, signed by who
-// through the simulated fresh login; back from it intent is the plan the
-// login was started for. The second result is the claim to record.
-func (d *demoDeclarer) planClaim(who string, id fleet.ExternalKey, in dashboard.ClaimInput, intent string) (*dashboard.DeclareAnswer, demoClaim) {
+// through the simulated fresh login, over the viewer's fleet view; back from
+// it intent is the plan the login was started for. The second result is the
+// claim to record.
+func (d *demoDeclarer) planClaim(who string, id fleet.ExternalKey, in dashboard.ClaimInput, intent string, view *fleet.Query) (*dashboard.DeclareAnswer, demoClaim) {
 	ans := &dashboard.DeclareAnswer{Write: dashboard.DeclareWrite{Available: true}, NoDraft: demoClaimNoDraft,
 		Signing: dashboard.DeclareSigning{Mode: "none", Reason: who + " is an agent: an agent writes drafts and a person signs a claim"}}
 	if person(who) {
@@ -67,26 +138,32 @@ func (d *demoDeclarer) planClaim(who string, id fleet.ExternalKey, in dashboard.
 		ans.Refusal = dashboard.Refused(refusal.New(refusal.OwnerRequired, dashboard.RequestPath, "name the team that owns "+string(id)).WithCLI("pacto block plan service --start external:" + string(id) + " --owner <team> --registry " + demoDeclareRegistry))
 		return ans, demoClaim{}
 	}
-	prev := d.claims[id]
-	c := demoClaim{owner: in.Owner, name: cmp.Or(in.Name, claimName(id)), n: prev.n + 1}
-	unchanged := prev.n > 0 && prev.owner == c.owner && prev.name == c.name
-	if unchanged {
-		c.n = prev.n // the same claim again plans the version it already is
+	c, err := d.newClaim(id, in, view)
+	if r := (*refusal.Refusal)(nil); errors.As(err, &r) { // continueClaim refuses with a refusal only
+		ans.Refusal = dashboard.Refused(r)
+		return ans, demoClaim{}
 	}
-	c.version = fmt.Sprintf("0.%d.0", c.n)
-	text, rec := claimTexts(id, c, who)
+	prev := d.claims[id]
+	unchanged := prev.rev.Bundle != nil && prev.owner == c.owner && prev.name == c.name
+	if unchanged {
+		c = prev // the same claim again plans the version it already is
+	}
+	rec := claimRecord(id, who)
 	p := &dashboard.DeclarePlan{Service: c.name, Version: c.version, BundleRepo: demoDeclareRegistry + "/" + c.name, State: contract.DeclarationDeclared,
 		InferredFrom: contract.ExternalInferredFrom(string(id)), Deploy: "none", Ranges: []dashboard.DeclareRange{}, Owner: c.owner,
 		Signer:     dashboard.DeclareSigner{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman, Source: "login"},
-		PolicyNote: demoClaimPolicy, Contract: dashboard.NewDeclareText([]byte(text)), Record: dashboard.NewDeclareText(rec.Marshal())}
+		PolicyNote: demoClaimPolicy, Contract: dashboard.NewDeclareText([]byte(c.text)), Record: dashboard.NewDeclareText(rec.Marshal())}
+	if c.note != "" {
+		p.Notes = []string{c.note}
+	}
 	p.IntentDigest = digestOf(p.Contract.Text + p.Record.Text)
 	if unchanged {
 		p.Unchanged = prev.version
 	}
 	ans.Plan = p
 	subject := "service"
-	if in.Name != "" {
-		subject += "/" + in.Name
+	if in.Name != "" || c.name != id.ServiceName() {
+		subject += "/" + c.name // a standing contract's name, as the server's claim command names it
 	}
 	ans.Command = "pacto block publish " + subject + " --start external:" + string(id) + " --owner " + c.owner
 	ans.Command += " --registry " + demoDeclareRegistry + " --intent " + p.IntentDigest
@@ -99,10 +176,10 @@ func (d *demoDeclarer) planClaim(who string, id fleet.ExternalKey, in dashboard.
 
 // acceptClaim publishes the claim plan who reviewed, signed by who: the
 // claimed revision joins the tab's fleet and nothing reaches a registry.
-func (d *demoDeclarer) acceptClaim(who string, id fleet.ExternalKey, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
+func (d *demoDeclarer) acceptClaim(who string, id fleet.ExternalKey, in dashboard.DeclareAcceptInput, view *fleet.Query) (*dashboard.DeclareAcceptAnswer, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	ans, c := d.planClaim(who, id, in.ClaimInput, in.IntentDigest)
+	ans, c := d.planClaim(who, id, in.ClaimInput, in.IntentDigest, view)
 	switch {
 	case in.Mode != "sign" || in.FromDraft != nil:
 		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.DraftNotOffered, dashboard.RequestPath, demoClaimNoDraft).WithCLI(ans.Command))}, nil
@@ -140,23 +217,23 @@ func (d *demoDeclarer) refoldLocked() error {
 	return d.claimed(revs)
 }
 
-// claimTexts are the pacto.yaml and pacto.inferred.yaml claim c of id
-// publishes, declared by who: the service, its version, the external it
-// describes and its owner, and a record naming external:<id>.
-func claimTexts(id fleet.ExternalKey, c demoClaim, who string) (string, *contract.InferredRecord) {
-	text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %q\n  version: %q\n  external: %q\n  owner:\n    team: %q\n", c.name, c.version, string(id), c.owner)
-	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: "4.6.0"},
+// claimRecord is the pacto.inferred.yaml of a claim of id declared by who:
+// a record naming external:<id>.
+func claimRecord(id fleet.ExternalKey, who string) *contract.InferredRecord {
+	return &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: "4.6.0"},
 		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
 			Asker:        contract.InferredSigner{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman},
 			InferredFrom: contract.ExternalInferredFrom(string(id))}}
-	return text, rec
 }
 
 // claimRevision is claim c of id as the fleet reads it from the default
 // registry, its signature checked as who's.
 func claimRevision(id fleet.ExternalKey, c demoClaim, who string) fleet.RawRevision {
-	text, rec := claimTexts(id, c, who)
-	fsys := fstest.MapFS{"pacto.yaml": {Data: []byte(text)}, contract.InferredRecordFile: {Data: rec.Marshal()}}
+	text := c.text
+	fsys := fstest.MapFS{"pacto.yaml": {Data: []byte(text)}, contract.InferredRecordFile: {Data: claimRecord(id, who).Marshal()}}
+	for path, data := range c.files {
+		fsys[path] = &fstest.MapFile{Data: data}
+	}
 	ct, doc, err := contract.ParseDocument([]byte(text))
 	if err != nil {
 		panic(err) // quoted values the route's patterns checked

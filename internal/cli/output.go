@@ -19,7 +19,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/graph"
-	"github.com/trianalab/pacto/v5/pkg/inferredcontract"
 	"github.com/trianalab/pacto/v5/pkg/sbom"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
@@ -644,7 +643,7 @@ func printExplainDeclaration(w io.Writer, result *app.ExplainResult) {
 		}
 		if id, ok := contract.InferredFromExternal(d.InferredFrom); ok {
 			accept = "pacto block plan service --start external:" + id
-			if result.Name != inferredcontract.ServiceName(fleet.ExternalKey(id)) {
+			if result.Name != fleet.ExternalKey(id).ServiceName() {
 				accept = "pacto block plan service/" + result.Name + " --start external:" + id
 			}
 		}

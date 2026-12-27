@@ -1245,6 +1245,11 @@ const (
 	DeclarationDraft    = "draft"
 )
 
+// FirstDeclaredVersion is the version of a service's first declaration: one
+// whose bundle repository holds no version yet, and a claim of an outside
+// system no contract stands for, which starts its own series.
+const FirstDeclaredVersion = "0.1.0"
+
 // The signer classes a declaration names (delivery's actor classes; human
 // is the person) and the issuer of an unsigned draft.
 const (

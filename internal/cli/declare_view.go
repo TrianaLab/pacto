@@ -76,22 +76,6 @@ func showsService(q *fleet.Query, service string) bool {
 	return err == nil
 }
 
-// claimerName is the name of the service view q shows claiming the external
-// system id; "" when it is unclaimed or q hides its claimer.
-func claimerName(q *fleet.Query, id string) string {
-	if q == nil {
-		return ""
-	}
-	ev, err := q.GetExternal(id)
-	if err != nil || ev.External.Claim == nil {
-		return ""
-	}
-	if s := q.SnapshotForSerialization().Services[ev.External.Claim.Service]; s != nil {
-		return s.Name
-	}
-	return ""
-}
-
 // baselineRefusal reports whether err is a refusal built from what the
 // published baseline holds: its tags and signers, publish section or
 // pactoVersion, the registry read of it, or a golden path's repository

@@ -58,7 +58,7 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 		}
 		return pl, err
 	}
-	if pl, ok, err := demoNewService(c, p.q()); ok {
+	if pl, ok, err := demoNewService(c, p.q(), func(ref string) *contract.Bundle { return p.byRef[ref] }); ok {
 		return pl, err
 	}
 	if c.Start == nil && envChange(c) {
