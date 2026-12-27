@@ -3,6 +3,7 @@
 import { teamKey } from './identity.ts';
 import type { write } from '../write.ts';
 import { clusterPending } from '../flows/states.ts';
+import { prodEnv } from '../states.ts';
 import { api, type ApiError, type ProductAttentionList, type ProductOverview } from '../../../lib/api.ts';
 import { actions, openAct, canAct, mayNow, objRef, OP_VERB, door, type Verb } from '../../kit/acting.ts';
 import type { Problem, ActionPlan } from '../../kit/prompts.ts';
@@ -427,7 +428,7 @@ export function installPalette(wait = 200) {
         // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):
         // its prod-tier Stage, else its one Stage
         // R8-10: with no environment named and no production Stage, each of its Stages (up to three) brings its operations
-        const stagesOf = new Map(await Promise.all(named.map(async (n) => [n, await Promise.all([readEnvironments({ service: n }), readSteps(n).catch(() => null)]).then(([e, steps]) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; const one = want ? m.find((x) => x.environment === want || t[x.environment] === (want === 'production' ? 'prod' : want)) : m.find((x) => t[x.environment] === 'prod'); return (one ? [one] : want ? [] : m.slice(0, 3)).map((x) => stageStateOf(x, stepOfStage(steps, stepKey(x)))); }, () => [])] as const)));
+        const stagesOf = new Map(await Promise.all(named.map(async (n) => [n, await Promise.all([readEnvironments({ service: n }), readSteps(n).catch(() => null)]).then(([e, steps]) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; const one = want ? m.find((x) => x.environment === want || (prodEnv(want) ? prodEnv(x.environment, t) : t[x.environment] === want)) : m.find((x) => prodEnv(x.environment, t)); return (one ? [one] : want ? [] : m.slice(0, 3)).map((x) => stageStateOf(x, stepOfStage(steps, stepKey(x)))); }, () => [])] as const)));
         const stageOf = new Map([...stagesOf].map(([n, l]) => [n, l[0] ?? null] as const));
         // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
         // service named lists the boxes a backup covers (cold test 2, B4)

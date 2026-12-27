@@ -7,8 +7,10 @@
 // component (scripts and template expressions) and fails:
 // - a severity rank: indexOf/findIndex/lastIndexOf over a list of severity words (critical, high, medium, low), or an
 //   object that maps severity words to numbers;
-// - a production test on a name: a regex holding "prod" that tests (.test, .exec, .match, .search), or a string search
-//   (includes, startsWith, endsWith, indexOf, lastIndexOf, search, match) for a text holding "prod".
+// - a production test on a name: a regex holding "prod" that tests (.test, .exec, .match, .search), a string search
+//   (includes, startsWith, endsWith, indexOf, lastIndexOf, search, match) for a text holding "prod", or a value compared
+//   with 'prod'/'production' (===, !==, ==, !=, a switch case, a list of them searched): a served tier is read through
+//   the server's state words (is('environment.tier', tier, 'production')), never compared here.
 // RULES_SRC points it at another checkout (the pre-fix tree) to show it fails there.
 import { it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -24,6 +26,9 @@ const PROD = /prod/i;
 const TESTS = new Set(['test', 'exec', 'match', 'search']);
 const FINDS = new Set(['includes', 'startsWith', 'endsWith', 'indexOf', 'lastIndexOf', 'search', 'match']);
 const RANKS = new Set(['indexOf', 'findIndex', 'lastIndexOf']);
+// a production word a value is compared with: prod, production (any case)
+const PRODWORD = /^prod(uction)?$/i;
+const EQ = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
 const bare = (e: ts.Expression): ts.Expression => {
   while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
   return e;
@@ -48,7 +53,14 @@ export function offenders(rel: string, code: string): string[] {
       if (RANKS.has(m) && (sevList(on) || (ts.isIdentifier(on) && lists.has(on.text)))) bad.push(at(n, 'ranks severities'));
       if (TESTS.has(m) && ts.isRegularExpressionLiteral(on) && PROD.test(on.text)) bad.push(at(n, 'tests a name for prod'));
       if (FINDS.has(m) && arg && (PROD.test(text(arg) ?? '') || (ts.isRegularExpressionLiteral(arg) && PROD.test(arg.text)))) bad.push(at(n, 'tests a name for prod'));
+      // ['prod', 'production'].includes(env): a list of production words searched for a value
+      const list = bare(n.expression.expression);
+      if (FINDS.has(m) && ts.isArrayLiteralExpression(list) && list.elements.some((x) => PRODWORD.test(text(x) ?? ''))) bad.push(at(n, 'compares a name with prod'));
     }
+    // env === 'production', tier !== 'prod': a value compared with a production word
+    if (ts.isBinaryExpression(n) && EQ.has(n.operatorToken.kind) && (PRODWORD.test(text(bare(n.left)) ?? '') || PRODWORD.test(text(bare(n.right)) ?? ''))) bad.push(at(n, 'compares a name with prod'));
+    // switch (env) { case 'prod': ... }
+    if (ts.isCaseClause(n) && PRODWORD.test(text(bare(n.expression)) ?? '')) bad.push(at(n.expression, 'compares a name with prod'));
     if (ts.isObjectLiteralExpression(n)) {
       const ranked = n.properties.filter((p) => ts.isPropertyAssignment(p) && SEVS.has((ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : '')) && ts.isNumericLiteral(bare(p.initializer)));
       if (ranked.length >= 3) bad.push(at(n, 'ranks severities'));
@@ -92,7 +104,19 @@ it('the detector catches each shape of the class, whatever the names', () => {
   expect(n("const p = env.includes('prod') || env.startsWith('production') || env.match(/^prod/);")).toBe(3);
   expect(n("const order = (['critical', 'high', 'medium', 'low'] as const).findIndex((s) => s === x);")).toBe(1);
   expect(n('const R = { critical: 4, high: 3, medium: 2, low: 1 };')).toBe(1);
+  // plain equality of a name or a tier with a production word, in any of its forms
+  expect(n("const p = (at || env) === 'production' || tiers[e] === 'prod' || x !== 'PROD' || 'prod' == y;")).toBe(4);
+  expect(n("switch (env) { case 'production': break; case 'staging': break; }")).toBe(1);
+  expect(n("const p = ['prod', 'production'].includes(env);")).toBe(1);
   // a display order, a served tier and a rewrite of a name are no rule
   expect(n("const SEV = ['critical', 'high', 'medium', 'low']; const c = SEV.filter((k) => open[k]);")).toBe(0);
-  expect(n("const prod = tiers[env] === 'prod'; const s = n.replace(/^production \\((.*)\\)$/, 'production');")).toBe(0);
+  expect(n("const s = n.replace(/^production \\((.*)\\)$/, 'production'); const d = env ?? 'production';")).toBe(0);
+});
+
+it('prodEnv reads production from the served state words: a name production goes by, else the served tier (R15-fields)', async () => {
+  const { prodEnv } = await import('../data/states.ts');
+  expect([prodEnv('production'), prodEnv('prod'), prodEnv('preprod'), prodEnv('eu-prod'), prodEnv(undefined)]).toEqual([true, true, false, false, false]);
+  // eu-prod is production by the server's predicate, which it serves as the tier; preprod is a test tier
+  const tiers = { 'eu-prod': 'prod', preprod: 'test' };
+  expect([prodEnv('eu-prod', tiers), prodEnv('preprod', tiers), prodEnv('live', null)]).toEqual([true, false, false]);
 });

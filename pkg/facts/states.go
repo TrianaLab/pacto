@@ -1,5 +1,7 @@
 package facts
 
+import "github.com/trianalab/pacto/v5/pkg/fleet"
+
 // The server's state words (convergence round 2: domain state comes from the
 // server). What a state word of a record Pacto serves means for the
 // dashboard (an operation's Held, a gate result's accepted, a data box's
@@ -140,6 +142,12 @@ var States = map[string]map[string]Meaning{
 	"revision.class": {"breaking": m("err", ""), "held": m("warn", ""), "unknown": m("unknown", ""), "potential": m("unknown", ""), "*": m("ok", ""), "": m("ok", "")},
 	// where an affected revision runs, on the vulnerability ring: in production is a problem, anywhere else a warning
 	"affected.where": {"production": m("err", ""), "*": m("warn", ""), "": m("warn", "")},
+	// R15-fields: whether an environment is production is the server's one predicate (fleet.ProductionEnvironment): a
+	// tier the environments answer serves (environmentTiers) and a name production goes by on its own read as production
+	"environment.tier": {"prod": m("", "production", "production"), "test": m("", "test"), "dev": m("", "development")},
+	"environment.name": productionNames(),
+	// an environment's canonical name (fleet.CanonicalEnvironment: prod is production), so a page names one environment once
+	"environment.canonical": canonicalNames(),
 	// a contract section's completeness (declared, missing) and a capability's check by its producer
 	"completeness.section": {"missing": m("warn", "", "gap"), "declared": m("ok", "")},
 	"capability.check":     {"covered": m("ok", "covered"), "failing": m("err", "reported absent"), "*": m("unknown", "unknown"), "": m("unknown", "unknown")},
@@ -329,4 +337,22 @@ var States = map[string]map[string]Meaning{
 	"target.mark": {"current": m("ok", "✓"), "rolling": m("run", "→"), "held": m("warn", "▲"), "unknown": m("unknown", "?"), "*": m("unknown", "?"), "": m("unknown", "?")},
 	// a temporary environment's phase: its word (the hint names the environment, in the view)
 	"previewPhase.state": {"ready": m("ok", "ready", "ready"), "failed": m("err", "did not start", "failed"), "starting": m("wait", "starting"), "*": m("unknown", "state unknown")},
+}
+
+// productionNames is the environment.name field: each name production goes by on its own (fleet.ProductionNames).
+func productionNames() map[string]Meaning {
+	out := map[string]Meaning{}
+	for _, n := range fleet.ProductionNames() {
+		out[n] = m("", "production", "production")
+	}
+	return out
+}
+
+// canonicalNames is the environment.canonical field: each synonym read as its canonical name (fleet.EnvironmentSynonyms).
+func canonicalNames() map[string]Meaning {
+	out := map[string]Meaning{}
+	for k, v := range fleet.EnvironmentSynonyms() {
+		out[k] = m("", v)
+	}
+	return out
 }
