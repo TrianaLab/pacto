@@ -259,3 +259,33 @@ func TestHeldWriteOutlivesTheSession(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 }
+
+// TestTokenCallerDoesNotWithdrawALocalDraft (sec-c SEC-C3-AGENT-02): over
+// the shared /mcp a token or reviewed caller is refused NotAllowed on a
+// draft pacto block publish --draft wrote (author "local", source local),
+// and the draft stays pending.
+func TestTokenCallerDoesNotWithdrawALocalDraft(t *testing.T) {
+	st := draftStore(t, nil)
+	var viewErr error
+	b := draftServer(t, st, &viewErr)
+	d, err := st.Put(t.Context(), blockdraft.Draft{Kind: block.KindService, Name: "orders", Change: block.Change{Kind: block.KindService, Name: "orders", Registry: "reg.io/acme"},
+		Author: "local", AuthorSource: "local", ActorClass: ActorAgent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		ctx context.Context
+		req *mcpsdk.CallToolRequest
+	}{
+		{t.Context(), &mcpsdk.CallToolRequest{Extra: &mcpsdk.RequestExtra{TokenInfo: &auth.TokenInfo{UserID: "mallory"}}}},
+		{WithCaller(t.Context(), "mallory"), &mcpsdk.CallToolRequest{}},
+	} {
+		_, _, err := blockWithdraw(c.ctx, c.req, b, blockWithdrawArgs{ID: d.ID})
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.NotAllowed {
+			t.Fatalf("a remote caller withdrew a local draft: %v", err)
+		}
+	}
+	if got, err := st.Get(t.Context(), d.ID); err != nil || got.ID != d.ID {
+		t.Fatalf("the local draft is gone: %+v %v", got, err)
+	}
+}

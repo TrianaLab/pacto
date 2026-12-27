@@ -48,19 +48,26 @@ func CLIWriteIdentity(user string, agentClass bool, reviewErr error, agentName s
 }
 
 // MCPWriteIdentity is an MCP caller, as callerOf reads it (user, source):
-// an MCP caller is an agent.
+// an MCP caller is an agent. Only a stdio caller (source local) is the
+// local caller a local draft names; a token or reviewed caller of the
+// shared /mcp is never it (sec-c SEC-C3-AGENT-02).
 func MCPWriteIdentity(user, source string) WriteIdentity {
-	return WriteIdentity{User: user, Source: source, Local: IdentityLocal, Agent: true}
+	w := WriteIdentity{User: user, Source: source, Agent: true}
+	if source == IdentityLocal {
+		w.Local = IdentityLocal
+	}
+	return w
 }
 
 // MayWithdraw is whether w withdraws draft d, the one rule of every
-// surface: its author does (the caller, or the local caller a local draft
-// names), and a person the cluster or a token verified withdraws any; an
+// surface: its author does (the caller the draft names with the same
+// source, or the local caller a local draft names), and a person the cluster or a token verified withdraws any; an
 // agent withdraws only its own. NotAllowed names who wrote it and that a
 // person withdraws it.
 func (w WriteIdentity) MayWithdraw(d blockdraft.Draft) error {
 	switch {
-	case d.Author == w.User, d.AuthorSource == IdentityLocal && d.Author == w.Local:
+	case d.Author == w.User && d.AuthorSource == w.Source,
+		w.Local != "" && d.AuthorSource == IdentityLocal && d.Author == w.Local:
 		return nil
 	case !w.Agent && w.Source != IdentityLocal:
 		return nil

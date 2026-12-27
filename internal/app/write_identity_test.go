@@ -26,7 +26,6 @@ func TestWithdrawReadsOneRuleOnEverySurface(t *testing.T) {
 		own, any bool
 	}{
 		{"no cluster, stdio", CLIWriteIdentity("", false, noCluster, ""), MCPWriteIdentity("local", IdentityLocal), true, false},
-		{"a token's agent", CLIWriteIdentity("bot", true, nil, ""), MCPWriteIdentity("bot", IdentityToken), true, false},
 	} {
 		for _, d := range []blockdraft.Draft{own, other} {
 			c, m := tc.cli.MayWithdraw(d), tc.mcp.MayWithdraw(d)
@@ -46,5 +45,32 @@ func TestWithdrawReadsOneRuleOnEverySurface(t *testing.T) {
 	}
 	if a := CLIWriteIdentity("sa", true, nil, ""); a.MayWithdraw(other) == nil || a.MayWithdraw(own) != nil {
 		t.Fatal("an agent the cluster classed withdraws only its own")
+	}
+}
+
+// TestRemoteCallerIsNotTheLocalAuthor (sec-c SEC-C3-AGENT-02): a token or
+// reviewed caller of the shared /mcp is never the local caller, so it does
+// not withdraw a draft pacto block publish --draft or a stdio server wrote
+// (author "local" or a PACTO_AGENT name), nor a draft of the same name
+// another source wrote; its own draft it withdraws.
+func TestRemoteCallerIsNotTheLocalAuthor(t *testing.T) {
+	local := blockdraft.Draft{ID: "1", Author: LocalAuthor(""), AuthorSource: IdentityLocal}
+	named := blockdraft.Draft{ID: "2", Author: LocalAuthor("ci-bot"), AuthorSource: IdentityLocal}
+	for _, w := range []WriteIdentity{MCPWriteIdentity("mallory", IdentityToken), MCPWriteIdentity("mallory", IdentityReviewed),
+		MCPWriteIdentity("local", IdentityToken), MCPWriteIdentity("ci-bot", IdentityToken)} {
+		for _, d := range []blockdraft.Draft{local, named} {
+			if r, ok := refusal.As(w.MayWithdraw(d)); !ok || r.Code != refusal.NotAllowed {
+				t.Errorf("%+v withdrew %s's local draft: %v", w, d.Author, w.MayWithdraw(d))
+			}
+		}
+	}
+	own := blockdraft.Draft{ID: "3", Author: "mallory", AuthorSource: IdentityToken}
+	if err := MCPWriteIdentity("mallory", IdentityToken).MayWithdraw(own); err != nil {
+		t.Fatalf("a token caller withdraws its own draft: %v", err)
+	}
+	// The CLI, run on the machine that wrote its --draft, is that local
+	// caller whatever the cluster says.
+	if err := CLIWriteIdentity("bot", true, nil, "").MayWithdraw(local); err != nil {
+		t.Fatalf("the CLI withdraws its own --draft: %v", err)
 	}
 }
