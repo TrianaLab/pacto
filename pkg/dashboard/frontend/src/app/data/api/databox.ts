@@ -17,7 +17,7 @@ import { NO_PIT } from '../../kit/vocab.ts';
 import type { PaletteItem } from '../../ui.svelte.ts';
 import type { RequestStatus } from './offerings.ts';
 import type { VulnFacts, SevCounts } from '../verdict.ts';
-import { prereqsOf, blocksOfRevision, hostsByRule, type Prereq } from '../prereq.ts';
+import { prereqOf, hostsByRule, type Prereq } from '../prereq.ts';
 
 export type Backups = Awaited<ReturnType<typeof api.fleetBackups>>;
 // env: the environment the page acts in (the one asked for, else the first where it runs); blocked: each environment where
@@ -32,7 +32,7 @@ export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split
 type RevItems = { configurations?: { items?: { name?: string; ref?: string; values?: { items?: { key?: string; value?: string }[] | null } }[] | null }; interfaces?: { items?: { name?: string; type?: string; port?: number }[] | null }; environments?: { items?: { name: string }[] | null } };
 // the published revision of a service (pageRevision) as the fleet details it; null when Pacto could not read it
 const serviceOf = async (service: string) => {
-  // one list read per service, however many loaders ask at once (prereqsFor reads it beside revisionOf)
+  // one list read per service, however many loaders ask at once (gatewayFacts reads it beside revisionOf)
   const l = await cached(`databox:svc:${service}`, () => api.fleetEntities({ kinds: ['service'], name: service, limit: 5 }));
   const key = l.entities?.find((e) => e.label === service)?.key;
   // the detail reads entity.ts detail() keeps (det:<kind>:<key>): the service page that shows both reads each once
@@ -110,16 +110,14 @@ function blockLine(svc: string, how: 'add' | 'remove', name: string, b: { offeri
   return `${how === 'add' ? 'Creates' : 'Removes'} ${blockName(name, b.offering)}`;
 }
 // cold test 14 B3 and 17 B2: the one loader of a published revision's prerequisite findings (to: a digest; absent: the
-// service's current revision) in envs, read by the service page, the approve dialog and the decision page alike, so
-// they list the same findings, with each route's own address per environment and the service team as owner of its
-// workload change; [] when Pacto cannot read the revision
+// service's newest revision) in envs (none: where its targets run), read by the service page, the approve dialog, the
+// decision page and the builder's Review alike: the server's one rule (GET /api/fleet/prerequisites, pkg/prereq), each
+// route's own address per environment and the service team as owner of its workload change; [] when Pacto cannot read
+// the revision
 export async function prereqsFor(service: string, o: { to?: string; envs: readonly string[]; delivered?: boolean }): Promise<Prereq[]> {
-  const rev = o.to?.startsWith('sha256:') ? revDetail(`${service}@${o.to}`).then((x) => (x?.entity.kind === 'revision' ? (x as unknown as { revision: RevItems }).revision : null), () => null) : o.to ? Promise.resolve(null) : revisionOf(service);
-  const [r, d, m] = await Promise.all([rev, serviceOf(service).catch(() => null), loadIso(service).catch(() => null)]);
-  if (!r) return [];
-  const boxes = boxesFrom(r), gateways = await gatewayEnvs(boxes);
-  const hosts = Object.fromEntries(byRule(service, routeHosts(boxes, diffsOf(d)), gateways, o.envs).map((x) => [x.route, x.byEnv]));
-  return prereqsOf(blocksOfRevision(boxes, hosts), { svc: service, envs: o.envs, gateways, ...(m?.team ? { owner: m.team } : {}), ...(o.delivered ? { delivered: true } : {}) });
+  if (o.to && !o.to.startsWith('sha256:')) return [];
+  const v = await api.fleetPrerequisites(service, { ...(o.to ? { revision: o.to } : {}), environments: o.envs, ...(o.delivered ? { delivered: true } : {}) }).catch(() => null);
+  return (v?.findings ?? []).map(prereqOf);
 }
 // (the approve dialog before a delivery; delivered: the decision page once it delivered)
 export const prereqsAt = (service: string, to: string | undefined, envs: readonly string[], delivered = false): Promise<Prereq[]> => (to?.startsWith('sha256:') ? prereqsFor(service, { to, envs, delivered }) : Promise.resolve([]));
@@ -135,8 +133,8 @@ export async function waitingIn(service: string, env: string): Promise<{ name: s
 // the words of a delivery that landed while some of what it creates has not reported: "delivered, waiting for postgresql to
 // report (no report yet)"; '' when nothing waits
 export const waitingSaid = (ws: readonly { name: string; why: string }[]) => (ws.length ? `delivered, waiting for ${andList(ws.map((w) => w.name))} to report (${andList([...new Set(ws.map((w) => `${ws.length > 1 ? w.name + ': ' : ''}${w.why}`))])})` : '');
-// the environments each gateway the boxes route through runs in, as the prerequisite rule reads them (unread: absent)
-export async function gatewayEnvs(boxes: readonly { gateway: string }[]): Promise<Record<string, GatewayFacts | undefined>> {
+// what is read of each gateway the boxes route through (unread: absent), for each route's address per environment
+async function gatewayEnvs(boxes: readonly { gateway: string }[]): Promise<Record<string, GatewayFacts | undefined>> {
   const gs = [...new Set(boxes.map((b) => b.gateway).filter(Boolean))];
   return Object.fromEntries(await Promise.all(gs.map(async (g) => [g, (await gatewayFacts(g).catch(() => null)) ?? undefined] as const)));
 }
@@ -145,7 +143,7 @@ export async function boxesOf(service: string): Promise<ReturnType<typeof boxesF
   const r = await revisionOf(service);
   return r ? boxesFrom(r) : null;
 }
-// a revision's configurations as boxes: what boxesOf and the approve dialog's prerequisites (prereqsAt) both read
+// a revision's configurations as boxes, as boxesOf reads them
 function boxesFrom(r: RevItems) {
   const items = r.configurations?.items ?? [];
   const names = new Set(items.map((c) => c.name ?? ''));
@@ -187,8 +185,8 @@ export async function routesOf(service: string): Promise<RouteFacts[] | null> {
 // cold test 17 B2: each route's address in every environment its gateway has a base domain in, the host rule filling what
 // the differences of a revision not delivered yet do not show (hostsByRule), so the service page, the approve dialog and
 // Review name the same address per environment
-const byRule = (service: string, rs: RouteFacts[], gws: Readonly<Record<string, GatewayFacts | undefined>>, envs?: readonly string[]): RouteFacts[] =>
-  rs.map((x) => { const ds = gws[x.gateway]?.domains; return { ...x, byEnv: hostsByRule(service, x.host, envs ?? Object.keys(ds ?? {}), ds, x.byEnv) }; });
+const byRule = (service: string, rs: RouteFacts[], gws: Readonly<Record<string, GatewayFacts | undefined>>): RouteFacts[] =>
+  rs.map((x) => { const ds = gws[x.gateway]?.domains; return { ...x, byEnv: hostsByRule(service, x.host, Object.keys(ds ?? {}), ds, x.byEnv) }; });
 const diffsOf = (d: unknown): Diff[] => (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [];
 // each route configuration's gateway and its address in every environment whose values differ (the placement differences)
 function routeHosts(cfgs: readonly { name: string; gateway: string; values: Record<string, string> }[], diffs: readonly Diff[]): RouteFacts[] {
@@ -525,13 +523,16 @@ export const keepsNoBackup = (b: Backups | null) => !!b?.noBackup;
 // The warnings a missing backup raises in an environment (cold test 14 C5), from the stores' one record (noBackupIn): the
 // Data section's row, the header and the approve dialog say the same sentence and link to the same fix.
 // env: one environment (the approve dialog's), '' for every environment it lacks one in (the Data section's row)
-// the one sentence a missing backup says (cold test 15 C3): Review and publish, the Data section and the approve dialog
+// the one sentence a missing backup says (cold test 15 C3), over the server's noBackup (the fleet's one rule, which the
+// plan of a service change words the same for a block it adds): the Data section and the approve dialog
+// ponytail: the words are the dashboard's over the served flag, per environment; serve them on BackupsView when another
+// surface needs them
 export const noBackupSaid = (box: string, envs: readonly string[]) => `${box} keeps no backup in ${andList([...envs])}: if its data is lost there, nothing can bring it back. Add a backup before it runs there.`;
-export type Finding = { code: 'NoBackup'; box: string; envs: string[]; text: string; href: string };
-export function backupFindings(svc: string, stores: readonly Store[] | null, env = ''): Finding[] {
-  return (stores ?? []).flatMap((s): Finding[] => {
+export type NoBackupIn = { box: string; envs: string[]; text: string; href: string };
+export function backupFindings(svc: string, stores: readonly Store[] | null, env = ''): NoBackupIn[] {
+  return (stores ?? []).flatMap((s): NoBackupIn[] => {
     const envs = (s.noBackupIn ?? []).filter((e) => !env || e === env);
-    return envs.length ? [{ code: 'NoBackup', box: s.name, envs, href: addBackupHref(svc, s.name, envs[0]), text: noBackupSaid(s.name, envs) }] : [];
+    return envs.length ? [{ box: s.name, envs, href: addBackupHref(svc, s.name, envs[0]), text: noBackupSaid(s.name, envs) }] : [];
   });
 }
 // Where a box stands across its environments, worst first: Problem, Creating, Ready; '' when no report names it

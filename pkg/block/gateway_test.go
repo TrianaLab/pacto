@@ -220,7 +220,8 @@ func TestRouteServesNoEnvironment(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return p.Notes
+		// the prerequisites the route also needs (a gateway certificate) are TestPlanPrerequisites'
+		return slices.DeleteFunc(p.Notes, func(n Note) bool { return n.Code != refusal.RouteServesNoEnvironment })
 	}
 	apart := map[string][]string{"reg.io/acme/team-gw": {"dev", "staging"}, "reg.io/acme/edge-gw": {"dev"}, "reg.io/acme/orders": {"test", "prod"}}
 	n := plan(apart, "team-gw")

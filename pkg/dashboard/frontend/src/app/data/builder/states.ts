@@ -23,8 +23,6 @@ export const backupKept = runOk;
 export const phaseDone = (p: { state?: string } | null | undefined): boolean => p?.state === 'published';
 // a run of a data box that is past arriving (its words describe where it runs)
 export const runArrived = (r: { phase?: string } | null | undefined): boolean => !!r && r.phase !== 'arrives';
-// a prerequisite this change resolves
-export const prereqResolved = (p: { state?: string }): boolean => p.state === 'resolved';
 // a preview status that is not ready yet keeps its status and logs open
 export const previewReady = (s: { state?: string } | null | undefined): boolean => s?.state === 'ready';
 // a gate record or dependency that breaks its consumer

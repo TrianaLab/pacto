@@ -18,9 +18,9 @@ const canvas = (cert = false): Canvas => ({ env: 'prod', scope: 'svc', nodes: [
   { id: 'e', kind: 'claim', from: 's', to: 'db', pub: true },
   ...(cert ? [{ id: 'a', kind: 'attach' as const, from: 'crt', to: 'db' }] : []),
 ] });
-async function draw(c: Canvas, onchange = vi.fn(), disabled = false, envs: string[] = []) {
+async function draw(c: Canvas, onchange = vi.fn(), disabled = false, envs: string[] = [], dnsHosts: string[] = ['postgresql.svc.apps.example.io']) {
   vi.spyOn(api, 'blockConnection').mockResolvedValue({ keys: KEYS, secret: '{name}-app' } as never);
-  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'postgresql', env: 'prod', envs, fam: 'relational', disabled, onchange } });
+  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'postgresql', env: 'prod', envs, fam: 'relational', disabled, dnsHosts, onchange } });
   await tick(); await Promise.resolve(); flushSync();
   return onchange;
 }
@@ -132,10 +132,11 @@ it('R12-16: the panel never says the connection is encrypted on delivery alone w
   expect(t).not.toMatch(/Once you deliver, the connection is encrypted\./);
 });
 
-it('cold test 14 B3: an in-cluster host says it needs no DNS record', async () => {
+it('cold test 14 B3, R15-fields: the DNS sentence is the server\'s answer: a host no served finding names asks for no record', async () => {
   const c = canvas(true);
   const crt = c.nodes.find((n) => n.values?.host)!;
   crt.values = { ...crt.values, host: 'postgresql' };
-  await draw(c);
-  expect(document.querySelector('[data-cb-tls-dns]')?.textContent).toContain('postgresql resolves inside the cluster, so it needs no DNS record.');
+  await draw(c, vi.fn(), false, [], []);
+  expect(document.querySelector('[data-cb-tls-dns]')?.textContent).toBe('The host is the name the certificate is valid for.');
+  expect(document.querySelector('[data-cb-conn-tls]')?.textContent).not.toContain('its DNS record exists');
 });

@@ -1099,6 +1099,22 @@ func TestFleetGetBackups(t *testing.T) {
 	}
 }
 
+// TestFleetGetPrerequisites (R15-fields): with prerequisites, pacto_fleet_get
+// answers what a service's newest revision needs that Pacto does not make by
+// the one rule GET /api/fleet/prerequisites and a service plan answer;
+// without a service it is refused.
+func TestFleetGetPrerequisites(t *testing.T) {
+	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalPrerequisites(t)))
+	var v fleet.PrerequisitesView
+	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"service": "orders", "prerequisites": true}), &v)
+	if len(v.Findings) != 3 || v.Findings[0].Code != "GatewayCertMissing" || v.Findings[0].Who != "team edge" {
+		t.Fatalf("prerequisites = %+v", v)
+	}
+	if res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"prerequisites": true}); !res.IsError {
+		t.Fatal("prerequisites without a service")
+	}
+}
+
 // TestWithCheckout (cold test r13 M19): a service a local read found in a
 // folder is marked local with the name pacto_block_plan takes; a published
 // one is answered as it is.

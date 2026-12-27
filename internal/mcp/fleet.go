@@ -499,6 +499,8 @@ func fleetGetTool() *mcpsdk.Tool {
 			"errorBudget":  {Type: "boolean", Description: "For a service: also read, as this process's user, the error budget the delivery promoter last read on each of its Stages ('errorBudgets': each with remaining percent, source and asOf, or unknown with why; 'read' says how completely)"},
 			"backups": {Type: "string", Description: "With service, a configuration that claims PostgreSQL, a bucket or a volume: instead, its backups: the attached policy (null for none), what its offering restores, " +
 				"runs that succeeded or failed and the range a restore reaches; 'unread' says why runs are missing. Back up or restore with pacto_delivery_operation_plan"},
+			"prerequisites": {Type: "boolean", Description: "With service: instead, what its newest revision needs that Pacto does not make (DNS record, gateway running, gateway certificate, workload change), as pacto_block_plan answers a draft's prerequisites"},
+
 			"environment": {Type: "string", Description: "A preview's environment, preview-<id> (use instead of service): its owner, expires and ttlLeft, each box's state (ready, provisioning, failed or unknown, a route's url) and each connection's ok (null when unknown)"},
 		}, nil),
 	}
@@ -511,6 +513,7 @@ type fleetGetArgs struct {
 	Installation string `json:"installation"`
 	ErrorBudget  bool   `json:"errorBudget,omitempty"`
 	Backups      string `json:"backups,omitempty"`
+	Prereqs      bool   `json:"prerequisites,omitempty"`
 	Environment  string `json:"environment,omitempty"`
 }
 
@@ -535,6 +538,10 @@ func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader, backups fleet.Ba
 			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "name the service whose configuration backups names")
 		case a.Backups != "":
 			res, err = q.Backups(ctx, fleet.BackupsQuery{Service: a.Service, Configuration: a.Backups}, backups, time.Now())
+		case a.Prereqs && a.Service == "":
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "name the service whose prerequisites to read")
+		case a.Prereqs:
+			res, err = q.Prerequisites(fleet.PrerequisitesQuery{Service: a.Service})
 		case strings.HasPrefix(a.Service, fleet.ExternalSubjectPrefix):
 			res, err = q.GetExternal(a.Service)
 		case a.Service != "":

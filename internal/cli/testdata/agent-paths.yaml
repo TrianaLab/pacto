@@ -81,6 +81,7 @@ fleet-map-nodes: {tool: pacto_fleet_map}
 fleet-neighborhood: {tool: pacto_fleet_neighborhood}
 fleet-overview: {tool: pacto_fleet_overview}
 fleet-person: {tool: pacto_delivery_history}
+fleet-prerequisites: {tool: pacto_fleet_get} # with prerequisites: what the newest revision needs that Pacto does not make (the plan answers a draft's)
 fleet-providers: {tool: pacto_fleet_status}
 fleet-related: {tool: pacto_fleet_explain}
 fleet-revision-document: {tool: pacto_fleet_revision_document}

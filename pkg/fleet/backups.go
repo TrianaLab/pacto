@@ -4,19 +4,19 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // BackupFamily is the interface family of a backup offering.
-const BackupFamily = "backup"
+const BackupFamily = prereq.BackupFamily
 
 // The statuses of a BackupRun.
 const (
@@ -258,7 +258,7 @@ func (q *Query) runningIn(s *ServiceRecord, env string) *ContractRevision {
 // offering's interface family is backup; nil for none.
 func (q *Query) backupPolicy(rev *ContractRevision, box string) *BackupPolicy {
 	cfgs := rev.Contract.Configurations
-	for _, name := range valueStrings(cfgs[slices.IndexFunc(cfgs, func(c contract.Configuration) bool { return c.Name == box })].Values) {
+	for _, name := range prereq.ValueStrings(cfgs[slices.IndexFunc(cfgs, func(c contract.Configuration) bool { return c.Name == box })].Values) {
 		i := slices.IndexFunc(cfgs, func(c contract.Configuration) bool { return c.Name == name && name != box })
 		if i < 0 {
 			continue
@@ -275,27 +275,6 @@ func (q *Query) backupPolicy(rev *ContractRevision, box string) *BackupPolicy {
 			p.Retention = fmt.Sprint(days) + "d"
 		}
 		return p
-	}
-	return nil
-}
-
-// valueStrings are the string values of values, depth first in key order.
-func valueStrings(values any) []string {
-	switch v := values.(type) {
-	case string:
-		return []string{v}
-	case map[string]any:
-		var out []string
-		for _, k := range slices.Sorted(maps.Keys(v)) {
-			out = append(out, valueStrings(v[k])...)
-		}
-		return out
-	case []any:
-		var out []string
-		for _, e := range v {
-			out = append(out, valueStrings(e)...)
-		}
-		return out
 	}
 	return nil
 }
@@ -450,7 +429,7 @@ func BoxRuns(runs []BackupRun, service, env string, configurations ...string) []
 
 // ValueStrings is every string in values, a configuration's values, in key
 // order: the configuration names a box's values attach.
-func ValueStrings(values any) []string { return valueStrings(values) }
+func ValueStrings(values any) []string { return prereq.ValueStrings(values) }
 
 // claimPrefix is how the resource name of the claim of service's
 // configuration in env starts (delivery.ResourceName): a DNS label.

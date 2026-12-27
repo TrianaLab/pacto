@@ -9,13 +9,15 @@
   import { refusalOf } from '../../data/errors.ts';
   import { node, tlsVarsOn, secretName, envSuggest, tlsOf, tlsVars, tlsSnippets, tlsSecret, dnsWords, replacedBy, type Canvas, type CEdge } from './canvas.ts';
   import { copyText } from '../../ui.svelte.ts';
-  import { inCluster, portOf } from '../../data/prereq.ts';
+  import { portOf } from '../../data/prereq.ts';
   import { tokensOf } from '../../iso/geo.ts';
 
+  // dnsHosts: the hosts the served prerequisites say need a DNS record (HostNeedsDnsRecord, pkg/prereq): the panel never
+  // judges a host itself (R15-fields)
   // fam: the offering's interface family (relational, keyValue), which names the client setting a certificate turns on
   // domain: the consuming service's business domain, which the promoter's names carry (resourceName)
   // envs: every environment the service runs in, which the workload snippet's one Secret value covers (cold test 13 C3)
-  let { c, edge, offering, env, envs = [], fam = '', domain = '', disabled = false, onchange }: { c: Canvas; edge: CEdge; offering: string; env: string; envs?: readonly string[]; fam?: string; domain?: string; disabled?: boolean; onchange: (m: Record<string, string>) => void } = $props();
+  let { c, edge, offering, env, envs = [], fam = '', domain = '', disabled = false, dnsHosts = [], onchange }: { c: Canvas; edge: CEdge; offering: string; env: string; envs?: readonly string[]; fam?: string; domain?: string; disabled?: boolean; dnsHosts?: readonly string[]; onchange: (m: Record<string, string>) => void } = $props();
   type Conn = Awaited<ReturnType<typeof readConnection>>;
   let conn = $state<Conn | null>(null);
   let why = $state('');
@@ -43,7 +45,7 @@
   const tls = $derived(tlsOf(c, edge.to));
   // R12-16 (RC67): when the connection is encrypted, said once from the same facts the You change part reads (the DNS
   // record and the variables the app still has to switch to), so the panel never says encrypted and without TLS at once
-  const tlsSaid = (local: boolean, mustSwitch: boolean) => `The connection is encrypted once you deliver${local ? '' : ', its DNS record exists (see below)'}${mustSwitch ? ' and your app reads the TLS variables under You change; until then it connects without TLS' : ''}.`;
+  const tlsSaid = (noDns: boolean, mustSwitch: boolean) => `The connection is encrypted once you deliver${noDns ? '' : ', its DNS record exists (see below)'}${mustSwitch ? ' and your app reads the TLS variables under You change; until then it connects without TLS' : ''}.`;
   // each certificate's Secret in this environment, named after its claim as the promoter names it
   let secrets = $state<Record<string, string>>({});
   $effect(() => { const ts = tls, e = env, d = domain; void Promise.all(ts.map(async (t) => [t.cert, await tlsSecret(t, e, d)] as const)).then((xs) => { secrets = Object.fromEntries(xs); }); });
@@ -105,8 +107,8 @@
        the person changes in the workload, each with its snippet -->
   <!-- cold test 8 C6, 12 C2 and C3: what the certificate changes, from the one TLS record: what Pacto does, the variables
        the connection gains, where the host resolves, and the workload change as a snippet to copy -->
-  {#each tls as t (t.cert)}{@const vs = varsOf(t)}{@const sec = secrets[t.cert] ?? `${possessive(t.cert)} Secret`}{@const ss = snips[t.cert] ?? []}{@const cur = ss.find((x) => x.env === (snipEnv || env)) ?? ss[0]}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. {tlsSaid(inCluster(t.host), switches.length > 0)}</p>
-    <p class="more" data-cb-tls-dns>The host is the name the certificate is valid for. {inCluster(t.host) ? `${t.host} resolves inside the cluster, so it needs no DNS record.` : dnsWords(t.host, t.target)}</p>
+  {#each tls as t (t.cert)}{@const vs = varsOf(t)}{@const sec = secrets[t.cert] ?? `${possessive(t.cert)} Secret`}{@const ss = snips[t.cert] ?? []}{@const cur = ss.find((x) => x.env === (snipEnv || env)) ?? ss[0]}<div class="callout info" data-cb-conn-tls><p>{t.cert} protects this connection for <code class="mono">{t.host}</code>. {tlsSaid(!dnsHosts.includes(t.host), switches.length > 0)}</p>
+    <p class="more" data-cb-tls-dns>The host is the name the certificate is valid for.{dnsHosts.includes(t.host) ? ` ${dnsWords(t.host, t.target)}` : ''}</p>
     <p class="h4" data-cb-tls-pacto>Pacto delivers</p><ul>
       <li>The certificate for <code class="mono">{t.host}</code>{t.issuer ? `, signed by ${t.issuer}` : ''}, in the Secret <code class="mono" data-cb-tls-secret>{sec}</code> in {env}. Its key <code class="mono">ca.crt</code> is the CA file the app trusts.</li></ul>
     <p class="h4" data-cb-tls-you>You change</p>
