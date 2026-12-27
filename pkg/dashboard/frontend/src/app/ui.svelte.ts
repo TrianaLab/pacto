@@ -181,7 +181,7 @@ export async function copyText(text: string, msg = 'Prompt copied') {
 }
 
 // The theme (flow audit M1): the person's choice once they made one (saved, or ?theme= in the address, which is saved
-// too), else the system's light or dark setting, followed live until they pick. public/theme.js applies the same rule
+// too), else the system's light or dark setting, followed live until they pick. public/host.js applies the same rule
 // before first paint.
 export const THEME_KEY = 'pacto-theme';
 export const themeOf = (saved: string | null, asked: string | null, osDark: boolean): 'light' | 'dark' =>
