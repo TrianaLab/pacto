@@ -8,7 +8,7 @@ import { HOST_KEYS, seg } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
 import { builderHref } from './doors.ts';
 import { when as answer, type May } from './acting.ts';
-import { personName, zoneName } from '../../lib/format.ts';
+import { personName, zoneName, samePerson } from '../../lib/format.ts';
 import { noteShown } from '../../lib/live.svelte.ts';
 
 export { pathOf };
@@ -30,7 +30,7 @@ export { plural };
 // cold test 15 M7: a person named in a line (who asked, who decides): you when it is the person signed in, else the name
 // cold test 16 (r14 M7 done safely): the name comes from the one user formatter (personName, the people directory), never
 // capitalised from the identity, so two people who share a login before the @ never read as one
-export const personWord = (id = '', me = '') => (!id ? '' : me && id.replace(/^oidc:/, '').toLowerCase() === me.replace(/^oidc:/, '').toLowerCase() ? 'you' : personName(id));
+export const personWord = (id = '', me = '') => (!id ? '' : samePerson(id, me) ? 'you' : personName(id));
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 // orList: the same list as alternatives, 'retire, deprecate or remove'
 export const orList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);

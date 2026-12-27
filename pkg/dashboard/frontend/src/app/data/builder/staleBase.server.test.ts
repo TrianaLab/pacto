@@ -31,7 +31,7 @@ async function load() {
 it('publish, clear storage, reload: the person\'s own publish never reads as someone else\'s', async () => {
   const { publishedVersion, staleBase } = await load();
   const served = await publishedVersion(FX.service, FX.version);
-  expect(served.signers, 'the server names who signed it').toContain(FX.session.signsAs);
+  expect(served.state === 'read' ? served.signers : [], 'the server names who signed it').toContainEqual({ subject: FX.session.signsAs, class: 'human' });
   const base = { rev: '0.0.1' };
   expect(staleBase(base, served, FX.session.signsAs), 'the person\'s own publish').toBe('own');
   expect(staleBase(base, served, 'someone-else@example.com'), 'another person reading it').toBe('other');

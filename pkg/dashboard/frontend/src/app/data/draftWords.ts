@@ -1,6 +1,7 @@
 // A draft's words, one rule for every surface that lists one (Needs you, Home's Review, Pending drafts, the review dialog).
 import type { BlockDraftList } from '../../lib/api.ts';
 import { andList } from '../kit/kit.ts';
+import { samePerson } from '../../lib/format.ts';
 import { labelOf, inSentence } from '../kit/labels.ts';
 import { whoSaid, session } from '../../lib/session.svelte.ts';
 
@@ -29,4 +30,4 @@ export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields' | 'baseDige
 export const draftCredit = (d: Pick<Draft, 'author' | 'actorClass'> & { onBehalfOf?: string }) => (d.actorClass === 'agent' ? `an agent's draft, planned by ${d.author}${d.onBehalfOf ? ` for ${whoSaid(d.onBehalfOf)}` : ''}` : `proposed by ${whoSaid(d.author)}`);
 // R8-36: what a withdrawal tells the draft's author, per person: your own draft says nobody is told, never "its author"
 export const withdrawnSaid = (author: string | undefined, me = session.data?.user ?? ''): string =>
-  !author ? 'Whoever proposed it sees it withdrawn by you' : author.toLowerCase() === me.toLowerCase() ? 'It is your own draft: nobody else is told' : `${whoSaid(author)} sees it withdrawn by you`;
+  !author ? 'Whoever proposed it sees it withdrawn by you' : samePerson(author, me) ? 'It is your own draft: nobody else is told' : `${whoSaid(author)} sees it withdrawn by you`;

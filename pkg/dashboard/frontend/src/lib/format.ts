@@ -106,3 +106,9 @@ export function joinParts(parts: readonly (string | null | undefined | false)[] 
   const xs = (typeof parts === 'string' ? parts.split(/\s*·\s*/) : parts).map((p) => (p || '').trim()).filter(Boolean);
   return xs.filter((p, i) => !(p.toLowerCase() === 'unknown' && xs.slice(0, i).some((q) => /\bunknown\b/i.test(q)))).join(sep);
 }
+
+// samePerson (RC46): the one identity comparison: two names of one person, whatever their case and whether the login
+// prefix (oidc:) is written; an empty name is nobody. Who a draft is by, who signed a version and whose name reads "you"
+// all ask it, so no two answers tell one person apart differently (drafts.identity.property.test.ts).
+const personKey = (id: string): string => id.trim().replace(/^oidc:/i, '').toLowerCase();
+export const samePerson = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && !!personKey(a) && personKey(a) === personKey(b);

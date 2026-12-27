@@ -25,7 +25,7 @@
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { rowKeys } from '../../data/factRows.ts';
-  import { readPending, staleBase, publishedVersion } from '../../data/builder/drafts.ts';
+  import { readPending, staleBase, publishedVersion, publisherOf } from '../../data/builder/drafts.ts';
   import { identity } from '../../kit/human.ts';
   import { waitingOfferings, sharedOffered } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
@@ -265,8 +265,9 @@
       if (c.scope !== m.name) return;
       const sb = staleBase(c, served, session.data?.signsAs ?? '');
       if (sb === 'behind' || !rebase(c, m.name, served.version, { owner: m.team || undefined, domain: m.domain || undefined })) return;
-      if (sb === 'other') say(`${m.name} ${served.version} was published by ${identity(served.signers[0])} since this draft started: your changes now apply to ${served.version}.`);
+      if (sb === 'other') say(`${m.name} ${served.version} was published by ${identity(publisherOf(served))} since this draft started: your changes now apply to ${served.version}.`);
       else if (sb === 'unknown') say(`${m.name} ${served.version} was published since this draft started: your changes now apply to ${served.version}.`);
+      else if (sb === 'unread') say(`${m.name} ${served.version} was published since this draft started, and Pacto could not read who published it: your changes now apply to ${served.version}.`);
       keep();
     });
     // its interfaces, so a gateway can route one; and which neighbours are gateways. A service just published from a golden
