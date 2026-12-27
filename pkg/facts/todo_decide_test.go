@@ -83,12 +83,14 @@ func TestTodoViewOnlyDecidesNothing(t *testing.T) {
 // a person on a team reads the same draft.
 func TestTodoViewOnlyReviewsNothing(t *testing.T) {
 	ds := []Draft{{ID: "d1", Kind: "service", Name: "pay", Publishable: true}}
-	in := Input{Live: &Live{Drafts: func() ([]Draft, error) { return ds, nil }, Caller: &Caller{Mode: "shared", User: "val@example.com"}}}
-	if rows, known, _ := todoReview(in, Scope{Service: "pay"}); !known || len(rows) != 0 {
-		t.Errorf("view-only To review = %v known %v, want known and empty", rows, known)
+	snap, _ := fleet.Build(context.Background(), fleet.BuildOptions{})
+	in := Input{Q: fleet.NewQuery(snap), Live: &Live{Drafts: func() ([]Draft, error) { return ds, nil }, Caller: &Caller{Mode: "shared", User: "val@example.com"}}}
+	// the row's act is decided by MayOf in Compute (the fact's Act), never by the row reader
+	if f, _ := Compute(in, "todo.review", Scope{Service: "pay"}); !f.Known || f.Total != 0 {
+		t.Errorf("view-only To review = %v known %v, want known and empty", f.Rows, f.Known)
 	}
 	in.Live.Caller = &Caller{Mode: "shared", User: "alice@example.com", Teams: []string{"payments"}}
-	if rows, _, _ := todoReview(in, Scope{Service: "pay"}); len(rows) != 1 {
-		t.Errorf("a person on a team lost the draft: %v", rows)
+	if f, _ := Compute(in, "todo.review", Scope{Service: "pay"}); f.Total != 1 {
+		t.Errorf("a person on a team lost the draft: %v", f.Rows)
 	}
 }
