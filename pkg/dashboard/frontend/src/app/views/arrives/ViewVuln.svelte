@@ -35,8 +35,8 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import ExceptionForm from './ExceptionForm.svelte';
   import VexForm from './VexForm.svelte';
-  import { type Aud, vFacts, vLine, nOf, found, perService, gateVerdict, pkgOf, revOf, whereOf, isProd, reasonWords, scanAge, sevWords, scanAgeWords, type AffectedItem, type VGate, type ProductAffected } from '../../data/flows/reads.ts';
-  import { vulnFacts, vState, vulnHeading, ownerRevisions, vulnBar, exceptable } from '../../data/flows/vuln.ts';
+  import { type Aud, vFacts, vLine, nOf, found, perService, pkgOf, revOf, whereOf, reasonWords, scanAge, sevWords, scanAgeWords, type AffectedItem, type VGate, type ProductAffected } from '../../data/flows/reads.ts';
+  import { vulnFacts, vState, vulnHeading, ownerRevisions, vulnBar, exceptable, gateStrip } from '../../data/flows/vuln.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { promptOf, promptCtx } from '../../kit/prompts.ts';
   import { plural, withQ, q, localStamp, short } from '../../kit/kit.ts';
@@ -90,9 +90,12 @@
   const bar = $derived(vulnBar(c));
   const segs = $derived(bar.segs);
   const segMax = $derived(bar.max);
-  // the gate into production: each Stage step whose Stages declare gates.vulnerabilities, judged on the running revisions
-  const G0 = $derived((gates ?? []).find((g) => isProd(g.into)) ?? (gates ?? [])[0]);
-  const vg = $derived(G0 ? F.running.slice(0, 8).map((it) => ({ it, ...gateVerdict(it, G0) })) : []);
+  // R15-fields: the gate into production renders the verdicts the server serves on each running revision (pkg/delivery
+  // VulnerabilityVerdict, the promotion gate's own rule) and its production flag; the Code view shows that Stage's declaration
+  const strip = $derived(gateStrip(F.running));
+  const GE = $derived(strip.env);
+  const vg = $derived(strip.rows);
+  const G0 = $derived(GE ? (gates ?? []).find((g) => g.into === GE.environment) : undefined);
   const cmd = $derived(`pacto fleet affected ${id} -o yaml`);
   const readSpec = $derived(promptOf({ kind: 'advisory', name: id, goal: `Find every revision that carries ${id}, where it runs, its owner and its consumers`, payoff: 'the advisory is answered in minutes, with Unknown named instead of hidden', ev: [line, adv ? `as of ${adv.asOf}, ${adv.completeness}` : ''], codes: ['VulnerabilityUnknown', 'ScanTooOld'], cmd, mcp: `pacto_fleet_affected {query: "${id}"}`, scope: 'read-only', steps: ['Call pacto_fleet_affected; read asOf and completeness first.', 'Group the revisions by where they run; name each owner and the consumers that call them.', 'List VEX "not affected" separately and call a revision with no SBOM Unknown, never safe.'] }));
   const notifySpec = $derived(promptOf({ kind: 'advisory', name: id, goal: `Tell the owners of the ${factSaid(c.aff)} it affects about ${id}`, payoff: 'each owner knows what to upgrade, where it runs and who depends on it', ev: [line, ...(c.owners.state === 'known' ? c.owners.rows.map((o) => `owner ${o}`) : [`owners ${factSaid(c.owners)}: read them with pacto_fleet_affected`])], codes: [], cmd, mcp: `pacto_fleet_affected {query: "${id}"}`, scope: 'read-only', steps: ['Read the affected list with pacto_fleet_affected.', `Write each owner once with their revisions, where they run, the fixed version${fix ? ` (${pkg} ${fix})` : ''} and their consumers, through your own channel.`, 'Skip revisions a VEX statement marks not affected; ask the owner of an Unknown revision for an SBOM.'] }));
@@ -148,9 +151,10 @@
     <!-- the grouping (#639): where each revision runs, then VEX, then what Pacto could not read, never safe -->
     {#each vgroups as g (g.label)}<h3 class="vgrp">{g.label} <span class="more">{g.said}</span></h3><ul class="rows">{#each g.items as it (it.service)}{@const vs = vState(it)}{#if vs.unknown}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a></span><span class="r"><Sw status="unknown" word="Unknown, never safe" /></span><span class="s">{reasonWords(it.reason)} · runs in {where(it)} · owner {owner(it)}</span></li>{:else}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a> {revOf(it)}</span><span class="r"><Sw status={vs.sw} word={vs.word} /></span><span class="s">{pkgOf(it)} · runs in {where(it)} · owner {owner(it)} · {plural(it.consumers.total, 'consumer')}{it.exception ? ` · ${SECW.covered}, ${SECW.expires} ${it.exception.until}` : it.coveredBy === 'exception' ? ` · ${SECW.covered}` : ''}</span></li>{/if}{/each}</ul>{/each}
   </section>
-  {#if G0}<section class="sec" aria-labelledby="v-gate"><h2 class="h4" id="v-gate">At the gate into {G0.into} <span class="more">{sevWords(G0.th)} or above, scans no older than {scanAgeWords(G0.th)}</span></h2>
-    <ul class="vg-strip">{#each vg as g (g.it.service)}<li class="vg-b vg-{g.v}" data-code={g.code || undefined}><a href={svcHref(g.it)}><span class="vg-h"><span class="g g-{markOf('vulnGate.verdict', g.v)[0]}" aria-hidden="true">{glyphOf(markOf('vulnGate.verdict', g.v)[0])}</span><b title={g.it.service}>{g.it.service}</b><span>{revOf(g.it)}</span></span><span class="vg-v">{markOf('vulnGate.verdict', g.v)[1]}: {g.why}</span></a></li>{/each}</ul>
+  {#if GE}<section class="sec" aria-labelledby="v-gate"><h2 class="h4" id="v-gate">At the gate into {GE.environment} <span class="more">{sevWords({ severity: GE.minSeverity })} or above, scans no older than {scanAgeWords({ maxScanAge: GE.maxScanAge })}</span></h2>
+    <ul class="vg-strip">{#each vg as r (r.it.service)}{@const mk = markOf('vulnGate.verdict', r.g.result)}<li class="vg-b vg-{r.g.result.toLowerCase()}" data-code={r.g.code || undefined}><a href={svcHref(r.it)}><span class="vg-h"><span class="g g-{mk[0]}" aria-hidden="true">{glyphOf(mk[0])}</span><b title={r.it.service}>{r.it.service}</b><span>{revOf(r.it)}</span></span><span class="vg-v">{mk[1]}: {r.g.message}</span></a></li>{/each}</ul>
     <p class="more"><a href="#/delivery">Where the gate sits</a> · <a href="#/settings?open=security">Thresholds per environment</a></p></section>{/if}
+  {#if adv.gatesUnread}<p class="more" data-gates-unread>{adv.gatesUnread}</p>{/if}
   {#if aud}<AuditSection {...aud} ref="vulnerability/{id}" />{/if}
   <Tv><Table cols={[{ l: 'Service', w: '22%', v: (it) => it.service }, { l: 'Revision', w: '12%', v: (it) => revOf(it) }, { l: 'State', w: '16%', v: (it) => vState(it).word }, { l: 'Where', w: '22%', v: (it) => where(it) }, { l: 'Package', w: '12%', v: (it) => pkgOf(it) || 'Unknown' }, { l: 'Owner', w: '16%', v: (it) => owner(it) }]} rows={L.map((it) => ({ ...it, _muted: vState(it).vex }))} label="Affected revisions" page={+(p.get('page') || 1)} /><FactList k="cve.consumers" at={{ object: id }} per={50} page="cpage" label="Consumers">{#snippet list(rows)}<Table cols={[{ l: 'Consumer', w: '40%', v: (x) => x.name }, { l: 'Owner', w: '30%', v: (x) => x.owner || 'no owner' }, { l: 'Calls', w: '30%', v: (x) => x.via }]} rows={consOf(rows)} label="Consumers" per={50} />{/snippet}</FactList>{#if F.more}<p class="more">More revisions past this page: Ask an agent, at the top of the page, lists them all.</p>{/if}</Tv>
   <Cli s={cmd} mcp="pacto_fleet_affected" />

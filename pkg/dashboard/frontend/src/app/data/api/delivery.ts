@@ -813,8 +813,9 @@ function decisionPlanOf(p: NonNullable<ReturnType<typeof parse>>, h: Pending): A
   // a placement says whose approvals it waits for: the promoter's question, else its teams
   if (p.verb === 'approve' && isPromote(h.type)) facts.push(h.question ? ['Pacto asks', h.question] : ['Approvals', cap(approvalLine(h.owners ?? [], { asker: 'the person who asked' }))]);
   // a raise moves nothing, so it waits at no step: the readiness gate it leaves in place is the one into production on the
-  // service's ladder (the "Readiness gate ✓ 78, minimum 75 (production only)")
-  if (isRaise(h.type)) { const l = last?.ladders.find((x) => x.id === last?.toks.find((t) => t.svc === h.service)?.lad) ?? last?.ladders[0]; const i = l ? l.path.findIndex((e, n) => n > 0 && /prod/i.test(e)) : -1; const s = l && i > 0 ? stepGates(l.name, l.path[i - 1], l.path[i]) : null; const g = s?.state === 'known' ? s.gates.find((x) => x.type === 'readiness') : undefined; if (g) facts.push(['Readiness gate', `${wordOf('ladderGate.said', g.state)}: ${g.rule} (production only)`]); else if (s && s.state !== 'known') facts.push(['Readiness gate', s.state === 'loading' ? 'being read' : 'Pacto cannot tell']); }
+  // service's ladder (the "Readiness gate ✓ 78, minimum 75 (production only)"): the step whose served gates hold it, the
+  // server placing it on production steps (R15-fields), never a name read for prod
+  if (isRaise(h.type)) { const l = last?.ladders.find((x) => x.id === last?.toks.find((t) => t.svc === h.service)?.lad) ?? last?.ladders[0]; const steps = l ? l.path.slice(1).map((e, n) => stepGates(l.name, l.path[n], e)) : []; const s = steps.find((x) => x.state === 'known' && x.gates.some((y) => y.type === 'readiness')) ?? steps.find((x) => x.state !== 'known') ?? null; const g = s?.state === 'known' ? s.gates.find((x) => x.type === 'readiness') : undefined; if (g) facts.push(['Readiness gate', `${wordOf('ladderGate.said', g.state)}: ${g.rule} (production only)`]); else if (s && s.state !== 'known') facts.push(['Readiness gate', s.state === 'loading' ? 'being read' : 'Pacto cannot tell']); }
   facts.push(signerOf(caller));
   // the gates that apply to it are the server's evaluation of its step (decisionPlan adds them, readStepOf), never judged here
   const checks: Check[] = [];

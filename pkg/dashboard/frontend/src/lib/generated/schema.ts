@@ -1137,7 +1137,7 @@ export interface paths {
         };
         /**
          * Revisions a vulnerability affects
-         * @description Lists every revision, in your view, that a vulnerability (matched against signed scans) or a package range (matched against signed SBOMs) affects: where each runs, its owner and the services that depend on it. A revision a trusted VEX statement clears reads notAffected; one with no SBOM, no scan, a stale scan or unsigned evidence reads unknown with its reason, never clear. The summary counts every status before the status filter; a page continues with nextCursor.
+         * @description Lists every revision, in your view, that a vulnerability (matched against signed scans) or a package range (matched against signed SBOMs) affects: where each runs, its owner and the services that depend on it. A revision a trusted VEX statement clears reads notAffected; one with no SBOM, no scan, a stale scan or unsigned evidence reads unknown with its reason, never clear. Each item names what the vulnerability gate of each Stage of its service says of it (gates), the verdict a promote there gets; gatesUnread says why none is named. The summary counts every status before the status filter; a page continues with nextCursor.
          */
         get: operations["fleet-affected"];
         put?: never;
@@ -6651,6 +6651,24 @@ export interface components {
             /** @description The last day the exception covers, YYYY-MM-DD */
             until: string;
         };
+        "Fleet.AffectedGate": {
+            /**
+             * @description The refusal catalog code of a Fail or an Unknown
+             * @enum {string}
+             */
+            code?: "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned";
+            environment: string;
+            /** @description How old a scan may be: the installation's, or the Stage's where stricter */
+            maxScanAge: string;
+            /** @description What the gate says, in words */
+            message: string;
+            /** @description The lowest severity that refuses: the installation's, or the Stage's where stricter */
+            minSeverity: string;
+            /** @description The environment is production by its name (ProductionEnvironment); absent when it is not */
+            production?: boolean;
+            /** @enum {string} */
+            result: "Pass" | "Fail" | "Unknown";
+        };
         "Fleet.AffectedItem": {
             consumers: components["schemas"]["Fleet.AffectedConsumers"];
             /**
@@ -6661,11 +6679,15 @@ export interface components {
             /** @description The exception that covers the finding when coveredBy is exception */
             exception?: components["schemas"]["Fleet.AffectedException"];
             fixedIn?: string;
+            /** @description What pacto.vulnerabilities says of the revision on each Stage of its service that declares gates.vulnerabilities, once per environment: the verdict a promote there gets now */
+            gates?: components["schemas"]["Fleet.AffectedGate"][] | null;
             /** Format: date-time */
             lastScan?: string;
             owner?: string;
             /** @description The matching packages, at most 10 */
             packages?: components["schemas"]["Vuln.Package"][] | null;
+            /** @description A target that runs the revision is in production by its environment's name (ProductionEnvironment, the one production predicate), over every target, not only those runsIn lists; absent when none is */
+            production?: boolean;
             /**
              * @description Why the status is unknown
              * @enum {string}
@@ -12954,6 +12976,8 @@ export interface components {
             asOf: string;
             /** @enum {string} */
             completeness: "complete" | "partial";
+            /** @description Why no item names its vulnerability gates: the Stages or the installation's vulnerability settings could not be read; absent when they were read */
+            gatesUnread?: string;
             items: components["schemas"]["Fleet.AffectedItem"][] | null;
             /** @enum {string} */
             kind: "vulnerability" | "package";

@@ -35,7 +35,6 @@ export type { AffectedItem };
 // One vulnerability gate on a ladder step: the environment it guards and its threshold (severity and scan age), as the
 // Stages declare it; a field they leave out is the installation's, unknown here.
 export type VGate = { into: string; th: VThreshold; rule: string };
-export type Verdict = { v: 'pass' | 'blocked' | 'unknown'; code: string; why: string };
 
 // Every revision that carries the advisory (affected, under investigation or cleared by VEX), then the first 50 Unknown
 // ones: a fleet with no SBOMs answers hundreds of Unknown rows, which must never push a carrier off the page. The table
@@ -59,27 +58,8 @@ export function vGatesOf(env: DeliveryEnvironments): VGate[] {
 // vexOf: one revision's state for the advisory, read once from its status word (every surface of an advisory reads it here)
 const vex = (it: AffectedItem, flag: string) => is('affected.status', it.status, flag);
 export const vexOf = (it: AffectedItem) => ({ found: !vex(it, 'notfound'), unknown: vex(it, 'unknown'), vex: vex(it, 'vex'), investigating: vex(it, 'investigating'), open: vex(it, 'open'), affected: vex(it, 'affected') });
-const SEV = ['critical', 'high', 'medium', 'low'];
-// atLeast: a finding of unknown severity meets every threshold, as the promotion gate reads it
-const atLeast = (s: string | undefined, min: string) => !s || s === 'unknown' || SEV.indexOf(s) <= SEV.indexOf(min);
-// gateVerdict: what the Stage's vulnerability gate says about one revision for this advisory, with the refusal code
-// an agent gets (VulnerabilityBlocksPromotion, ScanTooOld, EvidenceUnsigned, VulnerabilityUnknown)
-// a gate whose severity is the installation's (not read here) cannot say whether a carrier blocks: unknown, never a pass
-export function gateVerdict(it: AffectedItem, g: VGate): Verdict {
-  const min = g.th.severity;
-  if (vexOf(it).affected && it.coveredBy !== 'exception' && !min) return { v: 'unknown', code: 'VulnerabilityUnknown', why: `${pkgOf(it)} carries it (${it.severity ?? 'unknown severity'}); the gate's severity is the installation's, which Pacto does not read here` };
-  if (vexOf(it).affected && it.coveredBy !== 'exception' && min && atLeast(it.severity, min))
-    return { v: 'blocked', code: 'VulnerabilityBlocksPromotion', why: `${pkgOf(it)} carries it (${it.severity ?? 'unknown severity'}); no VEX statement or exception covers it` };
-  if (vexOf(it).unknown) {
-    const code = it.reason === 'scanTooOld' ? 'ScanTooOld' : it.reason === 'evidenceUnsigned' ? 'EvidenceUnsigned' : 'VulnerabilityUnknown';
-    return { v: 'unknown', code, why: it.reason === 'noSbom' ? 'no SBOM, so Pacto cannot tell what it carries; waits for a person' : `${it.reason ?? 'unknown'}; waits for a person` };
-  }
-  return { v: 'pass', code: '', why: vexOf(it).vex ? 'a VEX statement says the vulnerable code does not run' : it.coveredBy === 'exception' ? 'covered by an exception' : `below ${sevWords(g.th)}` };
-}
-
 export const pkgOf = (it: AffectedItem) => (it.packages ?? []).map((p) => `${p.name}${p.version ? ' ' + p.version : ''}`).join(', ');
 export const revOf = (it: AffectedItem) => it.revision.version || it.revision.key.split('@').pop() || '';
-export const isProd = (env?: string) => /prod/i.test(env ?? '');
 // whereOf: where a revision runs, by environment, else by the namespace in the target key (cluster/namespace/kind/name);
 // a revision no target runs is published, not deployed
 export function whereOf(it: AffectedItem): string {

@@ -348,7 +348,7 @@ export type MapGate = { type: string; label: string; steps: number; rule: RuleWo
 // rules: which services follow each ladder, by its slug, as the published map's assignments say (one rule per ladder)
 // doc is the published platform map's own document (its limits, interfaces and maxLifetime stay as published unless the
 // draft changes them); bvals the values of each gate block by name, the rule its Edit gate opens with
-export type PlatformMap = { rungs: Rung[]; ladders: MapLadder[]; gates: MapGate[]; gateHolds?: Record<string, number | 'unknown'>; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>>; was?: NonNullable<PlatformMap> } | null;
+export type PlatformMap = { rungs: Rung[]; tiers?: Record<string, string>; ladders: MapLadder[]; gates: MapGate[]; gateHolds?: Record<string, number | 'unknown'>; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>>; was?: NonNullable<PlatformMap> } | null;
 // doc is the newest published platform map: a ladder or an environment it declares that no Stage follows yet is drawn too
 // (its gates the map's, none run yet), so Path to production draws the map a person published and a publish never drops
 // one; blocks types its gate blocks (gateBlocksOf).
@@ -370,7 +370,8 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = '', doc?: Record
     m.steps++;
     gates.set(g.type, m);
   }
-  return { rungs, ladders, gates: [...gates.values()], gateHolds: gateHoldsOf(env), asOf: env.asOf, completeness: env.completeness };
+  // tiers: the tier the server reads in each environment's name (environmentTiers; prod is delivery.ProductionEnvironment, R15-fields)
+  return { rungs, tiers: env.environmentTiers ?? {}, ladders, gates: [...gates.values()], gateHolds: gateHoldsOf(env), asOf: env.asOf, completeness: env.completeness };
 }
 const readEnv = () => readEnvironments({});
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown

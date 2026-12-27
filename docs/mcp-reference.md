@@ -131,7 +131,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | cli | `fleet overview` | 32768 | 200 | 600 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet offerings` | 4096 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet providers` | 4096 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
-| cli | `fleet affected` | 65536 | 300 | 1000 | --output-format json prints one page of 50 revisions; --page-size pages it |
+| cli | `fleet affected` | 69632 | 300 | 1000 | --output-format json prints one page of 50 revisions, each with its production flag and its vulnerability gate verdicts (R15-fields); --page-size pages it |
 | http | `fleet-related` | 12288 | 100 | 100 | the dashboard reads the whole answer; detail full a page per list |
 <!-- budgets:end -->
 

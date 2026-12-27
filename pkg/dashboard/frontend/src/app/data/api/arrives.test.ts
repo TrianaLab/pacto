@@ -466,7 +466,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(draw('#/vulnerabilities/CVE-1', { adv: { query: 'CVE-1', asOf: '', completeness: 'complete', items: [], total: 0, summary: { affected: 0, notAffected: 0, underInvestigation: 0, unknown: 2, notFound: 3 } } })).toContain('No signed SBOM carries CVE-1');
     expect(draw('#/repositories/github.com/o/r', { repo: null })).toContain('No repository named <bdi>github.com/o/r</bdi>');
     const adv = { query: 'CVE-1', asOf: '2026-12-01T00:00:00Z', completeness: 'complete', total: 2, summary: { affected: 1, notAffected: 1, underInvestigation: 0, unknown: 0, notFound: 0, services: 1, owners: 1, consumers: 0 }, items: [
-      { service: '<b>r</b>', serviceKey: 'service:r', revision: { key: 'r@1', version: '1.0.0' }, status: 'affected', severity: 'critical', fixedIn: '1.9.4', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [{ target: 't', environment: 'prod' }], runsInTotal: 1, owner: 'pay', consumers: { items: [], total: 0 } },
+      { service: '<b>r</b>', serviceKey: 'service:r', revision: { key: 'r@1', version: '1.0.0' }, status: 'affected', severity: 'critical', fixedIn: '1.9.4', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [{ target: 't', environment: 'prod' }], production: true, runsInTotal: 1, owner: 'pay', consumers: { items: [], total: 0 },
+        gates: [{ environment: 'prod', production: true, result: 'Fail', code: 'VulnerabilityBlocksPromotion', message: '1 vulnerabilities at or above critical: CVE-1', minSeverity: 'critical', maxScanAge: '168h' }] },
       { service: 'l', serviceKey: 'service:l', revision: { key: 'l@1', version: '2.0.0' }, status: 'notAffected', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [], runsInTotal: 0, consumers: { items: [], total: 0 } }] };
     // the advisory's counts are served (pkg/facts cve.*): the page draws what the facts answer, once they land
     const served: Record<string, [number, string]> = { 'cve.affected': [1, 'service'], 'cve.production': [1, 'service'], 'cve.vex': [1, 'service'], 'cve.owners': [1, 'owner'], 'cve.running': [1, 'service'] };
@@ -475,7 +476,10 @@ describe('the arrives-with routes (M10)', () => {
     for (let i = 0; i < 5; i++) await Promise.resolve();
     flushSync(); const v = document.body.innerHTML, vt = document.body.textContent ?? ''; unmount(app0); document.body.innerHTML = '';
     expect(v).toContain('1 service affected, 1 in production; 1 not affected (VEX)');
-    expect(v).toContain('VulnerabilityBlocksPromotion');
+    // R15-fields: the gate strip renders the served verdict, its code and words (pkg/delivery VulnerabilityVerdict)
+    expect(v).toMatch(/class="vg-b vg-fail" data-code="VulnerabilityBlocksPromotion"/);
+    expect(vt).toContain('blocked: 1 vulnerabilities at or above critical: CVE-1');
+    expect(vt).toContain('At the gate into prod critical or above, scans no older than 7 days');
     expect(v).toContain('Plan the upgrade');
     expect(vt).toContain('Notify 1 owner');
     expect(v).toContain('&lt;b&gt;r&lt;/b&gt;');

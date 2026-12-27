@@ -53,7 +53,10 @@ type AffectedAnswer struct {
 	Total        int             `json:"total" doc:"The items the status filter keeps, over every page"`
 	MaxScanAge   string          `json:"maxScanAge" doc:"The scan age applied, a Go duration: the query's, else the installation's vulnerabilities.scanMaxAge, else 168h"`
 	Items        []AffectedItem  `json:"items"`
-	NextOffset   *int            `json:"-"`
+	// GatesUnread is why each item's Gates are absent (R15-fields): the
+	// surface could not read the Stages' vulnerability gates.
+	GatesUnread string `json:"gatesUnread,omitempty" doc:"Why no item names its vulnerability gates: the Stages or the installation's vulnerability settings could not be read; absent when they were read"`
+	NextOffset  *int   `json:"-"`
 }
 
 // AffectedSummary counts the revisions in scope by status (before the
@@ -96,10 +99,14 @@ type AffectedItem struct {
 	Exception   *AffectedException `json:"exception,omitempty" doc:"The exception that covers the finding when coveredBy is exception"`
 	RunsIn      []AffectedTarget   `json:"runsIn"`
 	RunsInTotal int                `json:"runsInTotal"`
+	Production  bool               `json:"production,omitempty" doc:"A target that runs the revision is in production by its environment's name (ProductionEnvironment, the one production predicate), over every target, not only those runsIn lists; absent when none is"`
 	Owner       string             `json:"owner,omitempty"`
 	Consumers   AffectedConsumers  `json:"consumers"`
 	LastScan    time.Time          `json:"lastScan,omitzero"`
 	Scanner     string             `json:"scanner,omitempty"`
+	// Gates are the promotion gate's own verdicts (R15-fields): set by
+	// delivery.AffectedGates.Judge, never by Affected.
+	Gates []AffectedGate `json:"gates,omitempty" doc:"What pacto.vulnerabilities says of the revision on each Stage of its service that declares gates.vulnerabilities, once per environment: the verdict a promote there gets now"`
 
 	rev       *ContractRevision
 	consumers []ServiceKey
@@ -133,6 +140,25 @@ type AffectedTarget struct {
 	Target      TargetKey `json:"target"`
 	Environment string    `json:"environment,omitempty"`
 	Cluster     string    `json:"cluster,omitempty"`
+}
+
+// AffectedGate is what the vulnerability gate into one environment says of
+// an [AffectedItem]'s revision: the result, its refusal catalog code, the
+// gate's message and the limits it applied.
+type AffectedGate struct {
+	Environment string `json:"environment"`
+	Production  bool   `json:"production,omitempty" doc:"The environment is production by its name (ProductionEnvironment); absent when it is not"`
+	Result      string `json:"result" enum:"Pass,Fail,Unknown"`
+	Code        string `json:"code,omitempty" enum:"VulnerabilityBlocksPromotion,VulnerabilityUnknown,ScanTooOld,EvidenceUnsigned" doc:"The refusal catalog code of a Fail or an Unknown"`
+	Message     string `json:"message" doc:"What the gate says, in words"`
+	MinSeverity string `json:"minSeverity" doc:"The lowest severity that refuses: the installation's, or the Stage's where stricter"`
+	MaxScanAge  string `json:"maxScanAge" doc:"How old a scan may be: the installation's, or the Stage's where stricter"`
+}
+
+// Evidence is the signed evidence and the exceptions read for the item's
+// revision: what the promotion gate judges.
+func (it AffectedItem) Evidence() (vuln.Evidence, []vuln.Exception) {
+	return revisionEvidence(it.rev), it.rev.exceptions
 }
 
 // AffectedConsumers are the services that declare a dependency on the
@@ -257,6 +283,7 @@ func (q *Query) affectedItem(rev *ContractRevision, targets []*TargetRecord, vq 
 	runs := make([]AffectedTarget, 0, len(targets))
 	for _, t := range targets {
 		runs = append(runs, AffectedTarget{Target: t.Key, Environment: t.Environment, Cluster: t.Cluster})
+		it.Production = it.Production || ProductionEnvironment(t.Environment, nil)
 	}
 	slices.SortFunc(runs, func(a, b AffectedTarget) int { return cmp.Compare(a.Target, b.Target) })
 	it.RunsIn, it.RunsInTotal, _ = boundSlice(runs, MaxAffectedRunsIn)

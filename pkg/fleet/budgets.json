@@ -360,10 +360,10 @@
     {
       "surface": "cli",
       "read": "fleet affected",
-      "bytes": 65536,
+      "bytes": 69632,
       "ms3000": 300,
       "ms10000": 1000,
-      "note": "--output-format json prints one page of 50 revisions; --page-size pages it"
+      "note": "--output-format json prints one page of 50 revisions, each with its production flag and its vulnerability gate verdicts (R15-fields); --page-size pages it"
     },
     {
       "surface": "http",

@@ -4,8 +4,8 @@
 // SBOM or no fresh scan (summary.unknown), never the 3 a group shows or the rows of one page. A revision's state word,
 // tone and group are read here (vState), never inferred in the view.
 import type { Fact } from '../fact.svelte.ts';
-import { perService, isProd, reasonWords, whereOf, revOf, vexOf, type AffectedItem } from '../api/vulns.ts';
-import type { ProductAffected } from '../../../lib/api.ts';
+import { perService, reasonWords, whereOf, revOf, vexOf, type AffectedItem } from '../api/vulns.ts';
+import type { ProductAffected, AffectedGate } from '../../../lib/api.ts';
 
 export type Rows<T> = { rows: T[]; total: number };
 const rows = <T>(r: T[], total = r.length): Rows<T> => ({ rows: r, total });
@@ -14,7 +14,7 @@ export type Consumer = { name: string; owner: string; via: string; _muted?: bool
 // vState: one revision's state as every part of the page says it
 export type VState = { unknown: boolean; vex: boolean; open: boolean; word: string; sw: string; tone: string; group: string; ring: 'unknown' | 'notAffected' | 'affected'; where: 'none' | 'production' | 'running' };
 export function vState(it: AffectedItem): VState {
-  const R = it.runsIn ?? [], prod = R.some((r) => isProd(r.environment));
+  const R = it.runsIn ?? [], prod = !!it.production;
   const { unknown, vex, open, investigating } = vexOf(it);
   const tone = unknown ? 'unknown' : vex ? 'none' : prod ? 'err' : 'warn';
   const word = unknown ? `Unknown (${reasonWords(it.reason)})` : vex ? 'not affected (VEX)' : investigating ? 'under investigation' : 'affected';
@@ -30,7 +30,7 @@ export type VGroup = { label: string; items: AffectedItem[]; said: string };
 function groupsOf(S: AffectedItem[], unk: AffectedItem[]): VGroup[] {
   const m = new Map<string, { items: AffectedItem[]; more: boolean }>();
   const put = (k: string, it: AffectedItem, cap = Infinity) => { const g = m.get(k) ?? { items: [], more: false }; if (g.items.length < cap) g.items.push(it); else g.more = true; m.set(k, g); };
-  for (const it of S) { const R = it.runsIn ?? []; put(vexOf(it).vex ? 'Not affected (VEX)' : !R.length ? 'Not running' : R.some((r) => isProd(r.environment)) ? 'Runs in production' : `Runs in ${R[0].environment || R[0].target.split('/')[1] || R[0].target}`, it); }
+  for (const it of S) { const R = it.runsIn ?? []; put(vexOf(it).vex ? 'Not affected (VEX)' : !R.length ? 'Not running' : it.production ? 'Runs in production' : `Runs in ${R[0].environment || R[0].target.split('/')[1] || R[0].target}`, it); }
   for (const it of perService(unk)) put(`Unknown: ${reasonWords(it.reason)}`, it, 3);
   const rank = (k: string) => (k === 'Runs in production' ? 0 : k.startsWith('Runs in ') ? 1 : k === 'Not running' ? 2 : k.startsWith('Not affected') ? 3 : 4);
   return [...m].sort((a, b) => rank(a[0]) - rank(b[0])).map(([label, g]) => ({ label, items: g.items, said: g.more ? 'the first three shown' : '' }));
@@ -77,6 +77,16 @@ export function vulnBar(c: Record<'prod' | 'elsewhere' | 'none' | 'vex' | 'unk',
   // the bar's scale: its segments' widths end to end (a layout value, never a figure)
   let w = 0; for (const x of segs) w += x.w;
   return { segs, max: Math.max(1, w) };
+}
+
+// R15-fields: the gate strip renders the served verdicts (pkg/delivery VulnerabilityVerdict, the promotion gate's own
+// rule) of the running revisions; it shows the environment of the first gate the server marks production, else the first
+export type GateRow = { it: AffectedItem; g: AffectedGate };
+export function gateStrip(running: readonly AffectedItem[]): { env: AffectedGate | null; rows: GateRow[] } {
+  const all = running.flatMap((it) => it.gates ?? []);
+  const env = all.find((g) => g.production) ?? all[0] ?? null;
+  const rows = running.slice(0, 8).flatMap((it) => (it.gates ?? []).filter((g) => g.environment === env?.environment).map((g) => ({ it, g })));
+  return { env, rows };
 }
 
 // the records in force on one advisory's revisions, with their count: one exception per service (it covers every

@@ -7,6 +7,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
@@ -21,7 +22,7 @@ func fleetAffectedTool() *mcpsdk.Tool {
 			"scanTooOld, evidenceUnsigned, evidenceUnreadable, sbomTooLarge, versionUnreadable). Unknown is never clear: never say " +
 			"the fleet is safe while summary.unknown is above zero. summary counts every status before the status filter. " +
 			"Ordered affected, underInvestigation, unknown, notAffected, notFound, running first, then severity; page with cursor " +
-			"and page_size: pass nextCursor, with the same arguments, for the next page. Read-only.",
+			"and page_size (pass nextCursor, same arguments). gates: Stage gate verdicts. Read-only.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
 			"query":        {Type: "string", Description: "A vulnerability id such as CVE-2026-0001, or package@range such as openssl@<3.0.8 or pkg:npm/lodash@<4.17.21"},
 			"status":       {Type: "array", Items: "string", Description: "Only items with these statuses: affected, underInvestigation, unknown, notAffected, notFound"},
@@ -40,8 +41,9 @@ type fleetAffectedArgs struct {
 }
 
 // fleetAffectedHandler answers pacto_fleet_affected; a call that names no
-// scan age gets the installation's (cfg, nil reads none).
-func fleetAffectedHandler(q *fleet.Query, cfg func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState)) mcpsdk.ToolHandlerFor[fleetAffectedArgs, any] {
+// scan age gets the installation's (cfg, nil reads none). gates reads what
+// each revision's vulnerability gates judge it by (nil reads none).
+func fleetAffectedHandler(q *fleet.Query, cfg func(context.Context) (*fleet.InstallationDeclared, fleet.SourceState), gates AffectedGatesReader) mcpsdk.ToolHandlerFor[fleetAffectedArgs, any] {
 	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetAffectedArgs) (*mcpsdk.CallToolResult, any, error) {
 		aq := fleet.AffectedQuery{Query: a.Query, Status: a.Status, Running: a.Running}
 		if a.MaxScanAge != "" {
@@ -62,6 +64,11 @@ func fleetAffectedHandler(q *fleet.Query, cfg func(context.Context) (*fleet.Inst
 		if err != nil {
 			return nil, nil, err
 		}
+		g := delivery.AffectedGates{Unread: delivery.GatesUnread}
+		if gates != nil {
+			g = gates(ctx)
+		}
+		g.Judge(&res)
 		r, err := jsonResult(withNextCursor(res, pg, pg.offset+len(res.Items), res.NextOffset != nil))
 		return r, nil, err
 	}

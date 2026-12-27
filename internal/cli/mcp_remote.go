@@ -404,6 +404,7 @@ func remoteCallerFor(cmd *cobra.Command, svc *app.Service, version string, args 
 		}
 		rm.reads = mcpDeliveryReads(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)))
 		rm.live = mcpFactsLive(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)), true, nil)
+		rm.gates = mcpAffectedGates(id, rm.modes.Fleet, deliveryNarrowing(flagNamespaces(cmd)))
 		rm.installed, rm.installedAt = id.installedProbe(), id.installedAt()
 	}
 	if err = rm.serve(s); err != nil {
@@ -442,7 +443,9 @@ type remoteMCP struct {
 	authoring pactomcp.Authoring
 	reads     func(*app.Delivery, string) pactomcp.DeliveryReads
 	// live binds a caller's pacto_fleet_facts live readers (mcpFactsLive); nil reads none.
-	live        func(*app.Delivery, string) func(context.Context, *fleet.Query) *facts.Live
+	live func(*app.Delivery, string) func(context.Context, *fleet.Query) *facts.Live
+	// gates binds a caller's pacto_fleet_affected gate reader (mcpAffectedGates); nil reads none.
+	gates       func(*app.Delivery, string) pactomcp.AffectedGatesReader
 	installed   func(context.Context) (bool, error)
 	installedAt func() time.Time
 	// id is the dashboard's identity on its /mcp: members plan through it,
@@ -590,6 +593,9 @@ func (rm remoteMCP) callerModes(ctx context.Context) pactomcp.Modes {
 		if rm.live != nil && m.Fleet != nil { // this caller's live facts, as the dashboard reads them for them
 			fm := *m.Fleet
 			fm.Opts.Live = rm.live(who.delivery, remoteCallerKey(who.person))
+			if rm.gates != nil {
+				fm.Opts.AffectedGates = rm.gates(who.delivery, remoteCallerKey(who.person))
+			}
 			m.Fleet = &fm
 		}
 	}

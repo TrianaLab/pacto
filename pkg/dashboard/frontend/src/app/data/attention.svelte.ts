@@ -51,6 +51,8 @@ export type AttItem = {
   // a Decide item's version and environment: '2.2.0 is waiting for you at prod'; newer: the newer version of the same
   // service also waiting, which replaces this one (r4 C1)
   ver?: string; env?: string; newer?: string;
+  // prod: the server marks the environment production (environmentTiers prod, delivery.ProductionEnvironment; R15-fields)
+  prod?: boolean;
   // a promotion's operation, what its one change summary reads (cold test 16 C2: Home says what it ships and supersedes)
   move?: Move;
   // a Decide item's proposer and since when it waits, as the server read them (cold test 13 C8: the order To decide reads)
@@ -76,7 +78,7 @@ export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fi
 export const knownOf = (i: Pick<AttInput, 'known' | 'review' | 'served'>): Known => ({ decide: i.known?.decide !== false && i.served.decide != null, fix: i.known?.fix !== false && i.served.fix != null, review: !i.review || i.review.state === 'known' });
 // A change waiting at a Stage: the service, version and environment, and the op that asks.
 export type Move = Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'to' | 'from' | 'toVersion' | 'fromVersion'>;
-export type WaitingDecision = { key: string; svc: string; ver: string; env: string; type: string; title: string; why: string; href: string; acts: [string, string][]; by?: string; since?: string; move?: Move };
+export type WaitingDecision = { key: string; svc: string; ver: string; env: string; prod?: boolean; type: string; title: string; why: string; href: string; acts: [string, string][]; by?: string; since?: string; move?: Move };
 export type AttInput = {
   agent: boolean;
   // who acts may change nothing (lib/session.svelte.ts viewOnly, U02): the served To do asks nothing of them, and their
@@ -175,7 +177,7 @@ export function attentionOf(i: AttInput): Attention | null {
   // nothing, while its label says which version replaced it
   for (const d of promos) {
     const n = replacedBy(d), replaced = !!n;
-    add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: replaced ? d.acts.filter(([id]) => !/^(approve|accept):/.test(id)) : d.acts, ...(replaced ? { newer: n } : {}), by: d.by, since: d.since, ...(d.move && !replaced ? { move: d.move } : {}) });
+    add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, prod: d.prod, title: d.title, why: d.why, href: d.href, acts: replaced ? d.acts.filter(([id]) => !/^(approve|accept):/.test(id)) : d.acts, ...(replaced ? { newer: n } : {}), by: d.by, since: d.since, ...(d.move && !replaced ? { move: d.move } : {}) });
   }
   // a waiting change is a Decide item when a person can approve it; otherwise it is the Fix of the service that must change
   const decided = new Set(promos.map((d) => `${d.svc}\u0000${d.env}`));
@@ -196,7 +198,7 @@ export function attentionOf(i: AttInput): Attention | null {
     if (seenWait.has(w)) continue;
     add({ key: `fix:wait:${w.svc}:${w.env}`, group: 'fix', svc: w.svc, title: `${w.svc}: pass ${w.why}`, why: '', href: w.href, acts: [], keeps: keepsText(w) });
   }
-  for (const d of decs) if (!isPromo(d)) add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, op: d.type.split('/').pop(), title: d.title, why: d.why, href: d.href, acts: d.acts, by: d.by, since: d.since });
+  for (const d of decs) if (!isPromo(d)) add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, prod: d.prod, op: d.type.split('/').pop(), title: d.title, why: d.why, href: d.href, acts: d.acts, by: d.by, since: d.since });
   for (const d of i.drafts) add({ ...d, group: 'review', svc: '' });
   for (const x of i.extra ?? []) add(x);
   if (i.review?.state === 'known') for (const x of i.review.previews) add(x);
@@ -215,10 +217,10 @@ export function attentionOf(i: AttInput): Attention | null {
   // nearest to production first, and within each the newest first (cold test 13 C8: from the server's data, never the tab's)
   const mine = i.mine ?? new Set<string>();
   const own = (x: AttItem) => mine.has(`${x.svc}@${x.ver}`) || samePerson(x.by, i.me);
-  const rank = (x: AttItem) => (own(x) ? 0 : 100) + (x.newer ? 50 : 0) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (/prod/.test(x.env ?? '') ? 0 : 1);
+  const rank = (x: AttItem) => (own(x) ? 0 : 100) + (x.newer ? 50 : 0) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (x.prod ? 0 : 1);
   const decide = items.filter((x) => x.group === 'decide').sort((a, b) => rank(a) - rank(b) || (b.since ?? '').localeCompare(a.since ?? '')), review = items.filter((x) => x.group === 'review');
   const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
-  const pending = promos.filter((d) => acted.has(d.key) && !replacedBy(d)).map((d): AttItem => ({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: [] }));
+  const pending = promos.filter((d) => acted.has(d.key) && !replacedBy(d)).map((d): AttItem => ({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, prod: d.prod, title: d.title, why: d.why, href: d.href, acts: [] }));
   // R4-09 (RC60): a part Pacto could not read leaves the total unknown, never the sum of what answered
   const known = knownOf(i);
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, known, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
@@ -329,12 +331,13 @@ export function waitWhy(d: Pick<Held, 'question' | 'reason' | 'owners' | 'toVers
 // decision on) and the scope's changes on their way (in flight), each change once. Whether one offers Approve and Reject
 // is the server's answer per change (mayDecide: the inbox lists it), never decided here; which of them count, and which a
 // newer version replaces, is the served decisions.waiting (attentionOf, decideRows).
-export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: EnvOf = (ns) => ns): WaitingDecision[] {
+// prodOf: whether the server marks an environment production (the environments answer's environmentTiers, R15-fields)
+export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: EnvOf = (ns) => ns, prodOf: (env: string) => boolean = () => false): WaitingDecision[] {
   const all = new Map<string, WaitingDecision>();
   const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason' | 'owners' | 'actor' | 'since'> & Partial<Pick<Held, 'to' | 'from' | 'fromVersion'>>, may: boolean) => {
     const k = opKey(d.namespace, d.name); if (all.has(k)) return;
     const env = envOf(d.namespace, d.stage) || d.namespace;
-    all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, type: d.type ?? '', title: waitingTitle(d, env), why: waitWhy(d), href: decisionHref(d.namespace, d.name),
+    all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, prod: prodOf(env), type: d.type ?? '', title: waitingTitle(d, env), why: waitWhy(d), href: decisionHref(d.namespace, d.name),
       acts: may ? [[`approve:${k}`, 'Approve'], [`hold:${k}`, 'Reject']] : [], by: d.actor ?? '', since: d.since ?? '',
       ...(d.to ? { move: { namespace: d.namespace, name: d.name, service: d.service, stage: d.stage, to: d.to, from: d.from, toVersion: d.toVersion, fromVersion: d.fromVersion } } : {}) });
   };
@@ -428,7 +431,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
 type RawRead = Awaited<ReturnType<typeof import('./api/delivery.ts').readRaw>>;
 function decisionPart(raw: RawRead | null, inbox: boolean, part: { inbox: string; inflight: string }) {
   return {
-    decisions: decisionsOf(raw?.inflight ?? null, inbox ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? ''),
+    decisions: decisionsOf(raw?.inflight ?? null, inbox ? raw?.inbox ?? null : null, (ns, st) => raw?.all?.find((r) => r.namespace === ns && r.stage === st)?.environment ?? '', (e) => raw?.env.environmentTiers?.[e] === 'prod'),
     known: raw ? !raw.missing.some((m) => m === part.inbox || m === part.inflight) : null,
   };
 }
