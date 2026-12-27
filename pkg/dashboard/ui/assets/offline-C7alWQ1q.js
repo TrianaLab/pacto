@@ -1,0 +1,1 @@
+import{t as e}from"./EntityPage-5RbpFS67.js";import{oi as t}from"./index-C_--RUKP.js";import{o as n}from"./entity-BOylExER.js";var r=[t({match:()=>!0,load:n,view:e})];export{r as pages};
