@@ -219,3 +219,37 @@ it('R8-16: the cloud steps follow the account the endpoint names and use the rea
   expect(g.querySelector<HTMLInputElement>('[data-f="ep"]')!.value).toBe('gcp:123456789012');
   expect([...g.querySelectorAll('.su-steps pre')].map((x) => x.textContent).join('\n')).toContain('gcloud');
 });
+
+// R9-07, R15-forms: whether a scope is held, which one is free and which source holds it are the source plan's answer
+// (pkg/block ScopesOf, asked with the scopes the form offers), from the instances it judges ApplierOverlap against: the
+// form opens on the free scope, marks each held namespace "(taken)" and links the source that holds the scope it shows
+const srcNs = { ...src0, providers: { meta: { sources: [{ id: 'k8s-eu', kind: 'kubernetes', status: 'available', namespaces: ['payments', 'shop'] }] }, providers: [] } };
+const argoProdBlock = { name: 'argo-prod', values: { type: 'argocd', cluster: 'eu-prod', namespace: '*' } };
+it('R9-07: opens on the scope the plan says is free, marks the held ones taken and links the source holding the shown one', async () => {
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [argoProdBlock] } as never);
+  const held = [{ cluster: 'eu-prod', namespace: '*', by: 'argo-prod', type: 'argocd' }, { cluster: 'eu-prod', namespace: 'payments', by: 'argo-prod', type: 'argocd' }];
+  const plan = vi.spyOn(api, 'blockPlan').mockImplementation((async (c: { values: { namespace?: string } }) => ({ kind: 'source', declarations: '', scopes: { held, free: { cluster: 'eu-prod', namespace: 'shop' } },
+    refusals: c.values.namespace === 'payments' ? [{ code: 'ApplierOverlap', path: 'values.namespace', message: 'flux flux and argocd argo-prod both claim namespace payments of cluster eu-prod: give each applier its own namespaces' }] : [] })) as never);
+  const g = await openWith(srcNs, '#/sources/connect?kind=flux&step=2');
+  await settle();
+  expect(plan.mock.calls.at(-1)![0]).toMatchObject({ scopes: { clusters: ['eu-prod'], namespaces: ['*', 'payments', 'shop'] } });
+  expect(g.querySelector<HTMLSelectElement>('select[data-f="sns"]')!.value, 'the free scope the plan answers').toBe('shop');
+  const said = (v: string) => g.querySelector(`select[data-f="sns"] option[value="${v}"]`)!.textContent;
+  expect([said('*'), said('payments'), said('shop')]).toEqual(['every namespace (*) (taken)', 'payments (taken)', 'shop']);
+  expect(g.querySelector('#src-scl-e')!.hasAttribute('hidden')).toBe(true);
+  const sns = g.querySelector<HTMLSelectElement>('select[data-f="sns"]')!;
+  sns.value = 'payments'; sns.dispatchEvent(new Event('change', { bubbles: true })); await settle();
+  expect(g.querySelector('#src-scl-e')!.getAttribute('data-code')).toBe('ApplierOverlap');
+  expect(g.querySelector('a[data-src-edit-over="argo-prod"]')!.getAttribute('href')).toMatch(/kind=argocd.*name=argo-prod.*edit=1/);
+});
+// the class: the form never judges a scope from the sources it lists. Given published appliers that overlap but a plan
+// that answers no holder, it marks nothing taken, refuses nothing and opens on the first scope
+it('R15-forms: no scope is judged by the form: a plan that answers no holder leaves every scope free', async () => {
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [argoProdBlock] } as never);
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
+  const g = await openWith(srcNs, '#/sources/connect?kind=flux&step=2');
+  await settle();
+  expect([...g.querySelectorAll('select[data-f="sns"] option')].map((o) => o.textContent).join('|')).not.toContain('taken');
+  expect(g.querySelector<HTMLSelectElement>('select[data-f="sns"]')!.value).toBe('*');
+  expect(g.querySelector('#src-scl-e')!.hasAttribute('hidden')).toBe(true);
+});

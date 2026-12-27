@@ -286,6 +286,7 @@ type BlockChangeInput struct {
 	Edit                map[string]any            `json:"edit,omitempty" doc:"Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs) and attach, [{attachable, target}], which sets each attachable configuration's name at the input its target configuration takes (an empty target attaches to the service itself) or refuses AttachmentNotAccepted; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs"`
 	AcceptVulnerability *BlockAcceptVulnerability `json:"acceptVulnerability,omitempty" doc:"On a service with no start, the exception its owner accepts for one vulnerability in the newest published version"`
 	Origin              string                    `json:"origin,omitempty" enum:"canvas" doc:"canvas for a change the dashboard's service builder drew: an environment a ladder change adds denies by default (limits.defaultDeny)"`
+	Scopes              *block.ScopeQuery         `json:"scopes,omitempty" doc:"For an applier source: the clusters and namespaces the form offers its scope; the plan answers scopes, which another applier holds and the first free"`
 	ServiceKey          string                    `json:"serviceKey,omitempty" maxLength:"1024" doc:"The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one"`
 }
 
@@ -304,7 +305,9 @@ func (in BlockChangeInput) change() (block.Change, error) {
 	if v := in.AcceptVulnerability; v != nil {
 		a.AcceptVulnerability = &block.AcceptVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason, Withdraw: v.Withdraw}
 	}
-	return a.Change()
+	c, err := a.Change()
+	c.Scopes = in.Scopes
+	return c, err
 }
 
 // BlockPlan is what a change would publish, written nowhere.
@@ -333,6 +336,7 @@ type BlockPlan struct {
 	BaseFiles      map[string]string   `json:"baseFiles,omitempty" doc:"With base: that revision's other files, by path, for each path files names: what its review diffs files against"`
 	Changes        []block.FieldChange `json:"changes,omitempty" doc:"With base: every field the change sets against that revision, by dotted path, before and after in plain text, the declarations first, then each file's fields no earlier one named. The one diff every page, dialog and review shows"`
 	Joins          *BlockDraftView     `json:"joins,omitempty" doc:"For POST /api/block/drafts/ask/plan: your open draft on the same block this change joins, so the plan holds both"`
+	Scopes         *block.SourceScopes `json:"scopes,omitempty" doc:"For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against"`
 }
 
 // BlockLevelChange is a settings change of profile: from and to on the
@@ -641,14 +645,15 @@ func (s *Server) blockTest(ctx context.Context, k *block.Kernel, in BlockTestInp
 // The detail is the planner's own type, read by its JSON shape.
 func documentDetail(detail any, out *BlockPlan) {
 	var d struct {
-		Changed     []string          `json:"changed"`
-		NeedsPerson []string          `json:"needsPerson"`
-		OwnedBy     string            `json:"ownedBy"`
-		GitOpsPath  string            `json:"gitOpsPath"`
-		Level       *BlockLevelChange `json:"level"`
+		Changed     []string            `json:"changed"`
+		NeedsPerson []string            `json:"needsPerson"`
+		OwnedBy     string              `json:"ownedBy"`
+		GitOpsPath  string              `json:"gitOpsPath"`
+		Level       *BlockLevelChange   `json:"level"`
+		Scopes      *block.SourceScopes `json:"scopes"`
 	}
 	if raw, err := json.Marshal(detail); err == nil && json.Unmarshal(raw, &d) == nil {
-		out.Changed, out.PersonKeys, out.OwnedBy, out.GitOpsPath, out.Level = d.Changed, d.NeedsPerson, d.OwnedBy, d.GitOpsPath, d.Level
+		out.Changed, out.PersonKeys, out.OwnedBy, out.GitOpsPath, out.Level, out.Scopes = d.Changed, d.NeedsPerson, d.OwnedBy, d.GitOpsPath, d.Level, d.Scopes
 	}
 }
 

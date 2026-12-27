@@ -766,6 +766,7 @@ func blockRows() []surfaceRow {
 	const whyCLIPage = "the CLI moves on with the index's own position; MCP and the dashboard carry it in an opaque cursor"
 	const whyOutput = "the CLI prints text or JSON; MCP and the dashboard answer JSON"
 	const whyDetail = "the CLI prints the summary and the input schema together; MCP and the dashboard answer one view per call"
+	const whyScopes = "browser only: Connect offers a source's scopes as lists and the plan answers which another applier holds and the first free one; the CLI and MCP name one scope, which the plan refuses with ApplierOverlap"
 	const whyFieldCheck = "browser only: the dashboard says a field rule's refusal as the value is typed; the CLI and MCP apply the same rule (pkg/validation) where the value is written, so no command checks one value alone"
 	const whyCheckDoc = "pacto block check checks a block's document as pacto validate does; pacto_block_check and POST /api/block/check check a consumer's values against a published block"
 	const list, get = "GET /api/block/list", "GET /api/block/get"
@@ -835,6 +836,9 @@ func blockRows() []surfaceRow {
 			{"block publish --on-behalf-of", "pacto_block_publish.on_behalf_of", "", why},
 			{"", "", plan + " body.serviceKey", whyKey},
 			{"", "", pub + " body.serviceKey", whyKey},
+			// R15-forms: the scopes Connect offers an applier source, which its plan answers held and free
+			{"", "", plan + " body.scopes", whyScopes},
+			{"", "", pub + " body.scopes", whyScopes},
 			{"block publish --change-set", "pacto_block_publish.change_set", pub + " body.changeSet", ""},
 			{"", "", pubSet + " body.changeSet", whySet},
 			{"block publish --resume-from", "pacto_block_publish.resume_from", pubSet + " body.resumeFrom", ""},
@@ -907,9 +911,9 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
 		draftRows(whyOutput, whyKey),
 		body("", "", "POST /api/block/drafts/ask", "covered by pacto_block_plan: an agent's plan is kept as a pending draft; a person on the dashboard asks with the same change body as POST /api/block/plan",
-			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin"),
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes"),
 		body("", "", "POST /api/block/drafts/ask/plan", "covered by pacto_block_plan: the dashboard previews an ask on top of the open draft with the same change body as POST /api/block/plan, and writes nothing",
-			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin"),
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes"),
 		[]surfaceRow{{"block plan --without", "pacto_block_plan.without", plan + " body.without", why},
 			{"block publish --without", "", pub + " body.without", whyPub}},
 		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why},

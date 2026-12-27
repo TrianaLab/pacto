@@ -1,6 +1,7 @@
 package block
 
 import (
+	"cmp"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -202,6 +203,87 @@ func checkSourceDoc(s Source, others []Source, f Facts) (out []refusal.Refusal, 
 		}
 	}
 	return out, nil
+}
+
+// ScopeQuery is the scopes a form offers an applier source: the clusters
+// and the namespaces it lists. A source plan given one answers, from the
+// instances CheckSource judges overlap against, which of them another
+// applier holds and the first one free (ScopesOf).
+type ScopeQuery struct {
+	Clusters   []string `json:"clusters" maxItems:"256" doc:"The clusters the form offers"`
+	Namespaces []string `json:"namespaces" maxItems:"256" doc:"The namespaces the form offers; * is every namespace"`
+}
+
+// SourceScope is one cluster and namespace an applier source may claim.
+type SourceScope struct {
+	Cluster   string `json:"cluster"`
+	Namespace string `json:"namespace"`
+}
+
+// SourceHold is one scope another applier source already claims: its name
+// and type, what Data sources edits it by.
+type SourceHold struct {
+	Cluster   string `json:"cluster"`
+	Namespace string `json:"namespace"`
+	By        string `json:"by" doc:"The applier source that claims the scope"`
+	Type      string `json:"type" doc:"Its source type"`
+}
+
+// SourceScopes is what a source plan answers a ScopeQuery: every offered
+// scope another applier claims, and the first offered scope none claims
+// (the one the source wants first, then every namespace on each cluster in
+// turn), absent when every one is held.
+type SourceScopes struct {
+	Held []SourceHold `json:"held" doc:"Each offered scope another applier source claims, by the rule ApplierOverlap refuses with"`
+	Free *SourceScope `json:"free,omitempty" doc:"The first offered scope no applier source claims: the one the source names, else the wanted namespace on another cluster, else another namespace"`
+}
+
+// SourceDetail is a source plan's own detail: its answer to the change's
+// ScopeQuery.
+type SourceDetail struct {
+	Scopes *SourceScopes `json:"scopes,omitempty"`
+}
+
+// ScopesOf answers q for applier source s against others, the installation's
+// other instances, by the overlap rule CheckSource refuses with; nil for a
+// source that is no applier. The source's own cluster and namespace are
+// tried first.
+func ScopesOf(s Source, others []Source, q ScopeQuery) *SourceScopes {
+	if !slices.Contains(appliers, s.Type()) {
+		return nil
+	}
+	holder := func(cluster, ns string) *Source {
+		c := Source{Name: s.Name, Doc: map[string]any{"type": s.Type(), "cluster": cluster, "namespace": ns}}
+		for i, o := range others {
+			if o.Name != s.Name && claimsSame(c, o) {
+				return &others[i]
+			}
+		}
+		return nil
+	}
+	out := &SourceScopes{Held: []SourceHold{}}
+	for _, c := range q.Clusters {
+		for _, ns := range q.Namespaces {
+			if o := holder(c, ns); o != nil {
+				out.Held = append(out.Held, SourceHold{Cluster: c, Namespace: ns, By: o.Name, Type: o.Type()})
+			}
+		}
+	}
+	first := func(want string, xs []string) []string {
+		if !slices.Contains(xs, want) {
+			return xs
+		}
+		return append([]string{want}, slices.DeleteFunc(slices.Clone(xs), func(x string) bool { return x == want })...)
+	}
+	for _, ns := range first(cmp.Or(s.str("namespace"), "*"), q.Namespaces) {
+		for _, c := range first(s.str("cluster"), q.Clusters) {
+			if holder(c, ns) == nil {
+				out.Free = &SourceScope{Cluster: c, Namespace: ns}
+				return out
+			}
+		}
+	}
+	return out
 }
 
 // Overlaps are the applier overlaps among instances already published, by

@@ -30,3 +30,30 @@ func TestDemoSourcePlanner(t *testing.T) {
 		t.Fatalf("publish: %v, want PersonSigningUnavailable", err)
 	}
 }
+
+// TestDemoSourcePlannerJudgesTheTabsInstances (R15-forms): the demo plans a
+// source against the instances the tab lists, as an installation plans
+// against its own: a new connection under a held name is NameTaken, a
+// second applier on a scope another holds is ApplierOverlap, and the plan's
+// scopes answer names the holder and the first free scope.
+func TestDemoSourcePlannerJudgesTheTabsInstances(t *testing.T) {
+	k := demoBlockKernel(nil, nil)
+	plan := func(name string, values map[string]any, q *block.ScopeQuery) (block.Plan, *refusal.Refusal) {
+		p, err := k.PlanChange(context.Background(), block.Change{Kind: block.KindSource, Name: name, Action: block.ActionCreate, Scopes: q, Edit: &block.Edit{Values: values}})
+		var r *refusal.Refusal
+		errors.As(err, &r)
+		return p, r
+	}
+	if _, r := plan("registry-acme", map[string]any{"type": "registry", "ref": "ghcr.io/acme/more"}, nil); r == nil || r.Code != refusal.NameTaken || r.Path != "name" {
+		t.Fatalf("a held name: %+v, want NameTaken", r)
+	}
+	flux := map[string]any{"type": "flux", "cluster": demoHubName, "namespace": "*"}
+	p, r := plan("flux", flux, &block.ScopeQuery{Clusters: []string{demoHubName, "eu-prod"}, Namespaces: []string{"*", "payments", "shop"}})
+	if r == nil || r.Code != refusal.ApplierOverlap {
+		t.Fatalf("a scope argocd-payments holds: %+v, want ApplierOverlap", r)
+	}
+	d, _ := p.Detail.(block.SourceDetail)
+	if d.Scopes == nil || len(d.Scopes.Held) != 2 || d.Scopes.Held[0].By != "argocd-payments" || d.Scopes.Free == nil || *d.Scopes.Free != (block.SourceScope{Cluster: "eu-prod", Namespace: "*"}) {
+		t.Fatalf("the scopes: %+v", d.Scopes)
+	}
+}

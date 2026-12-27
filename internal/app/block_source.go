@@ -77,6 +77,9 @@ func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, s
 		src := block.Source{Name: c.Name, Doc: values, New: c.Action == block.ActionCreate}
 		refused, person := block.CheckSource(src, all, BlockCallerOf(ctx).Facts)
 		p.NeedsPerson = append(person, repointPerson(src, all)...)
+		if c.Scopes != nil {
+			p.Detail = block.SourceDetail{Scopes: block.ScopesOf(src, all, *c.Scopes)}
+		}
 		if len(refused) > 0 {
 			p.Refusals = refused
 			return p, d, &refused[0]

@@ -264,3 +264,28 @@ func TestCheckSourceSaysTheFieldByItsLabel(t *testing.T) {
 		t.Fatal("a source field's label is its schema title")
 	}
 }
+
+// TestScopesOf (R15-forms): the scopes a source plan answers come from the
+// overlap rule CheckSource refuses with: each offered scope another applier
+// claims, and the first free one, the source's own scope first.
+func TestScopesOf(t *testing.T) {
+	argo := Source{Name: "argo", Doc: map[string]any{"type": "argocd", "cluster": "hub", "namespace": "payments"}}
+	q := ScopeQuery{Clusters: []string{"hub", "eu"}, Namespaces: []string{"*", "payments", "shop"}}
+	if ScopesOf(Source{Name: "r", Doc: map[string]any{"type": "registry"}}, []Source{argo}, q) != nil {
+		t.Fatal("a source that is no applier holds no scope")
+	}
+	flux := Source{Name: "flux", Doc: map[string]any{"type": "flux", "cluster": "hub", "namespace": "shop"}}
+	got := ScopesOf(flux, []Source{argo, flux}, q)
+	if len(got.Held) != 2 || got.Held[0] != (SourceHold{Cluster: "hub", Namespace: "*", By: "argo", Type: "argocd"}) || got.Held[1].Namespace != "payments" {
+		t.Fatalf("held: %+v", got.Held)
+	}
+	if *got.Free != (SourceScope{Cluster: "hub", Namespace: "shop"}) {
+		t.Fatalf("the source's own free scope first: %+v", got.Free)
+	}
+	if got := ScopesOf(flux, []Source{argo}, ScopeQuery{Clusters: []string{"hub"}, Namespaces: []string{"payments"}}); got.Free != nil {
+		t.Fatalf("every offered scope held: %+v", got.Free)
+	}
+	if got := ScopesOf(Source{Name: "f", Doc: map[string]any{"type": "flux"}}, []Source{argo}, q); *got.Free != (SourceScope{Cluster: "eu", Namespace: "*"}) {
+		t.Fatalf("every namespace on the next cluster: %+v", got.Free)
+	}
+}

@@ -2836,6 +2836,30 @@ export interface components {
             partial?: string;
             schemaVersion?: string;
         };
+        "Block.ScopeQuery": {
+            /** @description The clusters the form offers */
+            clusters: string[] | null;
+            /** @description The namespaces the form offers; * is every namespace */
+            namespaces: string[] | null;
+        };
+        "Block.SourceHold": {
+            /** @description The applier source that claims the scope */
+            by: string;
+            cluster: string;
+            namespace: string;
+            /** @description Its source type */
+            type: string;
+        };
+        "Block.SourceScope": {
+            cluster: string;
+            namespace: string;
+        };
+        "Block.SourceScopes": {
+            /** @description The first offered scope no applier source claims: the one the source names, else the wanted namespace on another cluster, else another namespace */
+            free?: components["schemas"]["Block.SourceScope"];
+            /** @description Each offered scope another applier source claims, by the rule ApplierOverlap refuses with */
+            held: components["schemas"]["Block.SourceHold"][] | null;
+        };
         "Block.TouchedObject": {
             block?: string;
             /** @description The cluster the object lives on, by its id (the kube-system namespace UID); absent when the inventory could not read it */
@@ -2908,6 +2932,8 @@ export interface components {
             owner?: string;
             /** @description The registry the block is published under: the dashboard's (the default) or a path below it */
             registry?: string;
+            /** @description For an applier source: the clusters and namespaces the form offers its scope; the plan answers scopes, which another applier holds and the first free */
+            scopes?: components["schemas"]["Block.ScopeQuery"];
             /** @description The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one */
             serviceKey?: string;
             /** @description Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin, revision or adopt_live */
@@ -3188,6 +3214,8 @@ export interface components {
             render?: {
                 [key: string]: unknown;
             }[] | null;
+            /** @description For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against */
+            scopes?: components["schemas"]["Block.SourceScopes"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
             signTicket?: string;
         };
@@ -3286,6 +3314,8 @@ export interface components {
             owner?: string;
             /** @description The registry the block is published under: the dashboard's (the default) or a path below it */
             registry?: string;
+            /** @description For an applier source: the clusters and namespaces the form offers its scope; the plan answers scopes, which another applier holds and the first free */
+            scopes?: components["schemas"]["Block.ScopeQuery"];
             /** @description The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one */
             serviceKey?: string;
             /** @description Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin, revision or adopt_live */
@@ -5908,6 +5938,8 @@ export interface components {
             render?: {
                 [key: string]: unknown;
             }[] | null;
+            /** @description For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against */
+            scopes?: components["schemas"]["Block.SourceScopes"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
             signTicket?: string;
             /** Format: int64 */
