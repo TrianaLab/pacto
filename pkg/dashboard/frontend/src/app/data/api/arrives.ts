@@ -8,7 +8,7 @@ import { possessive } from '../../kit/words.ts';
 import { W } from '../../kit/words.ts';
 import { refusalOf } from '../errors.ts';
 import { refusalLine } from '../refusal.ts';
-import { sigOf, DRAWN_AS, NEW_LADDER, gateName, publishedSaid, BUILD_GOALS } from '../../kit/vocab.ts';
+import { sigOf, drawnAs, NEW_LADDER, gateName, publishedSaid, BUILD_GOALS } from '../../kit/vocab.ts';
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
@@ -274,20 +274,19 @@ type Installation = components['schemas']['Fleet.Installation'];
 type Registry = components['schemas']['Auditlog.RegistryState'];
 type Count = components['schemas']['Auditlog.Count'];
 
-export type RegistryData = { registries: Registry[]; kinds: Count[]; total: number; hidden: number; asOf: string; completeness: string } | null;
+export type RegistryData = { registries: Registry[]; kinds: Count[]; hidden: number; asOf: string; completeness: string } | null;
 
 // A read that fails is unknown: the page says so instead of failing whole.
 
 export const readRegistry = (): Promise<RegistryData> => soft(cached('arr:registry', () => api.audit({ limit: 1 }).then((a) => ({
-  registries: a.registries ?? [], kinds: a.facets?.kinds ?? [], total: a.total, hidden: a.hidden, asOf: a.asOf ?? '', completeness: a.completeness,
+  registries: a.registries ?? [], kinds: a.facets?.kinds ?? [], hidden: a.hidden, asOf: a.asOf ?? '', completeness: a.completeness,
 }))));
 // What the registry holds, regRepos(): one repository per kind of artifact the Audit log read, and the
 // records and evidence that attach to them as referrers in one more. A kind is a referrer when it records something
 // about an artifact (a signature, a decision, evidence) rather than being one.
 export const REFERRER_KINDS = new Set(['signature', 'decision', 'evidence', 'attestation', 'sbom', 'vex', 'record']);
 // obj: the one object a repository holds (an offering's own repository, oci://<registry>/platform/offerings/<name>);
-// rest: the objects split out of it into their own
-export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string; obj?: string; rest?: string[] };
+export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string; obj?: string };
 // what a repository holds, in its words (regRepos' q)
 const REPO_Q: Record<string, string> = { contract: 'one repository per service', offering: 'closed parameters, fixed or tunable', 'golden-path': 'the template teams start from',
   ladder: 'the ladder and temporary environments', records: 'referrers attached to the artifacts above' };
@@ -312,7 +311,7 @@ export function reposOf(kinds: Count[]): Repo[] {
   return [...all.filter((r) => r.k !== 'records'), ...all.filter((r) => r.k === 'records')];
 }
 export type RepoEvents = { events: components['schemas']['Auditlog.Event'][]; total: number } | null;
-// ponytail: the offerings' own repository (rest) still lists the split-out offerings' events too; the Audit log reads no
+// ponytail: the offerings' own repository still lists the split-out offerings' events too; the Audit log reads no
 // object exclusion yet
 export const readRepo = (r: Repo): Promise<RepoEvents> => soft(cached(`arr:repo:${r.k}`, () => api.audit({ kind: r.kinds, ...(r.obj ? { object: [r.obj] } : {}), limit: 6 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
 // Each declared offering keeps its own repository: the first two the catalog
@@ -326,7 +325,7 @@ export async function splitOfferings(repos: Repo[], declared: string[]): Promise
   if (!objs.length) return repos;
   const each = await Promise.all(objs.map(async (obj) => ({ ...o, k: 'offerings/' + obj, t: `Offering ${obj}`, obj, count: (await soft(api.audit({ kind: o.kinds, object: [obj], limit: 1 })))?.total ?? 0 })));
   // the rest is every offering's, its count the server's total for the kind (never a client subtraction of the parts)
-  return repos.flatMap((r) => (r === o ? [...each, ...(seen.size > objs.length ? [{ ...o, t: `${o.t}, every one`, rest: objs }] : [])] : [r]));
+  return repos.flatMap((r) => (r === o ? [...each, ...(seen.size > objs.length ? [{ ...o, t: `${o.t}, every one` }] : [])] : [r]));
 }
 // One version's events, the version drawer: the artifact itself and every record that refers to its digest.
 export const readVersionRefs = (digest: string): Promise<RepoEvents> => soft(cached(`arr:ver:${digest}`, () => api.audit({ match: digest, limit: 50 }).then((a) => ({ events: a.events ?? [], total: a.total }))));
@@ -347,7 +346,7 @@ export type MapGate = { type: string; label: string; steps: number; rule: RuleWo
 // rules: which services follow each ladder, by its slug, as the published map's assignments say (one rule per ladder)
 // doc is the published platform map's own document (its limits, interfaces and maxLifetime stay as published unless the
 // draft changes them); bvals the values of each gate block by name, the rule its Edit gate opens with
-export type PlatformMap = { rungs: Rung[]; tiers?: Record<string, string>; ladders: MapLadder[]; gates: MapGate[]; gateHolds?: Record<string, number | 'unknown'>; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>>; was?: NonNullable<PlatformMap> } | null;
+export type PlatformMap = { rungs: Rung[]; tiers?: Record<string, string>; ladders: MapLadder[]; gates: MapGate[]; gateHolds?: Record<string, number | 'unknown'>; asOf: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>>; was?: NonNullable<PlatformMap> } | null;
 // doc is the newest published platform map: a ladder or an environment it declares that no Stage follows yet is drawn too
 // (its gates the map's, none run yet), so Path to production draws the map a person published and a publish never drops
 // one; blocks types its gate blocks (gateBlocksOf).
@@ -361,7 +360,7 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = '', doc?: Record
     const path = (l.path as unknown[]).map((x) => idOf(String(x)) ?? String(x));
     if (ladders.some((x) => x.path.join('>') === path.join('>'))) continue;
     const gates = Object.fromEntries(Object.entries(l.gates ?? {}).map(([k, v]) => [k.split('>').map((x) => idOf(x) ?? x).join('>'), (Array.isArray(v) ? v : []).map(String).map((b) => { const t = blocks[b] ?? b; return { type: t, label: t, state: 'clear', rule: ruleWords(`Set by the gate block ${b} (the platform map's; no Stage runs it yet)`), stages: 0, block: b, platform: true }; })]));
-    ladders.push({ id: path.join('>'), name: l.name, colour: ladders.length % 6, path, gates, services: 0, provenance: 'declared', source: 'the platform map', gatesRead: true });
+    ladders.push({ id: path.join('>'), name: l.name, path, gates, services: 0, provenance: 'declared', source: 'the platform map', gatesRead: true });
   }
   const gates = new Map<string, MapGate>();
   for (const l of ladders) for (const gs of Object.values(l.gates)) for (const g of gs) {
@@ -370,7 +369,7 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = '', doc?: Record
     gates.set(g.type, m);
   }
   // tiers: the tier the server reads in each environment's name (environmentTiers; prod is delivery.ProductionEnvironment, R15-fields)
-  return { rungs, tiers: env.environmentTiers ?? {}, ladders, gates: [...gates.values()], gateHolds: gateHoldsOf(env), asOf: env.asOf, completeness: env.completeness };
+  return { rungs, tiers: env.environmentTiers ?? {}, ladders, gates: [...gates.values()], gateHolds: gateHoldsOf(env), asOf: env.asOf };
 }
 const readEnv = () => readEnvironments({});
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown
@@ -392,7 +391,7 @@ export function followsWords(m: PlatformMap): string | null {
 // block is drawn as waves, a vulnerability block as vuln, an approval as person): a step that names a block opens its gate
 export function gateBlocksOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, string> {
   // the list is newest first: the newest of each name wins
-  return Object.fromEntries((blocks ?? []).filter((b) => typeof b.values?.type === 'string').reverse().map((b) => [b.name, DRAWN_AS[b.values!.type as string] ?? (b.values!.type as string)]));
+  return Object.fromEntries((blocks ?? []).filter((b) => typeof b.values?.type === 'string').reverse().map((b) => [b.name, drawnAs(b.values!.type as string)]));
 }
 export function rulesOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, EdRule> | undefined {
   const as = blocks?.find((b) => b.name === 'platform-map')?.values?.assignments;
@@ -776,8 +775,9 @@ export function gateEdit(g: Pick<Gate, 'type' | 'block' | 'threshold'>, v?: Reco
 // A waves or error budget gate only the Stages set (#600 M15p): the progressive gate block that sets the same rule on the
 // way into to, for every Stage there, through the create-a-gate form and the shared platform map draft (one name for both:
 // Progressive rollout). null for any other gate, and for one a gate block already sets (Edit gate edits that block).
-export function gateLift(g: Pick<Gate, 'type' | 'block' | 'threshold'>, to: string): { name: string; rule: EditRule } | null {
-  if (g.block || !['waves', 'budget'].includes(g.type)) return null;
+// The block that lifts a gate is the server's (SegmentGate.blockKind, by facts.GateGroup), never a list of types here.
+export function gateLift(g: Pick<Gate, 'type' | 'block' | 'threshold' | 'blockKind'>, to: string): { name: string; rule: EditRule } | null {
+  if (g.block || g.blockKind !== 'progressive') return null;
   const name = slugName(`progressive-into-${to}`).slice(0, 63);
   if (g.type === 'budget') return { name, rule: { t: 'progressive', waves: '100', wait: '', budget: g.threshold?.budgetMin ?? null } };
   return { name, rule: gateEdit({ ...g, block: name })!.rule };
@@ -834,7 +834,7 @@ export function onSteps<G>(gates: Record<string, G[]>, path: string[], key: (g: 
 export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<PlatformMap> {
   const by = new Map(m.rungs.map((r) => [r.id, r])); const ok = new Set(d.envs.map((e) => e.id));
   const ladders = d.ladders.map((l, i) => { const o = m.ladders.find((x) => x.id === l.id); const gates = { ...(o?.gates ?? {}) };
-    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? DRAWN_AS[pt] ?? pt : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: ruleWords(''), stages: 0, platform: true, group: 'proposed', ...(b !== t ? { block: b } : {}) }))]; });
+    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? drawnAs(pt) : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: ruleWords(''), stages: 0, platform: true, group: 'proposed', ...(b !== t ? { block: b } : {}) }))]; });
     Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { if (gates[sg]) gates[sg] = gates[sg].filter((g) => !ts.includes(g.type)); });
     const path = l.path.filter((x) => ok.has(x));
     return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates: onSteps(gates, path), id: l.id, name: l.name, path }; });
@@ -905,10 +905,9 @@ export function installSettingsActs() {
 }
 
 // A repository's words (508-S9): what calls Pacto in its CI and its last plan in the D9 words; unknown is never checked.
-const CALLER: Record<string, string> = { old: 'CI on an old version (pacto-actions)', workflow: 'CI from its own workflow', none: 'No CI run' };
-export const callerWord = (c?: string) => CALLER[c ?? ''] ?? 'CI unknown';
-// a repository's last CI plan in the server's words (pkg/facts States ciPlan.state, RC06); unknown is never checked
-export const planWord = (s?: string) => wordOf('ciPlan.state', s, 'unknown');
+// (pkg/facts States repo.caller and ciPlan.state, RC06): unknown is never checked
+export const callerWord = (c?: string) => wordOf('repo.caller', c);
+export const planWord = (s?: string) => wordOf('ciPlan.state', s);
 export const CALLER_NEXT = 'Move to trianalab/pacto@v5';
 type RepoDetail = RepositoryEntityDetail['repository'];
 // R9-31 (RC40): the run strip's caption, from the marks it draws (the newest 60, oldest first): how many of each word, so a
@@ -980,8 +979,9 @@ export async function readRegistryPage(r: Route) {
   const [events, refs, runs, catalogs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns(), soft(cached('arr:catalogs', async () => ((await api.blockList({ kind: 'catalog' }))?.blocks ?? []).map((x) => x.name)))]);
   return { registry, repos, cur: cur ?? null, events, ver, refs, runs, cat, catalogs: catalogs ?? [] };
 }
-// Settings > Safety rules lists the accepted risks: the signed, unexpired exceptions on the running revisions (fleet-overview)
-export async function readSettingsPage() { const [inst, audit, clusters, gates, decl, risks] = await Promise.all([readInstallation(), readSettingsAudit(), readClusterNames(), readVGates(), readSettingsDecl(), api.fleetOverview().then((o) => o.security?.exceptions ?? [], () => null)]); return { inst, audit, clusters, gates, decl, risks }; }
+// Settings: Safety rules lists the accepted risks as the served security.exceptions rows (each with its signer and expiry), no
+// read of its own
+export async function readSettingsPage() { const [inst, audit, clusters, gates, decl] = await Promise.all([readInstallation(), readSettingsAudit(), readClusterNames(), readVGates(), readSettingsDecl()]); return { inst, audit, clusters, gates, decl }; }
 // audSection of the advisory: the Audit log about the services that carry it; #/vulnerabilities alone redirects
 export async function readVulnPage(r: Route) {
   const id = r.seg[1] ?? '';

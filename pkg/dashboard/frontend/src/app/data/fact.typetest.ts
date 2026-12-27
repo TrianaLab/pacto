@@ -50,6 +50,16 @@ export const breaking = stats.totals?.breakingCaught.distinct;
 export const weekly = stats.buckets?.[0]?.metrics?.gates.blocked;
 // @ts-expect-error a service's changes caught BREAKING are metric.breakingByService
 export const perService = stats.services?.[0]?.metrics.breakingCaught.distinct;
+// @ts-expect-error the services the window counts are capped at 25: the services a page lists or narrows to are a fact's rows
+export const capped = stats.services?.map((x) => x.label);
+// RC12 (lane factunion debt 2): Home's security read keeps no capped list a page could list, dress or draw from
+declare const sec: NonNullable<import('./api/home.ts').HomeExtra['sec']>;
+// @ts-expect-error the open advisories are the served security.advisories rows, never the overview's first 100
+export const advisories = sec.advisories;
+// @ts-expect-error the exceptions in force are the served security.exceptions rows, never the overview's first 100
+export const exceptions = sec.exceptions;
+// @ts-expect-error the services that carry an advisory are the served security.carriers rows, never the overview's first 500
+export const carriers = sec.carriers;
 // what no fact serves stays: the environments the delivery figures pool, a bucket's span and coverage record
 export const pooled = stats.delivery.environments;
 export const span = stats.buckets?.[0]?.days;

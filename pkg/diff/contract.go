@@ -61,7 +61,7 @@ func diffContract(old, new *contract.Contract) []Change {
 func diffOwner(old, new contract.Owner) []Change {
 	var changes []Change
 
-	if old.Team != new.Team {
+	if (old.Team != "" || new.Team != "") && !contract.SameTeam(old.Team, new.Team) {
 		changes = append(changes, newChange("service.owner.team", strChangeType(old.Team, new.Team), old.Team, new.Team))
 	}
 	if old.DRI != new.DRI {

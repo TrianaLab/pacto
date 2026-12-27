@@ -281,8 +281,10 @@ type EntityRef struct {
 	// provider.
 	Lifecycle string `json:"lifecycle,omitempty" enum:"supported,deprecated,sunset,unknown"`
 	// HiddenProviders counts the providers the viewer may not see: Owner,
-	// Consumers and FailedRequests then speak only for the visible ones.
-	HiddenProviders int `json:"hiddenProviders,omitempty"`
+	// Consumers and FailedRequests then speak only for the visible ones. Set
+	// (0 included) on every offering list answer, the one surface that counts
+	// it; absent elsewhere, where nothing was counted, never read as none.
+	HiddenProviders *int `json:"hiddenProviders,omitempty"`
 	// Consumable is set only on a consumable list (EntityFilter.Consumable).
 	Consumable *ConsumableOffering `json:"consumable,omitempty" doc:"Set only when the list asks for consumable offerings: the providers an agent may consume, each with its version, digest, publisher and a snippet"`
 	// Availability is the offering's availability roll-up (see [Availability]),
@@ -294,8 +296,8 @@ type EntityRef struct {
 	// provider; HiddenConsumers the consumers the viewer may not see, which
 	// makes Consumers and FailedRequests lower bounds. An EXTERNAL list row
 	// carries Consumers alone: the visible services that declare it.
-	Consumers       int `json:"consumers,omitempty"`
-	HiddenConsumers int `json:"hiddenConsumers,omitempty"`
+	Consumers       int  `json:"consumers,omitempty"`
+	HiddenConsumers *int `json:"hiddenConsumers,omitempty" doc:"Set, 0 included, on an offering list answer: the consumers the viewer may not see; absent where nothing counted them"`
 	// FailedRequests counts the distinct consumers with a failed provisioning
 	// request of any provider.
 	FailedRequests int `json:"failedRequests,omitempty"`
@@ -771,7 +773,7 @@ type OverviewSummary struct {
 	InferredUnverified int `json:"inferredUnverified,omitempty" doc:"Of the inferred services (the fact services.inferred), those in a namespace whose Pacto targets Pacto could not read, so a contract may describe them"`
 	// HiddenExternals counts the outside systems only services the caller's
 	// permissions hide declare, never named.
-	HiddenExternals int `json:"hiddenExternals,omitempty" doc:"The external systems only services the caller's permissions hide declare; never named"`
+	HiddenExternals int `json:"hiddenExternals" doc:"The external systems only services the caller's permissions hide declare; never named"`
 	// UnownedExternals counts the UNOWNED_EXTERNAL attention items, which
 	// the unowned tile adds to the services with no owner.
 	UnownedExternals         int `json:"unownedExternals" doc:"External systems with consumers and no owner"`
@@ -1306,6 +1308,8 @@ type AttentionItem struct {
 	// [EntityRef.Owner]), set on the page an attention list answers.
 	Owner string `json:"owner,omitempty" doc:"Who owns the item's service, as its service list row names it: a team label, N owners claim it or declared by contacts only; empty when none declares an owner. Set on the page an attention list answers"`
 	Label string `json:"label"`
+	// FixKey is the key of the Fix the item is part of (fixKey), the one key todo.fix serves its rows by.
+	FixKey string `json:"fixKey" doc:"The key of the Fix the item is part of, the one key the served to-do (todo.fix) names its rows by: checks:<service>:<dimension>, range:<service> or ent:<kind>:<escaped key>"`
 	// Severity is the narrower attention domain (it never carries "unknown", unlike
 	// finding severity).
 	Severity string `json:"severity" enum:"error,warning,info"`
@@ -1819,7 +1823,11 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.readinessAttention()...)
 	items = append(items, q.repositoryAttention()...)
 	items = append(items, q.vulnerabilityAttention()...)
-	return slices.DeleteFunc(items, func(it AttentionItem) bool { return q.apart(ServiceKey(it.Service)) })
+	items = slices.DeleteFunc(items, func(it AttentionItem) bool { return q.apart(ServiceKey(it.Service)) })
+	for i := range items {
+		items[i].FixKey = q.fixKey(items[i])
+	}
+	return items
 }
 
 // undeclaredAttention reports each observed-only runtime call against the

@@ -1,5 +1,7 @@
 // Home's data (#600, phase M4): the getters the Home, feed and drill builders read, filled from the generated SDK
 // and cached per fleet snapshot. A figure the host does not answer stays unknown; nothing is seeded.
+import { decisionKey } from '../factRows.ts';
+import { sameTeam } from '../../../lib/team.ts';
 import { teamKey } from './identity.ts';
 import type { write } from '../write.ts';
 import { clusterPending } from '../flows/states.ts';
@@ -11,7 +13,8 @@ import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
-import type { FactScope } from '../fact.svelte.ts';
+import { factNow, type FactScope } from '../fact.svelte.ts';
+import { advisoryOfRow } from '../factRows.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
@@ -20,7 +23,7 @@ import { teamLabel } from '../attention.svelte.ts';
 import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
 import { appHref, hrefFor } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
-import { dimOf, checkName, itemPk, itemHref, svcOf } from './findings.ts';
+import { dimOf, checkName, itemPk, itemHref, parseDrill, svcOf } from './findings.ts';
 import { sevOf, questionWords } from '../verdict.ts';
 import { NOT_REPORTED } from '../status.ts';
 import { stageStateOf } from '../stageOps.ts';
@@ -82,23 +85,24 @@ export function attentionTally(): Promise<ProductAttentionList> {
   const sq = scopeQuery();
   return cached(`attention1:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: 1 }));
 }
-const decisionOf = (stageOf: (ns: string, stage: string) => string) => (d: NonNullable<Awaited<ReturnType<typeof api.deliveryInflight>>['decisions']>[number]): Decision =>
-  ({ name: d.name, title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), why: d.reason ?? '', outcome: decisionAction(d.type), service: d.service ?? '', mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}`, stage: stageOf(d.namespace, d.stage) });
-// act is the decision's data-act id, approve:<namespace>/<name>, the id Delivery's confirmation plans
-// stage: the Stage page the decision is about, from the delivery read ('' when it names none Pacto can place)
-export type Decision = { name: string; title: string; why: string; outcome: string; service: string; mayDecide: boolean; act: string; stage?: string };
+const decisionOf = (d: NonNullable<Awaited<ReturnType<typeof api.deliveryInflight>>['decisions']>[number]): Decision =>
+  ({ name: d.name, title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), service: d.service ?? '', mayDecide: d.mayDecide });
+export type Decision = { name: string; title: string; service: string; mayDecide: boolean };
 // k: which total it is; n: its count
 export type HomeExtra = {
-  inflight: { decisions: Decision[]; complete: boolean } | null;
-  externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[]; total: number } | null;
+  inflight: { decisions: Decision[] } | null;
+  externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[] } | null;
   teams: string[];
   clusters: { hub: string; members: number; pending: string } | null;
   // what the signed-in person did today, from the Audit log by actor; no person, no list
   done?: { t: string; at: string }[] | null;
   // the child installations this one reads (fleet-status), each with its domains; null when the read fails
   installations?: { name: string; ok: boolean; total: number; asOf: string; doms: [string, number][] }[] | null;
-  // the open advisories the running revisions carry (the overview's security section); null when no source reads evidence
-  sec?: NonNullable<ProductOverview['security']> | null;
+  // what the running revisions carry (the overview's security section); null when no source reads evidence. RC12 (lane
+  // factunion debt 2): its lists are capped (the first 100 advisories and exceptions, 500 carriers), so a page never lists,
+  // dresses or draws from them: the served security.advisories, .exceptions and .carriers rows are the lists, each row
+  // carrying what it draws (pkg/facts advisoryRows, exceptionRows). The type is the guard: a read of them does not compile
+  sec?: Omit<NonNullable<ProductOverview['security']>, 'advisories' | 'exceptions' | 'carriers'> | null;
 };
 
 // readBlocks counts what Build draws (RenderOvLead reads it after the page draws, so Home never waits on it): environments, ladders and gates from Build's map read; offerings and golden paths
@@ -140,15 +144,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
   const fleetWide = SCOPE.get() === 'fleet';
   // Now and what is in flight move without a new fleet snapshot (a promoter steps on its own), so every read asks again.
   const infP = soft(api.deliveryInflight(sq));
-  // where each decision's Stage is, so its row opens that Stage page too: the Stages of the decisions' services only, so a
-  // large fleet's every Stage is never read for a handful of rows
-  const dlvP = full ? Promise.resolve(null) : infP.then(async (inf) => {
-    const svcs = [...new Set((inf?.decisions ?? []).map((d) => d.service ?? '').filter(Boolean))].slice(0, 20);
-    if (!svcs.length) return null;
-    const rs = await Promise.all(svcs.map((service) => soft(readEnvironments({ service }))));
-    return { environments: rs.flatMap((r) => r?.environments ?? []) };
-  });
-  const [inf, ext, owners, cl, aud, st, ov, dlv] = await Promise.all([
+  const [inf, ext, owners, cl, aud, st, ov] = await Promise.all([
     infP,
     full ? Promise.resolve(null) : soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
     readTeams(),
@@ -156,16 +152,11 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     who && !full ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),
     fleetWide ? soft(cached('home:status', () => api.fleetStatus())) : Promise.resolve(null),
     soft(cached('home:overview', () => api.fleetOverview())),
-    dlvP,
   ]);
-  const stageOf = (ns: string, stage: string) => { const r = dlv?.environments?.find((x) => x.namespace === ns && x.stage === stage && x.service); return r ? `#/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}` : ''; };
   if (inf) palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })));
   return {
-    inflight: inf && {
-      complete: inf.completeness === 'complete',
-      decisions: (inf.decisions ?? []).map(decisionOf(stageOf)),
-    },
-    externals: ext && { total: ext.total, rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed })) },
+    inflight: inf && { decisions: (inf.decisions ?? []).map(decisionOf) },
+    externals: ext && { rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed })) },
     teams: owners ?? [],
     clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter(clusterPending).map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     // the newest 20 of the day, and the day's true total the fold states (a busy day has more than it lists)
@@ -210,7 +201,7 @@ export async function listPage(text: string, page: number, lens = ''): Promise<L
 // The Repositories fold: the repositories of the address's scope with the CI that
 // calls Pacto in each and its last plan, filtered by a segment (?rf) and a search (?rq), and the tally the segments count.
 export type RepoRow = { _muted?: boolean; k: string; caller: string; plan: string; n: number; owners: string[] };
-export type ReposAnswer = { rows: RepoRow[]; total: number; tally: components['schemas']['Fleet.RepositoryTally'] | null; all: number; partial: boolean; asOf: string };
+export type ReposAnswer = { rows: RepoRow[]; total: number; tally: components['schemas']['Fleet.RepositoryTally'] | null; all: number; partial: boolean };
 const RF: Record<string, { caller?: 'workflow' | 'old'; noCi?: boolean; plan?: 'blocked' | 'unverified' }> = { workflow: { caller: 'workflow' }, old: { caller: 'old' }, gap: { noCi: true }, blocked: { plan: 'blocked' }, unverified: { plan: 'unverified' } };
 // ponytail: one read of at most 200 repositories, paged in the page; a larger fleet says it shows the first 200
 export async function reposOf(text: string, rf: string): Promise<ReposAnswer> {
@@ -224,7 +215,7 @@ export async function reposOf(text: string, rf: string): Promise<ReposAnswer> {
   return {
     rows: (l.entities ?? []).map((e) => ({ k: e.label || e.key, caller: e.repositoryFacts?.caller ?? 'unknown', plan: e.repositoryFacts?.plan.state ?? 'unknown', n: e.repositoryFacts?.servicesTotal ?? 0, owners: e.repositoryFacts?.owners ?? [] })),
     total: l.total, tally: all.aggregate?.repositories ?? null, all: all.total,
-    partial: [all, l].some((x) => x.truncated || x.meta?.completeness === 'partial'), asOf: all.meta?.asOf ?? '',
+    partial: [all, l].some((x) => x.truncated || x.meta?.completeness === 'partial'),
   };
 }
 
@@ -237,7 +228,7 @@ const PAYOFF: Record<string, (n: string) => string> = {
   health: (n) => `Fix this to restore the health evidence the callers of ${n} rely on`,
 };
 export function payoffText(name: string, dim: string, pk: string, next?: string): string {
-  const why = pk.startsWith('range:') ? `Fix this so the next publish of ${name} clears the gate` : PAYOFF[dim]?.(name) ?? '';
+  const why = parseDrill(pk).type === 'range' ? `Fix this so the next publish of ${name} clears the gate` : PAYOFF[dim]?.(name) ?? '';
   return [why, next ?? ''].filter(Boolean).join('. ');
 }
 // problemsOf: one row per service and dimension, worst first, as probRows reads them; the payoff
@@ -260,13 +251,12 @@ const DRILL_DIM: Record<string, string> = { range: 'deps', undecl: 'deps', gap: 
 const STRIP: Record<string, string[]> = { deps: ['deps', 'lifecycle'], contract: ['contract', 'readiness'], runtime: ['runtime', 'evidence'] };
 export type DrillMatch = { svc: string; dim: string; label: string; items: AttItem[]; ent?: { kind: string; key: string } };
 export function drillItems(key: string, items: AttItem[]): DrillMatch | null {
-  const [type, s0, d0] = key.split(':');
+  const { type, svc: s0, dim: d0, ent } = parseDrill(key);
   // an entity that is no service (ent:<kind>:<key>): its own findings, by kind and key
   if (type === 'ent') {
-    const k = s0 && d0 ? decodeURIComponent(d0) : '';
-    if (!k) return null;
-    const hit = items.filter((it) => it.entity?.kind === s0 && it.entity.key === k);
-    return { svc: hit[0]?.entity?.label || k, dim: '', label: 'its findings', items: hit, ent: { kind: s0, key: k } };
+    if (!ent) return null;
+    const hit = items.filter((it) => it.entity?.kind === ent.kind && it.entity.key === ent.key);
+    return { svc: hit[0]?.entity?.label || ent.key, dim: '', label: 'its findings', items: hit, ent };
   }
   // the short alias: a bare range opens the first service with a dependency outside its range
   const svc = s0 || (type === 'range' ? items.find((it) => it.category === 'out-of-range') : undefined)?.service;
@@ -324,7 +314,7 @@ export const paletteItem = (e: Ref): PaletteItem => {
   const undelivered = k === 'Service' && e.kind === 'service' && !e.targets;
   // R8-10 (RC15): an external system says which services call it, so 'stripe' relates Stripe to the services behind it
   const calls = e.kind === 'external' && e.consumers != null ? plural(e.consumers, 'service calls', 'services call') + ' it' : '';
-  return { k, t: e.label, s: [e.owner, e.domain, calls].filter(Boolean).join(' · '), state: undelivered ? NOT_REPORTED : undefined, h: hitHref(e), mine: !!e.owner && scope.teams.includes(e.owner) };
+  return { k, t: e.label, s: [e.owner, e.domain, calls].filter(Boolean).join(' · '), state: undelivered ? NOT_REPORTED : undefined, h: hitHref(e), mine: !!e.owner && scope.teams.some((t) => sameTeam(t, e.owner)) };
 };
 let palT: ReturnType<typeof setTimeout> | undefined;
 let palSeq = 0;
@@ -347,15 +337,18 @@ export async function stageItems(text: string): Promise<PaletteItem[]> {
     .map((r): PaletteItem => ({ k: 'Stage', t: `Stage ${r.service} ${r.environment}`, of: r.service, s: `${r.service} as it runs in ${r.environment}${r.version || r.cluster ? `: ${[r.version, r.cluster].filter(Boolean).join(' on ')}` : ''}`, h: hrefFor(`/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`) }))
     .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || 'stage'.startsWith(w))).slice(0, 20);
 }
-// The advisories whose id or package matches what was typed, each opening its page (#600 M15l): the open ones the
-// overview names (cached per snapshot), and a typed CVE or GHSA id the overview does not name still opens its page, which
-// says who it affects or that no signed SBOM carries it.
+// The advisories whose id or package matches what was typed, each opening its page (#600 M15l): every open one, the served
+// security.advisories rows whole (each with its package and severity, never the overview's first 100), and a typed CVE or
+// GHSA id no row names still opens its page, which says who it affects or that no signed SBOM carries it.
 export async function advisoryItems(text: string): Promise<PaletteItem[]> {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  const ov = await cached('home:overview', () => api.fleetOverview()).catch(() => null);
+  const F = await cached('home:advisories', () => factNow('security.advisories', { rows: -1 })).catch(() => null);
   const href = (id: string) => '#/vulnerabilities/' + encodeURIComponent(id);
-  const hits = (ov?.security?.advisories ?? []).map((a): PaletteItem => ({ k: 'Advisory', t: a.id, s: [a.package, a.severity].filter(Boolean).join(' · '), h: href(a.id) }))
-    .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || (x.s ?? '').toLowerCase().includes(w))).slice(0, 20);
+  // a list Pacto cannot read (or still reads) lists no advisory and says so in one row, never an empty list (RC60)
+  const rows = F?.state === 'known' ? F.rows.map(advisoryOfRow) : null;
+  const hits = rows ? rows.map((a): PaletteItem => ({ k: 'Advisory', t: a.id, s: [a.package, a.severity].filter(Boolean).join(' · '), h: href(a.id) }))
+    .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || (x.s ?? '').toLowerCase().includes(w))).slice(0, 20)
+    : [{ k: 'Advisory', t: 'Advisories', s: F?.state === 'loading' ? 'still being read' : 'Pacto cannot read the advisories now', h: '#/security', state: 'unknown' } satisfies PaletteItem];
   const t = text.trim();
   const typed = /^cve-\d{4}-\d{4,}$/i.test(t) ? t.toUpperCase() : /^ghsa(-[0-9a-z]{4}){3}$/i.test(t) ? 'GHSA' + t.slice(4).toLowerCase() : '';
   return typed && !hits.some((x) => x.t === typed) ? [{ k: 'Advisory', t: typed, s: 'open the advisory', h: href(typed) }, ...hits] : hits;

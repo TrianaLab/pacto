@@ -4,9 +4,9 @@ import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { teamKey } from './identity.ts';
-import { sameTeam, teamOwnerKey } from '../../../lib/team.ts';
+import { externalVendor, sameOwner, sameTeam, teamOwnerKey } from '../../../lib/team.ts';
 
-const { cases } = JSON.parse(readFileSync(join(__dirname, '../../../../../../contract/testdata/team-names.json'), 'utf8')) as { cases: [string, string][] };
+const { cases, vendors } = JSON.parse(readFileSync(join(__dirname, '../../../../../../contract/testdata/team-names.json'), 'utf8')) as { cases: [string, string][]; vendors: [string, string][] };
 
 it('teamKey is contract.TeamName on every case', () => {
   expect(cases.length).toBeGreaterThan(5);
@@ -24,4 +24,18 @@ it('sameTeam and teamOwnerKey read every case as its one team', () => {
     expect(teamOwnerKey(in_), in_).toBe(teamOwnerKey(want));
   }
   expect(sameTeam('team:payments', 'team:checkout')).toBe(false);
+});
+
+// the vendor an owner team names is read through the one form on both sides (ExternalVendorID): External/Stripe and
+// external/stripe-team are Stripe's on the server and in every page alike
+it('externalVendor is contract.ExternalVendorID on every case', () => {
+  expect(vendors.length).toBeGreaterThan(3);
+  for (const [in_, want] of vendors) expect(externalVendor(in_), in_).toBe(want);
+});
+
+// the one owner comparison (SameOwnerKey): a team key in any spelling is one owner, a DRI is its own value, and a team and
+// a DRI spelled alike are two owners
+it('sameOwner reads every team case as its one owner key', () => {
+  for (const [in_, want] of cases) if (want) expect(sameOwner(teamOwnerKey(in_), teamOwnerKey(want)), in_).toBe(true);
+  expect([sameOwner('team:payments-team', 'team:Team Payments'), sameOwner('dri:alice', 'dri:alice'), sameOwner('dri:alice', 'team:alice'), sameOwner('team:payments', 'team:checkout'), sameOwner('', ''), sameOwner('payments', 'payments')]).toEqual([true, true, false, false, false, true]);
 });

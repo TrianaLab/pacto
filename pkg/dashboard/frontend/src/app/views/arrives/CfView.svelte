@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sameTeam } from '../../../lib/team.ts';
   import FactList from '../../kit/FactList.svelte';
   import { keyedRow, rowText } from '../../data/factRows.ts';
   import { IMPORT_DOOR } from '../../data/flows/found.ts';
@@ -194,7 +195,7 @@
   // owner of a first publish) is not an error of the pick (path coverage, root cause 3)
   const shows = (f: string) => (touched[f] || tried[stepOf(f)] || codeAt(f) === 'NameTaken') && stepOf(f) <= at;
   // Where and who starts with your team as the owner: team platform when you are on it, else your one team
-  $effect(() => { if (builds && at === 3 && !d.owner && !touched.owner) { const t = actor().teams; d.owner = t.includes(PLATFORM) ? PLATFORM : t.length === 1 ? t[0] : ''; } });
+  $effect(() => { if (builds && at === 3 && !d.owner && !touched.owner) { const t = actor().teams; d.owner = t.some((x) => sameTeam(x, PLATFORM)) ? PLATFORM : t.length === 1 ? t[0] : ''; } });
 
   let query = $state('');
   const shown = $derived(found.filter((it) => !query.trim() || (it.title + ' ' + it.says + ' ' + it.tag).toLowerCase().includes(query.trim().toLowerCase())));

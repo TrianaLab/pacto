@@ -246,6 +246,11 @@ func TestAgeWords(t *testing.T) {
 func assertGolden(t *testing.T, path string, v any) {
 	t.Helper()
 	got, _ := json.MarshalIndent(v, "", "  ")
+	if *updateInstall {
+		if err := os.WriteFile(path, append(got, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	want, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

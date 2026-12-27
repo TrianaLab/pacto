@@ -83,7 +83,7 @@ describe('every conformance check names its own fix (R5-15)', () => {
     expect(checkStepOf({ code: 'INTERFACE_ABSENT', env: 'test', subject: { name: 'http' } }, 'orders').label).toMatch(/^Serve the http interface from orders/);
   });
   it('opens the checks from their drift item, never the builder', () => {
-    const n = nextStepOf({ code: 'NON_COMPLIANT', category: 'non-compliant', severity: 'error', label: 'orders', service: 'orders', entity: { label: 'orders', kind: 'target', environment: 'prod' } } as never, '#/');
+    const n = nextStepOf({ fixKey: 'checks:orders:runtime', code: 'NON_COMPLIANT', category: 'non-compliant', severity: 'error', label: 'orders', service: 'orders', entity: { label: 'orders', kind: 'target', environment: 'prod' } } as never, '#/');
     expect(n.flow).toBe('drill');
     expect(new URLSearchParams(n.href.split('?')[1]).get('drill')).toBe('checks:orders:runtime');
     expect(n.href).not.toMatch(/edit=1/);
@@ -184,7 +184,7 @@ describe('the drill text and its drawing agree on every row (R8-12)', () => {
 import { personStep as ps } from './cause.ts';
 it('an external system nobody owns: the next step is its Take ownership (R8-12)', () => {
   for (const verb of ['claim', 'declare']) {
-    const n = nextStepOf({ category: 'unowned', nextAction: { verb }, entity: { kind: 'external', label: 'stripe' }, label: 'stripe' } as never, '#/externals/stripe');
+    const n = nextStepOf({ fixKey: 'checks:stripe:owner', category: 'unowned', nextAction: { verb }, entity: { kind: 'external', label: 'stripe' }, label: 'stripe' } as never, '#/externals/stripe');
     expect(n).toMatchObject({ href: '#/externals/stripe?accept=1', label: 'Take ownership of stripe' });
     expect(route(n.href).kind).toBe('area');
   }

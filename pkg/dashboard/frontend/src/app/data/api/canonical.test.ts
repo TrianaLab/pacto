@@ -8,8 +8,8 @@ const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-12-07T09:00:00Z', completeness, limitations: [] });
 const list = (rows: unknown[]) => ({ meta: meta(), entities: rows, total: rows.length });
-const iface = { kind: 'interface', key: 'postgresql', label: 'postgresql', category: 'database', family: 'relational', canonical: { version: '1.0.0', adapters: ['postgresql-cloudnativepg'], offerings: ['postgresql'] } };
-const adapter = { kind: 'adapter', key: 'postgresql-cloudnativepg', label: 'postgresql-cloudnativepg', category: 'database', family: 'relational', canonical: { version: '1.0.0', adapter: 'cloudnativepg', interface: 'postgresql', target: 'postgresql.cnpg.io/v1/Cluster', offerings: ['postgresql'] } };
+const iface = { fixKey: 'checks:postgresql:database', kind: 'interface', key: 'postgresql', label: 'postgresql', category: 'database', family: 'relational', canonical: { version: '1.0.0', adapters: ['postgresql-cloudnativepg'], offerings: ['postgresql'] } };
+const adapter = { fixKey: 'checks:postgresql-cloudnativepg:database', kind: 'adapter', key: 'postgresql-cloudnativepg', label: 'postgresql-cloudnativepg', category: 'database', family: 'relational', canonical: { version: '1.0.0', adapter: 'cloudnativepg', interface: 'postgresql', target: 'postgresql.cnpg.io/v1/Cluster', offerings: ['postgresql'] } };
 const binding = (adapter: string, environment = '', state = 'conformant') => ({ adapter, environment, at: environment ? `adapters.${environment}.ref` : 'adapter', ref: `oci://r/${adapter}@sha256:a`, conformance: { state } });
 const offering = (adapters: unknown[], unread = '') => ({ meta: meta(), entity: { kind: 'offering', key: 'postgresql', label: 'postgresql', implementation: { interface: { ref: 'oci://r/postgresql', name: 'postgresql', read: true }, adapters, unread, resources: { total: 0, items: [] }, portability: { portable: 0, nonPortable: 0, items: [] } } } });
 
@@ -28,7 +28,7 @@ describe('interfaces and adapters', () => {
     entities.mockResolvedValueOnce(list([adapter]));
     detail.mockImplementation(async (k: string) => (k === 'adapter' ? { meta: meta(), entity: adapter } : offering([binding('cloudnativepg', 'prod'), binding('aws-rds', 'staging', 'unknown')])));
     const p = (await readCanonical('adapter', 'postgresql-cloudnativepg'))!;
-    expect(p).toMatchObject({ kind: 'adapter', n: 'postgresql-cloudnativepg', v: '1.0.0', cat: 'database', unread: [], partial: false });
+    expect(p).toMatchObject({ kind: 'adapter', n: 'postgresql-cloudnativepg', v: '1.0.0', cat: 'database' });
     expect(p.bindings.map((x) => [x.offering, x.b.environment, x.b.conformance.state])).toEqual([['postgresql', 'prod', 'conformant']]);
   });
 
@@ -38,13 +38,11 @@ describe('interfaces and adapters', () => {
     expect((await readCanonical('adapter', 'cloudnativepg'))?.n).toBe('postgresql-cloudnativepg');
   });
 
-  it('reads an interface page with every binding, and an offering whose bindings it could not read as unknown', async () => {
+  it('reads an interface page with every binding, and none of an offering whose bindings it could not read', async () => {
     entities.mockResolvedValueOnce(list([iface]));
     detail.mockImplementation(async (k: string) => (k === 'interface' ? { meta: meta(), entity: iface } : offering([], 'producers.yaml: forbidden')));
     const p = (await readCanonical('interface', 'postgresql'))!;
     expect(p.bindings).toEqual([]);
-    expect(p.unread).toEqual(['postgresql']);
-    expect(p.partial).toBe(true);
     resetCore(); entities.mockResolvedValueOnce(list([]));
     expect(await readCanonical('interface', 'nope')).toBeNull();
   });

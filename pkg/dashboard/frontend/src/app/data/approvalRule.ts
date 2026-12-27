@@ -2,7 +2,7 @@
 // The operation dialog, its toast, the decision page and its confirm dialog all say who approves through approvalLine, and
 // list who can through approversOf. The rule: a person in one of the teams asked approves, never the person who asked
 // (OwnChange) and, for an agent's request, never the agent or the person it acts for.
-import { teamOwnerKey } from '../../lib/team.ts';
+import { sameTeam, teamOwnerKey } from '../../lib/team.ts';
 import { possessive } from '../kit/words.ts';
 import { api } from '../../lib/api.ts';
 import { cached } from './core.ts';
@@ -30,7 +30,7 @@ export const hostPeople = (): HostPerson[] => (globalThis as unknown as { __pact
 // one, else every member Pacto reads of those teams
 export async function approversOf(teams: readonly string[], me = ''): Promise<Approver[]> {
   const dir = hostPeople().filter((p) => p[3]);
-  if (dir.length) return dir.filter(([id, , , email, ts]) => !samePerson(id, me) && !samePerson(email, me) && (ts ?? []).some((t) => teams.includes(t))).map(([id, name, , email]) => ({ name, email, id }));
+  if (dir.length) return dir.filter(([id, , , email, ts]) => !samePerson(id, me) && !samePerson(email, me) && (ts ?? []).some((t) => teams.some((x) => sameTeam(x, t)))).map(([id, name, , email]) => ({ name, email, id }));
   const seen = new Map<string, Approver>();
   for (const t of teams) {
     // the entity layer loads with the first ask: the frame reads hostPeople from here, and stays out of it (first-load budget)

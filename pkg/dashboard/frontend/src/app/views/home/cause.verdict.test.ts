@@ -15,7 +15,7 @@ describe('every finding code reads as a sentence (R13-16)', () => {
   for (const code of findingCodes) it(code, () => {
     // a finding whose reason is only its code, and one with no reason at all, still read in words
     for (const reason of [code, '']) {
-      const c = causeOf({ code, category: 'non-compliant', severity: 'error', label: '', service: 'orders', reason } as never);
+      const c = causeOf({ fixKey: 'checks:orders:runtime', code, category: 'non-compliant', severity: 'error', label: '', service: 'orders', reason } as never);
       expect(c.sentence, `${code} reason=${reason}`).toBeTruthy();
       expect(c.sentence, `${code}: ${c.sentence}`).not.toMatch(RAW);
     }

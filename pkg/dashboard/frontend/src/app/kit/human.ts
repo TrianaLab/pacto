@@ -4,9 +4,9 @@
 import { TEAM_KEYS, teamSaid } from '../../lib/team.ts';
 import { actorWord } from '../../lib/format.ts';
 import { localClock, durText } from './kit.ts';
-import { GATE_WORDS, DRAWN_AS, GATE_ID, WHO_APPROVES } from './vocab.ts';
+import { GATE_NAMES, gateGroup, GATE_ID, WHO_APPROVES } from './vocab.ts';
+import { actionIs, actionPast, actionNoun, actionsWith } from '../data/actions.ts';
 
-const OPS: Record<string, string> = { restart: 'Restart', pause: 'Freeze', freeze: 'Freeze', resume: 'Unfreeze', unfreeze: 'Unfreeze', 'scale-override': 'Scale', 'rotate-secret': 'Secret rotation', promote: 'Promotion', rollback: 'Roll back', backup: 'Backup', restore: 'Restore' };
 // the acronyms a code spells (W39: never "Aws rds"); each reads in capitals wherever a code turns into words
 const ACRONYM = new Set(['aws', 'rds', 'gcp', 'gcs', 's3', 'iam', 'oci', 'cve', 'vex', 'sbom', 'tls', 'dns', 'api', 'url', 'uri', 'oidc', 'ci', 'cd', 'id', 'http', 'https', 'sql', 'mcp', 'pitr', 'slo', 'sla', 'k8s', 'crd', 'xrd', 'json', 'yaml', 'sso']);
 const acr = (s: string) => s.replace(/\b[a-z][a-z0-9]*\b/g, (w) => (ACRONYM.has(w) ? w.toUpperCase() : w));
@@ -22,12 +22,9 @@ const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDut
 // The day-2 operations (unified audit round 1, U12, RC11): a restart, freeze, scale or secret rotation is an operation
 // record, never a promotion. dayTwo names one by its type (a full type or its last segment) as a noun ('Restart') and in
 // the past tense ('restarted'), or null for a promotion, a rollback or an autonomy change; every row, record page and
-// Timeline reads it from here.
-const PAST: Record<string, string> = { restart: 'restarted', pause: 'froze', freeze: 'froze', resume: 'unfroze', unfreeze: 'unfroze', 'scale-override': 'scaled', 'rotate-secret': 'rotated the secret of', backup: 'backed up', restore: 'restored' };
-export const dayTwo = (type?: string): { noun: string; past: string } | null => { const k = (type ?? '').split('/').pop() ?? ''; return PAST[k] ? { noun: OPS[k], past: PAST[k] } : null; };
-// opPast: an action an Audit log row names in the past tense: a day-2 operation, a promotion or a rollback ('' for any
-// other action)
-export const opPast = (a?: string): string => dayTwo(a)?.past ?? ({ promote: 'promoted', rollback: 'rolled back' } as Record<string, string>)[a ?? ''] ?? '';
+// Timeline reads it from here. RC33: which actions are operations, their nouns and their past tense are the Audit log's one
+// vocabulary (pkg/auditlog Actions, data/actions.ts), never a table of ours.
+export const dayTwo = (type?: string): { noun: string; past: string } | null => { const k = (type ?? '').split('/').pop() ?? ''; return actionIs(k, 'operation') ? { noun: actionNoun(k), past: actionPast(k) } : null; };
 
 // opTitle (V24, R18-38): what a waiting decision of a type that is no promotion asks, in words: 'Approve a new signer for
 // audit-log in prod', never 'Approve the trust of' or 'the adopt of'
@@ -46,11 +43,16 @@ const CLUSTER_SRC = /^targets-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 const clusterNames = new Map<string, string>();
 export const nameClusters = (cs: readonly { uid?: string; name?: string }[]) => { for (const c of cs) if (c.uid && c.name) clusterNames.set(c.uid, c.name); };
 export const isClusterSource = (name: string) => CLUSTER_SRC.test(name);
+// the operation types an operation's generated name may end in: every action the server names an operation of (RC33);
+// inside prose, only the day-2 operations' (a promotion's name stays as written there)
+const alt = (ts: string[]) => ts.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+const OP_NAME = new RegExp(`^(.+?)-(${alt(actionsWith((s) => !!s.noun))})-\\d+(?:-[a-z-]+)?$`);
+const OP_IN_PROSE = new RegExp(`\\b[a-z][\\w-]*-(?:${alt(actionsWith((s) => !!s.is?.includes('operation')))})-\\d+(?:-[a-z-]+)?\\b`, 'g');
 export function operationName(name: string): string {
   const cl = name.match(CLUSTER_SRC);
   if (cl) return clusterNames.has(cl[1]) ? `cluster ${clusterNames.get(cl[1])}` : 'a member cluster';
-  const m = name.match(/^(.+?)-(restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret|promote|rollback|backup|restore)-\d+(?:-[a-z-]+)?$/);
-  return m ? `${OPS[m[2]]} of ${m[1]}` : name;
+  const m = name.match(OP_NAME);
+  return m ? `${actionNoun(m[2])} of ${m[1]}` : name;
 }
 
 // digest: a content digest reads as its first 12 hexadecimal characters; the full one stays behind Code
@@ -59,9 +61,10 @@ export const digest = (d: string) => d.replace(/\bsha256:([0-9a-f]{12})[0-9a-f]{
 // gateIdWord (R10-23, RC22): a gate's id (pacto.errorbudget, pacto.readiness, pacto.provisionTarget) or its bare type
 // (person, vuln) in the gate's own name, the one the Build map, the gate panel and a Stage say; an id no table names reads
 // as its words ('provision target'). CLI and MCP name the same gates by the same words (pkg/refusal reads its catalog).
-const GATE_ID_TYPE: Record<string, string> = { vulnerabilities: 'vuln', vulnerability: 'vuln', approval: 'person', contract: 'check', progressive: 'waves' };
+// a verdict's gate id that names a step type by another word; a gate block type draws as the server says (gateGroup)
+const GATE_ID_TYPE: Record<string, string> = { vulnerabilities: 'vuln', contract: 'check' };
 const GATE_ID_WORD: Record<string, string> = { errorbudget: 'Error budget', errorBudget: 'Error budget' };
-export const gateIdWord = (id: string): string => { const k = id.replace(/^pacto\./, ''); const t = GATE_ID_TYPE[k] ?? DRAWN_AS[k] ?? k; return GATE_ID_WORD[k] ?? GATE_WORDS[t]?.name ?? cap(lower(k)); };
+export const gateIdWord = (id: string): string => { const k = id.replace(/^pacto\./, ''); return GATE_ID_WORD[k] ?? GATE_NAMES[gateGroup(GATE_ID_TYPE[k] ?? k)] ?? cap(lower(k)); };
 
 // human: one value in words. UPPER_SNAKE and UpperCamel codes, camelCase enums and dotted keys read as words; identities,
 // operation names and digests by their rules above; anything else is returned untouched
@@ -115,7 +118,7 @@ const QUERY_ROW = new RegExp(String.raw`(?<![\w/?#=&%.-])[a-z][\w.]*=${QV}(?:&[a
 export const rowWord = (row: string): string => {
   const v = new URLSearchParams(row);
   const t = v.get('type') ?? '';
-  if (t && (GATE_WORDS[DRAWN_AS[t] ?? t] || v.has('block') || v.has('holds'))) return GATE_WORDS[DRAWN_AS[t] ?? t]?.name ?? cap(lower(t));
+  if (t && (GATE_NAMES[gateGroup(t)] || v.has('block') || v.has('holds'))) return GATE_NAMES[gateGroup(t)] ?? cap(lower(t));
   const name = v.get('name') ?? v.get('service') ?? v.get('label');
   return name ?? [...v.values()].filter((x) => x && !/^(?:true|false|\d+)$/.test(x)).map((x) => human(x)).join(' ');
 };
@@ -136,7 +139,7 @@ const CONTRACT_KEY = /(?<![\w./:@-])(?:service|owner|runtime|metadata|publish|wo
 const CI_ID = /\brepo:([^:\s]+):ref:(?:refs\/(?:heads|tags)\/)?([^\s,;)]+)/g;
 const GATE_KEY = /\bgates? (vuln|person|waves|soak)\b|\b(vuln|person|waves|soak) gate\b/g;
 export const fieldWords = (s: string): string => s.replace(FIELD_PATH, fieldPathWords).replace(CI_ID, '$1 ($2)').replace(CONTRACT_KEY, (m) => lower(m.replace('.', ' ')))
-  .replace(GATE_KEY, (m, k1: string, k2: string) => GATE_WORDS[DRAWN_AS[k1 ?? k2] ?? k1 ?? k2]?.name ?? m);
+  .replace(GATE_KEY, (m, k1: string, k2: string) => GATE_NAMES[gateGroup(k1 ?? k2)] ?? m);
 export const humanText = (s: string): string => localClock(digest(actorWord(fieldWords(s)
   .replace(QUERY_ROW, (r) => rowWord(r))
   .replace(FREEZE_NAME, freezeWords)
@@ -164,4 +167,4 @@ export const humanText = (s: string): string => localClock(digest(actorWord(fiel
   .replace(/\bapplication\/[a-z0-9.-]+\+(?:json|yaml|tar|gzip)s?\b/gi, (m) => human(m))
   // a Go duration inside a sentence (1h0m0s, 168h) reads in units (W38)
   .replace(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)\b/g, (m) => durText(m))
-  .replace(/\b[a-z][\w-]*-(?:restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret)-\d+(?:-[a-z-]+)?\b/g, operationName))));
+  .replace(OP_IN_PROSE, operationName))));

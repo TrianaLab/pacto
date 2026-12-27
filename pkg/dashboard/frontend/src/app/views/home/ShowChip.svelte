@@ -2,6 +2,7 @@
   // showChip(): the Showing filter on Home, one multi listbox over your teams and the other teams, in the
   // address as ?show=. Child installations are listed under Installations on Home; the map cannot scope to one, so they
   // are not offered here.
+  import { inTeamForm, sameTeam } from '../../../lib/team.ts';
   import Lbx from '../../kit/Lbx.svelte';
   import LbxChips from '../../kit/LbxChips.svelte';
   import { lbxSel, withQ, pathOf } from '../../kit/kit.ts';
@@ -25,8 +26,8 @@
   const refocus = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.show-f .show-btn')?.focus());
   // R5-18: one team is one row under its one name (the identity record's key: checkout, never also checkout-team and
   // team/checkout), and a spelling of one of your teams is no other team
-  const one = (ts: string[]) => { const by = new Map<string, string>(); for (const t of ts) { const k = teamKey(t), was = by.get(k); if (!was || (t === k) || (was !== k && t.length < was.length)) by.set(k, t); } return [...by.values()]; };
-  const groups = $derived([['Your teams', mine.map((t, i) => [t, i ? t : `${t} (your team)`])], ['Other teams', one(teams.filter((t) => !mine.some((m) => teamKey(m) === teamKey(t)))).sort().map((t) => [t, t])]] as [string, [string, string][]][]);
+  const one = (ts: string[]) => { const by = new Map<string, string>(); for (const t of ts) { const k = teamKey(t), was = by.get(k); if (!was || inTeamForm(t) || (!inTeamForm(was) && t.length < was.length)) by.set(k, t); } return [...by.values()]; };
+  const groups = $derived([['Your teams', mine.map((t, i) => [t, i ? t : `${t} (your team)`])], ['Other teams', one(teams.filter((t) => !mine.some((m) => sameTeam(m, t)))).sort().map((t) => [t, t])]] as [string, [string, string][]][]);
 </script>
 
 {#snippet chip()}<Lbx id="show" key="show" label="Showing" multi allV="all" sel={cur} {groups} cls="show-f" btnCls="show-btn" popCls="show-pop" qCls="show-q" ph="Find a team">

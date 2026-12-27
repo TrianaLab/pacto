@@ -4,6 +4,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"runtime"
 	"testing"
 
@@ -25,6 +26,18 @@ const scalePeakBudget = 2 << 30
 func TestScaleX1000StaysInHeapBudget(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the x1000 fleet")
+	}
+	// HeapSys never shrinks, so the peak is the build's only in a process that ran nothing before it: the test runs
+	// itself alone in a fresh process, whatever ran earlier in this one.
+	if os.Getenv("PACTO_SCALE_HEAP_ALONE") != "1" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestScaleX1000StaysInHeapBudget$", "-test.v") //nolint:gosec // this test binary
+		cmd.Env = append(os.Environ(), "PACTO_SCALE_HEAP_ALONE=1")
+		out, err := cmd.CombinedOutput()
+		t.Logf("%s", out)
+		if err != nil {
+			t.Fatalf("the x1000 heap budget, run alone: %v", err)
+		}
+		return
 	}
 	partners, err := NewEmbedSource(os.DirFS("partners"))
 	if err != nil {

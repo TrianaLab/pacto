@@ -72,17 +72,18 @@ func TestFleetAttentionNotesFreshnessOff(t *testing.T) {
 }
 
 // TestFleetEntityServiceChangesText: the demo payments-service prints its
-// changes in version order, the sequential owner handovers at 2.1.0 and
-// 2.1.3 among them, every line untimed, and no environment history section.
+// changes in version order, the owner changes at 2.1.0 and 2.1.3 among them
+// (its contacts and DRI: team/payments, payments-team and payments are one team,
+// RC38), every line untimed, and no environment history section.
 func TestFleetEntityServiceChangesText(t *testing.T) {
 	out, _, err := execFleet(t, "fleet", "entity", "service", "payments-service", "--local", demoBundles)
 	if err != nil {
 		t.Fatalf("entity: %v", err)
 	}
 	want := "Changes, version order (6 of 6, partial: the sources have only some versions; a change is placed between the versions they have, times not-read: ask with reached to read delivery records):\n" +
-		"  payments-service 2.1.3  owner changed (team, contacts): team:payments-team -> team:payments, compared with payments-service 2.1.2  time not read\n" +
+		"  payments-service 2.1.3  owner changed (contacts): team:payments-team -> team:payments, compared with payments-service 2.1.2  time not read\n" +
 		"  payments-service 2.1.2  domain added: payments, compared with payments-service 2.1.1  time not read\n" +
-		"  payments-service 2.1.0  owner changed (team, dri, contacts): team:team/payments -> team:payments-team, compared with payments-service 2.0.1  time not read\n" +
+		"  payments-service 2.1.0  owner changed (dri, contacts): team:team/payments -> team:payments-team, compared with payments-service 2.0.1  time not read\n" +
 		"  payments-service 2.0.1  dependency fraud-service changed (required): required=false -> required=true, compared with payments-service 1.2.1  time not read\n" +
 		"  payments-service 1.2.1  dependency fraud-service added: oci://ghcr.io/trianalab/pacto/fraud-service ^1.0.0, compared with payments-service 1.1.0  time not read\n" +
 		"  payments-service 1.0.0  owner team:team/payments declared since at least payments-service 1.0.0  time not read\n" +

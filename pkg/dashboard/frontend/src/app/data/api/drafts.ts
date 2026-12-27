@@ -6,10 +6,9 @@ import { api, type BlockDraftList, type BlockPlan } from '../../../lib/api.ts';
 import { hostSignsIn, session } from '../../../lib/session.svelte.ts';
 import { actions, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
-import { localStamp, plural } from '../../kit/kit.ts';
 import { toast } from '../../ui.svelte.ts';
 import { forget } from '../core.ts';
-import { actorWord, samePerson } from '../../../lib/format.ts';
+import { samePerson } from '../../../lib/format.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
 import { write, pendingAll, waits, type Pending } from '../write.ts';
@@ -77,11 +76,8 @@ export function draftNeeds(l: BlockDraftList | null): NeedsYou[] {
   const all = l?.drafts ?? [];
   for (const d of all) listed.set(d.id, d);
   const ds = all.filter((d) => !d.notPublishable);
-  return ds.map((d, i) => ({
-    key: `draft:${d.id}`, title: `${draftTitle(d)}: ${d.actorClass === 'agent' ? "an agent's draft" : 'a draft'} to review`, held: false, href: hrefOf(d),
-    // an agent's service account reads in words (actorWord)
-    ev: `${up(draftCredit(d.actorClass === 'agent' ? { ...d, author: actorWord(d.author) } : d))} and never applied; a person reviews and signs it before ${localStamp(d.expiresAt)}` +
-      (i === ds.length - 1 && l?.hidden ? `. ${plural(l.hidden, 'more draft')} you may not see` : ''),
+  return ds.map((d) => ({
+    key: `draft:${d.id}`, held: false,
     acts: [[`draft-publish:${d.id}`, 'Review and publish'], [`draft-withdraw:${d.id}`, 'Withdraw']],
   }));
 }
@@ -93,7 +89,6 @@ export function draftAsked(l: BlockDraftList | null, me: string): AskedRow[] {
 
 const plans = new Map<string, BlockPlan>();
 
-const up = (x: string) => x[0].toUpperCase() + x.slice(1);
 // a draft is named by its title, never by its id (cold test 14 B2): the id is the server's handle, which people never see
 const named = (id: string) => { const d = listed.get(id); return d ? draftTitle(d) : 'this draft'; };
 // the team a draft is asked of (its served owner), the one the Needs-you acts ask too (attention.svelte.ts)

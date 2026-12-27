@@ -1019,12 +1019,12 @@ type ServiceRecord struct {
 	// depends on or calls, and the services, or callers with no contract, that
 	// depend on or call it, which the caller's permissions hide. They are never
 	// named. Zero outside a restricted answer.
-	HiddenDependencies int `json:"hiddenDependencies,omitempty"`
-	HiddenDependents   int `json:"hiddenDependents,omitempty"`
+	HiddenDependencies int `json:"hiddenDependencies"`
+	HiddenDependents   int `json:"hiddenDependents"`
 	// HiddenPolicyReferrers counts the hidden services that reference this
 	// one through a policy reference and are not already counted in
 	// HiddenDependents. They are never named. Zero outside a restricted answer.
-	HiddenPolicyReferrers int `json:"hiddenPolicyReferrers,omitempty"`
+	HiddenPolicyReferrers int `json:"hiddenPolicyReferrers"`
 	// Template marks a golden path: its newest readable revision declares
 	// service.template and the fleet knows it runs nowhere (see deriveTemplate).
 	// A golden path consumes nothing, provides no offering and stays out of the
@@ -1046,7 +1046,7 @@ type ServiceRecord struct {
 	// HiddenCreated counts, on a golden path, the services created from it that
 	// the caller's permissions hide. They are never named. Zero outside a
 	// restricted answer.
-	HiddenCreated int `json:"hiddenCreated,omitempty"`
+	HiddenCreated int `json:"hiddenCreated"`
 	// Declaration says whether a contract describes the service.
 	Declaration string `json:"declaration" enum:"declared,inferred" doc:"declared when a contract revision or a Pacto target describes the service; inferred when Pacto only sees a workload no contract Pacto read describes, or only a producer's contribution; workload.declarationUnverified says Pacto could not read the Pacto targets there"`
 	// Workload is what Pacto read from the workload of an inferred service.
@@ -1734,7 +1734,7 @@ type ExternalRecord struct {
 	Consumers    []ServiceKey          `json:"consumers" doc:"The services that declare, call or use it"`
 	// ConsumersTotal counts Consumers before an answer bounds them.
 	ConsumersTotal  int `json:"consumersTotal" doc:"How many services declare, call or use it"`
-	HiddenConsumers int `json:"hiddenConsumers,omitempty" doc:"How many consumers the caller's permissions hide"`
+	HiddenConsumers int `json:"hiddenConsumers" doc:"How many consumers the caller's permissions hide"`
 	Folded          int `json:"folded,omitempty" doc:"On the other-egress node, how many external systems it folds"`
 	// JoinedBy is the strongest match among the visible sources: identity,
 	// catalog-alias, host, then normalized-name.
@@ -1756,7 +1756,7 @@ type ExternalRecord struct {
 	// restricted view the visible ones alone, HiddenResources the rest.
 	Resources       []ManagedResource `json:"resources,omitempty" doc:"The managed resources sources read for it: a cluster object, a Terraform state entry or a cloud inventory item; at most 20"`
 	ResourcesTotal  int               `json:"resourcesTotal,omitempty" doc:"How many managed resources were read for it"`
-	HiddenResources int               `json:"hiddenResources,omitempty" doc:"How many of its managed resources the caller's permissions hide"`
+	HiddenResources int               `json:"hiddenResources" doc:"How many of its managed resources the caller's permissions hide"`
 	// declarations counts, per consumer, the revisions that declare it plus
 	// each observed or inferred source.
 	declarations map[ServiceKey]int

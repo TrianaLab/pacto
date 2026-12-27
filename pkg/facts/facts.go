@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -572,10 +573,43 @@ func security(which int) func(Input, Scope) ([]string, *float64, bool, error) {
 		}
 		w := in.Q.Memo("security\x00"+s.key(), func() any {
 			adv, car, exc, soon, judged := in.Q.SecurityRows(in.Q.AsOf(), keep)
-			return walk{[4][]string{adv, car, exc, soon}, judged}
+			return walk{[4][]string{advisoryRows(adv), car, exceptionRows(exc), exceptionRows(soon)}, judged}
 		}).(walk)
 		return slices.Clone(w.rows[which]), nil, w.judged, nil
 	}
+}
+
+// advisoryRows are the rows of security.advisories: each advisory with what
+// the security lens draws of it, as a query string (id, package, severity,
+// services, production, productionKnown), so the lens never dresses a row
+// from the overview's first 100 advisories.
+func advisoryRows(as []fleet.OverviewAdvisory) []string {
+	out := make([]string, 0, len(as))
+	for _, a := range as {
+		v := url.Values{"id": {a.ID}, "severity": {string(a.Severity)}, "services": {strconv.Itoa(a.Services)}, "production": {strconv.Itoa(a.Production)}, "productionKnown": {strconv.FormatBool(a.ProductionKnown)}}
+		if a.Package != "" {
+			v.Set("package", a.Package)
+		}
+		out = append(out, v.Encode())
+	}
+	return out
+}
+
+// exceptionRows are the rows of security.exceptions and
+// security.expiringSoon: each exception in force with what a reader draws of
+// it, as a query string (service, id, version, expires, signer, reason).
+func exceptionRows(es []fleet.OverviewException) []string {
+	out := make([]string, 0, len(es))
+	for _, e := range es {
+		v := url.Values{"service": {e.Service}, "id": {e.ID}, "expires": {e.Expires.UTC().Format(time.RFC3339)}, "signer": {e.Signer}}
+		for k, x := range map[string]string{"version": e.Version, "reason": e.Reason} {
+			if x != "" {
+				v.Set(k, x)
+			}
+		}
+		out = append(out, v.Encode())
+	}
+	return out
 }
 
 func repositoriesAll(q *fleet.Query, _ Scope) ([]string, error) {

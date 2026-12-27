@@ -183,7 +183,7 @@ func TestDataShapes(t *testing.T) {
 	ai := attentionItems
 	defer func() { attentionItems = ai }()
 	attentionItems = func(*fleet.Query, fleet.AttentionFilter) ([]fleet.AttentionItem, error) {
-		return []fleet.AttentionItem{{Severity: "error", Category: "unowned", Entity: fleet.EntityRef{Kind: fleet.KindExternal, Key: "api.stripe.com"}}}, nil
+		return []fleet.AttentionItem{{Severity: "error", Category: "unowned", Entity: fleet.EntityRef{Kind: fleet.KindExternal, Key: "api.stripe.com"}, FixKey: "ent:external:api.stripe.com"}}, nil
 	}
 	if f, err := Compute(Input{Q: fleet.NewQuery(snap), Live: &Live{Caller: &Caller{Mode: "local"}}}, "todo.fix", Scope{}); err != nil || len(f.Rows) != 1 || !strings.HasPrefix(f.Rows[0], "ent:external:") {
 		t.Errorf("todo.fix of an entity finding = %+v %v", f, err)

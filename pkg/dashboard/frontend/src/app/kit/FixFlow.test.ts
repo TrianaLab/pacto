@@ -12,7 +12,7 @@ import { teamKey } from '../../lib/team.ts';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); session.data = null; });
 const settle = async () => { for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
-const item = { category: 'out-of-range', code: 'OUT_OF_RANGE', entity: { label: 'orders-service', kind: 'service' }, service: 'orders-service', provider: { label: 'payments-api', kind: 'service' }, providerVersions: ['2.0.0'], accepts: '^1.0.0', fixRange: '^1.0.0 || ^2.0.0', owner: 'orders', label: 'x', reason: 'out of range', severity: 'error', summary: 's' };
+const item = { fixKey: 'range:orders-service', category: 'out-of-range', code: 'OUT_OF_RANGE', entity: { label: 'orders-service', kind: 'service' }, service: 'orders-service', provider: { label: 'payments-api', kind: 'service' }, providerVersions: ['2.0.0'], accepts: '^1.0.0', fixRange: '^1.0.0 || ^2.0.0', owner: 'orders', label: 'x', reason: 'out of range', severity: 'error', summary: 's' };
 
 it('a person off the owning team sends the fix to that team, in the drawer', async () => {
   session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['team-payments'] } as never;

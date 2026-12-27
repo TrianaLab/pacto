@@ -1,5 +1,5 @@
 {
-  "comment": "RC38: the one team normaliser. contract.TeamName (Go) and teamKey (pkg/dashboard/frontend src/lib/team.ts) both read every case to its want",
+  "comment": "RC38: the one team module. contract.TeamName and ExternalVendorID (Go) and teamKey and externalVendor (pkg/dashboard/frontend src/lib/team.ts) all read every case to its want",
   "cases": [
     ["commerce", "commerce"],
     ["team-commerce", "commerce"],
@@ -27,6 +27,16 @@
     ["Teams/Risk", "risk"],
     ["teams-platform", "teams-platform"],
     ["team/teams/x", "x"],
+    ["", ""]
+  ],
+  "vendors": [
+    ["external/stripe", "stripe"],
+    ["External/Stripe", "stripe"],
+    ["external/stripe-team", "stripe"],
+    ["team:external/stripe", "stripe"],
+    ["team-external/stripe", "stripe"],
+    ["payments", ""],
+    ["external", ""],
     ["", ""]
   ]
 }

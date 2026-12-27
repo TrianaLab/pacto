@@ -823,7 +823,7 @@ type ServiceView struct {
 	ReplacedFrom   *Replacement  `json:"replacedFrom,omitempty" doc:"Set when the service was asked for by the key of an inferred service it replaced: that replacement"`
 	Replaces       []Replacement `json:"replaces,omitempty" doc:"The inferred services this service replaced, at most 200"`
 	ReplacesTotal  int           `json:"replacesTotal,omitempty" doc:"How many inferred services this service replaced"`
-	ReplacesHidden int           `json:"replacesHidden,omitempty" doc:"Replacements of this service whose workload you may not see"`
+	ReplacesHidden int           `json:"replacesHidden" doc:"Replacements of this service whose workload you may not see"`
 	// Fields says where each field of the current revision comes from; nil
 	// unless it carries a declaration or the service replaced an inferred
 	// service through one (fieldsOf).
@@ -1578,7 +1578,7 @@ type ExplainResult struct {
 	Reasons []Reason `json:"reasons"`
 	// Fields and ReplacesHidden are set for a service, as in [ServiceView].
 	Fields         *FieldsPreview `json:"fields,omitempty" doc:"Where each field of the service's current revision comes from"`
-	ReplacesHidden int            `json:"replacesHidden,omitempty" doc:"Replacements of this service whose workload you may not see"`
+	ReplacesHidden int            `json:"replacesHidden" doc:"Replacements of this service whose workload you may not see"`
 	// Related is set by [Query.ExplainWith] when it is asked for.
 	Related *Related `json:"related,omitempty" doc:"The subject with everything related to it: owner, domain and the related lists, each problem with its drill in and drill out"`
 	// Readiness is set for a service.

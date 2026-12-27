@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sameTeam } from '../../../lib/team.ts';
   import { hrefFor } from '../../router.ts';
   // Change owner (#600 M13c2, M15l): the one dialog that changes who owns a published contract, for every kind that has
   // service.owner (a service, an offering, a golden path, an interface, an adapter; a claimed external system is a service). The next
@@ -57,10 +58,10 @@
     if (domMoved) {
       e.domain = dom.trim();
       if (summary !== undefined && s.trim() && s.trim() !== summary) e.summary = s.trim();
-      if (t.trim() && t.trim() !== owner) e.owner = t.trim();
+      if (t.trim() && !sameTeam(t, owner)) e.owner = t.trim();
     } else {
       if (summary !== undefined && s.trim() !== summary) e['service.summary'] = s.trim() || null;
-      if (t.trim() && t.trim() !== owner) e['service.owner.team'] = t.trim();
+      if (t.trim() && !sameTeam(t, owner)) e['service.owner.team'] = t.trim();
     }
     if (dri.trim()) e['service.owner.dri'] = dri.trim();
     if (listed && JSON.stringify(clean(cs)) !== JSON.stringify(clean(contacts!))) e['service.owner.contacts'] = clean(cs).length ? clean(cs) : null;
@@ -68,7 +69,7 @@
   });
   // R15-forms (RC05): the team named is judged by the server's entity rule (a team Pacto reads) as it is typed; Review
   // waits on that check's verdict, in the server's words
-  const tc = new FieldCheck(() => (t.trim() && t.trim() !== owner ? ruleCheck('entity', 'team', t, 'team') : null));
+  const tc = new FieldCheck(() => (t.trim() && !sameTeam(t, owner) ? ruleCheck('entity', 'team', t, 'team') : null));
   // R15-forms (H4): every field is judged by the plan of this one change as it is typed: each refusal shows at the field
   // its path names (a domain beside a responsible person, a contact route the contract refuses), in the server's words
   const ownerField = (p: string) => (p.includes('contacts') ? 'contacts' : p.includes('dri') ? 'dri' : p.includes('domain') ? 'domain' : p.includes('summary') ? 'summary' : p.includes('owner') ? 'team' : '');

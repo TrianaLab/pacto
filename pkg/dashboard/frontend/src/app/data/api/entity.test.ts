@@ -87,7 +87,7 @@ describe('the entity data', () => {
     expect(withFindings(s, [{ dim: 'deps', sev: 'warn', text: 'x', pk: 'p' }, { dim: 'owner', sev: 'err', text: 'y', pk: 'q' }])).toEqual(s);
     expect(withFindings(null, [])).toBeNull();
     // a lifecycle finding that names a provider is about the dependency
-    const succ = { service: 'payments-service', category: 'lifecycle', severity: 'error', code: 'SUCCESSOR_OUT_OF_RANGE', reason: 'payments-service accepts postgresql ^16.0.0, which excludes its successor 17.0.0', provider: { kind: 'service', key: 'postgresql', label: 'postgresql' }, entity: { kind: 'service', key: 'payments-service', label: 'payments-service' } };
+    const succ = { fixKey: 'checks:payments-service:lifecycle', service: 'payments-service', category: 'lifecycle', severity: 'error', code: 'SUCCESSOR_OUT_OF_RANGE', reason: 'payments-service accepts postgresql ^16.0.0, which excludes its successor 17.0.0', provider: { kind: 'service', key: 'postgresql', label: 'postgresql' }, entity: { kind: 'service', key: 'payments-service', label: 'payments-service' } };
     expect(toProblem(succ as never).dim).toBe('deps');
   });
   it('r5 C6: a dependency reads on Uses with the severity of the finding the strip reads, never a Problem beside warnings', () => {
@@ -118,10 +118,10 @@ describe('the entity data', () => {
   });
 
   it('turns an attention item into a problem row that keeps its source', () => {
-    const p = toProblem({ service: 'orders-service', severity: 'error', category: 'non-compliant', reason: 'the target has confirmed compliance drift against its contract', source: 'k8s-production' } as never, 'commerce-team');
+    const p = toProblem({ fixKey: 'checks:orders-service:runtime', service: 'orders-service', severity: 'error', category: 'non-compliant', reason: 'the target has confirmed compliance drift against its contract', source: 'k8s-production' } as never, 'commerce-team');
     expect(p).toMatchObject({ sev: 'err', dim: 'runtime', src: 'k8s-production', text: 'orders-service the target has confirmed compliance drift against its contract' });
     // two targets reporting the same reason read apart
-    expect(toProblem({ service: 'orders-service', severity: 'error', category: 'non-compliant', reason: 'drifted', entity: { kind: 'target', key: 'k', label: 'production / prod / orders-service' } } as never).text).toBe('orders-service drifted (production / prod / orders-service)');
+    expect(toProblem({ fixKey: 'checks:orders-service:runtime', service: 'orders-service', severity: 'error', category: 'non-compliant', reason: 'drifted', entity: { kind: 'target', key: 'k', label: 'production / prod / orders-service' } } as never).text).toBe('orders-service drifted (production / prod / orders-service)');
   });
 });
 
@@ -600,7 +600,7 @@ describe('the entity pages', () => {
 
   it("person: a team's tone is its one worst problem, read as a fact and never as a page of problems", async () => {
     vi.spyOn(api, 'fleetPerson').mockResolvedValue({ meta, identity: 'ana', teams: [{ label: 'payments', ownerKey: 'team:payments', role: 'dri', provenance: 'declared', sources: [] }], decisions: [], total: 0 } as never);
-    const att = vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [{ severity: 'error', category: 'drift', service: 'fraud-service', reason: 'drifted' }], total: 53, truncated: true } as never);
+    const att = vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [{ fixKey: 'checks:fraud-service:drift', severity: 'error', category: 'drift', service: 'fraud-service', reason: 'drifted' }], total: 53, truncated: true } as never);
     const r = (await loadPerson('ana-tone')) as { model: { probs: Record<string, { sev: string }> } };
     expect(att).toHaveBeenCalledWith({ ownerKey: 'team:payments', limit: 1 });
     expect(r.model.probs['team:payments'].sev).toBe('err');
@@ -764,7 +764,7 @@ describe('the frame on every entity page', () => {
     serveFacts({ 'delivery.stages': { total: 1, known: true, rows: ['payments-service production (payments/payments-production)'], unit: 'Stage' }, 'todo.decide': { total: 2, known: true, rows: ['payments/a payments-service 2.2.0 staging', 'payments/b payments-service 2.2.0 prod'], unit: 'decision' } });
     const d = { meta, entityStatus: es, entity: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, owner: { services: { total: 1, items: [{ kind: 'service', key: 'payments-service', label: 'payments-service', status: 'Compliant', businessDomain: 'payments' }] } } };
     const team = { members: [], contacts: [], approvals: [], hidden: { members: 0, services: 0 }, relations: { callers: [], callees: [], offerings: [] }, pending: [{ name: 'payments 2.2.0', namespace: 'payments', stage: 'staging', type: 'delivery.pacto.trianalab.io/trust', decision: 'approve' }, { name: 'payments 2.2.0', namespace: 'payments', stage: 'prod', type: 'delivery.pacto.trianalab.io/promote', decision: 'approve' }] };
-    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, { list: [], total: 0 }, aud(1, 'payments-team') as never, [], [{ svc: 'payments-service', env: 'production' }]) } });
+    app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, { list: [], total: 0 }, aud(1, 'payments-team') as never, [], [{ env: 'production' }]) } });
     await settle();
     // Delivery counts the team's Stages beside what is held, and opens each Stage
     expect([...document.querySelectorAll('.fold summary')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toContain('Delivery1 Stage · 2 decisions waiting');
@@ -878,17 +878,17 @@ describe('toProblem', () => {
     const { toProblem } = await import('./entity.ts');
     const { itemPk } = await import('./findings.ts');
     const items = [
-      { severity: 'error', category: 'non-compliant', summary: 'fails', service: 'orders' },
-      { severity: 'warning', category: 'out-of-range', summary: 'needs ^2', service: 'billing' },
-      { severity: 'warning', category: 'stale', summary: 'is stale', service: 'ledger' },
-      { severity: 'error', category: 'cluster', summary: 'unreachable', entity: { key: 'cluster:prod', kind: 'cluster', label: 'prod', href: '' } },
-      { severity: 'warning', category: 'unowned', summary: 'no owner', entity: { key: 'external:stripe', kind: 'external', label: 'stripe', href: '' } },
+      { fixKey: 'checks:orders:runtime', severity: 'error', category: 'non-compliant', summary: 'fails', service: 'orders' },
+      { fixKey: 'range:billing', severity: 'warning', category: 'out-of-range', summary: 'needs ^2', service: 'billing' },
+      { fixKey: 'checks:ledger:evidence', severity: 'warning', category: 'stale', summary: 'is stale', service: 'ledger' },
+      { fixKey: 'ent:cluster:cluster%3Aprod', severity: 'error', category: 'cluster', summary: 'unreachable', entity: { key: 'cluster:prod', kind: 'cluster', label: 'prod', href: '' } },
+      { fixKey: 'ent:external:external%3Astripe', severity: 'warning', category: 'unowned', summary: 'no owner', entity: { key: 'external:stripe', kind: 'external', label: 'stripe', href: '' } },
     ] as never[];
     for (const it of items) expect(toProblem(it).pk).toBe(itemPk(it));
     // the name opens the entity the item is about, not always a service page
     expect(items.map((it) => toProblem(it).href)).toEqual(['#/services/orders', '#/services/billing', '#/services/ledger', '#/clusters/prod', '#/externals/stripe']);
     const { problemsOf } = await import('./home.ts');
-    expect(problemsOf([{ severity: 'warning', category: 'stale', summary: 'stopped', entity: { key: 'source:opencost', kind: 'source', label: 'OpenCost', href: '' } }] as never)[0].href).toBe('#/sources/opencost');
+    expect(problemsOf([{ fixKey: 'ent:source:source%3Aopencost', severity: 'warning', category: 'stale', summary: 'stopped', entity: { key: 'source:opencost', kind: 'source', label: 'OpenCost', href: '' } }] as never)[0].href).toBe('#/sources/opencost');
   });
 });
 

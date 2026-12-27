@@ -105,17 +105,17 @@ describe('a gate on a step', () => {
 
   it('sets a waves or error budget gate only the Stages set on the platform map, in place (#600 M15p)', async () => {
     const env = structuredClone(ENV);
-    env.ladders[0].segments[0].gates.push({ type: 'budget', rule: 'At least 25% of the error budget remains', threshold: { budgetMin: 25 }, state: 'clear', stages: 1, group: 'services' } as never);
+    env.ladders[0].segments[0].gates.push({ type: 'budget', rule: 'At least 25% of the error budget remains', threshold: { budgetMin: 25 }, state: 'clear', stages: 1, group: 'services', blockKind: 'progressive' } as never);
     fine();
     const card = await open('budget', env);
     card.querySelector<HTMLButtonElement>('[data-glift]')!.click(); await settle();
     await saveWhenChecked(card);
     expect(draft().ladders[0].gates).toEqual({ 'dev>prod': ['progressive-into-prod'] });
     expect(draft().pol['progressive-into-prod']).toEqual({ type: 'progressive', waves: 1, budget: 25 });
-    expect(gateLift({ type: 'waves', threshold: { waves: 4 } }, 'prod')).toEqual({ name: 'progressive-into-prod', rule: { t: 'progressive', waves: '25,50,75,100', wait: '', budget: null } });
-    expect(gateLift({ type: 'waves', block: 'mine' }, 'prod')).toBeNull();
+    expect(gateLift({ type: 'waves', blockKind: 'progressive', threshold: { waves: 4 } }, 'prod')).toEqual({ name: 'progressive-into-prod', rule: { t: 'progressive', waves: '25,50,75,100', wait: '', budget: null } });
+    expect(gateLift({ type: 'waves', blockKind: 'progressive', block: 'mine' }, 'prod')).toBeNull();
     // a budget the server does not serve starts empty, never a made-up 20%
-    expect(gateLift({ type: 'budget' }, 'prod')?.rule.budget).toBeNull();
+    expect(gateLift({ type: 'budget', blockKind: 'progressive' }, 'prod')?.rule.budget).toBeNull();
   });
 
   it('adds an approval check from a team picked from the real teams, and names the kinds the step cannot take', async () => {

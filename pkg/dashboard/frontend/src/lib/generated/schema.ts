@@ -2504,6 +2504,8 @@ export interface components {
             /** Format: int64 */
             count: number;
             value: string;
+            /** @description An action's value in the words a row reads (auditlog.Words); empty for every other facet */
+            words?: string;
         };
         "Auditlog.Event": {
             /** @description What happened (io.pacto.action) */
@@ -2548,6 +2550,8 @@ export interface components {
             verdict: "verified" | "unsigned" | "invalid" | "untrusted" | "unknown";
             /** @description The version the event names, from its first tag (VersionOf): a semver version without the action a record's tag appends (0.2.0-refused names 0.2.0), revision N for a declaration tagged <object>-N, empty when it names none */
             version?: string;
+            /** @description What happened, in the words a row reads (auditlog.Words): the one vocabulary of actions, never a client's */
+            words: string;
         };
         "Auditlog.Facets": {
             actions: components["schemas"]["Auditlog.Count"][] | null;
@@ -2630,7 +2634,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description Which Stages this page holds */
@@ -2764,7 +2768,7 @@ export interface components {
              * Format: int64
              * @description The uses you may not see, counted and never named
              */
-            hidden?: number;
+            hidden: number;
             /** @description The cursor of the next page; absent on the last one */
             next?: string;
             /** @description What was not read, when completeness is partial */
@@ -3606,7 +3610,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
             unreadable?: string[] | null;
         };
@@ -3880,9 +3884,9 @@ export interface components {
         };
         "Contract.InferredHidden": {
             /** Format: int64 */
-            callers?: number;
+            callers: number;
             /** Format: int64 */
-            services?: number;
+            services: number;
         };
         "Contract.InferredResource": {
             missing?: string[] | null;
@@ -4785,7 +4789,7 @@ export interface components {
             /** Format: int64 */
             hidden: number;
             /** Format: int64 */
-            hiddenCandidates?: number;
+            hiddenCandidates: number;
             hub: components["schemas"]["Delivery.ClusterRef"];
             hubKeyID?: string;
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
@@ -4830,7 +4834,7 @@ export interface components {
              * Format: int64
              * @description How many namespaces the reader may not list there: counted, never named
              */
-            hidden?: number;
+            hidden: number;
             /** @description The cluster's kube-system namespace UID */
             id: string;
             /** @description The cluster's display name */
@@ -6382,7 +6386,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description While no platform map is published: the platform map the installation settings' ladder seeds (one ladder, default), the first declaration a person signs and publishes with pacto block plan ladder --values. Absent once a map is published */
             ladderSeed?: {
                 [key: string]: unknown;
@@ -6553,7 +6557,7 @@ export interface components {
              * Format: int64
              * @description Changes in the window about entities you may not see: counted, never named
              */
-            hidden?: number;
+            hidden: number;
             meta: components["schemas"]["Fleet.ProductMeta"];
             /** @description Pass as cursor for the next page; absent on the last one */
             nextCursor?: string;
@@ -7777,7 +7781,10 @@ export interface components {
             fetchedAt?: string;
             /** @description How the cluster groups an inferred service, on list rows */
             group?: components["schemas"]["Fleet.InferredGroup"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Set, 0 included, on an offering list answer: the consumers the viewer may not see; absent where nothing counted them
+             */
             hiddenConsumers?: number;
             /** Format: int64 */
             hiddenProviders?: number;
@@ -7937,7 +7944,7 @@ export interface components {
              * Format: int64
              * @description Targets in the environment your permissions hide, counted and never named
              */
-            hidden?: number;
+            hidden: number;
             /**
              * @description joined: the produced cluster is a member; waiting: the provider reports it Ready and it has not joined; unknown: nothing tells. Absent without an offering
              * @enum {string}
@@ -8351,12 +8358,12 @@ export interface components {
              * Format: int64
              * @description How many consumers the caller's permissions hide
              */
-            hiddenConsumers?: number;
+            hiddenConsumers: number;
             /**
              * Format: int64
              * @description How many of its managed resources the caller's permissions hide
              */
-            hiddenResources?: number;
+            hiddenResources: number;
             /**
              * @description How its consumers join it, the strongest match among its sources: identity, catalog-alias, host or normalized-name (joined by name only)
              * @enum {string}
@@ -8465,7 +8472,7 @@ export interface components {
              * Format: int64
              * @description Fields hidden by your permissions: read from a workload, or naming a service, you may not see
              */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["Fleet.FieldProvenance"][] | null;
             /** Format: int64 */
             total: number;
@@ -8746,7 +8753,7 @@ export interface components {
             /** @description The revision an impact analysis compares from */
             from?: string;
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             note?: string;
             /** @description The revision an impact analysis compares to */
             to?: string;
@@ -8840,14 +8847,14 @@ export interface components {
         };
         "Fleet.InferredHiddenCounts": {
             /** Format: int64 */
-            callers?: number;
+            callers: number;
             /**
              * Format: int64
              * @description Cluster fields left out because you may not read the workload the declaration came from or the service they name
              */
-            fields?: number;
+            fields: number;
             /** Format: int64 */
-            services?: number;
+            services: number;
         };
         "Fleet.InferredOfferingFacts": {
             /** @description The declared offering, or adapter, a person accepted it as, when visible */
@@ -9957,7 +9964,7 @@ export interface components {
              * Format: int64
              * @description Consumers the caller's permissions hide; never named
              */
-            hiddenConsumers?: number;
+            hiddenConsumers: number;
             name: string;
             /** @description Empty for a cluster-scoped XR */
             namespace?: string;
@@ -9990,7 +9997,7 @@ export interface components {
              * Format: int64
              * @description Resources in namespaces or clusters the caller may not read; never named
              */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["Fleet.OfferingResource"][] | null;
             /** Format: int64 */
             total: number;
@@ -10067,7 +10074,7 @@ export interface components {
             beyond: components["schemas"]["Fleet.OriginCount"];
             byPath?: components["schemas"]["Fleet.PathCount"][] | null;
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             none: components["schemas"]["Fleet.OriginCount"];
             /** Format: int64 */
             paths?: number;
@@ -10145,7 +10152,7 @@ export interface components {
              * Format: int64
              * @description The external systems only services the caller's permissions hide declare; never named
              */
-            hiddenExternals?: number;
+            hiddenExternals: number;
             /** Format: int64 */
             inferredTargetLinks: number;
             /**
@@ -10298,7 +10305,7 @@ export interface components {
         };
         "Fleet.PathCount": {
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             key: string;
             label: string;
             /** Format: int64 */
@@ -10762,7 +10769,7 @@ export interface components {
              * Format: int64
              * @description Items your permissions hide, counted and never named
              */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["Fleet.RelatedItem"][] | null;
             /**
              * Format: int64
@@ -10888,7 +10895,7 @@ export interface components {
              * Format: int64
              * @description Its services the caller's permissions hide; never named
              */
-            hiddenServices?: number;
+            hiddenServices: number;
             /** @description The canonical owner keys of its services, at most 5 */
             owners?: string[] | null;
             plan: components["schemas"]["Fleet.CIPlan"];
@@ -10982,7 +10989,7 @@ export interface components {
              * Format: int64
              * @description Accepted breaks of providers hidden by your permissions
              */
-            hiddenBreaks?: number;
+            hiddenBreaks: number;
             /** @description Records accepting proposed dependency fields */
             ranges: components["schemas"]["Fleet.RevisionAcceptance"][] | null;
             /** @description Why the records could not all be read; the lists may be incomplete */
@@ -11210,13 +11217,13 @@ export interface components {
             /** @description The outside system this contract stands for (its vendor's or its claimer's contract, or one named by its identity or a catalog alias): listed as that external system alone, never as a service */
             external?: string;
             /** Format: int64 */
-            hiddenCreated?: number;
+            hiddenCreated: number;
             /** Format: int64 */
-            hiddenDependencies?: number;
+            hiddenDependencies: number;
             /** Format: int64 */
-            hiddenDependents?: number;
+            hiddenDependents: number;
             /** Format: int64 */
-            hiddenPolicyReferrers?: number;
+            hiddenPolicyReferrers: number;
             /** @description A business domain a source outside every contract reports. Never fills businessDomain */
             inferredBusinessDomain?: components["schemas"]["Fleet.InferredFact"];
             /** @description An owner a source outside every contract reports, as an owner key (team:<name> or dri:<name>). Never an owner claim; ownerProvenance is inferred only when no declared, attested or declared-via-target owner exists */
@@ -11309,7 +11316,7 @@ export interface components {
              * Format: int64
              * @description Replacements of this service whose workload you may not see
              */
-            replacesHidden?: number;
+            replacesHidden: number;
             /**
              * Format: int64
              * @description How many inferred services this service replaced
@@ -11880,7 +11887,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             histories: components["schemas"]["StageHistory"][] | null;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
@@ -12294,7 +12301,7 @@ export interface components {
              * Format: int64
              * @description How many consumers this viewer may not see; they are never named
              */
-            hidden?: number;
+            hidden: number;
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             limitationsTruncated?: boolean;
             newRevisionAdded?: boolean;
@@ -12439,7 +12446,7 @@ export interface components {
              * Format: int64
              * @description For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read
              */
-            hiddenStages?: number;
+            hiddenStages: number;
             /** @description What holds the step into the Stage apart from its gates: paused or frozen. While it holds, no surface offers Approve */
             hold?: components["schemas"]["StepHold"];
             name: string;
@@ -12517,7 +12524,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description The installation ladder proposal waiting for a person to confirm it; absent when there is none. No query narrows it */
             ladder?: components["schemas"]["InboxLadder"];
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
@@ -12542,7 +12549,7 @@ export interface components {
              * Format: int64
              * @description For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read
              */
-            hiddenStages?: number;
+            hiddenStages: number;
             /** @description What holds the step into the Stage apart from its gates: paused or frozen. While it holds, no surface offers Approve */
             hold?: components["schemas"]["StepHold"];
             /** @description The promoter would count the caller's decision on it (the inbox lists it) */
@@ -12604,7 +12611,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description At most 3 changes on Stages the caller can read, moving now or concluded in the last 24 hours, newest first */
@@ -12653,7 +12660,7 @@ export interface components {
             gates: components["schemas"]["SegmentGate"][] | null;
             /**
              * Format: int64
-             * @description Changes on this step's Stages held for a person's decision now, over every Stage (never the moving list's page)
+             * @description The Stages on this step whose change (the one each Stage's step evaluation judges) is held for a person's decision now (never the moving list's page)
              */
             held: number;
             /**
@@ -12696,7 +12703,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             note: string;
             /** @description The names of the people named here who signed in to this dashboard, by username */
             people?: {
@@ -13165,6 +13172,8 @@ export interface components {
             entity: components["schemas"]["ProductRef"];
             /** @description An invalid contract: the block and field of its first error, <configuration>.<key>, that a person's editor opens */
             field?: string;
+            /** @description The key of the Fix the item is part of, the one key the served to-do (todo.fix) names its rows by: checks:<service>:<dimension>, range:<service> or ent:<kind>:<escaped key> */
+            fixKey: string;
             /** @description The range that fixes an out-of-range item: the accepted range widened to also accept the provider's newest version, or its successor; empty when no range edit fixes it */
             fixRange?: string;
             label: string;
@@ -13276,7 +13285,7 @@ export interface components {
             /** Format: int64 */
             count: number;
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["ProductBreakItem"][] | null;
             /** Format: int64 */
             total: number;
@@ -13436,7 +13445,7 @@ export interface components {
              * Format: int64
              * @description When external systems or repositories are listed, how many the caller's permissions hide; never named
              */
-            hidden?: number;
+            hidden: number;
             /** @description With template only: golden paths catalogs hold that no registry publishes, inferred and listed apart from the declared ones; declaration declared leaves them out */
             inferredTemplates?: components["schemas"]["Fleet.InferredTemplateList"];
             /**
@@ -13709,7 +13718,7 @@ export interface components {
              */
             directIncompatible: number;
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             highlights: components["schemas"]["ProductImpactConsumer"][] | null;
             items: components["schemas"]["ProductImpactConsumer"][] | null;
             /** Format: int64 */
@@ -13739,7 +13748,7 @@ export interface components {
              * Format: int64
              * @description The consumers whose range accepts the change that byOutcome counts unknown because they run on a cluster Pacto cannot see right now
              */
-            unseen?: number;
+            unseen: number;
         };
         ProductInferredOffering: {
             offering: components["schemas"]["ProductRef"];
@@ -13901,9 +13910,9 @@ export interface components {
             expansions?: string[] | null;
             focus?: boolean;
             /** Format: int64 */
-            hiddenDependencies?: number;
+            hiddenDependencies: number;
             /** Format: int64 */
-            hiddenDependents?: number;
+            hiddenDependents: number;
             owner?: string;
             ref: components["schemas"]["ProductRef"];
             revisionState?: string;
@@ -13941,7 +13950,7 @@ export interface components {
             /** Format: int64 */
             hiddenObservedConsumers: number;
             /** Format: int64 */
-            hiddenProviders?: number;
+            hiddenProviders: number;
             observedConsumers: components["schemas"]["ProductObservedConsumersPreview"];
             providers: components["schemas"]["ProductOfferingProvidersPreview"];
             resources: components["schemas"]["ProductOfferingResourcesPreview"];
@@ -14001,7 +14010,7 @@ export interface components {
              * Format: int64
              * @description Consumers the caller's permissions hide; never named
              */
-            hiddenConsumers?: number;
+            hiddenConsumers: number;
             name: string;
             /** @description Empty for a cluster-scoped XR */
             namespace?: string;
@@ -14034,7 +14043,7 @@ export interface components {
              * Format: int64
              * @description Resources in namespaces or clusters the caller may not read; never named
              */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["ProductOfferingResource"][] | null;
             /** Format: int64 */
             total: number;
@@ -14297,7 +14306,10 @@ export interface components {
             fetchedAt?: string;
             /** @description How the cluster groups an inferred service, on list rows */
             group?: components["schemas"]["Fleet.InferredGroup"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Set, 0 included, on an offering list answer: the consumers the viewer may not see; absent where nothing counted them
+             */
             hiddenConsumers?: number;
             /** Format: int64 */
             hiddenProviders?: number;
@@ -14469,7 +14481,7 @@ export interface components {
             exactTargets: components["schemas"]["ProductRefPreview"];
             extensions: components["schemas"]["Fleet.RuntimePreview"];
             /** Format: int64 */
-            hiddenDependencies?: number;
+            hiddenDependencies: number;
             identity: components["schemas"]["Fleet.RevisionIdentity"];
             inferred?: components["schemas"]["Fleet.InferredField"][] | null;
             inferredCoverage?: components["schemas"]["Fleet.InferredCoverageRow"][] | null;
@@ -14587,7 +14599,7 @@ export interface components {
             fields?: components["schemas"]["Fleet.FieldsPreview"];
             findings: components["schemas"]["ProductAttributedFindingsPreview"];
             /** Format: int64 */
-            hiddenDependencies?: number;
+            hiddenDependencies: number;
             /**
              * Format: int64
              * @description The callers of this service your permissions hide, never named; 0 when none is hidden
@@ -14597,7 +14609,7 @@ export interface components {
              * Format: int64
              * @description At least this many resources this service uses come from providers you may not see; counted from your own contract and reports, never named
              */
-            hiddenProviders?: number;
+            hiddenProviders: number;
             /** @description A business domain a source outside every contract reports, set only when the service declares none. Never a domain */
             inferredBusinessDomain?: components["schemas"]["Fleet.InferredFact"];
             inferredFields: components["schemas"]["Fleet.InferredPreview"];
@@ -14620,7 +14632,7 @@ export interface components {
              * Format: int64
              * @description Replacements of this service whose workload you may not see
              */
-            replacesHidden?: number;
+            replacesHidden: number;
             /**
              * Format: int64
              * @description How many inferred services this service replaced
@@ -14706,9 +14718,9 @@ export interface components {
             byRevision?: components["schemas"]["Fleet.RevisionUsage"][] | null;
             createdServices: components["schemas"]["ProductRefPreview"];
             /** Format: int64 */
-            hiddenCreatedServices?: number;
+            hiddenCreatedServices: number;
             /** Format: int64 */
-            hiddenRequirements?: number;
+            hiddenRequirements: number;
             instantiate?: components["schemas"]["Fleet.TemplateInstantiation"];
             instantiateReason?: string;
             /** @description The ladder the services created from the golden path follow */
@@ -14949,7 +14961,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description Which services this page holds; offset and limit count services */
@@ -15146,7 +15158,7 @@ export interface components {
              * Format: int64
              * @description How many members no live channel reviews for were not read for a reader whose access is restricted
              */
-            hidden?: number;
+            hidden: number;
             /** @description Where the refusals were read and what may be missing */
             note?: string;
             /** @description Provisions their gates refused before anything reached a provider's adapter, newest first, at most 20 */
@@ -15331,6 +15343,8 @@ export interface components {
         SegmentGate: {
             /** @description The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set */
             block?: string;
+            /** @description The gate block type (a gate document's type) that sets this gate on a step (an error budget and waves are both set by a progressive block); absent for a gate no block sets */
+            blockKind?: string;
             /**
              * @description The list the step draws this gate in: platform, services (added by the services' Stages) or after (judged once a release lands, never a check before the move); empty for a gate another gate of the same name on the step stands for (waves and an error budget are one progressive rollout)
              * @enum {string}
@@ -15737,7 +15751,7 @@ export interface components {
         "Stats.Hidden": {
             /**
              * Format: int64
-             * @description Operation records of services in the caller's view whose Stage is in a cluster the caller was not reviewed in; they are left out of every number. Records of services outside the view are never counted
+             * @description Operation records of services in the caller's view whose Stage is in a cluster the caller was not reviewed in, 0 included; they are left out of every number. Records of services outside the view are never counted. Absent when Pacto could not read the sign-in cluster's identity, so nothing was counted
              */
             otherClusters?: number;
             /** @description True when run records name services outside the caller's view; they are left out of every number */
@@ -16322,7 +16336,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             steps: components["schemas"]["StepEvaluation"][] | null;
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
             unreadable?: string[] | null;
@@ -16401,7 +16415,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description Why no rule or policy accepts a signer, so only pins do, or why the rule is unknown */
             noRule?: string;
             /** @description Which services this page holds; offset and limit count services */
@@ -16708,7 +16722,7 @@ export interface operations {
                 /** @description Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one */
                 environment?: string[] | null;
                 /** @description Verbs, comma-separated: the events a person asks about as who did them (who approved), each verb the actions its writers record (auditlog.Verbs) */
-                did?: ("approved" | "deleted" | "deployed" | "froze" | "promoted" | "published" | "rejected" | "signed" | "unfroze")[] | null;
+                did?: ("approved" | "decided" | "deleted" | "deployed" | "froze" | "promoted" | "published" | "rejected" | "signed" | "unfroze")[] | null;
                 /** @description RFC 3339 time, inclusive */
                 since?: string;
                 /** @description RFC 3339 time, exclusive */
@@ -16779,7 +16793,7 @@ export interface operations {
                 /** @description Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one */
                 environment?: string[] | null;
                 /** @description Verbs, comma-separated: the events a person asks about as who did them (who approved), each verb the actions its writers record (auditlog.Verbs) */
-                did?: ("approved" | "deleted" | "deployed" | "froze" | "promoted" | "published" | "rejected" | "signed" | "unfroze")[] | null;
+                did?: ("approved" | "decided" | "deleted" | "deployed" | "froze" | "promoted" | "published" | "rejected" | "signed" | "unfroze")[] | null;
                 /** @description RFC 3339 time, inclusive */
                 since?: string;
                 /** @description RFC 3339 time, exclusive */

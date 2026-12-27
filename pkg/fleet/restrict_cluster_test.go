@@ -14,8 +14,9 @@ import (
 // goldenVisible and goldenWorkloads, recorded on the code before Restrict read
 // clusters (re-recorded when source states began naming their cluster, and
 // when an unreadable namespace's limitation began serving its namespace as a
-// field, R15-fields): a predicate that ignores the cluster gives the same view.
-const restrictGoldenID = "sha256:fdf882b125c7c9e8a16da60e247db768e4e79196224e89eeb341e7475a5631af"
+// field, R15-fields, and when every hidden count began being served, 0
+// included): a predicate that ignores the cluster gives the same view.
+const restrictGoldenID = "sha256:a7edbddb6be54c1bb3ea60c9e0706d748aa0413dfdbc3d0fcc91c4c24d65daa0"
 
 func goldenVisible(ns string) bool        { return ns != "shop" && ns != "" }
 func goldenWorkloads(ns, _ string) bool   { return ns == "prod" }

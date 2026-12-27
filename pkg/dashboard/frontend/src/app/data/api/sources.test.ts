@@ -7,7 +7,7 @@ it('lists every found cluster and offering once, each with exactly one home and 
     { name: 'staging-west', source: 'argocd', match: 'unmatched' }, { name: 'staging-west', source: 'flux', match: 'unmatched' },
     { name: 'ap-dev', source: 'capi', match: 'unmatched' }, { name: 'eu', source: 'argocd', match: 'matched' }] } as never;
   const f = foundOf(CL, [{ n: 'redis', src: 'hub', prov: 'inferred' }, { n: 'redis', prov: 'inferred' }, { n: 'pg', prov: 'declared' }]);
-  expect(f.map((x) => `${x.kind}:${x.name}:${x.verb}`)).toEqual(['cluster:staging-west:Join', 'offering:redis:Accept']);
+  expect(f.map((x) => `${x.kind}:${x.name}`)).toEqual(['cluster:staging-west', 'offering:redis']);
   for (const x of f) expect(x.home).toMatch(/^#\//);
   expect(new Set(f.map((x) => `${x.kind}:${x.name}`)).size).toBe(f.length);
 });

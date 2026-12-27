@@ -8,6 +8,7 @@
 //   (d) emits onWritten(op, obj, result), so a draft of that object clears (draftStore) and every count reads again.
 // The registry below is the list of write operations; READ_ONLY names every POST of lib/api.ts that writes nothing. A
 // POST in neither fails write.test.ts, so a new operation cannot skip the pipeline.
+import { decisionKey } from './factRows.ts';
 import { createSubscriber } from 'svelte/reactivity';
 import { api, ApiError } from '../../lib/api.ts';
 import { forget, ask } from './core.ts';
@@ -235,12 +236,12 @@ export const WRITE = {
     pending: ([b], r) => { const s = opStatus(r)?.status; const owners = s?.plan?.floor?.owners ?? []; const n = opStatus(r)?.metadata?.name; if (!s || opConcluded(s)) return null; const oper = n ? { oper: `${b.namespace}/${n}` } : {}; return opHeld(s) && owners.length ? { who: owners.join(', '), ...oper } : { who: '', running: true, ...oper }; },
   },
   deliveryDecide: {
-    obj: ([ns, name]) => o('operation', `${ns}/${name}`),
+    obj: ([ns, name]) => o('operation', decisionKey(ns, name)),
     readBack: async ([ns, name]) => opUntil(ns, name, (s) => !s || opConcluded(s) || !!s.approvals?.length),
     pending: () => null,
   },
   deliveryCancel: {
-    obj: ([ns, name]) => o('operation', `${ns}/${name}`),
+    obj: ([ns, name]) => o('operation', decisionKey(ns, name)),
     readBack: async ([ns, name]) => opUntil(ns, name, (s) => !s || opConcluded(s)),
     pending: () => null,
   },

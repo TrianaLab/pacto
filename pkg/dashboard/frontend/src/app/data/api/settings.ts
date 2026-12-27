@@ -11,7 +11,7 @@ type Installation = components['schemas']['Fleet.Installation'];
 export type BlockView = components['schemas']['BlockView'];
 export type SetItem = { key: string; label: string; help: string; options?: string[]; labels?: Record<string, string>; unit?: string; secret?: boolean; unset?: string; dur?: boolean };
 export type SetGroup = { k: string; t: string; q: string; own?: { text: string; href: string; link: string }; items: SetItem[] };
-export type SetValue = { v: unknown; prov: string; tip: string; src: string };
+export type SetValue = { v: unknown; tip: string; src: string };
 // unread (R14-13, RC60): the reads that failed, in words, so a failed read reads as a failure (Try again), never as
 // "not published yet" or "View only"
 export type SetDecl = { schema: Schema | null; history: BlockView[]; write: boolean; agents: BlockView[] | null; unread?: string[] };
@@ -84,7 +84,7 @@ export function diffOf(was: Values | undefined, now: Values | undefined): [strin
 }
 
 type Fact = { provenance: string; source: string; completeness: string };
-const read = (v: unknown, f: Fact): SetValue => ({ v, prov: f.provenance, src: f.provenance, tip: `${f.provenance}, from ${f.source || 'an unnamed source'}; ${f.completeness}` });
+const read = (v: unknown, f: Fact): SetValue => ({ v, src: f.provenance, tip: `${f.provenance}, from ${f.source || 'an unnamed source'}; ${f.completeness}` });
 // The values the host reads, by chart key, for an installation with no settings declaration yet. A key the host does
 // not read has no entry here: it is unknown.
 export function setValuesOf(i: Installation | null | undefined): Record<string, SetValue> {
@@ -107,8 +107,8 @@ export function valueAt(key: string, f: Field | undefined, decl: BlockView | und
   if (decl) {
     const v = getPath(decl.values, key);
     const at = `settings version ${versionOf(decl)}${decl.signer ? `, signed by ${decl.signer}` : ''}`;
-    if (v !== undefined) return { v, prov: 'declared', src: 'declared', tip: `declared in ${at}` };
-    return { v: f?.def, prov: '', src: 'chart default', tip: `${at} does not set it, so the chart's default applies` };
+    if (v !== undefined) return { v, src: 'declared', tip: `declared in ${at}` };
+    return { v: f?.def, src: 'chart default', tip: `${at} does not set it, so the chart's default applies` };
   }
   return host[key] ?? null;
 }

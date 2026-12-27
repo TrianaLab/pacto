@@ -280,7 +280,7 @@ export const GLOSS: Record<string, [string, string]> = {
   sbom: ['SBOM', 'A software bill of materials: the signed list of every package an image carries, which the vulnerability check reads. An image with none is Unknown, never safe.'],
   memberChannel: ['Member channel', 'The connection a member cluster keeps to the hub: Stages and checks reach the member through it, and its snapshot says what runs there.'],
   progressive: ['Progressive rollout', 'A gate that moves a version through an environment in waves, a share of its targets at a time, and stops when the error budget runs low.'],
-  // each gate kind under its one name (GATE_WORDS), so every gate a step draws is explained (R12-22)
+  // each gate kind under its one name (GATE_NAMES), so every gate a step draws is explained (R12-22)
   contractCheck: ['Contract check', 'A gate that stops a version whose contract does not validate.'],
   readinessMin: ['Readiness minimum', 'A gate that stops a version whose service scores below the readiness minimum its contract declares.'],
   policyGate: ['Policy', 'A gate that stops a version a policy of the platform team refuses, such as one that forbids a privileged container.'],

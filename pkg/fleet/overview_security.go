@@ -114,30 +114,37 @@ func (q *Query) securityWalk(now time.Time, keep map[ServiceKey]bool) securityWa
 }
 
 // SecurityRows are, over the running revisions of the services keep holds
-// (nil: every one), the open advisories by ID, worst first, the services that
-// carry one by name, and the exceptions in force (service|advisory), the
-// soonest to expire first: the order the security lens lists them in, so its
-// list pages these rows. Never bounded; judged is false when no running
-// revision has evidence read.
-func (q *Query) SecurityRows(now time.Time, keep map[ServiceKey]bool) (advisories, carriers, exceptions, expiring []string, judged bool) {
+// (nil: every one), the open advisories, worst first, the services that
+// carry one by name, and the exceptions in force, the soonest to expire
+// first: the order the security lens lists them in, so its list pages these
+// rows, each with what the lens draws of it (an advisory's package, severity
+// and services, an exception's version, expiry and signer), never dressed
+// from the overview's bounded lists. Never bounded; judged is false when no
+// running revision has evidence read.
+func (q *Query) SecurityRows(now time.Time, keep map[ServiceKey]bool) (advisories []OverviewAdvisory, carriers []string, exceptions, expiring []OverviewException, judged bool) {
 	w := q.securityWalk(now, keep)
-	for _, e := range w.exceptionsSoonestFirst() {
-		k := e.Service + "|" + e.ID
-		exceptions = append(exceptions, k)
+	exceptions = w.exceptionsSoonestFirst()
+	for _, e := range exceptions {
 		if e.Expires.Sub(now) <= ExceptionExpiresSoon {
-			expiring = append(expiring, k)
+			expiring = append(expiring, e)
 		}
 	}
 	return w.advisoriesWorstFirst(), slices.Sorted(maps.Keys(w.carriers)), exceptions, expiring, len(w.judged) > 0
 }
 
-// advisoriesWorstFirst is the open advisories by ID, the most severe first,
-// then the one more services carry, then by ID.
-func (w securityWalked) advisoriesWorstFirst() []string {
-	return slices.SortedFunc(maps.Keys(w.byID), func(x, y string) int {
+// advisoriesWorstFirst is the open advisories, the most severe first, then
+// the one more services carry, then by ID.
+func (w securityWalked) advisoriesWorstFirst() []OverviewAdvisory {
+	ids := slices.SortedFunc(maps.Keys(w.byID), func(x, y string) int {
 		a, b := w.byID[x], w.byID[y]
 		return cmp.Or(cmp.Compare(vulnSeverityRank[a.sev], vulnSeverityRank[b.sev]), cmp.Compare(len(b.svcs), len(a.svcs)), cmp.Compare(x, y))
 	})
+	out := make([]OverviewAdvisory, 0, len(ids))
+	for _, id := range ids {
+		a := w.byID[id]
+		out = append(out, OverviewAdvisory{ID: id, Package: a.pkg, Severity: a.sev, Services: len(a.svcs), Production: len(a.prod), ProductionKnown: a.envKnown})
+	}
+	return out
 }
 
 // exceptionsSoonestFirst is the exceptions in force, the soonest to expire
@@ -160,11 +167,9 @@ func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 	if len(judged) == 0 {
 		return nil
 	}
-	out := &OverviewSecurity{Advisories: []OverviewAdvisory{}, Total: len(byID), Services: len(judged), Unknown: len(unknown)}
-	for _, id := range w.advisoriesWorstFirst() {
-		a := byID[id]
-		out.Critical += b2i(a.sev == vuln.SeverityCritical)
-		out.Advisories = append(out.Advisories, OverviewAdvisory{ID: id, Package: a.pkg, Severity: a.sev, Services: len(a.svcs), Production: len(a.prod), ProductionKnown: a.envKnown})
+	out := &OverviewSecurity{Advisories: w.advisoriesWorstFirst(), Total: len(byID), Services: len(judged), Unknown: len(unknown)}
+	for _, a := range out.Advisories {
+		out.Critical += b2i(a.Severity == vuln.SeverityCritical)
 	}
 	out.Advisories, _, _ = boundSlice(out.Advisories, MaxOverviewAdvisories)
 	out.Carriers = append([]string{}, slices.Sorted(maps.Keys(carriers))...)

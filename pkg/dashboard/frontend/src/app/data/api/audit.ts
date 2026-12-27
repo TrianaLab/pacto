@@ -1,8 +1,9 @@
 // The Audit log vocabulary and the one read of an object's events (frontend-01): what an event is in words, when, who,
 // where its object lives and its signature, shared by the Audit log page and every page's Audit log section.
-import { identity, operationName, dayTwo, opPast, isClusterSource } from '../../kit/human.ts';
+import { identity, operationName, dayTwo, isClusterSource } from '../../kit/human.ts';
 import { eventSignature } from '../flows/states.ts';
 import { is, wordOf } from '../states.ts';
+import { actionIs } from '../actions.ts';
 import { api, type AuditQuery } from '../../../lib/api.ts';
 import { auditFilters } from './ops.ts';
 import type { components } from '../../../lib/generated/schema';
@@ -18,20 +19,17 @@ export type AuditEvent = components['schemas']['Auditlog.Event'];
 // What an event is, in words, from its artifact type: the media types Pacto stores, else the media type itself.
 const KIND_WORDS: [RegExp, string][] = [[/vnd\.pacto\.bundle/, 'contract'], [/vnd\.pacto\.block\.offering/, 'block · offering'], [/vnd\.pacto\.block\.golden/, 'block · golden path'], [/vnd\.pacto\.block\.ladder/, 'block · ladder'], [/vnd\.pacto\.block\.gate/, 'block · gate'], [/vnd\.pacto\.block\./, 'block'], [/vnd\.pacto\.decision/, 'decision'], [/vnd\.pacto\.conformance/, 'evidence'], [/sigstore/, 'signature'], [/vnd\.pacto\.settings/, 'settings'], [/vnd\.pacto\.source/, 'data source'], [/helm/, 'installation chart'], [/cyclonedx|spdx/, 'SBOM'], [/sarif|vnd\.pacto\.scan|vnd\.osv/, 'scan'], [/openvex/, 'VEX statement'], [/vnd\.pacto\.run/, 'run record'], [/image\.(manifest|index)|docker\.distribution/, 'image']];
 export const kindWord = (mt: string) => KIND_WORDS.find(([re]) => re.test(mt))?.[1] ?? mt;
-// The action ids the registry index writes for vulnerability evidence, in its words; any other action reads as written.
-// R4-18 (RC33): every delivery operation type reads as a verb ("Alice set who approves pay-agent · prod", never
-// "Alice autonomy pay-agent"); audit.test.ts iterates every operation type pkg/delivery declares
-const ACT_WORDS: Record<string, string> = { held: 'waiting', sbomAttached: 'SBOM attached', scanAttached: 'scan attached', vexAttached: 'VEX statement recorded',
-  autonomy: 'set who approves', 'autonomy-ramp': 'raised who approves', trust: 'approved a new signer for', override: 'overrode a gate for', acknowledge: 'acknowledged',
-  provision: 'provisioned', 'delete-data': 'deleted the data of', adopt: 'adopted', release: 'released', 'break-glass': 'took emergency access to', 'unplanned-change': 'recorded an unplanned change to' };
-// A change made outside a plan (the change recorder, io.pacto.action outsidePlan<Outcome>): its outcome in plain words.
-const OUTSIDE_PLAN: Record<string, string> = { outsidePlanAttempted: 'tried a change', outsidePlanApplied: 'changed', outsidePlanNotRecorded: 'made changes Pacto could not record on', outsidePlanDelayed: 'made changes not yet recorded on' };
 // audOutcome (R14-12, RC33): how the operation an event decides ended, when it did not succeed, in the words its run
 // reads, so a failed run's record never reads "promoted" alone; '' for a success or a record that names none
 // (pkg/facts States audit.outcome, RC06); an outcome it does not list reads in its own word
 export const audOutcome = (e: { outcome?: string }) => (is('audit.outcome', e.outcome ?? '', 'quiet') ? '' : wordOf('audit.outcome', e.outcome, (e.outcome ?? '').toLowerCase()));
-export const outsidePlan = (a?: string) => !!a && a.startsWith('outsidePlan');
-export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? OUTSIDE_PLAN[a] ?? (opPast(a) || (outsidePlan(a) ? 'changed' : a)) : 'stored');
+// outsidePlan: an action written straight to the cluster, not through a published plan, as the server's one vocabulary of
+// actions says (pkg/auditlog IsOutsidePlan, data/actions.ts), never a reading of its spelling (RC33)
+export const outsidePlan = (a?: string) => actionIs(a, 'outsidePlan');
+// actionWords (RC33): an action value in words, as the page the server served names it (facets.actions[].words,
+// auditlog.Words): the one vocabulary of actions is the server's, and a selected value is always among the facet's values.
+// An event reads its own served words (AuditEvent.words).
+export const actionWords = (page: Pick<AuditPage, 'facets'> | null | undefined) => (v: string): string => page?.facets?.actions?.find((c) => c.value === v)?.words || v;
 // sameDecision: the other decision records on the same version as e (its approvals, rejections and promotion share the
 // revision they refer to), oldest first, so a promotion links the approval behind it and an approval the promotion it let
 // through (unified audit round 1, U38, RC33). Empty for a record that is no decision or refers to nothing.

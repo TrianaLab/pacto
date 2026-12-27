@@ -299,7 +299,7 @@ type Result struct {
 	// bounded to MaxRegressionEvidence.
 	Regression []RegressionEvidence `json:"regression,omitempty"`
 	// Hidden counts the consumers this viewer may not see. They are never named.
-	Hidden int `json:"hidden,omitempty" doc:"How many consumers this viewer may not see; they are never named"`
+	Hidden int `json:"hidden" doc:"How many consumers this viewer may not see; they are never named"`
 	// Providers are the service keys of the visible providers of an offering
 	// event's offering; empty on any other answer.
 	Providers []string `json:"providers,omitempty" doc:"The service keys of the services that provide the offering of an offering event"`

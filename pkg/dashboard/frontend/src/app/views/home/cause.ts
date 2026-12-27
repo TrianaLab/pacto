@@ -7,7 +7,9 @@ import type { FocusNode, FocusSpec } from '../../kit/Focus.svelte';
 import type { ProductAttentionList, ProductNeighborhood } from '../../data/shell/types.ts';
 import { familyOf, CATEGORIES, FAMILY_TITLE, svcOf, type Family } from '../../data/shell/home.ts';
 import { plural } from '../../kit/kit.ts';
-import { wordOf } from '../../data/states.ts';
+import { toneOf, wordOf } from '../../data/states.ts';
+// a finding's tone is its severity's, the server's (pkg/facts States severity.rank, RC06): info is no warning
+const sevTone = (sev: string) => toneOf('severity.rank', sev);
 import { human } from '../../kit/human.ts';
 import { nextStepOf } from '../../data/fix.ts';
 
@@ -27,7 +29,6 @@ function providerEdge(it: AttItem, edges: Edge[]): Edge | undefined {
   const text = `${it.label} ${it.reason}`;
   return out.filter((e) => e.from?.label === s && e.relation === 'dependency' && text.includes(e.to.label)).sort((a, b) => b.to.label.length - a.to.label.length)[0];
 }
-const TONE_OF = (sev: string) => (sev === 'error' ? 'err' : 'warn');
 const MAX_VERSIONS = 4;
 
 // the evidence a dependency family draws from the item's own fields (provider, accepts, providerVersions, successor):
@@ -44,16 +45,16 @@ function depEvidence(it: AttItem, e: Edge | undefined): FocusSpec | null {
   if (it.category === 'lifecycle') {
     const succ = it.successor ? `${p} ${it.successor}` : l?.successor ? refName(l.successor) : '';
     const excluded = it.code === 'SUCCESSOR_OUT_OF_RANGE', ver = vs[0] || e?.to.version || '';
-    return { lt: 'Consumer', rt: succ ? 'Successor' : '', center: { label: `${p}${ver ? ' ' + ver : ''}`, sub: l?.sunset ? `sunset ${l.sunset}` : l?.deprecated ? `deprecated ${l.deprecated}` : 'deprecated', tone: excluded ? 'warn' : TONE_OF(it.severity) }, left: [consumer],
+    return { lt: 'Consumer', rt: succ ? 'Successor' : '', center: { label: `${p}${ver ? ' ' + ver : ''}`, sub: l?.sunset ? `sunset ${l.sunset}` : l?.deprecated ? `deprecated ${l.deprecated}` : 'deprecated', tone: excluded ? 'warn' : sevTone(it.severity) }, left: [consumer],
       right: succ ? [{ label: succ, sub: excluded ? `outside ${range || 'its range'}` : 'next version', tone: excluded ? 'err' : 'none', edge: { label: excluded ? 'excluded' : 'successor', tone: excluded ? 'err' : undefined } }] : [] };
   }
   if (it.category === 'out-of-range' && vs.length) {
     const right: FocusNode[] = vs.slice(0, MAX_VERSIONS).map((v) => ({ label: `${p} ${v}`, sub: `outside ${range || 'its range'}`, tone: 'err', edge: { label: 'held', tone: 'err' } }));
     if (vs.length > MAX_VERSIONS) right.push({ label: `${vs.length - MAX_VERSIONS} more versions`, sub: 'all outside the range', tone: 'none', more: true });
-    return { lt: 'Consumer', rt: 'Versions the fleet holds', center: { label: p, sub: 'range does not fit', tone: TONE_OF(it.severity) }, left: [consumer], right };
+    return { lt: 'Consumer', rt: 'Versions the fleet holds', center: { label: p, sub: 'range does not fit', tone: sevTone(it.severity) }, left: [consumer], right };
   }
   const st = claim?.rangeStatus;
-  return { lt: 'Consumer', rt: '', center: { label: `${p}${e?.to.version ? ' ' + e.to.version : ''}`, sub: undecl ? (inferred ? 'inferred, observed calls' : 'observed, not declared') : st ? `range ${wordOf('claim.rangeStatus', st, st)}` : 'provider', tone: inferred ? 'inferred' : TONE_OF(it.severity) }, left: [consumer], right: [] };
+  return { lt: 'Consumer', rt: '', center: { label: `${p}${e?.to.version ? ' ' + e.to.version : ''}`, sub: undecl ? (inferred ? 'inferred, observed calls' : 'observed, not declared') : st ? `range ${wordOf('claim.rangeStatus', st, st)}` : 'provider', tone: inferred ? 'inferred' : sevTone(it.severity) }, left: [consumer], right: [] };
 }
 
 // the evidence of an open advisory: the running revision that carries it, the package and version it is in, and the
@@ -61,7 +62,7 @@ function depEvidence(it: AttItem, e: Edge | undefined): FocusSpec | null {
 function advisoryEvidence(it: AttItem): FocusSpec | null {
   const a = it.advisory;
   if (!a) return null;
-  return { lt: 'Runs', rt: a.fixedIn ? 'Fix' : '', center: { label: `${a.package}${a.version ? ' ' + a.version : ''}`, sub: `${a.id}, ${a.severity}`, tone: TONE_OF(it.severity) },
+  return { lt: 'Runs', rt: a.fixedIn ? 'Fix' : '', center: { label: `${a.package}${a.version ? ' ' + a.version : ''}`, sub: `${a.id}, ${a.severity}`, tone: sevTone(it.severity) },
     left: [{ label: `${svcOf(it)} ${a.revision}`, sub: 'running revision', tone: 'none', edge: { label: 'carries' } }],
     right: [a.fixedIn ? { label: `${a.package} ${a.fixedIn}`, sub: 'fixes it', tone: 'ok', edge: { label: 'fixed in' } } : { label: 'no fixed version', sub: 'none is published yet', tone: 'unknown', edge: { label: 'no fix', style: 'dash' } }] };
 }

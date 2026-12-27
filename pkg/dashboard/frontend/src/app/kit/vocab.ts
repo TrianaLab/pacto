@@ -1,5 +1,6 @@
 // One signature vocabulary for every page (code-quality D5): only a verified signature is fine. Unsigned is unknown, a
 // signer nobody trusts is a warning, and a dangling referrer or a signature that does not match is an error.
+import GATES from '../../lib/generated/gates.json';
 import { builderHref, NEW_SERVICE_WORD } from './doors.ts';
 import { markOf } from '../data/states.ts';
 export type Sig = [tone: string, word: string];
@@ -46,23 +47,14 @@ export const ADD_SEARCH = { name: 'Search what you can add', hint: 'Search what 
 export const CI_STEP = 'run pacto ci init in the repository to write the CI step';
 // the same step as page copy (W28, RC22): the command itself stays behind Ask an agent
 export const CI_STEP_SAID = "add Pacto's CI step to the repository (Ask an agent has the command)";
-// One entry per gate type on every surface (#600 M15l): keyed by the type a step draws, and the gate block types that draw
-// as one of them (approval as person, vulnerability as vuln, progressive as waves). short is the chip a step shows; name
-// is the gate's name in the Create a gate form, on the Build map and its list, in the gate panel, on a Stage and a service.
-// a gate kind's name; its short label is the served gate's label (data/api/delivery.ts gateLabel, the one place that words it)
-export const GATE_WORDS: Record<string, { name: string }> = {
-  check: { name: 'Contract check' }, impact: { name: 'Impact check' },
-  readiness: { name: 'Readiness minimum' }, person: { name: 'Approval' },
-  vuln: { name: 'Vulnerability check' },
-  // R12-22 (RC42): one name per gate kind: the waves and the error budget are one Progressive rollout, never three names
-  waves: { name: 'Progressive rollout' }, budget: { name: 'Progressive rollout' },
-  verify: { name: 'Verification' }, soak: { name: 'Soak time' },
-  policy: { name: 'Policy' }, window: { name: 'Change window' },
-  external: { name: 'External check' }, runtime: { name: 'Runtime match' },
-};
-// the type a step draws for a gate block type (policy.schema.json): the same table the server's gateBlockTypes holds
-export const DRAWN_AS: Record<string, string> = { approval: 'person', vulnerability: 'vuln', vulnerabilities: 'vuln', progressive: 'waves' };
-export const gateName = (t: string) => GATE_WORDS[DRAWN_AS[t] ?? t]?.name ?? t;
+// The gate vocabulary is the server's one record (pkg/facts GateKinds, mirrored as lib/generated/gates.json by
+// TestGateKindsMirror): the step type a gate block type draws as, the group a gate type is part of (waves and an error
+// budget are one Progressive rollout) and each group's one name, on every surface. No table here restates it (RC10).
+const GK = GATES as { drawnAs: Record<string, string>; groups: Record<string, string>; names: Record<string, string> };
+export const GATE_NAMES: Readonly<Record<string, string>> = GK.names;
+export const drawnAs = (t: string): string => GK.drawnAs[t] ?? t;
+export const gateGroup = (t: string): string => GK.groups[drawnAs(t)] ?? drawnAs(t);
+export const gateName = (t: string): string => GK.names[gateGroup(t)] ?? t;
 // New ladder, the one action every page offers (#600 M15l): Path to production adds a ladder to the shared draft and
 // opens its panel there, so the Create menu and the palette link here
 export const NEW_LADDER = '#/build/path?new=ladder';

@@ -843,7 +843,7 @@ func publishGates(t *testing.T, reg string) {
 	}
 	r.PlainHTTP = true
 	for _, name := range []string{"release", "cab"} {
-		bundle, err := delivery.SignSettings(t.Context(), signing.Keyed(kp, ""), delivery.SettingsDeclaration{Values: "type: approval\napprovers: [team:" + name + "]\n", Kind: "policy", Tag: name + "-1"})
+		bundle, err := delivery.SignSettings(t.Context(), signing.Keyed(kp, ""), delivery.SettingsDeclaration{Values: "type: approval\napprovers: [" + contract.Owner{Team: name}.KeyString() + "]\n", Kind: "policy", Tag: name + "-1"})
 		if err == nil {
 			err = ocireferrer.PushWriteOnce(t.Context(), r, ocireferrer.Build(delivery.SettingsArtifactType, delivery.BundleMediaType, bundle, nil, nil), name+"-1")
 		}

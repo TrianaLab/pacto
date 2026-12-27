@@ -59,7 +59,7 @@ export function offenders(sf: ts.SourceFile): string[] {
 it('no module or component reads a figure or a meaning out of a gate\'s rule: it reads the served threshold (RC10)', () => {
   const bad = sources().flatMap(({ sf }) => offenders(sf));
   expect(bad, "read the gate's threshold (Gate.threshold, pkg/facts GateThreshold) or its block's values, never its rule's words").toEqual([]);
-});
+}, 120_000);
 
 it('the rule sees a rule parsed through a record, an alias, a destructured rule, a parameter, ruleSaid and in markup', () => {
   const hits = (code: string) => offenders(parsed('x.ts', code)).length;

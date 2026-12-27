@@ -6,15 +6,14 @@ import { formatCount } from '../../../lib/format.ts';
 import { api } from '../../../lib/api.ts';
 import type { ProductAffected, AffectedItem, DeliveryEnvironments } from '../../../lib/api.ts';
 import { cached, soft } from '../core.ts';
-import { is } from '../states.ts';
+import { is, wordOf } from '../states.ts';
 import { readEnvironments } from './fleet.ts';
 import { plural, durText, durSecs } from '../../kit/kit.ts';
 import { fact, factSaid, type Fact } from '../fact.svelte.ts';
 
 // Why an advisory's status is unknown, in words: the API's reason identifier read as a phrase (noSbom is "no SBOM"); a
 // reason this list does not know keeps its identifier, so a new one is never hidden
-const REASON_WORDS: Record<string, string> = { noSbom: 'no SBOM', notScanned: 'not scanned', scanTooOld: 'scan too old', evidenceUnsigned: 'evidence unsigned', evidenceUnreadable: 'evidence unreadable', sbomTooLarge: 'SBOM too large', versionUnreadable: 'version unreadable', indexIncomplete: 'index incomplete' };
-export const reasonWords = (r?: string | null) => (r ? REASON_WORDS[r] ?? r : 'no evidence');
+export const reasonWords = (r?: string | null) => wordOf('vuln.reason', r, r ?? '');
 // R7-35 (RC34): through the one duration formatter (durText), so a scan age reads in the units the server's rule reads
 // ("7 days", never "168 hours" beside it)
 export const ageWords = (d: string): string => (durSecs(d) === 0 ? 'under a second' : durText(d));

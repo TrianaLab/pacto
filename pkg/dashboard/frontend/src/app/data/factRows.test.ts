@@ -27,6 +27,7 @@ describe('fact rows', () => {
     expect(gateOfRow('type=soak&platform=true&state=holding&rule=soak+2h&stages=3&holds=1&group=after&block=b')).toEqual({ type: 'soak', state: 'holding', rule: 'soak 2h', stages: 3, holds: 1, platform: true, group: 'after', block: 'b' });
     expect(previewOfRow('preview:preview-ab12 true 900 payments prod')).toEqual({ name: 'preview-ab12', service: 'payments', from: 'prod', ready: true, ttlLeft: 900 });
     expect(previewOfRow('ladder:sha256:a')).toBeNull();
+    expect(previewOfRow('preview:preview-ab12 false ? payments prod')?.ttlLeft, 'seconds left the row does not write are unknown, never 0').toBeUndefined();
     expect(reviewOfRow('ladder:sha256:a')).toEqual({ type: 'ladder', key: 'ladder:sha256:a' });
     expect(reviewOfRow('review:ci')).toEqual({ type: 'ci', key: 'review:ci' });
     expect(reviewOfRow('preview:p true 9 s e').type).toBe('preview');

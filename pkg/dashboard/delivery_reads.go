@@ -218,7 +218,7 @@ type InboxItem struct {
 	// Stages and HiddenStages are a service-wide raise's Stages, split by
 	// what the caller can read.
 	Stages       []string `json:"stages,omitempty" doc:"For a service-wide autonomy raise: the namespace/name of each Stage it lifts that the caller can read"`
-	HiddenStages int      `json:"hiddenStages,omitempty" doc:"For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read"`
+	HiddenStages int      `json:"hiddenStages" doc:"For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read"`
 	// Actor and Since order a person's list (cold test 13 C8): their own
 	// changes first, then the newest.
 	Actor string `json:"actor,omitempty" doc:"Who proposed the operation, as the apiserver named them"`

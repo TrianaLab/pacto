@@ -8,7 +8,7 @@ vi.mock('../../../lib/api.ts', async (orig) => {
 });
 import { drillFindings } from '../../data/shell/home.ts';
 
-const drift = (key: string, env: string) => ({ category: 'non-compliant', severity: 'error', service: 'orders', entity: { kind: 'target', key, environment: env } }) as never;
+const drift = (key: string, env: string) => ({ fixKey: 'checks:orders:runtime', category: 'non-compliant', severity: 'error', service: 'orders', entity: { kind: 'target', key, environment: env } }) as never;
 describe('the drill names every check a target reports (R6-15)', () => {
   it.each([1, 3, 7])('a target with %i failing checks lists %i', async (n) => {
     detail.mockImplementation(async (_k: string, key: string) => ({ target: { scope: 'prod', findings: { items: Array.from({ length: n }, (_, i) => ({ code: `CHECK_${i}`, severity: 'error', message: `check ${i} of ${key}` })) } } }));

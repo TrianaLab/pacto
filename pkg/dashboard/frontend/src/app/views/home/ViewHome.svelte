@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { wordOf } from '../../data/states.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { advisoryOfRow } from '../../data/factRows.ts';
   import { factNow } from '../../data/fact.svelte.ts';
   import { coverageSaid } from '../../data/figures.ts';
   import Fold from '../../kit/Fold.svelte';
@@ -96,8 +98,7 @@
   const cPts = $derived(series(B.map((b) => (b.coverage?.contracts?.judged ? Math.round((100 * (b.coverage.contracts.fullyDescribed ?? 0)) / b.coverage.contracts.judged) : null))));
   // afterHeadline: contract completeness from fleet-map's knowledge tally; none judged reads unknown
   const C = $derived(map.knowledge?.contractCompleteness);
-  const SECT: Record<string, string> = { interfaces: 'interface documents', configuration: 'configuration schema' };
-  const miss = $derived((C?.mostMissing ?? []).slice(0, 3).map((m) => `${SECT[m.section] ?? m.section} ${fmt(m.count)}`).join(' · '));
+  const miss = $derived((C?.mostMissing ?? []).slice(0, 3).map((m) => `${wordOf('completeness.name', m.section, m.section)} ${fmt(m.count)}`).join(' · '));
   const sev = $derived(attention.severities);
   const items = $derived(attention.items ?? []);
   const nErr = $derived(sev?.errors ?? 0);
@@ -162,16 +163,16 @@
 {#snippet around()}{#if fleet}<FedSection {map} {group} kids={extra.installations} name={frame.portal?.name || 'this installation'} />{/if}
   {#if fleet && !fs}<RenderOvLead />{/if}{/snippet}
 <div class="home-grid">
-<FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null} carriers={extra.sec?.carriers ?? null} rail={fs ? undefined : keyFigures} canGaps>{#snippet head()}
+<FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null} rail={fs ? undefined : keyFigures} canGaps>{#snippet head()}
   <OvChip {hash} />
-  {#if gaps}<div class="modebar" id="modebar" role="status"><b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => ovGo({ gap: '' })}>Leave Gaps only</button> <span class="more">Esc</span></div>{:else}<!-- R5-18 (RC32): every lens draws the one banner, with its one exit --><LensBanner lens={lensOf(p)}>{#snippet detail()}{#if sec}{@const V = extra.sec}{@const A = V?.advisories ?? []}{#if V}{plural(V.total, 'open advisory', 'open advisories')} in the running revisions{#if A[0]}, the worst <a href="#/vulnerabilities/{encodeURIComponent(A[0].id)}">{A[0].id}</a> ({A[0].severity}){/if}; {plural(V.unknown, 'service')} unknown (no SBOM or no fresh scan), never clean; <span data-fact="sbom.missing"><FactFig f={fact('sbom.missing', homeScope())} /></span> with a contract ship no SBOM at all, so what they carry is unknown. The drawing shows the <span data-fact="security.carriers"><FactFig f={fact('security.carriers', homeScope())} /></span> that carry one in red, the rest as grey context; the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is unknown, never clean.{/if}{/if}{/snippet}</LensBanner>{/if}
-  {#if sec && extra.sec}<SecLens V={extra.sec} base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
+  {#if gaps}<div class="modebar" id="modebar" role="status"><b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => ovGo({ gap: '' })}>Leave Gaps only</button> <span class="more">Esc</span></div>{:else}<!-- R5-18 (RC32): every lens draws the one banner, with its one exit --><LensBanner lens={lensOf(p)}>{#snippet detail()}{#if sec}{@const V = extra.sec}{@const FW = fact('security.advisories', { ...homeScope(), rows: 1 })}{#if V}<span data-fact="security.advisories"><FactFig f={fact('security.advisories', homeScope())} many={'advisories'} /></span> open in the running revisions{#if FW.state === 'known' && FW.rows.length}{@const w0 = advisoryOfRow(FW.rows[0])}, the worst <a href="#/vulnerabilities/{encodeURIComponent(w0.id)}">{w0.id}</a> ({w0.severity}){/if}; {plural(V.unknown, 'service')} unknown (no SBOM or no fresh scan), never clean; <span data-fact="sbom.missing"><FactFig f={fact('sbom.missing', homeScope())} /></span> with a contract ship no SBOM at all, so what they carry is unknown. The drawing shows the <span data-fact="security.carriers"><FactFig f={fact('security.carriers', homeScope())} /></span> that carry one in red, the rest as grey context; the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is unknown, never clean.{/if}{/if}{/snippet}</LensBanner>{/if}
+  {#if sec && extra.sec}<SecLens base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
 {/snippet}</FleetMap>
 </div>
   {#if lensOn}{@render around()}{/if}
   <!-- full screen is the map alone, the screen tall: the answer under it stays on Home -->
   {#if !fs}<MapList {map} {group} clusters={extra.clusters} {hash} />{/if}
-  {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} total={attention.total} carriers={extra.sec?.carriers} services={attention.services} />{/if}
+  {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} services={attention.services} total={attention.total} />{/if}
   {#if fleet && !fs}<RenderBelow {map} {attention} {extra} />{/if}
   {#if !fs}<p class="home-stopped" id="home-stopped"><span>{#if FBK.state === 'loading'}Reading what Pacto stopped in the last 24 h…{:else if FBK.state === 'known'}Last 24 h: {FBK.total ? `${factSaid(FBK)} stopped before prod.` : 'no breaking change stopped before prod.'}{:else}Pacto reads no run records here, so what it stopped before prod is unknown.{/if}</span> <a class="btn sm" href="#/delivery">Open Delivery</a></p>{/if}
 </div>

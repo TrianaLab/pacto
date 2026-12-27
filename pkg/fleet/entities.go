@@ -301,7 +301,7 @@ type EntityList struct {
 	// the caller's permissions hide declare, and when repositories are
 	// listed, those the caller's permissions hide every service or name of.
 	// They are never named.
-	Hidden int `json:"hidden,omitempty" doc:"When external systems or repositories are listed, how many the caller's permissions hide; never named"`
+	Hidden int `json:"hidden" doc:"When external systems or repositories are listed, how many the caller's permissions hide; never named"`
 	// InferredTotal counts, when declared offerings are listed, the inferred
 	// offerings kind offering with declaration inferred lists; never in Total.
 	InferredTotal int `json:"inferredTotal,omitempty" doc:"When declared offerings are listed: how many inferred offerings declaration=inferred lists under the same text filter; never counted in total"`
@@ -1581,7 +1581,7 @@ func ownerSearch(owner string) ownerMatcher {
 func ownerIdentity(key string) ownerMatcher {
 	return ownerMatcher{
 		pred:   func(o contract.Owner) bool { return o.IsKey(key) },
-		entity: func(k string) bool { return k == key },
+		entity: func(k string) bool { return contract.SameOwnerKey(k, key) },
 	}
 }
 

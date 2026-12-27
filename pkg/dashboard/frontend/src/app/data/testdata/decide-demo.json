@@ -1,0 +1,1802 @@
+{
+ "cluster-observe": [
+  {
+   "team": "",
+   "held": null,
+   "inflight": null,
+   "served": {
+    "decisions.waiting": [],
+    "todo.decide": []
+   }
+  },
+  {
+   "team": "team:payments",
+   "held": null,
+   "inflight": null,
+   "served": {
+    "decisions.waiting": [],
+    "todo.decide": []
+   }
+  }
+ ],
+ "default": [
+  {
+   "team": "",
+   "held": [
+    {
+     "namespace": "prod",
+     "name": "carrier-gateway-promote-93b2fbed75ea",
+     "stage": "carrier-gateway",
+     "service": "carrier-gateway",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+     "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+     "fromVersion": "3.1.0",
+     "toVersion": "3.2.0",
+     "phase": "Held",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "shipping-rates"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T03:00:22Z"
+    },
+    {
+     "namespace": "prod-eu",
+     "name": "pay-agent-promote-21",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+     "toVersion": "1.0.0",
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [],
+     "actor": "system:serviceaccount:agents:pay-agent",
+     "since": "2026-12-27T12:41:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "audit-log-trust-e44b0115a1",
+     "stage": "audit-log",
+     "service": "audit-log",
+     "type": "delivery.pacto.trianalab.io/trust",
+     "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+     "phase": "Held",
+     "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [],
+     "publisher": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+      "repository": "https://github.com/trianalab/audit-log",
+      "ref": "refs/heads/hotfix",
+      "ci": true,
+      "class": "ci",
+      "classifiedBy": "default:the certificate attests a source repository"
+     },
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:37:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-webhooks-promote-1d2db08ec9",
+     "stage": "payments-webhooks",
+     "service": "payments-webhooks",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
+     "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
+     "fromVersion": "1.7.0",
+     "toVersion": "1.8.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "payments-router"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:18:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "toVersion": "2.2.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z"
+    },
+    {
+     "namespace": "test",
+     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "stage": "loyalty-service-test",
+     "service": "loyalty-service",
+     "type": "delivery.pacto.trianalab.io/adopt",
+     "to": "sha256:0bbdf50f591478940a70d0598559c92c3019685ec141d3f984ed43b6502838dd",
+     "phase": "Held",
+     "question": "Move loyalty-service to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "invoices",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T15:15:22Z"
+    }
+   ],
+   "inflight": [
+    {
+     "namespace": "test",
+     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "stage": "loyalty-service-test",
+     "service": "loyalty-service",
+     "type": "delivery.pacto.trianalab.io/adopt",
+     "to": "sha256:0bbdf50f591478940a70d0598559c92c3019685ec141d3f984ed43b6502838dd",
+     "phase": "Held",
+     "question": "Move loyalty-service to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "invoices",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T15:15:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod",
+     "name": "audit-log-trust-e44b0115a1",
+     "stage": "audit-log",
+     "service": "audit-log",
+     "type": "delivery.pacto.trianalab.io/trust",
+     "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+     "phase": "Held",
+     "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [],
+     "publisher": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+      "repository": "https://github.com/trianalab/audit-log",
+      "ref": "refs/heads/hotfix",
+      "ci": true,
+      "class": "ci",
+      "classifiedBy": "default:the certificate attests a source repository"
+     },
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:37:22Z",
+     "mayDecide": true
+    }
+   ],
+   "served": {
+    "decisions.waiting": [
+     "prod/carrier-gateway-promote-93b2fbed75ea carrier-gateway 3.2.0 prod",
+     "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
+     "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
+     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "dev/payments-api-promote-45 payments-api 4.3.0 dev",
+     "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
+    ],
+    "todo.decide": [
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod"
+    ]
+   }
+  },
+  {
+   "team": "team:payments",
+   "held": [
+    {
+     "namespace": "prod",
+     "name": "carrier-gateway-promote-93b2fbed75ea",
+     "stage": "carrier-gateway",
+     "service": "carrier-gateway",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+     "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+     "fromVersion": "3.1.0",
+     "toVersion": "3.2.0",
+     "phase": "Held",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "shipping-rates"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T03:00:22Z"
+    },
+    {
+     "namespace": "prod-eu",
+     "name": "pay-agent-promote-21",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+     "toVersion": "1.0.0",
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [],
+     "actor": "system:serviceaccount:agents:pay-agent",
+     "since": "2026-12-27T12:41:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "audit-log-trust-e44b0115a1",
+     "stage": "audit-log",
+     "service": "audit-log",
+     "type": "delivery.pacto.trianalab.io/trust",
+     "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+     "phase": "Held",
+     "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [],
+     "publisher": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+      "repository": "https://github.com/trianalab/audit-log",
+      "ref": "refs/heads/hotfix",
+      "ci": true,
+      "class": "ci",
+      "classifiedBy": "default:the certificate attests a source repository"
+     },
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:37:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-webhooks-promote-1d2db08ec9",
+     "stage": "payments-webhooks",
+     "service": "payments-webhooks",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
+     "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
+     "fromVersion": "1.7.0",
+     "toVersion": "1.8.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "payments-router"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:18:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "toVersion": "2.2.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z"
+    },
+    {
+     "namespace": "test",
+     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "stage": "loyalty-service-test",
+     "service": "loyalty-service",
+     "type": "delivery.pacto.trianalab.io/adopt",
+     "to": "sha256:0bbdf50f591478940a70d0598559c92c3019685ec141d3f984ed43b6502838dd",
+     "phase": "Held",
+     "question": "Move loyalty-service to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "invoices",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T15:15:22Z"
+    }
+   ],
+   "inflight": [
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-webhooks-promote-1d2db08ec9",
+     "stage": "payments-webhooks",
+     "service": "payments-webhooks",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
+     "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "payments-router"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:18:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod-eu",
+     "name": "pay-agent-promote-21",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [],
+     "actor": "system:serviceaccount:agents:pay-agent",
+     "since": "2026-12-27T12:41:22Z",
+     "mayDecide": true
+    }
+   ],
+   "served": {
+    "decisions.waiting": [
+     "prod/carrier-gateway-promote-93b2fbed75ea carrier-gateway 3.2.0 prod",
+     "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
+     "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
+     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "dev/payments-api-promote-45 payments-api 4.3.0 dev",
+     "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
+    ],
+    "todo.decide": [
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod"
+    ]
+   }
+  }
+ ],
+ "large": [
+  {
+   "team": "",
+   "held": [
+    {
+     "namespace": "prod",
+     "name": "carrier-gateway-promote-93b2fbed75ea",
+     "stage": "carrier-gateway",
+     "service": "carrier-gateway",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+     "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+     "fromVersion": "3.1.0",
+     "toVersion": "3.2.0",
+     "phase": "Held",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "shipping-rates"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T03:00:22Z"
+    },
+    {
+     "namespace": "prod-eu",
+     "name": "pay-agent-promote-21",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+     "toVersion": "1.0.0",
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [],
+     "actor": "system:serviceaccount:agents:pay-agent",
+     "since": "2026-12-27T12:41:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "audit-log-trust-e44b0115a1",
+     "stage": "audit-log",
+     "service": "audit-log",
+     "type": "delivery.pacto.trianalab.io/trust",
+     "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+     "phase": "Held",
+     "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [],
+     "publisher": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+      "repository": "https://github.com/trianalab/audit-log",
+      "ref": "refs/heads/hotfix",
+      "ci": true,
+      "class": "ci",
+      "classifiedBy": "default:the certificate attests a source repository"
+     },
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:37:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-webhooks-promote-1d2db08ec9",
+     "stage": "payments-webhooks",
+     "service": "payments-webhooks",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
+     "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
+     "fromVersion": "1.7.0",
+     "toVersion": "1.8.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "payments-router"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:18:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "toVersion": "2.2.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z"
+    },
+    {
+     "namespace": "test",
+     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "stage": "loyalty-service-test",
+     "service": "loyalty-service",
+     "type": "delivery.pacto.trianalab.io/adopt",
+     "to": "sha256:0bbdf50f591478940a70d0598559c92c3019685ec141d3f984ed43b6502838dd",
+     "phase": "Held",
+     "question": "Move loyalty-service to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "invoices",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T15:15:22Z"
+    }
+   ],
+   "inflight": [
+    {
+     "namespace": "test",
+     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "stage": "loyalty-service-test",
+     "service": "loyalty-service",
+     "type": "delivery.pacto.trianalab.io/adopt",
+     "to": "sha256:0bbdf50f591478940a70d0598559c92c3019685ec141d3f984ed43b6502838dd",
+     "phase": "Held",
+     "question": "Move loyalty-service to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "invoices",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T15:15:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod",
+     "name": "audit-log-trust-e44b0115a1",
+     "stage": "audit-log",
+     "service": "audit-log",
+     "type": "delivery.pacto.trianalab.io/trust",
+     "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+     "phase": "Held",
+     "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [],
+     "publisher": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+      "repository": "https://github.com/trianalab/audit-log",
+      "ref": "refs/heads/hotfix",
+      "ci": true,
+      "class": "ci",
+      "classifiedBy": "default:the certificate attests a source repository"
+     },
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:37:22Z",
+     "mayDecide": true
+    }
+   ],
+   "served": {
+    "decisions.waiting": [
+     "prod/carrier-gateway-promote-93b2fbed75ea carrier-gateway 3.2.0 prod",
+     "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
+     "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
+     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "dev/payments-api-promote-45 payments-api 4.3.0 dev",
+     "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
+    ],
+    "todo.decide": [
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod"
+    ]
+   }
+  },
+  {
+   "team": "team:payments",
+   "held": [
+    {
+     "namespace": "prod",
+     "name": "carrier-gateway-promote-93b2fbed75ea",
+     "stage": "carrier-gateway",
+     "service": "carrier-gateway",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+     "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+     "fromVersion": "3.1.0",
+     "toVersion": "3.2.0",
+     "phase": "Held",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "shipping-rates"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T03:00:22Z"
+    },
+    {
+     "namespace": "prod-eu",
+     "name": "pay-agent-promote-21",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+     "toVersion": "1.0.0",
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [],
+     "actor": "system:serviceaccount:agents:pay-agent",
+     "since": "2026-12-27T12:41:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "audit-log-trust-e44b0115a1",
+     "stage": "audit-log",
+     "service": "audit-log",
+     "type": "delivery.pacto.trianalab.io/trust",
+     "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+     "phase": "Held",
+     "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [],
+     "publisher": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+      "repository": "https://github.com/trianalab/audit-log",
+      "ref": "refs/heads/hotfix",
+      "ci": true,
+      "class": "ci",
+      "classifiedBy": "default:the certificate attests a source repository"
+     },
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:37:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-webhooks-promote-1d2db08ec9",
+     "stage": "payments-webhooks",
+     "service": "payments-webhooks",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
+     "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
+     "fromVersion": "1.7.0",
+     "toVersion": "1.8.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "payments-router"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:18:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "toVersion": "2.2.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z"
+    },
+    {
+     "namespace": "test",
+     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "stage": "loyalty-service-test",
+     "service": "loyalty-service",
+     "type": "delivery.pacto.trianalab.io/adopt",
+     "to": "sha256:0bbdf50f591478940a70d0598559c92c3019685ec141d3f984ed43b6502838dd",
+     "phase": "Held",
+     "question": "Move loyalty-service to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "invoices",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T15:15:22Z"
+    }
+   ],
+   "inflight": [
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-webhooks-promote-1d2db08ec9",
+     "stage": "payments-webhooks",
+     "service": "payments-webhooks",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
+     "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "payments-router"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:18:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod-eu",
+     "name": "pay-agent-promote-21",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [],
+     "actor": "system:serviceaccount:agents:pay-agent",
+     "since": "2026-12-27T12:41:22Z",
+     "mayDecide": true
+    }
+   ],
+   "served": {
+    "decisions.waiting": [
+     "prod/carrier-gateway-promote-93b2fbed75ea carrier-gateway 3.2.0 prod",
+     "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
+     "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
+     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "dev/payments-api-promote-45 payments-api 4.3.0 dev",
+     "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
+    ],
+    "todo.decide": [
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod"
+    ]
+   }
+  }
+ ],
+ "long": [
+  {
+   "team": "",
+   "held": [
+    {
+     "namespace": "prod",
+     "name": "carrier-gateway-promote-93b2fbed75ea",
+     "stage": "carrier-gateway",
+     "service": "carrier-gateway",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+     "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+     "fromVersion": "3.1.0",
+     "toVersion": "3.2.0",
+     "phase": "Held",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "shipping-rates"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T03:00:22Z"
+    },
+    {
+     "namespace": "prod-eu",
+     "name": "pay-agent-promote-21",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+     "toVersion": "1.0.0",
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [],
+     "actor": "system:serviceaccount:agents:pay-agent",
+     "since": "2026-12-27T12:41:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "audit-log-trust-e44b0115a1",
+     "stage": "audit-log",
+     "service": "audit-log",
+     "type": "delivery.pacto.trianalab.io/trust",
+     "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+     "phase": "Held",
+     "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [],
+     "publisher": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+      "repository": "https://github.com/trianalab/audit-log",
+      "ref": "refs/heads/hotfix",
+      "ci": true,
+      "class": "ci",
+      "classifiedBy": "default:the certificate attests a source repository"
+     },
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:37:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-webhooks-promote-1d2db08ec9",
+     "stage": "payments-webhooks",
+     "service": "payments-webhooks",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
+     "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
+     "fromVersion": "1.7.0",
+     "toVersion": "1.8.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "payments-router"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:18:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "toVersion": "2.2.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z"
+    },
+    {
+     "namespace": "test",
+     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "stage": "loyalty-service-test",
+     "service": "loyalty-service",
+     "type": "delivery.pacto.trianalab.io/adopt",
+     "to": "sha256:0bbdf50f591478940a70d0598559c92c3019685ec141d3f984ed43b6502838dd",
+     "phase": "Held",
+     "question": "Move loyalty-service to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "invoices",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T15:15:22Z"
+    }
+   ],
+   "inflight": [
+    {
+     "namespace": "test",
+     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "stage": "loyalty-service-test",
+     "service": "loyalty-service",
+     "type": "delivery.pacto.trianalab.io/adopt",
+     "to": "sha256:0bbdf50f591478940a70d0598559c92c3019685ec141d3f984ed43b6502838dd",
+     "phase": "Held",
+     "question": "Move loyalty-service to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "invoices",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T15:15:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod",
+     "name": "audit-log-trust-e44b0115a1",
+     "stage": "audit-log",
+     "service": "audit-log",
+     "type": "delivery.pacto.trianalab.io/trust",
+     "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+     "phase": "Held",
+     "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [],
+     "publisher": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+      "repository": "https://github.com/trianalab/audit-log",
+      "ref": "refs/heads/hotfix",
+      "ci": true,
+      "class": "ci",
+      "classifiedBy": "default:the certificate attests a source repository"
+     },
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:37:22Z",
+     "mayDecide": true
+    }
+   ],
+   "served": {
+    "decisions.waiting": [
+     "prod/carrier-gateway-promote-93b2fbed75ea carrier-gateway 3.2.0 prod",
+     "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
+     "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
+     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "dev/payments-api-promote-45 payments-api 4.3.0 dev",
+     "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
+    ],
+    "todo.decide": [
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod"
+    ]
+   }
+  },
+  {
+   "team": "team:payments",
+   "held": [
+    {
+     "namespace": "prod",
+     "name": "carrier-gateway-promote-93b2fbed75ea",
+     "stage": "carrier-gateway",
+     "service": "carrier-gateway",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+     "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+     "fromVersion": "3.1.0",
+     "toVersion": "3.2.0",
+     "phase": "Held",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "shipping-rates"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T03:00:22Z"
+    },
+    {
+     "namespace": "prod-eu",
+     "name": "pay-agent-promote-21",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+     "toVersion": "1.0.0",
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [],
+     "actor": "system:serviceaccount:agents:pay-agent",
+     "since": "2026-12-27T12:41:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "audit-log-trust-e44b0115a1",
+     "stage": "audit-log",
+     "service": "audit-log",
+     "type": "delivery.pacto.trianalab.io/trust",
+     "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+     "phase": "Held",
+     "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [],
+     "publisher": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+      "repository": "https://github.com/trianalab/audit-log",
+      "ref": "refs/heads/hotfix",
+      "ci": true,
+      "class": "ci",
+      "classifiedBy": "default:the certificate attests a source repository"
+     },
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:37:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-webhooks-promote-1d2db08ec9",
+     "stage": "payments-webhooks",
+     "service": "payments-webhooks",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
+     "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
+     "fromVersion": "1.7.0",
+     "toVersion": "1.8.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "payments-router"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:18:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "toVersion": "2.2.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z"
+    },
+    {
+     "namespace": "test",
+     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "stage": "loyalty-service-test",
+     "service": "loyalty-service",
+     "type": "delivery.pacto.trianalab.io/adopt",
+     "to": "sha256:0bbdf50f591478940a70d0598559c92c3019685ec141d3f984ed43b6502838dd",
+     "phase": "Held",
+     "question": "Move loyalty-service to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "invoices",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T15:15:22Z"
+    }
+   ],
+   "inflight": [
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-webhooks-promote-1d2db08ec9",
+     "stage": "payments-webhooks",
+     "service": "payments-webhooks",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
+     "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "payments-router"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:18:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod-eu",
+     "name": "pay-agent-promote-21",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [],
+     "actor": "system:serviceaccount:agents:pay-agent",
+     "since": "2026-12-27T12:41:22Z",
+     "mayDecide": true
+    }
+   ],
+   "served": {
+    "decisions.waiting": [
+     "prod/carrier-gateway-promote-93b2fbed75ea carrier-gateway 3.2.0 prod",
+     "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
+     "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
+     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "dev/payments-api-promote-45 payments-api 4.3.0 dev",
+     "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
+    ],
+    "todo.decide": [
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod"
+    ]
+   }
+  }
+ ],
+ "org-large": [
+  {
+   "team": "",
+   "held": [
+    {
+     "namespace": "prod",
+     "name": "carrier-gateway-promote-93b2fbed75ea",
+     "stage": "carrier-gateway",
+     "service": "carrier-gateway",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+     "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+     "fromVersion": "3.1.0",
+     "toVersion": "3.2.0",
+     "phase": "Held",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "shipping-rates"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T03:00:22Z"
+    },
+    {
+     "namespace": "prod-eu",
+     "name": "pay-agent-promote-21",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+     "toVersion": "1.0.0",
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [],
+     "actor": "system:serviceaccount:agents:pay-agent",
+     "since": "2026-12-27T12:41:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "audit-log-trust-e44b0115a1",
+     "stage": "audit-log",
+     "service": "audit-log",
+     "type": "delivery.pacto.trianalab.io/trust",
+     "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+     "phase": "Held",
+     "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [],
+     "publisher": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+      "repository": "https://github.com/trianalab/audit-log",
+      "ref": "refs/heads/hotfix",
+      "ci": true,
+      "class": "ci",
+      "classifiedBy": "default:the certificate attests a source repository"
+     },
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:37:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-webhooks-promote-1d2db08ec9",
+     "stage": "payments-webhooks",
+     "service": "payments-webhooks",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
+     "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
+     "fromVersion": "1.7.0",
+     "toVersion": "1.8.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "payments-router"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:18:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "toVersion": "2.2.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z"
+    },
+    {
+     "namespace": "test",
+     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "stage": "loyalty-service-test",
+     "service": "loyalty-service",
+     "type": "delivery.pacto.trianalab.io/adopt",
+     "to": "sha256:0bbdf50f591478940a70d0598559c92c3019685ec141d3f984ed43b6502838dd",
+     "phase": "Held",
+     "question": "Move loyalty-service to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "invoices",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T15:15:22Z"
+    }
+   ],
+   "inflight": [
+    {
+     "namespace": "test",
+     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "stage": "loyalty-service-test",
+     "service": "loyalty-service",
+     "type": "delivery.pacto.trianalab.io/adopt",
+     "to": "sha256:0bbdf50f591478940a70d0598559c92c3019685ec141d3f984ed43b6502838dd",
+     "phase": "Held",
+     "question": "Move loyalty-service to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "invoices",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T15:15:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod",
+     "name": "audit-log-trust-e44b0115a1",
+     "stage": "audit-log",
+     "service": "audit-log",
+     "type": "delivery.pacto.trianalab.io/trust",
+     "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+     "phase": "Held",
+     "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [],
+     "publisher": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+      "repository": "https://github.com/trianalab/audit-log",
+      "ref": "refs/heads/hotfix",
+      "ci": true,
+      "class": "ci",
+      "classifiedBy": "default:the certificate attests a source repository"
+     },
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:37:22Z",
+     "mayDecide": true
+    }
+   ],
+   "served": {
+    "decisions.waiting": [
+     "prod/carrier-gateway-promote-93b2fbed75ea carrier-gateway 3.2.0 prod",
+     "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
+     "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
+     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "dev/payments-api-promote-45 payments-api 4.3.0 dev",
+     "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
+    ],
+    "todo.decide": [
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod"
+    ]
+   }
+  },
+  {
+   "team": "team:payments",
+   "held": [
+    {
+     "namespace": "prod",
+     "name": "carrier-gateway-promote-93b2fbed75ea",
+     "stage": "carrier-gateway",
+     "service": "carrier-gateway",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:24a8ae14fcd473ddbc6f54f2c7e33fdbc223b62f4c5bfcf926bb13da4630fc17",
+     "to": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
+     "fromVersion": "3.1.0",
+     "toVersion": "3.2.0",
+     "phase": "Held",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "shipping-rates"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T03:00:22Z"
+    },
+    {
+     "namespace": "prod-eu",
+     "name": "pay-agent-promote-21",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+     "toVersion": "1.0.0",
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [],
+     "actor": "system:serviceaccount:agents:pay-agent",
+     "since": "2026-12-27T12:41:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "audit-log-trust-e44b0115a1",
+     "stage": "audit-log",
+     "service": "audit-log",
+     "type": "delivery.pacto.trianalab.io/trust",
+     "to": "sha256:c903e43ff8fe4954281330bfe08fcf8abcae1c7563899a7636c39c99ada581de",
+     "phase": "Held",
+     "question": "audit-log: new signer https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix (issuer https://token.actions.githubusercontent.com, repository https://github.com/trianalab/audit-log, attested). Confirm it may publish audit-log? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [],
+     "publisher": {
+      "issuer": "https://token.actions.githubusercontent.com",
+      "subject": "https://github.com/trianalab/audit-log/.github/workflows/hotfix.yml@refs/heads/hotfix",
+      "repository": "https://github.com/trianalab/audit-log",
+      "ref": "refs/heads/hotfix",
+      "ci": true,
+      "class": "ci",
+      "classifiedBy": "default:the certificate attests a source repository"
+     },
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:37:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-webhooks-promote-1d2db08ec9",
+     "stage": "payments-webhooks",
+     "service": "payments-webhooks",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
+     "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
+     "fromVersion": "1.7.0",
+     "toVersion": "1.8.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "payments-router"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:18:22Z"
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "toVersion": "2.2.0",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z"
+    },
+    {
+     "namespace": "test",
+     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "stage": "loyalty-service-test",
+     "service": "loyalty-service",
+     "type": "delivery.pacto.trianalab.io/adopt",
+     "to": "sha256:0bbdf50f591478940a70d0598559c92c3019685ec141d3f984ed43b6502838dd",
+     "phase": "Held",
+     "question": "Move loyalty-service to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "decision": "approve",
+     "consumers": [
+      "invoices",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T15:15:22Z"
+    }
+   ],
+   "inflight": [
+    {
+     "namespace": "prod",
+     "name": "payments-service-promote-cef8df7338ff",
+     "stage": "payments-service",
+     "service": "payments-service",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "api-gateway",
+      "audit-log",
+      "card-tokens",
+      "orders-service",
+      "payments-reconciler",
+      "payments-sandbox",
+      "receipts",
+      "shop/Deployment/legacy-billing"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T14:53:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod",
+     "name": "payments-webhooks-promote-1d2db08ec9",
+     "stage": "payments-webhooks",
+     "service": "payments-webhooks",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
+     "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
+     "phase": "Held",
+     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [
+      "payments-router"
+     ],
+     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
+     "since": "2026-12-27T13:18:22Z",
+     "mayDecide": true
+    },
+    {
+     "namespace": "prod-eu",
+     "name": "pay-agent-promote-21",
+     "stage": "pay-agent",
+     "service": "pay-agent",
+     "type": "delivery.pacto.trianalab.io/promote",
+     "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
+     "phase": "Held",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "decision": "approve",
+     "owners": [
+      "payments"
+     ],
+     "consumers": [],
+     "actor": "system:serviceaccount:agents:pay-agent",
+     "since": "2026-12-27T12:41:22Z",
+     "mayDecide": true
+    }
+   ],
+   "served": {
+    "decisions.waiting": [
+     "prod/carrier-gateway-promote-93b2fbed75ea carrier-gateway 3.2.0 prod",
+     "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
+     "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
+     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "dev/payments-api-promote-45 payments-api 4.3.0 dev",
+     "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
+    ],
+    "todo.decide": [
+     "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
+     "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
+     "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod"
+    ]
+   }
+  }
+ ]
+}

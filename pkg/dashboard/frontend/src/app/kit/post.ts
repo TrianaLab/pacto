@@ -2,6 +2,7 @@
 // Truncated text gets its full text as a title, every <select> and <input list> gets the themed popup, rows that scroll
 // sideways fade at the cut edge, every problem mark becomes a way in, and actions the page did not wire get an Agent
 // prompt. installPost runs them whenever the page's DOM changes, so a component needs to do nothing for them.
+import { drillKey } from '../data/shell/keys.ts';
 import { curSel } from './selection.ts';
 import { popRoom } from './ovm.ts';
 import { withQ, pathOf } from './kit.ts';
@@ -153,7 +154,7 @@ export function markProblems(root: ParentNode = document) {
 }
 // Which drill a problem mark opens: its own data-drill, else the data layer's answer for the entity it sits on (or the
 // page's selection). Unanswered, it opens none.
-export const problems: { of: (ent: string) => string | null } = { of: (ent) => (ent.startsWith('svc:') ? 'checks:' + ent.slice(4) : null) };
+export const problems: { of: (ent: string) => string | null } = { of: (ent) => (ent.startsWith('svc:') ? drillKey(ent.slice(4)) : null) };
 // a model's drill: its problem key, else the data layer's answer for the entity it draws
 const isoProblem = (el: Element) => { const o = isoOf(el); return o ? o.pk || (o.ent ? problems.of(o.ent) : null) : null; };
 export function problemFor(el: HTMLElement) {

@@ -11,6 +11,7 @@ import { requestEdit, type Off, type Gp, type Tune } from '../../data/builder/re
 import type { Refusal } from '../../data/errors.ts';
 import { andList, plural } from '../../kit/kit.ts';
 import { keptFor } from '../../../lib/format.ts';
+import { sameTeam } from '../../../lib/team.ts';
 import * as store from '../../data/draftStore.ts';
 import { pendingRows } from '../../data/builder/catalog.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
@@ -387,7 +388,7 @@ export function ownEdit(s: CNode): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const b = s.base;
   if (!s.pub || !b) return out;
-  if (s.owner && s.owner !== b.owner) out.owner = s.owner;
+  if (s.owner && !sameTeam(s.owner, b.owner)) out.owner = s.owner;
   if (s.domain && s.domain !== b.domain) out.domain = s.domain;
   const was = new Set((b.ports ?? []).map(ifaceKey)), now = new Set((s.ports ?? b.ports ?? []).map(ifaceKey));
   const gone = (b.ports ?? []).filter((p) => !now.has(ifaceKey(p))).map((p) => p.name);
@@ -1329,8 +1330,8 @@ export function routeWords(name: string, v: Record<string, unknown>, gw?: { owne
 // (removed from the drawing, or its read answers that Pacto no longer has it), so nothing waits on a read of what no
 // longer exists. read: the service's own read (loadIso), missing when it answered "no contract".
 export type ScopeState = 'pick' | 'here' | 'reading' | 'unknown' | 'gone';
-export const scopeState = (scope: string, drawn: boolean, read: 'pending' | 'found' | 'missing', had: { drawn: boolean; found: boolean }): ScopeState =>
-  !scope ? 'pick' : read === 'missing' && (had.found || (!drawn && had.drawn)) ? 'gone' : drawn ? 'here' : read === 'missing' ? 'unknown' : 'reading';
+export const scopeState = (scope: string, drawn: boolean, read: 'pending' | 'found' | 'absent', had: { drawn: boolean; found: boolean }): ScopeState =>
+  !scope ? 'pick' : read === 'absent' && (had.found || (!drawn && had.drawn)) ? 'gone' : drawn ? 'here' : read === 'absent' ? 'unknown' : 'reading';
 // the configuration a route connection publishes as (http-route or grpc-route, by its interface's protocol)
 export const routeCfg = (c: Canvas, e: CEdge) => e.cfg ?? `${node(c, e.from)?.ports?.find((p) => p.name === e.port)?.protocol === 'grpc' ? 'grpc-route' : 'http-route'}-${node(c, e.to)?.name ?? ''}-${e.port}`;
 // cold test 14 C2: the Attach question the draft keeps asking: the first unattached block (ids, in draft order) not set

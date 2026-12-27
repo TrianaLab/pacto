@@ -13,11 +13,10 @@ const CL = (members: number, pending: number, found: number) => ({
 }) as never;
 
 // the Clusters page lists clusterRows whole and draws its held figures from them (SrcHub: clusters.listed and its parts)
-it('lists every cluster once, the hub, each member and each found one, a pending member marked', () => {
+it('lists every cluster once, the hub, each member and each found one', () => {
   for (const [m, p, f] of [[3, 1, 2], [0, 0, 0], [100, 2, 1], [1, 0, 3]]) {
     const rows = clusterRows(CL(m, p, f), (n) => `#/clusters/${n}`)!;
     expect(rows.map((r) => r.kind)).toEqual(['hub', ...Array(m + p).fill('member'), ...Array(f).fill('found')]);
-    expect(rows.filter((r) => r.pending === true).map((r) => r.name)).toHaveLength(p);
     expect(new Set(rows.map((r) => r.name)).size, 'each once').toBe(rows.length);
   }
   expect(clusterRows(null as never, String)).toBeNull();

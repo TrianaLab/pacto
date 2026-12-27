@@ -30,7 +30,7 @@ const off = (o: Partial<Off>): Off => ({ n: 'postgresql', key: 'postgresql', v: 
 const cat: Catalog = {
   offerings: [off({}), off({ n: 'xbucket', key: 'k/xbucket', prov: 'inferred', pub: 'crossplane', xrd: true, src: 'xbuckets.acme.io', requestable: false, v: '', _muted: true })],
   offTotal: 1, inferredOff: 1,
-  golden: [{ n: 'http-service', key: 'http-service', v: '', prov: 'declared', pub: 'platform', sig: 'signature Unknown', created: 0 }],
+  golden: [{ n: 'http-service', key: 'http-service', v: '', prov: 'declared', pub: 'platform' }],
   gpTotal: 1, asOf: '2026-11-30T09:40:00Z', partial: true, limits: ['SOURCE_PARTIAL'],
 };
 const gp = { contract: 'pactoVersion: "2.4"\n', d: { entity: { kind: 'service', key: 'http-service', label: 'http-service', template: true }, service: { currentRevision: { version: '1.0.0' }, template: { plugins: [{ name: 'dockerfile' }], requirements: { items: [{ offering: 'postgresql' }] }, instantiate: { ref: 'oci://r/http-service', cli: 'pacto init <name> --from oci://r/http-service', mcp: 'pacto_create with from' } } } } };
@@ -74,7 +74,7 @@ describe('the catalog pages', () => {
   });
 
   it('counts Used by the same on the card and the offering page, with yours only when every user is known', () => {
-    const o = off({ cs: [{ n: 'gifts', st: 'ok' }, { n: 'ledger', st: 'ok' }], consumers: 2 });
+    const o = off({ consumers: 2 });
     show('#/offerings', { catalog: { ...cat, offerings: [o] }, mine: new Set(['gifts']) });
     expect(document.querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 2 services');
     unmount(app!); app = undefined; document.body.innerHTML = '';
@@ -165,7 +165,7 @@ describe('the catalog pages', () => {
   });
 
   it('Start a new service: each golden path with Start from it opening Build a service with it picked (D2), the found ones left to Build (M16 phase 10)', () => {
-    show('#/offerings?tab=start', { catalog: { ...cat, golden: [...cat.golden, { n: 'agent-service', key: 'agent-service', v: '', prov: 'declared', pub: 'platform', sig: '', created: 0, shape: 'agent' }, { n: 'springboot', key: 't', v: '', prov: 'inferred', pub: 'Backstage', sig: '', created: 0 }] } });
+    show('#/offerings?tab=start', { catalog: { ...cat, golden: [...cat.golden, { n: 'agent-service', key: 'agent-service', v: '', prov: 'declared', pub: 'platform', shape: 'agent' }, { n: 'springboot', key: 't', v: '', prov: 'inferred', pub: 'Backstage' }] } });
     expect(document.body.textContent).toContain(GP_IS); // audit r3 W18: the one definition
     expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/build/service?gp=http-service&from=offerings'], ['Start from it', '#/build/service?gp=agent-service&from=offerings']]);
     expect([...document.querySelectorAll('.gpcards > article.ocard [data-model]')].map((m) => m.getAttribute('data-model')), 'the same card, led by the shape of the service it starts, the generic path where its row names none').toEqual(['golden-path', 'golden-path-agent']);
@@ -454,7 +454,7 @@ describe('the catalog pages', () => {
     const { frame } = await import('../../data/frame.svelte.ts');
     const caps = frame.caps;
     frame.caps = { ...(caps ?? {}), declareTemplate: true } as typeof frame.caps;
-    const inferred = { n: 'springboot-service', key: 'template:default/springboot-service', v: '', prov: 'inferred' as const, pub: 'Backstage (backstage.acme.example)', sig: 'signature Unknown', created: 0, url: 'https://backstage.acme.example/t', acceptable: true };
+    const inferred = { n: 'springboot-service', key: 'template:default/springboot-service', v: '', prov: 'inferred' as const, pub: 'Backstage (backstage.acme.example)', url: 'https://backstage.acme.example/t', acceptable: true };
     show('#/golden-paths/springboot-service', { gp: { inferred, audit: { events: [], total: 0 } } });
     expect(document.querySelector('h1')?.textContent).toBe('springboot-service');
     expect(document.querySelector('.ph .asof')?.textContent?.replace(/\s*Learn more.*$/, '')).toBe('inferred from Backstage (backstage.acme.example)');

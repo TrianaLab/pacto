@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -188,7 +189,7 @@ func TestDemoTeamsHaveMembers(t *testing.T) {
 	h := demoHandler(opts)
 	for team, want := range map[string]string{"platform": "pat@example.com", "payments": "sam@example.com", "billing": "lena@example.com"} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/fleet/team?owner=team:"+team, nil))
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/fleet/team?owner="+contract.Owner{Team: team}.KeyString(), nil))
 		var ans dashboard.TeamAnswer
 		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &ans) != nil {
 			t.Fatalf("team %s: %d %s", team, rec.Code, rec.Body)

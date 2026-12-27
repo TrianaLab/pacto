@@ -426,8 +426,8 @@ type ServiceDetailData struct {
 	// HiddenDependencies and HiddenDependents count the services, or callers
 	// with no contract, that the caller's permissions hide (see ServiceRecord),
 	// never named.
-	HiddenDependencies int `json:"hiddenDependencies,omitempty"`
-	HiddenProviders    int `json:"hiddenProviders,omitempty" doc:"At least this many resources this service uses come from providers you may not see; counted from your own contract and reports, never named"`
+	HiddenDependencies int `json:"hiddenDependencies"`
+	HiddenProviders    int `json:"hiddenProviders" doc:"At least this many resources this service uses come from providers you may not see; counted from your own contract and reports, never named"`
 	// HiddenDependents is always served, 0 when nothing is hidden, so a reader never stands in a count of its own for it
 	HiddenDependents int `json:"hiddenDependents" doc:"The callers of this service your permissions hide, never named; 0 when none is hidden"`
 	// DependentsStatus tallies every visible dependent by its status, over the
@@ -462,7 +462,7 @@ type ServiceDetailData struct {
 	CallsObserved  bool              `json:"callsObserved" doc:"True when an available source that reports observed calls covers this service's cluster; an empty calls list then means none were seen"`
 	Replaces       []Replacement     `json:"replaces,omitempty" doc:"The inferred services this service replaced, at most 200"`
 	ReplacesTotal  int               `json:"replacesTotal,omitempty" doc:"How many inferred services this service replaced"`
-	ReplacesHidden int               `json:"replacesHidden,omitempty" doc:"Replacements of this service whose workload you may not see"`
+	ReplacesHidden int               `json:"replacesHidden" doc:"Replacements of this service whose workload you may not see"`
 	// NextAction is set on an inferred service: declare its workload.
 	NextAction *NextAction `json:"nextAction,omitempty" doc:"The next step for an inferred service: declare a contract for its workload"`
 	// Fields is the service's field provenance, as in [ServiceView].
@@ -485,11 +485,11 @@ type TemplateDetail struct {
 	UnresolvedRequirements UnresolvedDependenciesPreview `json:"unresolvedRequirements"`
 	// HiddenRequirements counts the services the golden path requires that
 	// the caller's permissions hide, never naming them.
-	HiddenRequirements int `json:"hiddenRequirements,omitempty"`
+	HiddenRequirements int `json:"hiddenRequirements"`
 	// CreatedServices are the services whose origin resolves to the golden
 	// path; HiddenCreatedServices counts those the caller's permissions hide.
 	CreatedServices       RefPreview `json:"createdServices"`
-	HiddenCreatedServices int        `json:"hiddenCreatedServices,omitempty"`
+	HiddenCreatedServices int        `json:"hiddenCreatedServices"`
 	// ByRevision counts the created services the view shows per revision
 	// they came from, oldest version first.
 	ByRevision []RevisionUsage `json:"byRevision,omitempty" doc:"The created services this view shows per golden path revision they came from, oldest version first"`
@@ -691,7 +691,7 @@ type BreaksPreview struct {
 	Total     int         `json:"total"`
 	Count     int         `json:"count"`
 	Truncated bool        `json:"truncated"`
-	Hidden    int         `json:"hidden,omitempty"`
+	Hidden    int         `json:"hidden"`
 	Items     []BreakItem `json:"items"`
 }
 
@@ -783,7 +783,7 @@ type RevisionDetailData struct {
 	// visible service resolves, external ones included; HiddenDependencies counts
 	// those the viewer may not see, never naming them.
 	UnresolvedDependencies UnresolvedDependenciesPreview `json:"unresolvedDependencies"`
-	HiddenDependencies     int                           `json:"hiddenDependencies,omitempty"`
+	HiddenDependencies     int                           `json:"hiddenDependencies"`
 	Tools                  ToolsPreview                  `json:"tools"`
 	Skills                 StringsPreview                `json:"skills"`
 	Docs                   DocsPreview                   `json:"docs"`
@@ -1337,7 +1337,7 @@ type OfferingDetailData struct {
 	Availability Availability `json:"availability"`
 	// HiddenProviders counts the providers the caller's permissions hide. They
 	// are never named. Zero outside a restricted answer.
-	HiddenProviders int `json:"hiddenProviders,omitempty"`
+	HiddenProviders int `json:"hiddenProviders"`
 	// ObservedConsumers lists the services and uncontracted callers seen
 	// calling a provider at runtime that declare no use of any provider.
 	ObservedConsumers ObservedConsumersPreview `json:"observedConsumers"`

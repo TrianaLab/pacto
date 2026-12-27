@@ -6,6 +6,7 @@
 import type { Fact } from '../fact.svelte.ts';
 import { perService, reasonWords, whereOf, revOf, vexOf, type AffectedItem } from '../api/vulns.ts';
 import type { ProductAffected, AffectedGate } from '../../../lib/api.ts';
+import { sameOwner } from '../../../lib/team.ts';
 
 export type Rows<T> = { rows: T[]; total: number };
 const rows = <T>(r: T[], total = r.length): Rows<T> => ({ rows: r, total });
@@ -59,7 +60,7 @@ export function vulnFacts(adv: ProductAffected | null): VulnFacts {
 }
 
 // what one owner is told: their affected revisions and where each runs
-export const ownerRevisions = (f: VulnFacts, owner: string) => f.affected.rows.filter((it) => it.owner === owner).map((it) => `${it.service} ${revOf(it)} (${whereOf(it) || 'published, not deployed'})`).join(', ');
+export const ownerRevisions = (f: VulnFacts, owner: string) => f.affected.rows.filter((it) => sameOwner(it.owner, owner)).map((it) => `${it.service} ${revOf(it)} (${whereOf(it) || 'published, not deployed'})`).join(', ');
 // the heading of the revisions list, in the answer's own counts
 export function vulnHeading(f: VulnFacts): string {
   const s = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;

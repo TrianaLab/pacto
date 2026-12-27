@@ -33,9 +33,6 @@ export interface GroupPage {
   group: string;
   nodes: MapNode[];
   edges: MapEdge[];
-  total: number;
-  /** Every page of the group is in. */
-  complete: boolean;
 }
 
 const defaultFetchers: Fetchers = { map: (q) => api.fleetMap(q), nodes: (q) => api.fleetMapNodes(q) };
@@ -169,7 +166,7 @@ export class FleetMapStore {
   }
 
   private async fetchGroup(group: string, k: string): Promise<void> {
-    const page: GroupPage = { group, nodes: [], edges: [], total: 0, complete: false };
+    const page: GroupPage = { group, nodes: [], edges: [] };
     const q = { groupBy: this.groupBy, group, environment: this.pageEnvironment || undefined, limit: PAGE_LIMIT, ...this.scope };
     try {
       for (let offset = 0; ; offset += PAGE_LIMIT) {
@@ -184,12 +181,10 @@ export class FleetMapStore {
         }
         page.nodes.push(...(r.nodes ?? []));
         page.edges.push(...(r.edges ?? []));
-        page.total = r.total;
         // A group page shows as soon as its first part is in.
         this.store(k, page);
         if (!r.truncated || !r.nodes?.length) break;
       }
-      page.complete = true;
       this.bump();
     } catch {
       // A partial page is dropped, never kept as if it were the whole group.

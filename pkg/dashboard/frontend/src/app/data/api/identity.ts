@@ -28,18 +28,10 @@ export const accountWords = (id: string, known: readonly KnownAccount[]) => { co
 
 // ── the one identity record of a team and of an owner (unified audit round 3, M6, RC38) ──
 // A team is read under one key whatever spelling names it (team-bookings, team bookings, team/commerce, Team Bookings) and
-// said one way (team bookings); an owner is resolved once from whatever an object carries (its owner, its owners when
-// they disagree, a claim), so every page, the owner line and the one OwnerEdit say the same owner.
+// said one way (team bookings).
 // (R4-23: a suffix too, so payments-team, team/payments and payments are one team)
 // (R8-19: an owner reference, team:payments, is the same team too)
 export { teamKey, teamSaid } from '../../../lib/team.ts';
-export type Owned = { owner?: string | null; owners?: readonly string[] | null; team?: string | null; claim?: { owner?: string | null } | null };
-export type Owner = { team: string; claims: string[]; said: string };
-export function resolveOwner(o: Owned | null | undefined): Owner {
-  const claims = [...new Set((o?.owners ?? []).map(teamKey).filter(Boolean))];
-  const team = claims.length > 1 ? '' : teamKey(o?.claim?.owner || o?.owner || o?.team || claims[0] || '');
-  return { team, claims: claims.length > 1 ? claims : team ? [team] : [], said: claims.length > 1 ? `claimed by ${claims.map((c) => `team ${c}`).join(' and ')}` : team ? `team ${team}` : 'no owner' };
-}
 // ── one URL shape and one role word for every team and person (R4-23, RC38) ──
 // Every link to a team or a person is built here, so a team page and a person page have one address whatever links them
 // (identity.test.ts fails a '#/teams/' or '#/people/' written anywhere else); a team nobody is named opens Home's

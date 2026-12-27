@@ -51,12 +51,32 @@ func init() {
 	liveKeys["ladder.tone"] = true
 }
 
-// gateName is the one name a gate type is listed under: waves and an error budget are one progressive rollout.
-func gateName(t string) string {
-	if t == "waves" || t == "budget" || t == "errorBudget" {
-		return "rollout"
-	}
-	return t
+// GateKinds is the gate vocabulary every surface names a gate by, the ONE record of it (RC10): each gate block type's
+// step type (policy.schema.json), each gate type that is part of another's group (waves and an error budget are one
+// progressive rollout) and each group's one name. pkg/dashboard TestGateKindsMirror writes the dashboard's copy
+// (frontend/src/lib/generated/gates.json); no surface keeps a table of its own.
+var GateKinds = struct {
+	DrawnAs map[string]string `json:"drawnAs"`
+	Groups  map[string]string `json:"groups"`
+	Names   map[string]string `json:"names"`
+}{
+	DrawnAs: map[string]string{"approval": "person", "vulnerability": "vuln", "progressive": "waves"},
+	Groups:  map[string]string{"waves": "rollout", "budget": "rollout", "errorBudget": "rollout"},
+	Names: map[string]string{
+		"check": "Contract check", "impact": "Impact check", "readiness": "Readiness minimum", "person": "Approval",
+		"vuln": "Vulnerability check", "rollout": "Progressive rollout", "verify": "Verification", "soak": "Soak time",
+		"policy": "Policy", "window": "Change window", "external": "External check", "runtime": "Runtime match",
+	},
+}
+
+// GateDrawnAs is the step gate type a gate block type t draws as; any other type draws as itself.
+func GateDrawnAs(t string) string { return cmp.Or(GateKinds.DrawnAs[t], t) }
+
+// GateGroup is the one gate a gate type (or gate block type) is part of, by GateKinds: the ladder step merges the Stages
+// a group runs on by it, the step evaluation folds a group's results by it and every list draws one gate per group by it.
+func GateGroup(t string) string {
+	t = GateDrawnAs(t)
+	return cmp.Or(GateKinds.Groups[t], t)
 }
 
 // stepOf is the step into the environment s.Object names (<service>/<environment>) that holds it: the worst toned
@@ -123,10 +143,10 @@ func GateGroups(gs []LadderGate) []string {
 	seen := map[string]bool{}
 	for _, platformFirst := range []bool{true, false} {
 		for i, g := range gs {
-			if g.Platform != platformFirst || seen[gateName(g.Type)] {
+			if g.Platform != platformFirst || seen[GateGroup(g.Type)] {
 				continue
 			}
-			seen[gateName(g.Type)] = true
+			seen[GateGroup(g.Type)] = true
 			switch {
 			case afterRelease[g.Type]:
 				out[i] = "after"

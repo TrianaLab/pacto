@@ -2,6 +2,7 @@
 // here once from the plan's own answers, so no view writes an impact or a known-empty line by hand (facts.arch.test.ts
 // 'empty') and every Review says it in the same words.
 import { andList } from '../../kit/kit.ts';
+import { wordOf } from '../states.ts';
 import { hrefFor } from '../../router.ts';
 
 // impactSaid: who else a planned change reaches and whether it breaks what is published (ChangeFlow's What changes)
@@ -13,7 +14,7 @@ export function impactSaid(o: { planning: boolean; reached: string[]; callers: s
     : o.holds || (o.callers === 'loading' ? `Pacto is reading which services call ${o.name}…`
       : o.callers === 'unknown' ? `Pacto cannot tell which services call ${o.name}, so it cannot say whether another one is affected.`
       : 'No other service is affected.');
-  const breaks = !o.grade ? '' : o.grade === 'NON_BREAKING' ? ' Nothing that is published breaks.' : o.grade === 'BREAKING' ? ' It breaks what is published: the services that use it need a change too.' : ' It may break what is published.';
+  const breaks = o.grade ? ` ${wordOf('change.consequence', o.grade)}` : '';
   return who + breaks;
 }
 // EMPTY: the known-empty lines a flow draws with kit/Empty, each with its cause

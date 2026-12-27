@@ -104,8 +104,7 @@ func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
 	// why per owner key; a team is keyed by its fleet owner key when a contract names it, else team:<TeamName>
 	why, keyOf := map[string][]string{}, map[string]string{}
 	add := func(k, w string) {
-		if ok, err := contract.ParseOwnerKey(k); err == nil && ok.Kind == contract.OwnerKindTeam {
-			n := contract.TeamName(ok.Value)
+		if n, ok := contract.TeamOfKey(k); ok {
 			if have, seen := keyOf[n]; seen {
 				k = have
 			} else {
@@ -118,8 +117,8 @@ func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
 	}
 	groups := map[string]bool{}
 	for _, g := range st.Groups {
-		if !strings.Contains(g, ":") && !strings.HasPrefix(g, "pacto-") {
-			groups[contract.TeamName(g)] = true
+		if t, ok := contract.TeamOfGroup(g); ok {
+			groups[t] = true
 		}
 	}
 	if q != nil {

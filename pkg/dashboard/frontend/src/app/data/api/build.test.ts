@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { mapOf, edFrom, edGraph, mapDoc, edDiff, type PlatformMap } from './arrives.ts';
 import { envNameCheck, edInsertStep, checkKinds, effectiveOf, approversOf, ladderFor, followsLine, edCheck, ruleValues } from './build.ts';
 import { ruleWords } from './delivery.ts';
+import { drawnAs } from '../../kit/vocab.ts';
 
 const meta = { asOf: '2026-12-12T10:00:00Z', completeness: 'complete' };
 const ENV = { environmentNames: ['test', 'staging', 'prod'], environmentTiers: { prod: 'prod' }, environments: [], ...meta,
@@ -13,7 +14,7 @@ const ENV = { environmentNames: ['test', 'staging', 'prod'], environmentTiers: {
       segments: [{ from: 'test', to: 'prod', stages: 6, gates: [{ type: 'person', rule: 'Set by the gate block approval', state: 'clear', stages: 6, block: 'approval' }, { type: 'check', rule: 'The contract check passes', state: 'clear', stages: 6 }, { type: 'soak', rule: 'Soak 30 min', state: 'clear', stages: 1 }] }] },
     { id: 'edge', name: 'edge', colour: 1, stations: ['staging', 'prod'], services: 2, provenance: 'declared', source: 'stages', segments: [{ from: 'staging', to: 'prod', stages: 1, gates: [] }] },
   ] };
-const map = () => ({ ...mapOf(ENV as never), blocks: { approval: 'person' } }) as NonNullable<PlatformMap>;
+const map = () => ({ ...mapOf(ENV as never), blocks: { approval: drawnAs('approval') } }) as NonNullable<PlatformMap>;
 
 describe('the environment a new name duplicates', () => {
   it('offers Use it here, naming its ladders, and judges nothing (R15-forms: NameTaken is the server name rule\'s)', () => {

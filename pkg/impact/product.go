@@ -168,10 +168,10 @@ type ConsumersPage struct {
 	DirectIncompatible int `json:"directIncompatible" doc:"The direct consumers (the callers) the change breaks, outcome breaks or incompatible, over every page"`
 	// Hidden counts the direct consumers this viewer may not see. They are in
 	// neither Items nor Total, and are never named.
-	Hidden int `json:"hidden,omitempty"`
+	Hidden int `json:"hidden"`
 	// Unseen counts the consumers whose range accepts the change but that run on
 	// a cluster Pacto cannot see right now: byOutcome counts them unknown.
-	Unseen int `json:"unseen,omitempty" doc:"The consumers whose range accepts the change that byOutcome counts unknown because they run on a cluster Pacto cannot see right now"`
+	Unseen int `json:"unseen" doc:"The consumers whose range accepts the change that byOutcome counts unknown because they run on a cluster Pacto cannot see right now"`
 	// MaxDepth is the most hops from the changed service to a consumer.
 	MaxDepth int `json:"maxDepth,omitempty" doc:"The most hops from the changed service to any consumer; 1 when every consumer calls it directly"`
 	// ByCluster counts EVERY consumer once per named cluster it runs on, worst

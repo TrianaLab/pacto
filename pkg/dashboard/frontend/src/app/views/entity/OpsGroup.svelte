@@ -31,6 +31,7 @@
 </script>
 
 <script lang="ts">
+  import { wordOf } from '../../data/states.ts';
   import { figAttrs } from '../../data/figures.ts';
   import Act from '../../kit/Act.svelte';
   import { possessive } from '../../kit/words.ts';
@@ -182,8 +183,7 @@
   // the button keeps the operation's name (cold test 12 C23): who approves it, where the plan asks one, is said above it
   // before anything is sent; break-glass is always a request for approval
   // cold test 13 C11: once the plan says someone else approves, the button says it asks (a restore reads "Ask for restore")
-  const ASK: Record<string, string> = { restore: 'Ask for restore', backup: 'Ask for a backup' };
-  const actLabel = (o: Op) => (o[0] === 'break-glass' ? 'Send for approval' : asks(o) ? ASK[o[0]] ?? 'Send for approval' : o[1]);
+  const actLabel = (o: Op) => (o[0] === 'break-glass' ? 'Send for approval' : asks(o) ? wordOf('provision.ask', o[0], 'Send for approval') : o[1]);
   // cold test 13 C11: a data box's operation names the box first, then its service and environment
   // ("Restore postgresql (payments-webhooks, test)"), never the service as if it were the target
   const titleOf = (o: Op, where = at) => (box ? `${o[1]} ${o[0] === 'backup' ? box : cfgQ(o) || box} (${[svc, envName(where)].filter(Boolean).join(', ')})` : `${o[1]} ${svc}`);

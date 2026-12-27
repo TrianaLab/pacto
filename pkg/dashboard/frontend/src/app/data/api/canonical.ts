@@ -19,9 +19,7 @@ export type CanonicalPage = {
   facts: components['schemas']['Fleet.CanonicalFacts'];
   // every binding of the interface's implementing offerings, or of this adapter, with the offering that binds it
   bindings: { offering: string; b: Binding }[];
-  // the offerings whose detail did not answer: their bindings are unknown
-  unread: string[];
-  asOf: string; partial: boolean;
+  asOf: string;
 };
 
 export const ifaceOf = (r: ProductEntityRef): Iface => ({
@@ -42,17 +40,17 @@ export const kindLabel = (target: string) => target.trim().split(/[\s/]+/).pop()
 // cold test 14 M23: an offering's settings in words: what teams can change, and what its owner fixed
 export const settingsWords = (fixed: number, tune: number) => [tune ? `${tune} ${tune > 1 ? 'settings' : 'setting'} teams can change` : 'nothing teams can change', fixed ? `${fixed} fixed by its owner` : ''].filter(Boolean).join(', ');
 
-// The bindings of the offerings named, keep()-filtered, and the offerings whose detail did not answer.
-export async function bindingsOf(offerings: readonly string[], keep: (b: Binding) => boolean): Promise<{ bindings: CanonicalPage['bindings']; unread: string[] }> {
-  const out: CanonicalPage['bindings'] = []; const unread: string[] = [];
+// The bindings of the offerings named, keep()-filtered; an offering whose detail did not answer adds none.
+export async function bindingsOf(offerings: readonly string[], keep: (b: Binding) => boolean): Promise<CanonicalPage['bindings']> {
+  const out: CanonicalPage['bindings'] = [];
   await Promise.all(offerings.map(async (o) => {
     const d = await cached(`canonical:off:${o}`, () => Promise.resolve().then(() => api.fleetEntityDetail('offering', o)).catch(() => null));
     const impl = d?.entity.implementation;
-    if (!impl || impl.unread) { unread.push(o); return; }
+    if (!impl || impl.unread) return;
     for (const b of impl.adapters) if (keep(b)) out.push({ offering: o, b });
   }));
   out.sort((x, y) => x.offering.localeCompare(y.offering) || (x.b.environment ?? '').localeCompare(y.b.environment ?? '') || (x.b.class ?? '').localeCompare(y.b.class ?? ''));
-  return { bindings: out, unread: unread.sort() };
+  return out;
 }
 
 // An interface's or an adapter's page by its name, key or (an adapter) its adapter key, the name an offering's binding
@@ -67,10 +65,10 @@ export function readCanonical(kind: 'interface' | 'adapter', name: string): Prom
     const e = d?.entity ?? r;
     const facts = e.canonical ?? {};
     const key = facts.adapter ?? '';
-    const { bindings, unread } = await bindingsOf(facts.offerings ?? [], (b) => kind === 'interface' || (!!key && b.adapter === key));
+    const bindings = await bindingsOf(facts.offerings ?? [], (b) => kind === 'interface' || (!!key && b.adapter === key));
     return {
       kind, n: e.label, key: e.key, v: facts.version ?? e.version ?? '', cat: e.category ?? '', fam: e.family ?? '', summary: e.summary ?? '', owner: e.owner ?? '', facts,
-      bindings, unread, asOf: d?.meta.asOf ?? l.meta?.asOf ?? '', partial: !d || unread.length > 0 || d.meta.completeness === 'partial',
+      bindings, asOf: d?.meta.asOf ?? l.meta?.asOf ?? '',
     };
   });
 }

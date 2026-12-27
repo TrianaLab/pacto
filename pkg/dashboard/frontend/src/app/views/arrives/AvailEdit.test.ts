@@ -7,7 +7,7 @@ import { edLoad, availIn } from '../../data/api/arrives.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; sessionStorage.clear(); });
-const map = { rungs: [{ id: 'staging', name: 'staging' }, { id: 'prod', name: 'prod' }], ladders: [], gates: [], asOf: '', completeness: 'complete', avail: { staging: ['redis'] } } as never;
+const map = { rungs: [{ id: 'staging', name: 'staging' }, { id: 'prod', name: 'prod' }], ladders: [], gates: [], asOf: '', avail: { staging: ['redis'] } } as never;
 
 it('adds the offering to an environment in the shared draft, and leaves an unknown environment alone', () => {
   sessionStorage.clear();

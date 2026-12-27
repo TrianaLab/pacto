@@ -346,6 +346,23 @@
       ]
     }
   },
+  "backup.kind": {
+    "": {
+      "word": "backup"
+    },
+    "*": {
+      "word": "backup"
+    },
+    "Backup.postgresql.cnpg.io": {
+      "word": "database backup"
+    },
+    "Backup.velero.io": {
+      "word": "objects backup"
+    },
+    "VolumeSnapshot": {
+      "word": "volume snapshot"
+    }
+  },
   "backupRun.status": {
     "succeeded": {
       "tone": "ok",
@@ -408,28 +425,24 @@
   },
   "chain.badge": {
     "invalid": {
-      "tone": "err",
       "word": "broken link: the signature does not match the content",
       "is": [
         "break"
       ]
     },
     "unsigned": {
-      "tone": "warn",
       "word": "unsigned: no signature referrer",
       "is": [
         "tag"
       ]
     },
     "untrusted": {
-      "tone": "warn",
       "word": "signed by a signer that is not a trusted publisher",
       "is": [
         "break"
       ]
     },
     "verified": {
-      "tone": "ok",
       "word": "verified",
       "is": [
         "tag",
@@ -440,7 +453,10 @@
   "change.classification": {
     "BREAKING": {
       "tone": "del",
-      "word": "breaking"
+      "word": "breaking",
+      "is": [
+        "breaks"
+      ]
     },
     "NON_BREAKING": {
       "word": "non-breaking"
@@ -448,6 +464,48 @@
     "POTENTIAL_BREAKING": {
       "tone": "warn",
       "word": "potentially breaking"
+    }
+  },
+  "change.consequence": {
+    "*": {
+      "word": "It may break what is published."
+    },
+    "BREAKING": {
+      "word": "It breaks what is published: the services that use it need a change too."
+    },
+    "NON_BREAKING": {
+      "word": "Nothing that is published breaks."
+    }
+  },
+  "change.step": {
+    "": {
+      "word": "changed in"
+    },
+    "*": {
+      "word": "changed in"
+    },
+    "added": {
+      "word": "added in"
+    },
+    "modified": {
+      "word": "changed in"
+    },
+    "removed": {
+      "word": "removed in"
+    }
+  },
+  "change.verb": {
+    "": {
+      "word": "changes"
+    },
+    "*": {
+      "word": "changes"
+    },
+    "added": {
+      "word": "adds"
+    },
+    "removed": {
+      "word": "removes"
     }
   },
   "checkRow.state": {
@@ -469,6 +527,10 @@
       "tone": "err",
       "word": "failed"
     },
+    "fail": {
+      "tone": "err",
+      "word": "failed"
+    },
     "pass": {
       "tone": "ok",
       "word": "passed"
@@ -476,9 +538,21 @@
     "skip": {
       "tone": "unknown",
       "word": "skipped"
+    },
+    "unverified": {
+      "tone": "warn",
+      "word": "unverified"
     }
   },
   "ciPlan.state": {
+    "": {
+      "tone": "unknown",
+      "word": "unknown"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "unknown"
+    },
     "blocked": {
       "tone": "err",
       "word": "blocked"
@@ -488,24 +562,19 @@
       "word": "checked"
     },
     "none": {
-      "word": "no CI run"
+      "tone": "unknown",
+      "word": "no CI run",
+      "is": [
+        "norun"
+      ]
+    },
+    "unknown": {
+      "tone": "unknown",
+      "word": "unknown"
     },
     "unverified": {
+      "tone": "unknown",
       "word": "unverified"
-    }
-  },
-  "ciPlan.verdict": {
-    "": {
-      "tone": "unknown"
-    },
-    "*": {
-      "tone": "unknown"
-    },
-    "blocked": {
-      "tone": "err"
-    },
-    "clear": {
-      "tone": "ok"
     }
   },
   "claim.rangeStatus": {
@@ -541,6 +610,20 @@
       ]
     }
   },
+  "compare.completeness": {
+    "partial": {
+      "tone": "unknown",
+      "word": "unknown"
+    }
+  },
+  "completeness.name": {
+    "configuration": {
+      "word": "configuration schema"
+    },
+    "interfaces": {
+      "word": "interface documents"
+    }
+  },
   "completeness.section": {
     "declared": {
       "tone": "ok"
@@ -550,32 +633,6 @@
       "is": [
         "gap"
       ]
-    }
-  },
-  "compliance.iso": {
-    "": {
-      "tone": "unknown",
-      "rank": 3
-    },
-    "*": {
-      "tone": "unknown",
-      "rank": 3
-    },
-    "Compliant": {
-      "tone": "ok",
-      "rank": 4
-    },
-    "NonCompliant": {
-      "tone": "breaking",
-      "rank": 1
-    },
-    "Unknown": {
-      "tone": "unknown",
-      "rank": 3
-    },
-    "Warning": {
-      "tone": "attention",
-      "rank": 2
     }
   },
   "compliance.status": {
@@ -658,37 +715,29 @@
   },
   "conformance.choice": {
     "": {
-      "tone": "unknown",
       "word": "not proven yet"
     },
     "*": {
-      "tone": "unknown",
       "word": "not proven yet"
     },
     "conformant": {
-      "tone": "ok",
       "word": "proven"
     },
     "notConformant": {
-      "tone": "err",
       "word": "not proven: its test failed"
     }
   },
   "conformance.row": {
     "": {
-      "tone": "unknown",
       "word": "Not proven yet: Pacto reads no conformance proof for it"
     },
     "*": {
-      "tone": "unknown",
       "word": "Not proven yet: Pacto reads no conformance proof for it"
     },
     "conformant": {
-      "tone": "ok",
       "word": "Proven to provide the interface"
     },
     "notConformant": {
-      "tone": "err",
       "word": "Not proven: its conformance test failed"
     }
   },
@@ -732,13 +781,45 @@
   },
   "consumer.effect": {
     "": {
-      "tone": "unk"
+      "tone": "unk",
+      "word": "Unknown"
     },
     "*": {
-      "tone": "unk"
+      "tone": "unk",
+      "word": "Unknown"
+    },
+    "attention": {
+      "tone": "unk",
+      "word": "Problem",
+      "is": [
+        "hits"
+      ]
     },
     "breaks": {
-      "tone": "inc"
+      "tone": "inc",
+      "word": "Breaks",
+      "is": [
+        "hits"
+      ]
+    },
+    "may-degrade": {
+      "tone": "unk",
+      "word": "May degrade"
+    },
+    "unknown": {
+      "tone": "unk",
+      "word": "Unknown"
+    }
+  },
+  "decision.recorded": {
+    "accept-unknown": {
+      "word": "Unknown accepted"
+    },
+    "approve": {
+      "word": "Approved"
+    },
+    "reject": {
+      "word": "Rejected"
     }
   },
   "decisionGates.state": {
@@ -755,18 +836,42 @@
       "word": "the same list appears in the confirm step"
     }
   },
-  "envCheck.status": {
-    "fail": {
-      "tone": "err"
+  "entity.kind": {
+    "adapter": {
+      "word": "Adapter",
+      "is": [
+        "ownPage"
+      ]
     },
-    "pass": {
-      "tone": "ok"
+    "domain": {
+      "word": "Domain"
     },
-    "skip": {
-      "tone": "unknown"
+    "external": {
+      "word": "External system"
     },
-    "unverified": {
-      "tone": "warn"
+    "interface": {
+      "word": "Interface",
+      "is": [
+        "ownPage"
+      ]
+    },
+    "offering": {
+      "word": "Offering",
+      "is": [
+        "ownPage"
+      ]
+    },
+    "owner": {
+      "word": "Team"
+    },
+    "repository": {
+      "word": "Repository",
+      "is": [
+        "ownPage"
+      ]
+    },
+    "service": {
+      "word": "Service"
     }
   },
   "envValues.status": {
@@ -827,6 +932,26 @@
       "word": "test"
     }
   },
+  "evidence.provenance": {
+    "": {
+      "tone": "unknown"
+    },
+    "*": {
+      "tone": "unknown"
+    },
+    "declared": {
+      "tone": "ok"
+    },
+    "inferred": {
+      "tone": "inferred",
+      "is": [
+        "inferred"
+      ]
+    },
+    "observed": {
+      "tone": "ok"
+    }
+  },
   "gate.result": {
     "accepted": {
       "tone": "ok",
@@ -859,6 +984,10 @@
         "pass"
       ]
     },
+    "unknown": {
+      "tone": "unknown",
+      "word": "unknown"
+    },
     "waiting": {
       "is": [
         "waiting"
@@ -886,23 +1015,18 @@
   },
   "impact.gate": {
     "": {
-      "tone": "unk",
       "word": "Unknown"
     },
     "*": {
-      "tone": "unk",
       "word": "Unknown"
     },
     "blocked": {
-      "tone": "err",
       "word": "Blocked"
     },
     "clear": {
-      "tone": "ok",
       "word": "Clear"
     },
     "unverified": {
-      "tone": "unk",
       "word": "Unverified"
     }
   },
@@ -1014,19 +1138,15 @@
   },
   "ladderGate.tri": {
     "": {
-      "tone": "unknown",
       "word": "Can't tell"
     },
     "*": {
-      "tone": "unknown",
       "word": "Can't tell"
     },
     "clear": {
-      "tone": "ok",
       "word": "OK"
     },
     "holding": {
-      "tone": "err",
       "word": "Problem"
     }
   },
@@ -1100,9 +1220,17 @@
       "tone": "ok",
       "word": "available"
     },
+    "degraded": {
+      "tone": "warn",
+      "word": "degraded"
+    },
     "unavailable": {
       "tone": "err",
       "word": "unavailable"
+    },
+    "unknown": {
+      "tone": "unknown",
+      "word": "unknown"
     }
   },
   "opEnded.outcome": {
@@ -1163,6 +1291,17 @@
       "is": [
         "held"
       ]
+    }
+  },
+  "pacto.level": {
+    "govern": {
+      "word": "Pacto also gates promotions and checks conformance"
+    },
+    "observe": {
+      "word": "Pacto reads and checks"
+    },
+    "platform": {
+      "word": "Pacto also serves offerings and installs producers"
     }
   },
   "pactoStage.verified": {
@@ -1250,6 +1389,17 @@
       "word": "starting"
     }
   },
+  "producer.applies": {
+    "*": {
+      "word": "Pacto writes nothing; an agent follows the prompt"
+    },
+    "govern": {
+      "word": "a person applies the manifests with the cluster's own credentials"
+    },
+    "platform": {
+      "word": "the producer installer applies it once a person publishes"
+    }
+  },
   "producerCluster.state": {
     "missing": {
       "is": [
@@ -1278,6 +1428,60 @@
       "is": [
         "verified"
       ]
+    }
+  },
+  "provenance.mark": {
+    "": {
+      "word": "?"
+    },
+    "*": {
+      "word": "?"
+    },
+    "accepted": {
+      "word": "A"
+    },
+    "attested": {
+      "word": "T"
+    },
+    "declared": {
+      "word": "D"
+    },
+    "inferred": {
+      "word": "I"
+    },
+    "observed": {
+      "word": "O"
+    }
+  },
+  "provenance.said": {
+    "": {
+      "word": "Provenance unknown: Pacto reads no source for it"
+    },
+    "*": {
+      "word": "Provenance unknown: Pacto reads no source for it"
+    },
+    "accepted": {
+      "word": "Accepted: a person signed a proposed value"
+    },
+    "attested": {
+      "word": "Attested: a signed report from a producer"
+    },
+    "declared": {
+      "word": "Declared in pacto.yaml"
+    },
+    "inferred": {
+      "word": "Inferred: read from the workload or a catalog; never clears a gate"
+    },
+    "observed": {
+      "word": "Observed by a source"
+    }
+  },
+  "provision.ask": {
+    "backup": {
+      "word": "Ask for a backup"
+    },
+    "restore": {
+      "word": "Ask for restore"
     }
   },
   "provisioning.phase": {
@@ -1341,6 +1545,9 @@
       "tone": "none"
     },
     "*": {
+      "tone": "none"
+    },
+    "in-range": {
       "tone": "none"
     },
     "out-of-range": {
@@ -1417,6 +1624,27 @@
       ]
     }
   },
+  "repo.caller": {
+    "": {
+      "word": "CI unknown"
+    },
+    "*": {
+      "word": "CI unknown"
+    },
+    "none": {
+      "tone": "warn",
+      "word": "No CI run",
+      "is": [
+        "norun"
+      ]
+    },
+    "old": {
+      "word": "CI on an old version (pacto-actions)"
+    },
+    "workflow": {
+      "word": "CI from its own workflow"
+    }
+  },
   "revision.class": {
     "": {
       "tone": "ok"
@@ -1435,6 +1663,14 @@
     },
     "unknown": {
       "tone": "unknown"
+    }
+  },
+  "sbom.format": {
+    "cyclonedx": {
+      "word": "CycloneDX"
+    },
+    "spdx": {
+      "word": "SPDX"
     }
   },
   "scan.status": {
@@ -1500,14 +1736,12 @@
   },
   "severity.glyph": {
     "error": {
-      "tone": "err",
       "word": "✕"
     },
     "info": {
       "word": "i"
     },
     "warning": {
-      "tone": "warn",
       "word": "▲"
     }
   },
@@ -1625,24 +1859,24 @@
       ]
     }
   },
-  "source.status": {
-    "available": {
-      "tone": "ok",
-      "is": [
-        "available"
-      ]
+  "source.coverage": {
+    "": {
+      "tone": "ok"
+    },
+    "*": {
+      "tone": "unknown"
+    },
+    "complete": {
+      "tone": "ok"
     },
     "partial": {
-      "tone": "partial"
+      "tone": "warn"
     },
-    "stale": {
-      "tone": "partial",
-      "is": [
-        "stale"
-      ]
+    "unavailable": {
+      "tone": "unknown"
     }
   },
-  "sourceTone.status": {
+  "source.status": {
     "": {
       "tone": "unknown"
     },
@@ -1650,7 +1884,19 @@
       "tone": "warn"
     },
     "available": {
-      "tone": "ok"
+      "tone": "ok",
+      "is": [
+        "available"
+      ]
+    },
+    "partial": {
+      "tone": "warn"
+    },
+    "stale": {
+      "tone": "warn",
+      "is": [
+        "stale"
+      ]
     },
     "unavailable": {
       "tone": "unknown"
@@ -1683,6 +1929,14 @@
     },
     "waiting": {
       "tone": "wait"
+    }
+  },
+  "status.conformance": {
+    "OK": {
+      "word": "it conforms"
+    },
+    "Problem": {
+      "word": "it fails its conformance check"
     }
   },
   "status.part": {
@@ -1775,6 +2029,20 @@
       "tone": "warn"
     }
   },
+  "statusPart.name": {
+    "contract": {
+      "word": "Contract valid"
+    },
+    "deps": {
+      "word": "Dependencies fit"
+    },
+    "health": {
+      "word": "Health"
+    },
+    "runtime": {
+      "word": "Runtime conforms"
+    }
+  },
   "stepTone.iso": {
     "": {
       "tone": "unknown"
@@ -1849,6 +2117,23 @@
       "is": [
         "unknown"
       ]
+    }
+  },
+  "team.via": {
+    "backstage": {
+      "word": "Backstage"
+    },
+    "contract-contact": {
+      "word": "declared in contracts"
+    },
+    "contract-dri": {
+      "word": "declared in contracts"
+    },
+    "idp": {
+      "word": "identity provider group"
+    },
+    "owner-policy": {
+      "word": "owner policy"
     }
   },
   "token.mark": {
@@ -2012,6 +2297,9 @@
       "tone": "ok"
     },
     "reference": {
+      "tone": "ok"
+    },
+    "run": {
       "tone": "ok"
     },
     "unknown": {
@@ -2243,21 +2531,46 @@
       ]
     }
   },
+  "vuln.reason": {
+    "": {
+      "word": "no evidence"
+    },
+    "evidenceUnreadable": {
+      "word": "evidence unreadable"
+    },
+    "evidenceUnsigned": {
+      "word": "evidence unsigned"
+    },
+    "indexIncomplete": {
+      "word": "index incomplete"
+    },
+    "noSbom": {
+      "word": "no SBOM"
+    },
+    "notScanned": {
+      "word": "not scanned"
+    },
+    "sbomTooLarge": {
+      "word": "SBOM too large"
+    },
+    "scanTooOld": {
+      "word": "scan too old"
+    },
+    "versionUnreadable": {
+      "word": "version unreadable"
+    }
+  },
   "vulnGate.verdict": {
     "": {
-      "tone": "unknown",
       "word": "Unknown, waits for a person"
     },
     "*": {
-      "tone": "unknown",
       "word": "Unknown, waits for a person"
     },
     "Fail": {
-      "tone": "err",
       "word": "blocked"
     },
     "Pass": {
-      "tone": "ok",
       "word": "passes"
     }
   },

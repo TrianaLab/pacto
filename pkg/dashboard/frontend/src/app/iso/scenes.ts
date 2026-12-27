@@ -25,8 +25,10 @@ export { MARKS, markOf, type Mark } from './geo.ts';
 // the page tones (kit.ts) as the four isometric states, as the server says them (pkg/facts States tone.iso, RC06);
 // anything unrecognised is unknown
 export const toneSt = (t?: string): St => toneOf('tone.iso', t) as St;
-// a compliance status as one of those states, and its order worst first (pkg/facts States compliance.iso)
-const compSt = (c?: string): St => toneOf('compliance.iso', c) as St;
+// a compliance status as one of those states, and its order worst first: its tone (pkg/facts States compliance.status)
+// drawn as a page tone is (tone.iso), ordered as a tone is (tone.rank); one key for the compliance field (RC06 debt 2)
+const compTone = (c?: string) => toneOf('compliance.status', c);
+const compSt = (c?: string): St => toneSt(compTone(c));
 // a drawing's states, worst first (pkg/facts States isoNode.state)
 const stRank = (s: St) => rankOf('isoNode.state', s);
 // a step's gates as one drawn barrier (geo.ts ladderStack), from the server's evaluation of the step (RC10, checksOf): its
@@ -80,7 +82,7 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
   const rows = envs.map((env, i): LadRow => {
     const rs = placed.filter((r) => r.env === env), ts = m.targets.filter((t) => t.env === env), sp = stepAt(i);
     // the worst compliance of what runs there; no target read there is unknown, never compliant
-    const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => rankOf('compliance.iso', a) - rankOf('compliance.iso', b))[0] : 'Unknown';
+    const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => rankOf('tone.rank', compTone(a)) - rankOf('tone.rank', compTone(b)))[0] : 'Unknown';
     return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp,
       // R11-04: verified is the served step.evaluation of the service's Stages into env (pkg/facts: its tone, 'ok' once
       // they verified what runs and nothing holds them), never decided here from the Stage rows
@@ -306,7 +308,8 @@ export function proposedOf(lad: Pick<LadIn, 'path' | 'gates'>, pub: Pick<LadIn, 
 export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[], pub?: LadIn | null): Scene {
   const { nodes, plats, edges, add } = builder(); const PAD = 1.3, GX = 1.6;
   const pr = proposedOf(lad, pub);
-  const st = (r?: RungIn): St => (r?.envs.some((e) => e.st === 'held') ? 'attention' : r?.envs.some((e) => e.st === 'unknown') ? 'unknown' : 'ok');
+  // a rung's state is the worst of its places, each a target's mark (pkg/facts States target.mark) drawn as its tone is
+  const st = (r?: RungIn): St => (r?.envs ?? []).map((e) => toneSt(toneOf('target.mark', e.st))).sort((a, b) => rankOf('isoNode.state', a) - rankOf('isoNode.state', b))[0] ?? 'ok';
   const R: Rung[] = lad.path.map((env, i) => { const r = rungs.find((x) => x.id === env || x.name === env); const gs = i ? lad.gates[`${lad.path[i - 1]}>${env}`] ?? [] : [];
     const cls = [...new Set((r?.envs ?? []).map((e) => e.name))];
     const pEnv = pr.steps.has(env), seg = i ? `${lad.path[i - 1]}>${env}` : '', g0 = gateNode(segChecks(gs), env, i ? lad.path[i - 1] : '', lad.id, i && !pr.gates.has(seg) ? ((f) => (f.state === 'known' && f.rows[0] ? rowText(f.rows[0]) : 'unknown'))(fact('ladder.tone', { object: `${lad.name}/${seg}` })) : 'unknown');

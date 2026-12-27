@@ -509,7 +509,7 @@ func (m PlatformMap) LadderOf(s LadderSubject) (MapLadder, string) {
 		func(a MapAssignment) (bool, string) {
 			return a.Domain != "" && a.Domain == s.Domain, "domain " + a.Domain
 		},
-		func(a MapAssignment) (bool, string) { return a.Team != "" && a.Team == s.Team, "team " + a.Team },
+		func(a MapAssignment) (bool, string) { return contract.SameTeam(a.Team, s.Team), "team " + a.Team },
 		func(a MapAssignment) (bool, string) {
 			k, v, _ := strings.Cut(a.Label, "=")
 			got, ok := s.Labels[k]

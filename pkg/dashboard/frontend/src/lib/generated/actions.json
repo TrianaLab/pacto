@@ -1,0 +1,233 @@
+{
+  "accept-unknown": {
+    "words": "accepted the unknowns of"
+  },
+  "acknowledge": {
+    "words": "acknowledged"
+  },
+  "adopt": {
+    "words": "adopted"
+  },
+  "approve": {
+    "words": "approved"
+  },
+  "approved": {
+    "words": "approved"
+  },
+  "approved a backup of": {
+    "words": "approved a backup of"
+  },
+  "approved a restore of": {
+    "words": "approved a restore of"
+  },
+  "asked for a backup of": {
+    "words": "asked for a backup of"
+  },
+  "asked for a change to": {
+    "words": "asked for a change to"
+  },
+  "asked for a restore of": {
+    "words": "asked for a restore of"
+  },
+  "autonomy": {
+    "words": "set who approves"
+  },
+  "autonomy-ramp": {
+    "words": "raised who approves"
+  },
+  "backup": {
+    "words": "backed up",
+    "noun": "Backup",
+    "is": [
+      "operation"
+    ]
+  },
+  "break-glass": {
+    "words": "took emergency access to",
+    "noun": "Emergency access"
+  },
+  "claimed": {
+    "words": "claimed"
+  },
+  "delete-data": {
+    "words": "deleted the data of"
+  },
+  "evidence recorded": {
+    "words": "evidence recorded"
+  },
+  "evidenceAccepted": {
+    "words": "recorded evidence for"
+  },
+  "exported": {
+    "words": "exported"
+  },
+  "freeze": {
+    "words": "froze",
+    "noun": "Freeze",
+    "is": [
+      "operation"
+    ]
+  },
+  "held": {
+    "words": "waiting"
+  },
+  "imported": {
+    "words": "imported"
+  },
+  "outsidePlanApplied": {
+    "words": "changed",
+    "is": [
+      "outsidePlan"
+    ]
+  },
+  "outsidePlanAttempted": {
+    "words": "tried a change",
+    "is": [
+      "outsidePlan"
+    ]
+  },
+  "outsidePlanDelayed": {
+    "words": "made changes not yet recorded on",
+    "is": [
+      "outsidePlan"
+    ]
+  },
+  "outsidePlanNotRecorded": {
+    "words": "made changes Pacto could not record on",
+    "is": [
+      "outsidePlan"
+    ]
+  },
+  "override": {
+    "words": "overrode a gate for"
+  },
+  "pause": {
+    "words": "froze",
+    "noun": "Freeze",
+    "is": [
+      "operation"
+    ]
+  },
+  "promote": {
+    "words": "promoted",
+    "noun": "Promotion"
+  },
+  "promoted": {
+    "words": "promoted"
+  },
+  "proposed": {
+    "words": "proposed"
+  },
+  "provision": {
+    "words": "provisioned"
+  },
+  "published": {
+    "words": "published"
+  },
+  "refused": {
+    "words": "refused"
+  },
+  "reject": {
+    "words": "rejected"
+  },
+  "rejected": {
+    "words": "rejected"
+  },
+  "rejected a backup of": {
+    "words": "rejected a backup of"
+  },
+  "rejected a restore of": {
+    "words": "rejected a restore of"
+  },
+  "release": {
+    "words": "released"
+  },
+  "removed": {
+    "words": "removed"
+  },
+  "requested": {
+    "words": "requested"
+  },
+  "restart": {
+    "words": "restarted",
+    "noun": "Restart",
+    "is": [
+      "operation"
+    ]
+  },
+  "restore": {
+    "words": "restored",
+    "noun": "Restore",
+    "is": [
+      "operation"
+    ]
+  },
+  "resume": {
+    "words": "unfroze",
+    "noun": "Unfreeze",
+    "is": [
+      "operation"
+    ]
+  },
+  "retired": {
+    "words": "retired"
+  },
+  "rollback": {
+    "words": "rolled back",
+    "noun": "Roll back"
+  },
+  "rotate-secret": {
+    "words": "rotated the secret of",
+    "noun": "Secret rotation",
+    "is": [
+      "operation"
+    ]
+  },
+  "saved a draft of": {
+    "words": "saved a draft of"
+  },
+  "sbomAttached": {
+    "words": "SBOM attached"
+  },
+  "scale-override": {
+    "words": "scaled",
+    "noun": "Scale",
+    "is": [
+      "operation"
+    ]
+  },
+  "scanAttached": {
+    "words": "scan attached"
+  },
+  "signed": {
+    "words": "signed"
+  },
+  "source": {
+    "words": "published the source"
+  },
+  "trust": {
+    "words": "approved a new signer for"
+  },
+  "unfreeze": {
+    "words": "unfroze",
+    "noun": "Unfreeze",
+    "is": [
+      "operation"
+    ]
+  },
+  "unplanned-change": {
+    "words": "recorded an unplanned change to"
+  },
+  "vexAttached": {
+    "words": "VEX statement recorded"
+  },
+  "withdrawn": {
+    "words": "withdrew"
+  },
+  "withdrew the draft": {
+    "words": "withdrew the draft"
+  },
+  "withdrew the draft of": {
+    "words": "withdrew the draft of"
+  }
+}

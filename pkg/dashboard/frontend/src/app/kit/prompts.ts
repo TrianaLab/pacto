@@ -3,6 +3,8 @@
 // spec from what the page shows. A builder takes the item the API answered (its team, version, consumers, repository, plan, next command), and
 // the signed-in person, asOf and completeness come from the data layer through promptCtx. A fact the API did not give is
 // left out or named as a placeholder, never invented.
+import { parseDrill } from '../data/shell/home.ts';
+import { teamOwnerKey } from '../../lib/team.ts';
 import { possessive } from './words.ts';
 import { plural, q, pathOf } from './kit.ts';
 import { routeEntity } from './selection.ts';
@@ -67,7 +69,7 @@ export const apTeam = (v?: Svc) => v?.team || 'no owner';
 const repoOf = (v: Svc) => (v.repo ? `${v.repo}/` : '');
 const callers = (v: Svc) => (v.consumers == null ? '' : `; ${plural(v.consumers, 'service calls', 'services call')} it`);
 export function probSpec(p: Problem): Spec {
-  const v = p.v, n = v.name, [kind, a, b] = p.pk.split(':'), why = p.text.slice(n.length + 1);
+  const v = p.v, n = v.name, { type: kind, svc: a, dim: b } = parseDrill(p.pk), why = p.text.slice(n.length + 1);
   const po = p.payoff; const payoff = po ? po.text + (po.origin ? ` (${po.origin})` : '') : undefined;
   const base = { kind: 'service', name: n, ev: [why.replace(/^./, (c) => c.toUpperCase()), `Owned by ${apTeam(v)}${callers(v)}`], codes: apCodes(p.text), payoff };
   // the attention list's range key names the service only (range:<service>): the dependency is then the one out of range
@@ -122,7 +124,7 @@ export function fixAllSpec(where: string, probs: Problem[], decs: Decision[] = [
   const items: Item[] = acts.map((it): Item => ({ sev: 'decision', kind: 'Stage', name: it.entity || it.title, why: `${it.title}. ${it.ev}`, cmd: it.cmd || 'pacto delivery inbox', person: true, pay: it.payoff }))
     .concat(P.slice(0, CAP).map((p) => ({ sev: p.sev === 'err' ? 'error' : p.sev === 'warn' ? 'warning' : p.sev, kind: 'service', name: p.v.name, why: p.text.slice(p.v.name.length + 1), cmd: probSpec(p).cmd, pay: p.payoff?.text })));
   return { kind: 'scope', name: where, goal: `Work through every open item in ${where}, the biggest payoff first`, items, more: figs.fix.state === 'known' ? factMore(figs.fix, Math.min(P.length, CAP)) : figs.fix.state === 'loading' ? undefined : 'unknown', moreCmd: 'pacto fleet search --kind service --problems', ev: [`${factSaid(figs.fix, 'problems')} and ${factSaid(figs.decide, 'decisions')} open`], codes: apCodes(P.map((p) => p.text).join(' ')),
-    cmd: `pacto fleet attention${t ? ` --owner-key team:${t}` : ''}`, mcp: `pacto_fleet_attention${t ? ` {owner_key: team:${t}}` : ''}, pacto_delivery_inbox, pacto_fleet_explain, pacto_impact, pacto_edit, pacto_check`,
+    cmd: `pacto fleet attention${t ? ` --owner-key ${teamOwnerKey(t)}` : ''}`, mcp: `pacto_fleet_attention${t ? ` {owner_key: ${teamOwnerKey(t)}}` : ''}, pacto_delivery_inbox, pacto_fleet_explain, pacto_impact, pacto_edit, pacto_check`,
     steps: ['Take the items in order. For each, read it again through MCP first: it may already be fixed.', 'Fix what an author may fix with pacto_edit, as a draft or pull request per service.', 'Verify every fix with pacto_check or the matching read (pacto_fleet_get for runtime, pacto_impact for ranges); report it fixed only when the read agrees.', 'For a decision, prepare it only; for anything needing an approval or a signature, stop and ask a person.', 'Finish with a short report: fixed, prepared, blocked and why.'] };
 }
 
@@ -134,7 +136,7 @@ export function pageSpec(): Spec {
   const hl = (document.querySelector('.view.on .headline, .view.on .answer:not(:empty), #me-bar .meline')?.textContent || '').trim();
   const home = !pathOf().replace(/^\//, '').replace(/\/$/, ''); const t = (SCOPE.get() === 'fleet' ? '' : showParam().split(',')[0]) || scope.teams[0];
   return { scope: 'read-only', kind: r ? KIND[r.k] || r.k : 'page', name: r ? r.n : h1, goal: `Read what the Pacto page "${h1}" shows and tell me what needs a person`, ev: [hl], codes: apCodes(hl),
-    cmd: cliP?.querySelector('.mono')?.textContent || (r && r.k === 'svc' ? `pacto fleet get service/${r.n}` : home ? `pacto fleet attention${t ? ` --owner-key team:${t}` : ''}` : 'pacto fleet status'), mcp: r ? 'pacto_fleet_get' : home ? `pacto_fleet_attention${t ? ` {owner_key: team:${t}}` : ''}, pacto_delivery_inbox` : 'pacto_fleet_status',
+    cmd: cliP?.querySelector('.mono')?.textContent || (r && r.k === 'svc' ? `pacto fleet get service/${r.n}` : home ? `pacto fleet attention${t ? ` --owner-key ${teamOwnerKey(t)}` : ''}` : 'pacto fleet status'), mcp: r ? 'pacto_fleet_get' : home ? `pacto_fleet_attention${t ? ` {owner_key: ${teamOwnerKey(t)}}` : ''}, pacto_delivery_inbox` : 'pacto_fleet_status',
     steps: ['Read the same answer through Pacto MCP; do not rely on a screenshot.', 'List what needs a person, most impactful first, with the next command for each.'] };
 }
 

@@ -75,7 +75,7 @@ type Related struct {
 // RelatedList is one page of a related list.
 type RelatedList struct {
 	Total        int           `json:"total" doc:"Every visible item of the list"`
-	Hidden       int           `json:"hidden,omitempty" doc:"Items your permissions hide, counted and never named"`
+	Hidden       int           `json:"hidden" doc:"Items your permissions hide, counted and never named"`
 	Items        []RelatedItem `json:"items"`
 	NextOffset   int           `json:"nextOffset,omitempty" doc:"The offset of the next page; absent on the last page"`
 	Truncated    bool          `json:"truncated" doc:"More items exist than this page carries"`
@@ -128,7 +128,7 @@ type Origin struct {
 type Impact struct {
 	Consumers    []RelatedItem `json:"consumers"`
 	Total        int           `json:"total"`
-	Hidden       int           `json:"hidden,omitempty"`
+	Hidden       int           `json:"hidden"`
 	From         string        `json:"from,omitempty" doc:"The revision an impact analysis compares from"`
 	To           string        `json:"to,omitempty" doc:"The revision an impact analysis compares to"`
 	Event        string        `json:"event,omitempty" enum:"unavailable" doc:"unavailable: the item names no revision change to analyse"`

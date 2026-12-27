@@ -26,7 +26,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
   import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { zoomUnder, zoomOutKey, audFile, audIso, kindWord, actWord, type AuditPage, type AuditEvent } from './ops.ts';
+  import { zoomUnder, zoomOutKey, audFile, audIso, kindWord, actionWords, type AuditPage, type AuditEvent } from './ops.ts';
   import type { Route } from '../../router.ts';
   import type { AuditQuery } from '../../../lib/api.ts';
 
@@ -77,7 +77,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
   // the view's name: what the person types, else one made of its filters (unified audit round 1, U38: Save has a name field)
   // R6-40: the name a view is offered names every filter it keeps (the environment, the signature, the search and a group's
   // scope too), so a view saved under it never reads as fewer filters than it applies
-  const autoName = $derived([p.get('scope') ?? '', ...sel('act').map(actWord), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...(p.get('scope') ? [] : sel('obj')), ...sel('env'), ...sel('sig').map((s) => `signature ${s}`), (p.get('q') || '').trim() ? `“${(p.get('q') || '').trim()}”` : '', range === 'custom' ? rangeTxt : AUD_RANGES.find((r) => r[0] === range)?.[1]].filter(Boolean).join(' · ') || 'Everything');
+  const autoName = $derived([p.get('scope') ?? '', ...sel('act').map(actionWords(page)), ...sel('type').map(kindWord), ...sel('reg'), ...sel('actor'), ...(p.get('scope') ? [] : sel('obj')), ...sel('env'), ...sel('sig').map((s) => `signature ${s}`), (p.get('q') || '').trim() ? `“${(p.get('q') || '').trim()}”` : '', range === 'custom' ? rangeTxt : AUD_RANGES.find((r) => r[0] === range)?.[1]].filter(Boolean).join(' · ') || 'Everything');
   // R10-09: the one empty state reads the filters that are on (a time range only when one is chosen: under Any time it never
   // says to widen the range)
   const emptyWhy = $derived(`No event the registries hold matches ${autoName === 'Everything' ? 'the search' : autoName}${range ? '' : ', at any time'}.${range ? ' Choose Any time to look further back.' : ''}${(p.get('q') || '').trim() ? ` The search looked through each event's ${AUD_SEARCH_COVERS}.` : ''}`);
@@ -148,6 +148,6 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
 <!-- R8-36: Save this view sits below the filters it saves -->
 <AudSaved views={saved} cur={curView} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setFrom(e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setTo(e.currentTarget.value)}></label></span></div>{/if}
 <div class="aud-regs" role="group" aria-label="The registries Pacto reads"><p class="more aud-comp" title={regs.map(registryRead).join('\n')}>Reading <FactFig f={fact('audit.registriesRead', {})} bare /> of <FactFig f={fact('audit.registries', {})} /> · <FactFig f={UR} bare /> unknown, their events not counted</p>
-<FactList k="audit.registriesUnread" at={{}} per={8} page="aurp" label="the registries Pacto could not read" cls="more aud-down">{#snippet row(x)}{@const r = rowText(x)}{@const d = downOf.get(r)}<li>{r} · Unknown{d?.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}</li>{/snippet}</FactList></div>
+<FactList k="audit.registriesUnread" at={{}} per={8} page="aurp" label="the registries Pacto could not read" cls="more aud-down">{#snippet row(x)}{@const r = rowText(x)}{@const d = downOf.get(r)}<li>{r} · Unknown{#if d}{d.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}{:else}: open Data sources for since when{/if}</li>{/snippet}</FactList></div>
 <!-- Back to the list is the filters' one chain toggle (aud-chainl) -->{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

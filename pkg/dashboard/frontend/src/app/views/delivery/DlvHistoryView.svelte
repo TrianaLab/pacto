@@ -20,21 +20,20 @@
   // open record (focus) the Audit log would read as its own. Every Audit log filter is written (Record<AudFilter, string>):
   // one the Audit log gains fails to compile here until History carries it
   const kept = (k: AudFilter) => route.query.get(k) ?? '';
-  const audit = $derived(withQ('#/audit', { show: kept('show'), actor: kept('actor'), env: kept('env'), range: kept('range'), from: kept('from'), to: kept('to'), reg: kept('reg'), sig: kept('sig'), obj: kept('obj'), did: kept('did'), type: PROMOTIONS, act: kept('act') || PROMOTION_ACTS.join(',') } satisfies Record<AudFilter, string>));
+  const audit = $derived(withQ('#/audit', { show: kept('show'), actor: kept('actor'), env: kept('env'), range: kept('range'), from: kept('from'), to: kept('to'), reg: kept('reg'), sig: kept('sig'), obj: kept('obj'), did: kept('did') || DECIDED, type: PROMOTIONS, act: kept('act') } satisfies Record<AudFilter, string>));
 </script>
 
 <script module lang="ts">
   // the decisions about changes moving through the ladders, as the Audit log names their kind
   export const PROMOTIONS = 'application/vnd.pacto.decision.v1+json';
   // round 3 W10 (RC33): History counts the decisions about a change moving through the ladders, never the day-2
-  // operations (restart, freeze, scale) the same record kind carries, so "188 promotions" counts promotions
-  // the recorder names a promotion by its operation type ('promote', pkg/deliveryrecord: path.Base of the type id); the
-  // browser demo's records say 'promoted'
-  export const PROMOTION_ACTS = ['requested', 'approved', 'rejected', 'refused', 'promoted', 'promote'];
+  // operations (restart, freeze, scale) the same record kind carries, so "188 promotions" counts promotions. Which actions
+  // are those decisions is the server's one vocabulary (pkg/auditlog Actions, the verb decided), never a list here
+  export const DECIDED = 'decided';
 </script>
 
 <!-- R12-17 (RC33): History reads the decisions through the Audit log's one scope (auditQuery: the Showing filter), so it draws the same Showing control as Now and says whose they are --><DlvHead cur="history" purpose="Every promotion and decision of the teams Showing names, newest first." {asOf} {code} {teams} shown />
 <TimelineFilters {page} q={route.query} {events} pageKey="hp" />
 <div class="card">{#if events.length}<Timeline {events} total={page.total ?? events.length} per={AUD_PER} pageKey="hp" label="promotions" />{:else}<Empty title="No promotion matches these filters" why="The environment, service and time filters leave none of the promotions History reads." act={{ label: 'Clear the filters', href: hrefFor('/delivery/history') }} />{/if}</div>
 <p class="more"><a href={audit} data-hist-audit>Open in Audit log</a></p>
-<Cli s="pacto fleet audit --kind {PROMOTIONS} --action {PROMOTION_ACTS.join(',')}" mcp="pacto_fleet_audit" />
+<Cli s="pacto fleet audit --kind {PROMOTIONS} --did {DECIDED}" mcp="pacto_fleet_audit" />

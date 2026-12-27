@@ -1,4 +1,6 @@
 // The redesigned command palette (paletteIndex filtering, ranking and grouping, palMark), without the DOM.
+import { drillKey } from './data/shell/home.ts';
+import { inTeamForm, sameTeam } from '../lib/team.ts';
 import { W } from './kit/words.ts';
 import type { PaletteItem } from './ui.svelte.ts';
 import { BUILD_GOALS as G, doorOf, TRY_WORD, INSTALL_PRODUCER } from './kit/vocab.ts';
@@ -105,9 +107,9 @@ export function svcCommands(n: string, may = true, stage?: StageState | null, ca
     // team's service lists the service, whose Stage page says who may restart it, never a Restart for this person
     // what runs and whether it matches its contract
     // R12-14 (RC21): the runtime checks open the one drill every door opens (checks:<service>:runtime), on the service's page
-    A(`Runtime of ${n}`, hrefFor(`/services/${e}`, { drill: `checks:${n}:runtime`, dp: 'fleet,svc' }), 'runtime conforms conformance readiness what runs pods running checks'),
+    A(`Runtime of ${n}`, hrefFor(`/services/${e}`, { drill: drillKey(n, 'runtime'), dp: 'fleet,svc' }), 'runtime conforms conformance readiness what runs pods running checks'),
     // why it is not healthy: its problems, the service page's one drill (R4-21: 'why orders-service')
-    A(`Why ${n} has problems`, hrefFor(`/services/${e}`, { drill: `checks:${e}` }), 'why problem problems failing broken wrong error errors callers consumers'),
+    A(`Why ${n} has problems`, hrefFor(`/services/${e}`, { drill: drillKey(n) }), 'why problem problems failing broken wrong error errors callers consumers'),
     // its delivery under the product's verbs (cold test 3 M22): its page names what runs where and holds the decision waiting
     A(`Deliver ${n}`, hrefFor(`/services/${e}`), 'deliver promote release ship approve')];
 }
@@ -155,7 +157,7 @@ export { norm };
 // every verb the Audit log answers, as the server serves them (get-audit's did): the compiler refuses one it does not
 // serve and one it leaves out, so the question asks only what the server can answer
 type Did = NonNullable<AuditQuery['did']>[number];
-const DID: Record<Did, true> = { approved: true, deleted: true, deployed: true, froze: true, promoted: true, published: true, rejected: true, signed: true, unfroze: true };
+const DID: Record<Did, true> = { approved: true, decided: true, deleted: true, deployed: true, froze: true, promoted: true, published: true, rejected: true, signed: true, unfroze: true };
 const isDid = (v: string): v is Did => Object.hasOwn(DID, v);
 const WHO = new RegExp(`^who (changed|edited|${Object.keys(DID).join('|')})\\b(.*)$`);
 const ENV_WORDS = new Set(['prod', 'production', 'staging', 'stage', 'test', 'dev', 'qa', 'preview', 'sandbox']);
@@ -258,8 +260,8 @@ export function paletteGroups(input: string, items: PaletteItem[], recent: strin
   // (cold test 11 B1: an exact name leads even a pinned command, and a result that signs or approves comes after every
   // other match, so a fast Enter never lands on one)
   // a team named by any of its spellings is exact, and its own name (payments) leads its older ones (payments-team)
-  const exact = (r: PaletteItem) => (norm(r.t) === s || (r.k === 'Team' && teamKey(r.t) === teamKey(s)) ? 0 : 1);
-  const alias = (r: PaletteItem) => (r.k === 'Team' && teamKey(r.t) !== r.t.trim().toLowerCase() ? 1 : 0);
+  const exact = (r: PaletteItem) => (norm(r.t) === s || (r.k === 'Team' && sameTeam(r.t, s)) ? 0 : 1);
+  const alias = (r: PaletteItem) => (r.k === 'Team' && !inTeamForm(r.t) ? 1 : 0);
   // R8-10 (RC15): an object ranks before its parts (a service before its Stages and its contract), unless the search names
   // the part's own kind ('stage payments')
   // R9-20 (RC15): a command whose own name says every word typed ('new env': New environment) leads a pinned one that

@@ -93,7 +93,7 @@ export const unsignedBlock = (v?: string) => is('signer.verdict', v, 'unsigned')
 
 // sourceTone: a data source's status as its tone, the one rule (rounds 6 and 7 kept two: stale read unknown on the shell
 // pages and warn on the ax pages): available is fine, partial or stale warns, unavailable is unknown
-export const sourceTone = (status?: string) => toneOf('sourceTone.status', status) as 'ok' | 'warn' | 'unknown';
+export const sourceTone = (status?: string) => toneOf('source.status', status) as 'ok' | 'warn' | 'unknown';
 // registryRead: one registry of the Audit log, in words: how many events it holds, or Unknown
 export const registryRead = (r: { registry: string; state: string; events: number }) => `${r.registry}: ${isRead(r) ? plural(r.events, 'event') : 'Unknown'}`;
 
@@ -132,7 +132,8 @@ export const costSourceRead = (s: { status?: string; asOf?: string | null }) => 
 // chainBadge: a chain block's signature in words: a tag (verified, unsigned) and a break (a bad signature), one map
 export type ChainBadge = { tag?: { tone: 'ok' | 'warn'; word: string; signedOk?: true }; brk?: { tone: 'err' | 'warn'; glyph: string; word: string } };
 export function chainBadge(v?: string): ChainBadge {
-  const tone = toneOf('chain.badge', v), word = wordOf('chain.badge', v);
+  // its tone is the signer verdict's (one tone for one state, RC06); chain.badge words it for the chain
+  const tone = toneOf('signer.verdict', v), word = wordOf('chain.badge', v);
   if (is('chain.badge', v, 'tag')) return { tag: { tone: tone as 'ok' | 'warn', word, ...(is('chain.badge', v, 'signedOk') ? { signedOk: true as const } : {}) } };
   if (is('chain.badge', v, 'break')) return { brk: { tone: tone as 'err' | 'warn', glyph: glyphOf(tone, '▲'), word } };
   return {};

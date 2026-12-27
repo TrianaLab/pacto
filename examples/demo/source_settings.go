@@ -9,6 +9,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -139,7 +140,7 @@ func demoGateBlocks() []block.Block {
 			Kind: block.KindPolicy, Name: name, Version: tag, Files: map[string][]byte{"policy.yaml": []byte(doc)},
 			Provenance: block.Provenance{Signer: "oidc:alice@example.com"}}
 	}
-	return []block.Block{gate("rollout", demoRolloutTag, doc), gate("person", demoApprovalTag, "type: approval\napprovers: [\"team:"+gateApprovers+"\"]\n")}
+	return []block.Block{gate("rollout", demoRolloutTag, doc), gate("person", demoApprovalTag, "type: approval\napprovers: [\""+contract.Owner{Team: gateApprovers}.KeyString()+"\"]\n")}
 }
 
 // gateApprovers is the team the approval gate block person asks.

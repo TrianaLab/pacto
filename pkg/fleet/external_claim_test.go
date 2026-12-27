@@ -246,6 +246,7 @@ func TestUnownedExternalItem(t *testing.T) {
 		NextStep:   "Claim stripe for a team with pacto block plan service --start external:stripe --owner <team>; until then it is routed to the installation's default approvers (routing only; it grants no right)",
 		NextAction: &NextAction{Verb: "claim", Tool: "pacto_block_plan", CLI: "pacto block plan service --start external:stripe --owner <team>"},
 		rank:       1,
+		FixKey:     "ent:external:stripe",
 	}
 	if len(items) != 1 || !reflect.DeepEqual(items[0], want) {
 		t.Errorf("items = %+v", items)

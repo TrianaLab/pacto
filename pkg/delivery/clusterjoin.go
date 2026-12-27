@@ -499,7 +499,7 @@ type ClusterJoinList struct {
 	Candidates             []ClusterCandidate `json:"candidates,omitempty"`
 	CandidatesAsOf         string             `json:"candidatesAsOf,omitempty"`
 	CandidatesCompleteness fleet.Completeness `json:"candidatesCompleteness,omitempty"`
-	HiddenCandidates       int                `json:"hiddenCandidates,omitempty"`
+	HiddenCandidates       int                `json:"hiddenCandidates"`
 }
 
 // Names are the names the hub and its members other than uid hold (a

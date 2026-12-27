@@ -33,7 +33,7 @@ describe('a drill explains one finding set from every door (R10-05)', () => {
   it('only the bare range alias, which names no subject, reads the page list', () => {
     expect(subjectOf('range')).toEqual({ ent: '', svc: '' });
     expect(subjectOf('ent:external:stripe')).toEqual({ ent: 'ent:external:stripe', svc: '' });
-    const page = [{ service: 'a', category: 'out-of-range', severity: 'error' }] as never[];
+    const page = [{ fixKey: 'range:a', service: 'a', category: 'out-of-range', severity: 'error' }] as never[];
     expect(drillSet('range', undefined, page)?.svc).toBe('a');
   });
   it('the drill component reads the one set (no page-list fallback of its own)', () => {

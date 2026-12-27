@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { FactRow } from '../../data/fact.svelte.ts';
   import { svcKeyOfRow, rowText } from '../../data/factRows.ts';
-  import { glyphOf, toneOf, markOf } from '../../data/states.ts';
+  import { glyphOf, toneOf, wordOf } from '../../data/states.ts';
   import FactList from '../../kit/FactList.svelte';
   import LoadError from '../../kit/LoadError.svelte';
   import Empty from '../../kit/Empty.svelte';
@@ -152,7 +152,7 @@
     {#each vgroups as g (g.label)}<h3 class="vgrp">{g.label} <span class="more">{g.said}</span></h3><ul class="rows">{#each g.items as it (it.service)}{@const vs = vState(it)}{#if vs.unknown}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a></span><span class="r"><Sw status="unknown" word="Unknown, never safe" /></span><span class="s">{reasonWords(it.reason)} · runs in {where(it)} · owner {owner(it)}</span></li>{:else}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a> {revOf(it)}</span><span class="r"><Sw status={vs.sw} word={vs.word} /></span><span class="s">{pkgOf(it)} · runs in {where(it)} · owner {owner(it)} · {plural(it.consumers.total, 'consumer')}{it.exception ? ` · ${SECW.covered}, ${SECW.expires} ${it.exception.until}` : it.coveredBy === 'exception' ? ` · ${SECW.covered}` : ''}</span></li>{/if}{/each}</ul>{/each}
   </section>
   {#if GE}<section class="sec" aria-labelledby="v-gate"><h2 class="h4" id="v-gate">At the gate into {GE.environment} <span class="more">{sevWords({ severity: GE.minSeverity })} or above, scans no older than {scanAgeWords({ maxScanAge: GE.maxScanAge })}</span></h2>
-    <ul class="vg-strip">{#each vg as r (r.it.service)}{@const mk = markOf('vulnGate.verdict', r.g.result)}<li class="vg-b vg-{r.g.result.toLowerCase()}" data-code={r.g.code || undefined}><a href={svcHref(r.it)}><span class="vg-h"><span class="g g-{mk[0]}" aria-hidden="true">{glyphOf(mk[0])}</span><b title={r.it.service}>{r.it.service}</b><span>{revOf(r.it)}</span></span><span class="vg-v">{mk[1]}: {r.g.message}</span></a></li>{/each}</ul>
+    <ul class="vg-strip">{#each vg as r (r.it.service)}{@const mk = [toneOf('verdict.result', r.g.result), wordOf('vulnGate.verdict', r.g.result)]}<li class="vg-b vg-{r.g.result.toLowerCase()}" data-code={r.g.code || undefined}><a href={svcHref(r.it)}><span class="vg-h"><span class="g g-{mk[0]}" aria-hidden="true">{glyphOf(mk[0])}</span><b title={r.it.service}>{r.it.service}</b><span>{revOf(r.it)}</span></span><span class="vg-v">{mk[1]}: {r.g.message}</span></a></li>{/each}</ul>
     <p class="more"><a href="#/delivery">Where the gate sits</a> · <a href="#/settings?open=security">Thresholds per environment</a></p></section>{/if}
   {#if adv.gatesUnread}<p class="more" data-gates-unread>{adv.gatesUnread}</p>{/if}
   {#if aud}<AuditSection {...aud} ref="vulnerability/{id}" />{/if}

@@ -153,14 +153,14 @@
   // door (New service after a declare link) starts from that door's own service, never the drawing the last door left open
   $effect.pre(() => { const s = svc, d = `${s}\u0000${qp.get('from') ?? ''}`; untrack(() => { if (d !== door) { if (door !== undefined) once.clear(); door = d; scope = s; } }); });
   // the service as its page reads it: who calls it and what it calls, and the environments its Stages run in
-  // asked: what its read answered (missing: no contract); had: whether this builder ever drew it or found it, so a service
+  // asked: what its read answered (absent: no contract); had: whether this builder ever drew it or found it, so a service
   // that disappears is gone (scopeState), never a read that waits forever (cold test 3 lane J)
-  let model = $state<ServiceModel | null>(null), asked = $state<'pending' | 'found' | 'missing'>('pending'), had = $state({ drawn: false, found: false }), askedFor = '';
+  let model = $state<ServiceModel | null>(null), asked = $state<'pending' | 'found' | 'absent'>('pending'), had = $state({ drawn: false, found: false }), askedFor = '';
   // read again on every live tick, so what a publish moved (the version just published) is what the panels name (cold test 3 M7)
   $effect(() => { const s = scope; void live.tick; untrack(() => { if (askedFor !== s) { askedFor = s; model = null; asked = 'pending'; had = { drawn: false, found: false }; } if (s) void loadIso(s).catch(() => null).then(async (m) => {
     // a service it found that reads as none is gone only once the fleet lists it no more: a failed read keeps it
     if (!m && had.found && (await soft(readEntities({ kinds: ['service'], name: s, limit: 5 })).then((a) => !a || !!a.entities?.some((e) => e.label === s)))) return;
-    if (scope !== s) return; model = m; asked = m ? 'found' : 'missing'; if (m) had.found = true; }); }); });
+    if (scope !== s) return; model = m; asked = m ? 'found' : 'absent'; if (m) had.found = true; }); }); });
   // the published contract the review's diff starts from: the newest published revision's pacto.yaml (cold test 2, C3)
   let bases = $state<Record<string, string>>({});
   $effect(() => { const m = model; bases = {}; if (m?.revKey) untrack(() => void ask('fleetRevisionDocument', m.revKey!, 'pacto.yaml').then((d) => { if (model === m) bases = { [m.name]: d.document.content }; }, () => undefined)); });

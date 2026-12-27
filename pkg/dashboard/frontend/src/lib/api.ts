@@ -143,9 +143,12 @@ export type ProductOfferingVersions = JSON200<'fleet-versions'>;
 // served metric.verdictsByBucket and the services caught BREAKING metric.breakingByService, so a weekly bar and the tile
 // above it, a services list and the BREAKING figure, read one definition: a bucket keeps its span and its coverage record
 // (no fact serves those), a service row its name and its page.
+// RC13 (lane factunion debt 2): nor the services the window counts. That list is capped (the first 25 by default), so a
+// filter, a list or a count drawn from it misses every service past row 25 and says nothing of it: the services a page
+// narrows to are the served services fact's rows, paged (kit/FactList).
 type RawStats = JSON200<'get-stats'>;
 export type ProductStats = Omit<RawStats, 'totals' | 'delivery' | 'buckets' | 'services'> & { totals?: Pick<NonNullable<RawStats['totals']>, 'environments'>; delivery: Pick<RawStats['delivery'], 'environments'>;
-  buckets: Omit<NonNullable<RawStats['buckets']>[number], 'metrics'>[] | null; services: Pick<NonNullable<RawStats['services']>[number], 'label' | 'href' | 'note'>[] | null };
+  buckets: Omit<NonNullable<RawStats['buckets']>[number], 'metrics'>[] | null };
 export type AuditPage = JSON200<'get-audit'>;
 export type AuditQuery = NonNullable<operations['get-audit']['parameters']['query']>;
 export type AuditVerifyAnswer = JSON200<'verify-audit-event'>;

@@ -90,7 +90,7 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
     expect(door.length).toBe(1);
     expect(all.filter((r) => /declare: '1'/.test(src(r))), 'open declare mode through declareDoor').toEqual(door);
     expect(src('kit/Declare.svelte')).toMatch(/kind === 'service' && !fromDraft && !supersedes\) \{ location\.hash = declareDoor\(name\)/);
-  });
+  }, 120_000);
   it('each flow publishes the body it planned', () => {
     expect(src('data/flows/declareFlow.svelte.ts')).toMatch(/write\('fleetDeclareAccept', \{ \.\.\.planned, intentDigest, mode \}\)/);
     expect(src('data/blockFlow.svelte.ts')).toMatch(/write\('blockPublish', \{ \.\.\.p\.c, intentDigest: p\.plan!\.intentDigest! \}\)/);

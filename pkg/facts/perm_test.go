@@ -79,7 +79,11 @@ func TestPersonMayGolden(t *testing.T) {
 	for _, c := range callers {
 		for _, owner := range []string{"payments", "team-payments", "platform", "", "\x00", "alice@example.com", "orders,payments", "billing,platform"} {
 			for _, verb := range []string{"publish", "edit", "own", "declare", "create", "decide", "operate", "request", "grant", "remove", "local", "withdraw"} {
-				rows = append(rows, row{c, owner, verb, facts.MayOf(c, owner, verb).Encode()})
+				m := facts.MayOf(c, owner, verb)
+				if verb == "withdraw" { // withdraw is its author's (person.may <author>|withdraw), never a team's
+					m = facts.MayWithdraw(c, owner, facts.May{})
+				}
+				rows = append(rows, row{c, owner, verb, m.Encode()})
 			}
 		}
 		// owner "@": an object Pacto read nobody owns (MayOfObject, R13-01): claimable, never noowner

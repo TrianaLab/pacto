@@ -13,21 +13,25 @@
   import { detailHref } from '../../kit/kit.ts';
   import type { ProductImpact } from '../../../lib/api.ts';
   import type { Svc, Consumer } from '../../data/api/changes.ts';
-  import { impactGate, EFFECT } from './changes.ts';
+  import { impactGate } from './changes.ts';
+  import { is, wordOf } from '../../data/states.ts';
 
   let { name, ext, imp, page }: { name: string; ext: Svc | null; imp: ProductImpact | null; page: number } = $props();
 
   const items = $derived(imp?.consumers.items ?? []);
+  // what an event does to a consumer is the server's (pkg/facts States consumer.effect): the effects a reader acts on are
+  // its hits, every other is not known to reach the consumer
+  const hits = (effect?: string) => is('consumer.effect', effect, 'hits');
   const by = $derived(Object.fromEntries((imp?.consumers.byOutcome ?? []).map((b) => [b.key, b.count])));
   const n = $derived({ att: (by.attention ?? 0) + (by.breaks ?? 0), unk: (by['may-degrade'] ?? 0) + (by.unknown ?? 0) });
   const ch = $derived(imp?.external?.change);
   const moved = $derived(!ch ? 'no change read' : ch.openapiTo ? 'OpenAPI document moved' : ch.engineTo ? 'observed engines moved' : `${(ch.added?.length ?? 0) + (ch.removed?.length ?? 0)} surface values changed`);
   const gate = $derived(impactGate(imp?.gate ?? ''));
   const answer = $derived(!ch ? `Pacto has read no change of ${name}: its inferred contract has one revision. The gate reads ${gate[0]}.` : `${name} moved ${ch.from} → ${ch.to}, ${ch.checked ? 'checked: this installation signed both revisions' : 'unchecked: no source checked these revisions'}. The gate reads ${gate[0]}.`);
-  const muted = (c: Consumer) => c.effect !== 'attention' && c.effect !== 'breaks';
+  const muted = (c: Consumer) => !hits(c.effect);
   const cols: Col<Consumer & { _muted?: boolean }>[] = [
     { l: 'Consumer', w: '45%', v: (c) => c.service.label },
-    { l: 'Verdict', w: '35%', v: (c) => EFFECT[c.effect || 'unknown'] || 'Unknown' },
+    { l: 'Verdict', w: '35%', v: (c) => wordOf('consumer.effect', c.effect) },
     { l: 'Confidence', w: '20%', v: (c) => c.confidence },
   ];
 </script>

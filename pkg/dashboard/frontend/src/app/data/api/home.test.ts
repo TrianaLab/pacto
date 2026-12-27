@@ -6,6 +6,7 @@ import { appHref as hrefOf } from '../../router.ts';
 import { readTeams } from './fleet.ts';
 import { scopeQuery, homeExtra, readBlocks, decisionAction, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk, paletteItem } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
+import { dimOf } from './findings.ts';
 import { scope } from '../../kit/scope.ts';
 
 const ev = (i: number): NonNullable<FeedAnswer['events']>[number] => ({ at: `2026-11-22T09:${String(59 - (i % 60)).padStart(2, '0')}:00Z`, type: 'publish', text: `svc-${i} 1.0.${i} published`, entity: { key: `service:svc-${i}`, kind: 'service', href: `/fleet/services/svc-${i}` } as never, source: 'snapshot' });
@@ -98,7 +99,7 @@ describe('home data: sections', () => {
 
 
   it('keys one problem per service and dimension, worst first in the drill', () => {
-    const it = (category: string, severity: string, code: string) => ({ category, severity, code, summary: code, label: 'orders', reason: '', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '' } }) as never;
+    const it = (category: string, severity: string, code: string) => ({ fixKey: `checks:orders:${dimOf(category)}`, category, severity, code, summary: code, label: 'orders', reason: '', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '' } }) as never;
     const items = [it('non-compliant', 'error', 'A'), it('non-compliant', 'warning', 'B'), it('health', 'info', 'C')];
     expect(problemsOf(items).map((p) => [p.pk, p.sev])).toEqual([['checks:orders:runtime', 'err']]);
     // the item names its service's owner (whatever entity it anchors to), so Message owner opens that team, never the
@@ -112,8 +113,8 @@ describe('home data: sections', () => {
   // a service page's Dependencies fit mark (entity.ts keys lifecycle under deps) opens the lifecycle finding too, and a
   // target's finding belongs to its parent service
   it('opens a status strip dimension on every finding it folds, a target finding under its service', () => {
-    const lc = { category: 'lifecycle', severity: 'error', code: 'SUCCESSOR_OUT_OF_RANGE', summary: 's', label: 'billing uses pg', reason: '', service: 'billing', entity: { key: 'billing', kind: 'service', label: 'billing', href: '' } } as never;
-    const tg = { category: 'stale', severity: 'warning', code: 'STALE_EVIDENCE', summary: 's', label: 't', reason: '', entity: { key: 'c/prod/Deployment/billing', kind: 'target', label: 'prod / billing', parentService: 'billing', href: '' } } as never;
+    const lc = { fixKey: 'checks:billing:lifecycle', category: 'lifecycle', severity: 'error', code: 'SUCCESSOR_OUT_OF_RANGE', summary: 's', label: 'billing uses pg', reason: '', service: 'billing', entity: { key: 'billing', kind: 'service', label: 'billing', href: '' } } as never;
+    const tg = { fixKey: 'checks:billing:evidence', category: 'stale', severity: 'warning', code: 'STALE_EVIDENCE', summary: 's', label: 't', reason: '', entity: { key: 'c/prod/Deployment/billing', kind: 'target', label: 'prod / billing', parentService: 'billing', href: '' } } as never;
     expect(drillItems('checks:billing:deps', [lc])?.items).toEqual([lc]);
     expect(drillItems('checks:billing:runtime', [tg])?.items).toEqual([tg]);
     expect(drillItems('checks:billing:lifecycle', [lc, tg])?.items).toEqual([lc]);
@@ -121,8 +122,8 @@ describe('home data: sections', () => {
 
   // an external system or a source is no service: its drill is keyed by kind and key and reads its findings that way
   it('keys a finding on an entity that is no service by its kind and key', async () => {
-    const ext = { category: 'unowned', severity: 'info', code: 'UNOWNED_EXTERNAL', summary: 's', label: 'stripe: 2 services use it', reason: '', entity: { key: 'ext/stripe:api', kind: 'external', label: 'stripe', href: '' } } as never;
-    const svc = { category: 'unowned', severity: 'info', code: 'UNOWNED_SERVICE', summary: 's', label: 'stripe', reason: '', service: 'stripe', entity: { key: 'stripe', kind: 'service', label: 'stripe', href: '' } } as never;
+    const ext = { fixKey: 'ent:external:ext%2Fstripe%3Aapi', category: 'unowned', severity: 'info', code: 'UNOWNED_EXTERNAL', summary: 's', label: 'stripe: 2 services use it', reason: '', entity: { key: 'ext/stripe:api', kind: 'external', label: 'stripe', href: '' } } as never;
+    const svc = { fixKey: 'checks:stripe:owner', category: 'unowned', severity: 'info', code: 'UNOWNED_SERVICE', summary: 's', label: 'stripe', reason: '', service: 'stripe', entity: { key: 'stripe', kind: 'service', label: 'stripe', href: '' } } as never;
     expect(itemPk(ext)).toBe('ent:external:ext%2Fstripe%3Aapi');
     expect(itemPk(svc)).toBe('checks:stripe:owner');
     expect(drillItems(itemPk(ext), [ext, svc])).toMatchObject({ svc: 'stripe', items: [ext], ent: { kind: 'external', key: 'ext/stripe:api' } });
@@ -133,7 +134,7 @@ describe('home data: sections', () => {
   });
 
   it('opens the bare range alias on the first dependency outside its range, and reads its callers by service key', async () => {
-    const range = { category: 'out-of-range', severity: 'warning', code: 'DEPENDENCY_RANGE_UNSATISFIED', summary: 's', label: 'billing depends on ledger', service: 'billing', reason: '', entity: { key: 'billing', kind: 'service', label: 'billing', href: '' } } as never;
+    const range = { fixKey: 'range:billing', category: 'out-of-range', severity: 'warning', code: 'DEPENDENCY_RANGE_UNSATISFIED', summary: 's', label: 'billing depends on ledger', service: 'billing', reason: '', entity: { key: 'billing', kind: 'service', label: 'billing', href: '' } } as never;
     expect(drillItems('range', [range])).toMatchObject({ svc: 'billing', dim: 'deps', items: [range] });
     expect(drillItems('range', [])).toBeNull();
     const spy = vi.spyOn(api, 'fleetNeighborhood').mockResolvedValue({ edges: [] } as never);
@@ -149,6 +150,7 @@ describe('home data: the palette index', () => {
     const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders', owner: 'shop' }, { key: 'owner:shop', kind: 'owner', label: 'shop', href: '/fleet/owners/shop' }] } as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'orders', environment: 'production', namespace: 'shop', stage: 'orders', cluster: 'eu', version: '1.2.0' }, { service: 'billing', environment: 'production', namespace: 'shop', stage: 'billing' }] } as never);
     vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'facts').mockRejectedValue(new Error('404')); // the advisories, unread
     vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('404')); // orders' data stores, unread
     // the Stage's freeze is the server step's (stageStateOf): not frozen, so Freeze is offered
     vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [{ service: 'orders', environment: 'production', namespace: 'shop', stage: 'orders', cluster: 'eu', frozen: false, paused: false }] } as never);
@@ -157,7 +159,7 @@ describe('home data: the palette index', () => {
     await vi.advanceTimersByTimeAsync(250);
     expect(spy.mock.calls.filter((c) => c[0]?.text && !c[0]?.kinds?.every((k) => k === 'offering')), 'one search, once the typing pauses').toEqual([[expect.objectContaining({ text: 'ord' })]]);
     // the palette's commands stay, the hits follow them
-    expect(palette.items.filter((x) => x.k !== 'Action' && x.k !== 'Term' && x.k !== 'Setting').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Team', 'shop', '#/teams/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production']]);
+    expect(palette.items.filter((x) => x.k !== 'Action' && x.k !== 'Term' && x.k !== 'Setting').map((x) => [x.k, x.t, x.h])).toEqual([['Service', 'orders', '#/services/orders'], ['Team', 'shop', '#/teams/shop'], ['Stage', 'Stage orders production', '#/stages/orders/production'], ['Advisory', 'Advisories', '#/security']]);
     // and each service the search names brings its commands (cold test 1, B4/B5)
     expect(palette.items.filter((x) => x.k === 'Action').map((x) => x.h)).toEqual([...PAL_ACTIONS.map((x) => x.h), ...svcCommands('orders', true, { stage: true, frozen: false, env: 'production' }).map((x) => x.h)]);
     vi.useRealTimers();
@@ -167,6 +169,7 @@ describe('home data: the palette index', () => {
     vi.spyOn(api, 'fleetEntities').mockReturnValueOnce(new Promise((r) => { answer = r; }) as never).mockRejectedValueOnce(new Error('503'));
     vi.spyOn(api, 'deliveryEnvironments').mockRejectedValue(new Error('404'));
     vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'facts').mockRejectedValue(new Error('404')); // the advisories, unread
     installPalette(200);
     palette.query('orders');
     expect(palette.pending, 'loading from the first keystroke').toBe(true);
@@ -190,6 +193,7 @@ describe('home data: the palette on a removed service\'s old page (cold test 4, 
     vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('404'));
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
     vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'facts').mockRejectedValue(new Error('404')); // the advisories, unread
     const cmds = async (hash: string) => { location.hash = hash; installPalette(10); palette.query('database'); await vi.advanceTimersByTimeAsync(50); return palette.items.filter((x) => x.k === 'Action' && / (orders|gone-svc)$/.test(x.t)).map((x) => x.t); };
     expect(await cmds('#/services/orders')).toContain('Add a database to orders');
     expect(await cmds('#/services/gone-svc'), 'a removed service offers no Change, Deliver or Add a database').toEqual([]);
@@ -211,6 +215,7 @@ describe('home data: the palette\'s backup commands (cold test 2, B4)', () => {
     vi.spyOn(api, 'fleetBackups').mockResolvedValue({ policy: { configuration: 'nightly' }, restore: ['snapshot', 'pointInTime'], runs: [] } as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
     vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'facts').mockRejectedValue(new Error('404')); // the advisories, unread
     // the offering's users are served (pkg/facts offering.consumers)
     vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: key === 'offering.consumers' ? 1 : 0, known: true, rows: key === 'offering.consumers' ? ['subscriptions'] : [], unit: 'service', scope: {}, asOf: '' })) }) as never);
   };
@@ -277,18 +282,20 @@ describe('home data: the palette\'s Stage entries (#600 M15h)', () => {
 
 describe('home data: the palette finds an advisory by id or package (#600 M15l)', () => {
   beforeEach(() => { vi.restoreAllMocks(); resetCore(); });
-  const sec = { total: 2, critical: 1, services: 3, unknown: 0, carriers: [], exceptions: [], advisories: [{ id: 'CVE-2026-48213', package: 'jsonkit', severity: 'critical', services: 2, production: 1, productionKnown: true }, { id: 'GHSA-abcd-1234-wxyz', package: 'yamlite', severity: 'high', services: 1, production: 0, productionKnown: true }] };
-  it('matches the open advisories by id and by package, and opens the page of a typed id the overview does not name', async () => {
-    vi.spyOn(api, 'fleetOverview').mockResolvedValue({ security: sec } as never);
+  // the palette reads every served security.advisories row (pkg/facts advisoryRows), never the overview's first 100
+  const rows = [new URLSearchParams({ id: 'CVE-2026-48213', package: 'jsonkit', severity: 'critical', services: '2' }).toString(), new URLSearchParams({ id: 'GHSA-abcd-1234-wxyz', package: 'yamlite', severity: 'high', services: '1' }).toString()];
+  it('matches the open advisories by id and by package, and opens the page of a typed id no row names', async () => {
+    vi.spyOn(api, 'facts').mockResolvedValue({ facts: [{ key: 'security.advisories', total: 2, known: true, rows, unit: 'advisory', scope: {}, asOf: '' }] } as never);
     expect((await advisoryItems('cve')).map((x) => [x.k, x.t, x.s, x.h])).toEqual([['Advisory', 'CVE-2026-48213', 'jsonkit · critical', '#/vulnerabilities/CVE-2026-48213']]);
     expect((await advisoryItems('yamlite')).map((x) => x.t)).toEqual(['GHSA-abcd-1234-wxyz']);
     expect((await advisoryItems('cve-2099-00001')).map((x) => [x.t, x.h])).toEqual([['CVE-2099-00001', '#/vulnerabilities/CVE-2099-00001']]);
     expect((await advisoryItems('CVE-2026-48213')).map((x) => x.t)).toEqual(['CVE-2026-48213']);
   });
-  it('still opens a typed id when the overview cannot be read', async () => {
-    vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('down'));
-    expect((await advisoryItems('ghsa-ABCD-1234-wxyz')).map((x) => x.t)).toEqual(['GHSA-abcd-1234-wxyz']);
-    expect(await advisoryItems('jsonkit')).toEqual([]);
+  it('still opens a typed id when the advisories cannot be read', async () => {
+    vi.spyOn(api, 'facts').mockRejectedValue(new Error('down'));
+    expect((await advisoryItems('ghsa-ABCD-1234-wxyz')).map((x) => x.t)).toEqual(['GHSA-abcd-1234-wxyz', 'Advisories']);
+    // the advisories Pacto cannot read are said unknown in one row, never an empty list (RC60)
+    expect((await advisoryItems('jsonkit')).map((x) => [x.t, x.state])).toEqual([['Advisories', 'unknown']]);
   });
 });
 

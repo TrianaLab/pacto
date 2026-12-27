@@ -35,7 +35,7 @@ type Consumer struct {
 // in part list those read, partial with the reason.
 type ConsumersDetail struct {
 	Consumers    []Consumer `json:"consumers"`
-	Hidden       int        `json:"hidden,omitempty" doc:"The uses you may not see, counted and never named"`
+	Hidden       int        `json:"hidden" doc:"The uses you may not see, counted and never named"`
 	Next         string     `json:"next,omitempty" doc:"The cursor of the next page; absent on the last one"`
 	AsOf         string     `json:"asOf"`
 	Completeness string     `json:"completeness" enum:"complete,partial" doc:"partial when what uses the block could not be read: the list is then unknown, never empty"`

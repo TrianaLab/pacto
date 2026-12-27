@@ -43,12 +43,13 @@ it('links every compare through compareHref, never an address written by hand', 
 });
 
 // R13-28 (RC94): a change's revision tag is worded by its kind: a removed operation was removed in a revision, never introduced
-import { stepTag, STEP_VERB } from './changes.ts';
+import { stepTag } from './changes.ts';
+import { valuesOf } from '../../data/states.ts';
 import openapi from '../../../lib/generated/openapi.json';
 it('words the revision tag by the change kind, for every kind the compare answers', () => {
   const kinds = (openapi as unknown as { components: { schemas: Record<string, { properties: Record<string, { enum?: string[] }> }> } }).components.schemas['Fleet.CompareChange'].properties.type.enum!;
   expect(kinds.length).toBeGreaterThan(2);
-  for (const k of kinds) expect(STEP_VERB[k], k).toBeTruthy();
+  for (const k of kinds) expect(valuesOf('change.step'), k).toContain(k);
   expect(stepTag('removed', '2.0.0')).toBe('removed in 2.0.0');
   expect(stepTag('added', '2.0.0')).toBe('added in 2.0.0');
   expect(stepTag('modified', '2.0.0')).toBe('changed in 2.0.0');

@@ -89,7 +89,7 @@ describe('cold test 10 C10: a one-off operation is no promotion', () => {
 // unified audit round 1, U12 (RC11): a day-2 operation is its own record type. For every day-2 type, the record page, the
 // Audit log row and its kind read it as an operation in the past tense, never as a promotion with gates and Roll back.
 describe('U12: every day-2 operation reads as an operation, never a promotion', async () => {
-  const { actWord, audKind } = await import('./api/audit.ts');
+  const { audKind } = await import('./api/audit.ts');
   for (const [t, noun, past] of [['restart', 'Restart', 'restarted'], ['pause', 'Freeze', 'froze'], ['resume', 'Unfreeze', 'unfroze'], ['scale-override', 'Scale', 'scaled'], ['rotate-secret', 'Secret rotation', 'rotated the secret of']]) {
     it(`a ${t} record`, async () => {
       const A = { operation: { metadata: { namespace: 'prod', name: `hooks-${t}-50` }, spec: { type: `delivery.pacto.trianalab.io/${t}`, stage: 'hooks', actor: { user: 'oidc:alice@example.com' } },
@@ -101,12 +101,10 @@ describe('U12: every day-2 operation reads as an operation, never a promotion', 
       expect(D.checks).toEqual([]);
       expect(D.where).toEqual([]);
       expect(D.acts).toEqual([]);
-      expect(actWord(t)).toBe(past);
       expect(audKind({ kind: 'application/vnd.pacto.decision.v1+json', action: t })).toBe('operation');
     });
   }
   it('a promotion stays a decision', () => {
-    expect(actWord('promote')).toBe('promoted');
     expect(audKind({ kind: 'application/vnd.pacto.decision.v1+json', action: 'approved' })).toBe('decision');
   });
 });

@@ -95,7 +95,7 @@ describe('the arrives-with routes (M10)', () => {
     api.audit.mockImplementation(async (q: { object?: string[] }) => (q.object ? { events: [], total: q.object[0] === 'bucket' ? 3 : 2 } : { events: [{ object: 'queue' }, { object: 'postgresql' }, { object: 'bucket' }], total: 9 }));
     const out = await splitOfferings([{ k: 'contract', t: 'Contracts', kinds: ['c'], count: 1, q: '' }, { k: 'offering', t: 'Offerings', kinds, count: 9, q: 'closed parameters, fixed or tunable' }], ['postgresql', 'redis']);
     // postgresql is the one the catalog declares; bucket and queue stay in the offerings' own repository
-    expect(out.map((r) => [r.t, r.count, r.obj ?? r.rest])).toEqual([['Contracts', 1, undefined], ['Offering postgresql', 2, 'postgresql'], ['Offerings, every one', 9, ['postgresql']]]);
+    expect(out.map((r) => [r.t, r.count, r.obj])).toEqual([['Contracts', 1, undefined], ['Offering postgresql', 2, 'postgresql'], ['Offerings, every one', 9, undefined]]);
   });
 
   it('reads what each environment offers from the newest published platform map, and keeps it in the next document', async () => {
@@ -198,7 +198,7 @@ describe('the arrives-with routes (M10)', () => {
     api.audit.mockResolvedValue({ registries: [{ registry: 'ghcr.io/o', state: 'unknown', events: 0 }], facets: { kinds: [{ value: 'contract', count: 3 }] }, total: 3, hidden: 1, ...meta });
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, environments: [{ environment: 'prod', pointer: 'sha256:aa' }], ...meta });
     const reg = await loadAt(pages, at('#/build/registry'));
-    expect(reg.registry).toMatchObject({ total: 3, hidden: 1, kinds: [{ value: 'contract', count: 3 }] });
+    expect(reg.registry).toMatchObject({ hidden: 1, kinds: [{ value: 'contract', count: 3 }] });
     expect(reg.runs).toEqual({ by: { 'sha256:aa': ['prod'] }, partial: false });
     expect(reg.cur).toMatchObject({ k: 'contract', t: 'Contracts' });
     expect(api.audit).toHaveBeenLastCalledWith({ kind: ['contract'], limit: 6 });
@@ -239,7 +239,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(valueAt('profile', fm.get('profile'), decl, host)).toMatchObject({ v: 'platform', src: 'declared' });
     expect(valueAt('scope', fm.get('scope'), decl, host)).toMatchObject({ src: 'chart default' });
     expect(setShow({ unit: 'min' }, valueAt('delivery.breakGlass.windowMinutes', undefined, decl, host))).toBe('60 min');
-    expect(setShow({ labels: { cluster: 'Whole cluster' } }, { v: 'cluster', prov: '', src: '', tip: '' })).toBe('Whole cluster');
+    expect(setShow({ labels: { cluster: 'Whole cluster' } }, { v: 'cluster', src: '', tip: '' })).toBe('Whole cluster');
     expect(diffOf({ a: { b: 1 }, c: 2 }, { a: { b: 2 }, c: 2, d: true })).toEqual([['a.b', 1, 2], ['d', undefined, true]]);
     expect(setYaml({ registry: 'ghcr.io/o', dashboard: { mcp: { enabled: true } }, x: 'a b' })).toBe('registry: ghcr.io/o\ndashboard:\n  mcp:\n    enabled: true\nx: "a b"');
     // every curated row is a key of the chart's values.schema.json, and the rest sit under Every chart value
@@ -390,10 +390,10 @@ describe('the arrives-with routes (M10)', () => {
     expect(b.querySelector('#set-agents')!.textContent).toContain('No agent access is published');
     unmount(app);
     // Safety rules: the emergency access rule only; its requests and open grants live on a Stage (More > Emergency access)
-    // the accepted risks listed are the served security.exceptions rows (RC12); the settings read dresses each
+    // the accepted risks listed are the served security.exceptions rows (RC12), each carrying its signer and expiry
     const { serveFacts: serveRisks, settle: settleRisks } = await import('../facts.testkit.ts');
-    serveRisks({ 'security.exceptions': { total: 1, known: true, rows: ['payments-service|CVE-1'], unit: 'exception' } });
-    app = tab('safety', { risks: [{ id: 'CVE-1', service: 'payments-service', version: '2.2.0', signer: 'alice@acme.io', expires: '2026-12-30T00:00:00Z', reason: 'no fix yet' }] }); flushSync();
+    serveRisks({ 'security.exceptions': { total: 1, known: true, rows: ['service=payments-service&id=CVE-1&version=2.2.0&signer=alice%40acme.io&expires=2026-12-30T00%3A00%3A00Z&reason=no+fix+yet'], unit: 'exception' } });
+    app = tab('safety'); flushSync();
     await settleRisks();
     expect(b.querySelector('[data-skey="delivery.breakGlass.enabled"]')).not.toBeNull();
     expect(b.querySelector('#breakglass')!.textContent).toContain('requested on a Stage');

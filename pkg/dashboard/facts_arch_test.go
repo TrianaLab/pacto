@@ -28,8 +28,7 @@ var factHelpers = []struct{ fact, primitive, helper string }{
 	{"a step of a ladder", "segmentOf", "deliveryLadders"},
 	{"the environment order", "placeDepths", "orderEnvironments"},
 	{"changes moving on a ladder", "movingChanges", "liveMap"},
-	{"a gate's verdict on a ladder step (the step's judgement, judgeGates)", "judge", "judgeAll"},
-	{"the changes held on a ladder step", "judgeAll", "segmentOf"},
+	{"a ladder step's state (the Stages' step evaluations, judgedGates)", "holdOn", "segmentOf"},
 	// RC10: the path to production evaluated once per step and candidate (gates and results, hold, approvals, Approve)
 	{"a step's evaluation", "evaluateStep", "serviceSteps"},
 	{"the step a Stage sits on (its ladder, from and gates)", "stepOnLadder", "evaluateStep"},

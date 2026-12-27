@@ -9,7 +9,7 @@ const doc = vi.fn();
 let served: Record<string, { total: number; rows?: string[]; known?: boolean }> = {};
 const facts = async (q: { keys?: string; object?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => { const f = served[`${key}|${q.object ?? ''}`] ?? served[key]; return { key, total: f?.total ?? 0, known: f ? f.known ?? true : false, rows: f?.rows ?? [], unit: '', scope: {}, asOf: '' }; }) });
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }), facts: (q: never) => facts(q) } }));
-const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, familyOf } = await import('./offerings.ts');
+const { shapeOf, sigWord, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, familyOf } = await import('./offerings.ts');
 const { resetCore, forget } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -60,7 +60,7 @@ describe('the catalog read', () => {
   });
 
   it('says signed only for a verified signature', () => {
-    expect([sigOf('verified'), sigOf('unsigned'), sigOf('not-checked'), sigOf()]).toEqual(['signed', 'unsigned', 'signature Unknown', 'signature Unknown']);
+    expect([sigWord('verified'), sigWord('unsigned'), sigWord('not-checked'), sigWord()]).toEqual(['signature verified', 'unsigned', 'signature not checked', 'unknown: Pacto could not check the signature']);
   });
 
   it('merges declared, consumable and inferred offerings and the golden paths, keeping provenance apart', async () => {
@@ -86,9 +86,6 @@ describe('the catalog read', () => {
     await factsOf(['postgresql']);
     expect(detail).toHaveBeenCalledTimes(2); // each offering's detail once per snapshot
     const [pgF, redis] = [withFacts(c.offerings[0], f.get('postgresql')), withFacts(c.offerings[1], f.get('redis'))];
-    // the card's squares: each service once, in its state; a detail Pacto could not read draws none
-    expect(pgF.cs).toEqual([{ n: 'a', st: 'ok' }, { n: 'b', st: 'err' }]);
-    expect(redis.cs).toBeUndefined();
     // where each is available: environments whose state is available or degraded; an unread detail stays unknown
     expect(pgF.envs).toEqual(['staging', 'production']);
     expect(pgF.envsPartial).toBe(true); // dev is unknown, and so is the unlabelled environment
@@ -97,7 +94,7 @@ describe('the catalog read', () => {
     expect(c.offerings[0]).toMatchObject({ v: '17.0.0', src: 'provided by postgresql', consumers: 8, hidden: 2, life: 'deprecated', snippet: { yaml: 'configurations: []\n', ref: 'oci://r/postgresql', digest: 'sha256:ab' } });
     expect(c.offerings[2]).toMatchObject({ xrd: true, src: 'xbuckets.acme.io', _muted: true, tune: [{ k: 'class', kind: 'enum', vals: ['small'] }] });
     expect(c.inferredOff).toBe(1); // the accepted one is listed once, as declared
-    expect(c.golden.map((g) => [g.n, g.prov, g.sig, g.created])).toEqual([['http-service', 'declared', 'signature Unknown', 1], ['springboot', 'inferred', 'signature Unknown', 0]]);
+    expect(c.golden.map((g) => [g.n, g.prov])).toEqual([['http-service', 'declared'], ['springboot', 'inferred']]);
     expect(c.partial).toBe(false);
   });
 
@@ -147,7 +144,7 @@ describe('the catalog read', () => {
     detail.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { items: [use] }, availability: { byEnvironment: [{ environment: 'prod', state: 'available' }] } } });
     served = { 'offering.consumers': { total: 1 }, 'offering.runsIn': { total: 1, rows: ['prod'] } };
     entities.mockImplementation(async (p: Record<string, unknown>) => (p.template || p.declaration || p.consumable ? list([]) : list([pg])));
-    expect((await catalogWithFacts()).offerings[0]).toMatchObject({ cs: [{ n: 'a', st: 'ok' }], envs: ['prod'] });
+    expect((await catalogWithFacts()).offerings[0]).toMatchObject({ envs: ['prod'] });
     resetCore(); detail.mockClear();
     // past one page: no detail read, so a page reads only the facts of the cards it draws
     entities.mockImplementation(async (p: Record<string, unknown>) => (p.template || p.declaration || p.consumable ? list([]) : list([pg], { total: 311 })));
@@ -193,7 +190,7 @@ describe('the catalog read', () => {
     const pgPage = await offeringPage('postgresql');
     expect(detail).toHaveBeenCalledWith('offering', 'postgresql');
     expect(audit).toHaveBeenCalledWith({ object: ['postgresql'], limit: 50 });
-    expect(pgPage?.engines).toEqual([{ name: 'Crossplane', cluster: 'production', status: 'available', inferred: true }]);
+    expect(pgPage?.engines).toEqual([{ name: 'Crossplane' }]);
     expect(await offeringPage('nope')).toBeNull();
   });
 

@@ -156,7 +156,13 @@ func routesCVEConsumers(t *testing.T, get func(string, any)) {
 	if len(adv.Rows) == 0 {
 		t.Fatal("the demo answers no open advisory")
 	}
-	for _, id := range adv.Rows[:min(5, len(adv.Rows))] {
+	for _, row := range adv.Rows[:min(5, len(adv.Rows))] {
+		// a row of security.advisories is the advisory with what the lens draws of it (pkg/facts advisoryRows)
+		v, err := url.ParseQuery(row)
+		if err != nil || v.Get("id") == "" {
+			t.Fatalf("advisory row %q names no advisory: %v", row, err)
+		}
+		id := v.Get("id")
 		var a struct {
 			Summary struct {
 				Consumers  int `json:"consumers"`

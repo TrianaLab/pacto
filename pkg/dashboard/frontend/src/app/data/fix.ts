@@ -59,7 +59,7 @@ function fixLabel(it: Pick<AttRaw, 'category' | 'provider' | 'caller' | 'field'>
   return `Edit the contract of ${svc}`;
 }
 export type NextStep = { href: string; label: string; flow: 'editor' | 'builder' | 'clusters' | 'stage' | 'service' | 'drill' | 'claim' };
-export function nextStepOf(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' | 'entity' | 'service' | 'label' | 'provider' | 'code'> & { owner?: string; caller?: AttRaw['caller'] }, here = ''): NextStep {
+export function nextStepOf(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' | 'entity' | 'service' | 'label' | 'provider' | 'code' | 'fixKey'> & { owner?: string; caller?: AttRaw['caller'] }, here = ''): NextStep {
   const svc = svcOf(it as AttRaw) || it.entity?.label || it.label || '';
   const e = encodeURIComponent(svc), v = it.nextAction?.verb;
   const svcPage = `#/services/${e}`;
@@ -73,7 +73,7 @@ export function nextStepOf(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' 
   if (v === 'provision' && stagePage && here.split('?')[0] !== stagePage) return { href: stagePage, label: `Open the Stage of ${svc} in ${it.entity!.environment}`, flow: 'stage' };
   // R5-15: a target's confirmed drift is the parent of its conformance checks: its step opens them (each names its own fix,
   // checkStepOf), never the service's editor with nothing in view
-  if (it.category === 'non-compliant') return { href: `${here.split('?')[0] || '#/'}?${new URLSearchParams({ drill: `checks:${svc}:runtime`, dp: 'fleet,svc' })}`, label: `Open the conformance checks that fail on ${svc}`, flow: 'drill' };
+  if (it.category === 'non-compliant') return { href: `${here.split('?')[0] || '#/'}?${new URLSearchParams({ drill: it.fixKey, dp: 'fleet,svc' })}`, label: `Open the conformance checks that fail on ${svc}`, flow: 'drill' };
   // no operation named: a contract family edits the contract, every other opens the service's page (its editor when the
   // drill already stands on that page)
   const fam = familyOf(it.category);

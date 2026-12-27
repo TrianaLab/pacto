@@ -41,12 +41,14 @@ describe('preview to-do', () => {
     const A = attentionOf({ ...base, review: { state: 'known', previews: [it0!] } });
     expect(A?.review.map((x) => x.key)).toEqual(['preview:preview-ab12']);
   });
-  it('reminds them once less than an hour is left, and asks nothing of a preview still starting', () => {
+  it('reminds them once less than an hour is left, and words every served row, its seconds left unknown included', () => {
     expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: false, ttlLeft: 1500 })).toMatchObject({ title: 'Your temporary environment preview-ab12 ends soon', why: expect.stringContaining('25 minutes'), href: '#/build/service?preview=preview-ab12' });
     expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: true, ttlLeft: 20 })?.why).toContain('1 minute');
     expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: true, ttlLeft: 20 })?.why).not.toMatch(/promoter/i);
-    expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: false, ttlLeft: 7200 })).toBeNull();
-    expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: false, ttlLeft: 0 })).toBeNull();
+    // which previews ask is the server's (pkg/facts previewRows): a served row is never dropped, and seconds left the row
+    // does not write are never a time (RC60: unknown read as 0 said expired now)
+    expect(previewItem({ name: 'preview-ab12', service: '', from: '', ready: false, ttlLeft: undefined })).toMatchObject({ title: 'Your temporary environment preview-ab12 ends soon', why: 'It ends soon: publish or discard it before Pacto removes it' });
+    expect(previewRow(asRows('preview:preview-ab12 false ? payments prod')[0])?.why, 'a row with no seconds left').not.toMatch(/\d/);
     expect(canvasHref('preview-a b')).toBe('#/build/service?preview=preview-a+b');
     // the link names the service, so reopening it lands on that service even after the preview ended (r5 B3)
     expect(canvasHref('preview-ab12', 'pay ments', 'prod')).toBe('#/services/pay%20ments?edit=1&env=prod&preview=preview-ab12');
