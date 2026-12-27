@@ -824,19 +824,21 @@ export type ExternalModel = { kind: 'external'; name: string; label: string; cls
 export const drillEntAttention = (kind: string, key: string) => cached(`drill:att:${kind}:${key}`, () => api.fleetAttention({ kind: kind as never, key, limit: 100 }));
 export async function loadExternal(name: string) {
   // the findings read the header's Why? draws (kit/EntCause) is asked with the page's own, so the header draws once
-  const [d] = await Promise.all([detail('external', name).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; }), drillEntAttention('external', name).catch(() => null)]);
+  // RC84: the owner is the object.owner fact (pkg/facts ObjectOwner over the system's one owner record), the one every
+  // owner line and permission reads, never a field of the detail read beside it
+  const [d, own] = await Promise.all([detail('external', name).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; }), factNow('object.owner', { object: `external:${name}` }).catch(() => null), drillEntAttention('external', name).catch(() => null)]);
   if (!d || d.entity.kind !== 'external') return { name, candidates: [] };
-  const x = d.external as unknown as { external?: { label?: string; class?: string; sources?: { kind?: string; service?: string; provenance?: string; match?: string }[]; claim?: { owner?: string }; vendor?: { owner?: string; service?: string }; provider?: { change?: { from?: string; to?: string; checked?: boolean } } }; consumers?: { service?: Ref; provenance?: string }[] };
+  const x = d.external as unknown as { external?: { label?: string; class?: string; sources?: { kind?: string; service?: string; provenance?: string; match?: string }[]; vendor?: { owner?: string; service?: string }; provider?: { change?: { from?: string; to?: string; checked?: boolean } } }; consumers?: { service?: Ref; provenance?: string }[] };
   const e = x.external ?? {};
   const ch = e.provider?.change;
+  const owner = own?.known ? own.rows?.[0] ?? '' : '';
   const model: ExternalModel = {
     kind: 'external', name, label: e.label || d.entity.label, cls: e.class || d.entity.secondary || '', meta: metaOf(d.meta),
     consumers: (x.consumers ?? []).map((c) => ({ name: refName(c.service), prov: c.provenance ?? 'declared', state: complianceTone(c.service?.status) })),
-    // the owner is the claim's (U43): the record carries no owner of its own, so reading one read nobody and a claimed
-    // system said Unclaimed; a contract owned by the vendor (external/stripe) is a link, never an owner
-    owner: e.claim?.owner ?? '', vendor: e.vendor?.owner ? { owner: e.vendor.owner, service: e.vendor.service ?? '' } : null,
+    // a contract owned by the vendor (external/stripe) is a link, never an owner (U43)
+    owner, vendor: e.vendor?.owner ? { owner: e.vendor.owner, service: e.vendor.service ?? '' } : null,
     sources: (e.sources ?? []).map((s) => ({ kind: s.kind ?? '', service: s.service ?? '', prov: s.provenance ?? '', match: s.match ?? '' })),
-    change: ch?.from && ch.to ? { from: ch.from, to: ch.to, checked: !!ch.checked } : null, code: entityCode('external', name, `pacto fleet get external:${name}`, [['kind', 'ExternalSystem'], ['name', name], ...(e.class ? [['class', e.class] as [string, string]] : []), ['owner', e.claim?.owner || (e.vendor?.owner ? `${e.vendor.owner} (the vendor)` : 'unknown')], ['consumers', (x.consumers ?? []).map((c) => refName(c.service))]]),
+    change: ch?.from && ch.to ? { from: ch.from, to: ch.to, checked: !!ch.checked } : null, code: entityCode('external', name, `pacto fleet get external:${name}`, [['kind', 'ExternalSystem'], ['name', name], ...(e.class ? [['class', e.class] as [string, string]] : []), ['owner', owner || (own?.known ? 'nobody' : 'unknown')], ...(e.vendor?.owner ? [['vendor', e.vendor.owner] as [string, string]] : []), ['consumers', (x.consumers ?? []).map((c) => refName(c.service))]]),
   };
   return { model };
 }

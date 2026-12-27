@@ -515,7 +515,7 @@ describe('the entity pages', () => {
     flushSync();
     expect(text('.ph [data-ext-vendor]')).toBe('Run by its vendor');
     expect(document.querySelector('.ph .tag.dash')).toBeNull();
-    expect(text('figure .fa, figure details p.fa')).toContain('the contract of stripe-api names external/stripe as its owner');
+    expect(text('figure .fa, figure details p.fa')).toContain('the contract of stripe-api is published under the vendor external/stripe');
   });
   // R7-15: a claimed vendor system keeps Run by its vendor (a claim never changes kind), and Take ownership is no green lead
   it('external: R7-15 a vendor system keeps Run by its vendor once a team owns it, and Take ownership never leads', () => {
@@ -527,6 +527,25 @@ describe('the entity pages', () => {
     app = mount(ViewExternal, { target: document.body, props: { m: { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: 'payments', vendor, sources: [], change: null, code } as never } });
     flushSync();
     expect(text('.ph [data-ext-vendor]')).toBe('Run by its vendor');
+  });
+  // R15-06 (RC84): the vendor runs the system and is no owner: no line calls its team the owner
+  it('external: R15-06 the vendor is never worded as an owner', () => {
+    const vendor = { owner: 'external/stripe', service: 'stripe-api' };
+    app = mount(ViewExternal, { target: document.body, props: { m: { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: '', vendor, sources: [], change: null, code } as never } });
+    flushSync();
+    const said = document.body.textContent ?? '';
+    expect(said).toContain('published under the vendor external/stripe');
+    expect(said).not.toMatch(/owned by external\/stripe|external\/stripe as its owner/);
+  });
+  // R15-06 (RC84): the page's owner is the object.owner fact, the one record every owner line and permission reads, never
+  // a field of the detail beside it
+  it('external: R15-06 the owner is the object.owner fact, never the detail\'s claim', async () => {
+    serveFacts({ 'object.owner': { total: 1, known: true, rows: ['billing'], unit: 'team' } } as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ meta, entity: { kind: 'external', key: 'stripe', label: 'Stripe' }, external: { external: { label: 'Stripe', claim: { owner: 'payments' } }, consumers: [] } } as never);
+    vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [] } as never);
+    const { loadExternal } = await import('./entity.ts');
+    const r = await loadExternal('stripe');
+    expect((r as { model: { owner: string } }).model.owner).toBe('billing');
   });
   it('external: says Pacto cannot check it yet and offers no operation or retirement, owned or not', () => {
     const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [{ name: 'payments-service', prov: 'declared', state: 'ok' }], owner: 'payments', vendor: null, sources: [], change: null, code };
