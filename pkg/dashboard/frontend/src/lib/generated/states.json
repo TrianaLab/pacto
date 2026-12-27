@@ -143,17 +143,81 @@
     }
   },
   "compliance.status": {
+    "": {
+      "tone": "unknown",
+      "word": "unknown"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "unknown"
+    },
+    "Compliant": {
+      "tone": "ok",
+      "word": "compliant"
+    },
+    "Invalid": {
+      "tone": "err",
+      "word": "invalid"
+    },
     "NonCompliant": {
       "tone": "err",
+      "word": "not compliant",
       "is": [
         "drifts"
       ]
     },
+    "NotEvaluated": {
+      "tone": "reference",
+      "word": "not evaluated"
+    },
+    "Reference": {
+      "tone": "reference",
+      "word": "not judged"
+    },
+    "Unknown": {
+      "tone": "unknown",
+      "word": "unknown"
+    },
     "Warning": {
       "tone": "warn",
+      "word": "warning",
       "is": [
         "drifts"
       ]
+    }
+  },
+  "compliance.tone": {
+    "": {
+      "tone": "unknown",
+      "word": "Unknown"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "Unknown"
+    },
+    "err": {
+      "tone": "err",
+      "word": "Not compliant"
+    },
+    "inferred": {
+      "tone": "inferred",
+      "word": "Inferred"
+    },
+    "ok": {
+      "tone": "ok",
+      "word": "Compliant"
+    },
+    "reference": {
+      "tone": "reference",
+      "word": "Not judged"
+    },
+    "unknown": {
+      "tone": "unknown",
+      "word": "Unknown"
+    },
+    "warn": {
+      "tone": "warn",
+      "word": "Warning"
     }
   },
   "conformance.state": {
@@ -260,6 +324,98 @@
       ]
     }
   },
+  "isoGate.state": {
+    "": {
+      "tone": "unknown",
+      "word": "state unknown"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "state unknown"
+    },
+    "attention": {
+      "tone": "warn",
+      "word": "closed"
+    },
+    "breaking": {
+      "tone": "err",
+      "word": "failed"
+    },
+    "ok": {
+      "tone": "ok",
+      "word": "open",
+      "is": [
+        "open"
+      ]
+    }
+  },
+  "isoNode.glyph": {
+    "attention": {
+      "tone": "warn",
+      "word": "▲"
+    },
+    "breaking": {
+      "tone": "err",
+      "word": "✕"
+    },
+    "unknown": {
+      "tone": "unknown",
+      "word": "?"
+    }
+  },
+  "isoNode.state": {
+    "": {
+      "tone": "neutral",
+      "word": "Unknown",
+      "rank": 3
+    },
+    "*": {
+      "tone": "neutral",
+      "word": "Unknown",
+      "rank": 3
+    },
+    "attention": {
+      "tone": "warn",
+      "word": "Problem",
+      "rank": 2
+    },
+    "breaking": {
+      "tone": "err",
+      "word": "Breaking",
+      "rank": 1
+    },
+    "ok": {
+      "tone": "ok",
+      "word": "OK",
+      "is": [
+        "fine"
+      ],
+      "rank": 4
+    },
+    "unknown": {
+      "tone": "neutral",
+      "word": "Unknown",
+      "rank": 3
+    }
+  },
+  "ladderGate.said": {
+    "": {
+      "tone": "unknown",
+      "word": "? unknown"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "? unknown"
+    },
+    "clear": {
+      "tone": "ok",
+      "word": "✓ clear"
+    },
+    "holding": {
+      "tone": "wait",
+      "word": "⧗ holding"
+    }
+  },
   "ladderGate.state": {
     "": {
       "word": "unknown"
@@ -272,6 +428,24 @@
     },
     "holding": {
       "word": "fail"
+    }
+  },
+  "ladderGate.tri": {
+    "": {
+      "tone": "unknown",
+      "word": "Can't tell"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "Can't tell"
+    },
+    "clear": {
+      "tone": "ok",
+      "word": "OK"
+    },
+    "holding": {
+      "tone": "err",
+      "word": "Problem"
     }
   },
   "member.state": {
@@ -311,6 +485,42 @@
       "is": [
         "waiting"
       ]
+    }
+  },
+  "movingToken.state": {
+    "": {
+      "word": "moving"
+    },
+    "*": {
+      "word": "moving"
+    },
+    "moving": {
+      "word": "moving"
+    },
+    "verifying": {
+      "word": "running"
+    },
+    "waiting": {
+      "tone": "wait",
+      "word": "waiting"
+    }
+  },
+  "offeringEnv.state": {
+    "": {
+      "tone": "unknown",
+      "word": "unknown"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "unknown"
+    },
+    "available": {
+      "tone": "ok",
+      "word": "available"
+    },
+    "unavailable": {
+      "tone": "err",
+      "word": "unavailable"
     }
   },
   "operation.outcome": {
@@ -357,6 +567,24 @@
       "word": "verified"
     }
   },
+  "place.mark": {
+    "*": {
+      "tone": "unknown",
+      "word": "unknown"
+    },
+    "current": {
+      "tone": "ok",
+      "word": "current"
+    },
+    "held": {
+      "tone": "wait",
+      "word": "waiting"
+    },
+    "unknown": {
+      "tone": "unknown",
+      "word": "unknown"
+    }
+  },
   "preview.ready": {
     "": {
       "word": "state unknown"
@@ -380,6 +608,30 @@
       "is": [
         "ready"
       ]
+    }
+  },
+  "previewPhase.state": {
+    "*": {
+      "tone": "unknown",
+      "word": "state unknown"
+    },
+    "failed": {
+      "tone": "err",
+      "word": "did not start",
+      "is": [
+        "failed"
+      ]
+    },
+    "ready": {
+      "tone": "ok",
+      "word": "ready",
+      "is": [
+        "ready"
+      ]
+    },
+    "starting": {
+      "tone": "wait",
+      "word": "starting"
     }
   },
   "producerCluster.state": {
@@ -463,6 +715,46 @@
       "is": [
         "outside"
       ]
+    }
+  },
+  "readiness.sends": {
+    "*": {
+      "tone": "unknown",
+      "word": "Pacto cannot tell yet whether it is ready to send for review."
+    },
+    "blocked": {
+      "tone": "err",
+      "word": "Not ready to send for review: fix the problems listed here first."
+    },
+    "ok": {
+      "tone": "ok",
+      "word": "Ready to send for review: Pacto checked the change and found no problem."
+    },
+    "warn": {
+      "tone": "warn",
+      "word": "You can send it for review, but read the warnings listed here first."
+    }
+  },
+  "readiness.state": {
+    "": {
+      "tone": "unknown",
+      "word": "Can't tell"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "Can't tell"
+    },
+    "blocked": {
+      "tone": "err",
+      "word": "Problem"
+    },
+    "ok": {
+      "tone": "ok",
+      "word": "OK"
+    },
+    "warn": {
+      "tone": "warn",
+      "word": "Warning"
     }
   },
   "registry.state": {
@@ -637,6 +929,262 @@
       ]
     }
   },
+  "status.word": {
+    "": {
+      "tone": "unknown"
+    },
+    "*": {
+      "tone": "unknown"
+    },
+    "deferred": {
+      "tone": "unknown"
+    },
+    "done": {
+      "tone": "ok"
+    },
+    "err": {
+      "tone": "err"
+    },
+    "error": {
+      "tone": "err"
+    },
+    "expired": {
+      "tone": "warn"
+    },
+    "fail": {
+      "tone": "err"
+    },
+    "in-range": {
+      "tone": "ok"
+    },
+    "not-done": {
+      "tone": "err"
+    },
+    "ok": {
+      "tone": "ok"
+    },
+    "out-of-range": {
+      "tone": "err"
+    },
+    "partial": {
+      "tone": "warn"
+    },
+    "pass": {
+      "tone": "ok"
+    },
+    "skip": {
+      "tone": "unknown"
+    },
+    "unknown": {
+      "tone": "unknown"
+    },
+    "unresolved": {
+      "tone": "err"
+    },
+    "unsigned": {
+      "tone": "unknown"
+    },
+    "unverified": {
+      "tone": "err"
+    },
+    "verified": {
+      "tone": "ok"
+    },
+    "warn": {
+      "tone": "warn"
+    },
+    "warning": {
+      "tone": "warn"
+    }
+  },
+  "store.tone": {
+    "*": {
+      "tone": "unknown",
+      "rank": 4
+    },
+    "err": {
+      "tone": "err",
+      "rank": 1
+    },
+    "ok": {
+      "tone": "ok",
+      "rank": 5
+    },
+    "wait": {
+      "tone": "wait",
+      "rank": 3
+    },
+    "warn": {
+      "tone": "warn",
+      "rank": 2
+    }
+  },
+  "target.state": {
+    "failed": {
+      "tone": "warn",
+      "word": "its last change failed",
+      "is": [
+        "held"
+      ]
+    },
+    "frozen": {
+      "tone": "warn",
+      "word": "frozen",
+      "is": [
+        "held"
+      ]
+    },
+    "paused": {
+      "tone": "warn",
+      "word": "paused",
+      "is": [
+        "held"
+      ]
+    },
+    "unknown": {
+      "tone": "unknown",
+      "word": "unknown: never counted as current",
+      "is": [
+        "unknown"
+      ]
+    }
+  },
+  "tone.chip": {
+    "": {
+      "tone": "unk"
+    },
+    "*": {
+      "tone": "unk"
+    },
+    "err": {
+      "tone": "err",
+      "word": "Not compliant"
+    },
+    "external": {
+      "tone": "info",
+      "word": "External"
+    },
+    "ok": {
+      "tone": "ok",
+      "word": "Compliant"
+    },
+    "reference": {
+      "tone": "info",
+      "word": "Reference"
+    },
+    "unknown": {
+      "tone": "unk",
+      "word": "Unknown"
+    },
+    "warn": {
+      "tone": "warn",
+      "word": "Warning"
+    }
+  },
+  "tone.glyph": {
+    "err": {
+      "tone": "err",
+      "word": "✕"
+    },
+    "external": {
+      "word": "○"
+    },
+    "inferred": {
+      "tone": "inferred",
+      "word": "◌"
+    },
+    "ok": {
+      "tone": "ok",
+      "word": "✓"
+    },
+    "pending": {
+      "word": "○"
+    },
+    "reference": {
+      "tone": "reference",
+      "word": "i"
+    },
+    "run": {
+      "word": "↻"
+    },
+    "unknown": {
+      "tone": "unknown",
+      "word": "?"
+    },
+    "wait": {
+      "tone": "wait",
+      "word": "⧗"
+    },
+    "warn": {
+      "tone": "warn",
+      "word": "▲"
+    }
+  },
+  "tone.palette": {
+    "": {
+      "word": "edge"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "neutral"
+    },
+    "accent": {
+      "word": "accent"
+    },
+    "err": {
+      "tone": "err",
+      "word": "err"
+    },
+    "inferred": {
+      "tone": "inferred",
+      "word": "neutral"
+    },
+    "none": {
+      "word": "edge"
+    },
+    "ok": {
+      "tone": "ok",
+      "word": "ok"
+    },
+    "reference": {
+      "tone": "reference",
+      "word": "info"
+    },
+    "unknown": {
+      "tone": "unknown",
+      "word": "neutral"
+    },
+    "warn": {
+      "tone": "warn",
+      "word": "warn"
+    }
+  },
+  "tone.said": {
+    "err": {
+      "tone": "err",
+      "word": "problem"
+    },
+    "inferred": {
+      "tone": "inferred",
+      "word": "inferred"
+    },
+    "ok": {
+      "tone": "ok",
+      "word": "fine"
+    },
+    "reference": {
+      "tone": "reference",
+      "word": "not judged"
+    },
+    "unknown": {
+      "tone": "unknown",
+      "word": "unknown"
+    },
+    "warn": {
+      "tone": "warn",
+      "word": "warning"
+    }
+  },
   "verdict.result": {
     "Fail": {
       "tone": "err",
@@ -654,6 +1202,59 @@
     },
     "Unknown": {
       "word": "? unknown"
+    }
+  },
+  "versionState.state": {
+    "": {
+      "tone": "unknown",
+      "word": "Pacto cannot tell where it runs"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "Pacto cannot tell where it runs"
+    },
+    "next": {
+      "tone": "wait",
+      "word": "published, not running yet"
+    },
+    "older": {
+      "tone": "unknown",
+      "word": "published, runs nowhere"
+    },
+    "running": {
+      "tone": "ok",
+      "is": [
+        "runs"
+      ]
+    },
+    "unpublished": {
+      "tone": "warn",
+      "word": "no revision of it is published",
+      "is": [
+        "runs"
+      ]
+    }
+  },
+  "wave.state": {
+    "": {
+      "tone": "unknown",
+      "word": "? unknown"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "? unknown"
+    },
+    "failed": {
+      "tone": "err",
+      "word": "✕ failed"
+    },
+    "pending": {
+      "tone": "wait",
+      "word": "⧗ pending"
+    },
+    "verified": {
+      "tone": "ok",
+      "word": "✓ verified"
     }
   }
 }
