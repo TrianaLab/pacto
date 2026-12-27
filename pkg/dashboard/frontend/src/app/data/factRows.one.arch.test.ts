@@ -6,7 +6,8 @@
 // (the Svelte compiler's parse; a module is parsed as a component's script), no folder and no file left out:
 //   whole  rowText(r) hands a row over whole, as one key, label or href part: its value (rowText(r), a name bound to it, an
 //          element of rows.map(rowText), a callback's or an {#each}'s item over one) is never cut, split or searched;
-//   cast   no source but the fact client (data/fact.svelte.ts) and the readers (data/factRows.ts) casts to or from FactRow.
+//   cast   no source but the fact client (the one module declaring FactRow) and the readers (the one module exporting
+//          rowText) casts to or from FactRow; both are found by what their code declares, never by their path.
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -16,7 +17,8 @@ type N = { type: string; start: number; end: number; [k: string]: unknown };
 const APP = join(__dirname, '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : /\.(ts|svelte)$/.test(f) && !/\.(test|typetest)\.ts$|\.d\.ts$/.test(f) ? [p] : []; });
 const PARSE = new Set(['split', 'slice', 'substring', 'substr', 'indexOf', 'lastIndexOf', 'includes', 'match', 'matchAll', 'replace', 'replaceAll', 'startsWith', 'endsWith', 'search', 'charAt', 'at', 'trim', 'padStart', 'padEnd']);
-const OWN = new Set(['data/fact.svelte.ts', 'data/factRows.ts']);
+// owns: the fact client declares the opaque FactRow and the readers export rowText, the two modules that may hold a row's text
+const owns = (src: string) => /^export type FactRow\b/m.test(src) || /^export const rowText\b/m.test(src);
 
 function walk(n: unknown, at: (n: N) => void) {
   if (!n || typeof n !== 'object') return;
@@ -48,7 +50,7 @@ function wholeList(n: unknown, lists: Set<string>): boolean {
 
 // offences: each place a source cuts a whole row, or casts to or from FactRow, with its line
 export function offences(f: string, src: string): string[] {
-  if (OWN.has(f)) return [];
+  if (owns(src)) return [];
   const code = f.endsWith('.svelte') ? src : `<script lang="ts">${src}</script>`;
   const ast = parse(code, { modern: true }) as unknown as N;
   const at = (n: N) => `${f}:${code.slice(0, n.start).split('\n').length}: ${code.slice(n.start, n.end).slice(0, 80)}`;
@@ -86,6 +88,8 @@ describe('one reader per fact row (RC12)', () => {
   it('no source cuts a whole row or casts a fact row', () => {
     const every = files(APP).concat(files(join(APP, '..', 'lib'))).map((p) => [relative(APP, p), readFileSync(p, 'utf8')] as const);
     expect(every.length).toBeGreaterThan(400);
+    // one fact client and one reader module: a second module declaring FactRow or exporting rowText is a second reader
+    expect(every.filter(([, s]) => owns(s))).toHaveLength(2);
     expect(every.flatMap(([f, s]) => offences(f, s))).toEqual([]);
   });
   it('the rule catches the shapes it names', () => {
@@ -101,6 +105,6 @@ describe('one reader per fact row (RC12)', () => {
     expect(offences('views/x/A.svelte', `<script>const F = $derived(fact('x'));</script>{#each F.state === 'known' ? F.rows.map(rowText) : [] as e (e)}{e.slice(0, 16)}{/each}`)).toHaveLength(1);
     // a whole row used whole: a key, a label, an href part
     expect(offences('views/x/A.svelte', `<FactList k="x">{#snippet row(r)}{@const n = rowText(r)}<a href="#/{n}" title={n}>{n}</a>{/snippet}</FactList>`)).toEqual([]);
-    expect(offences('data/factRows.ts', `const n = rowText(r); n.split(' ');`)).toEqual([]);
+    expect(offences('data/b.ts', `export const rowText = (r: FactRow): string => r as unknown as string; const n = rowText(r); n.split(' ');`)).toEqual([]);
   });
 });

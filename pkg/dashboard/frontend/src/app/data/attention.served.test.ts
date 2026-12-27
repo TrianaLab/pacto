@@ -7,7 +7,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount } from 'svelte';
 import TodoRail from '../kit/TodoRail.svelte';
 import { attentionOf, decisionsOf, draftsOf, sumSaid, type AttInput } from './attention.svelte.ts';
-import { serveFacts, settle } from './facts.testkit.ts';
+import { asRows, serveFacts, settle } from './facts.testkit.ts';
 import { resetCore } from './core.ts';
 import { draftHref } from './api/drafts.ts';
 import { servedAll } from '../../test-served.ts';
@@ -67,7 +67,7 @@ describe('the To do lists the served To do only (RC02)', () => {
     const rows = ['checks:svc-1:readiness', 'checks:svc-2:readiness'];
     serveFacts({ 'problems.open': { total: 2, known: true, rows, unit: 'problem' }, 'todo.fix': { total: 0, known: true, rows: [], unit: 'problem' }, 'todo.decide': { total: 0, known: true, rows: [], unit: 'decision' }, 'todo.review': { total: 0, known: true, rows: [], unit: 'review' }, 'todo.view': { total: 0, known: true, rows: [], unit: 'to-do' } });
     const i = read(9);
-    const model = attentionOf({ ...i, viewOnly: true, served: { decide: [], fix: rows, review: [] } });
+    const model = attentionOf({ ...i, viewOnly: true, served: { decide: [], fix: asRows(...rows), review: [] } });
     const app = mount(TodoRail, { target: document.body, props: { model, probs: [] } });
     await settle();
     const head = document.querySelector('#mq-fix [data-fig]')!;

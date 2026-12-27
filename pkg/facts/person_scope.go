@@ -19,18 +19,17 @@ type Asked struct {
 	Verb  string
 }
 
-// list is d's rows over s: its own lister's, or, for a fact whose rows ask an act, the rows MayOf lets the caller do;
-// unknown (none) when nobody is identified. A key that names both or neither is an error, never a silent answer.
+// list is d's rows over s: its own lister's, or, for a fact whose rows ask an act, the rows MayOf lets the caller do
+// (Asks, the one read of what they ask); unknown (none) when nobody is identified. A key that names both or neither is an
+// error, never a silent answer.
 func (d Def) list(in Input, s Scope) ([]string, *float64, bool, error) {
-	switch {
-	case (d.rows == nil) == (d.asks == nil):
+	if (d.rows == nil) == (d.asks == nil) {
 		return nil, nil, false, fmt.Errorf("a fact lists rows or the acts its rows ask, exactly one of them")
-	case d.rows != nil:
-		return d.rows(in, s)
-	case in.Live == nil || in.Live.Caller == nil:
-		return nil, nil, false, nil
 	}
-	asked, known, err := d.asks(in, s)
+	if d.rows != nil {
+		return d.rows(in, s)
+	}
+	asked, _, known, err := d.Asks(in, s)
 	if err != nil || !known {
 		return nil, nil, false, err
 	}
@@ -43,19 +42,19 @@ func (d Def) list(in Input, s Scope) ([]string, *float64, bool, error) {
 	return rows, nil, true, nil
 }
 
-// AskedRows is every row key's lister asks of its reader over s, each with its act, before MayOf keeps any: ok is false
-// for a key whose rows ask nothing, and none is asked of nobody. A property test reads it to hold Compute to MayOf row
+// Asks is every row d's lister asks of its reader over s, each with its act, before MayOf keeps any: asks is false for
+// a fact whose rows ask nothing, and known is false when nobody is identified (none is asked of nobody) or the records are
+// unread. list keeps the rows MayOf allows from this one read, and a property test reads it to hold Compute to MayOf row
 // by row.
-func AskedRows(in Input, key string, s Scope) (rows []Asked, ok bool, err error) {
-	d, found := defs[key]
-	if !found || d.asks == nil {
-		return nil, false, nil
+func (d Def) Asks(in Input, s Scope) (rows []Asked, asks, known bool, err error) {
+	if d.asks == nil {
+		return nil, false, false, nil
 	}
 	if in.Live == nil || in.Live.Caller == nil {
-		return nil, true, nil
+		return nil, true, false, nil
 	}
-	rows, _, err = d.asks(in, s)
-	return rows, true, err
+	rows, known, err = d.asks(in, s)
+	return rows, true, known, err
 }
 
 // asking is a's rows, the acts left out: the same records read as an observation (decisions.waiting, drafts.pending).

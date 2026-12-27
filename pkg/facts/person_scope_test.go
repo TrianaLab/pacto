@@ -61,13 +61,13 @@ func TestPersonScopeRows(t *testing.T) {
 	if f, err := Compute(Input{Q: q, Live: live(val)}, "person.refused", Scope{Object: "orders/prod"}); err != nil || !slices.Equal(f.Rows, []string{"pause: already paused"}) {
 		t.Errorf("the refused actions are an observation, the same for everyone: %v %v", f.Rows, err)
 	}
-	if rows, ok, _ := AskedRows(Input{Q: q, Live: live(val)}, "decisions.waiting", Scope{}); ok || rows != nil {
+	if rows, ok, _, _ := defs["decisions.waiting"].Asks(Input{Q: q, Live: live(val)}, Scope{}); ok || rows != nil {
 		t.Error("a fact that observes the fleet asks an act of its reader")
 	}
-	if rows, ok, err := AskedRows(Input{Q: q, Live: live(val)}, "todo.decide", Scope{}); !ok || err != nil || len(rows) != 1 || rows[0].Verb != "decide" {
+	if rows, ok, known, err := defs["todo.decide"].Asks(Input{Q: q, Live: live(val)}, Scope{}); !ok || !known || err != nil || len(rows) != 1 || rows[0].Verb != "decide" {
 		t.Errorf("a decision asks its Stage's owner to decide it, before MayOf keeps it: %+v %v", rows, err)
 	}
-	if rows, ok, _ := AskedRows(Input{Q: q, Live: live(nil)}, "todo.decide", Scope{}); !ok || rows != nil {
+	if rows, ok, known, _ := defs["todo.decide"].Asks(Input{Q: q, Live: live(nil)}, Scope{}); !ok || known || rows != nil {
 		t.Errorf("nothing is asked of nobody: %+v", rows)
 	}
 	for _, d := range []Def{{}, {rows: count(servicesAll), asks: todoDecide}} {

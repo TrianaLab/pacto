@@ -18,7 +18,7 @@ import (
 // TestPersonScopedRowsAreAllowed (RC02, property): over every key the registry answers, for every persona of the demo
 // (view-only Val, agents and every team's people) and each one's view-only twin (the same person with no team), on every
 // scope a page reads it over (the fleet, each persona's team, each Stage), over the demo fleet and its scale fixture:
-//   - a key whose rows ask an act (facts.AskedRows: each row carries the owner of what it acts on, read off its record)
+//   - a key whose rows ask an act (Def.Asks: each row carries the owner of what it acts on, read off its record)
 //     serves exactly the rows MayOf lets the reader do, none it refuses and none it allows left out, previews included,
 //     and a row whose act is its author's (withdraw: a preview they asked for) reaches them whatever their teams;
 //   - a key whose rows ask nothing serves the twin as many rows as the person: a key that drops rows when its reader
@@ -65,7 +65,7 @@ func TestPersonScopedRowsAreAllowed(t *testing.T) {
 						if !ok {
 							continue
 						}
-						if a, isAct, err := facts.AskedRows(in, key, s); isAct {
+						if a, isAct, _, err := d.Asks(in, s); isAct {
 							if err != nil {
 								t.Fatalf("%s %s %+v: %v", name, key, s, err)
 							}
@@ -94,7 +94,7 @@ func TestPersonScopedRowsAreAllowed(t *testing.T) {
 				}
 				for _, s := range readScopes(t, in, mustDef(t, "problems.open")) {
 					open, _ := compute(t, twin, "problems.open", s)
-					a, _, _ := facts.AskedRows(in, "todo.fix", s)
+					a, _, _, _ := mustDef(t, "todo.fix").Asks(in, s)
 					rows := make([]string, 0, len(a))
 					for _, x := range a {
 						rows = append(rows, x.Row)
@@ -113,7 +113,8 @@ func TestPersonScopedRowsAreAllowed(t *testing.T) {
 
 // asks reports whether key's rows ask an act of their reader.
 func asks(in facts.Input, key string, s facts.Scope) bool {
-	_, ok, _ := facts.AskedRows(in, key, s)
+	d, _ := facts.Lookup(key)
+	_, ok, _, _ := d.Asks(in, s)
 	return ok
 }
 
