@@ -3,6 +3,8 @@ package dashboard
 import (
 	"net/http"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
 )
 
 // TestFieldCheckRoute (R15-forms): POST /api/field-check answers the field
@@ -22,5 +24,18 @@ func TestFieldCheckRoute(t *testing.T) {
 	postJSON(t, base+"/api/field-check", map[string]any{"rule": "selector", "what": "the clusters", "value": "region=eu"}, http.StatusOK, &good)
 	if good.Refusals == nil || len(good.Refusals) != 0 {
 		t.Fatalf("a selector that holds: %+v", good)
+	}
+}
+
+// TestPlanViewCarriesSourceScopes (R15-forms): a source plan's answer to the
+// scopes a form offers reaches the plan the routes answer, refused or not.
+func TestPlanViewCarriesSourceScopes(t *testing.T) {
+	sc := &block.SourceScopes{Held: []block.SourceHold{{Cluster: "hub", Namespace: "*", By: "argo", Type: "argocd"}}, Free: &block.SourceScope{Cluster: "eu", Namespace: "*"}}
+	out := planView(block.Plan{Kind: block.KindSource, Detail: block.SourceDetail{Scopes: sc}}, "")
+	if out.Scopes == nil || out.Scopes.Held[0].By != "argo" || out.Scopes.Free.Cluster != "eu" {
+		t.Fatalf("scopes: %+v", out.Scopes)
+	}
+	if c, _ := (BlockChangeInput{Kind: "source", Name: "flux", Scopes: &block.ScopeQuery{Clusters: []string{"hub"}}}).change(); c.Scopes == nil || c.Scopes.Clusters[0] != "hub" {
+		t.Fatalf("the change carries the scopes: %+v", c.Scopes)
 	}
 }

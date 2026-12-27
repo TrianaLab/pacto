@@ -23,6 +23,7 @@
   import PageHeader from '../../PageHeader.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
+  import { hrefFor } from '../../router.ts';
   import { srcModel, srcFound, SRC_DOC, sourceDoc, sourceName, connectCode, sourceQueryOf, srcLabel, srcField, connectHeld } from './ops.ts';
   import { claimsOf, unplacedSaid } from '../../data/flows/connect.ts';
   import { listBlocks, planChange, readAllowedHosts, type readSources } from '../../data/flows/reads.ts';
@@ -75,11 +76,18 @@
   $effect(() => { void readPending().then((l) => (drafted = pendingNames(l, 'source'))); });
   const held = $derived([...new Set([...taken, ...H.names, ...(p.get('edit') ? [] : drafted)])]);
   const name = $derived(k ? sourceName(k.id, p, members[0] || '', p.get('edit') ? [] : held) : '');
-  // the scope: what the person picked, else the first member and every namespace. Whether another applier holds it is the
-  // server's rule (CheckSource, ApplierOverlap), said at the scope by the field check below, never a copy of it here
+  // R9-07, R15-forms: the scope is what the person picked, else the free scope the source plan answers (pkg/block
+  // ScopesOf: asked with the clusters and namespaces the form offers, from the instances it judges ApplierOverlap
+  // against), else the first member and every namespace. Which scope another applier holds and which source holds it are
+  // that answer too: the form marks and links them, and judges none itself
   const self = $derived(p.get('edit') ? name : '');
-  const scl = $derived(p.get('scl') || members[0] || '');
-  const sns = $derived(p.get('sns') || '*');
+  let scopes = $state<{ held: { cluster: string; namespace: string; by: string; type: string }[]; free?: { cluster: string; namespace: string } } | null>(null);
+  const scl = $derived(p.get('scl') || scopes?.free?.cluster || members[0] || '');
+  const sns = $derived(p.get('sns') || (p.get('scl') ? '*' : scopes?.free?.namespace ?? '*'));
+  // the namespaces of the shown cluster another applier holds, and the source holding the scope shown
+  const nsTaken = $derived((scopes?.held ?? []).filter((x) => x.cluster === scl).map((x) => x.namespace));
+  const holder = $derived((scopes?.held ?? []).find((x) => x.cluster === scl && x.namespace === sns));
+  const holderHref = (x: { by: string; type: string }) => hrefFor('/sources/connect', { kind: Object.keys(SRC_DOC).find((id) => SRC_DOC[id].type === x.type) ?? '', step: 2, name: x.by, edit: 1 });
   // round 9 decision: an applier whose cluster Pacto cannot read is not counted as overlapping, and the form says so
   const unplaced = $derived(unplacedSaid(claims, H.appliers, self));
   // R7-30 (RC05): the allowed hosts, said beside the field before anything is typed
@@ -90,7 +98,7 @@
   // the applier overlaps), run as the person types (kit/fieldCheck.svelte.ts); each refusal shows at the field its path
   // names (srcField). The plan also gives the document's intent digest, which the Code view names.
   let choiceDigest = $state('');
-  const fc = new FieldCheck(() => { if (asked < 2 || asked > 3 || !k || !doc) return null; const c = change(); return () => planChange(c).then((r) => { choiceDigest = r.intentDigest ?? ''; return r.refusals ?? []; }); }, (path) => (doc ? srcField(doc, path) : ''));
+  const fc = new FieldCheck(() => { if (asked < 2 || asked > 3 || !k || !doc) return null; const c = { ...change(), ...(doc.scope === 'ns' ? { scopes: { clusters: members, namespaces: nss } } : {}) }; return () => planChange(c).then((r) => { choiceDigest = r.intentDigest ?? ''; scopes = r.scopes ? { held: r.scopes.held ?? [], free: r.scopes.free } : null; return r.refusals ?? []; }); }, (path) => (doc ? srcField(doc, path) : ''));
   const OK = validation([]);
   const v = $derived(k ? fc.result : null);
   // the first refusal, with its code: a refusal Review stands on, and the step pills' reason
@@ -204,7 +212,7 @@
     <!-- R6-27 (RC37): the connection is named here, proposed free of every name a connected source holds -->
     <label class="fld"><span>Name <b class="req" aria-hidden="true">*</b></span><input data-f="name" data-field="name" value={name} readonly={!!p.get('edit')} spellcheck="false" autocomplete="off" aria-describedby="src-name-e"><small>How Data sources and the Audit log name this connection.</small><p class="ferr" id="src-name-e" hidden={!v?.of('name')} data-code={codeOf('name')}>{v?.of('name')}</p></label>
     {#if doc.ep}<label class="fld"><span>{srcLabel(doc.type, doc.ep === 'account' ? 'account' : doc.ep)} <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : doc.ep === 'account' ? 'aws:<account>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={v?.invalid('ep', !!atField('ep'))}><small data-src-allowed>Where Pacto reads it from.{#if doc.ep !== 'account'}{' '}Pacto connects only to hosts on this installation's allowed hosts list{#if allowed?.length}: <span class="mono" data-src-hosts>{allowed.join(', ')}</span>{:else if allowed}, which is empty: a person on team platform adds a host in <a href="#/settings?q=allowed%20hosts">Settings</a>{:else}: <a href="#/settings?q=allowed%20hosts">see the list in Settings</a>{/if}.{/if}</small><p class="ferr" id="src-ep-e" hidden={!atField('ep')} data-code={atField('ep') ? codeOf('ep') : undefined}>{atField('ep')}</p></label>{/if}
-    {#if doc.scope === 'ns'}<fieldset class="fld src-scope"><legend>Scope it applies <b class="req" aria-hidden="true">*</b></legend><label class="fld"><span>Member cluster</span><select data-f="scl" data-field="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-f="sns" data-field="sns">{#each nss as n (n)}<option value={n} selected={n === sns}>{n === '*' ? 'every namespace (*)' : n}</option>{/each}</select></label><small>one applier per cluster and namespace</small>{#if unplaced}<small class="src-unplaced" data-src-unplaced>{unplaced}</small>{/if}<p class="ferr" id="src-scl-e" hidden={!v?.of('scl')} data-code={codeOf('scl')}>{v?.of('scl')}</p></fieldset>
+    {#if doc.scope === 'ns'}<fieldset class="fld src-scope"><legend>Scope it applies <b class="req" aria-hidden="true">*</b></legend><label class="fld"><span>Member cluster</span><select data-f="scl" data-field="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-f="sns" data-field="sns">{#each nss as n (n)}<option value={n} selected={n === sns} data-taken={nsTaken.includes(n) ? '1' : undefined}>{n === '*' ? 'every namespace (*)' : n}{nsTaken.includes(n) ? ' (taken)' : ''}</option>{/each}</select></label><small>one applier per cluster and namespace</small>{#if unplaced}<small class="src-unplaced" data-src-unplaced>{unplaced}</small>{/if}<p class="ferr" id="src-scl-e" hidden={!v?.of('scl')} data-code={codeOf('scl')}>{v?.of('scl')}{#if holder && v?.of('scl')}{' '}<a href={holderHref(holder)} data-src-edit-over={holder.by}>Edit {holder.by}</a>{/if}</p></fieldset>
     {:else if doc.scope}<label class="fld"><span>Member cluster <b class="req" aria-hidden="true">*</b></span><select data-f="scl" data-field="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select><small>joined members only{doc.scope === 'member' ? '; Pacto reads workloads, mesh edges and egress there' : ''}. Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small><p class="ferr" hidden={!v?.of('scl')} data-code={codeOf('scl')}>{v?.of('scl')}</p></label>{/if}
     <!-- R4-25: a field says what it is in words, never the raw values key it sets -->
     {#each doc.f as [f, ph, key, opts, opt] (f)}<label class="fld"><span>{srcLabel(doc.type, key)}{#if !opt}{' '}<b class="req" aria-hidden="true">*</b>{/if}</span>{#if opts}<select data-f={f} data-field={f}>{#each opts as o (o)}<option value={o} selected={(p.get(f) || '') === o}>{o}</option>{/each}</select>{:else}<input data-f={f} data-field={f} value={p.get(f) ?? ''} placeholder={ph} spellcheck="false" autocomplete="off">{/if}<p class="ferr" hidden={!atField(f)} data-code={atField(f) ? codeOf(f) : undefined}>{atField(f)}</p></label>{/each}

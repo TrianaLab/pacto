@@ -111,6 +111,22 @@ func TestSourcePlanApplierOverlap(t *testing.T) {
 	}
 }
 
+// TestSourcePlanAnswersScopes (R15-forms): a source plan given the scopes a
+// form offers answers, from the instances it judges overlap against, each
+// one another applier holds and the first free one, refused plan or not.
+func TestSourcePlanAnswersScopes(t *testing.T) {
+	e := newCatEnv(t, false)
+	ctx := sourceCtx(t, e)
+	publishSource(t, e, ctx, sourceChange(e, "argo-prod", argoProd))
+	c := sourceChange(e, "flux-prod", map[string]any{"type": "flux", "cluster": "eu-prod", "namespace": "payments"})
+	c.Scopes = &block.ScopeQuery{Clusters: []string{"eu-prod", "hub"}, Namespaces: []string{"*", "payments"}}
+	p, _ := e.svc.BlockKernel().PlanChange(ctx, c)
+	d, _ := p.Detail.(block.SourceDetail)
+	if d.Scopes == nil || len(d.Scopes.Held) != 2 || d.Scopes.Held[1] != (block.SourceHold{Cluster: "eu-prod", Namespace: "payments", By: "argo-prod", Type: "argocd"}) || *d.Scopes.Free != (block.SourceScope{Cluster: "hub", Namespace: "payments"}) {
+		t.Fatalf("scopes: %+v", d.Scopes)
+	}
+}
+
 // TestSourceDeleteInUse (conformance row "source in use"): deleting the
 // registry source of the registry the installation publishes to is
 // BlockInUse at plan and at publish; a source nothing reads is deleted.

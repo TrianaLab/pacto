@@ -190,6 +190,10 @@ type Change struct {
 	Start      *Start `json:"start,omitempty"`
 	Edit       *Edit  `json:"edit,omitempty"`
 	OnBehalfOf string `json:"onBehalfOf,omitempty"`
+	// Scopes, on an applier source, is the scopes a form offers it: the
+	// plan answers which another applier holds and the first free one
+	// (ScopesOf), from the instances it judges overlap against.
+	Scopes *ScopeQuery `json:"scopes,omitempty"`
 	// Origin is the surface that drew the change, OriginCanvas or "": an
 	// environment a canvas ladder change adds denies by default.
 	Origin string `json:"origin,omitempty"`
