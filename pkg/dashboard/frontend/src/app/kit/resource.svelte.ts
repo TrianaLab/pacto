@@ -1,6 +1,7 @@
 // The one resource state (flow audit B3): every read a component makes is loading, partial, error, empty or ready, and
 // a component states a claim (a negative, an empty list, "no open finding") only when its read is ready or partial.
 // latest() is the read; kit/Res.svelte draws the five states the same way on every page.
+import { live } from '../../lib/live.svelte.ts';
 export type ResState = 'loading' | 'partial' | 'error' | 'empty' | 'ready';
 // empty: whether an answer has nothing to show (default: null, an empty array, or an object whose items/events/list is
 // empty); partial: whether an answer says some of its sources did not answer (default: completeness 'partial')
@@ -23,12 +24,14 @@ export function stateOf<T>(r: { value: T | undefined; error: unknown }, o: ResOp
 // while the first read for a key is pending; when key() is unchanged (a live refresh) the last answer stays on screen
 // until the new one lands, and a refresh that fails keeps it (R12-01, RC85: a known answer never turns into an error on a
 // re-read; only a read that never answered is an error). retry() reads again (Res's Try again). Call it while a component initialises.
+// R16-15 (RC99): every landed live tick (a poll pass, an operation's refresh, Refresh) re-runs the read with the page's own
+// load, over the cache that tick emptied, so a section (Metrics, Audit) never keeps a figure the page beside it moved past.
 export function latest<T>(read: () => Promise<T> | null | undefined, key: () => unknown = () => undefined, o: ResOpts<T> = {}) {
   const s = $state<{ value: T | undefined; error: unknown; loading: boolean; n: number }>({ value: undefined, error: undefined, loading: false, n: 0 });
   let seq = 0;
   let last: unknown = latest;
   $effect(() => {
-    void s.n;
+    void s.n; void live.tick;
     const k = key(), p = read(), my = ++seq;
     if (!Object.is(k, last)) { s.value = undefined; s.error = undefined; }
     last = k;

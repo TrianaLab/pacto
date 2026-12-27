@@ -220,3 +220,47 @@ func TestDemoBackUpNowListsWhereTheBoxRuns(t *testing.T) {
 		t.Fatalf("the box's runs in its own namespace: %+v", mine)
 	}
 }
+
+// TestDemoEveryBackUpNowIsItsOwnBackup (R16-15): two Back up now that finish in one minute (the demo's still clock) are
+// two backups, each named once, so every reader keyed by a backup's name (the box's Metrics figure, the range it can
+// return to) counts the two its Backups section lists, never one.
+func TestDemoEveryBackUpNowIsItsOwnBackup(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, func(func()) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := bundlesFS(t)
+	_, byRef, err := buildDemoFleet(src, partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.dataStages(src, byRef)
+	d.persona = story.Dana.Name
+	at := time.Now().Add(-2 * time.Minute)
+	d.mu.Lock()
+	st := d.stage("dev", "bookings-api")
+	for _, id := range []string{"bookings-api-backup-1", "bookings-api-backup-2"} {
+		spec := delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "bookings-api", Facet: delivery.FacetRestore, Params: delivery.Params{Restore: &delivery.RestoreParams{Configuration: "database"}}}
+		plan := d.promoterPlan(spec, st, story.Dana)
+		o := d.admitOnly(st, delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "bookings-api", Actor: delivery.Actor{User: story.Dana.User}}, plan, delivery.ObjectMeta{Namespace: "dev", Name: id, UID: id}, at)
+		d.conclude(o, delivery.Succeeded, "")
+	}
+	d.mu.Unlock()
+	bs, _ := d.Backups(t.Context(), "dev")
+	names := map[string]bool{}
+	for _, b := range bs {
+		if strings.HasPrefix(b.Name, "bookings-api-database-dev") {
+			if names[b.Name] {
+				t.Errorf("two backups are named %s: a reader keyed by name counts them as one", b.Name)
+			}
+			names[b.Name] = true
+		}
+	}
+	if len(names) != 2 {
+		t.Errorf("two Back up now read as %d backups: %+v", len(names), bs)
+	}
+}
