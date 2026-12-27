@@ -19,15 +19,17 @@ export function mayOfCaller(c: Caller, owner: string, verb: string): MayRow {
     if (c.agent) return r(false, 'draft', 'agent');
     return CLAIMS.has(verb) ? r(true, '', 'change') : r(false, '', 'unowned');
   }
+  // withdraw is its author's (pkg/facts mayWithdraw), never a team's: the owner here is a person
+  if (verb === 'withdraw') {
+    const r = (allowed: boolean, ask: string, w: string, why: string): MayRow => ({ allowed, ask, who: w, why });
+    if (c.mode !== 'shared' || (owner && owner.toLowerCase() === (c.user ?? '').toLowerCase())) return r(true, '', '', 'change');
+    return !c.agent && !c.teams.length ? r(false, 'access-request', '', 'view') : r(false, '', owner, 'author');
+  }
   const teams = owner.split(',');
   if (teams.length > 1) { for (const t of teams) { const m = mayOfCaller(c, t.trim(), verb); if (m.allowed) return m; } owner = teams[0].trim(); }
   const who = teamName(owner), r = (allowed: boolean, ask: string, w: string, why: string): MayRow => ({ allowed, ask, who: w, why });
   if (verb === 'local') return r(true, '', '', 'change');
   const shared = c.mode === 'shared', viewOnly = shared && !c.agent && !c.teams.length;
-  if (verb === 'withdraw') {
-    if (!shared || (owner && owner.toLowerCase() === (c.user ?? '').toLowerCase())) return r(true, '', '', 'change');
-    return viewOnly ? r(false, 'access-request', '', 'view') : r(false, '', owner, 'author');
-  }
   if (owner === '' || owner === '\u0000') {
     if (viewOnly) return r(false, 'access-request', '', 'view');
     if (owner === '' && verb === 'own' && shared && !c.agent) return r(true, '', '', 'change');

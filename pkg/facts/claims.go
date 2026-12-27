@@ -56,11 +56,13 @@ func serviceClaims(q *fleet.Query, s Scope) ([]string, error) {
 // A reference is kind:name (service:orders, external:stripe, stage:orders/prod, databox:orders/database), team:<name>
 // for what a named team owns (team:platform), or mine for something new the reader makes (a new service).
 
-// Ownership is who owns one object: Teams (no team- prefix, sorted; several when its claims disagree) and Known (false:
-// Pacto cannot tell). Known with no Teams is an object nobody owns yet, which a person on a team may claim.
+// Ownership is who owns one object: Teams (no team- prefix, sorted; several when its claims disagree), Author (the person
+// whose request it is: a preview they asked for, which only they withdraw) and Known (false: Pacto cannot tell). Known
+// with no Teams is an object nobody owns yet, which a person on a team may claim.
 type Ownership struct {
-	Teams []string
-	Known bool
+	Teams  []string
+	Author string
+	Known  bool
 }
 
 // serviceKinds are the reference kinds whose owner is the owner of the service their name starts with (a Stage's and a

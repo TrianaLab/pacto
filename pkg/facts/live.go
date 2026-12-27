@@ -598,7 +598,7 @@ func callersTeams(c *Caller, team string) bool {
 		return true
 	}
 	for _, t := range strings.Split(team, ",") {
-		if c == nil || !c.OnTeam(strings.TrimSpace(t)) {
+		if c == nil || !c.OnTeam(t) {
 			return false
 		}
 	}

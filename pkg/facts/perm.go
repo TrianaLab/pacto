@@ -113,7 +113,7 @@ func AgentActor(actor string) bool {
 // target, one who may remove what the target's owner owns (target, MayOf with verb remove on that owner), may also withdraw
 // it, and one who may not is told that team.
 func MayWithdraw(c Caller, author string, target May) May {
-	m := MayOf(c, author, "withdraw")
+	m := mayWithdraw(c, author)
 	if m.Allowed || m.Why != "author" || !AgentActor(author) {
 		return m
 	}
@@ -183,6 +183,9 @@ var claimVerbs = map[string]bool{"own": true, "declare": true, "publish": true, 
 // MayOfObject is MayOf on an object whose ownership Pacto read (o.Known): an object nobody owns is claimable (R13-01:
 // "unowned", never "noowner", which says Pacto could not read the owner at all).
 func MayOfObject(c Caller, o Ownership, verb string) May {
+	if verb == "withdraw" { // withdraw is its author's, never a team's (a person is no team)
+		return mayWithdraw(c, o.Author)
+	}
 	if len(o.Teams) > 0 {
 		return MayOf(c, strings.Join(o.Teams, ","), verb)
 	}
@@ -218,11 +221,11 @@ func mayNoOwner(c Caller, owner, verb string, shared, viewOnly bool) May {
 // answered as for the first.
 func mayOfAny(c Caller, teams []string, verb string) May {
 	for _, t := range teams {
-		if m := MayOf(c, strings.TrimSpace(t), verb); m.Allowed {
+		if m := MayOf(c, t, verb); m.Allowed {
 			return m
 		}
 	}
-	return MayOf(c, strings.TrimSpace(teams[0]), verb)
+	return MayOf(c, teams[0], verb)
 }
 
 // MayOf is what c may do with verb on what owner owns: the one rule. A local
@@ -241,9 +244,6 @@ func MayOf(c Caller, owner, verb string) May {
 	}
 	shared := c.Mode == "shared"
 	viewOnly := shared && !c.Agent && len(c.Teams) == 0
-	if verb == "withdraw" {
-		return mayWithdraw(c, owner, shared, viewOnly)
-	}
 	if owner == "" || owner == "\x00" {
 		return mayNoOwner(c, owner, verb, shared, viewOnly)
 	}
@@ -276,13 +276,14 @@ func mayPropose(c Caller, who, verb string) May {
 // mayWithdraw is withdraw on a draft author proposed (R12-10, RC02): the author withdraws their own draft, whichever team
 // owns what it changes; anyone else on a shared dashboard may not, and is told who proposed it. A local dashboard is the
 // one person running it.
-func mayWithdraw(c Caller, author string, shared, viewOnly bool) May {
+func mayWithdraw(c Caller, author string) May {
+	shared := c.Mode == "shared"
 	switch {
 	case !shared:
 		return May{Allowed: true, Why: "change"}
 	case author != "" && strings.EqualFold(author, c.User):
 		return May{Allowed: true, Why: "change"}
-	case viewOnly:
+	case !c.Agent && len(c.Teams) == 0:
 		return May{Ask: "access-request", Why: "view"}
 	}
 	return May{Who: author, Why: "author"}

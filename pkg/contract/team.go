@@ -1,0 +1,81 @@
+package contract
+
+import (
+	"strings"
+	"unicode"
+)
+
+// This file is the one team module (RC38): every reading of a team string (its one form, its owner key, its vendor,
+// whether two name one team) is a function here, and lib/team.ts is its client twin. TestNoLocalTeamTrim fails a team
+// value cut, tested, case-folded or compared anywhere else, however the value is named.
+
+// TeamName is a team reference in the one form every record is keyed by (R13-08, RC38): the one team normaliser, every team comparison and record key reads it; no package trims a team- prefix or -team suffix of its own: team-commerce, team/commerce,
+// commerce-team, teams/commerce and team:commerce all read commerce.
+// Spaces count as a separator (Team Bookings, payments team), and inner spaces read as hyphens.
+func TeamName(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	sep := func(r rune) bool { return r == '-' || r == '/' || r == ':' || unicode.IsSpace(r) }
+	for {
+		r, ok := strings.CutPrefix(s, "team")
+		if ok && strings.HasPrefix(r, "s/") { // teams/ is the path form of the same prefix
+			r = r[1:]
+		}
+		if !ok || r == "" || !sep(rune(r[0])) {
+			break
+		}
+		s = strings.TrimLeftFunc(r, sep)
+	}
+	for r, ok := strings.CutSuffix(s, "team"); ok && r != "" && r[len(r)-1] != ':' && sep(rune(r[len(r)-1])); r, ok = strings.CutSuffix(s, "team") {
+		s = strings.TrimRightFunc(r, func(c rune) bool { return c != ':' && sep(c) })
+	}
+	return strings.Join(strings.Fields(s), "-")
+}
+
+// TeamOfKey is the team an owner key names, in TeamName's one form (team:payments-team reads payments), and whether key
+// is a team's owner key at all: the one reading of a team key, so no caller tests a team: prefix by hand (RC38).
+func TeamOfKey(key string) (string, bool) {
+	k, err := ParseOwnerKey(key)
+	if err != nil || k.Kind != OwnerKindTeam {
+		return "", false
+	}
+	return TeamName(k.Value), true
+}
+
+// SameOwnerKey reports whether two owner keys name one owner: the same kind, and for a team the same TeamName (RC38: one
+// comparison rule for every team key, whoever spelled it), for a DRI the same value.
+func SameOwnerKey(a, b string) bool {
+	ka, ea := ParseOwnerKey(a)
+	kb, eb := ParseOwnerKey(b)
+	switch {
+	case ea != nil || eb != nil:
+		return a == b
+	case ka.Kind != kb.Kind:
+		return false
+	case ka.Kind == OwnerKindTeam:
+		return TeamName(ka.Value) == TeamName(kb.Value)
+	}
+	return ka.Value == kb.Value
+}
+
+// externalOwnerPrefix marks an owner team that is an external system's vendor: owner.team external/stripe names Stripe.
+const externalOwnerPrefix = "external/"
+
+// ExternalVendorID is the external system an owner team names as its vendor, read in TeamName's one form
+// (external/stripe, External/Stripe and external/stripe-team read stripe), and whether it names one: the one reading of
+// that form, as lib/team.ts externalVendor reads it.
+func ExternalVendorID(team string) (string, bool) {
+	if id, ok := strings.CutPrefix(TeamName(team), externalOwnerPrefix); ok {
+		return id, true
+	}
+	return "", false
+}
+
+// TeamOfGroup is the team a session group names, in TeamName's one form, and whether it names one: a plain group name
+// (payments-team reads payments); a kind-qualified group (system:authenticated) or one of Pacto's own role groups
+// (pacto-admins) names no team.
+func TeamOfGroup(group string) (string, bool) {
+	if strings.Contains(group, ":") || strings.HasPrefix(group, "pacto-") {
+		return "", false
+	}
+	return TeamName(group), true
+}
