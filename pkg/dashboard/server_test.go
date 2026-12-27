@@ -51,6 +51,18 @@ func TestServerHealth(t *testing.T) {
 	if body["version"] != "1.2.3" {
 		t.Errorf("expected version '1.2.3', got %v", body["version"])
 	}
+	if body["docs"] != "1.2.3" {
+		t.Errorf("expected docs '1.2.3', got %v", body["docs"])
+	}
+}
+
+// TestDocsRelease (R15-fields): a release opens its own docs, any other build latest.
+func TestDocsRelease(t *testing.T) {
+	for v, want := range map[string]string{"1.2.3": "1.2.3", "v4.0.1": "4.0.1", "1.2.3-rc.1": "latest", "1.2.3+dirty": "latest", "dev": "latest", "": "latest"} {
+		if got := docsRelease(v); got != want {
+			t.Errorf("docsRelease(%q) = %q, want %q", v, got, want)
+		}
+	}
 }
 
 // Every answer, API or UI, carries the policy that backs the Markdown

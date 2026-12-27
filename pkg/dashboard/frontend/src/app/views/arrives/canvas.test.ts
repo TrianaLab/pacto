@@ -3,7 +3,7 @@ import { api } from '../../../lib/api.ts';
 import { resetCore } from '../../data/core.ts';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
-import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, callRange, refTag, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
@@ -458,7 +458,7 @@ describe('the canvas model (#452 Lane M)', () => {
     const them = addNode(c, { kind: 'service', name: 'ledger', start: { k: 'existing' }, pub: true });
     c.edges.push({ id: 'e1', kind: 'dep', from: me.id, to: them.id } as CEdge);
     expect(changesOf(c, [], {}).now[0].edit).toEqual({ add_dependencies: [{ name: 'ledger', required: true }] });
-    expect(changesOf(c, [], { ledger: 'oci://r/ledger:2.1.0@sha256:1' }).now[0].edit).toEqual({ add_dependencies: [{ name: 'ledger', ref: 'oci://r/ledger:2.1.0@sha256:1', required: true, compatibility: '^2.0.0' }] });
+    expect(changesOf(c, [], { ledger: 'oci://r/ledger:2.1.0@sha256:1' }, undefined, { '2.1.0': '^2.0.0' }).now[0].edit).toEqual({ add_dependencies: [{ name: 'ledger', ref: 'oci://r/ledger:2.1.0@sha256:1', required: true, compatibility: '^2.0.0' }] });
     const fresh = addNode(c, { kind: 'service', name: 'ledger-2', start: { k: 'scratch' } });
     c.edges = [{ id: 'e2', kind: 'dep', from: me.id, to: fresh.id } as CEdge];
     const x = changesOf(c, [], {});
@@ -1424,9 +1424,13 @@ i8('R7-14: the Add list pages its services to call', () => {
 });
 
 describe('callRange: a service the builder adds to call declares the versions it accepts', () => {
-  it('takes the major of the pinned version, and none when the ref pins no version', () => {
-    expect(callRange('ghcr.io/acme/analytics-pipeline:2.3.1@sha256:abc')).toEqual({ compatibility: '^2.0.0' });
-    expect(callRange('oci://localhost:5000/acme/ledger:v1.0.0')).toEqual({ compatibility: '^1.0.0' });
-    expect(callRange('oci://localhost:5000/acme/ledger@sha256:abc')).toEqual({});
+  // R15-fields: the range is the server's (POST /api/versions/order accepts, pkg/semver Widen) for the tag the ref pins
+  it('writes the range the server serves for the pinned tag, and none when the ref pins none or the server answers none', () => {
+    const accepts = { '2.3.1': '^2.0.0', 'v1.0.0': '^1.0.0' };
+    expect(refTag('oci://localhost:5000/acme/ledger:v1.0.0@sha256:abc')).toBe('v1.0.0');
+    expect(callRange('ghcr.io/acme/analytics-pipeline:2.3.1@sha256:abc', accepts)).toEqual({ compatibility: '^2.0.0' });
+    expect(callRange('oci://localhost:5000/acme/ledger:v1.0.0', accepts)).toEqual({ compatibility: '^1.0.0' });
+    expect(callRange('oci://localhost:5000/acme/ledger@sha256:abc', accepts)).toEqual({});
+    expect(callRange('oci://localhost:5000/acme/ledger:edge', accepts), 'no range of its own').toEqual({});
   });
 });

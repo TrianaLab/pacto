@@ -127,6 +127,7 @@ func readCSV(br *bufio.Reader) ([]Event, error) {
 		get := func(h string) string { return row[col[h]] }
 		e := Event{Registry: get("registry"), Repository: get("repository"), Digest: get("digest"), Subject: get("subject"),
 			Kind: get("kind"), Action: get("action"), Actor: get("actor"), Object: get("object"), Verdict: get("verdict"), Tags: strings.Fields(get("tags"))}
+		e.Version = VersionOf(e.Tags, e.Object)
 		e.Dangling, _ = strconv.ParseBool(get("dangling"))
 		if i, ok := col["environment"]; ok {
 			e.Environment = row[i]

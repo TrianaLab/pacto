@@ -41,7 +41,8 @@ describe('docs links', () => {
     expect(docsFor('#/build/new?goal=golden-path&step=1')).toBe(GOLDEN_PATH);
     expect(docsFor('#/build/new?goal=offer&step=1')).toBe(LEVELS.offering);
     expect(docsHref(LEVELS.adapter, '4.6.1')).toBe('https://pacto.run/4.6.1/interfaces-and-adapters/#how-a-provision-picks-the-adapter');
-    expect(docsHref(LEVELS.offering, 'dev')).toBe('https://pacto.run/latest/platform-offerings/');
+    expect(docsHref(LEVELS.offering, 'latest')).toBe('https://pacto.run/latest/platform-offerings/');
+    expect(docsHref(LEVELS.offering, ''), 'before the server answers').toBe('https://pacto.run/latest/platform-offerings/');
   });
 });
 

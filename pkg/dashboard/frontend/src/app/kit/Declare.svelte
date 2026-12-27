@@ -13,7 +13,7 @@
   import ChangeFlow, { type Sentence } from './ChangeFlow.svelte';
   import EntityPick from './EntityPick.svelte';
   import { openDialog } from '../ui.svelte.ts';
-  import { nextVersion } from './entities.ts';
+  import { FIRST_VERSION } from './entities.ts';
   import { FieldCheck, ruleCheck } from './fieldCheck.svelte.ts';
   import { validation, required, form } from './validation.ts';
   import { scope } from './scope.ts';
@@ -29,7 +29,7 @@
   const label = $derived(asked ?? (kind === 'service' ? W.declare : FOUND_VERB[kind]));
   const takesOwner = $derived(kind === 'offering' || kind === 'external system');
   const takesVersion = $derived(kind === 'offering');
-  let version = $state(nextVersion()), owner = $state('');
+  let version = $state(FIRST_VERSION), owner = $state('');
   // R15-forms (RC05): the version is judged by the server's version rule (POST /api/field-check), the rule the offering
   // acceptance applies (--version), and the owner by its entity rule (a team Pacto reads), as they are typed; an external
   // system's claim names its owner (required(), the one client rule). The fields' one result is what Review waits on, in
@@ -64,7 +64,7 @@
   // on the environment where it runs; accepting or superseding one of its drafts stays a review of that draft here
   export function open() { if (kind === 'service' && !fromDraft && !supersedes) { location.hash = declareDoor(name); return; } show(); }
   function show() {
-    version = nextVersion(); owner = untrack(() => scope.teams[0] ?? '');
+    version = FIRST_VERSION; owner = untrack(() => scope.teams[0] ?? '');
     picked = untrack(() => ({ accept: accept ? [...accept] : undefined, fromDraft, supersedes }));
     flow.reset();
     // the drawer every publish reviews in (unified audit round 1, U31, RC03), never a centred modal of its own

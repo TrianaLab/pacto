@@ -112,7 +112,7 @@ async function laterRefusals(cs: readonly BlockChangeBody[]): Promise<Refusal[]>
   }));
   return each.flat();
 }
-export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: { named?: boolean; set?: boolean; then?: (done: BlockPublishedSet) => BlockChangeBody[]; propose?: () => string; owner?: () => string } = {}) {
+export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: { named?: boolean; set?: boolean; then?: (done: BlockPublishedSet) => BlockChangeBody[] | Promise<BlockChangeBody[]>; propose?: () => string; owner?: () => string } = {}) {
   let seq = 0;
   const s: FlowState = $state({ plans: [] as Planned[], refused: null as Refusal | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[], steps: null as BlockPublishedSet | null, unconfirmed: [] as string[], later: [] as Refusal[] });
   // the team the changes go to as a draft: the flow's own rule, else the one decision over the owner of every change it
@@ -176,7 +176,7 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       // the then changes, judged by the server as far as they can be before the set publishes (laterChecks): nothing is
       // published yet, so the set's answer is empty
       let later: Refusal[] = [];
-      if (o.then) { try { later = await laterRefusals(o.then({ changeSet: '', steps: [] })); } catch (e) { later = [refusalOf(e)]; } }
+      if (o.then) { try { later = await laterRefusals(await o.then({ changeSet: '', steps: [] })); } catch (e) { later = [refusalOf(e)]; } }
       if (my !== seq) return; // a newer preview or a reset came after this one: its answer is the one the page shows
       s.plans = plans; s.later = later; s.busy = false;
       // R14-08 (RC46): one action is one request. A proposal of exactly these changes already waits (sent before a reload,

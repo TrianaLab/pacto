@@ -296,11 +296,13 @@ export const isNew = (n: CNode) => n.kind === 'service' && !n.pub && !!n.start &
 export type Where = { envs: readonly string[]; declared: readonly string[]; gws: Readonly<Record<string, GwFacts>> };
 // callRange: a service the builder adds to call accepts the major of the version it pins (^2.0.0 for host/x:2.3.1@sha256:...),
 // as an offering's own dependency entry does: a ref with no range is a contract the validation refuses (EMPTY_COMPATIBILITY,
-// path-graph: Services to call > Review and publish), and an unknown range leaves impact blind to a breaking change
-export function callRange(ref: string): { compatibility?: string } {
-  const at = ref.split('@')[0], tag = at.slice(at.lastIndexOf('/') + 1).split(':')[1] ?? '';
-  const m = /^v?(\d+)\.\d+\.\d+/.exec(tag);
-  return m ? { compatibility: `^${m[1]}.0.0` } : {};
+// path-graph: Services to call > Review and publish), and an unknown range leaves impact blind to a breaking change.
+// R15-fields: the range is the server's (accepts: data/versions.ts acceptsOf over the tags refTag names, pkg/semver Widen),
+// never one built here; a tag the server does not answer for (not semver, or not read yet) writes none.
+export const refTag = (ref: string) => { const at = ref.split('@')[0]; return at.slice(at.lastIndexOf('/') + 1).split(':')[1] ?? ''; };
+export function callRange(ref: string, accepts: Readonly<Record<string, string>>): { compatibility?: string } {
+  const r = accepts[refTag(ref)];
+  return r ? { compatibility: r } : {};
 }
 // The configurations a drawn block or route is written as: its offering's consume entries (values through its settings),
 // else the reference it is named by (its snippet's, its catalog row's, or the bare name drawn, when the catalog holds no row
@@ -310,7 +312,7 @@ function configsOf(o: Off | undefined, drawn: string, vals: Record<string, strin
   const cfgs = o ? (requestEdit(o, vals).add_configuration_refs as Record<string, unknown>[] | undefined) : undefined;
   return cfgs?.length ? cfgs : [{ ref: o?.snippet?.ref || o?.ref || drawn, required: true, ...(Object.keys(vals).length ? { values: vals } : {}) }];
 }
-export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Readonly<Record<string, string>>, where?: Where): { edit: Record<string, unknown>; wait: boolean } {
+export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Readonly<Record<string, string>>, where?: Where, accepts: Readonly<Record<string, string>> = {}): { edit: Record<string, unknown>; wait: boolean } {
   const out: Record<string, unknown> = ownEdit(s);
   let wait = false;
   const push = (k: string, v: unknown) => ((out[k] ??= []) as unknown[]).push(v);
@@ -354,7 +356,7 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
     } else if (e.kind === 'dep') {
       // a call to a service drawn new here waits for its first revision; one the registry holds no contract of is a
       // dependency by name, which the kernel resolves in the fleet (pactoVersion 2.5) or refuses: its plan judges it
-      if (refs[t.name]) push('add_dependencies', { name: t.name, ref: refs[t.name], required: true, ...callRange(refs[t.name]) });
+      if (refs[t.name]) push('add_dependencies', { name: t.name, ref: refs[t.name], required: true, ...callRange(refs[t.name], accepts) });
       else if (isNew(t)) wait = true;
       else push('add_dependencies', { name: t.name, required: true });
     }
@@ -441,12 +443,12 @@ export function pickMatch(raw: string, names: readonly string[]): string {
 // Every block change the canvas makes, in the order the plan reads best (the ordered publish orders them again by kind):
 // each new service's start, then each service's edit. A new service's edit needs its first revision published, and a
 // call needs the called service's, so they wait for the next round (later).
-export function changesOf(c: Canvas, offs: readonly Off[], refs: Readonly<Record<string, string>>, where?: Where): { now: BlockChangeBody[]; later: BlockChangeBody[] } {
+export function changesOf(c: Canvas, offs: readonly Off[], refs: Readonly<Record<string, string>>, where?: Where, accepts: Readonly<Record<string, string>> = {}): { now: BlockChangeBody[]; later: BlockChangeBody[] } {
   const now: BlockChangeBody[] = [], later: BlockChangeBody[] = [];
   for (const s of c.nodes.filter((n) => n.kind === 'service')) {
     // a new service from a golden path is the golden-path kind's start (block.KindGoldenPath), every other start the service's
     if (isNew(s)) now.push({ kind: s.start!.k === 'golden-path' ? 'golden-path' : 'service', name: s.name, ...(s.owner ? { owner: s.owner } : {}), start: startBody(s)!, origin: 'canvas' } as BlockChangeBody);
-    const { edit, wait } = serviceEdit(c, s, offs, refs, s.name === c.scope ? where : undefined);
+    const { edit, wait } = serviceEdit(c, s, offs, refs, s.name === c.scope ? where : undefined, accepts);
     if (Object.keys(edit).length || wait) (isNew(s) || wait ? later : now).push({ kind: 'service', name: s.name, edit, origin: 'canvas' } as BlockChangeBody);
   }
   return { now, later };
