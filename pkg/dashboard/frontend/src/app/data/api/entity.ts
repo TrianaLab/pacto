@@ -651,7 +651,7 @@ export type ContractModel = {
   ifaces: (Row & { name: string; type: string; ref: string; visibility: string; ops: number | null })[];
   // the operations derived from the interface documents (a bounded preview: opsShown of the ops counts)
   operations: { iface: string; method: string; path: string; summary: string; mutating: boolean }[];
-  deps: Dep[]; hiddenDeps: number; configs: { name: string; ref: string; schema: string; required: boolean }[];
+  deps: Dep[]; hiddenDeps: number | null; configs: { name: string; ref: string; schema: string; required: boolean }[];
   findings: { severity: string; code: string; path: string; message: string }[]; stages: { name: string; status: string }[];
   readiness: { score: number; minScore: number; expires: string; expired: boolean } | null;
   metadata: { key: string; value: string }[]; history: HistoryWindow | null; code: CodeSpec;
