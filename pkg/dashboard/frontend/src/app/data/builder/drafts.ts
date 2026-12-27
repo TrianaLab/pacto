@@ -41,7 +41,9 @@ export function pendingAt(l: BlockDraftList | null, w: Where, local: LocalDraft[
   const here = (l.drafts ?? []).filter((d) => listsOn(d, w));
   const keys = new Set(local.map((x) => x.key));
   const elsewhere: Elsewhere[] = [
-    ...(l.drafts ?? []).filter((d) => !listsOn(d, w)).map((d) => ({ key: d.id, title: draftTitle(d), href: draftHref(d) })),
+    // R16-07 (RC46): elsewhere names the person's own drafts of other objects (another author's draft is listed on its own
+    // object's page, under its author, never as one of yours here)
+    ...(l.drafts ?? []).filter((d) => !listsOn(d, w) && (!me || samePerson(d.author, me))).map((d) => ({ key: d.id, title: draftTitle(d), href: draftHref(d) })),
     ...allLocal(me).filter((x) => !keys.has(x.key)),
   ];
   return { rows: here.filter((d) => !isFiled(d)), filed: here.filter(isFiled), more: !!l.nextCursor, scope: draftObject(w), elsewhere };
@@ -77,7 +79,7 @@ const asDraft = (r: Rec) => (isNew(r) ? { kind: 'service', name: nameOf(r), orig
 // R12-06 (RC46): a canvas draft is listed only by the service it edits (its scope, or the service it draws), never by the
 // canvas id an older page filed it under ("Your changes to cvmw98bt2dh", whose link opened Service not found)
 const drawsService = (r: Rec) => r.kind !== 'canvas' || !!(r.value as CanvasV)?.scope || !!(r.value as CanvasV)?.nodes?.some((n) => n.kind === 'service' && !!n.name);
-const listable = (r: Rec, me: string) => !!EDIT_AT[r.kind] && theirs(r, me) && drawsService(r) && (!!r.target?.name || r.kind === 'wizard');
+const listable = (r: Rec, me: string) => !!EDIT_AT[r.kind] && store.unsent(r) && theirs(r, me) && drawsService(r) && (!!r.target?.name || r.kind === 'wizard');
 const toLocal = (r: Rec): LocalDraft => ({ key: store.recId(r), kind: r.kind, name: r.name, title: localTitle(r), href: EDIT_AT[r.kind](r), at: store.startedAt(r) });
 const allLocal = (me: string): LocalDraft[] => store.all().filter((r) => listable(r, me)).sort((a, b) => b.at - a.at).map(toLocal);
 export function localAt(w: Where, me = session.data?.user ?? ''): LocalDraft[] {

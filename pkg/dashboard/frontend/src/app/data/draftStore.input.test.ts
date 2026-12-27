@@ -76,3 +76,17 @@ it('Pending drafts heads only the proposals it counts: an unsent draft is listed
   expect(g.querySelector('[data-pd-count]'), 'no served figure heads a list of unsent drafts').toBeNull();
   unmount(app); session.data = null; vi.restoreAllMocks();
 });
+
+// R16-07 (RC46): the page moving its own address in answer to the person's input (the builder's picker: Enter on a service
+// opens its builder with the door's add=) keeps that input for the address it opens, so the door's change is kept as the
+// draft the builder says it is; an address reached with no input still creates nothing
+it('an address the page opens in answer to an input keeps that input; one reached without input creates nothing', async () => {
+  const hop = () => new Promise<void>((r) => window.addEventListener('hashchange', () => r(), { once: true }));
+  document.body.dispatchEvent(new Event('keydown', { bubbles: true }));
+  let moved = hop(); store.go('#/services/payments-worker?edit=1&add=cache&r=1607'); await moved;
+  expect(store.mayCreate(), 'the input that asked for the address').toBe(true);
+  moved = hop(); location.hash = '#/services/payments-worker?edit=1&r=1607b'; await moved;
+  expect(store.mayCreate(), 'an address reached with no input of its own').toBe(false);
+  moved = hop(); store.go('#/services/payments-worker?edit=1&r=1607c'); await moved;
+  expect(store.mayCreate(), 'go with no input carries none').toBe(false);
+});

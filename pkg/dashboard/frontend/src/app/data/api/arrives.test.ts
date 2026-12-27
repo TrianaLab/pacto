@@ -29,7 +29,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json' with { type: 'json' };
 const SETG_N = SETG.length;
-import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfPickKey, cfAcceptHref, cfChartPick, releasesOf, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edRebase, cfSave } from './arrives.ts';
+import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfPickKey, cfAcceptHref, cfChartPick, releasesOf, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edAskedDraft, edRebase, cfSave } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json' with { type: 'json' };
 import { ui } from '../../ui.svelte.ts';
@@ -1137,13 +1137,13 @@ describe('the platform map draft store (W02, RC46)', () => {
     const d = edLoad(m);
     insert(d, 'new-1', 'test'); edSave(d);
     expect(edDiff(m, d)).toEqual(['Add environment new-1 to web after test']);
-    expect(edPending(m, d)).toHaveLength(1);
+    expect(edPending(m, d, edAskedDraft())).toHaveLength(1);
     edAsked(d);
     const again = edLoad(m);
     expect(again.envs.map((e) => e.id)).toContain('new-1'); // the asked environment stays: the page never focuses a missing one
-    expect(edPending(m, again)).toEqual([]);
+    expect(edPending(m, again, edAskedDraft())).toEqual([]);
     insert(again, 'new-2', 'new-1'); edSave(again);
-    expect(edPending(m, again)).toEqual(['Add environment new-2 to web after new-1']);
+    expect(edPending(m, again, edAskedDraft())).toEqual(['Add environment new-2 to web after new-1']);
     expect(edDiff(m, again)).toHaveLength(2); // the second ask's summary holds both
     edSave(null);
     expect(edLoad(m).envs.map((e) => e.id)).not.toContain('new-1');

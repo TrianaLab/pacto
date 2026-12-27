@@ -564,8 +564,9 @@ export function edLoad(m: NonNullable<PlatformMap>): EdDraft {
   return draft;
 }
 // The draft's changes not yet asked for: what the unsaved bar counts, each change once (an ask already holds the rest).
-export function edPending(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
-  const a = edRead()?.asked; if (!a) return edDiff(m, d);
+// asked: what an ask holds of this same draft (R16-07: never another draft's), null when nothing was asked
+export function edPending(m: NonNullable<PlatformMap>, d: EdDraft, a: EdDraft | null): string[] {
+  if (!a) return edDiff(m, d);
   const held = new Set(edDiff(m, a));
   return edDiff(m, d).filter((t) => !held.has(t));
 }
