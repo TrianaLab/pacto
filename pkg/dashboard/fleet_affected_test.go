@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
@@ -125,5 +126,22 @@ func TestAffectedRouteGates(t *testing.T) {
 	got = ProductAffected{}
 	if getJSON(t, mapServer(t, Options{Fleet: fleetOf(q)})+path, http.StatusOK, &got); got.GatesUnread != delivery.GatesUnread {
 		t.Errorf("a host with no delivery says so: %q", got.GatesUnread)
+	}
+	// root-cause debt 3: where blocks are served, the platform map and its gate blocks are what a promote judges by too;
+	// a map that cannot be read judges nothing, since a gate block on it may refuse what the Stages pass
+	f = &fakeDelivery{stages: []delivery.StageObject{st}, policy: pol}
+	pm := block.Block{Kind: block.KindLadder, Name: "platform-map", Ref: block.Ref{Repo: "reg.io/acme/platform-map", Digest: "sha256:pm"},
+		Files: map[string][]byte{"ladder.yaml": []byte("ladders:\n  - name: main\n    path: [eu-test, eu-prod]\n    gates:\n      eu-test>eu-prod: [cves]\n")}}
+	cves := block.Block{Kind: block.KindPolicy, Name: "cves", Ref: block.Ref{Repo: "reg.io/acme/cves", Digest: "sha256:cves"},
+		Files: map[string][]byte{"policy.yaml": []byte("type: vulnerability\nminSeverity: low\n")}}
+	with := NewServer(Options{Fleet: fleetOf(q), Blocks: block.NewKernel(block.Options{Registry: &testBlocks{blocks: []block.Block{pm, cves}}}),
+		Delivery: func(*http.Request) (DeliveryAPI, error) { return f, nil }}).AffectedGates(context.Background())
+	if with.Unread != "" || with.Map == nil || with.Blocks["cves"]["minSeverity"] != "low" {
+		t.Errorf("the map and its gate blocks are read: %+v", with)
+	}
+	down := NewServer(Options{Fleet: fleetOf(q), Blocks: block.NewKernel(block.Options{Registry: &kindBlocks{kind: block.KindLadder}}),
+		Delivery: func(*http.Request) (DeliveryAPI, error) { return f, nil }}).AffectedGates(context.Background())
+	if down.Unread != delivery.GatesUnread {
+		t.Errorf("a map that cannot be read judges nothing: %+v", down)
 	}
 }

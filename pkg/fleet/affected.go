@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
@@ -106,7 +107,7 @@ type AffectedItem struct {
 	Scanner     string             `json:"scanner,omitempty"`
 	// Gates are the promotion gate's own verdicts (R15-fields): set by
 	// delivery.AffectedGates.Judge, never by Affected.
-	Gates []AffectedGate `json:"gates,omitempty" doc:"What pacto.vulnerabilities says of the revision on each Stage of its service that declares gates.vulnerabilities, once per environment: the verdict a promote there gets now"`
+	Gates []AffectedGate `json:"gates,omitempty" doc:"What pacto.vulnerabilities says of the revision on each Stage of its service that runs it (its gates.vulnerabilities, or a vulnerability gate block on the platform map's step into it), once per environment: the verdict a promote there gets now, the worst when both run"`
 
 	rev       *ContractRevision
 	consumers []ServiceKey
@@ -159,6 +160,15 @@ type AffectedGate struct {
 // revision: what the promotion gate judges.
 func (it AffectedItem) Evidence() (vuln.Evidence, []vuln.Exception) {
 	return revisionEvidence(it.rev), it.rev.exceptions
+}
+
+// Contract is the item's revision's contract, nil when it was not read:
+// the ladder a promote of it follows is the one its service names.
+func (it AffectedItem) Contract() *contract.Contract {
+	if it.rev == nil {
+		return nil
+	}
+	return it.rev.Contract
 }
 
 // AffectedConsumers are the services that declare a dependency on the

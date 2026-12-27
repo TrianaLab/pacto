@@ -78,6 +78,10 @@ func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 	}
 }
 
+// gateTypeVulnerability is the type of a gate block pacto.vulnerabilities
+// judges.
+const gateTypeVulnerability = "vulnerability"
+
 // gateType is the type g declares, "" when it was not read.
 func gateType(g DeclaredGate) string {
 	t, _ := g.Values["type"].(string)
@@ -117,17 +121,17 @@ func declaredVerdict(ctx context.Context, in PlanInput, p *Plan, g DeclaredGate)
 		return windowVerdict(g.Values, in.Now)
 	case "progressive":
 		return progressiveVerdict(ctx, in, p, g)
-	case "vulnerability":
-		return vulnerabilityVerdict(ctx, in, vulnerabilityGateOf(g.Values))
+	case gateTypeVulnerability:
+		return vulnerabilityVerdict(ctx, in, VulnerabilityGateOf(g.Values))
 	}
 	return unknown("Pacto has no evaluator for a " + gateType(g) + " gate yet, so it is unknown")
 }
 
-// vulnerabilityGateOf is the pacto.vulnerabilities tuning a vulnerabilities
+// VulnerabilityGateOf is the pacto.vulnerabilities tuning a vulnerabilities
 // gate block declares: the same fields as a Stage's gates.vulnerabilities,
 // judged by the same evaluator, so the gate reads the same on the map step
 // and on one Stage.
-func vulnerabilityGateOf(values map[string]any) VulnerabilityGate {
+func VulnerabilityGateOf(values map[string]any) VulnerabilityGate {
 	sev, _ := values["minSeverity"].(string)
 	age, _ := values["maxScanAge"].(string)
 	return VulnerabilityGate{MinSeverity: sev, MaxScanAge: age}

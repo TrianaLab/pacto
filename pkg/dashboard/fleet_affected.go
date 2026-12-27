@@ -93,8 +93,10 @@ func (s *Server) AffectedGates(ctx context.Context) delivery.AffectedGates {
 }
 
 // affectedGates reads, as the caller, what the vulnerability gates judge an
-// affected answer by (R15-fields): their Stages and the published policy's
-// vulnerability settings, as a promote's plan reads them.
+// affected answer by (R15-fields): their Stages, the published policy's
+// vulnerability settings and, where blocks are served, the platform map and
+// its gate blocks, as a promote's plan reads them. A map that cannot be read
+// judges nothing: a gate block on it may refuse what the Stages pass.
 func (s *Server) affectedGates(ctx context.Context) delivery.AffectedGates {
 	if s.opts.Delivery == nil {
 		return delivery.AffectedGates{Unread: delivery.GatesUnread}
@@ -111,5 +113,12 @@ func (s *Server) affectedGates(ctx context.Context) delivery.AffectedGates {
 	if err != nil {
 		return delivery.AffectedGates{Unread: delivery.GatesUnread}
 	}
-	return delivery.AffectedGates{Stages: stages, Defaults: caller.Policy.Vulnerabilities}
+	g := delivery.AffectedGates{Stages: stages, Defaults: caller.Policy.Vulnerabilities}
+	if s.opts.Blocks != nil {
+		var ok bool
+		if g.Map, g.Blocks, ok = s.mapGates(ctx); !ok {
+			return delivery.AffectedGates{Unread: delivery.GatesUnread}
+		}
+	}
+	return g
 }

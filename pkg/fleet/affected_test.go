@@ -430,3 +430,18 @@ func TestNewerRevisionFirstEitherWay(t *testing.T) {
 		t.Fatalf("newer first: got %d and %d", newerRevisionFirst(cur, old), newerRevisionFirst(old, cur))
 	}
 }
+
+// TestAffectedItemContract: an item names its revision's contract and its
+// evidence, what a promote of it reads; a hand-made item names none.
+func TestAffectedItemContract(t *testing.T) {
+	it := secItem(t, secAffected(t, securityFleet(t), AffectedQuery{Query: "CVE-2026-0001"}), "payments", "1.0.0")
+	if c := it.Contract(); c == nil || c.Service.Name != "payments" {
+		t.Errorf("the revision's contract: %+v", c)
+	}
+	if ev, _ := it.Evidence(); len(ev.Images) == 0 {
+		t.Errorf("the revision's evidence: %+v", ev)
+	}
+	if (AffectedItem{}).Contract() != nil {
+		t.Error("an item with no revision names no contract")
+	}
+}
