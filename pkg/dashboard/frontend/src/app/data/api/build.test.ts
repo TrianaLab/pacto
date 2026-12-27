@@ -27,7 +27,8 @@ describe('the live name check', () => {
     expect(envNameCheck(edFrom(map()), 'Staging').like?.name).toBe('staging');
     expect(envNameCheck(edFrom(map()), '')).toEqual({});
     expect(envNameCheck(edFrom(map()), 'qa')).toEqual({});
-    expect(envNameCheck(edFrom(map()), 'Bad Name').err?.[0]).toBe('NameInvalid');
+    // R15-forms: whether it is a name at all is the server's name rule (POST /api/field-check), never judged here
+    expect(envNameCheck(edFrom(map()), 'Bad Name')).toEqual({});
   });
 });
 

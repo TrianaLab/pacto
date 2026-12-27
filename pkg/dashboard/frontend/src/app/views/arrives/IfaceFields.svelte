@@ -6,6 +6,8 @@
   // plan interface/<name> --set and pacto_block_plan make, through the one Review and publish (ChangeFlow). Who may not
   // change the interface proposes the field to its owning team, as every kernel change does (kit/propose.ts).
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
+  import { FieldCheck, CHECKING } from '../../kit/fieldCheck.svelte.ts';
+  import { planChange } from '../../data/flows/reads.ts';
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import { proposalOf } from '../../kit/propose.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
@@ -15,12 +17,20 @@
   let f = $state(''), type = $state('string'), about = $state(''), def = $state(''), perEnv = $state(false);
   const key = $derived(f.trim());
   // a field name the kernel takes as a property: a letter, then letters, digits or dashes
-  const bad = $derived(key && !/^[a-zA-Z][a-zA-Z0-9-]*$/.test(key) ? 'A field name starts with a letter and holds only letters, digits and dashes.' : '');
+
   const prop = $derived(proposalOf(owner || PLATFORM, `the interface ${name}`));
   // the default as its type reads it; one that does not read as the type is said at the field, never planned
-  const dv = $derived(type === 'boolean' ? def === 'true' : type === 'integer' ? (/^-?\d+$/.test(def.trim()) ? Number(def.trim()) : null) : def.trim() || null);
-  const why = $derived(!key ? 'Name the field first.' : bad || (dv === null ? (type === 'integer' ? 'Give the default as a whole number.' : 'Give the default a team that sets nothing gets.') : ''));
-  const edit = $derived<Record<string, unknown>>(why ? {} : { [`core.properties.${key}`]: { type, default: dv, 'x-pacto-tier': perEnv ? 'tunable' : 'contract', ...(about.trim() ? { description: about.trim() } : {}) } });
+  // the default as typed, a number where the field holds one: the interface's own check judges both the name and whether
+  // the default is what the field holds (R15-forms: edit.core.properties.<field>), never a rule here
+  const dv = $derived(type === 'boolean' ? def === 'true' : def.trim() === '' ? null : type === 'integer' && !Number.isNaN(Number(def.trim())) ? Number(def.trim()) : def.trim());
+  const draft = $derived<Record<string, unknown>>(!key || dv === null ? {} : { [`core.properties.${key}`]: { type, default: dv, 'x-pacto-tier': perEnv ? 'tunable' : 'contract', ...(about.trim() ? { description: about.trim() } : {}) } });
+  const fc = new FieldCheck(() => { if (!Object.keys(draft).length) return null; const c = { kind: 'interface', name, edit: $state.snapshot(draft) }; return () => planChange(c as never).then((r) => r.refusals ?? []); }, (path) => (path.startsWith('edit.core.properties.') ? 'name' : ''));
+  // a refusal of the default names it first (the default of <field> is no ...): it shows at the default
+  const bad = $derived(fc.of('name').startsWith('the default') ? '' : fc.of('name'));
+  const badDefault = $derived(fc.of('name').startsWith('the default') ? fc.of('name') : '');
+  const checking = $derived(fc.pending);
+  const why = $derived(!key ? 'Name the field first.' : dv === null ? 'Give the default a team that sets nothing gets.' : checking ? CHECKING : bad || badDefault || (fc.failed ? fc.result.why : ''));
+  const edit = $derived<Record<string, unknown>>(why ? {} : draft);
   const flow = createBlockFlow(() => (why ? { code: 'ParameterRequired', message: why } : [{ kind: 'interface', name, edit: $state.snapshot(edit) }]), { propose: () => prop?.team ?? '' });
   const sentences = $derived<Sentence[]>(why ? [] : [{ text: `Add the field ${key} (${TYPES.find((t) => t[0] === type)?.[1]}), ${String(dv)} unless a team sets it${perEnv ? ', and it may differ per environment' : ''}${about.trim() ? `: ${about.trim()}` : ''}`, remove: () => { f = ''; flow.reset(); } }]);
   const changed = () => flow.reset();
@@ -36,7 +46,7 @@
     <label class="fld"><span>What it holds</span><select data-iff="type" bind:value={type} onchange={changed}>{#each TYPES as [v, w] (v)}<option value={v}>{w}</option>{/each}</select></label>
     <label class="fld"><span>What teams read beside it (optional)</span><input data-iff="about" bind:value={about} oninput={changed} placeholder="e.g. how many days backups are kept" autocomplete="off"></label>
     {#if type === 'boolean'}<label class="fld"><span>Default</span><select data-iff="default" bind:value={def} onchange={changed}><option value="false">no</option><option value="true">yes</option></select></label>
-    {:else}<label class="fld"><span>Default, for a team that sets nothing</span><input data-iff="default" bind:value={def} oninput={changed} inputmode={type === 'integer' ? 'numeric' : undefined} autocomplete="off"></label>{/if}
+    {:else}<label class="fld"><span>Default, for a team that sets nothing</span><input data-iff="default" bind:value={def} oninput={changed} inputmode={type === 'integer' ? 'numeric' : undefined} autocomplete="off" aria-invalid={badDefault ? 'true' : undefined} aria-describedby={badDefault ? 'iff-bad-d' : undefined}></label>{#if badDefault}<p class="more err" id="iff-bad-d" role="alert">{badDefault}</p>{/if}{/if}
     <label class="cb-f"><input type="checkbox" data-iff="tier" bind:checked={perEnv} onchange={changed}> It may differ per environment</label>
   </div>{/snippet}
   <ChangeFlow {flow} owner={owner || PLATFORM} kind="interface" {name} home="#/build/catalog?open=interface" {sentences} edit={form} what="field" blocked={why} />

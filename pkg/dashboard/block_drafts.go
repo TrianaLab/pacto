@@ -444,7 +444,7 @@ func (s *Server) draftBase(ctx context.Context, d blockdraft.Draft, p block.Plan
 // revision; one that removes a block, or changes an
 // installation's own document, says what it changes otherwise (changed).
 func (s *Server) planBase(ctx context.Context, c block.Change, p block.Plan, out *BlockPlan) error {
-	if c.Action != "" && c.Action != block.ActionEdit {
+	if c.Action != "" && c.Action != block.ActionEdit && c.Action != block.ActionCreate {
 		return nil
 	}
 	// audit r3 W02 (RC46): a whole document (the platform map, a gate, settings) diffs against its

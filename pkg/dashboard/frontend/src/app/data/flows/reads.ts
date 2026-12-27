@@ -2,7 +2,7 @@
 // Settings, the catalog and the cluster and source forms makes goes through here, so no page outside data/ talks to the
 // raw client (facts.arch.test.ts 'raw'). The reads below are the ones only the flows make; the rest are the data layer's
 // own selectors, named here once for the flows.
-import { api, type BlockChangeBody } from '../../../lib/api.ts';
+import { api, type BlockChangeBody, type FieldCheckBody } from '../../../lib/api.ts';
 
 // readBlock: one block (its document, or the detail asked: input_schema, setup)
 export const readBlock = (q: Parameters<typeof api.blockGet>[0]) => api.blockGet(q);
@@ -10,6 +10,8 @@ export const readBlock = (q: Parameters<typeof api.blockGet>[0]) => api.blockGet
 export const listBlocks = (q: Parameters<typeof api.blockList>[0]) => api.blockList(q);
 // planChange: the server's plan of a change before anything is written; a proposal plans as a draft for the owning team
 export const planChange = (c: BlockChangeBody, proposing = false) => (proposing ? api.blockDraftAskPlan(c) : api.blockPlan(c));
+// checkField (R15-forms): one value judged by a server field rule (POST /api/field-check: a name, a reason, a selector)
+export const checkField = (body: FieldCheckBody) => api.fieldCheck(body);
 // The newest settings declaration's values, which a form reads to state its rule before anything is typed (R7-30, R15-09:
 // the plan check judges against the same declaration); null when it cannot be read
 type SettingsValues = { sources?: { allowedHosts?: string[] }; delivery?: { gates?: { providers?: { name?: string }[] } } };

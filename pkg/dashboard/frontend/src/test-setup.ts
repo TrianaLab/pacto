@@ -97,3 +97,11 @@ afterEach(() => { const seen = depthSeen.splice(0); if (seen.length) throw new E
 // data/draftStore.ts creates a draft only after a person's input on the page; a unit test that saves one by hand needs no
 // event (draftStore.input.test.ts turns this off to prove the rule)
 (globalThis as { __pactoDraftsFree?: boolean }).__pactoDraftsFree = true;
+
+/**
+ * R15-forms: the field rules (POST /api/field-check) are the server's, proven in Go (pkg/validation TestFieldRules) and
+ * against every form by the parity cases (kit/fieldCheck.parity.test.ts). In the unit run the check answers no refusal,
+ * as a server does for a value that holds; a test that needs a refusal answers it itself (vi.spyOn(api, 'fieldCheck')).
+ */
+import { api } from './lib/api.ts';
+api.fieldCheck = async () => ({ refusals: [] });

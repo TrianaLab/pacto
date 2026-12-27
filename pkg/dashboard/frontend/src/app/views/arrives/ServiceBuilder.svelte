@@ -17,6 +17,7 @@
   import { publishSigned } from '../../data/freshSignIn.ts';
   import { toast, nav } from '../../ui.svelte.ts';
   import { untrack, tick, setContext } from 'svelte';
+  import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
   import { ladderRows } from '../../iso/scenes.ts';
   import { actor, session } from '../../../lib/session.svelte.ts';
   import { mayPublish, mayDraft, mayNew, ownWant, mineTeam, PLATFORM, teamRef } from '../../data/builder/perm.ts';
@@ -75,7 +76,7 @@
   import { toastAct, mayNow, may, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
-  import { gwCovered, coveredSchema, tlsVarsOn, expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { gwCovered, coveredSchema, tlsVarsOn, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -589,7 +590,7 @@
   const fresh = $derived(!!me && !embedded && !me.pub);
   // R18-35 (RC08, one draft): a new service's name as it is typed, before the field is left: the title and its label on
   // the drawing read it live
-  const typed = (n: CNode) => (n.id === sel && n.kind === 'service' && isNewN(n) && svcV.name && validName(svcV.name) ? svcV.name : n.name);
+  const typed = (n: CNode) => (n.id === sel && n.kind === 'service' && isNewN(n) && svcV.name?.trim() ? svcV.name.trim() : n.name);
   // R6-24 (RC25): the heading and the trail's last part, from the door alone (kit/doors.ts doorTitle, doorSaid)
   const intentSaid = $derived(doorSaid(qp, scope, embedded, fresh));
   const h1 = $derived(doorTitle(qp, scope, fresh, me ? typed(me) : scope));
@@ -1453,11 +1454,20 @@
   // a block with nothing to produce has no Produces tab: selecting it after one that had shows its Settings, never no tab
   $effect(() => { if (selN && tab === 'produces' && !renderOf(selN).length) tab = 'settings'; });
   const changeOf = (n: CNode) => { try { const cs = changes(); return Array.isArray(cs) ? cs.filter((x) => x.name === (n.kind === 'service' ? n.name : node(c, ownerOf(c, n.id) ?? '')?.name)) : []; } catch { return []; } };
-  // an empty or invalid name is said at the field and keeps the draft (and its name) until a valid one is typed
-  let nameErr = $state('');
-  const nameWhy = (v: string) => (!v.trim() ? 'Give it a name: lower-case letters, digits and dashes.' : !validName(v.trim()) ? 'Use lower-case letters, digits and dashes, at most 63, starting and ending with a letter or digit.' : c.nodes.some((x) => x.name === v.trim() && x.id !== sel) ? `${v.trim()} is taken here: pick another name.` : '');
-  const rename = (n: CNode, v: string) => { nameErr = nameWhy(v); if (nameErr) return; v = v.trim(); if (v === n.name) return; const was = n.name === scope, old = n.name; edit(() => { n.name = v; if (was) c.scope = v; }); if (was) scope = v; say(`Renamed ${old} to ${v}.`); };
-  $effect(() => { void sel; nameErr = ''; });
+  // R15-forms (RC05): a name is judged by the server's name rule (POST /api/field-check) as it is typed, and one another
+  // block of this drawing holds is taken here; the draft keeps its name until the check passes the one typed (apply: the
+  // field was left), so an empty or invalid name is said at the field and never renames anything
+  let renaming = $state<{ id: string; v: string; apply: boolean } | null>(null);
+  const rc = new FieldCheck(() => (renaming ? ruleCheck('name', 'block', renaming.v, 'name') : null));
+  const takenHere = (id: string, v: string) => c.nodes.some((x) => x.name === v.trim() && x.id !== id);
+  const nameErr = $derived(renaming ? rc.of('name') || rc.failed || (takenHere(renaming.id, renaming.v) ? `${renaming.v.trim()} is taken here: pick another name.` : '') : '');
+  const rename = (n: CNode, v: string) => { renaming = { id: n.id, v, apply: true }; };
+  $effect(() => {
+    const r = renaming; if (!r?.apply || rc.pending || nameErr) return;
+    const n = c.nodes.find((x) => x.id === r.id), v = r.v.trim();
+    untrack(() => { renaming = null; if (!n || v === n.name) return; const was = n.name === scope, old = n.name; edit(() => { n.name = v; if (was) c.scope = v; }); if (was) scope = v; say(`Renamed ${old} to ${v}.`); });
+  });
+  $effect(() => { void sel; untrack(() => (renaming = null)); });
   const setPorts = (n: CNode, ps: Port[]) => edit(() => { n.ports = ps; });
   // a service's own fields in the shared SchemaForm (cold test 5 C12): what the form shows, set again when another block is
   // selected or Undo replaces the drawing
@@ -1716,7 +1726,7 @@
           {:else if backupKind(selN) && can && (!selN.pub || (!dependsOnly(selN) && c.edges.some((e) => e.kind === 'claim' && e.to === selN.id)))}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}{#if can}{#each attachActs(selN) as a (a)}<button type="button" class="btn sm cb-attachact" data-cb-attachact={a} title="Adds {a} on {selN.name}" onclick={() => attachTo(a, selN)}>Add {a}</button>{/each}{@render attachWhy(selN)}{/if}
           {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}{#key selN.id}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; selN.changed = true; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager={selN.pub || !missKeysOf(selN).length} proposed={!selN.pub && !!missKeysOf(selN).length} quiet={!!missKeysOf(selN).length} addable={depAddable} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/key}{/if}
         {:else if selN.pub}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}.</p>
-        {:else}<label class="cb-f">Name <input value={selN.name} data-cb-name-input aria-invalid={nameErr ? 'true' : undefined} aria-describedby="cb-name-err" oninput={(e) => { nameErr = nameWhy(e.currentTarget.value); }} onchange={(e) => rename(selN, e.currentTarget.value)} /></label>
+        {:else}<label class="cb-f">Name <input value={selN.name} data-cb-name-input aria-invalid={nameErr ? 'true' : undefined} aria-describedby="cb-name-err" oninput={(e) => { if (selN) renaming = { id: selN.id, v: e.currentTarget.value, apply: false }; }} onchange={(e) => rename(selN, e.currentTarget.value)} /></label>
           {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr} {selN.name} keeps its name until then.</p>{/if}
           {#if selOff}
             <!-- cold test 12 C1: one sentence and one action for a block connected to nothing, the same rule publishing reads -->

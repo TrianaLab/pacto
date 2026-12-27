@@ -9,7 +9,8 @@ import type { Route } from '../../router.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); });
-const settle = async () => { for (let i = 0; i < 20; i++) { await tick(); await new Promise((ok) => setTimeout(ok, 0)); } flushSync(); };
+// R15-forms: the field check answers after CHECK_MS, so a settle waits it out
+const settle = async () => { for (let i = 0; i < 20; i++) { await tick(); await new Promise((ok) => setTimeout(ok, 0)); } await new Promise((ok) => setTimeout(ok, 300)); for (let i = 0; i < 5; i++) { await tick(); await new Promise((ok) => setTimeout(ok, 0)); } flushSync(); };
 const src0 = { providers: { meta: { sources: [] }, providers: [] }, sources: [], clusters: { hub: { uid: 'h', name: 'eu-prod' }, clusters: [] }, caps: null };
 
 it('R12-08: publish then the done address renders the result, never an update-depth loop', async () => {

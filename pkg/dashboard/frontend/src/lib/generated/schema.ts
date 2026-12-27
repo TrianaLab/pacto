@@ -1048,6 +1048,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/field-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check one value by a field rule
+         * @description Judges one value by the field rule every write applies to it (a name, a reason): its refusal with its code, or none. Writes nothing.
+         */
+        post: operations["field-check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/accept": {
         parameters: {
             query?: never;
@@ -2853,10 +2873,10 @@ export interface components {
             /** @description On a service with no start, the exception its owner accepts for one vulnerability in the newest published version */
             acceptVulnerability?: components["schemas"]["BlockAcceptVulnerability"];
             /**
-             * @description What the change does to the block; edit when empty
+             * @description What the change does to the block; edit when empty. create makes a new block: a data source whose name another holds is refused with NameTaken
              * @enum {string}
              */
-            action?: "edit" | "delete" | "retire";
+            action?: "create" | "edit" | "delete" | "retire";
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
             /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs) and attach, [{attachable, target}], which sets each attachable configuration's name at the input its target configuration takes (an empty target attaches to the service itself) or refuses AttachmentNotAccepted; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
@@ -3227,10 +3247,10 @@ export interface components {
             /** @description On a service with no start, the exception its owner accepts for one vulnerability in the newest published version */
             acceptVulnerability?: components["schemas"]["BlockAcceptVulnerability"];
             /**
-             * @description What the change does to the block; edit when empty
+             * @description What the change does to the block; edit when empty. create makes a new block: a data source whose name another holds is refused with NameTaken
              * @enum {string}
              */
-            action?: "edit" | "delete" | "retire";
+            action?: "create" | "edit" | "delete" | "retire";
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
             /** @description The change set the publish belongs to, so the audit records of one action read as one entry: 1 to 64 letters, digits, dots, dashes or underscores. In POST /api/block/publish/set it is the set's, or absent */
@@ -6358,6 +6378,23 @@ export interface components {
              * @enum {string}
              */
             type: "publish" | "promotion" | "approval" | "ownership" | "status";
+        };
+        FieldCheck: {
+            /** @description The rule's refusal of the value, at the path the request names; empty when it holds */
+            refusals: components["schemas"]["Refusal.Refusal"][] | null;
+        };
+        FieldCheckInputBody: {
+            /** @description The field the refusal names; value when empty */
+            path?: string;
+            /**
+             * @description The field rule: name (a Kubernetes name), reason (the reason a record keeps) or selector (a cluster label selector, label=value)
+             * @enum {string}
+             */
+            rule: "name" | "reason" | "selector";
+            /** @description The value as typed */
+            value: string;
+            /** @description What the value names (a cluster, an environment) or what the reason answers (why you reject it) */
+            what: string;
         };
         "Finding.EvidenceRef": {
             collector?: string;
@@ -19205,6 +19242,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Facts.Answer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "field-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FieldCheckInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldCheck"];
                 };
             };
             /** @description Error */

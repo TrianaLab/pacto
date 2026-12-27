@@ -2,7 +2,6 @@
 // and the environments), the first-run page, Settings, a vulnerability and a repository. Each page draws the
 // frame and what the API answers today; every control the API cannot back yet shows the arrives-with block, which names
 // the story that brings it in product words. Nothing is seeded: a read that fails leaves its figure unknown.
-import { validName } from '../../kit/validation.ts';
 import { servicesQ } from '../population.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
 import { possessive } from '../../kit/words.ts';
@@ -657,10 +656,8 @@ export function availIn(d: EdDraft | null, map: PlatformMap, cat: Catalog | null
 }
 // One environment's edits in the draft (#600 M15i), the only ones the dashboard makes: the environment panel calls them
 // from Build and from Delivery alike. Each answers the refusal it hits at the field, and then the draft is unchanged.
-const ENV_NAME = { test: validName };
 export function edRenameEnv(x: EdDraft, id: string, v: string): EdErr | null {
   v = v.trim();
-  if (!ENV_NAME.test(v)) return ['NameInvalid', `${v || 'An empty name'} is no name: lowercase letters, digits and dashes, at most 63.`];
   if (x.envs.some((e) => e.id !== id && sameName(e.name, v))) return ['NameTaken', `${v} is already the name of another environment.`];
   const e = x.envs.find((y) => y.id === id); if (!e) return ['NotFound', `No environment ${id} in the draft.`];
   e.name = v; return null;
@@ -775,7 +772,6 @@ export function edTryPath(d: EdDraft, _lid: string, path: string[]): EdErr | nul
 // Path to production and Delivery alike. Each answers the refusal it hits at the field, and then the draft is unchanged.
 export function edRenameLadder(x: EdDraft, lid: string, v: string): EdErr | null {
   v = v.trim();
-  if (!ENV_NAME.test(v)) return ['NameInvalid', `${v || 'An empty name'} is no name: lowercase letters, digits and dashes, at most 63.`];
   if (x.ladders.some((l) => l.id !== lid && sameName(l.name, v))) return ['NameTaken', `${v} is already the name of another ladder.`];
   const l = x.ladders.find((y) => y.id === lid); if (!l) return ['NotFound', `No ladder ${lid} in the draft.`];
   l.name = v; return null;

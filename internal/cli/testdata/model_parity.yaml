@@ -84,11 +84,12 @@ enums:
       docs: [docs/building-blocks.md]
   block-action:
     model: kinds.*.lifecycle
-    values: [edit, delete, retire]
+    values: [create, edit, delete, retire]
     surface_only:
+      create: "a create is an edit that makes a new block: a kind whose planner tells a new instance from a next version (a data source) refuses a name another holds; the model lists only the lifecycle ends"
       edit: "an edit is every change that neither deletes nor retires; the model lists only the lifecycle ends"
     homes:
-      core: [block.ActionEdit, block.ActionDelete, block.ActionRetire]
+      core: [block.ActionCreate, block.ActionEdit, block.ActionDelete, block.ActionRetire]
       cli: ["block plan --action", "block publish --action"]
       mcp: [pacto_block_plan.action]
       api: [BlockChangeInput.action, BlockPublishInput.action]
@@ -197,6 +198,7 @@ enums:
 distinct:
   "api Fleet.PreviewBox.kind": "what a preview's box draws (service, offering): a service it runs or an offering one consumes, the canvas's two box shapes, never a block kind a plan takes"
   "api Fleet.PendingOperation.type": "which of a data box's own operations waits (restore, backup): the two operation types a data box lists as pending on its page, never the whole operation type list"
+  "api Delivery.EnvironmentApplied.action": "what an applied environment record did to the environment (create, update, delete), never the action a block change takes"
   "api Delivery.ProvisionChange.action": "what happens to one resource of a provision plan (create, update, replace, delete, restore, backup, delete-data); restore, backup and delete-data are the one change of the operation of that name, not the operation type"
   "api Delivery.ApplierStatus.manager": "the manager that owns a Stage's workloads (argocd, flux, helm, ...), spelled like the source types it matches"
   "api Delivery.ClusterCandidate.source": "where a candidate cluster was found (argocd, flux, capi, ocm, rancher), spelled like the source types it matches"

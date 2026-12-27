@@ -21,7 +21,8 @@
   let err = $state('');
   let vname = $state('');
   let tried = $state(false);
-  const v = $derived(validation([['name', !filtered, 'Choose a filter first: a view with no filter is the whole log.'], ['name', vname.length > 60, 'Use at most 60 characters.']]));
+  // a view lives in this browser only: no server judges its name, so no rule here counts its characters (R15-forms)
+  const v = $derived(validation([['name', !filtered, 'Choose a filter first: a view with no filter is the whole log.']]));
   function save() {
     tried = true;
     if (!v.ok) return;
@@ -42,7 +43,7 @@
   }
 </script>
 
-<div class="actions aud-sv"><label class="fld"><span>View name</span><input data-aud-name placeholder={auto} bind:value={vname} autocomplete="off" spellcheck="false" aria-invalid={tried && !v.ok ? 'true' : undefined} aria-describedby={tried && !v.ok ? 'aud-sv-why' : undefined} onkeydown={(e) => e.key === 'Enter' && save()}></label><button type="button" class="btn" data-aud-save="1" aria-disabled={!v.ok ? 'true' : undefined} onclick={save}>Save this view</button>{#if !v.ok && (tried || !filtered || vname.length > 60)}<span class="more" id="aud-sv-why" role={tried ? 'alert' : undefined}>{v.why}</span>{/if}</div>
+<div class="actions aud-sv"><label class="fld"><span>View name</span><input data-aud-name placeholder={auto} bind:value={vname} autocomplete="off" spellcheck="false" aria-invalid={tried && !v.ok ? 'true' : undefined} aria-describedby={tried && !v.ok ? 'aud-sv-why' : undefined} onkeydown={(e) => e.key === 'Enter' && save()}></label><button type="button" class="btn" data-aud-save="1" aria-disabled={!v.ok ? 'true' : undefined} onclick={save}>Save this view</button>{#if !v.ok && (tried || !filtered)}<span class="more" id="aud-sv-why" role={tried ? 'alert' : undefined}>{v.why}</span>{/if}</div>
 {#if views.length}<nav class="chips aud-saved" aria-labelledby="aud-saved-l"><span class="more" id="aud-saved-l">Saved views</span>{#each views as x (x.n)}{#if editing === x.n}<input class="chip" value={x.n} aria-label="Rename the saved view {x.n}" aria-invalid={err ? 'true' : undefined} autocomplete="off" {@attach (el) => el.focus()} onkeydown={(e) => { if (e.key === 'Enter') done(x.n, e.currentTarget.value); else if (e.key === 'Escape') { editing = ''; err = ''; } }} onblur={(e) => done(x.n, e.currentTarget.value)}>{:else}<span class="aud-sv-one"><a class="chip" href={x.h} title={x.n} aria-current={shown(x) ? 'page' : undefined} data-saved-active={shown(x) ? '1' : undefined}>{#if shown(x)}<span class="g g-ok" aria-hidden="true">✓</span> {/if}{x.n}{#if shown(x)}<span class="visually-hidden">, shown now</span>{/if}</a><button type="button" class="icon-btn" data-savedren={x.n} aria-label="Rename the saved view {x.n}" title="Rename" onclick={() => (editing = x.n)}>✎</button><button type="button" class="icon-btn" data-savedrm={x.n} aria-label="Remove the saved view {x.n}" title="Remove" onclick={() => remove(x)}>✕</button></span>{/if}{/each}{#if err}<span class="ferr" role="alert">{err}</span>{/if}</nav>{/if}
 
 <style>

@@ -245,3 +245,13 @@ func TestRouteFits(t *testing.T) {
 		t.Fatal("RouteFits")
 	}
 }
+
+// TestValidPropertyName (R15-forms): a parameter name is a letter, then
+// letters or digits, at most 63 characters.
+func TestValidPropertyName(t *testing.T) {
+	for name, want := range map[string]bool{"retentionDays": true, "a": true, "retention-days": false, "1st": false, "": false, "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": false} {
+		if ValidPropertyName(name) != want {
+			t.Errorf("%q: want %v", name, want)
+		}
+	}
+}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { whyText } from '../../data/errors.ts';
+  import { ruleCheck, unchecked } from '../../kit/fieldCheck.svelte.ts';
   import Empty from '../../kit/Empty.svelte';
   import Act from '../../kit/Act.svelte';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
@@ -50,6 +52,9 @@
   const RULES: [EdRule['k'], string][] = [['default', 'everything else'], ['domain', 'domain ='], ['team', 'team ='], ['label', 'label =']];
 
   let err = $state<EdErr | null>(null);
+  // R15-forms (RC05): a new name is judged by the server's name rule (POST /api/field-check) before the draft takes it; its
+  // refusal shows where every edit's refusal shows, and the draft keeps the old name
+  const named = (v: string, then: () => void) => void ruleCheck('name', 'ladder', v, 'name')().then((rs) => { if (rs[0]) err = [rs[0].code, rs[0].message]; else then(); }, (e: unknown) => { err = ['Unchecked', unchecked(whyText(e))]; });
   function edit(fn: (x: EdDraft) => EdErr | null | void, focus?: string) {
     if (!D) return;
     const x = $state.snapshot(D) as EdDraft; const bad = fn(x);
@@ -86,7 +91,7 @@
       {#if X && ontok}<span class="lm-tks">{#each toks(i) as t (t.id)}<TokChip {t} onopen={ontok} />{:else}<span class="more">quiet</span>{/each}</span>{/if}{#if d}<span class="ed-cb mt-sa">{#if i}<Act action="local" class="icon-btn" data-ld-mv="{id}|{i}|-1" data-mlmv="{id}:{i}:-1" aria-label="Move {nm(sid)} earlier" why={moveWhy(i, -1)} onclick={() => move(i, -1)}>←</Act>{/if}{#if i < path.length - 1}<Act action="local" class="icon-btn" data-ld-mv="{id}|{i}|1" data-mlmv="{id}:{i}:1" aria-label="Move {nm(sid)} later" why={moveWhy(i, 1)} onclick={() => move(i, 1)}>→</Act>{/if}<Act action={{ owner: PLATFORM, verb: 'remove', what: `${nm(sid)} from ${name}` }} class="icon-btn" data-mlrm="{id}:{i}" aria-label="Remove {nm(sid)} from {name}" title="Remove {nm(sid)}" whyId="ladp-why-{id}" whyShared onclick={() => step(path.filter((_, k) => k !== i), `[data-ladp="${id}"] .ld-plus`)}>✕</Act></span>{/if}</li>{:else}<li><Empty title="No steps yet" why="This ladder names no environment: add the first one to start it." act={null} /></li>{/each}{#if d && !actor().agent && path.length}<li class="ld-ins"><a class="ld-plus" href={mFHref(`ins:${id}:${pathEnd}`)} data-ld-ins="{id}|{pathEnd}" title="Add an environment here"><span aria-hidden="true">+</span><span class="visually-hidden">Add an environment after {nm(path[path.length - 1])} on {name}</span></a></li>{/if}</ol>{#if d}<p class="more ld-hint">'+' adds an environment there. Drag a step, or press Alt+Left or Alt+Right on it, to reorder.</p>{/if}
       </div>
   <details class="md ladp-def" use:openAt={first === 'definition'}><summary>Definition</summary>
-    {#if d}<label class="fld"><span>Name</span><input data-ld-name={id} data-mren={id} aria-label="Name" value={name} autocomplete="off" spellcheck="false" onchange={(e) => edit((x) => edRenameLadder(x, id, e.currentTarget.value))}></label>{/if}
+    {#if d}<label class="fld"><span>Name</span><input data-ld-name={id} data-mren={id} aria-label="Name" value={name} autocomplete="off" spellcheck="false" onchange={(e) => { const v = e.currentTarget.value; named(v, () => edit((x) => edRenameLadder(x, id, v))); }}></label>{/if}
     {#if err}<div class="ed-bad mp-ref"><Refusal r={{ code: err[0], message: err[1] }} /></div>{/if}
     <h4 class="h4">Who follows it</h4><p class="ed-pv"><b>{plural(services, 'service')}</b> <span class="more">follow it · {l?.provenance ?? 'new'}{l?.source ? ` from ${l.source}` : ''}</span></p>{#if D}<p class="more" data-ld-follows={id}>{followsLine(id, D.ladders)}</p>{/if}
     {#if d}<div class="ed-rule"><label class="fld"><span>Services that follow it</span><select data-ld-rk={id} value={d.rule?.k ?? ''} onchange={(e) => edit((x) => edLadderRule(x, id, e.currentTarget.value))}>{#if !d.rule}<option value="">as published</option>{/if}{#each RULES as [k, t] (k)}<option value={k}>{t}</option>{/each}</select></label>{#if d.rule && d.rule.k !== 'default'}{@const rk = d.rule.k}<label class="fld"><span>Value</span><input data-ld-rv={id} value={d.rule.v ?? ''} placeholder={rk === 'label' ? 'tier=edge' : rk === 'team' ? 'web-team' : 'analytics'} autocomplete="off" spellcheck="false" onchange={(e) => edit((x) => edLadderRule(x, id, rk, e.currentTarget.value))}></label>{/if}</div>

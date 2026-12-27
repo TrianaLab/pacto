@@ -10,7 +10,8 @@
   import * as drafts from '../../data/draftStore.ts';
   import Act from '../../kit/Act.svelte';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
-  import { valueOr, nameWhy } from '../../kit/validation.ts';
+  import { valueOr } from '../../kit/validation.ts';
+  import { FieldCheck, ruleCheck, CHECKING } from '../../kit/fieldCheck.svelte.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { proposalOf } from '../../kit/propose.ts';
   import { PLATFORM, actor } from '../../../lib/session.svelte.ts';
@@ -69,9 +70,13 @@
 
   // the mistakes a draft has, each with the step that fixes it
   type Err = { step: number; f: string; code: string; msg: string };
+  // R15-forms (RC05): the name is judged by the server's name rule (POST /api/field-check) as it is typed
+  const nfc = new FieldCheck(() => ruleCheck('name', 'agent access', nm, 'name'));
+  const checking = $derived(nfc.pending);
   const errs = $derived.by(() => {
     const out: Err[] = [];
-    if (nameWhy(nm)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: nameWhy(nm) });
+    if (checking || nfc.failed) out.push({ step: 1, f: 'name', code: '', msg: nfc.failed ? nfc.result.why : CHECKING });
+    for (const r of nfc.at('name')) out.push({ step: 1, f: 'name', code: r.code, msg: r.message });
     if (!d.ids.trim()) out.push({ step: 3, f: 'ids', code: 'ParameterRequired', msg: 'Name at least one agent identity.' });
     return out;
   });

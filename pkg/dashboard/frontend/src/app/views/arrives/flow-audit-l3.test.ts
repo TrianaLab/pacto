@@ -15,7 +15,8 @@ import { forget } from '../../data/core.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; session.data = null; ui.dialog = null; forget(); vi.restoreAllMocks(); });
-const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+// R15-forms: a form's field check (the server's rule) answers after CHECK_MS, so a settle waits it out
+const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } await new Promise((ok) => setTimeout(ok, 300)); for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const at = (h: string) => { const r = parse(h); if (r.kind !== 'area') throw new Error('no area'); return r.route as Route; };
 const pat = () => { session.data = { mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] } as never; };
 const frame = () => { const f = document.createElement('div'); document.body.append(f); apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } })); };
@@ -85,7 +86,7 @@ describe('Add a cluster (C14)', () => {
     await settle();
     expect(document.querySelector('.join-st')!.textContent).toContain('eu-west');
     const nm = document.querySelector<HTMLInputElement>('[data-f="nm"]')!;
-    nm.value = 'ap-dev'; nm.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    nm.value = 'ap-dev'; nm.dispatchEvent(new Event('input', { bubbles: true })); await settle();
     expect(document.querySelector('[aria-label="Member install command"]')!.textContent).toContain('--kube-context ap-dev');
     document.querySelector<HTMLButtonElement>('[data-copy-install]')!.click();
     await settle();
@@ -95,7 +96,8 @@ describe('Add a cluster (C14)', () => {
 
 describe('the environment form (B10)', () => {
   it('asks for the lifetime, and for a temporary environment the service, expiry and owner, planned on that service', async () => {
-    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'payments' }], total: 1 } as never);
+    // the service and the owner team both name what the fleet holds (EntityPick)
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'payments', services: 1 }, { label: 'payments-leads', services: 1 }], total: 2 } as never);
     const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', declarations: '', intentDigest: 'sha256:p' } as never);
     const map = { rungs: [], ladders: [], gates: [], asOf: '', completeness: 'complete' };
     apps.push(mount(EnvCreate, { target: document.body, props: { map: map as never, draft: { envs: [], ladders: [] }, onedit: () => {} } }));
@@ -105,7 +107,7 @@ describe('the environment form (B10)', () => {
     name.value = 'pr-42'; name.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
     const set = (sel: string, v: string) => { const i = document.querySelector<HTMLInputElement>(sel)!; i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
-    set('[data-envc-svc]', 'payments'); set('[data-envc-exp]', '2099-01-02T03:04'); set('[data-envc-owner]', 'payments-leads'); flushSync();
+    set('[data-envc-svc]', 'payments'); set('[data-envc-exp]', '2099-01-02T03:04'); set('[data-envc-owner]', 'payments-leads'); flushSync(); await settle();
     expect(document.querySelector('[data-envc-cluster]'), 'a temporary environment is no platform map placement').toBeNull();
     const review = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /Review/.test(b.textContent ?? ''))!;
     review.click();
@@ -134,7 +136,7 @@ describe('the environment form (B10)', () => {
     const why = () => { const b = document.querySelector<HTMLButtonElement>('[data-cf-review]')!; return b.disabled ? document.getElementById(b.getAttribute('aria-describedby')!)!.textContent : ''; };
     const set = (sel: string, v: string) => { const i = document.querySelector<HTMLInputElement>(sel)!; i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); };
     expect(why()).toBe('Give the environment a name.');
-    set('[data-envc-name]', 'pr-43');
+    set('[data-envc-name]', 'pr-43'); await settle();
     expect(why()).toBe('Name the service that declares it.');
     set('[data-envc-svc]', 'payments'); await settle();
     expect(why()).toBe('Pick when it expires.');
@@ -163,7 +165,7 @@ describe('the environment form (B10)', () => {
     await settle();
     expect(document.querySelector<HTMLInputElement>('[data-envc-svc]')!.disabled).toBe(true);
     const exp = document.querySelector<HTMLInputElement>('[data-envc-exp]')!;
-    exp.value = '2099-02-01T00:00'; exp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    exp.value = '2099-02-01T00:00'; exp.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); await settle();
     [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /Review/.test(b.textContent ?? ''))!.click();
     await settle();
     expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', name: 'payments', edit: { set_environment_expires: [{ name: 'pr-42', expires: new Date('2099-02-01T00:00').toISOString().replace(/\.\d{3}Z$/, 'Z') }] } }));

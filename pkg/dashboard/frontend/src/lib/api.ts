@@ -118,6 +118,8 @@ export type BlockDraftList = components['schemas']['BlockDraftList'];
 export type BlockDraftClosed = components['schemas']['BlockDraftClosed'];
 export type BlockCheck = components['schemas']['BlockCheck'];
 export type BlockCheckBody = operations['block-check']['requestBody']['content']['application/json'];
+export type FieldCheckBody = operations['field-check']['requestBody']['content']['application/json'];
+export type FieldCheck = components['schemas']['FieldCheck'];
 type CreateServiceAcceptBody = operations['fleet-create-service-accept']['requestBody']['content']['application/json'];
 export type ProductRevisionDocument = JSON200<'fleet-revision-document'>;
 export type ProductOfferingVersions = JSON200<'fleet-versions'>;
@@ -699,6 +701,9 @@ export const api = {
   /** Checks the values a consumer gives a pinned block, once and per environment: one refusal per mistake. Writes nothing. */
   blockCheck: (body: BlockCheckBody): Promise<BlockCheck> =>
     unwrap(client.POST('/api/block/check', { body })),
+  /** Judges one value by the field rule every write applies to it (a name, a reason): its refusal, or none. Writes nothing. */
+  fieldCheck: (body: FieldCheckBody): Promise<FieldCheck> =>
+    unwrap(client.POST('/api/field-check', { body })),
   /** Plans a change to any block through the kernel: the exact declarations it would publish. It writes nothing. */
   blockPlan: (body: BlockChangeBody): Promise<BlockPlan> =>
     unwrap(client.POST('/api/block/plan', { body })),

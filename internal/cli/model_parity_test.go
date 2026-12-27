@@ -110,7 +110,7 @@ func modelEnumCore() map[string][]string {
 		"renders-on":              {producer.RendersOnWorkload, producer.RendersOnControlPlane},
 		"source-type":             block.SourceTypes(),
 		"block-kind":              kinds,
-		"block-action":            {string(block.ActionEdit), string(block.ActionDelete), string(block.ActionRetire)},
+		"block-action":            {string(block.ActionCreate), string(block.ActionEdit), string(block.ActionDelete), string(block.ActionRetire)},
 		"operation-type":          types,
 		"settings-level":          block.Profiles,
 		"vulnerability-threshold": {string(vuln.SeverityCritical), string(vuln.SeverityHigh), string(vuln.SeverityMedium), string(vuln.SeverityLow)},

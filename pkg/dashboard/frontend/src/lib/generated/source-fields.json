@@ -1,0 +1,146 @@
+{
+  "argocd": {
+    "cluster": {
+      "title": "Member cluster",
+      "format": "a cluster member of this installation"
+    },
+    "namespace": {
+      "title": "Namespace",
+      "format": "a namespace, or * for every namespace"
+    },
+    "project": {
+      "title": "Argo CD project"
+    },
+    "token": {
+      "title": "Secret reference",
+      "format": "a Secret name and key, as secret-name/key"
+    },
+    "url": {
+      "title": "Endpoint",
+      "format": "an https:// URL"
+    }
+  },
+  "backstage": {
+    "token": {
+      "title": "Secret reference",
+      "format": "a Secret name and key, as secret-name/key"
+    },
+    "url": {
+      "title": "Endpoint",
+      "format": "an https:// URL"
+    }
+  },
+  "ci": {
+    "identity": {
+      "title": "Trusted publisher identity"
+    },
+    "issuer": {
+      "title": "Endpoint",
+      "format": "an https:// URL"
+    }
+  },
+  "cloud-inventory": {
+    "account": {
+      "title": "Cloud account",
+      "format": "aws:, gcp: or azure: and the account, such as aws:123456789012"
+    },
+    "provider": {
+      "title": "Cloud account",
+      "format": "aws:, gcp: or azure: and the account, such as aws:123456789012"
+    },
+    "regions": {
+      "title": "Regions",
+      "format": "region names, such as eu-west-1"
+    },
+    "token": {
+      "title": "Secret reference",
+      "format": "a Secret name and key, as secret-name/key"
+    }
+  },
+  "cost": {
+    "clusters": {
+      "title": "Clusters it prices",
+      "format": "cluster names, such as cluster-a, cluster-b"
+    },
+    "currency": {
+      "title": "Currency",
+      "format": "an ISO 4217 code, such as EUR"
+    },
+    "token": {
+      "title": "Secret reference",
+      "format": "a Secret name and key, as secret-name/key"
+    },
+    "url": {
+      "title": "Endpoint",
+      "format": "an https:// URL"
+    }
+  },
+  "crossplane": {
+    "cluster": {
+      "title": "Member cluster",
+      "format": "a cluster member of this installation"
+    }
+  },
+  "flux": {
+    "cluster": {
+      "title": "Member cluster",
+      "format": "a cluster member of this installation"
+    },
+    "namespace": {
+      "title": "Namespace",
+      "format": "a namespace, or * for every namespace"
+    }
+  },
+  "grafana": {
+    "datasource": {
+      "title": "Data source"
+    },
+    "token": {
+      "title": "Secret reference",
+      "format": "a Secret name and key, as secret-name/key"
+    },
+    "url": {
+      "title": "Endpoint",
+      "format": "an https:// URL"
+    }
+  },
+  "kubernetes": {
+    "member": {
+      "title": "Member cluster",
+      "format": "a cluster member of this installation"
+    },
+    "token": {
+      "title": "Secret reference",
+      "format": "a Secret name and key, as secret-name/key"
+    }
+  },
+  "pacto-installation": {
+    "catalogs": {
+      "title": "Catalogs"
+    },
+    "token": {
+      "title": "Secret reference",
+      "format": "a Secret name and key, as secret-name/key"
+    },
+    "url": {
+      "title": "Endpoint",
+      "format": "an https:// URL"
+    }
+  },
+  "registry": {
+    "ref": {
+      "title": "Registry",
+      "format": "a registry and path, such as ghcr.io/acme"
+    }
+  },
+  "terraform-state": {
+    "token": {
+      "title": "Secret reference",
+      "format": "a Secret name and key, as secret-name/key"
+    },
+    "url": {
+      "title": "Endpoint",
+      "format": "an https:// URL"
+    }
+  }
+}

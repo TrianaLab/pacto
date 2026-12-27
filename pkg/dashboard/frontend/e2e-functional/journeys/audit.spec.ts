@@ -231,7 +231,7 @@ test.describe('UC-CONNECT-SOURCE', () => {
     await f.fill('https://evil.example.org', { timeout: 3000 });
     await f.blur();
     // the field says why in words and keeps its refusal code in data-code (refusals in words)
-    await expect(view(page).locator('#src-ep-e'), 'the field says why it is refused').toHaveAttribute('data-code', /^(HostNotAllowed|ParameterOutOfRange)$/, { timeout: 4000 });
+    await expect(view(page).locator('#src-ep-e'), 'the field says why it is refused').toHaveAttribute('data-code', /^(HostNotAllowed|ArgumentInvalid)$/, { timeout: 4000 });
     await expect(view(page).locator('#src-ep-e')).not.toBeEmpty();
   });
 });

@@ -59,9 +59,6 @@ func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, s
 	if registry == "" {
 		return block.Plan{}, sourceDraft{}, refusal.New(refusal.NoRegistry, "--registry", "a source is published to your registry: "+refusal.NameRegistry)
 	}
-	if !contract.ValidSlug(c.Name) {
-		return block.Plan{}, sourceDraft{}, refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no source name: name it in lower-case letters, digits and dashes", c.Name))
-	}
 	repo := path.Join(registry, sourcesRepo)
 	all, head, err := pl.s.sourceInstances(ctx, repo)
 	if err != nil {
@@ -77,7 +74,7 @@ func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, s
 		if c.Edit != nil {
 			values = c.Edit.Values
 		}
-		src := block.Source{Name: c.Name, Doc: values}
+		src := block.Source{Name: c.Name, Doc: values, New: c.Action == block.ActionCreate}
 		refused, person := block.CheckSource(src, all, BlockCallerOf(ctx).Facts)
 		p.NeedsPerson = append(person, repointPerson(src, all)...)
 		if len(refused) > 0 {

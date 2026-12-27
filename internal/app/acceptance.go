@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 
 	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
@@ -587,10 +587,14 @@ func checkException(v delivery.AcceptedVulnerability, now time.Time) error {
 		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %d days ahead: %s is outside that", delivery.MaxExceptionDays, v.Until)
 	default:
 	}
-	if field == "" && (strings.TrimSpace(v.Reason) == "" || utf8.RuneCountInString(v.Reason) > 500) {
-		field, msg = "--reason", "say why the vulnerability is accepted, in 1 to 500 characters"
-	}
 	if field == "" {
+		ask := "why the vulnerability is accepted"
+		if v.Withdrawn {
+			ask = "why you withdraw it"
+		}
+		if r := validation.ReasonRefusal("--reason", ask, v.Reason); r != nil {
+			return r
+		}
 		return nil
 	}
 	return refusal.New(refusal.ArgumentInvalid, field, msg)

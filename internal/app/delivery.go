@@ -1352,6 +1352,9 @@ func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delive
 	if caller.Class == delivery.ClassAgent {
 		return "", errors.New("agents cannot approve: Pacto delivery asks a person, and there is no approve tool for agents")
 	}
+	if r := delivery.DecisionNoteRefusal(decision, note); r != nil {
+		return "", r
+	}
 	access, freshness, err := d.approvalAccess(ctx, ns, op.Spec)
 	if err != nil {
 		return "", err

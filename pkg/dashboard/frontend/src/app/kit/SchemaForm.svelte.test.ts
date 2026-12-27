@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { zoneName } from '../../lib/format.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, choiceLabel, allowsOf, inlineError, ruleOf, plainRefusal, rawOf, cronWords, listError, itemsOf, type JsonSchema, type Refusal } from './SchemaForm.svelte';
+import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, choiceLabel, allowsOf, ruleOf, plainRefusal, rawOf, cronWords, itemsOf, type JsonSchema, type Refusal } from './SchemaForm.svelte';
 import rows from './conformance-form.fixtures.json';
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
@@ -50,12 +50,9 @@ describe('SchemaForm', () => {
     el.querySelectorAll<HTMLButtonElement>('[data-sf-remove="securityGroups"]')[0].click(); flushSync();
     expect(valuesOf(schema, vals)).toEqual({ securityGroups: ['sg-4567abcd'] });
     item()[0].value = 'nope'; item()[0].dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-    expect(el.querySelector('[data-sf-live="securityGroups"]')?.textContent).toContain('security group ID');
+    expect(el.querySelector('[data-sf-live]'), 'R15-forms: the form says no verdict of its own: the check judges every value').toBeNull();
   });
-  it('listError names the field and its count in words; itemsOf reads JSON or a typed list', () => {
-    const s: JsonSchema = { type: 'array', minItems: 1, maxItems: 5, items: { type: 'string' } };
-    expect(listError('adapterValues.securityGroups', s, '[]')).toBe('Enter 1 to 5 security groups.');
-    expect(listError('securityGroups', s, '["a"]')).toBe('');
+  it('itemsOf reads JSON or a typed list', () => {
     expect(itemsOf('sg-1, sg-2 sg-3')).toEqual(['sg-1', 'sg-2', 'sg-3']);
     expect(valuesOf({ properties: { n: { type: 'array', items: { type: 'integer' } } } }, { n: '["1","2"]' })).toEqual({ n: [1, 2] });
   });
@@ -119,8 +116,8 @@ describe('SchemaForm', () => {
     await waitCheck();
     expect(el.querySelector('[data-sfstate="failed"]')?.textContent).toBe('Pacto could not check these values (no registry), so they are not checked.');
     expect(el.querySelector('.ferr[data-err]')).toBeNull();
-    // the inline check still reads the bounds as the person types, in plain words
-    expect(el.querySelector('[data-sf-live="size"]')?.textContent).toBe('Use a number from 1 to 5.');
+    // R15-forms: no inline verdict stands in for the check that could not run
+    expect(el.querySelector('[data-sf-live]'), 'R15-forms: the form says no verdict of its own: the check judges every value').toBeNull();
   });
 
   it('checks again 250 ms after the last change, with the typed values', async () => {
@@ -191,15 +188,13 @@ describe('SchemaForm', () => {
     expect([ph('ttl'), ph('egressCIDRs'), ph('host')]).toEqual(['e.g. 15m', 'e.g. 10.0.0.0/16', 'e.g. shop.example.com']);
     expect(help('ttl')).toBe('How long the preview lives. Set once, the same in every environment.');
     expect(help('storageGi')).toBe('A number of GiB. Allows 10 to 500; default 20. Set once, the same in every environment.');
-    expect(el.querySelector('[data-sf-live="host"]')?.textContent).toBe('Use the set format, such as shop.example.com.');
+    expect(el.querySelector('[data-sf-live]'), 'R15-forms: the form says no verdict of its own: the check judges every value').toBeNull();
   });
   it('says a pattern and a refusal in plain words, in one shared place (C4)', () => {
-    expect(ruleOf('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')).toBe('lowercase letters, numbers and dashes, up to 63 characters');
+    expect(ruleOf('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')).toBe('lowercase letters, numbers and dashes');
     expect(ruleOf('^([0-9*/,-]+ ){4}[0-9*/,-]+$')).toContain('cron');
     expect(ruleOf('^q+$')).toBe('');
-    expect(allowsOf({ pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$', maxLength: 63 })).toBe('lowercase letters, numbers and dashes, up to 63 characters');
-    expect(inlineError({ pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$' }, 'Bad')).toBe('Use lowercase letters, numbers and dashes, up to 63 characters.');
-    expect(inlineError({ pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$' }, 'a'.repeat(64)), 'R10-15: a name too long reads the length').toBe('Use at most 63 characters.');
+    expect(allowsOf({ pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$', maxLength: 63 })).toBe('at most 63 characters; lowercase letters, numbers and dashes');
     const labels = (k: string) => labelOf(k);
     expect(plainRefusal({ code: 'ParameterOutOfRange', path: 'values.storageGi', message: "values.storageGi is outside this offering's parameters: use a value of type integer, >= 10, <= 500" }, labels)).toBe("Storage is outside this offering's parameters: use a whole number, at least 10, at most 500.");
     expect(plainRefusal({ code: 'ParameterNotBelow', path: 'values.walGi', message: 'values.walGi: walGi (20) is not below storageGi (20). Next: set walGi below storageGi, or raise storageGi' }, labels)).toBe('WAL: WAL (20) is not below storage (20). Next: set WAL below storage, or raise storage.');
@@ -226,7 +221,7 @@ describe('SchemaForm', () => {
     expect(el.querySelector('[data-sf-cron="schedule"]')!.textContent).toBe(`Every day at ${lt(2, 0)} ${zoneName()}`);
   });
 
-  it('C4: an installation list is a choice; a host is checked against the allowed domains as it is typed', async () => {
+  it('C4: an installation list is a choice; a host states the allowed domains, and the check judges it', async () => {
     const schema: JsonSchema = { type: 'object', required: ['host', 'issuer'], properties: {
       host: { type: 'string', description: 'The host the certificate names.', 'x-pacto-allowed': 'domains', 'x-pacto-domains': ['example.com', 'apps.example.org'] },
       issuer: { type: 'string', enum: ['letsencrypt-prod', 'internal-ca'] } } };
@@ -238,12 +233,8 @@ describe('SchemaForm', () => {
     const twice = show({ schema: { type: 'object', properties: { host: { ...schema.properties!.host, description: 'The host the certificate names. The installation allows hosts under example.com, apps.example.org.' } } }, vals: held({}), check: null });
     expect(twice.querySelector('[data-sf-help="host"]')!.textContent).not.toContain('Allowed domains:');
     const host = el.querySelector<HTMLInputElement>('input[name="p.host"]')!;
-    for (const [v, bad] of [['api.example.com', false], ['EXAMPLE.com.', false], ['web.apps.example.org', false], ['*.example.com', true], ['api.evil.com', true], ['notexample.com', true]] as const) {
-      host.value = v; host.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-      expect(!!el.querySelector('[data-sf-live="host"]'), v).toBe(bad);
-    }
-    expect(el.querySelector('[data-sf-live="host"]')!.textContent).toBe('Use a host under example.com or apps.example.org.');
-    expect(inlineError({ type: 'string', 'x-pacto-allowed': 'domains', 'x-pacto-domains': [] }, 'a.b.c'), 'an empty list allows nothing').toBe('This installation allows no domain yet: ask your platform team.');
+    host.value = 'api.evil.com'; host.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    expect(el.querySelector('[data-sf-live]'), 'R15-forms: the form says no verdict of its own: the check judges every value').toBeNull();
   });
 
   it('cold test 15 M11: a fold never hides a single field; two or more still fold under More settings', () => {
@@ -264,17 +255,14 @@ describe('SchemaForm', () => {
     expect(rawOf({ ...r, message: 'values.host: use a host under apps.example.io' }, labelOf), 'nothing to hide').toBe('');
   });
 
-  it('cold test 15 B1: the host field reads the issuer beside it: internal-ca takes the Service name, public-ca the domains', () => {
+  it('cold test 15 B1: the host field states its shape in words; whether a host is allowed is the check\'s', () => {
     const schema: JsonSchema = { type: 'object', properties: {
       host: { type: 'string', 'x-pacto-allowed': 'domains', 'x-pacto-domains': ['apps.example.io', 'shop.example.com'], pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$' },
       issuer: { type: 'string', enum: ['internal-ca', 'public-ca'], 'x-pacto-allowed': 'issuers' } } };
     const vals = held({ issuer: 'internal-ca', host: 'postgresql' });
     const el = show({ schema, vals, check: null });
-    expect(el.querySelector('[data-sf-live="host"]'), 'postgresql needs no DNS and is allowed').toBeNull();
     vals.issuer = 'public-ca'; flushSync();
-    expect(el.querySelector('[data-sf-live="host"]')!.textContent).toBe('Use a host under apps.example.io or shop.example.com.');
-    vals.issuer = 'internal-ca'; vals.host = 'x.evil.com'; flushSync();
-    expect(el.querySelector('[data-sf-live="host"]')!.textContent).toBe('Use a name inside the cluster, such as the Service the app reaches, or a host under apps.example.io or shop.example.com.');
+    expect(el.querySelector('[data-sf-live]'), 'R15-forms: the form says no verdict of its own: the check judges every value').toBeNull();
     expect(el.querySelector('[data-sf-help="host"]')!.textContent, 'the shape in words, never the pattern').not.toContain('^[a-z');
   });
 
@@ -287,8 +275,6 @@ describe('SchemaForm', () => {
     expect(allowsOf({ minimum: 1 })).toBe('at least 1');
     expect(allowsOf({ maximum: 9, maxLength: 4 })).toBe('at most 9; at most 4 characters');
     expect(allowsOf({ minLength: 1, maxLength: 4, default: { a: 1 } })).toBe('1 to 4 characters; default {"a":1}');
-    expect([inlineError({ type: 'integer' }, '1.5'), inlineError({ type: 'number', minimum: 2 }, '1'), inlineError({ type: 'number', maximum: 2 }, '3'), inlineError({ type: 'number' }, '3')]).toEqual(['Use a whole number.', 'Use a number of at least 2.', 'Use a number of at most 2.', '']);
-    expect([inlineError({ maxLength: 2 }, 'abc'), inlineError({ minLength: 4 }, 'abc'), inlineError({ pattern: '(' }, 'x'), inlineError({}, '')]).toEqual(['Use at most 2 characters.', 'Use at least 4 characters.', '', '']);
   });
   // ── cold test 5 (r5 C16, C17, M15, M7) ──
   it('r5 M15: lists choices in the order the description names them, else in the schema order', () => {

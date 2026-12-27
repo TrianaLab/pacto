@@ -19,7 +19,8 @@ import { testOwners } from '../../../test-may.ts';
 Object.assign(testOwners, { payments: ['payments'], 'settlement-reports': ['payments'] });
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); session.caller = null; ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); resetPending(); });
+// a test that set the address ends with its hashchange delivered here, never inside the next test (it closes a dialog)
+afterEach(async () => { apps.splice(0).forEach((a) => unmount(a)); session.caller = null; ui.dialog = null; ui.act = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); resetPending(); await new Promise((ok) => setTimeout(ok, 0)); });
 // a proposal takes the acting kit's undo window (cold test 13 B1): it is sent at once and the server holds it
 const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(propose.mock.calls.length, 'sent at once: the server holds it for the undo window').toBe(1); for (let i = 0; i < 6; i++) await settle(); };
 // the one write path (data/write.ts) reads the operation record back before done: the record answers at once here
@@ -72,16 +73,15 @@ describe('the day-2 operations dialog', () => {
     expect(location.hash).not.toContain('op=');
     location.hash = '';
   });
-  // round 3 W14: a freeze carries its reason, so a frozen Stage can say what holds it
-  it('asks Freeze for its reason before it plans anything', async () => {
+  // round 3 W14, R15-forms: a freeze carries its reason, so a frozen Stage can say what holds it: the plan refuses an empty one
+  it('asks Freeze for its reason: the plan refuses an empty one at the field', async () => {
     envs([{ environment: 'prod', stage: 'payments-prod' }], { prod: 'prod' });
+    vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted: 'Rejected', conflicts: ['ReasonRequired: reason: say why it is frozen: the record keeps it'] } as never);
     (await ready()).querySelector<HTMLButtonElement>('[data-op^="pause|"]')!.click();
     await settle();
     const dlg = document.querySelector('[role=dialog]')!;
     expect(dlg.querySelector('input[data-opf=reason]')).not.toBeNull();
-    dlg.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.click();
-    await settle();
-    expect(dlg.textContent).toContain('Say why it is frozen');
+    await vi.waitFor(() => { flushSync(); expect(dlg.textContent).toContain('say why it is frozen'); }, { timeout: 3000 });
   });
 
   it('clears ?op= once it opened its dialog, so the address is a one-time target (cold test 2, B4)', async () => {
@@ -199,7 +199,6 @@ describe('the day-2 operations dialog', () => {
     await settle();
     const t = document.querySelector('[role=dialog] [data-op-approver]')!.textContent!;
     expect(t).not.toContain('restore fields');
-    expect(t).toContain('once the reason is filled in');
   });
 
   it('keeps a refused plan in the dialog and proposes nothing', async () => {
@@ -415,21 +414,24 @@ describe('the Operations row follows the Stage', () => {
     const f = document.createElement('div'); document.body.append(f);
     apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
     const r = await row([{ frozen: false }]);
-    vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ intentDigest: 'sha256:i', predicted: 'Approve' } as never);
+    // R15-forms: the plan is the one reason rule (pkg/delivery reasonRefusal): it refuses an empty reason at the reason
+    vi.spyOn(api, 'deliveryPlan').mockImplementation(((b: { reason?: string }) => Promise.resolve(b.reason ? { intentDigest: 'sha256:i', predicted: 'Approve' } : { predicted: 'Rejected', conflicts: [`ReasonRequired: ${FROZEN}`] })) as never);
     r.g.querySelector<HTMLButtonElement>('[data-op^="pause|"]')!.click();
     await settle();
+    await vi.waitFor(() => { flushSync(); expect(document.querySelector('[role=dialog] [data-why-reason]')?.textContent).toBe(FROZEN); }, { timeout: 3000 });
     const send = () => document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!;
     expect(send().getAttribute('aria-disabled') === 'true' || send().disabled).toBe(true);
     // R13-31 (RC05): no message before input; the disabled send names the first validation message, and leaving the field
     // shows it beside the field
     expect(document.querySelector('[role=dialog] [data-ferr="reason"]'), 'nothing red before input').toBeNull();
-    expect(document.querySelector('[role=dialog] [data-why-reason]')!.textContent).toBe(REASON_WHY.pause);
+    expect(document.querySelector('[role=dialog] [data-why-reason]')!.textContent).toBe(FROZEN);
     document.querySelector<HTMLInputElement>('[role=dialog] [data-opf="reason"]')!.dispatchEvent(new FocusEvent('blur'));
     await settle();
     const msg = document.querySelector('[role=dialog] [data-ferr="reason"]')!;
-    expect(msg.textContent).toBe(REASON_WHY.pause);
+    expect(msg.textContent).toBe(FROZEN);
     expect(msg.closest('.form')!.contains(document.querySelector('[role=dialog] [data-opf="reason"]'))).toBe(true);
     await because();
+    await vi.waitFor(() => { flushSync(); expect(document.querySelector('[role=dialog] [data-why-reason]')).toBeNull(); }, { timeout: 3000 });
     expect(document.querySelector('[role=dialog] [data-ferr="reason"]')).toBeNull();
     expect(send().getAttribute('aria-disabled') === 'true' || send().disabled).toBe(false);
   });
@@ -576,36 +578,41 @@ describe('a data box\'s restore and backup dialogs', () => {
     expect(ui.act?.msg).toMatch(/someone else approves it/);
   });
 
-  it('cold test 11 B3: refuses a moment outside the recovery record before asking the server, and bounds the picker by it', async () => {
+  // R15-forms: a moment is judged by the restore gate (the plan's pacto.restore verdict), never by a copy of its rule here
+  const EARLY = 'pointInTime 2026-11-20T00:00:00.000Z is no moment database can return to: the earliest moment it can return to is 2026-12-01T00:00:00Z';
+  const gate = (plan: { mockImplementation: (f: (b: { restore?: { pointInTime?: string } }) => Promise<unknown>) => unknown }) => plan.mockImplementation(async (b) => ((b.restore?.pointInTime ?? '9') < '2026-12-01' ? { predicted: 'Rejected', verdicts: [{ gate: 'pacto.restore', result: 'Fail', message: EARLY, citation: { code: 'RestoreNotAllowed' } }] } : { intentDigest: 'sha256:r', predicted: 'Approve' }));
+  it('cold test 11 B3: the restore gate refuses a moment outside the recovery record at the field, and the picker is bounded by it', async () => {
     const { open, plan } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
+    gate(plan as never);
     const d = await open('restore');
     d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
     const at = d.querySelector<HTMLInputElement>('input[data-opf=pitr]')!;
     expect(at.min, 'the earliest moment of the record').toBe(localStamp('2026-12-01T00:00:00Z').replace(' ', 'T'));
     at.value = '2026-11-20T00:00'; at.dispatchEvent(new Event('input')); flushSync();
-    d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.click(); await settle();
-    expect(plan, 'a moment the gate refuses is never planned').not.toHaveBeenCalled();
-    expect(d.querySelector('.ferr')!.textContent).toMatch(/^The earliest moment it can return to is .+: it keeps changes for 7 days\.$/);
+    await new Promise((ok) => setTimeout(ok, 300)); await settle();
+    expect(d.querySelector('[data-pit-check]')!.textContent).toBe(EARLY);
+    expect(d.querySelector('[data-pit-check]')!.getAttribute('data-code')).toBe('RestoreNotAllowed');
+    expect(d.querySelector<HTMLButtonElement>('.dlg-foot .btn.primary')!.disabled, 'a moment the gate refuses is never proposed').toBe(true);
   });
 
-  it('cold test 12 B1: judges the moment as it is typed, accepts both ends of the window and says the impact only for a moment it accepts', async () => {
+  it('cold test 12 B1: the gate judges the moment as it is typed, both ends of the window hold and the impact names only a moment it accepts', async () => {
     const { open, plan } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);
+    gate(plan as never);
     const d = await open('restore');
     d.querySelector<HTMLInputElement>('input[value=pitr]')!.click(); flushSync();
     const at = d.querySelector<HTMLInputElement>('input[data-opf=pitr]')!;
     expect(at.value, 'cold test 15 C7 (was 13 C11): switching to a point in time starts at the last backup, a valid moment').toBe(localStamp('2026-12-04T02:00:00Z').replace(' ', 'T'));
-    const type = (v: string) => { at.value = v; at.dispatchEvent(new Event('input')); flushSync(); };
-    type('');
+    const type = async (v: string) => { at.value = v; at.dispatchEvent(new Event('input')); flushSync(); await new Promise((ok) => setTimeout(ok, 300)); await settle(); };
+    await type('');
     expect(d.querySelector('.kv')!.textContent, 'no moment yet: the moment you pick, never the newest backup').toContain('from the moment you pick');
-    type('2026-11-20T00:00');
-    expect(d.querySelector('[data-pit-check]')!.textContent, 'said as it is typed, before Restore').toMatch(/^The earliest moment it can return to is /);
+    await type('2026-11-20T00:00');
+    expect(d.querySelector('[data-pit-check]')!.textContent, 'said as it is typed, before Restore').toBe(EARLY);
     expect(d.querySelector('.kv')!.textContent, 'a refused moment is never repeated in the impact').not.toContain('2026-11-20');
     for (const edge of [at.min, at.max]) {
-      type(edge);
+      await type(edge);
       expect(d.querySelector('[data-pit-check]'), `${edge} is inside the window`).toBeNull();
     }
     expect(d.querySelector('.kv')!.textContent).toContain(`from the moment ${at.max.replace('T', ' ')}`);
-    expect(plan).not.toHaveBeenCalledWith(expect.objectContaining({ restore: expect.objectContaining({ pointInTime: new Date('2026-11-20T00:00').toISOString() }) }));
   });
   it('cold test 12 B1: a database with no whole minute to return to yet offers no point in time, and says so', async () => {
     const { open } = await box([]);
@@ -740,21 +747,13 @@ describe('the one permission decides before any operation opens (R6-01)', () => 
   });
 });
 
-// R12-09 (RC05): every operation stageOps.ts REASON_WHY names keeps its send off while the Reason is empty, says why beside the
-// field, and turns the send on once a reason is typed: the one rule, never a dialog that sends an empty reason
+// R12-09, R15-forms (RC05): an operation that keeps a reason keeps its send off while the plan refuses its Reason, says why
+// beside the field, and turns the send on once a reason the plan takes is typed
 async function because(text = 'the fix shipped') {
   const i = document.querySelector<HTMLInputElement>('[role=dialog] [data-opf="reason"]');
   if (!i) return;
   i.value = text; i.dispatchEvent(new Event('input', { bubbles: true }));
   await settle();
 }
-import { REASON_WHY, reasonMissing } from '../../data/stageOps.ts';
-describe('R12-09: a required reason', () => {
-  it('every reason rule names its operation and clears once a reason is typed', () => {
-    for (const [op, why] of Object.entries(REASON_WHY)) {
-      expect(reasonMissing(op, '  '), op).toBe(why);
-      expect(reasonMissing(op, 'because'), op).toBe('');
-    }
-    expect(Object.keys(REASON_WHY)).toEqual(expect.arrayContaining(['pause', 'resume', 'restart']));
-  });
-});
+// the plan's refusal of an empty reason on a Freeze, word for word (pkg/delivery reasonRefusal)
+const FROZEN = 'reason: say why it is frozen: the record keeps it';

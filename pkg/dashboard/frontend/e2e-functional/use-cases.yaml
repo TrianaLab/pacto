@@ -234,7 +234,7 @@ usecases:
     kind: write
     routes: [sources, sources-connect, cluster]
     actions: [hub-eu-westcontrol plane, Join …] # Join <cluster>: the found-cluster banner (W35 RC37)
-    ops: [get-fleet-clusters, get-fleet-clusters-install, fleet-cluster-approve]
+    ops: [get-fleet-clusters, get-fleet-clusters-install, fleet-cluster-approve, field-check]
     cli: [pacto cluster, pacto cluster approve, pacto cluster install, pacto cluster list, pacto cluster map-groups, pacto cluster remove]
     mcp: [pacto_fleet_clusters]
     stories: [510-S5, 514-S1, 514-S2, 514-S3, 514-S4, 514-S5, 514-S7]

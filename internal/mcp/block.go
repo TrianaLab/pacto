@@ -455,7 +455,7 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 		InputSchema: inputSchema(map[string]property{
 			"kind":         {Type: "string", Description: "The block's kind, one of: " + kindsDoc(b)},
 			"name":         {Type: "string", Description: "The block's name; with kind service and no start, the service's repository under registry (orders reads <registry>/orders) or its full oci://host/path"},
-			"action":       {Type: "string", Enum: []string{string(block.ActionEdit), string(block.ActionDelete), string(block.ActionRetire)}, Description: "What the change does to the block"},
+			"action":       {Type: "string", Enum: []string{string(block.ActionCreate), string(block.ActionEdit), string(block.ActionDelete), string(block.ActionRetire)}, Description: "What the change does to the block"},
 			"registry":     {Type: "string", Description: registryProp},
 			"version":      {Type: "string", Description: "The version a person publishes, MAJOR.MINOR.PATCH above the newest"},
 			"owner":        {Type: "string", Description: "The team that owns the block"},

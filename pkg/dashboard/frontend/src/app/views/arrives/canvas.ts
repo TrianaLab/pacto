@@ -3,7 +3,7 @@
 // no model of its own: every node and edge compiles to the same block changes the other Build editors plan (a service's
 // start, its edit's add_configuration_refs, add_dependencies and attach), and Review and publish plans and publishes them
 // as one change set. What may attach to what is the kernel's answer (GET /api/block/attachments), never a list here.
-import { NAME_PATTERN } from '../../kit/validation.ts';
+import RULES from '../../../lib/generated/field-rules.json';
 import { possessive, withArticle } from '../../kit/words.ts';
 import { forms } from '../../kit/match.ts';
 import { cronWords } from '../../kit/cron.ts';
@@ -77,7 +77,6 @@ export type Canvas = { id?: string; env: string; scope?: string; by?: string; at
 export type AttachPair = { attachable: string; target: string; input: string; environments?: string[] | null; hint?: boolean };
 
 // V04: the one name rule every form reads (kit/validation.ts), so the builder's Name field and the title it drives agree
-export { validName } from '../../kit/validation.ts';
 // a name no node of the canvas has yet: base, else base-2, base-3, ...
 // taken: names held elsewhere (another draft's new service, a service the fleet runs), so two drafts never share a name
 export function uniqName(c: Canvas, base: string, taken: readonly string[] = []): string {
@@ -405,16 +404,18 @@ function ownItems(s: CNode): ChangeItem[] {
 // new (a published service's name is its address in the registry), its owner team and its business domain (which a new
 // service's start takes only from scratch). A new service's name is required, so its form shows it first, never folded under
 // More settings (round 9: a golden path's start said "Name it on the right" with no name field in sight)
-const NAME_RULE = NAME_PATTERN;
+// the name rule's shape, served by the server (lib/generated/field-rules.json, pkg/k8sname): a hint the form states, never
+// its verdict, which the plan check gives
+const NAME_RULE = RULES.namePattern, NAME = { pattern: NAME_RULE, maxLength: RULES.nameMax } as const;
 // (each marked tunable: the form's "set once, the same in every environment" speaks of an offering's values, never of these)
 const T = { type: 'string', 'x-pacto-tier': 'tunable' } as const;
 // teams: the teams the owner is picked from (U04, kit ownerChoices), null when unread
 // R7-15: a published service's owner changes through its one Change owner (OwnerEdit), never a second owner field here; a
 // new service picks its owner as it is created
 export const serviceSchema = (isNewSvc: boolean, domain = true, teams: readonly string[] | null = null): JsonSchema => ({ type: 'object', required: isNewSvc ? ['name', 'owner'] : [], properties: {
-  ...(isNewSvc ? { name: { ...T, pattern: NAME_RULE, description: 'What every page and the registry call it. It cannot change once it is published' } } : {}),
-  ...(isNewSvc ? { owner: { ...T, ...(teams?.length ? { enum: [...teams] } : { pattern: NAME_RULE, examples: ['payments'] }), description: 'The team that answers for it: its people approve what changes it' } } : {}),
-  ...(domain ? { domain: { ...T, pattern: `^(${NAME_RULE.slice(1, -1)})?$`, examples: ['payments'], description: 'The business area it belongs to. Home groups services by it, and a call to a service of the same domain needs no address' } } : {}),
+  ...(isNewSvc ? { name: { ...T, ...NAME, description: 'What every page and the registry call it. It cannot change once it is published' } } : {}),
+  ...(isNewSvc ? { owner: { ...T, ...(teams?.length ? { enum: [...teams] } : { ...NAME, examples: ['payments'] }), description: 'The team that answers for it: its people approve what changes it' } } : {}),
+  ...(domain ? { domain: { ...T, pattern: `^(${NAME_RULE.slice(1, -1)})?$`, maxLength: RULES.nameMax, examples: ['payments'], description: 'The business area it belongs to. Home groups services by it, and a call to a service of the same domain needs no address' } } : {}),
 } });
 // r4 C16: what a service picker takes when focus leaves it: the exact name, else the only name that contains what was typed
 export function pickMatch(raw: string, names: readonly string[]): string {

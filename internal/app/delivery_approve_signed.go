@@ -48,6 +48,9 @@ type SignedApproval struct {
 // as the promoter asks it; a client that may not ask about another identity
 // falls back to its own review and says so in Caveat.
 func (d *Delivery) ApproveSigned(ctx context.Context, ns, name string, decision delivery.Decision, note string, signer delivery.Signer, issuer, san string) (SignedApproval, error) {
+	if r := delivery.DecisionNoteRefusal(decision, note); r != nil {
+		return SignedApproval{}, r
+	}
 	op, st, policy, err := d.ApprovalTarget(ctx, ns, name)
 	if err != nil {
 		return SignedApproval{}, err

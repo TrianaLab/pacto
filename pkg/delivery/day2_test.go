@@ -76,7 +76,7 @@ func day2Plan_(class ActorClass, spec OperationSpec, status StageStatus) Plan {
 }
 
 func TestDay2AgentPreparesPersonApproves(t *testing.T) {
-	restart := OperationSpec{Type: TypeRestart}
+	restart := OperationSpec{Type: TypeRestart, Reason: "a stuck pod"}
 	if p := day2Plan_(ClassHuman, restart, StageStatus{}); p.Predicted != PredictProceeds {
 		t.Errorf("a person's restart = %s, want it to proceed", p.Predicted)
 	}
@@ -95,7 +95,7 @@ func TestPausedStageRefusesDelivery(t *testing.T) {
 	if p.Predicted != PredictRejected || !strings.HasPrefix(strings.Join(p.Conflicts, ""), "Paused:") {
 		t.Errorf("a promote on a paused Stage = %s %v, want Paused", p.Predicted, p.Conflicts)
 	}
-	if p := day2Plan_(ClassHuman, OperationSpec{Type: TypeRestart}, paused); p.Predicted == PredictRejected {
+	if p := day2Plan_(ClassHuman, OperationSpec{Type: TypeRestart, Reason: "a stuck pod"}, paused); p.Predicted == PredictRejected {
 		t.Errorf("a restart on a paused Stage is refused: %v", p.Conflicts)
 	}
 	s := StageStatus{}
@@ -332,5 +332,38 @@ func TestScaleOverridePastTheQuotaRoom(t *testing.T) {
 	}
 	if p := plan(&fakeSources{}, 1001); p.Predicted != PredictRejected || p.Conflicts[0] != "ParameterOutOfRange: replicas must be between 0 and 1000, not 1001" {
 		t.Fatalf("past the operation's bound: %+v", p)
+	}
+}
+
+// TestDay2ReasonIsTheOneReasonRule (R15-forms): an operation a person or an
+// agent raises that keeps a reason is refused without one, by the one reason
+// rule, its message naming the reason parameter first; the controller's own
+// operations say their own why.
+func TestDay2ReasonIsTheOneReasonRule(t *testing.T) {
+	for _, ty := range []string{TypeRestart, TypeFreeze, TypeUnfreeze, TypeScaleOverride, TypeBreakGlass} {
+		p := day2Plan_(ClassHuman, OperationSpec{Type: ty}, StageStatus{})
+		if p.Predicted != PredictRejected || len(p.Conflicts) != 1 || !strings.HasPrefix(p.Conflicts[0], "ReasonRequired: reason: say why") {
+			t.Errorf("%s with no reason: %s %v", ty, p.Predicted, p.Conflicts)
+		}
+	}
+	if p := day2Plan_(ClassHuman, OperationSpec{Type: TypeRestart, Reason: strings.Repeat("x", 501)}, StageStatus{}); len(p.Conflicts) != 1 || !strings.HasPrefix(p.Conflicts[0], "ArgumentInvalid: reason: ") {
+		t.Errorf("a reason past the bound: %v", p.Conflicts)
+	}
+	if p := day2Plan_(ClassController, OperationSpec{Type: TypeFreeze}, StageStatus{}); slices.ContainsFunc(p.Conflicts, func(c string) bool { return strings.HasPrefix(c, "ReasonRequired") }) {
+		t.Errorf("the controller's freeze: %v", p.Conflicts)
+	}
+}
+
+// TestDecisionNoteRefusal (R15-forms): a rejection is recorded with why, by
+// the one reason rule; any other decision needs no note.
+func TestDecisionNoteRefusal(t *testing.T) {
+	if r := DecisionNoteRefusal(Reject, " "); r == nil || r.Code != "ReasonRequired" || r.Path != "note" {
+		t.Fatalf("a rejection with no note: %+v", r)
+	}
+	if r := DecisionNoteRefusal(Reject, "readiness must reach 80 first"); r != nil {
+		t.Fatalf("a rejection with a note: %+v", r)
+	}
+	if r := DecisionNoteRefusal(Approve, ""); r != nil {
+		t.Fatalf("an approval: %+v", r)
 	}
 }

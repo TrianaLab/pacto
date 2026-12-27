@@ -5,7 +5,6 @@
   import { joinedClusterNames } from '../../data/sources.ts';
   import { proposalOf } from '../../kit/propose.ts';
   import { PLATFORM, actor } from '../../../lib/session.svelte.ts';
-  import { refusalOf } from '../../data/errors.ts';
   import Refusal from '../../kit/Refusal.svelte';
   import Act from '../../kit/Act.svelte';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
@@ -24,14 +23,15 @@
   import PageHeader from '../../PageHeader.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
-  import { srcModel, srcFound, SRC_DOC, connectCheck, connectRules, sourceDoc, sourceName, connectCode, sourceQueryOf, EP_LABEL, connectHeld } from './ops.ts';
-  import { claimsOf, overlapOf, freeScope, takenIn, overlapSaid, editHref, unplacedSaid } from '../../data/flows/connect.ts';
+  import { srcModel, srcFound, SRC_DOC, sourceDoc, sourceName, connectCode, sourceQueryOf, srcLabel, srcField, connectHeld } from './ops.ts';
+  import { claimsOf, unplacedSaid } from '../../data/flows/connect.ts';
   import { listBlocks, planChange, readAllowedHosts, type readSources } from '../../data/flows/reads.ts';
   import { HOST_KEYS, SHELL_KEYS } from '../../data/urlParams.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import type { Route } from '../../router.ts';
   import SrcSetup from './SrcSetup.svelte';
-  import { validation, form, nameWhy } from '../../kit/validation.ts';
+  import { validation, form } from '../../kit/validation.ts';
+  import { FieldCheck, CHECKING } from '../../kit/fieldCheck.svelte.ts';
   import { draftSaid, DRAFT_HREF, SOURCE_MCP } from '../../kit/vocab.ts';
   import { andList } from '../../kit/kit.ts';
 
@@ -75,48 +75,37 @@
   $effect(() => { void readPending().then((l) => (drafted = pendingNames(l, 'source'))); });
   const held = $derived([...new Set([...taken, ...H.names, ...(p.get('edit') ? [] : drafted)])]);
   const name = $derived(k ? sourceName(k.id, p, members[0] || '', p.get('edit') ? [] : held) : '');
-  const dupe = $derived(!p.get('edit') && held.includes(name));
-  // the scope opens on a cluster no applier holds yet (freeCluster), never on a refusal the form picked itself
-  // R9-07 (RC05): the scope opens on a cluster and namespace no applier source claims yet (freeScope), never on a refusal
-  // the form picked itself; what the person picks is kept, and a taken choice is marked in the list before it is picked
+  // the scope: what the person picked, else the first member and every namespace. Whether another applier holds it is the
+  // server's rule (CheckSource, ApplierOverlap), said at the scope by the field check below, never a copy of it here
   const self = $derived(p.get('edit') ? name : '');
-  const fs = $derived(k ? freeScope(k.id, members, nss, { cluster: p.get('scl') || undefined, ns: p.get('sns') || '*' }, claims, self) : { cluster: members[0] ?? '', ns: '*' });
-  const scl = $derived(p.get('scl') || fs.cluster || '');
-  const sns = $derived(p.get('sns') || (p.get('scl') ? '*' : fs.ns));
-  const nsTaken = $derived(k ? takenIn(k.id, scl, nss, claims, self) : []);
-  // R8-16 (RC05): a second applier on a cluster and namespace one already applies is refused beside the scope, before Review
-  const over = $derived(k ? overlapOf(k.id, scl, sns, claims, self) : null);
+  const scl = $derived(p.get('scl') || members[0] || '');
+  const sns = $derived(p.get('sns') || '*');
   // round 9 decision: an applier whose cluster Pacto cannot read is not counted as overlapping, and the form says so
   const unplaced = $derived(unplacedSaid(claims, H.appliers, self));
   // R7-30 (RC05): the allowed hosts, said beside the field before anything is typed
   let allowed = $state<string[] | null>(null);
   $effect(() => { void readAllowedHosts().then((h) => (allowed = h)); });
-  let epRef = $state<{ code: string; message: string } | null>(null);
-  let epSeq = 0;
-  // one validation result (RC05): the name, every required field (the conditional Secret reference too) and the host
-  // Pacto refused; it drives the field messages, Review and publish, the step pills and the Review refusal
+  // R15-forms (RC05): the one field validator is the source check itself (POST /api/block/plan, kind source: the name, a
+  // new connection's name that another holds, every field of the type's schema named by its label, the allowed hosts and
+  // the applier overlaps), run as the person types (kit/fieldCheck.svelte.ts); each refusal shows at the field its path
+  // names (srcField). The plan also gives the document's intent digest, which the Code view names.
+  let choiceDigest = $state('');
+  const fc = new FieldCheck(() => { if (asked < 2 || asked > 3 || !k || !doc) return null; const c = change(); return () => planChange(c).then((r) => { choiceDigest = r.intentDigest ?? ''; return r.refusals ?? []; }); }, (path) => (doc ? srcField(doc, path) : ''));
   const OK = validation([]);
-  const v = $derived(k ? validation([['name', !!nameWhy(name), nameWhy(name)], ['name', dupe, `A source named ${name} is already connected: name this one differently, or edit ${name} from Data sources.`], ...connectRules(k.id, p, scl), ['scl', !!over, over ? overlapSaid(over, scl, sns) : ''], ['ep', !!epRef, epRef?.message ?? '']]) : null);
-  const codeOf = (f: string) => (f === 'name' ? (dupe ? 'AlreadyExists' : 'NameInvalid') : f === 'scl' && over ? 'ApplierOverlap' : f === 'ep' ? (connectCheck(ep, doc?.ep)?.code ?? epRef?.code ?? 'ParameterOutOfRange') : 'ParameterRequired');
-  const bad = $derived(v && !v.ok ? { code: codeOf(v.reasons[0].field), msg: v.why, field: v.reasons[0].field } : null);
-  const step = $derived(asked === 3 && bad ? 2 : asked);
+  const v = $derived(k ? fc.result : null);
+  // the first refusal, with its code: a refusal Review stands on, and the step pills' reason
+  const first = $derived((fc.refusals ?? [])[0]);
+  const bad = $derived(v && !v.ok ? { code: first?.code ?? '', msg: v.why, field: v.reasons[0].field } : null);
+  const codeOf = (f: string) => fc.at(f)[0]?.code;
+  // checking: the source check has not answered the values held now
+  const checking = $derived(fc.pending);
+  const step = $derived(asked === 3 && bad && !checking ? 2 : asked);
   const found = $derived(srcFound(src));
   // the endpoint's own error shows once something is typed there; an empty endpoint (a cloud prefix alone too) is told
   // by the step's Fix this line
-  const epBad = $derived(!!v?.of('ep') && !!ep.trim() && connectCheck(ep, doc?.ep)?.code !== 'ParameterRequired');
-  // Choices: once the endpoint has the shape the schema states, Pacto checks it (POST /api/block/plan, kind source), so a
-  // host outside the installation's sources.allowedHosts is refused at its field with its code, not first at Review
-  // The plan also gives the document's intent digest, which the Code view names.
-  let choiceDigest = $state('');
-  $effect(() => {
-    const my = ++epSeq;
-    void values;
-    if (step !== 2 || !k || (doc?.ep && connectCheck(ep, doc.ep))) { epRef = null; choiceDigest = ''; return; }
-    // the endpoint's refusal: one at its path, or HostNotAllowed, which the plan may answer as a refused request
-    const at = 'values.' + (doc?.ep === 'account' ? 'account' : doc?.ep);
-    const mine = (rs: { code: string; path?: string; message: string }[], dig = '') => { if (my !== epSeq) return; choiceDigest = dig; epRef = doc?.ep ? rs.find((x) => x.path === at || x.code === 'HostNotAllowed') ?? null : null; };
-    planChange(untrack(change)).then((r) => mine(r.refusals ?? [], r.intentDigest ?? ''), (e) => mine([refusalOf(e)]));
-  });
+  // a field's refusal as the field shows it: a wrong value as it is typed, a missing one once the person left the field
+  let left = $state<Record<string, boolean>>({});
+  const atField = (f: string) => { const r = fc.at(f)[0]; return r && (left[f] || r.code !== 'ParameterRequired') ? r.message : ''; };
   // the document carries the scope the form shows (the free default included), so the command, the code and the review
   // name what is on screen
   const values = $derived.by(() => { if (!k) return {}; const q = new URLSearchParams(p); if (!q.get('scl') && scl) q.set('scl', scl); if (doc?.scope === 'ns' && !q.get('sns')) q.set('sns', sns); return sourceDoc(k.id, q, members[0] || ''); });
@@ -147,7 +136,7 @@
 
   // Review and publish: the one ChangeFlow over the source block. A data source is the platform team's: who signs in off it
   // sends the connection to them as a draft they review (kit/propose.ts), read once the sign-in says who they are
-  const change = () => ({ kind: 'source', name, values });
+  const change = () => ({ kind: 'source', name, values, ...(p.get('edit') ? {} : { action: 'create' as const }) });
   const flow = createBlockFlow(() => [change()], { propose: () => (actor().name ? proposalOf(PLATFORM, 'the data sources Pacto reads')?.team ?? '' : '') });
   const plan = $derived(flow.plan);
   const code = $derived(k && step < 4 ? { ...connectCode(k.id, name, values), digest: (step === 3 ? plan?.intentDigest : choiceDigest) || undefined } : null);
@@ -191,7 +180,7 @@
   const scopeOf = (d: Record<string, unknown>) => [d.member || d.cluster ? `cluster ${d.member || d.cluster}` : '', d.namespace ? (d.namespace === '*' ? 'every namespace' : `namespace ${d.namespace}`) : ''].filter(Boolean).join(', ');
   function chosenWords(d: NonNullable<typeof doc>, x: Record<string, unknown>): string {
     const ep = d.ep === 'account' ? (x.provider ? `${x.provider} account ${x.account ?? ''}`.trim() : '') : d.ep ? String(x[d.ep] ?? '') : '';
-    const fields = d.f.map(([, l, , key]) => (x[key] == null ? '' : `${l.toLowerCase()} ${Array.isArray(x[key]) ? (x[key] as string[]).join(', ') : String(x[key])}`)).filter(Boolean);
+    const fields = d.f.map(([, , key]) => (x[key] == null ? '' : `${srcLabel(d.type, key).toLowerCase()} ${Array.isArray(x[key]) ? (x[key] as string[]).join(', ') : String(x[key])}`)).filter(Boolean);
     const tok = x.token ? 'with a read-only token from a Secret reference' : '';
     return andList([ep ? `reading ${ep}` : '', scopeOf(x) ? `on ${scopeOf(x)}` : '', ...fields, tok].filter(Boolean));
   }
@@ -211,19 +200,20 @@
 {:else if step === 2 && doc}
   <p class="more schema-src"><Term k="schema" /> from the {doc.type} source block schema · read from Pacto{frame.version ? ` ${frame.version}` : ''} · <a href={docsAt('building-blocks.md', 'data-sources-are-source-blocks')} target="_blank" rel="noopener">Reference</a></p>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="form scr" use:form={v ?? OK} onchange={(e) => setF(e.target)} oninput={(e) => { const el = e.target as HTMLInputElement; if (el?.dataset?.f) live = { ...live, [el.dataset.f]: el.value }; }} onkeydown={key}>
+  <div class="form scr" use:form={v ?? OK} onchange={(e) => setF(e.target)} oninput={(e) => { const el = e.target as HTMLInputElement; if (el?.dataset?.f) live = { ...live, [el.dataset.f]: el.value }; }} onkeydown={key} onfocusout={(e) => { const f = (e.target as HTMLElement)?.dataset?.f; if (f && !left[f]) left = { ...left, [f]: true }; }}>
     <!-- R6-27 (RC37): the connection is named here, proposed free of every name a connected source holds -->
-    <label class="fld"><span>Name <b class="req" aria-hidden="true">*</b></span><input data-f="name" data-field="name" value={name} readonly={!!p.get('edit')} spellcheck="false" autocomplete="off" aria-describedby="src-name-e"><small>How Data sources and the Audit log name this connection.</small><p class="ferr" id="src-name-e" hidden={!v?.of('name')} data-code={v?.of('name') ? codeOf('name') : undefined}>{v?.of('name')}</p></label>
-    {#if doc.ep}<label class="fld"><span>{EP_LABEL[doc.ep]} <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : doc.ep === 'account' ? 'aws:<account>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={v?.invalid('ep', epBad)}><small data-src-allowed>Where Pacto reads it from.{#if doc.ep !== 'account'}{' '}Pacto connects only to hosts on this installation's allowed hosts list{#if allowed?.length}: <span class="mono" data-src-hosts>{allowed.join(', ')}</span>{:else if allowed}, which is empty: a person on team platform adds a host in <a href="#/settings?q=allowed%20hosts">Settings</a>{:else}: <a href="#/settings?q=allowed%20hosts">see the list in Settings</a>{/if}.{/if}</small><p class="ferr" id="src-ep-e" hidden={!epBad} data-code={epBad ? codeOf('ep') : undefined}>{#if epBad}{v?.of('ep')}{/if}</p></label>{/if}
-    {#if doc.scope === 'ns'}<fieldset class="fld src-scope"><legend>Scope it applies <b class="req" aria-hidden="true">*</b></legend><label class="fld"><span>Member cluster</span><select data-f="scl" data-field="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-f="sns" data-field="sns">{#each nss as n (n)}<option value={n} selected={n === sns} data-taken={nsTaken.includes(n) ? '1' : undefined}>{n === '*' ? 'every namespace (*)' : n}{nsTaken.includes(n) ? ' (taken)' : ''}</option>{/each}</select></label><small>one applier per cluster and namespace</small>{#if unplaced}<small class="src-unplaced" data-src-unplaced>{unplaced}</small>{/if}<p class="ferr" id="src-scl-e" hidden={!v?.of('scl')} data-code={v?.of('scl') ? codeOf('scl') : undefined}>{v?.of('scl')}{#if over}{' '}<a href={editHref(over)} data-src-edit-over={over.n}>Edit {over.n}</a>{/if}</p></fieldset>
-    {:else if doc.scope}<label class="fld"><span>Member cluster <b class="req" aria-hidden="true">*</b></span><select data-f="scl" data-field="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select><small>joined members only{doc.scope === 'member' ? '; Pacto reads workloads, mesh edges and egress there' : ''}. Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small></label>{/if}
+    <label class="fld"><span>Name <b class="req" aria-hidden="true">*</b></span><input data-f="name" data-field="name" value={name} readonly={!!p.get('edit')} spellcheck="false" autocomplete="off" aria-describedby="src-name-e"><small>How Data sources and the Audit log name this connection.</small><p class="ferr" id="src-name-e" hidden={!v?.of('name')} data-code={codeOf('name')}>{v?.of('name')}</p></label>
+    {#if doc.ep}<label class="fld"><span>{srcLabel(doc.type, doc.ep === 'account' ? 'account' : doc.ep)} <b class="req" aria-hidden="true">*</b></span><input data-f="ep" value={ep} placeholder={doc.ep === 'ref' ? 'ghcr.io/<org>' : doc.ep === 'account' ? 'aws:<account>' : 'https://…'} spellcheck="false" autocomplete="off" aria-describedby="src-ep-e" aria-invalid={v?.invalid('ep', !!atField('ep'))}><small data-src-allowed>Where Pacto reads it from.{#if doc.ep !== 'account'}{' '}Pacto connects only to hosts on this installation's allowed hosts list{#if allowed?.length}: <span class="mono" data-src-hosts>{allowed.join(', ')}</span>{:else if allowed}, which is empty: a person on team platform adds a host in <a href="#/settings?q=allowed%20hosts">Settings</a>{:else}: <a href="#/settings?q=allowed%20hosts">see the list in Settings</a>{/if}.{/if}</small><p class="ferr" id="src-ep-e" hidden={!atField('ep')} data-code={atField('ep') ? codeOf('ep') : undefined}>{atField('ep')}</p></label>{/if}
+    {#if doc.scope === 'ns'}<fieldset class="fld src-scope"><legend>Scope it applies <b class="req" aria-hidden="true">*</b></legend><label class="fld"><span>Member cluster</span><select data-f="scl" data-field="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-f="sns" data-field="sns">{#each nss as n (n)}<option value={n} selected={n === sns}>{n === '*' ? 'every namespace (*)' : n}</option>{/each}</select></label><small>one applier per cluster and namespace</small>{#if unplaced}<small class="src-unplaced" data-src-unplaced>{unplaced}</small>{/if}<p class="ferr" id="src-scl-e" hidden={!v?.of('scl')} data-code={codeOf('scl')}>{v?.of('scl')}</p></fieldset>
+    {:else if doc.scope}<label class="fld"><span>Member cluster <b class="req" aria-hidden="true">*</b></span><select data-f="scl" data-field="scl">{#each members as c (c)}<option value={c} selected={c === scl}>{c}{c === hubName ? ' (control plane)' : ''}</option>{/each}</select><small>joined members only{doc.scope === 'member' ? '; Pacto reads workloads, mesh edges and egress there' : ''}. Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small><p class="ferr" hidden={!v?.of('scl')} data-code={codeOf('scl')}>{v?.of('scl')}</p></label>{/if}
     <!-- R4-25: a field says what it is in words, never the raw values key it sets -->
-    {#each doc.f as [f, l, ph, , opts, opt] (f)}<label class="fld"><span>{l}{#if !opt}{' '}<b class="req" aria-hidden="true">*</b>{/if}</span>{#if opts}<select data-f={f} data-field={f}>{#each opts as o (o)}<option value={o} selected={(p.get(f) || '') === o}>{o}</option>{/each}</select>{:else}<input data-f={f} data-field={f} value={p.get(f) ?? ''} placeholder={ph} spellcheck="false" autocomplete="off">{/if}</label>{/each}
+    {#each doc.f as [f, ph, key, opts, opt] (f)}<label class="fld"><span>{srcLabel(doc.type, key)}{#if !opt}{' '}<b class="req" aria-hidden="true">*</b>{/if}</span>{#if opts}<select data-f={f} data-field={f}>{#each opts as o (o)}<option value={o} selected={(p.get(f) || '') === o}>{o}</option>{/each}</select>{:else}<input data-f={f} data-field={f} value={p.get(f) ?? ''} placeholder={ph} spellcheck="false" autocomplete="off">{/if}<p class="ferr" hidden={!atField(f)} data-code={atField(f) ? codeOf(f) : undefined}>{atField(f)}</p></label>{/each}
     {#if doc.token === true}<label class="fld"><span>Read as</span><select data-f="auth" data-field="auth"><option value="" selected={p.get('auth') !== 'static'}>its own identity (federated, no key)</option><option value="static" selected={p.get('auth') === 'static'}>a read-only token from a Secret reference</option></select></label>{/if}
-    {#if doc.token === 'required' || (doc.token && p.get('auth') === 'static')}<label class="fld"><span>Secret reference <b class="req" aria-hidden="true">*</b></span><input data-f="secret" value={p.get('secret') ?? ''} placeholder="secret-name/key" spellcheck="false" autocomplete="off" aria-invalid={v?.invalid('secret', !!(p.get('secret') ?? '').trim())}><small>Pacto reads the Secret in the cluster; the token never passes through Pacto's UI or an agent</small></label>{/if}
+    {#if doc.token === 'required' || (doc.token && p.get('auth') === 'static')}<label class="fld"><span>{srcLabel(doc.type, 'token')} <b class="req" aria-hidden="true">*</b></span><input data-f="secret" value={p.get('secret') ?? ''} placeholder="secret-name/key" spellcheck="false" autocomplete="off" aria-invalid={v?.invalid('secret', !!atField('secret'))}><small>Pacto reads the Secret in the cluster; the token never passes through Pacto's UI or an agent</small><p class="ferr" hidden={!atField('secret')} data-code={atField('secret') ? codeOf('secret') : undefined}>{atField('secret')}</p></label>{/if}
   </div>
   <p class="more" data-src-path>Review and publish below connects it.</p><details class="md" data-src-cli><summary>Or from a terminal</summary><Cli s="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" mcp="pacto_block_plan" /></details><SrcSetup kind={k?.id ?? ''} {ep} onpick={onProv} cluster={CL?.hub.name ?? ''} point="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" />{@render nav('Review and publish')}
 {:else if k}
-  {#if bad}<Refusal r={{ code: bad.code, message: bad.msg }} /><p><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></p>
+  {#if checking}<p class="more" role="status" data-src-checking>{CHECKING}</p>
+  {:else if bad}<Refusal r={{ code: bad.code, message: bad.msg }} /><p><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></p>
   {:else}<ChangeFlow {flow} kind="source" owner={PLATFORM} {name} home="#/sources" {sentences} steps={false} drawer what="source {name}" keep={wq(pathOf(), { step: 2 })} notes={[`Pacto starts reading ${k.g}. Read only: Pacto never writes to ${k.t}, and no service changes state until Pacto reads it.`, `Pacto checks ${andList(['the document', 'the allowed hosts', ...(doc?.scope === 'ns' ? ['the other appliers'] : [])])}. Publishing signs the source declaration and addresses it by its digest. No Git commit.`]} done={`${k.t} is connected: Pacto reads it on its next snapshot.`} after={{ text: 'Every connected source is listed in Data sources.', href: '#/sources', act: 'Back to Data sources' }}>{#snippet edit()}{/snippet}</ChangeFlow>{/if}
 {/if}

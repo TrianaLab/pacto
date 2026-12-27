@@ -15,7 +15,10 @@
   import { teamKey } from '../../data/facts.ts';
   import { revOf, perService, type AffectedItem } from '../../data/flows/reads.ts';
   import { exceptionsInForce } from '../../data/flows/vuln.ts';
-  import { validation, pickedDateWhy, reasonWhy, form } from '../../kit/validation.ts';
+  import { validation, form } from '../../kit/validation.ts';
+  import { FieldCheck } from '../../kit/fieldCheck.svelte.ts';
+  import { planChange } from '../../data/flows/reads.ts';
+  import RULES from '../../../lib/generated/field-rules.json';
   let { id, items, asOf, pick = '' }: { id: string; items: AffectedItem[]; asOf: string; pick?: string } = $props();
   type Mode = 'add' | 'update' | 'withdraw';
   const day = (d: number) => { const t = new Date(Date.parse(asOf) || Date.now()); /* an unreadable asOf counts from now */ t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
@@ -34,10 +37,13 @@
   const owner = $derived(teamKey(items.find((x) => x.service === target)?.owner ?? ''));
   const flow = createBlockFlow(() => (target ? [{ kind: 'service', name: target, acceptVulnerability: $state.snapshot(body) } as never] : { code: 'ParameterRequired', message: 'Pick the service the exception is for.' }));
   const cli = $derived(mode === 'withdraw' ? `pacto block plan service/${target} --withdraw-vulnerability ${id} --reason '${reason.trim() || '<reason>'}'` : `pacto block plan service/${target} --accept-vulnerability ${id} --until ${until || '<date>'} --reason '${reason.trim() || '<reason>'}'`);
-  // one validation result (round 3 W04, RC05): the 30-day ceiling is checked as the date is typed, not first at Review;
-  // it drives each field's message and Review (ChangeFlow blocked)
-  const untilWhy = $derived(mode === 'withdraw' ? '' : pickedDateWhy(until, { future: true, today: day(0) }) || (until.trim() > day(30) ? `Choose a date at most 30 days ahead, by ${day(30)}.` : ''));
-  const v = $derived(validation([['svc', !target, 'Pick the service the exception is for.'], ['until', !!untilWhy, untilWhy], ['reason', !!reasonWhy(reason), reasonWhy(reason, mode === 'withdraw' ? 'Say why you withdraw it' : 'Say why the vulnerability is accepted')]]));
+  // one validation result (round 3 W04, R15-forms, RC05): the exception's own check (the plan pacto block plan
+  // --accept-vulnerability runs: the date after today and at most delivery.MaxExceptionDays ahead, the one reason rule) as
+  // the fields are typed, not first at Review; each refusal shows at the field its flag names, and it drives Review
+  // (ChangeFlow blocked)
+  const AT: Record<string, string> = { '--until': 'until', '--reason': 'reason' };
+  const fc = new FieldCheck(() => { if (!target) return null; const c = { kind: 'service', name: target, acceptVulnerability: $state.snapshot(body) }; return () => planChange(c as never).then((r) => r.refusals ?? []); }, (path) => AT[path] ?? '');
+  const v = $derived(validation([['svc', !target, 'Pick the service the exception is for.'], ...fc.rules]));
   // R6-12 (RC50): the record covers every revision of the service the advisory lists, and the review names each one, so
   // the scope it publishes is the scope it says
   const revs = $derived([...new Set(items.filter((x) => x.service === target).map(revOf))]);
@@ -58,8 +64,8 @@
 {#snippet edit()}<h3 class="h4">{mode === 'add' ? 'Add an exception' : mode === 'update' ? `Change the expiry on ${target}` : `Withdraw the exception on ${target}`}{#if mode !== 'add'}{' '}<button type="button" class="btn sm" onclick={() => start('add')}>Add one instead</button>{/if}</h3>
 <div class="form" data-excform={mode} use:form={v}>
   {#if mode === 'add'}<label class="fld"><span>Service</span><select data-field="svc" data-excsvc="1" value={target} onchange={(e) => { svc = e.currentTarget.value; reset(); }}>{#each svcs as it (it.service)}<option value={it.service} selected={it.service === target}>{it.service}</option>{/each}</select></label>{/if}
-  {#if mode !== 'withdraw'}<label class="fld"><span>Expires (at most 30 days ahead)</span><input type="date" min={day(1)} max={day(30)} data-excuntil="1" bind:value={until} oninput={reset} aria-invalid={v.invalid('until', !!until.trim())} aria-describedby="exc-until-h exc-until-e"><small id="exc-until-h" data-exc-iso>{`A day from ${day(1)} to ${day(30)}`}</small><p class="ferr" id="exc-until-e" hidden={!(v.of('until') && until.trim())}>{until.trim() ? v.of('until') : ''}</p></label>{/if}
-  <label class="fld"><span>{mode === 'withdraw' ? 'Why you withdraw it' : 'Why the vulnerability is accepted'}</span><textarea data-field="reason" data-excreason="1" bind:value={reason} oninput={reset} rows="2" minlength="10" aria-describedby="exc-reason-e" aria-invalid={v.invalid('reason', !!reason.trim())}></textarea><p class="ferr" id="exc-reason-e" hidden={!(v.of('reason') && reason.trim())}>{reason.trim() ? v.of('reason') : ''}</p></label>
+  {#if mode !== 'withdraw'}<label class="fld"><span>Expires (at most {RULES.exceptionDays} days ahead)</span><input type="date" min={day(1)} max={day(RULES.exceptionDays)} data-excuntil="1" bind:value={until} oninput={reset} aria-invalid={v.invalid('until', !!until.trim())} aria-describedby="exc-until-h exc-until-e"><small id="exc-until-h" data-exc-iso>{`A day from ${day(1)} to ${day(RULES.exceptionDays)}`}</small><p class="ferr" id="exc-until-e" hidden={!(v.of('until') && until.trim())}>{until.trim() ? v.of('until') : ''}</p></label>{/if}
+  <label class="fld"><span>{mode === 'withdraw' ? 'Why you withdraw it' : 'Why the vulnerability is accepted'}</span><textarea data-field="reason" data-excreason="1" bind:value={reason} oninput={reset} rows="2" maxlength={RULES.reasonMax} aria-describedby="exc-reason-e" aria-invalid={v.invalid('reason', !!reason.trim())}></textarea><p class="ferr" id="exc-reason-e" hidden={!(v.of('reason') && reason.trim())}>{reason.trim() ? v.of('reason') : ''}</p></label>
 </div>{/snippet}
 <!-- R4-01 (RC03): the result is ChangeFlow's, from the write's read-back of the advisory's own list: said done only once
      Exceptions in force reads it, else not confirmed -->

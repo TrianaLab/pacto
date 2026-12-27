@@ -8,7 +8,8 @@ import { api } from '../../../lib/api.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); });
-const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+// R15-forms: the name's verdict is the server's name rule (POST /api/field-check), which answers after CHECK_MS
+const settle = async () => { await new Promise((ok) => setTimeout(ok, 300)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const put = async (step: number, grants: object[] = []) => {
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: grants } as never);
   location.hash = `#/build/new?goal=agent&step=${step}`;
@@ -26,6 +27,7 @@ it('R5-12: the rail\'s checks and Continue read one result; the name follows the
   expect(document.querySelector<HTMLButtonElement>('[data-cfnext="1"]')!.disabled).toBe(false);
   document.querySelector<HTMLInputElement>('input[value="propose"]')!.click(); await settle();
   expect(name.placeholder).toBe('agents-propose');
+  vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.value === 'Bad Name!' ? [{ code: 'NameInvalid', path: 'name', message: '"Bad Name!" is no agent access name: use lower-case letters, digits and dashes, starting and ending with a letter or digit' }] : [] }) as never);
   name.value = 'Bad Name!'; name.dispatchEvent(new Event('input', { bubbles: true })); await settle();
   expect(document.querySelector<HTMLButtonElement>('[data-cfnext="1"]')!.disabled).toBe(true);
   const rail = p.rail as unknown as { checks: [string, boolean][] };

@@ -16,17 +16,6 @@ export const DAY2: [id: string, label: string, what: string, type: string][] = [
   ['backup', 'Back up now', 'It takes a backup of the database now, outside its schedule', 'delivery.pacto.trianalab.io/backup'],
   ['break-glass', 'Emergency access', "It grants time-boxed elevated access with a reason, a person's approval and an automatic revoke", 'delivery.pacto.trianalab.io/break-glass'],
 ];
-// REASON_WHY (R12-09, RC05): the operations a person names a reason for before they are sent, and what the field says while
-// it is empty: the one rule the Stage dialog's field, its disabled send and the reason beside it read (OpsGroup errorsOf), so
-// Freeze is never sent with an empty Reason although "everyone sees why"
-export const REASON_WHY: Record<string, string> = {
-  pause: 'Say why it is frozen: everyone who reads the Stage sees it.',
-  resume: 'Say why it is unfrozen: everyone who reads the Stage sees it.',
-  restart: 'Say why it restarts: its record keeps the reason.',
-  'scale-override': 'A temporary override needs a reason.',
-  'break-glass': 'A temporary override needs a reason.',
-};
-export const reasonMissing = (op: string, reason: string): string => (REASON_WHY[op] && !reason.trim() ? REASON_WHY[op] : '');
 // the operations on one data box (#452 Lane M item 9): opened from that box's page only (?op=restore&configuration=),
 // never listed on a Stage, so a service with no backup policy shows neither
 export const ON_BOX = ['restore', 'backup'];
@@ -66,3 +55,16 @@ export const opApplies = (id: string, s: StageState | null | undefined, o: { bgM
 // the registered fact (factRegistry.ts): who may run each Stage operation (canAct over OP_VERB, kit/acting.ts)
 import type { Fact } from './factRegistry.ts';
 export const FACT: Fact = { id: 'permission.op', kind: 'permission', selector: 'kit/acting.ts#canAct', read: '', surfaces: ['data-op', 'data-op-open', 'data-st-unfreeze', 'data-op-denied'] };
+
+// The day-2 dialog's field verdicts (R15-09, R15-forms): the delivery plan is the one validator. A refusal that names a
+// parameter the server names (delivery.AdmitDay2: "replicas must be between 0 and 10, not 15") is that field's, any
+// other the dialog's own.
+import type { FieldRefusal } from '../kit/fieldCheck.svelte.ts';
+const PARAM_FIELD: Record<string, string> = { replicas: 'replicas', expiresAt: 'expires', reason: 'reason', minutes: 'dur', role: 'role', pointInTime: 'pitr', snapshot: 'snap', onBehalfOf: 'behalf' };
+// a refusal names the parameter it judges first (pkg/delivery: replicas must be..., reason: say why..., pointInTime ... is
+// no moment...), the field it shows at
+const fieldOf = (message: string) => PARAM_FIELD[message.split(/[\s,:]/)[0]] ?? '';
+export const conflictOf = (c: string): FieldRefusal => { const [code, ...rest] = c.split(': '), message = rest.join(': ') || c; return { code: rest.length ? code : 'Rejected', path: fieldOf(message), message }; };
+// R15-forms: the plan's refusals before any gate (conflicts) and the gates it fails (a restore's moment outside what the
+// box can return to): the one verdict on the dialog's fields
+export const conflictsAt = (p: { predicted?: string; conflicts?: string[] | null; verdicts?: { result?: string; message?: string; citation?: Record<string, string> | null }[] | null }): FieldRefusal[] => (p.predicted !== 'Rejected' ? [] : [...(p.conflicts ?? []).map(conflictOf), ...(p.verdicts ?? []).filter((x) => x.result === 'Fail' && x.message).map((x) => ({ code: x.citation?.code ?? 'Rejected', path: fieldOf(x.message!), message: x.message! }))]);

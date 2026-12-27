@@ -45,17 +45,17 @@ it('V18: Save refuses a view with no filter, and the name field has a visible la
   unmount(b);
 });
 
-it('R6-40, R6-19: the saved view shown is marked, and a name past 60 characters says why Save is off as it is typed', () => {
+it('R6-40, R6-19: the saved view shown is marked, and no rule counts a name\'s characters', () => {
   const views = [{ n: 'prod', h: '#/audit?env=prod' }, { n: 'agents', h: '#/audit?actor=agent' }];
   const app = mount(AudSaved, { target: document.body, props: { views, cur: '#/audit?env=prod', auto: 'prod', filtered: true } });
   expect(q('a.chip[aria-current="page"]').textContent).toBe('✓prod, shown now');
   // R10-36: the chips are labelled, and the view shown is marked whatever the order of its filters
   expect(q('#aud-saved-l').textContent).toBe('Saved views');
   expect(document.querySelectorAll('a.chip[aria-current]').length).toBe(1);
+  // R15-forms: a view lives in this browser only: no server judges its name, so no rule here counts its characters
   const input = q<HTMLInputElement>('[data-aud-name]');
   input.value = 'x'.repeat(92); input.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-  expect(q('[data-aud-save]').getAttribute('aria-disabled')).toBe('true');
-  expect(q('#aud-sv-why').textContent).toContain('at most 60 characters');
+  expect(q('[data-aud-save]').getAttribute('aria-disabled')).toBeNull();
   unmount(app);
 });
 

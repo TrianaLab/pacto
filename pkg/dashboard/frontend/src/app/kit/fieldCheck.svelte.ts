@@ -4,6 +4,8 @@
 // that failed and a name the server could not resolve block the confirm like any refusal: nothing unchecked reads ready.
 // Every editable form takes its field errors from here (fields.arch.test.ts); SchemaForm runs the same one.
 import { ApiError, refusalOf, whyText } from '../data/errors.ts';
+import type { FieldCheckBody } from '../../lib/api.ts';
+import { checkField } from '../data/flows/reads.ts';
 import { validation, type Rule, type Validation } from './validation.ts';
 
 export type FieldRefusal = { code: string; path?: string; message: string };
@@ -21,9 +23,13 @@ async function answer(plan: PlanCheck): Promise<{ refusals: FieldRefusal[] } | {
   }
 }
 
-// fieldResult: one field's result where its verdict arrives as words (SchemaForm's refusals at a field, beside what the
-// schema says as it is typed), so the field states its invalidity through the same result API as a form
-export const fieldResult = (field: string, why: string): Validation => validation([[field, !!why, why]]);
+// ruleCheck (R15-forms): the check of one value by a server field rule (POST /api/field-check: a name, a reason, a
+// selector), the rule every write applies, at the form's field path; for a form whose own write plans nothing first
+export const ruleCheck = (rule: FieldCheckBody['rule'], what: string, value: string, path: string): PlanCheck => () => checkField({ rule, what, value, path }).then((r) => r.refusals ?? []);
+
+// fieldResult: one field's result from the refusals the check answered at it (SchemaForm's), so the field states its
+// invalidity through the same result API as a form
+export const fieldResult = (field: string, refusals: readonly { message: string }[]): Validation => validation(refusals.map((r): Rule => [field, true, r.message]));
 
 export class FieldCheck {
   // the refusals the check last answered (null before its first answer), and pending while it has not answered the values
