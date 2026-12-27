@@ -57,15 +57,6 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		return fieldCase{Name: name, Form: "gate", Input: input, Code: string(r.Code), Path: r.Path, Message: r.Message}
 	}
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
-	scale := func(name string, replicas int32, room *int) fieldCase {
-		spec := delivery.OperationSpec{Type: delivery.TypeScaleOverride, Reason: "the sale tonight", Params: delivery.Params{Replicas: &replicas, ExpiresAt: now.Add(4 * time.Hour).Format(time.RFC3339)}}
-		p := delivery.PlanFor(t.Context(), delivery.PlanInput{Spec: spec, Class: delivery.ClassHuman, Now: now, ReplicaMax: room})
-		if p.Predicted != delivery.PredictRejected || len(p.Conflicts) != 1 {
-			t.Fatalf("%s: want one conflict, got %+v", name, p)
-		}
-		r := delivery.PlanRefusals(p)[0] // the served refusal (R15-fields)
-		return fieldCase{Name: name, Form: "scale", Input: map[string]any{"replicas": replicas, "max": room}, Code: string(r.Code), Path: r.Path, Message: r.Message}
-	}
 	// R15-hosts: a route's public address, through the kernel's plan of the
 	// service's contract, as POST /api/block/plan answers the builder
 	route := func(name, env string) fieldCase {
@@ -83,8 +74,8 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		gate("a provider Settings does not list", e, map[string]any{"prov": "zzz-nobody"}, map[string]any{"type": "external", "provider": "zzz-nobody"}),
 		gate("a provider while Settings cannot be read", dark, map[string]any{"prov": "secur"}, map[string]any{"type": "external", "provider": "secur"}),
 		gate("no provider", e, map[string]any{"prov": ""}, map[string]any{"type": "external"}),
-		scale("replicas past the operation's bound", 99999, nil),
-		scale("replicas past the pod quota's room", 15, &ten),
+		scaleCase(t, now, "replicas past the operation's bound", 99999, nil),
+		scaleCase(t, now, "replicas past the pod quota's room", 15, &ten),
 		route("a host another environment holds on the cluster", "staging"),
 	}
 	// R15-forms: Connect's field validator is the source check, planned through the kernel as POST /api/block/plan
@@ -102,33 +93,6 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		connect("a name that is no name", map[string]any{"kind": "oci", "name": "Bad_Name", "ep": "ghcr.io/acme"}, "Bad_Name", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}),
 		connect("a trusted publisher identity left empty", map[string]any{"kind": "ci", "name": "ci", "ep": "https://token.actions.githubusercontent.com"}, "ci", map[string]any{"type": "ci", "issuer": "https://token.actions.githubusercontent.com"}),
 	)
-	// R15-forms: the forms whose own write plans nothing first take their verdict from the field rules
-	// (POST /api/field-check serves validation.CheckField), the rule each write applies
-	rule := func(name, form string, input map[string]any, r validation.FieldRule, path, what, value string, held ...string) fieldCase {
-		rs := validation.CheckField(r, path, what, value, held...)
-		if len(rs) != 1 {
-			t.Fatalf("%s: want one refusal, got %+v", name, rs)
-		}
-		return fieldCase{Name: name, Form: form, Input: input, Code: string(rs[0].Code), Path: rs[0].Path, Message: rs[0].Message}
-	}
-	// the exception's own check, the one its plan runs (pacto block plan --accept-vulnerability)
-	exception := func(name string, input map[string]any, v delivery.AcceptedVulnerability) fieldCase {
-		r, ok := refusal.As(checkException(v, now))
-		if !ok {
-			t.Fatalf("%s: want a refusal", name)
-		}
-		return fieldCase{Name: name, Form: "exception", Input: input, Code: string(r.Code), Path: r.Path, Message: r.Message}
-	}
-	// a Freeze's reason, by the delivery plan the dialog's field check asks
-	freeze := func(name, reason string) fieldCase {
-		spec := delivery.OperationSpec{Type: delivery.TypeFreeze, Reason: reason}
-		p := delivery.PlanFor(t.Context(), delivery.PlanInput{Spec: spec, Class: delivery.ClassHuman, Now: now})
-		if p.Predicted != delivery.PredictRejected || len(p.Conflicts) != 1 {
-			t.Fatalf("%s: want one conflict, got %+v", name, p)
-		}
-		r := delivery.PlanRefusals(p)[0] // the served refusal (R15-fields)
-		return fieldCase{Name: name, Form: "freeze", Input: map[string]any{"reason": reason}, Code: string(r.Code), Path: r.Path, Message: r.Message}
-	}
 	// an interface's new field, by the interface's own check (edit.core.properties.<field>), as Add a field plans it
 	rev := newRevisionEnv(t)
 	rev.pushFiles(t, rev.registry+"/cache", "1.0.0", dirFiles(t, starterDir("interfaces/cache")), rev.vendor)
@@ -146,15 +110,15 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 	)
 	long := strings.Repeat("x", validation.MaxReason+1)
 	got = append(got,
-		rule("a cluster name that is no name", "addcluster", map[string]any{"name": "EU West"}, validation.RuleName, "nm", "cluster", "EU West"),
-		rule("a rejection with no reason", "reject", map[string]any{"reason": " "}, validation.RuleReason, "reason", "why you reject it", " "),
-		rule("a VEX reason past the bound", "vex", map[string]any{"why": long}, validation.RuleReason, "why", "the owner's reason", long),
-		rule("an agent access name that is no name", "agentaccess", map[string]any{"name": "Agents!"}, validation.RuleName, "name", "agent access", "Agents!"),
-		rule("an environment name that is no name", "envcreate", map[string]any{"name": "Pr 42"}, validation.RuleName, "name", "environment", "Pr 42"),
-		rule("a Runs on that is no selector", "envsel", map[string]any{"sel": "region"}, validation.RuleSelector, "sel", "the clusters it runs on", "region"),
-		exception("an expiry past the ceiling", map[string]any{"until": "2027-02-01", "reason": "not reachable"}, delivery.AcceptedVulnerability{ID: "CVE-1", Until: "2027-02-01", Reason: "not reachable"}),
-		exception("an exception with no reason", map[string]any{"until": "2027-01-01", "reason": ""}, delivery.AcceptedVulnerability{ID: "CVE-1", Until: "2027-01-01", Reason: ""}),
-		freeze("a Freeze with no reason", ""),
+		ruleCase(t, "a cluster name that is no name", "addcluster", map[string]any{"name": "EU West"}, validation.RuleName, "nm", "cluster", "EU West"),
+		ruleCase(t, "a rejection with no reason", "reject", map[string]any{"reason": " "}, validation.RuleReason, "reason", "why you reject it", " "),
+		ruleCase(t, "a VEX reason past the bound", "vex", map[string]any{"why": long}, validation.RuleReason, "why", "the owner's reason", long),
+		ruleCase(t, "an agent access name that is no name", "agentaccess", map[string]any{"name": "Agents!"}, validation.RuleName, "name", "agent access", "Agents!"),
+		ruleCase(t, "an environment name that is no name", "envcreate", map[string]any{"name": "Pr 42"}, validation.RuleName, "name", "environment", "Pr 42"),
+		ruleCase(t, "a Runs on that is no selector", "envsel", map[string]any{"sel": "region"}, validation.RuleSelector, "sel", "the clusters it runs on", "region"),
+		exceptionCase(t, now, "an expiry past the ceiling", map[string]any{"until": "2027-02-01", "reason": "not reachable"}, delivery.AcceptedVulnerability{ID: "CVE-1", Until: "2027-02-01", Reason: "not reachable"}),
+		exceptionCase(t, now, "an exception with no reason", map[string]any{"until": "2027-01-01", "reason": ""}, delivery.AcceptedVulnerability{ID: "CVE-1", Until: "2027-01-01", Reason: ""}),
+		freezeCase(t, now, "a Freeze with no reason", ""),
 	)
 	// R15-forms (adversarial review): every editable form the verdict detector finds (kit/verdicts.testkit.ts) has its
 	// case. The field rules each write applies, as POST /api/field-check serves them; the plan of a values form, the
@@ -165,16 +129,16 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		return c
 	}
 	got = append(got,
-		rule("an offering version that is no release", "declare", map[string]any{"version": "1.0"}, validation.RuleVersion, "version", "the offering", "1.0"),
-		rule("a team Pacto does not read", "entity", map[string]any{"value": "nope", "known": []string{"payments"}}, validation.RuleEntity, "v", "team", "nope", "payments"),
+		ruleCase(t, "an offering version that is no release", "declare", map[string]any{"version": "1.0"}, validation.RuleVersion, "version", "the offering", "1.0"),
+		ruleCase(t, "a team Pacto does not read", "entity", map[string]any{"value": "nope", "known": []string{"payments"}}, validation.RuleEntity, "v", "team", "nope", "payments"),
 		as(policyRequired, "schemaform", map[string]any{"provider": ""}),
 		as(policyRequired, "signin", map[string]any{"token": ""}),
 		as(policyRequired, "impledit", map[string]any{"region": ""}),
-		rule("an import reference with no registry", "importref", map[string]any{"ref": "acme/postgres"}, validation.RuleOCIRef, "ref", "the adapter", "acme/postgres"),
-		rule("a block renamed to a name the drawing holds", "rename", map[string]any{"name": "db", "held": []string{"db"}}, validation.RuleName, "name", "block", "db", "db"),
-		rule("a chart repository with a tag", "chartrepo", map[string]any{"repo": "oci://ghcr.io/acme/charts:1.0.0"}, validation.RuleChartRepo, "repo", "the chart", "oci://ghcr.io/acme/charts:1.0.0"),
-		rule("a saved view name another view holds", "savedview", map[string]any{"name": "prod", "held": []string{"prod"}}, validation.RuleLabel, "name", "saved view", "prod", "prod"),
-		rule("a new offering under a name the catalog holds", "create", map[string]any{"name": "cache", "held": []string{"cache"}}, validation.RuleName, "name", "offering", "cache", "cache"),
+		ruleCase(t, "an import reference with no registry", "importref", map[string]any{"ref": "acme/postgres"}, validation.RuleOCIRef, "ref", "the adapter", "acme/postgres"),
+		ruleCase(t, "a block renamed to a name the drawing holds", "rename", map[string]any{"name": "db", "held": []string{"db"}}, validation.RuleName, "name", "block", "db", "db"),
+		ruleCase(t, "a chart repository with a tag", "chartrepo", map[string]any{"repo": "oci://ghcr.io/acme/charts:1.0.0"}, validation.RuleChartRepo, "repo", "the chart", "oci://ghcr.io/acme/charts:1.0.0"),
+		ruleCase(t, "a saved view name another view holds", "savedview", map[string]any{"name": "prod", "held": []string{"prod"}}, validation.RuleLabel, "name", "saved view", "prod", "prod"),
+		ruleCase(t, "a new offering under a name the catalog holds", "create", map[string]any{"name": "cache", "held": []string{"cache"}}, validation.RuleName, "name", "offering", "cache", "cache"),
 		restoreMoment(t, "a moment before the database existed", "2026-12-17T05:00:00Z"),
 	)
 	// R15-forms: the builder's start fields (ServiceBuilder), by the kernel's plan of the new service's start, as POST
@@ -215,9 +179,9 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 	// the platform map panels' fields: each by the field rule POST /api/field-check serves, at the field (a ladder's path is
 	// the platform map plan's, views/delivery/draftVerdicts.test.ts)
 	got = append(got,
-		rule("a limit that is no quantity", "envpanel", map[string]any{"field": "pods", "value": "lots"}, validation.RuleQuantity, "lim.pods", "pods", "lots"),
-		rule("a ladder renamed to a name another ladder holds", "ladderpanel", map[string]any{"name": "main", "held": []string{"main"}}, validation.RuleName, "#name", "ladder", "main", "main"),
-		rule("a Runs on offering named by a tag", "envpanel", map[string]any{"field": "sel", "value": "ghcr.io/acme/offerings/vcluster:1.0.0"}, validation.RuleRunsOn, "sel", "where it runs", "ghcr.io/acme/offerings/vcluster:1.0.0"),
+		ruleCase(t, "a limit that is no quantity", "envpanel", map[string]any{"field": "pods", "value": "lots"}, validation.RuleQuantity, "lim.pods", "pods", "lots"),
+		ruleCase(t, "a ladder renamed to a name another ladder holds", "ladderpanel", map[string]any{"name": "main", "held": []string{"main"}}, validation.RuleName, "#name", "ladder", "main", "main"),
+		ruleCase(t, "a Runs on offering named by a tag", "envpanel", map[string]any{"field": "sel", "value": "ghcr.io/acme/offerings/vcluster:1.0.0"}, validation.RuleRunsOn, "sel", "where it runs", "ghcr.io/acme/offerings/vcluster:1.0.0"),
 	)
 	// a step's gates (GateDialog): a second gate of one kind there, by the ladder planner's plan of the platform map
 	stepMap := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev"}, {Name: "prod"}},
@@ -253,8 +217,8 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		kernelCase("a domain and a responsible person in one change", "owner", map[string]any{"domain": "billing", "dri": "ana@acme.example"},
 			block.Change{Kind: block.KindService, Name: "invoices", Registry: rev.registry, Edit: &block.Edit{Set: map[string]any{"domain": "billing", "service.owner.dri": "ana@acme.example"}}}),
 		kernelCase("a first offering with no owner", "create", map[string]any{"owner": ""}, firstOffering),
-		rule("a chart reference Pacto cannot read", "chart", map[string]any{"ref": "not a chart"}, validation.RuleChartRef, "ownRef", "the chart", "not a chart"),
-		rule("a chart reference with no version", "chart", map[string]any{"ref": "bitnami/redis"}, validation.RuleChartRef, "ownRef", "the chart", "bitnami/redis"),
+		ruleCase(t, "a chart reference Pacto cannot read", "chart", map[string]any{"ref": "not a chart"}, validation.RuleChartRef, "ownRef", "the chart", "not a chart"),
+		ruleCase(t, "a chart reference with no version", "chart", map[string]any{"ref": "bitnami/redis"}, validation.RuleChartRef, "ownRef", "the chart", "bitnami/redis"),
 	)
 	body, _ := json.MarshalIndent(got, "", "  ")
 	body = append(body, '\n')
@@ -267,6 +231,50 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 	if err != nil || string(want) != string(body) {
 		t.Fatalf("%s is not what the plan check answers; run PACTO_UPDATE_FIELD_CASES=1 go test ./internal/app -run TestFieldCheckCasesAreThePlanCheck (%v)\n%s", fieldCheckCasesFile, err, body)
 	}
+}
+
+// scaleCase is a Scale override past a replica bound, by the delivery plan
+// the dialog asks.
+func scaleCase(t *testing.T, now time.Time, name string, replicas int32, room *int) fieldCase {
+	spec := delivery.OperationSpec{Type: delivery.TypeScaleOverride, Reason: "the sale tonight", Params: delivery.Params{Replicas: &replicas, ExpiresAt: now.Add(4 * time.Hour).Format(time.RFC3339)}}
+	p := delivery.PlanFor(t.Context(), delivery.PlanInput{Spec: spec, Class: delivery.ClassHuman, Now: now, ReplicaMax: room})
+	if p.Predicted != delivery.PredictRejected || len(p.Conflicts) != 1 {
+		t.Fatalf("%s: want one conflict, got %+v", name, p)
+	}
+	r := delivery.PlanRefusals(p)[0] // the served refusal (R15-fields)
+	return fieldCase{Name: name, Form: "scale", Input: map[string]any{"replicas": replicas, "max": room}, Code: string(r.Code), Path: r.Path, Message: r.Message}
+}
+
+// ruleCase is a form whose own write plans nothing, by the field rule the
+// write applies (POST /api/field-check serves validation.CheckField).
+func ruleCase(t *testing.T, name, form string, input map[string]any, r validation.FieldRule, path, what, value string, held ...string) fieldCase {
+	rs := validation.CheckField(r, path, what, value, held...)
+	if len(rs) != 1 {
+		t.Fatalf("%s: want one refusal, got %+v", name, rs)
+	}
+	return fieldCase{Name: name, Form: form, Input: input, Code: string(rs[0].Code), Path: rs[0].Path, Message: rs[0].Message}
+}
+
+// exceptionCase is a vulnerability exception, by its own check, the one its
+// plan runs (pacto block plan --accept-vulnerability).
+func exceptionCase(t *testing.T, now time.Time, name string, input map[string]any, v delivery.AcceptedVulnerability) fieldCase {
+	r, ok := refusal.As(checkException(v, now))
+	if !ok {
+		t.Fatalf("%s: want a refusal", name)
+	}
+	return fieldCase{Name: name, Form: "exception", Input: input, Code: string(r.Code), Path: r.Path, Message: r.Message}
+}
+
+// freezeCase is a Freeze's reason, by the delivery plan the dialog's field
+// check asks.
+func freezeCase(t *testing.T, now time.Time, name, reason string) fieldCase {
+	spec := delivery.OperationSpec{Type: delivery.TypeFreeze, Reason: reason}
+	p := delivery.PlanFor(t.Context(), delivery.PlanInput{Spec: spec, Class: delivery.ClassHuman, Now: now})
+	if p.Predicted != delivery.PredictRejected || len(p.Conflicts) != 1 {
+		t.Fatalf("%s: want one conflict, got %+v", name, p)
+	}
+	r := delivery.PlanRefusals(p)[0] // the served refusal (R15-fields)
+	return fieldCase{Name: name, Form: "freeze", Input: map[string]any{"reason": reason}, Code: string(r.Code), Path: r.Path, Message: r.Message}
 }
 
 // restoreMoment is the restore gate's verdict on a point in time the box's

@@ -80,51 +80,27 @@ func Callers(q *fleet.Query, service string) ([]ServiceCaller, error) {
 	if err != nil {
 		return nil, &Error{"no service " + service + " in this view"}
 	}
-	snap, at := q.SnapshotForSerialization(), map[string]int{}
+	snap := q.SnapshotForSerialization()
 	// a caller routed through the gateway carries its (first) route however
 	// else it is seen calling: the route is the caller's, never a second row
-	routes, behind := map[string]string{}, q.RoutesBehind(v.Service.Key)
+	behind := q.RoutesBehind(v.Service.Key)
+	cs := &callerSet{q: q, snap: snap, to: v.Service.Key, at: map[string]int{}, routes: map[string]string{}}
 	for _, r := range slices.Backward(behind) {
-		routes[r.Service] = r.Configuration
-	}
-	var out []ServiceCaller
-	// add is the caller name (its record key when the fleet holds one) known by recon (declared or observed): a caller
-	// seen both ways reads both, once
-	add := func(name string, key fleet.ServiceKey, recon string, inferred bool) {
-		if i, ok := at[name]; ok {
-			if c := &out[i]; c.Recon != "" && recon != "" && c.Recon != recon {
-				c.Recon = "both"
-			}
-			return
-		}
-		at[name] = len(out)
-		c := ServiceCaller{Name: name, Route: routes[name], Recon: recon, Inferred: inferred}
-		if sv := snap.Services[key]; sv != nil {
-			c.Status, c.Domain = sv.Status, sv.BusinessDomain
-			c.Inferred = c.Inferred || sv.Declaration == fleet.DeclarationInferred
-			if cv, err := q.GetService(string(key)); err == nil {
-				for _, r := range cv.Dependencies {
-					if r.ToService == v.Service.Key && r.Provenance == fleet.ProvenanceDeclared {
-						c.Compatibility = cmp.Or(c.Compatibility, r.Compatibility)
-					}
-				}
-			}
-		}
-		out = append(out, c)
+		cs.routes[r.Service] = r.Configuration
 	}
 	// a contract that stands for an outside system (stripe-api is Stripe) is
 	// called by that system's one caller list (R13-09)
 	if ext := q.ExternalOfService(service); ext != "" {
-		cs, _ := q.ExternalCallers(string(ext))
-		for _, c := range cs {
+		ecs, _ := q.ExternalCallers(string(ext))
+		for _, c := range ecs {
 			if c.Service != v.Service.Key {
-				add(c.Name, c.Service, reconOf(c.Provenance), c.Provenance == fleet.ProvenanceInferred)
+				cs.add(c.Name, c.Service, reconOf(c.Provenance), c.Provenance == fleet.ProvenanceInferred)
 			}
 		}
 	}
 	for _, k := range v.Dependents {
 		if sv := snap.Services[k]; sv != nil {
-			add(sv.Name, k, "declared", false)
+			cs.add(sv.Name, k, "declared", false)
 		}
 	}
 	if g, err := q.Graph(fleet.GraphQuery{Service: string(v.Service.Key), Direction: fleet.DirectionDependents, IncludeObserved: true}); err == nil {
@@ -133,13 +109,59 @@ func Callers(q *fleet.Query, service string) ([]ServiceCaller, error) {
 			if sv := snap.Services[n.Key]; sv != nil {
 				name = sv.Label()
 			}
-			add(name, n.Key, reconOf(n.Provenance), n.Provenance == fleet.ProvenanceInferred)
+			cs.add(name, n.Key, reconOf(n.Provenance), n.Provenance == fleet.ProvenanceInferred)
 		}
 	}
 	for _, r := range behind {
-		add(r.Service, "", "", false)
+		cs.add(r.Service, "", "", false)
 	}
-	return out, nil
+	return cs.out, nil
+}
+
+// callerSet is the callers of one service being gathered: each once by name,
+// in the order first seen, with the route each takes through a gateway.
+type callerSet struct {
+	q      *fleet.Query
+	snap   *fleet.FleetSnapshot
+	to     fleet.ServiceKey
+	at     map[string]int
+	routes map[string]string
+	out    []ServiceCaller
+}
+
+// add is the caller name (its record key when the fleet holds one) known by recon (declared or observed): a caller
+// seen both ways reads both, once
+func (cs *callerSet) add(name string, key fleet.ServiceKey, recon string, inferred bool) {
+	if i, ok := cs.at[name]; ok {
+		if c := &cs.out[i]; c.Recon != "" && recon != "" && c.Recon != recon {
+			c.Recon = "both"
+		}
+		return
+	}
+	cs.at[name] = len(cs.out)
+	c := ServiceCaller{Name: name, Route: cs.routes[name], Recon: recon, Inferred: inferred}
+	if sv := cs.snap.Services[key]; sv != nil {
+		c.Status, c.Domain = sv.Status, sv.BusinessDomain
+		c.Inferred = c.Inferred || sv.Declaration == fleet.DeclarationInferred
+		c.Compatibility = declaredCompatibility(cs.q, key, cs.to)
+	}
+	cs.out = append(cs.out, c)
+}
+
+// declaredCompatibility is the range the caller's contract declares it
+// accepts of the service it calls: the first declared dependency's.
+func declaredCompatibility(q *fleet.Query, caller, to fleet.ServiceKey) string {
+	cv, err := q.GetService(string(caller))
+	if err != nil {
+		return ""
+	}
+	var compat string
+	for _, r := range cv.Dependencies {
+		if r.ToService == to && r.Provenance == fleet.ProvenanceDeclared {
+			compat = cmp.Or(compat, r.Compatibility)
+		}
+	}
+	return compat
 }
 
 // reconOf is how a caller's call is known, by the provenance the fleet

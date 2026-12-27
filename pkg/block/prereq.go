@@ -78,30 +78,41 @@ func (k *Kernel) reviewNotes(ctx context.Context, p Plan, c *contract.Contract, 
 			continue
 		}
 		was, published := configurationOf(head, cfg.Name)
-		at := "configurations." + cfg.Name
 		doc, _ := validation.OfferingSchema(r)
 		if !published || !reflect.DeepEqual(was.Values, cfg.Values) || was.Ref != cfg.Ref {
 			if n := versionOutOfRange(c, cfg, o, doc, svc); n != nil {
 				out = append(out, *n)
 			}
 		}
-		if published {
-			continue
+		if !published {
+			out = append(out, newDataBlockNotes(c, cfg, refs, doc, svc, envs)...)
 		}
-		family, named := familyOf(r, o), namedFamilies(c, cfg, refs)
-		onBlock := slices.ContainsFunc(c.Configurations, func(o contract.Configuration) bool {
-			return o.Name != cfg.Name && slices.Contains(prereq.ValueStrings(o.Values), cfg.Name)
-		})
-		if o.State != nil && o.State.Type == contract.StateStateful && family != prereq.BackupFamily && !onBlock {
-			out = append(out, Note{Code: refusal.ConnectionSecretUnread, Path: at,
-				Message: prereq.Possessive(svc) + " workload must read " + prereq.Possessive(cfg.Name) + " connection Secret. Until a version of " + svc + " that reads it runs, Pacto flags \"Workload does not read its connection Secret\" on " + svc + ".",
-				Next:    "Make " + svc + " read the keys of " + prereq.Possessive(cfg.Name) + " Secret, or map them to the names it reads."})
-		}
-		if len(envs) > 0 && prereq.KeepsNoBackup(doc, family, named) {
-			out = append(out, Note{Code: refusal.NoBackup, Path: at,
-				Message: cfg.Name + " keeps no backup in " + prereq.AndList(envs) + ": if its data is lost there, nothing can bring it back. Add a backup before it runs there.",
-				Next:    "attach a backup to " + cfg.Name + ", or set a backup bucket for point-in-time restore"})
-		}
+	}
+	return out
+}
+
+// newDataBlockNotes are the notes on cfg, a block of c new against the
+// published head (refs: c's resolved configuration refs, doc: its offering
+// schema): its connection Secret the workload must read
+// (ConnectionSecretUnread) and no backup where svc runs in envs (NoBackup).
+func newDataBlockNotes(c *contract.Contract, cfg contract.Configuration, refs validation.ConfigRefs, doc map[string]any, svc string, envs []string) []Note {
+	r := refs[cfg.Name]
+	o := claimedOf(r)
+	at := "configurations." + cfg.Name
+	var out []Note
+	family, named := familyOf(r, o), namedFamilies(c, cfg, refs)
+	onBlock := slices.ContainsFunc(c.Configurations, func(o contract.Configuration) bool {
+		return o.Name != cfg.Name && slices.Contains(prereq.ValueStrings(o.Values), cfg.Name)
+	})
+	if o.State != nil && o.State.Type == contract.StateStateful && family != prereq.BackupFamily && !onBlock {
+		out = append(out, Note{Code: refusal.ConnectionSecretUnread, Path: at,
+			Message: prereq.Possessive(svc) + " workload must read " + prereq.Possessive(cfg.Name) + " connection Secret. Until a version of " + svc + " that reads it runs, Pacto flags \"Workload does not read its connection Secret\" on " + svc + ".",
+			Next:    "Make " + svc + " read the keys of " + prereq.Possessive(cfg.Name) + " Secret, or map them to the names it reads."})
+	}
+	if len(envs) > 0 && prereq.KeepsNoBackup(doc, family, named) {
+		out = append(out, Note{Code: refusal.NoBackup, Path: at,
+			Message: cfg.Name + " keeps no backup in " + prereq.AndList(envs) + ": if its data is lost there, nothing can bring it back. Add a backup before it runs there.",
+			Next:    "attach a backup to " + cfg.Name + ", or set a backup bucket for point-in-time restore"})
 	}
 	return out
 }
@@ -195,6 +206,18 @@ func versionOutOfRange(c *contract.Contract, cfg contract.Configuration, o *cont
 	if !ok || in {
 		return nil
 	}
+	best := highestInRange(node, rng)
+	next := "Accept " + chosen + " for " + offering + " in the contract of " + svc + "."
+	if best != "" {
+		next = "Select " + cfg.Name + " and pick " + best + "."
+	}
+	return &Note{Code: refusal.VersionOutOfRange, Path: "configurations." + cfg.Name + ".values." + strings.Join(path, "."),
+		Message: cfg.Name + " uses version " + chosen + ", which " + svc + " does not accept: it accepts " + offering + " " + rng + ".", Next: next}
+}
+
+// highestInRange is the highest version of the schema node's enum inside
+// rng, "" for none.
+func highestInRange(node map[string]any, rng string) string {
 	best := ""
 	enum, _ := node["enum"].([]any)
 	for _, v := range enum {
@@ -204,12 +227,7 @@ func versionOutOfRange(c *contract.Contract, cfg contract.Configuration, o *cont
 			}
 		}
 	}
-	next := "Accept " + chosen + " for " + offering + " in the contract of " + svc + "."
-	if best != "" {
-		next = "Select " + cfg.Name + " and pick " + best + "."
-	}
-	return &Note{Code: refusal.VersionOutOfRange, Path: "configurations." + cfg.Name + ".values." + strings.Join(path, "."),
-		Message: cfg.Name + " uses version " + chosen + ", which " + svc + " does not accept: it accepts " + offering + " " + rng + ".", Next: next}
+	return best
 }
 
 // inRange reports whether version v is inside rng; ok is false when either

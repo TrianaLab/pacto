@@ -24,6 +24,14 @@ func TestCheckReferences(t *testing.T) {
 	if rs := CheckReferences(doc, map[string]any{"type": "readiness", "minScore": 80}, with(nil, "")); rs != nil || read != 0 {
 		t.Fatalf("a gate naming nothing: %+v, %d reads", rs, read)
 	}
+	checkProviderReferences(t, doc, with, settings)
+	checkApproverReferences(t, doc, with, settings)
+}
+
+// checkProviderReferences: an external gate's provider is refused unless
+// delivery.gates.providers in Settings holds it.
+func checkProviderReferences(t *testing.T, doc []byte, with func(map[string]any, string) SettingsRead, settings map[string]any) {
+	t.Helper()
 	if rs := CheckReferences(doc, map[string]any{"type": "external", "provider": ""}, with(nil, "")); rs != nil {
 		t.Fatalf("an empty provider names nothing: %+v", rs)
 	}
@@ -40,6 +48,17 @@ func TestCheckReferences(t *testing.T) {
 	if rs := CheckReferences(doc, map[string]any{"type": "external", "provider": "scan"}, with(settings, "")); rs != nil {
 		t.Fatalf("a provider settings holds: %+v", rs)
 	}
+	odd := map[string]any{"delivery": map[string]any{"gates": map[string]any{"providers": "scan"}}}
+	if rs := CheckReferences(doc, ext, with(odd, "")); len(rs) != 1 {
+		t.Fatalf("a providers list that is no list holds nothing: %+v", rs)
+	}
+}
+
+// checkApproverReferences: an approval gate's teams stand with no Settings
+// published or none listed, and are refused once declare.teams lacks them
+// or Settings does not read.
+func checkApproverReferences(t *testing.T, doc []byte, with func(map[string]any, string) SettingsRead, settings map[string]any) {
+	t.Helper()
 	approval := map[string]any{"type": "approval", "approvers": []any{"team:release", "role:sre", "team:", 7}}
 	if rs := CheckReferences(doc, approval, with(nil, "")); rs != nil {
 		t.Fatalf("teams with no settings published stand: %+v", rs)
@@ -52,10 +71,6 @@ func TestCheckReferences(t *testing.T) {
 	}
 	if rs := CheckReferences(doc, approval, with(settings, "")); len(rs) != 1 || !strings.Contains(rs[0].Message, "the team release is not one of declare.teams") {
 		t.Fatalf("a team settings lacks: %+v", rs)
-	}
-	odd := map[string]any{"delivery": map[string]any{"gates": map[string]any{"providers": "scan"}}}
-	if rs := CheckReferences(doc, ext, with(odd, "")); len(rs) != 1 {
-		t.Fatalf("a providers list that is no list holds nothing: %+v", rs)
 	}
 }
 

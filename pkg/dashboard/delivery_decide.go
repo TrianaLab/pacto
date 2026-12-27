@@ -114,14 +114,7 @@ func (s *Server) decisionSession(ctx context.Context, cli string) error {
 // never the asker's, never an agent's, only from the teams the question
 // names. The promoter checks it all again.
 func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOutput, error) {
-	cli := fmt.Sprintf("pacto delivery approve -n %s %s --decision %s", in.Namespace, in.Name, in.Body.Decision)
-	if err := s.decisionSession(ctx, cli); err != nil {
-		return nil, err
-	}
-	if r := delivery.DecisionNoteRefusal(in.Body.Decision, in.Body.Note); r != nil {
-		return nil, Refuse(http.StatusBadRequest, r.Code, r.Message)
-	}
-	if err := s.inScope(in.Namespace); err != nil {
+	if err := s.decideRequestRefusal(ctx, in); err != nil {
 		return nil, err
 	}
 	api, err := s.deliveryFor(ctx)
@@ -183,6 +176,20 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 		out.Body.Signing = "recorder"
 	}
 	return out, nil
+}
+
+// decideRequestRefusal refuses a decision before the cluster is read: a
+// session that cannot decide, a note the decision needs and lacks, or a
+// namespace outside the dashboard's scope.
+func (s *Server) decideRequestRefusal(ctx context.Context, in *decideInput) error {
+	cli := fmt.Sprintf("pacto delivery approve -n %s %s --decision %s", in.Namespace, in.Name, in.Body.Decision)
+	if err := s.decisionSession(ctx, cli); err != nil {
+		return err
+	}
+	if r := delivery.DecisionNoteRefusal(in.Body.Decision, in.Body.Note); r != nil {
+		return Refuse(http.StatusBadRequest, r.Code, r.Message)
+	}
+	return s.inScope(in.Namespace)
 }
 
 // approvalOf is the Approval caller would create for decision on op.

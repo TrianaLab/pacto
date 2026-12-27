@@ -82,26 +82,34 @@ func TestTeamServicesFilters(t *testing.T) {
 		name := snap.Services[fleet.ServiceKey(all.Rows[0])].Name
 		match := strings.ToUpper(name[:len(name)/2+1])
 		for _, k := range []string{"services", "services.problem", "services.inferred"} {
-			shown, err := facts.Compute(in, k, facts.Scope{Team: s.Team})
-			if err != nil {
-				t.Fatalf("%s %s: %v", s.Team, k, err)
-			}
-			f, err := facts.Compute(in, k, facts.Scope{Team: s.Team, Object: match})
-			if err != nil {
-				t.Fatalf("%s %s match %q: %v", s.Team, k, match, err)
-			}
-			if slices.Contains(shown.Rows, all.Rows[0]) != slices.Contains(f.Rows, all.Rows[0]) {
-				t.Errorf("%s %s match %q: %v, want %s kept as the list keeps it", s.Team, k, match, f.Rows, all.Rows[0])
-			}
-			for _, r := range f.Rows {
-				if !slices.Contains(shown.Rows, r) || !slices.Contains(all.Rows, r) || !strings.Contains(strings.ToLower(snap.Services[fleet.ServiceKey(r)].Name), strings.ToLower(match)) {
-					t.Errorf("%s %s match %q kept %s", s.Team, k, match, r)
-				}
-			}
+			checkTeamFilter(t, in, snap, s.Team, k, all.Rows, match)
 		}
 		checked++
 	}
 	if checked == 0 {
 		t.Fatal("no team scope with services in the fixture")
+	}
+}
+
+// checkTeamFilter holds the team page's Show filter k searched by match: it
+// keeps the team's first service as the unsearched list does, and keeps only
+// rows of that list (and of all the team's services) whose names contain match.
+func checkTeamFilter(t *testing.T, in facts.Input, snap *fleet.FleetSnapshot, team, k string, all []string, match string) {
+	t.Helper()
+	shown, err := facts.Compute(in, k, facts.Scope{Team: team})
+	if err != nil {
+		t.Fatalf("%s %s: %v", team, k, err)
+	}
+	f, err := facts.Compute(in, k, facts.Scope{Team: team, Object: match})
+	if err != nil {
+		t.Fatalf("%s %s match %q: %v", team, k, match, err)
+	}
+	if slices.Contains(shown.Rows, all[0]) != slices.Contains(f.Rows, all[0]) {
+		t.Errorf("%s %s match %q: %v, want %s kept as the list keeps it", team, k, match, f.Rows, all[0])
+	}
+	for _, r := range f.Rows {
+		if !slices.Contains(shown.Rows, r) || !slices.Contains(all, r) || !strings.Contains(strings.ToLower(snap.Services[fleet.ServiceKey(r)].Name), strings.ToLower(match)) {
+			t.Errorf("%s %s match %q kept %s", team, k, match, r)
+		}
 	}
 }

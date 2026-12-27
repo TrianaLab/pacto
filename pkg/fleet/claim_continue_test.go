@@ -99,12 +99,19 @@ func TestContinueClaim(t *testing.T) {
 	if err != nil || cur.Note != "" {
 		t.Fatalf("a current baseline migrates nothing: %v %q", err, cur.Note)
 	}
+	checkContinueClaimRefusesUnmigratable(t, ctx, owner, now)
+}
+
+// checkContinueClaimRefusesUnmigratable holds a claim refused, naming the
+// change, when raising its baseline adds a finding or cannot be checked.
+func checkContinueClaimRefusesUnmigratable(t *testing.T, ctx context.Context, owner contract.Owner, now time.Time) {
+	t.Helper()
 	// A raise that adds a finding keeps the baseline (a required ref
 	// configuration nothing resolves is CONFIG_REF_UNRESOLVED from 2.4), so
 	// the claim is refused naming the change.
 	kept := standingBundle(t, "2.3", "configurations:\n  - {name: db, ref: \"oci://r/pg:16.1.0\", required: true}\nenvironments:\n  - {name: prod, file: prod.yaml}\n",
 		fstest.MapFS{"prod.yaml": {Data: []byte("{}\n")}})
-	_, err = ContinueClaim(ctx, kept, "stripe", owner, now)
+	_, err := ContinueClaim(ctx, kept, "stripe", owner, now)
 	if err == nil || !strings.Contains(err.Error(), "the baseline stripe-api 2024.01.03 cannot be migrated to pactoVersion "+contract.Current()+": kept at 2.3: CONFIG_REF_UNRESOLVED") {
 		t.Fatalf("kept: %v", err)
 	}

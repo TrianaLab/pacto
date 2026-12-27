@@ -43,9 +43,7 @@ func TestReadinessBelowMinimumAttention(t *testing.T) {
 		t.Fatalf("items = %+v, want low, zero and exp", items)
 	}
 	low := items["low"]
-	if low.Code != codeReadinessBelow || low.Severity != severityWarning || low.Category != categoryReadiness || low.Check != "runbook" ||
-		low.Entity.Kind != KindRevision || low.Entity.Key != "low@sha256:1" || low.NextAction == nil || low.NextAction.CLI != "pacto ci" ||
-		low.NextStep != "Add evidence for the runbook check to the contract of low and run pacto ci" || low.Summary != "Readiness is below its minimum" {
+	if !lowNeedsRunbookEvidence(low) {
 		t.Errorf("low = %+v", low)
 	}
 	if zero := items["zero"]; zero.Check != "" || zero.NextStep != "Raise the readiness score in the contract of zero to its minimum and run pacto ci" {
@@ -55,6 +53,14 @@ func TestReadinessBelowMinimumAttention(t *testing.T) {
 	if zero := items["zero"]; zero.MinScore == nil || *zero.MinScore != 80 || zero.Score == nil || *zero.Score != 0 || items["exp"].MinScore != nil {
 		t.Errorf("minScore = %v, exp %v", zero.MinScore, items["exp"].MinScore)
 	}
+}
+
+// lowNeedsRunbookEvidence is whether low is the below-minimum readiness
+// warning on its revision that asks for runbook evidence and pacto ci.
+func lowNeedsRunbookEvidence(low AttentionItem) bool {
+	return low.Code == codeReadinessBelow && low.Severity == severityWarning && low.Category == categoryReadiness && low.Check == "runbook" &&
+		low.Entity.Kind == KindRevision && low.Entity.Key == "low@sha256:1" && low.NextAction != nil && low.NextAction.CLI == "pacto ci" &&
+		low.NextStep == "Add evidence for the runbook check to the contract of low and run pacto ci" && low.Summary == "Readiness is below its minimum"
 }
 
 func TestReadinessExpiredAttentionNamesDays(t *testing.T) {

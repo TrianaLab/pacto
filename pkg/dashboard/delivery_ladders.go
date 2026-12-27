@@ -409,27 +409,17 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 	// the readiness gate names the minimums its Stages' contracts declare, one
 	// figure or the range they span; a Stage whose contract declares no
 	// readiness has no minimum, so the gate is unknown there, said once
-	undeclared, lo, hi := 0, -1, -1
+	span := readinessSpan{lo: -1, hi: -1}
 	for _, st := range into {
 		key := delivery.StageKey(st.Metadata, st.Metadata.Name)
 		// the gates the Stage's own step evaluation judges (judgedGates over judgeGates, the one judgement the step
 		// evaluation reads): the ladder step is ONE fold of its Stages' evaluations, so a gate the evaluation adds
 		// (a person a change needs) is the ladder's too, and no rule here decides a Stage's gates a second time (RC10)
-		base := stageGates(st, production, minScores)
-		j := gateJudgement{env: st.Spec.Environment, approvals: []StepApproval{}}
 		op := candidateOf(st, release[key])
-		if op != nil {
-			j = judgementOf(op, st.Spec.Environment, "")
-		}
-		j.stage = key
-		gates, results := judgedGates(base, j)
+		gates, results := judgedGates(stageGates(st, production, minScores), stageJudgement(st, key, op))
 		for _, g := range gates {
 			if g.Type == GateTypeReadiness {
-				if m, ok := minScores[delivery.StageKey(st.Metadata, st.Metadata.Name)]; !ok {
-					undeclared++
-				} else {
-					lo, hi = minOr(lo, m), max(hi, m)
-				}
+				span.add(minScores, key)
 			}
 			if have := byType[g.Type]; have != nil {
 				have.on[key] = true
@@ -446,27 +436,15 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 			seg.Held += b2n(op.Status.Phase == delivery.PhaseHeld)
 		}
 	}
-	// the gates of one group (facts.GateGroup: waves and an error budget are one progressive rollout) run on the same
-	// Stages: a Stage runs the group once whichever of its gates it declares
-	for t, g := range byType {
-		for u, h := range byType {
-			if t != u && facts.GateGroup(t) == facts.GateGroup(u) {
-				maps.Copy(g.on, h.on)
-			}
-		}
-	}
+	mergeGateGroups(byType)
 	for _, t := range gateTypeOrder {
 		g := byType[t]
 		if g == nil {
 			continue
 		}
 		g.Stages = len(g.on) // the Stages whose own evaluation judges it
-		if t == GateTypeReadiness && lo >= 0 {
-			g.Rule = readinessRuleOf(lo, hi, undeclared)
-			g.Threshold = &facts.GateThreshold{MinScore: &lo}
-			if hi != lo {
-				g.Threshold.MaxScore = &hi
-			}
+		if t == GateTypeReadiness && span.lo >= 0 {
+			span.on(g)
 		}
 		switch {
 		case g.Stages < len(into):
@@ -478,6 +456,53 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 		seg.Gates = append(seg.Gates, *g)
 	}
 	return seg
+}
+
+// stageJudgement is what st's own step evaluation judges its gates by: op,
+// its candidate change, when it has one, else no change at all.
+func stageJudgement(st *delivery.StageObject, key string, op *delivery.OperationObject) gateJudgement {
+	j := gateJudgement{env: st.Spec.Environment, approvals: []StepApproval{}}
+	if op != nil {
+		j = judgementOf(op, st.Spec.Environment, "")
+	}
+	j.stage = key
+	return j
+}
+
+// mergeGateGroups runs the gates of one group (facts.GateGroup: waves and an error budget are one progressive rollout)
+// on the same Stages: a Stage runs the group once whichever of its gates it declares.
+func mergeGateGroups(byType map[string]*SegmentGate) {
+	for t, g := range byType {
+		for u, h := range byType {
+			if t != u && facts.GateGroup(t) == facts.GateGroup(u) {
+				maps.Copy(g.on, h.on)
+			}
+		}
+	}
+}
+
+// readinessSpan is the readiness minimums a step's Stages' contracts declare:
+// the lowest and highest (-1 while none), and how many Stages declare none.
+type readinessSpan struct{ undeclared, lo, hi int }
+
+// add counts the minimum the contract of the Stage keyed key declares, or
+// that it declares none.
+func (r *readinessSpan) add(minScores map[string]int, key string) {
+	m, ok := minScores[key]
+	if !ok {
+		r.undeclared++
+		return
+	}
+	r.lo, r.hi = minOr(r.lo, m), max(r.hi, m)
+}
+
+// on sets the readiness gate's rule and threshold from the span.
+func (r readinessSpan) on(g *SegmentGate) {
+	g.Rule = readinessRuleOf(r.lo, r.hi, r.undeclared)
+	g.Threshold = &facts.GateThreshold{MinScore: &r.lo}
+	if r.hi != r.lo {
+		g.Threshold.MaxScore = &r.hi
+	}
 }
 
 // readinessRuleOf is the readiness gate's rule: the minimum its Stages'

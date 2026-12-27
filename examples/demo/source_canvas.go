@@ -50,21 +50,30 @@ func demoNewService(c block.Change, q *fleet.Query, bundle func(ref string) *con
 	}
 	files := map[string][]byte{}
 	text := "pactoVersion: \"" + contract.Current() + "\"\nservice: {" + fields + "}\n"
-	if len(ifaces) > 0 {
-		text += "interfaces:\n"
+	text += inlineInterfaces(c.Name, ifaces, files)
+	text += templateConfigurations(s, q)
+	files[contractFile] = []byte(text)
+	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files)}, true, nil
+}
+
+// inlineInterfaces is the interfaces section of a new service named name
+// declaring ifaces inline, "" for none; it adds each interface's empty spec
+// to files.
+func inlineInterfaces(name string, ifaces []block.InlineInterface, files map[string][]byte) string {
+	if len(ifaces) == 0 {
+		return ""
 	}
+	text := "interfaces:\n"
 	for _, f := range ifaces {
 		typ := block.InlineProtocols[f.Protocol]
-		ref, spec := "interfaces/"+f.Name+".yaml", fmt.Sprintf("openapi: \"3.0.0\"\ninfo: {title: %s-%s, version: \"0.1.0\"}\npaths: {}\n", strings.TrimSuffix(c.Name, "-"+f.Name), f.Name) // R14-33: payments-refund-api's api is titled payments-refund-api, never payments-refund-api-api
+		ref, spec := "interfaces/"+f.Name+".yaml", fmt.Sprintf("openapi: \"3.0.0\"\ninfo: {title: %s-%s, version: \"0.1.0\"}\npaths: {}\n", strings.TrimSuffix(name, "-"+f.Name), f.Name) // R14-33: payments-refund-api's api is titled payments-refund-api, never payments-refund-api-api
 		if typ == contract.InterfaceTypeGRPC {
 			ref, spec = "interfaces/"+f.Name+".proto", "syntax = \"proto3\";\n"
 		}
 		files[ref] = []byte(spec)
 		text += fmt.Sprintf("  - {name: %s, type: %s, ref: %s, port: %d}\n", f.Name, typ, ref, f.Port)
 	}
-	text += templateConfigurations(s, q)
-	files[contractFile] = []byte(text)
-	return block.Plan{Name: c.Name, Declarations: files[contractFile], Files: files, IntentDigest: filesDigest(files)}, true, nil
+	return text
 }
 
 // templateConfigurations is the configurations section a golden path start

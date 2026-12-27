@@ -413,38 +413,12 @@ func pieceParams(files []*ast.File) map[string][]int {
 			if !ok || fn.Body == nil {
 				continue
 			}
-			idx := map[string]int{}
-			i := 0
-			for _, fld := range fn.Type.Params.List {
-				for _, n := range fld.Names {
-					idx[n.Name] = i
-					i++
-				}
-				if len(fld.Names) == 0 {
-					i++
-				}
-			}
-			use := func(e ast.Expr) {
-				if id, ok := e.(*ast.Ident); ok {
-					if j, ok := idx[id.Name]; ok && !slices.Contains(out[fn.Name.Name], j) {
-						out[fn.Name.Name] = append(out[fn.Name.Name], j)
-					}
-				}
-			}
+			idx := paramIndex(fn)
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				switch n := n.(type) {
-				case *ast.CallExpr:
-					if sel, ok := n.Fun.(*ast.SelectorExpr); ok && stringsPkg(sel) && pieceCalls[sel.Sel.Name] {
-						for _, a := range n.Args[1:] {
-							use(a)
-						}
-					}
-				case *ast.SliceExpr:
-					for _, b := range []ast.Expr{n.Low, n.High} {
-						if c, ok := b.(*ast.CallExpr); ok && len(c.Args) == 1 {
-							if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "len" {
-								use(c.Args[0])
-							}
+				for _, e := range pieceExprs(n) {
+					if id, ok := e.(*ast.Ident); ok {
+						if j, ok := idx[id.Name]; ok && !slices.Contains(out[fn.Name.Name], j) {
+							out[fn.Name.Name] = append(out[fn.Name.Name], j)
 						}
 					}
 				}
@@ -453,6 +427,28 @@ func pieceParams(files []*ast.File) map[string][]int {
 		}
 	}
 	return out
+}
+
+// pieceExprs is what the node n takes a piece off a string by: the piece arguments of a pieceCalls call, or what a
+// slice's len() bound measures.
+func pieceExprs(n ast.Node) []ast.Expr {
+	switch n := n.(type) {
+	case *ast.CallExpr:
+		if sel, ok := n.Fun.(*ast.SelectorExpr); ok && stringsPkg(sel) && pieceCalls[sel.Sel.Name] {
+			return n.Args[1:]
+		}
+	case *ast.SliceExpr:
+		var out []ast.Expr
+		for _, b := range []ast.Expr{n.Low, n.High} {
+			if c, ok := b.(*ast.CallExpr); ok && len(c.Args) == 1 {
+				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "len" {
+					out = append(out, c.Args[0])
+				}
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 // listSplit reports whether c splits on a comma: a list of teams (team=a,b) split into its teams, not a team's spelling.
@@ -539,103 +535,136 @@ func teamModuleFile(name string) bool {
 
 // fnTeams is the local names of fn (its parameters, variables and closures' too) that hold a team, as far as tf knows.
 func (tf *teamFlow) fnTeams(pkg string, imports map[string]string, fn *ast.FuncDecl) map[string]bool {
-	local := map[string]bool{}
+	s := &fnScan{tf: tf, pkg: pkg, imports: imports, local: map[string]bool{}}
 	for n, i := range paramIndex(fn) {
 		if fn.Recv == nil && (tf.params[funcID(pkg, fn.Name.Name)][i] || tf.module[funcID(pkg, fn.Name.Name)][i]) {
-			local[n] = true
+			s.local[n] = true
 		}
 	}
-	for changed := true; changed; {
-		changed = false
-		mark := func(e ast.Expr) {
-			if k := localKey(e); k != "" && k != "_" && !local[k] {
-				local[k], changed = true, true
-			}
-		}
-		// fields: a struct literal bound to a name hands each team it sets to that name's field (w := W{V: team}: w.V)
-		fields := func(l, r ast.Expr) {
-			if u, ok := r.(*ast.UnaryExpr); ok && u.Op == token.AND {
-				r = u.X
-			}
-			if cl, ok := r.(*ast.CompositeLit); ok && localKey(l) != "" {
-				for _, el := range cl.Elts {
-					if kv, ok := el.(*ast.KeyValueExpr); ok && tf.isTeam(pkg, imports, local, kv.Value) {
-						if k, ok := kv.Key.(*ast.Ident); ok {
-							mark(&ast.SelectorExpr{X: ast.NewIdent(localKey(l)), Sel: k})
-						}
-					}
-				}
-			}
-		}
-		funcs := map[string]*ast.FuncLit{} // the closures a name is bound to
-		bind := func(l, r ast.Expr) {
-			if fl, ok := r.(*ast.FuncLit); ok && localKey(l) != "" {
-				funcs[localKey(l)] = fl
-			}
-			fields(l, r)
-			if tf.isTeam(pkg, imports, local, r) {
-				mark(l)
-			}
-		}
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.AssignStmt:
-				if len(n.Lhs) == len(n.Rhs) {
-					for j := range n.Lhs {
-						bind(n.Lhs[j], n.Rhs[j])
-					}
-				} else if len(n.Rhs) == 1 && tf.isTeam(pkg, imports, local, n.Rhs[0]) { // r, ok := strings.CutPrefix(team, …)
-					mark(n.Lhs[0])
-				}
-			case *ast.ValueSpec:
-				for j, id := range n.Names {
-					if j < len(n.Values) {
-						bind(id, n.Values[j])
-					}
-				}
-			case *ast.RangeStmt:
-				if n.Value != nil && tf.isTeam(pkg, imports, local, n.X) {
-					mark(n.Value)
-				}
-			case *ast.CallExpr:
-				id := callee(pkg, imports, n)
-				for j, a := range n.Args {
-					if tf.module[id][j] { // what the code hands to the one team module as a team is a team wherever else it is used
-						mark(a)
-					}
-				}
-				// a closure called with a team reads it as its parameter: g := func(s string) {…}; g(team), func(s string){…}(team)
-				var fl *ast.FuncLit
-				switch f := n.Fun.(type) {
-				case *ast.FuncLit:
-					fl = f
-				case *ast.Ident:
-					fl = funcs[f.Name]
-				}
-				if fl != nil {
-					names := funcLitParams(fl)
-					for j, a := range n.Args {
-						if j < len(names) && tf.isTeam(pkg, imports, local, a) {
-							mark(names[j])
-						}
-					}
-				}
-				// a closure a slices function calls on the teams of a list reads each as its parameters:
-				// slices.ContainsFunc(teams, func(t string) bool {…})
-				if strings.HasPrefix(id, "slices.") && len(n.Args) > 1 && tf.isTeam(pkg, imports, local, n.Args[0]) {
-					for _, a := range n.Args[1:] {
-						if fl, ok := a.(*ast.FuncLit); ok {
-							for _, p := range funcLitParams(fl) {
-								mark(p)
-							}
-						}
-					}
-				}
-			}
-			return true
-		})
+	for s.changed = true; s.changed; {
+		s.changed = false
+		s.funcs = map[string]*ast.FuncLit{}
+		ast.Inspect(fn.Body, s.visit)
 	}
-	return local
+	return s.local
+}
+
+// fnScan is one function read for its team names, a pass at a time until no name is added.
+type fnScan struct {
+	tf      *teamFlow
+	pkg     string
+	imports map[string]string
+	local   map[string]bool         // the names that hold a team
+	funcs   map[string]*ast.FuncLit // the closures a name is bound to
+	changed bool                    // a name was added in this pass
+}
+
+// isTeam reports whether e holds a team, as far as the names found so far say.
+func (s *fnScan) isTeam(e ast.Expr) bool { return s.tf.isTeam(s.pkg, s.imports, s.local, e) }
+
+// mark adds the name e is held under to the team names.
+func (s *fnScan) mark(e ast.Expr) {
+	if k := localKey(e); k != "" && k != "_" && !s.local[k] {
+		s.local[k], s.changed = true, true
+	}
+}
+
+// fields: a struct literal bound to a name hands each team it sets to that name's field (w := W{V: team}: w.V)
+func (s *fnScan) fields(l, r ast.Expr) {
+	if u, ok := r.(*ast.UnaryExpr); ok && u.Op == token.AND {
+		r = u.X
+	}
+	if cl, ok := r.(*ast.CompositeLit); ok && localKey(l) != "" {
+		for _, el := range cl.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok && s.isTeam(kv.Value) {
+				if k, ok := kv.Key.(*ast.Ident); ok {
+					s.mark(&ast.SelectorExpr{X: ast.NewIdent(localKey(l)), Sel: k})
+				}
+			}
+		}
+	}
+}
+
+// bind is l bound to r: the closure it names, the teams of its fields, and l itself when r is a team.
+func (s *fnScan) bind(l, r ast.Expr) {
+	if fl, ok := r.(*ast.FuncLit); ok && localKey(l) != "" {
+		s.funcs[localKey(l)] = fl
+	}
+	s.fields(l, r)
+	if s.isTeam(r) {
+		s.mark(l)
+	}
+}
+
+// visit reads one node of the function for the names a team reaches.
+func (s *fnScan) visit(n ast.Node) bool {
+	switch n := n.(type) {
+	case *ast.AssignStmt:
+		if len(n.Lhs) == len(n.Rhs) {
+			for j := range n.Lhs {
+				s.bind(n.Lhs[j], n.Rhs[j])
+			}
+		} else if len(n.Rhs) == 1 && s.isTeam(n.Rhs[0]) { // r, ok := strings.CutPrefix(team, …)
+			s.mark(n.Lhs[0])
+		}
+	case *ast.ValueSpec:
+		for j, id := range n.Names {
+			if j < len(n.Values) {
+				s.bind(id, n.Values[j])
+			}
+		}
+	case *ast.RangeStmt:
+		if n.Value != nil && s.isTeam(n.X) {
+			s.mark(n.Value)
+		}
+	case *ast.CallExpr:
+		s.call(n)
+	}
+	return true
+}
+
+// call marks the names a call reaches with a team: what it hands the team module, and the parameters of a closure it
+// calls with a team.
+func (s *fnScan) call(n *ast.CallExpr) {
+	id := callee(s.pkg, s.imports, n)
+	for j, a := range n.Args {
+		if s.tf.module[id][j] { // what the code hands to the one team module as a team is a team wherever else it is used
+			s.mark(a)
+		}
+	}
+	s.closureCall(n)
+	// a closure a slices function calls on the teams of a list reads each as its parameters:
+	// slices.ContainsFunc(teams, func(t string) bool {…})
+	if strings.HasPrefix(id, "slices.") && len(n.Args) > 1 && s.isTeam(n.Args[0]) {
+		for _, a := range n.Args[1:] {
+			if fl, ok := a.(*ast.FuncLit); ok {
+				for _, p := range funcLitParams(fl) {
+					s.mark(p)
+				}
+			}
+		}
+	}
+}
+
+// closureCall: a closure called with a team reads it as its parameter: g := func(s string) {…}; g(team),
+// func(s string){…}(team)
+func (s *fnScan) closureCall(n *ast.CallExpr) {
+	var fl *ast.FuncLit
+	switch f := n.Fun.(type) {
+	case *ast.FuncLit:
+		fl = f
+	case *ast.Ident:
+		fl = s.funcs[f.Name]
+	}
+	if fl == nil {
+		return
+	}
+	names := funcLitParams(fl)
+	for j, a := range n.Args {
+		if j < len(names) && s.isTeam(a) {
+			s.mark(names[j])
+		}
+	}
 }
 
 // localKey is the name a local team is held under: a variable (w) or a field of one (w.V); "" for any other expression.
@@ -685,48 +714,84 @@ func (tf *teamFlow) isTeam(pkg string, imports map[string]string, local map[stri
 		return local[localKey(x)] || namesTeam(x)
 	case *ast.StarExpr:
 		return namesTeam(x)
-	case *ast.CompositeLit: // a map or list literal of teams: every value it holds is one
-		switch x.Type.(type) {
-		case *ast.MapType, *ast.ArrayType:
-		default:
-			return false
-		}
-		return len(x.Elts) > 0 && !slices.ContainsFunc(x.Elts, func(el ast.Expr) bool {
-			if kv, ok := el.(*ast.KeyValueExpr); ok {
-				el = kv.Value
-			}
-			return !tf.isTeam(pkg, imports, local, el)
-		})
+	case *ast.CompositeLit:
+		return tf.compositeIsTeam(pkg, imports, local, x)
 	case *ast.ParenExpr:
 		return tf.isTeam(pkg, imports, local, x.X)
 	case *ast.IndexExpr:
 		return tf.isTeam(pkg, imports, local, x.X)
 	case *ast.SliceExpr:
 		return tf.isTeam(pkg, imports, local, x.X)
-	case *ast.BinaryExpr: // a prefix and a team are a team (prefix + team); a team in a sentence (team + " members") is prose
-		return x.Op == token.ADD && !prose(x.X) && !prose(x.Y) && (tf.isTeam(pkg, imports, local, x.X) || tf.isTeam(pkg, imports, local, x.Y))
+	case *ast.BinaryExpr:
+		return tf.binaryIsTeam(pkg, imports, local, x)
 	case *ast.CallExpr:
-		if sel, ok := x.Fun.(*ast.SelectorExpr); ok && stringsPkg(sel) {
-			return len(x.Args) > 0 && tf.isTeam(pkg, imports, local, x.Args[0])
-		}
-		if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "string" && len(x.Args) == 1 {
-			return tf.isTeam(pkg, imports, local, x.Args[0])
-		}
-		if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "KeyString" && len(x.Args) == 0 {
-			return true // an owner's key (o.KeyString()) names a team as team:<name>
-		}
-		if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "append" && len(x.Args) > 1 {
-			return slices.ContainsFunc(x.Args[1:], func(a ast.Expr) bool { return tf.isTeam(pkg, imports, local, a) })
-		}
-		return tf.results[callee(pkg, imports, x)]
+		return tf.callIsTeam(pkg, imports, local, x)
 	}
 	return false
+}
+
+// binaryIsTeam reports whether x is a prefix and a team, a team (prefix + team); a team in a sentence
+// (team + " members") is prose.
+func (tf *teamFlow) binaryIsTeam(pkg string, imports map[string]string, local map[string]bool, x *ast.BinaryExpr) bool {
+	return x.Op == token.ADD && !prose(x.X) && !prose(x.Y) && (tf.isTeam(pkg, imports, local, x.X) || tf.isTeam(pkg, imports, local, x.Y))
+}
+
+// compositeIsTeam reports whether x is a map or list literal of teams: every value it holds is one.
+func (tf *teamFlow) compositeIsTeam(pkg string, imports map[string]string, local map[string]bool, x *ast.CompositeLit) bool {
+	switch x.Type.(type) {
+	case *ast.MapType, *ast.ArrayType:
+	default:
+		return false
+	}
+	return len(x.Elts) > 0 && !slices.ContainsFunc(x.Elts, func(el ast.Expr) bool {
+		if kv, ok := el.(*ast.KeyValueExpr); ok {
+			el = kv.Value
+		}
+		return !tf.isTeam(pkg, imports, local, el)
+	})
+}
+
+// callIsTeam reports whether the call x returns a team: a strings call on a team, a conversion or append of one, an
+// owner's key, or a function every value of which is a team.
+func (tf *teamFlow) callIsTeam(pkg string, imports map[string]string, local map[string]bool, x *ast.CallExpr) bool {
+	switch fn := x.Fun.(type) {
+	case *ast.SelectorExpr:
+		if stringsPkg(fn) {
+			return len(x.Args) > 0 && tf.isTeam(pkg, imports, local, x.Args[0])
+		}
+		if fn.Sel.Name == "KeyString" && len(x.Args) == 0 {
+			return true // an owner's key (o.KeyString()) names a team as team:<name>
+		}
+	case *ast.Ident:
+		if fn.Name == "string" && len(x.Args) == 1 {
+			return tf.isTeam(pkg, imports, local, x.Args[0])
+		}
+		if fn.Name == "append" && len(x.Args) > 1 {
+			return slices.ContainsFunc(x.Args[1:], func(a ast.Expr) bool { return tf.isTeam(pkg, imports, local, a) })
+		}
+	}
+	return tf.results[callee(pkg, imports, x)]
 }
 
 // teamFlowOf is the repository's team flow: parameters and results a team reaches, to a fixed point. The team module's
 // team parameters are TeamName's own and every one its functions hand to TeamName.
 func teamFlowOf(pkgs []goPkg) *teamFlow {
 	tf := &teamFlow{params: map[string]map[int]bool{}, results: map[string]bool{}, module: map[string]map[int]bool{}}
+	mod, modPkg := tf.moduleFuncs(pkgs)
+	if m := tf.module[funcID(modPkg, "TeamName")]; m != nil {
+		m[0] = true
+	}
+	for changed := true; changed; {
+		changed = tf.moduleStep(mod, modPkg)
+	}
+	for changed := true; changed; {
+		changed = tf.flowStep(pkgs)
+	}
+	return tf
+}
+
+// moduleFuncs is the functions of the one team module and its package, each given an empty set of team parameters.
+func (tf *teamFlow) moduleFuncs(pkgs []goPkg) ([]*ast.FuncDecl, string) {
 	var mod []*ast.FuncDecl
 	modPkg := ""
 	for _, p := range pkgs {
@@ -739,95 +804,120 @@ func teamFlowOf(pkgs []goPkg) *teamFlow {
 			}
 		}
 	}
-	if m := tf.module[funcID(modPkg, "TeamName")]; m != nil {
-		m[0] = true
-	}
-	for changed := true; changed; {
-		changed = false
-		for _, fn := range mod {
-			idx := paramIndex(fn)
-			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				if c, ok := n.(*ast.CallExpr); ok {
-					for j, a := range c.Args {
-						if id, ok := a.(*ast.Ident); ok && tf.module[callee(modPkg, nil, c)][j] {
-							if k, ok := idx[id.Name]; ok && !tf.module[funcID(modPkg, fn.Name.Name)][k] {
-								tf.module[funcID(modPkg, fn.Name.Name)][k], changed = true, true
-							}
+	return mod, modPkg
+}
+
+// moduleStep is one pass over the team module: a parameter one of its functions hands to a team parameter of another is
+// a team parameter too. It reports whether one was added.
+func (tf *teamFlow) moduleStep(mod []*ast.FuncDecl, modPkg string) bool {
+	changed := false
+	for _, fn := range mod {
+		idx := paramIndex(fn)
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok {
+				for j, a := range c.Args {
+					if id, ok := a.(*ast.Ident); ok && tf.module[callee(modPkg, nil, c)][j] {
+						if k, ok := idx[id.Name]; ok && !tf.module[funcID(modPkg, fn.Name.Name)][k] {
+							tf.module[funcID(modPkg, fn.Name.Name)][k], changed = true, true
 						}
 					}
 				}
-				return true
-			})
+			}
+			return true
+		})
+	}
+	return changed
+}
+
+// flowCounts is one pass's tally over the repository: how many calls pass each parameter of a function and how many of
+// them a team, how many values each function returns and how many of them are teams.
+type flowCounts struct {
+	sites, teams   map[string]map[int]int
+	rets, teamRets map[string]int
+}
+
+// countArg counts one argument j to the function id in m.
+func countArg(m map[string]map[int]int, id string, j int) {
+	if m[id] == nil {
+		m[id] = map[int]int{}
+	}
+	m[id][j]++
+}
+
+// flowStep is one pass over the repository: a parameter every call passes a team becomes a team parameter, a function
+// every value of which is a team a team result. It reports whether one was added.
+func (tf *teamFlow) flowStep(pkgs []goPkg) bool {
+	c := &flowCounts{sites: map[string]map[int]int{}, teams: map[string]map[int]int{}, rets: map[string]int{}, teamRets: map[string]int{}}
+	for _, p := range pkgs {
+		for _, f := range p.files {
+			tf.countFile(c, p.path, f)
 		}
 	}
-	for changed := true; changed; {
-		changed = false
-		sites, teams := map[string]map[int]int{}, map[string]map[int]int{}
-		rets, teamRets := map[string]int{}, map[string]int{}
-		count := func(m map[string]map[int]int, id string, j int) {
-			if m[id] == nil {
-				m[id] = map[int]int{}
-			}
-			m[id][j]++
-		}
-		for _, p := range pkgs {
-			for _, f := range p.files {
-				imports := fileImports(f)
-				test := strings.HasSuffix(fileNames[f], "_test.go")
-				for _, d := range f.Decls {
-					fn, ok := d.(*ast.FuncDecl)
-					if !ok || fn.Body == nil {
-						continue
-					}
-					local := tf.fnTeams(p.path, imports, fn)
-					self := funcID(p.path, fn.Name.Name)
-					ast.Inspect(fn.Body, func(n ast.Node) bool {
-						switch n := n.(type) {
-						case *ast.CallExpr:
-							if id := callee(p.path, imports, n); id != "" {
-								for j, a := range n.Args {
-									team := tf.isTeam(p.path, imports, local, a)
-									if !team && test {
-										continue // a test hands a function made-up input: what it passes says nothing of what the code passes
-									}
-									count(sites, id, j)
-									if team {
-										count(teams, id, j)
-									}
-								}
-							}
-						case *ast.FuncLit:
-							return false // a closure's return is not its function's
-						case *ast.ReturnStmt:
-							if fn.Recv == nil && len(n.Results) > 0 {
-								rets[self]++
-								if tf.isTeam(p.path, imports, local, n.Results[0]) {
-									teamRets[self]++
-								}
-							}
-						}
-						return true
-					})
+	changed := false
+	for id, js := range c.sites {
+		for j, n := range js {
+			if all := c.teams[id][j] == n; all != tf.params[id][j] && all {
+				if tf.params[id] == nil {
+					tf.params[id] = map[int]bool{}
 				}
-			}
-		}
-		for id, js := range sites {
-			for j, n := range js {
-				if all := teams[id][j] == n; all != tf.params[id][j] && all {
-					if tf.params[id] == nil {
-						tf.params[id] = map[int]bool{}
-					}
-					tf.params[id][j], changed = true, true
-				}
-			}
-		}
-		for id, n := range rets {
-			if all := teamRets[id] == n; all && !tf.results[id] {
-				tf.results[id], changed = true, true
+				tf.params[id][j], changed = true, true
 			}
 		}
 	}
-	return tf
+	for id, n := range c.rets {
+		if all := c.teamRets[id] == n; all && !tf.results[id] {
+			tf.results[id], changed = true, true
+		}
+	}
+	return changed
+}
+
+// countFile tallies into c the calls and returns of every function of the file f of the package pkg.
+func (tf *teamFlow) countFile(c *flowCounts, pkg string, f *ast.File) {
+	imports := fileImports(f)
+	test := strings.HasSuffix(fileNames[f], "_test.go")
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		local := tf.fnTeams(pkg, imports, fn)
+		self := funcID(pkg, fn.Name.Name)
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.CallExpr:
+				tf.countCall(c, pkg, imports, local, test, n)
+			case *ast.FuncLit:
+				return false // a closure's return is not its function's
+			case *ast.ReturnStmt:
+				if fn.Recv == nil && len(n.Results) > 0 {
+					c.rets[self]++
+					if tf.isTeam(pkg, imports, local, n.Results[0]) {
+						c.teamRets[self]++
+					}
+				}
+			}
+			return true
+		})
+	}
+}
+
+// countCall tallies into c each argument of the call n, and which of them are teams.
+func (tf *teamFlow) countCall(c *flowCounts, pkg string, imports map[string]string, local map[string]bool, test bool, n *ast.CallExpr) {
+	id := callee(pkg, imports, n)
+	if id == "" {
+		return
+	}
+	for j, a := range n.Args {
+		team := tf.isTeam(pkg, imports, local, a)
+		if !team && test {
+			continue // a test hands a function made-up input: what it passes says nothing of what the code passes
+		}
+		countArg(c.sites, id, j)
+		if team {
+			countArg(c.teams, id, j)
+		}
+	}
 }
 
 // paramIndex is each parameter name of fn, to its position.
@@ -848,8 +938,6 @@ func paramIndex(fn *ast.FuncDecl) map[string]int {
 
 // fileNames maps each parsed file to its path, so a file is placed without its FileSet.
 var fileNames = map[*ast.File]string{}
-
-func fsetName(f *ast.File) string { return fileNames[f] }
 
 // goRepoTeamResolvers is every local team resolver of the repository's Go packages (import path to files) outside the one
 // team module (pkg/contract/team.go):
@@ -892,25 +980,37 @@ func goRepoTeamResolvers(byPath map[string]map[string][]byte) []string {
 
 // goFileTeamResolvers is goTeamResolvers over one file f of source src, params its package's pieceParams.
 func goFileTeamResolvers(fset *token.FileSet, f *ast.File, src []byte, params map[string][]int, tf *teamFlow, pkg string) []string {
-	consts := fileConsts(f)
-	imports := fileImports(f)
-	test := strings.HasSuffix(fileNames[f], "_test.go")
-	var out []string
-	at := func(n ast.Node) {
-		pos := fset.Position(n.Pos())
-		out = append(out, pos.Filename+":"+strconv.Itoa(pos.Line)+" "+string(src[pos.Offset:fset.Position(n.End()).Offset]))
-	}
-	// local: the team names of the function being read (teamFlow), so a team is a team whatever it is called
-	local := map[string]bool{}
-	locals := map[token.Pos]map[string]bool{}
+	s := &fileScan{fset: fset, f: f, src: src, params: params, tf: tf, pkg: pkg, consts: fileConsts(f), imports: fileImports(f),
+		test: strings.HasSuffix(fileNames[f], "_test.go"), local: map[string]bool{}, locals: map[token.Pos]map[string]bool{}, pieces: splitPieces(f)}
 	for _, d := range f.Decls {
 		if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
-			locals[fn.Pos()] = tf.fnTeams(pkg, imports, fn)
+			s.locals[fn.Pos()] = tf.fnTeams(pkg, s.imports, fn)
 		}
 	}
-	isTeam := func(e ast.Expr) bool { return tf.isTeam(pkg, imports, local, e) }
-	marks := func(e ast.Expr) bool { return marksTeam(consts, e) || isTeam(e) }
-	// pieces: the variables a cut, split or fields binds, compared to team below
+	ast.Inspect(f, s.visit)
+	return s.out
+}
+
+// fileScan is one file read for local team resolvers: what is known of the file, and the resolvers found in it.
+type fileScan struct {
+	fset    *token.FileSet
+	f       *ast.File
+	src     []byte
+	params  map[string][]int // the package's pieceParams
+	tf      *teamFlow
+	pkg     string
+	consts  map[string][]string
+	imports map[string]string
+	test    bool
+	// local: the team names of the function being read (teamFlow), so a team is a team whatever it is called
+	local  map[string]bool
+	locals map[token.Pos]map[string]bool // each function's team names, by its position
+	pieces map[string]bool               // the variables a cut, split or fields binds, compared to team below
+	out    []string
+}
+
+// splitPieces is the variables of f a cut, split or fields binds.
+func splitPieces(f *ast.File) map[string]bool {
 	pieces := map[string]bool{}
 	ast.Inspect(f, func(n ast.Node) bool {
 		var lhs []ast.Expr
@@ -942,116 +1042,189 @@ func goFileTeamResolvers(fset *token.FileSet, f *ast.File, src []byte, params ma
 		}
 		return true
 	})
-	isPiece := func(e ast.Expr) bool {
-		for {
-			switch x := e.(type) {
-			case *ast.Ident:
-				return pieces[x.Name]
-			case *ast.IndexExpr:
-				e = x.X
-			case *ast.CallExpr: // strings.ToLower(k)
-				sel, ok := x.Fun.(*ast.SelectorExpr)
-				if !ok || !stringsPkg(sel) || len(x.Args) == 0 {
-					return false
-				}
-				e = x.Args[0]
-			default:
+	return pieces
+}
+
+// at records n as a resolver, by its position and source.
+func (s *fileScan) at(n ast.Node) {
+	pos := s.fset.Position(n.Pos())
+	s.out = append(s.out, pos.Filename+":"+strconv.Itoa(pos.Line)+" "+string(s.src[pos.Offset:s.fset.Position(n.End()).Offset]))
+}
+
+// isTeam reports whether e holds a team in the function being read.
+func (s *fileScan) isTeam(e ast.Expr) bool { return s.tf.isTeam(s.pkg, s.imports, s.local, e) }
+
+// marks reports whether e is a team marker or a team.
+func (s *fileScan) marks(e ast.Expr) bool { return marksTeam(s.consts, e) || s.isTeam(e) }
+
+// teamLit reports whether e is the bare word team or a team marker.
+func (s *fileScan) teamLit(e ast.Expr) bool {
+	return litMarks(s.consts, bareTeam, e) || litMarks(s.consts, teamMarker, e)
+}
+
+// isPiece reports whether e is a piece a cut, split or fields bound, indexed or passed through a strings call.
+func (s *fileScan) isPiece(e ast.Expr) bool {
+	for {
+		switch x := e.(type) {
+		case *ast.Ident:
+			return s.pieces[x.Name]
+		case *ast.IndexExpr:
+			e = x.X
+		case *ast.CallExpr: // strings.ToLower(k)
+			sel, ok := x.Fun.(*ast.SelectorExpr)
+			if !ok || !stringsPkg(sel) || len(x.Args) == 0 {
 				return false
+			}
+			e = x.Args[0]
+		default:
+			return false
+		}
+	}
+}
+
+// pieceVsTeam reports whether one of x and y is a piece and the other the word team or a team marker.
+func (s *fileScan) pieceVsTeam(x, y ast.Expr) bool {
+	return s.isPiece(x) && s.teamLit(y) || s.isPiece(y) && s.teamLit(x)
+}
+
+// visit reads one node of the file for a resolver: it reports whether to read the node's children, which a found
+// resolver ends.
+func (s *fileScan) visit(n ast.Node) bool {
+	switch n := n.(type) {
+	case *ast.FuncDecl, *ast.GenDecl:
+		s.enter(n)
+	case *ast.CallExpr:
+		return !s.call(n)
+	case *ast.BasicLit:
+		s.regexpLit(n)
+	case *ast.SliceExpr:
+		return !s.slice(n)
+	case *ast.SwitchStmt:
+		s.switchCases(n)
+	case *ast.BinaryExpr:
+		return !s.binary(n)
+	}
+	return true
+}
+
+// regexpLit records the string literal n when it is a Go regular expression that reads a team prefix or suffix, or a
+// format that builds a team's owner key.
+func (s *fileScan) regexpLit(n *ast.BasicLit) {
+	if v, err := strconv.Unquote(n.Value); err == nil && n.Kind == token.STRING && (teamRegexp.MatchString(v) && !teamMarker.MatchString(v) || teamKeyFmt.MatchString(v)) {
+		s.at(n)
+	}
+}
+
+// switchCases records each case of a switch on a piece that names the word team or a team marker.
+func (s *fileScan) switchCases(n *ast.SwitchStmt) {
+	if n.Tag != nil && s.isPiece(n.Tag) {
+		for _, st := range n.Body.List {
+			if cc, ok := st.(*ast.CaseClause); ok && slices.ContainsFunc(cc.List, s.teamLit) {
+				s.at(cc)
 			}
 		}
 	}
-	teamLit := func(e ast.Expr) bool { return litMarks(consts, bareTeam, e) || litMarks(consts, teamMarker, e) }
-	ast.Inspect(f, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.FuncDecl, *ast.GenDecl:
-			if !slices.ContainsFunc(f.Decls, func(d ast.Decl) bool { return d == n }) {
-				break // a var inside a function body is the function's
-			}
-			local = locals[n.Pos()]
-			if local == nil {
-				local = map[string]bool{}
-			}
-		case *ast.CallExpr:
-			if id := callee(pkg, imports, n); !test && (id == "slices.Contains" || id == "slices.Index") && len(n.Args) == 2 && (isTeam(n.Args[0]) || isTeam(n.Args[1])) {
-				at(n) // a team looked up in a list as a raw string: payments-team is not found among payments
-				return false
-			}
-			switch fn := n.Fun.(type) {
-			case *ast.SelectorExpr:
-				if !stringsPkg(fn) {
-					break
-				}
-				name := fn.Sel.Name
-				switch {
-				case pieceCalls[name] && len(n.Args) > 1 && (marks(n.Args[1]) || name == "EqualFold" && marks(n.Args[0])):
-					at(n)
-					return false
-				case edgeCalls[name] && len(n.Args) > 1 && (litMarks(consts, bareTeam, n.Args[1]) || name == "EqualFold" && litMarks(consts, bareTeam, n.Args[0])):
-					at(n)
-					return false
-				case shapeCalls[name] && len(n.Args) > 0 && isTeam(n.Args[0]) && !listSplit(n):
-					at(n)
-					return false
-				case name == "EqualFold" && len(n.Args) == 2 && (isPiece(n.Args[0]) && teamLit(n.Args[1]) || isPiece(n.Args[1]) && teamLit(n.Args[0])):
-					at(n)
-					return false
-				}
-			case *ast.Ident:
-				for _, j := range params[fn.Name] {
-					if j >= len(n.Args) {
-						continue
-					}
-					if b, ok := n.Args[j].(*ast.BasicLit); ok && litMarks(nil, teamMarker, b) {
-						at(n)
-						return false
-					}
-				}
-			}
-		case *ast.BasicLit:
-			if v, err := strconv.Unquote(n.Value); err == nil && n.Kind == token.STRING && (teamRegexp.MatchString(v) && !teamMarker.MatchString(v) || teamKeyFmt.MatchString(v)) {
-				at(n)
-			}
-		case *ast.SliceExpr:
-			if isTeam(n.X) && !teamList(n.X) {
-				at(n)
-				return false
-			}
-			for _, b := range []ast.Expr{n.Low, n.High} {
-				if c, ok := b.(*ast.CallExpr); ok && len(c.Args) == 1 {
-					if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "len" && marksTeam(consts, c.Args[0]) {
-						at(n)
-						return false
-					}
-				}
-			}
-		case *ast.SwitchStmt:
-			if n.Tag != nil && isPiece(n.Tag) {
-				for _, s := range n.Body.List {
-					if cc, ok := s.(*ast.CaseClause); ok && slices.ContainsFunc(cc.List, teamLit) {
-						at(cc)
-					}
-				}
-			}
-		case *ast.BinaryExpr:
-			if l, ok := strLit(consts, n.X); ok && n.Op == token.ADD && teamKeyHead.MatchString(l) {
-				at(n) // "team:" + x: a team's owner key built by hand (contract.Owner{Team: x}.KeyString())
-				return false
-			}
-			if (n.Op == token.EQL || n.Op == token.NEQ) && (isPiece(n.X) && teamLit(n.Y) || isPiece(n.Y) && teamLit(n.X)) {
-				at(n)
-				return false
-			}
-			// a team compared as a raw string, to another team, a literal or any other value: payments-team and payments are
-			// one team (contract.SameTeam, contract.SameOwnerKey). Asking whether a team is set (== "") is no comparison. A
-			// test's assertion holds what the code wrote to the spelling it expects, which decides no identity.
-			if !test && (n.Op == token.EQL || n.Op == token.NEQ) && (isTeam(n.X) && !unset(n.Y) || isTeam(n.Y) && !unset(n.X)) {
-				at(n)
-				return false
+}
+
+// enter makes the top-level declaration n's team names the ones read.
+func (s *fileScan) enter(n ast.Node) {
+	if !slices.ContainsFunc(s.f.Decls, func(d ast.Decl) bool { return d == n }) {
+		return // a var inside a function body is the function's
+	}
+	s.local = s.locals[n.Pos()]
+	if s.local == nil {
+		s.local = map[string]bool{}
+	}
+}
+
+// call reports whether the call n is a resolver, and records it.
+func (s *fileScan) call(n *ast.CallExpr) bool {
+	if id := callee(s.pkg, s.imports, n); !s.test && (id == "slices.Contains" || id == "slices.Index") && len(n.Args) == 2 && (s.isTeam(n.Args[0]) || s.isTeam(n.Args[1])) {
+		s.at(n) // a team looked up in a list as a raw string: payments-team is not found among payments
+		return true
+	}
+	switch fn := n.Fun.(type) {
+	case *ast.SelectorExpr:
+		if stringsPkg(fn) && (s.cutsTeam(fn.Sel.Name, n) || s.reshapesTeam(fn.Sel.Name, n)) {
+			s.at(n)
+			return true
+		}
+	case *ast.Ident:
+		if s.markerToPieceParam(fn.Name, n) {
+			s.at(n)
+			return true
+		}
+	}
+	return false
+}
+
+// markerToPieceParam reports whether the call n of the package's function name passes a team marker to a parameter it
+// takes a piece off by.
+func (s *fileScan) markerToPieceParam(name string, n *ast.CallExpr) bool {
+	for _, j := range s.params[name] {
+		if j >= len(n.Args) {
+			continue
+		}
+		if b, ok := n.Args[j].(*ast.BasicLit); ok && litMarks(nil, teamMarker, b) {
+			return true
+		}
+	}
+	return false
+}
+
+// cutsTeam reports whether the strings call name(n.Args...) takes a team marker, a team or the bare word team off a
+// string, or folds one against it.
+func (s *fileScan) cutsTeam(name string, n *ast.CallExpr) bool {
+	if pieceCalls[name] && len(n.Args) > 1 && (s.marks(n.Args[1]) || name == "EqualFold" && s.marks(n.Args[0])) {
+		return true
+	}
+	return edgeCalls[name] && len(n.Args) > 1 && (litMarks(s.consts, bareTeam, n.Args[1]) || name == "EqualFold" && litMarks(s.consts, bareTeam, n.Args[0]))
+}
+
+// reshapesTeam reports whether the strings call name(n.Args...) reshapes, cuts, searches or case-folds a team, or folds
+// a piece against the word team.
+func (s *fileScan) reshapesTeam(name string, n *ast.CallExpr) bool {
+	if shapeCalls[name] && len(n.Args) > 0 && s.isTeam(n.Args[0]) && !listSplit(n) {
+		return true
+	}
+	return name == "EqualFold" && len(n.Args) == 2 && s.pieceVsTeam(n.Args[0], n.Args[1])
+}
+
+// slice reports whether the slice n is a resolver, and records it: a slice of a team, or one bounded by the length of
+// a team marker.
+func (s *fileScan) slice(n *ast.SliceExpr) bool {
+	if s.isTeam(n.X) && !teamList(n.X) {
+		s.at(n)
+		return true
+	}
+	for _, b := range []ast.Expr{n.Low, n.High} {
+		if c, ok := b.(*ast.CallExpr); ok && len(c.Args) == 1 {
+			if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "len" && marksTeam(s.consts, c.Args[0]) {
+				s.at(n)
+				return true
 			}
 		}
+	}
+	return false
+}
+
+// binary reports whether the binary expression n is a resolver, and records it.
+func (s *fileScan) binary(n *ast.BinaryExpr) bool {
+	if l, ok := strLit(s.consts, n.X); ok && n.Op == token.ADD && teamKeyHead.MatchString(l) {
+		s.at(n) // "team:" + x: a team's owner key built by hand (contract.Owner{Team: x}.KeyString())
 		return true
-	})
-	return out
+	}
+	if n.Op != token.EQL && n.Op != token.NEQ {
+		return false
+	}
+	// a team compared as a raw string, to another team, a literal or any other value: payments-team and payments are
+	// one team (contract.SameTeam, contract.SameOwnerKey). Asking whether a team is set (== "") is no comparison. A
+	// test's assertion holds what the code wrote to the spelling it expects, which decides no identity.
+	if s.pieceVsTeam(n.X, n.Y) || !s.test && (s.isTeam(n.X) && !unset(n.Y) || s.isTeam(n.Y) && !unset(n.X)) {
+		s.at(n)
+		return true
+	}
+	return false
 }
 
 // teamList reports whether e is a list or map of teams by its name (teams, o.Teams, ownerKeys["a"]): a slice of it takes

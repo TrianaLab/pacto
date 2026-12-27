@@ -528,47 +528,56 @@ type fleetGetArgs struct {
 
 func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader, backups fleet.BackupReader) mcpsdk.ToolHandlerFor[fleetGetArgs, any] {
 	return func(ctx context.Context, _ *mcpsdk.CallToolRequest, a fleetGetArgs) (*mcpsdk.CallToolResult, any, error) {
-		var (
-			res any
-			err error
-		)
-		switch {
-		case a.Installation != "" && a.Service == "":
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "name the child service to get with installation")
-		case a.Installation != "":
-			res, err = installationAnswer(q.Installations, fleet.InstallationQuery{Installation: a.Installation, Service: a.Service})
-		case a.Target != "":
-			res, err = q.GetTarget(a.Target)
-		case a.Offering != "":
-			res, err = q.EntityDetail(fleet.KindOffering, a.Offering)
-		case a.Environment != "":
-			res, err = q.PreviewState(a.Environment, time.Now())
-		case a.Backups != "" && a.Service == "":
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "name the service whose configuration backups names")
-		case a.Backups != "":
-			res, err = q.Backups(ctx, fleet.BackupsQuery{Service: a.Service, Configuration: a.Backups}, backups, time.Now())
-		case a.Prereqs && a.Service == "":
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "name the service whose prerequisites to read")
-		case a.Prereqs:
-			res, err = q.Prerequisites(fleet.PrerequisitesQuery{Service: a.Service})
-		case strings.HasPrefix(a.Service, fleet.ExternalSubjectPrefix):
-			res, err = q.GetExternal(a.Service)
-		case a.Service != "":
-			var v *fleet.ServiceView
-			if v, err = serviceWithBudgets(ctx, q, a, budgets); err == nil {
-				res = withCheckout(v)
-			}
-		default:
-			// Exactly one of the two is required, which no schema keyword the
-			// declared map can carry expresses, so the handler still checks it.
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "provide 'service', 'target' or 'offering'")
-		}
+		res, err := fleetGetAnswer(ctx, q, a, budgets, backups)
 		if err != nil {
+			// a refusal is no NotFoundError, so folderNotFound passes it through
 			return nil, nil, folderNotFound(q, err)
 		}
 		r, err := jsonResult(res)
 		return r, nil, err
 	}
+}
+
+// fleetGetAnswer is what pacto_fleet_get answers for a: the one entity its
+// first set argument names, or the refusal of arguments that name none.
+func fleetGetAnswer(ctx context.Context, q *fleet.Query, a fleetGetArgs, budgets ErrorBudgetReader, backups fleet.BackupReader) (any, error) {
+	switch {
+	case a.Installation != "" && a.Service == "":
+		return nil, refusal.New(refusal.ArgumentInvalid, "service", "name the child service to get with installation")
+	case a.Installation != "":
+		return installationAnswer(q.Installations, fleet.InstallationQuery{Installation: a.Installation, Service: a.Service})
+	case a.Target != "":
+		return q.GetTarget(a.Target)
+	case a.Offering != "":
+		return q.EntityDetail(fleet.KindOffering, a.Offering)
+	case a.Environment != "":
+		return q.PreviewState(a.Environment, time.Now())
+	case a.Backups != "" && a.Service == "":
+		return nil, refusal.New(refusal.ArgumentInvalid, "service", "name the service whose configuration backups names")
+	case a.Backups != "":
+		return q.Backups(ctx, fleet.BackupsQuery{Service: a.Service, Configuration: a.Backups}, backups, time.Now())
+	case a.Prereqs && a.Service == "":
+		return nil, refusal.New(refusal.ArgumentInvalid, "service", "name the service whose prerequisites to read")
+	case a.Prereqs:
+		return q.Prerequisites(fleet.PrerequisitesQuery{Service: a.Service})
+	case strings.HasPrefix(a.Service, fleet.ExternalSubjectPrefix):
+		return q.GetExternal(a.Service)
+	case a.Service != "":
+		return serviceAnswer(ctx, q, a, budgets)
+	}
+	// Exactly one of the two is required, which no schema keyword the
+	// declared map can carry expresses, so the handler still checks it.
+	return nil, refusal.New(refusal.ArgumentInvalid, "service", "provide 'service', 'target' or 'offering'")
+}
+
+// serviceAnswer is the service a names, with its error budgets when asked,
+// marked local when read from a checkout.
+func serviceAnswer(ctx context.Context, q *fleet.Query, a fleetGetArgs, budgets ErrorBudgetReader) (any, error) {
+	v, err := serviceWithBudgets(ctx, q, a, budgets)
+	if err != nil {
+		return nil, err
+	}
+	return withCheckout(v), nil
 }
 
 // folderNotFound names the restart a server that reads only folders needs

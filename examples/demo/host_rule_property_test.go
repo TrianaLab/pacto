@@ -51,82 +51,120 @@ func TestEveryClusterServesAHostOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			route := ""
-			for ref := range byRef {
-				if strings.HasPrefix(ref, catalogRegistry+"offerings/http-route@") {
-					route = ref
-				}
-			}
-			if route == "" {
-				t.Fatal("the fixture holds no http-route offering")
-			}
-			// where each environment runs, and each service's clusters per environment
-			envClusters, svcClusters := map[string]map[string]bool{}, map[string]map[string]bool{}
-			add := func(m map[string]map[string]bool, k, cl string) {
-				if m[k] == nil {
-					m[k] = map[string]bool{}
-				}
-				m[k][cl] = true
-			}
-			var targets []*fleet.TargetRecord
-			for _, tg := range snap.Targets {
-				if tg.Cluster != "" && tg.Environment != "" {
-					add(envClusters, tg.Environment, tg.Cluster)
-					add(svcClusters, string(tg.ServiceKey)+"\x00"+tg.Environment, tg.Cluster)
-					targets = append(targets, tg)
-				}
-			}
-			slices.SortFunc(targets, func(a, b *fleet.TargetRecord) int { return strings.Compare(string(a.Key), string(b.Key)) })
-			// one holder per cluster: a service that runs in one environment on that cluster only, so its report is placed there
-			holders := map[string]*fleet.TargetRecord{}
-			for _, tg := range targets {
-				if holders[tg.Cluster] == nil && len(svcClusters[string(tg.ServiceKey)+"\x00"+tg.Environment]) == 1 && snap.Services[tg.ServiceKey] != nil {
-					holders[tg.Cluster] = tg
-				}
-			}
+			route := httpRouteRef(t, byRef)
+			envClusters, svcClusters, targets := clustersOf(snap)
+			holders := hostHolders(snap, targets, svcClusters)
 			if len(holders) < 2 {
 				t.Fatalf("the fixture places routes on %d clusters, want every cluster it runs on (%d)", len(holders), len(envClusters))
 			}
-			hostOf := func(tg *fleet.TargetRecord) string { return tg.Service + "-" + tg.Environment + ".apps.example.io" }
-			for i, cl := range slices.Sorted(maps.Keys(holders)) {
-				tg, digest := holders[cl], fmt.Sprintf("sha256:%064x", i+1) // a revision of its own per holder
-				snap.Provisioning = append(snap.Provisioning, fleet.ProvisioningRecord{ServiceKey: tg.ServiceKey, Service: tg.Service, Digest: digest,
-					Kind: "configuration", Name: "edge-route", Environment: tg.Environment, Provider: "http-route", Outcome: string(evidence.Observed),
-					ObservedAt: snap.GeneratedAt, Verified: true, ExternalRef: fleet.ManagedObjectRef("HTTPRoute", tg.Scope, tg.Service+"-edge-route")})
-				snap.Revisions[fleet.RevisionKey(string(tg.ServiceKey)+"@"+digest)] = &fleet.ContractRevision{ServiceKey: tg.ServiceKey, Service: tg.Service, Digest: digest,
-					Contract: &contract.Contract{Service: contract.Service{Name: tg.Service}, Configurations: []contract.Configuration{{Name: "edge-route", Values: map[string]any{"host": hostOf(tg)}}}}}
-			}
+			placeHeldRoutes(snap, holders)
 			q := fleet.NewQuery(snap)
 			p := demoServicePlanner{q: func() *fleet.Query { return q }, byRef: byRef}
-			ask := func(host, env string) error {
-				_, err := p.Plan(t.Context(), block.Change{Kind: block.KindService, Name: hostAsker, Edit: &block.Edit{Set: map[string]any{
-					"add_configuration_refs": []any{map[string]any{"name": "web", "ref": route, "required": true,
-						"values": map[string]any{"host": host, "visibility": "public", "gateway": stackGateway, "interface": "api"}}},
-					"add_environments": []any{map[string]any{"name": env}}}}})
-				return err
-			}
-			refused, free := 0, 0
-			for cl, tg := range holders {
-				for env, cls := range envClusters {
-					err := ask(hostOf(tg), env)
-					r, isRefusal := refusal.As(err)
-					switch {
-					case cls[cl]:
-						refused++
-						want := "is held by " + tg.Service + " in " + tg.Environment
-						if !isRefusal || r.Code != refusal.HostNotAllowed || r.Path != "configurations.web.values.host" || !strings.Contains(r.Message, want) {
-							t.Errorf("cluster %s: %s in %s asks for %s held by %s in %s: got %v, want HostNotAllowed %q", cl, hostAsker, env, hostOf(tg), tg.Service, tg.Environment, err, want)
-						}
-					case isRefusal && r.Code == refusal.HostNotAllowed:
-						t.Errorf("cluster %s: %s in %s, on none of %s's clusters, is refused: %v", cl, hostAsker, env, tg.Service, err)
-					default:
-						free++
-					}
-				}
-			}
+			refused, free := askHeldHosts(t, p, route, holders, envClusters)
 			if refused == 0 || free == 0 {
 				t.Fatalf("refused %d, free %d: the property must see both a shared cluster and another one", refused, free)
 			}
 		})
 	}
+}
+
+// httpRouteRef is the ref of the fixture's http-route offering.
+func httpRouteRef(t *testing.T, byRef map[string]*contract.Bundle) string {
+	t.Helper()
+	route := ""
+	for ref := range byRef {
+		if strings.HasPrefix(ref, catalogRegistry+"offerings/http-route@") {
+			route = ref
+		}
+	}
+	if route == "" {
+		t.Fatal("the fixture holds no http-route offering")
+	}
+	return route
+}
+
+// clustersOf is where each environment runs, each service's clusters per
+// environment (keyed service NUL environment) and the targets placed on a
+// cluster in an environment, sorted by key.
+func clustersOf(snap *fleet.FleetSnapshot) (envClusters, svcClusters map[string]map[string]bool, targets []*fleet.TargetRecord) {
+	envClusters, svcClusters = map[string]map[string]bool{}, map[string]map[string]bool{}
+	add := func(m map[string]map[string]bool, k, cl string) {
+		if m[k] == nil {
+			m[k] = map[string]bool{}
+		}
+		m[k][cl] = true
+	}
+	for _, tg := range snap.Targets {
+		if tg.Cluster != "" && tg.Environment != "" {
+			add(envClusters, tg.Environment, tg.Cluster)
+			add(svcClusters, string(tg.ServiceKey)+"\x00"+tg.Environment, tg.Cluster)
+			targets = append(targets, tg)
+		}
+	}
+	slices.SortFunc(targets, func(a, b *fleet.TargetRecord) int { return strings.Compare(string(a.Key), string(b.Key)) })
+	return envClusters, svcClusters, targets
+}
+
+// hostHolders is one holder per cluster: a service that runs in one
+// environment on that cluster only, so its report is placed there.
+func hostHolders(snap *fleet.FleetSnapshot, targets []*fleet.TargetRecord, svcClusters map[string]map[string]bool) map[string]*fleet.TargetRecord {
+	holders := map[string]*fleet.TargetRecord{}
+	for _, tg := range targets {
+		if holders[tg.Cluster] == nil && len(svcClusters[string(tg.ServiceKey)+"\x00"+tg.Environment]) == 1 && snap.Services[tg.ServiceKey] != nil {
+			holders[tg.Cluster] = tg
+		}
+	}
+	return holders
+}
+
+// routeHostOf is the host the holder tg's route holds.
+func routeHostOf(tg *fleet.TargetRecord) string {
+	return tg.Service + "-" + tg.Environment + ".apps.example.io"
+}
+
+// placeHeldRoutes gives each holder an observed route on its cluster, in a
+// revision of its own that holds its host.
+func placeHeldRoutes(snap *fleet.FleetSnapshot, holders map[string]*fleet.TargetRecord) {
+	for i, cl := range slices.Sorted(maps.Keys(holders)) {
+		tg, digest := holders[cl], fmt.Sprintf("sha256:%064x", i+1) // a revision of its own per holder
+		snap.Provisioning = append(snap.Provisioning, fleet.ProvisioningRecord{ServiceKey: tg.ServiceKey, Service: tg.Service, Digest: digest,
+			Kind: "configuration", Name: "edge-route", Environment: tg.Environment, Provider: "http-route", Outcome: string(evidence.Observed),
+			ObservedAt: snap.GeneratedAt, Verified: true, ExternalRef: fleet.ManagedObjectRef("HTTPRoute", tg.Scope, tg.Service+"-edge-route")})
+		snap.Revisions[fleet.RevisionKey(string(tg.ServiceKey)+"@"+digest)] = &fleet.ContractRevision{ServiceKey: tg.ServiceKey, Service: tg.Service, Digest: digest,
+			Contract: &contract.Contract{Service: contract.Service{Name: tg.Service}, Configurations: []contract.Configuration{{Name: "edge-route", Values: map[string]any{"host": routeHostOf(tg)}}}}}
+	}
+}
+
+// askHeldHosts plans, for each holder's host and every environment, a route
+// of hostAsker asking for it: refused HostNotAllowed naming the holder on a
+// cluster the holder runs on, planned elsewhere. It returns how many plans
+// each way it saw.
+func askHeldHosts(t *testing.T, p demoServicePlanner, route string, holders map[string]*fleet.TargetRecord, envClusters map[string]map[string]bool) (refused, free int) {
+	t.Helper()
+	ask := func(host, env string) error {
+		_, err := p.Plan(t.Context(), block.Change{Kind: block.KindService, Name: hostAsker, Edit: &block.Edit{Set: map[string]any{
+			"add_configuration_refs": []any{map[string]any{"name": "web", "ref": route, "required": true,
+				"values": map[string]any{"host": host, "visibility": "public", "gateway": stackGateway, "interface": "api"}}},
+			"add_environments": []any{map[string]any{"name": env}}}}})
+		return err
+	}
+	for cl, tg := range holders {
+		for env, cls := range envClusters {
+			err := ask(routeHostOf(tg), env)
+			r, isRefusal := refusal.As(err)
+			switch {
+			case cls[cl]:
+				refused++
+				want := "is held by " + tg.Service + " in " + tg.Environment
+				if !isRefusal || r.Code != refusal.HostNotAllowed || r.Path != "configurations.web.values.host" || !strings.Contains(r.Message, want) {
+					t.Errorf("cluster %s: %s in %s asks for %s held by %s in %s: got %v, want HostNotAllowed %q", cl, hostAsker, env, routeHostOf(tg), tg.Service, tg.Environment, err, want)
+				}
+			case isRefusal && r.Code == refusal.HostNotAllowed:
+				t.Errorf("cluster %s: %s in %s, on none of %s's clusters, is refused: %v", cl, hostAsker, env, tg.Service, err)
+			default:
+				free++
+			}
+		}
+	}
+	return refused, free
 }

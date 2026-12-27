@@ -1875,10 +1875,10 @@ func TestEveryStartReadsTheChangesOwner(t *testing.T) {
 	gp, inf := block.ParseRef("r.io/acme/paths/go-http@sha256:1"), block.ParseRef("default/springboot-service")
 	owner := func(c block.Change, caller string) string {
 		ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Owner: caller}})
-		switch {
-		case c.Kind == block.KindOffering:
+		switch c.Kind {
+		case block.KindOffering:
 			return offeringRequest(ctx, c).Owner
-		case c.Kind == block.KindGoldenPath:
+		case block.KindGoldenPath:
 			req, err := goldenPathRequest(ctx, c)
 			if err != nil {
 				t.Fatalf("%v", err)

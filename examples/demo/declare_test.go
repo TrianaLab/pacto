@@ -377,6 +377,15 @@ func (f *claimFlow) planInferredFrom() *dashboard.DeclarePlan {
 	if note := "the baseline stripe-api 2024.01.03 is at pactoVersion 2.4; this claim migrates it to " + contract.Current(); !slices.Contains(p.Notes, note) {
 		t.Fatalf("no migration note %q in %q", note, p.Notes)
 	}
+	f.inferredFilesAgree(p)
+	return p
+}
+
+// inferredFilesAgree: the claim's pacto.yaml is the next version at the
+// current pactoVersion for external stripe, owned by team-platform, and its
+// record says inferredFrom external:stripe, asked by the one signing in.
+func (f *claimFlow) inferredFilesAgree(p *dashboard.DeclarePlan) {
+	t := f.t
 	c, _, err := contract.ParseDocument([]byte(p.Contract.Text))
 	if err != nil || c.PactoVersion != contract.Current() || c.Service.Version != p.Version || c.Service.External != "stripe" || c.Service.Owner.DisplayString() != "team-platform" {
 		t.Fatalf("pacto.yaml %v\n%s", err, p.Contract.Text)
@@ -384,7 +393,6 @@ func (f *claimFlow) planInferredFrom() *dashboard.DeclarePlan {
 	if rec, err := contract.ParseInferredRecord([]byte(p.Record.Text)); err != nil || rec.Declaration.InferredFrom != "external:stripe" || rec.Declaration.Asker.Subject != f.who {
 		t.Fatalf("record %v\n%s", err, p.Record.Text)
 	}
-	return p
 }
 
 // signFlowRefusals: back from the sign-in the tab is signed in; a claim

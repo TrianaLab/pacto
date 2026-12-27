@@ -79,8 +79,15 @@ func TestSecurityRowsExpiringSoon(t *testing.T) {
 			t.Errorf("expiring %v is no exception in force", k)
 		}
 	}
-	// the rows are the lens's order, so its list pages them: the advisories worst first and the exceptions the soonest
-	// to expire first, as the overview's bounded lists hold them, each row with every field the lens draws of it
+	checkSecurityRowsInLensOrder(t, q, now, adv, exc)
+}
+
+// checkSecurityRowsInLensOrder holds the security rows in the lens's order,
+// so its list pages them: the advisories worst first and the exceptions the
+// soonest to expire first, as the overview's bounded lists hold them, each
+// row with every field the lens draws of it.
+func checkSecurityRowsInLensOrder(t *testing.T, q *Query, now time.Time, adv []OverviewAdvisory, exc []OverviewException) {
+	t.Helper()
 	o := q.overviewSecurity(now)
 	for i, a := range o.Advisories {
 		if adv[i] != a {

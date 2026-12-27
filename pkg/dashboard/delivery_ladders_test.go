@@ -156,11 +156,23 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 	expect(t, got[GateTypeSoak].Threshold.Window == "2h", "soak threshold: %+v", got[GateTypeSoak].Threshold)
 	expect(t, got[GateTypeSoak].Rule == "Judged over 2h after release (on 1 of 3 Stages)" && got[GateTypeReadiness].Stages == 3, "soak and readiness: %+v", got)
 
+	checkReadinessMinimums(t, &strict, &loose, &newer)
+
+	expect(t, stageGates(&loose, nil, nil)[3].Rule == "A person approves: the Stage is at level advise", "advise: %+v", stageGates(&loose, nil, nil))
+	expect(t, stageGates(&newer, nil, nil)[3].Rule == "A person approves: the Stage is at level observe", "no level yet: %+v", stageGates(&newer, nil, nil))
+	auto := ladderStage("x", "test", "")
+	expect(t, len(stageGates(&auto, nil, nil)) == 2 && stageGates(&auto, nil, nil)[1].Rule == "No consumer breaks; a break with no consumer in sight waits for a person", "autonomous: %+v", stageGates(&auto, nil, nil))
+}
+
+// checkReadinessMinimums holds the readiness gate naming the minimum the Stages' contracts declare (D-82.1), the
+// range when they differ and unknown where a contract declares none.
+func checkReadinessMinimums(t *testing.T, strict, loose, newer *delivery.StageObject) {
+	t.Helper()
 	// The readiness gate names the minimum the Stages' contracts declare (D-82.1); one that differs says so
 	key := func(st *delivery.StageObject) string { return delivery.StageKey(st.Metadata, st.Metadata.Name) }
-	mins := map[string]int{key(&strict): 70, key(&loose): 70, key(&newer): 70}
+	mins := map[string]int{key(strict): 70, key(loose): 70, key(newer): 70}
 	readiness := func() SegmentGate {
-		for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, nil, mins).Gates {
+		for _, g := range segmentOf("test", "prod", []*delivery.StageObject{strict, loose, newer}, []string{"prod"}, nil, mins).Gates {
 			if g.Type == GateTypeReadiness {
 				return g
 			}
@@ -168,18 +180,13 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 		return SegmentGate{}
 	}
 	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70", "readiness names its minimum: %+v", readiness())
-	mins[key(&newer)] = 80
+	mins[key(newer)] = 80
 	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70 to 80, by Stage", "differing minimums name their range: %+v", readiness())
 	expect(t, *readiness().Threshold.MinScore == 70 && *readiness().Threshold.MaxScore == 80, "the range as fields: %+v", readiness().Threshold)
 	// a contract with no readiness is unknown there and leaves the minimum the others declare
-	mins[key(&newer)] = 70
-	delete(mins, key(&loose))
+	mins[key(newer)] = 70
+	delete(mins, key(loose))
 	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70; unknown on the 1 whose contract declares no readiness", "an undeclared readiness: %+v", readiness())
-
-	expect(t, stageGates(&loose, nil, nil)[3].Rule == "A person approves: the Stage is at level advise", "advise: %+v", stageGates(&loose, nil, nil))
-	expect(t, stageGates(&newer, nil, nil)[3].Rule == "A person approves: the Stage is at level observe", "no level yet: %+v", stageGates(&newer, nil, nil))
-	auto := ladderStage("x", "test", "")
-	expect(t, len(stageGates(&auto, nil, nil)) == 2 && stageGates(&auto, nil, nil)[1].Rule == "No consumer breaks; a break with no consumer in sight waits for a person", "autonomous: %+v", stageGates(&auto, nil, nil))
 }
 
 func TestGateTypeOfVerdict(t *testing.T) {

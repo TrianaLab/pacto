@@ -319,7 +319,7 @@ func checkOutsideSystems(t *testing.T, q *fleet.Query, sc Scopes, compute func(s
 			continue
 		}
 		for _, s := range sc.View {
-			if takes(d, s) && !(k == "services.byEnv" && s.Env == "") {
+			if takes(d, s) && (k != "services.byEnv" || s.Env != "") {
 				listed(k, s)
 			}
 		}

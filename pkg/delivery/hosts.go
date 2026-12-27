@@ -152,24 +152,38 @@ func HostsHeld(c HostClaim, r validation.ResolvedConfigRef, values any) []HostFi
 			unread[rep.ServiceKey] = true // it held the host when it last reported, on a cluster Pacto may share
 			continue
 		}
-		name, where := c.holderName(rep), environmentName(rep.Environment)
-		if rep.Environment != c.Environment {
-			where += ", which shares a cluster with " + env
-		}
-		for _, h := range taken {
-			out = append(out, HostFinding{Held: true, Path: strings.Join(h.Path, "."), Next: "use another host, or ask the team of " + name + " to release it",
-				Message: "host " + h.Value + " is held by " + name + " in " + where})
-		}
+		out = append(out, c.heldFindings(rep, taken)...)
 	}
 	if n := len(unread); n > 0 {
-		who := strconv.Itoa(n) + " other services hold"
-		if n == 1 {
-			who = "1 other service holds"
-		}
-		out = append(out, HostFinding{Next: "a person checks which hosts the other services of " + r.Offering.Service.Offering + " hold on the cluster of " + env,
-			Message: "Pacto cannot read which host " + who + " in " + env + " or on its cluster, or its last report of it is stale"})
+		out = append(out, unreadFinding(n, r.Offering.Service.Offering, env))
 	}
 	return out
+}
+
+// heldFindings is a Held finding for each host of taken that rep's holder
+// holds, naming the holder and where it holds it.
+func (c HostClaim) heldFindings(rep fleet.ProvisioningRecord, taken []validation.AllowedValue) []HostFinding {
+	name, where := c.holderName(rep), environmentName(rep.Environment)
+	if rep.Environment != c.Environment {
+		where += ", which shares a cluster with " + environmentName(c.Environment)
+	}
+	out := make([]HostFinding, 0, len(taken))
+	for _, h := range taken {
+		out = append(out, HostFinding{Held: true, Path: strings.Join(h.Path, "."), Next: "use another host, or ask the team of " + name + " to release it",
+			Message: "host " + h.Value + " is held by " + name + " in " + where})
+	}
+	return out
+}
+
+// unreadFinding is the Unknown for n holders of offering whose hosts in env
+// Pacto cannot read: counted, never named.
+func unreadFinding(n int, offering, env string) HostFinding {
+	who := strconv.Itoa(n) + " other services hold"
+	if n == 1 {
+		who = "1 other service holds"
+	}
+	return HostFinding{Next: "a person checks which hosts the other services of " + offering + " hold on the cluster of " + env,
+		Message: "Pacto cannot read which host " + who + " in " + env + " or on its cluster, or its last report of it is stale"}
 }
 
 // environmentName is env as a verdict says it: the default environment is

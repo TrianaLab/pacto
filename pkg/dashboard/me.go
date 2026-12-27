@@ -101,40 +101,7 @@ func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
 		return out
 	}
 	out.person = &fleet.Person{Login: st.User, Email: st.Email}
-	// why per owner key; a team is keyed by its fleet owner key when a contract names it, else team:<TeamName>
-	why, keyOf := map[string][]string{}, map[string]string{}
-	add := func(k, w string) {
-		if n, ok := contract.TeamOfKey(k); ok {
-			if have, seen := keyOf[n]; seen {
-				k = have
-			} else {
-				keyOf[n] = k
-			}
-		}
-		if !slices.Contains(why[k], w) {
-			why[k] = append(why[k], w)
-		}
-	}
-	groups := map[string]bool{}
-	for _, g := range st.Groups {
-		if t, ok := contract.TeamOfGroup(g); ok {
-			groups[t] = true
-		}
-	}
-	if q != nil {
-		for _, m := range q.Memberships(*out.person, func(team string) bool { return groups[contract.TeamName(team)] }) {
-			for _, w := range m.Why {
-				add(m.OwnerKey, w)
-			}
-		}
-	}
-	teams, lim := s.ownerPolicyTeams(ctx, st)
-	for _, t := range teams {
-		add(contract.OwnerKey{Kind: contract.OwnerKindTeam, Value: t}.String(), fleet.WhyOwnerPolicy)
-	}
-	for _, g := range slices.Sorted(maps.Keys(groups)) {
-		add(contract.OwnerKey{Kind: contract.OwnerKindTeam, Value: g}.String(), fleet.WhySessionGroup)
-	}
+	why, lim := s.ownerWhy(ctx, q, st, *out.person)
 	if lim != nil {
 		me.Limitations = append(me.Limitations, *lim)
 	}
@@ -144,21 +111,79 @@ func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
 	}
 	for _, k := range slices.Sorted(maps.Keys(why)) {
 		slices.Sort(why[k])
-		prov := "inferred"
-		if slices.ContainsFunc(why[k], func(w string) bool { return w != fleet.WhySessionGroup }) {
-			prov = "declared"
+		t, isTeam := meTeamOf(k, why[k], asOf)
+		if isTeam && out.caller != nil {
+			out.caller.Teams = append(out.caller.Teams, k)
 		}
-		ownerKey, _ := contract.ParseOwnerKey(k) // every key here is a canonical owner key
-		label := ownerKey.Value
-		if ownerKey.Kind == contract.OwnerKindTeam {
-			label = contract.TeamName(label)
-			if out.caller != nil {
-				out.caller.Teams = append(out.caller.Teams, k)
-			}
-		}
-		me.Teams = append(me.Teams, MeTeam{OwnerKey: k, Label: label, Why: why[k], Provenance: prov, AsOf: asOf})
+		me.Teams = append(me.Teams, t)
 	}
 	return out
+}
+
+// ownerWhy is why the signed-in person is each owner key's, by owner key: the
+// contracts naming them (q may be nil), the owner policy's signer rules and
+// the session groups naming a team, with the limitation saying why the owner
+// policy named none.
+func (s *Server) ownerWhy(ctx context.Context, q *fleet.Query, st AuthState, person fleet.Person) (map[string][]string, *fleet.Limitation) {
+	w := ownerReasons{why: map[string][]string{}, keyOf: map[string]string{}}
+	groups := map[string]bool{}
+	for _, g := range st.Groups {
+		if t, ok := contract.TeamOfGroup(g); ok {
+			groups[t] = true
+		}
+	}
+	if q != nil {
+		for _, m := range q.Memberships(person, func(team string) bool { return groups[contract.TeamName(team)] }) {
+			for _, why := range m.Why {
+				w.add(m.OwnerKey, why)
+			}
+		}
+	}
+	teams, lim := s.ownerPolicyTeams(ctx, st)
+	for _, t := range teams {
+		w.add(contract.OwnerKey{Kind: contract.OwnerKindTeam, Value: t}.String(), fleet.WhyOwnerPolicy)
+	}
+	for _, g := range slices.Sorted(maps.Keys(groups)) {
+		w.add(contract.OwnerKey{Kind: contract.OwnerKindTeam, Value: g}.String(), fleet.WhySessionGroup)
+	}
+	return w.why, lim
+}
+
+// ownerReasons is why per owner key; a team is keyed by its fleet owner key
+// when a contract names it, else team:<TeamName>.
+type ownerReasons struct {
+	why   map[string][]string
+	keyOf map[string]string // team name to the owner key it is first named by
+}
+
+// add records w as a reason the person is k's, once, under the key k's team
+// was first named by.
+func (o ownerReasons) add(k, w string) {
+	if n, ok := contract.TeamOfKey(k); ok {
+		if have, seen := o.keyOf[n]; seen {
+			k = have
+		} else {
+			o.keyOf[n] = k
+		}
+	}
+	if !slices.Contains(o.why[k], w) {
+		o.why[k] = append(o.why[k], w)
+	}
+}
+
+// meTeamOf is owner key k as the person's team, with its sorted reasons: declared when anything beyond a session
+// group names it, and whether k names a team.
+func meTeamOf(k string, why []string, asOf time.Time) (MeTeam, bool) {
+	prov := "inferred"
+	if slices.ContainsFunc(why, func(w string) bool { return w != fleet.WhySessionGroup }) {
+		prov = "declared"
+	}
+	ownerKey, _ := contract.ParseOwnerKey(k) // every key here is a canonical owner key
+	label, isTeam := ownerKey.Value, ownerKey.Kind == contract.OwnerKindTeam
+	if isTeam {
+		label = contract.TeamName(label)
+	}
+	return MeTeam{OwnerKey: k, Label: label, Why: why, Provenance: prov, AsOf: asOf}, isTeam
 }
 
 // ownerPolicyTeams are the teams whose owner-policy signer rules match the

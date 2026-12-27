@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -44,11 +45,7 @@ func TestPersonScopedRowsAreAllowed(t *testing.T) {
 			})
 			q := w.fold.cur.Load()
 			names := slices.Sorted(maps.Keys(personas))
-			for _, name := range names { // each persona's view-only twin: the same person, on no team
-				twin := story.Persona{Name: name + "~view-only", User: personas[name].User, Groups: viewer.Groups}
-				personas[twin.Name] = twin
-				t.Cleanup(func() { delete(personas, twin.Name) })
-			}
+			addViewOnlyTwins(t, names)
 			read := func(name string) facts.Input {
 				if err := w.delivery.SetPersona(name, false); err != nil {
 					t.Fatal(err)
@@ -58,56 +55,92 @@ func TestPersonScopedRowsAreAllowed(t *testing.T) {
 			asked := 0
 			for _, name := range names {
 				in, twin := read(name), read(name+"~view-only")
-				for _, key := range facts.Keys() {
-					d, _ := facts.Lookup(key)
-					for _, s := range readScopes(t, in, d) {
-						f, ok := compute(t, in, key, s)
-						if !ok {
-							continue
-						}
-						if a, isAct, _, err := d.Asks(in, s); isAct {
-							if err != nil {
-								t.Fatalf("%s %s %+v: %v", name, key, s, err)
-							}
-							var want []string
-							for _, x := range a {
-								if facts.MayOfObject(*in.Live.Caller, x.Owner, x.Verb).Allowed {
-									want = append(want, x.Row)
-								}
-							}
-							asked += len(a)
-							if !slices.Equal(f.Rows, want) && len(f.Rows)+len(want) > 0 {
-								t.Errorf("%s reads %s (%+v) %q, the rows MayOf lets them act on are %q", name, key, s, f.Rows, want)
-							}
-							// an act that is its author's (withdraw: a preview they asked for) is theirs whatever their teams
-							g, _ := compute(t, twin, key, s)
-							for _, x := range a {
-								if x.Verb == "withdraw" && slices.Contains(f.Rows, x.Row) != slices.Contains(g.Rows, x.Row) {
-									t.Errorf("%s reads %s row %q (%+v) %t, on no team %t: an author's own act never hangs on a team", name, key, x.Row, s, slices.Contains(f.Rows, x.Row), slices.Contains(g.Rows, x.Row))
-								}
-							}
-						}
-						if g, _ := compute(t, twin, key, s); !asks(in, key, s) && len(g.Rows) < len(f.Rows) {
-							t.Errorf("%s reads %d rows of %s (%+v), %d once on no team: its rows ask no act, yet it decides who reads them", name, len(f.Rows), key, s, len(g.Rows))
-						}
-					}
-				}
-				for _, s := range readScopes(t, in, mustDef(t, "problems.open")) {
-					open, _ := compute(t, twin, "problems.open", s)
-					a, _, _, _ := mustDef(t, "todo.fix").Asks(in, s)
-					rows := make([]string, 0, len(a))
-					for _, x := range a {
-						rows = append(rows, x.Row)
-					}
-					if !slices.Equal(open.Rows, rows) && len(rows)+len(open.Rows) > 0 {
-						t.Errorf("%s with no team reads problems.open (%+v) %q, todo.fix asks about %q", name, s, open.Rows, rows)
-					}
-				}
+				asked += personRowsAgree(t, name, in, twin)
+				problemsAreTodo(t, name, in, twin)
 			}
 			if asked == 0 {
 				t.Fatal("no row asks an act over the demo: the property held over nothing")
 			}
 		})
+	}
+}
+
+// addViewOnlyTwins adds each persona's view-only twin: the same person, on
+// no team, removed again when the test ends.
+func addViewOnlyTwins(t *testing.T, names []string) {
+	for _, name := range names {
+		twin := story.Persona{Name: name + "~view-only", User: personas[name].User, Groups: viewer.Groups}
+		personas[twin.Name] = twin
+		t.Cleanup(func() { delete(personas, twin.Name) })
+	}
+}
+
+// personRowsAgree holds, for persona name reading in (twin: their view-only
+// twin), that every key over every scope a page reads it serves the rows
+// MayOf allows of an act, and the twin as many rows when its rows ask none;
+// it returns how many rows asked an act.
+func personRowsAgree(t *testing.T, name string, in, twin facts.Input) int {
+	t.Helper()
+	asked := 0
+	for _, key := range facts.Keys() {
+		d, _ := facts.Lookup(key)
+		for _, s := range readScopes(t, in, d) {
+			f, ok := compute(t, in, key, s)
+			if !ok {
+				continue
+			}
+			if a, isAct, _, err := d.Asks(in, s); isAct {
+				if err != nil {
+					t.Fatalf("%s %s %+v: %v", name, key, s, err)
+				}
+				asked += len(a)
+				actRowsAgree(t, name, key, s, f, a, in, twin)
+			}
+			if g, _ := compute(t, twin, key, s); !asks(in, key, s) && len(g.Rows) < len(f.Rows) {
+				t.Errorf("%s reads %d rows of %s (%+v), %d once on no team: its rows ask no act, yet it decides who reads them", name, len(f.Rows), key, s, len(g.Rows))
+			}
+		}
+	}
+	return asked
+}
+
+// actRowsAgree holds that f, key's rows over s whose rows ask the acts a,
+// are exactly the rows MayOf lets name act on, and that an act that is its
+// author's (withdraw: a preview they asked for) is theirs whatever their
+// teams.
+func actRowsAgree(t *testing.T, name, key string, s facts.Scope, f facts.Fact, a []facts.Asked, in, twin facts.Input) {
+	t.Helper()
+	var want []string
+	for _, x := range a {
+		if facts.MayOfObject(*in.Live.Caller, x.Owner, x.Verb).Allowed {
+			want = append(want, x.Row)
+		}
+	}
+	if !slices.Equal(f.Rows, want) && len(f.Rows)+len(want) > 0 {
+		t.Errorf("%s reads %s (%+v) %q, the rows MayOf lets them act on are %q", name, key, s, f.Rows, want)
+	}
+	g, _ := compute(t, twin, key, s)
+	for _, x := range a {
+		if x.Verb == "withdraw" && slices.Contains(f.Rows, x.Row) != slices.Contains(g.Rows, x.Row) {
+			t.Errorf("%s reads %s row %q (%+v) %t, on no team %t: an author's own act never hangs on a team", name, key, x.Row, s, slices.Contains(f.Rows, x.Row), slices.Contains(g.Rows, x.Row))
+		}
+	}
+}
+
+// problemsAreTodo holds that the problems their owners fix (problems.open,
+// what name's view-only twin reads) are every row todo.fix asks about.
+func problemsAreTodo(t *testing.T, name string, in, twin facts.Input) {
+	t.Helper()
+	for _, s := range readScopes(t, in, mustDef(t, "problems.open")) {
+		open, _ := compute(t, twin, "problems.open", s)
+		a, _, _, _ := mustDef(t, "todo.fix").Asks(in, s)
+		rows := make([]string, 0, len(a))
+		for _, x := range a {
+			rows = append(rows, x.Row)
+		}
+		if !slices.Equal(open.Rows, rows) && len(rows)+len(open.Rows) > 0 {
+			t.Errorf("%s with no team reads problems.open (%+v) %q, todo.fix asks about %q", name, s, open.Rows, rows)
+		}
 	}
 }
 
@@ -190,44 +223,59 @@ func TestOneIdentityOverTheDemo(t *testing.T) {
 				if err := w.delivery.SetPersona(name, false); err != nil {
 					t.Fatal(err)
 				}
-				var me dashboard.MeAnswer
-				var sess struct{ Self dashboard.SessionSelf }
-				if call(t, h, "GET", "/api/me", "", &me) != 200 || call(t, h, "GET", "/api/session", "", &sess) != 200 {
-					t.Fatalf("%s: /api/me or /api/session refused", name)
-				}
-				var looking []string
-				for _, tm := range me.Teams {
-					if _, ok := contract.TeamOfKey(tm.OwnerKey); ok && !slices.Contains(looking, tm.Label) {
-						looking = append(looking, tm.Label)
-					}
-				}
-				slices.Sort(looking)
-				served := slices.Sorted(slices.Values(sess.Self.Teams))
-				if !slices.Equal(looking, served) {
-					t.Errorf("%s: /api/me names teams %v, the session serves %v", name, looking, served)
-				}
-				for _, tm := range served {
-					if contract.TeamName(tm) != tm {
-						t.Errorf("%s: team %q is not in its one form", name, tm)
-					}
-				}
+				me := meTeamsAgree(t, h, name)
 				// one team in every spelling (RC38): the scope the client builds from a label (team:<label>) and the
 				// fleet's own owner key read the same services and the same To do, the ladder and previews (callersTeams)
 				// included, so carol's commerce is the fleet's team:commerce-team
 				in := facts.Input{Q: w.fold.cur.Load(), Live: srv.FactsLive(context.Background(), w.fold.cur.Load())}
-				for _, tm := range me.Teams {
-					if _, ok := contract.TeamOfKey(tm.OwnerKey); !ok {
-						continue
-					}
-					for _, key := range []string{"services", "todo.view", "todo.review"} {
-						a, err := facts.Compute(in, key, facts.Scope{Team: contract.Owner{Team: tm.Label}.KeyString()})
-						b, err2 := facts.Compute(in, key, facts.Scope{Team: tm.OwnerKey})
-						if err != nil || err2 != nil || !slices.Equal(a.Rows, b.Rows) {
-							t.Errorf("%s: %s over team %s reads %q, over %s %q (%v %v)", name, key, tm.Label, a.Rows, tm.OwnerKey, b.Rows, err, err2)
-						}
-					}
-				}
+				teamSpellingsAgree(t, name, in, me)
 			}
 		})
+	}
+}
+
+// meTeamsAgree holds that the teams GET /api/me names for name are the
+// teams the session serves, each in its one form, and returns the answer.
+func meTeamsAgree(t *testing.T, h http.Handler, name string) dashboard.MeAnswer {
+	t.Helper()
+	var me dashboard.MeAnswer
+	var sess struct{ Self dashboard.SessionSelf }
+	if call(t, h, "GET", "/api/me", "", &me) != 200 || call(t, h, "GET", "/api/session", "", &sess) != 200 {
+		t.Fatalf("%s: /api/me or /api/session refused", name)
+	}
+	var looking []string
+	for _, tm := range me.Teams {
+		if _, ok := contract.TeamOfKey(tm.OwnerKey); ok && !slices.Contains(looking, tm.Label) {
+			looking = append(looking, tm.Label)
+		}
+	}
+	slices.Sort(looking)
+	served := slices.Sorted(slices.Values(sess.Self.Teams))
+	if !slices.Equal(looking, served) {
+		t.Errorf("%s: /api/me names teams %v, the session serves %v", name, looking, served)
+	}
+	for _, tm := range served {
+		if contract.TeamName(tm) != tm {
+			t.Errorf("%s: team %q is not in its one form", name, tm)
+		}
+	}
+	return me
+}
+
+// teamSpellingsAgree holds that each team of me read over its label's scope
+// and over its owner key reads the same rows.
+func teamSpellingsAgree(t *testing.T, name string, in facts.Input, me dashboard.MeAnswer) {
+	t.Helper()
+	for _, tm := range me.Teams {
+		if _, ok := contract.TeamOfKey(tm.OwnerKey); !ok {
+			continue
+		}
+		for _, key := range []string{"services", "todo.view", "todo.review"} {
+			a, err := facts.Compute(in, key, facts.Scope{Team: contract.Owner{Team: tm.Label}.KeyString()})
+			b, err2 := facts.Compute(in, key, facts.Scope{Team: tm.OwnerKey})
+			if err != nil || err2 != nil || !slices.Equal(a.Rows, b.Rows) {
+				t.Errorf("%s: %s over team %s reads %q, over %s %q (%v %v)", name, key, tm.Label, a.Rows, tm.OwnerKey, b.Rows, err, err2)
+			}
+		}
 	}
 }

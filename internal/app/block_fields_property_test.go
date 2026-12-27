@@ -121,19 +121,36 @@ func sampleRef(node map[string]any) any {
 // Settings is a reference, whatever it is called.
 var settingsWords = regexp.MustCompile(`(of|in) (delivery|declare|sources)\.[a-zA-Z.]+ in Settings`)
 
+// planFieldValues is the refusals of a plan of a kind block named fields with
+// values in env: the plan's, else the refusal it returns.
+func planFieldValues(t *testing.T, env *settingsEnv, kind block.Kind, values map[string]any) []refusal.Refusal {
+	ctx := WithBlockCaller(t.Context(), env.person)
+	p, err := env.svc.BlockKernel().PlanChange(ctx, block.Change{Kind: kind, Name: "fields", Registry: env.registry, Edit: &block.Edit{Values: values}})
+	if r, ok := refusal.As(err); ok && len(p.Refusals) == 0 {
+		return []refusal.Refusal{*r}
+	}
+	return p.Refusals
+}
+
+// referenceOf is a schema leaf's description and whether it declares
+// x-pacto-reference, each read off its items when the leaf itself has none.
+func referenceOf(node map[string]any) (desc string, marked bool) {
+	desc, _ = node["description"].(string)
+	if items, ok := node["items"].(map[string]any); ok && desc == "" {
+		desc, _ = items["description"].(string)
+	}
+	_, marked = node["x-pacto-reference"]
+	if items, ok := node["items"].(map[string]any); ok && !marked {
+		_, marked = items["x-pacto-reference"]
+	}
+	return desc, marked
+}
+
 func TestEveryFieldIsJudgedByThePlanCheck(t *testing.T) {
 	// two installations: one whose registry reads (the field checks) and one
 	// whose Settings cannot be read (the references)
 	e, dark := newSettingsEnv(t), newSettingsEnv(t)
 	dark.svc.sys.refusalRepo = func(string) (*remote.Repository, error) { return nil, errors.New("no credentials") }
-	planIn := func(env *settingsEnv, kind block.Kind, values map[string]any) []refusal.Refusal {
-		ctx := WithBlockCaller(t.Context(), env.person)
-		p, err := env.svc.BlockKernel().PlanChange(ctx, block.Change{Kind: kind, Name: "fields", Registry: env.registry, Edit: &block.Edit{Values: values}})
-		if r, ok := refusal.As(err); ok && len(p.Refusals) == 0 {
-			return []refusal.Refusal{*r}
-		}
-		return p.Refusals
-	}
 	refs := 0
 	for _, kind := range block.WholeDocumentKinds {
 		var schema map[string]any
@@ -143,20 +160,13 @@ func TestEveryFieldIsJudgedByThePlanCheck(t *testing.T) {
 		for _, l := range schemaLeaves(schema) {
 			at := strings.Join(l.path, ".")
 			// a value the field cannot hold is refused there, with a reason
-			rs := planIn(e, kind, valuesAt(l.base, l.path, invalidFor(l.node)))
+			rs := planFieldValues(t, e, kind, valuesAt(l.base, l.path, invalidFor(l.node)))
 			if !slices.ContainsFunc(rs, func(r refusal.Refusal) bool {
 				return r.Message != "" && (strings.Contains(r.Path, at) || strings.Contains(r.Message, l.path[len(l.path)-1]))
 			}) {
 				t.Errorf("%s %s: an invalid value is not refused there with a reason: %+v", kind, at, rs)
 			}
-			desc, _ := l.node["description"].(string)
-			if items, ok := l.node["items"].(map[string]any); ok && desc == "" {
-				desc, _ = items["description"].(string)
-			}
-			_, marked := l.node["x-pacto-reference"]
-			if items, ok := l.node["items"].(map[string]any); ok && !marked {
-				_, marked = items["x-pacto-reference"]
-			}
+			desc, marked := referenceOf(l.node)
 			if !marked && !settingsWords.MatchString(desc) {
 				continue
 			}
@@ -165,7 +175,7 @@ func TestEveryFieldIsJudgedByThePlanCheck(t *testing.T) {
 				t.Errorf("%s %s names an entry of Settings but declares no x-pacto-reference, so no plan resolves it", kind, at)
 			}
 			// a name Settings cannot resolve, while Settings cannot be read, blocks: never a note that reads ready
-			rs = planIn(dark, kind, valuesAt(l.base, l.path, sampleRef(l.node)))
+			rs = planFieldValues(t, dark, kind, valuesAt(l.base, l.path, sampleRef(l.node)))
 			if !slices.ContainsFunc(rs, func(r refusal.Refusal) bool { return (r.Path == "values."+at || r.Path == at) && r.Message != "" }) {
 				t.Errorf("%s %s: an unresolvable reference is not a blocking refusal: %+v", kind, at, rs)
 			}

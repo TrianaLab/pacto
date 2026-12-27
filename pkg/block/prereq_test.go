@@ -49,6 +49,32 @@ func TestPlanPrerequisites(t *testing.T) {
 	reg.add(Block{Ref: Ref{Repo: "reg.io/acme/cert-gw", Digest: "sha256:cert-gw"}, Kind: KindService, Name: "cert-gw",
 		Files: map[string][]byte{"pacto.yaml": []byte(strings.Replace(gatewayService("cert-gw", "class: public"), "version: 1.0.0}", "version: 1.0.0, owner: {team: edge}}", 1) +
 			"  - {name: cert-gw-tls, ref: \"oci://reg.io/acme/certificate:1.0.0@sha256:cert\", values: {host: \"*.other.io\", issuer: letsencrypt}}\n")}})
+	checkGatewayCertNotes(t, reg)
+	// a gateway that runs nowhere while the service runs: not running anywhere it runs
+	if n, ok := noteOf(planPrereqs(t, reg, routeService("cert-gw", "internal"), map[string][]string{"reg.io/acme/orders": {"prod"}}), refusal.GatewayNotRunning); !ok || !strings.HasSuffix(n.Message, "cert-gw does not run in prod yet.") {
+		t.Errorf("runs nowhere: %+v", n)
+	}
+	// apart: RouteServesNoEnvironment says it once
+	p := planPrereqs(t, reg, routeService("cert-gw", "internal"), map[string][]string{"reg.io/acme/cert-gw": {"dev"}, "reg.io/acme/orders": {"prod"}})
+	if _, ok := noteOf(p, refusal.GatewayNotRunning); ok {
+		t.Errorf("apart said twice: %+v", p.Notes)
+	}
+	// no Runs port: nowhere judged, the certificate still is
+	p = planPrereqs(t, reg, routeService("cert-gw", "internal"), nil)
+	if _, ok := noteOf(p, refusal.GatewayNotRunning); ok || len(p.Prerequisites) != 1 || p.Prerequisites[0].ID != "GatewayCertMissing:route-cert-gw::orders.apps.acme.io" {
+		t.Errorf("no port: %+v", p.Prerequisites)
+	}
+	// a removal judges nothing
+	if (&Kernel{}).prerequisites(t.Context(), &Plan{Kind: KindOffering}, gatewayRead{}); serviceName(Plan{Name: "x"}, declaredContract(Plan{})) != "x" {
+		t.Error("serviceName")
+	}
+}
+
+// checkGatewayCertNotes: a route through cert-gw, which runs only in prod
+// while orders runs in test and prod, is GatewayCertMissing in its
+// prerequisites and as a warning note, and GatewayNotRunning in test.
+func checkGatewayCertNotes(t *testing.T, reg *fakeRegistry) {
+	t.Helper()
 	runs := map[string][]string{"reg.io/acme/cert-gw": {"prod"}, "reg.io/acme/orders": {"test", "prod"}}
 	p := planPrereqs(t, reg, routeService("cert-gw", "internal"), runs)
 	i := slices.IndexFunc(p.Prerequisites, func(f prereq.Finding) bool { return f.Code == refusal.GatewayCertMissing })
@@ -66,24 +92,6 @@ func TestPlanPrerequisites(t *testing.T) {
 	}
 	if n, ok := noteOf(p, refusal.GatewayNotRunning); !ok || n.Message != "orders' address https://orders.apps.acme.io/ answers in test only once cert-gw runs there: cert-gw does not run in test yet." {
 		t.Errorf("not running in test: %+v", n)
-	}
-	// a gateway that runs nowhere while the service runs: not running anywhere it runs
-	if n, ok := noteOf(planPrereqs(t, reg, routeService("cert-gw", "internal"), map[string][]string{"reg.io/acme/orders": {"prod"}}), refusal.GatewayNotRunning); !ok || !strings.HasSuffix(n.Message, "cert-gw does not run in prod yet.") {
-		t.Errorf("runs nowhere: %+v", n)
-	}
-	// apart: RouteServesNoEnvironment says it once
-	p = planPrereqs(t, reg, routeService("cert-gw", "internal"), map[string][]string{"reg.io/acme/cert-gw": {"dev"}, "reg.io/acme/orders": {"prod"}})
-	if _, ok := noteOf(p, refusal.GatewayNotRunning); ok {
-		t.Errorf("apart said twice: %+v", p.Notes)
-	}
-	// no Runs port: nowhere judged, the certificate still is
-	p = planPrereqs(t, reg, routeService("cert-gw", "internal"), nil)
-	if _, ok := noteOf(p, refusal.GatewayNotRunning); ok || len(p.Prerequisites) != 1 || p.Prerequisites[0].ID != "GatewayCertMissing:route-cert-gw::orders.apps.acme.io" {
-		t.Errorf("no port: %+v", p.Prerequisites)
-	}
-	// a removal judges nothing
-	if (&Kernel{}).prerequisites(t.Context(), &Plan{Kind: KindOffering}, gatewayRead{}); serviceName(Plan{Name: "x"}, declaredContract(Plan{})) != "x" {
-		t.Error("serviceName")
 	}
 }
 
@@ -137,6 +145,16 @@ func TestPlanReviewNotes(t *testing.T) {
 	reg := reviewRegistry()
 	runs := map[string][]string{"reg.io/acme/orders": {"prod"}}
 	dep := "{name: postgresql, ref: \"" + pgRef + "\", required: true, compatibility: \"^18.0.0\"}"
+	checkAddedBlockNotes(t, reg, runs, dep)
+	checkBackedUpNotes(t, reg, runs)
+	checkNoVersionNote(t, reg)
+	checkPublishedNotes(t, reg, runs, dep)
+}
+
+// checkAddedBlockNotes: a data block orders adds at a version it does not
+// accept is VersionOutOfRange, ConnectionSecretUnread and NoBackup.
+func checkAddedBlockNotes(t *testing.T, reg *fakeRegistry, runs map[string][]string, dep string) {
+	t.Helper()
 	p := planPrereqs(t, reg, reviewService(dep, "{name: db, ref: \""+pgRef+"\"}"), runs)
 	if n, ok := noteOf(p, refusal.VersionOutOfRange); !ok || !n.Warning || n.Path != "configurations.db.values.engine.version" ||
 		n.Message != "db uses version 17, which orders does not accept: it accepts postgresql ^18.0.0." || n.Next != "Select db and pick 18." {
@@ -153,9 +171,14 @@ func TestPlanReviewNotes(t *testing.T) {
 	if n, ok := noteOf(p, refusal.NoBackup); !ok || n.Message != "db keeps no backup in prod: if its data is lost there, nothing can bring it back. Add a backup before it runs there." {
 		t.Errorf("backup: %+v", n)
 	}
-	// backed up, a version no offered one fits, a service that runs nowhere
+}
+
+// checkBackedUpNotes: backed up, a version no offered one fits, a service
+// that runs nowhere, and a backup named by its interface.
+func checkBackedUpNotes(t *testing.T, reg *fakeRegistry, runs map[string][]string) {
+	t.Helper()
 	backed := reviewService("{name: db, compatibility: \"^20.0.0\"}", "{name: db, ref: \""+pgRef+"\", values: {backup: bk, engine: {version: \"16\"}}}", "{name: bk, ref: \"oci://reg.io/acme/backup:1.0.0@sha256:bk\"}")
-	p = planPrereqs(t, reg, backed, nil)
+	p := planPrereqs(t, reg, backed, nil)
 	if n, ok := noteOf(p, refusal.VersionOutOfRange); !ok || n.Next != "Accept 16 for postgresql in the contract of orders." {
 		t.Errorf("no version fits: %+v", n)
 	}
@@ -173,6 +196,12 @@ func TestPlanReviewNotes(t *testing.T) {
 	if n := planPrereqs(t, reg, core, runs); slices.ContainsFunc(n.Notes, func(n Note) bool { return n.Code == refusal.NoBackup }) {
 		t.Errorf("backed up by the interface: %+v", n.Notes)
 	}
+}
+
+// checkNoVersionNote: inside the range, an unreadable range or version, no
+// version field: nothing; an integer version reads as a version.
+func checkNoVersionNote(t *testing.T, reg *fakeRegistry) {
+	t.Helper()
 	// inside the range, an unreadable range or version, no version field: nothing
 	for name, decl := range map[string]string{
 		"inside":       reviewService("{name: db, compatibility: \"^17.0.0\"}", "{name: db, ref: \""+pgRef+"\"}"),
@@ -190,6 +219,13 @@ func TestPlanReviewNotes(t *testing.T) {
 	if n, ok := noteOf(planPrereqs(t, reg, reviewService("{name: q, compatibility: \"^1.0.0\"}", "{name: q, ref: \"oci://reg.io/acme/queue:1.0.0@sha256:q\", values: {other: {}}}"), nil), refusal.VersionOutOfRange); !ok || n.Path != "configurations.q.values.version" {
 		t.Errorf("integer: %+v", n)
 	}
+}
+
+// checkPublishedNotes: against a published orders, an added block is
+// judged, an unchanged one is not, and changed values judge only the
+// version again.
+func checkPublishedNotes(t *testing.T, reg *fakeRegistry, runs map[string][]string, dep string) {
+	t.Helper()
 	// published without db: db is added
 	reg.add(Block{Ref: Ref{Repo: "reg.io/acme/orders", Digest: "sha256:orders0"}, Kind: KindService, Name: "orders",
 		Files: map[string][]byte{"pacto.yaml": []byte(reviewService(dep, "{name: q, ref: \"oci://reg.io/acme/queue:1.0.0@sha256:q\"}"))}})
@@ -199,7 +235,7 @@ func TestPlanReviewNotes(t *testing.T) {
 	// published as it is: no version, no secret, no backup
 	reg.add(Block{Ref: Ref{Repo: "reg.io/acme/orders", Digest: "sha256:orders"}, Kind: KindService, Name: "orders",
 		Files: map[string][]byte{"pacto.yaml": []byte(reviewService(dep, "{name: db, ref: \""+pgRef+"\"}"))}})
-	p = planPrereqs(t, reg, reviewService(dep, "{name: db, ref: \""+pgRef+"\"}"), runs)
+	p := planPrereqs(t, reg, reviewService(dep, "{name: db, ref: \""+pgRef+"\"}"), runs)
 	if n := slices.DeleteFunc(slices.Clone(p.Notes), func(n Note) bool { return !n.Warning }); len(n) != 0 {
 		t.Errorf("unchanged: %+v", n)
 	}

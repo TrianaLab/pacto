@@ -48,16 +48,7 @@ func TestStepFacts(t *testing.T) {
 	if f := get("step.tone", "a/dev"); !f.Known || f.Total != 0 {
 		t.Errorf("no step into the environment is no tone: %+v", f)
 	}
-	var got []string
-	for _, r := range get("ladder.checks", "main/staging>prod").Rows {
-		v, _ := url.ParseQuery(r)
-		got = append(got, v.Get("type")+"/"+v.Get("group"))
-		// RC10: a gate's threshold is served as its fields, never left in the rule's words
-		if want := map[string]string{"readiness": `{"minScore":70}`}[v.Get("type")]; v.Get("threshold") != want {
-			t.Errorf("%s threshold = %q, want %q", v.Get("type"), v.Get("threshold"), want)
-		}
-	}
-	if !slices.Equal(got, []string{"waves/platform", "person/platform", "readiness/services"}) {
+	if got := ladderCheckGroups(t, get("ladder.checks", "main/staging>prod").Rows); !slices.Equal(got, []string{"waves/platform", "person/platform", "readiness/services"}) {
 		t.Errorf("ladder.checks = %v: each gate once by name (waves stands for the rollout), the platform's first", got)
 	}
 	if p, v, a := get("ladder.checksPlatform", "main/staging>prod").Total, get("ladder.checksServices", "main/staging>prod").Total, get("ladder.checksAfter", "main/staging>prod").Total; p != 2 || v != 1 || a != 2 {
@@ -67,6 +58,21 @@ func TestStepFacts(t *testing.T) {
 	if f, _ := facts.Compute(facts.Input{Q: in.Q}, "step.checks", facts.Scope{Object: "a/prod"}); f.Known {
 		t.Errorf("an unread step is unknown: %+v", f)
 	}
+}
+
+// ladderCheckGroups is each ladder.checks row as type/group, holding each
+// gate's threshold served as its fields (RC10), never left in the rule's words.
+func ladderCheckGroups(t *testing.T, rows []string) []string {
+	t.Helper()
+	var got []string
+	for _, r := range rows {
+		v, _ := url.ParseQuery(r)
+		got = append(got, v.Get("type")+"/"+v.Get("group"))
+		if want := map[string]string{"readiness": `{"minScore":70}`}[v.Get("type")]; v.Get("threshold") != want {
+			t.Errorf("%s threshold = %q, want %q", v.Get("type"), v.Get("threshold"), want)
+		}
+	}
+	return got
 }
 
 // TestGateGroups: each gate of a step is drawn in one list, each gate name once, the platform's first; waves and an error

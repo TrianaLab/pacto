@@ -255,6 +255,22 @@ func TestEntitiesConsumesFilter(t *testing.T) {
 	if got := entityKeys(t, q, EntityFilter{Consumes: "cache"}); len(got) != 0 {
 		t.Errorf("consumers of cache = %v", got)
 	}
+	checkEntityKeysListEntities(t, q)
+	checkConsumersShareOnePopulation(t, revs)
+	var iq *InvalidQueryError
+	if _, err := q.Entities(EntityFilter{Consumes: "Not A Slug"}); !errors.As(err, &iq) || iq.Field != "consumes" {
+		t.Errorf("bad slug: %v", err)
+	}
+	if _, err := q.Entities(EntityFilter{Consumes: "db", Kinds: []EntityKind{KindRevision}}); !errors.As(err, &iq) || iq.Field != "consumes" {
+		t.Errorf("revision kind: %v", err)
+	}
+}
+
+// checkEntityKeysListEntities holds EntityKeys (the facts' count, memoized
+// per query) listing exactly what Entities lists, asked again or not, and
+// refusing alike.
+func checkEntityKeysListEntities(t *testing.T, q *Query) {
+	t.Helper()
 	// EntityKeys (the facts' count, memoized per query) lists exactly what Entities lists, asked again or not, and refuses alike
 	for _, f := range []EntityFilter{{Consumes: "db"}, {Consumes: "db", Kinds: []EntityKind{KindService}}, {Consumes: "db"}, {Consumes: "cache"}} {
 		l, _ := q.Entities(f)
@@ -269,6 +285,13 @@ func TestEntitiesConsumesFilter(t *testing.T) {
 	if _, err := q.EntityKeys(EntityFilter{Consumes: "Not A Slug"}); err == nil {
 		t.Error("EntityKeys takes a bad slug")
 	}
+}
+
+// checkConsumersShareOnePopulation holds the consumers of two offerings over
+// a big fleet narrowing one population the query builds once, and a filter
+// read again reusing its population.
+func checkConsumersShareOnePopulation(t *testing.T, revs []RawRevision) {
+	t.Helper()
 	// a fact per offering card (offering.consumers) narrows one population a query builds once, never a whole population
 	// per offering (build-catalog read 100 of them at x100, each rebuilding the fleet's population), and facts that share a
 	// filter (offerings.requestable, .unavailable, .all) compute it once: the same rows, from the query's memo
@@ -292,12 +315,5 @@ func TestEntitiesConsumesFilter(t *testing.T) {
 	b, _ := bq.entityKeyRows(cons)
 	if len(a) == 0 || &a[0] != &b[0] {
 		t.Error("a filter read again built its population again")
-	}
-	var iq *InvalidQueryError
-	if _, err := q.Entities(EntityFilter{Consumes: "Not A Slug"}); !errors.As(err, &iq) || iq.Field != "consumes" {
-		t.Errorf("bad slug: %v", err)
-	}
-	if _, err := q.Entities(EntityFilter{Consumes: "db", Kinds: []EntityKind{KindRevision}}); !errors.As(err, &iq) || iq.Field != "consumes" {
-		t.Errorf("revision kind: %v", err)
 	}
 }

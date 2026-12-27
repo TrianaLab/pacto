@@ -40,6 +40,16 @@ func TestCertificatePrerequisites(t *testing.T) {
 		cfg("db-cert", "oci://reg.io/acme/certificate:1.0.0", map[string]any{"host": "db.acme.io", "issuer": "internal-ca"}),
 		cfg("cluster-cert", "oci://reg.io/acme/certificate:1.0.0", map[string]any{"host": "postgresql.svc", "issuer": "internal-ca"}),
 		contract.Configuration{Name: "plain", Values: map[string]any{"host": "x.acme.io", "issuer": "y"}})
+	checkClientCertificate(t, c)
+	checkDeliveredCertificate(t, c)
+	checkCertificateTargets(t)
+}
+
+// checkClientCertificate: a certificate on a block the app connects to,
+// before delivery, is the workload change its team owns and a DNS record
+// with the in-cluster name as the fix Pacto makes.
+func checkClientCertificate(t *testing.T, c *contract.Contract) {
+	t.Helper()
 	got := Of(c, nil, Input{Service: "bookings", Owner: "Team Bookings", Environments: []string{"test", "prod"}})
 	w := byCode(got, refusal.WorkloadNeedsTls)
 	if len(w) != 1 || w[0].ID != "WorkloadNeedsTls:db-cert::" || w[0].Who != "team bookings" || w[0].TeamKind != "team" ||
@@ -54,16 +64,26 @@ func TestCertificatePrerequisites(t *testing.T) {
 		!strings.Contains(d[0].Fix, "(deliver once it exists), or use postgresql,") {
 		t.Errorf("dns: %+v", d)
 	}
-	// delivered: no fix Pacto makes, the words say what fails now; no owner: the service's owner
-	got = Of(c, nil, Input{Service: "bookings", Delivered: true})
+}
+
+// checkDeliveredCertificate: delivered, no fix Pacto makes, the words say
+// what fails now; no owner, the service's owner.
+func checkDeliveredCertificate(t *testing.T, c *contract.Contract) {
+	t.Helper()
+	got := Of(c, nil, Input{Service: "bookings", Delivered: true})
 	if d := byCode(got, refusal.HostNeedsDnsRecord); len(d) != 1 || d[0].Use != nil || d[0].Fix != "Request the DNS record from platform: TLS fails until it exists." || strings.Contains(d[0].Request, " in ") {
 		t.Errorf("delivered: %+v", d)
 	}
 	if w := byCode(got, refusal.WorkloadNeedsTls); w[0].Who != "the owner of bookings" || w[0].TeamKind != "service" {
 		t.Errorf("no owner: %+v", w)
 	}
-	// a certificate on the service itself, and one on a route or a block the app does not connect to
-	c = svc("", cfg("own-cert", "r", map[string]any{"host": "bookings.acme.io", "issuer": "letsencrypt"}),
+}
+
+// checkCertificateTargets: a certificate on the service itself, and one on
+// a route or a block the app does not connect to.
+func checkCertificateTargets(t *testing.T) {
+	t.Helper()
+	c := svc("", cfg("own-cert", "r", map[string]any{"host": "bookings.acme.io", "issuer": "letsencrypt"}),
 		cfg("route", "r", map[string]any{"gateway": "", "visibility": "public", "tls": "route-cert"}),
 		cfg("route-cert", "r", map[string]any{"host": "r.acme.io", "issuer": "letsencrypt"}),
 		cfg("model", "oci://reg.io/acme/model:1", map[string]any{"tls": "m-cert"}),
@@ -72,11 +92,11 @@ func TestCertificatePrerequisites(t *testing.T) {
 		cfg("c-cert", "r", map[string]any{"host": "c.acme.io", "issuer": "letsencrypt"}),
 		cfg("queue", "oci://reg.io/acme/nats:1", map[string]any{"tls": "q-cert"}),
 		cfg("q-cert", "r", map[string]any{"host": "q.acme.io", "issuer": "letsencrypt"}))
-	got = Of(c, nil, Input{Service: "bookings"})
+	got := Of(c, nil, Input{Service: "bookings"})
 	if d := byCode(got, refusal.HostNeedsDnsRecord); len(d) != 4 || d[0].Use != nil || !strings.Contains(d[0].Request, "points at bookings, the service of bookings:") {
 		t.Errorf("own and other hosts: %+v", d)
 	}
-	w = byCode(got, refusal.WorkloadNeedsTls)
+	w := byCode(got, refusal.WorkloadNeedsTls)
 	if len(w) != 2 || !strings.Contains(w[0].Request, "CACHE_TLS_URI=rediss://c.acme.io:6379") || strings.Contains(w[1].Request, "TLS_URI") || !strings.Contains(w[1].Request, "QUEUE_SSLROOTCERT=") {
 		t.Errorf("cache and queue: %+v", w)
 	}
@@ -89,6 +109,15 @@ func TestRoutePrerequisites(t *testing.T) {
 	route := cfg("http-route-edge", "oci://reg.io/acme/http-route:1", map[string]any{"gateway": "edge", "visibility": "public", "host": "bookings.test.acme.io"})
 	c := svc("", route)
 	fsys := fstest.MapFS{"test.yaml": {Data: []byte("{}")}, "prod.yaml": {Data: []byte("http-route-edge: {host: bookings.acme.io}")}}
+	checkRouteGatewayGaps(t, c, fsys)
+	checkRouteUnreadGateway(t, c, fsys)
+	checkRouteNothingOpen(t, c, fsys)
+}
+
+// checkRouteGatewayGaps: a gateway whose certificates miss the test host,
+// whose base domain misses the prod host, and that runs only in prod.
+func checkRouteGatewayGaps(t *testing.T, c *contract.Contract, fsys fstest.MapFS) {
+	t.Helper()
 	gw := &Gateway{Owner: "edge-team", Delivered: []string{"test", "prod"}, Running: []string{"prod"}, Certs: []string{"*.acme.io"}, Domains: map[string]string{"test": "test.acme.io", "prod": "other.io"}}
 	got := Of(c, fsys, Input{Service: "bookings", Environments: []string{"test", "prod"}, Gateways: map[string]*Gateway{"edge": gw}})
 	cm := byCode(got, refusal.GatewayCertMissing)
@@ -104,15 +133,26 @@ func TestRoutePrerequisites(t *testing.T) {
 		!strings.HasSuffix(nr[0].Text, "edge is delivered to test, but no target reports it running there yet.") {
 		t.Errorf("not running: %+v", nr)
 	}
-	// unread owner and runs, no certificate at all, delivered only: deliver it
-	gw = &Gateway{Delivered: []string{"prod"}, Certs: []string{}}
-	got = Of(c, fsys, Input{Service: "bookings", Environments: []string{"test", "prod"}, Gateways: map[string]*Gateway{"edge": gw}})
+}
+
+// checkRouteUnreadGateway: unread owner and runs, no certificate at all,
+// delivered only: deliver it.
+func checkRouteUnreadGateway(t *testing.T, c *contract.Contract, fsys fstest.MapFS) {
+	t.Helper()
+	gw := &Gateway{Delivered: []string{"prod"}, Certs: []string{}}
+	got := Of(c, fsys, Input{Service: "bookings", Environments: []string{"test", "prod"}, Gateways: map[string]*Gateway{"edge": gw}})
 	if cm := byCode(got, refusal.GatewayCertMissing); len(cm) != 2 || cm[0].Who != "the owner of edge" || !strings.Contains(cm[0].Text, "edge has no certificate") || !strings.HasSuffix(cm[0].Request, "which has no certificate.") {
 		t.Errorf("no certificate: %+v", cm)
 	}
 	if nr := byCode(got, refusal.GatewayNotRunning); len(nr) != 1 || !strings.HasPrefix(nr[0].Request, "Please deliver edge in test:") || !strings.HasSuffix(nr[0].Text, "edge does not run in test yet.") {
 		t.Errorf("deliver: %+v", nr)
 	}
+}
+
+// checkRouteNothingOpen: running everywhere, nothing read, a gateway not
+// read, no environment, a wildcard host.
+func checkRouteNothingOpen(t *testing.T, c *contract.Contract, fsys fstest.MapFS) {
+	t.Helper()
 	// running everywhere, nothing read, a gateway not read, no environment, a wildcard host
 	for name, in := range map[string]Input{
 		"runs everywhere": {Service: "bookings", Environments: []string{"prod"}, Gateways: map[string]*Gateway{"edge": {Running: []string{"prod"}}}},
@@ -123,7 +163,7 @@ func TestRoutePrerequisites(t *testing.T) {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
-	got = Of(c, nil, Input{Service: "bookings", Gateways: map[string]*Gateway{"edge": {Certs: []string{"other.io"}, Domains: map[string]string{}, Running: []string{}}}})
+	got := Of(c, nil, Input{Service: "bookings", Gateways: map[string]*Gateway{"edge": {Certs: []string{"other.io"}, Domains: map[string]string{}, Running: []string{}}}})
 	if len(got) != 1 || got[0].ID != "GatewayCertMissing:http-route-edge::bookings.test.acme.io" || strings.Contains(got[0].Text, " in ") {
 		t.Errorf("no environment: %+v", got)
 	}
@@ -165,14 +205,7 @@ func TestGatewayOf(t *testing.T) {
 // TestParts: Covers, the ref's offering, the values' strings, the backup
 // rule and the words.
 func TestParts(t *testing.T) {
-	for _, x := range []struct {
-		cert, host string
-		want       bool
-	}{{"a.io", "A.io", true}, {"*.acme.io", "x.acme.io", true}, {"*.acme.io", "x.y.acme.io", false}, {"*.acme.io", "acme.io", false}, {"", "x", false}, {"x.io", "y.io", false}} {
-		if Covers(x.cert, x.host) != x.want {
-			t.Errorf("Covers(%q, %q)", x.cert, x.host)
-		}
-	}
+	checkCovers(t)
 	if OfferingOfRef("oci://reg.io/acme/postgresql:1.0.0@sha256:x") != "postgresql" || OfferingOfRef("pg") != "pg" {
 		t.Error("OfferingOfRef")
 	}
@@ -189,6 +222,20 @@ func TestParts(t *testing.T) {
 	}
 	if v := ValuesIn(svc(""), nil)("missing", "prod"); len(v) != 0 {
 		t.Errorf("ValuesIn: %v", v)
+	}
+}
+
+// checkCovers: a certificate covers its own host, any case, and a wildcard
+// one label under it.
+func checkCovers(t *testing.T) {
+	t.Helper()
+	for _, x := range []struct {
+		cert, host string
+		want       bool
+	}{{"a.io", "A.io", true}, {"*.acme.io", "x.acme.io", true}, {"*.acme.io", "x.y.acme.io", false}, {"*.acme.io", "acme.io", false}, {"", "x", false}, {"x.io", "y.io", false}} {
+		if Covers(x.cert, x.host) != x.want {
+			t.Errorf("Covers(%q, %q)", x.cert, x.host)
+		}
 	}
 }
 
@@ -230,6 +277,13 @@ func TestRoutesOf(t *testing.T) {
 	if len(rs) != 2 || rs[0].Block != "http-route-edge" || rs[0].Gateway != "edge" || rs[0].Said != "route configured, no certificate of edge covers bookings.test.acme.io, edge not running in test yet, address does not answer" {
 		t.Fatalf("routes: %+v", rs)
 	}
+	checkRouteAddresses(t, rs)
+}
+
+// checkRouteAddresses: the test address waits on the certificate and the
+// gateway, the prod one answers, and a wildcard route has no host.
+func checkRouteAddresses(t *testing.T, rs []Route) {
+	t.Helper()
 	test, prod := rs[0].Addresses[0], rs[0].Addresses[1]
 	if test.Host != "bookings.test.acme.io" || test.Answers || len(test.WaitsOn) != 2 || test.Said != "does not answer yet: no certificate of edge covers bookings.test.acme.io, edge not running in test yet" {
 		t.Errorf("test: %+v", test)

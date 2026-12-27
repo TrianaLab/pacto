@@ -179,6 +179,15 @@ func TestDataShapes(t *testing.T) {
 	if _, err := Compute(Input{Q: q, Records: &Records{Now: now}}, "metric.promotions", Scope{Window: "not-a-window"}); !errors.As(err, &fe) {
 		t.Errorf("a window: %v", err)
 	}
+	checkLeadRowsAndStrs(t)
+	checkEntityFindingAndStarter(t, snap, q)
+}
+
+// checkEntityFindingAndStarter holds an entity finding that names no service
+// fixed by its entity's drill key, and a starter offering no group names
+// listed under Other.
+func checkEntityFindingAndStarter(t *testing.T, snap *fleet.FleetSnapshot, q *fleet.Query) {
+	t.Helper()
 	// an entity finding that names no service is fixed by its entity's drill key
 	ai := attentionItems
 	defer func() { attentionItems = ai }()
@@ -188,7 +197,6 @@ func TestDataShapes(t *testing.T) {
 	if f, err := Compute(Input{Q: fleet.NewQuery(snap), Live: &Live{Caller: &Caller{Mode: "local"}}}, "todo.fix", Scope{}); err != nil || len(f.Rows) != 1 || !strings.HasPrefix(f.Rows[0], "ent:external:") {
 		t.Errorf("todo.fix of an entity finding = %+v %v", f, err)
 	}
-	checkLeadRowsAndStrs(t)
 	// a starter offering no group names is listed under Other
 	was := starter.Groups
 	defer func() { starter.Groups = was }()

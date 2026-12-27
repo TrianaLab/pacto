@@ -43,39 +43,8 @@ var stepFigures = map[string]string{"step.checks": "gates", "step.checksPlatform
 	"step.checksUnknown": "unknown", "step.checksNotRun": "notRun", "step.checksNotHere": "notHere", "step.checksAccepted": "accepted", "step.checksPassing": "pass"}
 
 func stepSurfacesAgree(t *testing.T, s demoScale) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	was := scale
-	scale = s
-	t.Cleanup(func() { scale = was })
-	snap, _, err := buildDemoFleet(bundlesFS(t), partners)
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := fleet.NewQuery(snap)
-	d, err := newDemoDelivery(time.Now, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := d.SetPersona("alice", false); err != nil {
-		t.Fatal(err)
-	}
-	d.orgDelivery(time.Now())
-	d.useScale(s)
-	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }}
-	d.wire(&opts)
-	h := demoHandler(opts)
-	get := func(key, object string) facts.Fact {
-		t.Helper()
-		v := url.Values{"keys": {key}, "rows": {"-1"}, "object": {object}}
-		var a facts.Answer
-		if code := call(t, h, "GET", "/api/facts?"+v.Encode(), "", &a); code != 200 || len(a.Facts) != 1 {
-			t.Fatalf("%s %s: %d", key, object, code)
-		}
-		return a.Facts[0]
-	}
+	h, d := stepDemoHandler(t, s)
+	get := factGetter(t, h)
 	said := changesSaid(t, h)
 	ladderOf := laddersSaid(t, h, get)
 	callersOf := callersSaid(t, h, get)
@@ -100,72 +69,17 @@ func stepSurfacesAgree(t *testing.T, s demoScale) {
 			continue
 		}
 		seen[obj] = true
-		rec := get("step.evaluation", obj)
-		if !rec.Known || len(rec.Rows) != 1 {
-			t.Fatalf("%s: step.evaluation known %v rows %d", obj, rec.Known, len(rec.Rows))
-		}
-		r, _ := url.ParseQuery(rec.Rows[0])
-		if r.Get("gates") != strconv.Itoa(len(r["gate"])) {
-			t.Errorf("%s: the record counts %s gates and lists %v", obj, r.Get("gates"), r["gate"])
-		}
-		for k, field := range stepFigures {
-			if f := get(k, obj); !f.Known || strconv.Itoa(f.Total) != r.Get(field) {
-				t.Errorf("%s (candidate %q): %s says %d (known %v), the record's %s %s", obj, st.Candidate, k, f.Total, f.Known, field, r.Get(field))
-			}
-		}
-		// the ladder step the Stage climbs (the map's ladder.checks over <ladder>/<from>><to>) says the gates the Stage
-		// judges: the platform's are the same gates, and each gate the Stage adds is one the ladder step lists
+		r := stepRecordAgrees(t, get, obj, st)
 		if lg := ladderOf(st); lg != nil {
 			onLadder++
-			mine := gateTypes(st.Gates, func(g dashboard.StepGateResult) bool { return g.Platform })
-			if !slices.Equal(mine, lg.platform) {
-				t.Errorf("%s: the ladder step %s lists the platform's gates %v, the Stage judges %v", obj, lg.name, lg.platform, mine)
-			}
-			for _, g := range gateTypes(st.Gates, func(g dashboard.StepGateResult) bool { return true }) {
-				if !slices.Contains(lg.all, g) {
-					t.Errorf("%s: the Stage judges the %s gate, the ladder step %s lists only %v", obj, g, lg.name, lg.all)
-				}
-			}
+			ladderStepAgrees(t, obj, st, lg)
 		}
-		// who the change reaches holds every caller of the service as the service's page, its drawing and the map say it
-		// (service.callers): one set, never a second the page joins itself
-		// (a service outside the fleet's view, Pacto's own, has its consumers unread: nil, never none)
-		var callers []string
-		if st.Consumers != nil {
-			callers = callersOf(obj, st.Service)
-		}
-		for _, c := range callers {
-			if !slices.Contains(st.Consumers, c) {
-				t.Errorf("%s: service.callers names %s, the step evaluation's consumers %v do not", obj, c, st.Consumers)
-			}
-		}
-		for _, c := range st.Consumers {
-			if strings.Contains(c, " ") {
-				t.Errorf("%s: the step evaluation names a consumer %q, not a service", obj, c)
-			}
-		}
-		// a gate's reason never counts the consumers itself: who the change reaches is the record's one set
-		for _, g := range st.Gates {
-			if m := countedConsumers.FindStringSubmatch(g.Reason); m != nil && (st.Consumers == nil || m[1] != strconv.Itoa(len(st.Consumers))) {
-				t.Errorf("%s: the %s gate says %q, the step evaluation names consumers %v", obj, g.Type, g.Reason, st.Consumers)
-			}
-		}
+		stepConsumersAgree(t, obj, st, callersOf)
 		// the step the record is taken over (the worst toned of the Stages into the environment) is one the route served
 		if st.Operation != r.Get("operation") {
 			continue
 		}
-		if strconv.Itoa(st.Counts.In) != r.Get("gates") {
-			t.Errorf("%s: the step route counts %d gates on the way in, the record %s", obj, st.Counts.In, r.Get("gates"))
-		}
-		if r.Get("consumersKnown") != strconv.FormatBool(st.Consumers != nil) || !slices.Equal(r["consumer"], st.Consumers) {
-			t.Errorf("%s: the step route names consumers %v, the record %v (known %s)", obj, st.Consumers, r["consumer"], r.Get("consumersKnown"))
-		}
-		for where, c := range said[st.Namespace+"/"+st.Operation] {
-			withConsumers++
-			if !slices.Equal(c, st.Consumers) {
-				t.Errorf("%s: %s names consumers %v, the step evaluation %v", obj, where, c, st.Consumers)
-			}
-		}
+		withConsumers += stepRouteAgrees(t, obj, st, r, said)
 		n++
 	}
 	// and the ladder step's gates, each with the Stages that run it, are the Stages' own evaluations folded: no gate
@@ -178,6 +92,132 @@ func stepSurfacesAgree(t *testing.T, s demoScale) {
 	if n < 20 || withConsumers == 0 || onLadder < 20 {
 		t.Fatalf("only %d steps compared, %d decisions, %d on a ladder", n, withConsumers, onLadder)
 	}
+}
+
+// stepDemoHandler is the demo's handler over the fleet at scale s, with
+// alice's delivery wired in, and that delivery.
+func stepDemoHandler(t *testing.T, s demoScale) (http.Handler, *demoDelivery) {
+	t.Helper()
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := scale
+	scale = s
+	t.Cleanup(func() { scale = was })
+	snap, _, err := buildDemoFleet(bundlesFS(t), partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	d, err := newDemoDelivery(time.Now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetPersona("alice", false); err != nil {
+		t.Fatal(err)
+	}
+	d.orgDelivery(time.Now())
+	d.useScale(s)
+	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }}
+	d.wire(&opts)
+	return demoHandler(opts), d
+}
+
+// factGetter reads one fact of h by key over object, every row.
+func factGetter(t *testing.T, h http.Handler) func(key, object string) facts.Fact {
+	return func(key, object string) facts.Fact {
+		t.Helper()
+		v := url.Values{"keys": {key}, "rows": {"-1"}, "object": {object}}
+		var a facts.Answer
+		if code := call(t, h, "GET", "/api/facts?"+v.Encode(), "", &a); code != 200 || len(a.Facts) != 1 {
+			t.Fatalf("%s %s: %d", key, object, code)
+		}
+		return a.Facts[0]
+	}
+}
+
+// stepRecordAgrees holds that the step.evaluation record of obj counts the
+// gates it lists and that every step.* figure equals its field, and returns
+// the record's fields.
+func stepRecordAgrees(t *testing.T, get func(key, object string) facts.Fact, obj string, st dashboard.StepEvaluation) url.Values {
+	t.Helper()
+	rec := get("step.evaluation", obj)
+	if !rec.Known || len(rec.Rows) != 1 {
+		t.Fatalf("%s: step.evaluation known %v rows %d", obj, rec.Known, len(rec.Rows))
+	}
+	r, _ := url.ParseQuery(rec.Rows[0])
+	if r.Get("gates") != strconv.Itoa(len(r["gate"])) {
+		t.Errorf("%s: the record counts %s gates and lists %v", obj, r.Get("gates"), r["gate"])
+	}
+	for k, field := range stepFigures {
+		if f := get(k, obj); !f.Known || strconv.Itoa(f.Total) != r.Get(field) {
+			t.Errorf("%s (candidate %q): %s says %d (known %v), the record's %s %s", obj, st.Candidate, k, f.Total, f.Known, field, r.Get(field))
+		}
+	}
+	return r
+}
+
+// ladderStepAgrees holds that the ladder step the Stage climbs (the map's ladder.checks over <ladder>/<from>><to>) says
+// the gates the Stage judges: the platform's are the same gates, and each gate the Stage adds is one the ladder step lists.
+func ladderStepAgrees(t *testing.T, obj string, st dashboard.StepEvaluation, lg *ladderGates) {
+	t.Helper()
+	mine := gateTypes(st.Gates, func(g dashboard.StepGateResult) bool { return g.Platform })
+	if !slices.Equal(mine, lg.platform) {
+		t.Errorf("%s: the ladder step %s lists the platform's gates %v, the Stage judges %v", obj, lg.name, lg.platform, mine)
+	}
+	for _, g := range gateTypes(st.Gates, func(g dashboard.StepGateResult) bool { return true }) {
+		if !slices.Contains(lg.all, g) {
+			t.Errorf("%s: the Stage judges the %s gate, the ladder step %s lists only %v", obj, g, lg.name, lg.all)
+		}
+	}
+}
+
+// stepConsumersAgree holds that who the change reaches holds every caller of the service as the service's page, its
+// drawing and the map say it (service.callers): one set, never a second the page joins itself (a service outside the
+// fleet's view, Pacto's own, has its consumers unread: nil, never none); and that a gate's reason never counts the
+// consumers itself: who the change reaches is the record's one set.
+func stepConsumersAgree(t *testing.T, obj string, st dashboard.StepEvaluation, callersOf func(obj, svc string) []string) {
+	t.Helper()
+	var callers []string
+	if st.Consumers != nil {
+		callers = callersOf(obj, st.Service)
+	}
+	for _, c := range callers {
+		if !slices.Contains(st.Consumers, c) {
+			t.Errorf("%s: service.callers names %s, the step evaluation's consumers %v do not", obj, c, st.Consumers)
+		}
+	}
+	for _, c := range st.Consumers {
+		if strings.Contains(c, " ") {
+			t.Errorf("%s: the step evaluation names a consumer %q, not a service", obj, c)
+		}
+	}
+	for _, g := range st.Gates {
+		if m := countedConsumers.FindStringSubmatch(g.Reason); m != nil && (st.Consumers == nil || m[1] != strconv.Itoa(len(st.Consumers))) {
+			t.Errorf("%s: the %s gate says %q, the step evaluation names consumers %v", obj, g.Type, g.Reason, st.Consumers)
+		}
+	}
+}
+
+// stepRouteAgrees holds that the step route's gate count and consumers are the record r's, and that every change in
+// flight said of the step names the same consumers; it returns how many such changes it compared.
+func stepRouteAgrees(t *testing.T, obj string, st dashboard.StepEvaluation, r url.Values, said map[string]map[string][]string) int {
+	t.Helper()
+	if strconv.Itoa(st.Counts.In) != r.Get("gates") {
+		t.Errorf("%s: the step route counts %d gates on the way in, the record %s", obj, st.Counts.In, r.Get("gates"))
+	}
+	if r.Get("consumersKnown") != strconv.FormatBool(st.Consumers != nil) || !slices.Equal(r["consumer"], st.Consumers) {
+		t.Errorf("%s: the step route names consumers %v, the record %v (known %s)", obj, st.Consumers, r["consumer"], r.Get("consumersKnown"))
+	}
+	compared := 0
+	for where, c := range said[st.Namespace+"/"+st.Operation] {
+		compared++
+		if !slices.Equal(c, st.Consumers) {
+			t.Errorf("%s: %s names consumers %v, the step evaluation %v", obj, where, c, st.Consumers)
+		}
+	}
+	return compared
 }
 
 // callersSaid is, for a service, the names service.callers serves (each row the caller's fields, name first: callerRow),
