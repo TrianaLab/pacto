@@ -2099,6 +2099,9 @@ type FleetSnapshot struct {
 	// carries the cluster the unrestricted snapshot attributes it to, since
 	// the view's own targets and clusters may have lost the ones that place it.
 	reportsPlaced bool
+	// knownClusters is, in a restricted snapshot, how many clusters the
+	// unrestricted one knows (ClusterCount).
+	knownClusters int
 	// revisionsHidden holds, in a restricted snapshot, the visible services
 	// that lost a revision to the view (a golden path visible only as one).
 	revisionsHidden map[ServiceKey]bool

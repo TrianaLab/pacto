@@ -37,7 +37,6 @@
   import { durText } from '../../kit/kit.ts';
   import { envName } from '../../data/envName.svelte.ts';
   import { whyText } from '../../data/errors.ts';
-  import { NOTHING_TO_UNDO } from '../../kit/vocab.ts';
   import { readEnvironments, readSteps, stepOfStage, stepKey, stageStateOf, breakGlassOff } from '../../data/delivery.ts';
   // opsGroup and opDialog: the governed day-2 operations of a service in one environment, with its
   // fields (replicas, revert time, snapshot, point in time, duration, reason). Pause, Resume and Restore are delivery
@@ -356,9 +355,9 @@
     // R6-05 (RC10): a rollback reads its undo plan as the dialog opens, so who approves and the version it goes back to are
     // named before the button is pressed, never "reading who must approve" for ever
     if (o[0] === 'rollback') {
-      if (!undo?.ok) { untrack(() => (apWhy = undo?.why || NOTHING_TO_UNDO)); return; }
+      if (!undo?.ok) { untrack(() => (apWhy = undo?.why ?? '')); return; }
       const [uns, name] = undo.op.includes('/') ? undo.op.split('/') : [stage.namespace, undo.op];
-      void readOnce('deliveryUndo', uns, name, stage.stage).then((u) => { if (op !== o || plan) return; if (u.plan) plan = { ...u.plan, toVersion: (u.plan as { toVersion?: string }).toVersion || u.versions?.[u.plan.to ?? ''] || (/^sha256:/.test(u.plan.to ?? '') ? '' : u.plan.to) } as DeliveryPlan; else apWhy = u.note || NOTHING_TO_UNDO; }, (e: unknown) => { if (op === o) apWhy = `unknown: Pacto could not plan the rollback to read who approves (${whyText(e)})`; });
+      void readOnce('deliveryUndo', uns, name, stage.stage).then((u) => { if (op !== o || plan) return; if (u.plan) plan = { ...u.plan, toVersion: (u.plan as { toVersion?: string }).toVersion || u.versions?.[u.plan.to ?? ''] || (/^sha256:/.test(u.plan.to ?? '') ? '' : u.plan.to) } as DeliveryPlan; else apWhy = u.note; }, (e: unknown) => { if (op === o) apWhy = `unknown: Pacto could not plan the rollback to read who approves (${whyText(e)})`; });
       return;
     }
     const errs = validation(needs(o)).reasons.map((r) => r.field);
@@ -394,7 +393,7 @@
     const o = op; if (!o || !stage || !looked || level === 'observe') return null;
     // a rollback is the undo the Stage offers: the server's undo plan of that change (a Stage that offers none says why
     // beside its send, from the same offer)
-    if (o[0] === 'rollback') { const u = undo, st = stage.stage, uns = stage.namespace; if (!u?.ok) return null; const [ns, name] = u.op.includes('/') ? u.op.split('/') : [uns, u.op]; return () => readOnce('deliveryUndo', ns, name, st).then((r) => (r.plan ? [] : [{ code: 'NothingToUndo', path: 'undoes', message: r.note || NOTHING_TO_UNDO }])); }
+    if (o[0] === 'rollback') { const u = undo, st = stage.stage, uns = stage.namespace; if (!u?.ok) return null; const [ns, name] = u.op.includes('/') ? u.op.split('/') : [uns, u.op]; return () => readOnce('deliveryUndo', ns, name, st).then((r) => (r.plan ? [] : [{ code: r.code ?? '', path: 'undoes', message: r.note }]) /* R15-fields: the served NothingToUndo and its note */); }
     if (!runs(o)) return null;
     const body = req(o); return () => readOnce('deliveryPlan', body as never).then(conflictsAt);
   });
@@ -421,7 +420,7 @@
         if (!undo?.ok) throw new Error(undo?.why || `The Stage ${stage!.stage} runs no change Pacto can roll back: nothing to undo.`);
         const [ns, name] = undo.op.includes('/') ? undo.op.split('/') : [stage!.namespace, undo.op];
         const u = await readOnce('deliveryUndo', ns, name, stage!.stage);
-        if (!u.plan) throw new Error(u.note || NOTHING_TO_UNDO);
+        if (!u.plan) throw new Error(u.note);
         plan = u.plan as DeliveryPlan;
         body = { namespace: ns, stage: stage!.stage, type: u.plan.type, to: u.plan.to, undoes: name, reason: f.reason.trim() || `undo ${name}` };
       } else { body = req(o); plan = await readOnce('deliveryPlan', body as never); }
@@ -476,7 +475,7 @@
   {#if fail}<p class="callout warn" role="alert">{fail}</p>{/if}
   {#if ap && asks(op) && level !== 'observe'}<div class="callout" data-must-approve><p>Before it runs, {approvalLine(teams, { agent })}. Sending it puts it in their To decide.</p><Approvers {teams} {me} /></div>{/if}
   <details class="md"><summary>Code</summary><pre class="code">{cmdOf(op)}</pre></details>
-  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], ref, what: svc, off: (op[0] === 'break-glass' ? bgOff : '') || (op[0] === 'rollback' && undo && !undo.ok ? undo.why || NOTHING_TO_UNDO : '') || (looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || v.of('pitr') || fc.of('reason') || planOff) }} class="btn primary" {busy} whyId="ops-why" whyShared onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if !when(permOf(op[0]), { loading: false, allowed: true, refused: false })}<!-- the permission comes first: Act says who can act -->{:else if op[0] === 'break-glass' && bgOff}<span class="more" id="ops-why" data-why-disabled data-bg-off>{bgOff}</span>{:else if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<!-- R14-13 (RC60): the fixing action is a link to where a member is added, never a sentence with no way to it --><span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}{#if teams[0]}{' '}<a href={teamHref(teams[0])} data-dclose="1" data-nobody-fix>Add a member to the owner policy of team {teams[0]}</a>{/if}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{:else if fc.of('reason')}<span class="more" id="ops-why" data-why-disabled data-why-reason>{fc.of('reason')}</span>{:else if planOff}<span class="more" id="ops-why" data-why-disabled data-why-plan>{planOff}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
+  <div class="actions dlg-foot">{#if level !== 'observe'}<Act action={{ op: op[0], ref, what: svc, off: (op[0] === 'break-glass' ? bgOff : '') || (op[0] === 'rollback' && undo && !undo.ok ? undo.why : '') || (looked && blocked ? blocked : nobody(op) || (!blocked && op[0] === 'restore' && choice && !choice.from ? choice.why || 'Pick a backup first.' : '') || v.of('pitr') || fc.of('reason') || planOff) }} class="btn primary" {busy} whyId="ops-why" whyShared onclick={() => op && go(op)}>{actLabel(op)}</Act>{#if !when(permOf(op[0]), { loading: false, allowed: true, refused: false })}<!-- the permission comes first: Act says who can act -->{:else if op[0] === 'break-glass' && bgOff}<span class="more" id="ops-why" data-why-disabled data-bg-off>{bgOff}</span>{:else if looked && blocked}<span class="more" id="ops-why" data-why-disabled>{blocked}</span>{:else if nobody(op)}<!-- R14-13 (RC60): the fixing action is a link to where a member is added, never a sentence with no way to it --><span class="more" id="ops-why" data-why-disabled data-nobody-approves>{nobody(op)}{#if teams[0]}{' '}<a href={teamHref(teams[0])} data-dclose="1" data-nobody-fix>Add a member to the owner policy of team {teams[0]}</a>{/if}</span>{:else if op[0] === 'restore' && choice && !choice.from}<span class="more" id="ops-why" data-why-disabled>{choice.why}</span>{:else if fc.of('reason')}<span class="more" id="ops-why" data-why-disabled data-why-reason>{fc.of('reason')}</span>{:else if planOff}<span class="more" id="ops-why" data-why-disabled data-why-plan>{planOff}</span>{/if}{/if}<AgentPrompt spec={spec(op)} /><button type="button" class="btn" data-dclose="1">Cancel</button></div>
 {/if}{/snippet}
 
 <!-- audit r3 W17: no card titled Operations with nothing to operate: a service Pacto sees no Stage of draws none -->

@@ -3030,6 +3030,8 @@ export interface components {
              * @enum {string}
              */
             action?: "create" | "edit" | "delete" | "retire";
+            /** @description The published version a draft was made on, as its page read it: a plan of an edit whose newest published version is another notes DraftMoved and plans against the newest */
+            base?: string;
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
             /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs) and attach, [{attachable, target}], which sets each attachable configuration's name at the input its target configuration takes (an empty target attaches to the service itself) or refuses AttachmentNotAccepted; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
@@ -3414,6 +3416,8 @@ export interface components {
              * @enum {string}
              */
             action?: "create" | "edit" | "delete" | "retire";
+            /** @description The published version a draft was made on, as its page read it: a plan of an edit whose newest published version is another notes DraftMoved and plans against the newest */
+            base?: string;
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
             /** @description The change set the publish belongs to, so the audit records of one action read as one entry: 1 to 64 letters, digits, dots, dashes or underscores. In POST /api/block/publish/set it is the set's, or absent */
@@ -16416,6 +16420,7 @@ export interface components {
             unreadable?: string[] | null;
         };
         UndoOutputBody: {
+            code?: string;
             command?: string;
             kind: string;
             note: string;

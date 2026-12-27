@@ -267,6 +267,8 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
       const words = props.some((p) => p !== code && wordsLit(p.initializer)) || n.properties.some((p) => ts.isShorthandPropertyAssignment(p) && p.name.text === 'text');
       if (props.some((p) => catalogLit(p.initializer))) return true;
       if (codeLit(code?.initializer) && words) return true;
+      // a code word written here beside a message of any value (r.note, messageOf(e)): a refusal the client made (R15-fields)
+      if (codeLit(code?.initializer) && props.some((p) => p !== code && key(p) === 'message')) return true;
       // a code made here when the served one is missing (r.code ?? 'NoPlan', bad.code || 'Unknown'): the server always sends
       // the code it means, so a fallback code word is the client inventing one, catalog or not (R15-fields)
       if (code && fallbackCode(code.initializer)) return true;

@@ -220,7 +220,7 @@ const NothingToPreview = "nothing to try: a temporary environment runs new servi
 // a rule of its own (R15-fields).
 func CheckPreviewable(reviewed []Plan) error {
 	if len(reviewed) == 0 {
-		return refusal.New(refusal.ArgumentInvalid, "", NothingToPreview)
+		return refusal.New(refusal.ArgumentInvalid, "changes", NothingToPreview)
 	}
 	for i, p := range reviewed {
 		if err := previewable(p.Change, "changes["+strconv.Itoa(i)+"]"); err != nil {

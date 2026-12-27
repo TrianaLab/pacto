@@ -576,6 +576,17 @@ func (s *FleetSnapshot) ReportPlacer() func(ProvisioningRecord) string {
 	return func(rec ProvisioningRecord) string { return reportCluster(&rec, clusters, envs) }
 }
 
+// ClusterCount is how many clusters the fleet knows, the same for every
+// reader: in a restricted snapshot, the unrestricted one's count, which
+// Restrict kept with the reports it placed. A gate reads it in place of the
+// cluster records, which carry what one reader may see (R15-hosts).
+func (s *FleetSnapshot) ClusterCount() int {
+	if s.reportsPlaced {
+		return s.knownClusters
+	}
+	return len(s.Clusters)
+}
+
 // reportCluster is the cluster rec is attributed to: its source's, else the
 // one cluster its service's targets in its environment run in, else "".
 func reportCluster(rec *ProvisioningRecord, clusters map[string]string, envs map[serviceEnv]map[string]bool) string {

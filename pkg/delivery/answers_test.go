@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 const (
@@ -190,7 +192,9 @@ func TestUndoOf(t *testing.T) {
 		s := *st
 		s.Status = c.st
 		u, req := UndoOf(&c.op, c.gone, &s)
-		if u.Kind != c.kind || !strings.Contains(u.Note, c.note) || (req == nil) != (c.kind == "none") || u.Operation != "prod/"+c.op.Metadata.Name {
+		// R15-fields: nothing to undo carries the catalog's NothingToUndo beside its note; an undo that plans carries none
+		code := map[bool]refusal.Code{true: refusal.NothingToUndo}[c.kind == "none"]
+		if u.Kind != c.kind || u.Code != code || !strings.Contains(u.Note, c.note) || (req == nil) != (c.kind == "none") || u.Operation != "prod/"+c.op.Metadata.Name {
 			t.Errorf("%s: %+v %+v", c.name, u, req)
 		}
 	}

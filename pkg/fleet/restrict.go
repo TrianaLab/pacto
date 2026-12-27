@@ -567,7 +567,7 @@ func placeReports(out, s *FleetSnapshot) {
 	for i := range out.Provisioning {
 		out.Provisioning[i].cluster = reportCluster(&out.Provisioning[i], clusters, envs)
 	}
-	out.reportsPlaced = true
+	out.reportsPlaced, out.knownClusters = true, len(s.Clusters)
 }
 
 // restrictReports keeps the provider reports a restricted view may hold.

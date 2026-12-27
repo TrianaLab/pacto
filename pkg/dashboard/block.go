@@ -291,6 +291,7 @@ type BlockChangeInput struct {
 	Block               string                    `json:"block,omitempty" maxLength:"1024" doc:"The reference of the block the values fill, oci://repo:version@digest"`
 	Values              map[string]any            `json:"values,omitempty" doc:"The values set once"`
 	ValuesYAML          string                    `json:"valuesYaml,omitempty" maxLength:"1048576" doc:"The values set once as the YAML (or JSON) text an edited Code view holds, in place of values: text Pacto cannot read, or that is no map, is ArgumentInvalid at valuesYaml"`
+	Base                string                    `json:"base,omitempty" maxLength:"64" doc:"The published version a draft was made on, as its page read it: a plan of an edit whose newest published version is another notes DraftMoved and plans against the newest"`
 	Environments        map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
 	Accept              []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
 	Overlay             map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
@@ -503,6 +504,21 @@ func (s *Server) registerBlockOperations(api huma.API) {
 	}
 }
 
+// draftMoved is the DraftMoved note of a plan whose draft was made on base
+// while the newest published version is another (R15-fields): the plan is
+// against the newest, and the page says so from this note. None when the
+// draft names no base or the plan read no published revision.
+func (s *Server) draftMoved(ctx context.Context, base string, p block.Plan) []block.Note {
+	if base == "" || p.BaseDigest == "" {
+		return nil
+	}
+	b, err := s.opts.Blocks.Base(ctx, p)
+	if err != nil || b.Version == "" || b.Version == base {
+		return nil
+	}
+	return []block.Note{{Code: refusal.DraftMoved, Path: "base", Message: "this draft was made on " + base + " and " + b.Version + " was published since, so Pacto plans it against " + b.Version}}
+}
+
 // unservedBlockRoute answers a block route this dashboard does not serve
 // with the refusal that says why (R15-fields): a dashboard started without a
 // registry, or one with no credentials to write to it, plans and publishes no
@@ -548,6 +564,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		if s.opts.Blocks != nil {
 			// ponytail: a plain plan of a block with no readable published revision shows no diff, as a new block has none
 			_ = s.planBase(ctx, c, p, &out)
+			out.Notes = append(out.Notes, s.draftMoved(ctx, in.Body.Base, p)...)
 		}
 		return &blockPlanOutput{Body: out}, nil
 	})

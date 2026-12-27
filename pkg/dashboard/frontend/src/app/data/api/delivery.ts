@@ -31,7 +31,7 @@ import { localStamp, localTime, plural, decisionHref, short, complianceWord } fr
 import { actorWord } from '../../../lib/format.ts';
 import { decisionRecord, kindPlan, whoDecides } from '../flows/decisionKind.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
-import { NOTHING_TO_UNDO, WHO_APPROVES } from '../../kit/vocab.ts';
+import { WHO_APPROVES } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds, draftAsked } from './drafts.ts';
 import { approvalLine } from '../approvalRule.ts';
 
@@ -904,7 +904,7 @@ export async function undoPlan(id: string, ask = api.deliveryUndo): Promise<Acti
   const u = await ask(p.ns, p.name);
   // R8-08 (RC50): a rollback names the version it returns to (the server reads it from the operation's Stage), never a digest
   const v = (d?: string) => (d && u.versions?.[d]) || 'the version before it';
-  if (!u.plan) return { title: `${W.rollBack} ${p.name}`, owner: ownersSaid(held.find((x) => x.namespace === p.ns && x.name === p.name)?.owners), plan: [], impact: u.note || NOTHING_TO_UNDO, why: u.note || '', signed: false, done: 'Nothing to roll back' };
+  if (!u.plan) return { title: `${W.rollBack} ${p.name}`, owner: ownersSaid(held.find((x) => x.namespace === p.ns && x.name === p.name)?.owners), plan: [], impact: u.note, why: u.note, signed: false, done: 'Nothing to roll back' };
   // R10-28 (RC50): keyed by the version it returns to, as the Stage's Roll back is, never by the operation's id, and its rule in plain words
   return { title: `${W.rollBack} to ${v(u.plan.to)}${u.kind === 'promote' ? ' (a promote back)' : ''}`, owner: ownersSaid(u.plan.floor?.owners), plan: u.plan.next?.length ? u.plan.next : [`Predicted: ${u.plan.predicted}`], impact: u.note || '', why: 'Anyone who may create an operation in this namespace can ask for it; the Stage\'s approval rule decides who approves.', signed: true, done: `Rollback proposed: ${p.name}`, facts: [signerOf(caller)] };
 }

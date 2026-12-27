@@ -210,7 +210,7 @@ func (c HostClaim) sameCluster(at string, mine map[string]bool, rep fleet.Provis
 	switch {
 	case at != "" && mine != nil:
 		return mine[at], true
-	case rep.Environment == c.Environment, len(c.Snapshot.Clusters) <= 1:
+	case rep.Environment == c.Environment, c.Snapshot.ClusterCount() <= 1:
 		return true, true
 	}
 	return false, false

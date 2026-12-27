@@ -448,7 +448,9 @@ export function changesOf(c: Canvas, offs: readonly Off[], refs: Readonly<Record
     // a new service from a golden path is the golden-path kind's start (block.KindGoldenPath), every other start the service's
     if (isNew(s)) now.push({ kind: s.start!.k === 'golden-path' ? 'golden-path' : 'service', name: s.name, ...(s.owner ? { owner: s.owner } : {}), start: startBody(s)!, origin: 'canvas' } as BlockChangeBody);
     const { edit, wait } = serviceEdit(c, s, offs, refs, s.name === c.scope ? where : undefined, accepts);
-    if (Object.keys(edit).length || wait) (isNew(s) || wait ? later : now).push({ kind: 'service', name: s.name, edit, origin: 'canvas' } as BlockChangeBody);
+    // R15-fields: the published version the draft was made on (c.rev): a plan against a newer one notes DraftMoved, served
+    const base = s.name === c.scope && c.rev && !isNew(s) ? { base: c.rev } : {};
+    if (Object.keys(edit).length || wait) (isNew(s) || wait ? later : now).push({ kind: 'service', name: s.name, edit, origin: 'canvas', ...base } as BlockChangeBody);
   }
   return { now, later };
 }

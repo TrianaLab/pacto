@@ -2855,7 +2855,7 @@ pacto fleet [flags]
 
 ### `pacto fleet affected`
 
-Lists every revision that carries what &lt;query&gt; names, a vulnerability (a CVE or GHSA id, matched against signed scans) or a package range (name@range or a pkg: purl, matched against signed SBOMs), with where each runs, its owner and the services that depend on it. A revision a VEX statement clears reads notAffected; one with no SBOM, no scan, a stale scan or unsigned evidence reads unknown with its reason, never clear. Affected first, running first, then severity.
+Lists every revision that carries what &lt;query&gt; names, a vulnerability (a CVE or GHSA id, matched against signed scans) or a package range (name@range or a pkg: purl, matched against signed SBOMs), with where each runs, its owner and the services that depend on it. A revision a VEX statement clears reads notAffected; one with no SBOM, no scan, a stale scan or unsigned evidence reads unknown with its reason, never clear. Affected first, running first, then severity. Each revision names what the vulnerability gate of each Stage of its service says of it, read with your cluster credentials.
 
 ```
 pacto fleet affected <query> [flags]

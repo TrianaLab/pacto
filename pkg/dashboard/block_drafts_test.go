@@ -621,3 +621,27 @@ func TestBlockDraftTeamRule(t *testing.T) {
 	getJSON(t, other+"/api/block/drafts", http.StatusOK, &page)
 	expect(t, len(page.Drafts) == 1 && page.Drafts[0].Owner == "payments", "an ask naming team-x is listed under %+v", page.Drafts)
 }
+
+// TestDraftMovedNote (R15-fields): a plan of a draft made on a version that
+// is no longer the newest published one notes DraftMoved, served with the
+// plan; a draft on the newest, one naming no base, a plan that read no
+// published revision and an unreadable base note nothing.
+func TestDraftMovedNote(t *testing.T) {
+	reg := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/seen", Digest: "sha256:1"}, Kind: block.KindService, Name: "seen", Version: "1.3.0"}}}
+	s := NewServer(Options{UI: testUI(), Blocks: block.NewKernel(block.Options{Registry: reg})})
+	p := block.Plan{Kind: block.KindService, Name: "seen", BaseDigest: "sha256:1", Change: block.Change{Kind: block.KindService, Name: "seen", Registry: "reg.io/acme"}}
+	n := s.draftMoved(t.Context(), "1.2.0", p)
+	if len(n) != 1 || n[0].Code != refusal.DraftMoved || n[0].Path != "base" || !strings.Contains(n[0].Message, "made on 1.2.0 and 1.3.0 was published since") {
+		t.Fatalf("%+v", n)
+	}
+	gone := p
+	gone.BaseDigest = "sha256:9"
+	for _, c := range []struct {
+		base string
+		p    block.Plan
+	}{{"1.3.0", p}, {"", p}, {"1.2.0", block.Plan{Kind: block.KindService}}, {"1.2.0", gone}} {
+		if n := s.draftMoved(t.Context(), c.base, c.p); n != nil {
+			t.Errorf("%q %+v: %+v", c.base, c.p, n)
+		}
+	}
+}

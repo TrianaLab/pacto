@@ -558,9 +558,10 @@ const (
 	// implementing it must follow before an offering binds the new version
 	// (unified audit V21).
 	AdaptersMustFollow Code = "ADAPTERS_MUST_FOLLOW"
-	// DraftMoved: a draft another tab or window changed, published or
-	// discarded since this one opened it (unified audit V02, a dashboard
-	// check).
+	// DraftMoved: a draft that moved since it was made: a newer version was
+	// published than the one it was made on (the plan's note, R15-fields), or
+	// another tab or window changed, published or discarded it (unified
+	// audit V02).
 	DraftMoved Code = "DraftMoved"
 	// ConformanceUnknown: the conformance proofs of the adapter a change
 	// binds could not be read or verified, so whether it conforms is
@@ -571,6 +572,10 @@ const (
 	// assignment, with no default rule and no ladder named default, so a
 	// service no rule matches follows no ladder.
 	LadderUnassigned Code = "LadderUnassigned"
+	// NothingToUndo: an operation an undo is asked of left nothing to undo:
+	// it moved nothing, or the Stage no longer runs what it changed in a way
+	// a rollback or a promote back can undo (R15-fields).
+	NothingToUndo Code = "NothingToUndo"
 )
 
 // EnvironmentDeclareCLI and EnvironmentDeclareMCP are how a service
@@ -991,9 +996,10 @@ var catalog = []Entry{
 	{Code: AccountExcluded, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the accounts an offering's claims may reach against the accounts its current environments use, and the restriction leaves one out, so that environment's claims lose access to it", Next: "add the account to allowedAccounts, or move that environment to an allowed account first", MCP: "pacto_block_plan", Sentence: "An environment uses a cloud account this restriction leaves out, so its databases and other resources lose access. Add that account, or move the environment first"},
 	{Code: AccountsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the accounts the offering's producers run as in its current environments and read none, so whether allowedAccounts leaves one out is unknown", Next: "check the accounts with the platform team before publishing, or read each producer's identity with pacto block get producer/<name> --detail install --registry " + RegistryPlaceholder + "", MCP: "pacto_block_get", Sentence: "Pacto could not read which cloud accounts your environments use, so it cannot tell whether this restriction leaves one out. Check the accounts with the platform team before publishing"},
 	{Code: AdaptersMustFollow, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the adapters that implement the interface, and a change of its core needs each of them to follow before an offering binds the new version", Next: "plan each adapter the note names against the new interface version, then bind it", MCP: "pacto_block_plan", Sentence: "Changing the interface means every adapter that implements it must be updated before offerings use the new version"},
-	{Code: DraftMoved, Family: FamilyInfo, Meaning: "Pacto checked that the draft this tab keeps is still the newest copy, and another tab or window changed, published or discarded it since this one opened it", Next: "reload the page to continue from the newest copy of the draft", MCP: replan},
+	{Code: DraftMoved, Family: FamilyInfo, Meaning: "Pacto checked the draft against the newest published version and the copy this tab keeps, and it moved since it was made: a newer version was published, or another tab or window changed, published or discarded it", Next: "review the plan, which is against the newest version, or reload the page to continue from the newest copy of the draft", MCP: replan},
 	{Code: ConformanceUnknown, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the conformance proofs of the adapter the change binds and could not read or verify them, so whether the adapter conforms is unknown", Next: "run pacto block test adapter/<name> with the trust list that reads its proofs (pacto block plan --trust-file, pacto mcp --trust-file), or a person on the platform team approves the binding", MCP: "pacto_block_test", Person: true, Sentence: "Conformance unknown: Pacto could not read or verify the adapter's conformance proofs, so it cannot say the adapter conforms until it reads them"},
 	{Code: LadderUnassigned, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the platform map's assignments and every ladder is ruled by one, with no default rule and no ladder named default, so a service no rule matches follows no ladder", Next: "mark one assignment default: true, or name one ladder default", MCP: "pacto_block_plan"},
+	{Code: NothingToUndo, Family: FamilyInfo, Meaning: "Pacto checked the operation and there is nothing to undo: it moved nothing, or the Stage no longer runs what it changed", Next: "pacto delivery status <stage>", MCP: status},
 }
 
 // A parameter refusal a caller fixes itself is answered, on every surface

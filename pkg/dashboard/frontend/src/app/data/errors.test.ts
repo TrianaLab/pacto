@@ -12,11 +12,11 @@ describe('refusalOf and whyText (frontend-16)', () => {
     expect(refusalOf(new ApiError(404, served, 'NoRegistry'))).toEqual({ code: 'NoRegistry', message: served });
     expect(refusalOf(new ApiError(404, 'no service payments-reconciler', 'NotFound')).code).toBe('NotFound');
   });
-  it('reads a refusal object as it is, and anything else as Unknown', () => {
+  it('reads a refusal object as it is, and anything else with no code, since none was served (R15-fields)', () => {
     expect(refusalOf({ code: 'PlanStale', message: 'replan' })).toEqual({ code: 'PlanStale', message: 'replan' });
-    expect(refusalOf(new Error('network down'))).toEqual({ code: 'Unknown', message: 'network down' });
-    expect(refusalOf(undefined)).toEqual({ code: 'Unknown', message: 'Pacto did not answer' });
-    expect(refusalOf('x')).toEqual({ code: 'Unknown', message: 'x' });
+    expect(refusalOf(new Error('network down'))).toEqual({ code: '', message: 'network down' });
+    expect(refusalOf(undefined)).toEqual({ code: '', message: 'Pacto did not answer' });
+    expect(refusalOf('x')).toEqual({ code: '', message: 'x' });
   });
   it('whyText is the message alone, a 404 included', () => {
     expect(whyText(new ApiError(404, 'no such draft'))).toBe('no such draft');

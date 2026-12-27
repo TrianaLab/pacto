@@ -342,3 +342,4 @@ ADAPTERS_MUST_FOLLOW
 DraftMoved
 ConformanceUnknown
 LadderUnassigned
+NothingToUndo

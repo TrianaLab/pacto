@@ -112,6 +112,8 @@ it('the client-finding detector reads shapes and types, never names (R15-fields)
   expect(at("export const r = (a: { code: string; status: number }) => ({ code: a.code || String(a.status) });")).toEqual([]);
   expect(at("export const r = (c: string, m: string) => ({ code: m ? c : 'Rejected', message: m });")).toEqual(['a finding built here']);
   expect(at("export const r = (ok: boolean) => ({ code: ok ? 'Granted' : 'Denied' });")).toEqual([]);
+  expect(at("export const r = (u: { note: string }) => [{ code: 'NothingToUndo', path: 'undoes', message: u.note }];")).toEqual(['a finding built here']);
+  expect(at("export const r = (u: { code: string; note: string }) => [{ code: u.code, path: 'undoes', message: u.note }];")).toEqual([]);
   expect(at("import type { Finding } from '../data/served.ts'; export const c = { code: 'X' } as unknown as Finding;", [served])).toEqual(['a cast to the served Finding']);
   expect(at("import { fromServer } from '../data/served.ts'; export const c = fromServer({ code: 'NoBackup', message: 'm' });", [served])).toEqual(['a Finding made of words written here']);
   // (G1) by role, under any key: a catalog code with words under any key, a verdict word beside a code ({v, code, why})

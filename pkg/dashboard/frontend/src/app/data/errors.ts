@@ -40,7 +40,8 @@ export const whyText = (e: unknown) => {
 // words it, so a 404 is read as any other refusal
 export const refusalOf = (e: unknown): Refusal => browserFault(e) ? { code: PAGE_CODE, message: PAGE_TEXT } : e instanceof ApiError
   ? { code: e.code || String(e.status), message: messageOf(e), ...(e.cli ? { cli: e.cli } : {}), ...(e.path ? { path: e.path } : {}), ...(e.configuration ? { configuration: e.configuration } : {}), ...(e.field ? { field: e.field } : {}) }
-  : e && typeof e === 'object' && 'code' in e && 'message' in e ? { code: String(e.code), message: String(e.message) } : { code: 'Unknown', message: messageOf(e) };
+  // anything else never reached the server (a dropped call, a thrown value): it carries no code, since none was served (R15-fields)
+  : e && typeof e === 'object' && 'code' in e && 'message' in e ? { code: String(e.code), message: String(e.message) } : { code: '', message: messageOf(e) };
 
 // personLine is what only a person clears in a plan, as every page says it: the refusal catalog's words for its codes
 // (needsPersonWhy, one source in Go), never the codes themselves (cold test 5, C13). Empty when a plan needs no person.
