@@ -627,7 +627,7 @@ func (pl *declarePlanner) claimNameOwner() (name, owner, offering string, err er
 			return "", "", "", err
 		}
 		team := b.Contract.Service.Owner.Team
-		if owner != "" && owner != team {
+		if owner != "" && !contract.SameTeam(owner, team) {
 			return "", "", "", refusal.New(refusal.OwnerRequired, "--owner", "the draft names owner "+cmp.Or(team, "none")+", not "+owner+
 				": accept it without --owner, or claim again with the owner you want")
 		}

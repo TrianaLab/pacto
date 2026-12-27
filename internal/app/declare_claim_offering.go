@@ -115,9 +115,7 @@ func (pl *declarePlanner) offeringProviders(ctx context.Context, offering string
 			continue
 		}
 		providers++
-		if t := s.Owner.Team; t != "" && !slices.Contains(owners, t) {
-			owners = append(owners, t)
-		}
+		owners = contract.AppendTeam(owners, s.Owner.Team)
 	}
 	slices.Sort(owners)
 	if snap.Completeness != fleet.CompletenessComplete {

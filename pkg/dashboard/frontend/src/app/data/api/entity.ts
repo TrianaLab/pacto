@@ -265,6 +265,8 @@ export type Dep = Row & { key?: string; name: string; ext: boolean; required: bo
   claim?: components['schemas']['Fleet.DeclaredClaim'] };
 export type ServiceModel = {
   kind: 'service'; name: string; key: string; team: string;
+  // external: an external system's neighbourhood (loadFocus), which no team owns here
+  external?: boolean;
   // a golden path's template: its page offers Use this template, which starts a service from it in the builder
   // version and revKey: the newest published revision every section is built from (pageRevision); undelivered: that
   // version when it is newer than every version a target runs ('' when something runs it)
@@ -579,7 +581,7 @@ export async function loadFocus(name: string): Promise<ServiceModel | null> {
   const nb = await cached(`nb:ext:${x.key}`, () => api.fleetNeighborhood({ kind: 'external', key: x.key, direction: 'both', depth: 1, maxNodes: 40 })).catch(() => null);
   if (!nb) return null;
   // its callers, and how each reads, are the served external.callers rows
-  return bare({ name, key: x.key, callers: { key: 'external.callers', object: x.key }, deps: [], state: 'ok', meta: nb.meta as Meta, team: 'external system' });
+  return bare({ name, key: x.key, callers: { key: 'external.callers', object: x.key }, deps: [], state: 'ok', meta: nb.meta as Meta, team: 'external system', external: true });
 }
 
 // The service's Code as its page and its Changes page show it (codeFor(['services', name]) on both): the

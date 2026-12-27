@@ -12,11 +12,11 @@ import { servedAll, type AttRead } from '../../test-served.ts';
 // the model is handed the rows the server serves for what it read (src/test-served.ts)
 const attentionOf = (i: AttRead) => attentionOfServed(servedAll(i));
 import { modelOf } from './api/delivery.ts';
-import { CATEGORIES, keyName, svcOf } from './api/findings.ts';
+import { CATEGORIES, dimOf, keyName, svcOf } from './api/findings.ts';
 import { fromWire } from './fact.svelte.ts';
 
 type Item = Parameters<typeof findingOf>[0];
-const it0 = (service: string, category: string, severity: string, summary = `${category} finding`): Item => ({ code: 'X', category, severity, service, summary, entity: { key: `service:${service}`, kind: 'service', label: service, owner: '' } }) as never;
+const it0 = (service: string, category: string, severity: string, summary = `${category} finding`): Item => ({ fixKey: category === 'out-of-range' ? `range:${keyName(service)}` : `checks:${keyName(service)}:${dimOf(category)}`, code: 'X', category, severity, service, summary, entity: { key: `service:${service}`, kind: 'service', label: service, owner: '' } }) as never;
 // one finding of every category the server sends, at each severity
 const DEMO: Item[] = CATEGORIES.flatMap((c, i) => ['error', 'warning'].map((s) => it0(`svc-${i}-${s}`, c, s)));
 

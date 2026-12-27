@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // TestFactAuditEventsOneScope is R9-01 (RC12, fact audit.events): for every
@@ -27,7 +29,7 @@ func TestFactAuditEventsOneScope(t *testing.T) {
 	for team, names := range byTeam {
 		slices.Sort(names)
 		var scoped, page struct{ Total int }
-		getJSON(t, h, "/api/audit?limit=1&scope=teams&teams="+url.QueryEscape("team:"+team), &scoped)
+		getJSON(t, h, "/api/audit?limit=1&scope=teams&teams="+url.QueryEscape(contract.Owner{Team: team}.KeyString()), &scoped)
 		getJSON(t, h, "/api/audit?limit=1&object="+url.QueryEscape(strings.Join(slices.Compact(names), ",")), &page)
 		if scoped.Total != page.Total {
 			t.Errorf("team %s: the Audit log's scope counts %d events, its page's section %d", team, scoped.Total, page.Total)

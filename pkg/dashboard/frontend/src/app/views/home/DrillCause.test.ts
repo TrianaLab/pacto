@@ -32,7 +32,7 @@ describe('the drill names a next step that exists', () => {
 // R5-15 (RC21): a selected conformance check opens its own fix, and a drift item lists its checks as children
 describe('conformance checks open their own fix', () => {
   afterEach(() => { document.body.innerHTML = ''; location.hash = ''; });
-  const drift = { category: 'non-compliant', code: 'NON_COMPLIANT', severity: 'error', service: 'orders', label: 'orders', summary: 'Operational target has confirmed drift', reason: 'the target has confirmed compliance drift', nextStep: 'Open the findings for this operational target', entity: { kind: 'target', key: 't1', label: 'orders', environment: 'prod' } } as never;
+  const drift = { fixKey: 'checks:orders:runtime', category: 'non-compliant', code: 'NON_COMPLIANT', severity: 'error', service: 'orders', label: 'orders', summary: 'Operational target has confirmed drift', reason: 'the target has confirmed compliance drift', nextStep: 'Open the findings for this operational target', entity: { kind: 'target', key: 't1', label: 'orders', environment: 'prod' } } as never;
   const chk = (code: string, name: string, target = 't1') => ({ code, env: 'prod', path: '', message: `${code} message`, severity: 'error', by: '', at: '', subject: { name }, target });
   it('a selected check names its object and opens the editor on it', () => {
     location.hash = '#/?drill=checks%3Aorders%3Aruntime';
@@ -64,7 +64,7 @@ describe('conformance checks open their own fix', () => {
 import { fixActionOf } from '../../data/fix.ts';
 describe('one fix action per finding (R10-05)', () => {
   afterEach(() => { document.body.innerHTML = ''; location.hash = ''; });
-  const range = { category: 'out-of-range', code: 'RANGE_UNSATISFIED', severity: 'error', service: 'orders', label: 'orders', summary: 'Range does not fit', reason: 'orders accepts ^16 of postgresql', provider: { label: 'postgresql', key: 'postgresql' }, providerVersions: ['17.0.0'], accepts: '^16.0.0', nextAction: { verb: 'edit-contract' } } as never;
+  const range = { fixKey: 'range:orders', category: 'out-of-range', code: 'RANGE_UNSATISFIED', severity: 'error', service: 'orders', label: 'orders', summary: 'Range does not fit', reason: 'orders accepts ^16 of postgresql', provider: { label: 'postgresql', key: 'postgresql' }, providerVersions: ['17.0.0'], accepts: '^16.0.0', nextAction: { verb: 'edit-contract' } } as never;
   it('a fixable range draws only its contract-line fix', () => {
     location.hash = '#/services/orders';
     const t = document.body.appendChild(document.createElement('div'));

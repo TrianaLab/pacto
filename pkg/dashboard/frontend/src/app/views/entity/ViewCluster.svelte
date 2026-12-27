@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { svcKeyOfRow } from '../../data/factRows.ts';
+  import { drillKey } from '../../data/shell/home.ts';
+  import { rowText, svcKeyOfRow } from '../../data/factRows.ts';
   import { toneWord } from '../../data/states.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { human } from '../../kit/human.ts';
@@ -53,7 +54,7 @@ import { sourceTone, liveChannel, clusterPending } from '../../data/facts.ts';
     left: [{ label: m.role === 'hub' ? 'kubernetes reader' : 'member channel', sub: m.asOf ? `as of ${asOfText(m.asOf)}` : 'no snapshot yet', tone, edge: { label: live ? 'live' : 'no live channel', style: (live ? 'solid' : 'dot') as 'solid' | 'dot' } },
       ...(m.srcs ?? []).map((x) => ({ label: x.label, sub: x.kind, tone: sourceTone(x.status), ent: 'src:' + x.id, href: '#/sources/' + encodeURIComponent(x.id), edge: { label: 'reads', style: 'dash' as const } }))],
     // the hosted services' mark opens the worst of them
-    right: [{ label: factSaid(F), sub: `✕ ${factSaid(FE)} ▲ ${factSaid(FW)}`, tone: !sev ? 'unknown' : sev.err ? 'err' : sev.warn ? 'warn' : 'ok', pk: worst ? 'checks:' + worst : undefined, href: '#cl-svcs', edge: { label: 'runs' } }],
+    right: [{ label: factSaid(F), sub: `✕ ${factSaid(FE)} ▲ ${factSaid(FW)}`, tone: !sev ? 'unknown' : sev.err ? 'err' : sev.warn ? 'warn' : 'ok', pk: worst ? drillKey(rowText(worst)) : undefined, href: '#cl-svcs', edge: { label: 'runs' } }],
   });
 </script>
 

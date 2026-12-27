@@ -1581,7 +1581,7 @@ func ownerSearch(owner string) ownerMatcher {
 func ownerIdentity(key string) ownerMatcher {
 	return ownerMatcher{
 		pred:   func(o contract.Owner) bool { return o.IsKey(key) },
-		entity: func(k string) bool { return k == key },
+		entity: func(k string) bool { return contract.SameOwnerKey(k, key) },
 	}
 }
 

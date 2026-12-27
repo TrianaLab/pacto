@@ -164,7 +164,7 @@ func readScopes(t *testing.T, in facts.Input, d facts.Def) []facts.Scope {
 		out := []facts.Scope{{}}
 		for _, p := range personas {
 			for _, g := range p.Groups {
-				out = append(out, facts.Scope{Team: "team:" + contract.TeamName(g)})
+				out = append(out, facts.Scope{Team: contract.Owner{Team: contract.TeamName(g)}.KeyString()})
 			}
 		}
 		return out
@@ -220,10 +220,10 @@ func TestOneIdentityOverTheDemo(t *testing.T) {
 						continue
 					}
 					for _, key := range []string{"services", "todo.view", "todo.review"} {
-						a, err := facts.Compute(in, key, facts.Scope{Team: "team:" + tm.Label})
+						a, err := facts.Compute(in, key, facts.Scope{Team: contract.Owner{Team: tm.Label}.KeyString()})
 						b, err2 := facts.Compute(in, key, facts.Scope{Team: tm.OwnerKey})
 						if err != nil || err2 != nil || !slices.Equal(a.Rows, b.Rows) {
-							t.Errorf("%s: %s over team:%s reads %q, over %s %q (%v %v)", name, key, tm.Label, a.Rows, tm.OwnerKey, b.Rows, err, err2)
+							t.Errorf("%s: %s over team %s reads %q, over %s %q (%v %v)", name, key, tm.Label, a.Rows, tm.OwnerKey, b.Rows, err, err2)
 						}
 					}
 				}

@@ -11,7 +11,7 @@ import TodoRail from './TodoRail.svelte';
 import { attentionOf, draftsOf, att, type AttInput } from '../data/attention.svelte.ts';
 import { draftHref } from '../data/api/drafts.ts';
 
-const finding = (svc: string) => ({ code: 'X', category: 'invalid', severity: 'error', service: svc, summary: 'invalid', entity: { key: `service:${svc}`, label: svc } }) as never;
+const finding = (svc: string) => ({ fixKey: `checks:${svc}:contract`, code: 'X', category: 'invalid', severity: 'error', service: svc, summary: 'invalid', entity: { key: `service:${svc}`, label: svc } }) as never;
 const input = (svcs: string[], over: Partial<AttInput> = {}): AttInput => servedAll({ agent: false, label: 'the payments team', findings: svcs.map(finding), waits: [], decisions: [], drafts: [], ciGap: null, ...over });
 
 describe('TodoRail', () => {
@@ -78,7 +78,7 @@ describe('TodoRail', () => {
   // it keeps waiting, in text and never only in a tooltip; the first three of Fix show and the rest fold under Show all
   it('leads each item with its action, offers one small button, the first row\'s primary, and folds Fix after three', () => {
     const svcs = ['a', 'b', 'c', 'd', 'e'];
-    const findings = svcs.map((s) => ({ code: 'READINESS_BELOW_MINIMUM', category: 'readiness', severity: 'warning', service: s, summary: 'Readiness is below its minimum', reason: 'readiness scores 50, below its minimum of 80', entity: { key: `service:${s}`, label: s, owner: 'payments' } })) as never;
+    const findings = svcs.map((s) => ({ fixKey: `checks:${s}:readiness`, code: 'READINESS_BELOW_MINIMUM', category: 'readiness', severity: 'warning', service: s, summary: 'Readiness is below its minimum', reason: 'readiness scores 50, below its minimum of 80', entity: { key: `service:${s}`, label: s, owner: 'payments' } })) as never;
     const waits = [{ svc: 'e', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50, minimum 80: Problem', href: '#/stages/e/prod' }];
     const decisions = [{ key: 'prod/op', svc: 'pay', ver: '2.2.0', env: 'prod', type: 'delivery.pacto.trianalab.io/promote', title: 'Approve pay 2.2.0 to prod', why: 'every caller accepts it', href: '#/delivery/decisions/op', acts: [['approve:prod/op', 'Approve'], ['hold:prod/op', 'Reject']] as [string, string][] }];
     const app = mount(TodoRail, { target: document.body, props: { probs: [], model: attentionOf(input([], { findings, waits, decisions })) } });
@@ -112,7 +112,7 @@ describe('TodoRail', () => {
 
   // #600 M16 phase 13d: an entity page's to do is its slice of the same answer, in the same rail and the same words
   it('draws an entity slice counted as Home counts it, severities from its own items, one calm line when empty', () => {
-    const findings = [{ code: 'READINESS_BELOW_MINIMUM', category: 'readiness', severity: 'warning', service: 'pay', summary: 'Readiness is below its minimum', entity: { key: 'service:pay', label: 'pay' } }, finding('orders')] as never;
+    const findings = [{ fixKey: 'checks:pay:readiness', code: 'READINESS_BELOW_MINIMUM', category: 'readiness', severity: 'warning', service: 'pay', summary: 'Readiness is below its minimum', entity: { key: 'service:pay', label: 'pay' } }, finding('orders')] as never;
     const model = attentionOf(input([], { findings }));
     // the slice reads against the reader's own work, the badge's figure (W12 RC12: '1 of your 2', never another scope's total)
     att.own = input([], { findings });

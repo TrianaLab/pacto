@@ -104,7 +104,7 @@
 
   // this view owns the focus from now on; a focus another page left (a service page's) is not this page's
   const self = {};
-  untrack(() => { focus.owner = self; if (!svc) exitFocus(); });
+  untrack(() => { focus.holder = self; if (!svc) exitFocus(); });
   // the focus: ?focus=<service> on arrival, the service page's own service, Escape or the crumb back to the whole fleet
   // the context bar's service (?ctx=svc:<name>) is a focus too: what is related to it is its neighbourhood
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
@@ -396,7 +396,7 @@
   };
   // entering full screen brings the drawing to the top of the window
   $effect(() => { if (fs) requestAnimationFrame(() => wrap?.scrollIntoView?.({ block: 'start' })); });
-  onDestroy(() => { if (focus.owner === self) { exitFocus(); focus.store = null; focus.owner = null; } if (areaHooks.bench === bench) delete areaHooks.bench; if (areaHooks.nodeAt === (nodeAt as never)) delete areaHooks.nodeAt; ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
+  onDestroy(() => { if (focus.holder === self) { exitFocus(); focus.store = null; focus.holder = null; } if (areaHooks.bench === bench) delete areaHooks.bench; if (areaHooks.nodeAt === (nodeAt as never)) delete areaHooks.nodeAt; ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
   const GROUPS = [['domain', 'Domain'], ['team', 'Team'], ['env', 'Environment']] as const;
   // Table view (#600 M16 phase 5): the drawing as a searchable, paged table, behind its toggle (?table=1); a focused
   // service lists its neighbourhood
@@ -426,7 +426,7 @@
 <!-- a service page lists its own to do beside its header, so its drawing carries no fleet list (#600 M16 phase 7) -->
 <div class="mapwrap fleet-view" class:has-q={!svc && queue} id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''} bind:this={wrap}>
   <!-- rail: what the page puts at the top of the rail, over the to do list (Home's key figures, feedback 6) -->
-  {#if !svc && queue}<div class="fv-rail">{@render rail?.()}<TodoRail {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, external: S.team === 'external system', clear: leaveFocus } : null} /></div>{/if}
+  {#if !svc && queue}<div class="fv-rail">{@render rail?.()}<TodoRail {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, external: !!S.external, clear: leaveFocus } : null} /></div>{/if}
   <div class="fv-main">{@render controls()}
   {@render head?.()}
   {#if tableV}<FleetTable {scope} team={group === 'team' ? pick : ''} domain={group === 'domain' ? pick : ''} near={nearRows} q={p} />{/if}

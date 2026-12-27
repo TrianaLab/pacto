@@ -189,7 +189,7 @@ func breakOwners(r *impact.Result) (owners []string, noOwner int) {
 		}
 		if c.OwnerKey == "" {
 			noOwner++
-		} else if !slices.Contains(owners, c.OwnerKey) {
+		} else if !slices.ContainsFunc(owners, func(o string) bool { return contract.SameOwnerKey(o, c.OwnerKey) }) {
 			owners = append(owners, c.OwnerKey)
 		}
 	}

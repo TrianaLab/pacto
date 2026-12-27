@@ -78,7 +78,7 @@
   const tn = (l: { owner?: string; label?: string; dependencies?: number }) => {
     const ext = !!l.owner && isTeamKey(l.owner) && !!externalVendor(l.owner);
     const name = l.label || l.owner || '';
-    return ext ? { label: name.replace(/^external\//, ''), sub: 'external system', tone: 'reference', href: detailHref('ext', name.replace(/^external\//, '')), edge: { label: plural(l.dependencies ?? 0, 'call') } }
+    return ext ? { label: externalVendor(name), sub: 'external system', tone: 'reference', href: detailHref('ext', externalVendor(name)), edge: { label: plural(l.dependencies ?? 0, 'call') } }
       : { label: name, sub: l.owner ? 'team' : 'owner unknown', tone: l.owner ? 'none' : 'unknown', ent: l.owner ? teamOwnerKey(name) : undefined, href: l.owner ? detailHref('team', name) : undefined, edge: { label: plural(l.dependencies ?? 0, 'call') } };
   };
   // one unknown bucket per side (#600 M16 phase 11): every caller or callee with no owner is one 'Owner unknown' node

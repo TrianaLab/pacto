@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { drillKey } from '../../data/shell/home.ts';
   import { clip } from '../../../lib/format.ts';
   import type { FactRow } from '../../data/fact.svelte.ts';
   import { toneWord, glyphOf, toneOf } from '../../data/states.ts';
@@ -252,7 +253,7 @@ import { sourceTone } from '../../data/facts.ts';
   // RC12: each list under a figure is FactList over that figure's key (a page of its rows), dressed by the page's own reads
   const useOf = (k: FactRow): Use => { const { name } = svcKeyOfRow(k); return uses.find((u) => (u.dep ?? u.name) === name) ?? { name, href: detailHref('svc', name), what: 'open it for what it provides', tone: 'unknown', word: "Can't tell" }; };
   // a served finding row, drawn as the problem the page read for it (its fix and its owner), else in its own words
-  const probOfRow = (r: FactRow): Problem => { const x = findingOfRow(r); return m.problems.find((p) => !!x.why && p.text.includes(x.why)) ?? m.problems.find((p) => p.v.name === x.name) ?? ({ v: { name: x.name, team: m.team }, pk: `checks:${x.name}:runtime`, text: x.why || x.name, sev: 'unknown', dim: '' } as Problem); };
+  const probOfRow = (r: FactRow): Problem => { const x = findingOfRow(r); return m.problems.find((p) => !!x.why && p.text.includes(x.why)) ?? m.problems.find((p) => p.v.name === x.name) ?? ({ v: { name: x.name, team: m.team }, pk: drillKey(x.name), text: x.why || x.name, sev: 'unknown', dim: '' } as Problem); };
   const SRC = $derived(fact('service.sources', so)), CAP = $derived(fact('service.capabilities', so)), LIM = $derived(fact('service.limitations', so));
   // cold test 14 C11: Route a service through this gateway picks the service in a dialog, then opens that service's own
   // builder (its page in edit mode, where it runs) with the route already added: never an empty builder of no service

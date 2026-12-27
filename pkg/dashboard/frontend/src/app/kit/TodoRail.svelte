@@ -25,10 +25,8 @@
   import ModelRail from './ModelRail.svelte';
   import FixFlow from './FixFlow.svelte';
   import ChangeSum from './ChangeSum.svelte';
-  import { withQ, pathOf, localStamp, decisionHref, pageParam } from './kit.ts';
+  import { withQ, pathOf, localStamp, pageParam } from './kit.ts';
   import Pager from './Pager.svelte';
-  import { draftHref } from '../data/flows/reads.ts';
-  import { hrefFor } from '../router.ts';
   import { actorWord } from '../../lib/format.ts';
   import { svcLink } from './selection.ts';
   import { fixAllSpec, promptOf, type Decision as KitDecision } from './prompts.ts';
@@ -38,9 +36,8 @@
   import { problemsOf } from '../data/delivery.ts';
   import { live } from '../../lib/live.svelte.ts';
   import Waiting from './Waiting.svelte';
-  import { attention, att, badge, refreshAttention, replacedSaid, sumSaid, fixKey, DECIDE_ORDER, inDecideOrder, type Attention, type AttItem } from '../data/attention.svelte.ts';
-  import { previewItem } from '../data/previewTodo.ts';
-  import { decisionOfRow, draftOfRow, fixOfRow, reviewOfRow, todoKeyOfRow } from '../data/factRows.ts';
+  import { attention, att, badge, refreshAttention, replacedSaid, sumSaid, fixKey, DECIDE_ORDER, inDecideOrder, rowItem, type Attention, type AttItem } from '../data/attention.svelte.ts';
+  import { todoKeyOfRow } from '../data/factRows.ts';
   import { figAttrs, type FigId } from '../data/figures.ts';
   import FactFig from './FactFig.svelte';
   import { fact, factsSettled, type Fact, type FactRow, type FactScope as FactAt } from '../data/fact.svelte.ts';
@@ -49,7 +46,6 @@
   import { ui } from '../ui.svelte.ts';
   import { undoAct, objRef, teamRef } from './acting.ts';
   import { findingKey } from '../data/facts.ts';
-  import { PLATFORM } from '../../lib/session.svelte.ts';
   // onhi: hovering or focusing an item lights its service on the map; the first Fix item is lit on arrival.
   // model: the attention answer to draw (the store's by default); near: the node selected on the map narrows the list to
   // it; picked: that node's name and the way back to the whole fleet
@@ -80,21 +76,6 @@
   const pageAt = (p: number, open: boolean) => (open ? { offset: (p - 1) * PER, rows: PER } : { offset: 0, rows: SHOWN });
   const FDp = $derived(fact('todo.decide', { ...sc, ...pageAt(pd, all.decide) })), FFp = $derived(fact(FIX, { ...sc, ...pageAt(pf, all.fix) }));
   const FRp = $derived(fact('todo.review', { ...sc, ...pageAt(pr, true) }));
-  // rowItem: a served row the attention model does not hold yet, drawn in its own words (todo.decide: '<ns>/<name> <service>
-  // <version> <environment>', a decision the server says the caller may answer, so it offers its Review (round 3, item 8);
-  // todo.fix: the finding's drill key; todo.review: '<draft id> <kind> <name>' or review:ci)
-  function rowItem(r: FactRow, group: AttItem['group']): AttItem {
-    if (group === 'decide') { const { key: k, ns, name, svc, ver, env } = decisionOfRow(r); return { key: k, group, svc, ver, env, title: `${[svc, ver].filter(Boolean).join(' ')} waits for a person at ${env}`, why: '', href: decisionHref(ns || name, name), acts: [[`approve:${k}`, 'Approve']] }; }
-    if (group === 'fix') { const { key: k, svc } = fixOfRow(r); return { key: `fix:${k}`, group, svc, title: `${svc}: open its findings`, why: '', href: withQ(pathOf(), { drill: k, dp: '', df: '', dk: '' }), acts: [], keeps: WAITS }; }
-    const v = reviewOfRow(r);
-    // the installation ladder proposal the reader may confirm (todo.review 'ladder:<digest>'): its one signed confirmation
-    if (v.type === 'ladder') return { key: v.key, group, svc: '', title: 'Confirm the new environment', why: 'One signed confirmation adds it', href: '#/delivery', acts: [[v.key, 'Confirm']], owner: PLATFORM };
-    // a preview the reader asked for
-    if (v.type === 'preview') return previewItem(v.preview);
-    if (v.type === 'ci') return { key: v.key, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories'), acts: [] };
-    const { kind, name } = draftOfRow(r);
-    return { key: `draft:${v.key}`, group, svc: '', title: `Review the draft: ${kind} ${name}`, why: '', href: draftHref({ kind, name }), acts: [] };
-  }
   const keep = (x: AttItem) => (!near || near.has(x.svc)) && (!of || of.keep(x));
   // R11-01: once a part's fact has answered, its list IS that fact's rows, in the server's order: a row the model holds
   // draws that item, a row it does not hold yet draws the row's own words (rowItem). A part still read, or one Pacto could
@@ -102,7 +83,8 @@
   // A decision a newer version replaced is no row of todo.decide (it counts nothing): it is listed right after the row of the
   // newer version it names, so the reader sees what the newer one ships in its place.
   // rows: the part's served rows once known, null while read or unknown (the model's items then, under a figure that says so)
-  // a row names its item by the one row reader (todoKeyOfRow), the key the attention model keeps its items by
+  // a row names its item by the one row reader (todoKeyOfRow), the key the attention model keeps its items by; a row of a
+  // page past the model's own read draws in its own words (attention.svelte.ts rowItem, the model's one fallback)
   const byRows = (rows: readonly FactRow[] | null, items: readonly AttItem[], group: AttItem['group']): AttItem[] =>
     rows ? rows.flatMap((r) => { const k = todoKeyOfRow(group, r), x = items.find((y) => y.key === k) ?? rowItem(r, group); return [x, ...items.filter((y) => y.newer && y.svc === x.svc && y.newer === x.ver)]; }) : [...items];
   const decItems = $derived(decide ? decide.items : M?.decide ?? []);

@@ -20,7 +20,7 @@
   import { problemsOf, itemPk, type DrillFinding } from '../../data/shell/home.ts';
   import { causeOf, sentenceOf, addsNumbers, type AttItem } from './cause.ts';
   import { nextStepOf, checkStepOf, fixActionOf } from '../../data/fix.ts';
-  import { svcOf, findingName } from '../../data/shell/home.ts';
+  import { svcOf, findingName, drillKey, dimOf } from '../../data/shell/home.ts';
   import { teamKey } from '../../data/shell/identity.ts';
   import { withQ } from '../../kit/kit.ts';
   import type { ProductNeighborhood } from '../../data/shell/types.ts';
@@ -58,7 +58,7 @@
   const nextTo = $derived(own ? step.href : c.fixTo || step.href);
   const nextSay = $derived(own || !c.next ? step.label : c.next);
   const kids = $derived(f0 ? [] : checks.filter((x) => !it.entity?.key || x.target === it.entity.key));
-  const kidHref = (x: DrillFinding) => withQ(pathOf(), { drill: `checks:${svcOf(it)}:runtime`, dp: 'fleet,svc', df: String(checks.indexOf(x)), dk: '' });
+  const kidHref = (x: DrillFinding) => withQ(pathOf(), { drill: drillKey(svcOf(it), dimOf('non-compliant')), dp: 'fleet,svc', df: String(checks.indexOf(x)), dk: '' });
   // a selected check names its own place and observer: the attention item's would describe another target
   const facts = $derived(f0 ? c.facts.filter(([k]) => k !== 'Where' && k !== 'Seen by') : c.facts);
   const why = $derived(f0?.message ? sentenceOf(f0.message) : c.sentence);

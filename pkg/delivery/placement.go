@@ -300,7 +300,7 @@ func placementRefusal(in PlacementInput, p Placement) string {
 		switch {
 		case o.Team == "":
 			return "namespace " + ns + " holds workloads of an unknown owner"
-		case o.Team == in.Owner || p.Provenance == PlacementDeclared:
+		case contract.SameTeam(o.Team, in.Owner) || p.Provenance == PlacementDeclared:
 		default:
 			return "namespace " + ns + " belongs to " + o.Service + " (" + o.Team + ")"
 		}
@@ -400,7 +400,7 @@ func placeByPacto(in PlacementInput) (Placement, bool, string) {
 	var notes []string
 	for _, p := range in.Pactos {
 		c, ns := p.Status.Contract, p.Metadata.Namespace
-		if c == nil || c.ServiceName != in.Service.Name || c.Owner == nil || c.Owner.Team != in.Owner {
+		if c == nil || c.ServiceName != in.Service.Name || c.Owner == nil || !contract.SameTeam(c.Owner.Team, in.Owner) {
 			continue
 		}
 		if repo := contract.OCIRepository(c.ResolvedRef); repo != in.BundleRepository {

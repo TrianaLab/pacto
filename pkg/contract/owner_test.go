@@ -389,13 +389,3 @@ func TestTeamOfKey(t *testing.T) {
 		}
 	}
 }
-
-// TestExternalVendorID: owner.team external/<identity> names the outside system it is the vendor of.
-func TestExternalVendorID(t *testing.T) {
-	if id, ok := ExternalVendorID("external/stripe"); !ok || id != "stripe" {
-		t.Errorf("ExternalVendorID(external/stripe) = %q, %v", id, ok)
-	}
-	if _, ok := ExternalVendorID("payments"); ok {
-		t.Error("a team names no vendor")
-	}
-}

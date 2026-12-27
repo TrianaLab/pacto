@@ -93,7 +93,8 @@ func decisionAsk(in Input, d Decision) Asked {
 	return ask(in, decisionRow(d), "stage:"+d.Service+"/"+d.Environment, "decide")
 }
 
-// previewAsk is a preview row asking its requester (withdraw is the author's, MayOf) to try it, then publish or discard it.
+// previewAsk is a preview row asking its requester (withdraw is the author's, MayOfObject) to try it, then publish or
+// discard it.
 func previewAsk(row, requester string) Asked {
-	return Asked{Row: row, Owner: Ownership{Teams: []string{requester}, Known: true}, Verb: "withdraw"}
+	return Asked{Row: row, Owner: Ownership{Author: requester, Known: true}, Verb: "withdraw"}
 }

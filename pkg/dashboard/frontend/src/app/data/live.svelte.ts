@@ -3,6 +3,7 @@
 // A new snapshot empties the answer cache; the page re-reads in place unless the reader is editing a field in a live
 // region, where it waits until they leave the field (lib/live.svelte.ts holds that state, the top bar's "New data
 // available" and the 30 s announcement throttle). ?live=0 keeps the poll paused (the journeys and screenshots read a still page).
+import { sameOwner } from '../../lib/team.ts';
 import { api } from '../../lib/api.ts';
 import { live, observe, editing } from '../../lib/live.svelte.ts';
 import { setSnapshot, forget } from './core.ts';
@@ -65,8 +66,9 @@ export const OWN_MS = 15000;
 let ownAt = 0;
 export const markOwn = (now = Date.now()) => { ownAt = now; };
 export function announceMoved(key: string, sc: { team?: string }, was: number, now: number, at = Date.now()): string {
-  const mine = showing.teams.length ? showing.teams.map(ownerKey).join(',') : '';
-  if (key !== 'todo.view' || (sc.team ?? '') !== mine || at - ownAt < OWN_MS) return '';
+  // the reader's own teams, each by the one owner comparison (sameOwner): team:payments-team is the team:payments shown
+  const mine = showing.teams.map(ownerKey), read = (sc.team ?? '').split(',').filter(Boolean);
+  if (key !== 'todo.view' || read.length !== mine.length || !read.every((k, i) => sameOwner(k, mine[i])) || at - ownAt < OWN_MS) return '';
   const d = now - was, said = `${d > 0 ? plural(d, 'new thing') + ' to do' : plural(-d, 'thing') + ' left your to-do'}: Pacto read a change nobody on this page made. Your to-do is ${now} now.`;
   toast(said, 8000);
   return said;

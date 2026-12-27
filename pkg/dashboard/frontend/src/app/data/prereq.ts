@@ -21,7 +21,7 @@ export type PBlock = { name: string; values: Readonly<Record<string, string>>; o
 // cold test 17 B2: id tells two findings of one block apart (one per host and environment set); who is the owning team in
 // words ("team bookings", or "the owner of edge-gateway" when Pacto read no owner); short is the finding in a few words, for
 // the one combined status a dependency row shows (routeSaid)
-export type Prereq = { id: string; code: 'HostNeedsDnsRecord' | 'GatewayNotRunning' | 'WorkloadNeedsTls' | 'GatewayCertMissing'; block: string; env?: string; host?: string; text: string; fix: string; solved: string; state: 'open' | 'resolved'; team: string; who: string; short: string; action: string; href: string; request: string; use?: { block: string; host: string } };
+export type Prereq = { id: string; code: 'HostNeedsDnsRecord' | 'GatewayNotRunning' | 'WorkloadNeedsTls' | 'GatewayCertMissing'; block: string; env?: string; host?: string; text: string; fix: string; solved: string; state: 'open' | 'resolved'; team: string; unread?: boolean; who: string; short: string; action: string; href: string; request: string; use?: { block: string; host: string } };
 // what is read of a gateway service: the environments its Stages deliver to (envs), the ones a target reports it running in
 // (running; absent: not read, so envs stands in), the hosts its certificates cover, its owner and its base domain per environment
 // a finding's state in the one set of words every surface draws: open (a warning, with its ask) or resolved
@@ -85,7 +85,7 @@ const isRoute = (b: PBlock | undefined) => !!b && ('gateway' in b.values || 'vis
 // delivered: the blocks already run in envs (the service page), so the words say what fails now, never "before you deliver"
 // platform: the team that owns the installation's DNS (the certificate offering's owner, 'platform' when unread)
 export function prereqsOf(blocks: readonly PBlock[], o: { svc: string; envs: readonly string[]; gateways?: Readonly<Record<string, GwRead | undefined>>; delivered?: boolean; platform?: string; owner?: string }): Prereq[] {
-  return prereqsRaw(blocks, o).map((p) => ({ ...p, id: [p.code, p.block, p.env ?? '', p.host ?? ''].join(':'), who: p.team === o.svc || o.gateways?.[p.team] ? `the owner of ${p.team}` : teamWords(p.team) }));
+  return prereqsRaw(blocks, o).map((p) => ({ ...p, id: [p.code, p.block, p.env ?? '', p.host ?? ''].join(':'), who: p.unread ? `the owner of ${p.team}` : teamWords(p.team) }));
 }
 function prereqsRaw(blocks: readonly PBlock[], o: Parameters<typeof prereqsOf>[1]): Omit<Prereq, 'id' | 'who'>[] {
   const by = new Map(blocks.map((b) => [b.name, b]));
@@ -98,7 +98,7 @@ function prereqsRaw(blocks: readonly PBlock[], o: Parameters<typeof prereqsOf>[1
     // (a gateway serves its certificate, so only a block the app connects to as a client takes the workload change)
     if (host && issuer && t && !isRoute(t) && (famOf(t.offering || t.name) || portOf(t.offering || t.name))) {
       const x = tlsRecord(o.svc, b.name, host, issuer, t.name), vs = tlsVars(x, { offering: t.offering || t.name }), own = o.owner || o.svc;
-      out.push({ code: 'WorkloadNeedsTls', block: b.name, state: 'open', short: `the workload change for ${b.name} is not seen yet`, solved: `${o.svc} no longer connects to ${t.name} over ${b.name}`, team: own, action: 'Copy the workload change', href: detailHref(o.owner ? 'team' : 'svc', own),
+      out.push({ code: 'WorkloadNeedsTls', block: b.name, state: 'open', short: `the workload change for ${b.name} is not seen yet`, solved: `${o.svc} no longer connects to ${t.name} over ${b.name}`, team: own, unread: !o.owner, action: 'Copy the workload change', href: detailHref(o.owner ? 'team' : 'svc', own),
         request: `Change ${tlsChangeWords(x, vs)}: ${vs.map((v) => `${v.name}=${v.value}`).join(', ')}. The snippet for each environment is under What the app receives on ${o.svc} uses ${t.name}.`,
         text: `Pacto does not edit your workload: until ${tlsChangeWords(x, vs)}, ${o.svc} connects to ${t.name} without checking its certificate. Pacto cannot see the mount yet, so this stays open after you deliver.`,
         fix: `Copy the snippet under What the app receives on ${o.svc} uses ${t.name}, one for each environment, into the workload of ${o.svc}.` });
@@ -123,7 +123,7 @@ function prereqsRaw(blocks: readonly PBlock[], o: Parameters<typeof prereqsOf>[1
     const byHost = new Map<string, string[]>();
     for (const e of o.envs.length ? o.envs : ['']) { const h = (e && b.hosts?.[e]) || host; if (h && !h.includes('*')) byHost.set(h, [...(byHost.get(h) ?? []), e].filter(Boolean)); }
     const inEnvs = (es: readonly string[]) => (es.length ? ` in ${andList([...es])}` : '');
-    if (g?.certs) for (const [h, es] of byHost) if (!g.certs.some((x) => covers(x, h))) out.push({ code: 'GatewayCertMissing', block: b.name, host: h, ...(es.length ? { env: es.join(',') } : {}), state: 'open', short: `no certificate of ${gw} covers ${h}`, solved: `${gw} has a certificate for ${h}`, team: owner, action: ask, href,
+    if (g?.certs) for (const [h, es] of byHost) if (!g.certs.some((x) => covers(x, h))) out.push({ code: 'GatewayCertMissing', block: b.name, host: h, ...(es.length ? { env: es.join(',') } : {}), state: 'open', short: `no certificate of ${gw} covers ${h}`, solved: `${gw} has a certificate for ${h}`, team: owner, unread: !g?.owner, action: ask, href,
       request: `Please add a certificate for ${h} to ${gw}: ${possessive(o.svc)} address https://${h}/${inEnvs(es)} goes through ${gw}, ${g.certs.length ? `whose certificates cover only ${andList([...g.certs])}` : 'which has no certificate'}.`,
       text: `https://${h}/ goes through ${gw}, and ${g.certs.length ? `its certificates cover only ${andList([...g.certs])}` : `${gw} has no certificate`}: TLS fails for ${h}${inEnvs(es)} until one covers it.`, fix: `${ask} for a certificate that covers ${h}.` });
     if (g?.domains) for (const [h, es] of byHost) {
@@ -138,7 +138,7 @@ function prereqsRaw(blocks: readonly PBlock[], o: Parameters<typeof prereqsOf>[1
     const not = placed.length === miss.length ? `${gw} is delivered to ${andList(miss)}, but no target reports it running there yet` : `${gw} does not run in ${andList(miss)} yet`;
     // the addresses that wait, each environment's own (said once when they are the same)
     const at = [...byHost].filter(([, es]) => !es.length || es.some((e) => miss.includes(e))).map(([h]) => `https://${h}/`), addr = `${possessive(o.svc)} address${at.length ? ` ${andList(at)}` : ''}`;
-    return miss.length ? [...out, { code: 'GatewayNotRunning', block: b.name, env: miss.join(','), state: 'open', short: `${gw} not running${inEnvs(miss)} yet`, solved: `${addr} no longer waits for ${gw} in ${andList(miss)}`, team: owner, action: ask, href,
+    return miss.length ? [...out, { code: 'GatewayNotRunning', block: b.name, env: miss.join(','), state: 'open', short: `${gw} not running${inEnvs(miss)} yet`, solved: `${addr} no longer waits for ${gw} in ${andList(miss)}`, team: owner, unread: !g?.owner, action: ask, href,
       request: `Please ${placed.length === miss.length ? 'start' : 'deliver'} ${gw} in ${andList(miss)}: ${addr} answers there only once ${gw} runs there.`,
       text: `${addr} answers in ${andList(miss)} only once ${gw} runs there: ${not}.`, fix: `${ask} to ${placed.length === miss.length ? 'start' : 'deliver'} ${gw} in ${andList(miss)}.` }] : out;
   });

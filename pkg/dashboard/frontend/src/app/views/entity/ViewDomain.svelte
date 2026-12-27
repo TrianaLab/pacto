@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { drillKey } from '../../data/shell/home.ts';
   import { rowText } from '../../data/factRows.ts';
   import { teamOwnerKey } from '../../../lib/team.ts';
   import { glyphOf } from '../../data/states.ts';
@@ -34,7 +35,7 @@
   // the teams that carry it are the served teams.attention in the domain's scope (pkg/facts, one key per population): the
   // fold's count and its tiles are one answer; the page's teams read only sizes each tile by its services
   const TA = $derived(fact('teams.attention', { domain: m.name }));
-  const dn = (x: DomSide) => ({ label: x.name, sub: plural(x.n, 'dependency', 'dependencies'), tone: x.bad ? 'err' : 'none', ent: x.key ? 'dom:' + x.key : undefined, href: x.key ? detailHref('dom', x.key) : undefined, pk: x.bad && worst ? 'checks:' + worst : undefined, edge: { label: `${plural(x.n, 'call')}${x.bad ? ` · ✕ ${x.bad} broken` : ''}`, tone: x.bad ? 'err' : 'none' } });
+  const dn = (x: DomSide) => ({ label: x.name, sub: plural(x.n, 'dependency', 'dependencies'), tone: x.bad ? 'err' : 'none', ent: x.key ? 'dom:' + x.key : undefined, href: x.key ? detailHref('dom', x.key) : undefined, pk: x.bad && worst ? drillKey(rowText(worst)) : undefined, edge: { label: `${plural(x.n, 'call')}${x.bad ? ` · ✕ ${x.bad} broken` : ''}`, tone: x.bad ? 'err' : 'none' } });
   // the teams treemap: one tile per team by the domain's services it owns, the unowned ones hatched
   const tilesOf = (rows: readonly string[]) => rows.map((name) => m.teams.find((t) => t.name === name) ?? { name, key: name, n: 1 }).map((t) => ({ v: Math.max(1, t.n), name: t.name, sub: plural(t.n, 'service'), cls: t.key ? '' : 'unowned', href: t.key ? detailHref('team', t.name) : t.name === 'Owner unknown' ? '#/?group=team' : detailHref('team', ''), ent: t.key ? teamOwnerKey(t.name) : undefined, tip: `${t.name}: ${plural(t.n, 'service')} in ${m.name}` }));
   const specOf = (L: readonly string[], R: readonly string[]) => ({ center: { label: m.name, sub: `${factSaid(D)} · ✕ ${factSaid(E)} ▲ ${factSaid(W)}`, tone: E.state !== 'known' ? 'unknown' : E.total ? 'err' : 'accent', ent: 'dom:' + m.name }, lt: 'Called by', rt: 'Calls', left: sideOf(L, m.calledBy).map(dn), right: sideOf(R, m.calls).map(dn) });

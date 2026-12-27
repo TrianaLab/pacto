@@ -11,6 +11,7 @@ import { requestEdit, type Off, type Gp, type Tune } from '../../data/builder/re
 import type { Refusal } from '../../data/errors.ts';
 import { andList, plural } from '../../kit/kit.ts';
 import { keptFor } from '../../../lib/format.ts';
+import { sameTeam } from '../../../lib/team.ts';
 import * as store from '../../data/draftStore.ts';
 import { pendingRows } from '../../data/builder/catalog.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
@@ -379,7 +380,7 @@ export function ownEdit(s: CNode): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const b = s.base;
   if (!s.pub || !b) return out;
-  if (s.owner && s.owner !== b.owner) out.owner = s.owner;
+  if (s.owner && !sameTeam(s.owner, b.owner)) out.owner = s.owner;
   if (s.domain && s.domain !== b.domain) out.domain = s.domain;
   const was = new Set((b.ports ?? []).map(ifaceKey)), now = new Set((s.ports ?? b.ports ?? []).map(ifaceKey));
   const gone = (b.ports ?? []).filter((p) => !now.has(ifaceKey(p))).map((p) => p.name);

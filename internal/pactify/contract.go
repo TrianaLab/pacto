@@ -987,7 +987,7 @@ func joinInts(ns []int) string {
 // that form, never a second reading of its own.
 func OwnerHint(team string) string {
 	name := contract.TeamName(team)
-	if name == "" || name == team {
+	if name == "" || contract.InTeamForm(team) {
 		return ""
 	}
 	return fmt.Sprintf("owner %q repeats that it is a team: owner.team is the team's bare name, so write %q", team, name)

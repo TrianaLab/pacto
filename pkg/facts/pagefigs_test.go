@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -203,7 +204,7 @@ func TestTeamDomains(t *testing.T) {
 		if sv.Owner.Team == "" || sv.BusinessDomain == "" {
 			continue
 		}
-		f, err := facts.Compute(in, "team.domains", facts.Scope{Object: "team:" + sv.Owner.Team})
+		f, err := facts.Compute(in, "team.domains", facts.Scope{Object: contract.Owner{Team: sv.Owner.Team}.KeyString()})
 		if err != nil || !slices.Contains(f.Rows, sv.BusinessDomain) {
 			t.Fatalf("team %s: %v %v, want %s among them", sv.Owner.Team, f.Rows, err, sv.BusinessDomain)
 		}

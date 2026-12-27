@@ -428,7 +428,7 @@ func (p policyPlanner) references(ctx context.Context, c block.Change) ([]refusa
 	declared, _ := anypath.Get(settings, "declare", "teams").(map[string]any)
 	for _, t := range teams {
 		// one form on both sides (RC38): team:payments-team names the payments team Settings declares as payments
-		if len(declared) > 0 && !slices.ContainsFunc(slices.Collect(maps.Keys(declared)), func(d string) bool { return contract.TeamName(d) == contract.TeamName(t) }) {
+		if len(declared) > 0 && !slices.ContainsFunc(slices.Collect(maps.Keys(declared)), func(d string) bool { return contract.SameTeam(d, t) }) {
 			out = append(out, *refusal.New(refusal.NotFound, "approvers", "the team "+t+" is not one of declare.teams in Settings: name a team it lists"))
 		}
 	}

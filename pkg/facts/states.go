@@ -1,5 +1,7 @@
 package facts
 
+import "github.com/trianalab/pacto/v5/pkg/fleet"
+
 // The server's state words (convergence round 2: domain state comes from the
 // server). What a state word of a record Pacto serves means for the
 // dashboard (an operation's Held, a gate result's accepted, a data box's
@@ -292,12 +294,7 @@ var States = map[string]map[string]Meaning{
 	},
 	// RC06: what every page used to word and tone in a table of its own. An attention category's dimension (the drill
 	// key's checks:<service>:<dimension>) and its check's name, the same on every page
-	"attention.dimension": {
-		"non-compliant": m("", "runtime"), "invalid": m("", "contract"), "health": m("", "health"), "out-of-range": m("", "deps"), "undeclared": m("", "deps"),
-		"unresolved": m("", "deps"), "readiness": m("", "readiness"), "knowledge": m("", "knowledge"), "stale": m("", "evidence"), "unknown": m("", "evidence"),
-		"unowned": m("", "owner"), "cluster": m("", "cluster"), "lifecycle": m("", "lifecycle"), "golden-path": m("", "template"), "provisioning": m("", "provisioning"),
-		"cross-environment": m("", "environments"), "vulnerability": m("", "security"),
-	},
+	"attention.dimension": dimensionStates(),
 	"attention.check": {
 		"non-compliant": m("", "Runtime conforms"), "invalid": m("", "Contract valid"), "health": m("", "Health"), "out-of-range": m("", "Dependencies in range"),
 		"undeclared": m("", "Dependencies in range"), "unresolved": m("", "Dependencies in range"), "readiness": m("", "Readiness"), "knowledge": m("", "Contract complete"),
@@ -329,4 +326,13 @@ var States = map[string]map[string]Meaning{
 	"target.mark": {"current": m("ok", "✓"), "rolling": m("run", "→"), "held": m("warn", "▲"), "unknown": m("unknown", "?"), "*": m("unknown", "?"), "": m("unknown", "?")},
 	// a temporary environment's phase: its word (the hint names the environment, in the view)
 	"previewPhase.state": {"ready": m("ok", "ready", "ready"), "failed": m("err", "did not start", "failed"), "starting": m("wait", "starting"), "*": m("unknown", "state unknown")},
+}
+
+// dimensionStates is fleet's one dimension table as States words: the dimension a drill key names for each category.
+func dimensionStates() map[string]Meaning {
+	out := map[string]Meaning{}
+	for c, d := range fleet.AttentionDimensions() {
+		out[c] = m("", d)
+	}
+	return out
 }

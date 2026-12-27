@@ -2808,7 +2808,7 @@ type ownerClaimSet struct {
 // has reports whether o is already one of the claims, by the identity add uses.
 func (c *ownerClaimSet) has(o contract.Owner) bool {
 	if k := o.KeyString(); k != "" {
-		return slices.Contains(c.keys, k)
+		return slices.ContainsFunc(c.keys, func(x string) bool { return contract.SameOwnerKey(x, k) })
 	}
 	return ownerSeen(c.keyless, o)
 }
@@ -2818,7 +2818,7 @@ func (c *ownerClaimSet) add(o contract.Owner) {
 		return
 	}
 	if k := o.KeyString(); k != "" {
-		if !slices.Contains(c.keys, k) {
+		if !slices.ContainsFunc(c.keys, func(x string) bool { return contract.SameOwnerKey(x, k) }) {
 			c.keys = append(c.keys, k)
 		}
 		return

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sameOwner } from '../../../lib/team.ts';
   import type { FactRow } from '../../data/fact.svelte.ts';
   import { rowText } from '../../data/factRows.ts';
   import { ownerKey } from '../../kit/scope.ts';
@@ -34,7 +35,7 @@
   // a page of the served rows (kit/FactList), each dressed by the map's group of that name
   const rankOf = (rows: readonly FactRow[]) => rows.map(rowText).map((n) => ({ n, g: G.find((x) => nm(x) === n) }));
   // a team row of the served teams.attention, dressed by the map's team row of that name
-  const teamOf = (n: string) => T.find((x) => x.k === n || x.key === ownerKey(n));
+  const teamOf = (n: string) => T.find((x) => x.k === n || sameOwner(x.key, ownerKey(n)));
   const G = $derived([...all].filter((g) => !isSpecial(g)).sort((a, b) => b.attention.errors - a.attention.errors || b.attention.warnings - a.attention.warnings || b.services - a.services));
   const K: Record<string, string> = { domain: 'dom', team: 'team', env: 'stage' };
   // R11-01 (RC12): a row's ✕ and ▲ are the served facts services.error and services.warning of its team, domain or
