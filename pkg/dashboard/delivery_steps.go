@@ -517,14 +517,7 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 	out := []StepGateResult{}
 	d := decisionsOf(j.approvals)
 	byType := gateVerdicts(j.verdicts)
-	if (j.asked || d.approved != nil || d.rejected != nil) && !slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == GateTypePerson }) {
-		// a change held for a person on a step whose level lets changes go on their own (a gate it failed made a person
-		// necessary), or one a person decided: the person's gate is listed, so a recorded approval is never left out
-		gates = append(slices.Clip(gates), SegmentGate{Type: GateTypePerson, Rule: "A person approves: this change needs one"})
-		slices.SortStableFunc(gates, func(a, b SegmentGate) int {
-			return cmp.Compare(slices.Index(mapGateOrder, a.Type), slices.Index(mapGateOrder, b.Type))
-		})
-	}
+	gates = withChangeGates(gates, j)
 	for _, g := range gates {
 		out = append(out, gateResult(g, byType[g.Type], d, j))
 	}
@@ -538,6 +531,22 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 		out = append(out, verdictGate(t, v))
 	}
 	return out
+}
+
+// withChangeGates is gates with the gate the judged change adds (RC10): a change held for a person on a step whose
+// level lets changes go on their own (a gate it failed made a person necessary), or one a person decided, lists the
+// person's gate, so a recorded approval is never left out. The step evaluation (judgeGates) and the ladder step's fold
+// of its Stages (segmentOf) both read it, so the map counts the Stages that judge it as their evaluations do.
+func withChangeGates(gates []SegmentGate, j gateJudgement) []SegmentGate {
+	d := decisionsOf(j.approvals)
+	if !(j.asked || d.approved != nil || d.rejected != nil) || slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == GateTypePerson }) {
+		return gates
+	}
+	gates = append(slices.Clip(gates), SegmentGate{Type: GateTypePerson, Rule: "A person approves: this change needs one"})
+	slices.SortStableFunc(gates, func(a, b SegmentGate) int {
+		return cmp.Compare(slices.Index(mapGateOrder, a.Type), slices.Index(mapGateOrder, b.Type))
+	})
+	return gates
 }
 
 // resultRank orders a gate's results worst first: the one a folded gate reads.

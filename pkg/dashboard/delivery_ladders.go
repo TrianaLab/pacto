@@ -3,6 +3,7 @@ package dashboard
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -312,12 +313,13 @@ func deliveryLadders(stages []delivery.StageObject, ops []delivery.OperationObje
 	}
 	production := v.Production()
 	opsOf := operationsByStage(ops)
+	release, _ := stepOps(ops)
 	out := make([]DeliveryLadder, 0, len(order))
 	for _, id := range order {
 		a := accs[id]
 		a.ladder.Services = len(a.services)
 		for i := 1; i < len(a.ladder.Stations); i++ {
-			a.ladder.Segments = append(a.ladder.Segments, segmentOf(a.ladder.Stations[i-1], a.ladder.Stations[i], a.into[i], production, opsOf, minScores))
+			a.ladder.Segments = append(a.ladder.Segments, segmentOf(a.ladder.Stations[i-1], a.ladder.Stations[i], a.into[i], production, opsOf, release, minScores))
 		}
 		out = append(out, a.ladder)
 	}
@@ -400,7 +402,7 @@ func operationsByStage(ops []delivery.OperationObject) map[string][]*delivery.Op
 
 // segmentOf is the step from to to: the gates its Stages run, one per type,
 // each judged from their open operations.
-func segmentOf(from, to string, into []*delivery.StageObject, production []string, opsOf map[string][]*delivery.OperationObject, minScores map[string]int) LadderSegment {
+func segmentOf(from, to string, into []*delivery.StageObject, production []string, opsOf, release map[string][]*delivery.OperationObject, minScores map[string]int) LadderSegment {
 	seg := LadderSegment{From: from, To: to, Stages: len(into), Gates: []SegmentGate{}}
 	byType := map[string]*SegmentGate{}
 	states, holds, mixed := map[string]string{}, map[string]int{}, map[string]bool{}
@@ -410,7 +412,13 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 	undeclared, lo, hi := 0, -1, -1
 	for _, st := range into {
 		key := delivery.StageKey(st.Metadata, st.Metadata.Name)
-		for _, g := range stageGates(st, production, minScores) {
+		// the Stage's own gates and the one its judged change adds (withChangeGates): the step evaluation's, so the
+		// step's gates are ONE fold of its Stages' evaluations (RC10)
+		own := stageGates(st, production, minScores)
+		if op := candidateOf(st, release[key]); op != nil {
+			own = withChangeGates(own, judgementOf(op, st.Spec.Environment, ""))
+		}
+		for _, g := range own {
 			if g.Type == GateTypeReadiness {
 				if m, ok := minScores[delivery.StageKey(st.Metadata, st.Metadata.Name)]; !ok {
 					undeclared++
@@ -428,6 +436,12 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 			byType[g.Type] = &g
 		}
 		seg.Held += judgeAll(states, holds, stageGates(st, production, minScores), opsOf[delivery.StageKey(st.Metadata, st.Metadata.Name)])
+	}
+	// waves and an error budget are one progressive rollout (GateGroups): a Stage runs it once whichever it declares
+	if w, b := byType[GateTypeWaves], byType[GateTypeBudget]; w != nil && b != nil {
+		on := maps.Clone(w.on)
+		maps.Copy(on, b.on)
+		w.on, b.on, w.Stages, b.Stages = on, on, len(on), len(on)
 	}
 	for _, t := range gateTypeOrder {
 		g := byType[t]

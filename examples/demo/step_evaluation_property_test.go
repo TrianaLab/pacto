@@ -80,9 +80,21 @@ func stepSurfacesAgree(t *testing.T, s demoScale) {
 	ladderOf := laddersSaid(t, h, get)
 	callersOf := callersSaid(t, h, get)
 	n, withConsumers, onLadder := 0, 0, 0
-	judged, listed := map[string][]string{}, map[string][]string{}
+	// RC10: a ladder step's gates are ONE fold of its Stages' step evaluations: each gate the map lists on the step is
+	// run by exactly the Stages whose own evaluation judges it (ladder.checks' stages), and no Stage judges a gate of a
+	// sibling Stage (a step read over every Stage of the service into the environment, the union a second path makes)
+	ran, listed := map[string]map[string]int{}, map[string]map[string]int{}
 	seen := map[string]bool{}
 	for _, st := range everyStage(t, h, d) {
+		if lg := ladderOf(st); lg != nil {
+			listed[lg.name] = lg.stages
+			if ran[lg.name] == nil {
+				ran[lg.name] = map[string]int{}
+			}
+			for _, g := range stageGateTypes(st.Gates) {
+				ran[lg.name][g]++
+			}
+		}
 		obj := st.Service + "/" + st.Environment
 		if seen[obj] {
 			continue
@@ -105,13 +117,11 @@ func stepSurfacesAgree(t *testing.T, s demoScale) {
 		// judges: the platform's are the same gates, and each gate the Stage adds is one the ladder step lists
 		if lg := ladderOf(st); lg != nil {
 			onLadder++
-			listed[lg.name] = lg.all
 			mine := gateTypes(st.Gates, func(g dashboard.StepGateResult) bool { return g.Platform })
 			if !slices.Equal(mine, lg.platform) {
 				t.Errorf("%s: the ladder step %s lists the platform's gates %v, the Stage judges %v", obj, lg.name, lg.platform, mine)
 			}
 			for _, g := range gateTypes(st.Gates, func(g dashboard.StepGateResult) bool { return true }) {
-				judged[lg.name] = append(judged[lg.name], g)
 				if !slices.Contains(lg.all, g) {
 					t.Errorf("%s: the Stage judges the %s gate, the ladder step %s lists only %v", obj, g, lg.name, lg.all)
 				}
@@ -158,11 +168,11 @@ func stepSurfacesAgree(t *testing.T, s demoScale) {
 		}
 		n++
 	}
-	// and the ladder step lists no gate none of the Stages on it judges: its gates are the Stages' gates, each once
-	for obj, all := range listed {
-		j := slices.Compact(slices.Sorted(slices.Values(judged[obj])))
-		if !slices.Equal(j, all) {
-			t.Errorf("the ladder step %s lists %v, the Stages on it judge %v", obj, all, j)
+	// and the ladder step's gates, each with the Stages that run it, are the Stages' own evaluations folded: no gate
+	// none of them judges, none a Stage judges for a sibling
+	for obj, stages := range listed {
+		if !maps.Equal(stages, ran[obj]) {
+			t.Errorf("the ladder step %s lists gates run by %v Stages, the Stages on it judge %v", obj, stages, ran[obj])
 		}
 	}
 	if n < 20 || withConsumers == 0 || onLadder < 20 {
@@ -217,6 +227,22 @@ var countedConsumers = regexp.MustCompile(`\b(\d+) consumers?\b`)
 type ladderGates struct {
 	name          string
 	all, platform []string
+	// stages is how many Stages run each gate (ladder.checks and ladder.checksAfter, the row's stages)
+	stages map[string]int
+}
+
+// stageGateTypes is each gate type a Stage's evaluation judges once, before or after release, waves and an error budget
+// as one rollout: a gate the Stage does not run (nothere: a sibling Stage on the step runs it) is not the Stage's, and a
+// gate a verdict names that the step draws no gate for is listed by its own name, as the ladder lists none for it.
+func stageGateTypes(gs []dashboard.StepGateResult) []string {
+	var out []string
+	for _, g := range gs {
+		if g.Name == "" && g.Result != "nothere" {
+			out = append(out, rollout(g.Type))
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // gateTypes is the sorted gate types of the gates keep takes on the way in, judged before release (verify and soak judge
@@ -256,7 +282,14 @@ func laddersSaid(t *testing.T, h http.Handler, get func(key, object string) fact
 			return nil
 		}
 		obj := env.Ladders[i].Name + "/" + st.From + ">" + st.Environment
-		lg := &ladderGates{name: obj}
+		lg := &ladderGates{name: obj, stages: map[string]int{}}
+		for _, k := range []string{"ladder.checks", "ladder.checksAfter"} {
+			for _, r := range get(k, obj).Rows {
+				q, _ := url.ParseQuery(r)
+				n, _ := strconv.Atoi(q.Get("stages"))
+				lg.stages[rollout(q.Get("type"))] = n
+			}
+		}
 		for k, dst := range map[string]*[]string{"ladder.checks": &lg.all, "ladder.checksPlatform": &lg.platform} {
 			f := get(k, obj)
 			if !f.Known {
