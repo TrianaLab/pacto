@@ -2988,6 +2988,8 @@ export interface components {
             action?: "create" | "edit" | "delete" | "retire";
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
+            /** @description In place of values, the values as the YAML (or JSON) text a person wrote, such as a platform map's Code view: one that is not a YAML mapping is ArgumentInvalid at document */
+            document?: string;
             /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs) and attach, [{attachable, target}], which sets each attachable configuration's name at the input its target configuration takes (an empty target attaches to the service itself) or refuses AttachmentNotAccepted; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
             edit?: {
                 [key: string]: unknown;
@@ -3309,8 +3311,10 @@ export interface components {
         BlockPreviewDiscardInput: {
             /** @description The change set every discard publish names; a fresh one when absent */
             changeSet?: string;
-            /** @description The ref of each revision the preview published, oci://repo:version@digest, as its steps answered */
-            refs: string[] | null;
+            /** @description Without refs, the preview's environment, preview-<id>: the discard ends the revisions the fleet reads running it now, and refuses NotFound when none does */
+            environment?: string;
+            /** @description The ref of each revision the preview published, oci://repo:version@digest, as its steps answered; with none, the ones that run environment now */
+            refs?: string[] | null;
         };
         BlockPreviewExtendInput: {
             /** @description The change set every extend publish names; a fresh one when absent */
@@ -3370,6 +3374,8 @@ export interface components {
             block?: string;
             /** @description The change set the publish belongs to, so the audit records of one action read as one entry: 1 to 64 letters, digits, dots, dashes or underscores. In POST /api/block/publish/set it is the set's, or absent */
             changeSet?: string;
+            /** @description In place of values, the values as the YAML (or JSON) text a person wrote, such as a platform map's Code view: one that is not a YAML mapping is ArgumentInvalid at document */
+            document?: string;
             /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs) and attach, [{attachable, target}], which sets each attachable configuration's name at the input its target configuration takes (an empty target attaches to the service itself) or refuses AttachmentNotAccepted; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
             edit?: {
                 [key: string]: unknown;

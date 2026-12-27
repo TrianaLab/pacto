@@ -8,6 +8,8 @@ import (
 	"path"
 	"reflect"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -22,18 +24,22 @@ type AcceptArg struct {
 // take it: typed JSON values, never key=value, so the same input reaches
 // the kernel as the same Change on every surface.
 type ChangeArgs struct {
-	Kind         string                    `json:"kind"`
-	Name         string                    `json:"name"`
-	Action       string                    `json:"action"`
-	Registry     string                    `json:"registry"`
-	Version      string                    `json:"version"`
-	Owner        string                    `json:"owner"`
-	Start        json.RawMessage           `json:"start"`
-	Language     string                    `json:"language"`
-	Variables    map[string]any            `json:"variables"`
-	Without      []string                  `json:"without"`
-	Block        string                    `json:"block"`
-	Values       map[string]any            `json:"values"`
+	Kind      string          `json:"kind"`
+	Name      string          `json:"name"`
+	Action    string          `json:"action"`
+	Registry  string          `json:"registry"`
+	Version   string          `json:"version"`
+	Owner     string          `json:"owner"`
+	Start     json.RawMessage `json:"start"`
+	Language  string          `json:"language"`
+	Variables map[string]any  `json:"variables"`
+	Without   []string        `json:"without"`
+	Block     string          `json:"block"`
+	Values    map[string]any  `json:"values"`
+	// Document is values as the YAML (or JSON) text a person wrote, such
+	// as a Code view: the kernel reads it, and refuses ArgumentInvalid at
+	// document when it is not a YAML mapping (R15-fields).
+	Document     string                    `json:"document"`
 	Environments map[string]map[string]any `json:"environments"`
 	Accept       []AcceptArg               `json:"accept"`
 	Overlay      map[string]any            `json:"overlay"`
@@ -175,8 +181,35 @@ func (a ChangeArgs) Change() (Change, error) {
 	if start != nil && start.Revision != nil {
 		start.Revision.Repo = path.Join(a.Registry, a.Name) // a revision pins a digest of the subject's repository, as pacto block plan names it
 	}
+	if a.Values, err = a.values(); err != nil {
+		return c, err
+	}
 	c.Edit, err = a.edit()
 	return c, err
+}
+
+// values is a's values, read from its document when it names one: one or
+// the other, a mapping of keys, as JSON values.
+func (a ChangeArgs) values() (map[string]any, error) {
+	if a.Document == "" {
+		return a.Values, nil
+	}
+	if a.Values != nil {
+		return nil, refusal.New(refusal.ArgumentInvalid, "document", "a change takes values or a document, never both")
+	}
+	var doc any
+	if err := yaml.Unmarshal([]byte(a.Document), &doc); err != nil {
+		return nil, refusal.New(refusal.ArgumentInvalid, "document", "the document is not YAML Pacto can read, "+err.Error()+": fix that line")
+	}
+	var out map[string]any
+	raw, err := json.Marshal(doc)
+	if err == nil {
+		err = json.Unmarshal(raw, &out)
+	}
+	if err != nil || out == nil {
+		return nil, refusal.New(refusal.ArgumentInvalid, "document", "the document is not a mapping of the kind's keys: write each key, such as a platform map's environments and ladders, as a key")
+	}
+	return out, nil
 }
 
 // edit is the edit a names; nil when a names none.

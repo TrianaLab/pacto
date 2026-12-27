@@ -42,7 +42,7 @@
   // an environment the draft deletes: where it runs goes once the map publishes, each placement Pacto wrote for it
   const gone = $derived(map && d ? goneOfMap(map, d).flatMap((x) => x.places) : []);
   const change = () => {
-    if (!map || !G || !d) throw { code: 'NotFound', message: 'Pacto could not read the platform map.' };
+    if (!map || !G || !d) return []; // R15-fields: drawn only once the map is read; an unread map plans nothing
     return mapChanges(G, d, (s) => selMatch(s, clusters, labels), code ?? mapYaml(G, d)) as BlockChangeBody[];
   };
   const flow = createBlockFlow(change, { named: true });

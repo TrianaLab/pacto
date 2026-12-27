@@ -281,6 +281,7 @@ type BlockChangeInput struct {
 	Without             []string                  `json:"without,omitempty" maxItems:"16" doc:"With start golden_path, the offerings the golden path requests that the service leaves out, such as postgresql; one it does not request is ArgumentInvalid at without"`
 	Block               string                    `json:"block,omitempty" maxLength:"1024" doc:"The reference of the block the values fill, oci://repo:version@digest"`
 	Values              map[string]any            `json:"values,omitempty" doc:"The values set once"`
+	Document            string                    `json:"document,omitempty" maxLength:"1048576" doc:"In place of values, the values as the YAML (or JSON) text a person wrote, such as a platform map's Code view: one that is not a YAML mapping is ArgumentInvalid at document"`
 	Environments        map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
 	Accept              []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
 	Overlay             map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
@@ -295,7 +296,7 @@ type BlockChangeInput struct {
 // decodes its arguments.
 func (in BlockChangeInput) change() (block.Change, error) {
 	a := block.ChangeArgs{Kind: in.Kind, Name: in.Name, Action: in.Action, Registry: in.Registry, Version: in.Version, Owner: in.Owner,
-		Language: in.Language, Variables: in.Variables, Without: in.Without, Block: in.Block, Values: in.Values, Environments: in.Environments, Overlay: in.Overlay, Edit: in.Edit,
+		Language: in.Language, Variables: in.Variables, Without: in.Without, Block: in.Block, Values: in.Values, Document: in.Document, Environments: in.Environments, Overlay: in.Overlay, Edit: in.Edit,
 		Origin: in.Origin}
 	if in.Start != nil {
 		a.Start, _ = json.Marshal(in.Start) // a decoded JSON object always marshals
@@ -467,6 +468,24 @@ func (s *Server) registerBlockOperations(api huma.API) {
 	}
 }
 
+// unservedBlockRoute answers a block route this dashboard does not serve
+// with the refusal that says why (R15-fields): a dashboard started without a
+// registry, or one with no credentials to write to it, plans and publishes no
+// blocks, and says so in the catalog's code; anything else is NotFound. The
+// page reads the code and words it is answered, never a bare 404 it words.
+func (s *Server) unservedBlockRoute(w http.ResponseWriter, r *http.Request) {
+	e := Refuse(http.StatusNotFound, refusal.NotFound, "this dashboard serves no "+r.Method+" "+r.URL.Path)
+	switch {
+	case s.opts.BlockWrites == nil && s.opts.BlockRegistry == "":
+		e = RefuseAt(http.StatusNotFound, refusal.NoRegistry, "--registry", "this dashboard was started without a registry, so it plans and publishes no blocks: "+refusal.NameRegistry)
+	case s.opts.BlockWrites == nil:
+		e = RefuseAt(http.StatusNotFound, refusal.NoRegistry, "--declare-registry-config", "this dashboard has no credentials to write to its registry, so it plans and publishes no blocks: start it with --declare-registry-config")
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(e.Status)
+	_ = json.NewEncoder(w).Encode(e) // ponytail: a write error has no one left to tell
+}
+
 // registerBlockWrites registers the block plan and publish routes: an
 // identified caller only, each a thin call to the host's writer.
 func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
@@ -484,6 +503,10 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		p, ticket, err := w.Plan(requestFrom(ctx), subject, c)
 		out := planView(p, ticket)
 		out.NotPublishable = notPublishable(mayPublish(requestFrom(ctx), w, c))
+		if err == nil && out.IntentDigest == "" && len(out.Refusals) == 0 {
+			// a plan publish cannot take always says why (R15-fields): the page reads this refusal, never words of its own
+			err = refusal.New(refusal.Unplannable, RequestPath, "Pacto planned no intent digest for this change, so nothing can publish it: plan it again")
+		}
 		if err != nil {
 			return nil, planError(err, &out)
 		}

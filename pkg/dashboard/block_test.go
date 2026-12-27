@@ -909,3 +909,37 @@ func TestPlanViewCarriesNotes(t *testing.T) {
 		t.Fatalf("%+v", v.Notes)
 	}
 }
+
+// TestBlockPlanReadsADocument (R15-fields): a Code view's text is planned as
+// the values it holds, and text that is no YAML mapping is the kernel's
+// ArgumentInvalid at document, the refusal the page shows.
+func TestBlockPlanReadsADocument(t *testing.T) {
+	w := &fakeBlockWriter{}
+	base := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w})
+	postJSON(t, base+"/api/block/plan", BlockChangeInput{Kind: "ladder", Name: "platform-map", Document: "ladders: []\n"}, http.StatusOK, nil)
+	var e struct{ Code, Path, Message string }
+	postJSON(t, base+"/api/block/plan", BlockChangeInput{Kind: "ladder", Name: "platform-map", Document: "ladders: ["}, http.StatusUnprocessableEntity, &e)
+	if e.Code != "ArgumentInvalid" || e.Path != "document" || !strings.Contains(e.Message, "not YAML Pacto can read") {
+		t.Fatalf("%+v", e)
+	}
+}
+
+// digestlessWriter plans with no intent digest and no refusal.
+type digestlessWriter struct{ *fakeBlockWriter }
+
+func (d digestlessWriter) Plan(r *http.Request, w *DeclareWorkload, c block.Change) (block.Plan, string, error) {
+	p, t, err := d.fakeBlockWriter.Plan(r, w, c)
+	p.IntentDigest = ""
+	return p, t, err
+}
+
+// TestBlockPlanWithoutDigestIsRefused (R15-fields): a plan publish cannot
+// take always carries its refusal, so a page never words why it did not plan.
+func TestBlockPlanWithoutDigestIsRefused(t *testing.T) {
+	base := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: digestlessWriter{&fakeBlockWriter{}}})
+	var e struct{ Code, Message string }
+	postJSON(t, base+"/api/block/plan", BlockChangeInput{Kind: "ladder", Name: "platform-map"}, http.StatusUnprocessableEntity, &e)
+	if e.Code != string(refusal.Unplannable) || !strings.Contains(e.Message, "no intent digest") {
+		t.Fatalf("%+v", e)
+	}
+}

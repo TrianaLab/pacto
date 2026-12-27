@@ -53,7 +53,7 @@
   // nothing that relies on it (0), and only an in-use refusal with no list, or no plan at all, leaves the count unknown
   let counted = $state(false);
   // functions, never $derived: the dialog lives in the Frame and outlives a DelMenu that sat in another dialog (a gate's)
-  const refused = () => flow.errs.find((r) => r.code !== 'Reading') ?? null;
+  const refused = () => flow.errs[0] ?? null;
   // a refused plan answered as an error still carries its draft and intent digest
   const plan = () => { const f = flow.plans[0]; return f?.plan ?? (f?.error instanceof ApiError ? f.error.blockPlan : undefined) ?? null; };
   // a refusal for something in use lists every place the kernel counts (VersionInUse names the consumers), so the list

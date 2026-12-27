@@ -18,7 +18,7 @@ const KIND: Record<string, string> = { service: 'service', offering: 'offering',
 // withdrawDraft closes a declaration draft; the workload stays inferred. It answers Pacto's refusal, or null.
 export async function withdrawDraft(serviceKey: string, intentDigest: string, fromDraft: DraftRef): Promise<Refusal | null> {
   const r = (await write('fleetDeclareAccept', { serviceKey, intentDigest, mode: 'withdraw', fromDraft })).result;
-  return r.refusal ? { code: r.refusal.code ?? 'Refused', message: r.refusal.message ?? '' } : null;
+  return r.refusal ?? null; // R15-fields: the served DeclareRefusal (code and message required), handed through unchanged
 }
 
 // o.body: the declaration as the fields hold it now; o.owner: the team that owns what it declares, when the page knows it
@@ -95,7 +95,7 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
       try {
         const w = await write('fleetDeclareAccept', { ...planned, intentDigest, mode });
         const r = w.result;
-        if (r.refusal) { s.refused = { code: r.refusal.code ?? 'Refused', message: r.refusal.message ?? '' }; return false; }
+        if (r.refusal) { s.refused = r.refusal; return false; } // the served refusal as it is (R15-fields)
         const ref = r.published ? `${r.published.split('@')[0]}:${r.tag ?? ''}${r.published.includes('@') ? '@' + r.published.split('@')[1] : ''}` : `${o.name}:${r.tag ?? ''}`;
         const sup = o.supersedes?.();
         if (r.draft && sup) { const x = await withdrawDraft(planned.serviceKey, intentDigest, sup).catch((e) => refusalOf(e)); s.note = x ? `${sup.tag} stays open: ${x.message || x.code}` : `It supersedes ${sup.tag}, now withdrawn.`; }

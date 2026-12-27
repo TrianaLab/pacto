@@ -37,7 +37,8 @@
   const body = $derived(mode === 'withdraw' ? { id, reason: reason.trim(), withdraw: true } : { id, until, reason: reason.trim() });
   // the team that owns the service the record is published on: who signs it, else whom the draft goes to
   const owner = $derived(teamKey(items.find((x) => x.service === target)?.owner ?? ''));
-  const flow = createBlockFlow(() => (target ? [{ kind: 'service', name: target, acceptVulnerability: $state.snapshot(body) } as never] : { code: 'ParameterRequired', message: 'Pick the service the exception is for.' }));
+  // R15-fields: no service picked is required()'s (v below, ChangeFlow blocked); the flow plans nothing then
+  const flow = createBlockFlow(() => (target ? [{ kind: 'service', name: target, acceptVulnerability: $state.snapshot(body) } as never] : []));
   const cli = $derived(mode === 'withdraw' ? `pacto block plan service/${target} --withdraw-vulnerability ${id} --reason '${reason.trim() || '<reason>'}'` : `pacto block plan service/${target} --accept-vulnerability ${id} --until ${until || '<date>'} --reason '${reason.trim() || '<reason>'}'`);
   // one validation result (round 3 W04, R15-forms, RC05): the exception's own check (the plan pacto block plan
   // --accept-vulnerability runs: the date after today and at most delivery.MaxExceptionDays ahead, the one reason rule) as

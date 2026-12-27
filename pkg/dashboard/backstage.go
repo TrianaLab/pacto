@@ -16,6 +16,7 @@ import (
 func (s *Server) RegisterRawRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/services", offlineOnlyRead)
 	mux.HandleFunc("GET /api/services/", offlineOnlyRead)
+	mux.HandleFunc("/api/block/", s.unservedBlockRoute)
 	if s.opts.Fleet == nil {
 		return
 	}

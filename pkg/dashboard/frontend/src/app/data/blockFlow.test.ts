@@ -245,3 +245,38 @@ describe('R9-06: plans are plain data, refusals human (RC75)', () => {
     expect(g.errs.map((e) => e.message)).toEqual([PAGE_TEXT]);
   });
 });
+
+// R15-fields: what a set says when a step fails or a waiting change does not plan is the server's code and words, and a
+// page that waits (a read on its way, a draft another tab moved) holds the plan without a refusal or a code
+import { ApiError } from '../../lib/api.ts';
+describe('served failures and holds (R15-fields)', () => {
+  beforeEach(() => vi.restoreAllMocks());
+  it('a failed step reads its served code, and a waiting change that did not plan reads its served refusal', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValueOnce(plan('sha256:a')).mockRejectedValueOnce(new ApiError(422, 'Pacto planned no intent digest for this change, so nothing can publish it: plan it again', 'Unplannable'));
+    vi.spyOn(api, 'blockPublishSet').mockResolvedValueOnce({ changeSet: 'cs-1', steps: [{ kind: 'service', name: 'a', status: 'published', ref: 'oci://r/a:1' }] } as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ service: { publishedRevision: { label: 'a 1', key: 'a@1' } } } as never);
+    const f = createBlockFlow(() => [{ kind: 'service', name: 'a' }] as never, { set: true, then: (d) => (d.changeSet ? [{ kind: 'service', name: 'a', edit: { attach: [] } }] : []) as never });
+    await f.preview();
+    expect(await f.publish()).toBe(false);
+    expect(f.errs[0]).toEqual({ code: 'Unplannable', message: 'service a: Pacto planned no intent digest for this change, so nothing can publish it: plan it again; it was to run right after the blocks above, which published' });
+    vi.restoreAllMocks();
+    vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:b'));
+    vi.spyOn(api, 'blockPublishSet').mockResolvedValue({ changeSet: 'cs-2', steps: [{ kind: 'service', name: 'b', status: 'failed', code: 'CallFailed', error: 'the registry closed the connection' }] } as never);
+    const g = createBlockFlow(() => [{ kind: 'service', name: 'b' }] as never, { set: true });
+    await g.preview();
+    expect(await g.publish()).toBe(false);
+    expect(g.errs[0]).toEqual({ code: 'CallFailed', message: 'service b: the registry closed the connection; Publish again resumes from it' });
+  });
+  it('a hold plans nothing, is no refusal and keeps Publish off', async () => {
+    const p = vi.spyOn(api, 'blockPlan');
+    const f = createBlockFlow(() => ({ hold: 'reading', why: 'Pacto is reading what postgresql brings to the service' }));
+    await f.preview();
+    expect(p).not.toHaveBeenCalled();
+    expect(f.hold).toEqual({ hold: 'reading', why: 'Pacto is reading what postgresql brings to the service' });
+    expect(f.errs).toEqual([]);
+    expect(f.refused).toBeNull();
+    expect(f.ready).toBe(false);
+    f.reset();
+    expect(f.hold).toBeNull();
+  });
+});

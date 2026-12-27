@@ -34,11 +34,11 @@ export const whyText = (e: unknown) => {
   return m.replace(/\b(?:https?:\/\/|\/)[^\s"')]*\.(?:js|css|mjs)\b\S*/g, '').replace(/\s{2,}/g, ' ').trim() || NO_ANSWER;
 };
 
-// refusalOf is a refused plan or publish as the page shows it: the code and message the route answers. A dashboard with
-// no registry to publish to serves no block routes: it says so, never a bare 404. A 404 that carries a refusal code (a
-// subject the kernel does not find) is that refusal, as any other
+// refusalOf is a refused plan or publish as the page shows it: the code and message the route answers. A block route a
+// dashboard does not serve answers its refusal too (NoRegistry without a registry to write to, R15-fields): the server
+// words it, so a 404 is read as any other refusal
 export const refusalOf = (e: unknown): Refusal => browserFault(e) ? { code: PAGE_CODE, message: PAGE_TEXT } : e instanceof ApiError
-  ? e.status === 404 && !e.code ? { code: 'NoRegistry', message: 'This dashboard serves no block routes: start it with a registry to plan and publish blocks.' } : { code: e.code || String(e.status), message: messageOf(e), ...(e.cli ? { cli: e.cli } : {}), ...(e.path ? { path: e.path } : {}) }
+  ? { code: e.code || String(e.status), message: messageOf(e), ...(e.cli ? { cli: e.cli } : {}), ...(e.path ? { path: e.path } : {}) }
   : e && typeof e === 'object' && 'code' in e && 'message' in e ? { code: String(e.code), message: String(e.message) } : { code: 'Unknown', message: messageOf(e) };
 
 // personLine is what only a person clears in a plan, as every page says it: the refusal catalog's words for its codes

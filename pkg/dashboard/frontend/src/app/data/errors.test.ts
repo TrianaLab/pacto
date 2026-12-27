@@ -7,9 +7,9 @@ describe('refusalOf and whyText (frontend-16)', () => {
     expect(refusalOf(new ApiError(422, 'not allowed', 'NotAllowed'))).toEqual({ code: 'NotAllowed', message: 'not allowed' });
     expect(refusalOf(new ApiError(500, 'boom'))).toEqual({ code: '500', message: 'boom' });
   });
-  it('says a dashboard with no block routes has no registry, never a bare 404', () => {
-    expect(refusalOf(new ApiError(404, 'not found')).code).toBe('NoRegistry');
-    // a subject the kernel does not find answers 404 with its code: that refusal, never NoRegistry
+  it('reads an unserved block route as the refusal the server answers, never words of its own (R15-fields)', () => {
+    const served = 'this dashboard was started without a registry, so it plans and publishes no blocks: --registry <host/path>';
+    expect(refusalOf(new ApiError(404, served, 'NoRegistry'))).toEqual({ code: 'NoRegistry', message: served });
     expect(refusalOf(new ApiError(404, 'no service payments-reconciler', 'NotFound')).code).toBe('NotFound');
   });
   it('reads a refusal object as it is, and anything else as Unknown', () => {

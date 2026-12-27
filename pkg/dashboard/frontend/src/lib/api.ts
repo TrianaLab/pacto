@@ -740,9 +740,10 @@ export const api = {
   /** Runs reviewed service changes in a temporary environment from an environment offering (vcluster by default). */
   blockPreview: (body: BlockPreviewBody): Promise<BlockPreview> =>
     unwrap(client.POST('/api/block/preview', { body })),
-  /** Ends a preview: each preview revision publishes again without the preview's environment. */
-  blockPreviewDiscard: (refs: string[], changeSet?: string): Promise<BlockPublishedSet> =>
-    unwrap(client.POST('/api/block/preview/discard', { body: { refs, ...(changeSet ? { changeSet } : {}) } })),
+  /** Ends a preview: each preview revision publishes again without the preview's environment. With no refs, the server
+   *  ends the ones that run environment now, or refuses NotFound when none does (R15-fields). */
+  blockPreviewDiscard: (refs: string[], changeSet?: string, environment?: string): Promise<BlockPublishedSet> =>
+    unwrap(client.POST('/api/block/preview/discard', { body: { ...(refs.length ? { refs } : {}), ...(changeSet ? { changeSet } : {}), ...(environment ? { environment } : {}) } })),
   /** Extends a preview to minutes from now: each preview revision publishes again with the later expires as the preview's next revision,
    *  and the environment stays. Extend or discard the refs the new steps answer next. */
   blockPreviewExtend: (refs: string[], minutes: number, changeSet?: string): Promise<JSON200<'block-preview-extend'>> =>

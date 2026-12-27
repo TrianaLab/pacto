@@ -31,6 +31,7 @@ import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
 import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfPickKey, cfAcceptHref, cfChartPick, releasesOf, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edRebase, cfSave } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
+import { createBlockFlow } from '../blockFlow.svelte.ts';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
@@ -80,12 +81,20 @@ describe('the arrives-with routes (M10)', () => {
     expect((mapDoc(m).ladders as { name: string }[]).map((l) => l.name)).toEqual(['web', 'edge']);
   });
 
-  it('plans an edited Code view as the YAML it shows, and refuses a line it cannot read at that line', async () => {
+  it('plans an edited Code view as the text it shows, which the server reads and refuses (R15-fields)', async () => {
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
     api.fleetEntities.mockResolvedValue({ entities: [], count: 0, total: 0, meta });
     const m = (await loadAt(pages, at('#/build'))).map as NonNullable<PlatformMap>; const d = edFrom(m);
-    expect(ladderChange(m, d, mapYaml(m, d).replace('- prod\n', '- staging\n'))).toEqual({ kind: 'ladder', name: 'platform-map', values: { environments: [{ name: 'dev' }, { name: 'prod' }], ladders: [{ name: 'web', path: ['dev', 'staging'], gates: { 'dev>prod': ['approval'] } }] } });
-    expect(ladderChange(m, d, mapYaml(m, d) + 'oops\n')).toMatchObject({ code: 'ArgumentInvalid', message: expect.stringMatching(/line \d+: expected key: value, read oops/) });
+    expect(ladderChange(m, d, mapYaml(m, d))).toEqual({ kind: 'ladder', name: 'platform-map', values: mapDoc(m, d) });
+    const edited = mapYaml(m, d) + 'oops\n';
+    expect(ladderChange(m, d, edited)).toEqual({ kind: 'ladder', name: 'platform-map', document: edited });
+    // the refusal shown is the one the plan answers, code, path and words as served
+    const served = { code: 'ArgumentInvalid', path: 'document', message: 'the document is not YAML Pacto can read, yaml: line 9: could not find expected \':\': fix that line' };
+    api.blockPlan.mockRejectedValue(Object.assign(new ApiError(422, served.message, served.code), { path: served.path }));
+    const flow = createBlockFlow(() => [ladderChange(m, d, edited)]);
+    await flow.preview();
+    expect(flow.errs).toEqual([served]);
+    expect(api.blockPlan).toHaveBeenCalledWith({ kind: 'ladder', name: 'platform-map', document: edited });
   });
 
   it('splits the offerings repository into each declared offering\'s own', async () => {

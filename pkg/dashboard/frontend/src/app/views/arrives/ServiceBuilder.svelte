@@ -48,7 +48,7 @@
   import IsoMini from '../../iso/IsoMini.svelte';
   import type { Scene, INode, IEdge, IsoEdit, St } from '../../iso/geo.ts';
   import CodeBtn from '../../kit/CodeBtn.svelte';
-  import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
+  import { createBlockFlow, type Hold } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import { live } from '../../data/live.svelte.ts';
   import { servicesQ } from '../../data/population.ts';
@@ -380,15 +380,16 @@
   // brings, so the review waits for them and plans again once they land
   // a draft restored before the catalog is read waits for it too: planned then, its claims would drop out (cold test 6, B1)
   const reading = $derived(c.edges.filter((e) => !e.pub && e.kind === 'claim').map((e) => node(c, e.to)?.offering ?? '').filter((o) => !!o && (!read || (!!cat?.offerings.some((x) => x.n === o) && !rich[o]))));
-  function changes(): BlockChangeBody[] | Refusal {
+  // R15-fields: a draft another tab moved and a read still on its way hold the plan (Hold), never a refusal with a code
+  function changes(): BlockChangeBody[] | Hold {
     // V02: a tab never publishes a draft another tab published or changed since this one kept it
-    const moved = draftMoved($state.snapshot(c) as Canvas, seq); if (moved) return { code: 'DraftMoved', message: moved };
-    if (reading.length) return { code: 'Reading', message: `Pacto is reading what ${andList(reading)} ${reading.length > 1 ? 'bring' : 'brings'} to the service` };
+    const moved = draftMoved($state.snapshot(c) as Canvas, seq); if (moved) return { hold: 'moved', why: moved };
+    if (reading.length) return { hold: 'reading', why: `Pacto is reading what ${andList(reading)} ${reading.length > 1 ? 'bring' : 'brings'} to the service` };
     // a route planned before Pacto read its gateway's base domains would publish with no host
-    if (gwReading.length) return { code: 'Reading', message: `Pacto is reading where ${andList(gwReading)} ${gwReading.length > 1 ? 'answer' : 'answers'}` };
+    if (gwReading.length) return { hold: 'reading', why: `Pacto is reading where ${andList(gwReading)} ${gwReading.length > 1 ? 'answer' : 'answers'}` };
     // a call names the called service by its published reference, else by name: planned once the registry's answer of
     // each is read, so a reference read late never turns a call into one by name
-    if (refUnread.length) return { code: 'Reading', message: `Pacto is reading what the registry holds of ${andList(refUnread)}` };
+    if (refUnread.length) return { hold: 'reading', why: `Pacto is reading what the registry holds of ${andList(refUnread)}` };
     const { now } = changesOf(c, offs, refs, where);
     const m = mapDirty && map && G && md ? (mapChanges(G, md, () => [], mapYaml(G, md), 'canvas') as BlockChangeBody[]) : [];
     return [...m, ...now];
@@ -415,7 +416,7 @@
   // the gateways whose read has answered (with facts or none): the review waits for them, then plans again
   const gwRead = $state<Record<string, boolean>>({});
   const gwReading = $derived(routeGws.filter((g) => !gwRead[g]));
-  $effect(() => { if (reading.length || gwReading.length || refUnread.length) return; untrack(() => { if (flow.refused?.code === 'Reading') void flow.preview(); if (probe.refused?.code === 'Reading') queuePlan(); }); });
+  $effect(() => { if (reading.length || gwReading.length || refUnread.length) return; untrack(() => { if (flow.hold?.hold === 'reading') void flow.preview(); if (probe.hold?.hold === 'reading') queuePlan(); }); });
   function whereOf(name: string) {
     if (whereAsked.has(name)) return; whereAsked.add(name);
     const self = scope;
@@ -1300,7 +1301,7 @@
     try {
       // the plans of the canvas as it is now: a block still being read, or a plan a newer one replaced, is waited for, so
       // Try never says there is nothing to try right after a block is placed (cold test 6, B4)
-      for (let tries = 0; tries < 75; tries++) { clearTimeout(timer); await probe.preview(); if (!probe.busy && probe.refused?.code !== 'Reading') break; await new Promise((r) => setTimeout(r, 200)); }
+      for (let tries = 0; tries < 75; tries++) { clearTimeout(timer); await probe.preview(); if (!probe.busy && probe.hold?.hold !== 'reading') break; await new Promise((r) => setTimeout(r, 200)); }
       if (probe.refused) throw probe.refused;
       const svc = probe.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest);
       // a service change whose plan is refused says that refusal (its fix), never Nothing to try (path-graph: Services to call)
@@ -1331,7 +1332,8 @@
     pst = st; pvState = previewStatus(st).state; if (qp.get('preview') === name || !qp.get('env')) mode = 'preview'; pvChanges = mine?.changes ?? []; pvRuns = mine?.runs ?? [];
     const first = st.boxes.find((b) => b.kind === 'service')?.service;
     if (!scope && first) scope = first;
-  }, (e: unknown) => { const r = refusalOf(e); if (r.code === 'NoRegistry' || r.code === 'NotFound') dropPreview(name); pvErr = r.code === 'NoRegistry' || r.code === 'NotFound' ? { code: 'NotFound', message: `The temporary environment ${name} has ended or was discarded: nothing runs there now.` } : r; })); });
+  // R15-fields: the preview state route answers NotFound with its words when nothing runs there; the page shows that refusal
+  }, (e: unknown) => { const r = refusalOf(e); if (r.code === 'NoRegistry' || r.code === 'NotFound') dropPreview(name); pvErr = r; })); });
   const keepPv = () => { if (pv && scope) keepPreview({ service: scope, environment: pv.environment, expires: pv.expires ?? '', changeSet: pv.changeSet ?? '', refs: (pv.steps ?? []).map((x) => x.ref ?? '').filter(Boolean), changes: $state.snapshot(pvChanges) as BlockChangeBody[], runs: $state.snapshot(pvRuns) }); };
   async function readPreview() {
     const env0 = pv?.environment;
@@ -1404,7 +1406,7 @@
       const r = await publishSigned(pvChanges as { intentDigest?: string }[], () => send('blockPublishSet', { changes: pvChanges as never, changeSet: pv!.changeSet }), 'this revision');
       if (!r) return;
       const bad = r.steps?.find(stepFailed);
-      if (bad) { pvErr = { code: bad.code || 'Unknown', message: `${bad.kind} ${bad.name}: ${bad.error ?? 'failed'}` }; return; }
+      if (bad) { pvErr = { code: bad.code ?? '', message: `${bad.kind} ${bad.name}: ${bad.error ?? ''}` }; return; } // R15-fields: a failed step names its code
       markPublished(c, []); undo.length = 0; keep(); flow.reset();
       window.dispatchEvent(new Event('pacto:refresh'));
       const was = pv.environment;
@@ -1420,8 +1422,8 @@
   // Update the temporary environment to my draft waits for a service plan that runs: while a service is still refused (a
   // workload not named yet) the notice says why and offers Discard it, never Nothing to try after the click
   const pvWhy = $derived.by(() => { const svc = probe.plans.filter((p) => p.c.kind === 'service'); if (probe.busy || svc.some((p) => p.plan?.intentDigest && !p.refused && !p.plan.refusals?.length)) return ''; const r = svc.map((p) => p.refused ?? p.plan?.refusals?.[0]).find(Boolean); return r ? r.message : 'a temporary environment runs a service the draft can plan'; });
-  const tryable = $derived.by(() => { let cs: BlockChangeBody[] | Refusal; try { cs = changes(); } catch { return true; } return !Array.isArray(cs) || cs.some((x) => x.kind === 'service' && !(x as { start?: { external?: unknown } }).start?.external); }); // an external system runs nothing to try (preview: Nothing to try)
-  const draftNow = $derived.by((): string[] => { let cs: BlockChangeBody[] | Refusal; try { cs = changes(); } catch { return []; } return Array.isArray(cs) ? cs.filter((x) => x.kind === 'service').map(bodyOf).sort() : []; });
+  const tryable = $derived.by(() => { let cs: BlockChangeBody[] | Hold; try { cs = changes(); } catch { return true; } return !Array.isArray(cs) || cs.some((x) => x.kind === 'service' && !(x as { start?: { external?: unknown } }).start?.external); }); // an external system runs nothing to try (preview: Nothing to try)
+  const draftNow = $derived.by((): string[] => { let cs: BlockChangeBody[] | Hold; try { cs = changes(); } catch { return []; } return Array.isArray(cs) ? cs.filter((x) => x.kind === 'service').map(bodyOf).sort() : []; });
   const sameAsPv = $derived.by(() => { const now = draftNow, was = pvChanges.map(bodyOf).sort(); return now.length === was.length && now.every((x, i) => x === was[i]); });
   // C7: one ship action: the review offers what the preview runs as the other thing to publish, never a button of its own
   const fromPv = $derived(pv && can && pvChanges.length ? { label: `What the temporary environment ${pv.environment} runs`, note: 'Pacto publishes the plans it ran there exactly as they are, without planning them again.', ready: pvState === 'ready', same: sameAsPv, removes: pv.environment, publish: publishPreviewed } : null);
@@ -1830,7 +1832,7 @@
       {#if me}{@const conns = connectionsOf(c, me.id)}{#if conns.length}<h3 class="h4">Connections</h3>
         <ul class="rows" data-cb-conns>{#each conns as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => { sel = x.id; selE(); }}>{x.text}</button><small class="more cb-connw">{k === 'claim' ? 'Select it to see what the app receives' : 'Select it to see it or remove it'}</small></li>{/each}</ul>{/if}{/if}
       {#if items.length && runsIn.length && !runsIn.some((e) => /prod/.test(e)) && c.edges.some((e) => !e.pub && e.kind === 'claim')}<p class="more" data-cb-noprod>{scope} runs in {runsIn.join(' and ')} only: what it gets reaches prod once {scope} runs there.</p>{/if}
-      {@const perrs = stale ? [] : probe.errs}{#if perrs.length}<ul class="rows" role={perrs.some((r) => r.code !== 'Reading') ? 'alert' : 'status'}>{#each perrs as r, i (r.code + r.message)}{@const rn = refusedNodes[i]}<li>{#if r.code === 'Reading'}<span class="g g-wait spin" aria-hidden="true">⧗</span> Checking… {r.message}{:else}<span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{#if rn}{' '}<button type="button" class="btn sm" data-cb-refusedsel={rn.name} onclick={() => pickItem(rn.id)}>Select {rn.name}</button>{/if}{/if}</li>{/each}</ul>{/if}
+      {@const perrs = stale ? [] : probe.errs}{@const ph = stale ? null : probe.hold}{#if perrs.length || ph}<ul class="rows" role={perrs.length || ph?.hold === 'moved' ? 'alert' : 'status'}>{#if ph}<li data-cb-hold={ph.hold}>{#if ph.hold === 'reading'}<span class="g g-wait spin" aria-hidden="true">⧗</span> Checking… {ph.why}{:else}{ph.why}{' '}<button type="button" class="btn sm" onclick={() => location.reload()}>Reload</button>{/if}</li>{/if}{#each perrs as r, i (r.code + r.message)}{@const rn = refusedNodes[i]}<li><span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{#if rn}{' '}<button type="button" class="btn sm" data-cb-refusedsel={rn.name} onclick={() => pickItem(rn.id)}>Select {rn.name}</button>{/if}</li>{/each}</ul>{/if}
     {/if}
   </aside>{/if}
 </div>
