@@ -21,4 +21,3 @@ export function codeOf(file: string, src: string): string {
   seen(ast.fragment);
   return [...parts, ...exprs].join('\n');
 }
-
