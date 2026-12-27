@@ -93,6 +93,8 @@ const linkOf = (r: DraftRec<unknown> | null) => (r?.proposal ? { proposal: r.pro
 // so one object and source is one draft, never two
 // SaveOpts (RC46): every save names the published base it edits and the source it builds from, required by the type, so no
 // caller keeps a draft that is not keyed to object, source and base (keyed.property.test.ts reads every call site)
+// KEPT: the event a save fires, the dirty-form guard's word that the draft store holds the input typed
+export const KEPT = 'pacto:kept';
 export type SaveOpts<T> = { base: { rev: string; value?: T | null }; source: string; target?: Target; blank?: T };
 export function save<T>(kind: string, name0: string, edit: T, o: SaveOpts<T>): DraftRec<T> {
   const { base, source, blank } = o;
@@ -111,6 +113,8 @@ export function save<T>(kind: string, name0: string, edit: T, o: SaveOpts<T>): D
   if (!was && s && s.kind === kind && s.name === name && s.hash === revOf(value)) return { kind, name, target, rev: base.rev, base: null, value, asked: value, at: Date.now(), createdAt: s.at, proposal: s.proposal, proposedAt: s.at };
   const r: DraftRec<T> = { kind, name, target, rev: was?.rev ?? base.rev, base: was ? was.base : plain(base.value) ?? null, value, asked: was?.asked ?? null, at: Date.now(), createdAt: was?.createdAt ?? was?.at ?? Date.now(), ...linkOf(was), source };
   put(r, was);
+  // R15-forms (H5): what the person typed is kept now: the form they type in holds nothing a close drops (kit/keep.ts)
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(KEPT));
   return r;
 }
 // open: the draft to show over what is published now (rev, value). A draft made on that revision is returned as is; one

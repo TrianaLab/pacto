@@ -41,12 +41,12 @@ export function keptFold(node: HTMLDetailsElement, o: { key: string; open?: bool
 // map's Esc and click outside (views/delivery/MetroCore), and every change of address (a link, Back, a drawer or dialog the
 // address closes), which the capture listener below holds before any page reads the new address. A reload or closing the
 // tab asks the browser's own question. Nothing typed is ever dropped silently (keep.guard.test.ts drives every path).
-type Held = { why: () => string; saved?: () => void };
+type Held = { why: () => string; saved?: () => void; node?: HTMLElement };
 const held = new Set<Held>();
 // unsavedWhy: what the first form holding input would lose, '' when none holds any
 export const unsavedWhy = (): string => { for (const h of held) { const w = h.why(); if (w) return w; } return ''; };
 // holdInput: a form's hold on the guard while why() names what it would lose; answers its release
-export function holdInput(why: () => string, saved?: () => void): () => void { const h = { why, saved }; held.add(h); return () => { held.delete(h); }; }
+export function holdInput(why: () => string, saved?: () => void, node?: HTMLElement): () => void { const h = { why, saved, node }; held.add(h); return () => { held.delete(h); }; }
 // mayClose: whether a close may go on: yes with nothing unsaved, else the person's answer; a discard releases every hold
 export function mayClose(): boolean {
   const w = unsavedWhy();
@@ -61,10 +61,10 @@ const COMMIT = '.btn.primary, button[type=submit], [data-confirm], [data-cf-publ
 export function guarded(node: HTMLElement, what = 'What you typed here') {
   let dirty = false, label = what;
   const saved = () => { dirty = false; };
-  const release = holdInput(() => (dirty ? `${label} is not saved.` : ''), saved);
-  // a form whose every value is kept as it is typed (data-kept: a wizard's draft in the one draft store) holds nothing a
-  // close drops, so moving between its steps asks nothing
-  const typed = (e: Event) => { if ((e.target as Element | null)?.matches?.('input, textarea, select') && !node.closest('[data-kept]')) dirty = true; };
+  const release = holdInput(() => (dirty ? `${label} is not saved.` : ''), saved, node);
+  // R15-forms (H5): no attribute opts a form out; a form whose input the one draft store keeps as it is typed (a wizard's
+  // draft) is released by the store's save (KEPT, below), so moving between its steps asks nothing
+  const typed = (e: Event) => { if ((e.target as Element | null)?.matches?.('input, textarea, select')) dirty = true; };
   // the form's own commit (its primary action: Add to draft, Save, Review and publish, a submit) keeps what it holds: the
   // host around the form holds that action (a gate's rule sits beside its Add to draft), so the click there releases it
   const host = node.parentElement ?? node;
@@ -82,6 +82,9 @@ if (typeof window !== 'undefined') {
   (window as { __pactoUnsaved?: () => string }).__pactoUnsaved = unsavedWhy;
   // a write went through the one write path (data/write.ts): what the forms held is saved
   window.addEventListener('pacto:written', () => { for (const h of held) h.saved?.(); });
+  // the draft store kept what the person is typing (data/draftStore.ts KEPT): the form they type in holds nothing a close
+  // drops; any other form keeps its hold
+  window.addEventListener('pacto:kept', () => { const at = document.activeElement; for (const h of held) if (at && h.node?.contains(at)) h.saved?.(); });
   // a fragment navigation fires popstate before hashchange, and a page may redraw on it: the guard asks there first, going
   // back to the address it knew (here); the hashchange that follows a declined change finds the old address and stays quiet
   let here = location.href;

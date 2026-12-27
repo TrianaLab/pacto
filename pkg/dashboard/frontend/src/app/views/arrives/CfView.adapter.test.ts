@@ -37,7 +37,7 @@ it('R12-09: Continue follows the adapter values as they are typed, and Go to it 
 });
 
 // R15-forms (a11y): the adapter every environment binds states its invalidity from the step's one validation result
-// (required(), use:form), and the step's form is kept as it is typed (data-kept, the draft store), so moving between the
+// (required(), use:form), and what the step holds is kept in the one draft store as it is typed (H5: no opt-out), so moving between the
 // wizard's steps asks nothing
 it('the adapter select is aria-invalid from the step\'s one result, and moving between steps asks nothing', async () => {
   const { unsavedWhy } = await import('../../kit/keep.ts');
@@ -54,7 +54,7 @@ it('the adapter select is aria-invalid from the step\'s one result, and moving b
   sel().value = AD; sel().dispatchEvent(new Event('change', { bubbles: true })); await settle();
   expect(sel().getAttribute('aria-invalid')).toBeNull();
   const i = document.querySelector<HTMLInputElement>('[name="ad.region"]')!;
-  i.value = 'eu-west-1'; i.dispatchEvent(new Event('input', { bubbles: true })); await settle();
+  i.focus(); i.value = 'eu-west-1'; i.dispatchEvent(new Event('input', { bubbles: true })); await settle();
   expect(unsavedWhy(), 'what the step holds is kept in the draft').toBe('');
   const from = location.href;
   history.replaceState(null, '', '#/build/new?goal=offer&step=2');

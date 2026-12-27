@@ -32,20 +32,28 @@ function navigate(from: string, to: string) {
 
 afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
 
-// R15-forms: a form whose every value is kept as it is typed (data-kept, a wizard's draft in the draft store) holds nothing
-// a close drops: typing in it and moving on asks nothing, while the same form unkept asks
-it('a kept form (data-kept) asks nothing when the address moves, an unkept one asks', () => {
+// R15-forms (H5): there is no opt-out of the guard. A form inside any marked ancestor still holds what was typed; what
+// lets a wizard move between its steps asking nothing is the draft store itself: once the store keeps what the person
+// typed (data/draftStore.ts save, while they type in that form), the form holds nothing a close drops, and the next
+// keystroke holds again until the store keeps it too
+it('no attribute exempts a form from the guard: only the draft store keeping its input releases it (H5)', async () => {
   const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  const kept = mountForm((n) => { n.setAttribute('data-kept', ''); return form(n, validation([])); });
-  type(kept.el);
-  expect(unsavedWhy()).toBe('');
+  const marked = mountForm((n) => { n.setAttribute('data-kept', ''); return form(n, validation([])); });
+  type(marked.el);
+  expect(unsavedWhy(), 'a marked form holds what was typed').not.toBe('');
+  marked.a.destroy(); marked.el.remove();
+  const drafts = await import('../data/draftStore.ts');
+  const wiz = mountForm((n) => form(n, validation([])));
+  const i = wiz.el.querySelector('input')!;
+  i.focus(); type(wiz.el);
+  expect(unsavedWhy(), 'typed, not kept yet').not.toBe('');
+  drafts.save('wizard', 'offer', { goal: 'offer', name: 'pg-small' }, { base: { rev: '' }, source: 'new', blank: { goal: 'offer', name: '' } });
+  expect(unsavedWhy(), 'the draft store keeps it').toBe('');
   navigate('#/build/new?goal=offer&step=3', '#/build/new?goal=offer&step=4');
   expect(ask).not.toHaveBeenCalled();
-  kept.a.destroy(); kept.el.remove();
-  const plain = mountForm((n) => form(n, validation([])));
-  type(plain.el);
-  expect(unsavedWhy()).not.toBe('');
-  plain.a.destroy(); plain.el.remove();
+  type(wiz.el);
+  expect(unsavedWhy(), 'a new keystroke holds again').not.toBe('');
+  wiz.a.destroy(); wiz.el.remove(); drafts.clear('wizard', 'offer');
 });
 
 describe('R13-13: every guarded form asks before any close drops its input (RC83)', () => {
