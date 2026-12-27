@@ -201,7 +201,7 @@ func fleetRows() []surfaceRow {
 		[]surfaceRow{
 			{"fleet facts", "pacto_fleet_facts", "GET /api/facts", ""},
 			{"fleet facts --key", "pacto_fleet_facts.keys", "GET /api/facts?keys", "the CLI repeats --key; MCP and the route take the list"},
-			{"", "", "GET /api/facts?offset", "the dashboard reads the list under a figure by offset, a slice of that figure's rows at a time (kit/FactList); the CLI and MCP list every row with rows -1"},
+			{"", "", "GET /api/facts?offset", "covered by pacto_fleet_facts: the dashboard reads the list under a figure by offset, a slice of that figure's rows at a time (kit/FactList); the CLI and MCP list every row with rows -1"},
 			{"fleet facts --registry", "", "", "the stats repository the metric facts count: MCP and the dashboard read the one they were started with"},
 			{"fleet status", "pacto_fleet_status", "GET /api/fleet/status", ""},
 			{"fleet overview", "pacto_fleet_overview", "GET /api/fleet/overview", ""},
@@ -581,6 +581,8 @@ func statsRows() []surfaceRow {
 			{"", "", "GET /api/stats/records?scope", whyReaderScope},
 			{"", "", "GET /api/stats/records?teams", whyReaderScope},
 			{"", "", "GET /api/stats/records?services", "covered by pacto_stats: service reads one service's records, and services narrows the records to a group of services, as the Metrics strip of a team, domain or cluster reads its own"},
+			{"", "", "GET /api/stats/records?domain", "covered by pacto_stats: service reads one service's records, and domain narrows the records to the services of one business domain, as a domain page's Metrics drill counts the services its metric facts count"},
+			{"", "", "GET /api/stats/records?cluster", "covered by pacto_stats: service reads one service's records, and cluster narrows the records to the services observed running on one cluster, as a cluster page's Metrics drill counts the services its metric facts count"},
 			{"", "", "GET /api/stats/records?environments", "covered by pacto_stats: environment reads one environment's records, and environments narrows them to a lead-time group's environments, as the Metrics lead-time drill counts the very promotions its figure pools"},
 			{"", "", "GET /api/stats/records?group", "covered by pacto_stats: environment reads one environment's records, and group resolves a lead-time group's environments on the server, so the Metrics tiles, their drills and a page's Metrics section count over one environment set"},
 			{"", "", "GET /api/stats/records?configuration", "covered by pacto_stats: service reads one service's records, and configuration narrows the backups to one data box's own runs, as its data box page counts them"},
