@@ -25,7 +25,7 @@ func sourceCtx(t *testing.T, e *catEnv, hosts ...string) context.Context {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Facts = block.Facts{Read: true, TrustInstalled: true, Trust: &block.Trust{Sources: block.SourceSettings{AllowedHosts: append([]string{"*.acme.io"}, hosts...)},
+	c.Facts = block.Facts{Read: true, TrustFromCluster: true, Trust: &block.Trust{Sources: block.SourceSettings{AllowedHosts: append([]string{"*.acme.io"}, hosts...)},
 		Publishers: []block.Publisher{{Key: string(pub), Kinds: []block.Kind{block.KindSource}}}}}
 	return WithBlockCaller(t.Context(), c)
 }

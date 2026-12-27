@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,14 +16,17 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/testutil"
+	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 )
 
 // TestBlockSourceApplierOverlapCLI (E79, conformance row "applier
 // overlap"): the commands the kind scenario scenarios/idp-share-blocks.yaml (step overlap) runs.
 // An agent publishes an Argo CD source over namespace payments with its
-// own key, which the installation's advertisement (--detected) trusts for
-// sources, reading sources.allowedHosts there; a Flux source
+// own key, which the installation's advertisement read from the cluster
+// (--detected k8s:) trusts for sources, reading sources.allowedHosts there
+// (a trust file or a detection file the agent writes only drafts); a Flux source
 // over the same namespace is refused ApplierOverlap naming both, with no
 // intent.
 func TestBlockSourceApplierOverlapCLI(t *testing.T) {
@@ -58,7 +62,8 @@ func TestBlockSourceApplierOverlapCLI(t *testing.T) {
 		"--values-json", argo, "-o", "json"); err == nil || !strings.Contains(err.Error(), "on_behalf_of") {
 		t.Fatalf("a key only the caller's trust file lists published argo-prod: %v\n%s", err, out)
 	}
-	// The installation's own advertisement (--detected) trusts the key.
+	// sec-c SEC-C3-AGENT-04: a detection file the caller writes is a file
+	// too: the same advertisement, forged by the agent, only drafts.
 	detected := filepath.Join(dir, "detected.json")
 	det, _ := json.Marshal(map[string]any{"schemaVersion": "1", "asOf": time.Now().UTC().Format(time.RFC3339), "installation": map[string]any{"registry": "",
 		"blocks": map[string]any{"publishers": []any{map[string]any{"key": string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spki})), "kinds": []string{"source"}}},
@@ -67,6 +72,13 @@ func TestBlockSourceApplierOverlapCLI(t *testing.T) {
 		t.Fatal("writing the detection file")
 	}
 	if out, err := run("block", "publish", "source/argo-prod", "--registry", reg, "--detected", detected, "--sign-key", key, "--rekor-url", "",
+		"--values-json", argo, "-o", "json"); err == nil || !strings.Contains(err.Error(), "on_behalf_of") || strings.Contains(out, `"ref"`) {
+		t.Fatalf("a key only the caller's detection file lists published argo-prod: %v\n%s", err, out)
+	}
+	// The installation's own advertisement, read from the cluster (a k8s:
+	// detection of the operator's ConfigMap), trusts the key.
+	fakeDetectionCluster(t, string(det))
+	if out, err := run("block", "publish", "source/argo-prod", "--registry", reg, "--detected", "k8s:pacto-system/pacto-operator-detected", "--sign-key", key, "--rekor-url", "",
 		"--values-json", argo, "-o", "json"); err != nil {
 		t.Fatalf("publish argo-prod: %v\n%s", err, out)
 	}
@@ -80,4 +92,32 @@ func TestBlockSourceApplierOverlapCLI(t *testing.T) {
 		plan.Refusals[0].Code != "ApplierOverlap" || !strings.Contains(plan.Refusals[0].Message, "argocd argo-prod") || !strings.Contains(plan.Refusals[0].Message, "flux flux-prod") {
 		t.Fatalf("%v %s", err, out)
 	}
+}
+
+// fakeDetectionCluster points KUBECONFIG at an API server holding the
+// operator's detection ConfigMap pacto-system/pacto-operator-detected with
+// detected, labelled and owned by the operator's field manager; every other
+// path is not found.
+func fakeDetectionCluster(t *testing.T, detected string) {
+	t.Helper()
+	cm, _ := json.Marshal(map[string]any{"apiVersion": "v1", "kind": "ConfigMap",
+		"metadata": map[string]any{"name": "pacto-operator-detected", "namespace": "pacto-system", "labels": map[string]any{detect.ManagedByLabel: detect.ManagedBy},
+			"managedFields": []any{map[string]any{"manager": detect.FieldManager, "operation": "Apply", "fieldsType": "FieldsV1",
+				"fieldsV1": map[string]any{"f:data": map[string]any{"f:" + detect.ConfigMapKey: map[string]any{}}}}}},
+		"data": map[string]any{detect.ConfigMapKey: detected}})
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/v1/namespaces/pacto-system/configmaps/pacto-operator-detected" {
+			_, _ = w.Write(cm)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`))
+	}))
+	cfg := filepath.Join(t.TempDir(), "kubeconfig")
+	mustWriteFile(t, cfg, "apiVersion: v1\nkind: Config\ncurrent-context: fake\n"+
+		"clusters:\n- name: fake\n  cluster:\n    server: "+srv.URL+"\n"+
+		"contexts:\n- name: fake\n  context:\n    cluster: fake\n    user: fake\n"+
+		"users:\n- name: fake\n  user: {}\n")
+	t.Setenv("KUBECONFIG", cfg)
 }

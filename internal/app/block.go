@@ -58,8 +58,9 @@ func (s *Service) BlockKernel() *block.Kernel {
 // classified human is a person; a key, an ambient token or no signer names
 // none, so block.Decide drafts it whatever the flags. pacto push and pacto
 // publish of the folder's own bundle, the installation's starter import
-// and a key the installation itself advertises as a publisher of kind
-// (blocks.publishers, never a caller's --trust-file) are the
+// and a key the installation advertises as a publisher of kind
+// (blocks.publishers) in a detection read from the cluster, never a file the
+// caller supplies (--trust-file or a file --detected), are the
 // organization's own publishing identity (block.SignerRelease).
 func (s *Service) blockSigner(ctx context.Context, kind block.Kind) block.Signer {
 	if k := blockSigner(ctx, kind); k != block.SignerKey && k != block.SignerToken || !s.sys.keyIsPerson {
@@ -82,7 +83,7 @@ func blockSigner(ctx context.Context, kind block.Kind) block.Signer {
 	switch {
 	case err == nil && c.MayDeclare:
 		return block.SignerPerson
-	case err == nil && c.Source == signerKey && bc.Facts.TrustInstalled && trustedPublisherKey(bc.Facts.Trust, o.Key, kind):
+	case err == nil && c.Source == signerKey && bc.Facts.TrustFromCluster && trustedPublisherKey(bc.Facts.Trust, o.Key, kind):
 		return block.SignerRelease
 	case err == nil && c.Source == signerAmbient:
 		return block.SignerToken
@@ -215,14 +216,16 @@ func (s *Service) availability(ctx context.Context) (block.Availability, error) 
 // empty) is an empty one, read; an unread detection or an operator that
 // advertises none leaves Read false, so an import waits for a person.
 // Whether the cluster's CNI enforces FQDN egress policies comes from the
-// same detection, with or without a trust list.
+// same detection, with or without a trust list. Only a detection read from
+// the cluster raises a key its list names to the release signer
+// (TrustFromCluster); a detection file judges with it but raises none.
 func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) block.Facts {
 	if d == nil || st.Status != fleet.SourceAvailable {
 		return block.Facts{}
 	}
 	f := block.Facts{FQDNEgress: d.FQDNEgress, Allowed: d.Allowed}
 	if d.Trust != nil {
-		f.Read, f.Trust, f.TrustInstalled = true, d.Trust, true
+		f.Read, f.Trust, f.TrustFromCluster = true, d.Trust, d.FromCluster
 	}
 	return f
 }

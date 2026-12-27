@@ -81,6 +81,10 @@ const (
 
 // Result is one detection run.
 type Result struct {
+	// FromCluster is whether the reader read this Result from the
+	// operator's ConfigMap in the cluster, never from a file; the bytes
+	// cannot set it (sec-c SEC-C3-AGENT-04).
+	FromCluster bool `json:"-"`
 	SchemaVersion string    `json:"schemaVersion"`
 	AsOf          time.Time `json:"asOf"`
 	// Cluster is the id of the cluster the operator read.
