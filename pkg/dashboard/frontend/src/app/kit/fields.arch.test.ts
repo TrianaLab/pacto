@@ -8,7 +8,7 @@
 //   other than hidden, button, submit, radio or checkbox (a choice among given options states its validity on its group);
 // - each field states its invalidity from the one result and from nothing else: aria-invalid={<result>.invalid(<field>)},
 //   or data-field inside use:form, which sets aria-invalid from that result (kit/validation.ts form).
-import { it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parse } from 'svelte/compiler';
@@ -84,10 +84,10 @@ it('the detector reads the roles, never the names', () => {
 
 // The verdict detector (verdicts.testkit.ts): a verdict site is the failing slot of a rule tuple, an aria-invalid, a use:form
 // result or a validation()/formResult() call; see the test kit for how it follows each one.
-import { verdictHits, allSrc, SRCDIR, kitOf } from './verdicts.testkit.ts';
+import { verdictHits, appVerdicts, SRCDIR, kitOf } from './verdicts.testkit.ts';
 
 it('no form computes a verdict of its own: no regex, range or length decides a field (R15-forms)', () => {
-  const { hits, sites } = verdictHits(allSrc(SRCDIR).map((p) => ({ path: p, src: readFileSync(p, 'utf8') })));
+  const { hits, sites } = appVerdicts();
   expect(sites, 'the detector sees the verdict sites').toBeGreaterThan(30);
   expect(hits.map((h) => `${h.at} ${h.what} (verdict at ${h.from})`), 'a field is judged by the server rule (FieldCheck shows its answer): delete the client copy').toEqual([]);
 }, 120_000);
@@ -97,7 +97,7 @@ it('no form computes a verdict of its own: no regex, range or length decides a f
 // type enforced by kit/readiness.typetest.ts). No module builds one: no object literal with a server code word and its
 // words (text), no [code, words] pair, no cast to Finding and no fromServer of words written here.
 it('no finding, check or refusal a person reads is built on the client (R15-fields)', () => {
-  const { findings } = verdictHits(allSrc(SRCDIR).map((p) => ({ path: p, src: readFileSync(p, 'utf8') })));
+  const { findings } = appVerdicts();
   expect(findings.map((h) => `${h.at} ${h.what}`), 'serve the finding from the server (a plan note, a served record, a field-check refusal) and read it through data/served.ts fromServer').toEqual([]);
 }, 120_000);
 
@@ -158,34 +158,49 @@ it('a page that quiets a form says the missing values from the form\'s own serve
 });
 
 it('every field verdict is proven to come from the one validator: a FieldCheck, a plan or field-check refusal, or required() (R15-forms)', () => {
-  const { unproven, forms } = verdictHits(allSrc(SRCDIR).map((p) => ({ path: p, src: readFileSync(p, 'utf8') })));
+  const { unproven, forms } = appVerdicts();
   expect(forms.length, 'the detector sees the editable forms').toBeGreaterThan(8);
   expect(unproven.map((h) => `${h.at} ${h.what}`), 'take the verdict from a FieldCheck (a server rule) or required(); never judge it here').toEqual([]);
 }, 120_000);
 
-it('the provenance detector reads roles, never names', () => {
+// the provenance detector reads roles, never names: one case per shape, each its own type-check of the probe and the kit it
+// imports (a probe checks for seconds, so a case list grows without one test outgrowing its timeout)
+describe('the provenance detector reads roles, never names', () => {
   const run = (src: string) => { const probe = { path: join(SRCDIR, 'app', 'views', 'probe.svelte'), src }; return verdictHits([...kitOf([probe]), probe]).unproven.map((h) => h.what); };
   const head = `<script lang="ts">import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; import { validation, required, form } from '../kit/validation.ts'; let x = $state('');`;
-  // a FieldCheck under any name, and required(), are proven
-  expect(run(`${head} const anyName = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...anyName.rules, required('n', x, 'a name')]));</script><div use:form={v}><input aria-invalid={v.invalid('n')}></div>`)).toEqual([]);
-  // an equality, a membership or a hand tuple is unproven, whatever it is called
-  expect(run(`${head} const held = ['a']; const v = $derived(validation([['n', held.includes(x), 'taken'], ['n', x === 'b', 'no']]));</script><div use:form={v}></div>`)).toEqual(["['n', held.includes(x), 'taken']", "['n', x === 'b', 'no']"]);
-  // a map of hand errors made rules is unproven, and so is an aria-invalid read from a flag
-  expect(run(`${head} const err: Record<string, string> = {}; const v = $derived(validation(Object.entries(err).map(([k, w]) => [k, true, w])));</script><input aria-invalid={x ? 'true' : undefined}>`)).toHaveLength(2);
-  // a FieldCheck's rules mapped into new tuples can carry a verdict of the form's own, and filtered they can drop a refusal
-  // (H2: the CHECKING rule dropped, so a value still being checked read ready): both unproven; its own at() is the narrowing
-  expect(run(`${head} const fc = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...fc.rules.map(([f, , w]): [string, unknown, string] => [f, x === 'b', w])]));</script><div use:form={v}></div>`)).toHaveLength(1);
-  expect(run(`${head} const fc = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...fc.rules.filter((r) => r[0] !== '' || !fc.pending)]));</script><div use:form={v}><input aria-invalid={fc.invalid('n')}></div>`)).toEqual(["...fc.rules.filter((r) => r[0] !== '' || !fc.pending)"]);
-  expect(run(`${head} const fc = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...fc.rules]));</script><div use:form={v}><input aria-invalid={fc.invalid('n')}></div><p class="ferr">{fc.of('n')}</p>`)).toEqual([]);
-  // presence of each of a list of fields (a spread of X.map(cb) whose callback is one required() call) is proven, and so is a
-  // rule list a local function returns, made only of required(); a membership hidden in such a list is not
-  expect(run(`${head} const keys = ['a', 'b']; const vals: Record<string, string> = {}; const v = $derived(validation([...keys.map((k) => required(k, vals[k], k))]));</script><div use:form={v}></div>`)).toEqual([]);
-  expect(run(`${head} const needs = (on: boolean) => [required('n', x, 'a name', on)]; const v = $derived(validation([...needs(true)])); const w = $derived(validation(needs(false)));</script><div use:form={v}></div><div use:form={w}></div>`)).toEqual([]);
-  expect(run(`${head} const held = ['a']; const needs = () => [required('n', x, 'a name'), ['n', held.includes(x), 'taken']]; const v = $derived(validation([...needs()]));</script><div use:form={v}></div>`)).toEqual(['...needs()']);
-  // survivor 3: required() is presence of a value a person gives; a flag turned into its value hides a verdict of the form's own
-  expect(run(`${head} let filtered = $state(false); const v = $derived(validation([required('n', filtered ? 'filtered' : '', 'a filter first')]));</script><div use:form={v}></div>`)).toEqual(["required('n', filtered ? 'filtered' : '', 'a filter first')"]);
-  // a FieldCheck handed in by a prop (typed FieldCheck) is the one validator too
-  expect(run(`<script lang="ts">import { FieldCheck } from '../kit/fieldCheck.svelte.ts'; let { check }: { check: FieldCheck } = $props();</script><input aria-invalid={check.invalid('v')}>`)).toEqual([]);
+  it('a FieldCheck under any name, and required(), are proven', () => {
+    expect(run(`${head} const anyName = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...anyName.rules, required('n', x, 'a name')]));</script><div use:form={v}><input aria-invalid={v.invalid('n')}></div>`)).toEqual([]);
+  });
+  it('an equality, a membership or a hand tuple is unproven, whatever it is called', () => {
+    expect(run(`${head} const held = ['a']; const v = $derived(validation([['n', held.includes(x), 'taken'], ['n', x === 'b', 'no']]));</script><div use:form={v}></div>`)).toEqual(["['n', held.includes(x), 'taken']", "['n', x === 'b', 'no']"]);
+  });
+  it('a map of hand errors made rules is unproven, and so is an aria-invalid read from a flag', () => {
+    expect(run(`${head} const err: Record<string, string> = {}; const v = $derived(validation(Object.entries(err).map(([k, w]) => [k, true, w])));</script><input aria-invalid={x ? 'true' : undefined}>`)).toHaveLength(2);
+  });
+  it("a FieldCheck's rules mapped into new tuples can carry a verdict of the form's own, and filtered they can drop a refusal (H2: the CHECKING rule dropped, so a value still being checked read ready): both unproven; its own at() is the narrowing", () => {
+    expect(run(`${head} const fc = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...fc.rules.map(([f, , w]): [string, unknown, string] => [f, x === 'b', w])]));</script><div use:form={v}></div>`)).toHaveLength(1);
+  });
+  it("a FieldCheck's rules mapped into new tuples can carry a verdict of the form's own, and filtered they can drop a refusal (H2: the CHECKING rule dropped, so a value still being checked read ready): both unproven; its own at() is the narrowing (5)", () => {
+    expect(run(`${head} const fc = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...fc.rules.filter((r) => r[0] !== '' || !fc.pending)]));</script><div use:form={v}><input aria-invalid={fc.invalid('n')}></div>`)).toEqual(["...fc.rules.filter((r) => r[0] !== '' || !fc.pending)"]);
+  });
+  it("a FieldCheck's rules mapped into new tuples can carry a verdict of the form's own, and filtered they can drop a refusal (H2: the CHECKING rule dropped, so a value still being checked read ready): both unproven; its own at() is the narrowing (6)", () => {
+    expect(run(`${head} const fc = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...fc.rules]));</script><div use:form={v}><input aria-invalid={fc.invalid('n')}></div><p class="ferr">{fc.of('n')}</p>`)).toEqual([]);
+  });
+  it('presence of each of a list of fields (a spread of X.map(cb) whose callback is one required() call) is proven, and so is a rule list a local function returns, made only of required(); a membership hidden in such a list is not', () => {
+    expect(run(`${head} const keys = ['a', 'b']; const vals: Record<string, string> = {}; const v = $derived(validation([...keys.map((k) => required(k, vals[k], k))]));</script><div use:form={v}></div>`)).toEqual([]);
+  });
+  it('presence of each of a list of fields (a spread of X.map(cb) whose callback is one required() call) is proven, and so is a rule list a local function returns, made only of required(); a membership hidden in such a list is not (8)', () => {
+    expect(run(`${head} const needs = (on: boolean) => [required('n', x, 'a name', on)]; const v = $derived(validation([...needs(true)])); const w = $derived(validation(needs(false)));</script><div use:form={v}></div><div use:form={w}></div>`)).toEqual([]);
+  });
+  it('presence of each of a list of fields (a spread of X.map(cb) whose callback is one required() call) is proven, and so is a rule list a local function returns, made only of required(); a membership hidden in such a list is not (9)', () => {
+    expect(run(`${head} const held = ['a']; const needs = () => [required('n', x, 'a name'), ['n', held.includes(x), 'taken']]; const v = $derived(validation([...needs()]));</script><div use:form={v}></div>`)).toEqual(['...needs()']);
+  });
+  it("survivor 3: required() is presence of a value a person gives; a flag turned into its value hides a verdict of the form's own", () => {
+    expect(run(`${head} let filtered = $state(false); const v = $derived(validation([required('n', filtered ? 'filtered' : '', 'a filter first')]));</script><div use:form={v}></div>`)).toEqual(["required('n', filtered ? 'filtered' : '', 'a filter first')"]);
+  });
+  it('a FieldCheck handed in by a prop (typed FieldCheck) is the one validator too', () => {
+    expect(run(`<script lang="ts">import { FieldCheck } from '../kit/fieldCheck.svelte.ts'; let { check }: { check: FieldCheck } = $props();</script><input aria-invalid={check.invalid('v')}>`)).toEqual([]);
+  });
 });
 
 // a verdict handed to a child: whatever the prop is called, one the child resolves a FieldCheck's job with (or reads in its
@@ -229,7 +244,7 @@ it('the provenance detector follows every verdict shape by role: a confirm\'s re
 // plan operation of the API), whatever wraps it: only bind:value beside a ChangeFlow is one too. Each of its fields states
 // its invalidity from the one validator, and each such form is in the parity enumeration (fieldCheck.parity.test.ts).
 it('every field whose input reaches a write or a plan takes its error from the one validator (H4)', () => {
-  const { regions, forms } = verdictHits(allSrc(SRCDIR).map((p) => ({ path: p, src: readFileSync(p, 'utf8') })));
+  const { regions, forms } = appVerdicts();
   expect(regions.length, 'the detector sees the fields that reach a write or a plan').toBeGreaterThan(40);
   expect(regions.filter((r) => !r.bound).map((r) => `${r.at} ${r.what}`), 'give each field aria-invalid={<check>.invalid(<field>)} from a FieldCheck (the plan or field-check answer) or required(), or data-field inside use:form').toEqual([]);
   for (const r of regions) expect(forms, r.at).toContain(r.at.replace(/:\d+$/, ''));

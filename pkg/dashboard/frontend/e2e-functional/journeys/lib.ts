@@ -78,6 +78,9 @@ export async function settled(page: Page) {
   // the demo draws its heading before its engine boots (boot.js sets __pactoServe once it answers; a live dashboard runs no
   // boot.js): a heading alone is not a settled page
   await page.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; const w = window as unknown as { __pactoServe?: unknown; __pactoReady?: unknown }; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof w.__pactoServe === 'function' || w.__pactoReady === undefined); }, null, { timeout: 60_000, polling: 100 });
+  // a page draws its heading before its reads land: every part still reading says so (kit/Waiting, data-waiting), so a
+  // settled page is one with no part reading. A read past its bound stays as it is: the test's own checks judge that page.
+  await page.waitForFunction(() => !document.querySelector('main .view.on [data-waiting]'), null, { timeout: 20_000, polling: 100 }).catch(() => {});
 }
 // nodeAt(page, name): where the fleet view draws name, in page pixels, once it does: the map lays out a frame or more
 // after the view settles, so a first read can find no node yet

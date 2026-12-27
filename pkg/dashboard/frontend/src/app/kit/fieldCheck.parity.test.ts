@@ -50,7 +50,7 @@ import AudSaved from '../views/ops/AudSaved.svelte';
 import CfView from '../views/arrives/CfView.svelte';
 import { CF_GOALS, cfNew } from '../data/api/arrives.ts';
 import * as drafts from '../data/draftStore.ts';
-import { verdictHits, allSrc, SRCDIR } from './verdicts.testkit.ts';
+import { appVerdicts, SRCDIR } from './verdicts.testkit.ts';
 import FixFlow from './FixFlow.svelte';
 import ImportCatalog from '../views/arrives/ImportCatalog.svelte';
 import Adopt from '../views/ops/Adopt.svelte';
@@ -665,7 +665,7 @@ const FORMS: Record<string, Entry> = {
 
 describe('the field validator is the plan check (R15-09)', () => {
   it('every editable form the verdict detector finds has an entry, and every entry a case (R15-forms)', () => {
-    const { forms } = verdictHits(allSrc(SRCDIR).map((p) => ({ path: p, src: readFileSync(p, 'utf8') })));
+    const { forms } = appVerdicts();
     expect(forms.length, 'the detector sees the editable forms').toBeGreaterThan(8);
     const mounted = new Set(Object.values(FORMS).map((e) => e.file));
     expect(forms.filter((f) => !mounted.has(f)), 'give each form an entry in FORMS that mounts it').toEqual([]);

@@ -26,6 +26,10 @@ const RUNE_TYPES = 'declare function $state<T>(v?: T): T; declare namespace $sta
 export type Hit = { at: string; what: string; from: string };
 // a virtual program: each module as itself, each component as <path>.svelte.ts holding its scripts and its aria-invalid
 // expressions (so an import of ./X.svelte resolves to it, and the checker resolves the template's names)
+// PARSED: each source file a verdict run reads, parsed once (by name, language version and text)
+const PARSED = new Map<string, ts.SourceFile>();
+let last: ts.Program | undefined;
+
 export function verdictHits(files: { path: string; src: string }[]): { hits: Hit[]; sites: number; unproven: Hit[]; forms: string[]; regions: { at: string; what: string; bound: boolean }[]; findings: Hit[] } {
   const virt = new Map<string, string>();
   const aria = new Map<string, { start: number; end: number }[]>();
@@ -134,11 +138,19 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
   const options: ts.CompilerOptions = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, moduleResolution: ts.ModuleResolutionKind.Bundler, allowImportingTsExtensions: true, noEmit: true, strict: true, skipLibCheck: true, noLib: false, types: [] };
   const host = ts.createCompilerHost(options);
   const getSF = host.getSourceFile.bind(host);
-  host.getSourceFile = (n, l, ...r) => (virt.has(n) ? ts.createSourceFile(n, virt.get(n)!, l, true, ts.ScriptKind.TS) : getSF(n, l, ...r));
+  // every run parses the same library declarations and most of the same app files: each is parsed once per worker, by its
+  // name and text (a probe changes only its own file), so a rule's many probes pay for their own checking, never the parse
+  host.getSourceFile = (n, l, ...r) => {
+    const text = virt.get(n), key = `${n}\0${typeof l === 'object' ? l.languageVersion : l}\0${text ?? ''}`;
+    let sf = PARSED.get(key);
+    if (!sf) { sf = text !== undefined ? ts.createSourceFile(n, text, l, true, ts.ScriptKind.TS) : getSF(n, l, ...r); if (sf) PARSED.set(key, sf); }
+    return sf;
+  };
   const fe = host.fileExists.bind(host), rf = host.readFile.bind(host);
   host.fileExists = (n) => virt.has(n) || (!n.startsWith(SRCDIR) && fe(n));
   host.readFile = (n) => virt.get(n) ?? rf(n);
-  const program = ts.createProgram([...virt.keys()], options, host);
+  // the last run's program hands this one every file it can reuse unchanged
+  const program = (last = ts.createProgram([...virt.keys()], options, host, last));
   const checker = program.getTypeChecker();
   const ours = (sf: ts.SourceFile) => virt.has(sf.fileName);
   const rel = (sf: ts.SourceFile) => relative(SRCDIR, sf.fileName).replace(/\.svelte\.ts$/, (m) => (aria.has(sf.fileName) ? '.svelte' : m));
@@ -780,6 +792,11 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
 
 // every module and component of the app, never a test, a test kit or a declaration
 export const allSrc = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? allSrc(join(d, e.name)) : /\.(ts|svelte)$/.test(e.name) && !/\.(test|typetest|spec|testkit)\.ts$|\.d\.ts$/.test(e.name) ? [join(d, e.name)] : []));
+
+// appVerdicts: verdictHits over every module and component of the app, read and checked once per worker: every rule over
+// the whole app reads this one answer
+let app: ReturnType<typeof verdictHits> | undefined;
+export const appVerdicts = () => (app ??= verdictHits(allSrc(SRCDIR).map((p) => ({ path: p, src: readFileSync(p, 'utf8') }))));
 
 // kitOf: the app's modules a probe needs to type-check, found by what its code imports (transitively), never named: every
 // relative import of each given source that resolves to a file of the app, read once; the given sources themselves are
