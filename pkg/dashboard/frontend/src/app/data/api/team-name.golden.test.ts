@@ -36,6 +36,6 @@ it('externalVendor is contract.ExternalVendorID on every case', () => {
 // the one owner comparison (SameOwnerKey): a team key in any spelling is one owner, a DRI is its own value, and a team and
 // a DRI spelled alike are two owners
 it('sameOwner reads every team case as its one owner key', () => {
-  for (const [in_, want] of cases) if (want) expect(sameOwner(teamOwnerKey(in_), `team:${in_}`), in_).toBe(true);
-  expect([sameOwner('dri:alice', 'dri:alice'), sameOwner('dri:alice', 'team:alice'), sameOwner('team:payments', 'team:checkout'), sameOwner('', ''), sameOwner('payments', 'payments')]).toEqual([true, false, false, false, true]);
+  for (const [in_, want] of cases) if (want) expect(sameOwner(teamOwnerKey(in_), teamOwnerKey(want)), in_).toBe(true);
+  expect([sameOwner('team:payments-team', 'team:Team Payments'), sameOwner('dri:alice', 'dri:alice'), sameOwner('dri:alice', 'team:alice'), sameOwner('team:payments', 'team:checkout'), sameOwner('', ''), sameOwner('payments', 'payments')]).toEqual([true, true, false, false, false, true]);
 });
