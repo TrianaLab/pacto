@@ -3869,3 +3869,34 @@
   # http-route and grpc-route compositions are unchanged: the plan rule is
   # the one judge, and the hosts.go comment that named them a cross-route
   # backstop was removed.
+- id: SEC-C-303
+  source: threat-model:A1
+  severity: medium
+  actor: A1
+  scenario: 'SEC-C3-AGENT-04 (left open by SEC-C-296): app.InstallationFacts marked every advertisement it read TrustInstalled, and --detected reads a file on the caller''s machine as readily as the operator''s ConfigMap -> an agent wrote a detection file listing its own key in blocks.publishers and published a release instead of a draft.'
+  owner: '#452'
+  files: [pkg/detect/detect.go, pkg/detect/installation.go, pkg/fleet/installation.go, internal/fleetsrc/detection.go, internal/app/block.go, pkg/block/block.go, pkg/block/testdata/conformance.yaml, internal/cli/block_source_e2e_test.go, docs/share-building-blocks.md, tests/acceptance/kind/scenarios/idp-share-blocks.yaml, tests/acceptance/kind/scenarios/idp-share-blocks-federation.yaml]
+  status: fixed
+  fix: ab01ae6af6
+  tests:
+    - internal/app.TestBlockSignerRaisesOnlyTheClusterAdvertisement
+    - internal/app.TestInstallationConfigReadsDetectionFile
+    - internal/app.TestFactsTrustFromAdvertisement
+    - internal/fleetsrc.TestDetectionFromCluster
+    - internal/cli.TestBlockSourceApplierOverlapCLI
+  mutation: 'Dropping the bc.Facts.TrustFromCluster check from blockSigner turned TestBlockSignerRaisesOnlyTheClusterAdvertisement ("detected.json: release, want key"), TestBlockSignerNamesAPersonOnlyForALogin and TestBlockSourceApplierOverlapCLI red; setting TrustFromCluster for every advertisement read, as the parent commit did, turned TestBlockSignerRaisesOnlyTheClusterAdvertisement, TestInstallationConfigReadsDetectionFile, TestFactsTrustFromAdvertisement and TestBlockSourceApplierOverlapCLI ("a key only the caller''s detection file lists published argo-prod") red. Restored green.'
+  # Decision (maintainer's delegate, secure default): a key is raised to
+  # the organization's release signer only by installation facts read from
+  # the cluster (a k8s: detection of the operator's ConfigMap) or by the
+  # release identity of pacto push and publish of the folder's own bundle.
+  # A file the caller supplies, --trust-file or a file --detected, never
+  # raises a signer; it still judges planning, imports, catalogs and
+  # sources. Provenance is recorded where the bytes are read:
+  # DetectionSource sets detect.Result.FromCluster (json:"-", so no file can
+  # set it) only for the ConfigMap reader, Declared carries it into
+  # fleet.InstallationDeclared.FromCluster, and InstallationFacts sets
+  # block.Facts.TrustFromCluster from it (renamed from TrustInstalled). An
+  # ambient CI token is unchanged: it names no person and drafts. The kind
+  # scenarios now trust the publishing key in the chart's blocks.publishers
+  # and publish with --detected k8s:<ns>/pacto-operator-detected. Conformance
+  # row "caller file raises no release signer" (publish: ArgumentInvalid).
