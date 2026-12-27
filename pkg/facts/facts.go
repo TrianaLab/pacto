@@ -300,30 +300,39 @@ func Page(f Fact, offset, n int) Fact {
 }
 
 // MaxKeys bounds the keys one Many is asked for. A live key reads the
-// caller's delivery lists, so Many computes a repeated key once, and an
-// unknown key stops the answer, which bounds the distinct keys by the
-// registered ones.
+// caller's delivery lists, and an unknown or repeated key stops the answer,
+// which bounds the keys by the registered ones.
 const MaxKeys = 256
 
-// Many computes each key in s, a repeated key once, and pages each one's
-// rows (Page). A key's error stops the answer; more than MaxKeys keys is an
-// Error.
+// MaxRows bounds the rows one fact lists in a Many answer, -1 ("every
+// row") included; Total still counts them all and More says rows follow
+// (sec-c SEC-C3-WEB-01: a fact read was the one unbounded read of the Audit
+// log). ponytail: one bound per fact, a whole-answer row budget if 10000
+// per key ever proves too many.
+const MaxRows = 10000
+
+// Many computes each key in s and pages each one's rows (Page), at most
+// MaxRows of them. A key's error stops the answer; more than MaxKeys keys,
+// or a key asked twice, is an Error, so one request cannot multiply an
+// answer.
 func Many(in Input, keys []string, s Scope, offset, rows int) ([]Fact, error) {
 	if len(keys) > MaxKeys {
 		return nil, &Error{fmt.Sprintf("at most %d keys are answered at once, not %d", MaxKeys, len(keys))}
 	}
-	seen := map[string]Fact{}
+	if rows < 0 || rows > MaxRows {
+		rows = MaxRows
+	}
+	seen := map[string]bool{}
 	out := make([]Fact, 0, len(keys))
 	for _, k := range keys {
-		f, ok := seen[k]
-		if !ok {
-			var err error
-			if f, err = Compute(in, k, s); err != nil {
-				return nil, err
-			}
-			seen[k] = f
+		if seen[k] {
+			return nil, &Error{fmt.Sprintf("%s is asked twice: ask each key once", k)}
 		}
-		f.Rows = slices.Clone(f.Rows)
+		seen[k] = true
+		f, err := Compute(in, k, s)
+		if err != nil {
+			return nil, err
+		}
 		out = append(out, Page(f, offset, rows))
 	}
 	return out, nil

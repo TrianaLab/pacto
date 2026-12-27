@@ -487,9 +487,10 @@ func TestFactsPersonMayConfiguredAgentGroup(t *testing.T) {
 	}
 }
 
-// TestFactsReadEachLiveSourceOnce (SEC-C2-WEB-02): repeated keys and two
-// keys backed by one Stage read do one environments read, and a request for
-// more than facts.MaxKeys keys is refused before any read.
+// TestFactsReadEachLiveSourceOnce (SEC-C2-WEB-02): keys backed by one
+// Stage read do one environments read, a repeated key is refused (sec-c
+// SEC-C3-WEB-01) and a request for more than facts.MaxKeys keys is refused
+// before any read.
 func TestFactsReadEachLiveSourceOnce(t *testing.T) {
 	ge := factEnvironments
 	defer func() { factEnvironments = ge }()
@@ -501,11 +502,13 @@ func TestFactsReadEachLiveSourceOnce(t *testing.T) {
 		return out, nil
 	}
 	base := liveFactsHost(t, false, 1)
-	keys := strings.Repeat("person.actions,", 50) + "person.refused"
 	var a facts.Answer
-	getJSON(t, base+"/api/facts?keys="+keys+"&object=payments/production", http.StatusOK, &a)
-	if len(a.Facts) != 51 || reads.Load() != 1 {
-		t.Fatalf("51 Stage keys answered %d facts over %d environments reads, want 51 over 1", len(a.Facts), reads.Load())
+	getJSON(t, base+"/api/facts?keys=person.actions,person.refused&object=payments/production", http.StatusOK, &a)
+	if len(a.Facts) != 2 || reads.Load() != 1 {
+		t.Fatalf("2 Stage keys answered %d facts over %d environments reads, want 2 over 1", len(a.Facts), reads.Load())
+	}
+	if code, _ := call(t, http.MethodGet, base+"/api/facts?keys="+strings.Repeat("person.actions,", 50)+"person.refused&object=payments/production", nil); code != http.StatusUnprocessableEntity {
+		t.Fatalf("a repeated key answered %d, want 422", code)
 	}
 	if _, err := facts.Many(facts.Input{}, slices.Repeat([]string{"services"}, facts.MaxKeys+1), facts.Scope{}, 0, -1); err == nil {
 		t.Fatal("more than MaxKeys keys were answered")
