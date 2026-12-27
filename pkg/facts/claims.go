@@ -136,8 +136,8 @@ func externalOwnerTeams(q *fleet.Query, key string) ([]string, bool) {
 	if rec == nil {
 		return nil, false
 	}
-	if t, ok := strings.CutPrefix(rec.Owner(), "team:"); ok {
-		return []string{contract.TeamName(t)}, true
+	if t, ok := contract.TeamOfKey(rec.Owner()); ok {
+		return []string{t}, true
 	}
 	return []string{}, true
 }

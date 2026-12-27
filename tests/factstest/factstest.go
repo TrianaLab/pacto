@@ -339,8 +339,8 @@ func checkOutsideSystems(t *testing.T, q *fleet.Query, sc Scopes, compute func(s
 // nobody owns it (no team- prefix, as object.owner answers).
 // detailTeams is the team an owner key (team:<name>) names, none for any other key.
 func detailTeams(key string) []string {
-	if strings.HasPrefix(key, "team:") {
-		return []string{contract.TeamName(key)}
+	if t, ok := contract.TeamOfKey(key); ok {
+		return []string{t}
 	}
 	return nil
 }
@@ -357,8 +357,8 @@ func ownerTeams(rec *fleet.ExternalRecord) []string {
 	if rec.Claim == nil {
 		return nil
 	}
-	if strings.HasPrefix(rec.Claim.OwnerKey, "team:") {
-		return []string{contract.TeamName(rec.Claim.OwnerKey)}
+	if t, ok := contract.TeamOfKey(rec.Claim.OwnerKey); ok {
+		return []string{t}
 	}
 	return nil
 }

@@ -67,13 +67,8 @@ func CheckReferences(doc []byte, values map[string]any, settings SettingsRead) [
 		if whenListed && len(held) == 0 {
 			continue // Settings lists none, so none is judged
 		}
-		for _, n := range names {
-			// one form on both sides (RC38): team:payments-team names the payments team Settings declares as payments
-			if !slices.ContainsFunc(held, func(h string) bool {
-				return h == n || list == "declare.teams" && contract.SameTeam(h, n)
-			}) {
-				out = append(out, *refusal.New(refusal.NotFound, at, "the "+strings.TrimSuffix(lastSegment(list), "s")+" "+n+" is not one of "+list+" in Settings: add it there first (a person does), or name one that is"))
-			}
+		for _, n := range notHeld(list, held, names) {
+			out = append(out, *refusal.New(refusal.NotFound, at, "the "+strings.TrimSuffix(lastSegment(list), "s")+" "+n+" is not one of "+list+" in Settings: add it there first (a person does), or name one that is"))
 		}
 	}
 	return out
@@ -109,6 +104,31 @@ func referenceOf(node map[string]any, v any) (list string, whenListed bool, name
 
 // heldNames is each name Settings holds at the dotted path list: a list's
 // entry names or a map's keys.
+// notHeld is each of names that held, the names list holds in Settings, lacks. A team is read in one form on both sides
+// (RC38): team:payments-team names the payments team Settings declares as payments.
+func notHeld(list string, held, names []string) []string {
+	if list == "declare.teams" {
+		return teamsNotHeld(held, names)
+	}
+	var out []string
+	for _, n := range names {
+		if !slices.Contains(held, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func teamsNotHeld(teams, named []string) []string {
+	var out []string
+	for _, team := range named {
+		if !slices.ContainsFunc(teams, func(h string) bool { return contract.SameTeam(h, team) }) {
+			out = append(out, team)
+		}
+	}
+	return out
+}
+
 func heldNames(settings map[string]any, list string) []string {
 	switch v := anypath.Get(settings, strings.Split(list, ".")...).(type) {
 	case map[string]any:
