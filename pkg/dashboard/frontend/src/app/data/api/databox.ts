@@ -157,30 +157,20 @@ function boxesFrom(r: RevItems) {
   const names = new Set(items.map((c) => c.name ?? ''));
   return items.filter((c) => c.ref).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', offering: offeringOfRef(c.ref ?? ''), uses: [...new Set((c.values?.items ?? []).map((v) => v.value ?? '').filter((v) => v !== c.name && names.has(v)))], gateway: (c.values?.items ?? []).find((v) => v.key === 'gateway')?.value ?? '', values: Object.fromEntries((c.values?.items ?? []).map((v) => [v.key ?? '', v.value ?? ''])) }));
 }
-// A gateway's base domain in each environment it runs in (r5 B4): the part under "*." of a wildcard host its published
-// configurations serve, as each environment's values set it (the service's environment differences), else as set once;
-// '' where none is. owner and envs: its team and the environments its Stages deliver; certs: the hosts its certificates
-// cover (cold test 16 C1, unread when its revision is). null when Pacto could not read it.
+// A gateway's base domain in each environment it runs in (r5 B4) and the hosts its certificates cover (cold test 16 C1), as
+// the server reads its newest revision (GET /api/fleet/gateway-fit, pkg/prereq GatewayOf, R15-fields): both absent while
+// its revision is unread, never none. owner and envs: its team and the environments its Stages deliver. null when Pacto
+// could not read it.
 // Any service reads this way, so where the other end of a connection runs is read by one call.
 // running: the environments a target reports the gateway running in (cold test 17 B2: delivered is not running)
 export type GatewayFacts = { owner: string; envs: string[]; running?: string[]; domains?: Record<string, string>; certs?: string[] };
-const WILD = /"host(?:name)?":"\*\.([^"]+)"/;
 type Diff = { configuration: string; path: string; values?: Record<string, unknown> };
 export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
-  const [m, cfgs, d] = await Promise.all([loadIso(name), boxesOf(name), serviceOf(name).catch(() => null)]);
+  const m = await loadIso(name);
   if (!m) return null;
   const envs = m.stages ?? [];
-  // a revision Pacto could not read has unknown domains, never none
-  return { owner: m.team, envs, running: [...new Set(m.targets.map((t) => t.env).filter(Boolean))], domains: cfgs ? domainsFrom(cfgs, (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [], envs) : undefined, ...(cfgs ? { certs: cfgs.filter((x) => x.values.issuer && x.values.host).map((x) => x.values.host) } : {}) };
-}
-// the base domain of each environment from a service's configuration values and its environments' differences: a
-// configuration whose environments disagree on a host reads each environment's own value (arrays compare whole)
-export function domainsFrom(cfgs: readonly { name: string; values: Record<string, string> }[], diffs: readonly Diff[], envs: readonly string[]): Record<string, string> {
-  const once = Object.fromEntries(cfgs.map((x) => [x.name, Object.entries(x.values).find(([k, v]) => /host(name)?$/i.test(k) && v.startsWith('*.'))?.[1].slice(2) ?? '']));
-  const ds = diffs.filter((x) => x.configuration in once && /host/i.test(x.path + JSON.stringify(x.values ?? {})));
-  const wild = (v: unknown) => (typeof v === 'string' ? (v.startsWith('*.') ? v.slice(2) : '') : WILD.exec(JSON.stringify(v ?? null))?.[1] ?? '');
-  const domainIn = (env: string) => Object.keys(once).map((cfg) => { const own = ds.filter((x) => x.configuration === cfg); return own.length ? own.map((x) => wild(x.values?.[env])).find(Boolean) ?? '' : once[cfg]; }).find(Boolean) ?? '';
-  return Object.fromEntries(envs.map((e) => [e, domainIn(e)]));
+  const g = await api.fleetGatewayFit('', name, envs).catch(() => null);
+  return { owner: m.team, envs, running: [...new Set(m.targets.map((t) => t.env).filter(Boolean))], ...(g?.read ? { domains: g.domains ?? {}, certs: g.certs ?? [] } : {}) };
 }
 // The routes of a service's published revision through a gateway (cold test 10 C16): each with the interface it routes
 // and its declared host in each environment, the environment's own value where its values file sets one, else the one set

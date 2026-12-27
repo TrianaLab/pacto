@@ -67,7 +67,7 @@ type Finding struct {
 	ID       string       `json:"id"`
 	Code     refusal.Code `json:"code" enum:"HostNeedsDnsRecord,GatewayNotRunning,WorkloadNeedsTls,GatewayCertMissing"`
 	Block    string       `json:"block"`
-	Env      string       `json:"env,omitempty" doc:"The environments it holds in, comma-separated; absent for every one"`
+	Envs     []string     `json:"envs,omitempty" doc:"The environments it holds in; absent for every one"`
 	Host     string       `json:"host,omitempty"`
 	Text     string       `json:"text"`
 	Fix      string       `json:"fix"`
@@ -204,6 +204,7 @@ func GatewayOf(ct *contract.Contract, fsys fs.FS, envs []string) *Gateway {
 		}
 	}
 	for _, e := range envs {
+		g.Domains[e] = ""
 		for _, c := range ct.Configurations {
 			if d := wildcard(in(c.Name, e)); d != "" {
 				g.Domains[e] = d
@@ -266,7 +267,7 @@ func Of(ct *contract.Contract, fsys fs.FS, in Input) []Finding {
 	}
 	for i := range out {
 		f := &out[i]
-		f.ID = strings.Join([]string{string(f.Code), f.Block, f.Env, f.Host}, ":")
+		f.ID = strings.Join([]string{string(f.Code), f.Block, strings.Join(f.Envs, ","), f.Host}, ":")
 		f.Who = "team " + contract.TeamName(f.Team)
 		if f.TeamKind == "service" {
 			f.Who = "the owner of " + f.Team
@@ -389,7 +390,7 @@ func (in Input) route(b *block) []Finding {
 		if len(g.Certs) > 0 {
 			cover, its = "whose certificates cover only "+AndList(g.Certs), "its certificates cover only "+AndList(g.Certs)
 		}
-		out = append(out, Finding{Code: refusal.GatewayCertMissing, Block: b.name, Host: x.host, Env: strings.Join(x.envs, ","),
+		out = append(out, Finding{Code: refusal.GatewayCertMissing, Block: b.name, Host: x.host, Envs: x.envs,
 			Short: "no certificate of " + gw + " covers " + x.host, Solved: gw + " has a certificate for " + x.host, Team: owner, TeamKind: kind, Action: ask,
 			Request: "Please add a certificate for " + x.host + " to " + gw + ": " + Possessive(in.Service) + " address https://" + x.host + "/" + inEnvs(x.envs) + " goes through " + gw + ", " + cover + ".",
 			Text:    "https://" + x.host + "/ goes through " + gw + ", and " + its + ": TLS fails for " + x.host + inEnvs(x.envs) + " until one covers it.",
@@ -413,7 +414,7 @@ func (in Input) route(b *block) []Finding {
 		if len(off) == 0 {
 			continue
 		}
-		out = append(out, Finding{Code: refusal.HostNeedsDnsRecord, Block: b.name, Host: x.host, Env: strings.Join(off, ","),
+		out = append(out, Finding{Code: refusal.HostNeedsDnsRecord, Block: b.name, Host: x.host, Envs: off,
 			Short: "no DNS record for " + x.host + " yet", Solved: b.name + " no longer needs a DNS record for " + x.host, Team: dnsTeam, TeamKind: "team", Action: "Request the DNS record from " + dnsTeam,
 			Request: "Please add a DNS record for " + x.host + " that points at " + gw + " in " + AndList(off) + ": " + Possessive(in.Service) + " address goes through " + gw + ", and " + x.host + " is not under its base domain there, so no record of the gateway covers it.",
 			Text:    "https://" + x.host + "/ is not under " + Possessive(gw) + " base domain in " + AndList(off) + ", and Pacto creates no DNS record: the address does not answer there until " + dnsTeam + " points " + x.host + " at " + gw + ".",
@@ -454,7 +455,7 @@ func (in Input) route(b *block) []Finding {
 	if len(at) > 0 {
 		addr += " " + AndList(at)
 	}
-	return append(out, Finding{Code: refusal.GatewayNotRunning, Block: b.name, Env: strings.Join(miss, ","),
+	return append(out, Finding{Code: refusal.GatewayNotRunning, Block: b.name, Envs: miss,
 		Short: gw + " not running" + inEnvs(miss) + " yet", Solved: addr + " no longer waits for " + gw + " in " + AndList(miss), Team: owner, TeamKind: kind, Action: ask,
 		Request: "Please " + verb + " " + gw + " in " + AndList(miss) + ": " + addr + " answers there only once " + gw + " runs there.",
 		Text:    addr + " answers in " + AndList(miss) + " only once " + gw + " runs there: " + not + ".",
@@ -520,7 +521,7 @@ func RoutesOf(ct *contract.Contract, fsys fs.FS, in Input, found []Finding) []Ro
 func waitsOn(found []Finding, block, env string) []Finding {
 	var out []Finding
 	for _, f := range found {
-		if f.Block == block && (env == "" || f.Env == "" || slices.Contains(strings.Split(f.Env, ","), env)) {
+		if f.Block == block && (env == "" || len(f.Envs) == 0 || slices.Contains(f.Envs, env)) {
 			out = append(out, f)
 		}
 	}

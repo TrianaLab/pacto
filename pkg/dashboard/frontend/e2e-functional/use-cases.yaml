@@ -198,7 +198,7 @@ usecases:
     mcp: [pacto_block_plan, pacto_block_publish]
     routes: [build-service, build-service-one, service-edit]
     actions: [A service, Add, Done]
-    ops: [block-attachments, block-connection, block-publish-set, block-preview, block-preview-discard, block-preview-extend, block-preview-state, live-stream, fleet-gateway-fit, version-order, field-rules]
+    ops: [block-attachments, block-connection, block-publish-set, block-preview, block-preview-discard, block-preview-extend, block-preview-state, live-stream, fleet-gateway-fit, version-order, field-rules, block-host-suggestion]
     cli: [pacto block preview, pacto block plan]
     stories: [461, 465]
     docs: [Create infrastructure]

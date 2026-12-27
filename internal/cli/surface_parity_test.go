@@ -772,6 +772,7 @@ func blockRows() []surfaceRow {
 	const whyOutput = "the CLI prints text or JSON; MCP and the dashboard answer JSON"
 	const whyDetail = "the CLI prints the summary and the input schema together; MCP and the dashboard answer one view per call"
 	const whyScopes = "browser only: Connect offers a source's scopes as lists and the plan answers which another applier holds and the first free one; the CLI and MCP name one scope, which the plan refuses with ApplierOverlap"
+	const whyHostSuggestion = "covered by pacto_block_plan: the builder's certificate form suggests a host the server picks (pkg/prereq CertHost); the plan refuses a host outside the allowed domains (HostNotAllowed) and answers the name inside the cluster as the HostNeedsDnsRecord prerequisite's use"
 	const whyGatewayFit = "browser only: the builder's Add list offers a shared gateway the server says fits; pacto_block_plan refuses a route through one whose certificates do not cover its address (GatewayCertMissing)"
 	const whyFieldCheck = "browser only: the dashboard says a field rule's refusal as the value is typed; the CLI and MCP apply the same rule (pkg/validation) where the value is written, so no command checks one value alone"
 	const whyCheckDoc = "pacto block check checks a block's document as pacto validate does; pacto_block_check and POST /api/block/check check a consumer's values against a published block"
@@ -847,6 +848,11 @@ func blockRows() []surfaceRow {
 			{"", "", "GET /api/fleet/gateway-fit?service", whyGatewayFit},
 			{"", "", "GET /api/fleet/gateway-fit?gateway", whyGatewayFit},
 			{"", "", "GET /api/fleet/gateway-fit?environments", whyGatewayFit},
+			{"", "", "GET /api/block/host-suggestion?target", whyHostSuggestion},
+			{"", "", "GET /api/block/host-suggestion?service", whyHostSuggestion},
+			{"", "", "GET /api/block/host-suggestion?onService", whyHostSuggestion},
+			{"", "", "GET /api/block/host-suggestion?issuer", whyHostSuggestion},
+			{"", "", "GET /api/block/host-suggestion?domains", whyHostSuggestion},
 			{"block plan --values", "pacto_block_plan.values", plan + " body.values", why},
 			{"block plan --values-json", "", "", "the values as one JSON object on the command line: MCP takes values as a typed object"},
 			{"block plan --environment-values", "pacto_block_plan.environments", plan + " body.environments", why},

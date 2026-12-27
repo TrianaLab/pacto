@@ -29,7 +29,7 @@
   import { callersOf, rowKeys, rowText, versionOfRow } from '../../data/factRows.ts';
   import { readPending, staleBase, publishedVersion, publisherOf } from '../../data/builder/drafts.ts';
   import { identity } from '../../kit/human.ts';
-  import { waitingOfferings, sharedOffered, gatewayFit, gatewayAddresses } from '../../data/builder/catalog.ts';
+  import { waitingOfferings, sharedOffered, gatewayFit, gatewayAddresses, certHost } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import Act from '../../kit/Act.svelte';
@@ -85,7 +85,7 @@
   import { toastAct, mayNow, may, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
-  import { gwCovered, coveredSchema, tlsOf, certsOf, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { gwCovered, coveredSchema, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -898,7 +898,7 @@
     const r = connect(c, a, to, P, port);
     if ('why' in r) { say(r.why); if (r.fix) { fixSel = r.fix; requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-cb-fixsel]')?.focus()); } if (r.options) choices = { from: a, ids: r.options }; return; }
     const was = node(c, r.from)?.name ?? '';
-    if (r.kind === 'attach') { nameAttached(r.from, r.to); presetIssuer(r.from, r.to); presetTarget(r.from); presetHost(r.from); }
+    if (r.kind === 'attach') { nameAttached(r.from, r.to); presetIssuer(r.from, r.to); presetTarget(r.from); void presetHost(r.from); }
     // cold test 13 C1: a rename the attach makes is said, never silent
     const renamed = r.kind === 'attach' && was && node(c, r.from)?.name !== was ? ` Renamed ${was} to ${node(c, r.from)?.name}, after what it goes on.` : '';
     if (!fold) { undo.push(before); edits++; }
@@ -945,9 +945,11 @@
   // the values the target an attachable goes on recommends (attachDefaults, cold test 5 C5), over the catalog default only
   const recOf = (n: CNode) => { const e = c.edges.find((x) => x.kind === 'attach' && x.from === n.id); const t = e && e.to !== 'env' ? node(c, e.to) : undefined; return attachDefaults(offs.find((x) => x.n === n.offering), offs.find((x) => x.n === t?.offering)); };
   // cold test 15 C5: the host the one host rule suggests is applied on attach, so publish never waits on a second click
-  function presetHost(from: string) {
-    const a = node(c, from), h = a ? hostOf(a) : '';
-    if (a && h && !a.values?.host) a.values = { ...(a.values ?? {}), host: h };
+  async function presetHost(from: string) {
+    const a = node(c, from), q = a ? hostAsk(a) : null;
+    const h = q ? q.own || await askHost(q) : '';
+    const now = node(c, from);
+    if (now && h && !now.values?.host) { now.values = { ...(now.values ?? {}), host: h }; keep(); }
   }
   function presetTarget(from: string) {
     const a = node(c, from), o = offs.find((x) => x.n === a?.offering); if (!a || !o) return;
@@ -1596,7 +1598,13 @@
   // the schema the side panel's form draws: a route's gateway picks from the shared gateways, a storage location from
   // the backup's locations
   // C4: the host a certificate on a block names, suggested from that block and the installation's allowed domains
-  const hostOf = (n: CNode) => { const o = offs.find((x) => x.n === n.offering), t = o?.tune.find((x) => x.k === 'host'); const on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id); const tn = on && on.to !== 'env' ? node(c, on.to) : undefined; return t && tn ? hostSuggest(c, tn, scope, [...new Set((t.p?.allowedList === 'domains' ? t.p.allowed ?? [] : []).flatMap((a) => a.values))], String(n.values?.issuer ?? '')) : ''; };
+  // R15-fields: the target's own host, else the host the server suggests (certHostAsk, read once per ask into certHosts)
+  const hostAsk = (n: CNode) => { const o = offs.find((x) => x.n === n.offering), t = o?.tune.find((x) => x.k === 'host'); const on = c.edges.find((e) => e.kind === 'attach' && e.from === n.id); const tn = on && on.to !== 'env' ? node(c, on.to) : undefined; return t && tn ? certHostAsk(tn, scope, [...new Set((t.p?.allowedList === 'domains' ? t.p.allowed ?? [] : []).flatMap((a) => a.values))], String(n.values?.issuer ?? '')) : null; };
+  let certHosts = $state<Record<string, string>>({});
+  const certAsked = new Map<string, Promise<string>>();
+  const askHost = (a: NonNullable<ReturnType<typeof hostAsk>>) => { let p = certAsked.get(a.key); if (!p) { p = certHost(a.q).catch(() => ''); certAsked.set(a.key, p); void p.then((h) => { certHosts[a.key] = h; }); } return p; };
+  $effect(() => { for (const n of c.nodes) { const a = hostAsk(n); if (a && !a.own) untrack(() => void askHost(a)); } });
+  const hostOf = (n: CNode) => { const a = hostAsk(n); return a ? a.own || certHosts[a.key] || '' : ''; };
   // the configurations of an offering this service has (or a new one no service claims yet): what a field naming one picks from
   const depNames = (dep: string) => c.nodes.filter((n) => n.kind === 'offering' && n.offering === dep && (!ownerOf(c, n.id) || ownerOf(c, n.id) === me?.id)).map((n) => n.name);
   // cold test 15 C6: whether a field that names another block offers Add one, the one rule every form of a block reads,

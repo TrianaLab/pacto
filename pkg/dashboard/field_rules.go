@@ -9,6 +9,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
@@ -42,4 +43,26 @@ func (s *Server) registerFieldRules(api huma.API) {
 			ExceptionDays: delivery.MaxExceptionDays, Rules: validation.FieldRules, SourceFields: block.SourceFields(),
 		}}, nil
 	})
+	huma.Register(api, huma.Operation{
+		OperationID: "block-host-suggestion", Method: http.MethodGet, Path: "/api/block/host-suggestion", Tags: []string{"Blocks"},
+		Summary:     "Suggest a certificate's host",
+		Description: "The host a certificate on a block suggests (pkg/prereq CertHost): for an issuer trusted only inside the platform, the name the app reaches the block by inside the cluster; else the block under the first allowed domain named outright, under the service by the host rule, or alone when the certificate is on the service itself. Empty when neither holds. The plan judges the host it is given by the one host rule. Writes nothing.",
+	}, func(_ context.Context, in *hostSuggestionInput) (*hostSuggestionOutput, error) {
+		return &hostSuggestionOutput{Body: HostSuggestion{Host: prereq.CertHost(in.Target, in.Service, in.OnService, in.Issuer, in.Domains)}}, nil
+	})
 }
+
+type hostSuggestionInput struct {
+	Target    string   `query:"target" required:"true" minLength:"1" maxLength:"253" doc:"The block the certificate goes on, by name: the service itself with onService"`
+	Service   string   `query:"service" maxLength:"253" doc:"The service the block belongs to"`
+	OnService bool     `query:"onService" doc:"The certificate goes on the service itself"`
+	Issuer    string   `query:"issuer" maxLength:"253" doc:"The issuer that signs the certificate"`
+	Domains   []string `query:"domains" maxItems:"100" doc:"The domains the installation allows hosts under, as the certificate offering's input schema lists them (comma-separated)"`
+}
+
+// HostSuggestion is the host a certificate suggests, "" when none.
+type HostSuggestion struct {
+	Host string `json:"host" doc:"The suggested host; empty when Pacto suggests none"`
+}
+
+type hostSuggestionOutput struct{ Body HostSuggestion }

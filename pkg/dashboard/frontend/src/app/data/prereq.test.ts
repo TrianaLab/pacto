@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 // what the server answers (pkg/prereq, GET /api/fleet/prerequisites and BlockPlan.prerequisites): the rule itself is held
 // by pkg/prereq's tests; the dashboard only draws it
 const served = (code: Served['code'], block: string, env = '', host = '', short = `${code} of ${block}`): Served =>
-  ({ id: [code, block, env, host].join(':'), code, block, ...(env ? { env } : {}), ...(host ? { host } : {}), text: `${short}.`, fix: 'Ask.', solved: `${block} no longer needs it`, short,
+  ({ id: [code, block, env, host].join(':'), code, block, ...(env ? { envs: env.split(',') } : {}), ...(host ? { host } : {}), text: `${short}.`, fix: 'Ask.', solved: `${block} no longer needs it`, short,
     team: code === 'HostNeedsDnsRecord' ? 'platform' : 'edge-gateway', teamKind: code === 'HostNeedsDnsRecord' ? 'team' : 'service', who: '', action: 'Ask', request: 'please' });
 const route = 'http-route-edge-gateway-api';
 const before = [served('GatewayCertMissing', route, 'test', 'pay.test.apps.example.io', 'no certificate of edge-gateway covers pay.test.apps.example.io'), served('GatewayNotRunning', route, 'test,prod', '', 'edge-gateway not running in test and prod yet'), served('HostNeedsDnsRecord', 'cert', '', 'db.example.io', 'no DNS record for db.example.io yet')].map(prereqOf);

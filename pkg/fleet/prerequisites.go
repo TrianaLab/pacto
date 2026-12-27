@@ -70,18 +70,23 @@ func (q *Query) Prerequisites(pq PrerequisitesQuery) (*PrerequisitesView, error)
 		Findings: found, Routes: prereq.RoutesOf(rev.Contract, rev.BundleFS(), in, found)}, nil
 }
 
-// GatewayFitView is whether the shared gateway is offered to a service: Why
-// says why not, "" when it is (pkg/prereq SharedFit); Addresses and Address
-// are where the service would answer through it (pkg/prereq AddressesOf).
+// GatewayFitView is what is read of a shared gateway (pkg/prereq GatewayOf:
+// Read, Certs and Domains) and, for a service, whether the gateway is
+// offered to it: Why says why not, "" when it is (pkg/prereq SharedFit);
+// Addresses and Address are where the service would answer through it
+// (pkg/prereq AddressesOf).
 type GatewayFitView struct {
-	Gateway   string           `json:"gateway"`
-	Why       string           `json:"why"`
-	Addresses []prereq.Address `json:"addresses" nullable:"false" doc:"Where the service would answer through the gateway in each environment, by the host rule under its base domain there; empty hosts while its base domains are unread (R15-fields)"`
-	Address   string           `json:"address,omitempty" doc:"The service's address through the gateway when its host is set once in the contract: under the first environment's base domain"`
+	Gateway   string            `json:"gateway"`
+	Read      bool              `json:"read" doc:"Pacto read the gateway's newest revision, so certs and domains say what it has; false: both are unknown, never none"`
+	Certs     []string          `json:"certs,omitempty" doc:"With read: the hosts its certificates cover (a configuration that sets both a host and an issuer)"`
+	Domains   map[string]string `json:"domains,omitempty" doc:"With read: its base domain in each environment asked, the part under *. of a wildcard host it serves there; empty where it serves none (R15-fields)"`
+	Why       string            `json:"why"`
+	Addresses []prereq.Address  `json:"addresses" nullable:"false" doc:"Where the service would answer through the gateway in each environment, by the host rule under its base domain there; empty hosts while its base domains are unread (R15-fields)"`
+	Address   string            `json:"address,omitempty" doc:"The service's address through the gateway when its host is set once in the contract: under the first environment's base domain"`
 }
 
-// GatewayFit answers whether the shared gateway is offered to the service
-// named service that runs in envs, the gateway read from its newest
+// GatewayFit answers what is read of the shared gateway in envs and, with a
+// service, whether it is offered to the service named service that runs in envs, the gateway read from its newest
 // revision in the view with where its Stages deliver it (stages; nil reads
 // none). A gateway the view does not hold is unread: not offered yet.
 func (q *Query) GatewayFit(service, gateway string, envs []string, stages func(string) []string) *GatewayFitView {
@@ -94,10 +99,13 @@ func (q *Query) GatewayFit(service, gateway string, envs []string, stages func(s
 			}
 		}
 	}
-	var domains map[string]string
+	v := &GatewayFitView{Gateway: gateway, Addresses: []prereq.Address{}}
 	if g != nil {
-		domains = g.Domains
+		v.Read, v.Certs, v.Domains = true, g.Certs, g.Domains
 	}
-	per, once := prereq.AddressesOf(service, envs, domains)
-	return &GatewayFitView{Gateway: gateway, Why: prereq.SharedFit(service, envs, g), Addresses: per, Address: once}
+	if service != "" {
+		v.Why = prereq.SharedFit(service, envs, g)
+		v.Addresses, v.Address = prereq.AddressesOf(service, envs, v.Domains)
+	}
+	return v
 }

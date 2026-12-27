@@ -2,6 +2,7 @@ package fleet_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,7 +53,7 @@ func TestGatewayFit(t *testing.T) {
 	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalPrerequisites(t)))
 	prod := func(string) []string { return []string{"prod"} }
 	if v := q.GatewayFit("pay", "edge", []string{"prod"}, prod); v.Gateway != "edge" || v.Why != "not offered: its certificate covers only *.acme.io, not pay.prod.acme.io" ||
-		len(v.Addresses) != 1 || v.Addresses[0].Host != "pay.prod.acme.io" || v.Address != "pay.acme.io" {
+		len(v.Addresses) != 1 || v.Addresses[0].Host != "pay.prod.acme.io" || v.Address != "pay.acme.io" || !v.Read || v.Domains["prod"] != "acme.io" || !slices.Equal(v.Certs, []string{"*.acme.io"}) {
 		t.Fatalf("%+v", v)
 	}
 	if v := q.GatewayFit("pay", "edge", []string{"dev"}, prod); v.Why != "not offered: it runs in none of the environments pay runs in" {
@@ -61,7 +62,11 @@ func TestGatewayFit(t *testing.T) {
 	if v := q.GatewayFit("pay", "edge", []string{"dev"}, nil); v.Why == "" || strings.Contains(v.Why, "none of the environments") {
 		t.Fatalf("no Stages read: %+v", v)
 	}
-	if v := q.GatewayFit("pay", "gone", []string{"prod"}, prod); v.Why != "not offered yet: Pacto has not read its certificate and base domains" || v.Addresses[0].Host != "" || v.Address != "" {
+	if v := q.GatewayFit("pay", "gone", []string{"prod"}, prod); v.Why != "not offered yet: Pacto has not read its certificate and base domains" || v.Addresses[0].Host != "" || v.Address != "" || v.Read || v.Certs != nil || v.Domains != nil {
 		t.Fatalf("unread: %+v", v)
+	}
+	// R15-fields: with no service, only what is read of the gateway, in the environments asked
+	if v := q.GatewayFit("", "edge", []string{"prod"}, prod); !v.Read || v.Domains["prod"] != "acme.io" || v.Why != "" || len(v.Addresses) != 0 || v.Address != "" {
+		t.Fatalf("gateway only: %+v", v)
 	}
 }

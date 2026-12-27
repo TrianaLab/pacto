@@ -8,6 +8,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
@@ -24,4 +25,21 @@ func TestFieldRulesRoute(t *testing.T) {
 	if got := out.SourceFields["cloud-inventory"]["account"]; got != block.SourceFields()["cloud-inventory"]["account"] || got.Title == "" {
 		t.Fatalf("source fields %+v", out.SourceFields)
 	}
+}
+
+// TestHostSuggestionRoute (cold test 15 B1, R15-fields): GET
+// /api/block/host-suggestion answers pkg/prereq CertHost, the one host the
+// builder's certificate form suggests; it refuses a request with no target.
+func TestHostSuggestionRoute(t *testing.T) {
+	base := blockHost(t, true)
+	var out HostSuggestion
+	getJSON(t, base+"/api/block/host-suggestion?target=postgresql&service=pay&issuer=letsencrypt&domains=*.apps.io,apps.io", http.StatusOK, &out)
+	if out.Host != prereq.CertHost("postgresql", "pay", false, "letsencrypt", []string{"*.apps.io", "apps.io"}) || out.Host != "postgresql.pay.apps.io" {
+		t.Fatalf("%+v", out)
+	}
+	getJSON(t, base+"/api/block/host-suggestion?target=pay&service=pay&onService=true&domains=apps.io", http.StatusOK, &out)
+	if out.Host != "pay.apps.io" {
+		t.Fatalf("on the service: %+v", out)
+	}
+	getJSON(t, base+"/api/block/host-suggestion", http.StatusUnprocessableEntity, nil)
 }

@@ -1165,17 +1165,14 @@ export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unkno
 // cold test 13 C4, the one DNS sentence for a certificate's host, read where the host is suggested and where the connection
 // shows it: Pacto creates no record, so TLS to it fails until someone adds one, and who does
 export const dnsWords = (host: string, target: string) => `Pacto creates no DNS record for ${host}: until your platform team adds one that points it at ${target}, the app cannot reach ${target} by that name and TLS fails. Ask them before you deliver.`;
-// cold test 15 B1 and R15-fields: a suggestion judges no host: the target's own host, else, for an issuer the issuer hint
-// reads as trusted only inside the platform (issuerHint), the name the app reaches the target by inside the cluster, else
-// the target under the service under the first allowed domain the installation names outright (an entry with a wildcard
-// names no host). The plan judges it by the server's one host rule (pkg/validation HostAllowedFor: a refusal at the field),
-// and answers the name inside the cluster that needs no DNS record as the HostNeedsDnsRecord prerequisite's use, which the
+// cold test 15 B1 and R15-fields: a suggestion judges no host: the target's own host as drawn, else the host the server
+// suggests for a certificate on it (GET /api/block/host-suggestion, pkg/prereq CertHost), asked with q; key tells two asks
+// apart. The plan judges it by the server's one host rule (pkg/validation HostAllowedFor: a refusal at the field), and
+// answers the name inside the cluster that needs no DNS record as the HostNeedsDnsRecord prerequisite's use, which the
 // certificate panel offers.
-export function hostSuggest(c: Canvas, target: CNode, scope: string, domains: readonly string[], issuer = ''): string {
-  const own = Object.entries(target.values ?? {}).find(([k, v]) => /(^|\.)host$/.test(k) && v)?.[1];
-  const d = domains.find((x) => !x.includes('*'));
-  const outside = d ? (target.kind === 'service' ? `${target.name}.${d}` : `${target.name}.${scope}.${d}`) : '';
-  return own || (INTERNAL.test(issuer) ? target.name : '') || outside;
+export function certHostAsk(target: CNode, scope: string, domains: readonly string[], issuer = '') {
+  const q = { target: target.name, service: scope, onService: target.kind === 'service', issuer, domains: [...domains] };
+  return { own: Object.entries(target.values ?? {}).find(([k, v]) => /(^|\.)host$/.test(k) && v)?.[1] ?? '', q, key: JSON.stringify(q) };
 }
 // C5: the connections the drawing draws: a claim on a block that goes on another (a certificate on the database) is
 // drawn as that attachment only, so it never reads as something the service calls or uses

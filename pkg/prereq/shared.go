@@ -3,6 +3,8 @@ package prereq
 import (
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // HostFor is the address a service labelled label answers at under a
@@ -74,4 +76,27 @@ func AddressesOf(label string, envs []string, domains map[string]string) (per []
 		}
 	}
 	return per, once
+}
+
+// CertHost is the host a certificate on the block target of service
+// suggests (cold test 15 B1, R15-fields; the builder's certificate form reads
+// it): for an issuer trusted only inside the platform, the name the app
+// reaches target by inside the cluster, which needs no DNS record; else
+// target under the first of domains named outright (a wildcard entry names
+// no host), under the service by the host rule (HostFor), or alone when the
+// certificate is on the service itself (onService); "" with neither. The
+// plan judges the host it is given by the one host rule
+// (validation.HostAllowedFor).
+func CertHost(target, service string, onService bool, issuer string, domains []string) string {
+	if validation.InternalIssuer(issuer) {
+		return target
+	}
+	i := slices.IndexFunc(domains, func(d string) bool { return d != "" && !strings.Contains(d, "*") })
+	switch {
+	case i < 0:
+		return ""
+	case onService:
+		return target + "." + domains[i]
+	}
+	return HostFor(target, service, domains[i])
 }

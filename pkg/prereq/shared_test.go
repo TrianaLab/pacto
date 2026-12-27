@@ -35,3 +35,27 @@ func TestSharedFit(t *testing.T) {
 		}
 	}
 }
+
+// TestCertHost (cold test 15 B1, R15-fields): the certificate host the
+// builder suggests is the server's: the in-cluster name for an internal
+// issuer, else the host rule under the first domain named outright.
+func TestCertHost(t *testing.T) {
+	ds := []string{"*.apps.io", "apps.io"}
+	for _, c := range []struct {
+		target, issuer string
+		onService      bool
+		domains        []string
+		want           string
+	}{
+		{"postgresql", "internal-ca", false, ds, "postgresql"},
+		{"postgresql", "letsencrypt", false, ds, "postgresql.pay.apps.io"},
+		{"pay", "letsencrypt", true, ds, "pay.apps.io"},
+		{"postgresql", "letsencrypt", false, []string{"pay.apps.io"}, "postgresql.pay.apps.io"},
+		{"postgresql", "", false, []string{"*.apps.io"}, ""},
+		{"postgresql", "", false, nil, ""},
+	} {
+		if got := CertHost(c.target, "pay", c.onService, c.issuer, c.domains); got != c.want {
+			t.Errorf("CertHost(%q, %q, %v, %v) = %q, want %q", c.target, c.issuer, c.onService, c.domains, got, c.want)
+		}
+	}
+}

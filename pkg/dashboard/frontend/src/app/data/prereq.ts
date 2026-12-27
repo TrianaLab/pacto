@@ -7,10 +7,11 @@ import { detailHref } from '../kit/kit.ts';
 import { copyRaw, toast } from '../ui.svelte.ts';
 
 // A prerequisite as the server answers it (pkg/prereq Finding, components['schemas']['Prereq.Finding']): its code, words,
-// owning team (teamKind: the page that reaches them), the request to send and its stable id (code:block:env:host), with,
+// owning team (teamKind: the page that reaches them), the request to send, the environments it holds in (envs, served as a
+// list: none for every one) and its stable id (code:block:env:host), with,
 // client-side, its state (open while the blocks need it, resolved once a draft no longer does, resolvedBy) and the page of
 // the team that owns the next step
-export type Served = { id: string; code: string; block: string; env?: string; host?: string; text: string; fix: string; solved: string; short: string; team: string; teamKind: string; who: string; action: string; request: string; use?: { block: string; host: string } };
+export type Served = { id: string; code: string; block: string; envs?: string[] | null; host?: string; text: string; fix: string; solved: string; short: string; team: string; teamKind: string; who: string; action: string; request: string; use?: { block: string; host: string } };
 export type Prereq = Served & { state: 'open' | 'resolved'; href: string };
 export const prereqOf = (f: Served): Prereq => ({ ...f, state: 'open', href: detailHref(f.teamKind === 'team' ? 'team' : 'svc', f.team) });
 // a finding's state in the one set of words every surface draws: open (a warning, with its ask) or resolved

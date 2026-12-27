@@ -3,7 +3,7 @@ import { api } from '../../../lib/api.ts';
 import { resetCore } from '../../data/core.ts';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
-import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsSnippet, tlsSnippets, tlsSecret, certsOf, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, youGet, certHostAsk, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsSnippet, tlsSnippets, tlsSecret, certsOf, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
@@ -703,24 +703,14 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(plate.some(([x]) => x !== 0), 'it bends around the plate').toBe(true);
   });
 
-  it('C4: suggests the certificate host from what it goes on and the allowed domains', () => {
+  it('C4, cold test 15 B1, R15-fields: a certificate keeps the host its target names, else asks the server with what it goes on', () => {
     const c = empty();
     const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });
-    expect(hostSuggest(c, route, 'payments-webhooks', []), 'a route: its own host').toBe('pay.example.com');
-    expect(hostSuggest(c, db, 'payments-webhooks', ['example.com', 'example.org'])).toBe('postgresql.payments-webhooks.example.com');
-    // cold test 15 B1: a wildcard entry allows no host under it at plan, so nothing is suggested under it
-    expect(hostSuggest(c, db, 'payments-webhooks', ['*.apps.example.com'])).toBe('');
-    expect(hostSuggest(c, db, 'payments-webhooks', []), 'no domain known: no guess').toBe('');
-    expect(hostSuggest(c, a, 'payments-webhooks', ['example.com'])).toBe('payments-webhooks.example.com');
-  });
-
-  it('cold test 15 B1, R15-fields: an internal issuer is offered the name the app reaches; the plan judges every suggestion', () => {
-    const c = empty();
-    const db = offering(c, 'postgresql');
-    const ds = ['*.apps.example.com', 'apps.example.io'];
-    expect(hostSuggest(c, db, 'payments-webhooks', ds, 'internal-ca'), 'POSTGRESQL_HOST').toBe('postgresql');
-    expect(hostSuggest(c, db, 'payments-webhooks', ds, 'public-ca')).toBe('postgresql.payments-webhooks.apps.example.io');
-    expect(hostSuggest(c, db, 'payments-webhooks', [], 'public-ca'), 'no domain known: no guess').toBe('');
+    expect(certHostAsk(route, 'payments-webhooks', []).own, 'a route: its own host').toBe('pay.example.com');
+    const ask = certHostAsk(db, 'payments-webhooks', ['*.apps.example.com', 'apps.example.io'], 'internal-ca');
+    expect(ask).toEqual({ own: '', q: { target: 'postgresql', service: 'payments-webhooks', onService: false, issuer: 'internal-ca', domains: ['*.apps.example.com', 'apps.example.io'] }, key: JSON.stringify(ask.q) });
+    expect(certHostAsk(a, 'payments-webhooks', ['example.com']).q.onService, 'on the service itself').toBe(true);
+    expect(certHostAsk(db, 'payments-webhooks', [], 'public-ca').key, 'each ask is its own').not.toBe(ask.key);
   });
 
   it('C5: an attachable is drawn under what it attaches to, never as a dependency of the service', () => {
