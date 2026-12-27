@@ -151,10 +151,9 @@ func observedProducer(name, detection string) []byte {
 // names from the contribution its inferred start pins, at c's version and
 // owner.
 func offeringRequest(ctx context.Context, c block.Change) DeclareRequest {
-	req := BlockCallerOf(ctx).Declare
+	req := changeRequest(ctx, c)
 	req.Service, req.From = fleet.OfferingSubjectPrefix+c.Name, contract.OCIScheme+c.Start.Inferred.String()
-	req.Registry, req.Version, req.Owner = cmp.Or(c.Registry, req.Registry), cmp.Or(c.Version, req.Version), cmp.Or(c.Owner, req.Owner)
-	req.OnBehalfOf = cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
+	req.Version = cmp.Or(c.Version, req.Version)
 	return req
 }
 

@@ -1867,6 +1867,50 @@ func TestGoldenPathStartWithout(t *testing.T) {
 	}
 }
 
+// TestEveryStartReadsTheChangesOwner: the owner a change names reaches the
+// declare request of every start that declares one (changeRequest, the one
+// owner rule): a golden path, an inferred template, an external claim and an
+// inferred offering; the caller's owner stands in when the change names none.
+func TestEveryStartReadsTheChangesOwner(t *testing.T) {
+	gp, inf := block.ParseRef("r.io/acme/paths/go-http@sha256:1"), block.ParseRef("default/springboot-service")
+	owner := func(c block.Change, caller string) string {
+		ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Owner: caller}})
+		switch {
+		case c.Kind == block.KindOffering:
+			return offeringRequest(ctx, c).Owner
+		case c.Kind == block.KindGoldenPath:
+			req, err := goldenPathRequest(ctx, c)
+			if err != nil {
+				t.Fatalf("%v", err)
+			}
+			if req.Create != nil {
+				return req.Create.Owner
+			}
+			return req.Owner
+		}
+		req, err := serviceRequest(ctx, c)
+		if err != nil {
+			t.Fatalf("%v", err)
+		}
+		return req.Owner
+	}
+	for name, c := range map[string]block.Change{
+		"golden path":       {Kind: block.KindGoldenPath, Name: "invoices", Start: &block.Start{GoldenPath: &gp}},
+		"inferred template": {Kind: block.KindGoldenPath, Name: "springboot-service", Start: &block.Start{Inferred: &inf}},
+		"external claim":    {Kind: block.KindService, Name: "stripe", Start: &block.Start{External: &block.ExternalRef{Identity: "stripe"}}},
+		"inferred offering": {Kind: block.KindOffering, Name: "pg", Start: &block.Start{Inferred: &inf}},
+	} {
+		c.Owner = "billing"
+		if got := owner(c, "platform"); got != "billing" {
+			t.Errorf("%s: the change's owner billing reads %q", name, got)
+		}
+		c.Owner = ""
+		if got := owner(c, "platform"); got != "platform" {
+			t.Errorf("%s: with no owner on the change, the caller's platform reads %q", name, got)
+		}
+	}
+}
+
 func TestConfirmAllConfirms(t *testing.T) {
 	if !confirmAll([]string{"secret.yaml"}) {
 		t.Fatal("the block planner holds sensitive files for a person, so planning confirms them")

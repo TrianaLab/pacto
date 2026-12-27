@@ -71,9 +71,10 @@ func (s *Service) InferredTemplate(ctx context.Context, baseURL, token, subject 
 }
 
 // fromTemplate writes the golden path a person accepts from an inferred
-// template (Decision 10): a 2.5 pacto.yaml naming the template, its summary
-// and service.template, and a record that infers nothing. The golden path
-// holds the contract only; the owner the catalog names stays a note. Only a
+// template (Decision 10): a 2.5 pacto.yaml naming the template, its summary,
+// service.template and the owner the change names, and a record that infers
+// nothing. The golden path holds the contract only; the owner the catalog
+// names stays a note when the change names none. Only a
 // first acceptance into an empty repository is planned (Decision 19), so a
 // name another service or golden path holds is never written over.
 func (pl *declarePlanner) fromTemplate(ctx context.Context) error {
@@ -92,20 +93,26 @@ func (pl *declarePlanner) fromTemplate(ctx context.Context) error {
 	}
 	pl.dir = filepath.Join(pl.scratch, t.Name)
 	pl.rec = &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: pl.s.buildVersion()}, Fields: []contract.Inferred{}}
-	pl.plan.Notes = append(pl.plan.Notes, templateNotes(t)...)
-	return pl.writeFile(DefaultContractPath, templateContract(t))
+	pl.plan.Notes = append(pl.plan.Notes, templateNotes(t, pl.req.Owner)...)
+	raw := templateContract(t)
+	if pl.req.Owner != "" {
+		// ponytail: templateContract writes a service mapping, so the owner sets.
+		raw, _ = contract.SetServiceOwner(raw, contract.Owner{Team: pl.req.Owner})
+	}
+	return pl.writeFile(DefaultContractPath, raw)
 }
 
 // templateNotes say where the template was read, that the golden path holds
-// the contract only and which owner the catalog names.
-func templateNotes(t *fleet.InferredTemplate) []string {
+// the contract only and, when the change names no owner, which owner the
+// catalog names.
+func templateNotes(t *fleet.InferredTemplate, owner string) []string {
 	read := ""
 	if t.ObservedAt != nil {
 		read = ", read " + t.ObservedAt.UTC().Format(time.RFC3339)
 	}
 	out := []string{"drafted from " + t.Entity + " in " + t.From + read,
 		"the golden path holds the contract only: Backstage keeps the template's steps and skeleton; open it there to scaffold code"}
-	if t.OwnerKey != "" {
+	if t.OwnerKey != "" && owner == "" {
 		out = append(out, "Backstage names "+t.OwnerKey+" as owner: declare service.owner in a later version")
 	}
 	return out
@@ -123,10 +130,10 @@ func templateContract(t *fleet.InferredTemplate) []byte {
 }
 
 // templateCommand is the pacto block command that replays a template's
-// acceptance as a golden path: the catalog, the registry, the draft
-// accepted and intent.
+// acceptance as a golden path: the catalog, the registry, the owner, the
+// draft accepted and intent.
 func (req DeclareRequest) templateCommand(intent string) string {
 	ref, _ := strings.CutPrefix(req.TemplateSubject, fleet.TemplateSubjectPrefix)
 	return blockCommand(intent, "golden-path/"+req.Service, "inferred:"+ref, "--backstage-url", cmp.Or(req.BackstageURL, "<backstage-url>"),
-		"--registry", cmp.Or(req.Registry, "<registry>"), "--from-draft", req.FromDraft)
+		"--registry", cmp.Or(req.Registry, "<registry>"), "--owner", req.Owner, "--from-draft", req.FromDraft)
 }

@@ -1051,7 +1051,9 @@ func (pl *declarePlanner) owner(ctx context.Context) ([]byte, error) {
 	if pl.req.Create != nil {
 		return pl.createOwner(ctx), nil
 	}
-	folder := pl.req.Dir != "" || pl.claiming || pl.offering
+	// a person's folder, a claim, an offering or a template accepted with the
+	// owner the change names: each is the person's own owner, under the rule
+	folder := pl.req.Dir != "" || pl.claiming || pl.offering || pl.req.TemplateSubject != ""
 	planned, source, err := pl.proposedOwner(folder)
 	if err != nil {
 		return nil, err

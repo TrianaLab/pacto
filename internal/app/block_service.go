@@ -156,11 +156,19 @@ func acceptOptions(ctx context.Context, c block.Change) AcceptOptions {
 	return opts
 }
 
+// changeRequest is the caller's declare request as change c sets it, the
+// one rule every start reads: c's registry, on-behalf-of and owner over the
+// caller's, and c's preview. Each start then names what it declares.
+func changeRequest(ctx context.Context, c block.Change) DeclareRequest {
+	req := withPreview(BlockCallerOf(ctx).Declare, c)
+	req.Registry, req.OnBehalfOf, req.Owner = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf), cmp.Or(c.Owner, req.Owner)
+	return req
+}
+
 // serviceRequest is the caller's declare request for c: the workload it
 // names, or the external system it claims under c's name and owner.
 func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error) {
-	req := withPreview(BlockCallerOf(ctx).Declare, c)
-	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
+	req := changeRequest(ctx, c)
 	switch c.Start.Name() {
 	case "workload":
 		if strings.TrimSpace(*c.Start.Workload) == "" {
@@ -172,7 +180,7 @@ func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error)
 		if strings.TrimSpace(x.Identity) == "" {
 			return req, refusal.New(refusal.ParameterRequired, "start.external.identity", "name the external system to claim, such as stripe")
 		}
-		req.Service, req.Name, req.Owner, req.Offering, req.Interfaces = fleet.ExternalSubjectPrefix+x.Identity, c.Name, cmp.Or(c.Owner, req.Owner), x.Offering, x.Interfaces
+		req.Service, req.Name, req.Offering, req.Interfaces = fleet.ExternalSubjectPrefix+x.Identity, c.Name, x.Offering, x.Interfaces
 		return req, block.CheckInterfaces("start.external.interfaces", x.Interfaces)
 	default:
 		return req, block.NoStart(c)
