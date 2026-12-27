@@ -16,7 +16,8 @@
   },
   "truncated": "",
   "hidden": {
-    "present": false
+    "present": false,
+    "otherClusters": 0
   },
   "completeness": "partial",
   "limitations": [

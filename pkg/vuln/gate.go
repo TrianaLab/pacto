@@ -2,6 +2,7 @@ package vuln
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -28,7 +29,7 @@ const maxGateIDs = 16
 // GateDecision is the promotion gate's judgement of one revision. Code is the
 // refusal catalog code of a fail or an unknown; Reason is the unknown reason.
 type GateDecision struct {
-	Result  string   `json:"result"`
+	Result  string   `json:"result" enum:"pass,fail,unknown"`
 	Code    string   `json:"code,omitempty"`
 	IDs     []string `json:"ids,omitempty"`
 	Reason  string   `json:"reason,omitempty"`
@@ -71,6 +72,46 @@ func Decide(e Evidence, threshold Severity, o Options, ex []Exception) GateDecis
 		}
 	}
 	return GateDecision{Result: ResultPass, ScannedAt: oldest, Message: fmt.Sprintf("no vulnerability at or above %s in the scans of %d images", threshold, len(vs))}
+}
+
+// DecideFor is Decide over the findings of one advisory q: the promotion
+// gate's verdict for that advisory on a revision, the one every surface reads
+// (pkg/fleet AffectedItem.gate), so no page judges the gate itself. It is
+// Decide itself on the revision's evidence with every other advisory's
+// findings left out: an open finding of q at or above threshold fails, and
+// evidence the gate cannot clear (no SBOM, a stale or unsigned scan) is
+// unknown with Decide's code. An empty threshold is the installation's, which
+// the caller does not hold: a finding of q that is not covered is unknown,
+// never a pass and never a fail.
+func DecideFor(e Evidence, q Query, threshold Severity, o Options, ex []Exception) GateDecision {
+	if q.Kind == KindVulnerability {
+		e = onlyFindingsOf(e, q.ID)
+	}
+	if threshold != "" {
+		return Decide(e, threshold, o, ex)
+	}
+	d := Decide(e, SeverityLow, o, ex)
+	if d.Result == ResultFail { // low is the floor every severity meets: any finding of q nothing covers
+		return GateDecision{Result: ResultUnknown, Code: CodeVulnerabilityUnknown, IDs: d.IDs, Message: "it carries it; the gate's severity is the installation's, which Pacto does not read here"}
+	}
+	return d
+}
+
+// onlyFindingsOf is e with each scan keeping only the findings of the
+// vulnerability id (by id or alias).
+func onlyFindingsOf(e Evidence, id string) Evidence {
+	imgs := make([]Image, len(e.Images))
+	for i, img := range e.Images {
+		reps := make([]Item[Report], len(img.Reports))
+		for j, r := range img.Reports {
+			r.Value.Findings = slices.DeleteFunc(slices.Clone(r.Value.Findings), func(f Finding) bool { return !matchesAny(f.ID, f.Aliases, []string{id}) })
+			reps[j] = r
+		}
+		img.Reports = reps
+		imgs[i] = img
+	}
+	e.Images = imgs
+	return e
 }
 
 // blocking lists, sorted, the ids of uncovered findings at or above threshold.

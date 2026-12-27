@@ -31,13 +31,18 @@ const (
 // caller's value, else the installation's (InstallationScanMaxAge). Offset and Limit page
 // the items; a zero Limit reads every item. A surface's cursor digests the
 // query with Offset and Limit zero, so every surface pages the same list.
+// Gate judges each item at a vulnerability gate whose severity floor is
+// GateSeverity ("" the installation's): the promotion gate's own verdict
+// (vuln.DecideFor), so no surface judges the gate itself.
 type AffectedQuery struct {
-	Query      string
-	Status     []string
-	Running    bool
-	MaxScanAge time.Duration
-	Offset     int
-	Limit      int
+	Query        string
+	Status       []string
+	Running      bool
+	MaxScanAge   time.Duration
+	Gate         bool
+	GateSeverity vuln.Severity
+	Offset       int
+	Limit        int
 }
 
 // AffectedAnswer answers an [AffectedQuery] over every revision the viewer
@@ -100,6 +105,7 @@ type AffectedItem struct {
 	Consumers   AffectedConsumers  `json:"consumers"`
 	LastScan    time.Time          `json:"lastScan,omitzero"`
 	Scanner     string             `json:"scanner,omitempty"`
+	Gate        *vuln.GateDecision `json:"gate,omitempty" doc:"Set when the query asks for a gate: the promotion gate's verdict on this revision for the finding (pass, fail or unknown, its refusal code and why)"`
 
 	rev       *ContractRevision
 	consumers []ServiceKey
@@ -180,6 +186,10 @@ func (q *Query) Affected(aq AffectedQuery) (AffectedAnswer, error) {
 	}
 	for _, it := range items {
 		if len(aq.Status) == 0 || slices.Contains(aq.Status, it.Status) {
+			if aq.Gate {
+				g := vuln.DecideFor(revisionEvidence(it.rev), vq, aq.GateSeverity, vuln.Options{Now: q.snap.GeneratedAt, MaxScanAge: aq.MaxScanAge}, it.rev.exceptions)
+				it.Gate = &g
+			}
 			out.Items = append(out.Items, it)
 		}
 	}

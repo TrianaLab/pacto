@@ -251,6 +251,10 @@ func fleetDetailRows() []surfaceRow {
 		},
 		alike("fleet versions", "pacto_fleet_versions", "GET /api/fleet/versions", "", "provider", "range"),
 		[]surfaceRow{{"fleet affected <query>", "pacto_fleet_affected.query", "GET /api/fleet/affected?query", ""}},
+		[]surfaceRow{
+			{"", "", "GET /api/fleet/affected?gate", whyAffectedGate},
+			{"", "", "GET /api/fleet/affected?minSeverity", whyAffectedGate},
+		},
 		alike("fleet affected", "pacto_fleet_affected", "GET /api/fleet/affected", "", "status", "running", "max-scan-age", "cursor", "page-size"),
 		alike("", "", "GET /api/fleet/history", whyHistoryPage, "service", "from", "to", "breaking", "signer", "since", "until", "last-visit", "jump", "cursor"),
 		alike("", "", "GET /api/fleet/compare", whyCompareRoute, "service", "a", "b"),
@@ -1545,6 +1549,11 @@ func unreachableFields(rows []surfaceRow) []string {
 	}
 	return out
 }
+
+// whyAffectedGate: the dashboard draws the promotion gate's verdict on each running carrier; the CLI and MCP read
+// that verdict where it applies, on the change itself (pacto delivery plan, pacto_delivery_operation_plan: the
+// pacto.vulnerabilities verdict and its refusal code).
+const whyAffectedGate = "browser only: the dashboard draws the promotion gate's verdict on each running carrier of an advisory (vuln.DecideFor); the CLI and MCP read it on the change itself, in the pacto.vulnerabilities verdict of pacto delivery plan and pacto_delivery_operation_plan"
 
 // paramKey is a cell's parameter, lower-case without separators.
 func paramKey(cell string) string {

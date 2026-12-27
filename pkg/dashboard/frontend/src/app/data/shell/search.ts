@@ -18,7 +18,7 @@ export async function searchIndex(words: string, limit = 40): Promise<{ entities
 // what a hit is, in the palette's words, and the page it opens: one table for every box
 import { detailHref } from '../../kit/kit.ts';
 import { appHref } from '../../router.ts';
-const KIND: Record<string, string> = { service: 'Service', external: 'External system', owner: 'Team', domain: 'Domain', offering: 'Offering', interface: 'Interface', adapter: 'Adapter', repository: 'Repository' };
+import { wordOf } from '../states.ts';
 const PAGE: Record<string, string> = { 'Golden path': 'gp', Interface: 'iface', Adapter: 'adp' };
-export const hitKind = (e: Pick<IndexHit, 'kind' | 'template' | 'declaration'>): string => (e.kind === 'service' && e.template ? 'Golden path' : e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : KIND[e.kind] ?? 'Service');
+export const hitKind = (e: Pick<IndexHit, 'kind' | 'template' | 'declaration'>): string => (e.kind === 'service' && e.template ? 'Golden path' : e.kind === 'service' && e.declaration === 'inferred' ? 'Inferred service' : wordOf('entity.kind', e.kind, 'Service'));
 export const hitHref = (e: Pick<IndexHit, 'kind' | 'template' | 'declaration' | 'label' | 'href'>): string => { const k = hitKind(e); return PAGE[k] ? detailHref(PAGE[k], e.label) : appHref(e.href); };

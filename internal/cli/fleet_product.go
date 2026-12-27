@@ -577,8 +577,8 @@ func entityRowKind(e fleet.EntityRef) string {
 // the viewer cannot know reads unknown, never 0.
 func offeringRowFacts(e fleet.EntityRef) string {
 	consumers := strconv.Itoa(e.Consumers)
-	if e.HiddenConsumers > 0 {
-		consumers += fmt.Sprintf(" (+%d you may not see)", e.HiddenConsumers)
+	if n := e.HiddenConsumers; n != nil && *n > 0 {
+		consumers += fmt.Sprintf(" (+%d you may not see)", *n)
 	}
 	targets := strconv.Itoa(e.Targets)
 	if e.TargetsUnknown {
@@ -586,8 +586,8 @@ func offeringRowFacts(e fleet.EntityRef) string {
 	}
 	s := fmt.Sprintf("owners %s  lifecycle %s  availability %s (%s)  consumers %s  failed consumers %d  observed targets %s",
 		orDash(e.Owner), orDash(e.Lifecycle), orDash(string(e.Availability)), orDash(e.AvailabilityProvenance), consumers, e.FailedRequests, targets)
-	if e.HiddenProviders > 0 {
-		s += fmt.Sprintf("  +%d providers you may not see", e.HiddenProviders)
+	if n := e.HiddenProviders; n != nil && *n > 0 {
+		s += fmt.Sprintf("  +%d providers you may not see", *n)
 	}
 	return s
 }

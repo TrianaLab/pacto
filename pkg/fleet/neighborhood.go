@@ -186,8 +186,8 @@ type NeighborhoodNode struct {
 	Expansions    []Direction `json:"expansions,omitempty"`
 	// HiddenDependencies and HiddenDependents count the services, or callers
 	// with no contract, that the caller's permissions hide, without naming them.
-	HiddenDependencies int `json:"hiddenDependencies,omitempty"`
-	HiddenDependents   int `json:"hiddenDependents,omitempty"`
+	HiddenDependencies int `json:"hiddenDependencies"`
+	HiddenDependents   int `json:"hiddenDependents"`
 }
 
 // DeclaredClaim is one revision's declaration of a dependency edge. Multiple

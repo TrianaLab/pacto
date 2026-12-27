@@ -142,15 +142,16 @@ describe('cold test 13 B1: Discard takes the one Undo window, held on the server
 
 // cold test 11 C19: the drawing, the footer and the header read one phase, so a published preview never says try it
 describe('previewPhase', () => {
-  const st = (state: 'ready' | 'starting' | 'failed') => ({ state, line: state === 'failed' ? 'cache failed' : state === 'ready' ? 'ready' : 'starting: waiting for cache', resources: [], open: { kind: 'status', label: '' }, logs: [] }) as never;
+  // each status carries the line previewStatus writes for it
+  const st = (state: 'ready' | 'starting' | 'failed', line: string) => ({ state, line, resources: [], open: { kind: 'status', label: '' }, logs: [] }) as never;
   it('says published over ready once its changes are published', () => {
-    expect(previewPhase('pv-a', st('ready'), '1.9.0')).toMatchObject({ state: 'published', word: 'published as 1.9.0' });
-    expect(previewPhase('pv-a', st('ready'), '1.9.0').hint).not.toMatch(/try it/);
+    expect(previewPhase('pv-a', st('ready', 'ready'), '1.9.0')).toMatchObject({ state: 'published', word: 'published as 1.9.0' });
+    expect(previewPhase('pv-a', st('ready', 'ready'), '1.9.0').hint).not.toMatch(/try it/);
   });
   it('says requested, starting, ready or did not start from the status', () => {
     expect(previewPhase('pv-a', null, '').state).toBe('requested');
-    expect(previewPhase('pv-a', st('starting'), '').hint).toBe('The temporary environment pv-a is starting: waiting for cache.');
-    expect(previewPhase('pv-a', st('ready'), '').hint).toMatch(/is ready: try it, then publish or discard it\.$/);
-    expect(previewPhase('pv-a', st('failed'), '')).toMatchObject({ state: 'failed', word: 'did not start', hint: 'The temporary environment pv-a did not start: cache failed.' });
+    expect(previewPhase('pv-a', st('starting', 'starting: waiting for cache'), '').hint).toBe('The temporary environment pv-a is starting: waiting for cache.');
+    expect(previewPhase('pv-a', st('ready', 'ready'), '').hint).toMatch(/is ready: try it, then publish or discard it\.$/);
+    expect(previewPhase('pv-a', st('failed', 'cache failed'), '')).toMatchObject({ state: 'failed', word: 'did not start', hint: 'The temporary environment pv-a did not start: cache failed.' });
   });
 });

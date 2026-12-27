@@ -381,7 +381,7 @@ func TestStatsOperationOtherClusterHiddenAndCountedNeverNamed(t *testing.T) {
 	opts := restrictedOpts(t, shopAccess)
 	opts.Stats = fixedSet(set)
 	b, raw := getStatsBody(t, statsServer(t, opts), "")
-	if b.Hidden.OtherClusters != 1 || len(b.Environments) != 1 || !hasLimitation(b.Limitations, stats.LimitationOtherClusters) {
+	if b.Hidden.OtherClusters == nil || *b.Hidden.OtherClusters != 1 || len(b.Environments) != 1 || !hasLimitation(b.Limitations, stats.LimitationOtherClusters) {
 		t.Fatalf("hidden %+v, environments %+v, limitations %v", b.Hidden, b.Environments, b.Limitations)
 	}
 	assertNotNamed(t, raw, "cluster-uid-2", "far-env")
@@ -401,8 +401,10 @@ func TestStatsRestrictedHiddenNeverNamed(t *testing.T) {
 	_ = json.Unmarshal([]byte(raw), &struct {
 		Hidden *map[string]any `json:"hidden"`
 	}{&hidden})
-	if len(hidden) != 1 {
-		t.Fatalf("hidden carries more than present: %v", hidden)
+	delete(hidden, "present")
+	delete(hidden, "otherClusters") // a count, never a name
+	if len(hidden) != 0 {
+		t.Fatalf("hidden carries more than present and its count: %v", hidden)
 	}
 	if len(b.Environments) != 1 || b.Environments[0].Environment != "production" {
 		t.Fatalf("environments = %+v", b.Environments)

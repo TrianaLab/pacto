@@ -29,7 +29,8 @@
   import Focus, { type FocusNode, type FocusSpec } from '../../kit/Focus.svelte';
   import { withQ, pathOf, plural, compact, detailHref } from '../../kit/kit.ts';
   import { svcLink } from '../../kit/selection.ts';
-  import { drillSet, subjectOf } from '../../data/shell/drill.ts';
+  import { drillSet, subjectOf, worstFirst } from '../../data/shell/drill.ts';
+  import { toneOf } from '../../data/states.ts';
   import { drillNeighborhood, drillAttention, drillEntAttention, drillFindings, drillDomains, drillStages } from '../../data/shell/home.ts';
   import { findingKey, findingName, readinessScore, itemPk, homeScope } from '../../data/shell/home.ts';
   import { attention } from '../../data/attention.svelte.ts';
@@ -86,7 +87,7 @@
   const stErr = $derived(stR.error !== undefined);
   const domHi = $derived(nb?.focusService ? (nb.focusService.businessDomain || (nb.focusService.businessDomainUnknown ? '(unknown)' : '(none)')) : '');
   const bubMax = $derived(Math.max(1, ...(doms ?? []).map((d) => d.n)));
-  const worst = $derived(M?.items.some((i) => i.severity === 'error') ? 'err' : M?.items.length ? 'warn' : 'unknown');
+  const worst = $derived((M?.items.length ? toneOf('severity.rank', worstFirst(M.items)[0].severity) : 'unknown') as 'unknown' | 'ok' | 'warn' | 'err');
   // R5-15: a finding that keeps a release waiting is a hold, and the drill says so (never "a warning"); its label follows
   const held = $derived(!!M?.items.some((i) => attention()?.fix.find((x) => x.finding?.pk === itemPk(i))?.finding?.waits));
   const score = $derived(M?.items.map(readinessScore).find(Boolean) ?? null);

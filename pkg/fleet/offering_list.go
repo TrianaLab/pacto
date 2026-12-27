@@ -180,8 +180,8 @@ func (q *Query) applyOfferingFacts(ref *EntityRef, f *offeringFacts, x *availInd
 		ref.OwnerClaims = f.owners.names()
 	}
 	ref.Lifecycle = f.lifecycle
-	ref.HiddenProviders = q.snap.hiddenProviders[ref.Key]
-	ref.Consumers, ref.FailedRequests, ref.HiddenConsumers = len(f.consumers), len(f.failed), len(f.hidden)
+	ref.HiddenProviders = new(q.snap.hiddenProviders[ref.Key])
+	ref.Consumers, ref.FailedRequests, ref.HiddenConsumers = len(f.consumers), len(f.failed), new(len(f.hidden))
 	if f.targetsUnknown {
 		ref.Targets, ref.TargetsUnknown = 0, true
 	}

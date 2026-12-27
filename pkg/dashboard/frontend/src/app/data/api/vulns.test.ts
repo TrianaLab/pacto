@@ -1,10 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { vGatesOf, gateVerdict, vLine, found, perService, whereOf, ageWords, vulnWords, scanAge, type AffectedItem, reasonWords } from './vulns.ts';
+import { vGatesOf, gateRows, vLine, found, perService, whereOf, ageWords, vulnWords, scanAge, type AffectedItem, reasonWords } from './vulns.ts';
 import type { ProductAffected, DeliveryEnvironments } from '../../../lib/api.ts';
 import { fromWire } from '../fact.svelte.ts';
 
 const item = (o: Partial<AffectedItem>): AffectedItem => ({ service: 's', serviceKey: 'service:s', revision: { key: 's@1' }, status: 'affected', runsIn: [], runsInTotal: 0, consumers: { items: [], total: 0 }, ...o }) as AffectedItem;
-const G = { into: 'prod', th: { severity: 'critical', maxScanAge: '168h' }, rule: '' };
 
 describe('vulns', () => {
   it('reads a scan age through durText, and how old a scan was at the snapshot', () => {
@@ -21,16 +20,12 @@ describe('vulns', () => {
     const env = { ladders: [{ segments: [{ from: 'a', to: 'prod', gates: [{ type: 'check', rule: 'x' }, { type: 'vuln', rule, threshold: { severity: 'high', maxScanAge: '72h' } }] }] }, { segments: [{ from: 'b', to: 'prod', gates: [{ type: 'vuln', rule: 'at or above low', threshold: { severity: 'low' } }] }] }] } as unknown as DeliveryEnvironments;
     expect(vGatesOf(env)).toEqual([{ into: 'prod', th: { severity: 'high', maxScanAge: '72h' }, rule }]);
   });
-  it('judges a revision as the promotion gate does: a fail beats an unknown, unknown severity meets every threshold', () => {
-    expect(gateVerdict(item({ severity: 'critical' }), G)).toMatchObject({ v: 'blocked', code: 'VulnerabilityBlocksPromotion' });
-    expect(gateVerdict(item({ severity: 'high' }), G).v).toBe('pass');
-    expect(gateVerdict(item({ severity: 'unknown' }), G).v).toBe('blocked');
-    expect(gateVerdict(item({ severity: 'critical', coveredBy: 'exception' }), G).v).toBe('pass');
-    expect(gateVerdict(item({ status: 'unknown', reason: 'scanTooOld' }), G)).toMatchObject({ v: 'unknown', code: 'ScanTooOld' });
-    expect(gateVerdict(item({ status: 'unknown', reason: 'noSbom' }), G)).toMatchObject({ v: 'unknown', code: 'VulnerabilityUnknown' });
-    expect(gateVerdict(item({ status: 'notAffected' }), G).v).toBe('pass');
-    // a gate whose severity is the installation's cannot say whether a carrier blocks: unknown, never a pass
-    expect(gateVerdict(item({ severity: 'low' }), { ...G, th: {} })).toMatchObject({ v: 'unknown', code: 'VulnerabilityUnknown' });
+  it('draws the gate strip from the server\'s verdicts, never its own: a finding under investigation the gate fails reads fail', () => {
+    // pre-fix the page judged this item a pass itself (gateVerdict), while the promotion gate (vuln.Decide) fails it
+    const judged = { items: [item({ status: 'underInvestigation', severity: 'critical', gate: { result: 'fail', code: 'VulnerabilityBlocksPromotion', message: 'it carries it (critical); no VEX statement or exception covers it' } }),
+      item({ service: 'w', serviceKey: 'service:w', status: 'unknown', reason: 'noSbom' })] } as unknown as ProductAffected;
+    expect(gateRows(judged).map((r) => [r.it.service, r.v, r.code])).toEqual([['s', 'fail', 'VulnerabilityBlocksPromotion'], ['w', 'unknown', '']]);
+    expect(gateRows(null)).toEqual([]);
   });
   it('counts services, not revisions, and never calls an answer of unknown rows found', () => {
     const a = { summary: { affected: 3, notAffected: 1, underInvestigation: 0, unknown: 4, notFound: 0 }, items: [

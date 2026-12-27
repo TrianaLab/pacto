@@ -635,8 +635,9 @@ export const api = {
   fleetClusterInstall: (from: 'argocd' | 'flux'): Promise<string> =>
     unwrap(client.GET('/api/fleet/clusters/install', { params: { query: { from } }, parseAs: 'text' })),
   /** Every revision an advisory or package range affects: where it runs, its owner and its consumers. */
-  fleetAffected: (query: string, pageSize = 200, status?: AffectedItem['status'][]): Promise<ProductAffected> =>
-    unwrap(client.GET('/api/fleet/affected', { params: { query: { query, pageSize, status } } })),
+  // gate: the server judges each item at a vulnerability gate of that severity floor (absent: the installation's)
+  fleetAffected: (query: string, pageSize = 200, status?: AffectedItem['status'][], at?: { running?: boolean; gate?: boolean; minSeverity?: 'critical' | 'high' | 'medium' | 'low' }): Promise<ProductAffected> =>
+    unwrap(client.GET('/api/fleet/affected', { params: { query: { query, pageSize, status, ...at } } })),
   fleetEntities: (params: FleetEntitiesInput = {}): Promise<ProductEntityList> => {
     const { kinds, ...rest } = params;
     return productGet(client.GET('/api/fleet/entities', {

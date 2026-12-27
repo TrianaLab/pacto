@@ -182,6 +182,8 @@ export const readClusterInstall = (from: 'argocd' | 'flux') => cached(`cluster-i
 export type SrcData = Awaited<ReturnType<typeof readSources>>;
 type Caps = S['CapabilitiesOutputBody'];
 // One instance of a kind of source: its name, where it reads, what it covers, its state and when it last answered.
+// a source's instance state from its served tone (pkg/facts States source.status): fine connects, a warning is partial
+const srcInstOf = (tone: string): SrcInst['st'] => (tone === 'ok' ? 'ok' : tone === 'warn' ? 'partial' : 'unknown');
 export type SrcInst = { n: string; ep: string; scope: string[]; st: 'ok' | 'partial' | 'unknown' | 'found' | 'none'; miss?: string; read?: string; prov?: string; why?: string; cl?: string; src?: string };
 // A node of the map is a kind with its instances.
 export type SrcKind = { id: string; t: string; g: string; I: SrcInst[]; pc?: boolean };
@@ -198,7 +200,7 @@ export function srcModel(d: SrcData): SrcKind[] {
   const add = (id: string, x: SrcInst) => (I[id] ??= []).push(x);
   for (const s of d.providers.meta.sources ?? []) {
     const id = KIND_OF[s.kind];
-    if (id) add(id, { n: s.id, src: s.id, ep: s.ref || '', scope: [s.kind + (s.namespaces?.length ? ` in ${s.namespaces.join(', ')}` : '')], st: toneOf('source.status', s.status) as SrcInst['st'], miss: s.error?.message || (is('source.status', s.status, 'stale') ? 'stale' : undefined), read: s.lastSuccessfulSync, cl: s.cluster?.name || (PERCL.includes(id) ? s.id.split(':')[1] : undefined) });
+    if (id) add(id, { n: s.id, src: s.id, ep: s.ref || '', scope: [s.kind + (s.namespaces?.length ? ` in ${s.namespaces.join(', ')}` : '')], st: srcInstOf(toneOf('source.status', s.status)), miss: s.error?.message || (is('source.status', s.status, 'stale') ? 'stale' : undefined), read: s.lastSuccessfulSync, cl: s.cluster?.name || (PERCL.includes(id) ? s.id.split(':')[1] : undefined) });
   }
   // an applier or engine covers the clusters it was detected in; how Pacto detected it is the detail, never the line
   // (catalog-26)
@@ -211,7 +213,7 @@ export function srcModel(d: SrcData): SrcKind[] {
   if (pv?.engine) add(pv.engine, { n: pv.engine, ep: '', scope: where(pv.engine), why: pv.source || undefined, st: 'ok', prov: pv.provenance, read: pv.asOf || undefined });
   for (const s of d.sources) {
     const id = s.type === 'terraform' ? 'tfstate' : s.type === 'cloud-inventory' ? 'cloud' : '';
-    if (id) add(id, { n: s.type, ep: '', scope: [s.cluster ? `cluster ${s.cluster}` : 'the clusters Pacto reads'], prov: s.reason || undefined, st: !s.enabled ? 'none' : s.coverage === 'partial' ? 'partial' : 'ok' });
+    if (id) add(id, { n: s.type, ep: '', scope: [s.cluster ? `cluster ${s.cluster}` : 'the clusters Pacto reads'], prov: s.reason || undefined, st: !s.enabled ? 'none' : srcInstOf(toneOf('source.coverage', s.coverage)) });
   }
   // the SRC_PERCL: a tool installed per cluster (OpenCost) is one instance per joined cluster, installed where a
   // source of it reads that cluster and missing elsewhere; a source of a cluster that has not joined is listed too

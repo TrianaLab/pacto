@@ -1385,8 +1385,8 @@ export const defaultIssuer = (issuers: readonly string[], inCluster: boolean) =>
 // (removed from the drawing, or its read answers that Pacto no longer has it), so nothing waits on a read of what no
 // longer exists. read: the service's own read (loadIso), missing when it answered "no contract".
 export type ScopeState = 'pick' | 'here' | 'reading' | 'unknown' | 'gone';
-export const scopeState = (scope: string, drawn: boolean, read: 'pending' | 'found' | 'missing', had: { drawn: boolean; found: boolean }): ScopeState =>
-  !scope ? 'pick' : read === 'missing' && (had.found || (!drawn && had.drawn)) ? 'gone' : drawn ? 'here' : read === 'missing' ? 'unknown' : 'reading';
+export const scopeState = (scope: string, drawn: boolean, read: 'pending' | 'found' | 'absent', had: { drawn: boolean; found: boolean }): ScopeState =>
+  !scope ? 'pick' : read === 'absent' && (had.found || (!drawn && had.drawn)) ? 'gone' : drawn ? 'here' : read === 'absent' ? 'unknown' : 'reading';
 // cold test 14 B3: the blocks of the service the builder edits as the one prerequisite rule reads them (data/prereq.ts):
 // each block it uses, with what it goes on by name, the same shape a published revision gives (blocksOfRevision)
 // the configuration a route connection publishes as (http-route or grpc-route, by its interface's protocol)

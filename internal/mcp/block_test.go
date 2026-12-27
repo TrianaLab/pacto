@@ -692,7 +692,7 @@ func TestBlockGetConsumersOverHTTPHideOutsideTheView(t *testing.T) {
 	}
 	stdio := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k}}))
 	first := blockAnswer(t, blockCall(t, stdio, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "consumers", "page_size": 2}))["consumers"].(map[string]any)
-	if c := first["consumers"].([]any); len(c) != 2 || first["hidden"] != nil || first["next"] == nil {
+	if c := first["consumers"].([]any); len(c) != 2 || first["hidden"] != float64(0) || first["next"] == nil {
 		t.Fatalf("stdio consumers: %v", first)
 	}
 	next := blockAnswer(t, blockCall(t, stdio, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "consumers", "cursor": first["next"]}))["consumers"].(map[string]any)

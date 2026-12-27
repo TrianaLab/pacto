@@ -9,7 +9,7 @@ import { possessive } from '../../kit/words.ts';
 import { W } from '../../kit/words.ts';
 import { refusalOf } from '../errors.ts';
 import { refusalLine } from '../refusal.ts';
-import { sigOf, DRAWN_AS, NEW_LADDER, gateName, publishedSaid, BUILD_GOALS } from '../../kit/vocab.ts';
+import { sigOf, drawnAs, NEW_LADDER, gateName, publishedSaid, BUILD_GOALS } from '../../kit/vocab.ts';
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
@@ -25,7 +25,7 @@ import type { Route } from '../../router.ts';
 import { famLabel, type Iface } from './canonical.ts';
 import { resolve, detail, audAbout, sourceAvailable } from './entity.ts';
 import { is, toneOf, wordOf } from '../states.ts';
-import { readAffected, readVGates, vexOf } from './vulns.ts';
+import { readAffected, readVGates, readGateJudged, gateInto, vexOf } from './vulns.ts';
 import type { RepositoryEntityDetail, RevisionEntityDetail } from '../../../lib/api.ts';
 import { versionOf, type SetDecl } from './settings.ts';
 import { actions } from '../../kit/acting.ts';
@@ -418,7 +418,7 @@ export function followsWords(m: PlatformMap): string | null {
 // block is drawn as waves, a vulnerability block as vuln, an approval as person): a step that names a block opens its gate
 export function gateBlocksOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, string> {
   // the list is newest first: the newest of each name wins
-  return Object.fromEntries((blocks ?? []).filter((b) => typeof b.values?.type === 'string').reverse().map((b) => [b.name, DRAWN_AS[b.values!.type as string] ?? (b.values!.type as string)]));
+  return Object.fromEntries((blocks ?? []).filter((b) => typeof b.values?.type === 'string').reverse().map((b) => [b.name, drawnAs(b.values!.type as string)]));
 }
 export function rulesOf(blocks: { name: string; values?: Record<string, unknown> }[] | null): Record<string, EdRule> | undefined {
   const as = blocks?.find((b) => b.name === 'platform-map')?.values?.assignments;
@@ -829,8 +829,9 @@ export function gateEdit(g: Pick<Gate, 'type' | 'block' | 'threshold'>, v?: Reco
 // A waves or error budget gate only the Stages set (#600 M15p): the progressive gate block that sets the same rule on the
 // way into to, for every Stage there, through the create-a-gate form and the shared platform map draft (one name for both:
 // Progressive rollout). null for any other gate, and for one a gate block already sets (Edit gate edits that block).
-export function gateLift(g: Pick<Gate, 'type' | 'block' | 'threshold'>, to: string): { name: string; rule: EditRule } | null {
-  if (g.block || !['waves', 'budget'].includes(g.type)) return null;
+// The block that lifts a gate is the server's (SegmentGate.blockKind, by facts.GateGroup), never a list of types here.
+export function gateLift(g: Pick<Gate, 'type' | 'block' | 'threshold' | 'blockKind'>, to: string): { name: string; rule: EditRule } | null {
+  if (g.block || g.blockKind !== 'progressive') return null;
   const name = slugName(`progressive-into-${to}`).slice(0, 63);
   if (g.type === 'budget') return { name, rule: { t: 'progressive', waves: '100', wait: '', budget: g.threshold?.budgetMin ?? null } };
   return { name, rule: gateEdit({ ...g, block: name })!.rule };
@@ -903,7 +904,7 @@ export function onSteps<G>(gates: Record<string, G[]>, path: string[], key: (g: 
 export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<PlatformMap> {
   const by = new Map(m.rungs.map((r) => [r.id, r])); const ok = new Set(d.envs.map((e) => e.id));
   const ladders = d.ladders.map((l, i) => { const o = m.ladders.find((x) => x.id === l.id); const gates = { ...(o?.gates ?? {}) };
-    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? DRAWN_AS[pt] ?? pt : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: ruleWords(''), stages: 0, platform: true, group: 'proposed', ...(b !== t ? { block: b } : {}) }))]; });
+    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? drawnAs(pt) : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: ruleWords(''), stages: 0, platform: true, group: 'proposed', ...(b !== t ? { block: b } : {}) }))]; });
     Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { if (gates[sg]) gates[sg] = gates[sg].filter((g) => !ts.includes(g.type)); });
     const path = l.path.filter((x) => ok.has(x));
     return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates: onSteps(gates, path), id: l.id, name: l.name, path }; });
@@ -974,10 +975,9 @@ export function installSettingsActs() {
 }
 
 // A repository's words (508-S9): what calls Pacto in its CI and its last plan in the D9 words; unknown is never checked.
-const CALLER: Record<string, string> = { old: 'CI on an old version (pacto-actions)', workflow: 'CI from its own workflow', none: 'No CI run' };
-export const callerWord = (c?: string) => CALLER[c ?? ''] ?? 'CI unknown';
-// a repository's last CI plan in the server's words (pkg/facts States ciPlan.state, RC06); unknown is never checked
-export const planWord = (s?: string) => wordOf('ciPlan.state', s, 'unknown');
+// (pkg/facts States repo.caller and ciPlan.state, RC06): unknown is never checked
+export const callerWord = (c?: string) => wordOf('repo.caller', c);
+export const planWord = (s?: string) => wordOf('ciPlan.state', s);
 export const CALLER_NEXT = 'Move to trianalab/pacto@v5';
 type RepoDetail = RepositoryEntityDetail['repository'];
 // R9-31 (RC40): the run strip's caption, from the marks it draws (the newest 60, oldest first): how many of each word, so a
@@ -1055,9 +1055,10 @@ export async function readSettingsPage() { const [inst, audit, clusters, gates, 
 // audSection of the advisory: the Audit log about the services that carry it; #/vulnerabilities alone redirects
 export async function readVulnPage(r: Route) {
   const id = r.seg[1] ?? '';
-  if (!id) return { id, adv: null, gates: null };
+  if (!id) return { id, adv: null, gates: null, judged: null };
   const [adv, gates] = await Promise.all([readAffected(id), readVGates()]);
+  const judged = await readGateJudged(id, gateInto(gates));
   const aud = await audAbout([...new Set((adv?.items ?? []).filter((it) => vexOf(it).found).map((it) => it.service))], id);
-  return { id, adv, gates, aud };
+  return { id, adv, gates, aud, judged };
 }
 export async function readRepoPage(r: Route) { const path = r.seg.slice(1).join('/'); return { path, repo: await readRepository(path) }; }

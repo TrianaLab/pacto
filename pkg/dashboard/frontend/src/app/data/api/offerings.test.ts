@@ -9,7 +9,7 @@ const doc = vi.fn();
 let served: Record<string, { total: number; rows?: string[]; known?: boolean }> = {};
 const facts = async (q: { keys?: string; object?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => { const f = served[`${key}|${q.object ?? ''}`] ?? served[key]; return { key, total: f?.total ?? 0, known: f ? f.known ?? true : false, rows: f?.rows ?? [], unit: '', scope: {}, asOf: '' }; }) });
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }), facts: (q: never) => facts(q) } }));
-const { shapeOf, sigOf, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, familyOf } = await import('./offerings.ts');
+const { shapeOf, sigWord, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, familyOf } = await import('./offerings.ts');
 const { resetCore, forget } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -60,7 +60,7 @@ describe('the catalog read', () => {
   });
 
   it('says signed only for a verified signature', () => {
-    expect([sigOf('verified'), sigOf('unsigned'), sigOf('not-checked'), sigOf()]).toEqual(['signed', 'unsigned', 'signature Unknown', 'signature Unknown']);
+    expect([sigWord('verified'), sigWord('unsigned'), sigWord('not-checked'), sigWord()]).toEqual(['signature verified', 'unsigned', 'signature not checked', 'unknown: Pacto could not check the signature']);
   });
 
   it('merges declared, consumable and inferred offerings and the golden paths, keeping provenance apart', async () => {

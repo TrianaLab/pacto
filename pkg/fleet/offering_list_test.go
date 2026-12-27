@@ -191,7 +191,7 @@ func TestOfferingRowRestricted(t *testing.T) {
 	a.target("secret-job", "j-0", "secret", "prod", time.Hour)
 	r := a.query().Restrict(anyCluster(func(ns string) bool { return ns != "secret" }), anyClusterKind(nil))
 	row := offeringRows(t, r, EntityFilter{})["postgresql"]
-	if row.Consumers != 1 || row.HiddenConsumers != 2 {
+	if row.Consumers != 1 || row.HiddenConsumers == nil || *row.HiddenConsumers != 2 {
 		t.Errorf("row = %+v", row)
 	}
 	if blob, _ := json.Marshal(row); strings.Contains(string(blob), "secret") {
@@ -522,7 +522,7 @@ func TestServiceLifecycleUnreadableNewestUnknown(t *testing.T) {
 // not see, and its lifecycle cannot read supported past them.
 func TestOfferingRowHiddenProviders(t *testing.T) {
 	row := offeringRows(t, restrictedOffering(), EntityFilter{})["postgresql"]
-	if row.HiddenProviders != 1 || row.Lifecycle != LifecycleUnknown || row.Services != 1 {
+	if row.HiddenProviders == nil || *row.HiddenProviders != 1 || row.Lifecycle != LifecycleUnknown || row.Services != 1 {
 		t.Errorf("row = %+v", row)
 	}
 	if blob, _ := json.Marshal(row); strings.Contains(string(blob), "pg-ha") {

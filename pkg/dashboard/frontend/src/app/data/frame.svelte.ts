@@ -59,8 +59,6 @@ export function portalOf(c: Caps | null): { name: string; host: string } | null 
 // The installation level (observe, govern or platform) from the chart profile a person declared, by the rule of
 // block.LevelOf: platform (idp until the rename) is platform, hardened is observe, any other profile govern. Unknown
 // (no line) when the host has not read the profile (metrics-19).
-// LEVEL_SAID: what each Pacto mode does, beside its name wherever the mode shows (U02: "Pacto mode: govern" unexplained)
-export const LEVEL_SAID: Record<string, string> = { observe: 'Pacto reads and checks', govern: 'Pacto also gates promotions and checks conformance', platform: 'Pacto also serves offerings and installs producers' };
 export function levelOf(c: Caps | null) {
   const p = c?.installation?.profile?.value;
   if (!p?.length) return '';

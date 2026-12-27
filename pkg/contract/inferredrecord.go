@@ -260,8 +260,8 @@ type InferredCoverage struct {
 // Services the workload called and the distinct pods calling it that the
 // viewer may not read.
 type InferredHidden struct {
-	Services int `json:"services,omitempty" yaml:"services,omitempty"`
-	Callers  int `json:"callers,omitempty" yaml:"callers,omitempty"`
+	Services int `json:"services" yaml:"services,omitempty"`
+	Callers  int `json:"callers" yaml:"callers,omitempty"`
 }
 
 // The states of a coverage row.

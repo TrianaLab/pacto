@@ -466,7 +466,7 @@ type OriginTally struct {
 	Beyond     OriginCount `json:"beyond"`
 	Unresolved OriginCount `json:"unresolved"`
 	None       OriginCount `json:"none"`
-	Hidden     int         `json:"hidden,omitempty"`
+	Hidden     int         `json:"hidden"`
 }
 
 // OriginCount is a number of services and how many of them are non-compliant.
@@ -489,7 +489,7 @@ type PathCount struct {
 	Label        string `json:"label"`
 	Services     int    `json:"services"`
 	NonCompliant int    `json:"nonCompliant"`
-	Hidden       int    `json:"hidden,omitempty"`
+	Hidden       int    `json:"hidden"`
 }
 
 // tallyOrigin counts one matched service under its origin bucket.

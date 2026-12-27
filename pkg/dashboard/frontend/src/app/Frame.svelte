@@ -7,7 +7,8 @@
   import { hostPeople } from './data/approvalRule.ts';
   import { setTheme } from '../lib/theme.ts';
   import { bootParam } from './data/bootParam.ts';
-  import { LEVEL_SAID, sharedMode, frame } from './data/frame.svelte.ts';
+  import { sharedMode, frame } from './data/frame.svelte.ts';
+  import { wordOf as levelSaid } from './data/states.ts';
   import Waiting, { booting } from './kit/Waiting.svelte';
   import { humanText } from './kit/human.ts';
   // R14-33: the platform's command key (⌘ K on Apple devices, Ctrl K elsewhere)
@@ -374,7 +375,7 @@
       {:else if booting()}<div class="m-sec" role="group" aria-labelledby="um-sw"><p class="m-h" id="um-sw">Switch person</p><p class="more um-wait" role="status">The people appear once Pacto has started in your browser.</p></div>
       {:else if user && sharedMode(session.data) && hostSignsIn()}<div class="m-sec" role="group" aria-labelledby="um-sw"><p class="m-h" id="um-sw">Switch person</p><button type="button" role="menuitem" onclick={() => { menuOpen = false; signIn(location.hash); }}>Switch person</button></div>{/if}
       <div class="m-sec" role="group" aria-labelledby="um-th"><p class="m-h" id="um-th">Theme</p><button type="button" role="menuitem" id="theme" onclick={toggleTheme}>Switch to {theme === 'light' ? 'dark' : 'light'} theme</button></div>
-      {#if level}<div class="m-sec" role="group" aria-labelledby="um-lv"><p class="m-h" id="um-lv">Pacto mode</p><a role="menuitem" id="prof-level" href="#/settings?q=level" title={`${LEVEL_SAID[level] ?? ''}. Change it in Settings`} onclick={() => (menuOpen = false)}><span class="m-t">{level}{' '}<span class="m-sub um-role">{LEVEL_SAID[level] ?? ''}</span></span></a></div>{/if}
+      {#if level}<div class="m-sec" role="group" aria-labelledby="um-lv"><p class="m-h" id="um-lv">Pacto mode</p><a role="menuitem" id="prof-level" href="#/settings?q=level" title={`${levelSaid('pacto.level', level) ?? ''}. Change it in Settings`} onclick={() => (menuOpen = false)}><span class="m-t">{level}{' '}<span class="m-sub um-role">{levelSaid('pacto.level', level) ?? ''}</span></span></a></div>{/if}
       <div class="m-sec" role="group" aria-label="Agents and session"><button type="button" role="menuitem" onclick={() => { menuOpen = false; openDialog({ kind: 'connect' }); }}>Connect an agent</button>
       {#if user && sharedMode(session.data) && !hostSignsIn()}<button type="button" role="menuitem" data-signout="1" onclick={() => { menuOpen = false; void signOut(); }}>Sign out</button>{/if}</div>
     </div>{/if}

@@ -37,7 +37,7 @@ func wantLines(t *testing.T, got string, want ...string) {
 func TestFleetEntitiesOfferingColumns(t *testing.T) {
 	res := &fleet.EntityList{Count: 1, Total: 1, Entities: []fleet.EntityRef{{
 		Kind: fleet.KindOffering, Key: "postgresql", Label: "postgresql", Owner: "2 owners claim it", Lifecycle: "deprecated",
-		Availability: fleet.AvailabilityUnavailable, AvailabilityProvenance: "inferred", Consumers: 3, HiddenConsumers: 2, FailedRequests: 1, Targets: 4,
+		Availability: fleet.AvailabilityUnavailable, AvailabilityProvenance: "inferred", Consumers: 3, HiddenConsumers: new(2), FailedRequests: 1, Targets: 4,
 	}}}
 	got := textOf(t, func(cmd *cobra.Command) error { return printFleetEntities(cmd, res, "text") })
 	wantLines(t, got, "owners 2 owners claim it  lifecycle deprecated  availability unavailable (inferred)  consumers 3 (+2 you may not see)  failed consumers 1  observed targets 4\n")
@@ -158,7 +158,7 @@ func TestImpactPortabilityText(t *testing.T) {
 // TestFleetEntitiesOfferingHiddenProvidersText: a restricted row says how many
 // providers it leaves out, never naming them.
 func TestFleetEntitiesOfferingHiddenProvidersText(t *testing.T) {
-	res := &fleet.EntityList{Count: 1, Total: 1, Entities: []fleet.EntityRef{{Kind: fleet.KindOffering, Key: "pg", Label: "pg", Lifecycle: "unknown", HiddenProviders: 2}}}
+	res := &fleet.EntityList{Count: 1, Total: 1, Entities: []fleet.EntityRef{{Kind: fleet.KindOffering, Key: "pg", Label: "pg", Lifecycle: "unknown", HiddenProviders: new(2)}}}
 	got := textOf(t, func(cmd *cobra.Command) error { return printFleetEntities(cmd, res, "text") })
 	wantLines(t, got, "observed targets 0  +2 providers you may not see\n")
 }

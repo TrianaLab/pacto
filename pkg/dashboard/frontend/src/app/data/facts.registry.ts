@@ -198,7 +198,7 @@ export type RowClass = 'err' | 'warn' | 'unknown' | 'ok';
 export const checkClass = (severity?: string | null): RowClass => toneOf('severity.rank', severity) as RowClass;
 // R10-05: a finding listed in a drill is never labelled OK; an info finding is a suggestion, in the tally and on its edge:
 // a check's and a finding's word are the server's (pkg/facts States tone.check, tone.finding, RC06)
-const findingClass = (it: Sev): RowClass => { const x = it as Parameters<typeof sevOf>[0]; return findingTri(x) === 'OK' ? 'ok' : sevOf(x); };
+const findingClass = (it: Sev): RowClass => { const x = it as Parameters<typeof sevOf>[0]; return toneOf('tri.tone', findingTri(x)) === 'ok' ? 'ok' : sevOf(x); };
 // drillRows: each row a drill lists, classified once (its tone and its word), so the drawing's row labels and the figure
 // the drill words from these rows (RenderDrill) cannot disagree; it counts nothing
 export function drillRows(items: readonly Sev[], checks: readonly Sev[], runtime: boolean): { cls: RowClass; word: string }[] {

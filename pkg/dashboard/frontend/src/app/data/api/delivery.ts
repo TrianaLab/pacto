@@ -4,6 +4,7 @@
 // tabs. Nothing is invented: a figure the host does not answer stays out, an unknown stays unknown.
 import { drillKey } from './findings.ts';
 import { humanText } from '../../kit/human.ts';
+import { gateGroup } from '../../kit/vocab.ts';
 import { teamKey } from './identity.ts';
 import { fails } from '../status.ts';
 import { opConcluded, opHeld } from '../write.ts';
@@ -62,7 +63,7 @@ export const ruleWords = (s: string): RuleWords => s as unknown as RuleWords;
 // ruleSaid: the rule's words as text, for a sentence written out whole (an agent's evidence, a copied line); nothing reads
 // a figure out of what it returns (rule.words.arch.test.ts)
 export const ruleSaid = (r: RuleWords): string => r as unknown as string;
-export type Gate = { type: string; label: string; state: string; rule: RuleWords; stages?: number; holds?: number; block?: string; platform?: boolean; group?: string; threshold?: Threshold };
+export type Gate = { type: string; label: string; state: string; rule: RuleWords; stages?: number; holds?: number; block?: string; platform?: boolean; group?: string; blockKind?: string; threshold?: Threshold };
 // byGroup: a step's gates in the lists the server put them in (each gate's served group), read only: nothing here
 // judges, dedupes or counts a gate
 export const byGroup = <G extends { group?: string }>(gs: readonly G[]) => {
@@ -155,15 +156,16 @@ export function stepGates(ladder: string, from: string, to: string): StepGatesRe
 // gatesSaid: a step's gates in words, their labels; loading and unknown said as such, never as no gate
 export const gatesSaid = (g: StepGatesRead) => (g.state === 'loading' ? '…' : g.state !== 'known' ? 'gates unknown' : g.gates.map((x) => x.label).join(', ') || 'no gate');
 
-// SHORT: each gate kind's short label, read by gateLabel alone (a gate carries its label: no page words it from its type)
-const SHORT: Record<string, string> = { check: 'check', impact: 'impact', readiness: 'readiness', person: 'approval', vuln: 'vulnerabilities', waves: 'rollout', budget: 'rollout', verify: 'verify', soak: 'soak', policy: 'policy', window: 'window', external: 'external', runtime: 'runtime' };
+// SHORT: each gate's short label by its group (the server's gateGroup: waves and an error budget are one rollout), read by
+// gateLabel alone (a gate carries its label: no page words it from its type)
+const SHORT: Record<string, string> = { check: 'check', impact: 'impact', readiness: 'readiness', person: 'approval', vuln: 'vulnerabilities', rollout: 'rollout', verify: 'verify', soak: 'soak', policy: 'policy', window: 'window', external: 'external', runtime: 'runtime' };
 // The gate's short label: the words (check, impact, readiness 70, soak 2h, person, budget, waves), from the threshold the
 // server serves (RC10, never its rule's words); the budget's minimum and the number of waves stay in the gate's dialog.
 export function gateLabel(type: string, th?: Threshold): string {
   // the minimum the Stages' contracts declare, or the range they span
   if (type === 'readiness' && th?.minScore != null) return `readiness ${th.minScore}${th.maxScore != null ? '–' + th.maxScore : ''}`;
   if (type === 'soak' && th?.window) return `soak ${th.window}`;
-  return SHORT[type] ?? type;
+  return SHORT[gateGroup(type)] ?? type;
 }
 
 const ORDER = ['unknown', 'held', 'rolling', 'current'] as const;
@@ -200,7 +202,7 @@ export type MapLadder = Ladder & { gates: Record<string, Gate[]> };
 // mapGatesOf: the gates each step of the platform map declares, by ladder id: the document a person edits (mapOf), never a
 // page's reading of a served step (stepGates)
 export const mapGatesOf = (env: Env): Record<string, Record<string, Gate[]>> => Object.fromEntries((env.ladders ?? []).map((l) => [l.id,
-    Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.threshold), threshold: g.threshold, state: g.state, rule: ruleWords(g.rule), stages: g.stages, holds: g.holds, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}), group: g.group }))]))]));
+    Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.threshold), threshold: g.threshold, state: g.state, rule: ruleWords(g.rule), stages: g.stages, holds: g.holds, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}), group: g.group, ...(g.blockKind ? { blockKind: g.blockKind } : {}) }))]))]));
 export function graphOf(env: Env, L: ClusterLabels = null, hub = '', held: readonly StepEvaluation[] = []): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source, gatesRead: !!env.gateBlocksRead,
@@ -472,7 +474,7 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
     seed: env.ladderSeed ?? null,
     toks: [...withAsk(toksOf(env.moving ?? [], rungs, ladders, mine, env.environments ?? [], proposals), inbox?.held ?? [], more.held ?? []), ...heldToks(inbox?.errored ?? [], rungs, ladders, env.environments ?? [], proposals), ...holdToks(more.held ?? [], rungs, ladders, env.environments ?? [], proposals), ...blockedToks(more.blocked ?? [], rungs, ladders, env.environments ?? [], proposals)], needs,
     pacto: env.pacto?.stages?.length ? { namespace: env.pacto.namespace, hub: env.pacto.hub ?? '', stages: env.pacto.stages.map((r) => ({ service: r.service, environment: r.environment, version: r.version ?? '', verified: r.verified })) } : null,
-    hidden: env.hiddenClusters ?? 0, unreadable: env.unreadable ?? [], asked: askedOf(inbox?.asked ?? []),
+    hidden: env.hiddenClusters, unreadable: env.unreadable ?? [], asked: askedOf(inbox?.asked ?? []),
     decl: more.decl ?? '',
   };
 }

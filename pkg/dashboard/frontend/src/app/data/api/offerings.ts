@@ -11,7 +11,7 @@ import { contactsOf } from './entity.ts';
 import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached, kept } from '../core.ts';
-import { is, toneOf } from '../states.ts';
+import { is, toneOf, wordOf } from '../states.ts';
 import { factNow, type Fact } from '../fact.svelte.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
 import { srcKind, fmt, andList, plural } from '../../kit/kit.ts';
@@ -30,7 +30,7 @@ export type Off = {
   // a declared offering's owner team (Edit starts from it and its summary); owners: each team its providers claim when
   // they disagree, and owner is then absent (the fleet's 'N owners claim it' label is no team)
   owner?: string; owners?: string[];
-  fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number; requestable: boolean; ref?: string;
+  fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number | undefined; requestable: boolean; ref?: string;
   // the catalogs its providers' current revisions were imported from
   from?: string[];
   // what a service adds to its contract to consume it, as the server writes it
@@ -88,7 +88,7 @@ export async function usersOf(key: string): Promise<{ n: string }[] | undefined>
 // availability by environment label, available or degraded). Not read: null, so both stay unknown.
 // total: how many services use it, as its page counts them, so the card and the page say the same Used by
 // total: its served users, null when Pacto cannot tell (the card keeps the catalog's own count, never a 0)
-export type Facts = { cs: { n: string }[]; envs: string[]; envsPartial: boolean; total: number | null; hidden: number };
+export type Facts = { cs: { n: string }[]; envs: string[]; envsPartial: boolean; total: number | null; hidden: number | undefined };
 // the counts and the environments are served (pkg/facts offering.consumers, .runsIn, .uncertain), read beside the detail
 const readFacts = (key: string): Promise<Facts | null> => Promise.resolve().then(() => api.fleetEntityDetail('offering', key)).then((d) => servedFacts(key, d), () => null);
 const servedFacts = async (key: string, d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Promise<Facts | null> => {
@@ -109,7 +109,7 @@ function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>, U: Fact
   const seen = new Set((o.consumers?.items ?? []).map((u) => u.consumer.label));
   // its users (offering.consumers, served: every one, each service once), the environments its resources run in and whether
   // that answer is partial; an unread fact leaves them unknown
-  return { cs: [...seen].slice(0, USERS_SHOWN).map((n) => ({ n })), envs: E.state === 'known' ? E.rows.map(rowText) : [], envsPartial: E.state !== 'known' || P.state !== 'known' || P.total > 0, total: U.state === 'known' ? U.total : null, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers ?? 0 };
+  return { cs: [...seen].slice(0, USERS_SHOWN).map((n) => ({ n })), envs: E.state === 'known' ? E.rows.map(rowText) : [], envsPartial: E.state !== 'known' || P.state !== 'known' || P.total > 0, total: U.state === 'known' ? U.total : null, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers };
 }
 
 // The shape of an offering: every field of its providers' closed configuration schemas is a parameter a consumer may
@@ -283,8 +283,9 @@ const NO_SECRET = ['backup', 'route'];
 export const producesSecret = (family: string) => !NO_SECRET.includes(family);
 
 
-// The signature of a golden path in its words: only a verified one is signed; anything else is not fine.
-export const sigOf = (s?: string) => (s === 'verified' ? 'signed' : s === 'unsigned' ? 'unsigned' : 'signature Unknown');
+// The signature of a golden path in the server's words (pkg/facts States signature.verdict): an inferred one names none,
+// so it reads as unknown, never as signed.
+export const sigWord = (s?: string | null) => wordOf('signature.verdict', s);
 
 export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
   const p = c?.consumable?.providers?.[0];
@@ -294,7 +295,8 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
   return {
     n: r.label, key: r.key, v: p?.version ?? r.version ?? '', prov: 'declared', pub: p?.publisher || (r.ownerClaims?.length ? '' : r.owner) || '',
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,
-    life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers ?? 0, requestable: !!p,
+    // hidden: the offering list counts it (0 included); undefined where nothing counted it, never read as none
+    life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers, requestable: !!p,
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
     summary: r.summary || undefined, owner: (!r.ownerClaims?.length && r.owner) || undefined, owners: r.ownerClaims?.length ? r.ownerClaims : undefined,
     iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined,
@@ -330,7 +332,7 @@ export function inferredOf(r: ProductEntityRef): Off {
     n: f?.offering || r.label, key: r.key, v: '', prov: 'inferred', pub: srcKind(f?.producer ?? ''),
     src: /^CompositeResourceDefinition /.test(from) ? from.replace(/^CompositeResourceDefinition /, '') : from,
     xrd: /^CompositeResourceDefinition /.test(from), fixed: [], tune: (f?.classes ?? []).length ? [{ k: 'class', kind: 'enum', vals: f!.classes! }] : [],
-    life: 'unknown', consumers: 0, hidden: 0, requestable: false, ref: f?.ref, producer: f?.producer, summary: r.summary || undefined, _muted: true,
+    life: 'unknown', consumers: 0, hidden: undefined, requestable: false, ref: f?.ref, producer: f?.producer, summary: r.summary || undefined, _muted: true,
   };
 }
 

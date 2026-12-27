@@ -19,7 +19,7 @@ type Listing struct {
 	// Clusters and HiddenClusters are set only when the answer reads more
 	// than one cluster.
 	Clusters       []ClusterListing `json:"clusters,omitempty" doc:"How completely each cluster was read, when the answer reads more than one; absent for one cluster"`
-	HiddenClusters int              `json:"hiddenClusters,omitempty" doc:"How many clusters the reader may not see, or that have no live channel: counted, never named"`
+	HiddenClusters int              `json:"hiddenClusters" doc:"How many clusters the reader may not see, or that have no live channel: counted, never named"`
 }
 
 // ClusterListing is how completely one cluster of a multi-cluster answer was
@@ -31,7 +31,7 @@ type ClusterListing struct {
 	Completeness string   `json:"completeness" enum:"complete,partial"`
 	AsOf         string   `json:"asOf,omitempty" doc:"When the cluster's objects were read or recorded"`
 	Unreadable   []string `json:"unreadable,omitempty" doc:"What could not be read in namespaces the reader may list, each with why"`
-	Hidden       int      `json:"hidden,omitempty" doc:"How many namespaces the reader may not list there: counted, never named"`
+	Hidden       int      `json:"hidden" doc:"How many namespaces the reader may not list there: counted, never named"`
 	Why          string   `json:"why,omitempty" doc:"Why nothing of the cluster was read, when nothing was"`
 }
 

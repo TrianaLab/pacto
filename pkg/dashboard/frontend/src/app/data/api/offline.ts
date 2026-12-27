@@ -60,9 +60,9 @@ export function offlineContract(d: Details): ContractModel {
     props: (d.configurations ?? []).flatMap((c) => (c.values ?? []).map((x) => ({ key: x.key, block: c.name ?? '', type: '', def: '', required: false, description: '', secretRef: /^\$\{[^}]+\}$/.test(x.value) ? x.value : '' }))),
     prov: { source: d.source, sig: null, ownerRight: null, referrers: null, referrersWhy: 'A static export carries no bundle', checkedAt: '', sbom: null },
     breaks: (d.breaks ?? []).flatMap((b) => (b.consumers ?? []).map((consumer) => ({ reason: b.reason, consumer, expires: b.expires ?? '' }))), breaksHidden: 0,
-    accepted: [], fields: null, fieldsHidden: 0, aud: NONE,
+    accepted: [], fields: null, fieldsHidden: null, aud: NONE,
     // a static export reads no acceptance records, targets or bundle: unknown, never none
-    acceptedBreaks: null, acceptedBreaksHidden: 0, acceptedWhy: 'A static export carries no bundle',
+    acceptedBreaks: null, acceptedBreaksHidden: null, acceptedWhy: 'A static export carries no bundle',
     workload: '', observed: [], state: null, capabilities: [], checks: [], policies: [], limitations: [], publish: null,
   };
 }

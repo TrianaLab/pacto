@@ -168,7 +168,7 @@ func TestOperationRecordsOtherClusterStillHidden(t *testing.T) {
 	if err := json.Unmarshal(rawb, &b); err != nil {
 		t.Fatalf("%v: %s", err, rawb)
 	}
-	expect(t, b.Hidden.OtherClusters == 1 && len(b.Environments) == 1 && hasLimitation(b.Limitations, stats.LimitationOtherClusters),
+	expect(t, b.Hidden.OtherClusters != nil && *b.Hidden.OtherClusters == 1 && len(b.Environments) == 1 && hasLimitation(b.Limitations, stats.LimitationOtherClusters),
 		"hidden %+v, environments %+v, limitations %v", b.Hidden, b.Environments, b.Limitations)
 	assertNotNamed(t, string(rawb), euID, "eu-prod", "far-env")
 }
@@ -362,7 +362,8 @@ func TestSingleClusterListingJSONUnchanged(t *testing.T) {
 	for _, p := range []string{"inbox", "environments?service=payments", "history?until=2100-01-01T00:00:00Z"} {
 		want, got := rawGet(t, plain+"/api/delivery/"+p), rawGet(t, none+"/api/delivery/"+p)
 		expect(t, want == got, "%s changed with no remote:\n%s\n%s", p, want, got)
-		expect(t, !regexp.MustCompile(`"(cluster|clusters|hiddenClusters|readOnly)"`).MatchString(want), "%s names a cluster: %s", p, want)
+		// the count of hidden clusters is served, 0 here (RC10: a hidden count is always on the wire); no cluster is named
+		expect(t, !regexp.MustCompile(`"(cluster|clusters|readOnly)"`).MatchString(want) && strings.Contains(want, `"hiddenClusters":0`), "%s names a cluster: %s", p, want)
 	}
 }
 

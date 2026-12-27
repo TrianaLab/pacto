@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -540,11 +541,13 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 	return out
 }
 
-// judgedGates are the gates a Stage's step evaluation judges of gates (the Stage's own, stageGates): every gate
-// judgeGates returns for j but a check the step draws no gate for and one the Stage does not run here. The ladder step
-// folds these over its Stages (segmentOf), so its gates are a projection of the step evaluations, never a second rule.
-func judgedGates(gates []SegmentGate, j gateJudgement) []SegmentGate {
+// judgedGates are the gates a Stage's step evaluation judges of gates (the Stage's own, stageGates), with their
+// results: every gate judgeGates returns for j but a check the step draws no gate for and one the Stage does not run
+// here. The ladder step folds these over its Stages (segmentOf), gates and states both, so it is a projection of the
+// step evaluations, never a second rule.
+func judgedGates(gates []SegmentGate, j gateJudgement) ([]SegmentGate, []StepGateResult) {
 	var out []SegmentGate
+	var results []StepGateResult
 	for _, r := range judgeGates(gates, j) {
 		if r.Name != "" || r.Result == StepNotHere {
 			continue
@@ -553,32 +556,39 @@ func judgedGates(gates []SegmentGate, j gateJudgement) []SegmentGate {
 		if i := slices.IndexFunc(gates, func(x SegmentGate) bool { return x.Type == r.Type }); i >= 0 {
 			g = gates[i]
 		}
-		out = append(out, g)
+		out, results = append(out, g), append(results, r)
 	}
-	return out
+	return out, results
 }
 
 // resultRank orders a gate's results worst first: the one a folded gate reads.
 var resultRank = []string{"fail", "waiting", "unknown", "nothere", "notrun", "accepted", "pass"}
 
-// foldRollout is R12-04 (RC10): waves and an error budget are one gate a change reads, Progressive rollout (pkg/facts
-// stepGroup), so a step lists it once, with the worse of their two results (and that one's reason, measure and remedy):
-// the Approve dialog, the decision page and the Stage never list Progressive rollout twice with opposite results.
+// foldRollout is R12-04 (RC10): the gates of one group (facts.GateGroup: waves and an error budget are one progressive
+// rollout) are one gate a change reads, so a step lists it once, where its first gate stood, with the worst of their
+// results (and that one's reason, measure and remedy) and every rule: the Approve dialog, the decision page and the
+// Stage never list Progressive rollout twice with opposite results.
 func foldRollout(gs []StepGateResult) []StepGateResult {
-	w := slices.IndexFunc(gs, func(g StepGateResult) bool { return g.Type == GateTypeWaves })
-	b := slices.IndexFunc(gs, func(g StepGateResult) bool { return g.Type == GateTypeBudget })
-	if w < 0 || b < 0 {
-		return gs
+	out := make([]StepGateResult, 0, len(gs))
+	at := map[string]int{} // a group's place in out
+	for _, g := range gs {
+		grp := facts.GateGroup(g.Type)
+		i, seen := at[grp]
+		// a group folds gates of different types (two checks of one type are two checks)
+		if !seen || out[i].Type == g.Type {
+			at[grp] = len(out)
+			out = append(out, g)
+			continue
+		}
+		have, rules := out[i], []string{g.Rule, out[i].Rule}
+		if slices.Index(resultRank, g.Result) < slices.Index(resultRank, have.Result) {
+			have = g
+		}
+		slices.Sort(rules)
+		have.Rule = strings.Join(rules, "; ")
+		out[i] = have
 	}
-	keep := b
-	if slices.Index(resultRank, gs[w].Result) <= slices.Index(resultRank, gs[b].Result) {
-		keep = w
-	}
-	g := gs[keep]
-	g.Rule = gs[b].Rule + "; " + gs[w].Rule
-	out := slices.Clone(gs)
-	out[min(w, b)] = g
-	return slices.Delete(out, max(w, b), max(w, b)+1)
+	return out
 }
 
 // decided are the decisions recorded on a change: an approval, a rejection
@@ -717,12 +727,14 @@ func concludedPerson(r *StepGateResult, o *delivery.OperationObject) bool {
 
 // notRunResult is the result of a gate no verdict or decision judged, and why:
 // one the step runs on other Stages and the judged one does not (g.on, the
-// Stages segmentOf counts) is not observable here; a gate judged after release of a change
+// Stages segmentOf counts) is not observable here, a person's gate too unless
+// the judged change asks a person (judgeGates lists it then, and segmentOf
+// counts the Stage); a gate judged after release of a change
 // that succeeded verified passed; else it has not run yet.
 func notRunResult(g SegmentGate, r StepGateResult, j gateJudgement) (string, string) {
 	o := j.op
 	switch {
-	case j.stage != "" && g.on != nil && !g.on[j.stage] && g.Type != GateTypePerson:
+	case j.stage != "" && g.on != nil && !g.on[j.stage] && (g.Type != GateTypePerson || !j.asked):
 		return StepNotHere, "Not run here: this Stage does not run this check, so Pacto cannot tell"
 	case r.After && o != nil && o.Status.Outcome == delivery.Succeeded && o.Status.Verification == delivery.Verified:
 		return StepPass, "Verified after release"

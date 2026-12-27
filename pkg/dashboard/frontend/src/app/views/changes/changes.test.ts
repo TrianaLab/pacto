@@ -32,7 +32,7 @@ const draw = (C: Component<any>, props: Record<string, unknown>) => { // eslint-
 const canonHtml = (html: string) => { const t = document.createElement('template'); t.innerHTML = html; return canonAll(t.content); };
 
 const meta = { schemaVersion: '1', snapshotId: 's1', asOf: '2026-11-30T10:00:00Z', completeness: 'complete', sourceCounts: { total: 1, available: 1, partial: 0, stale: 0, unavailable: 0 }, clusters: [{ id: 'c1', name: 'eu-prod', status: 'available', targets: 3 }] } as ProductImpact['meta'];
-const ref = (label: string, kind = 'service') => ({ kind, key: label, label, href: '' });
+const ref = (label: string, kind = 'service') => ({ kind, key: label, label, href: '', hiddenConsumers: 0, hiddenProviders: 0 });
 const consumer = (name: string, verdict: string, confidence: string, extra: Partial<Consumer> = {}) => ({ service: ref(name), path: [], pathTotal: 1, pathTruncated: false, depth: 1, direct: true, confidence, compatibilityVerdict: verdict, provenance: 'declared', owner: 'team-' + name, clusters: ['c1'], ...extra }) as Consumer;
 const preview = { items: [], total: 0, count: 0, truncated: false };
 function impact(over: Partial<ProductImpact> = {}): ProductImpact {

@@ -322,7 +322,7 @@ export function securityOf(s: ServiceEntityDetail['service']): Security | null {
   const r = s.security?.running?.[0] ?? s.security?.newest;
   if (!r) return null;
   const x = r.security;
-  return { version: r.revision.version ?? '', status: x.status, reason: x.reason ?? '', packages: x.packages, format: [SBOM_FORMAT[x.sbomFormat ?? ''] ?? '', x.sbomFormat ? x.sbomVersion : ''].filter(Boolean).join(' '), open: x.open, notAffected: x.vex?.notAffected ?? 0, exceptions: x.exceptions, lastScan: x.lastScan ?? '', scanner: x.scanner ?? '', sbomRef: x.sbomRef ?? '',
+  return { version: r.revision.version ?? '', status: x.status, reason: x.reason ?? '', packages: x.packages, format: [wordOf('sbom.format', x.sbomFormat), x.sbomFormat ? x.sbomVersion : ''].filter(Boolean).join(' '), open: x.open, notAffected: x.vex?.notAffected ?? 0, exceptions: x.exceptions, lastScan: x.lastScan ?? '', scanner: x.scanner ?? '', sbomRef: x.sbomRef ?? '',
     findings: (x.findings ?? []).map((f) => ({ id: f.id, pkg: f.package, version: f.version ?? '', sev: f.severity, fix: f.fixedIn ?? '' })) };
 }
 
@@ -645,10 +645,10 @@ export type ContractModel = {
   findings: { severity: string; code: string; path: string; message: string }[]; stages: { name: string; status: string }[];
   readiness: { score: number; minScore: number; expires: string; expired: boolean } | null;
   metadata: { key: string; value: string }[]; history: HistoryWindow | null; code: CodeSpec;
-  envs: Env[]; keys: CfgKey[]; props: CfgProp[]; prov: Prov; breaks: { reason: string; consumer: string; expires: string }[]; breaksHidden: number;
-  accepted: { field: string; signer: string; state: string }[]; fields: Field[] | null; fieldsHidden: number;
+  envs: Env[]; keys: CfgKey[]; props: CfgProp[]; prov: Prov; breaks: { reason: string; consumer: string; expires: string }[]; breaksHidden: number | null;
+  accepted: { field: string; signer: string; state: string }[]; fields: Field[] | null; fieldsHidden: number | null;
   // the breaks accepted on this bundle; null when no source read its acceptance records (unknown, never none)
-  acceptedBreaks: { provider: string; version: string; signer: string; state: string; reason: string }[] | null; acceptedBreaksHidden: number; acceptedWhy: string;
+  acceptedBreaks: { provider: string; version: string; signer: string; state: string; reason: string }[] | null; acceptedBreaksHidden: number | null; acceptedWhy: string;
   // the Audit log about this revision (name@version)
   aud: Aud;
   // the service the revision belongs to, as its isometric neighbourhood draws it (null: not a declared service)
@@ -668,7 +668,6 @@ export type Env = { name: string; file: string; lifetime: string; expires: strin
 // vault://secret/acme/<service>/password) is a secret ref, never shown resolved.
 export type CfgKey = { key: string; block: string; value: string; secretRef: boolean };
 // the SBOM format as its specification names it; the server answers spdx or cyclonedx
-const SBOM_FORMAT: Record<string, string> = { spdx: 'SPDX', cyclonedx: 'CycloneDX' };
 export type Prov = { source: string; sig: components['schemas']['Fleet.BundleSignature'] | null; ownerRight: { allowed: boolean; message: string } | null; referrers: { type: string; digest: string }[] | null; referrersWhy: string; checkedAt: string; sbom: { format: string; packages: number; licenses: { id: string; n: number }[] } | null };
 export type Field = { path: string; prov: 'declared' | 'accepted' | 'attested' | 'inferred'; by: string; asOf: string; value: string };
 export const isSecretRef = (v: string) => /^(\$\{[^}]+\}|vault:\/\/\S+)$/.test(v);
@@ -708,7 +707,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     ...contactsOf(r.ownership?.contacts),
     completeness: (r.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     ifaces: (r.interfaces?.items ?? []).map((i) => { const x = i as { name?: string; type?: string; ref?: string; visibility?: string; operationsKnown?: boolean; operations?: { total?: number } }; return { name: x.name ?? '', type: x.type ?? '', ref: x.ref ?? '', visibility: x.visibility ?? '', ops: x.operationsKnown ? (x.operations?.total ?? 0) : null }; }),
-    deps, hiddenDeps: r.hiddenDependencies ?? 0,
+    deps, hiddenDeps: r.hiddenDependencies,
     operations: (r.interfaces?.items ?? []).flatMap((i) => ((i as { operations?: { items?: { name?: string; interface?: string; method?: string; path?: string; summary?: string; mutating?: boolean }[] } }).operations?.items ?? []).map((o) => ({ iface: o.interface || (i as { name?: string }).name || '', method: (o.method || '').toUpperCase(), path: o.path || o.name || '', summary: o.summary ?? '', mutating: !!o.mutating }))),
     configs: (r.configurations?.items ?? []).map((c) => { const x = c as { name?: string; ref?: string; schema?: string; required?: boolean }; return { name: x.name ?? '', ref: x.ref ?? '', schema: x.schema ?? '', required: !!x.required }; }),
     findings: (r.validation?.items ?? []).map((f) => { const x = f as { severity?: string; code?: string; contractPath?: string; message?: string }; return { severity: x.severity ?? 'unknown', code: x.code ?? '', path: x.contractPath ?? '', message: x.message ?? '' }; }),
@@ -719,12 +718,12 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     props: cfgProps(r as never),
     keys: (r.configurations?.items ?? []).flatMap((c) => (c.values?.items ?? []).map((v) => ({ key: v.key ?? '', block: c.name, value: v.value ?? '', secretRef: isSecretRef(v.value ?? '') }))),
     prov: provOf(r),
-    breaks: (r.breaks?.items ?? []).map((b) => ({ reason: b.reason, consumer: b.consumer, expires: b.expires ?? '' })), breaksHidden: r.breaks?.hidden ?? 0,
+    breaks: (r.breaks?.items ?? []).map((b) => ({ reason: b.reason, consumer: b.consumer, expires: b.expires ?? '' })), breaksHidden: r.breaks ? r.breaks.hidden : null,
     accepted: [...(r.declaration?.accepted ?? []).map((f) => ({ field: f, signer: r.declaration?.signer?.subject ?? 'unsigned', state: r.declaration?.signatureChecked ? 'verified' : 'unverified' })),
       ...(acc?.ranges ?? []).flatMap((a) => (a.fields ?? []).map((f) => ({ field: f, signer: a.signer ?? 'unsigned', state: a.state })))],
     acceptedBreaks: acc ? (acc.breaks ?? []).map((a) => ({ provider: lastStep(a.provider ?? ''), version: a.version ?? '', signer: a.signer ?? 'unsigned', state: a.state, reason: a.reason ?? '' })) : null,
-    acceptedBreaksHidden: acc?.hiddenBreaks ?? 0, acceptedWhy: acc?.unavailable ?? '',
-    fields: fieldsOf(fields) ?? declaredFields(r, revKey), fieldsHidden: fields?.hidden ?? 0, aud,
+    acceptedBreaksHidden: acc ? acc.hiddenBreaks : null, acceptedWhy: acc?.unavailable ?? '',
+    fields: fieldsOf(fields) ?? declaredFields(r, revKey), fieldsHidden: fields ? fields.hidden : null, aud,
     workload: r.workload ?? '', observed: [...new Set((r.exactTargets?.items ?? []).map((t) => targetParts(t.key, t.label).kind).filter(Boolean))],
     state: r.state?.type ? { type: r.state.type, scope: r.state.persistenceScope ?? '', durability: r.state.persistenceDurability ?? '', criticality: r.state.dataCriticality ?? '' } : null,
     capabilities: (r.capabilities?.items ?? []).map((c) => ({ type: c.type ?? '', ref: c.ref ?? '', binding: c.binding ? [c.binding.type, c.binding.interface, c.binding.path].filter(Boolean).join(' ') : '', check: c.check?.state ?? '', producer: c.check?.producer ?? '' })),
@@ -733,14 +732,14 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     publish: r.publish ? { bundle: r.publish.bundle, deploy: r.publish.deploy ?? '' } : null,
   };
 }
-export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: toneOf('envCheck.status', e.status), findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));
+export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: toneOf('checkStage.status', e.status), findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));
 function provOf(r: RevisionDetail['revision']): Prov {
   const b = r.provenance?.bundle, sb = r.sbom;
   return {
     source: r.provenance?.source ?? '', sig: b?.signature ?? null, ownerRight: b?.ownerRight ? { allowed: b.ownerRight.allowed, message: b.ownerRight.message ?? '' } : null,
     checkedAt: b?.checkedAt ?? '',
     referrers: b && !b.referrersUnavailable ? (b.referrers?.items ?? []).map((x) => ({ type: x.artifactType, digest: x.digest })) : null, referrersWhy: b?.referrersUnavailable ?? (b ? '' : 'Pacto read this revision without its bundle'),
-    sbom: sb ? { format: [SBOM_FORMAT[sb.format ?? ''] ?? sb.format ?? 'unknown format', sb.version].filter(Boolean).join(' '), packages: sb.packages, licenses: (sb.licenses ?? []).map((l) => ({ id: l.license, n: l.count })) } : null,
+    sbom: sb ? { format: [wordOf('sbom.format', sb.format, sb.format ?? 'unknown format'), sb.version].filter(Boolean).join(' '), packages: sb.packages, licenses: (sb.licenses ?? []).map((l) => ({ id: l.license, n: l.count })) } : null,
   };
 }
 

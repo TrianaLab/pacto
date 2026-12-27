@@ -39,14 +39,6 @@ export async function refusedOn(op: NonNullable<DeliveryOperation['operation']>,
   return p ? (p.events ?? []).map((e) => ({ who: e.actor || 'someone unnamed', at: e.time, code: e.code ?? '' })) : null;
 }
 // why a held change offers this person no decision, in words (the code stays in the fact)
-const REFUSAL: Record<string, string> = {
-  AgentsMayNotApprove: 'You are an agent: you may prepare this decision, and a person decides it.', OwnChange: 'You proposed it, so you may not decide it. You can withdraw it.',
-  NotYourTeam: 'Only a person in one of the teams it is asked of may decide it.', FreshLoginRequired: 'Sign in again to decide: the Stage asks for a fresh login.',
-  NoApprovalRights: 'You may not create approvals in this namespace.', PolicyUnknown: 'Pacto could not read the published identity policy, so it offers no decision.',
-  DecisionsNotServed: 'This session may not decide.',
-  // R10-03 (lane ax): the step's hold (delivery_step.go), the one rule every decision list and the Stage header read
-  StagePaused: 'Nobody decides it while its Stage is paused: nothing applies there until Pacto reads the Stage again.',
-};
 // where to find an operation named by the address: an inbox row, a moving change or a Stage held on it ("ns/name" as is)
 export function locate(id: string, env: Env, inbox: DeliveryInbox | null): { ns: string; name: string } | null {
   const k = id.indexOf('/');
@@ -142,8 +134,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (more.trust) facts.push(['Signer rule', `${wordOf('trust.ruleSource', more.trust.ruleSource, more.trust.ruleSource)}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);
   // a decision that stopped waiting is offered to nobody (U44): it says who was asked, never that you are offered it
   const whyYou = !waiting && opConcluded(op.status) && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
-    : refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
-    : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
+    : refusal ? wordOf('decision.refusal', refusal) || `Pacto offers you no decision: ${refusal}.`
+    : waiting && more.caller?.class === 'agent' ? wordOf('decision.refusal', 'AgentsMayNotApprove')
     : plan?.floor?.owners?.length ? `${whoDecides(plan.floor.owners)}. You are offered the decision because you may answer for ${plan.floor.owners.length === 1 ? 'it' : 'one of them'}.` : !more.team ? MAY_DECIDE
     // RC85: while who owns it is read, the reason says what Pacto reads, never that you may decide it or that its owners do
     : when(mayOn({ owner: more.team, verb: 'edit' }), { loading: (m) => m.why, allowed: MAY_DECIDE, refused: `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` });

@@ -1408,7 +1408,7 @@ func TestRefusalsJSONKeepsFields(t *testing.T) {
 	_ = json.Unmarshal(b, &m)
 	expect(t, m["cluster"] == "us-prod" && m["check"] == "member", "member keys: %v", m)
 	b, _ = json.Marshal(PublishRefusals{Completeness: "complete"})
-	expect(t, !strings.Contains(string(b), "hidden"), "hidden omitted: %s", b)
+	expect(t, strings.Contains(string(b), `"hidden":0`), "hidden served at 0: %s", b)
 }
 
 // TestRefusalsTotalCountsMemberRows: member rows are sorted, counted and
@@ -1485,7 +1485,7 @@ func TestEnvironmentRowJSONKeepsFields(t *testing.T) {
 func TestListingJSONUnchanged(t *testing.T) {
 	l := Listing{Listing: delivery.Listing{AsOf: "t", Completeness: "partial", Unreadable: []string{"books"}}, listed: []string{"prod"}, scope: "prod"}
 	b, _ := json.Marshal(l)
-	if string(b) != `{"asOf":"t","completeness":"partial","unreadable":["books"]}` {
+	if string(b) != `{"asOf":"t","completeness":"partial","unreadable":["books"],"hiddenClusters":0}` {
 		t.Fatalf("listing %s", b)
 	}
 	if !l.read("prod") || l.read("books") || !(Listing{everywhere: true}).read("x") {

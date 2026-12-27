@@ -16,8 +16,7 @@ export const svcTabs = (n: string, cur: SvcTab): { items: [string, string, null,
 
 // stepTag (R13-28, RC94): the revision a change landed in, worded by what the change did: a removed operation was removed
 // in that revision, never "introduced" there; every change type the compare answers has its own verb
-export const STEP_VERB: Readonly<Record<string, string>> = { added: 'added in', removed: 'removed in', modified: 'changed in' };
-export const stepTag = (type: string, version: string) => `${STEP_VERB[type] ?? 'changed in'} ${version}`;
+export const stepTag = (type: string, version: string) => `${wordOf('change.step', type)} ${version}`;
 type Change = NonNullable<ProductImpact['changes']['items']>[number];
 // pathWords names an OpenAPI change the way a reader says it ("GET /payments/{id} response 200 field currency"); any
 // other path stays as the diff names it
@@ -53,9 +52,9 @@ export const changeText = (c: Change) => {
 export const changesLine = (cs: Change[], total = cs.length) => (cs[0] ? changeText(cs[0]) + (total > 1 ? ` and ${total - 1} more` : '') : '');
 export const isBreaking = (c: Change) => /^(breaking|potential)/i.test(c.classification);
 
-// impactGate: a change's impact gate as its word and its chip's class, the server's (pkg/facts States impact.gate, RC06)
-export const impactGate = (gate: string): [string, string] => [wordOf('impact.gate', gate), toneOf('impact.gate', gate)];
+// impactGate: a change's impact gate as its word and its chip's class, the server's: its words impact.gate's, its tone the
+// CI plan's own (ciPlan.state: one tone for one state, RC06)
+export const impactGate = (gate: string): [string, string] => [wordOf('impact.gate', gate), toneOf('tone.chip', toneOf('ciPlan.state', gate))];
 // gateOf: the verdict a reader sees, counted on the consumers the answer lists: an incompatible one blocks whatever the
 // gate says, so the page never reads Clear beside a caller it breaks; otherwise the gate's own word
 export const gateOf = (gate: string, n: Pick<Tally, 'inc'>): [string, string] => impactGate(n.inc ? 'blocked' : gate);
-export const EFFECT: Record<string, string> = { breaks: 'Breaks', 'may-degrade': 'May degrade', attention: 'Problem', unknown: 'Unknown' };

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toneOf } from '../../data/states.ts';
   import LoadError from '../../kit/LoadError.svelte';
 import { seenTone } from '../../data/facts.ts';
   import Calm from '../../kit/Calm.svelte';
@@ -37,7 +38,7 @@ import { seenTone } from '../../data/facts.ts';
   const spec = $derived({
     center: { label: m.name, sub: `${version} proposed`, tone: 'inferred', ent: 'svc:' + m.name },
     lt: 'What Pacto saw', rt: 'What the contract would say',
-    left: [...m.seen.map((x) => ({ label: x.label, sub: x.sub, tone: x.how === 'observed' ? 'ok' : 'inferred', ent: 'src:' + x.src, href: x.src ? detailHref('src', x.src) : undefined, edge: { label: x.how, style: (x.how === 'observed' ? 'solid' : 'dash') as 'solid' | 'dash' } })),
+    left: [...m.seen.map((x) => ({ label: x.label, sub: x.sub, tone: toneOf('evidence.provenance', x.how), ent: 'src:' + x.src, href: x.src ? detailHref('src', x.src) : undefined, edge: { label: x.how, style: (x.how === 'observed' ? 'solid' : 'dash') as 'solid' | 'dash' } })),
       ...m.sources.filter((s) => !m.seen.some((x) => x.src === s.key)).map((s) => ({ label: s.label, sub: s.status, tone: seenTone(s.status), ent: 'src:' + s.key, href: detailHref('src', s.key), edge: { label: 'observed', style: 'solid' as const } }))],
     right: m.fields.map((f) => { const st = fieldState(f.accepted); return { label: `${f.path.split('.').pop()}: ${f.value}`, sub: `${f.path} · ${st.word} · ${f.source}`, tone: st.tone, pk: f.accepted ? undefined : `gap:${m.name}`, edge: { label: st.edge, style: st.style } }; }),
   });

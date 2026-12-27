@@ -271,7 +271,7 @@ func TestTrustOnlyCallerStages(t *testing.T) {
 	}
 	v := e.d.PublisherTrust(context.Background(), []delivery.StageObject{trustStage("payments-prod", "payments", nil)}, nil)
 	b, _ := json.Marshal(v)
-	if len(v.Services) != 1 || v.Services[0].Service != trustPayments || strings.Contains(string(b), "hidden") || strings.Contains(string(b), "u9") ||
+	if len(v.Services) != 1 || v.Services[0].Service != trustPayments || strings.Contains(strings.Replace(string(b), `"hiddenClusters":0`, "", 1), "hidden") || strings.Contains(string(b), "u9") ||
 		len(opened) != 1 {
 		t.Fatalf("%s %v", b, opened)
 	}

@@ -1,0 +1,26 @@
+{
+  "drawnAs": {
+    "approval": "person",
+    "progressive": "waves",
+    "vulnerability": "vuln"
+  },
+  "groups": {
+    "budget": "rollout",
+    "errorBudget": "rollout",
+    "waves": "rollout"
+  },
+  "names": {
+    "check": "Contract check",
+    "external": "External check",
+    "impact": "Impact check",
+    "person": "Approval",
+    "policy": "Policy",
+    "readiness": "Readiness minimum",
+    "rollout": "Progressive rollout",
+    "runtime": "Runtime match",
+    "soak": "Soak time",
+    "verify": "Verification",
+    "vuln": "Vulnerability check",
+    "window": "Change window"
+  }
+}
