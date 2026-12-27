@@ -176,7 +176,7 @@ func approvalAnswers(spec OperationSpec, st OperationStatus, uid string, a Appro
 		return refusal.NotHeld, "the operation is not waiting for a decision"
 	case a.OperationUID != uid || a.IntentDigest != spec.IntentDigest:
 		return refusal.OtherIntent, "it answers another operation or an older intent"
-	case !slices.Contains([]Decision{Approve, AcceptUnknown, Reject}, a.Decision):
+	case !slices.Contains(Decisions, a.Decision):
 		return refusal.NotADecision, fmt.Sprintf("%q is not a decision", a.Decision)
 	case st.Applied && a.Decision == Approve:
 		return refusal.AlreadyShipped, "the version already shipped, so only accept-unknown or reject answers the question now"

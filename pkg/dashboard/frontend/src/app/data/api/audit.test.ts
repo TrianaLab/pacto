@@ -51,12 +51,9 @@ describe('the Audit log vocabulary', () => {
 
 describe('outside a plan', () => {
   it('reads a change recorder action in plain words and names where it was seen', async () => {
-    const { actWord, outsidePlan, audWhere } = await import('./audit.ts');
+    const { outsidePlan, audWhere } = await import('./audit.ts');
     expect(outsidePlan('outsidePlanApplied')).toBe(true);
     expect(outsidePlan('approved')).toBe(false);
-    expect(actWord('outsidePlanApplied')).toBe('changed');
-    expect(actWord('outsidePlanAttempted')).toBe('tried a change');
-    expect(actWord('outsidePlanSomethingNew')).toBe('changed');
     expect(audWhere({ environment: 'prod', cluster: 'eu-prod' })).toBe('prod on eu-prod');
     expect(audWhere({ cluster: 'eu-prod' })).toBe('on eu-prod');
     expect(audWhere({ environment: 'prod' })).toBe('prod');
@@ -105,16 +102,15 @@ itW10('W10: a promotion and the approval it names are one decision, read from ei
   expectW10(sd(ap, [ap, pr, other]).map((x) => x.digest)).toEqual(['sha256:p']);
 });
 
-// R4-18 (RC33): every operation type Pacto records418 reads as a verb in a row's sentence, never its bare id
-import { readFileSync as rfs418, readdirSync as rds418 } from 'node:fs';
-import { join as pj418 } from 'node:path';
-import { actWord as aw418 } from './audit.ts';
+// R4-18 (RC33): an action value reads in the words the server served for it (facets.actions[].words, auditlog.Words);
+// every operation type reading as a verb is held in Go (pkg/auditlog TestEveryComputedActionReadsAsWords)
+import { actionWords as aw418 } from './audit.ts';
 import { it as itR418, expect as exR418 } from 'vitest';
-itR418('every delivery operation type reads as a verb', () => {
-  const dir = pj418(__dirname, '../../../../../../../pkg/delivery');
-  const types = [...new Set(rds418(dir).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go')).flatMap((f) => [...rfs418(pj418(dir, f), 'utf8').matchAll(/\bType\w*\s*=\s*"delivery\.pacto\.trianalab\.io\/([a-z-]+)"/g)].map((m) => m[1])))];
-  exR418(types.length).toBeGreaterThan(15);
-  for (const t of types) exR418(aw418(t), t).not.toBe(t);
+itR418('an action value reads as the served words', () => {
+  const w = aw418({ facets: { actions: [{ value: 'autonomy', count: 1, words: 'set who approves' }] } } as never);
+  exR418(w('autonomy')).toBe('set who approves');
+  exR418(w('unserved'), 'a value the page names no words for reads as written').toBe('unserved');
+  exR418(aw418(null)('autonomy')).toBe('autonomy');
 });
 
 // R5-16 (RC33): a referrer is drawn under the chain of the artifact it refers to, never under another object that shares

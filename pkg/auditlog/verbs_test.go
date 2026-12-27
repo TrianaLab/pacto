@@ -44,7 +44,7 @@ func TestEveryVerbFindsWhatTheLiveWritersRecord(t *testing.T) {
 	}
 	for verb, e := range written {
 		for other := range auditlog.Verbs {
-			same := other == verb || slices.Equal(auditlog.Verbs[other].Actions, auditlog.Verbs[verb].Actions)
+			same := other == verb || (e.Action != "" && slices.Contains(auditlog.Actions[e.Action].Verbs, other))
 			if auditlog.Did(other, e) != same {
 				t.Errorf("who %s: the record its writer makes (kind %s, action %q) is found by %q: %v", verb, e.Kind, e.Action, other, !same)
 			}
@@ -52,6 +52,18 @@ func TestEveryVerbFindsWhatTheLiveWritersRecord(t *testing.T) {
 	}
 	if auditlog.Did("waved", op(delivery.TypePromote)) {
 		t.Error("an unknown verb names an event")
+	}
+}
+
+// TestEveryVerbAnActionNamesIsOneTheLogAnswers: a verb a Meaning names is a
+// verb the did filter takes, so no action is found by a verb no surface offers.
+func TestEveryVerbAnActionNamesIsOneTheLogAnswers(t *testing.T) {
+	for a, m := range auditlog.Actions {
+		for _, v := range m.Verbs {
+			if _, ok := auditlog.Verbs[v]; !ok {
+				t.Errorf("action %q names the verb %q, which the Audit log does not answer", a, v)
+			}
+		}
 	}
 }
 

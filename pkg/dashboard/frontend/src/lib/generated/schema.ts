@@ -2362,6 +2362,8 @@ export interface components {
             /** Format: int64 */
             count: number;
             value: string;
+            /** @description An action's value in the words a row reads (auditlog.Words); empty for every other facet */
+            words?: string;
         };
         "Auditlog.Event": {
             /** @description What happened (io.pacto.action) */
@@ -2404,6 +2406,8 @@ export interface components {
              * @enum {string}
              */
             verdict: "verified" | "unsigned" | "invalid" | "untrusted" | "unknown";
+            /** @description What happened, in the words a row reads (auditlog.Words): the one vocabulary of actions, never a client's */
+            words: string;
         };
         "Auditlog.Facets": {
             actions: components["schemas"]["Auditlog.Count"][] | null;

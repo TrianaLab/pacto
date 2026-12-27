@@ -72,6 +72,7 @@ type Event struct {
 	Dangling    bool      `json:"dangling,omitempty" doc:"The subject is not in its repository: deleted or never pushed"`
 	Kind        string    `json:"kind" doc:"Artifact type, or media type when there is none"`
 	Action      string    `json:"action,omitempty" doc:"What happened (io.pacto.action)"`
+	Words       string    `json:"words" doc:"What happened, in the words a row reads (auditlog.Words): the one vocabulary of actions, never a client's"`
 	Actor       string    `json:"actor,omitempty" doc:"Who did it (io.pacto.actor), an agent on behalf of a person when so"`
 	Object      string    `json:"object,omitempty" doc:"The service or block it is about (io.pacto.object)"`
 	Environment string    `json:"environment,omitempty" doc:"The environment it is about (io.pacto.environment): the one a Stage decision moves its service into; empty when it names none"`
@@ -117,6 +118,9 @@ const MatchCovers = "digest, run id, name@version, environment, who did it, acti
 type Count struct {
 	Value string `json:"value"`
 	Count int    `json:"count"`
+	// Words is an action's value in the words a row reads (Words); empty
+	// for every other facet.
+	Words string `json:"words,omitempty" doc:"An action's value in the words a row reads (auditlog.Words); empty for every other facet"`
 }
 
 // Facets count each field's values over the events that pass every other
@@ -373,7 +377,7 @@ func (t *tally) page() Page {
 	}
 	p.Facets = Facets{
 		Registries: facet(t.counts[fRegistry], f.Registries), Kinds: facet(t.counts[fKind], f.Kinds),
-		Actions: facet(t.counts[fAction], f.Actions), Actors: facet(t.counts[fActor], f.Actors),
+		Actions: actionFacet(t.counts[fAction], f.Actions), Actors: facet(t.counts[fActor], f.Actors),
 		Objects: facet(t.counts[fObject], f.Objects), Verdicts: facet(t.counts[fVerdict], f.Verdicts),
 		Environments: facet(t.envs, f.Environments),
 	}
@@ -383,7 +387,7 @@ func (t *tally) page() Page {
 		for _, c := range t.days[d] {
 			n += c
 		}
-		p.Buckets = append(p.Buckets, Bucket{Day: time.Unix(d*86400, 0).UTC(), Count: n, Actions: facet(t.days[d], nil), Groups: groups(t.days[d])})
+		p.Buckets = append(p.Buckets, Bucket{Day: time.Unix(d*86400, 0).UTC(), Count: n, Actions: actionFacet(t.days[d], nil), Groups: groups(t.days[d])})
 	}
 	return p
 }
@@ -478,7 +482,7 @@ func keep(top []Event, e *ociindex.Entry, dangling bool, n int) []Event {
 func event(e *ociindex.Entry, dangling bool) Event {
 	return Event{
 		Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Subject: e.Subject, Dangling: dangling,
-		Kind: e.Kind, Action: e.Action, Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags),
+		Kind: e.Kind, Action: e.Action, Words: Words(e.Action), Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags),
 	}
 }
 
@@ -501,6 +505,15 @@ func facet(m map[string]int, selected []string) []Count {
 		if !slices.ContainsFunc(out, func(c Count) bool { return c.Value == v }) {
 			out = append(out, Count{Value: v, Count: m[v]})
 		}
+	}
+	return out
+}
+
+// actionFacet is an action facet, each value with its words.
+func actionFacet(m map[string]int, selected []string) []Count {
+	out := facet(m, selected)
+	for i := range out {
+		out[i].Words = Words(out[i].Value)
 	}
 	return out
 }

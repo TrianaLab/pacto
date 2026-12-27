@@ -891,7 +891,7 @@ describe('Delivery pages', () => {
   });
 
   it('History is the Timeline filtered to promotions: sentence rows, its filters and the same Audit log', async () => {
-    const ev = (i: number, action: string) => ({ registry: 'demo.pacto.local', repository: `decisions/prod/s${i}`, digest: `sha256:${i}`, kind: PROMOTIONS, action, actor: 'alice@example.com', object: `s${i}`, environment: 'prod', time: `2026-01-0${i}T09:00:00Z`, verdict: 'verified' as const, tags: ['1.0.0'] });
+    const ev = (i: number, action: string) => ({ registry: 'demo.pacto.local', repository: `decisions/prod/s${i}`, digest: `sha256:${i}`, kind: PROMOTIONS, action, words: action, actor: 'alice@example.com', object: `s${i}`, environment: 'prod', time: `2026-01-0${i}T09:00:00Z`, verdict: 'verified' as const, tags: ['1.0.0'] });
     const page = { events: [ev(2, 'approved'), ev(1, 'rejected')], total: 2, completeness: 'complete' as const, buckets: [], facets: null, registries: [] };
     app = mount(DlvHistoryView, { target: document.body, props: { page: page as never, asOf: '', route: route('/delivery/history?env=prod') } });
     await settle();

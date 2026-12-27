@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { serveFacts, settle } from '../../data/facts.testkit.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import ViewMetrics from './ViewMetrics.svelte';
-import { bucketLabels, ago, srcModel, kindWord, audObjHref, audRetireOf, audSupersededBy, actWord } from './ops.ts';
+import { bucketLabels, ago, srcModel, kindWord, audObjHref, audRetireOf, audSupersededBy } from './ops.ts';
 import { auditQuery, windowOf } from '../../data/api/ops.ts';
 import { route } from '../../router.ts';
 import type { Route } from '../../router.ts';
@@ -41,7 +41,6 @@ describe('ops helpers', () => {
     expect(kindWord('application/vnd.pacto.source.v1+json')).toBe('data source');
     expect(kindWord('application/vnd.pacto.scan.v1+json')).toBe('scan');
     expect(kindWord('application/vnd.openvex+json')).toBe('VEX statement');
-    expect([actWord('sbomAttached'), actWord('scanAttached'), actWord('vexAttached'), actWord('published'), actWord()]).toEqual(['SBOM attached', 'scan attached', 'VEX statement recorded', 'published', 'stored']);
     expect(audObjHref({ kind: 'application/vnd.pacto.source.v1+json', object: 'k8s-production' } as never)).toBe('#/sources/k8s-production');
     // an entry is never removed (M13c2): the record it reports retires where it lives, evidence is superseded by a newer one
     expect(audRetireOf({ kind: 'application/vnd.pacto.bundle.v1+yaml', object: 'pay' } as never)).toEqual(['Retire or deprecate pay', '#/services/pay']);
@@ -200,9 +199,9 @@ describe('Audit log', async () => {
     }
   });
 
-  it('names an action in the filter and its chips as the rows name it, never by its id (M15l)', () => {
+  it('names an action in the filter and its chips in the words the server served for it, never by its id (M15l, RC33)', () => {
     location.hash = '#/audit?act=vexAttached';
-    const w = { ...page([ev({ action: 'vexAttached', kind: 'application/vnd.openvex+json' })]), facets: { registries: [], kinds: [], actions: [{ value: 'vexAttached', count: 1 }], actors: [], objects: [], verdicts: [] } };
+    const w = { ...page([ev({ action: 'vexAttached', kind: 'application/vnd.openvex+json' })]), facets: { registries: [], kinds: [], actions: [{ value: 'vexAttached', count: 1, words: 'VEX statement recorded' }], actors: [], objects: [], verdicts: [] } };
     app = mount(ViewAudit, { target: document.body, props: { page: w as never, wide: w as never, ev: null, route: at('#/audit?act=vexAttached') } });
     flushSync();
     const filt = document.querySelector('[data-lbx="af-act"]')!.textContent ?? '';
