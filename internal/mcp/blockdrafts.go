@@ -146,7 +146,7 @@ func blockDrafts(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode,
 	out := struct {
 		Drafts     []draftSummary `json:"drafts"`
 		NextCursor string         `json:"nextCursor,omitempty"`
-		Hidden     int            `json:"hidden,omitempty"`
+		Hidden     int            `json:"hidden"`
 		Repository string         `json:"repository"`
 		AsOf       time.Time      `json:"asOf"`
 		// Complete is true: the repository's tags are read whole.

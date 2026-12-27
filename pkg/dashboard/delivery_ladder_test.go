@@ -72,8 +72,8 @@ func TestEnvironmentsNoDeliveryUnchanged(t *testing.T) {
 		expect(t, !hasSource && !hasPlacement, "no installation ladder, no source: %v", row)
 	}
 	_, unplaced := envs["unplaced"]
-	_, hidden := envs["unplacedHidden"]
-	expect(t, !unplaced && !hidden && envs["completeness"] == "complete", "nothing new: %v", envs)
+	// a hidden count is served at 0 (tests/architecture TestHiddenCountsAlwaysServed): none hidden, never "not counted"
+	expect(t, !unplaced && envs["unplacedHidden"] == float64(0) && envs["completeness"] == "complete", "nothing new: %v", envs)
 }
 
 // TestEnvironmentsPromotionOwnedBy: the promoter's gate-only view reaches
