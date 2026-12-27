@@ -306,6 +306,31 @@ func (q *Query) configurationSchema(rev *ContractRevision, name string) (map[str
 	return doc, why == "" && err == nil
 }
 
+// ConfigurationOffering is the offering schema configuration name of key's
+// revision digest selects, parsed, and that offering's interface family
+// ([Query.family]); false when the snapshot holds no such revision or its
+// schema does not read. The host rule judges a holder of another offering
+// of the same family by it (sec-c SEC-C3-SUPPLY-02).
+func (q *Query) ConfigurationOffering(key ServiceKey, digest, name string) (map[string]any, string, bool) {
+	for _, rev := range q.snap.Revisions {
+		if rev.ServiceKey != key || rev.Digest != digest || rev.Contract == nil ||
+			!slices.ContainsFunc(rev.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == name }) {
+			continue
+		}
+		to, path := q.claimed(rev, name)
+		if to == nil {
+			return nil, "", false
+		}
+		data, why := readBundleFile(to, path, maxSchemaBytes)
+		doc, err := schemax.Parse(data, path)
+		if why != "" || err != nil {
+			return nil, "", false
+		}
+		return doc, q.family(to), true
+	}
+	return nil, "", false
+}
+
 // claimed is the offering revision configuration name of rev claims and
 // the path of the schema it selects there (refSchemaFile), else the
 // revision its ref pins by digest, which an import that rewrote the

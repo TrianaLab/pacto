@@ -137,7 +137,29 @@ func HostsHeld(c HostClaim, r validation.ResolvedConfigRef, values any) []HostFi
 	var out []HostFinding
 	unread := map[fleet.ServiceKey]bool{}
 	place, mine := c.Snapshot.ReportPlacer(), c.clusters()
-	for _, rep := range c.holderReports(r) {
+	family, own := familyOf(r), ownOffering(r)
+	var q *fleet.Query
+	for _, rep := range c.holderReports() {
+		hdoc := doc
+		if !own(rep.Provider) {
+			// Another offering of the same interface family (a grpc-route
+			// beside an http-route) serves its hosts on the same gateway, so
+			// its own schema's domain fields hold them (sec-c
+			// SEC-C3-SUPPLY-02). ponytail: a holder whose revision or schema
+			// the snapshot does not hold is not judged; the plan reads only
+			// what the graph carries.
+			if family == "" {
+				continue
+			}
+			if q == nil {
+				q = fleet.NewQuery(c.Snapshot)
+			}
+			d, fam, ok := q.ConfigurationOffering(rep.ServiceKey, rep.Digest, rep.Name)
+			if !ok || fam != family {
+				continue
+			}
+			hdoc = d
+		}
 		same, known := c.sameCluster(place(rep), mine, rep)
 		if known && !same {
 			continue // another cluster's gateway serves its own hosts
@@ -147,7 +169,7 @@ func HostsHeld(c HostClaim, r validation.ResolvedConfigRef, values any) []HostFi
 			unread[rep.ServiceKey] = true
 			continue
 		}
-		taken := heldOf(hosts, validation.AllowedValues(doc, held, schemax.AllowedDomains))
+		taken := heldOf(hosts, validation.AllowedValues(hdoc, held, schemax.AllowedDomains))
 		if len(taken) > 0 && (!known || c.Snapshot.ReportStale(rep.ObservedAt)) {
 			unread[rep.ServiceKey] = true // it held the host when it last reported, on a cluster Pacto may share
 			continue
@@ -217,10 +239,10 @@ func (c HostClaim) sameCluster(at string, mine map[string]bool, rep fleet.Provis
 }
 
 // holderReports are the verified reports, stale ones included, of a
-// configuration of r's offering that another holds: another service's, or
-// c's service's in another environment.
-func (c HostClaim) holderReports(r validation.ResolvedConfigRef) []fleet.ProvisioningRecord {
-	repo, _, _ := contract.SplitOCIRef(r.Ref)
+// configuration of any offering that another holds: another service's, or
+// c's service's in another environment. HostsHeld judges those of r's own
+// offering, and of another offering of its interface family.
+func (c HostClaim) holderReports() []fleet.ProvisioningRecord {
 	reps := observedReports(c.Snapshot, "")
 	// The snapshot keeps only reports of the revisions it holds; a resource
 	// an earlier revision provisioned, and no later provision changed, is
@@ -236,9 +258,23 @@ func (c HostClaim) holderReports(r validation.ResolvedConfigRef) []fleet.Provisi
 		}
 	}
 	return slices.DeleteFunc(reps, func(rep fleet.ProvisioningRecord) bool {
-		return rep.Kind != "configuration" || c.owns(rep) && rep.Environment == c.Environment ||
-			rep.Provider != path.Base(repo) && rep.Provider != r.Offering.Service.Offering
+		return rep.Kind != "configuration" || c.owns(rep) && rep.Environment == c.Environment
 	})
+}
+
+// ownOffering says whether a report's provider is r's own offering.
+func ownOffering(r validation.ResolvedConfigRef) func(provider string) bool {
+	repo, _, _ := contract.SplitOCIRef(r.Ref)
+	return func(p string) bool { return p == path.Base(repo) || p == r.Offering.Service.Offering }
+}
+
+// familyOf is the interface family r's offering implements, "" when it
+// implements none or it did not read.
+func familyOf(r validation.ResolvedConfigRef) string {
+	if r.Interface == nil || r.Interface.Contract == nil || r.Interface.Contract.Interface == nil {
+		return ""
+	}
+	return r.Interface.Contract.Interface.Family
 }
 
 // owns reports whether rep is c's service's: its name, in the service's
@@ -260,12 +296,13 @@ func (c HostClaim) holderName(rep fleet.ProvisioningRecord) string {
 	return "another service"
 }
 
-// heldOf is each of hosts that held sets at the same field.
+// heldOf is each of hosts that held sets in any of its domain fields: one
+// gateway serves a host once, whichever field names it.
 func heldOf(hosts, held []validation.AllowedValue) []validation.AllowedValue {
 	var out []validation.AllowedValue
 	for _, h := range hosts {
 		if slices.ContainsFunc(held, func(o validation.AllowedValue) bool {
-			return slices.Equal(o.Path, h.Path) && validation.SameHost(o.Value, h.Value)
+			return validation.SameHost(o.Value, h.Value)
 		}) {
 			out = append(out, h)
 		}
@@ -281,8 +318,7 @@ func heldOf(hosts, held []validation.AllowedValue) []validation.AllowedValue {
 // values; false when none does.
 // ponytail: status and contract values carry no environment file, so a
 // tunable host read from them is its default: exact for every environment
-// that sets none, and the http-route and grpc-route compositions refuse a
-// host another route serves on the same proxy whatever the plan read.
+// that sets none.
 func (c HostClaim) holderValues(rep fleet.ProvisioningRecord) (map[string]any, bool) {
 	if vals, ok := c.environmentValues(rep, rep.Digest); ok {
 		return vals, true
