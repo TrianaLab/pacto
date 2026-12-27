@@ -218,6 +218,15 @@ export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Rec
   return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)} = ${of && of.own != null && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
 }
 // the order To decide reads in, stated beside it (W12): the rank attentionOf sorts by, in words
+// inDecideOrder: the served To decide rows in the model's DECIDE_ORDER, as Fix reads its order: the set and its count stay the
+// served fact's, so a row never moves under the reader once the fact lands; a replaced decision stays right after the newer
+// one that ships it
+export function inDecideOrder(rows: AttItem[], model: readonly AttItem[]): AttItem[] {
+  const at = new Map(model.map((x, i) => [x.key, i]));
+  const heads = rows.filter((x) => !x.newer).sort((a, b) => (at.get(a.key) ?? model.length) - (at.get(b.key) ?? model.length));
+  const after = (h: AttItem) => rows.filter((y) => y.newer && y.svc === h.svc && y.newer === h.ver);
+  return [...heads.flatMap((h) => [h, ...after(h)]), ...rows.filter((y) => y.newer && !heads.some((h) => y.svc === h.svc && y.newer === h.ver))];
+}
 export const DECIDE_ORDER = 'Your own changes first, then changes waiting for a person, nearest to production, newest first';
 
 // deliverHref: where a link that delivers a version goes (r4 C1): the decision waiting for that version, in that

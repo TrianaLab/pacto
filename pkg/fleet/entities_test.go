@@ -2,7 +2,9 @@ package fleet
 
 import (
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -252,6 +254,44 @@ func TestEntitiesConsumesFilter(t *testing.T) {
 	}
 	if got := entityKeys(t, q, EntityFilter{Consumes: "cache"}); len(got) != 0 {
 		t.Errorf("consumers of cache = %v", got)
+	}
+	// EntityKeys (the facts' count, memoized per query) lists exactly what Entities lists, asked again or not, and refuses alike
+	for _, f := range []EntityFilter{{Consumes: "db"}, {Consumes: "db", Kinds: []EntityKind{KindService}}, {Consumes: "db"}, {Consumes: "cache"}} {
+		l, _ := q.Entities(f)
+		var want []string
+		for _, e := range l.Entities {
+			want = append(want, e.Key)
+		}
+		if got, err := q.EntityKeys(f); err != nil || !slices.Equal(got, want) {
+			t.Errorf("EntityKeys(%+v) = %v %v, want %v", f, got, err, want)
+		}
+	}
+	if _, err := q.EntityKeys(EntityFilter{Consumes: "Not A Slug"}); err == nil {
+		t.Error("EntityKeys takes a bad slug")
+	}
+	// a fact per offering card (offering.consumers) narrows one population a query builds once, never a whole population
+	// per offering (build-catalog read 100 of them at x100, each rebuilding the fleet's population), and facts that share a
+	// filter (offerings.requestable, .unavailable, .all) compute it once: the same rows, from the query's memo
+	big := revs
+	for i := range 300 {
+		big = append(big, ociRev("ghcr.io/acme", svc24(fmt.Sprintf("s%03d", i), "1.0.0", ""), nil))
+	}
+	bq := buildDomainSnap(t, "oci", &Collection{Revisions: big})
+	for _, o := range []string{"db", "cache"} {
+		if _, err := bq.EntityKeys(EntityFilter{Consumes: o}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := 0
+	bq.facts.Range(func(k, _ any) bool { n += b2i(strings.HasPrefix(k.(string), "fleet.entityPopulation:")); return true })
+	if n != 1 {
+		t.Errorf("two offerings' consumers built %d populations, want the one they narrow", n)
+	}
+	cons := EntityFilter{Kinds: []EntityKind{KindService}}
+	a, _ := bq.entityKeyRows(cons)
+	b, _ := bq.entityKeyRows(cons)
+	if len(a) == 0 || &a[0] != &b[0] {
+		t.Error("a filter read again built its population again")
 	}
 	var iq *InvalidQueryError
 	if _, err := q.Entities(EntityFilter{Consumes: "Not A Slug"}); !errors.As(err, &iq) || iq.Field != "consumes" {

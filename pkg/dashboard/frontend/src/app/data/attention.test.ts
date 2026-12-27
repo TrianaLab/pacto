@@ -360,3 +360,16 @@ describe('the count says what changed', () => {
     expect(countChange([], [x('1', 'a'), x('2', 'b'), x('3', 'c'), x('4', 'd'), x('5', 'e')])).toBe('Added: a; b; c; and more');
   });
 });
+
+// r4 C1: To decide draws the served rows in DECIDE_ORDER (the model's), never the server's order, so the change the reader
+// just published keeps leading once todo.decide lands; a replaced decision stays right after the newer one that ships it
+import { inDecideOrder } from './attention.svelte.ts';
+describe('inDecideOrder', () => {
+  const it2 = (key: string, svc: string, ver: string, newer?: string) => ({ key, svc, ver, newer }) as never;
+  it('orders the served rows as the model does and keeps a replaced row after its newer one', () => {
+    const mine = it2('mine', 'pw', '1.9.0'), urgent = it2('urgent', 'pa', '1.0.0'), old = it2('old', 'pw', '1.8.0', '1.9.0'), extra = it2('extra', 'x', '1.0.0');
+    const served = [urgent, extra, mine, old];
+    expect(inDecideOrder(served, [mine, urgent]).map((x: { key: string }) => x.key)).toEqual(['mine', 'old', 'urgent', 'extra']);
+    expect(inDecideOrder([old], [mine]).map((x: { key: string }) => x.key), 'a replaced row whose newer one is not listed still shows').toEqual(['old']);
+  });
+});

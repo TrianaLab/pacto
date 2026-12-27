@@ -184,20 +184,9 @@ func schemaTarget(b Block) Target { return Target{Ref: b.Ref, Contract: b.Contra
 
 // schemaPage is Schema over the block b of the kind spec.
 func (k *Kernel) schemaPage(ctx context.Context, spec KindSpec, b Block, field string, page Page) (SchemaPage, error) {
-	var doc map[string]any
-	var version string
-	if KindSchemaRef(b.Ref) != nil && DocumentRef(b.Ref) == nil {
-		// a kind's bare name explains the kind's own document, never a block's
-		// package (unified audit R14-31, RC80: producer read a package file)
-		_ = json.Unmarshal(spec.Document, &doc)
-	} else if spec.Schema != nil {
-		raw, v, err := k.schemaOf(ctx, spec, schemaTarget(b))
-		if err != nil {
-			r := unreadableSchema(spec, b.Kind, err)
-			return SchemaPage{}, &r
-		}
-		version = v
-		_ = json.Unmarshal(raw, &doc) // a schema that is no JSON object explains no field
+	doc, version, err := k.schemaDoc(ctx, spec, b)
+	if err != nil {
+		return SchemaPage{}, err
 	}
 	all, skipped := fieldsOf(b, spec, doc)
 	fields := all
@@ -221,6 +210,33 @@ func (k *Kernel) schemaPage(ctx context.Context, spec KindSpec, b Block, field s
 				WithClosest(contract.Closest(field, paths))
 		}
 	}
+	return pageFields(fields, page, partial, version)
+}
+
+// schemaDoc is the schema document b's fields are explained from and its
+// version: a kind's bare name explains the kind's own document, never a
+// block's package (unified audit R14-31, RC80: producer read a package
+// file); else the kind's schema at b's ref, if it has one.
+func (k *Kernel) schemaDoc(ctx context.Context, spec KindSpec, b Block) (map[string]any, string, error) {
+	var doc map[string]any
+	if KindSchemaRef(b.Ref) != nil && DocumentRef(b.Ref) == nil {
+		_ = json.Unmarshal(spec.Document, &doc)
+		return doc, "", nil
+	}
+	if spec.Schema == nil {
+		return nil, "", nil
+	}
+	raw, v, err := k.schemaOf(ctx, spec, schemaTarget(b))
+	if err != nil {
+		r := unreadableSchema(spec, b.Kind, err)
+		return nil, "", &r
+	}
+	_ = json.Unmarshal(raw, &doc) // a schema that is no JSON object explains no field
+	return doc, v, nil
+}
+
+// pageFields is one page of fields from page's cursor.
+func pageFields(fields []FieldDetail, page Page, partial, version string) (SchemaPage, error) {
 	start, err := strconv.Atoi(cmp.Or(page.Cursor, "0"))
 	if err != nil || start < 0 || start > len(fields) {
 		return SchemaPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",

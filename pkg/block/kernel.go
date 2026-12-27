@@ -1263,6 +1263,23 @@ func (k *Kernel) facts(ctx context.Context) Facts {
 	return k.o.Facts(ctx)
 }
 
+// draftNamesItsPerson: an agent's draft names the person it is for, and a
+// placeholder names nobody (R10-30); a draft names the person it is written
+// for on every surface alike (unified audit R13-35 and R14-32, RC89): one
+// the caller asks for (pacto block publish --draft, pacto_block_publish) and
+// one a key's signature makes a draft (a key names no person, Decide),
+// checked before a hold, which keeps a draft for a person too. draft: the
+// caller asked for a draft or a key signs it.
+func draftNamesItsPerson(a Approval, c Change, draft bool) error {
+	if a.Agent && a.OnBehalfOf != "" && !refusal.PersonNamed(a.OnBehalfOf) {
+		return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of holds a placeholder, "+a.OnBehalfOf+": ask the person you act for their name and pass it")
+	}
+	if draft && writesDraft(c) && !refusal.PersonNamed(a.OnBehalfOf) {
+		return OnBehalfOfRequired()
+	}
+	return nil
+}
+
 // Publish writes p through its kind's planner: a person's approval signs,
 // an agent's writes a draft. An approval whose change set id is malformed
 // (CheckChangeSet) writes nothing. A plan with refusals, or with no intent
@@ -1295,18 +1312,8 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	asked := a.Agent // the caller asked for a draft: --draft, pacto_block_publish
 	d := Decide(signer, a, fresh.NeedsPerson)
 	a = d.Approval
-	// An agent's draft names the person it is for: a placeholder names nobody
-	// (R10-30), on every surface that publishes through here.
-	if a.Agent && a.OnBehalfOf != "" && !refusal.PersonNamed(a.OnBehalfOf) {
-		return Ref{}, refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of holds a placeholder, "+a.OnBehalfOf+": ask the person you act for their name and pass it")
-	}
-	if (asked || signer == SignerKey) && writesDraft(again) && !refusal.PersonNamed(a.OnBehalfOf) {
-		// A draft names the person it is written for on every surface alike
-		// (unified audit R13-35 and R14-32, RC89): one the caller asks for
-		// (pacto block publish --draft, pacto_block_publish) and one a key's
-		// signature makes a draft (a key names no person, Decide), checked
-		// before a hold, which keeps a draft for a person too.
-		return Ref{}, OnBehalfOfRequired()
+	if err := draftNamesItsPerson(a, again, asked || signer == SignerKey); err != nil {
+		return Ref{}, err
 	}
 	if err := publishedSecrets(p, a.Agent); err != nil {
 		return Ref{}, err

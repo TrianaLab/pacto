@@ -38,7 +38,7 @@
   import { problemsOf } from '../data/delivery.ts';
   import { live } from '../../lib/live.svelte.ts';
   import Waiting from './Waiting.svelte';
-  import { attention, att, badge, refreshAttention, replacedSaid, sumSaid, DECIDE_ORDER, type Attention, type AttItem } from '../data/attention.svelte.ts';
+  import { attention, att, badge, refreshAttention, replacedSaid, sumSaid, DECIDE_ORDER, inDecideOrder, type Attention, type AttItem } from '../data/attention.svelte.ts';
   import { previewRow } from '../data/previewTodo.ts';
   import { figAttrs } from '../data/figures.ts';
   import FactFig from './FactFig.svelte';
@@ -101,7 +101,9 @@
   // rows: the part's served rows once known, null while read or unknown (the model's items then, under a figure that says so)
   const byRows = (rows: readonly string[] | null, items: readonly AttItem[], rowOf: (x: AttItem) => string, group: AttItem['group']): AttItem[] =>
     rows ? rows.flatMap((r) => { const x = items.find((y) => r === rowOf(y) || r.startsWith(rowOf(y) + ' ')) ?? rowItem(r, group); return [x, ...items.filter((y) => y.newer && y.svc === x.svc && y.newer === x.ver)]; }) : [...items];
-  const dec = $derived(byRows(FDp.state === 'known' ? FDp.rows : null, decide ? decide.items : M?.decide ?? [], (y) => y.key, 'decide').filter((x) => decide || keep(x)));
+  const decItems = $derived(decide ? decide.items : M?.decide ?? []);
+  // the served rows in the model's DECIDE_ORDER (inDecideOrder), so a row never moves under the reader once the fact lands
+  const dec = $derived(inDecideOrder(byRows(FDp.state === 'known' ? FDp.rows : null, decItems, (y) => y.key, 'decide').filter((x) => decide || keep(x)), decItems));
   // the served rows in the model's order (attentionOf): a Fix that keeps a release waiting first, since it stops a change on its
   // way to prod; the set and its count stay the served fact's, only the order is the model's (a stable sort)
   const fix = $derived(decide ? [] : byRows(FFp.state === 'known' ? FFp.rows : null, M?.fix ?? [], (y) => y.finding?.pk ?? y.key.replace(/^fix:/, ''), 'fix').filter(keep).sort((a, b) => +(b.keeps !== WAITS) - +(a.keeps !== WAITS)));

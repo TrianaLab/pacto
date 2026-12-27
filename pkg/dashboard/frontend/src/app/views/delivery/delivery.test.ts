@@ -576,7 +576,7 @@ describe('Delivery pages', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 
-  it('r4 C1, R11-01: To decide lists the served rows in the server\'s order and marks the decision a newer version replaced', async () => {
+  it('r4 C1, R11-01: To decide lists the served rows in its stated order (DECIDE_ORDER) and marks the decision a newer version replaced', async () => {
     const d = (svc: string, ver: string, env: string) => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: 'delivery.pacto.trianalab.io/promote', title: `${svc} ${ver}`, why: 'Waiting for a person.', href: '#/x', acts: [['approve:x', 'Approve']] as [string, string][] });
     att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-webhooks', '1.9.0', 'test')], drafts: [], ciGap: null, decideRows: ['prod/payments-service-2.2.0 payments-service 2.2.0 prod', 'test/payments-webhooks-1.9.0 payments-webhooks 1.9.0 test'], mine: new Set(['payments-webhooks@1.9.0']) };
     try {
@@ -584,8 +584,9 @@ describe('Delivery pages', () => {
       serveFacts({ 'todo.decide': { total: 2, known: true, rows: ['prod/payments-service-2.2.0', 'test/payments-webhooks-1.9.0'], unit: 'decision' } });
       app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
       await settle();
-      // R11-01: the list is todo.decide's rows in the server's order; the replaced decision follows the newer one it names
-      expect([...document.querySelectorAll('#todo-rail .mq-t')].map((a) => a.textContent)).toEqual(['payments-service 2.2.0', 'payments-webhooks 1.9.0', 'payments-webhooks 1.8.0']);
+      // R11-01: the list is todo.decide's rows (its set and count), read in the order the page states (DECIDE_ORDER, inDecideOrder):
+      // the reader's own change first; the replaced decision follows the newer one it names
+      expect([...document.querySelectorAll('#todo-rail .mq-t')].map((a) => a.textContent)).toEqual(['payments-webhooks 1.9.0', 'payments-webhooks 1.8.0', 'payments-service 2.2.0']);
       expect(document.querySelector('#todo-rail [data-newer]')!.textContent).toBe('Replaced by 1.9.0, which ships its changes too: no separate approval needed');
       // cold test 17 C16: the replaced decision is listed and never counted, so the count agrees with the badge
       expect(document.querySelector('#todo-rail #mq-n')!.textContent).toBe('2');
