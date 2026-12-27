@@ -45,7 +45,8 @@
   import { refusalOf, type Refusal } from '../../data/errors.ts';
   import { live } from '../../data/live.svelte.ts';
   import { servicesQ } from '../../data/population.ts';
-  import { readAttachments, readBackups, readConnection, readEntities, readPreviewState, type BlockChangeBody, type BlockPreview } from '../../data/builder/reads.ts';
+  import { readAttachments, readBackups, readConnection, readEntities, readPreviewState, planBlock, type BlockChangeBody, type BlockPreview } from '../../data/builder/reads.ts';
+  import type { PlanCheck } from '../../kit/fieldCheck.svelte.ts';
   type PreviewState = Awaited<ReturnType<typeof readPreviewState>>;
   import { plural, withQ, q, andList, localStamp, offWhy, stepDownHref, ownerChoices, ownerLossWords } from '../../kit/kit.ts';
   import { readTeams } from '../../data/builder/reads.ts';
@@ -74,7 +75,7 @@
   import { toastAct, mayNow, may, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
-  import { gwCovered, coveredSchema, tlsVarsOn, expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, domainCheck, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { gwCovered, coveredSchema, tlsVarsOn, expandDeclare, routeCfg, uniqName, validName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, blockedOf, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -420,6 +421,13 @@
   const routeNote = (t: string) => { const g = / through ([^,\s]+)/.exec(t)?.[1] ?? '', n = gwFacts[g] ? gatewayNote({ name: g, ...gwFacts[g] }, { name: scope, envs: runsIn }, false) : ''; return t.startsWith('Route ') && n ? `${t}. ${n}` : t; };
   // the public address of a block or route connection in each environment: the one set on it, else from the gateway
   // (one address in every environment where the offering sets its host once in the contract: tunable, cold test 11 B2)
+  // R15-hosts: an address is judged by the server's plan of this service's change, run as it is typed (PublicAddress's
+  // field check): a host another service, or this service in another environment, holds on the cluster is refused there
+  function addrPlan(): PlanCheck | null {
+    let ch: BlockChangeBody | undefined;
+    try { ch = changesOf(c, offs, refs, where).now.find((x) => x.kind === 'service' && x.name === scope && 'edit' in x); } catch { return null; } /* a draft that does not plan yet has nothing to check */
+    return ch ? () => planBlock(ch).then((p) => p.refusals ?? []) : null;
+  }
   function addrOf(x: CNode | CEdge, g: string) { const typed = 'values' in x ? x.values?.host ?? '' : ''; return addressesOf(scope, gwFacts[g], runsIn, { ...Object.fromEntries(runsIn.map((e) => [e, typed])), ...x.hosts }, tunable(offOfAddr(x), 'host')); }
   // the offering whose host field an address fills: a block's own, a route connection's http-route or grpc-route by its port
   function offOfAddr(x: CNode | CEdge) { return offs.find((o) => o.n === (x.kind !== 'route' ? (x as CNode).offering : me?.ports?.find((p) => p.name === x.port)?.protocol === 'grpc' ? 'grpc-route' : 'http-route')); }
@@ -445,11 +453,11 @@
   // reads its connection Secret runs anywhere (the same check as the PROVISIONING_NONCONFORMANT finding)
   // the review's findings, the blocking ones first (ChangeFlow sorts): a route that would answer nowhere, then what the
   // service does not use until its new version is delivered
-  const routeChecks = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g] ? [routeApartCheck(`The route to ${scope}`, { name: g, ...gwFacts[g] }, { name: scope, envs: runsIn }), domainCheck(`The route to ${scope}`, { name: g, ...gwFacts[g] }, { name: scope, envs: runsIn })].filter((x) => !!x) : [])));
+  const routeChecks = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g] ? [routeApartCheck(`The route to ${scope}`, { name: g, ...gwFacts[g] }, { name: scope, envs: runsIn })].filter((x) => !!x) : [])));
   // the range the service accepts for each block it calls, by name and by offering: a version outside it is a finding (r5 C19)
   const accepts = $derived(Object.fromEntries((model?.deps ?? []).flatMap((d) => (d.compatibility ? [[d.name, d.compatibility], ...(d.offering ? [[d.offering, d.compatibility]] : [])] : []))) as Record<string, string>);
   // and what only happens after publishing is the next step, never a finding (r5 C2)
-  const addrChecks = $derived(addressChecks(c.edges.filter((e) => e.kind === 'route' && !e.pub).map((e) => { const g = node(c, e.to)?.name ?? '', d = gwFacts[g]?.domains; return { name: `The route to ${scope} through ${g}`, lines: addrOf(e, g), noDomain: d ? runsIn.filter((x) => !d[x]) : [] }; })));
+  const addrChecks = $derived(addressChecks(c.edges.filter((e) => e.kind === 'route' && !e.pub).map((e) => { const g = node(c, e.to)?.name ?? ''; return { name: `The route to ${scope} through ${g}`, lines: addrOf(e, g) }; })));
   // cold test 14 B3: the one prerequisite rule, as the approve dialog and the service page read it
   // cold test 17 B2: each route (a block that names a gateway, or a route connection) with its address in every environment
   const gwOfX = (x: CNode | CEdge) => (x.kind === 'route' ? node(c, x.to)?.name ?? '' : x.kind === 'offering' ? String(x.values?.gateway ?? '') : '');
@@ -1657,7 +1665,7 @@
       <!-- what it runs and Detach first, then what the app receives: the status is never below the fold (cold test 2 M4) -->
       <!-- cold test 17 B2: what the route waits on outside Pacto, the same findings Review and the service page list -->
       {@render findings(prereqs.filter((p) => p.block === (selEdge.kind === 'route' ? routeCfg(c, selEdge) : selEdge.kind === 'attach' ? node(c, selEdge.from)?.name : '')))}
-      {#if selEdge.kind === 'route' && eb && !selEdge.pub}{#if pvShow}{@render pvAddr()}{:else}<PublicAddress lines={addrOf(selEdge, eb.name)} one={!tunable(offOfAddr(selEdge), 'host')} gw={eb.name} facts={gwFacts[eb.name]} disabled={!can} onset={(e, h) => setAddr(selEdge, eb.name, e, h)} />{/if}{/if}
+      {#if selEdge.kind === 'route' && eb && !selEdge.pub}{#if pvShow}{@render pvAddr()}{:else}<PublicAddress lines={addrOf(selEdge, eb.name)} one={!tunable(offOfAddr(selEdge), 'host')} gw={eb.name} facts={gwFacts[eb.name]} disabled={!can} onset={(e, h) => setAddr(selEdge, eb.name, e, h)} check={addrPlan} />{/if}{/if}
       {#if selEdge.kind === 'claim' && eb}{@render appGets(selEdge)}{/if}
       <!-- cold test 17 C1: the panel that opens right after attaching (this attachment) says what changes for the app too -->
       {#if selEdge.kind === 'attach'}{@const an = [node(c, selEdge.from), node(c, selEdge.to)].find((x) => x && attachedClaims(x).length)}{#if an}{#each attachedClaims(an) as ce (ce.id)}<details class="cb-appgets" data-cb-appgets={node(c, ce.to)?.name} open={!selEdge.pub}><summary class="h4">What changes for your app</summary>{@render appGets(ce)}</details>{/each}{/if}{/if}
@@ -1714,7 +1722,7 @@
             <!-- cold test 12 C1: one sentence and one action for a block connected to nothing, the same rule publishing reads -->
             {#if attachable(selN.offering, P)}{@const on = c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)}{#if on}<p class="more" data-cb-attaches>It goes on {on.to === 'env' ? env : node(c, on.to)?.name}: the platform sets it up there, not as something {scope} calls.</p>{:else}<p class="callout warn" data-cb-attaches>{unconnectedWords(selN, P, c, offs)}{#if can && looseBy.get(selN.id)?.targets.length === 0}{' '}<button type="button" class="btn sm" data-cb-findfor={attachesTo(selN.offering, P)} onclick={() => findFor(attachesTo(selN?.offering, P))}>Find {attachesTo(selN.offering, P)} to add</button>{:else if can} <button type="button" class="btn sm" data-cb-attachpick onclick={() => attachPick(selN)}>Attach to…</button>{/if}</p>{/if}
             {:else if !ownerOf(c, selN.id)}<p class="callout warn" data-cb-unused>{unconnectedWords(selN, P, c, offs)}{#if can && me}{' '}<button type="button" class="btn sm" data-cb-useit onclick={() => { from = me!.id; join(selN!.id); }}>Use it in {scope}</button>{/if}</p>{/if}
-            {#if selOff.fam === 'route' && selN.values?.gateway}{@const g = selN.values.gateway}<p class="more" data-cb-viagw>{gwCovered(selN)?.why}</p>{#if pvShow}{@render pvAddr()}{:else}<PublicAddress lines={addrOf(selN, g)} one={!tunable(offOfAddr(selN), 'host')} gw={g} facts={gwFacts[g]} disabled={!can} onset={(e, h) => setAddr(selN, g, e, h)} />{/if}
+            {#if selOff.fam === 'route' && selN.values?.gateway}{@const g = selN.values.gateway}<p class="more" data-cb-viagw>{gwCovered(selN)?.why}</p>{#if pvShow}{@render pvAddr()}{:else}<PublicAddress lines={addrOf(selN, g)} one={!tunable(offOfAddr(selN), 'host')} gw={g} facts={gwFacts[g]} disabled={!can} onset={(e, h) => setAddr(selN, g, e, h)} check={addrPlan} />{/if}
             {:else if selOff.fam === 'route'}<p class="more" data-cb-owngw>This route uses its own gateway.{#if gws[0]}{' '}To send it through a shared one, pick it under Gateway: {gws.join(' or ')}.{/if}</p>{/if}
             {@const bk = backupOf(selN)}{#if bk}<p class="more" data-cb-backed>Backed up by {bk.name}, once published.</p>
             {:else if backupKind(selN) && can && (!selN.pub || (!dependsOnly(selN) && c.edges.some((e) => e.kind === 'claim' && e.to === selN.id)))}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}{#if can}{#each attachActs(selN) as a (a)}<button type="button" class="btn sm cb-attachact" data-cb-attachact={a} title="Adds {a} on {selN.name}" onclick={() => attachTo(a, selN)}>Add {a}</button>{/each}{@render attachWhy(selN)}{/if}

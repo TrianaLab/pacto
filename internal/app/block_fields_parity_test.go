@@ -13,6 +13,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // fieldCheckCasesFile is the table of invalid field inputs and the verdict
@@ -60,6 +61,18 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		code, msg, _ := strings.Cut(p.Conflicts[0], ": ")
 		return fieldCase{Name: name, Form: "scale", Input: map[string]any{"replicas": replicas, "max": room}, Code: code, Message: msg}
 	}
+	// R15-hosts: a route's public address, through the kernel's plan of the
+	// service's contract, as POST /api/block/plan answers the builder
+	route := func(name, env string) fieldCase {
+		a := newAttachEnv(t)
+		a.fleet = heldFleet("web.example.com", env)
+		_, err := a.svc.BlockKernel().PlanChange(a.ctx(t), block.Change{Kind: block.KindService, Name: "web", Registry: a.registry, Edit: &block.Edit{Set: map[string]any{"summary": "web"}}})
+		r, ok := refusal.As(err)
+		if !ok {
+			t.Fatalf("%s: want a refusal, got %v", name, err)
+		}
+		return fieldCase{Name: name, Form: "route", Input: map[string]any{"host": "web.example.com"}, Code: string(r.Code), Path: r.Path, Message: r.Message}
+	}
 	ten := 10
 	got := []fieldCase{
 		gate("a provider Settings does not list", e, map[string]any{"prov": "zzz-nobody"}, map[string]any{"type": "external", "provider": "zzz-nobody"}),
@@ -67,6 +80,7 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		gate("no provider", e, map[string]any{"prov": ""}, map[string]any{"type": "external"}),
 		scale("replicas past the operation's bound", 99999, nil),
 		scale("replicas past the pod quota's room", 15, &ten),
+		route("a host another environment holds on the cluster", "staging"),
 	}
 	body, _ := json.MarshalIndent(got, "", "  ")
 	body = append(body, '\n')

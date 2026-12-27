@@ -1,14 +1,17 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -26,6 +29,8 @@ type attachEnv struct {
 	set map[string]any
 	// allowed is the installation lists the caller reads, nil for none.
 	allowed *validation.AllowedLists
+	// fleet is the operational graph the caller reads, nil for an empty one.
+	fleet *fleet.FleetSnapshot
 }
 
 // attachSchema is a provisioning schema whose property at path names
@@ -95,7 +100,7 @@ func newAttachEnv(t *testing.T) *attachEnv {
 }
 
 func (e *attachEnv) ctx(t *testing.T) context.Context {
-	return WithBlockCaller(t.Context(), BlockCaller{Facts: block.Facts{Allowed: e.allowed}, Declare: DeclareRequest{Registry: e.registry, Signing: declareSigning{Key: e.signKey}, Fleet: &fleet.FleetSnapshot{}},
+	return WithBlockCaller(t.Context(), BlockCaller{Facts: block.Facts{Allowed: e.allowed}, Declare: DeclareRequest{Registry: e.registry, Signing: declareSigning{Key: e.signKey}, Fleet: cmp.Or(e.fleet, &fleet.FleetSnapshot{})},
 		EditContract: func(_ context.Context, dir string, set map[string]any, _ *fleet.FleetSnapshot) (any, error) {
 			e.set = set
 			raw, err := os.ReadFile(filepath.Join(dir, DefaultContractPath))
@@ -206,6 +211,44 @@ func TestServiceEditRefusesAHostOutsideTheAllowedDomains(t *testing.T) {
 	_, err := e.attach(t, "web", map[string]any{"summary": "web"})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.HostNotAllowed || r.Path != "configurations.route.values.host" || !strings.Contains(r.Message, "use a host under apps.acme.io") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// heldFleet is a fleet whose service shop's route holds host in env, a
+// current, verified report of the http-route offering, on the one cluster
+// the fleet knows.
+func heldFleet(host, env string) *fleet.FleetSnapshot {
+	key, digest, at := fleet.NewServiceKey("shop"), "sha256:"+strings.Repeat("d", 64), time.Now()
+	return &fleet.FleetSnapshot{GeneratedAt: at, Services: map[fleet.ServiceKey]*fleet.ServiceRecord{key: {Key: key, Name: "shop"}},
+		Provisioning: []fleet.ProvisioningRecord{{ServiceKey: key, Service: "shop", Digest: digest, Kind: "configuration", Name: "route", Environment: env,
+			Provider: "http-route", Outcome: string(evidence.Observed), Verified: true, ObservedAt: at}},
+		Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{fleet.RevisionKey("shop@" + digest): {ServiceKey: key, Digest: digest,
+			Contract: &contract.Contract{Configurations: []contract.Configuration{{Name: "route", Values: map[string]any{"host": host}}}}}}}
+}
+
+// TestServiceEditRefusesAHostHeldOnTheCluster (R15-hosts): the plan of a
+// service's contract refuses a host another service holds on the cluster
+// it would serve on, in another environment too, with HostNotAllowed at the
+// value naming the holder: the provision gate's own rule over the fleet the
+// caller reads, with no allowed lists needed. A host held on another
+// cluster, or not held, plans.
+func TestServiceEditRefusesAHostHeldOnTheCluster(t *testing.T) {
+	e := newAttachEnv(t)
+	e.fleet = heldFleet("web.example.com", "staging")
+	_, err := e.attach(t, "web", map[string]any{"summary": "web"})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.HostNotAllowed || r.Path != "configurations.route.values.host" ||
+		!strings.Contains(r.Message, "host web.example.com is held by shop in staging, which shares a cluster with the default environment") {
+		t.Fatalf("got %v", err)
+	}
+	e.fleet.Clusters = []fleet.ClusterRecord{{Cluster: fleet.Cluster{ID: "hub"}}, {Cluster: fleet.Cluster{ID: "eu"}}}
+	e.fleet.Targets = map[fleet.TargetKey]*fleet.TargetRecord{"shop": {ServiceKey: fleet.NewServiceKey("shop"), Service: "shop", Environment: "staging", Cluster: "eu"},
+		"web": {ServiceKey: fleet.NewServiceKey("web"), Service: "web", Environment: "", Cluster: "hub"}}
+	if _, err := e.attach(t, "web", map[string]any{"summary": "web"}); err != nil {
+		t.Fatalf("held on another cluster: %v", err)
+	}
+	e.fleet = heldFleet("shop.example.com", "staging")
+	if _, err := e.attach(t, "web", map[string]any{"summary": "web"}); err != nil {
+		t.Fatalf("another host: %v", err)
 	}
 }
 

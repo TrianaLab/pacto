@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"testing/fstest"
 
 	"github.com/Masterminds/semver/v3"
 	"gopkg.in/yaml.v3"
@@ -18,9 +20,11 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // demoServicePlanner plans, for the tab's kernel, the next version of a
@@ -48,7 +52,11 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 		if b == nil {
 			return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to request for")
 		}
-		return requestDraft(adapterkit.FilesOf(b.FS), c, p.q().Attachments(), p.tab.takenBy(c.Name))
+		pl, err := requestDraft(adapterkit.FilesOf(b.FS), c, p.q().Attachments(), p.tab.takenBy(c.Name))
+		if err == nil {
+			err = p.heldHost(ctx, pl)
+		}
+		return pl, err
 	}
 	if pl, ok, err := demoNewService(c, p.q()); ok {
 		return pl, err
@@ -449,3 +457,25 @@ func (p demoServicePlanner) planEnvironments(c block.Change) (block.Plan, error)
 
 // asList is v as a list, nil when it is none.
 func asList(v any) []any { l, _ := v.([]any); return l }
+
+// heldHost judges the drafted contract of pl with the provision gate's host
+// rule (delivery.ContractHostRefusal) over the tab's fleet, as the
+// installation's plan does (R15-hosts): a host another service, or the
+// service in another environment, holds on the same cluster refuses it,
+// naming the holder, since the tab's reader sees the whole fleet.
+func (p demoServicePlanner) heldHost(ctx context.Context, pl block.Plan) error {
+	ct, err := contract.Parse(bytes.NewReader(pl.Files[contractFile]))
+	if err != nil {
+		return nil // requestDraft encodes the contract it decoded
+	}
+	fsys := fstest.MapFS{}
+	for name, data := range pl.Files {
+		fsys[name] = &fstest.MapFile{Data: data}
+	}
+	refs, _ := validation.ResolveConfigRefs(ctx, ct, fsys, validation.ConfigRefOptions{Resolver: refResolver{byRef: p.byRef}})
+	claim := delivery.HostClaim{Service: ct.Service.Name, Domain: contract.OCIDomain(demoRegistry), Viewer: true, Snapshot: p.q().SnapshotForSerialization()}
+	if r := delivery.ContractHostRefusal(claim, ct, fsys, refs); r != nil {
+		return r
+	}
+	return nil
+}
