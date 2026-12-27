@@ -108,8 +108,23 @@ it('the client-finding detector reads shapes and types, never names (R15-fields)
   expect(at("export const e = (v: string) => (v ? null : ['NameTaken', `${v} is taken`]);")).toEqual(['a finding built here']);
   expect(at("import type { Finding } from '../data/served.ts'; export const c = { code: 'X' } as unknown as Finding;", [served])).toEqual(['a cast to the served Finding']);
   expect(at("import { fromServer } from '../data/served.ts'; export const c = fromServer({ code: 'NoBackup', message: 'm' });", [served])).toEqual(['a Finding made of words written here']);
-  // what is no finding: a step after publishing (a lowercase key), a served note read through fromServer, a refusal's words
-  expect(at("import { fromServer } from '../data/served.ts'; export const s = { code: 'deliver', text: 'Deliver it.' }; export const ok = (n: { code: string; message: string }) => fromServer(n);", [served])).toEqual([]);
+  // (G1) by role, under any key: a catalog code with words under any key, a verdict word beside a code ({v, code, why})
+  expect(at("export const r = (v: string) => (v ? null : { code: 'NotFound', why: `${v} is gone` });")).toEqual(['a finding built here']);
+  expect(at("export const r = (v: string) => (v ? null : { code: 'ParameterRequired', message: 'Pick one first.' });")).toEqual(['a finding built here']);
+  expect(at("export const r = (v: string) => ({ v: v ? 'pass' : 'blocked', code: '', why: v ? 'below the threshold' : 'it carries it' });")).toEqual(['a finding built here']);
+  expect(at("export const r = (v: string) => (v ? { v: 'pass' as const, code: '' }\n  : { v: 'blocked' as const, code: 'VulnerabilityBlocksPromotion' });")).toHaveLength(2);
+  expect(at("export const r = (why: string): [string, string] => ['NoBackup', why];")).toEqual(['a finding built here']);
+  // (G2) fromServer of anything not traced to a served answer, under any name, at any depth
+  const schema = { path: join(SRCDIR, 'lib', 'generated', 'schema.ts'), src: readFileSync(join(SRCDIR, 'lib', 'generated', 'schema.ts'), 'utf8') };
+  const kit = [served, schema];
+  const head = "import { fromServer } from '../data/served.ts'; import type { components } from '../../lib/generated/schema.ts'; type Note = components['schemas']['Block.Note'];";
+  expect(at(`${head} const n = { code: 'X', message: 'built here' }; export const c = fromServer(n);`, kit)).toEqual(['a Finding made of words written here']);
+  expect(at(`${head} const mk = (w: string): Note => ({ code: 'X', message: w } as Note); export const c = fromServer(mk('a'));`, kit)).toEqual(['a Finding made of words written here']);
+  expect(at(`${head} const wrap = (n: Note) => fromServer(n); export const c = wrap({ code: 'X', message: 'built here' } as Note);`, kit)).toEqual(['a Finding made of words written here']);
+  expect(at(`${head} const notes: Note[] = []; notes.push({ code: 'X', message: 'm' }); const list = [{ code: 'X', message: 'built' } as Note]; export const c = list.map((n) => fromServer(n));`, kit)).toEqual(['a Finding made of words written here']);
+  // what is no finding: a step after publishing (a lowercase key), a served note read through fromServer (a parameter
+  // typed by the server's schema, an element of a served list), a refusal's words
+  expect(at(`${head} export const s = { code: 'deliver', text: 'Deliver it.' }; export const ok = (n: Note) => fromServer(n); export const each = (plan: { notes?: Note[] }) => (plan.notes ?? []).filter((n) => !!n.code).map((n) => fromServer(n));`, kit)).toEqual([]);
 }, 120_000);
 
 // R15-fields (item 3): a form told it is quiet hides the server's ParameterRequired at its fields because the page says
