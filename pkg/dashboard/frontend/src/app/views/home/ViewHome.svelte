@@ -40,7 +40,7 @@
   // extra: the lead, folds and closing line's reads; a promise paints the page first and fills them in once it answers (r4 M1)
   type Props = { map: FleetMapAnswer; attention: ProductAttentionList; extra: HomeExtra | Promise<HomeExtra>; route: Route };
   let { map, attention, extra: extraIn, route }: Props = $props();
-  const UNREAD: HomeExtra = { inflight: null, wins: null, externals: null, teams: [], clusters: null };
+  const UNREAD: HomeExtra = { inflight: null, externals: null, teams: [], clusters: null };
   let read = $state<HomeExtra | null>(null);
   // a re-read (a live tick, a query change) keeps the last answer drawn until the new one lands: the folds patch in place
   $effect(() => { const e = extraIn; if (e instanceof Promise) void e.then((x) => { if (extraIn === e) read = x; }, () => {}); });
@@ -105,7 +105,8 @@
   const top = $derived([...(map.groups ?? [])].filter((g) => g.attention?.errors).sort((a, b) => b.attention.errors - a.attention.errors).slice(0, 2).map((g) => g.label || g.key));
   const sources = $derived(frame.sources);
   // one line closes the page: what the gate stopped before prod in the last 24 hours, from the run records
-  const stopped = $derived(extra.wins?.find((w) => w.k === 'breaking')?.n ?? 0);
+  // what Pacto stopped before prod in the last day: the served metric.breaking over the Showing scope (RC13), never a stats total
+  const FBK = $derived(fact('metric.breaking', { ...homeScope(), window: '1d' }));
   // the scope decides between what needs you (your team: the queue beside the map) and the whole fleet (installations,
   // the platform and its decisions first, coverage folded)
   const hash = $derived('#' + route.path + '?' + route.query.toString());
@@ -126,11 +127,11 @@
 {#snippet keyFigures()}
   <section class="card kf" id="tiles" aria-label="Key figures">
     {#if fleet}<p class="answer" id="answer">{#if nErr}<strong>{plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open</strong>{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>Every error is closed: all clear.</strong>{:else}<strong>Pacto knows of no open error.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
-    <div class="kf-r">
+    <div class="kf-r" role="group" aria-label={fS.label}>
       <div class="kf-h"><a class="kf-f" href={drill(figSection('services'), HOME)} data-fig="services" data-fig-scope="view" data-fig-value={FSv.state === 'known' ? FSv.total : undefined}><b class="kf-n" id="svc-v">{#if FSv.state === 'known'}<FactFig f={FSv} bare />{:else}{fS.value}{/if}</b> <span class="kf-l" id="svc-sub">{fS.label}</span></a></div>
       <span class="segbar" aria-hidden="true">{#each SSEG as [k, c] (k)}<span style="--bg:{c};flex:{svcN[k]}"></span>{/each}</span>
     </div>
-    <div class="kf-r">
+    <div class="kf-r" role="group" aria-label={fM.label}>
       <div class="kf-h"><a class="kf-f" id="kpi" href={drill(figSection('match'), HOME)} aria-describedby="kpi-sub"><b class="kf-n" id="kpi-v" data-fig="match" data-fig-scope="view">{fM.value}</b> <span class="kf-l">{fM.label}</span></a>{#if mPts}<a class="kf-spark" href={drill(figSection('match'), HOME)} aria-label="The match over the last 90 days, in Metrics"><Spark pts={mPts} tone="var(--c-flow-2)" /></a>{/if}</div>
       <span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span>
       <Legend cls="keys" items={KSEG} key={(x) => x[0]}>{#snippet sample(x)}{#if x[1]}<i style="--bg:{x[1]}"></i>{:else}<i class="h"></i>{/if}{/snippet}{#snippet label(x)}{x[2]} <b>{fmt(f[x[0]])}</b>{/snippet}</Legend>
@@ -172,6 +173,6 @@
   {#if !fs}<MapList {map} {group} clusters={extra.clusters} {hash} />{/if}
   {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} total={attention.total} carriers={extra.sec?.carriers} services={attention.services} />{/if}
   {#if fleet && !fs}<RenderBelow {map} {attention} {extra} />{/if}
-  {#if !fs}<p class="home-stopped" id="home-stopped"><span>{#if extra.wins}Last 24 h: {stopped ? `${plural(stopped, 'breaking change')} stopped before prod.` : 'no breaking change stopped before prod.'}{:else}Pacto reads no run records here, so what it stopped before prod is unknown.{/if}</span> <a class="btn sm" href="#/delivery">Open Delivery</a></p>{/if}
+  {#if !fs}<p class="home-stopped" id="home-stopped"><span>{#if FBK.state === 'loading'}Reading what Pacto stopped in the last 24 h…{:else if FBK.state === 'known'}Last 24 h: {FBK.total ? `${factSaid(FBK)} stopped before prod.` : 'no breaking change stopped before prod.'}{:else}Pacto reads no run records here, so what it stopped before prod is unknown.{/if}</span> <a class="btn sm" href="#/delivery">Open Delivery</a></p>{/if}
 </div>
 <RenderDrill {items} />

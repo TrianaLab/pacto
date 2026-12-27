@@ -38,11 +38,12 @@
   import { problemsOf } from '../data/delivery.ts';
   import { live } from '../../lib/live.svelte.ts';
   import Waiting from './Waiting.svelte';
-  import { attention, att, badge, refreshAttention, replacedSaid, sumSaid, DECIDE_ORDER, inDecideOrder, type Attention, type AttItem } from '../data/attention.svelte.ts';
-  import { previewRow } from '../data/previewTodo.ts';
-  import { figAttrs } from '../data/figures.ts';
+  import { attention, att, badge, refreshAttention, replacedSaid, sumSaid, fixKey, DECIDE_ORDER, inDecideOrder, type Attention, type AttItem } from '../data/attention.svelte.ts';
+  import { previewItem } from '../data/previewTodo.ts';
+  import { decisionOfRow, draftOfRow, fixOfRow, reviewOfRow, todoKeyOfRow } from '../data/factRows.ts';
+  import { figAttrs, type FigId } from '../data/figures.ts';
   import FactFig from './FactFig.svelte';
-  import { fact, factsSettled, type Fact, type FactScope as FactAt } from '../data/fact.svelte.ts';
+  import { fact, factsSettled, type Fact, type FactRow, type FactScope as FactAt } from '../data/fact.svelte.ts';
   import { homeScope } from '../data/shell/home.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
   import { ui } from '../ui.svelte.ts';
@@ -66,7 +67,10 @@
   // (of.scope), the node picked on the map (one service), else Home's. The rows drawn are the served rows: a Decide row is
   // its operation (namespace/name), a Fix row its finding's drill key, so the heading and its list are one answer.
   const sc = $derived<FactAt>(of?.scope ?? (near?.size === 1 ? { ...homeScope(), service: [...near][0] } : homeScope()));
-  const FD = $derived(fact('todo.decide', sc)), FF = $derived(fact('todo.fix', sc)), FR = $derived(fact('todo.review', sc)), FV = $derived(fact('todo.view', sc));
+  // RC02: the Fix part is the reader's served Fix list: todo.fix, or for a view-only reader, who may fix nothing,
+  // problems.open, the problems their owners fix (fixKey): its figure and its rows are one fact either way
+  const FIX = $derived(fixKey(M?.viewOnly));
+  const FD = $derived(fact('todo.decide', sc)), FF = $derived(fact(FIX, sc)), FR = $derived(fact('todo.review', sc)), FV = $derived(fact('todo.view', sc));
   // RC12 (lane factunion): each list is a page of its part's served rows (offset and rows, as kit/FactList reads them), its
   // first three until Show all opens it, then PER a page under its Pager: never the server's default page drawn whole under
   // a figure that counts every row (100 rows under 3000)
@@ -74,23 +78,23 @@
   let all = $state({ decide: false, fix: false });
   const pd = $derived(pageParam('tdp')), pf = $derived(pageParam('tfp')), pr = $derived(pageParam('trp'));
   const pageAt = (p: number, open: boolean) => (open ? { offset: (p - 1) * PER, rows: PER } : { offset: 0, rows: SHOWN });
-  const FDp = $derived(fact('todo.decide', { ...sc, ...pageAt(pd, all.decide) })), FFp = $derived(fact('todo.fix', { ...sc, ...pageAt(pf, all.fix) }));
+  const FDp = $derived(fact('todo.decide', { ...sc, ...pageAt(pd, all.decide) })), FFp = $derived(fact(FIX, { ...sc, ...pageAt(pf, all.fix) }));
   const FRp = $derived(fact('todo.review', { ...sc, ...pageAt(pr, true) }));
   // rowItem: a served row the attention model does not hold yet, drawn in its own words (todo.decide: '<ns>/<name> <service>
   // <version> <environment>', a decision the server says the caller may answer, so it offers its Review (round 3, item 8);
   // todo.fix: the finding's drill key; todo.review: '<draft id> <kind> <name>' or review:ci)
-  function rowItem(r: string, group: AttItem['group']): AttItem {
-    const [k, ...w] = r.split(' ');
-    if (group === 'decide') { const [svc = '', ver = '', env = ''] = w, [ns, name] = k.split('/'); return { key: k, group, svc, ver, env, title: `${svc} ${ver} waits for a person at ${env}`, why: '', href: decisionHref(ns, name ?? ns), acts: [[`approve:${k}`, 'Approve']] }; }
-    if (group === 'fix') { const [kind, a = '', b = ''] = k.split(':'), svc = kind === 'ent' ? decodeURIComponent(b) : a; return { key: `fix:${k}`, group, svc, title: `${svc}: open its findings`, why: '', href: withQ(pathOf(), { drill: k, dp: '', df: '', dk: '' }), acts: [], keeps: WAITS }; }
+  function rowItem(r: FactRow, group: AttItem['group']): AttItem {
+    if (group === 'decide') { const { key: k, ns, name, svc, ver, env } = decisionOfRow(r); return { key: k, group, svc, ver, env, title: `${[svc, ver].filter(Boolean).join(' ')} waits for a person at ${env}`, why: '', href: decisionHref(ns || name, name), acts: [[`approve:${k}`, 'Approve']] }; }
+    if (group === 'fix') { const { key: k, svc } = fixOfRow(r); return { key: `fix:${k}`, group, svc, title: `${svc}: open its findings`, why: '', href: withQ(pathOf(), { drill: k, dp: '', df: '', dk: '' }), acts: [], keeps: WAITS }; }
+    const v = reviewOfRow(r);
     // the installation ladder proposal the reader may confirm (todo.review 'ladder:<digest>'): its one signed confirmation
-    if (k.startsWith('ladder:')) return { key: k, group, svc: '', title: 'Confirm the new environment', why: 'One signed confirmation adds it', href: '#/delivery', acts: [[k, 'Confirm']], owner: PLATFORM };
-    // a preview the reader asked for (todo.review 'preview:<environment> <ready> <seconds left> <service> <from>')
-    const pv = k.startsWith('preview:') ? previewRow(r) : null;
+    if (v.type === 'ladder') return { key: v.key, group, svc: '', title: 'Confirm the new environment', why: 'One signed confirmation adds it', href: '#/delivery', acts: [[v.key, 'Confirm']], owner: PLATFORM };
+    // a preview the reader asked for
+    const pv = v.type === 'preview' ? previewItem(v.preview) : null;
     if (pv) return pv;
-    if (k === 'review:ci') return { key: k, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories'), acts: [] };
-    const [kind = '', ...nm] = w;
-    return { key: `draft:${k}`, group, svc: '', title: `Review the draft: ${kind} ${nm.join(' ')}`, why: '', href: draftHref({ kind, name: nm.join(' ') }), acts: [] };
+    if (v.type === 'ci') return { key: v.key, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories'), acts: [] };
+    const { kind, name } = draftOfRow(r);
+    return { key: `draft:${v.key}`, group, svc: '', title: `Review the draft: ${kind} ${name}`, why: '', href: draftHref({ kind, name }), acts: [] };
   }
   const keep = (x: AttItem) => (!near || near.has(x.svc)) && (!of || of.keep(x));
   // R11-01: once a part's fact has answered, its list IS that fact's rows, in the server's order: a row the model holds
@@ -99,15 +103,16 @@
   // A decision a newer version replaced is no row of todo.decide (it counts nothing): it is listed right after the row of the
   // newer version it names, so the reader sees what the newer one ships in its place.
   // rows: the part's served rows once known, null while read or unknown (the model's items then, under a figure that says so)
-  const byRows = (rows: readonly string[] | null, items: readonly AttItem[], rowOf: (x: AttItem) => string, group: AttItem['group']): AttItem[] =>
-    rows ? rows.flatMap((r) => { const x = items.find((y) => r === rowOf(y) || r.startsWith(rowOf(y) + ' ')) ?? rowItem(r, group); return [x, ...items.filter((y) => y.newer && y.svc === x.svc && y.newer === x.ver)]; }) : [...items];
+  // a row names its item by the one row reader (todoKeyOfRow), the key the attention model keeps its items by
+  const byRows = (rows: readonly FactRow[] | null, items: readonly AttItem[], group: AttItem['group']): AttItem[] =>
+    rows ? rows.flatMap((r) => { const k = todoKeyOfRow(group, r), x = items.find((y) => y.key === k) ?? rowItem(r, group); return [x, ...items.filter((y) => y.newer && y.svc === x.svc && y.newer === x.ver)]; }) : [...items];
   const decItems = $derived(decide ? decide.items : M?.decide ?? []);
   // the served rows in the model's DECIDE_ORDER (inDecideOrder), so a row never moves under the reader once the fact lands
-  const dec = $derived(inDecideOrder(byRows(FDp.state === 'known' ? FDp.rows : null, decItems, (y) => y.key, 'decide').filter((x) => decide || keep(x)), decItems));
+  const dec = $derived(inDecideOrder(byRows(FDp.state === 'known' ? FDp.rows : null, decItems, 'decide').filter((x) => decide || keep(x)), decItems));
   // the served rows in the model's order (attentionOf): a Fix that keeps a release waiting first, since it stops a change on its
   // way to prod; the set and its count stay the served fact's, only the order is the model's (a stable sort)
-  const fix = $derived(decide ? [] : byRows(FFp.state === 'known' ? FFp.rows : null, M?.fix ?? [], (y) => y.finding?.pk ?? y.key.replace(/^fix:/, ''), 'fix').filter(keep).sort((a, b) => +(b.keeps !== WAITS) - +(a.keeps !== WAITS)));
-  const rev = $derived(decide ? [] : byRows(FRp.state === 'known' ? FRp.rows : null, M?.review ?? [], (y) => (y.key.startsWith('draft:') ? y.key.slice(6) : y.key), 'review').filter(keep));
+  const fix = $derived(decide ? [] : byRows(FFp.state === 'known' ? FFp.rows : null, M?.fix ?? [], 'fix').filter(keep).sort((a, b) => +(b.keeps !== WAITS) - +(a.keeps !== WAITS)));
+  const rev = $derived(decide ? [] : byRows(FRp.state === 'known' ? FRp.rows : null, M?.review ?? [], 'review').filter(keep));
   // R4-09 (RC60): a part Pacto could not read is unknown (null), never the count of what answered; one still on its way is
   // undefined, which the sum says as … and marks busy, never unknown
   const num = (F: Fact) => (F.state === 'loading' ? undefined : F.state === 'known' ? F.total : null);
@@ -115,8 +120,8 @@
   // view-only person's served To decide is empty on the server): no figure here is forced, so a heading never reads 0 above rows
   // the sum states its total only once the four come from one answer (factsSettled): a total fresh from the badge beside
   // parts read before the reader left Home is never drawn as Decide + Fix + Review = a number that is not their sum
-  const settled = $derived(decide || factsSettled(['todo.decide', 'todo.fix', 'todo.review', 'todo.view'], sc));
-  const V = $derived(decide ? { 'todo.decide': num(FD) } : { 'todo.decide': num(FD), 'todo.fix': num(FF), 'todo.review': num(FR), 'todo.view': settled ? num(FV) : undefined });
+  const settled = $derived(decide || factsSettled(['todo.decide', FIX, 'todo.review', 'todo.view'], sc));
+  const V = $derived<Partial<Record<FigId, number | null>>>(decide ? { 'todo.decide': num(FD) } : { 'todo.decide': num(FD), [FIX]: num(FF), 'todo.review': num(FR), 'todo.view': settled ? num(FV) : undefined });
   const decN = $derived(V['todo.decide'] === undefined ? '…' : V['todo.decide'] ?? 'unknown');
   const n = $derived(V['todo.view'] ?? decN);
   // an entity page's slice is part of the reader's own work when every item it lists is: then it reads against the badge
@@ -183,9 +188,9 @@
       {#if FD.state === 'known' ? FD.total > SHOWN : dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show all {decN}" onclick={() => (all.decide = !all.decide)} />{#if all.decide && FD.state === 'known'}<Pager k="tdp" n={FD.total} per={PER} p={pd} label="decisions" />{/if}{/if}
     {:else if M && !M.known.decide}<p class="more">Pacto reads no delivery engine here, so the decisions are unknown.</p>{:else if M || decide}{@render none(FD, 'decide', 'the decisions')}{/if}</section>
   {#if !decide}
-  <section class="mq-g" aria-labelledby="mq-fix"><h3 id="mq-fix">Fix {#if M}<span class="more" {...figAttrs('todo.fix', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={FF.state === 'known' ? FF.total : undefined}><FactFig f={FF} bare /></span>{/if}</h3>
+  <section class="mq-g" aria-labelledby="mq-fix"><h3 id="mq-fix">Fix {#if M}<span class="more" {...figAttrs(FIX, picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={FF.state === 'known' ? FF.total : undefined}><FactFig f={FF} bare /></span>{/if}</h3>
     {#if fix.length}<ol class="mq-l">{#each fixV as x, i (x.key)}{@const p = probOf(x)}<li class="mq-i mq-{p?.sev ?? 'err'}" class:mq-top={!decV.length && i === 0} class:mq-on={decV.length + i === cur} data-mq={decV.length + i} data-att={x.key}><a class="mq-main" href={why(x)}><span class="g g-{p?.sev ?? 'err'} pmark-in" aria-hidden="true">{glyphOf(p?.sev ?? 'err')}</span>{@render title(x)}{#if !decV.length && i === 0 && (total ?? 0) > 1}<span class="mq-why" data-mq-top>Most urgent</span>{/if}{#if changing.keys.includes(`service:${x.svc}`)}<span class="chip">Changing</span>{/if}<span class="mq-why mq-keeps" class:mq-waits={x.keeps !== WAITS}>{x.keeps}</span></a><div class="mq-acts"><WhyLink href={why(x)} />{#if x.raw}<FixFlow it={x.raw} />{/if}</div></li>{/each}</ol>
-      {#if FF.state === 'known' ? FF.total > SHOWN : fix.length > SHOWN}<p class="mq-more"><FoldBtn open={all.fix} more="Show all {V['todo.fix']}" onclick={() => (all.fix = !all.fix)} /> <ApAll spec={promptOf(fixAllSpec(scopeLabel(), fixProbs, dec.map(kd), { fix: FF, decide: FD }))} label="Ask an agent" /></p>{#if all.fix && FF.state === 'known'}<Pager k="tfp" n={FF.total} per={PER} p={pf} label="problems" />{/if}{/if}
+      {#if FF.state === 'known' ? FF.total > SHOWN : fix.length > SHOWN}<p class="mq-more"><FoldBtn open={all.fix} more="Show all {V[FIX]}" onclick={() => (all.fix = !all.fix)} /> <ApAll spec={promptOf(fixAllSpec(scopeLabel(), fixProbs, dec.map(kd), { fix: FF, decide: FD }))} label="Ask an agent" /></p>{#if all.fix && FF.state === 'known'}<Pager k="tfp" n={FF.total} per={PER} p={pf} label="problems" />{/if}{/if}
     {:else if M && !M.known.fix}<p class="more">Pacto could not read the problems, so what to fix is unknown.</p>{:else if M}{@render none(FF, 'fix', 'the problems')}{/if}</section>
   <section class="mq-g" aria-labelledby="mq-review"><h3 id="mq-review">Review {#if M}<span class="more" {...figAttrs('todo.review', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={FR.state === 'known' ? FR.total : undefined}><FactFig f={FR} bare /></span>{/if}</h3>
     {#if rev.length}<ol class="mq-l">{#each rev as x, i (x.key)}{@const k = decV.length + fixV.length + i}<li class="mq-i mq-accent" class:mq-on={k === cur} data-mq={k} data-att={x.key} data-mqdraft={x.key.startsWith('draft:') ? x.key : undefined}><a class="mq-main" href={x.href}><span class="g g-{x.key === 'review:ci' ? 'warn' : 'ok'}" aria-hidden="true">{x.key === 'review:ci' ? glyphOf('warn') : '◆'}</span>{@render title(x)}{#if x.why}<span class="mq-why">{x.why}</span>{/if}</a>{#if x.acts[0]}<div class="mq-acts"><Act action={{ act: x.acts[0][0], ref: teamRef(x.owner) ?? (x.svc ? objRef('service', x.svc) : null) }} class="btn sm{k === 0 ? ' primary' : ''}">{x.acts[0][1]}</Act></div>{/if}</li>{/each}</ol>{#if FR.state === 'known'}<Pager k="trp" n={FR.total} per={PER} p={pr} label="reviews" />{/if}

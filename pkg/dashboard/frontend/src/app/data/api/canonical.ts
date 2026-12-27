@@ -3,7 +3,7 @@
 // kinds=interface|adapter (its canonical facts); the bindings and their conformance are on the offerings that implement
 // it (fleet-entity-detail offering, implementation.adapters), read once each. Nothing is seeded: an offering whose detail
 // does not answer leaves its bindings unknown, never none.
-import { wordOf } from '../states.ts';
+import { wordOf, markOf } from '../states.ts';
 import { api, type ProductEntityRef } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -32,12 +32,9 @@ export const ifaceOf = (r: ProductEntityRef): Iface => ({
 export const readInterfaces = (): Promise<Iface[] | null> =>
   cached('canonical:interfaces', () => api.fleetEntities({ kinds: ['interface'], limit: LIMIT }).then((l) => (l.entities ?? []).map(ifaceOf), () => null));
 
-// The conformance state as the page draws it: only conformant is fine, notConformant is a contradiction and anything else
-// is unknown, never fine.
-export const CONF: Record<string, [string, string, string]> = {
-  conformant: ['ok', '✓', 'conformant'], notConformant: ['err', '✗', 'not conformant'], unknown: ['unknown', '?', 'conformance unknown'],
-};
-export const confOf = (s?: string) => CONF[s ?? ''] ?? CONF.unknown;
+// confOf: an adapter's conformance state as its tone and word, the server's (pkg/facts States conformance.state, RC06):
+// only conformant is fine, notConformant is a contradiction and anything else is unknown, never fine
+export const confOf = (s?: string) => markOf('conformance.state', s);
 // cold test 14 M23: what an adapter writes by its kind's name (PostgreSQL), never its API group and version
 // ('catalog.pacto.trianalab.io/v1 PostgreSQL'), which stays in the row's title
 export const kindLabel = (target: string) => target.trim().split(/[\s/]+/).pop() ?? '';

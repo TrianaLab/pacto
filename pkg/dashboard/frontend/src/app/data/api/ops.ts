@@ -55,7 +55,12 @@ export async function readRuns(o: { window: Window; metric: Metric; week?: numbe
 // The Audit log page for the address's filters: the server filters, counts the facets and the per-day buckets, and pages
 // with a cursor. A filter the address names (reg, type, act, actor, obj, sig) maps onto the API's parameter.
 export const AUD_PER = 25;
-export const AUD_KEYS: [mock: string, api: keyof AuditQuery][] = [['reg', 'registry'], ['type', 'kind'], ['act', 'action'], ['actor', 'actor'], ['obj', 'object'], ['sig', 'verdict'], ['env', 'environment']];
+export const AUD_KEYS = [['reg', 'registry'], ['type', 'kind'], ['act', 'action'], ['actor', 'actor'], ['obj', 'object'], ['sig', 'verdict'], ['env', 'environment'], ['did', 'did']] as const satisfies readonly (readonly [mock: string, api: keyof AuditQuery])[];
+// AUD_FILTERS (RC33): every address key the Audit log's read takes but its free-text search (q): the filters above, the
+// window, a custom window's ends and the Showing. A link that carries a page's filters to the Audit log writes each one
+// (Record<AudFilter, string>), so a filter added here fails to compile in every link that leaves it out
+export const AUD_FILTERS = [...AUD_KEYS.map(([k]) => k), 'range', 'from', 'to', 'show'] as const;
+export type AudFilter = (typeof AUD_FILTERS)[number];
 export const AUD_RANGES: [string, string, number][] = [['1h', 'Last hour', 36e5], ['24h', 'Last 24 hours', 864e5], ['yesterday', 'Yesterday', 0], ['7d', 'Last 7 days', 7 * 864e5], ['30d', 'Last 30 days', 30 * 864e5], ['90d', 'Last 90 days', 90 * 864e5], ['month', 'This month', 0], ['custom', 'Custom…', 0]];
 // auditFilters is q as get-audit's query string, its keys sorted and lists comma-joined, the page and cursor left out: the
 // object of the fact audit.events and its parts audit.events.<group>, so a figure is taken over exactly the read the page lists
@@ -133,7 +138,7 @@ export const COST_BY: [mock: string, api: 'owner' | 'service' | 'offering' | 'en
 export const costWindow = (w: string | null) => (w === 'month' ? '30' : ['7', '30', '90'].includes(w || '') ? w : '90') + 'd' as '7d' | '30d' | '90d';
 export const costMonthSaid = (w: string | null) => (w === 'month' ? 'OpenCost reports whole windows of days, so This month shows the last 30 days, which hold the month to date.' : '');
 // the grouping the address asks; with none, by service when the scope covers one team and by team otherwise
-export const costBy = (by: string | null, teams: number) => COST_BY.find(([m]) => m === by) ?? COST_BY[teams === 1 ? 1 : 0];
+export const costBy = (asked: string | null, teams: number) => COST_BY.find(([m]) => m === asked) ?? COST_BY[teams === 1 ? 1 : 0];
 // owners: the teams the Showing filter names (none: the whole fleet you can read)
 export const readCost = (by: (typeof COST_BY)[number][1], window: '7d' | '30d' | '90d', owners: string[] = []) => cached(`cost:${by}:${window}:${owners.join(',')}`, () => api.fleetCost({ by, window, limit: 100, ...(owners.length ? { owner: owners } : {}) }));
 

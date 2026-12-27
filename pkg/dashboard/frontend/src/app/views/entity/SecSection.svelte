@@ -15,6 +15,7 @@ import { scanTone } from '../../data/facts.ts';
   import Sw from '../../kit/Sw.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { fmt, plural } from '../../kit/kit.ts';
+  import { toneOf } from '../../data/states.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { promptOf, promptCtx } from '../../kit/prompts.ts';
   import { scanAge, secState } from '../../data/shell/entity.ts';
@@ -34,10 +35,11 @@ import { scanTone } from '../../data/facts.ts';
     : [sec?.format || sbom ? `SBOM ${sec?.format || sbom?.format}` : '', sec || sbom ? plural(sec?.packages || sbom?.packages || 0, 'package') : '', vulnWord, scan].filter(Boolean).join(' · '));
   // the VSEV strip and VTONE_D diagram tones: severity as colour
   const VSEV = [['critical', 'Critical'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const;
-  const VT: Record<string, string> = { critical: 'err', high: 'warn', medium: 'reference', low: 'none' };
+  // an advisory's severity as its tone, the server's (pkg/facts States advisory.severity, RC06)
+  const VT = (sev: string) => toneOf('advisory.severity', sev);
   const vHref = (id: string) => withQ('#/vulnerabilities/' + encodeURIComponent(id), {});
-  const pkgs: FocusSpec | null = $derived(sec?.findings.length ? { center: { label: name, sub: `${plural(sec.packages, 'package')} · ${sec.format || sbom?.format || 'SBOM'}`, tone: VT[sec.findings[0].sev] ?? 'unknown', ent: 'svc:' + name }, rt: 'Packages with an advisory',
-    right: sec.findings.map((f) => ({ label: `${f.pkg || 'unknown package'} ${f.version}`.trim(), sub: `${f.id} · ${f.fix ? `fixed in ${f.fix}` : 'no fix yet'}`, tone: VT[f.sev] ?? 'unknown', href: vHref(f.id), edge: { label: f.sev, tone: VT[f.sev] ?? 'unknown', href: vHref(f.id) } })) } : null);
+  const pkgs: FocusSpec | null = $derived(sec?.findings.length ? { center: { label: name, sub: `${plural(sec.packages, 'package')} · ${sec.format || sbom?.format || 'SBOM'}`, tone: VT(sec.findings[0].sev), ent: 'svc:' + name }, rt: 'Packages with an advisory',
+    right: sec.findings.map((f) => ({ label: `${f.pkg || 'unknown package'} ${f.version}`.trim(), sub: `${f.id} · ${f.fix ? `fixed in ${f.fix}` : 'no fix yet'}`, tone: VT(f.sev), href: vHref(f.id), edge: { label: f.sev, tone: VT(f.sev), href: vHref(f.id) } })) } : null);
   const cmd = SECW.rescan;
   // RC12: the bars are the served sbom.licences rows ('<licence>: <count>'), the answer the heading counts
   const LF = $derived(fact('sbom.licences', { object: name }));
@@ -55,6 +57,6 @@ import { scanTone } from '../../data/facts.ts';
     {#if inferred}<p class="more">Declare the service and let Pacto's CI step generate the SBOM on its next build, or point <span class="mono">publish.sbom</span> at your own.</p><div class="actions"><AgentPrompt spec={declare} /></div><!-- Declare it is the page header's action -->
     {:else}<p class="more">Let Pacto's CI step generate the SBOM on its next build, or point <span class="mono">publish.sbom</span> at your own.</p>{/if}
   {:else}<dl class="kvg"><dt>SBOM</dt><dd><Sw status="ok" word="present" /> {sbom.format}</dd><dt>packages</dt><dd>{fmt(sbom.packages)}</dd><dt>vulnerabilities</dt><dd><Sw status="unknown" word="unknown" /> Pacto could not read the scan of this image, so which advisories match its packages is unknown</dd></dl>{/if}
-  {#if sbom?.licenses.length}<h3 class="h4">Licences <span class="more"><span {...figAttrs('sbom.licences', name)}><FactFig f={LF} /></span> in the SBOM</span></h3><FactList k="sbom.licences" at={{ object: name }} per={8} page="lcp" label="the licences in the SBOM of {name}">{#snippet list(rows)}{@const ls = rows.map(countedRow)}{@const top = Math.max(1, ...ls.map((l) => l.n))}<ol class="bars hb">{#each ls as l (l.id)}<li><span>{l.id}</span><span class="bar"><i style="inline-size:{(l.n / top) * 100}%"></i></span><span class="v">{l.n}</span></li>{/each}</ol>{/snippet}</FactList>{/if}
+  {#if sbom?.licenses.length}<h3 class="h4">Licences <span class="more"><span {...figAttrs('sbom.licences', name)}><FactFig f={LF} /></span> in the SBOM</span></h3><FactList k="sbom.licences" at={{ object: name }} per={8} page="lcp" label="the licences in the SBOM of {name}">{#snippet list(rows)}{@const ls = rows.map(countedRow)}{@const top = Math.max(1, ...ls.flatMap((l) => (l.n == null ? [] : [l.n])))}<ol class="bars hb">{#each ls as l (l.id)}<li><span>{l.id}</span><span class="bar">{#if l.n != null}<i style="inline-size:{(l.n / top) * 100}%"></i>{/if}</span><span class="v">{l.n ?? 'unknown'}</span></li>{/each}</ol>{/snippet}</FactList>{/if}
   {#if !inferred}<div class="actions"><button type="button" class="btn" onclick={() => void copyText(cmd, `Copied ${cmd}: run it in the CI of ${name} on its merged commit`)}>Rescan in CI</button><span class="more">copies <code class="mono">{cmd}</code></span><AgentPrompt spec={rescan} /></div>{/if}
 </Fold>

@@ -129,6 +129,13 @@ func TestFleetAuditToolReadsAnOutsidePlanRecord(t *testing.T) {
 	if p.Total != 1 || len(p.Events) != 1 {
 		t.Fatalf("page = %+v", p)
 	}
+	// RC33: a verb the Audit log does not answer is refused, naming the ones it does
+	if _, err := (fleetAuditArgs{Did: "waved"}).filter(); err == nil || !strings.Contains(err.Error(), "approved") {
+		t.Fatalf("did waved: %v", err)
+	}
+	if f, err := (fleetAuditArgs{Did: "approved, froze"}).filter(); err != nil || len(f.Verbs) != 2 {
+		t.Fatalf("did = %v, %v", f.Verbs, err)
+	}
 	e := p.Events[0]
 	if !strings.HasPrefix(e.Action, delivery.OutsidePlanActionPrefix) || e.Environment != "prod" || e.Cluster != "eu-prod" || e.Object != "orders" || e.Actor != "bob@acme.io" {
 		t.Fatalf("outside-plan event = %+v", e)

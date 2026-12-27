@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { rowText } from '../../data/factRows.ts';
+  import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import Empty from '../../kit/Empty.svelte';
@@ -44,6 +46,9 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
 
   const regs = $derived(page.registries ?? []);
   const down = $derived(regsDown(regs));
+  // the registries it could not read are the served audit.registriesUnread rows (RC12); a down registry's read dresses its time
+  const UR = $derived(fact('audit.registriesUnread', {}));
+  const downOf = $derived(new Map(down.map((d) => [d.registry, d] as const)));
   const unk = $derived(sel('reg').length > 0 && sel('reg').every((r) => down.some((d) => d.registry === r)) ? down.find((d) => d.registry === sel('reg')[0]) : undefined);
 
   // the time window the filters ask for, else the span of the log's days
@@ -113,7 +118,10 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
     return { title: 'audit referrers query', ref, digest: e.digest, cmd: 'pacto fleet audit --format ndjson', mcp: 'pacto_fleet_audit', files: [{ name: 'referrers-query.http', kind: 'query', text }] };
   });
   $effect(() => { void ev; if (ev) requestAnimationFrame(zoomUnder); });
-  const setF = (k: string, v: string) => (location.hash = withQ('#/audit', { [k]: v, ap: '', focus: '' }));
+  // each filter written by its own key (RC33: a computed key could be q or focus), clearing the page and the record open
+  const setRange = (v: string) => (location.hash = withQ('#/audit', { range: v, ap: '', focus: '' }));
+  const setFrom = (v: string) => (location.hash = withQ('#/audit', { from: v, ap: '', focus: '' }));
+  const setTo = (v: string) => (location.hash = withQ('#/audit', { to: v, ap: '', focus: '' }));
 </script>
 
 {#snippet actions()}<MenuButton label="Export" cls="aud-x" list="aud-xm"><span class="aud-xb"><b>{#if unk}Unknown{:else}<FactFig f={FE} />{/if}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters on the page. Times are on your clock, {tzLabel()}, each with its offset. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></MenuButton>{/snippet}
@@ -126,7 +134,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
     {:else if page.events?.length}<Timeline events={page.events} total={page.total} per={AUD_PER} pageKey="ap" />
     <!-- R5-13 (RC60): with no filter set, an empty log says the log is empty and why, never that filters match nothing -->
     {:else if !filtered}<Empty data-aud-empty="log" title="No event in the Audit log yet" why="The connected registries hold no Pacto record you may read yet: a publish, an approval or an operation adds the first." act={{ label: 'See the connected registries', href: '#/sources' }} />
-    {:else}<Empty data-aud-empty="1" title="No event matches these filters" why={emptyWhy} act={null}><a class="btn primary" href="#/audit" data-aud-clear="1">Clear filters</a>{#if range}<button type="button" class="btn" data-aud-anytime="1" onclick={() => setF('range', '')}>Any time</button>{/if}{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={recordHref(nearest.e.digest)}>show</a></span>{/if}</Empty>{/if}
+    {:else}<Empty data-aud-empty="1" title="No event matches these filters" why={emptyWhy} act={null}><a class="btn primary" href="#/audit" data-aud-clear="1">Clear filters</a>{#if range}<button type="button" class="btn" data-aud-anytime="1" onclick={() => setRange('')}>Any time</button>{/if}{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={recordHref(nearest.e.digest)}>show</a></span>{/if}</Empty>{/if}
   </section>
 {/snippet}
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} chains={wide?.chains ?? null} />{:else}{@render stream()}{/if}{/snippet}
@@ -138,7 +146,8 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
 {#if page.buckets?.length}<AudStrip {page} {lo} {hi} {rangeTxt} filters={filtersQ} />{/if}
 <TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters>
 <!-- R8-36: Save this view sits below the filters it saves -->
-<AudSaved views={saved} cur={curView} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span></div>{/if}
-<p class="more aud-comp" title={regs.map(registryRead).join('\n')}>Reading <FactFig f={fact('audit.registriesRead', {})} bare /> of <FactFig f={fact('audit.registries', {})} />{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>
+<AudSaved views={saved} cur={curView} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setFrom(e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setTo(e.currentTarget.value)}></label></span></div>{/if}
+<div class="aud-regs" role="group" aria-label="The registries Pacto reads"><p class="more aud-comp" title={regs.map(registryRead).join('\n')}>Reading <FactFig f={fact('audit.registriesRead', {})} bare /> of <FactFig f={fact('audit.registries', {})} /> · <FactFig f={UR} bare /> unknown, their events not counted</p>
+<FactList k="audit.registriesUnread" at={{}} per={8} page="aurp" label="the registries Pacto could not read" cls="more aud-down">{#snippet row(x)}{@const r = rowText(x)}{@const d = downOf.get(r)}<li>{r} · Unknown{d?.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}</li>{/snippet}</FactList></div>
 <!-- Back to the list is the filters' one chain toggle (aud-chainl) -->{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

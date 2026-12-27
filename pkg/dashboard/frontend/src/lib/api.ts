@@ -64,7 +64,11 @@ type JSON200<T extends OpsWith200> =
 
 export type ProductOverview = JSON200<'fleet-overview'>;
 export type ProductEntityList = JSON200<'fleet-entities'>;
-export type ProductEntityDetail = JSON200<'fleet-entity-detail'>;
+type RawEntityDetail = JSON200<'fleet-entity-detail'>;
+// RC10: who calls a service is the served service.callers (pkg/facts Callers), each caller with how it reads; the
+// detail's declared dependents are one part of it, so the client's view of a service detail has none to read as a
+// caller set of its own (callers.one.arch.test.ts holds it with the real types)
+export type ProductEntityDetail = Omit<RawEntityDetail, 'service'> & { service?: Omit<NonNullable<RawEntityDetail['service']>, 'dependents' | 'dependentsStatus'> };
 export type ProductNeighborhood = JSON200<'fleet-neighborhood'>;
 export type ProductAttentionList = JSON200<'fleet-attention'>;
 export type ProductImpact = JSON200<'fleet-impact-post'>;
@@ -128,8 +132,15 @@ export type ProductOfferingVersions = JSON200<'fleet-versions'>;
 // .promotions, .changeFailures, .leadTime) are not on the client's stats answer. A page reads them through fact() alone, so
 // a tile and the answer beside it are never the fact and a stats total of one figure: the type is the guard, a read of
 // totals.gates or delivery.promotions does not compile. The buckets (a figure per week, which no fact serves) stay.
+// The totals keep only what is not a window count (the per-environment delivery rows): a total the server adds later is
+// left out until a fact serves it, never read beside one (metric.breaking, .consumersProtected, .consumersUnchecked).
+// RC13 (lane factunion debt): nor are the window's figures per bucket and per service. A bucket's gate verdicts are the
+// served metric.verdictsByBucket and the services caught BREAKING metric.breakingByService, so a weekly bar and the tile
+// above it, a services list and the BREAKING figure, read one definition: a bucket keeps its span and its coverage record
+// (no fact serves those), a service row its name and its page.
 type RawStats = JSON200<'get-stats'>;
-export type ProductStats = Omit<RawStats, 'totals' | 'delivery'> & { totals?: Omit<NonNullable<RawStats['totals']>, 'gates' | 'changes'>; delivery: Pick<RawStats['delivery'], 'environments'> };
+export type ProductStats = Omit<RawStats, 'totals' | 'delivery' | 'buckets' | 'services'> & { totals?: Pick<NonNullable<RawStats['totals']>, 'environments'>; delivery: Pick<RawStats['delivery'], 'environments'>;
+  buckets: Omit<NonNullable<RawStats['buckets']>[number], 'metrics'>[] | null; services: Pick<NonNullable<RawStats['services']>[number], 'label' | 'href' | 'note'>[] | null };
 export type AuditPage = JSON200<'get-audit'>;
 export type AuditQuery = NonNullable<operations['get-audit']['parameters']['query']>;
 export type AuditVerifyAnswer = JSON200<'verify-audit-event'>;

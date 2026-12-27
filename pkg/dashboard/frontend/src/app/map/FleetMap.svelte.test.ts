@@ -12,6 +12,7 @@ import { focus, exitFocus, setFocus } from './focus.svelte.ts';
 import { loadFocus } from '../data/api/entity.ts';
 import { measure } from '../kit/focus.ts';
 import { api } from '../../lib/api.ts';
+import { serveFacts } from '../data/facts.testkit.ts';
 import { resetCore } from '../data/core.ts';
 import { att } from '../data/attention.svelte.ts';
 
@@ -35,13 +36,16 @@ beforeEach(() => {
   // the queue beside the map draws the attention model, read from the same attention list the map is given
   resetCore(); att.input = null; att.acted = [];
   vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [item('payments-0'), item('cart', 'warning')] } as never);
+  // the served To do the queue lists (RC02): both problems are the reader's to fix
+  serveFacts({ 'todo.fix': { total: 2, known: true, rows: ['range:payments-0', 'range:cart'], unit: 'problem' }, 'todo.decide': { total: 0, known: true, rows: [], unit: 'decision' }, 'todo.review': { total: 0, known: true, rows: [], unit: 'review' } });
 });
 afterEach(() => { done(); exitFocus(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const VP = { w: 800, h: 500 };
 const item = (svc: string, sev = 'error') => ({ code: 'X', category: 'out-of-range', severity: sev, service: svc, summary: 'its range excludes the provider', entity: { key: `service:${svc}`, label: svc } });
-const model = (name: string, callers: string[] = []) => ({ name, key: name, domain: 'payments', team: 'pay', state: 'ok', version: '1.0.0', callers: { key: 'service.callers', object: name }, callerDress: Object.fromEntries(callers.map((c) => [c, { state: 'ok', domain: 'shop', recon: 'both' }])), deps: [], claims: [], targets: [], problems: [] });
+// the service model as loadFocus answers it: its callers are the served service.callers (serveFacts), never a list it carries
+const model = (name: string) => ({ name, key: name, domain: 'payments', team: 'pay', state: 'ok', version: '1.0.0', callers: { key: 'service.callers', object: name }, deps: [], claims: [], targets: [], problems: [] });
 async function mountView(props: Record<string, unknown> = {}, over: Parameters<typeof mapAnswer>[1] = {}) {
   const answer = mapAnswer('snap-1', over);
   const map = vi.fn(async (q: { scope?: string }) => (q.scope ? mapAnswer('snap-1', { groups: answer.groups!.slice(0, 1) }) : answer));
@@ -100,7 +104,7 @@ describe('the fleet view', () => {
   });
 
   it('opens the 3D neighbourhood of the service under a click, with Whole fleet › domain › service', async () => {
-    vi.mocked(loadFocus).mockResolvedValue(model('payments-0', ['web']) as never);
+    vi.mocked(loadFocus).mockResolvedValue(model('payments-0') as never);
     const { target, cv, at } = await mountView();
     click(cv!, at(0, 0)); // payments-0 sits on the payments group's centre
     await vi.waitFor(() => expect(target.querySelector('.graph > .iso-stage')).not.toBeNull());
@@ -120,7 +124,7 @@ describe('the fleet view', () => {
   it('lists the problems of the whole fleet; a selected node filters the list to it and offers its page', async () => {
     const { target } = await mountView();
     await vi.waitFor(() => expect(names(target, '#me-queue .mq-t b')).toEqual(expect.arrayContaining(['payments-0', 'cart'])));
-    setFocus(model('payments-0', ['cart']) as never);
+    setFocus(model('payments-0') as never);
     flushSync();
     await vi.waitFor(() => expect(names(target, '#me-queue .mq-t b')).toEqual(['payments-0']));
     expect(target.querySelector('#mapwrap')?.getAttribute('data-focus')).toBe('payments-0');

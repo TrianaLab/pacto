@@ -34,7 +34,7 @@ export function offlineService(d: Details): ServiceModel {
     kind: 'service', name: d.name, key: d.name, team: d.owner?.team ?? '', domain: d.domain ?? '', version: d.version, summary: d.summary ?? '',
     contacts: (d.owner?.contacts ?? []).map((c) => ({ type: c.type, value: c.value, purpose: c.purpose ?? '' })), contactsTruncated: false,
     status: null, state: complianceTone(d.contractStatus), meta: META,
-    callers: { key: 'service.callers', object: d.name }, callerDress: {}, hiddenConsumers: 0, deps: depsOf(d), targets: [], completeness: [], sources: [{ key: d.source, label: d.source, status: 'unknown' }],
+    callers: { key: 'service.callers', object: d.name }, hiddenConsumers: null, deps: depsOf(d), targets: [], completeness: [], sources: [{ key: d.source, label: d.source, status: 'unknown' }],
     capabilities: [], limitations: [], offering: d.offering, problems: [], problemsTotal: 0, code: codeOf(d),
     envs: envs(d), envTotal: d.environments?.length ?? 0, claims: [], sbom: null, aud: NONE, wins: [],
     workload: '', observed: null, stages: null, ladders: null, runs: null, budgets: null, cost: null, obsUrl: '', security: null,
@@ -63,7 +63,7 @@ export function offlineContract(d: Details): ContractModel {
     accepted: [], fields: null, fieldsHidden: 0, aud: NONE,
     // a static export reads no acceptance records, targets or bundle: unknown, never none
     acceptedBreaks: null, acceptedBreaksHidden: 0, acceptedWhy: 'A static export carries no bundle',
-    workload: '', observed: [], state: null, capabilities: [], checks: [], policies: [], limitations: [], limitationsTotal: 0, publish: null,
+    workload: '', observed: [], state: null, capabilities: [], checks: [], policies: [], limitations: [], publish: null,
   };
 }
 

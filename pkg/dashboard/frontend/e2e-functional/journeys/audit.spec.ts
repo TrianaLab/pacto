@@ -1,7 +1,7 @@
 // The blind audit's journey and invariant gaps (#600 M12c, docs: blind audit 2026-12-03, suite changes 7, 8 and 11):
 // each check drives a flow to its end state, compares the same fact in two places or reads the demo's data through the
 // API, and names the DEFECTS.md row of the finding it catches. Titled per use case so gate.mjs counts them.
-import { teamKey } from '../../src/lib/team.ts';
+import { isTeamKey, teamKey } from '../../src/lib/team.ts';
 import { type Page } from '@playwright/test';
 import { test, expect, open, view, api, settled, title, act as actIn, publishes } from './lib';
 
@@ -306,7 +306,7 @@ test.describe('UC-OWNERS', () => {
     // the teams a person reads (Home's Showing, Delivery, Metrics): the owners that answer for a service today, a team
     // and a DRI being two identities even when they share a name (owners.spec.ts keeps partner-integrations apart)
     const owners: { key: string; label?: string; services?: number }[] = (r.body?.items ?? r.body?.entities ?? []);
-    const names = owners.filter((e) => (e.services ?? 0) > 0 && e.key.startsWith('team:')).map((e) => e.label ?? '').filter(Boolean);
+    const names = owners.filter((e) => (e.services ?? 0) > 0 && isTeamKey(e.key)).map((e) => e.label ?? '').filter(Boolean);
     const norm = teamKey;
     const groups = new Map<string, string[]>(); for (const n of names) groups.set(norm(n), [...(groups.get(norm(n)) ?? []), n]);
     const aliases = [...groups.values()].filter((g) => g.length > 1).map((g) => g.sort().join(' = '));

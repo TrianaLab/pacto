@@ -1,7 +1,7 @@
 <script lang="ts">
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
-  import { checkedRow, keyedRow } from '../../data/factRows.ts';
+  import { checkedRow, keyedRow, rowText } from '../../data/factRows.ts';
   import { figAttrs } from '../../data/figures.ts';
   // viewTarget: one running workload against the revision it runs. Findings name the contract path they
   // contradict; coverage says how many checks ran, and unknown never counts as compliant.
@@ -29,12 +29,15 @@
 
   const exact = $derived(m.revisionMatch === 'exact');
   const replicas = $derived(m.runtime.find((r) => r.key === 'replicas')?.value);
-  const has = (code: string) => m.findings.some((f) => f.code === code);
+  // the image's digest mismatch is the served finding count of that code on this target (RC06): unread or unknown is unknown,
+  // never fine, whatever the findings the page holds
+  const DM = $derived(fact('target.findingsCode', { object: `${m.key}|IMAGE_DIGEST_MISMATCH` }));
+  const imageTone = $derived(DM.state === 'known' ? (DM.total ? 'err' : 'ok') : 'unknown');
   const spec = $derived({
     center: { label: m.name, sub: `${m.tkind} · ${complianceWord(m.comp)}`, tone: TT(m.comp) },
     lt: 'Declared', rt: 'Observed',
     left: m.service ? [{ label: `${m.service} ${m.version}`.trim(), sub: `revision match ${m.revisionMatch}`, tone: exact ? 'ok' : 'unknown', href: m.version ? `#/services/${encodeURIComponent(m.service)}/v/${m.version}` : detailHref('svc', m.service), edge: { label: 'declares' } }] : [],
-    right: m.runtime.map((r): FocusNode => ({ label: `${r.key} ${r.value.split('@')[0].split('/').pop()}`, sub: r.value, tone: (r.key === 'image' && has('IMAGE_DIGEST_MISMATCH') ? 'err' : 'ok'), edge: { label: 'runs' } })).concat(
+    right: m.runtime.map((r): FocusNode => ({ label: `${r.key} ${r.value.split('@')[0].split('/').pop()}`, sub: r.value, tone: r.key === 'image' ? imageTone : 'ok', edge: { label: 'runs' } })).concat(
       // the drawing never reads all fine beside a target that is not (flow audit B4): its findings stand as one node, in the
       // worst finding's tone, that opens the list
       m.findings.length ? [{ label: factSaid(NF), sub: factSaid(NK), tone: NE.state === 'known' && NE.total ? 'err' : NW.state === 'known' && NW.total ? 'warn' : 'unknown', href: '#t-find', edge: { label: 'contradicts' } }] : []),
@@ -51,8 +54,8 @@
 <div class="folds">
   <Fold id="t-find" title="Conformance findings" summary={m.findings.length ? `${factSaid(NF)} of ${factSaid(NK)}` : 'none'} open>
     <!-- RC12: the kinds and the findings are pages of the served target.findingKinds and target.findings rows (kit/FactList) -->
-    <FactList k="target.findingKinds" at={o} page="tkp" label="the kinds of finding of {m.name}" tag="div" cls="chips">{#snippet row(c)}<span class="chipl" data-code={c}>{said(c)} <FactFig f={fact('target.findingsCode', { object: `${m.key}|${c}` })} bare /></span>{/snippet}</FactList>
-    <FactList k="target.findings" at={o} per={10} page="tfp" label="findings">{#snippet row(r)}{@const c = checkedRow(r)}{@const f = m.findings.find((y) => y.severity === c.severity && y.code === c.code && y.message === c.message)}<li data-code={c.code}><span class="k"><Sw status={c.severity} word={c.severity} /> {said(c.code)}</span><span title={f?.path}>{f?.path ?? ''}</span><span style="grid-column:span 2" title={c.message}>{c.message}</span>{#if m.service}{@const st = checkStepOf({ code: c.code, env: m.ns, subject: f?.subject }, m.service)}<a style="grid-column:span 2" href={st.href} data-fix={st.flow}>{st.label}</a>{/if}</li>{/snippet}</FactList>
+    <FactList k="target.findingKinds" at={o} page="tkp" label="the kinds of finding of {m.name}" tag="div" cls="chips">{#snippet row(r)}{@const c = rowText(r)}<span class="chipl" data-code={c}>{said(c)} <FactFig f={fact('target.findingsCode', { object: `${m.key}|${c}` })} bare /></span>{/snippet}</FactList>
+    <FactList k="target.findings" at={o} per={10} page="tfp" label="findings">{#snippet row(r)}{@const c = checkedRow(r)}{@const f = m.findings.find((y) => y.severity === c.severity && y.code === c.code && y.message === c.message)}<li data-code={c.code}><span class="k"><Sw status={c.severity} word={c.severity} /> {said(c.code)}</span><span title={f?.path}>{f ? f.path : 'field not listed here'}</span><span style="grid-column:span 2" title={c.message}>{c.message}</span>{#if m.service}{@const st = checkStepOf({ code: c.code, env: m.ns, subject: f?.subject }, m.service)}<a style="grid-column:span 2" href={st.href} data-fix={st.flow}>{st.label}</a>{/if}</li>{/snippet}</FactList>
   </Fold>
   {#if m.coverage}<Fold id="t-cov" title="Coverage" summary="{m.coverage.evaluated} of {m.coverage.required} checks evaluated"><div class="meter" role="img" aria-label="{m.coverage.evaluated} of {m.coverage.required} evaluated"><i class={m.coverage.evaluated < m.coverage.required ? 'low' : ''} style="inline-size:{(m.coverage.evaluated / Math.max(1, m.coverage.required)) * 100}%"></i></div><p class="more">Some checks could not run: no source reports them. Unknown never counts as compliant.</p></Fold>{/if}
   <Fold id="t-rt" title="Observed runtime" summary="{m.tkind} · {replicas ?? 'unknown'} replicas · as of {asOfText(m.evidenceAt)}"><dl class="kvg">{#each m.runtime as r (r.key)}<dt>{r.key}{#if r.key === 'image'}{' '}<Pmk prov="observed" />{/if}</dt><dd>{#if r.key === 'image'}<Copyable full={r.value} />{:else}{r.value}{/if}</dd>{/each}<dt>observed</dt><dd>{asOfText(m.evidenceAt)}{m.source ? ` by ${m.source}` : ''}</dd></dl></Fold>

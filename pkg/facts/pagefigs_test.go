@@ -2,6 +2,8 @@ package facts_test
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
@@ -102,6 +104,7 @@ func checkServiceFigures(t *testing.T, q *fleet.Query, get pageFact, sv *fleet.S
 	if f := get("service.sources", sv.Name); f.Total != d.Service.Sources.Total {
 		t.Errorf("service.sources %s = %d, sources %d", sv.Name, f.Total, d.Service.Sources.Total)
 	}
+	checkServicePlaces(t, get, sv.Name, d.Service.Deployments.Total)
 	obs, none := get("service.environmentsObserved", sv.Name).Total, get("service.targetsNoEnvironment", sv.Name).Total
 	if (obs == 0 && none == 0) != (d.Service.Deployments.Total == 0) {
 		t.Errorf("%s: %d observed environments and %d targets without one over %d targets", sv.Name, obs, none, d.Service.Deployments.Total)
@@ -207,4 +210,61 @@ func TestTeamDomains(t *testing.T) {
 		return
 	}
 	t.Fatal("no owned service with a domain")
+}
+
+// checkServicePlaces holds the service page's Targets fold to one population (RC12-unpaged-rows): the clusters its By
+// cluster facet offers count, through service.targetsOn, every target once; the places By Stage and cluster lists count
+// every target once, their state counts within them; and the observed environments name a target that is the service's.
+func checkServicePlaces(t *testing.T, get pageFact, name string, targets int) {
+	t.Helper()
+	on := 0
+	for _, c := range get("service.clusters", name).Rows {
+		on += get("service.targetsOn", name+"@"+c).Total
+	}
+	if on != targets {
+		t.Errorf("%s: its clusters count %d targets through service.targetsOn, service.targets %d", name, on, targets)
+	}
+	placed := 0
+	for _, r := range get("service.placements", name).Rows {
+		f := strings.Split(r, "\t")
+		if len(f) != 8 {
+			t.Fatalf("%s: placement row %q has %d fields", name, r, len(f))
+		}
+		n, _ := strconv.Atoi(f[4])
+		nc, _ := strconv.Atoi(f[5])
+		w, _ := strconv.Atoi(f[6])
+		u, _ := strconv.Atoi(f[7])
+		if n < 1 || nc+w+u > n || f[3] == "" {
+			t.Errorf("%s: placement row %q", name, r)
+		}
+		placed += n
+	}
+	if placed != targets {
+		t.Errorf("%s: its places count %d targets, service.targets %d", name, placed, targets)
+	}
+	all := get("service.targets", name).Rows
+	for _, r := range get("service.environmentsObserved", name).Rows {
+		if f := strings.Split(r, "\t"); len(f) != 3 || f[0] == "" || !slices.Contains(all, f[2]) {
+			t.Errorf("%s: observed environment row %q names no target of it", name, r)
+		}
+	}
+}
+
+// TestSourceNamespaces holds source.namespaces to every namespace each source of the snapshot read, never the sources
+// read's list capped at fleet.MaxSourceNamespaces: the Namespaces fold of a source's page counts and pages these.
+func TestSourceNamespaces(t *testing.T) {
+	in, _, _ := everyKeyFleet(t)
+	srcs := in.Q.SnapshotForSerialization().Sources
+	if len(srcs) == 0 {
+		t.Fatal("the fleet reads no source")
+	}
+	for _, src := range srcs {
+		f, err := facts.Compute(in, "source.namespaces", facts.Scope{Object: src.ID})
+		if err != nil || f.Total != len(src.Namespaces) {
+			t.Errorf("%s: %d namespaces (%v), the source read %d", src.ID, f.Total, err, len(src.Namespaces))
+		}
+	}
+	if f, _ := facts.Compute(in, "source.namespaces", facts.Scope{Object: "no-such-source"}); f.Total != 0 {
+		t.Errorf("a source the snapshot holds not reads %d namespaces", f.Total)
+	}
 }

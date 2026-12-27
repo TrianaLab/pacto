@@ -1,19 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { statusClass, actorWord } from './format.ts';
-
-describe('statusClass', () => {
-  it('maps Compliant to ok', () => expect(statusClass('Compliant')).toBe('ok'));
-  it('maps Warning to warn', () => expect(statusClass('Warning')).toBe('warn'));
-  it('maps NonCompliant to err', () => expect(statusClass('NonCompliant')).toBe('err'));
-  it('maps Invalid to err', () => expect(statusClass('Invalid')).toBe('err'));
-  // One state, one colour. Unknown was blue here, amber in the distribution legend and
-  // grey on the graph canvas -- three renderings on one screen. Neutral is the answer,
-  // drawn as the hatch wherever it is a fill: never a status tone and never green.
-  it('maps Unknown to neutral, the same tone the legends and the graph draw it in', () => expect(statusClass('Unknown')).toBe('neutral'));
-  it('maps Reference to reference', () => expect(statusClass('Reference')).toBe('reference'));
-  it('maps NotEvaluated to neutral', () => expect(statusClass('NotEvaluated')).toBe('neutral'));
-  it('maps undefined to neutral', () => expect(statusClass(undefined)).toBe('neutral'));
-});
+import { actorWord } from './format.ts';
 
 describe('plural', () => {
   it('matches the noun to the figure', async () => {

@@ -53,7 +53,7 @@ describe('the catalog pages', () => {
 
   it('Add to a service: a card only where Request works, the rest folded under Not available to you with whom to ask (M16 phase 10)', async () => {
     // the fold's figures are the served catalog facts (pkg/facts offerings.*), as the Go handler answers the demo
-    serveFacts({ 'offerings.declared': { total: 2, known: true, rows: ['postgresql', 'kafka'], unit: 'offering' }, 'offerings.requestable': { total: 1, known: true, rows: ['postgresql'], unit: 'offering' }, 'offerings.unavailable': { total: 1, known: true, rows: ['kafka'], unit: 'offering' }, 'offerings.found': { total: 1, known: true, rows: ['found'], unit: 'offering' }, 'offerings.notAvailable': { total: 2, known: true, rows: ['kafka', 'found'], unit: 'offering' } });
+    serveFacts({ 'offerings.declared': { total: 2, known: true, rows: ['postgresql', 'kafka'], unit: 'offering' }, 'offerings.requestable': { total: 1, known: true, rows: ['postgresql'], unit: 'offering' }, 'offerings.unavailable': { total: 1, known: true, rows: ['kafka'], unit: 'offering' }, 'offerings.found': { total: 1, known: true, rows: ['found'], unit: 'offering' }, 'offerings.notAvailable': { total: 2, known: true, rows: ['kafka', 'k/xbucket'], unit: 'offering' } });
     show('#/offerings', { catalog: { ...cat, offerings: [...cat.offerings, off({ n: 'kafka', key: 'kafka', owner: 'streaming', requestable: false })] }, mine: new Set(['gifts']) });
     const cards = [...document.querySelectorAll('.offcards article')];
     expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql']);
@@ -63,7 +63,7 @@ describe('the catalog pages', () => {
     await settle();
     const fold = document.querySelector('[data-not-available]')!;
     expect(fold.querySelector('summary')?.textContent).toBe('Not available to you: 2 offerings (1 declared, 1 Pacto found running)');
-    expect([...fold.querySelectorAll('li .s')].map((x) => x.textContent)).toEqual(['found running, not offered yet: ask team platform to offer it', 'ask team streaming for access']);
+    expect([...fold.querySelectorAll('li .s')].map((x) => x.textContent)).toEqual(['ask team streaming for access', 'found running, not offered yet: ask team platform to offer it']);
     expect(document.querySelector('[data-partial]')?.textContent).toContain('an item missing here is unknown');
     // consumer only: making offerings is Build's, one link under the purpose (cold test 9, C18); no table, no Audit log, no New offering
     expect(document.querySelector('.off-foot a')?.getAttribute('href')).toBe('#/build/catalog');
@@ -149,9 +149,8 @@ describe('the catalog pages', () => {
     expect(document.querySelectorAll('.offcards > article')).toHaveLength(2);
     expect(document.querySelector('.pager:not([data-key="nap"])'), 'no pager of cards; the fold pages its own rows (audit r3 W31)').toBeNull();
     expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you: 299 offerings (298 declared, 1 Pacto found running)');
-    expect(document.querySelector('[data-not-available-more]')?.textContent).toBe('and 198 more of the 300 offerings declared');
-    // the rest opens a list, never a command (flow audit B8)
-    expect(document.querySelector('[data-not-available-more] a')?.getAttribute('href')).toBe('#/build/catalog');
+    // the fold lists the served offerings.notAvailable rows, paged on the server: the 299 it counts, never the 100 read here
+    expect(document.querySelector('[data-not-available] .pager, [data-not-available] [data-key="nap"]'), 'its pager pages all 299').not.toBeNull();
   });
 
   it('an interface is edited where an offering implements it: Change owner, Retire, Delete and Import an adapter (M16 phase 9)', async () => {

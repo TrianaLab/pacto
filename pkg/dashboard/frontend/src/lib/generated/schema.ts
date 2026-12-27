@@ -14346,8 +14346,11 @@ export interface components {
             findings: components["schemas"]["ProductAttributedFindingsPreview"];
             /** Format: int64 */
             hiddenDependencies?: number;
-            /** Format: int64 */
-            hiddenDependents?: number;
+            /**
+             * Format: int64
+             * @description The callers of this service your permissions hide, never named; 0 when none is hidden
+             */
+            hiddenDependents: number;
             /**
              * Format: int64
              * @description At least this many resources this service uses come from providers you may not see; counted from your own contract and reports, never named
@@ -16442,6 +16445,8 @@ export interface operations {
                 verdict?: string[] | null;
                 /** @description Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one */
                 environment?: string[] | null;
+                /** @description Verbs, comma-separated: the events a person asks about as who did them (who approved), each verb the actions its writers record (auditlog.Verbs) */
+                did?: ("approved" | "deleted" | "deployed" | "froze" | "promoted" | "published" | "rejected" | "signed" | "unfroze")[] | null;
                 /** @description RFC 3339 time, inclusive */
                 since?: string;
                 /** @description RFC 3339 time, exclusive */
@@ -16511,6 +16516,8 @@ export interface operations {
                 verdict?: string[] | null;
                 /** @description Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one */
                 environment?: string[] | null;
+                /** @description Verbs, comma-separated: the events a person asks about as who did them (who approved), each verb the actions its writers record (auditlog.Verbs) */
+                did?: ("approved" | "deleted" | "deployed" | "froze" | "promoted" | "published" | "rejected" | "signed" | "unfroze")[] | null;
                 /** @description RFC 3339 time, inclusive */
                 since?: string;
                 /** @description RFC 3339 time, exclusive */
@@ -19415,8 +19422,8 @@ export interface operations {
                 service?: string;
                 /** @description With service: one data box of it, a metric over that box's own runs */
                 configuration?: string;
-                /** @description A metric's window (default 30d); month is the calendar month to date, from its first day in UTC */
-                window?: "7d" | "30d" | "90d" | "month";
+                /** @description A metric's window (default 30d); 1d is the last 24 hours; month is the calendar month to date, from its first day in UTC; <window>/<n> is its n-th bucket, oldest first (a day of 7d, else a week), as the stats answer's buckets part it */
+                window?: string;
                 /** @description Rows each fact lists, -1 for every row; total always counts them all */
                 rows?: number;
                 /** @description The first row each fact lists: a list under a figure pages the rows of that same answer */

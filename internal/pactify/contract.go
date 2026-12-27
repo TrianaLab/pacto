@@ -982,12 +982,13 @@ func joinInts(ns []int) string {
 
 // OwnerHint says what is wrong with team as owner.team, "" when nothing is.
 // owner.team is the team's bare name, such as billing, usually the team label
-// on its workloads; a team/ or teams/ prefix only repeats that it is a team.
+// on its workloads; a team prefix or suffix only repeats that it is a team, and
+// Pacto reads the team in contract.TeamName's one form (RC38), so the hint names
+// that form, never a second reading of its own.
 func OwnerHint(team string) string {
-	for _, prefix := range []string{"team/", "teams/"} {
-		if rest, ok := strings.CutPrefix(strings.ToLower(team), prefix); ok && rest != "" {
-			return fmt.Sprintf("owner %q starts with %s: owner.team is the team's bare name, so write %q", team, prefix, team[len(prefix):])
-		}
+	name := contract.TeamName(team)
+	if name == "" || name == team {
+		return ""
 	}
-	return ""
+	return fmt.Sprintf("owner %q repeats that it is a team: owner.team is the team's bare name, so write %q", team, name)
 }

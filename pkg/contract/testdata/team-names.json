@@ -23,6 +23,10 @@
     ["team:team-payments", "payments"],
     ["team-team", "team"],
     ["payments-team-team", "payments"],
+    ["teams/risk", "risk"],
+    ["Teams/Risk", "risk"],
+    ["teams-platform", "teams-platform"],
+    ["team/teams/x", "x"],
     ["", ""]
   ]
 }

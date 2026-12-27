@@ -30,8 +30,8 @@ export function deliverOf(svc: string, stages: readonly string[] | null, runs: r
   return deliverWords(stages, takes);
 }
 // the next step of a builder change: the blocks the service starts using once its new version is delivered
-export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; envs: readonly string[]; svc: string; me?: string; runsAs?: string }): Step[] {
-  const added = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === o.me).map((e) => node(c, e.to)).filter((n) => !!n);
+export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; envs: readonly string[]; svc: string; svcId?: string; runsAs?: string }): Step[] {
+  const added = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === o.svcId).map((e) => node(c, e.to)).filter((n) => !!n);
   // every change that moves the version has the step, whatever it adds (minor 6, cold test 11: the route review had none)
   if (!o.ver) return [];
   // a backup is the catalog's backup family (data, never a block name)

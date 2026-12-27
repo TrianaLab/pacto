@@ -4,6 +4,7 @@ import type { ProductImpact } from '../../../lib/api.ts';
 import type { Tally } from '../../data/api/changes.ts';
 import { endpointWords } from '../../kit/human.ts';
 import { possessive } from '../../kit/words.ts';
+import { toneOf, wordOf } from '../../data/states.ts';
 
 export const chgHref = (n: string) => `#/services/${encodeURIComponent(n)}/changes`;
 // svcTabs: a service page's tabs (#600 M16 phase 7), Overview | Changes | History | Cost; Changes is its own address
@@ -52,8 +53,9 @@ export const changeText = (c: Change) => {
 export const changesLine = (cs: Change[], total = cs.length) => (cs[0] ? changeText(cs[0]) + (total > 1 ? ` and ${total - 1} more` : '') : '');
 export const isBreaking = (c: Change) => /^(breaking|potential)/i.test(c.classification);
 
-export const GATE: Record<string, [string, string]> = { blocked: ['Blocked', 'err'], unverified: ['Unverified', 'unk'], clear: ['Clear', 'ok'] };
+// impactGate: a change's impact gate as its word and its chip's class, the server's (pkg/facts States impact.gate, RC06)
+export const impactGate = (gate: string): [string, string] => [wordOf('impact.gate', gate), toneOf('impact.gate', gate)];
 // gateOf: the verdict a reader sees, counted on the consumers the answer lists: an incompatible one blocks whatever the
 // gate says, so the page never reads Clear beside a caller it breaks; otherwise the gate's own word
-export const gateOf = (gate: string, n: Pick<Tally, 'inc'>): [string, string] => (n.inc ? GATE.blocked : GATE[gate] ?? ['Unknown', 'unk']);
+export const gateOf = (gate: string, n: Pick<Tally, 'inc'>): [string, string] => impactGate(n.inc ? 'blocked' : gate);
 export const EFFECT: Record<string, string> = { breaks: 'Breaks', 'may-degrade': 'May degrade', attention: 'Problem', unknown: 'Unknown' };

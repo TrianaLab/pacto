@@ -4,6 +4,7 @@
  * does NOT compile; if one ever compiled again, the unused directive would itself fail lint. It runs no code.
  */
 import { fact, factNow, factSaid, factMore, type Fact, type FactKnown } from './fact.svelte.ts';
+import { claimOfRow } from './factRows.ts';
 
 declare const f: Fact;
 
@@ -41,9 +42,17 @@ export const promotions = stats.delivery.promotions;
 export const lead = stats.delivery.leadTime.p50Seconds;
 // @ts-expect-error the change failures of the window are metric.changeFailures
 export const failures = stats.delivery.changeFailures;
-// what no fact serves stays: the environments the delivery figures pool, a figure per week
-export const pooled = stats.delivery.environments;
+// @ts-expect-error the consumers the blocked changes held back are metric.consumersProtected
+export const protectedN = stats.totals?.consumersProtected.count;
+// @ts-expect-error the changes caught BREAKING are metric.breaking
+export const breaking = stats.totals?.breakingCaught.distinct;
+// @ts-expect-error a bucket's verdicts are metric.clear, .unverified and .blocked over its bucket (window <window>/<n>)
 export const weekly = stats.buckets?.[0]?.metrics?.gates.blocked;
+// @ts-expect-error a service's changes caught BREAKING are metric.breakingByService
+export const perService = stats.services?.[0]?.metrics.breakingCaught.distinct;
+// what no fact serves stays: the environments the delivery figures pool, a bucket's span and coverage record
+export const pooled = stats.delivery.environments;
+export const span = stats.buckets?.[0]?.days;
 
 // RC60: a step's gates still read, or that Pacto cannot tell, are no step without gates (five callers wrote
 // `stepGates(..) ?? []` and drew loading as "no gate")
@@ -53,3 +62,25 @@ export const noGate: import('./api/delivery.ts').Gate[] = stepGates('main', 'sta
 // @ts-expect-error a step's gates are read only once known
 export const gateCount = stepGates('main', 'staging', 'prod').gates.length;
 export const gatesKnown = ((g) => (g.state === 'known' ? g.gates.length : undefined))(stepGates('main', 'staging', 'prod'));
+
+// RC12 (lane factunion debt): a fact's row is read by data/factRows.ts alone. A row has no string method, so no page cuts
+// one itself, whatever wraps it (data/api/entity.ts split service.claims rows; ServiceBuilder split service.versionStates)
+declare const kf: FactKnown;
+// @ts-expect-error a row is no string: a split of it is a reader of data/factRows.ts
+export const split = kf.rows[0].split('\t');
+// @ts-expect-error nor does a ternary over the rows hand out strings
+export const viaTernary = (f: Fact) => (f.state === 'known' ? f.rows : []).map((r) => r.startsWith('preview:'));
+// @ts-expect-error nor a function that takes rows as strings
+export const asStrings: readonly string[] = kf.rows;
+// @ts-expect-error a FactList's row snippet hands its row over as a row
+export const rowSnippet: NonNullable<import('svelte').ComponentProps<typeof import('../kit/FactList.svelte').default>['row']> = null as unknown as import('svelte').Snippet<[string, number]>;
+export const read = kf.rows.map(claimOfRow).map((c) => c.offering);
+
+// RC60/RC10 (lane factunion debt): a served ladder carries no gates, so no page reads a step's gates beside stepGates
+// (the Code view, the hover preview and a raise's readiness gate read Ladder.gates from the environments read)
+declare const served: import('./api/delivery.ts').Ladder;
+// @ts-expect-error a served step's gates are read by stepGates (gatesOfStep), never off the ladder
+export const offLadder = served.gates;
+// the platform map a person edits holds its own (the builder, an open draft)
+declare const edited: import('./api/delivery.ts').MapLadder;
+export const ofDocument = edited.gates;

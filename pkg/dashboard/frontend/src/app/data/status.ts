@@ -18,12 +18,8 @@ export const STATUS_PARTS = ['published', 'approved', 'delivered', 'observed', '
 // "<env>: published=OK delivered=Problem observed=Unknown conformant=OK", each part from its own fact (the registry's
 // revisions, the Stage's applied version, the version a target reports, its compliance; approved: the Stage applied it, or a
 // decision waits for a person to move it there). This module only reads it into words; no caller assembles the facts.
-const TRI: Record<string, Tri> = { OK: 'OK', Problem: 'Problem', Unknown: "Can't tell" };
-export function resolvedOf(row: string): Resolved {
-  const [env, rest = ''] = row.split(': ');
-  const part = (k: string): Tri => TRI[new RegExp(`\\b${k}=(\\w+)`).exec(rest)?.[1] ?? ''] ?? "Can't tell";
-  return { env, published: part('published'), approved: part('approved'), delivered: part('delivered'), observed: part('observed'), conformant: part('conformant') };
-}
+export { resolvedOf } from './factRows.ts';
+import { resolvedOf } from './factRows.ts';
 // servedStatus: the served record of one environment from a status.perEnv fact, null while it is read or when Pacto reads
 // none for that environment
 export const servedStatus = (f: ServedFact | null | undefined, env: string): Resolved | null =>
@@ -43,7 +39,7 @@ export const NOT_REPORTED = 'no target reports where it runs yet';
 // the registered fact (factRegistry.ts): a revision's state per environment, one set of status words on every surface
 import type { Fact } from './factRegistry.ts';
 import type { Fact as ServedFact } from './fact.svelte.ts';
-export const FACT: Fact = { id: 'status.perEnv', kind: 'status', selector: 'data/status.ts#resolvedOf', read: 'facts', surfaces: ['data-st-env', 'data-runs'] };
+export const FACT: Fact = { id: 'status.perEnv', kind: 'status', selector: 'data/factRows.ts#resolvedOf', read: 'facts', surfaces: ['data-st-env', 'data-runs'] };
 
 // pactoStageSaid: one of Pacto's own Stages as its switch reads it: verified (ok) or not verified yet (unknown)
 export const pactoStageSaid = (s: { verified?: boolean; version?: string }) => { const v = String(!!s.verified); return { status: toneOf('pactoStage.verified', v), word: `${s.version || 'version unknown'} ${wordOf('pactoStage.verified', v)}` }; };

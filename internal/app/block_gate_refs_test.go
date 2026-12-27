@@ -84,9 +84,12 @@ func TestGateNamesOnlyWhatSettingsHold(t *testing.T) {
 	if p := gatePlan(t, e, approval); len(p.Refusals) != 1 || p.Refusals[0].Path != "values.approvers" || !strings.Contains(p.Refusals[0].Message, "team release") {
 		t.Fatalf("unknown team: %+v", p.Refusals)
 	}
-	approval["approvers"] = []any{"team:payments", "ana@acme.com"}
-	if p := gatePlan(t, e, approval); len(p.Refusals) != 0 {
-		t.Fatalf("a known team: %+v", p.Refusals)
+	// RC38: a team is one team in every spelling (contract.TeamName), so team:payments-team names Settings' payments
+	for _, team := range []string{"team:payments", "team:payments-team", "team:Team-Payments"} {
+		approval["approvers"] = []any{team, "ana@acme.com"}
+		if p := gatePlan(t, e, approval); len(p.Refusals) != 0 {
+			t.Fatalf("a known team as %s: %+v", team, p.Refusals)
+		}
 	}
 }
 

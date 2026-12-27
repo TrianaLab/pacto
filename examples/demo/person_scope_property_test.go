@@ -3,25 +3,31 @@ package main
 import (
 	"context"
 	"errors"
-	"net/url"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 )
 
-// TestPersonScopedRowsAreAllowed (RC02, property): every fact whose rows ask an act of their reader (Def.Act: the To do,
-// the drafts they may publish, the Stages waiting for them, the actions they may take on a Stage), over every key the
-// registry answers, lists only rows the one rule lets that person act on, for every persona of the demo (view-only Val,
-// agents and every team's people), on every scope a page reads it over (the fleet, each persona's team, each Stage),
-// over the demo fleet and its scale fixture. Each row's act is decoded here by its shape (rowAct), independently of the
-// key's own Act, and asked of MayOfObject on the owner ObjectOwner reads: the two must agree, row by row, for every
-// persona read in turn over one snapshot (so an answer one person's read leaves behind is never another's). A view-only
-// person is never handed a row that invites an act they cannot take.
+// TestPersonScopedRowsAreAllowed (RC02, property): over every key the registry answers, for every persona of the demo
+// (view-only Val, agents and every team's people) and each one's view-only twin (the same person with no team), on every
+// scope a page reads it over (the fleet, each persona's team, each Stage), over the demo fleet and its scale fixture:
+//   - a key whose rows ask an act (Def.Asks: each row carries the owner of what it acts on, read off its record)
+//     serves exactly the rows MayOf lets the reader do, none it refuses and none it allows left out, previews included,
+//     and a row whose act is its author's (withdraw: a preview they asked for) reaches them whatever their teams;
+//   - a key whose rows ask nothing serves the twin as many rows as the person: a key that drops rows when its reader
+//     loses every right is deciding a permission of its own (a second copy of the view-only rule) without saying which
+//     act its rows ask;
+//   - the problems their owners fix (problems.open, what a view-only person reads) are every row todo.fix asks about, so
+//     the Fix list a person reads and the one their owners act on are one population.
+//
+// Every persona is read in turn over one snapshot, so an answer one person's read leaves behind is never another's.
 func TestPersonScopedRowsAreAllowed(t *testing.T) {
 	for _, fx := range []struct {
 		name string
@@ -37,84 +43,102 @@ func TestPersonScopedRowsAreAllowed(t *testing.T) {
 				o.Now = func() time.Time { return now }
 			})
 			q := w.fold.cur.Load()
-			rows, asks := 0, 0
-			for name := range personas {
+			names := slices.Sorted(maps.Keys(personas))
+			for _, name := range names { // each persona's view-only twin: the same person, on no team
+				twin := story.Persona{Name: name + "~view-only", User: personas[name].User, Groups: viewer.Groups}
+				personas[twin.Name] = twin
+				t.Cleanup(func() { delete(personas, twin.Name) })
+			}
+			read := func(name string) facts.Input {
 				if err := w.delivery.SetPersona(name, false); err != nil {
 					t.Fatal(err)
 				}
-				in := facts.Input{Q: q, Live: srv.FactsLive(context.Background(), q)}
+				return facts.Input{Q: q, Live: srv.FactsLive(context.Background(), q)}
+			}
+			asked := 0
+			for _, name := range names {
+				in, twin := read(name), read(name+"~view-only")
 				for _, key := range facts.Keys() {
 					d, _ := facts.Lookup(key)
-					if d.Act == nil {
-						continue
-					}
-					asks++
 					for _, s := range readScopes(t, in, d) {
-						f, err := facts.Compute(in, key, s)
-						var asked *facts.Error
-						if errors.As(err, &asked) { // a fact that needs a scope this read does not name (one env, one object)
+						f, ok := compute(t, in, key, s)
+						if !ok {
 							continue
 						}
-						if err != nil {
-							t.Fatalf("%s %s %+v: %v", name, key, s, err)
-						}
-						for _, row := range f.Rows {
-							rows++
-							ref, verb, ok := rowAct(d.Unit, s, row)
-							if !ok {
-								if strings.HasPrefix(row, "preview:") { // a preview the reader asked for is their own
-									continue
+						if a, isAct, _, err := d.Asks(in, s); isAct {
+							if err != nil {
+								t.Fatalf("%s %s %+v: %v", name, key, s, err)
+							}
+							var want []string
+							for _, x := range a {
+								if facts.MayOfObject(*in.Live.Caller, x.Owner, x.Verb).Allowed {
+									want = append(want, x.Row)
 								}
-								t.Errorf("%s: %s row %q asks no act this test can read", name, key, row)
-								continue
 							}
-							if m := facts.MayOfObject(*in.Live.Caller, facts.ObjectOwner(q, in.Live.Caller, ref), verb); !m.Allowed {
-								t.Errorf("%s is handed %s row %q (%+v), which MayOf refuses them (%s on %s): %+v", name, key, row, s, verb, ref, m)
+							asked += len(a)
+							if !slices.Equal(f.Rows, want) && len(f.Rows)+len(want) > 0 {
+								t.Errorf("%s reads %s (%+v) %q, the rows MayOf lets them act on are %q", name, key, s, f.Rows, want)
 							}
+							// an act that is its author's (withdraw: a preview they asked for) is theirs whatever their teams
+							g, _ := compute(t, twin, key, s)
+							for _, x := range a {
+								if x.Verb == "withdraw" && slices.Contains(f.Rows, x.Row) != slices.Contains(g.Rows, x.Row) {
+									t.Errorf("%s reads %s row %q (%+v) %t, on no team %t: an author's own act never hangs on a team", name, key, x.Row, s, slices.Contains(f.Rows, x.Row), slices.Contains(g.Rows, x.Row))
+								}
+							}
+						}
+						if g, _ := compute(t, twin, key, s); !asks(in, key, s) && len(g.Rows) < len(f.Rows) {
+							t.Errorf("%s reads %d rows of %s (%+v), %d once on no team: its rows ask no act, yet it decides who reads them", name, len(f.Rows), key, s, len(g.Rows))
 						}
 					}
 				}
+				for _, s := range readScopes(t, in, mustDef(t, "problems.open")) {
+					open, _ := compute(t, twin, "problems.open", s)
+					a, _, _, _ := mustDef(t, "todo.fix").Asks(in, s)
+					rows := make([]string, 0, len(a))
+					for _, x := range a {
+						rows = append(rows, x.Row)
+					}
+					if !slices.Equal(open.Rows, rows) && len(rows)+len(open.Rows) > 0 {
+						t.Errorf("%s with no team reads problems.open (%+v) %q, todo.fix asks about %q", name, s, open.Rows, rows)
+					}
+				}
 			}
-			if rows == 0 || asks == 0 {
+			if asked == 0 {
 				t.Fatal("no row asks an act over the demo: the property held over nothing")
 			}
 		})
 	}
 }
 
-// rowAct is the act a row of a fact whose unit is unit asks, by its shape: a decision (<ns>/<name> <service> <version>
-// <environment>) decides its Stage, a Stage row (<service> <environment> (<ns>/<name>)) decides the change waiting there,
-// a Fix edits its service (checks:<service>:<dim>, range:<service>) or entity (ent:<kind>:<key>), a draft (<id> <kind>
-// <name>) publishes its block, the installation ladder (ladder:<digest>) is decided, the CI step (review:ci) edits the
-// reader's own repositories, and an action on one Stage (object <service>/<environment>) operates it. ok is false for a
-// row that asks nothing (a preview the reader asked for is their own) or a fact whose rows are no acts.
-func rowAct(unit string, s facts.Scope, row string) (ref, verb string, ok bool) {
-	f := strings.Fields(row)
-	switch {
-	case unit == "action" && !strings.Contains(row, ": "):
-		return "stage:" + s.Object, "operate", s.Object != ""
-	case unit == "Stage" && len(f) == 3 && strings.HasPrefix(f[2], "("):
-		return "stage:" + f[0] + "/" + f[1], "decide", true
-	case strings.HasPrefix(row, "checks:"), strings.HasPrefix(row, "range:"):
-		return "service:" + strings.SplitN(row, ":", 3)[1], "edit", true
-	case strings.HasPrefix(row, "ent:"):
-		kind, key, _ := strings.Cut(strings.TrimPrefix(row, "ent:"), ":")
-		k, _ := url.QueryUnescape(key)
-		return kind + ":" + k, "edit", true
-	case strings.HasPrefix(row, "ladder:"):
-		return "ladder:installation", "decide", true
-	case row == "review:ci":
-		return "mine", "edit", true
-	case strings.HasPrefix(row, "preview:"):
-		return "", "", false
-	case unit == "decision" && len(f) == 4 && strings.Contains(f[0], "/"):
-		return "stage:" + f[1] + "/" + f[3], "decide", true
-	case (unit == "draft" || unit == "review" || unit == "to-do") && len(f) >= 2 && !strings.Contains(f[0], "/"):
-		return f[1] + ":" + strings.Join(f[2:], " "), "publish", true
-	case unit == "to-do" && len(f) == 4 && strings.Contains(f[0], "/"):
-		return "stage:" + f[1] + "/" + f[3], "decide", true
+// asks reports whether key's rows ask an act of their reader.
+func asks(in facts.Input, key string, s facts.Scope) bool {
+	d, _ := facts.Lookup(key)
+	_, ok, _, _ := d.Asks(in, s)
+	return ok
+}
+
+// compute is key's fact over s; ok is false for a scope the key does not take (one env, one object).
+func compute(t *testing.T, in facts.Input, key string, s facts.Scope) (facts.Fact, bool) {
+	t.Helper()
+	f, err := facts.Compute(in, key, s)
+	var asked *facts.Error
+	if errors.As(err, &asked) {
+		return facts.Fact{}, false
 	}
-	return "", "", false
+	if err != nil {
+		t.Fatalf("%s %+v: %v", key, s, err)
+	}
+	return f, true
+}
+
+func mustDef(t *testing.T, key string) facts.Def {
+	t.Helper()
+	d, ok := facts.Lookup(key)
+	if !ok {
+		t.Fatalf("no fact %s", key)
+	}
+	return d
 }
 
 // readScopes are the scopes a page reads a fact over: the fleet and each persona's team for a fact a view scopes, one per
@@ -150,7 +174,8 @@ func readScopes(t *testing.T, in facts.Input, d facts.Def) []facts.Scope {
 
 // TestOneIdentityOverTheDemo (RC38, property): for every persona over the demo fleet and its scale fixture, the teams
 // GET /api/me names (whoIsLooking) are the teams the session serves the client (self.teams, the caller every permission
-// is decided for), each in contract.TeamName's one form.
+// is decided for), each in contract.TeamName's one form, and a team scope reads the same answer whether the client
+// names the team by its label or the fleet by its owner key.
 func TestOneIdentityOverTheDemo(t *testing.T) {
 	for _, fx := range []struct {
 		name string
@@ -160,7 +185,7 @@ func TestOneIdentityOverTheDemo(t *testing.T) {
 			was := scale
 			t.Cleanup(func() { scale = was })
 			scale = fx.sc
-			_, h, w := reachDemoWith(t, func(o *dashboard.Options, w *storyWorld) { w.delivery.wire(o) })
+			srv, h, w := reachDemoWith(t, func(o *dashboard.Options, w *storyWorld) { w.delivery.wire(o) })
 			for name := range personas {
 				if err := w.delivery.SetPersona(name, false); err != nil {
 					t.Fatal(err)
@@ -172,7 +197,7 @@ func TestOneIdentityOverTheDemo(t *testing.T) {
 				}
 				var looking []string
 				for _, tm := range me.Teams {
-					if strings.HasPrefix(tm.OwnerKey, "team:") && !slices.Contains(looking, tm.Label) {
+					if _, ok := contract.TeamOfKey(tm.OwnerKey); ok && !slices.Contains(looking, tm.Label) {
 						looking = append(looking, tm.Label)
 					}
 				}
@@ -184,6 +209,22 @@ func TestOneIdentityOverTheDemo(t *testing.T) {
 				for _, tm := range served {
 					if contract.TeamName(tm) != tm {
 						t.Errorf("%s: team %q is not in its one form", name, tm)
+					}
+				}
+				// one team in every spelling (RC38): the scope the client builds from a label (team:<label>) and the
+				// fleet's own owner key read the same services and the same To do, the ladder and previews (callersTeams)
+				// included, so carol's commerce is the fleet's team:commerce-team
+				in := facts.Input{Q: w.fold.cur.Load(), Live: srv.FactsLive(context.Background(), w.fold.cur.Load())}
+				for _, tm := range me.Teams {
+					if _, ok := contract.TeamOfKey(tm.OwnerKey); !ok {
+						continue
+					}
+					for _, key := range []string{"services", "todo.view", "todo.review"} {
+						a, err := facts.Compute(in, key, facts.Scope{Team: "team:" + tm.Label})
+						b, err2 := facts.Compute(in, key, facts.Scope{Team: tm.OwnerKey})
+						if err != nil || err2 != nil || !slices.Equal(a.Rows, b.Rows) {
+							t.Errorf("%s: %s over team:%s reads %q, over %s %q (%v %v)", name, key, tm.Label, a.Rows, tm.OwnerKey, b.Rows, err, err2)
+						}
 					}
 				}
 			}

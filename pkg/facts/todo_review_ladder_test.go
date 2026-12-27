@@ -27,17 +27,17 @@ func TestTodoReviewLadder(t *testing.T) {
 		s    Scope
 		want bool
 	}{{Scope{}, true}, {Scope{Team: "team:payments"}, true}, {Scope{Team: "team:orders"}, false}, {Scope{Service: "pay"}, false}} {
-		rows, known, err := todoReview(in, c.s)
+		rows, known, err := rowsOf(todoReview)(in, c.s)
 		if err != nil || !known || slices.Contains(rows, "ladder:"+digest) != c.want {
 			t.Errorf("todo.review over %+v = %v %v %v, want the ladder row %v", c.s, rows, known, err, c.want)
 		}
 	}
 	digest = ""
-	if rows, _, _ := todoReview(in, Scope{}); slices.ContainsFunc(rows, func(r string) bool { return r == "ladder:" }) {
+	if rows, _, _ := rowsOf(todoReview)(in, Scope{}); slices.ContainsFunc(rows, func(r string) bool { return r == "ladder:" }) {
 		t.Errorf("no proposal to confirm still lists a ladder row: %v", rows)
 	}
 	in.Live.Ladder = func() (string, error) { return "", errors.New("unreadable") }
-	if _, known, err := todoReview(in, Scope{}); known || err == nil {
+	if _, known, err := rowsOf(todoReview)(in, Scope{}); known || err == nil {
 		t.Errorf("an unreadable ladder reads as known: %v %v", known, err)
 	}
 }

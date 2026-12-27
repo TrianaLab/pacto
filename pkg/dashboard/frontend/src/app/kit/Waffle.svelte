@@ -6,12 +6,12 @@
   // the figure and its squares are one answer; dress only colours a row (by its service name) by the state the page read for it
   import { ORDER, detailHref, navTo } from './kit.ts';
   import FactList from './FactList.svelte';
-  import type { FactScope } from '../data/fact.svelte.ts';
-  import { keyName } from '../data/shell/home.ts';
+  import type { FactScope, FactRow } from '../data/fact.svelte.ts';
+  import { svcKeyOfRow } from '../data/factRows.ts';
   type Unit = { name: string; state: string; items: number };
   let { k, at, dress, label, per = 400 }: { k: string; at: FactScope; dress: ReadonlyMap<string, Unit>; label: string; per?: number } = $props();
-  const groupsOf = (rows: readonly string[]) => {
-    const sorted = rows.map((r) => dress.get(keyName(r)) ?? { name: keyName(r), state: 'unknown', items: 1 }).sort((a, b) => ORDER.indexOf(a.state as never) - ORDER.indexOf(b.state as never) || b.items - a.items);
+  const groupsOf = (rows: readonly FactRow[]) => {
+    const sorted = rows.map(svcKeyOfRow).map(({ name }) => dress.get(name) ?? { name, state: 'unknown', items: 1 }).sort((a, b) => ORDER.indexOf(a.state as never) - ORDER.indexOf(b.state as never) || b.items - a.items);
     return ORDER.map((s) => [s, sorted.filter((v) => v.state === s)] as const).filter(([, a]) => a.length);
   };
 </script>

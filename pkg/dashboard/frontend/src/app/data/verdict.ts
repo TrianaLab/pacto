@@ -2,11 +2,13 @@
 // decision. Every page that names a finding or a check reads it from here, so a finding has one name and one result
 // everywhere (Home, the service, the Why? drawer, the Stage) and a decision's checklist is the confirm step's checklist.
 // Pure: the data layer hands it what it read.
+import { rowText } from './factRows.ts';
 import { humanText } from '../kit/human.ts';
 import { fails, passes } from './status.ts';
+import { toneOf, wordOf } from './states.ts';
 export { fails, passes };
 import type { ProductAttentionList } from '../../lib/api.ts';
-import { DIM, familyOf, itemPk, svcOf, findingName } from './api/findings.ts';
+import { dimOf as dimOfCategory, familyOf, itemPk, svcOf, findingName } from './api/findings.ts';
 import { GATE_ID, gateName } from '../kit/vocab.ts';
 import { fact, type Fact, type FactKnown } from './fact.svelte.ts';
 import { agree } from '../../lib/format.ts';
@@ -18,7 +20,8 @@ export type Tri = 'OK' | 'Problem' | "Can't tell";
 // A mark's word (ok, warn, err, unknown) in the same three results, so a tile that draws ▲ or ✕ says Problem like the
 // list beside it (cold test 5 C6), never "warnings" or "no", is the server's (pkg/facts States tone.tri, RC06).
 export const sevPhrase = (s: 'ok' | 'warn' | 'err' | 'unknown') => (s === 'err' ? 'an error' : s === 'warn' ? 'a warning' : s === 'unknown' ? 'an unknown state' : 'no problem');
-export const TRI_TONE: Record<Tri, 'ok' | 'err' | 'unknown'> = { OK: 'ok', Problem: 'err', "Can't tell": 'unknown' };
+// triTone: a three-word result as a tone, as the server says it (pkg/facts States tri.tone): Can't tell is unknown, never ok
+export const triTone = (t: Tri) => toneOf('tri.tone', t);
 
 // A release check's result: only a pass is OK and a failing check is always a Problem, never Can't tell.
 export const checkTri = (result: string | undefined): Tri => (result === 'Pass' ? 'OK' : result === 'Fail' ? 'Problem' : "Can't tell");
@@ -32,7 +35,7 @@ export const findingTri = (it: Pick<AttItem, 'severity' | 'category'>): Tri =>
 // The mark a finding draws on every page (err, warn or unknown): a Can't tell finding is unknown whatever its severity,
 // so Home, the service, the team, the Why? drawer and the Stage never disagree about it.
 export const sevOf = (it: Pick<AttItem, 'severity' | 'category'>): 'err' | 'warn' | 'unknown' =>
-  findingTri(it) !== 'Problem' ? 'unknown' : it.severity === 'error' ? 'err' : 'warn';
+  findingTri(it) !== 'Problem' ? 'unknown' : toneOf('severity.rank', it.severity, 'warn') as 'err' | 'warn';
 
 // A change the promoter will not move on: the service, the version, where it waits and the dimension that keeps it there.
 // why and href: the failing check in words ('Readiness 50, minimum 80: Problem') and the Stage it waits at, when the read names them
@@ -48,7 +51,7 @@ export type Finding = {
   // the release it keeps waiting, or null
   waits: Waits | null;
 };
-const dimOf = (it: Pick<AttItem, 'category'>) => (DIM[it.category] ?? [it.category, it.category]);
+const dimOf = (it: Pick<AttItem, 'category'>) => [dimOfCategory(it.category), wordOf('attention.check', it.category, it.category)] as const;
 
 // findingOf names one attention item the one way every page names it.
 export function findingOf(it: AttItem, o: { ownerOf?: (svc: string) => string; waits?: Waits[] } = {}): Finding {
@@ -172,7 +175,7 @@ export function gatesWords(f: StepFacts, short = false): string {
   const known = parts0.flatMap((x) => (x.state === 'known' ? [x] : []));
   if (known.length < parts0.length) return 'its gates are unknown';
   const [failing, , , , , accepted] = known;
-  const names = (x: FactKnown) => (short || !x.rows.length ? '' : ` (${x.rows.map(gateLabel).join(', ')})`);
+  const names = (x: FactKnown) => (short || !x.rows.length ? '' : ` (${x.rows.map((g) => gateLabel(rowText(g))).join(', ')})`);
   const [fail, wait, unk, notRun, here, acc, pass, all] = known.map((x) => x.total);
   const parts = [
     ...(fail ? [`${fail === 1 ? 'one does' : `${fail} do`} not pass${names(failing)}`] : []),

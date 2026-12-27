@@ -1,5 +1,6 @@
 // The ops area's logic (#600, phase M9): helpers the Metrics, run records, Audit log and Data sources pages share.
 import { removeCommand } from '../../../lib/clusters.ts';
+import { toneOf } from '../../data/states.ts';
 import { AUD_KEYS, actWord, srcModel, KIND_OF, type SrcInst, type SrcKind, type SrcData } from '../../data/ax/reads.ts';
 import type { components } from '../../../lib/generated/schema';
 import { removal, type DelItem } from '../../kit/del.ts';
@@ -14,7 +15,7 @@ export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../.
 type Bucket = components['schemas']['StatsBucket'];
 
 // The label under each bucket, newest last: weeks for weekly buckets, days for daily ones.
-export function bucketLabels(B: Bucket[]): string[] {
+export function bucketLabels(B: readonly Pick<Bucket, 'days'>[]): string[] {
   const n = B.length;
   const weekly = B.some((b) => b.days >= 7);
   return B.map((_, i) => bucketAgo(n - 1 - i, weekly));
@@ -35,7 +36,8 @@ export const NO_DATA = 'No data in this window';
 // reads NO_DATA for every one of them; a promotion with no publish record leaves time to prod Unknown.
 
 // A run record's gate verdict as the status word key.
-export const verdictTone = (v?: string) => (v === 'clear' ? 'ok' : v === 'blocked' ? 'err' : 'unknown');
+// (RC06) the server's: pkg/facts States ciPlan.verdict
+export const verdictTone = (v?: string) => toneOf('ciPlan.verdict', v);
 
 // ── Audit log ──
 type Ev = import('../../data/api/audit.ts').AuditEvent;

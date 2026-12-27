@@ -4,11 +4,14 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -16,24 +19,29 @@ import (
 // wires it, so every read below runs the server's real stats path.
 func metricsServer(t *testing.T, q *fleet.Query, s demoScale) func(path string, out any) {
 	t.Helper()
-	d, err := newDemoDelivery(time.Now, nil)
+	// one instant for every read: the demo's promoter moves its changes on as the clock runs, so a stats answer and a
+	// facts answer read on a running clock seconds apart (a loaded full-package run) count different records and part
+	// for no reason of their own; on one instant any difference is a difference of definition
+	at := time.Now()
+	now := func() time.Time { return at }
+	d, err := newDemoDelivery(now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := d.SetPersona("alice", false); err != nil {
 		t.Fatal(err)
 	}
-	d.orgDelivery(time.Now())
+	d.orgDelivery(at)
 	d.useScale(s)
-	grown, err := s.runRecords(time.Now(), s.chains(q))
+	grown, err := s.runRecords(at, s.chains(q))
 	if err != nil {
 		t.Fatal(err)
 	}
-	read, err := demoStats(time.Now(), nil, grown...)
+	read, err := demoStats(at, nil, grown...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Stats: read}
+	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return q, nil }, Stats: read, Now: now}
 	d.wire(&opts)
 	h := demoHandler(opts)
 	return func(path string, out any) {
@@ -244,4 +252,159 @@ func deliverySaid(d dashboard.StatsDelivery) string {
 		r = *d.RatePercent
 	}
 	return fmt.Sprint(d.Environments, d.Promotions, d.ChangeFailures, r, n(d.LeadTime.P50Seconds), d.LeadTime.Joined)
+}
+
+// RC13 (lane factunion debt): a window figure comes only from a fact. The stats answer's totals the Metrics page and
+// Home's wins used to read beside the metric facts (the changes caught BREAKING, the consumers the blocked changes held
+// back and those no impact run could check) are served facts now; this holds each fact to the stats aggregate it
+// replaces for the fleet, and every team's consumers to the blocked changes the same scope lists, on the default fleet
+// and at scale 1000, so the two can never part again.
+func TestStatsWindowTotalsAreFacts(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	all, err := q.Search(fleet.SearchFilter{Limit: fleet.MaxSearchLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	teams := map[string]bool{}
+	for _, h := range all.Services {
+		if h.Owner.Team != "" {
+			teams[h.Owner.Team] = true
+		}
+	}
+	type totals struct {
+		Totals *struct {
+			BreakingCaught     struct{ Distinct int }       `json:"breakingCaught"`
+			ConsumersProtected struct{ Count, Unknown int } `json:"consumersProtected"`
+		} `json:"totals"`
+	}
+	for _, tc := range []struct {
+		name  string
+		scale demoScale
+	}{{"default", nil}, {"scale", parseScale("1000")}} {
+		t.Run(tc.name, func(t *testing.T) {
+			get := metricsServer(t, q, tc.scale)
+			same := func(what string, stats, factQ url.Values) {
+				var st totals
+				get("/api/stats?"+stats.Encode(), &st)
+				factQ.Set("keys", "metric.breaking,metric.consumersProtected,metric.consumersUnchecked")
+				factQ.Set("window", "90d")
+				var a facts.Answer
+				get("/api/facts?"+factQ.Encode(), &a)
+				if len(a.Facts) != 3 {
+					t.Fatalf("%s: %d facts", what, len(a.Facts))
+				}
+				var want [3]int
+				if st.Totals != nil {
+					want = [3]int{st.Totals.BreakingCaught.Distinct, st.Totals.ConsumersProtected.Count, st.Totals.ConsumersProtected.Unknown}
+				}
+				if what == "fleet" && (want[0] == 0 || want[1] == 0) {
+					t.Fatalf("the demo catches no breaking change or protects no consumer, so the facts are compared with nothing: %v", want)
+				}
+				for i, f := range a.Facts {
+					if !f.Known || f.Total != want[i] {
+						t.Errorf("%s: %s is %d (known %v), the stats answer %d", what, f.Key, f.Total, f.Known, want[i])
+					}
+				}
+				samePerBucket(t, get, what, stats, factQ)
+			}
+			same("fleet", url.Values{"window": {"90d"}}, url.Values{})
+			// a team's consumers are those of the blocked changes the team's metric.blocked lists: one scope, one set of records
+			for team := range teams {
+				same("team "+team, url.Values{"window": {"90d"}, "scope": {"teams"}, "teams": {"team:" + team}}, url.Values{"team": {"team:" + team}})
+				consumersOfBlocked(t, get, team)
+			}
+		})
+	}
+}
+
+// samePerBucket holds the Metrics page's per-bucket verdicts (metric.clear, .unverified and .blocked over each bucket)
+// and its services caught BREAKING (metric.breakingByService) to the stats answer's buckets and service rows in the same scope:
+// the weekly bars and the tile above them read one definition, and so do the services list and the BREAKING figure.
+func samePerBucket(t *testing.T, get func(string, any), what string, stats, factQ url.Values) {
+	t.Helper()
+	type row struct {
+		Label   string `json:"label"`
+		Metrics struct {
+			BreakingCaught struct{ Distinct int } `json:"breakingCaught"`
+		} `json:"metrics"`
+	}
+	var st struct {
+		Buckets []struct {
+			Since   time.Time `json:"since"`
+			Metrics *struct {
+				Gates struct{ Clear, Unverified, Blocked int } `json:"gates"`
+			} `json:"metrics"`
+		} `json:"buckets"`
+		Services      []row `json:"services"`
+		ServicesTotal int   `json:"servicesTotal"`
+	}
+	var svcs []row
+	for off := 0; off == 0 || off < st.ServicesTotal; off += 100 {
+		q := url.Values{}
+		for k, v := range stats {
+			q[k] = v
+		}
+		q.Set("servicesOffset", strconv.Itoa(off))
+		q.Set("servicesLimit", "100")
+		get("/api/stats?"+q.Encode(), &st)
+		svcs = append(svcs, st.Services...)
+	}
+	// each bucket's verdicts are metric.clear, .unverified and .blocked over that bucket (window 90d/<n>)
+	for i, b := range st.Buckets {
+		var want [3]int
+		if b.Metrics != nil {
+			want = [3]int{b.Metrics.Gates.Clear, b.Metrics.Gates.Unverified, b.Metrics.Gates.Blocked}
+		}
+		bq := url.Values{}
+		for k, v := range factQ {
+			bq[k] = v
+		}
+		bq.Set("keys", "metric.clear,metric.unverified,metric.blocked")
+		bq.Set("window", "90d/"+strconv.Itoa(i))
+		var a facts.Answer
+		get("/api/facts?"+bq.Encode(), &a)
+		if got := [3]int{a.Facts[0].Total, a.Facts[1].Total, a.Facts[2].Total}; got != want {
+			t.Errorf("%s: bucket %d (%s) verdicts %v, the stats answer's %v", what, i, b.Since.UTC().Format(time.RFC3339), got, want)
+		}
+	}
+	factQ.Set("keys", "metric.breakingByService")
+	factQ.Set("rows", "-1")
+	var a facts.Answer
+	get("/api/facts?"+factQ.Encode(), &a)
+	var broke []string
+	for _, r := range svcs {
+		if n := r.Metrics.BreakingCaught.Distinct; n > 0 {
+			broke = append(broke, fmt.Sprintf("%s: %d", r.Label, n))
+		}
+	}
+	slices.Sort(broke)
+	served := slices.Sorted(slices.Values(a.Facts[0].Rows))
+	if !slices.Equal(served, broke) {
+		t.Errorf("%s: metric.breakingByService %q, the stats answer's services %q", what, served, broke)
+	}
+	if what == "fleet" && len(broke) == 0 {
+		t.Errorf("the demo's services catch no BREAKING change, so the services are compared with nothing")
+	}
+}
+
+// consumersOfBlocked holds a team's consumers to the blocked changes the team's metric.blocked lists: one scope, one set
+// of records.
+func consumersOfBlocked(t *testing.T, get func(string, any), team string) {
+	t.Helper()
+	var a facts.Answer
+	get("/api/facts?"+url.Values{"keys": {"metric.blocked,metric.consumersProtected,metric.consumersUnchecked"}, "window": {"90d"}, "team": {"team:" + team}, "rows": {"-1"}}.Encode(), &a)
+	if len(a.Facts) != 3 {
+		t.Fatalf("team %s: %d facts", team, len(a.Facts))
+	}
+	blocked := map[string]bool{}
+	for _, r := range a.Facts[0].Rows {
+		blocked[r] = true
+	}
+	for _, f := range a.Facts[1:] {
+		for _, r := range f.Rows {
+			if id, _, _ := strings.Cut(r, " #"); !blocked[id] {
+				t.Errorf("team %s: %s row %q is of no change metric.blocked lists", team, f.Key, r)
+			}
+		}
+	}
 }

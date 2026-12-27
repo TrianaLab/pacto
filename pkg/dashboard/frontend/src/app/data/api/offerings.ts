@@ -3,6 +3,7 @@
 // declaration=inferred); golden paths are fleet-entities template=only (the inferred ones a catalog holds come with the
 // same answer). A golden path's detail is fleet-entity-detail. Nothing is seeded: what the API does not answer stays
 // absent, and the page says so.
+import { claimOfRow, rowText } from '../factRows.ts';
 import { servicesQ } from '../population.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
@@ -114,7 +115,7 @@ function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>, U: Fact
   for (const u of o.consumers?.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, complianceTone(u.consumer.status));
   // its users (offering.consumers, served: every one, each service once), the environments its resources run in and whether
   // that answer is partial; an unread fact leaves them unknown
-  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs: E.state === 'known' ? E.rows : undefined, envsPartial: E.state !== 'known' || P.state !== 'known' || P.total > 0, total: U.state === 'known' ? U.total : null, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers ?? 0 };
+  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs: E.state === 'known' ? E.rows.map(rowText) : undefined, envsPartial: E.state !== 'known' || P.state !== 'known' || P.total > 0, total: U.state === 'known' ? U.total : null, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers ?? 0 };
 }
 
 // The shape of an offering: every field of its providers' closed configuration schemas is a parameter a consumer may
@@ -264,7 +265,7 @@ export async function requestStatus(name: string, svc: string): Promise<RequestS
 // '' when it has no claim on it; undefined when Pacto cannot tell (never no claim)
 export async function claimPhase(svc: string, offering: string): Promise<string | undefined> {
   const f = await factNow('service.claims', { object: svc }).catch(() => null);
-  return f?.state === 'known' ? f.rows.map((r) => r.split('\t')).find(([o]) => o === offering)?.[1] ?? '' : undefined;
+  return f?.state === 'known' ? f.rows.map(claimOfRow).find((c) => c.offering === offering)?.phase ?? '' : undefined;
 }
 // The four states a request shows, and the one it is at: Requested, Approved (published, or the service already reads it),
 // Creating (until its provider reports Ready) and Ready. A draft stays at Requested until a person approves it.

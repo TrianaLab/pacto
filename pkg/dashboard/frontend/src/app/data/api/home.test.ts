@@ -4,7 +4,7 @@ import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import { appHref as hrefOf } from '../../router.ts';
 import { readTeams } from './fleet.ts';
-import { scopeQuery, homeExtra, readBlocks, decisionAction, winsOf, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk, paletteItem } from './home.ts';
+import { scopeQuery, homeExtra, readBlocks, decisionAction, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk, paletteItem } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
@@ -16,12 +16,11 @@ const page = (from: number, n: number, next?: string): FeedAnswer => ({ meta: { 
 beforeAll(() => import('./databox.ts'));
 
 describe('home data: the scope', () => {
-  beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/feed'; vi.restoreAllMocks(); });
+  beforeEach(() => { resetCore(); scope.mine = []; location.hash = '#/feed'; vi.restoreAllMocks(); });
 
   it('asks the server for the scope of the address', () => {
     expect(scopeQuery()).toEqual({});
-    scope.teams = ['payments', 'ana'];
-    scope.keys = ['team:payments', 'dri:ana'];
+    scope.mine = [{ label: 'payments', key: 'team:payments' }, { label: 'ana', key: 'dri:ana' }];
     location.hash = '#/feed';
     expect(scopeQuery()).toEqual({});
     // chosen teams go out as owner keys, a key of the reader's own kept as it is
@@ -44,11 +43,11 @@ describe('home data: the scope', () => {
 });
 
 describe('home data: sections', () => {
-  beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/'; vi.restoreAllMocks(); });
+  beforeEach(() => { resetCore(); scope.mine = []; location.hash = '#/'; vi.restoreAllMocks(); });
 
   it('answers null for every section a host does not serve, never zero', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
-    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, wins: null, externals: null, teams: [], clusters: null, done: null, installations: null, sec: null });
+    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, externals: null, teams: [], clusters: null, done: null, installations: null, sec: null });
   });
   it('reads an as-of time that does not parse as now, never throwing', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
@@ -66,12 +65,12 @@ describe('home data: sections', () => {
     expect(feed).not.toHaveBeenCalled();
   });
 
-  it('reads for the full-screen map only what it draws: no wins, feed or audit', async () => {
+  it('reads for the full-screen map only what it draws: no feed or audit, and Home reads no stats total at all', async () => {
     const asked = (['stats', 'fleetFeed', 'audit'] as const).map((k) => vi.spyOn(api, k).mockResolvedValue({} as never));
     for (const k of ['deliveryInflight', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
     const ex = await homeExtra('2026-11-22T09:40:00Z', true);
     for (const s of asked) expect(s).not.toHaveBeenCalled();
-    expect(ex).toMatchObject({ wins: null, done: null, externals: null });
+    expect(ex).toMatchObject({ done: null, externals: null });
   });
 
   it('counts Build\'s offerings and golden paths from the server\'s totals, with no offering detail read', async () => {
@@ -97,11 +96,6 @@ describe('home data: sections', () => {
     expect(decisionAction('delivery.pacto.trianalab.io/autonomy-ramp')).toBe('Approve');
   });
 
-  it('counts only what the run records answer as wins', () => {
-    expect(winsOf(undefined)).toEqual([]);
-    const w = winsOf({ breakingCaught: { distinct: 2, runs: 3 }, consumersProtected: { count: 0, unknown: 4 } });
-    expect(w.map((x) => x.t)).toEqual(['2 breaking changes stopped at the gate before production']);
-  });
 
   it('keys one problem per service and dimension, worst first in the drill', () => {
     const it = (category: string, severity: string, code: string) => ({ category, severity, code, summary: code, label: 'orders', reason: '', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '' } }) as never;
@@ -326,7 +320,7 @@ describe('home data: Accept range', () => {
 });
 
 describe('home data: the teams list and the List fold', () => {
-  beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/?group=team'; vi.restoreAllMocks(); });
+  beforeEach(() => { resetCore(); scope.mine = []; location.hash = '#/?group=team'; vi.restoreAllMocks(); });
   const g = (key: string, kind: string, services: number, errors = 0, warnings = 0, subs?: { key: string; services: number }[]) => ({ key, kind, services, attention: { errors, warnings, worst: [] }, subs }) as never;
 
   it('ranks teams by errors from the map tallies and counts the unowned services', () => {
@@ -349,12 +343,12 @@ describe('home data: the teams list and the List fold', () => {
 
   it('narrows the fine search to your team as viewScope, never as the target scope', async () => {
     const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 0, entities: [] } as never);
-    scope.teams = ['payments']; scope.keys = ['team:payments'];
+    scope.mine = [{ label: 'payments', key: 'team:payments' }];
     location.hash = '#/';
     await listPage('', 1);
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ viewScope: 'teams', teams: 'team:payments' }));
     expect(spy.mock.calls[0][0]).not.toHaveProperty('scope');
-    scope.teams = []; scope.keys = [];
+    scope.mine = [];
   });
 });
 

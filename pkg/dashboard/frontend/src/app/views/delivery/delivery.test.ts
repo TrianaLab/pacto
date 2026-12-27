@@ -1,10 +1,12 @@
+import { asRows } from '../../data/facts.testkit.ts';
 import { glyphOf } from '../../data/states.ts';
+import { servedAll } from '../../../test-served.ts';
 import { session } from '../../../lib/session.svelte.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { forget } from '../../data/core.ts';
 import { serveFacts } from '../../data/facts.testkit.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, readAutonomy, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, mapGatesOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, readAutonomy, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf, withHandover } from '../../data/api/decision.ts';
 import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
@@ -17,6 +19,7 @@ import { mFocus, lgCols, shortWhy, flipPlay, ladderCode, ladSrc, whereRuns, targ
 import DlvNow from './DlvNow.svelte';
 import EnvGrid from './EnvGrid.svelte';
 import DlvHistoryView, { PROMOTIONS, PROMOTION_ACTS } from './DlvHistoryView.svelte';
+import { auditQuery, AUD_FILTERS } from '../../data/ax/reads.ts';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
 import type { Route } from '../../router.ts';
 import { fromWire } from '../../data/fact.svelte.ts';
@@ -97,7 +100,8 @@ describe('the Delivery data layer', () => {
     expect(rungs.map((r) => r.id)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);
     expect(rungs.find((r) => r.id === 'prod')!.ups).toEqual(['staging', 'data']);
     expect(rungs.find((r) => r.id === 'data')!.source).toBe('inferred');
-    expect(ladders[0].gates['staging>prod'].map((g) => g.label)).toEqual(['readiness 70', 'approval']);
+    expect(ladders[0]).not.toHaveProperty('gates');
+    expect(mapGatesOf(ENV)[ladders[0].id]['staging>prod'].map((g) => g.label)).toEqual(['readiness 70', 'approval']);
   });
 
   it('keeps one target per place at its worst state, and never counts an unknown one as current', () => {
@@ -165,10 +169,17 @@ describe('the Delivery data layer', () => {
     spy.mockRestore();
   });
 
-  it('shows the environments and ladders as read in the Code view, with each step\'s gates', () => {
-    const t = ladderCode(modelOf(ENV, INBOX)).files[0].text;
+  it('shows the environments and ladders as read in the Code view, with each step\'s gates as the step\'s one evaluation serves them (RC60, RC10)', async () => {
+    const gr = (type: string, group: string) => new URLSearchParams({ type, state: 'clear', rule: type, platform: String(group === 'platform'), stages: '2', holds: '0', group }).toString();
+    // the served step lists person only: the environments read's readiness gate on that step is no source of the Code view
+    serveFacts({ 'ladder.checks|||||dev → staging → prod/staging>prod': { total: 1, known: true, unit: 'gate', rows: [gr('person', 'services')] } });
+    const M = modelOf(ENV, INBOX);
+    expect(ladderCode(M).files[0].text).toContain('      dev -> staging: being read\n');
+    await settleFacts();
+    const t = ladderCode(M).files[0].text;
     expect(t).toContain('# The environments and ladders as Pacto read them, as of 2026-11-30T10:00:00Z\nenvironments:\n  - name: dev\n');
-    expect(t).toContain('      staging -> prod:\n        - readiness\n        - person');
+    expect(t).toContain('      staging -> prod:\n        - person\n');
+    expect(t, 'a step Pacto cannot tell says so, never no gate').toContain('      dev -> staging: unknown\n');
   });
 
   it('offers the seed the installation settings give, while no platform map is published, as the declaration to publish', () => {
@@ -204,8 +215,8 @@ describe('the Delivery data layer', () => {
     expect(gateLabel('waves', { waves: 3 })).toBe('rollout');
     expect(gateLabel('budget', { budgetMin: 25 })).toBe('rollout');
     // a vulnerability gate keeps the state the server judged from the signed scans
-    const L = graphOf({ ...ENV, ladders: [{ ...ENV.ladders![0], segments: [{ from: 'dev', to: 'staging', stages: 1, gates: [gate('vuln', 'no confirmed critical vulnerability', 'clear')] }] }] } as DeliveryEnvironments).ladders[0];
-    expect(L.gates['dev>staging'][0]).toMatchObject({ label: 'vulnerabilities', state: 'clear' });
+    const E = { ...ENV, ladders: [{ ...ENV.ladders![0], segments: [{ from: 'dev', to: 'staging', stages: 1, gates: [gate('vuln', 'no confirmed critical vulnerability', 'clear')] }] }] } as DeliveryEnvironments;
+    expect(mapGatesOf(E)[ENV.ladders![0].id]['dev>staging'][0]).toMatchObject({ label: 'vulnerabilities', state: 'clear' });
   });
 
 
@@ -524,8 +535,8 @@ describe('a decision and a Stage', () => {
   });
 
   it('names how a change ended the same way on History and on a Stage, for every Operation phase and outcome', () => {
-    // no outcome yet, whatever the phase: in flight, never shipped
-    for (const phase of ['Pending', 'Held', 'Running', 'Verifying', 'Concluded']) expect(outcomeOf({ phase } as never)).toBe('');
+    // no outcome yet, verified or not: in flight, never shipped (outcomeOf reads no phase)
+    for (const verification of [undefined, 'Verified']) expect(outcomeOf({ verification })).toBe('');
     // the bucket each one lands in, as the server's HistoryCounts.count buckets it (delivery_history_counts_test.go)
     const cases: [string, string | undefined, string, string, string][] = [
       ['Succeeded', 'Verified', 'verified', 'ok', 'verified'], ['Succeeded', 'AcceptedUnknown', 'unverified', 'warn', 'unverified'], ['Succeeded', 'Unverified', 'unverified', 'warn', 'unverified'], ['Succeeded', undefined, 'unverified', 'warn', 'unverified'],
@@ -584,7 +595,7 @@ describe('Delivery pages', () => {
 
   it('r4 C1, R11-01: To decide lists the served rows in its stated order (DECIDE_ORDER) and marks the decision a newer version replaced', async () => {
     const d = (svc: string, ver: string, env: string) => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: 'delivery.pacto.trianalab.io/promote', title: `${svc} ${ver}`, why: 'Waiting for a person.', href: '#/x', acts: [['approve:x', 'Approve']] as [string, string][] });
-    att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-webhooks', '1.9.0', 'test')], drafts: [], ciGap: null, decideRows: ['prod/payments-service-2.2.0 payments-service 2.2.0 prod', 'test/payments-webhooks-1.9.0 payments-webhooks 1.9.0 test'], mine: new Set(['payments-webhooks@1.9.0']) };
+    att.input = servedAll({ agent: false, label: 'x', findings: [], waits: [], decisions: [d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-webhooks', '1.9.0', 'test')], drafts: [], ciGap: null, decideRows: asRows('prod/payments-service-2.2.0 payments-service 2.2.0 prod', 'test/payments-webhooks-1.9.0 payments-webhooks 1.9.0 test'), mine: new Set(['payments-webhooks@1.9.0']) });
     try {
       // the count is the served todo.decide (pkg/facts: a replaced promotion counts nothing), as GET /api/facts answers it
       serveFacts({ 'todo.decide': { total: 2, known: true, rows: ['prod/payments-service-2.2.0', 'test/payments-webhooks-1.9.0'], unit: 'decision' } });
@@ -832,7 +843,7 @@ describe('Delivery pages', () => {
   // offers no Approve and says its pause in the server's sentence
   it('says what the next promotion waits for from the server\'s step, and a paused step offers no Approve', async () => {
     const d = { key: 'pay/payments-promote-2', svc: 'payments-service', ver: '1.5.0', env: 'prod', type: 'delivery.pacto.trianalab.io/promote', title: 'payments-service 1.5.0', why: 'Waiting for a person.', href: '#/delivery/decisions/pay/payments-promote-2', acts: [['approve:pay/payments-promote-2', 'Approve']] };
-    att.input = { agent: false, label: 'x', findings: [], waits: [], decisions: [d], drafts: [], ciGap: null, mine: new Set<string>() } as never;
+    att.input = servedAll({ agent: false, label: 'x', findings: [], waits: [], decisions: [d] as never, drafts: [], ciGap: null, mine: new Set<string>() });
     try {
       app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null, PAY_PROD), steps: [STEP], route: route('/stages/payments-service/prod') } });
       await settle();
@@ -891,9 +902,36 @@ describe('Delivery pages', () => {
     expect([...document.querySelectorAll('.aud-l1')].map((x) => x.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['alice@example.com approved s2 1.0.0 · prod', 'alice@example.com rejected s1 1.0.0 · prod']);
     expect(document.querySelector('[aria-label="Filter the events"]')).not.toBeNull();
     expect(document.querySelector<HTMLAnchorElement>('[data-hist-audit]')!.getAttribute('href')).toContain('env=prod');
+    // RC33: History's filters, never its free-text search or an open record
+    app && unmount(app);
+    app = mount(DlvHistoryView, { target: document.body, props: { page: page as never, asOf: '', route: route('/delivery/history?env=prod&q=payments&focus=sha256:1&actor=alice') } });
+    await settle();
+    const h = new URLSearchParams(document.querySelector<HTMLAnchorElement>('[data-hist-audit]')!.getAttribute('href')!.split('?')[1]);
+    expect([h.get('env'), h.get('actor'), h.get('q'), h.get('focus')]).toEqual(['prod', 'alice', null, null]);
     expect(document.body.textContent).not.toMatch(/automatic/);
     // R12-17 (RC33): History reads through the Showing scope, so it draws the Showing control as Now does
     expect(document.querySelector('.ph')!.textContent).toContain('Showing');
+  });
+
+  it('every address key the Audit log reads (but its free-text search) reaches History\'s Open in Audit log', async () => {
+    // the keys are the ones auditQuery itself reads from the address, recorded as it reads them: a filter it gains reaches
+    // the link or fails here
+    const read = new Set<string>(), p = new URLSearchParams('range=custom&obj=x');
+    const spy = new Proxy(p, { get: (t, k) => (k === 'get' || k === 'getAll' || k === 'has' ? (x: string) => { read.add(x); return (t[k as 'get'] as (x: string) => unknown).call(t, x); } : Reflect.get(t, k)) });
+    auditQuery(spy);
+    read.delete('q');
+    expect([...read].sort(), 'the Audit log filters, held in one list').toEqual([...AUD_FILTERS].sort());
+    const page = { events: [], total: 0, completeness: 'complete' as const, buckets: [], facets: null, registries: [] };
+    for (const k of read) {
+      // History asks the promotion kind whatever the address says; every other filter is carried as written
+      if (k === 'type') continue;
+      const v = k === 'range' ? 'custom' : `v-${k}`;
+      app && unmount(app);
+      app = mount(DlvHistoryView, { target: document.body, props: { page: page as never, asOf: '', route: route(`/delivery/history?${k}=${v}`) } });
+      await settle();
+      const h = new URLSearchParams(document.querySelector<HTMLAnchorElement>('[data-hist-audit]')!.getAttribute('href')!.split('?')[1]);
+      expect(h.get(k), k).toBe(v);
+    }
   });
 });
 

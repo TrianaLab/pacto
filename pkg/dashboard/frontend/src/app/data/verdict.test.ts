@@ -7,9 +7,12 @@ import { acceptLine } from '../kit/prompts.ts';
 import { ladderRows } from '../iso/scenes.ts';
 import { problemsOf, drillItems } from './api/home.ts';
 import { toProblem } from './api/entity.ts';
-import { attentionOf, waitsOf } from './attention.svelte.ts';
+import { attentionOf as attentionOfServed, waitsOf } from './attention.svelte.ts';
+import { servedAll, type AttRead } from '../../test-served.ts';
+// the model is handed the rows the server serves for what it read (src/test-served.ts)
+const attentionOf = (i: AttRead) => attentionOfServed(servedAll(i));
 import { modelOf } from './api/delivery.ts';
-import { DIM, CATEGORIES, keyName, svcOf } from './api/findings.ts';
+import { CATEGORIES, keyName, svcOf } from './api/findings.ts';
 import { fromWire } from './fact.svelte.ts';
 
 type Item = Parameters<typeof findingOf>[0];

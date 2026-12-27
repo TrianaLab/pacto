@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { sameTeam } from '../../../lib/team.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { possessive, withArticle } from '../../kit/words.ts';
-  import { figAttrs } from '../../data/figures.ts';
   import { send } from '../../data/write.ts';
   import LearnMore from '../../kit/LearnMore.svelte';
   import { LEVELS } from '../../kit/docs.ts';
@@ -26,8 +26,8 @@
   import { is, toneOf, wordOf } from '../../data/states.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { rowKeys } from '../../data/factRows.ts';
-  import { readPending, staleBase, publishedVersion } from '../../data/builder/drafts.ts';
+  import { callersOf, rowKeys, rowText, versionOfRow } from '../../data/factRows.ts';
+  import { readPending, staleBase, publishedVersion, publisherOf } from '../../data/builder/drafts.ts';
   import { identity } from '../../kit/human.ts';
   import { waitingOfferings, sharedOffered, gatewayFit } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
@@ -129,9 +129,6 @@
   let gws = $state<string[]>([]);
   // R9-24 (RC37): a picker of services that exist lists the declared ones; one Pacto only found running is described from
   // its own door (From a running workload), listed once there, never mixed in here
-  // the services with a contract as the server counts them (pkg/facts services.declared): the services to call and the
-  // pickers list them (serviceNames reads the declared ones), so the note under Services to call states their served total
-  const SVC = $derived(fact('services.declared'));
   const pickable = $derived(names);
   // the fleet's services with their owners and domains: a new service's domain defaults from its team's (cold test 5 C12)
   let fleetNames = $state<ServiceNames | null>(null);
@@ -250,14 +247,15 @@
   // the service and its neighbours, drawn live: it, what calls it and what it calls (from its page's read), and what it
   // uses and what attaches to each (from its current revision)
   // (once the catalog is read: a claim is drawn as the offering the catalog names)
-  $effect(() => { const m = model, e = env; if (!m || !scope || !read) return; untrack(() => seedScope(m, e)); });
+  // the callers a contract declares seed from the served callers (RC10), so it waits while they are read
+  $effect(() => { const m = model, e = env; if (!m || !scope || !read || CALLERS?.state === 'loading') return; untrack(() => seedScope(m, e)); });
   function seedScope(m: ServiceModel, e: string) {
     if (c.env !== e || c.scope !== m.name) return;
     // one node per service: the node a person drew for a service they just published is the one the fleet now reads
     const add = (name: string, extra: Partial<CNode> = {}) => { const had = c.nodes.find((n) => n.kind === 'service' && n.name === name); if (had) return had.id; const id = `stage:${name}`; c.nodes.push({ id, kind: 'service', name, start: { k: 'existing' }, pub: true, ...extra }); return id; };
     const me = add(m.name);
     // a published dependency on it is a contract that declares it (a caller only a source observed declares none)
-    for (const [name] of Object.entries(m.callerDress).filter(([, d]) => d.recon !== 'observed')) { const id = add(name); const eid = `dep:${name}:${m.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: id, to: me, pub: true }); }
+    for (const name of callerRows.filter((d) => d.recon === 'declared' || d.recon === 'both').map((d) => d.name)) { const id = add(name); const eid = `dep:${name}:${m.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: id, to: me, pub: true }); }
     for (const d of m.deps.filter((x) => !x.offering && !x.unresolved)) { const id = add(d.name, d.ext ? { start: { k: 'external', identity: d.name } } : {}); const eid = `dep:${m.name}:${d.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: me, to: id, pub: true }); }
     void seedClaims(node(c, me)!, e).then(() => { seeded = m.name; });
     // what its published revision says of its own fields, which an edit of them is planned against (cold test 5 C12)
@@ -272,8 +270,9 @@
       if (c.scope !== m.name) return;
       const sb = staleBase(c, served, session.data?.signsAs ?? '');
       if (sb === 'behind' || !rebase(c, m.name, served.version, { owner: m.team || undefined, domain: m.domain || undefined }, served.newer)) return;
-      if (sb === 'other') say(`${m.name} ${served.version} was published by ${identity(served.signers[0])} since this draft started: your changes now apply to ${served.version}.`);
+      if (sb === 'other') say(`${m.name} ${served.version} was published by ${identity(publisherOf(served))} since this draft started: your changes now apply to ${served.version}.`);
       else if (sb === 'unknown') say(`${m.name} ${served.version} was published since this draft started: your changes now apply to ${served.version}.`);
+      else if (sb === 'unread') say(`${m.name} ${served.version} was published since this draft started, and Pacto could not read who published it: your changes now apply to ${served.version}.`);
       keep();
     });
     // its interfaces, so a gateway can route one; and which neighbours are gateways. A service just published from a golden
@@ -490,7 +489,10 @@
   // what a selected block needs: the plan's answer once the change is planned, else the published version's
   const blockPre = $derived(svcPlanned ? prereqs : pubPre);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
-  const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
+  const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && !sameTeam(gwFacts[g].owner, model?.team) ? [{ name: g, owner: gwFacts[g].owner }] : [])));
+  // the services that call it: the served set (RC10, ServiceModel callers), never one the builder joins itself
+  const CALLERS = $derived(model ? fact(model.callers.key, { object: model.callers.object }) : null);
+  const callerRows = $derived(callersOf(CALLERS));
   // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
   // a service not published yet runs nowhere until someone chooses where (cold test 11 C20); a model not read yet is unknown
   // R13-14 (RC64): delivery is said from the Stage records alone (the environments a Stage delivers the service into, as
@@ -516,7 +518,7 @@
   // published revision), read by the declare check, this Add list and the route panel alike; refsWhole once every name
   // drawn or offered here has its answer, so nothing is refused while it is read
   const refNames = $derived.by(() => [...new Set([...c.nodes.filter((n) => n.kind === 'service' && !isNewN(n)).map((n) => n.name), ...gwCands.map((x) => x.n)])]);
-  const refs = $derived(Object.fromEntries(refNames.flatMap((n) => { const f = fact('registry.held', { object: n }); return (f.state === 'known' ? [f] : []).flatMap((k) => (k.rows[0] ? [[n, k.rows[0]]] : [])); })) as Record<string, string>);
+  const refs = $derived(Object.fromEntries(refNames.flatMap((n) => { const f = fact('registry.held', { object: n }); const r = f.state === 'known' && f.rows[0] ? rowText(f.rows[0]) : undefined; return r ? [[n, r]] : []; })) as Record<string, string>);
   const refsWhole = $derived(refNames.every((n) => fact('registry.held', { object: n }).state === 'known'));
   // the services the draft calls whose registry answer is not read yet (a call to one waits for it, changes)
   const refUnread = $derived(refsWhole ? [] : [...new Set(c.edges.filter((e) => e.kind === 'dep' && !e.pub).map((e) => node(c, e.to)).filter((t) => t?.kind === 'service' && !isNewN(t) && !refs[t.name]).map((t) => t!.name))]);
@@ -1268,7 +1270,7 @@
   const served = $derived(planned.flatMap((p) => p.notes ?? []).filter((n) => n.warning).map((n) => fromServer(n, actOf(n))));
   // and what only happens after publishing is the next step, never a finding (r5 C2): one this change resolves is said
   // as a step after it (cold test 15 C1), never a warning
-  const steps = $derived<Step[]>([...resolved.map((p) => ({ code: 'resolved', text: `Resolved by this change: ${p.solved}.` })), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id, runsAs: model ? '' : adopting }),
+  const steps = $derived<Step[]>([...resolved.map((p) => ({ code: 'resolved', text: `Resolved by this change: ${p.solved}.` })), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, svcId: me?.id, runsAs: model ? '' : adopting }),
     ...(pv ? [{ code: 'preview-open', text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it with Discard in its row once you are done trying the change.` }] : [])]);
   // cold test 15 C11: when this browser started a temporary environment, so its logs leave out lines from before it
   const PV_START = 'pacto:pv-start:';
@@ -1482,7 +1484,7 @@
   // service.versionStates: a target reports it or a Stage applied it), never a reading of the builder's own lists
   const VS = $derived(scope ? fact('service.versionStates', { object: scope }) : null);
   // (null while they are unknown: a box then says where its service runs is unknown, never that it runs nowhere)
-  const servedWhere = $derived(VS?.state === 'known' ? byEnvOrder([...new Set(VS.rows.map((x) => x.split('\t')).filter(([, st]) => st === 'running' || st === 'unpublished').flatMap(([, , e]) => (e ? e.split(',') : [])))], envs.map((r) => r.name)) : null);
+  const servedWhere = $derived(VS?.state === 'known' ? byEnvOrder([...new Set(VS.rows.map(versionOfRow).filter(({ state }) => state === 'running' || state === 'unpublished').flatMap(({ envs }) => envs))], envs.map((r) => r.name)) : null);
   const boxRuns = (n: CNode) => { const o = node(c, ownerOf(c, n.id) ?? '')?.name ?? 'its service'; const r = runOf(n); return r && runArrived(r) ? `${o} runs it in ${env}: ${r.words}` : boxRunWords({ owner: o, where: o === scope ? servedWhere : null, undelivered: o === scope ? model?.undelivered ?? '' : '', live: !!liveOf(n), env }); };
   const stOf = (n: CNode) => { const r = refusedOf(n); return r.length ? 'err' : n.pub ? (liveOf(n) ? 'ok' : 'wait') : 'draft'; };
 
@@ -1647,7 +1649,7 @@
     <input type="search" class="cb-pq" placeholder={ADD_SEARCH.hint} aria-label={ADD_SEARCH.name} value={pq} bind:this={pqEl} data-cb-pq oninput={(e) => { pq = e.currentTarget.value; requestAnimationFrame(() => { if (plEl) plEl.scrollTop = 0; }); }} />
     {#if pairs === null}<p class="more" data-cb-nopairs="1">What attaches to what is unknown: the kernel still plans and refuses each attachment.</p>{/if}
     {#if me}    <div class="cb-plist" bind:this={plEl}>{#each palGroups as pg (pg.scope)}{@const g = pg.scope}{@const items = pg.rows}{#if pg.rows.length}<details class="cb-grp" style:order={pq.trim() ? Math.min(...items.map((x) => nameRank(x.label, pq))) : null} open={!!pq || openGs.includes(g)} ontoggle={(e) => { if (pq) return; const o = e.currentTarget.open, k = g; if (o !== openGs.includes(k)) openGs = o ? [...openGs, k] : openGs.filter((x) => x !== k); if (o) shown(e.currentTarget); }}><summary class="h4">{g}</summary><ul class="cb-items">{#if g === gwGroup}{#each gwSvcs as x (x.n)}{@render sharedGw(x)}{/each}{/if}{#each items as it (it.key)}{@const o = offs.find((x) => x.n === it.offering)}<li class="cb-pc"><button type="button" class="cb-pi" draggable={can && !it.muted} data-cb-pal={it.key} aria-disabled={it.muted || !can ? 'true' : undefined} data-cb-adds={addKindOf(it, (x) => attachable(x, P))} title={it.muted ? `${it.label} is ${it.muted}` : `${attachTip(it.offering, P) || addSays(addKindOf(it, (x) => attachable(x, P)), scope, it.label)}${dupOf(it) ? ' ' + dupOf(it) : ''}`}
-      ondragstart={(e) => { e.dataTransfer?.setData('text/x-pacto-palette', it.key); dragOff = it.offering ?? (it.gp ? 'svc' : ''); }} ondragend={() => (dragOff = '')} onclick={() => can && place(it)}><IsoMini kind={it.model} w={32} /><span class="cb-pl"><b class="cb-pn">{it.label}</b>{#if !it.muted && o}<!-- R18-32: every entry says when to pick it --><span class="more cb-tag" data-cb-fact data-cb-attachtag={attachable(it.offering, P) ? '' : undefined} title={attachTip(it.offering, P) || undefined}>{factOf(o, P)}</span>{/if}{#if it.sum}<small class="cb-ps" data-cb-sum>{it.sum}</small>{/if}{#if !it.muted && dupOf(it)}<small class="cb-ps cb-dup" data-cb-dup={it.label}>{dupOf(it)}</small>{/if}</span>{#if it.muted}<span class="more">{it.muted}</span>{/if}</button></li>{/each}</ul></details>{/if}{/each}{#if gwSvcs.length && !gwGroup}<details class="cb-grp" style:order={pq.trim() ? -2 : null} data-cb-gwgrp open={!!pq || openGs.includes('Gateways')} ontoggle={(e) => { if (pq) return; const o = e.currentTarget.open, k = 'Gateways'; if (o !== openGs.includes(k)) openGs = o ? [...openGs, k] : openGs.filter((x) => x !== k); if (o) shown(e.currentTarget); }}><summary class="h4">Shared gateways</summary><ul class="cb-items">{#each gwSvcs as x (x.n)}{@render sharedGw(x)}{/each}</ul></details>{/if}{#if plainSvcs.length}<details class="cb-grp" style:order={svcGroupOrder(plainSvcs.map((x) => x.n), pq)} open={!!pq || openGs.includes('Services')} ontoggle={(e) => { if (pq) return; const o = e.currentTarget.open, k = 'Services'; if (o !== openGs.includes(k)) openGs = o ? [...openGs, k] : openGs.filter((x) => x !== k); if (o) shown(e.currentTarget); }}><summary class="h4">Services to call</summary><p class="more cb-svcmore" data-cb-svcmore {...figAttrs('services.declared')} data-fig-value={SVC?.state === 'known' ? SVC.total : undefined}>{#if pq.trim()}The services that match “{pq.trim()}” are listed{#if more}; type more of a name to find one of the fleet's <FactFig f={SVC} bare />{/if}.{:else if more}Some of the fleet's <FactFig f={SVC} bare />: type a name to find the rest.{:else}The fleet's <FactFig f={SVC} />: {scope ? `${scope}, ` : ''}the shared gateways and the services already drawn are not listed again.{/if}</p><ul class="cb-items">{#each plainSvcs.slice(0, svcShown) as x (x.n)}<li><button type="button" class="cb-pi" data-cb-palsvc={x.n} data-cb-adds="call" disabled={!can} aria-busy={palBusy === x.n ? 'true' : undefined} aria-describedby={can ? undefined : 'cb-cant'} onclick={() => placeOrRoute(x.n)}><IsoMini kind="service" w={28} /><span class="cb-pl">{x.n}<small class="cb-ps" data-cb-svchint>a service {scope} would call{owners[x.n] ? `, owned by ${owners[x.n]}` : ''}</small></span></button></li>{/each}</ul>{#if plainSvcs.length > svcShown}<button type="button" class="btn sm" data-cb-svcpage onclick={() => (svcShown += SVC_PAGE)}>Show more</button>{/if}</details>{/if}{#if pq.trim() && !svcs.length && !palette.some((p) => (showMuted || !p.muted) && paletteMatch(p, pq))}<p class="more" role="status" data-cb-nomatch>Nothing matches “{pq.trim()}”. <button type="button" class="linkb" data-cb-clearq="1" onclick={() => { pq = ''; pqEl?.focus(); }}>Clear the search</button> to see everything you can add.</p>{/if}</div>
+      ondragstart={(e) => { e.dataTransfer?.setData('text/x-pacto-palette', it.key); dragOff = it.offering ?? (it.gp ? 'svc' : ''); }} ondragend={() => (dragOff = '')} onclick={() => can && place(it)}><IsoMini kind={it.model} w={32} /><span class="cb-pl"><b class="cb-pn">{it.label}</b>{#if !it.muted && o}<!-- R18-32: every entry says when to pick it --><span class="more cb-tag" data-cb-fact data-cb-attachtag={attachable(it.offering, P) ? '' : undefined} title={attachTip(it.offering, P) || undefined}>{factOf(o, P)}</span>{/if}{#if it.sum}<small class="cb-ps" data-cb-sum>{it.sum}</small>{/if}{#if !it.muted && dupOf(it)}<small class="cb-ps cb-dup" data-cb-dup={it.label}>{dupOf(it)}</small>{/if}</span>{#if it.muted}<span class="more">{it.muted}</span>{/if}</button></li>{/each}</ul></details>{/if}{/each}{#if gwSvcs.length && !gwGroup}<details class="cb-grp" style:order={pq.trim() ? -2 : null} data-cb-gwgrp open={!!pq || openGs.includes('Gateways')} ontoggle={(e) => { if (pq) return; const o = e.currentTarget.open, k = 'Gateways'; if (o !== openGs.includes(k)) openGs = o ? [...openGs, k] : openGs.filter((x) => x !== k); if (o) shown(e.currentTarget); }}><summary class="h4">Shared gateways</summary><ul class="cb-items">{#each gwSvcs as x (x.n)}{@render sharedGw(x)}{/each}</ul></details>{/if}{#if plainSvcs.length}<details class="cb-grp" style:order={svcGroupOrder(plainSvcs.map((x) => x.n), pq)} open={!!pq || openGs.includes('Services')} ontoggle={(e) => { if (pq) return; const o = e.currentTarget.open, k = 'Services'; if (o !== openGs.includes(k)) openGs = o ? [...openGs, k] : openGs.filter((x) => x !== k); if (o) shown(e.currentTarget); }}><summary class="h4">Services to call</summary><p class="more cb-svcmore" data-cb-svcmore>{#if pq.trim()}The services that match “{pq.trim()}” are listed{#if more}; type more of a name to find another{/if}.{:else if more}Some of the services Pacto knows: type a name to find the rest.{:else}The services Pacto knows: {scope ? `${scope}, ` : ''}the shared gateways and the services already drawn are not listed again.{/if}</p><ul class="cb-items">{#each plainSvcs.slice(0, svcShown) as x (x.n)}<li><button type="button" class="cb-pi" data-cb-palsvc={x.n} data-cb-adds="call" disabled={!can} aria-busy={palBusy === x.n ? 'true' : undefined} aria-describedby={can ? undefined : 'cb-cant'} onclick={() => placeOrRoute(x.n)}><IsoMini kind="service" w={28} /><span class="cb-pl">{x.n}<small class="cb-ps" data-cb-svchint>a service {scope} would call{owners[x.n] ? `, owned by ${owners[x.n]}` : ''}</small></span></button></li>{/each}</ul>{#if plainSvcs.length > svcShown}<button type="button" class="btn sm" data-cb-svcpage onclick={() => (svcShown += SVC_PAGE)}>Show more</button>{/if}</details>{/if}{#if pq.trim() && !svcs.length && !palette.some((p) => (showMuted || !p.muted) && paletteMatch(p, pq))}<p class="more" role="status" data-cb-nomatch>Nothing matches “{pq.trim()}”. <button type="button" class="linkb" data-cb-clearq="1" onclick={() => { pq = ''; pqEl?.focus(); }}>Clear the search</button> to see everything you can add.</p>{/if}</div>
 {/if}    {#if mutedN}<label class="chk more cb-muted"><input type="checkbox" bind:checked={showMuted} data-cb-showmuted /> Show not offered here</label>{/if}
     <p class="more cb-hint">{scope ? addHint : 'Pick or start a service first.'}{#if can && me}{' '}Not in the list? <Act action={{ owner: PLATFORM, verb: 'request', what: 'a new offering' }} href="#/build/new?goal=offer" data-cb-newoff="1">Offer something new</Act>.{/if}</p>
   </section>{/if}

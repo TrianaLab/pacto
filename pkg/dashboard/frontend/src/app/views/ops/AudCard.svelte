@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { FactRow } from '../../data/fact.svelte.ts';
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
   import { figAttrs } from '../../data/figures.ts';
@@ -24,7 +25,7 @@ import { trustedPublisher, signerSaid } from '../../data/facts.ts';
   const RF = $derived(fact('registry.referrers', { object: e.digest }));
   // RC12: the chain and the zoomed referrers are pages of the served registry.referrers rows (kit/FactList), each dressed
   // by the wide read's event of that digest
-  const refOf = (row: string) => referrersOf([row], wide)[0];
+  const refOf = (row: FactRow) => referrersOf([row], wide)[0];
   const subj = $derived(e.subject ? wide.find((x) => x.digest === e.subject) : undefined);
   // the object's revisions (artifacts that refer to nothing) in time order, for the chain zoom's earlier and later
   const revs = $derived(wide.filter((x) => !x.subject && x.repository === e.repository && x.registry === e.registry && x.object === e.object).sort((a, b) => a.time.localeCompare(b.time)));

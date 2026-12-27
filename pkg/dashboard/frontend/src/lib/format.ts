@@ -1,39 +1,6 @@
 import { session } from './session.svelte.ts';
 /** Shared formatting/classification helpers used across views. */
 
-/** The badge class a status is drawn in. `reference` shares the info colours. */
-export type StatusClass = 'ok' | 'warn' | 'err' | 'info' | 'neutral' | 'reference';
-
-/**
- * Every compliance status: the one wording it is shown under and the one tone it is
- * drawn in, decided together.
- *
- * They were three tables — the badge class here, the legend tone in distributions.ts
- * and the node colour in graph.ts — and they disagreed. "Unknown" was a blue badge on a
- * row, an amber swatch in the legend above it and a grey node in the graph beside it:
- * one state, three colours, one screen. Unknown is neutral and drawn as the grey hatch
- * (isUnknownStatus): a target Pacto cannot evaluate is an open question, never a status
- * tone and never green, and the hatch keeps it from reading as the benign flat grey of
- * "Not evaluated", where nothing is running to evaluate.
- */
-const STATUS_META: Record<string, { label: string; tone: StatusClass }> = {
-  Compliant: { label: 'Compliant', tone: 'ok' },
-  Warning: { label: 'Warning', tone: 'warn' },
-  // Sentence case, matching the attention vocabulary these badges sit beside. The
-  // Title-Case-With-Hyphens forms were transliterations of the wire enum, so one screen
-  // could show "Not compliant" as a triage category and "Non-Compliant" as the badge on
-  // the very service it was describing.
-  NonCompliant: { label: 'Not compliant', tone: 'err' },
-  Invalid: { label: 'Invalid', tone: 'err' },
-  Unknown: { label: 'Unknown', tone: 'neutral' },
-  Reference: { label: 'Reference', tone: 'reference' },
-  NotEvaluated: { label: 'Not evaluated', tone: 'neutral' },
-};
-
-export function statusClass(status: string | undefined): StatusClass {
-  return STATUS_META[status || '']?.tone || 'neutral';
-}
-
 // ── Counts ──
 
 const COUNT = new Intl.NumberFormat('en-US');
@@ -62,11 +29,11 @@ export const agree = (n: number | null | undefined, one: string, many: string): 
 // guessed from it (alice@northwind.example and alice@example.com are two people). The issuer prefix (oidc:) is no word.
 // A host's own people directory (__pactoPeople) names the people it lists.
 export const personName = (id: string): string => {
-  const bare = id.replace(/^oidc:/, ''), low = bare.toLowerCase(), d = session.data, me = (d?.user ?? '').replace(/^oidc:/, '').toLowerCase();
-  if (d?.name && me && me === low) return d.name;
+  const bare = id.replace(/^oidc:/, ''), d = session.data;
+  if (d?.name && samePerson(d.user, id)) return d.name;
   // a host that signs people in itself publishes its people directory ([id, name, who, email, teams], the demo's Switch person)
   const dir = (globalThis as unknown as { __pactoPeople?: [string, string, string, string?][] }).__pactoPeople ?? [];
-  return dir.find(([pid, , , email]) => pid.toLowerCase() === low || email?.toLowerCase() === low)?.[1] ?? bare;
+  return dir.find(([pid, , , email]) => samePerson(pid, id) || samePerson(email, id))?.[1] ?? bare;
 };
 // an identity's prefix is no part of its name (unified audit round 1, U24): oidc:<email> reads the person's name or email
 // and agent:refunds-agent reads refunds-agent (agent)
@@ -106,3 +73,15 @@ export function joinParts(parts: readonly (string | null | undefined | false)[] 
   const xs = (typeof parts === 'string' ? parts.split(/\s*·\s*/) : parts).map((p) => (p || '').trim()).filter(Boolean);
   return xs.filter((p, i) => !(p.toLowerCase() === 'unknown' && xs.slice(0, i).some((q) => /\bunknown\b/i.test(q)))).join(sep);
 }
+// clip: a label cut to n characters for a narrow cell, its last two given to an ellipsis (the whole stays in its title)
+export const clip = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 2) + '…' : s);
+
+// samePerson (RC46): the one identity comparison: two names of one person, whatever their case and whether the login
+// prefix (oidc:) is written; an empty name is nobody. Who a draft is by, who signed a version and whose name reads "you"
+// all ask it, so no two answers tell one person apart differently (drafts.identity.property.test.ts); any other comparison
+// of a person's name is refused (samePerson.arch.test.ts).
+const personKey = (id: string): string => id.trim().replace(/^oidc:/i, '').toLowerCase();
+export const samePerson = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && !!personKey(a) && personKey(a) === personKey(b);
+// keptFor: a draft kept in this browser is the person's when it names them, or names nobody (kept before drafts named
+// their person: whoever opens it takes it)
+export const keptFor = (by: string | null | undefined, me: string): boolean => !by || samePerson(by, me);

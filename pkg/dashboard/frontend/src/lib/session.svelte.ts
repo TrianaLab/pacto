@@ -6,6 +6,7 @@
  * as (their class and the published team rule).
  */
 import type { DeliveryCaller, Session } from './api.ts';
+import { samePerson } from './format.ts';
 import { teamKey } from './team.ts';
 
 export const session = $state<{
@@ -53,7 +54,7 @@ export const actor = (): Actor => ({ name: session.data?.name || session.data?.u
 // signed-in alice@example.com): '(you)' when it is them, '(not you)' when only its name before the @ matches theirs
 export function whoSaidOf(id: string, me: string): string {
   if (!id || !me) return id;
-  if (id.toLowerCase() === me.toLowerCase()) return `${id} (you)`;
+  if (samePerson(id, me)) return `${id} (you)`;
   const local = (x: string) => x.toLowerCase().split('@')[0];
   return id.includes('@') && local(id) === local(me) ? `${id} (not you)` : id;
 }

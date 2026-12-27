@@ -1,12 +1,13 @@
 <script lang="ts">
+  import type { FactRow } from '../../data/fact.svelte.ts';
   import FactList from '../../kit/FactList.svelte';
+  import { entityOfRow, draftOfRow } from '../../data/factRows.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { hrefFor } from '../../router.ts';
   import { cfHref } from '../../data/builder/reads.ts';
   import Empty from '../../kit/Empty.svelte';
   import { may, door } from '../../data/flows/perm.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { factMore } from '../../data/fact.svelte.ts';
   import { offeringFacts } from '../../data/figures.ts';
   import OfferingCount from '../../kit/OfferingCount.svelte';
   import { figAttrs } from '../../data/figures.ts';
@@ -14,7 +15,6 @@
   import Act from '../../kit/Act.svelte';
   import { pendingOfKind, pendingSaid, draftsAsked, type AskedDraft } from '../../data/facts.ts';
   import { GP_IS } from '../arrives/arrives.ts';
-  import PagedList from '../../kit/PagedList.svelte';
   // viewOfferings() (#600 M16 phase 10): the consumer catalog, in two tabs. Add to a service shows a card only for an
   // offering you can request, each led by its isometric model (phase 13c), with its category, who runs it, where it is
   // available, Used by (the same count its page shows), What you can choose folded and Request; every category in one
@@ -64,7 +64,6 @@
   // R10-21 (RC37): a found offering already proposed (an agent's draft, a person's ask) is listed once, under Waiting to be
   // offered with its one status (data/flows/found.ts foundSaid's precedence), never again as found running here
   const proposedNames = $derived(new Set(waitAll.map((w) => w.name)));
-  const cannot = $derived(O.filter((o) => !isReq(o) && inFilter(o) && !(o.prov === 'inferred' && proposedNames.has(o.n))));
   // every declared offering you cannot request, past the one page read here, and what Pacto found: the fold counts them
   // all; under a filter the fold counts what the filter keeps
   // the fold counts the declared offerings you cannot add (the registry's offerings.unavailable, so the sentence above and
@@ -73,8 +72,10 @@
   // the served catalog figures over the page's filter (pkg/facts offerings.*), never a count of the rows read here
   const OF = $derived(offeringFacts(fcat, ffam));
   // Not available to you: the served offerings.notAvailable (pkg/facts: the declared ones you cannot add, then what Pacto
-  // found running) over the filter, drawn with its two parts; Show more is factMore of it over the rows drawn
-  const NA = $derived(fact('offerings.notAvailable', fcat || ffam ? { object: `${fcat}|${ffam}` } : {}));
+  // found running) over the filter, drawn with its two parts; its list is that fact's rows, paged (kit/FactList)
+  const naAt = $derived(fcat || ffam ? { object: `${fcat}|${ffam}` } : {});
+  const NA = $derived(fact('offerings.notAvailable', naAt));
+  const offOf = $derived(new Map(O.map((o) => [o.key, o] as const)));
   const waitGpAll = $derived(merge(pendingOfKind('golden-path').map((p) => ({ id: p.id, name: p.name, said: pendingSaid(p) })), asked.gp, (n) => G.some((g) => g.n === n)));
   // RC46: what waits to be offered is the server's pending drafts of the kind (drafts.pending, the one answer Settings,
   // Build, the bar, the drawer and the palette read): its rows are the list and its total the figure. A publish of this
@@ -82,9 +83,9 @@
   const DGp = $derived(fact('drafts.pending', { object: 'golden-path' })), DOff = $derived(fact('drafts.pending', { object: 'offering' }));
   const DAll = $derived(fact('drafts.pending', { object: 'golden-path,offering' }));
   // RC12: each pending list is its figure's served drafts.pending rows ('<id> <kind> <name>'), dressed by the page's read
-  const served = (rows: readonly string[], all: W[]) => rows.map((r) => { const [id, , ...n] = r.split(' '), name = n.join(' '); return all.find((w) => w.name === name) ?? { id, name, said: 'waits for review' }; });
+  const served = (rows: readonly FactRow[], all: W[]) => rows.map((r) => { const { id, name } = draftOfRow(r); return all.find((w) => w.name === name) ?? { id, name, said: 'waits for review' }; });
   // null while the server's drafts are read or when Pacto cannot tell them: whether each is read back is then unknown, never "on its way"
-  const onWay = (all: W[], F: typeof DGp) => (F.state === 'known' ? all.filter((w) => !F.rows.some((r) => r.split(' ').slice(2).join(' ') === w.name)).map((w) => w.name) : null);
+  const onWay = (all: W[], F: typeof DGp) => (F.state === 'known' ? all.filter((w) => !F.rows.some((r) => draftOfRow(r).name === w.name)).map((w) => w.name) : null);
   // one filter row: the categories, then the families of the chosen one (or the family an address already names)
   const cats = $derived(facetsOf(catalog.ifaces ?? null).cats);
   const fams = $derived(fcat || ffam ? facetsOf((catalog.ifaces ?? []).filter((i) => !fcat || i.cat === fcat)).fams : []);
@@ -135,5 +136,5 @@
   {:else if can.length === 0}<Empty title="Nothing to request yet" why="Your platform team offers databases, caches and queues in Build." act={{ label: 'Offer something in Build', href: hrefFor('/build/catalog') }} />
   {:else}<h2 class="vh">Offerings you can add</h2><div class="cards offcards">{#each groupsOf(can).flatMap((g) => g.items) as o (o.key)}{@render card(o)}{/each}</div>{/if}
   {#if OF.requestable.state === 'known'}<Pager k="pk" n={OF.requestable.total} per={LIMIT} p={pk} label="Offerings" unit="offerings you can request" />{/if}
-  {#if cannot.length}<details class="md" data-not-available={NA.state === 'known' ? NA.total : NA.state}><summary>Not available to you: <span {...figAttrs('offerings.notAvailable')}><FactFig f={NA} /> (<FactFig f={OF.unavailable} bare /> declared{#if OF.found.state !== 'loading' && (OF.found.state !== 'known' || OF.found.total)}, <FactFig f={OF.found} bare /> Pacto found running{/if})</span></summary><!-- audit r3 W31 (RC39): a long fold is paged (kit/PagedList), never hundreds of rows at once --><PagedList items={cannot} key="nap" per={25} label="offerings not available to you" cls="rows">{#snippet row(o)}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', o.n)}>{o.n}</a><span class="s">{why(o)}</span></li>{/snippet}</PagedList>{#if NA.state === 'known' && factMore(NA, cannot.length)}<p class="more" data-not-available-more>and <a href="#/build/catalog">{fmt(factMore(NA, cannot.length))} more of the <span {...figAttrs('offerings.declared')}><FactFig f={OF.declared} /></span> declared</a></p>{/if}</details>{/if}
+  {#if NA.state !== 'known' || NA.total}<details class="md" data-not-available={NA.state === 'known' ? NA.total : NA.state}><summary>Not available to you: <span {...figAttrs('offerings.notAvailable')}><FactFig f={NA} /> (<FactFig f={OF.unavailable} bare /> declared{#if OF.found.state !== 'loading' && (OF.found.state !== 'known' || OF.found.total)}, <FactFig f={OF.found} bare /> Pacto found running{/if})</span></summary><!-- RC12: the fold lists the rows of the very fact its summary counts (offerings.notAvailable), paged on the server --><FactList k="offerings.notAvailable" at={naAt} per={25} page="nap" label="offerings not available to you" cls="rows">{#snippet row(r)}{@const e = entityOfRow(r)}{@const o = offOf.get(e.key)}{@const n = o?.n ?? e.name}<li class={o?.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', n)}>{n}</a><span class="s">{o ? why(o) : 'open it for why it is not available to you'}</span></li>{/snippet}</FactList></details>{/if}
 {/if}

@@ -18,7 +18,7 @@
 // data/builder/counts.ts, data/flows/counts.ts, views/ops/ops.ts countWhere/srcAgg/srcTitle) collapsed into this file.
 import { plural } from '../kit/kit.ts';
 import { sevOf, findingTri } from './verdict.ts';
-import { wordOf } from './states.ts';
+import { toneOf, wordOf } from './states.ts';
 import type { Catalog, Off } from './api/offerings.ts';
 import type { ServiceNames } from './api/entity.ts';
 import type { PlatformMap } from './api/arrives.ts';
@@ -41,6 +41,7 @@ export const REGISTRY = {
   'service.claims': { served: true, scope: 'object', read: 'facts', what: 'each offering one service claims, with its provisioning phase, tone and word' },
   'sources.connected': { served: true, scope: 'fleet', read: 'facts', what: 'data sources that answered (the snapshot\'s sourceCounts available)' },
   'sources.down': { served: true, scope: 'fleet', read: 'facts', what: 'data sources that did not answer in full, by name (sources.fleet less sources.connected)' },
+  'source.namespaces': { served: true, scope: 'object', read: 'facts', what: 'namespaces one data source read that the reader may see, every one' },
   // ── the reader's own to-dos (the Home badge), and the to-dos a page lists ──
   'todo.own': { served: true, scope: 'person', order: 0, read: 'facts', what: 'everything that waits for you', parts: ['todo.own.decide', 'todo.own.fix', 'todo.own.review'] },
   'todo.own.decide': { served: true, scope: 'person', order: 1, read: 'facts', what: 'decisions that wait for you' },
@@ -102,6 +103,7 @@ export const REGISTRY = {
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.registries': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log reads' },
   'audit.registriesRead': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log read in full' },
+  'audit.registriesUnread': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log could not read in full: their events are unknown' },
   // object: the page's filters as get-audit's query string, the very read the page lists; the parts share it, so the whole
   // and its parts are one request and one read of the log, and the legend adds up to the heading at every moment
   'audit.events': { served: true, scope: 'object', order: 0, read: 'facts', what: 'events the Audit log\'s filters select (its heading, its export count and every Audit section\'s total)', parts: ['audit.events.pub', 'audit.events.ok', 'audit.events.warn', 'audit.events.err', 'audit.events.neutral'] },
@@ -119,6 +121,10 @@ export const REGISTRY = {
   'metric.held': { served: true, scope: 'view', read: 'facts', what: 'operations that waited on a person' },
   'metric.changes': { served: true, scope: 'view', read: 'facts', what: 'contract changes checked in the window and scope' },
   'metric.blocked': { served: true, scope: 'view', read: 'facts', what: 'changes a gate blocked in the window and scope' },
+  'metric.breaking': { served: true, scope: 'view', read: 'facts', what: 'changes a diff or impact run caught BREAKING in the window and scope' },
+  'metric.breakingByService': { served: true, scope: 'view', read: 'facts', what: 'the services whose changes Pacto caught BREAKING in the window, most first, with how many' },
+  'metric.consumersProtected': { served: true, scope: 'view', read: 'facts', what: 'consumers the blocked changes of the window held back, one row per consumer' },
+  'metric.consumersUnchecked': { served: true, scope: 'view', read: 'facts', what: 'consumers of the blocked changes no impact run could check, one row per consumer' },
   'metric.clear': { served: true, scope: 'view', read: 'facts', what: 'changes whose newest gate verdict is clear, in the window and scope' },
   'metric.unverified': { served: true, scope: 'view', read: 'facts', what: 'changes whose newest gate verdict is unverified, in the window and scope' },
   // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──
@@ -130,6 +136,8 @@ export const REGISTRY = {
   'stages.waiting': { served: true, scope: 'view', read: 'facts', what: 'Stages with a change waiting for you' },
   // RC02: the decisions waiting for a person, whoever they wait for (the fleet's, never the reader's To do)
   'decisions.waiting': { served: true, scope: 'view', read: 'facts', what: 'decisions waiting for a person' },
+  // RC02: the problems in scope their owners fix, whoever reads them (never the reader's To do): a view-only person's Fix list
+  'problems.open': { served: true, scope: 'view', read: 'facts', what: 'problems their owners fix' },
   'status.perEnv': { served: true, scope: 'object', read: 'facts', what: 'one resolved status per environment of one service ("prod: NonCompliant")' },
   'person.actions': { served: true, scope: 'object', read: 'facts', what: 'what the caller may ask for on one Stage (<service>/<environment>)' },
   'person.refused': { served: true, scope: 'object', read: 'facts', what: 'what the caller may not ask for on one Stage, each with why' },
@@ -187,7 +195,7 @@ export type Counted<T> = { rows: readonly T[]; total: number; unit: string; scop
 // so the text and the drawing's row labels cannot disagree ──
 type Sev = { severity?: string | null; category?: string };
 export type RowClass = 'err' | 'warn' | 'unknown' | 'ok';
-export const checkClass = (severity?: string | null): RowClass => (severity === 'error' ? 'err' : severity === 'warning' ? 'warn' : 'unknown');
+export const checkClass = (severity?: string | null): RowClass => toneOf('severity.rank', severity) as RowClass;
 // R10-05: a finding listed in a drill is never labelled OK; an info finding is a suggestion, in the tally and on its edge:
 // a check's and a finding's word are the server's (pkg/facts States tone.check, tone.finding, RC06)
 const findingClass = (it: Sev): RowClass => { const x = it as Parameters<typeof sevOf>[0]; return findingTri(x) === 'OK' ? 'ok' : sevOf(x); };

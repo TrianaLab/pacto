@@ -85,9 +85,9 @@ export function fromOverview(o: ProductOverview) {
   // same rows); the sources read adds only the names of the ones that did not answer and what they read
   // R14-02 (RC12): the names are the served sources.down rows, the same answer as its count, so "4 of 32" names all 4
   // (a partial or stale source included); what they read is the sources read's words for each kind
-  void Promise.all([import('./api/ops.ts'), import('./sources.ts'), import('./fact.svelte.ts')]).then(async ([o, S, F]) => {
+  void Promise.all([import('./api/ops.ts'), import('./sources.ts'), import('./fact.svelte.ts'), import('./factRows.ts')]).then(async ([o, S, F, R]) => {
     const [d, f] = await Promise.all([F.factNow('sources.down'), o.readSources().then(S.sourcesDownOf)]);
-    if (frame.sources && d.state === 'known') frame.sources = { ...frame.sources, down: d.total, affects: f.affects, names: d.rows };
+    if (frame.sources && d.state === 'known') frame.sources = { ...frame.sources, down: d.total, affects: f.affects, names: d.rows.map(R.rowText) };
   }).catch(() => {});
   promptCtx.asOf = o.meta?.asOf ?? '';
   promptCtx.completeness = o.meta?.completeness ?? '';
@@ -123,10 +123,8 @@ export async function loadFrame() {
   // R12-01 (RC85): a re-read (pacto:identity, pacto:recovered) that fails keeps the last known teams and session, so an open
   // draft and its Review panel never vanish and nobody reads as view-only for a blink; only an answer replaces them
   scopeReady = meRead.then((me) => {
-    if (!me && scope.keys.length) return;
-    const mine = (me?.teams ?? []).filter((t) => t.label);
-    scope.teams = mine.map((t) => t.label);
-    scope.keys = mine.map((t) => t.ownerKey);
+    if (!me && scope.mine.length) return;
+    scope.mine = (me?.teams ?? []).filter((t) => t.label).map((t) => ({ label: t.label, key: t.ownerKey }));
   });
   // the person shows in the top bar as soon as the session names them, before the slower reads (cold test 5 M9)
   // R11-35 (RC74): a session read that failed is no answer: the person stays the one this tab last read (personKept), never

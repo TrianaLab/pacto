@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { glyphOf } from '../../data/states.ts';
+  import { glyphOf, toneOf } from '../../data/states.ts';
   import { figAttrs } from '../../data/figures.ts';
   import Empty from '../../kit/Empty.svelte';
   import { fact } from '../../data/fact.svelte.ts';
@@ -56,7 +56,7 @@
   // a chip jumps to its revision: the server pages to it and the group opens; with no breaking revision outside a hold,
   // Last breaking lands on the first version
   const chips = $derived(([['Running now', running[0]?.version], ['Last breaking', (an.lastBreaking ?? an.first)?.version], ['First version', an.first?.version], ['Since my last visit', an.sinceVisit?.version]] as [string, string | undefined][]).filter(([, v]) => v));
-  const tone = (s: Step) => (s.class === 'breaking' ? 'err' : s.class === 'held' ? 'warn' : s.class === 'unknown' || s.class === 'potential' ? 'unknown' : 'ok');
+  const tone = (s: Step) => toneOf('revision.class', s.class);
   const grp = (v: string) => v.split('.').slice(0, 2).join('.');
   const vHref = (v: string) => `#/services/${encodeURIComponent(name)}/v/${v}`;
 

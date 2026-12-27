@@ -9,7 +9,7 @@ import { announceMoved, markOwn, OWN_MS } from './live.svelte.ts';
 import { scope } from '../kit/scope.ts';
 import { ui } from '../ui.svelte.ts';
 
-afterEach(() => { vi.restoreAllMocks(); resetCore(); scope.teams = []; scope.keys = []; });
+afterEach(() => { vi.restoreAllMocks(); resetCore(); scope.mine = []; });
 const tick = async () => { for (let i = 0; i < 3; i++) { await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } };
 
 describe('the To do moves only with an announced event (R14-20)', () => {
@@ -24,7 +24,7 @@ describe('the To do moves only with an announced event (R14-20)', () => {
     off();
   });
   it('a move of the reader\'s own To do is said once; one inside their own write\'s window is not', async () => {
-    scope.teams = ['payments']; scope.keys = ['team:payments'];
+    scope.mine = [{ label: 'payments', key: 'team:payments' }];
     const at = Date.now() + 10 * OWN_MS;
     expect(announceMoved('todo.view', { team: 'team:payments' }, 18, 19, at)).toMatch(/1 new thing to do: Pacto read a change nobody on this page made\. Your to-do is 19 now\./);
     expect(ui.toast).toMatch(/Your to-do is 19 now/);

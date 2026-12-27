@@ -29,6 +29,22 @@ function walk(n: unknown, at: (n: N, up: N[]) => void, up: N[] = []) {
 }
 const text = (code: string, n: N) => code.slice(n.start, n.end);
 
+// unquoted: a source with its plain string literals cut, so a word in a sentence ('The blocks that match') never reads as a name
+// (a string that is a call's argument, C('keys'), stays: it names the key the call reads). One scan, left to right, so a
+// closing quote never opens a string of its own
+const unquoted = (src: string) => {
+  let out = '';
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c !== "'" && c !== '"') { out += c; continue; }
+    let j = i + 1;
+    while (j < src.length && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
+    const arg = /\(\s*$/.test(out) && /^\s*[,)]/.test(src.slice(j + 1));
+    out += arg ? src.slice(i, j + 1) : "''";
+    i = j;
+  }
+  return out;
+};
 // factsOf: the facts a node draws (FactFig's f, factSaid's first argument), the names it uses read through their values,
 // so a caption bound once (const runs = `${factSaid(F)} run here`) draws F
 function factsOf(code: string, n: N | N[], defs: Map<string, string>): string[] {
@@ -36,7 +52,7 @@ function factsOf(code: string, n: N | N[], defs: Map<string, string>): string[] 
   // the facts a source says, and those the names it uses say (a caption bound to a const), two bindings deep
   const said = (src: string, depth = 2) => {
     for (const m of src.matchAll(/factSaid\(\s*((?:fact\([^)]*\))|[A-Za-z_$][\w$]*)/g)) got.add(m[1].replace(/\s/g, ''));
-    if (depth) for (const w of src.match(/(?<![.\w$])[A-Za-z_$][\w$]*/g) ?? []) if (defs.has(w) && /factSaid\(/.test(defs.get(w)!)) said(defs.get(w)!, depth - 1);
+    if (depth) for (const w of unquoted(src).match(/(?<![.\w$])[A-Za-z_$][\w$]*/g) ?? []) if (defs.has(w) && /factSaid\(/.test(defs.get(w)!)) said(defs.get(w)!, depth - 1);
   };
   walk(n, (x) => {
     if (x.type === 'Component' && x.name === 'FactFig') {
@@ -55,7 +71,8 @@ function factsOf(code: string, n: N | N[], defs: Map<string, string>): string[] 
 function defsOf(code: string, ast: N): Map<string, string> {
   const d = new Map<string, string>();
   walk(ast, (n) => {
-    if (n.type === 'VariableDeclarator' && (n.id as N).type === 'Identifier' && n.init) d.set((n.id as { name: string }).name, text(code, n.init as N));
+    // the first binding of a name wins: the component's own (its script comes first), never a callback's local of the same name
+    if (n.type === 'VariableDeclarator' && (n.id as N).type === 'Identifier' && n.init && !d.has((n.id as { name: string }).name)) d.set((n.id as { name: string }).name, text(code, n.init as N));
   });
   return d;
 }
@@ -88,12 +105,16 @@ export function listPropsOf(src: string): Set<string> {
   // an {#each} over a prop, or over a value the component derives from a prop that is no plain string, number or flag (a
   // Focus drawing's layout of its spec)
   const defs = defsOf(code, ast);
-  walk(ast.fragment, (n) => {
-    if (n.type !== 'EachBlock') return;
+  // an {#each} inside an element hidden from assistive technology (aria-hidden="true": a sparkline's points) is decoration,
+  // never rows a reader is told about
+  const hidden = (u: N) => u.type === 'RegularElement' && ((u.attributes as N[]) ?? []).some((a) => a.type === 'Attribute' && a.name === 'aria-hidden' && Array.isArray(a.value) && (a.value as N[])[0]?.type === 'Text' && String((a.value as N[])[0].data) === 'true');
+  walk(ast.fragment, (n, up) => {
+    if (n.type !== 'EachBlock' || up.some(hidden)) return;
     const root = /^[(\s]*([A-Za-z_$][\w$]*)/.exec(text(code, n.expression as N))?.[1];
     if (!root) return;
     if (props.has(root)) lists.add(root);
-    else if (defs.has(root)) for (const p of props) if (!plain.has(p) && new RegExp(`(?<![.\\w$])${p.replace(/\$/g, '\\$')}(?![\\w$])`).test(defs.get(root)!)) lists.add(p);
+    // ... that the value walks (p.map(..), p.filter(..), f(p), [...p]), never one it only reads a field of (lead.prog.done)
+    else if (defs.has(root)) for (const p of props) { const q = p.replace(/\$/g, '\\$'); if (!plain.has(p) && new RegExp(`(?<![.\\w$])${q}\\??\\.(?:map|filter|flatMap|slice|reduce|forEach|entries|keys|values|sort|find)\\(|[(,]\\s*${q}\\s*[,)]|\\.\\.\\.${q}(?![\\w$])|(?<![.\\w$])${q}\\s*\\?\\?`).test(defs.get(root)!)) lists.add(p); }
   });
   return lists;
 }
@@ -102,7 +123,7 @@ export function listPropsOf(src: string): Set<string> {
 const fixed = (src: string) => /^\(*\[/.test(src.trim());
 // the caption a container's body answers to: a Fold's summary, a Fig's answer
 const CAPTION = new Set(['summary', 'answer']);
-const isHeading = (x: N) => x.type === 'RegularElement' && /^h[1-6]$/.test(x.name as string);
+const isHeadingEl = (x: N) => x.type === 'RegularElement' && /^h[1-6]$/.test(x.name as string);
 const attrKey = (code: string, e: N): string => {
   const v = (e.attributes as N[]).find((a) => a.type === 'Attribute' && a.name === 'k')?.value as N | N[] | true | undefined;
   return Array.isArray(v) ? (v[0].type === 'Text' ? `'${String(v[0].data)}'` : text(code, v[0].expression as N)) : v && v !== true ? text(code, (v as N).expression as N) : '';
@@ -119,6 +140,9 @@ export function listOffences(f: string, src: string, lists: Map<string, Set<stri
   const { ast, code } = tree(f, src);
   const defs = defsOf(code, ast);
   const out: string[] = [];
+  // a heading is any element that renders as one: an h1 to h6, or a <svelte:element this={x}> whose x is only ever one
+  // (subH = place === 'card' ? 'h4' : 'h3')
+  const isHeading = (x: N) => isHeadingEl(x) || (x.type === 'SvelteElement' && ((t) => { const d = defs.get(t) ?? t, lits = [...d.matchAll(/(?:^|[?:(]\s*)'([^']*)'/g)].map((m) => m[1]); return lits.length > 0 && lits.every((l) => /^h[1-6]$/.test(l)); })(text(code, x.tag as N).trim()));
   // a fact read with a page of its rows (rows: in its scope, kit/FactList's own read) is that page; any other read is the
   // server's default page, which a list under its figure must not draw unpaged
   const factNames = new Set([...defs].filter(([, v]) => /(?<![\w$])fact\(/.test(v) && !/\brows:/.test(reads(v, defs, '', 2))).map(([k]) => k));
@@ -131,66 +155,223 @@ export function listOffences(f: string, src: string, lists: Map<string, Set<stri
   const inList = (up: N[]) => up.some(isList);
   const listAttrs = (e: N) => (e.type === 'Component' && !isList(e) && e.name !== 'FactFig' ? (e.attributes as N[]).filter((a) => (a.type === 'Attribute' && lists.get(e.name as string)?.has(a.name as string)) || a.type === 'SpreadAttribute') : []);
   const attrSrc = (a: N) => { const v = a.value as N | N[] | true | undefined; return a.type === 'SpreadAttribute' ? text(code, a.expression as N) : Array.isArray(v) ? v.map((x) => (x.type === 'Text' ? '' : text(code, x.expression as N))).join(' ') : v && v !== true ? text(code, (v as N).expression as N) : ''; };
+  // constList: a name bound, in this file or in the module it is imported from, to an array written out in the source (the
+  // map's level names): a fixed set of controls, no rows
+  const constList = (src: string) => {
+    const name = /^\s*([A-Za-z_$][\w$]*)\s*$/.exec(src)?.[1];
+    if (!name) return false;
+    if (defs.has(name)) return fixed(defs.get(name)!);
+    const from = new RegExp(`import\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*'([^']+)'`).exec(code)?.[1];
+    if (!from || !from.startsWith('.')) return false;
+    const base = join(APP, f.replace(/[^/]*$/, ''), from);
+    const mod = [base, `${base}.ts`, `${base}.svelte.ts`].find((x) => { try { return statSync(x).isFile(); } catch { return false; } });
+    return !!mod && new RegExp(`export\\s+const\\s+${name}\\b[^=]*=\\s*(?:Object\\.freeze\\()?\\[`).test(readFileSync(mod, 'utf8'));
+  };
   // pageOf: whether a list iterates one page of a figure's own fact (a fact() of one of its keys read with offset and rows,
   // as FactList reads it) and the component draws that page's Pager: the rows the figure counts, paged, in a layout the
   // component keeps (a To do's keyboard order across its three lists)
-  const keyOf = (src: string) => /(?<![\w$])fact\(\s*\(*\s*'([^']+)'/.exec(src)?.[1];
+  // the key a fact() reads, as written: a literal ('todo.fix') or the one binding that names it (FIX, the reader's Fix fact)
+  const keyOf = (src: string) => {
+    const at = /(?<![\w$])fact\(/.exec(src);
+    if (!at) return undefined;
+    let depth = 0, i = at.index + at[0].length;
+    for (const start = i; i < src.length; i++) { const c = src[i]; if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) { if (!depth) return src.slice(start, i).trim(); depth--; } else if (c === ',' && !depth) return src.slice(start, i).trim(); }
+    return undefined;
+  };
   const pager = /<Pager\b/.test(code);
   const pageOf = (src: string, Xs: string[]) => {
     const r = reads(src, defs, '', 4);
-    return pager && /\boffset:/.test(r) && /\brows:/.test(r) && /\.rows\b/.test(r) && Xs.some((X) => { const k = keyOf(reads(X, defs, '')); return !!k && r.includes(`fact('${k}'`); });
+    return pager && /\boffset:/.test(r) && /\brows:/.test(r) && /\.rows\b/.test(r) && Xs.some((X) => [keyOf(reads(X, defs, '')), keyOf(defs.get(X) ?? '')].some((k) => !!k && r.includes(`fact(${k}`)));
   };
-  // judge: the lists in nodes, under a figure drawing Xs
-  const judge = (nodes: N[], Xs: string[], what: string) => {
+  // figures: every node that draws a fact, wherever it sits (a FactFig, or any markup expression or attribute that reads
+  // a fact: factSaid(F), a segment's count kn(S('x')), a tile's {F.total}), each with the facts it draws; a figure inside a
+  // FactList draws its own row and stays out
+  const FACT = /(?<![\w$])fact\(/;
+  // drawn: the facts an expression draws as a number: a fact (a fact() call, a name bound to one, a helper's call that
+  // returns one) whose total it reads, directly (F.total) or through a helper that reads its argument's total (kn(F))
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const drawn = (src: string, caption = false): string[] => {
+    const got = new Set<string>(), cands = new Set<string>();
+    for (const m of src.matchAll(/(?<![\w$.])fact\([^()]*(?:\([^()]*\)[^()]*)*\)/g)) cands.add(m[0]);
+    for (const m of unquoted(src).matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)(\s*\(\s*(?:'[^']*'|`[^`]*`|"[^"]*")\s*\))?/g)) {
+      const d = defs.get(m[1]) ?? '';
+      if (!FACT.test(reads(d, defs, '', 2))) continue;
+      // a helper that reads a fact and returns its total (n = (k) => { const f = C(k); return .. f.total .. }): its call is a figure
+      if (m[2] && /\.total\b/.test(d)) got.add(m[0].replace(/\s/g, ''));
+      else cands.add(m[0]);
+    }
+    for (const X of cands) {
+      const x = esc(X);
+      if (new RegExp(`${x}\\s*\\??\\.\\s*total\\b`).test(src) || [...src.matchAll(new RegExp(`([A-Za-z_$][\\w$]*)\\(\\s*${x}\\s*[,)]`, 'g'))].some((m) => /\.total\b/.test(defs.get(m[1]) ?? ''))) got.add(X.replace(/\s/g, ''));
+    }
+    // a caption's count worded by the one count wording (plural(n, unit)) is a figure too, whatever it counts: a heading,
+    // a Fold's summary or a Fig's answer that counts its body must count it with that body's fact, so a model's own total
+    // (plural(m.limitationsTotal, 'limitation')) over its rows never passes
+    if (caption) for (const m of src.matchAll(/(?<![\w$.])plural\(/g)) got.add(src.slice(m.index, src.indexOf(')', m.index) + 1).replace(/\s/g, ''));
+    return [...got];
+  };
+  // a figure inside a list's row ({#each} body, a list component's row snippet) words that row, never the list
+  const inRow = (up: N[]) => up.some((u, i) => u.type === 'EachBlock' || (u.type === 'SnippetBlock' && i >= 2 && up[i - 2].type === 'Component' && listAttrs(up[i - 2]).length > 0));
+  const CAPTIONS = new Set(['title', 'summary', 'question', 'answer']);
+  const isCaption = (up: N[], e: N) => [...up, e].some((u) => isHeading(u) || (u.type === 'Attribute' && CAPTIONS.has(u.name as string)) || (u.type === 'SnippetBlock' && CAPTIONS.has(text(code, u.expression as N))));
+  const isFigure = (e: N, up: N[]): string[] => {
+    if (inRow(up)) return [];
+    if (e.type === 'Component' && e.name === 'FactFig') return factsOf(code, e, defs);
+    if (up.some((u) => u.type === 'Component' && u.name === 'FactFig')) return [];
+    if (e.type === 'ExpressionTag') return [...new Set([...factsOf(code, e, defs), ...drawn(text(code, e.expression as N), isCaption(up, e))])];
+    const owner = up[up.length - 1];
+    if (e.type === 'Attribute' && owner && !(owner.type === 'Component' && isList(owner)) && e.value !== true) {
+      const v = e.value as N | N[];
+      const xs = (Array.isArray(v) ? v : [v]).filter((x) => x.type === 'ExpressionTag');
+      return [...new Set(xs.flatMap((x) => [...factsOf(code, x, defs), ...drawn(text(code, x.expression as N), CAPTIONS.has(e.name as string) || isCaption(up, e))]))];
+    }
+    return [];
+  };
+  // regionOf: the part of the page a figure heads, found by walking up from it: the block a heading heads (the heading
+  // and its siblings up to the next heading) when the figure sits in a heading's block; else the first enclosing
+  // fragment whose nodes hold a list (the figure's siblings: the facet counts beside the list they filter, the tile row
+  // beside its chips); never past a container of its own (a component given a title, a summary, a question or an
+  // answer: a Fold, a Fig; a sectioning element), which is the region when nothing nearer holds a list. Where a figure
+  // sits (a heading, a caption, a tile, a filter bar) does not matter: a list beside it is the population it counts
+  const CAPTIONED = new Set(['title', 'summary', 'question', 'answer']);
+  const SECTION = new Set(['section', 'article', 'aside', 'nav', 'form', 'fieldset', 'details', 'dialog', 'table', 'figure']);
+  // a grouping role (role=group, region, figure, dialog, tabpanel) bounds a part as its element does
+  const ROLES = new Set(['group', 'region', 'figure', 'dialog', 'tabpanel', 'complementary', 'navigation']);
+  const roleOf = (u: N) => { const a = ((u.attributes as N[] | undefined) ?? []).find((x) => x.type === 'Attribute' && x.name === 'role')?.value as N[] | undefined; return Array.isArray(a) && a[0]?.type === 'Text' ? String(a[0].data) : ''; };
+  const isScope = (u: N) => (u.type === 'RegularElement' && (SECTION.has(u.name as string) || ROLES.has(roleOf(u)))) || (u.type === 'Component' && !isList(u) && ((u.attributes as N[]).some((a) => a.type === 'Attribute' && CAPTIONED.has(a.name as string)) || (((u.fragment as N)?.nodes ?? []) as N[]).some((x) => x.type === 'SnippetBlock' && CAPTIONED.has(text(code, x.expression as N)))));
+  // a list a nested heading heads (one inside the region, before it) is that heading's, never this one's
+  const nested = (chain: N[]) => chain.some((u, k) => u.type === 'Fragment' && k + 1 < chain.length && ((u as { nodes?: N[] }).nodes ?? []).slice(0, ((u as { nodes?: N[] }).nodes ?? []).indexOf(chain[k + 1])).some(isHeading));
+  // a list of rows: a pager, an {#each} or a component's list prop over anything but a set written out in the source (a
+  // facet bar's own options) or the figure itself
+  const isListNode = (e: N) => isList(e) || (e.type === 'EachBlock' && !fixed(reads(text(code, e.expression as N), defs, '')) && !constList(text(code, e.expression as N))) || listAttrs(e).some((a) => a.type === 'Attribute' && !fixed(reads(attrSrc(a), defs, '')) && !isFigure(a, [e]).length);
+  // an element that is one image (role=img: its parts are not exposed, its label words it) draws no list: a stacked bar's
+  // segments, an environment's target dots
+  const isImage = (u: N) => u.type === 'RegularElement' && roleOf(u) === 'img';
+  const hasList = (nodes: N[]) => { let got = false; walk(nodes, (e, up) => { if (!got && !inList(up) && !nested([...up, e]) && !up.some(isImage) && isListNode(e)) got = true; }, []); return got; };
+  // a control-flow block bounds a figure too: what it draws is drawn under that condition, beside that block's lists only
+  const BLOCK = new Set(['IfBlock', 'EachBlock', 'AwaitBlock', 'KeyBlock', 'SnippetBlock']);
+  const holdsFigure = (n: N) => { let got = false; walk(n, (e, up) => { if (!got && !inList(up) && isFigure(e, up).length) got = true; }, []); return got; };
+  const regionOf = (chain: N[]): { at: unknown; nodes: N[]; what: string } => {
+    for (let k = chain.length - 2; k >= 0; k--) {
+      const u = chain[k], c = chain[k + 1], nodes = (u as { nodes?: N[] }).nodes;
+      if (u.type === 'Fragment' && nodes) {
+        const i = nodes.indexOf(c);
+        let j = i;
+        while (j >= 0 && !isHeading(nodes[j])) j--;
+        if (j >= 0) { const end = nodes.slice(j + 1).findIndex(isHeading); return { at: nodes[j], nodes: nodes.slice(j + 1, end < 0 ? undefined : j + 1 + end), what: `the block of the heading ${text(code, nodes[j]).slice(0, 50).replace(/\s+/g, ' ')}` }; }
+        // what follows it, up to the next heading or the next sibling that draws a figure of its own (which heads what follows it)
+        const nx = nodes.slice(i + 1).findIndex((x) => isHeading(x) || holdsFigure(x));
+        const after = nodes.slice(i, nx < 0 ? undefined : i + 1 + nx);
+        if (hasList(after)) return { at: c, nodes: after, what: `the list beside a figure at line ${code.slice(0, c.start).split('\n').length}` };
+      }
+      // a caption written as a snippet inside its container ({#snippet summary()}..{/snippet} in a Fold, an answer in a Fig)
+      // heads that container, as the attribute form does: the walk goes on up to it, never stopping at the snippet
+      if (u.type === 'SnippetBlock' && CAPTIONED.has(text(code, u.expression as N)) && chain[k - 2]?.type === 'Component') continue;
+      if (BLOCK.has(u.type) && !isScope(u)) break;
+      if (isScope(u)) return { at: u, nodes: [...(((u.fragment as N)?.nodes ?? []) as N[]), u], what: `the ${u.name} at line ${code.slice(0, u.start).split('\n').length}` };
+    }
+    return { at: null, nodes: [], what: 'the component' };
+  };
+  // own: a list over the rows of a fact the region's figure draws: one answer, its count and its rows (whether it is
+  // paged is the rule below's: a fact's rows are listed by FactList alone, or as the one page a read with rows: asked for)
+  const own = (src: string, Xs: string[]) => Xs.some((X) => /^[A-Za-z_$][\w$]*$/.test(X) && new RegExp(`(?<![.\\w$])${X.replace(/\$/g, '\\$')}\\??\\.rows\\b`).test(reads(src, defs, X)));
+  const regions = new Map<unknown, { nodes: N[]; what: string; Xs: Set<string> }>();
+  walk(ast.fragment, (e, up) => {
+    if (inList(up)) return;
+    const xs = isFigure(e, up);
+    if (!xs.length) return;
+    const r = regionOf([...up, e]);
+    if (!r.at) return;
+    const was = regions.get(r.at);
+    regions.set(r.at, { nodes: r.nodes, what: r.what, Xs: new Set([...(was?.Xs ?? []), ...xs]) });
+  });
+  // the key a figure's fact reads: a FactList lists one of them, written as the FactList writes it (a literal, or the one
+  // binding both name); a helper that builds the key from its argument (C = (k) => fact(`contract.${k}`, o)) draws each key
+  // under that prefix
+  const prefix = (X: string) => /fact\(`([^`$]+)\$\{/.exec(reads(defs.get(/^([A-Za-z_$][\w$]*)/.exec(X)?.[1] ?? '') ?? '', defs, '', 2))?.[1];
+  for (const [at, { nodes, what: where, Xs: xs }] of regions) {
+    const Xs = [...xs], what = `${where}, whose figures draw ${Xs.join(', ')}`;
     walk(nodes, (e, up) => {
-      if (inList(up)) return;
-      // a list a nested heading heads (one inside the block, before it) is that heading's, never this one's
-      const chain = [...up, e];
-      if (chain.some((u, k) => u.type === 'Fragment' && k + 1 < chain.length && ((u as { nodes?: N[] }).nodes ?? []).slice(0, ((u as { nodes?: N[] }).nodes ?? []).indexOf(chain[k + 1])).some(isHeading))) return;
+      // a container of its own inside the region (a Fold, a Fig, a details, a section) heads its own lists, as a nested heading does
+      if (inList(up) || nested([...up, e]) || up.some((u) => u !== at && isScope(u)) || up.some(isImage)) return;
       if (isList(e)) {
         const kt = attrKey(code, e).replace(/\s/g, ''), kx = reads(kt, defs, '').replace(/\s/g, '');
-        // the key the figure's fact() reads, written as the FactList writes it (a literal, or the one binding both name)
-        // a helper that builds the key from its argument (C = (k) => fact(`contract.${k}`, o)) draws each key under that prefix
-        const prefix = (X: string) => /fact\(`([^`$]+)\$\{/.exec(defs.get(X) ?? '')?.[1];
         const same = (X: string) => { const fx = reads(X, defs, '').replace(/\s/g, ''), f1 = reads(X, defs, '', 1).replace(/\s/g, ''), px = prefix(X); return fx.includes(kx) || fx.includes(kx.replace(/'/g, '"')) || new RegExp(`fact\\(\\(?${kt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)?[,)]`).test(f1) || (!!px && (kx.includes(`'${px}`) || kx.includes('`' + px))); };
-        if (!kx || !Xs.some(same)) out.push(`${f}: <${e.name} k=${attrKey(code, e)}> under ${what} that draws ${Xs.join(', ')}`);
+        if (!kx || !Xs.some(same)) out.push(`${f}: <${e.name} k=${attrKey(code, e)}> in ${what}`);
         return;
       }
       if (e.type === 'EachBlock') {
         let ex = e.expression as N;
         while (ex.type === 'TSAsExpression' || ex.type === 'TSSatisfiesExpression') ex = ex.expression as N;
-        if (ex.type !== 'ArrayExpression' && !fixed(reads(text(code, ex), defs, '')) && !pageOf(text(code, ex), Xs)) out.push(`${f}: {#each ${text(code, ex)}} under ${what} that draws ${Xs.join(', ')}`);
+        if (ex.type !== 'ArrayExpression' && !fixed(reads(text(code, ex), defs, '')) && !constList(text(code, ex)) && !pageOf(text(code, ex), Xs) && !own(text(code, ex), Xs)) out.push(`${f}: {#each ${text(code, ex)}} in ${what}`);
         return;
       }
-      for (const a of listAttrs(e)) if (a.type === 'Attribute' && !fixed(reads(attrSrc(a), defs, ''))) out.push(`${f}: <${e.name} ${a.name}={${attrSrc(a)}}> under ${what} that draws ${Xs.join(', ')}`);
+      // a drawing's spec that words a fact itself (its labels) is that figure, not a list beside it; a component handed a figure
+      // (ChangeFlow's sentences, a Focus spec's labels) composes its other props with it in its own file, judged there
+      if (e === at && (e.attributes as N[] | undefined)?.some((a) => isFigure(a, [e]).length)) return;
+      for (const a of listAttrs(e)) if (a.type === 'Attribute' && !fixed(reads(attrSrc(a), defs, '')) && !own(attrSrc(a), Xs) && !isFigure(a, [...up, e]).length) out.push(`${f}: <${e.name} ${a.name}={${attrSrc(a)}}> in ${what}`);
     }, []);
-  };
-  walk(ast.fragment, (n) => {
-    const nodes = (n as { nodes?: N[] }).nodes;
-    if (n.type === 'Fragment' && nodes) nodes.forEach((h, i) => {
-      if (!isHeading(h)) return;
-      const Xs = factsOf(code, h, defs);
-      if (!Xs.length) return;
-      // its block: the siblings after it up to the next heading (a nested heading heads its own block)
-      const end = nodes.slice(i + 1).findIndex(isHeading);
-      judge(nodes.slice(i + 1, end < 0 ? undefined : i + 1 + end), Xs, 'a heading');
-    });
-    if (n.type !== 'Component') return;
-    const caps = (n.attributes as N[]).filter((a) => a.type === 'Attribute' && CAPTION.has(a.name as string));
-    const snips = (((n.fragment as N)?.nodes ?? []) as N[]).filter((x) => x.type === 'SnippetBlock' && CAPTION.has(text(code, x.expression as N)));
-    const Xs = [...new Set([...caps.flatMap((a) => { const v = a.value as N | N[] | true; return v === true ? [] : factsOf(code, v, defs); }), ...snips.flatMap((x) => factsOf(code, x, defs))])];
-    if (!Xs.length) return;
-    const what = `a ${n.name} whose ${caps[0]?.name ?? text(code, snips[0].expression as N)}`;
-    judge((((n.fragment as N)?.nodes ?? []) as N[]).filter((x) => !snips.includes(x)), Xs, what);
-    // the container's own lists (a Fig whose drawing is passed as a prop)
-    for (const a of listAttrs(n)) if (a.type === 'Attribute' && !fixed(reads(attrSrc(a), defs, ''))) out.push(`${f}: <${n.name} ${a.name}={${attrSrc(a)}}> under ${what} that draws ${Xs.join(', ')}`);
+  }
+  // a dress is never a population (RC12-unpaged-rows): a model list a FactList's rows are dressed from (a Map or a find over
+  // it, read inside the FactList: the service page's targets by key) is that read's first page, so no list outside a
+  // FactList walks it, whatever it draws (the By Stage and cluster counts, the By cluster options, the observed
+  // environments, a table of it): the rows the fact pages are the population, the model only dresses those it holds
+  const dress = new Set<string>();
+  const MODEL = /^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)+$/;
+  walk(ast.fragment, (e, up) => {
+    if (!inList(up) || e.type !== 'Identifier') return;
+    const d = defs.get((e as unknown as { name: string }).name) ?? '';
+    const m = /^\$?(?:derived\()?\s*new Map\(\s*\(?\s*([^()]+?)\s*\)?\s*\.map\(/.exec(d.replace(/^\$derived\(/, ''));
+    if (m && MODEL.test(m[1].replace(/\s*\?\?\s*\[\]$/, ''))) dress.add(m[1].replace(/\s*\?\?\s*\[\]$/, '').replace(/\?\./g, '.'));
   });
+  // walks: the dress a list iterates (d.map(..), d.filter(..), for (const x of d), [...d], or d itself), in its own source or
+  // in the binding its root names (byStage.slice(0, 12) walks what byStage is bound to), three bindings deep; never a dress
+  // it only hands on inside an object
+  const walks = (src: string, depth = 3): string | undefined => {
+    if (fixed(src)) return undefined;
+    const r = src.replace(/\?\./g, '.').trim();
+    // an object handed on (a map's model: { rungs, toks: .. }) is no list of the dress, whatever its fields hold
+    if (/^\$derived(?:<[^>]*>)?\(\s*\{/.test(r) || r.startsWith('{')) return undefined;
+    const hit = [...dress].find((d) => { const x = esc(d); return new RegExp(`(?<![\\w$.])${x}\\s*\\.\\s*(?:map|filter|flatMap|forEach|reduce|slice|sort|toSorted|some|every|entries|values|keys)\\(|\\bof\\s+\\(*${x}(?![\\w$])|\\.\\.\\.\\(*${x}(?![\\w$])|^\\(*${x}\\)*$`).test(r); });
+    if (hit || !depth) return hit;
+    const root = /^(?:\$derived(?:\.by)?\(|\(|\[|\.\.\.|new\s+(?:Set|Map)\(|\s)*([A-Za-z_$][\w$]*)/.exec(r)?.[1];
+    return root && defs.has(root) ? walks(defs.get(root)!, depth - 1) : undefined;
+  };
+  walk(ast.fragment, (e, up) => {
+    if (inList(up)) return;
+    if (e.type === 'EachBlock') { const d = walks(text(code, e.expression as N)); if (d) out.push(`${f}: {#each ${text(code, e.expression as N)}} walks ${d}, which only dresses a FactList's rows`); }
+    for (const a of listAttrs(e)) if (a.type === 'Attribute') { const d = walks(attrSrc(a)); if (d) out.push(`${f}: <${e.name} ${a.name}={${attrSrc(a)}}> walks ${d}, which only dresses a FactList's rows`); }
+  }, []);
   // anywhere: a fact's rows are listed by FactList alone
   walk(ast.fragment, (e, up) => {
     if (inList(up)) return;
     if (e.type === 'EachBlock' && ofRows(text(code, e.expression as N))) out.push(`${f}: {#each ${text(code, e.expression as N)}} lists a fact's rows outside a FactList`);
     for (const a of listAttrs(e)) if (a.type === 'Attribute' && ofRows(attrSrc(a))) out.push(`${f}: <${e.name} ${a.name}={${attrSrc(a)}}> lists a fact's rows outside a FactList`);
   }, []);
+  return [...new Set(out)];
+}
+
+// dressOffences (RC12, lane factunion debt): a FactList row the page dresses from another read (a lookup of the row in it:
+// {@const e = E.get(key)}, {@const l = m.limitations.find(..)}) says so when that read does not hold the row, past its first
+// page: a branch on the dress has an {:else} that words the undressed row, and no field of it falls back to a blank or a
+// made-up word (l?.source ?? ''). An expiry and a signer that vanish past row 100 with no word read as none.
+export function dressOffences(f: string, src: string, pagers: Set<string> = new Set(['FactList'])): string[] {
+  if (!f.endsWith('.svelte')) return [];
+  const { ast, code } = tree(f, src);
+  const out: string[] = [];
+  const lookup = (e: N | undefined) => !!e && e.type === 'CallExpression' && (e.callee as N).type === 'MemberExpression' && ['get', 'find'].includes(((e.callee as N).property as { name?: string }).name ?? '');
+  walk(ast.fragment, (n, up) => {
+    if (n.type !== 'ConstTag' || !up.some((u) => u.type === 'Component' && pagers.has(u.name as string))) return;
+    const d = ((n.declaration as N).declarations as N[])[0];
+    if (!d || (d.id as N).type !== 'Identifier' || !lookup(d.init as N)) return;
+    const name = (d.id as unknown as { name: string }).name;
+    // the dress's scope: the snippet body the {@const} sits in
+    const body = [...up].reverse().find((u) => u.type === 'SnippetBlock' || u.type === 'EachBlock') ?? ast;
+    walk(body, (x) => {
+      if (x.type === 'IfBlock' && (x.test as N).type === 'Identifier' && (x.test as unknown as { name: string }).name === name && !x.alternate) out.push(`${f}: {#if ${name}} with no {:else} for a row ${code.slice(d.start, d.end).slice(0, 60)} does not dress`);
+      if (x.type === 'LogicalExpression' && ['??', '||'].includes(x.operator as string) && (x.right as N).type === 'Literal' && /^\s*[A-Za-z_$][\w$]*\?\./.test(code.slice((x.left as N).start, (x.left as N).end)) && code.slice((x.left as N).start, (x.left as N).end).startsWith(name + '?.')) out.push(`${f}: ${code.slice(x.start, x.end)} draws an undressed row blank`);
+    });
+  });
   return [...new Set(out)];
 }
 
@@ -209,6 +390,33 @@ export function collapseOffences(f: string, src: string): string[] {
   return out;
 }
 
+// toneOffences (RC06, lane factunion debt): a tone chosen by a condition over a value that may be unread (an optional read,
+// x?.err) or over the absence of a row in a list (rows.some(..), a helper that walks one) has an unknown branch of its own:
+// its last word is never a fine tone ('ok', 'accent', 'pass') that unread or not-yet-listed reads as (a list the expression
+// walks itself, complete by construction, is its own business). Judged by what the
+// expression does (picks tone words), wherever it sits: a drawing's node, a strip's dot, a Sw's status
+const TONES = new Set(['ok', 'warn', 'err', 'accent', 'unknown', 'pass', 'fail', 'wait', 'info', 'none', 'current', 'held']);
+const FINE = new Set(['ok', 'accent', 'pass', 'current']);
+export function toneOffences(f: string, src: string): string[] {
+  const { ast, code } = tree(f, src);
+  const defs = defsOf(code, ast);
+  const out: string[] = [];
+  const lit = (n: N): string | null => (n.type === 'Literal' && typeof (n as unknown as { value: unknown }).value === 'string' ? String((n as unknown as { value: string }).value) : null);
+  walk(ast, (n, up) => {
+    if (n.type !== 'ConditionalExpression' || up[up.length - 1]?.type === 'ConditionalExpression') return;
+    const leaves: string[] = [], tests: string[] = [];
+    const chain = (x: N) => { if (x.type === 'ConditionalExpression') { tests.push(text(code, x.test as N)); chain(x.consequent as N); chain(x.alternate as N); } else leaves.push(lit(x) ?? '\u0000'); };
+    chain(n);
+    const last = leaves[leaves.length - 1];
+    if (!leaves.some((l) => TONES.has(l)) || !FINE.has(last) || leaves.includes('unknown') || /'unknown'|'loading'|"unknown"/.test(tests.join(' '))) return;
+    const t = tests.join(' ');
+    const absent = (s: string) => /\.(?:some|find|includes|every|has)\(/.test(s);
+    const helper = [...t.matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)\(/g)].some((m) => absent(defs.get(m[1]) ?? ''));
+    if (/\?\./.test(t) || helper) out.push(`${f}: ${text(code, n)}`);
+  });
+  return out;
+}
+
 const every = files(APP).concat(files(join(APP, '..', 'lib'))).map((p) => [relative(APP, p), readFileSync(p, 'utf8')] as const);
 // the list props of every component, by its name (the file's base name, as it is imported)
 const LISTS = new Map(every.filter(([f]) => f.endsWith('.svelte')).map(([f, s]) => [f.replace(/^.*\//, '').replace(/\.svelte$/, ''), listPropsOf(s)] as const));
@@ -219,13 +427,27 @@ describe('fact readers (RC12, RC13, RC60)', () => {
   it('every list under a figure is that figure\'s rows, paged (kit/FactList), and a fact\'s rows are listed only paged', () => {
     expect(every.flatMap(([f, s]) => listOffences(f, s, LISTS, PAGERS))).toEqual([]);
   });
+  it('no tone reads an unread value or an unlisted row as fine (RC06)', () => {
+    expect(every.flatMap(([f, s]) => toneOffences(f, s))).toEqual([]);
+    expect(toneOffences('x/ViewOwner.svelte', `<script lang="ts">const c = { tone: sev?.err ? 'err' : 'accent' };</script>`), 'a severity still read').toHaveLength(1);
+    expect(toneOffences('x/ViewTarget.svelte', `<script lang="ts">const has = (c: string) => m.findings.some((f) => f.code === c); const t = r.key === 'image' && has('X') ? 'err' : 'ok';</script>`), 'a finding never read').toHaveLength(1);
+    expect(toneOffences('x/A.svelte', `<script lang="ts">const c = { tone: !sev ? 'unknown' : sev.err ? 'err' : 'accent' };</script>`)).toEqual([]);
+    expect(toneOffences('x/A.svelte', `<script lang="ts">const c = exact ? 'ok' : 'unknown';</script>`)).toEqual([]);
+  });
+  it('a FactList row the page dresses from another read words the row that read does not hold (RC12)', () => {
+    expect(every.flatMap(([f, s]) => dressOffences(f, s, PAGERS))).toEqual([]);
+    expect(dressOffences('x/SecLens.svelte', `<FactList k="security.exceptions" label="x">{#snippet row(key)}{@const e = E.get(rowText(key))}<li>{#if e}<span>{e.expires}</span>{/if}</li>{/snippet}</FactList>`), 'an expiry that vanishes past the first page').toHaveLength(1);
+    expect(dressOffences('x/ViewService.svelte', `<FactList k="service.limitations" label="x">{#snippet row(r)}{@const l = m.limitations.find((y) => y.code === r)}<li>{l?.source ?? ''}</li>{/snippet}</FactList>`), 'a source drawn blank').toHaveLength(1);
+    expect(dressOffences('x/A.svelte', `<FactList k="x" label="x">{#snippet row(r)}{@const e = E.get(rowText(r))}<li>{#if e}{e.a}{:else}open it for its expiry{/if}</li>{/snippet}</FactList>`)).toEqual([]);
+    expect(dressOffences('x/A.svelte', `{#each xs as r (r)}{@const e = E.get(r)}{#if e}{e.a}{/if}{/each}`), 'no FactList row').toEqual([]);
+  });
   it('no reader turns a fact it narrowed into a 0', () => {
     expect(every.flatMap(([f, s]) => collapseOffences(f, s))).toEqual([]);
   });
   it('the rules catch the shapes they name', () => {
     const sec = `<script lang="ts">const FA = fact('security.advisories');</script><h2>Open advisories <FactFig f={FA} /></h2><ul>{#each V.advisories as a (a.id)}<li>{a.id}</li>{/each}</ul>`;
     expect(listOffences('x/SecLens.svelte', sec)).toHaveLength(1);
-    expect(listOffences('x/A.svelte', `<script lang="ts">const FA = $derived(fact('x'));</script><h2>Unpaged <FactFig f={FA} /></h2><ul>{#each FA.rows as r (r)}<li>{r}</li>{/each}</ul>`), 'the default page of 100 under a figure that counts every row').toHaveLength(2);
+    expect(listOffences('x/A.svelte', `<script lang="ts">const FA = $derived(fact('x'));</script><h2>Unpaged <FactFig f={FA} /></h2><ul>{#each FA.rows as r (r)}<li>{r}</li>{/each}</ul>`), 'the default page of 100 under a figure that counts every row: its own rows, unpaged').toHaveLength(1);
     expect(listOffences('x/A.svelte', `<script lang="ts">const FA = $derived(fact('x'));</script><p>{#each FA.rows as r (r)}<i>{r}</i>{/each}</p>`), 'a fact\'s rows unpaged, under no figure at all').toHaveLength(1);
     // RC12-guard-first-sibling-only: every list in the heading's block, never only the block right after it
     expect(listOffences('x/SecLens.svelte', `<script lang="ts">const FX = $derived(fact('security.exceptions'));</script><h2>Exceptions in force <FactFig f={FX} /></h2><p class="chips">filters</p><FactList k="security.advisories" />`), 'a FactList of another key after a chip bar').toHaveLength(1);
@@ -239,12 +461,39 @@ describe('fact readers (RC12, RC13, RC60)', () => {
     expect(listOffences('x/ViewDomain.svelte', `<script lang="ts">const TA = $derived(fact('teams.attention'));</script><Fold title="Teams" summary={factSaid(TA)}><FactList k="teams.attention">{#snippet list(rows)}<Treemap items={rows} />{/snippet}</FactList></Fold>`, lists), 'the figure\'s own rows, paged').toEqual([]);
     // a page of the figure's own key, read with offset and rows, under its Pager (a To do's three lists)
     expect(listOffences('x/A.svelte', `<script lang="ts">const F = $derived(fact('todo.fix', sc)); const Fp = $derived(fact('todo.fix', { ...sc, offset: 0, rows: 3 })); const v = $derived(Fp.state === 'known' ? Fp.rows : []);</script><h3>Fix <FactFig f={F} /></h3><ol>{#each v as x (x)}<li>{x}</li>{/each}</ol><Pager k="p" n={3} per={3} p={1} label="x" />`)).toEqual([]);
+    expect(listOffences('x/A.svelte', `<script lang="ts">const K = $derived(k()); const F = $derived(fact(K, sc)); const Fp = $derived(fact(K, { ...sc, offset: 0, rows: 3 })); const v = $derived(Fp.state === 'known' ? Fp.rows : []);</script><h3>Fix <FactFig f={F} /></h3><ol>{#each v as x (x)}<li>{x}</li>{/each}</ol><Pager k="p" n={3} per={3} p={1} label="x" />`), 'one key binding read whole and paged').toEqual([]);
+    expect(listOffences('x/A.svelte', `<script lang="ts">const F = $derived(fact(K, sc)); const Fp = $derived(fact(J, { ...sc, offset: 0, rows: 3 })); const v = $derived(Fp.state === 'known' ? Fp.rows : []);</script><h3>Fix <FactFig f={F} /></h3><ol>{#each v as x (x)}<li>{x}</li>{/each}</ol><Pager k="p" n={3} per={3} p={1} label="x" />`), 'a page of another key binding').toHaveLength(1);
     expect(listOffences('x/A.svelte', `<script lang="ts">const FA = $derived(fact('x'));</script><h2>Ok <FactFig f={FA} /></h2><FactList k="x">{#snippet list(rows)}{#each rows as r (r)}<i>{r}</i>{/each}{/snippet}</FactList>`)).toEqual([]);
     expect(listOffences('x/A.svelte', `<script lang="ts">const FA = $derived(fact('y'));</script><h2>No <FactFig f={FA} /></h2><FactList k="x" />`), 'a FactList of another fact than the heading draws').toHaveLength(1);
     expect(listOffences('x/A.svelte', `<h2>Said {factSaid(S)}</h2>{#each m.services as v (v)}<i>{v}</i>{/each}`)).toHaveLength(1);
     expect(listOffences('x/A.svelte', `<h2>Ok <FactFig f={FA} /></h2><div><h3>Links</h3>{#each links as l (l)}<i>{l}</i>{/each}</div>`), 'a list its own nested heading heads').toEqual([]);
     expect(listOffences('x/A.svelte', `<h2>Ok <FactFig f={FA} /></h2>{#each [['a', 'A']] as [v, l] (v)}<a>{l}</a>{/each}`)).toEqual([]);
-    expect(listOffences('x/A.svelte', `<script lang="ts">const FA = $derived(fact('x')); const list = $derived(FA.state === 'known' ? FA.rows.map((r) => r) : []);</script><h2>No <FactFig f={FA} /></h2>{#each list as r (r)}<i>{r}</i>{/each}`), 'a list derived from the fact\'s default page').toHaveLength(2);
+    expect(listOffences('x/A.svelte', `<script lang="ts">const FA = $derived(fact('x')); const list = $derived(FA.state === 'known' ? FA.rows.map((r) => r) : []);</script><h2>No <FactFig f={FA} /></h2>{#each list as r (r)}<i>{r}</i>{/each}`), 'a list derived from the fact\'s default page').toHaveLength(1);
+    // factunion debt (RC12): a figure anywhere heads the list beside it, whatever markup holds it, and a count a caption words
+    // over its body is that body's fact. The service page's environments: three counts in a tile row over chips of the model
+    const S = `<script lang="ts">const so = { object: 'x' }; const S = (k: string) => fact(\`service.\${k}\`, so); const kn = (f: Fact) => (f.state === 'known' ? f.total : undefined);</script>`;
+    expect(listOffences('x/ViewService.svelte', `${S}<Fold title="Environments" summary="where it runs">{#if m.envs}<div class="agg"><span>persistent <b><FactFig f={S('environmentsPersistent')} bare /></b></span></div><div class="chips">{#each E.slice(0, 8) as e (e.name)}<a>{e.name}</a>{/each}{#if m.envTotal > 8}<a>{m.envTotal - 8} more</a>{/if}</div>{/if}</Fold>`), 'a tile row over chips of another read').toHaveLength(1);
+    // the facet counts over a client-paged list of the model (PagedList, a second pager)
+    expect(listOffences('x/ViewService.svelte', `${S}<p class="rowlab">By state</p><Fsegs key="tgf" opts={[['NonCompliant', 'not compliant', kn(S('targetsNonCompliant'))]]} /><PagedList items={Ts} key="tgp" per={12} label="targets">{#snippet row(t)}<li>{t.name}</li>{/snippet}</PagedList>`, new Map([['PagedList', new Set(['items'])], ['Fsegs', new Set(['opts'])]])), 'facet counts over a client-paged model list').toHaveLength(1);
+    expect(listOffences('x/ViewService.svelte', `${S}<Fsegs key="tgf" opts={[['NonCompliant', 'not compliant', kn(S('targetsNonCompliant'))]]} /><FactList k={tf ? \`service.targets\${tf}\` : 'service.targets'} at={so} label="targets" />`, new Map([['Fsegs', new Set(['opts'])]])), 'the facet\'s own fact, paged').toEqual([]);
+    // a placeholder that counts the list under it
+    expect(listOffences('x/ViewContract.svelte', `<script lang="ts">const C = (k: string) => fact(\`contract.\${k}\`, o);</script><div class="bar"><Filt key="mdq" ph="Search {factSaid(C('metadata'))}" /></div><PagedList items={metaF} key="mdp" label="keys">{#snippet row(x)}<li>{x.key}</li>{/snippet}</PagedList>`, new Map([['PagedList', new Set(['items'])]])), 'a search box that counts over a client-filtered list').toHaveLength(1);
+    // a caption's count that is not a fact, over a truncated list (the contract page's limitations)
+    expect(listOffences('x/ViewContract.svelte', `<Fold id="c-lim" title="What Pacto cannot see" summary={plural(m.limitationsTotal, 'limitation')}>{#if m.limitations.length}<ul>{#each m.limitations as l, i (i)}<li>{l.code}</li>{/each}</ul>{/if}</Fold>`), 'a model total in a caption over its rows').toHaveLength(1);
+    // the same count written as a caption snippet heads the Fold too (the source page's namespaces over its capped list)
+    expect(listOffences('x/ViewSource.svelte', `<Fold id="src-ns" title="Namespaces">{#snippet summary()}{plural(nsN, 'namespace')} read{/snippet}<ul>{#each s.namespaces as n (n)}<li>{n}</li>{/each}</ul></Fold>`), 'a caption snippet over a capped list').toHaveLength(1);
+    expect(listOffences('x/ViewSource.svelte', `<script lang="ts">const NS = $derived(fact('source.namespaces', { object: id }));</script><Fold id="src-ns" title="Namespaces">{#snippet summary()}<FactFig f={NS} bare /> you may see{/snippet}<FactList k="source.namespaces" at={{ object: id }} label="namespaces" /></Fold>`)).toEqual([]);
+    // a figure in one branch and a list in another never head each other; a list in a role=group of its own is its own part
+    expect(listOffences('x/A.svelte', `<p>{#if r}{factSaid(F)} call it{:else}Pick one{/if}</p>{#each doms as d (d)}<i>{d}</i>{/each}`)).toEqual([]);
+    expect(listOffences('x/A.svelte', `<h3>Prod</h3><div role="group" aria-label="changes">{#each toks as t (t)}<i>{t}</i>{/each}</div><p><FactFig f={fact('delivery.targets')} /></p>`)).toEqual([]);
+    // RC12-unpaged-rows: a list the model read derives beside the paged rows of the same part, no figure in its row (the service
+    // page's Targets fold: By Stage and cluster counted from the first page of targets, the By cluster options from it)
+    const fs = new Map([['Fsegs', new Set(['opts'])]]);
+    const dressed = `<script lang="ts">const tOf = $derived(new Map(m.targets.map((t) => [t.key, t] as const)));</script>`, rows = `<FactList k="service.targets" label="targets">{#snippet row(k)}{@const t = tOf.get(rowText(k))}<li>{t?.name}</li>{/snippet}</FactList>`;
+    expect(listOffences('x/ViewService.svelte', `${dressed.replace('</script>', 'const byStage = $derived.by(() => { const g = new Map(); for (const t of m.targets) g.set(t.env, t); return [...g]; });</script>')}<Fold title="Targets"><div class="agg">{#each byStage.slice(0, 12) as [k, g] (k)}<a>{g.n}</a>{/each}</div>${rows}</Fold>`), 'counts beside the paged rows').toHaveLength(1);
+    expect(listOffences('x/ViewService.svelte', `${dressed.replace('</script>', 'const clusters = $derived([...new Set(m.targets.map((t) => t.cluster))]);</script>')}<Fold title="Targets"><Fsegs key="tgc" opts={clusters.map((c) => [c, c])} />${rows}</Fold>`, fs), 'facet options beside the paged rows').toHaveLength(1);
+    expect(listOffences('x/ViewService.svelte', `${dressed.replace('</script>', 'const obs = $derived(m.targets.filter((t) => t.env));</script>')}<Fold title="Targets">${rows}</Fold><Fold title="Environments">{#each obs as t (t.env)}<i>{t.env}</i>{/each}</Fold>`), 'another part of the page walks the dress too').toHaveLength(1);
+    expect(listOffences('x/ViewService.svelte', `${dressed}<Fold title="Targets"><FactList k="service.clusters" label="clusters">{#snippet list(rs)}<Fsegs key="tgc" opts={rs.map(rowText)} />{/snippet}</FactList><FactList k="service.placements" label="places" /><Fsegs key="tgf" opts={[['a', 'A']]} />${rows}</Fold>`, fs)).toEqual([]);
     expect(collapseOffences('x/a.ts', `const n = F.state === 'known' ? F.total : 0;`)).toHaveLength(1);
     expect(collapseOffences('x/A.svelte', `<p>{F.state !== 'known' ? 0 : F.total}</p>`)).toHaveLength(1);
     expect(collapseOffences('x/a.ts', `const n = F.state === 'known' ? F.total : null;`)).toEqual([]);

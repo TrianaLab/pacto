@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rowText } from '../../data/factRows.ts';
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact } from '../../data/facts.registry.ts';
@@ -32,7 +33,7 @@
 </script>
 
 <section class="card teamcard" aria-labelledby="team-h"><h2 id="team-h">Members <span class="more"><FactFig f={MF} bare /></span></h2>
-  {#if ans}<FactList k="team.members" at={{ object: owner }} page="tmp" label="Members of {team}" cls="members2">{#snippet row(id)}{@const m = memberOf(id)}<li class="mrow2"><Avatar id={m.identity} /><div class="mtext"><div class="mline1"><a class="mname" href={personHref(m.identity)} title="{m.identity}: {via(m.sources)}">{m.identity}</a>{#if isMe(m)}<span class="tag acc" data-you>you</span>{/if}{#if ROLE[m.role]}<span class="more" data-role={m.role}>{ROLE[m.role]}</span>{/if}</div></div><div class="mside">{#if m.email}<a class="icon-btn mailb" href="mailto:{m.email}" aria-label="Email {m.identity}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></a>{/if}</div></li>{/snippet}</FactList>
+  {#if ans}<FactList k="team.members" at={{ object: owner }} page="tmp" label="Members of {team}" cls="members2">{#snippet row(r)}{@const m = memberOf(rowText(r))}<li class="mrow2"><Avatar id={m.identity} /><div class="mtext"><div class="mline1"><a class="mname" href={personHref(m.identity)} title="{m.identity}: {via(m.sources)}">{m.identity}</a>{#if isMe(m)}<span class="tag acc" data-you>you</span>{/if}{#if ROLE[m.role]}<span class="more" data-role={m.role}>{ROLE[m.role]}</span>{/if}</div></div><div class="mside">{#if m.email}<a class="icon-btn mailb" href="mailto:{m.email}" aria-label="Email {m.identity}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></a>{/if}</div></li>{/snippet}</FactList>
   <p class="tc-contact" data-contact="1">{#if line}<span class="more">{line.label}:</span> {#if line.href}<a href={line.href} rel={line.href.startsWith('mailto:') ? undefined : 'noopener'}>{line.value}</a>{:else}<span>{line.value}</span>{/if}{:else}<span class="more">Contact:</span> none declared{/if}</p>
   <p class="more">From {[...new Set(ms.flatMap((m) => (m.sources ?? []).map((x) => VIA[x] ?? x)))].join(', ') || 'no source'}{asOf ? ` · as of ${asOfText(asOf)}` : ''}{ans.hidden?.members ? ` · ${ans.hidden.members} more hidden by your permissions` : ''}</p>
   {:else}<p class="calm">Pacto cannot read this team's members yet: membership is unknown.</p>{/if}

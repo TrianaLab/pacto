@@ -1,4 +1,9 @@
 import { vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+// the page's first script (index.html): the one reader of the host switches and the theme before first paint
+new Function(readFileSync(join(__dirname, '../public/host.js'), 'utf8'))();
 
 /**
  * jsdom has no Web Animations API and no matchMedia. Svelte's transitions and

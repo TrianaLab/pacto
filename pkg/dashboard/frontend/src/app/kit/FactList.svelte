@@ -6,11 +6,11 @@
   // so; when Pacto cannot tell it says so; a known empty answer draws none (the caller's Calm or Empty). facts.list.arch
   // fails an {#each} under a figure's heading that iterates anything else.
   import type { Snippet } from 'svelte';
-  import { fact, type FactScope } from '../data/fact.svelte.ts';
+  import { fact, type FactScope, type FactRow } from '../data/fact.svelte.ts';
   import { pageParam } from './kit.ts';
   import Pager from './Pager.svelte';
   import Waiting from './Waiting.svelte';
-  type Props = { k: string; at?: FactScope; per?: number; page?: string; label: string; row?: Snippet<[string, number]>; list?: Snippet<[readonly string[]]>; none?: Snippet; cls?: string; tag?: 'ul' | 'ol' | 'div' };
+  type Props = { k: string; at?: FactScope; per?: number; page?: string; label: string; row?: Snippet<[FactRow, number]>; list?: Snippet<[readonly FactRow[]]>; none?: Snippet; cls?: string; tag?: 'ul' | 'ol' | 'div' };
   let { k, at = {}, per = 24, page = 'page', label, row, list, none, cls = 'rows', tag = 'ul' }: Props = $props();
   const p = $derived(pageParam(page));
   const F = $derived(fact(k, { ...at, offset: (p - 1) * per, rows: per }));

@@ -18,6 +18,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -104,10 +105,11 @@ type Def struct {
 	AnyObject bool
 	// Window is the one window a fact is always taken over (day: since midnight UTC), served with it.
 	Window string
-	// Act (RC02) is the act each row asks of its reader, for a fact whose rows are what the reader is asked to do (their
-	// To do, the drafts they may publish, the Stages waiting for them, the actions they may take on a Stage): Compute keeps
-	// only the rows the one rule (MayOf) lets the caller do, and none for a caller nobody identified, whose answer is unknown.
-	Act  func(in Input, s Scope, row string) May
+	// asks (RC02) lists a fact whose rows are what the reader is asked to do (their To do, the drafts they may publish, the
+	// Stages waiting for them, the actions they may take on a Stage): each row with the owner of what it acts on and the
+	// verb, read off the record it is built from. Compute keeps only the rows the one rule (MayOf) lets the caller do, and
+	// none for a caller nobody identified, whose answer is unknown. A key has rows or asks, never both.
+	asks func(in Input, s Scope) (rows []Asked, known bool, err error)
 	rows func(in Input, s Scope) (rows []string, value *float64, known bool, err error)
 }
 
@@ -132,6 +134,10 @@ var searchScopes = append(slices.Clone(viewScopes), sObject)
 
 // metricScopes: a view's scopes, the window, one service and one of its data boxes (configuration).
 var metricScopes = append(slices.Clone(viewScopes), sWindow, sService, sConfig)
+
+// ciScopes: a metric of the CI runs, which judge a change before any environment runs it: the metric scopes but the
+// environment (the newest BREAKING record of a change is the fleet's, whatever environment a narrower read keeps).
+var ciScopes = slices.DeleteFunc(slices.Clone(metricScopes), func(s string) bool { return s == sEnv })
 
 // defs is the registry: one function per key. The dashboard's
 // facts.registry.ts names the same keys (TestRegistryKeysAreServed).
@@ -183,7 +189,10 @@ var defs = map[string]Def{
 	// R14-02 (RC12): the sources of sources.fleet that did not answer in full (unavailable, partial or stale), by id: the
 	// one count and the names Home's tally and the Data sources page say, so "4 of 32" never names 3
 	"sources.down": {Unit: "data source", Scopes: nil, rows: count(sourcesDown)},
-	"fleet.status": {Unit: "item", Scopes: nil, rows: count(statusItems)},
+	// RC12: the namespaces one source read that the reader may see (object: its id), every one: its page's Namespaces
+	// fold counts and pages these, never the sources read's list, which keeps the first 64
+	"source.namespaces": {Unit: "namespace", Scopes: []string{sObject}, rows: count(sourceNamespaces)},
+	"fleet.status":      {Unit: "item", Scopes: nil, rows: count(statusItems)},
 	// metrics (RC13): one windowed, scoped definition each over the run records
 	"metric.promotions":     {Unit: "promotion", Scopes: metricScopes, rows: metric("promotions")},
 	"metric.leadTime":       {Unit: "promotion", Scopes: metricScopes, rows: metric("leadTime")},
@@ -194,6 +203,15 @@ var defs = map[string]Def{
 	"metric.blocked":        {Unit: "change", Scopes: metricScopes, rows: metric("blocked")},
 	"metric.clear":          {Unit: "change", Scopes: metricScopes, rows: metric("clear")},
 	"metric.unverified":     {Unit: "change", Scopes: metricScopes, rows: metric("unverified")},
+	// the window's figures the stats answer no longer carries (RC13): the changes caught BREAKING, and the consumers the
+	// blocked changes held back and those no impact run could check, one row per consumer of each blocked change
+	"metric.breaking":           {Unit: "breaking change", Scopes: ciScopes, rows: metric("breaking")},
+	"metric.consumersProtected": {Unit: "consumer", Scopes: metricScopes, rows: metric("consumersProtected")},
+	"metric.consumersUnchecked": {Unit: "consumer", Scopes: metricScopes, rows: metric("consumersUnchecked")},
+	// RC13 (lane factunion debt): the services whose changes Pacto caught BREAKING, most first, each with how many; a
+	// window's bucket (a day of a 7-day window, else a week: window <window>/<n>, metricWindow) is a window of every
+	// metric, so a weekly bar is metric.blocked over its week, never a second count beside the tile's
+	"metric.breakingByService": {Unit: "service", Scopes: ciScopes, rows: metric("breakingByService")},
 }
 
 // Keys is every key, sorted.
@@ -231,7 +249,7 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 		err error
 	}
 	compute := func() any {
-		rows, value, known, err := d.rows(in, s)
+		rows, value, known, err := d.list(in, s)
 		// an object or a filter the fleet refuses (an offering that is no slug) is the caller's request, never a fault
 		var iq *fleet.InvalidQueryError
 		if errors.As(err, &iq) {
@@ -239,9 +257,6 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 		}
 		if err != nil {
 			return answer{err: err}
-		}
-		if d.Act != nil {
-			rows, known = mayRows(in, s, d.Act, rows, known)
 		}
 		if rows == nil {
 			rows = []string{}
@@ -256,8 +271,8 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 		return answer{f: f}
 	}
 	var a answer
-	// a person-scoped fact (Act) is the caller's own answer: never memoized on the snapshot, which every caller shares
-	if slices.Contains(d.Scopes, sWindow) || liveKeys[key] || d.Act != nil {
+	// a person-scoped fact (asks) is the caller's own answer: never memoized on the snapshot, which every caller shares
+	if slices.Contains(d.Scopes, sWindow) || liveKeys[key] || d.asks != nil {
 		a = compute().(answer) // a metric reads the run records and a live fact Live, which are not the snapshot's: never memoized on it
 	} else {
 		a = in.Q.Memo("fact\x00"+key+"\x00"+s.key(), compute).(answer)
@@ -673,6 +688,17 @@ func sourcesDown(q *fleet.Query, s Scope) ([]string, error) {
 	return slices.DeleteFunc(all, func(id string) bool { return up[id] }), nil
 }
 
+// sourceNamespaces is the namespaces one source read that the reader may see,
+// in the snapshot's order; none for a source that reads every namespace.
+func sourceNamespaces(q *fleet.Query, s Scope) ([]string, error) {
+	for _, src := range q.SnapshotForSerialization().Sources {
+		if src.ID == s.Object {
+			return slices.Clone(src.Namespaces), nil
+		}
+	}
+	return nil, nil
+}
+
 // statusItems is every item `pacto fleet status` reports, in its order.
 func statusItems(q *fleet.Query, _ Scope) ([]string, error) {
 	res := q.Status(fleet.StatusQuery{NeedsAttention: true, Limit: 1 << 30})
@@ -718,8 +744,22 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 	}
 }
 
-// metricWindow is the window a metric is read over, as of now.
+// metricWindow is the window a metric is read over, as of now: <window>/<n> is the n-th bucket of the window, oldest
+// first, as the stats answer parts it (stats.Buckets: days of a 7-day window, else weeks), so a chart's bar per bucket
+// is the metric over that bucket.
 func metricWindow(since string, now time.Time) (stats.Window, error) {
+	if base, n, ok := strings.Cut(since, "/"); ok {
+		w, err := metricWindow(base, now)
+		if err != nil {
+			return w, err
+		}
+		bs := stats.Buckets(w)
+		i, err := strconv.Atoi(n)
+		if err != nil || i < 0 || i >= len(bs) {
+			return stats.Window{}, fmt.Errorf("window %s: the %s window has buckets 0 to %d", since, base, len(bs)-1)
+		}
+		return bs[i], nil
+	}
 	if since == "month" { // the calendar month to date, from its first day in UTC (the stats answer's month)
 		since = time.Date(now.UTC().Year(), now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
 	}
@@ -728,6 +768,12 @@ func metricWindow(since string, now time.Time) (stats.Window, error) {
 
 // metricBehind is the run records behind one metric over w in env, and the value a lead time takes over them.
 func metricBehind(p *stats.Prepared, w stats.Window, name, env string) ([]string, *float64, error) {
+	switch name {
+	case "consumersProtected", "consumersUnchecked":
+		return consumerRows(p, w, name == "consumersUnchecked", env)
+	case "breakingByService":
+		return breakingRows(p, w), nil, nil
+	}
 	recs, err := p.Behind(stats.Query{Window: w}, name, env)
 	if err != nil {
 		return nil, nil, &Error{err.Error()}
@@ -742,6 +788,43 @@ func metricBehind(p *stats.Prepared, w stats.Window, name, env string) ([]string
 	}
 	rows, value := leadRows(ids, leads)
 	return rows, value, nil
+}
+
+// consumerRows is one row per consumer a blocked change held back (unknown: one per consumer its impact run could not
+// check), "<record id> #<n>", over the blocked changes' newest gate records: the stats answer's consumersProtected count
+// and unknown, as a list. A change no impact run judged adds nothing.
+func consumerRows(p *stats.Prepared, w stats.Window, unknown bool, env string) ([]string, *float64, error) {
+	recs, _ := p.Behind(stats.Query{Window: w}, "blocked", env) // ponytail: Behind errs only on a metric name it does not know
+	var rows []string
+	for _, r := range recs {
+		if r.Consumers == nil {
+			continue
+		}
+		n := r.Consumers.Blocking
+		if unknown {
+			n = r.Consumers.Unknown
+		}
+		for i := range n {
+			rows = append(rows, fmt.Sprintf("%s #%d", r.ID, i+1))
+		}
+	}
+	return rows, nil, nil
+}
+
+// breakingRows is "<service>: <changes caught BREAKING>" for every service metric.breaking lists a change of, most first,
+// then by name.
+func breakingRows(p *stats.Prepared, w stats.Window) []string {
+	recs, _ := p.Behind(stats.Query{Window: w}, "breaking", "") // ponytail: Behind errs only on a metric name it does not know
+	by := map[string]int{}
+	for _, r := range recs {
+		by[r.Service]++
+	}
+	svcs := slices.SortedFunc(maps.Keys(by), func(a, b string) int { return cmp.Or(by[b]-by[a], strings.Compare(a, b)) })
+	rows := make([]string, len(svcs))
+	for i, sv := range svcs {
+		rows[i] = fmt.Sprintf("%s: %d", sv, by[sv])
+	}
+	return rows
 }
 
 // recordsInScope is the run records of the services in s (every record when s names no service scope).

@@ -2,6 +2,7 @@
 // on a raw data-act control is decided at render by the one permission result, for every persona and owner: the guard's
 // enabled state is actMay's (the served person.may), a loading answer is busy and never refused, and the reason the
 // control carries is that answer's. No control is decided at click time, so a new action cannot skip it.
+import { teamOwnerKey } from '../../lib/team.ts';
 import { describe, it, expect, afterEach } from 'vitest';
 import { guardActs, actMay, when, type May } from './acting.ts';
 // the answer read through when (RC85): allowed, and a refusal's ask ('' while allowed or loading)
@@ -22,9 +23,9 @@ describe('every data-act control is decided at render from person.may (R12-10)',
     session.data = s as never; session.loaded = true;
     for (const p of Object.keys(ACTS)) {
       const id = `${p}ns/x`;
-      document.body.innerHTML = `<button data-act="${id}" data-act-ref="team:${owner}">Go</button>`;
+      document.body.innerHTML = `<button data-act="${id}" data-act-ref="${teamOwnerKey(owner)}">Go</button>`;
       guardActs(document);
-      const b = document.querySelector('button')!, m = actMay(id, `team:${owner}`);
+      const b = document.querySelector('button')!, m = actMay(id, teamOwnerKey(owner));
       expect(b.hidden, `${who} ${id}: hidden`).toBe(when(m, { loading: false, allowed: false, refused: (r) => !!r.hidden }));
       expect(b.disabled, `${who} ${id}: enabled is person.may's`).toBe(!ok(m));
       if (!ok(m)) expect(b.title, `${who} ${id}: the reason is the answer's`).toBe(m.why);

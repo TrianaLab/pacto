@@ -13,6 +13,7 @@ import { isoDlv, ruleWords, type Gate } from '../data/api/delivery.ts';
 import { serveFacts, settle } from '../data/facts.testkit.ts';
 import { checksOf, type StepEvaluation } from '../data/api/steps.ts';
 import { ringOf } from '../data/api/entity.ts';
+import { toneOf, valuesOf } from '../data/states.ts';
 import { canonAll } from '../kit/canon.ts';
 import { measure } from '../kit/focus.ts';
 
@@ -119,18 +120,21 @@ describe('ladderStack draws the ladder as steps on one track (feedback 7)', () =
   });
 });
 
-// RC10: a service's callers are the served service.callers (pkg/facts Callers); a test names them with their dress, and
-// callersServed answers the fact with their names, as the server would
+// RC10: a service's callers are the served service.callers (pkg/facts Callers), each row dressed (callerRow); a test names
+// them with their dress, and callersServed answers the fact with those rows, as the server would
 type Called = { name: string; state: string; domain?: string; compatibility?: string; recon?: 'both' | 'declared' | 'observed' };
-const dressOf = (cs: Called[]) => Object.fromEntries(cs.map(({ name, ...d }) => [name, d]));
-const callersServed = (cs: Called[], more: Record<string, unknown> = {}) => serveFacts({ 'service.callers': { total: cs.length, known: true, rows: cs.map((c) => c.name), unit: 'caller' }, ...more } as never);
+// the compliance status the server words with a tone (pkg/facts States compliance.status), as a caller row serves it
+const statusOf = (tone: string) => valuesOf('compliance.status').find((v) => toneOf('compliance.status', v) === tone && tone !== 'unknown');
+const rowOf = ({ name, state, ...d }: Called) => { const status = statusOf(state); return new URLSearchParams({ name, ...(status ? { status } : {}), ...(state === 'inferred' ? { inferred: 'true' } : {}), ...d }).toString(); };
+const callersServed = (cs: Called[], more: Record<string, unknown> = {}) => serveFacts({ 'service.callers': { total: cs.length, known: true, rows: cs.map(rowOf), unit: 'caller' }, ...more } as never);
+const consumersOf = (m: ServiceModel) => (m as unknown as { consumers?: Called[] }).consumers ?? [{ name: 'web', state: 'warn', domain: 'shop' }];
 const svc = (o: Partial<ServiceModel> & { consumers?: Called[] } = {}): ServiceModel => ({
-  name: 'checkout', version: '1.2.0', state: 'ok', team: 'team-a', domain: 'shop', callers: { key: 'service.callers', object: o.name ?? 'checkout' }, callerDress: dressOf(o.consumers ?? [{ name: 'web', state: 'warn', domain: 'shop' }]), deps: [{ name: 'orders', ext: false, required: true, compatibility: '^2.0.0', rangeStatus: 'in-range', recon: 'both', status: undefined, domain: 'shop' }],
+  name: 'checkout', version: '1.2.0', state: 'ok', team: 'team-a', domain: 'shop', callers: { key: 'service.callers', object: o.name ?? 'checkout' }, deps: [{ name: 'orders', ext: false, required: true, compatibility: '^2.0.0', rangeStatus: 'in-range', recon: 'both', status: undefined, domain: 'shop' }],
   claims: [], targets: [], dlv: null, origin: undefined, ...o,
 } as unknown as ServiceModel);
-// drawn: the neighbourhood once the served callers (the model's dressed ones, by name) have landed
+// drawn: the neighbourhood once the served callers (the test's dressed rows) have landed
 const drawn = async (m: ServiceModel, opt: Parameters<typeof neighbourhood>[1] = {}) => {
-  callersServed(Object.entries(m.callerDress).map(([name, d]) => ({ name, ...d })));
+  callersServed(consumersOf(m));
   neighbourhood(m, opt); await settle();
   return neighbourhood(m, opt);
 };
@@ -150,7 +154,7 @@ describe('the scenes on real data', () => {
     expect(sc.nodes.find((n) => n.name === 'postgresql')).toMatchObject({ kind: 'offering-database', state: 'unknown' });
     expect(sc.nodes.find((n) => n.name === 'pg-operator')!.kind).toBe('producer');
   });
-  const dlv: ServiceModel['dlv'] = { ladder: { id: 'l', name: 'default', path: ['dev', 'staging', 'prod'], gates: { 'staging>prod': [{ type: 'approval', label: 'approval', state: 'holding', rule: ruleWords(''), stages: 1 }], 'dev>staging': [{ type: 'readiness', label: 'readiness', state: 'clear', rule: ruleWords(''), stages: 1 }] } },
+  const dlv: ServiceModel['dlv'] = { ladder: { id: 'l', name: 'default', path: ['dev', 'staging', 'prod'] },
     rows: [{ env: 'prod', cluster: 'eu', ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', ver: '' }, { env: 'staging', cluster: 'eu', state: 'waiting', holding: true, tone: 'attention', ver: '1.2.0' }], from: 'stages', why: '',
     // each environment's tone as the server draws it (counts.byEnvironment tone)
     tones: { dev: 'ok', staging: 'attention', prod: 'ok' },
@@ -225,7 +229,8 @@ describe('the scenes on real data', () => {
     const targets = [t('staging', 'production', 'Compliant'), t('production', 'production', 'NonCompliant'), { ...t('', 'production', 'Unknown'), key: 'u/x/Deployment/checkout' }];
     const env = { environments: [], ladders: [{ id: 'l', name: 'default', stations: ['staging', 'production'], services: 0, provenance: 'declared', source: '', segments: [{ from: 'staging', to: 'production', gates: [{ type: 'approval', state: 'holding', rule: 'one approval' }] }] }] };
     const d = isoDlv(env as never, 'checkout', targets);
-    expect(d).toMatchObject({ from: 'targets', ladder: { name: 'default', gates: {} }, why: 'No Stage delivers checkout, so these are the environments its targets report.' });
+    expect(d.ladder, 'a served ladder carries no gates').not.toHaveProperty('gates');
+    expect(d).toMatchObject({ from: 'targets', ladder: { name: 'default' }, why: 'No Stage delivers checkout, so these are the environments its targets report.' });
     expect(d.rows.map((r) => r.env)).toEqual(['staging', 'production']);
     expect(isoDlv(null, 'checkout', targets).why).toMatch(/^Pacto reads no Stage of checkout here/);
     // an approved change on its way is rolling out; one that waits for a person is not
@@ -318,7 +323,7 @@ describe('the neighbourhood scales', () => {
     const deps = Array.from({ length: n }, (_, i) => dep(`p-${i}`, `e-${i % 23}`, `^${i % 3}.0.0`));
     // the callers' aggregate says the served service.callers past the models drawn; the dependencies' side, which no fact
     // counts as drawn, names what it holds
-    serveFacts({ 'service.callers': { total: n, known: true, rows: consumers.map((c) => c.name), unit: 'caller' } });
+    serveFacts({ 'service.callers': { total: n, known: true, rows: consumers.map(rowOf), unit: 'caller' } });
     neighbourhood(svc({ consumers, deps: deps as never, dlv: null })); await settle();
     const sc = neighbourhood(svc({ consumers, deps: deps as never, dlv: null }));
     expect(holds(sc)).toEqual([]);
@@ -334,15 +339,14 @@ describe('the neighbourhood scales', () => {
       expect(agg[1]).toMatchObject({ name: 'More dependencies', href: null });
     } else expect(agg).toHaveLength(0);
   });
-  it('draws the served callers, dressing those a source observed and no contract declares from the focus read (ringOf), and one more hop on request', async () => {
+  it('draws the served callers as their rows dress them (a source observed them and no contract declares them), and one more hop from the focus read (ringOf) on request', async () => {
     const ref = (key: string, businessDomain?: string) => ({ key, label: key, kind: 'service', businessDomain });
     const node = (key: string, x: object = {}) => ({ key, name: key, href: '/api/x', x: 0, y: 0, ...x });
     const ans = { columns: [{ hop: -2, total: 3, nodes: [node('edge-proxy')] }, { hop: -1, total: 3, nodes: [node('web'), node('audit-log', { inferred: true }), node('shop/Deployment', { inferred: true })] }, { hop: 1, total: 1, nodes: [node('orders')] }, { hop: 2, total: 1, nodes: [node('ledger')] }],
       edges: [{ from: ref('edge-proxy', 'edge'), to: ref('web', 'shop') }, { from: ref('web', 'shop'), to: ref('payments-service') }, { from: ref('audit-log', 'ops'), to: ref('payments-service') }, { from: ref('shop/Deployment'), to: ref('payments-service') }, { from: ref('payments-service'), to: ref('orders', 'shop') }, { from: ref('orders', 'shop'), to: ref('ledger', 'finance') }] };
-    const base = svc({ name: 'payments-service', consumers: [caller('web', 'shop')], deps: [dep('orders', 'shop')] as never });
-    const r = ringOf(base, ans as never);
-    // the focus read dresses the callers it draws; a caller a contract declares keeps its declared dress
-    expect(Object.entries(r.callerDress).map(([n, c]) => [n, c.recon, c.state, c.domain ?? ''])).toEqual([['web', 'both', 'ok', 'shop'], ['audit-log', 'observed', 'inferred', 'ops'], ['shop/Deployment', 'observed', 'inferred', '']]);
+    const base = svc({ name: 'payments-service', consumers: [caller('web', 'shop'), { name: 'audit-log', state: 'inferred', domain: 'ops', recon: 'observed' }, { name: 'shop/Deployment', state: 'inferred', recon: 'observed' }], deps: [dep('orders', 'shop')] as never });
+    const r = ringOf(ans as never);
+    expect(r).not.toHaveProperty('callerDress');
     expect(r.far).toMatchObject({ callers: [{ name: 'edge-proxy', domain: 'edge' }], callees: [{ name: 'ledger', domain: 'finance' }], callersTotal: 3, calleesTotal: 1 });
     const m = { ...base, ...r };
     const sc = await drawn(m);
@@ -408,7 +412,7 @@ describe('IsoStage', () => {
   });
   it('opens what a "+N more" model holds in the side panel and closes it with Escape', async () => {
     const consumers = Array.from({ length: 40 }, (_, i) => ({ name: `c-${i}`, state: 'ok', domain: 'd' }));
-    serveFacts({ 'service.callers': { total: 40, known: true, rows: consumers.map((c) => c.name), unit: 'caller' } });
+    serveFacts({ 'service.callers': { total: 40, known: true, rows: consumers.map(rowOf), unit: 'caller' } });
     neighbourhood(svc({ consumers })); await settle();
     const host = stage(() => neighbourhood(svc({ consumers })));
     const agg = [...host.querySelectorAll<SVGElement>('.iso-n')].find((g) => /\+25 more/.test(g.getAttribute('aria-label') ?? ''))!;
@@ -799,7 +803,7 @@ describe('one drawn object per model entity', () => {
   const hubSvc = (gates: Record<string, Gate[]>) => {
     const t = (env: string, version: string) => ({ key: `u/${env}/Deployment/payouts`, name: 'payouts', cluster: 'hub-eu-west', ns: env, state: 'ok', comp: 'Compliant', env, version, match: 'exact', findings: 0, first: '' });
     return svc({ name: 'payouts', version: '1.3.0', targets: [t('test', '1.3.0'), t('prod', '1.2.0')] as never,
-      dlv: { ladder: { id: 'main', name: 'main', path: ['test', 'prod'], gates }, steps: Object.keys(gates).length ? [PROD] : [], rows: [{ env: 'test', cluster: 'this cluster', ver: '1.2.0' }, { env: 'prod', cluster: 'this cluster', ver: '1.2.0' }], from: 'stages', why: '' } });
+      dlv: { ladder: { id: 'main', name: 'main', path: ['test', 'prod'] }, steps: Object.keys(gates).length ? [PROD] : [], rows: [{ env: 'test', cluster: 'this cluster', ver: '1.2.0' }, { env: 'prod', cluster: 'this cluster', ver: '1.2.0' }], from: 'stages', why: '' } });
   };
   const gs = [{ type: 'readiness', label: 'readiness', state: 'clear', rule: '', stages: 1 }, { type: 'approval', label: 'approval', state: 'clear', rule: '', stages: 1 }] as never;
   // the step into prod as the server evaluates it (GET /api/delivery/steps): the drawing reads its gates, never the ladder's

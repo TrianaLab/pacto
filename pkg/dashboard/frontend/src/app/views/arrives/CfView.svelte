@@ -1,6 +1,6 @@
 <script lang="ts">
   import FactList from '../../kit/FactList.svelte';
-  import { keyedRow } from '../../data/factRows.ts';
+  import { keyedRow, rowText } from '../../data/factRows.ts';
   import { IMPORT_DOOR } from '../../data/flows/found.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { docsAt } from '../../kit/docs.ts';
@@ -373,7 +373,7 @@
         <ul class="cf-cards">{#each ifacePicks as it (it.id)}{@render scard(it)}{:else}<li class="more">{ifaces ? 'Pacto holds no interface with an adapter yet.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul>
         <p class="more"><a href="#/build/catalog?import=interface" data-cfremote="1">Import an interface</a> another installation publishes.</p>
       {:else if d.tab === 'starter'}
-        {#if k === 'offer' && starters.length}<FactList k="starter.groups" page="sgp" label="the starter groups" tag="div" cls="st-grps">{#snippet row(r)}{@const g = keyedRow(r)}{@const SF = fact('starter.offerings', { object: g.key })}{#if SF.state !== 'known' || SF.total > 0}<section class="st-grp" aria-labelledby="cfg-{g.key}"><h3 class="h4" id="cfg-{g.key}">{g.rest} <span class="more" {...figAttrs('starter.offerings', g.key)}><FactFig f={SF} bare /></span></h3><FactList k="starter.offerings" at={{ object: g.key }} page="sop" label="the starters of {g.rest}" cls="cf-cards">{#snippet row(id)}{@const it = starters.find((x) => x.id === id)}{#if it}{@render scard(it)}{:else}<li class="more">{id}</li>{/if}{/snippet}</FactList></section>{/if}{/snippet}</FactList>
+        {#if k === 'offer' && starters.length}<FactList k="starter.groups" page="sgp" label="the starter groups" tag="div" cls="st-grps">{#snippet row(r)}{@const g = keyedRow(r)}{@const SF = fact('starter.offerings', { object: g.key })}{#if SF.state !== 'known' || SF.total > 0}<section class="st-grp" aria-labelledby="cfg-{g.key}"><h3 class="h4" id="cfg-{g.key}">{g.rest} <span class="more" {...figAttrs('starter.offerings', g.key)}><FactFig f={SF} bare /></span></h3><FactList k="starter.offerings" at={{ object: g.key }} page="sop" label="the starters of {g.rest}" cls="cf-cards">{#snippet row(r)}{@const id = rowText(r)}{@const it = starters.find((x) => x.id === id)}{#if it}{@render scard(it)}{:else}<li class="more">{id}</li>{/if}{/snippet}</FactList></section>{/if}{/snippet}</FactList>
         {:else}<ul class="cf-cards">{#each starters as it (it.id)}{@render scard(it)}{:else}<li class="more">This Pacto ships no starter of this kind.</li>{/each}</ul>{/if}
         <p class="more">Starters come from the catalog Pacto ships. <a href={IMPORT_DOOR.href} data-cfremote="1">Import a remote catalog</a> to add another installation's signed catalog.</p>
       {:else}

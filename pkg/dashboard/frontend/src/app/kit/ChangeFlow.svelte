@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fact } from '../data/facts.registry.ts';
+  import { callerOfRow } from '../data/factRows.ts';
   // changeFlow() (#600 M16 phase 5): every change ends the same way. Edit, then Review and publish (the drawer: the change in
   // plain sentences, each with Remove from draft, what it changes in real counts, Before you publish, Who publishes and the
   // change folded as YAML), then the result, which names the published revision, says Changing until the store serves it
@@ -67,7 +68,7 @@
   // object's one served caller list (pkg/facts service.callers, external.callers), never a list its host assembles
   const CF = $derived(kind === 'external system' ? fact('external.callers', { object: name }) : kind === 'service' || kind === 'canvas' ? fact('service.callers', { object: name }) : null);
   // a kind no caller list serves has none; a list still read or that Pacto cannot tell is its state, never no caller
-  const callers = $derived(CF?.state === 'known' ? CF.rows.map((r) => r.split(' route ')[0]) : CF ? CF.state : []);
+  const callers = $derived(CF?.state === 'known' ? CF.rows.map((r) => callerOfRow(r).name) : CF ? CF.state : []);
   // RC02: Publish is the one action component's, asked of the one permission selector: a change sent to the owning team
   // (a proposal, a draft a person accepts) is a request of them; any other publishes what its owner owns (own: a host that
   // names no owner still asks of the team its changes name, never of nobody, which person.may refuses as noowner)

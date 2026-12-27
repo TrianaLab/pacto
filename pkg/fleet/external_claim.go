@@ -72,10 +72,6 @@ func linkExternalClaims(snap *FleetSnapshot) {
 	}
 }
 
-// externalOwnerPrefix marks an owner team that is an external system's
-// vendor: owner.team external/stripe names Stripe itself.
-const externalOwnerPrefix = "external/"
-
 // linkExternalVendors links each external system to the contract whose
 // owner is its vendor (owner.team external/<identity>, matched by identity
 // or catalog alias), the first such service by key. The link names who runs the system; it is no claim and routes
@@ -93,7 +89,7 @@ func linkExternalVendors(snap *FleetSnapshot) {
 	for _, rk := range slices.Sorted(maps.Keys(snap.Revisions)) {
 		r := snap.Revisions[rk]
 		team := revisionClaim(snap, r).Team
-		id, ok := strings.CutPrefix(team, externalOwnerPrefix)
+		id, ok := contract.ExternalVendorID(team)
 		if rec := byID[id]; ok && rec != nil && (rec.Vendor == nil || r.ServiceKey < rec.Vendor.Service) {
 			rec.Vendor = &ExternalVendor{Owner: team, Service: r.ServiceKey}
 		}

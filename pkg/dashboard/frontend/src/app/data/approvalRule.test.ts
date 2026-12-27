@@ -1,9 +1,10 @@
 // cold test 10 B5: the approval policy line is generated from the approval rule, the decision page lists who can approve
 // with an Ask them action, and the decision page, the operation toast and the confirm dialog say the one rule.
+import { teamOwnerKey } from '../../lib/team.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
-vi.mock('./api/entity.ts', async (orig) => ({ ...(await orig<typeof import('./api/entity.ts')>()), resolve: async (_k: string, name: string) => ({ key: `team:${name}` }) }));
+vi.mock('./api/entity.ts', async (orig) => ({ ...(await orig<typeof import('./api/entity.ts')>()), resolve: async (_k: string, name: string) => ({ key: teamOwnerKey(name) }) }));
 import { api } from '../../lib/api.ts';
 import { approvalLine, teamsOf, approversOf, askSaid } from './approvalRule.ts';
 import { ui } from '../ui.svelte.ts';
@@ -113,8 +114,9 @@ describe('the approval rule in words', () => {
 // the delivery reads the attention query is built from: the decision is on its way (inflight) for the teams asked, or not
 function waitsInTheQuery(listed: boolean) {
   // (convergence round 4, item 10) the approvers' To decide is the served decisions.waiting of their team (pkg/facts), the rows
-  // their Home draws: it lists the decision exactly when it waits there
-  vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string } = {}) => ({ facts: String(q.keys ?? '').split(',').map((key) => (key === 'decisions.waiting'
+  // their Home draws: it lists the decision exactly when it waits there. sam, on team payments, may decide it, so his served
+  // To decide (todo.decide, RC02: the rows his Home lists) is the same row
+  vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string } = {}) => ({ facts: String(q.keys ?? '').split(',').map((key) => (key === 'decisions.waiting' || key === 'todo.decide'
     ? { key, total: listed ? 1 : 0, known: true, rows: listed ? ['prod/hooks-restore-1 hooks ? prod'] : [], unit: 'decision', scope: {}, asOf: '' }
     : { key, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' })) }) as never);
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ asOf: '2026-12-18T10:00:00Z', completeness: 'complete', environments: [{ environment: 'prod', namespace: 'prod', service: 'hooks', stage: 'hooks' }] } as never);

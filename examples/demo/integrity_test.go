@@ -274,7 +274,11 @@ func integrityExternalCallers(t *testing.T, get func(string, any), q *fleet.Quer
 			onPage = append(onPage, c.Service.Label)
 		}
 		slices.Sort(onPage)
-		fact := served(t, get, "external.callers", url.Values{"object": {string(k)}}).Rows
+		var fact []string
+		for _, r := range served(t, get, "external.callers", url.Values{"object": {string(k)}}).Rows {
+			v, _ := url.ParseQuery(r)
+			fact = append(fact, v.Get("name"))
+		}
 		slices.Sort(fact)
 		if !slices.Equal(onPage, fact) {
 			t.Errorf("external %s: its page lists %v, external.callers %v", k, onPage, fact)
@@ -285,8 +289,8 @@ func integrityExternalCallers(t *testing.T, get func(string, any), q *fleet.Quer
 			}
 			var callers []string
 			for _, r := range served(t, get, "service.callers", url.Values{"object": {s.Name}}).Rows {
-				if name, _, route := strings.Cut(r, " route "); !route {
-					callers = append(callers, name)
+				if v, _ := url.ParseQuery(r); v.Get("route") == "" {
+					callers = append(callers, v.Get("name"))
 				}
 			}
 			slices.Sort(callers)
@@ -314,7 +318,7 @@ func standsForExternal(snap *fleet.FleetSnapshot, rec *fleet.ExternalRecord, s *
 		if r == nil || r.Contract == nil {
 			return false
 		}
-		id, ok := strings.CutPrefix(r.Contract.Service.Owner.Team, "external/")
+		id, ok := contract.ExternalVendorID(r.Contract.Service.Owner.Team)
 		return ok && slices.Contains(ids, id)
 	})
 }

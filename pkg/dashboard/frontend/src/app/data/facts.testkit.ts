@@ -5,7 +5,7 @@ import { vi } from 'vitest';
 import { flushSync } from 'svelte';
 import { api } from '../../lib/api.ts';
 import { forget } from './core.ts';
-import { dropFacts, type Wire } from './fact.svelte.ts';
+import { dropFacts, fromWire, type Wire } from './fact.svelte.ts';
 
 export type Served = Record<string, Omit<Wire, 'key' | 'scope' | 'asOf'> & { key?: string }>;
 // scopeKey: a table key, key|team|domain|env|cluster|object (empty fields kept), as factsGolden writes it
@@ -29,3 +29,7 @@ export function serveFacts(table: Served) {
 export async function settle() {
   for (let i = 0; i < 4; i++) { await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); flushSync(); }
 }
+
+// asRows: a test's rows as the server's fact rows, through the client's one adapter (fromWire): opaque to every page, read by
+// data/factRows.ts
+export const asRows = (...xs: string[]) => { const f = fromWire({ key: 'test', known: true, total: xs.length, rows: xs } as Wire); return f.state === 'known' ? f.rows : []; };

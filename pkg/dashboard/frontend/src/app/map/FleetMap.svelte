@@ -23,7 +23,7 @@
   import { areaHooks } from '../hooks.ts';
   import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope, problemsOf, itemPk, readAttention } from '../data/shell/home.ts';
   import type { ServiceModel } from '../data/shell/entity.ts';
-  import { rowKeys } from '../data/factRows.ts';
+  import { callersOf } from '../data/factRows.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
   import { onTheme } from '../../lib/theme.ts';
   import { agree } from '../../lib/format.ts';
@@ -81,8 +81,8 @@
   const S = $derived(focus.S);
   // its callers are the served set (RC10, ServiceModel callers), never one the map joins itself
   const SC = $derived(S ? fact(S.callers.key, { object: S.callers.object }) : null);
-  const callersNear = $derived(SC ? [...(rowKeys(SC) ?? [])] : []);
-  const near = $derived(S ? new Set([S.name, ...callersNear, ...S.deps.map((d) => d.name)]) : null);
+  const callersNear = $derived(callersOf(SC));
+  const near = $derived(S ? new Set([S.name, ...callersNear.map((c) => c.name), ...S.deps.map((d) => d.name)]) : null);
   const probs = $derived.by(() => {
     const all = problemsOf(its);
     if (!S || !near) return all;
@@ -101,8 +101,8 @@
   }
 
   // this view owns the focus from now on; a focus another page left (a service page's) is not this page's
-  const me = {};
-  untrack(() => { focus.owner = me; if (!svc) exitFocus(); });
+  const self = {};
+  untrack(() => { focus.owner = self; if (!svc) exitFocus(); });
   // the focus: ?focus=<service> on arrival, the service page's own service, Escape or the crumb back to the whole fleet
   // the context bar's service (?ctx=svc:<name>) is a focus too: what is related to it is its neighbourhood
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
@@ -394,12 +394,12 @@
   };
   // entering full screen brings the drawing to the top of the window
   $effect(() => { if (fs) requestAnimationFrame(() => wrap?.scrollIntoView?.({ block: 'start' })); });
-  onDestroy(() => { if (focus.owner === me) { exitFocus(); focus.store = null; focus.owner = null; } if (areaHooks.bench === bench) delete areaHooks.bench; if (areaHooks.nodeAt === (nodeAt as never)) delete areaHooks.nodeAt; ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
+  onDestroy(() => { if (focus.owner === self) { exitFocus(); focus.store = null; focus.owner = null; } if (areaHooks.bench === bench) delete areaHooks.bench; if (areaHooks.nodeAt === (nodeAt as never)) delete areaHooks.nodeAt; ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
   const GROUPS = [['domain', 'Domain'], ['team', 'Team'], ['env', 'Environment']] as const;
   // Table view (#600 M16 phase 5): the drawing as a searchable, paged table, behind its toggle (?table=1); a focused
   // service lists its neighbourhood
   const tableV = $derived(p.get('table') === '1');
-  const nearRows = $derived(S ? [{ name: S.name, state: '' }, ...callersNear.map((name) => ({ name, state: S.callerDress[name]?.state ?? '' })), ...S.deps.map((d) => ({ name: d.name, state: '' }))].filter((x, i, A) => A.findIndex((y) => y.name === x.name) === i).map((x) => ({ name: x.name, kind: 'Service', team: '', domain: '', status: x.state || 'Unknown', version: '', href: detailHref('svc', x.name) })) : null);
+  const nearRows = $derived(S ? [{ name: S.name, state: '' }, ...callersNear.map(({ name, state }) => ({ name, state })), ...S.deps.map((d) => ({ name: d.name, state: '' }))].filter((x, i, A) => A.findIndex((y) => y.name === x.name) === i).map((x) => ({ name: x.name, kind: 'Service', team: '', domain: '', status: x.state || 'Unknown', version: '', href: detailHref('svc', x.name) })) : null);
   // the legend draws each line in the dash the map draws it with (render.ts EDGE_DASH), so it cannot drift from the map
   const LEG_MARKS = [['err', 'A problem: a double ring'], ['warn', 'A warning: a single ring'], ['unknown', "Can't tell"], ['inferred', 'Inferred: a dashed ring, muted'], ['external', 'External system']] as const;
   const LEG: [keyof typeof EDGE_DASH, string][] = [['matched', 'Declared and found running'], ['expectedOnly', 'Declared, not found running'], ['observedOnly', 'Found running, not declared'], ['insufficient', "Can't tell: not enough evidence"], ['crossEnvironment', 'Calls across environments']];

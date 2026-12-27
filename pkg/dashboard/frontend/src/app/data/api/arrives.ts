@@ -15,7 +15,7 @@ import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments, clusterJoined } from './fleet.ts';
 import { parseYaml } from '../../yaml.ts';
-import { graphOf, gateHoldsOf, clusterLabels, toYaml, ruleWords, type ClusterLabels, type Rung, type Ladder, type Gate, type RuleWords } from './delivery.ts';
+import { graphOf, mapGatesOf, gateHoldsOf, clusterLabels, toYaml, ruleWords, type ClusterLabels, type Rung, type Ladder, type MapLadder, type Gate, type RuleWords } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
 import { foundHome, foundSaid } from '../flows/found.ts';
 import type { Route } from '../../router.ts';
@@ -348,12 +348,13 @@ export type MapGate = { type: string; label: string; steps: number; rule: RuleWo
 // rules: which services follow each ladder, by its slug, as the published map's assignments say (one rule per ladder)
 // doc is the published platform map's own document (its limits, interfaces and maxLifetime stay as published unless the
 // draft changes them); bvals the values of each gate block by name, the rule its Edit gate opens with
-export type PlatformMap = { rungs: Rung[]; ladders: Ladder[]; gates: MapGate[]; gateHolds?: Record<string, number | 'unknown'>; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>>; was?: NonNullable<PlatformMap> } | null;
+export type PlatformMap = { rungs: Rung[]; ladders: MapLadder[]; gates: MapGate[]; gateHolds?: Record<string, number | 'unknown'>; asOf: string; completeness: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>>; was?: NonNullable<PlatformMap> } | null;
 // doc is the newest published platform map: a ladder or an environment it declares that no Stage follows yet is drawn too
 // (its gates the map's, none run yet), so Path to production draws the map a person published and a publish never drops
 // one; blocks types its gate blocks (gateBlocksOf).
 export function mapOf(env: Parameters<typeof graphOf>[0], hub = '', doc?: Record<string, unknown>, blocks: Record<string, string> = {}): NonNullable<PlatformMap> {
-  const { rungs, ladders } = graphOf(env, null, hub);
+  const G = graphOf(env, null, hub), rungs = G.rungs, docGates = mapGatesOf(env);
+  const ladders: MapLadder[] = G.ladders.map((l) => ({ ...l, gates: docGates[l.id] ?? {} }));
   const idOf = (n: string) => rungs.find((r) => slugName(r.name) === n)?.id;
   for (const e of (doc?.environments ?? []) as { name?: unknown }[]) if (typeof e?.name === 'string' && !idOf(e.name)) rungs.push({ id: e.name, name: e.name, source: 'declared', prov: 'declared on the platform map, no Stage yet', ups: [], envs: [], ladders: [] });
   for (const l of (doc?.ladders ?? []) as { name?: unknown; path?: unknown; gates?: Record<string, unknown> }[]) {

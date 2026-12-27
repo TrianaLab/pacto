@@ -278,10 +278,16 @@ func TestOwner_IsKeyIsExactCanonicalIdentity(t *testing.T) {
 	if !collider.MatchesFilter("team-a") {
 		t.Fatal("free-text owner search must still discover the substring collider")
 	}
-	// Case and contacts belong to search, never to identity: a key is compared as
-	// the snapshot spells it, and a contact value is not an owner name.
-	if a.IsKey("team:Team-A") {
-		t.Fatal("canonical identity is not case-insensitive")
+	// RC38: a team key is one team in every spelling TeamName reads as one, case
+	// included, so the fleet's team:team-a is the reader's team:a or team:Team-A;
+	// a contact value is still not an owner name.
+	for _, k := range []string{"team:Team-A", "team:a", "team:a-team"} {
+		if !a.IsKey(k) {
+			t.Fatalf("team-a is %s in TeamName's one form", k)
+		}
+	}
+	if (Owner{DRI: "a"}).IsKey("team:a") || !(Owner{DRI: "Alice"}).IsKey("dri:Alice") || (Owner{DRI: "Alice"}).IsKey("dri:alice") {
+		t.Fatal("a DRI is its own namespace, compared as spelled")
 	}
 	paged := Owner{Contacts: []OwnerContact{{Type: "chat", Value: "#team-a"}}}
 	if paged.IsKey("#team-a") {
@@ -346,5 +352,50 @@ func TestValidSlug(t *testing.T) {
 		if got := ValidSlug(s); got != want {
 			t.Errorf("ValidSlug(%q) = %v, want %v", s, got, want)
 		}
+	}
+}
+
+// TestSameOwnerKey (RC38): the one comparison of two owner keys, over each branch.
+func TestSameOwnerKey(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"team:commerce-team", "team:commerce", true},
+		{"team:Team/Commerce", "team:commerce", true},
+		{"team:commerce", "team:billing", false},
+		{"team:alice", "dri:alice", false},
+		{"dri:alice", "dri:alice", true},
+		{"dri:alice", "dri:bob", false},
+		{"alice", "alice", true},
+		{"alice", "team:alice", false},
+	} {
+		if got := SameOwnerKey(c.a, c.b); got != c.want {
+			t.Errorf("SameOwnerKey(%q, %q) = %t, want %t", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+// TestTeamOfKey (RC38): a team's owner key reads its team in TeamName's one form; a DRI key or a raw name is no team key.
+func TestTeamOfKey(t *testing.T) {
+	for key, want := range map[string]string{"team:payments": "payments", "team:payments-team": "payments", "team:Team/Risk": "risk"} {
+		if got, ok := TeamOfKey(key); !ok || got != want {
+			t.Errorf("TeamOfKey(%q) = %q, %v; want %q", key, got, ok, want)
+		}
+	}
+	for _, key := range []string{"dri:alice", "payments", "team:", ""} {
+		if got, ok := TeamOfKey(key); ok || got != "" {
+			t.Errorf("TeamOfKey(%q) = %q, %v; want no team", key, got, ok)
+		}
+	}
+}
+
+// TestExternalVendorID: owner.team external/<identity> names the outside system it is the vendor of.
+func TestExternalVendorID(t *testing.T) {
+	if id, ok := ExternalVendorID("external/stripe"); !ok || id != "stripe" {
+		t.Errorf("ExternalVendorID(external/stripe) = %q, %v", id, ok)
+	}
+	if _, ok := ExternalVendorID("payments"); ok {
+		t.Error("a team names no vendor")
 	}
 }

@@ -7,6 +7,7 @@ import { builderHref } from './kit/doors.ts';
 import { SETI, setWords } from './data/shell/home.ts';
 import { stageOps, opHref, DAY2, ON_BOX, type StageState } from './data/stageOps.ts';
 import { hrefFor } from './router.ts';
+import type { AuditQuery } from '../lib/api.ts';
 
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
@@ -151,10 +152,16 @@ export { norm };
 // A question about who did what (#600 M16 phase 3): 'who changed prod yesterday' is the Audit log with Where prod and
 // When yesterday (#600 M16 phase 11: the Timeline's own Yesterday). ponytail: environment words are a fixed list (prod, staging, …); any other subject is the
 // object it names, exactly (RC33: never the log's free-text search, which matched every event naming the word).
+// every verb the Audit log answers, as the server serves them (get-audit's did): the compiler refuses one it does not
+// serve and one it leaves out, so the question asks only what the server can answer
+type Did = NonNullable<AuditQuery['did']>[number];
+const DID: Record<Did, true> = { approved: true, deleted: true, deployed: true, froze: true, promoted: true, published: true, rejected: true, signed: true, unfroze: true };
+const isDid = (v: string): v is Did => Object.hasOwn(DID, v);
+const WHO = new RegExp(`^who (changed|edited|${Object.keys(DID).join('|')})\\b(.*)$`);
 const ENV_WORDS = new Set(['prod', 'production', 'staging', 'stage', 'test', 'dev', 'qa', 'preview', 'sandbox']);
 const STOP = new Set(['the', 'in', 'on', 'to', 'at', 'of', 'a', 'an', 'last', 'this', 'did', 'has', 'have', 'was', 'what']);
 export function auditAnswer(input: string): PaletteItem | null {
-  const m = input.toLowerCase().replace(/\s+/g, ' ').trim().replace(/\?$/, '').match(/^who (changed|approved|published|promoted|deployed|rejected|froze|unfroze|edited|deleted|signed)\b(.*)$/);
+  const m = input.toLowerCase().replace(/\s+/g, ' ').trim().replace(/\?$/, '').match(WHO);
   if (!m) return null;
   const words = m[2].split(' ').filter(Boolean);
   const p = new URLSearchParams();
@@ -167,13 +174,13 @@ export function auditAnswer(input: string): PaletteItem | null {
     else if (ENV_WORDS.has(w)) p.set('env', w);
     else if (!STOP.has(w)) rest.push(w);
   }
-  // R6-21 (RC15): the verb asked about narrows the log too ('who approved' is the approvals, never the whole log), by the
-  // actions the records name (a delivery record's operation type, or the verb a write records); a verb that names any change
-  // (changed, edited) leaves it open
-  const ACTS: Record<string, string> = { approved: 'approved,approve', published: 'published', promoted: 'promoted,promote', deployed: 'promoted,promote', rejected: 'rejected,refused', froze: 'froze,freeze', unfroze: 'unfroze,unfreeze', deleted: 'deleted,delete', signed: 'signed,sign' };
-  if (rest.length) p.set('obj', rest.join(','));
-  if (ACTS[m[1]]) p.set('act', ACTS[m[1]]);
-  const where = [p.get('env') && `in ${p.get('env')}`, p.get('obj') && `about ${rest.join(' ')}`, p.get('range') && { yesterday: 'yesterday', '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }[p.get('range')!]].filter(Boolean).join(', ');
+  // R6-21 (RC15, RC33): the verb asked about narrows the log too ('who approved' is the approvals, never the whole log): the
+  // server reads the verb (did) against the actions its writers record (pkg/auditlog Verbs); a verb that names any change
+  // (changed, edited) leaves it open. The subject is one object, exactly: a name a person types with spaces is its dashed
+  // name (ponytail: objects are DNS names, so 'payments api' is payments-api)
+  if (rest.length) p.set('obj', rest.join('-'));
+  if (isDid(m[1])) p.set('did', m[1]);
+  const where = [p.get('env') && `in ${p.get('env')}`, p.get('obj') && `about ${p.get('obj')}`, p.get('range') && { yesterday: 'yesterday', '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days' }[p.get('range')!]].filter(Boolean).join(', ');
   return { k: 'Action', t: `Audit log: who ${m[1]}${where ? ', ' + where : ''}`, h: hrefFor('/audit', Object.fromEntries(p)), pin: 2 };
 }
 

@@ -3,6 +3,7 @@ package facts
 import (
 	"context"
 	"errors"
+	"net/url"
 	"slices"
 	"testing"
 	"testing/fstest"
@@ -28,10 +29,10 @@ func TestCallersOfAnOutsideSystemAreOneList(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := fleet.NewQuery(snap)
-	if got, err := serviceCallers(q, Scope{Object: "stripe-api"}); err != nil || !slices.Equal(got, []string{"checkout", "front"}) {
+	if got, err := serviceCallers(q, Scope{Object: "stripe-api"}); err != nil || !slices.Equal(callerNames(got), []string{"checkout", "front"}) {
 		t.Errorf("service.callers of stripe-api = %v %v, want checkout and front once", got, err)
 	}
-	if got, err := externalCallers(q, Scope{Object: "stripe"}); err != nil || !slices.Equal(got, []string{"checkout", "front"}) {
+	if got, err := externalCallers(q, Scope{Object: "stripe"}); err != nil || !slices.Equal(callerNames(got), []string{"checkout", "front"}) {
 		t.Errorf("external.callers of stripe = %v %v", got, err)
 	}
 	var fe *Error
@@ -97,4 +98,14 @@ func TestOutsideSystemOwnerIsItsOneRecord(t *testing.T) {
 			t.Errorf("%s claimed: %+v", o, got)
 		}
 	}
+}
+
+// callerNames is the name of each caller row (callerRow), in order.
+func callerNames(rows []string) []string {
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		v, _ := url.ParseQuery(r)
+		out[i] = v.Get("name")
+	}
+	return out
 }

@@ -2,6 +2,7 @@
 // ladder with its one checks question, the check kinds a step can take (each one it cannot take named with the reason), a
 // check's effective value, the approvers an approval check starts from and who follows each ladder (the default ladder
 // plus its exceptions). Every edit goes into the shared ladder draft that the sticky bar's Review and publish plans.
+import { isTeamKey, teamSaid } from '../../../lib/team.ts';
 import { edGraph, edLadderPath, edDropGate, blockFor, slugName, type EdDraft, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
 import { gateName, DRAWN_AS } from '../../kit/vocab.ts';
 import type { Gate } from './delivery.ts';
@@ -55,7 +56,7 @@ export function effectiveOf(g: Pick<Gate, 'type' | 'rule' | 'block' | 'threshold
   const th = g.threshold;
   switch (g.type) {
     case 'readiness': { const n = typeof v?.minScore === 'number' ? v.minScore : th?.minScore; return n == null ? 'unknown' : `${n}${th?.maxScore != null && typeof v?.minScore !== 'number' ? ` to ${th.maxScore}` : ''}`; }
-    case 'person': { const who = approversOf(g, v); return who.length ? who.map((w) => w.replace(/^(team|role|user):/, '$1 ')).join(', ') : 'any person'; }
+    case 'person': { const who = approversOf(g, v); return who.length ? who.map((w) => (isTeamKey(w) ? teamSaid(w) : w.replace(/^(role|user):/, '$1 '))).join(', ') : 'any person'; }
     case 'waves': { const n = typeof v?.waves === 'number' ? v.waves : th?.waves; return n == null ? 'unknown' : `${n} waves`; }
     case 'budget': return th?.budgetMin == null ? 'unknown' : `${th.budgetMin}% left`;
     case 'soak': return th?.window || 'unknown';

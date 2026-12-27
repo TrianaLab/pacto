@@ -58,7 +58,7 @@ describe('withdrawing a draft names its author per person (R8-36)', () => {
 // claims no one
 it('says a newer base was published only when the server records someone else', () => {
   // a served record as publishedVersion makes it, with the server's order of it against the draft's base (newer)
-  const served = (version: string, newer: boolean | null, ...signers: string[]) => ({ version, newer, signers }) as unknown as Served;
+  const served = (version: string, newer: boolean | null, ...signers: string[]) => ({ read: true, version, newer, signers: signers.map((subject) => ({ subject, class: 'human' })) }) as unknown as Served;
   const me = 'alice@example.com';
   expect(staleBase({ rev: '1.9.0' }, served('1.8.0', false, me), me), 'a read behind the draft').toBe('behind');
   expect(staleBase({ rev: '1.8.0' }, served('1.9.0', true, me), me), 'the person\'s own publish').toBe('own');
@@ -66,6 +66,7 @@ it('says a newer base was published only when the server records someone else', 
   expect(staleBase({ rev: '1.9.0' }, served('1.10.0', true, 'bob@example.com'), me), 'someone else\'s').toBe('other');
   expect(staleBase({ rev: '1.9.0' }, served('1.10.0', true, me), ''), 'nobody signed in names no one as themselves').toBe('other');
   expect(staleBase({ rev: '1.9.0' }, served('1.10.0', true), me), 'a revision nobody signed').toBe('unknown');
+  expect(staleBase({ rev: '1.9.0' }, { read: false, version: '1.10.0', newer: true } as unknown as Served, me), 'a read that failed').toBe('unread');
   expect(staleBase({ rev: '1.9.0' }, served('v1.9.0', null, 'bob@example.com'), me)).toBe('same');
   expect(staleBase({}, served('1.9.0', null, 'bob@example.com'), me), 'a draft with no base takes it silently').toBe('same');
 });

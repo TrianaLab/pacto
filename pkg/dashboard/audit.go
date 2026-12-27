@@ -65,6 +65,7 @@ type AuditFilterParams struct {
 	Object      []string `query:"object" doc:"Services or blocks (io.pacto.object), comma-separated"`
 	Verdict     []string `query:"verdict" doc:"Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown or dangling for referrers whose subject is gone"`
 	Environment []string `query:"environment" doc:"Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one"`
+	Did         []string `query:"did" enum:"approved,deleted,deployed,froze,promoted,published,rejected,signed,unfroze" doc:"Verbs, comma-separated: the events a person asks about as who did them (who approved), each verb the actions its writers record (auditlog.Verbs)"`
 	Since       string   `query:"since" doc:"RFC 3339 time, inclusive"`
 	Until       string   `query:"until" doc:"RFC 3339 time, exclusive"`
 	Match       string   `query:"match" doc:"Text the events contain in their digest, run id, name@version, environment, actor, action or object"`
@@ -114,7 +115,10 @@ type auditVerifyOutput struct {
 
 func (in AuditFilterParams) filter() (auditlog.Filter, error) {
 	f := auditlog.Filter{Registries: in.Registry, Repositories: in.Repository, Kinds: in.Kind, Actions: in.Action, Actors: in.Actor,
-		Objects: in.Object, Verdicts: in.Verdict, Environments: in.Environment, Match: in.Match}
+		Objects: in.Object, Verdicts: in.Verdict, Environments: in.Environment, Verbs: in.Did, Match: in.Match}
+	if err := auditlog.CheckVerbs(in.Did); err != nil {
+		return f, huma.Error422UnprocessableEntity(err.Error())
+	}
 	var err error
 	if in.Since != "" {
 		if f.Since, err = time.Parse(time.RFC3339, in.Since); err != nil {
@@ -259,7 +263,7 @@ func auditKnown(regs []auditlog.RegistryState, named []string) bool {
 
 // auditKeys are the query keys auditParams reads, each a comma-separated list
 // but the times, the search and the scope.
-var auditKeys = []string{"registry", "repository", "kind", "action", "actor", "object", "verdict", "environment", "since", "until", "match", "scope", "teams"}
+var auditKeys = []string{"registry", "repository", "kind", "action", "actor", "object", "verdict", "environment", "did", "since", "until", "match", "scope", "teams"}
 
 // auditParams reads filters as GET /api/audit reads its query.
 func auditParams(filters string) (AuditFilterParams, error) {
@@ -280,7 +284,7 @@ func auditParams(filters string) (AuditFilterParams, error) {
 		return slices.DeleteFunc(out, func(x string) bool { return x == "" })
 	}
 	return AuditFilterParams{Registry: list("registry"), Repository: list("repository"), Kind: list("kind"), Action: list("action"), Actor: list("actor"),
-		Object: list("object"), Verdict: list("verdict"), Environment: list("environment"), Since: v.Get("since"), Until: v.Get("until"),
+		Object: list("object"), Verdict: list("verdict"), Environment: list("environment"), Did: list("did"), Since: v.Get("since"), Until: v.Get("until"),
 		Match: v.Get("match"), Scope: v.Get("scope"), Teams: v.Get("teams")}, nil
 }
 

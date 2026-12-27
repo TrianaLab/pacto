@@ -6,7 +6,7 @@ import { humanText } from '../../kit/human.ts';
 import { teamKey } from './identity.ts';
 import { fails } from '../status.ts';
 import { opConcluded, opHeld } from '../write.ts';
-import { is, wordOf } from '../states.ts';
+import { is, toneOf, wordOf } from '../states.ts';
 import { operationName } from '../../kit/human.ts';
 import { markActed, unmarkActed, markSending, unmarkSending, sendingSaid, canvasHref } from '../attention.svelte.ts';
 export { sendingSaid };
@@ -31,7 +31,7 @@ import { localStamp, localTime, plural, decisionHref, short, complianceWord } fr
 import { actorWord } from '../../../lib/format.ts';
 import { decisionRecord, kindPlan, whoDecides } from '../flows/decisionKind.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
-import { GATE_WORDS, NOTHING_TO_UNDO, WHO_APPROVES } from '../../kit/vocab.ts';
+import { NOTHING_TO_UNDO, WHO_APPROVES } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds, draftAsked } from './drafts.ts';
 import { approvalLine } from '../approvalRule.ts';
 
@@ -61,7 +61,7 @@ export const ruleWords = (s: string): RuleWords => s as unknown as RuleWords;
 // ruleSaid: the rule's words as text, for a sentence written out whole (an agent's evidence, a copied line); nothing reads
 // a figure out of what it returns (rule.words.arch.test.ts)
 export const ruleSaid = (r: RuleWords): string => r as unknown as string;
-export type Gate = { type: string; label: string; state: string; rule: RuleWords; stages: number; holds?: number; block?: string; platform?: boolean; measured?: number; here?: boolean; group?: string; threshold?: Threshold };
+export type Gate = { type: string; label: string; state: string; rule: RuleWords; stages?: number; holds?: number; block?: string; platform?: boolean; measured?: number; here?: boolean; group?: string; threshold?: Threshold };
 // byGroup: a step's gates in the lists the server put them in (each gate's served group), read only: nothing here
 // judges, dedupes or counts a gate
 export const byGroup = <G extends { group?: string }>(gs: readonly G[]) => {
@@ -79,7 +79,10 @@ export type Target = { name: string; group: string; st: 'current' | 'rolling' | 
 export type Rung = { id: string; name: string; source: string; prov: string; ups: string[]; envs: Target[]; ladders: string[]; places?: string[] };
 // held: the changes waiting at each step's gates now, by <from>><to>; unset when none waits
 // gatesRead: the platform map and its gate blocks were read, so each gate's block is known (a plan of the map keeps them)
-export type Ladder = { id: string; name: string; colour: number; path: string[]; gates: Record<string, Gate[]>; services: number; provenance: string; source: string; held?: Record<string, number>; gatesRead?: boolean };
+// A served ladder carries no gates (RC60, RC10): a step's gates are read once, by stepGates (ladder.checks), on every page
+// that draws the served map. MapLadder is a ladder of the platform map a person edits (data/api/arrives.ts mapOf, edGraph):
+// its gates are that document's, the base a draft changes, and only the builder and an open draft read them.
+export type Ladder = { id: string; name: string; colour: number; path: string[]; services: number; provenance: string; source: string; held?: Record<string, number>; gatesRead?: boolean };
 // One change on the map: where it is (k: its environment, at: n inside it, c at the gate into it).
 export type Tok = {
   id: string; svc: string; ver: string; st: 'moving' | 'running' | 'waiting' | 'held'; why: string; k: number; at: 'n' | 'c';
@@ -133,8 +136,9 @@ export function outcomeOf(e: { outcome?: string; verification?: string }): Outco
   const o = e.outcome || '';
   return o === 'Succeeded' ? (e.verification === 'Verified' ? 'verified' : 'unverified') : o === 'Failed' || o === 'Errored' ? 'failed' : o === 'Rejected' ? 'refused' : (o.toLowerCase() as Outcome);
 }
-// the status tone of an outcome: ok verified, warn not verified, err failed or refused, unknown otherwise
-export const outcomeTone = (o: Outcome): string => (o === 'verified' ? 'ok' : o === 'unverified' ? 'warn' : o === 'failed' || o === 'refused' ? 'err' : 'unknown');
+// the status tone of an outcome, the server's (pkg/facts States promotion.outcome, RC06): ok verified, warn not verified,
+// err failed or refused, unknown otherwise
+export const outcomeTone = (o: Outcome): string => toneOf('promotion.outcome', o);
 export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: Outcome; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
 
 // stepGates (convergence round 3, item 9, RC10): the gates on one ladder step, as the server serves them (pkg/facts
@@ -146,6 +150,10 @@ export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; 
 export type StepGatesRead = { state: 'loading' } | { state: 'unknown' } | { state: 'known'; gates: Gate[] };
 // knownGates: the gates a draft of the platform map holds locally, known by construction
 export const knownGates = (gates: Gate[]): StepGatesRead => ({ state: 'known', gates });
+// gatesOfStep: the gates on one step of a ladder, the one reader every page draws them with: a ladder of the platform map a
+// person edits (MapLadder: the builder's document, an open draft) holds its own; a served ladder holds none, so its step's
+// gates are the served ones (stepGates)
+export const gatesOfStep = (l: Ladder | MapLadder, from: string, to: string): StepGatesRead => ('gates' in l ? knownGates(l.gates[`${from}>${to}`] ?? []) : stepGates(l.name, from, to));
 export function stepGates(ladder: string, from: string, to: string): StepGatesRead {
   const f = fact('ladder.checks', { object: `${ladder}/${from}>${to}` });
   return f.state === 'known' ? { state: 'known', gates: f.rows.map((r) => { const g = gateOfRow(r); return { ...g, label: gateLabel(g.type, g.threshold) }; }) } : { state: f.state };
@@ -153,13 +161,15 @@ export function stepGates(ladder: string, from: string, to: string): StepGatesRe
 // gatesSaid: a step's gates in words, their labels; loading and unknown said as such, never as no gate
 export const gatesSaid = (g: StepGatesRead) => (g.state === 'loading' ? '…' : g.state !== 'known' ? 'gates unknown' : g.gates.map((x) => x.label).join(', ') || 'no gate');
 
+// SHORT: each gate kind's short label, read by gateLabel alone (a gate carries its label: no page words it from its type)
+const SHORT: Record<string, string> = { check: 'check', impact: 'impact', readiness: 'readiness', person: 'approval', vuln: 'vulnerabilities', waves: 'rollout', budget: 'rollout', verify: 'verify', soak: 'soak', policy: 'policy', window: 'window', external: 'external', runtime: 'runtime' };
 // The gate's short label: the words (check, impact, readiness 70, soak 2h, person, budget, waves), from the threshold the
 // server serves (RC10, never its rule's words); the budget's minimum and the number of waves stay in the gate's dialog.
 export function gateLabel(type: string, th?: Threshold): string {
   // the minimum the Stages' contracts declare, or the range they span
   if (type === 'readiness' && th?.minScore != null) return `readiness ${th.minScore}${th.maxScore != null ? '–' + th.maxScore : ''}`;
   if (type === 'soak' && th?.window) return `soak ${th.window}`;
-  return GATE_WORDS[type]?.short ?? type;
+  return SHORT[type] ?? type;
 }
 
 const ORDER = ['unknown', 'held', 'rolling', 'current'] as const;
@@ -192,10 +202,14 @@ export { envOrder, envOrderOf, byEnvOrder } from './envOrder.ts';
 // The environment graph: every ladder's stations in order, then any environment no ladder passes through.
 // gateHolds: what each gate type holds now over every step, the server's figure (never summed here)
 export const gateHoldsOf = (env: Pick<Env, 'gateHolds'>): Record<string, number | 'unknown'> => Object.fromEntries((env.gateHolds ?? []).map((h) => [h.type, h.unknown ? 'unknown' as const : h.holds]));
+export type MapLadder = Ladder & { gates: Record<string, Gate[]> };
+// mapGatesOf: the gates each step of the platform map declares, by ladder id: the document a person edits (mapOf), never a
+// page's reading of a served step (stepGates)
+export const mapGatesOf = (env: Env): Record<string, Record<string, Gate[]>> => Object.fromEntries((env.ladders ?? []).map((l) => [l.id,
+    Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.threshold), threshold: g.threshold, state: g.state, rule: ruleWords(g.rule), stages: g.stages, holds: g.holds, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}), group: g.group }))]))]));
 export function graphOf(env: Env, L: ClusterLabels = null, hub = '', held: readonly StepEvaluation[] = []): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source, gatesRead: !!env.gateBlocksRead,
-    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.threshold), threshold: g.threshold, state: g.state, rule: ruleWords(g.rule), stages: g.stages, holds: g.holds, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}), group: g.group }))])),
     // the changes held at each step's gate now, as the server counts them over every Stage (never the moving list's page)
     held: Object.fromEntries((l.segments ?? []).filter((s) => s.held > 0).map((s) => [`${s.from}>${s.to}`, s.held])),
   }));
@@ -227,7 +241,7 @@ export function graphOf(env: Env, L: ClusterLabels = null, hub = '', held: reado
 // no gate (no Stage applies one) and why, so the page says so. rolling: the environments a change of it moves into now
 // (planned, applying or verifying; a change waiting for a person is not rolling out).
 // wait: the version a change waiting there would bring, when the Stage names it (cold test 14 C9: a waiting line names it)
-export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path' | 'gates'> | null; order?: string[]; steps?: StepEvaluation[] | null; rows: { env: string; cluster: string; key?: string; state?: Row['state']; holding?: boolean; tone?: string; ver: string; verified?: boolean; takes?: string }[]; from: 'stages' | 'targets'; why: string; rolling?: string[]; tones?: Record<string, string> };
+export type IsoDlv = { ladder: Pick<Ladder, 'id' | 'name' | 'path'> | null; order?: string[]; steps?: StepEvaluation[] | null; rows: { env: string; cluster: string; key?: string; state?: Row['state']; holding?: boolean; tone?: string; ver: string; verified?: boolean; takes?: string }[]; from: 'stages' | 'targets'; why: string; rolling?: string[]; tones?: Record<string, string> };
 export type Placed = { env: string; cluster: string; version: string };
 // platform: the platform's one environment order (envOrderOf on the unscoped read); a read scoped to one service names
 // only the ladders it follows, so its own order would put the rest last
@@ -254,11 +268,11 @@ export function isoDlv(env: Env | null, service: string, targets: Placed[] = [],
   const rows = (env?.environments ?? []).filter((r) => r.service === service).map((r) => ({ env: r.environment, cluster: r.cluster || hub || 'the cluster Pacto runs in', key: stepKey(r), state: r.state, holding: r.holding, tone: r.tone, ver: r.version ?? '', verified: !!r.verified, takes: r.takes ?? '' }));
   // each environment's tone as the server draws it (counts.byEnvironment tone, over this service's Stages)
   const tones = Object.fromEntries((env?.counts?.byEnvironment ?? []).map((c) => [c.environment, c.tone]));
-  if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: lad.gates }, rows, order, from: 'stages', why: '', rolling, tones }; }
+  if (rows.length) { const lad = ladderOf(rows); return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path }, rows, order, from: 'stages', why: '', rolling, tones }; }
   const seen = new Set<string>();
   const placed = targets.filter((t) => t.env && !seen.has(t.env + '|' + t.cluster) && !!seen.add(t.env + '|' + t.cluster)).map((t) => ({ env: t.env, cluster: t.cluster, ver: t.version }));
   const lad = ladderOf(placed);
-  return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path, gates: {} }, rows: placed, order, from: 'targets', rolling,
+  return { ladder: lad && { id: lad.id, name: lad.name, path: lad.path }, rows: placed, order, from: 'targets', rolling,
     why: env ? `No Stage delivers ${service}, so these are the environments its targets report.` : `Pacto reads no Stage of ${service} here, so these are the environments its targets report.` };
 }
 
@@ -501,10 +515,10 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
     const repo = (e.to && h.repositories?.[e.to]) || '';
     // an autonomy change moves a level, not a digest: there is no reference to copy
     const dg = /^sha256:/.test(e.to || '') ? e.to! : '';
-    const outcome = outcomeOf(e);
+    const outcome = outcomeOf(e), tone = outcomeTone(outcome);
     out.push({
       at: localStamp(e.finished || e.applied || e.since || ''), text: `${svc}${ver ? ' ' + ver : ''} → ${env}`, svc, env, outcome,
-      by: e.actor || '', auto: e.actorClass === 'controller', ref: pullRef(repo, ver, dg), digest: dg, op: e.operation || '', cls: outcomeTone(outcome) === 'err' ? 'h-err' : outcome === 'unverified' ? 'h-warn' : '',
+      by: e.actor || '', auto: e.actorClass === 'controller', ref: pullRef(repo, ver, dg), digest: dg, op: e.operation || '', cls: tone === 'err' || tone === 'warn' ? `h-${tone}` : '',
       href: `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(env)}`,
     });
   }
@@ -800,7 +814,7 @@ function decisionPlanOf(p: NonNullable<ReturnType<typeof parse>>, h: Pending): A
   if (p.verb === 'approve' && isPromote(h.type)) facts.push(h.question ? ['Pacto asks', h.question] : ['Approvals', cap(approvalLine(h.owners ?? [], { asker: 'the person who asked' }))]);
   // a raise moves nothing, so it waits at no step: the readiness gate it leaves in place is the one into production on the
   // service's ladder (the "Readiness gate ✓ 78, minimum 75 (production only)")
-  if (isRaise(h.type)) { const l = last?.ladders.find((x) => x.id === last?.toks.find((t) => t.svc === h.service)?.lad) ?? last?.ladders[0]; const g = l && Object.entries(l.gates).find(([k]) => /prod/i.test(k.split('>')[1] ?? ''))?.[1].find((x) => x.type === 'readiness'); if (g) facts.push(['Readiness gate', `${wordOf('ladderGate.said', g.state)}: ${g.rule} (production only)`]); }
+  if (isRaise(h.type)) { const l = last?.ladders.find((x) => x.id === last?.toks.find((t) => t.svc === h.service)?.lad) ?? last?.ladders[0]; const i = l ? l.path.findIndex((e, n) => n > 0 && /prod/i.test(e)) : -1; const s = l && i > 0 ? stepGates(l.name, l.path[i - 1], l.path[i]) : null; const g = s?.state === 'known' ? s.gates.find((x) => x.type === 'readiness') : undefined; if (g) facts.push(['Readiness gate', `${wordOf('ladderGate.said', g.state)}: ${g.rule} (production only)`]); else if (s && s.state !== 'known') facts.push(['Readiness gate', s.state === 'loading' ? 'being read' : 'Pacto cannot tell']); }
   facts.push(signerOf(caller));
   // the gates that apply to it are the server's evaluation of its step (decisionPlan adds them, readStepOf), never judged here
   const checks: Check[] = [];

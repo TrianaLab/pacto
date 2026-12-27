@@ -1,6 +1,7 @@
 <script lang="ts">
+  import type { FactRow } from '../../data/fact.svelte.ts';
   import FactList from '../../kit/FactList.svelte';
-  import { bundleOfRow } from '../../data/factRows.ts';
+  import { bundleOfRow, entityOfRow, draftOfRow } from '../../data/factRows.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import Act from '../../kit/Act.svelte';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
@@ -53,11 +54,11 @@
   const DOff = $derived(fact('drafts.pending', { object: 'offering' })), DGp = $derived(fact('drafts.pending', { object: 'golden-path' }));
   const GF = $derived(fact('catalog.golden')), FA = $derived(fact('offerings.all'));
   // RC12: each list under a figure is FactList over that figure's key; the catalog read only dresses a row it holds
-  const offerOf = (r: string) => offered.find((o) => o.key === r) ?? { key: r, n: r.slice(r.lastIndexOf('/') + 1).replace(/^offering:/, ''), summary: '', src: '', pub: '' } as (typeof offered)[number];
-  const goldenOf = (r: string) => golden.find((g) => g.key === r) ?? { key: r, n: r.slice(r.lastIndexOf('/') + 1) } as (typeof golden)[number];
-  const foundOf = (k: string): FoundItem => foundRows.find((x) => x.key === k) ?? { kind: 'release', n: k.slice(k.lastIndexOf('/') + 1), key: k, flow: 'offer', verb: FOUND_VERB.offering, acceptable: true };
+  const offerOf = (row: FactRow) => { const { key: r, name } = entityOfRow(row); return offered.find((o) => o.key === r) ?? { key: r, n: name, summary: '', src: '', pub: '' } as (typeof offered)[number]; };
+  const goldenOf = (row: FactRow) => { const { key: r, name } = entityOfRow(row); return golden.find((g) => g.key === r) ?? { key: r, n: name } as (typeof golden)[number]; };
+  const foundOf = (row: FactRow): FoundItem => { const { key: k, name } = entityOfRow(row); return foundRows.find((x) => x.key === k) ?? { kind: 'release', n: name, key: k, flow: 'offer', verb: FOUND_VERB.offering, acceptable: true }; };
   // RC12: each waiting list is its figure's served drafts.pending rows ('<id> <kind> <name>'), dressed by why it waits
-  const waits = (rows: readonly string[], kind: 'offering' | 'golden-path') => { const why = waitingOf(drafts, kind); return rows.map((r) => { const n = r.split(' ').slice(2).join(' '); return { n, why: why.get(n) ?? 'waits for review' }; }); };
+  const waits = (rows: readonly FactRow[], kind: 'offering' | 'golden-path') => { const why = waitingOf(drafts, kind); return rows.map((r) => { const n = draftOfRow(r).name; return { n, why: why.get(n) ?? 'waits for review' }; }); };
   // the producers section loads with the page's first paint, drawn once its code arrived (no raw {#await} in markup)
   let Producers = $state<Component | null>(null);
   void import('../ops/Producers.svelte').then((m) => (Producers = m.default));

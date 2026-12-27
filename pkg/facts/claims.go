@@ -75,14 +75,15 @@ var (
 // ObjectOwner is who owns the object ref names, for caller c (whose teams own what they make new).
 func ObjectOwner(q *fleet.Query, c *Caller, ref string) Ownership {
 	kind, name, _ := strings.Cut(ref, ":")
+	team, isTeam := contract.TeamOfKey(ref)
 	switch {
 	case ref == "mine":
 		if c != nil && len(c.Teams) > 0 {
 			return Ownership{Teams: []string{contract.TeamName(c.Teams[0])}, Known: true}
 		}
 		return Ownership{Teams: []string{"platform"}, Known: true}
-	case kind == "team":
-		return Ownership{Teams: []string{contract.TeamName(name)}, Known: name != ""}
+	case isTeam:
+		return Ownership{Teams: []string{team}, Known: team != ""}
 	case !serviceKinds[kind] && !catalogKinds[kind]:
 		return Ownership{Teams: []string{"platform"}, Known: true}
 	case q == nil:

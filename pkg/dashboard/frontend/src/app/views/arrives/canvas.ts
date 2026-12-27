@@ -10,6 +10,7 @@ import { cronWords } from '../../kit/cron.ts';
 import { requestEdit, type Off, type Gp, type Tune } from '../../data/builder/reads.ts';
 import type { Refusal } from '../../data/errors.ts';
 import { andList, plural } from '../../kit/kit.ts';
+import { keptFor } from '../../../lib/format.ts';
 import * as store from '../../data/draftStore.ts';
 import { pendingRows } from '../../data/builder/catalog.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
@@ -679,7 +680,7 @@ export const blankCanvas = (env: string, by = ''): Canvas => ({ id: newId(), env
 // U29: with no service named, nothing is resumed on its own: Build a service asks "Which service?" and offers each
 // unfinished new service (newDrafts) to continue
 export function loadCanvas(env: string, scope = '', by = ''): Canvas {
-  const d = Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by).reverse().find((x) => (x.scope ?? '') === scope);
+  const d = Object.values(drafts()).filter((x) => ok(x) && keptFor(x.by, by)).reverse().find((x) => (x.scope ?? '') === scope);
   if (!d) return { ...blankCanvas(env, by), scope };
   const r: Canvas & { seq?: string } = { ...d, env, by, id: d.id ?? newId() };
   delete r.seq;
@@ -688,13 +689,13 @@ export function loadCanvas(env: string, scope = '', by = ''): Canvas {
 // the new services this person left unfinished, newest first, by name
 // R4-03: a name the fleet already lists (published here, in another tab or by another path) is no new service to continue:
 // pass the published names and it is left out
-export const newDrafts = (by = '', published: readonly string[] = []): string[] => [...new Set(Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by && x.nodes.some((n) => isNew(n) && n.name === x.scope)).reverse().map((x) => x.scope ?? ''))].filter((n) => !!n && !published.includes(n));
+export const newDrafts = (by = '', published: readonly string[] = []): string[] => [...new Set(Object.values(drafts()).filter((x) => ok(x) && keptFor(x.by, by) && x.nodes.some((n) => isNew(n) && n.name === x.scope)).reverse().map((x) => x.scope ?? ''))].filter((n) => !!n && !published.includes(n));
 // R10-07 (RC46): a draft is keyed to its object and its source. sourceOf: what a new service's draft builds from (the
 // golden path it started from, gp:<name>; a workload it describes, workload:<ns/kind/name>; else its start kind), so a
 // door that would start a second draft from the same source offers the first back (Continue or Discard) instead.
 export const sourceOf = (st: Start | undefined): string => (!st ? '' : st.k === 'golden-path' ? `gp:${st.gp}` : st.k === 'workload' && st.workload ? `workload:${st.workload}` : st.k);
 // draftFrom: this person's unfinished new service started from source, by name, or '' when none waits
-export const draftFrom = (source: string, by = '', published: readonly string[] = []): string => (!source ? '' : Object.values(drafts()).filter((x) => ok(x) && (x.by ?? by) === by && !published.includes(x.scope ?? '')).reverse().find((x) => x.nodes.some((n) => isNew(n) && n.name === x.scope && sourceOf(n.start) === source))?.scope ?? '');
+export const draftFrom = (source: string, by = '', published: readonly string[] = []): string => (!source ? '' : Object.values(drafts()).filter((x) => ok(x) && keptFor(x.by, by) && !published.includes(x.scope ?? '')).reverse().find((x) => x.nodes.some((n) => isNew(n) && n.name === x.scope && sourceOf(n.start) === source))?.scope ?? '');
 // RC46 (unified audit round 2 V02), the one draft rule: a draft is what is not published yet. A drawing whose every
 // block, connection and service field is the published one holds no draft: publishing clears it, and only then
 export const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -755,7 +756,7 @@ export function rebase(c: Canvas, svc: string, rev: string, now: { owner?: strin
 // V02: the draft waiting for service svc in this browser, for its page: when it started and how many blocks and
 // connections it changes; null when none waits
 export function waitingDraft(svc: string, by = ''): { at?: string; changes: number } | null {
-  const d = Object.values(drafts()).find((x) => ok(x) && (x.by ?? by) === by && x.scope === svc && pendingOf(x));
+  const d = Object.values(drafts()).find((x) => ok(x) && keptFor(x.by, by) && x.scope === svc && pendingOf(x));
   // the objects its change items name, each once: the count Review and publish says for the same draft (draftChanges)
   return d ? { at: d.at, changes: store.draftChanges(changeItemsOf(d).map((x) => ({ of: x.node }))) } : null;
 }

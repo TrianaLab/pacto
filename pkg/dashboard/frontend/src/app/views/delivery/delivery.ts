@@ -1,8 +1,9 @@
 // Delivery's page logic (#600, phase M8): the helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
+import { stepGates } from '../../data/delivery.ts';
 import { withQ, envHref } from '../../kit/kit.ts';
-import { wordOf } from '../../data/states.ts';
+import { wordOf, markOf } from '../../data/states.ts';
 import { pathOf } from '../../ui.svelte.ts';
 import { toYaml, type DlvModel } from '../../data/delivery.ts';
 import { byGroup } from '../../data/delivery.ts';
@@ -12,10 +13,9 @@ import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 // (the changes verified into an environment today are the served environment.verifiedToday, read by the station)
 export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; gateHolds?: Record<string, number | 'unknown'> };
 
-// a target's glyph by its state
-export const ENV_G: Record<string, [string, string]> = { current: ['ok', '✓'], rolling: ['run', '→'], held: ['warn', '▲'], unknown: ['unknown', '?'], running: ['run', '→'], passed: ['ok', '✓'], expired: ['warn', '▲'] };
-// a change's glyph by its state
-export const TKG: Record<string, [string, string]> = { waiting: ['wait', '⧗'], running: ['run', '→'], moving: ['run', '→'], passed: ['ok', '✓'] };
+// a target's and a change's glyph by its state, the server's (pkg/facts States target.mark, token.mark, RC06): its tone and glyph
+export const envMark = (st: string) => markOf('target.mark', st);
+export const tokMark = (st: string) => markOf('token.mark', st);
 // a screen with no hover (touch) is never told to hover (R9-39): it selects for details
 // R10-36: read when the line is drawn, and only a screen that can hover is told to (an unknown screen selects)
 export const pv0 = () => (typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches
@@ -23,6 +23,8 @@ export const pv0 = () => (typeof matchMedia === 'function' && matchMedia('(hover
   : 'Select a chip, gate or environment for its details.');
 
 // a target's state in the server's words (pkg/facts States place.mark, RC06): a change held at a gate reads waiting
+// leadOf: the change rolling out across every target of an environment (its progress counts them all), the one EnvDots marks
+export const leadOf = (r: Rung, toks: readonly Tok[]) => toks.find((t) => t.prog && t.prog.total === (r.envs || []).length && t.at === 'n');
 export const envSummary = (envs: { st: string }[]) => { const c: Record<string, number> = {}; envs.forEach((e) => (c[e.st] = (c[e.st] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${wordOf('place.mark', k)}`).join(', '); };
 
 // the reason a held change shows on its chip, in one or two words
@@ -104,8 +106,9 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Par
   const doc = {
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
     // each step's gates as the step's one evaluation lists them (stepGates: the release gates once per name, then those
-    // judged after release), never a draft's proposed gate: the panel and Code read one list
-    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).map(([k, g]) => { const s = byGroup(g); return [k.replaceAll('>', ' -> '), [...s.platform, ...s.services, ...s.after].map((x) => x.type)] as const; }).filter(([, g]) => g.length)) })),
+    // judged after release), never a draft's proposed gate: the panel and Code read one list. A step still read, or one
+    // Pacto cannot tell, says so, never no gate
+    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(l.path.slice(1).map((to, i) => [l.path[i], to] as const).map(([from, to]) => { const g = stepGates(l.name, from, to); const s = g.state === 'known' ? byGroup(g.gates) : null; return [`${from} -> ${to}`, s ? [...s.platform, ...s.services, ...s.after].map((x) => x.type) : g.state === 'loading' ? 'being read' : 'unknown'] as const; }).filter(([, g]) => g.length)) })),
   };
   // a ladder the chart declares (delivery.environments.ladder) is published in the installation's signed settings declaration:
   // pull it from there; a ladder the Stages' upstream links declare has no artifact of its own, so the read is the source

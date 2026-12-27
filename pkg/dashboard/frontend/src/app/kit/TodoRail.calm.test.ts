@@ -3,6 +3,7 @@
 // reading, an unknown one says so, and a known total whose rows a selection filtered out names the total; the heading is
 // that same fact's total, never a forced 0. Before this, a loading or lens-filtered list read "✓ Nothing to do" under a
 // non-zero figure (Decide 15 over "Nothing to decide").
+import { servedAll } from '../../test-served.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount } from 'svelte';
 import TodoRail from './TodoRail.svelte';
@@ -12,7 +13,7 @@ import { resetCore } from '../data/core.ts';
 import { settle } from '../data/facts.testkit.ts';
 
 afterEach(() => { vi.restoreAllMocks(); resetCore(); document.body.innerHTML = ''; });
-const input: AttInput = { agent: false, label: 'the payments team', findings: [], waits: [], decisions: [], drafts: [], ciGap: null };
+const input: AttInput = servedAll({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [], drafts: [], ciGap: null });
 const PARTS = [['todo.decide', 'decide'], ['todo.fix', 'fix'], ['todo.review', 'review']] as const;
 type State = 'loading' | 'unknown' | 'zero' | 'elsewhere';
 const STATES: State[] = ['loading', 'unknown', 'zero', 'elsewhere'];

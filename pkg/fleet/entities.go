@@ -1639,7 +1639,7 @@ func (q *Query) entityInAudience(r EntityRef, a *Audience, x crossKind) bool {
 	case r.Kind == KindRevision || r.Kind == KindTarget:
 		return x.audience[ServiceKey(r.ParentService)]
 	case r.Kind == KindOwner:
-		return slices.Contains(a.OwnerKeys, r.Key)
+		return slices.ContainsFunc(a.OwnerKeys, func(k string) bool { return contract.SameOwnerKey(k, r.Key) })
 	}
 	return r.Kind == KindDomain && x.audienceDomains[r.Key]
 }

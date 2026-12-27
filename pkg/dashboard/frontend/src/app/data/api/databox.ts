@@ -479,9 +479,13 @@ export function dataSummary(stores: readonly Store[] | null, order: readonly str
   const shown = worst.slice(0, 3).map((s) => `${s.name}: ${statusLine(s, order)}`), more = stores.length - shown.length;
   return { text: `${shown.join(' · ')}${more > 0 ? ` · ${more} more` : ''}`, tone: worst[0].tone };
 }
-// cold test 14 C5: the tone of a store from where its provider says it stands (lw) and its backup status (s): Ready is
-// green; a failed or missing backup speaks over it, a backup still on its way never does
-export const storeTone = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store['tone'] => (lw === 'Problem' || s.tone === 'err' ? 'err' : s.tone === 'warn' ? 'warn' : lw === 'Creating' ? 'wait' : lw === 'Ready' ? 'ok' : s.status ? s.tone : 'wait');
+// cold test 14 C5: the tone of a store from where its provider says it stands (lw, toned by the server: pkg/facts States
+// provisioning.phase, RC06) and its backup status (s): Ready is green; a failed or missing backup speaks over it, a backup
+// still on its way never does; a phase the server tones nothing reads by its backup
+export const storeTone = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store['tone'] => {
+  const p = toneOf('provisioning.phase', lw, '') as Store['tone'] | '';
+  return p === 'err' || s.tone === 'err' ? 'err' : s.tone === 'warn' ? 'warn' : p || (s.status ? s.tone : 'wait');
+};
 // cold test 14 C9: the version a box comes in is the newest (never "arrives with", which the copy lint holds as stub copy) (a newer publish replaces one that waits), and the one it
 // was added in is said apart when older; every status line of a box says it this way
 export const arrivesWords = (version: string, added?: string) => { const v = releaseOf(version), a = added ? releaseOf(added) : ''; return a && a !== v ? `added in ${a}, it comes with ${v}` : `it comes with ${v}`; };
@@ -564,12 +568,12 @@ export function runPlate(r: BoxRun): { state: 'ok' | 'attention' | 'unknown'; gl
 export const NO_REPORT = 'no report yet';
 // Where a box stands, from the lifecycle its Backups read: published and not delivered where it would run, else its
 // backup policy and newest run
-// boxWord: where a data box stands, from one record (unified audit round 1, U06, RC06): what its provider reports, else
-// what its backups prove: a box whose newest backup succeeded runs, so it never reads Can't tell beside them; a newest
-// backup that failed proves nothing, as storeStatus says 'last backup failed' for it (cold test 15 C2)
-const PHASE_WORD: Record<string, [string, string]> = { Ready: ['ok', 'Ready'], Provisioning: ['wait', 'Creating'], Requested: ['wait', 'Creating'], Failed: ['err', 'Problem'], Deleting: ['wait', 'Deleting'] };
-export function boxWord(phase: string, b: Backups | null): [tone: string, word: string] {
-  return PHASE_WORD[phase] ?? (is('backupRun.status', b?.runs?.[0]?.status, 'succeeded') ? ['ok', 'Running: its backups succeed'] : ['unknown', "Can't tell"]);
+// boxWord: where a data box its provider has not reported stands, from what its backups prove (unified audit round 1, U06,
+// RC06; a reported phase reads the server's provisioning.phase): a box whose newest backup succeeded runs, so it never
+// reads Can't tell beside them; a newest backup that failed proves nothing, as storeStatus says 'last backup failed' for
+// it (cold test 15 C2)
+export function boxWord(b: Backups | null): [tone: string, word: string] {
+  return is('backupRun.status', b?.runs?.[0]?.status, 'succeeded') ? ['ok', 'Running: its backups succeed'] : ['unknown', "Can't tell"];
 }
 export function storeStatus(b: Backups | null, now = new Date()): Pick<Store, 'status' | 'tone'> {
   if (!b) return { status: '', tone: 'wait' }; // unread: unknown, never "no backup"

@@ -2,12 +2,16 @@
 // each scripted approve and publish. The Home badge, the Home headline, Decide + Fix + Review and the team page count are
 // one number; Delivery's and the service page's items are parts of Home's; an acted item leaves every surface in the same
 // render; a newer version replaces an older waiting decision; agents get no count.
+import { asRows } from './facts.testkit.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import TodoRail from '../kit/TodoRail.svelte';
 import HomeLead from '../views/home/HomeLead.svelte';
-import { att, attention, badge, attentionOf, deliverHref, decisionsOf, draftsOf, markActed, nextOf, partOf, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
+import { att, attention, badge, attentionOf as attentionOfServed, deliverHref, decisionsOf, draftsOf, markActed, nextOf, partOf, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
 import { draftHref } from './api/drafts.ts';
+import { servedAll, type AttRead } from '../../test-served.ts';
+// every case hands the model the rows the server serves for what it read (src/test-served.ts), unless it says otherwise
+const attentionOf = (i: AttRead) => attentionOfServed(servedAll(i));
 // the rows the To do lists and counts (the served todo.* facts count the same rows on the server: pkg/facts todoAll)
 const total = (A: { viewOnly?: boolean; known: { decide: boolean; fix: boolean }; items: { newer?: string }[] } | null | undefined): number | null => (!A ? null : A.viewOnly ? 0 : A.known.decide && A.known.fix ? A.items.filter((x) => !x.newer).length : null);
 
@@ -45,14 +49,14 @@ async function inputOf(w: World, person: (typeof PERSONAS)[number], teams: strin
   const { waitsOf } = await import('./attention.svelte.ts');
   const inScope = (team: string) => !teams || teams.includes(team);
   const svcTeam = new Map(w.svcs.map((s) => [s.name, s.team]));
-  return {
+  return servedAll({
     agent: person.agent, label: teams ? teamLabel(teams) : 'all teams',
     findings: w.findings.filter((f) => inScope(f.entity.owner)) as never,
     waits: waitsOf(w.blocked.filter((b) => inScope(svcTeam.get(b.service)!))),
     decisions: decisionsOf({ decisions: w.ops.filter((o) => inScope(o.team)).map((o) => ({ ...o, mayDecide: o.assignee === person.name })) as never }, { held: w.ops.filter((o) => o.assignee === person.name) as never }),
     drafts: draftsOf({ drafts: w.drafts } as never, draftHref),
     ciGap: { n: w.ci, names: [] },
-  };
+  });
 }
 // every surface's number for one input, as each draws it
 function surfaces(input: AttInput, team: AttInput) {
@@ -172,7 +176,7 @@ describe('the one attention count', () => {
   it('lets a newer version replace an older waiting decision', () => {
     const d = (ver: string, name: string) => ({ key: `prod/${name}`, svc: 'payments-service', ver, env: 'prod', type: PROMOTE, title: '', why: '', href: '', acts: [] as [string, string][] });
     // which one the newer replaces is the server's (pkg/facts TestTodoDecideReplaced): its decisions.waiting keeps prod/b only
-    const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [d('2.2.0', 'a'), d('2.2.1', 'b')], drafts: [], ciGap: null, decideRows: ['prod/b payments-service 2.2.1 prod'] })!;
+    const A = attentionOf({ agent: false, label: 'the payments team', findings: [], waits: [], decisions: [d('2.2.0', 'a'), d('2.2.1', 'b')], drafts: [], ciGap: null, decideRows: asRows('prod/b payments-service 2.2.1 prod') })!;
     // cold test 15 C3: the older one stays listed, marked replaced by the newer, with no Approve, and counts nothing
     expect(A.decide.map((x) => [x.key, x.newer ?? ''])).toEqual([['prod/b', ''], ['prod/a', '2.2.1']]);
     expect(total(A)).toBe(1);
@@ -181,7 +185,7 @@ describe('the one attention count', () => {
   it('r4 C1: To decide lists the person\'s own newest change first and marks a decision a newer version replaced', () => {
     const d = (svc: string, ver: string, env: string, why = 'Waiting for a person.') => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: PROMOTE, title: `${svc} ${ver} → ${env}`, why, href: '', acts: [] as [string, string][] });
     const decisions = [d('pay-agent', '1.0.0', 'prod-eu'), d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-ledger', '1.6.0', 'test'), d('carrier-gateway', '3.2.0', 'prod', 'Error budget: 12% left'), d('payments-webhooks', '1.9.0', 'test')];
-    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions, drafts: [], ciGap: null, mine: new Set(['payments-webhooks@1.9.0']), decideRows: decisions.filter((x) => x.ver !== '1.8.0').map((x) => `${x.key} ${x.svc} ${x.ver} ${x.env}`) })!;
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions, drafts: [], ciGap: null, mine: new Set(['payments-webhooks@1.9.0']), decideRows: asRows(...decisions.filter((x) => x.ver !== '1.8.0').map((x) => `${x.key} ${x.svc} ${x.ver} ${x.env}`)) })!;
     expect(A.decide.map((x) => `${x.svc} ${x.ver}`)).toEqual(['payments-webhooks 1.9.0', 'pay-agent 1.0.0', 'payments-service 2.2.0', 'payments-ledger 1.6.0', 'carrier-gateway 3.2.0', 'payments-webhooks 1.8.0']);
     expect(A.decide.find((x) => x.ver === '1.8.0')!.newer, 'the older decision says which version replaced it').toBe('1.9.0');
     expect(A.decide.find((x) => x.ver === '1.9.0')!.newer).toBeUndefined();
@@ -207,7 +211,7 @@ describe('the one attention count', () => {
   it('r12 C5: a replaced decision offers no Approve and counts nothing; its Reject stays to dismiss it', () => {
     const d = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'payments-webhooks', ver, env, type: PROMOTE, title: '', why: 'Waiting for a person.', href: '',
       acts: [[`approve:${env}/${ver}`, 'Approve'], [`hold:${env}/${ver}`, 'Reject']] as [string, string][] });
-    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [d('1.8.0', 'prod'), d('1.9.0', 'test')], drafts: [], ciGap: null, decideRows: ['test/1.9.0 payments-webhooks 1.9.0 test'] })!;
+    const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [d('1.8.0', 'prod'), d('1.9.0', 'test')], drafts: [], ciGap: null, decideRows: asRows('test/1.9.0 payments-webhooks 1.9.0 test') })!;
     const old = A.decide.find((x) => x.ver === '1.8.0')!;
     expect(old.acts).toEqual([['hold:prod/1.8.0', 'Reject']]);
     expect(A.decide.find((x) => x.ver === '1.9.0')!.acts.map(([id]) => id)).toEqual(['approve:test/1.9.0', 'hold:test/1.9.0']);
@@ -239,7 +243,7 @@ describe('the one attention count', () => {
     const dec = (ver: string, env: string) => ({ key: `${env}/${ver}`, svc: 'pay', ver, env, type: PROMOTE, title: '', why: '', href: `#/d/${ver}-${env}`, acts });
     const base = { agent: false, label: 'x', findings: [], waits: [], drafts: [], ciGap: null };
     // 1.9.0 into test is approved in this tab and sits in its undo window: 1.8.0 into prod stays replaced and is never next
-    const A = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'test')], acted: new Set(['test/1.9.0']), decideRows: ['test/1.9.0 pay 1.9.0 test'] })!;
+    const A = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'test')], acted: new Set(['test/1.9.0']), decideRows: asRows('test/1.9.0 pay 1.9.0 test') })!;
     expect(A.decide.find((x) => x.ver === '1.8.0')!.newer).toBe('1.9.0');
     const n = nextOf(A, 'pay')!;
     expect(n.act).toBe('Approving 1.9.0 into test…');
@@ -250,7 +254,7 @@ describe('the one attention count', () => {
     const B = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod')], decideRows: [] })!;
     expect(nextOf(B, 'pay')?.act ?? '').not.toContain('1.8.0');
     expect(total(B), 'R18-31: signing moves no count: the replaced 1.8.0 never counts again').toBe(0);
-    const C = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'prod')], decideRows: ['prod/1.9.0 pay 1.9.0 prod'] })!;
+    const C = attentionOf({ ...base, decisions: [dec('1.8.0', 'prod'), dec('1.9.0', 'prod')], decideRows: asRows('prod/1.9.0 pay 1.9.0 prod') })!;
     expect(nextOf(C, 'pay')!.act).toBe('Approve 1.9.0 into prod');
   });
 
@@ -263,9 +267,12 @@ describe('the one attention count', () => {
   it('V03: a view-only person is counted nothing and never told a decision waits for them', () => {
     const dec = { key: 'p/a', svc: 'pay', ver: '1.9.0', env: 'prod', type: PROMOTE, title: 't', why: '', href: '#/d', acts: [['approve:p/a', 'Approve']] as [string, string][] };
     const f = { code: 'X', category: 'readiness', severity: 'error', service: 'pay', summary: 'low', entity: { key: 'service:pay', kind: 'service', label: 'pay', owner: 'payments' } };
-    const A = attentionOf({ agent: false, viewOnly: true, label: 'x', findings: [f as never], waits: [], decisions: [dec], drafts: [], ciGap: null })!;
+    // the server serves a view-only reader no decision (todo.decide) and the owners' Fix list (problems.open)
+    const read = servedAll({ agent: false, viewOnly: true, label: 'x', findings: [f as never], waits: [], decisions: [dec], drafts: [], ciGap: null });
+    const A = attentionOf({ ...read, served: { ...read.served, decide: [] } })!;
     expect(total(A)).toBe(0);
     expect(A.decide).toEqual([]);
+    expect(A.fix.map((x) => x.svc)).toEqual(['pay']);
     expect(A.viewOnly).toBe(true);
   });
 
@@ -309,12 +316,12 @@ describe('the one attention count', () => {
 describe('a read that fails keeps the last answer', () => {
   it('keeps the findings, the waiting changes and the CI gap a failed read would drop', () => {
     const f = { severity: 'error', category: 'non-compliant', summary: 's', entity: { key: 'service:a', kind: 'service', label: 'a' }, service: 'a' } as never;
-    const prev: AttInput = { agent: false, label: 't', findings: [f], waits: [], decisions: [], drafts: [], ciGap: { n: 2, names: ['x', 'y'] }, known: { decide: true, fix: true } };
-    const next: AttInput = { ...prev, findings: [], ciGap: null, known: { decide: true, fix: false } };
+    const prev: AttInput = servedAll({ agent: false, label: 't', findings: [f], waits: [], decisions: [], drafts: [], ciGap: { n: 2, names: asRows('x', 'y') }, known: { decide: true, fix: true } });
+    const next: AttInput = { ...prev, findings: [], ciGap: null, known: { decide: true, fix: false }, served: { ...prev.served, fix: null } };
     const k = keepKnown(prev, next);
     expect(total(attentionOf(k))).toBe(total(attentionOf(prev)));
     expect(k.known).toEqual({ decide: true, fix: true });
-    const real: AttInput = { ...prev, findings: [], known: { decide: true, fix: true } };
+    const real: AttInput = servedAll({ ...prev, served: undefined, findings: [], known: { decide: true, fix: true } });
     expect(total(attentionOf(keepKnown(prev, real))), 'an answered read moves the count').toBe(total(attentionOf(prev))! - 1);
   });
 });

@@ -85,6 +85,8 @@ func pageFigsTargetService() {
 		add("service."+k, p.unit, p.many, serviceRows(p.rows))
 	}
 	add("service.targetsOn", "target", "", serviceTargetsOn)
+	add("service.clusters", "cluster", "", serviceClusters)
+	add("service.placements", "place", "", servicePlacements)
 	// one service's revision history (object: its name; a group: <name>@<major.minor>)
 	add("history.breaking", "breaking change", "", historyRows(historyClass(fleet.HistoryBreaking)))
 	add("history.held", "held revision", "", historyRows(historyClass(fleet.HistoryHeld)))
@@ -267,18 +269,105 @@ type svcPage struct {
 
 func serviceTargetsOn(q *fleet.Query, s Scope) ([]string, error) {
 	name, cluster, _ := strings.Cut(s.Object, "@")
-	d, _, err := serviceDetail(q, name)
-	if err != nil || d == nil {
-		return nil, err
-	}
-	snap := q.SnapshotForSerialization()
 	var rows []string
-	for _, t := range d.Deployments.Items {
-		if tr := snap.Targets[fleet.TargetKey(t.Key)]; tr != nil && tr.ClusterName == cluster {
+	err := eachServiceTarget(q, name, func(t fleet.EntityRef, tr *fleet.TargetRecord) {
+		if targetCluster(tr) == cluster {
 			rows = append(rows, t.Key)
 		}
+	})
+	return rows, err
+}
+
+// targetCluster is the cluster a target runs on in words: its display name,
+// else the cluster its key names (the page's By cluster facet and its counts
+// read this one word).
+func targetCluster(tr *fleet.TargetRecord) string {
+	cl, _, _, _, _ := fleet.ParseTargetKey(tr.Key)
+	return cmp.Or(tr.ClusterName, cl)
+}
+
+// eachServiceTarget walks the targets of one service page with the record of
+// each, in the order the page lists them.
+func eachServiceTarget(q *fleet.Query, name string, f func(fleet.EntityRef, *fleet.TargetRecord)) error {
+	d, _, err := serviceDetail(q, name)
+	if err != nil || d == nil {
+		return err
 	}
-	return rows, nil
+	snap := q.SnapshotForSerialization()
+	for _, t := range d.Deployments.Items {
+		if tr := snap.Targets[fleet.TargetKey(t.Key)]; tr != nil {
+			f(t, tr)
+		}
+	}
+	return nil
+}
+
+// serviceClusters lists the clusters one service's targets run on, each once:
+// the options of the page's By cluster facet, each counted by
+// service.targetsOn.
+func serviceClusters(q *fleet.Query, s Scope) ([]string, error) {
+	var rows []string
+	err := eachServiceTarget(q, s.Object, func(_ fleet.EntityRef, tr *fleet.TargetRecord) {
+		if c := targetCluster(tr); !slices.Contains(rows, c) {
+			rows = append(rows, c)
+		}
+	})
+	return rows, err
+}
+
+// servicePlacements groups one service's targets by where they run, one row
+// per environment (else namespace) and cluster, in the order the page lists
+// its targets: "<environment>\t<namespace>\t<cluster>\t<first target
+// key>\t<targets>\t<not compliant>\t<warnings>\t<unknown>". Every target is
+// in one row, so the rows' target counts add up to service.targets.
+func servicePlacements(q *fleet.Query, s Scope) ([]string, error) {
+	var at []placed
+	err := eachServiceTarget(q, s.Object, func(t fleet.EntityRef, tr *fleet.TargetRecord) {
+		at = append(at, placed{t: t, cluster: targetCluster(tr), ns: tr.Scope})
+	})
+	return placementRows(at), err
+}
+
+// placed is one target of a service page with the cluster and namespace it runs in.
+type placed struct {
+	t           fleet.EntityRef
+	cluster, ns string
+}
+
+// placementRows groups targets into servicePlacements' rows.
+func placementRows(at []placed) []string {
+	type place struct {
+		first            string
+		n, nc, warn, unk int
+	}
+	var order []string
+	by := map[string]*place{}
+	for _, x := range at {
+		ns := x.ns
+		if x.t.Environment != "" {
+			ns = ""
+		}
+		k := x.t.Environment + "\t" + ns + "\t" + x.cluster
+		if by[k] == nil {
+			by[k], order = &place{first: x.t.Key}, append(order, k)
+		}
+		g := by[k]
+		g.n++
+		switch cmp.Or(x.t.Status, "Unknown") {
+		case "NonCompliant":
+			g.nc++
+		case "Warning":
+			g.warn++
+		case "Unknown":
+			g.unk++
+		}
+	}
+	rows := make([]string, 0, len(order))
+	for _, k := range order {
+		g := by[k]
+		rows = append(rows, fmt.Sprintf("%s\t%s\t%d\t%d\t%d\t%d", k, g.first, g.n, g.nc, g.warn, g.unk))
+	}
+	return rows
 }
 
 func findingRows(fs []fleet.ProductFinding, sev string) []string {
@@ -506,6 +595,10 @@ var contractParts = map[string]part[fleet.RevisionDetailData]{
 	"secrets": {"secret ref", "", func(r *fleet.RevisionDetailData) []string {
 		return configKeys(r.Configurations.Items, secretRef.MatchString)
 	}},
+	// every configuration key as its schema describes it (and each value it leaves out): the list required and secret part
+	"props": {"key", "", func(r *fleet.RevisionDetailData) []string {
+		return props(r.Configurations.Items, func(bool, bool) bool { return true })
+	}},
 	"propsRequired": {"required key", "", func(r *fleet.RevisionDetailData) []string {
 		return props(r.Configurations.Items, func(req, _ bool) bool { return req })
 	}},
@@ -534,6 +627,10 @@ var contractParts = map[string]part[fleet.RevisionDetailData]{
 	"errors":   {"error", "", func(r *fleet.RevisionDetailData) []string { return findingRows(r.Validation.Items, "error") }},
 	"metadata": {"key", "", func(r *fleet.RevisionDetailData) []string {
 		return names(r.Metadata.Items, func(m fleet.RuntimeFact) string { return m.Key })
+	}},
+	// what Pacto cannot see of the revision: "<code> <message>", the rows its What Pacto cannot see section lists
+	"limitations": {"limitation", "", func(r *fleet.RevisionDetailData) []string {
+		return names(r.Limitations.Items, func(l fleet.Limitation) string { return l.Code + " " + l.Message })
 	}},
 	// the accepted fields: those the declaration's signer accepted, then those an acceptance record attached to the bundle names
 	"accepted": {"range", "", func(r *fleet.RevisionDetailData) []string {
@@ -576,13 +673,26 @@ var serviceParts = map[string]part[svcPage]{
 		}
 		return append(rows, names(p.d.UnresolvedDependencies.Items, func(u fleet.UnresolvedDependency) string { return u.Ref })...)
 	}},
-	// the environments its targets report, each once, and the targets that report none
+	// the environments its targets report, each once, with the worst state of its targets there and that target:
+	// "<environment>\t<state>\t<target key>"; and the targets that report none
 	"environmentsObserved": {"observed environment", "", func(p *svcPage) []string {
-		var rows []string
+		var envs []string
+		worst := map[string]fleet.EntityRef{}
 		for _, t := range p.d.Deployments.Items {
-			if t.Environment != "" && !slices.Contains(rows, t.Environment) {
-				rows = append(rows, t.Environment)
+			if t.Environment == "" {
+				continue
 			}
+			w, seen := worst[t.Environment]
+			if !seen {
+				envs = append(envs, t.Environment)
+			}
+			if !seen || complianceRank(t.Status) > complianceRank(w.Status) {
+				worst[t.Environment] = t
+			}
+		}
+		rows := make([]string, 0, len(envs))
+		for _, e := range envs {
+			rows = append(rows, e+"\t"+cmp.Or(worst[e].Status, "Unknown")+"\t"+worst[e].Key)
 		}
 		return rows
 	}},
@@ -594,6 +704,10 @@ var serviceParts = map[string]part[svcPage]{
 			}
 		}
 		return rows
+	}},
+	// the environments its current revision declares, each once: the list the persistent, temporary and expired counts part
+	"environmentsDeclared": {"environment", "", func(p *svcPage) []string {
+		return envsWhere(p.rv, func(fleet.EnvironmentResult) bool { return true })
 	}},
 	"environmentsPersistent": {"persistent environment", "", func(p *svcPage) []string {
 		return envsWhere(p.rv, func(e fleet.EnvironmentResult) bool { return e.Lifetime == "persistent" })
@@ -607,6 +721,12 @@ var serviceParts = map[string]part[svcPage]{
 }
 
 // targetsWith is the service's targets whose compliance is c (a target that reports none is Unknown).
+// complianceRank orders a target's compliance worst last: compliant, unknown,
+// warnings, not compliant.
+func complianceRank(status string) int {
+	return slices.Index([]string{"Compliant", "Unknown", "Warning", "NonCompliant"}, cmp.Or(status, "Unknown"))
+}
+
 func targetsWith(p *svcPage, c string) []string {
 	var rows []string
 	for _, t := range p.d.Deployments.Items {

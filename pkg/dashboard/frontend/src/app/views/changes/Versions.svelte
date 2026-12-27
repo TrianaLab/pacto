@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { FactRow } from '../../data/fact.svelte.ts';
+  import { versionOfRow } from '../../data/factRows.ts';
   import { is, wordOf, toneOf } from '../../data/states.ts';
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
@@ -16,7 +18,7 @@
   const VF = $derived(fact('service.versionStates', { object: of }));
 
   // RC12: the versions listed are a page of the served service.versionStates rows (kit/FactList), the heading's answer
-  const verOf = (x: string): VerRow => { const [v = '', state = '', envs = ''] = x.split('\t'); return { v, key: state === 'unpublished' ? '' : v, envs: envs ? envs.split(',') : [], state: state as VerRow['state'] }; };
+  const verOf = (x: FactRow): VerRow => { const { v, state, envs } = versionOfRow(x); return { v, key: state === 'unpublished' ? '' : v, envs, state: state as VerRow['state'] }; };
   // RC06: a version's state in the server's words and tone (pkg/facts States versionState.state); where it runs leads
   // for a version that runs, and an unlisted state reads unknown, never running
   const said = (r: VerRow) => (is('versionState.state', r.state, 'runs') ? [r.envs.length ? `runs in ${r.envs.join(', ')}` : used, wordOf('versionState.state', r.state)].filter(Boolean).join('; ') : wordOf('versionState.state', r.state));

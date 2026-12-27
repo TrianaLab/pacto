@@ -22,19 +22,26 @@ export type Wire = NonNullable<FactsAnswer['facts']>[number];
 type Head = Pick<Wire, 'key' | 'unit' | 'many' | 'scope' | 'asOf' | 'env' | 'window'>;
 export type FactLoading = { state: 'loading'; key: string };
 export type FactUnknown = Head & { state: 'unknown'; failed?: boolean };
-export type FactKnown = Head & { state: 'known'; total: number; rows: string[]; more: boolean; value?: number; stale?: boolean };
+// FactRow (RC12): a fact's row is opaque to every page; only data/factRows.ts reads it (a split, slice or search of a
+// row elsewhere does not compile)
+declare const ROW: unique symbol;
+export type FactRow = { readonly [ROW]: 'a fact row: read it with data/factRows.ts' };
+export type FactKnown = Head & { state: 'known'; total: number; rows: FactRow[]; more: boolean; value?: number; stale?: boolean };
 export type FactAnswered = FactUnknown | FactKnown;
 export type Fact = FactLoading | FactAnswered;
 // fromWire: the wire answer as the union: known false is unknown, whatever total it carries (the client's one adapter;
 // a test hands a server answer through it)
 export const fromWire = (w: Wire, failed = false): FactAnswered => {
   const head: Head = { key: w.key, unit: w.unit, many: w.many, scope: w.scope, asOf: w.asOf, env: w.env, window: w.window };
-  return w.known ? { ...head, state: 'known', total: w.total, rows: w.rows ?? [], more: !!w.more, value: w.value } : { ...head, state: 'unknown', ...(failed ? { failed } : {}) };
+  return w.known ? { ...head, state: 'known', total: w.total, rows: (w.rows ?? []) as unknown as FactRow[], more: !!w.more, value: w.value } : { ...head, state: 'unknown', ...(failed ? { failed } : {}) };
 };
 // a fact's scope: Home's Showing teams (owner keys, comma-separated), a business domain, an environment, a cluster, the one object an
 // object fact is about (a team's owner key, a domain, a cluster) and a metric's window
 // offset and rows: one page of the answer's rows (kit/FactList), the total still counting them all
-export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; configuration?: string; window?: '7d' | '30d' | '90d' | 'month'; offset?: number; rows?: number };
+export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; configuration?: string; window?: FactWindow; offset?: number; rows?: number };
+// a metric's window, or its n-th bucket (<window>/<n>, oldest first: a day of 7d, else a week; pkg/facts metricWindow)
+type Win = '1d' | '7d' | '30d' | '90d' | 'month';
+export type FactWindow = Win | `${Win}/${number}`;
 
 const store: Record<string, FactAnswered> = $state({});
 const asked = new Set<string>();

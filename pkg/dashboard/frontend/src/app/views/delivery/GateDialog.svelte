@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { rowText } from '../../data/factRows.ts';
   import { edGraph, edDropGate, blockFor, mapRefusals, type EdDraft, type PlatformMap, gateUnknown } from '../../data/delivery.ts';
 </script>
 
@@ -22,7 +23,7 @@
   // prefilled from the published block), into the shared ladder draft the unsaved changes bar publishes.
   import Gico from './Gico.svelte';
   import { mFHref, PATH_HREF, type MapX } from './delivery.ts';
-  import { stepGates, knownGates, gatesSaid, type StepGatesRead } from '../../data/delivery.ts';
+  import { stepGates, knownGates, gatesOfStep, gatesSaid, type StepGatesRead } from '../../data/delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { gateName, MAP_WORDS, advIds } from '../../kit/vocab.ts';
@@ -30,7 +31,7 @@
   import DelMenu from '../../kit/DelMenu.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import { closeDialog } from '../../ui.svelte.ts';
-  import type { Gate, Rung } from '../../data/api/delivery.ts';
+  import type { Gate, Rung, Ladder, MapLadder } from '../../data/api/delivery.ts';
   import { vulnWords, sevWords, scanAgeWords, ruleSaid } from '../../data/delivery.ts';
   import { mapPlan, mapCount } from '../../data/builder/mapReview.ts';
   import { readMap, edLoad, edSave, gateEdit, gateLift, slugName, type EditRule } from '../../data/delivery.ts';
@@ -78,9 +79,10 @@
   const fc = new FieldCheck(() => (full && D && r && from ? mapRefusals(full, D) : null), (p) => stepLads.find((l) => p === `ladders.${slugName(l.name)}.gates.${docSeg}`)?.id ?? '');
   // (round 3, item 9) a ladder's gates on this step: the served ladder.checks (data/delivery.ts stepGates); a draft of the map
   // draws its own, which nobody has published yet
-  const gatesOn = (l: { name: string; gates: Record<string, Gate[]> }): StepGatesRead => (DG ? knownGates(l.gates[seg] ?? []) : stepGates(l.name, from, r?.id ?? ''));
+  const gatesOn = (l: Ladder | MapLadder): StepGatesRead => gatesAt(l, from, r?.id ?? '');
   // what one gate holds on this step, as the server counts it: the changes its step judgement fails or waits on (holds)
-  const heldOf = (x: Gate): string => (gateUnknown(x) && !x.holds ? 'unknown' : String(x.holds ?? 0));
+  // a count the server did not write is unknown, as is a gate Pacto cannot judge that holds none it can see (RC60)
+  const heldOf = (x: Gate): string => (x.holds == null || (gateUnknown(x) && !x.holds) ? 'unknown' : String(x.holds));
   const ownerOf = (x: Gate) => (x.block ? `the gate block ${x.block} on the ${MAP_WORDS.doc}` : x.state.startsWith('draft') ? `the gate block ${blockFor(full ?? {}, x.type)}, in this draft` : x.stages ? `the ${plural(x.stages, 'Stage')} into ${r?.name ?? ''}` : `the Stages into ${r?.name ?? ''}`);
   // a gate the platform map sets (a gate block, or one this draft adds) is taken off here; one only a Stage sets is the Stage's
   const mapSet = (x: Gate) => !!x.block || x.state.startsWith('draft');
@@ -94,7 +96,13 @@
   const waitHere = $derived(r ? X.toks.filter((t) => t.k === k && t.at === 'c' && (!from || t.from === from)) : []);
   const here = $derived(r && G ? X.toks.filter((t) => t.k === k && t.at === 'c' && (!from || t.from === from)) : []);
   // every step that names this gate, over every ladder
-  const uses = $derived(G ? L.flatMap((l) => l.path.slice(1).flatMap((b, i) => { const x = (l.gates[`${l.path[i]}>${b}`] ?? []).find((y) => y.type === G.type); return x ? [{ key: `${l.id}:${l.path[i]}>${b}`, lid: l.id, name: l.name, a: l.path[i], b, g: x }] : []; })) : []);
+  // RC60/RC10 (lane factunion debt): a step's gates come from one reader, gatesAt: the draft's own (known by construction)
+  // while a draft is open, else the served step's (stepGates, pkg/facts ladder.checks). A step whose gates are still read or
+  // that Pacto cannot tell is never a step without this gate: Where it is used says so
+  const gatesAt = (l: Ladder | MapLadder, a: string, b: string): StepGatesRead => gatesOfStep(l, a, b);
+  const steps = $derived(G ? L.flatMap((l) => l.path.slice(1).map((b, i) => ({ l, a: l.path[i], b, gs: gatesAt(l, l.path[i], b) }))) : []);
+  const uses = $derived(G ? steps.flatMap(({ l, a, b, gs }) => { const x = gs.state === 'known' ? gs.gates.find((y) => y.type === G.type) : undefined; return x ? [{ key: `${l.id}:${a}>${b}`, lid: l.id, name: l.name, a, b, g: x }] : []; }) : []);
+  const usesOpen = $derived(steps.some((s) => s.gs.state !== 'known'));
   // the vulnerability gate's threshold and scan age: the fields the server serves (RC10), the installation's when absent
   const into = $derived(r?.name ?? 'production');
   const vSpec = $derived(promptOf({ kind: 'gate', name: `vulnerabilities into ${into}`, goal: `Explain why each change waits at the vulnerability gate into ${into}`, payoff: 'owners know whether to upgrade, record a VEX statement or ask for an exception', ev: [G ? ruleSaid(G.rule) : '', ...here.map((t) => `${t.svc} ${t.ver}: waits at the gate`)], codes: ['VulnerabilityBlocksPromotion', 'VulnerabilityUnknown', 'ScanTooOld'], cmd: 'pacto delivery explain', mcp: 'pacto_delivery_explain, then pacto_fleet_affected', steps: ['Read each verdict with pacto_delivery_explain.', 'For a block, name the advisory and the fixed version with pacto_fleet_affected.', 'Report per change: upgrade, VEX statement or exception, and who decides.'] }));
@@ -114,7 +122,7 @@
   let ruleV = $state<Validation | undefined>(undefined);
   const lacks = $derived(editing ? (ruleV ? ruleV.why : CHECKING) : '');
   const save = () => { const e = editing; if (!e || !full) return; edit((x) => edCheck(x, e.lid, e.seg, e.rule, e.name), `${gateName(e.rule.t)} is set in this draft.`); editing = null; };
-  const stepLid = () => (r && G ? L.find((l) => l.path.some((x, i) => i && x === r.id && (!from || l.path[i - 1] === from) && l.gates[`${l.path[i - 1]}>${x}`]?.some((y) => y.type === G.type)))?.id ?? '' : '');
+  const stepLid = () => (r && G ? steps.find((s) => s.b === r.id && (!from || s.a === from) && s.gs.state === 'known' && s.gs.gates.some((y) => y.type === G.type))?.l.id ?? '' : '');
   // Remove: the gate leaves each step it is on (this step, or the one picked under Where it is used) in the draft
   const removeAt = (steps: { lid: string; a: string; b: string; g: Gate }[]) => { const t = G!.type; edit((x) => { for (const s of steps) edDropGate(x, s.lid, `${s.a}>${s.b}`, t, s.g.block); }, `${gateName(t)} is off ${steps.length === 1 ? 'that step' : 'those steps'} in this draft.`); };
   const onStep = $derived(G && r ? uses.filter((u) => u.b === r.id && (!from || u.a === from) && (!lad || u.lid === lad)) : []);
@@ -132,14 +140,17 @@
   // without a step: what it would hold now over every step it guards; unknown when one of its verdicts there is
   // the environments this gate guards the way into (its steps on every ladder): the scope of the served decisions it keeps
   // waiting now (pkg/facts gate.holdsNow), each decision once, never a sum of per-step counts drawn here
-  const guarded = $derived(G ? [...new Set(X.ladders.flatMap((l) => Object.entries(l.gates).filter(([, gs]) => gs.some((y) => y.type === G.type)).map(([sg]) => sg.split('>')[1])))].sort().join(',') : '');
+  // (the served steps, stepGates, whatever draft is open: what it holds now is the published map's)
+  const served = $derived(G ? X.ladders.flatMap((l) => l.path.slice(1).map((b, i) => ({ b, gs: stepGates(l.name, l.path[i], b) }))) : []);
+  const guardedUnknown = $derived(served.some((s) => s.gs.state !== 'known' && s.gs.state !== 'loading'));
+  const guarded = $derived(G && served.every((s) => s.gs.state === 'known') ? [...new Set(served.flatMap((s) => (s.gs.state === 'known' && s.gs.gates.some((y) => y.type === G.type) ? [s.b] : [])))].sort().join(',') : '');
   const holdsNow = $derived(guarded ? fact('gate.holdsNow', { ...shownSc(), object: guarded }) : null);
   // the services a gate into r would hold: those with a Stage there (pkg/facts services.staged)
   const svcsHere = $derived(r ? fact('services.staged', { ...shownSc(), object: r.id }) : null);
   // the first three of them, named inline before "and N more": one page of three of the served rows, never a cut of the default page
   const first3 = $derived(r ? fact('services.staged', { ...shownSc(), object: r.id, offset: 0, rows: 3 }) : null);
   // null while the first rows are read or when Pacto cannot tell them: the sentence then says so, never names none
-  const stages = $derived(first3?.state === 'known' ? first3.rows : null);
+  const stages = $derived(first3?.state === 'known' ? first3.rows.map(rowText) : null);
   const per = $derived(from && r ? X.ladders.filter((l) => l.path.some((x, i) => i && l.path[i - 1] === from && x === r.id)) : []);
 </script>
 
@@ -173,7 +184,7 @@
   <ul class="rows"><li><span class="t1">{G.rule || G.label}</span></li>{#if G.type === 'vuln'}<li><span class="more">{vulnWords(G.threshold)}</span></li>{/if}</ul>
   {#if r}<dl class="kvg"><dt>Effective here</dt><dd data-geff="{G.type}">{effectiveOf(G, G.block ? full?.bvals?.[G.block] : undefined)}</dd><dt>Set in</dt><dd>{G.block ? `the gate block ${G.block} on the ${MAP_WORDS.doc}${G.stages ? `, run by the ${plural(G.stages, 'Stage')} into ${r.name}` : ''}` : G.stages ? `the ${plural(G.stages, 'Stage')} into ${r.name}` : `the Stages into ${r.name}`}</dd>{#if G.type === 'vuln'}<dt>Scans</dt><dd>Judged on the signed SBOM, scan and VEX statements attached to each image: an open vulnerability at the threshold blocks the change; an image with no SBOM or a scan too old waits for a person.</dd>{/if}{#if per.length}<dt>Per ladder</dt><dd>{#each per as l, i (l.id)}{#if i}<br>{/if}{l.name}: {gatesSaid(stepGates(l.name, from, r.id))}{/each}</dd>{/if}{#if fixed}<dt>Change it</dt><dd>{fixed}{#if stageOwned && svcsHere?.state === 'known' && svcsHere.total} {#if !stages}<span data-gstages-unread>{first3 ? factSaid(first3) : '…'}</span>{:else}{#each stages.slice(0, 3) as sv, i (sv)}{#if i}, {/if}<a href="#/stages/{encodeURIComponent(sv)}/{encodeURIComponent(r.id)}" data-gstage={sv}>{sv} → {r.name}</a>{/each}{/if}{#if svcsHere.total > 3}{' '}and {factMore(svcsHere, 3)} more{/if}{/if}</dd>{/if}<dt>Here now</dt><dd>{here.length ? here.map((t) => `${t.svc} ${t.ver}`).join(', ') : 'nothing'}</dd></dl>
     {#if G.type === 'vuln'}<h3 class="h4">Verdicts <span class="more">severity {sevWords(G.threshold)}, scans within {scanAgeWords(G.threshold)}</span></h3><ul class="rows vg-rows">{#each here as t (t.id)}<li><span class="t1"><a href="#/services/{encodeURIComponent(t.svc)}">{t.svc}</a> {t.ver}</span><span class="s">{t.why}{#each advIds(t.why) as id (id)}{' · '}<a href="#/vulnerabilities/{encodeURIComponent(id)}?do=exception" data-gexc={id}>{id}: add an exception</a>{/each}</span></li>{:else}<li><Calm>Every change passed this gate: none waits here.</Calm></li>{/each}</ul>{/if}
-  {:else}<p {...figAttrs('gate.holdsNow')} class="more">Would keep {!holdsNow || holdsNow.state === 'loading' ? '…' : holdsNow.state !== 'known' ? 'an unknown number of changes' : factSaid(holdsNow)} waiting now.</p><svelte:element this={subH} class="h4">Where it is used <span class="more">the environments whose way in it guards</span></svelte:element><ul class="rows">{#each uses as u (u.key)}<li><a class="t1" href={mFHref(`env:${u.b}/gate:${u.key}`)}>on the way into {nm(u.b)} in ladder {u.name}</a>{#if D && mapSet(u.g)}<span class="r"><Act action={{ owner: PLATFORM, verb: 'remove', what: `${gateName(G.type)} from ${u.name}` }} class="btn sm" data-grm="{u.lid}|{G.type}" aria-label="Remove from {nm(u.a)} → {nm(u.b)} in {u.name}" onclick={() => removeAt([u])}>Remove</Act></span>{/if}</li>{:else}<li class="more">Not on any ladder yet: drag it onto a line.</li>{/each}</ul>{#if fixed}<p class="more">{fixed}</p>{/if}{/if}
+  {:else}<p {...figAttrs('gate.holdsNow')} class="more">Would keep {guardedUnknown ? 'an unknown number of changes' : !holdsNow || holdsNow.state === 'loading' ? '…' : holdsNow.state !== 'known' ? 'an unknown number of changes' : factSaid(holdsNow)} waiting now.</p><svelte:element this={subH} class="h4">Where it is used <span class="more">the environments whose way in it guards</span></svelte:element><ul class="rows">{#each uses as u (u.key)}<li><a class="t1" href={mFHref(`env:${u.b}/gate:${u.key}`)}>on the way into {nm(u.b)} in ladder {u.name}</a>{#if D && mapSet(u.g)}<span class="r"><Act action={{ owner: PLATFORM, verb: 'remove', what: `${gateName(G.type)} from ${u.name}` }} class="btn sm" data-grm="{u.lid}|{G.type}" aria-label="Remove from {nm(u.a)} → {nm(u.b)} in {u.name}" onclick={() => removeAt([u])}>Remove</Act></span>{/if}</li>{:else}<li class="more">{steps.some((x) => x.gs.state === 'loading') ? 'Reading which steps it is on…' : usesOpen ? 'Pacto cannot tell which steps carry it.' : 'Not on any ladder yet: drag it onto a line.'}</li>{/each}</ul>{#if usesOpen && uses.length}<p class="more" data-guses-open>Pacto cannot tell yet whether every step carries it.</p>{/if}{#if fixed}<p class="more">{fixed}</p>{/if}{/if}
   {@render review()}
   {#if ro}<p class="more">{@render roLine()}</p>{/if}
   {#if editing && (editing.name || lift)}{@render ruleEd('g')}{/if}

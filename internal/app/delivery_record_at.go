@@ -277,7 +277,7 @@ func pushApproval(ctx context.Context, signer delivery.Signer, repo *remote.Repo
 		return delivery.ApprovalRecordRef{}, fmt.Errorf("signing the approval: %w", err)
 	}
 	ref, err := deliveryrecord.Push(ctx, repo, stream, cmp.Or(mode, capabilities.ReferrersNative), delivery.PredicateApproval, bundle,
-		map[string]string{deliveryrecord.AnnUID: statement.Predicate.Operation.UID})
+		deliveryrecord.ApprovalAnnotations(statement))
 	if err != nil {
 		return delivery.ApprovalRecordRef{}, fmt.Errorf("pushing the approval to %s: %w", repo.Reference.Repository, err)
 	}

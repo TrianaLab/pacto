@@ -6,6 +6,8 @@
 import { hrefFor } from '../../router.ts';
 import { drill } from '../../kit/drill.ts';
 import { audVer, type AuditEvent } from '../api/audit.ts';
+import { referrerOfRow } from '../factRows.ts';
+import type { FactRow } from '../fact.svelte.ts';
 
 // Subject: what a section is about, from its ref as the CLI names it (pacto fleet audit --object <ref>). A group (team,
 // domain, cluster, the platform) is about the objects the page names; every other kind is about one object.
@@ -74,7 +76,7 @@ export function evidenceAbout<T extends { message?: string }>(svc: string, items
 
 // referrersOf (RC12): the referrers a figure counts are the served registry.referrers rows ('<kind> <digest>'), each dressed
 // by the event the page read for it, else drawn by its kind and digest: the list is the figure's rows, never another read's
-export const referrersOf = (rows: readonly string[], events: readonly AuditEvent[]): AuditEvent[] => rows.map((r) => {
-  const [kind, digest] = r.split(' ');
+export const referrersOf = (rows: readonly FactRow[], events: readonly AuditEvent[]): AuditEvent[] => rows.map((r) => {
+  const { kind, digest } = referrerOfRow(r);
   return events.find((e) => e.digest === digest) ?? ({ kind, digest } as AuditEvent);
 });

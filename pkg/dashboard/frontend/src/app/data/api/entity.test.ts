@@ -160,10 +160,13 @@ describe('the entity pages', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 
-  it('service: the strip headline and the figure read the same status, no uid is a label, asOf is shown', () => {
+  it('service: the strip headline and the figure read the same status, no uid is a label, asOf is shown', async () => {
     const m = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code);
+    // the targets list is the served service.targets rows (RC12), dressed by the detail
+    serveFacts({ 'service.targets': { total: 1, known: true, rows: m.targets.map((t) => t.key), unit: 'target' } });
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
+    await settle();
     expect(text('h1')).toBe('payments-service');
     // the verdict sentence is the header's; the strip under it carries the four dimensions only
     expect(text('.ph-verdict')).toContain(m.status!.headline);
@@ -191,14 +194,17 @@ describe('the entity pages', () => {
     expect(at('1.1.0', '1.0.0')).toBe('1.1.0');
   });
 
-  it('service: Where it runs groups by Stage and cluster, each target says what it runs; the ladder line names its ladder', () => {
+  it('service: Where it runs groups by Stage and cluster, each target says what it runs; the ladder line names its ladder', async () => {
     const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 2, firstFinding: 'IMAGE_DIGEST_MISMATCH' } };
     const tag = { ...target, key: `${UID}/qa/Deployment/payments-service`, label: 'production / qa / payments-service', scope: 'qa', environment: 'qa', running: { version: '2.0.0', match: 'inferred', findings: 0 } };
     const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 2, count: 2, items: [run, tag] } } };
     const lad = { id: 'staging>production', name: 'staging → production', provenance: 'declared', source: 'the Stages\' upstream links' };
     const m = serviceModel(d as never, undefined, { list: [], total: 0 }, code, null, { claims: [], aud: { page: null, objs: [], label: '' }, wins: [], stages: ['production'], ladders: [lad as never] });
+    serveFacts({ 'service.targets': { total: 2, known: true, rows: m.targets.map((t) => t.key), unit: 'target' },
+      'service.placements': { total: 2, known: true, rows: [`production\t\tproduction\t${run.key}\t1\t0\t0\t0`, `qa\t\tproduction\t${tag.key}\t1\t0\t0\t0`], unit: 'place' } });
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
+    await settle();
     expect(text('#s-where .agg')).toContain('Stage production on cluster production');
     // qa is an environment no Stage delivers: it reads as an environment, never a Stage
     expect(text('#s-where .agg')).toContain('Environment qa on cluster production');
@@ -212,7 +218,11 @@ describe('the entity pages', () => {
   const F = (total: number, unit: string, rows: string[] = []) => ({ total, known: true, rows, unit });
   it('service: its ladder sits near the top, each rung opens its Stage; every place it runs links to its Stage or target', async () => {
     // the page's counts are served (pkg/facts service.*): the environments its targets report and those that report none
-    serveFacts({ 'service.environmentsObserved': F(2, 'observed environment', ['qa', 'production']), 'service.targetsNoEnvironment': F(0, 'target reports no environment'), 'service.environments': F(2, 'environment', ['qa', 'production']) });
+    // where its targets run is served too (service.placements, service.environmentsObserved, RC12): every target, never the
+    // detail's first page of them
+    serveFacts({ 'service.environmentsObserved': F(2, 'observed environment', [`production\tCompliant\t${target.key}`, `qa\tNonCompliant\t${UID}/qa/Deployment/payments-service`]), 'service.targetsNoEnvironment': F(0, 'target reports no environment'), 'service.environments': F(2, 'environment', ['qa', 'production']),
+      'service.targets': F(2, 'target', [`${UID}/qa/Deployment/payments-service`, target.key]),
+      'service.placements': F(2, 'place', [`qa\t\tproduction\t${UID}/qa/Deployment/payments-service\t1\t1\t0\t0`, `production\t\tproduction\t${target.key}\t1\t0\t0\t0`]), 'service.clusters': F(1, 'cluster', ['production']) });
     const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 0 } };
     const qa = { ...target, key: `${UID}/qa/Deployment/payments-service`, label: 'production / qa / payments-service', scope: 'qa', environment: 'qa', status: 'NonCompliant', running: { version: '2.0.0', match: 'exact', findings: 1 } };
     const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 2, count: 2, items: [qa, run] } } };
@@ -376,7 +386,8 @@ describe('the entity pages', () => {
   });
 
   it('contract: the values matrix shows which file sets a key, never a secret\'s value; the Source fold is the server\'s document', async () => {
-    serveFacts({ 'contract.fields': F(0, 'field'), 'contract.fieldsDeclared': F(0, 'field'), 'contract.fieldsAccepted': F(0, 'field'), 'contract.fieldsAttested': F(0, 'field'), 'contract.fieldsInferred': F(0, 'field') });
+    serveFacts({ 'contract.fields': F(0, 'field'), 'contract.fieldsDeclared': F(0, 'field'), 'contract.fieldsAccepted': F(0, 'field'), 'contract.fieldsAttested': F(0, 'field'), 'contract.fieldsInferred': F(0, 'field'),
+      'contract.keys': F(2, 'key', ['app.LOG_LEVEL', 'app.STRIPE_SECRET_KEY']), 'contract.environments': F(1, 'environment', ['staging']) });
     const rev = { version: '2.1.0', current: true, valid: true, identity: { digest: 'sha256:acc9' }, interfaces: { items: [] }, dependencies: { items: [] },
       configurations: { items: [{ name: 'app', required: true, values: { items: [{ key: 'LOG_LEVEL', value: 'info' }, { key: 'STRIPE_SECRET_KEY', value: '${STRIPE_SECRET_KEY}' }] } }] },
       environments: { total: 1, items: [{ name: 'staging', file: 'values-staging.yaml', lifetime: 'persistent', status: 'pass', findings: { total: 0 }, sets: [{ configuration: 'app', path: 'LOG_LEVEL' }] }] },
@@ -385,6 +396,7 @@ describe('the entity pages', () => {
     const m = contractModel({ meta, entityStatus: es, entity: { kind: 'revision', key: 'k', label: 'payments-service 2.1.0' }, revision: rev } as never, 'payments-service', null, { ...code, files: [{ name: 'pacto.yaml', kind: 'contract', text: yaml }] });
     app = mount(ViewContract, { target: document.body, props: { m } });
     flushSync();
+    await settle();
     const cells = [...document.querySelectorAll('.mtx tbody tr')].map((r) => r.textContent);
     expect(cells).toEqual(['LOG_LEVELF set', 'STRIPE_SECRET_KEY🔒 ref']);
     expect(document.querySelector('.mtx')!.textContent).not.toContain('${STRIPE_SECRET_KEY}');
@@ -689,7 +701,7 @@ describe('the frame on every entity page', () => {
       observed: { key: `${UID}/prod/Deployment/w0`, name: 'w0', tkind: 'Deployment', runtime: [{ key: 'replicas', value: '3' }], evidenceAt: AS_OF, source: 'k8s' } as never, stages: ['production', 'staging'],
     });
     // Uses and Is called by count the served service.uses and service.callers (pkg/facts)
-    serveFacts({ 'findings.open': { total: 1, known: true, rows: ['service:payments-service X x'], unit: 'finding' }, 'service.uses': { total: 3, known: true, rows: ['postgresql', 'minio', 'fraud-service'], unit: 'dependency' }, 'service.callers': { total: 1, known: true, rows: ['checkout'], unit: 'caller' } });
+    serveFacts({ 'findings.open': { total: 1, known: true, rows: ['service:payments-service X x'], unit: 'finding' }, 'service.uses': { total: 3, known: true, rows: ['postgresql', 'minio', 'fraud-service'], unit: 'dependency' }, 'service.callers': { total: 1, known: true, rows: ['checkout'], unit: 'caller' } , 'service.targets': { total: m.targets.length, known: true, rows: m.targets.map((t) => t.key), unit: 'target' } });
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     // Overview: To do beside the drawing, Uses (claims and dependencies in one list) and Is called by, then the rest under More details

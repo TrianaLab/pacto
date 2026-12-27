@@ -12,12 +12,6 @@ export interface StoryStorage { getItem(k: string): string | null; setItem(k: st
 export const STORAGE_KEY = 'pacto-demo-story';
 export const SETTLE_MS = 2000;
 
-// ?story names one of the demos (none: the first, the long tour); ?frame a frame of it.
-export function parseDeepLink(search: string): { story: string | null; frame: string | null } {
-  const q = new URLSearchParams(search);
-  return { story: q.get('story'), frame: q.get('frame') };
-}
-
 export function resume(storage: StoryStorage): { story?: string; frame: string } | null {
   try {
     const v = JSON.parse(storage.getItem(STORAGE_KEY) ?? 'null');

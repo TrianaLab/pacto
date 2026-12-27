@@ -19,14 +19,14 @@ func TestTodoDecideReplaced(t *testing.T) {
 		{Namespace: "prod", Name: "c", Service: "ledger", Version: "2.0.0", Environment: "prod", Type: "promote"},
 	}
 	in := Input{Live: &Live{Decisions: func() ([]Decision, error) { return dec, nil }}}
-	rows, known, err := todoDecide(in, Scope{})
+	rows, known, err := rowsOf(todoDecide)(in, Scope{})
 	if err != nil || !known || !slices.Equal(rows, []string{"test/b pay 1.10.0 test", "prod/r pay ? prod", "prod/c ledger 2.0.0 prod"}) {
 		t.Fatalf("todo.decide = %v %v %v", rows, known, err)
 	}
 	in.Live.Stages = func() ([]Stage, error) {
 		return []Stage{{Service: "ledger", Environment: "prod", CandidateVersion: "2.1.0"}}, nil
 	}
-	if rows, _, _ := todoDecide(in, Scope{}); slices.Contains(rows, "prod/c ledger 2.0.0 prod") {
+	if rows, _, _ := rowsOf(todoDecide)(in, Scope{}); slices.Contains(rows, "prod/c ledger 2.0.0 prod") {
 		t.Fatalf("a Stage's newer candidate leaves the older promotion in: %v", rows)
 	}
 }
@@ -39,11 +39,11 @@ func TestTodoDecidePaused(t *testing.T) {
 	in := Input{Live: &Live{Decisions: func() ([]Decision, error) { return dec, nil }, Stages: func() ([]Stage, error) {
 		return []Stage{{Service: "pay-agent", Environment: "prod-us", State: state}}, nil
 	}}}
-	if rows, _, _ := todoDecide(in, Scope{}); len(rows) != 0 {
+	if rows, _, _ := rowsOf(todoDecide)(in, Scope{}); len(rows) != 0 {
 		t.Fatalf("a paused Stage's decision is in To decide: %v", rows)
 	}
 	state = "waiting"
-	if rows, _, _ := todoDecide(in, Scope{}); len(rows) != 1 {
+	if rows, _, _ := rowsOf(todoDecide)(in, Scope{}); len(rows) != 1 {
 		t.Fatalf("the decision did not come back once the pause lifted: %v", rows)
 	}
 }
@@ -54,13 +54,13 @@ func TestTodoOwnViewOnly(t *testing.T) {
 	dec := []Decision{{Namespace: "prod", Name: "a", Service: "pay", Version: "1.0.0", Environment: "prod", Type: "promote"}}
 	in := Input{Live: &Live{Decisions: func() ([]Decision, error) { return dec, nil }, Caller: &Caller{Mode: "shared", User: "val@example.com"}}}
 	for _, k := range []string{"todo.own.decide", "todo.own.review", "todo.own"} {
-		rows, _, known, err := defs[k].rows(in, Scope{})
+		rows, _, known, err := defs[k].list(in, Scope{})
 		if err != nil || !known || len(rows) != 0 {
 			t.Errorf("%s for a view-only caller = %v known %v err %v, want known and empty", k, rows, known, err)
 		}
 	}
 	in.Live.Caller = nil
-	if _, _, known, _ := defs["todo.own.decide"].rows(in, Scope{}); known {
+	if _, _, known, _ := defs["todo.own.decide"].list(in, Scope{}); known {
 		t.Error("todo.own.decide is known before the caller is read")
 	}
 }

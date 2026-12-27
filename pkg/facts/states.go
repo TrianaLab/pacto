@@ -72,7 +72,7 @@ var States = map[string]map[string]Meaning{
 		"Unknown": m("unknown", "unknown"), "Reference": m("reference", "not judged"), "NotEvaluated": m("reference", "not evaluated"), "*": m("unknown", "unknown"), "": m("unknown", "unknown"),
 	},
 	"envCheck.status":   {"pass": m("ok", ""), "fail": m("err", ""), "unverified": m("warn", ""), "skip": m("unknown", "")},
-	"conformance.state": {"conformant": m("ok", "", "passes"), "notConformant": m("err", "", "fails")},
+	"conformance.state": {"conformant": m("ok", "conformant", "passes"), "notConformant": m("err", "not conformant", "fails"), "*": m("unknown", "conformance unknown"), "": m("unknown", "conformance unknown")},
 	"security.status":   {"scanned": m("ok", "", "scanned"), "unknown": m("", "", "unknown")},
 	"affected.status": {
 		"notFound": m("", "", "notfound"), "unknown": m("", "", "unknown").ranked(3), "notAffected": m("ok", "", "vex").ranked(2),
@@ -120,9 +120,31 @@ var States = map[string]map[string]Meaning{
 	// one of Pacto's own Stages: verified, or not verified yet
 	"pactoStage.verified": {"true": m("ok", "verified"), "false": m("unknown", "not verified yet")},
 	// a claim's provider version against the range the service accepts (Dep.rangeStatus)
-	"range.status": {"in-range": m("", "", "inside"), "out-of-range": m("", "", "outside")},
+	"range.status": {"in-range": m("ok", "", "inside"), "out-of-range": m("warn", "", "outside")},
+	// the line to a claimed provider as its range reads: outside warns, unknown is unknown, inside or unread draws plain
+	"range.edge": {"out-of-range": m("warn", ""), "unknown": m("unknown", ""), "*": m("none", ""), "": m("none", "")},
+	// a declared claim's range verdict (fleet DeclaredClaim.RangeStatus): its word, and which side of the range it reads
+	"claim.rangeStatus": {"satisfied": m("", "fits", "inRange"), "unsatisfied": m("", "does not fit", "outOfRange"), "*": m("", "fit unknown"), "": m("", "fit unknown")},
 	// a promotion History lists, by its outcome
-	"promotion.outcome": {"verified": m("ok", "", "verified")},
+	"promotion.outcome": {
+		"verified": m("ok", "", "verified"), "unverified": m("warn", ""), "failed": m("err", ""), "refused": m("err", ""), "*": m("unknown", ""), "": m("unknown", ""),
+	},
+	// a consumer's lane in a change's impact: its compatibility verdict, or what an event does to it (breaks or not)
+	"consumer.compatibilityVerdict": {"incompatible": m("inc", ""), "compatible": m("ok", ""), "*": m("unk", ""), "": m("unk", "")},
+	"consumer.effect":               {"breaks": m("inc", ""), "*": m("unk", ""), "": m("unk", "")},
+	// a station of a change's path where it is now, by the change's word (operation.outcome's, or waiting)
+	"station.state": {"failed": m("err", ""), "done": m("ok", ""), "waiting": m("wait", ""), "*": m("run", ""), "": m("run", "")},
+	// a repository's CI plan, and a run record's gate verdict: clear passes, blocked refuses
+	"ciPlan.verdict": {"clear": m("ok", ""), "blocked": m("err", ""), "*": m("unknown", ""), "": m("unknown", "")},
+	// a revision on a service's history by its class
+	"revision.class": {"breaking": m("err", ""), "held": m("warn", ""), "unknown": m("unknown", ""), "potential": m("unknown", ""), "*": m("ok", ""), "": m("ok", "")},
+	// where an affected revision runs, on the vulnerability ring: in production is a problem, anywhere else a warning
+	"affected.where": {"production": m("err", ""), "*": m("warn", ""), "": m("warn", "")},
+	// a contract section's completeness (declared, missing) and a capability's check by its producer
+	"completeness.section": {"missing": m("warn", "", "gap"), "declared": m("ok", "")},
+	"capability.check":     {"covered": m("ok", "covered"), "failing": m("err", "reported absent"), "*": m("unknown", "unknown"), "": m("unknown", "unknown")},
+	// a gate row of a checklist that is neither passed nor failed: accepted past (unknown) and not run on this Stage (pending)
+	"checkRow.state": {"accepted": m("unknown", "?"), "none": m("unknown", "○")},
 	// RC06: every state word the dashboard words, tones or draws a glyph for is here, so no page keeps its own table.
 	// a status tone itself, as a reader sees it: its glyph, its word in a sentence, its compliance word and the palette
 	// colour a drawing strokes it in (an unlisted tone draws as unknown, never ok)
@@ -268,6 +290,43 @@ var States = map[string]map[string]Meaning{
 		"stale": m("", "evidence"), "unknown": m("", "evidence"), "knowledge": m("", "knowledge"), "cluster": m("", "cluster"), "provisioning": m("", "delivery"),
 		"golden-path": m("", "delivery"), "adoption": m("", "delivery"), "vulnerability": m("", "security"),
 	},
+	// RC06: what every page used to word and tone in a table of its own. An attention category's dimension (the drill
+	// key's checks:<service>:<dimension>) and its check's name, the same on every page
+	"attention.dimension": {
+		"non-compliant": m("", "runtime"), "invalid": m("", "contract"), "health": m("", "health"), "out-of-range": m("", "deps"), "undeclared": m("", "deps"),
+		"unresolved": m("", "deps"), "readiness": m("", "readiness"), "knowledge": m("", "knowledge"), "stale": m("", "evidence"), "unknown": m("", "evidence"),
+		"unowned": m("", "owner"), "cluster": m("", "cluster"), "lifecycle": m("", "lifecycle"), "golden-path": m("", "template"), "provisioning": m("", "provisioning"),
+		"cross-environment": m("", "environments"), "vulnerability": m("", "security"),
+	},
+	"attention.check": {
+		"non-compliant": m("", "Runtime conforms"), "invalid": m("", "Contract valid"), "health": m("", "Health"), "out-of-range": m("", "Dependencies in range"),
+		"undeclared": m("", "Dependencies in range"), "unresolved": m("", "Dependencies in range"), "readiness": m("", "Readiness"), "knowledge": m("", "Contract complete"),
+		"stale": m("", "Evidence current"), "unknown": m("", "Evidence current"), "unowned": m("", "Owned"), "cluster": m("", "Cluster reachable"),
+		"lifecycle": m("", "Lifecycle"), "golden-path": m("", "Golden path current"), "provisioning": m("", "Provisioned"), "cross-environment": m("", "Environments agree"),
+		"vulnerability": m("", "No vulnerability at or above the gate floor"),
+	},
+	// a resolved status part as the server writes it in status.perEnv (OK, Problem, Unknown), in a reader's three words
+	"status.part": {"OK": m("ok", "OK"), "Problem": m("err", "Problem"), "Unknown": m("unknown", "Can't tell"), "*": m("unknown", "Can't tell"), "": m("unknown", "Can't tell")},
+	// a check's three-word verdict as a tone (the inverse of tone.tri): anything unlisted is unknown, never ok
+	"tri.tone": {"OK": m("ok", ""), "Problem": m("err", ""), "Can't tell": m("unknown", ""), "*": m("unknown", ""), "": m("unknown", "")},
+	// a signature's verdict on every page: only a verified signature is fine; unsigned is unknown, a signer nobody trusts
+	// warns, a dangling referrer or a signature that does not match is an error
+	"signature.verdict": {
+		"verified": m("ok", "signature verified"), "signed": m("ok", "signed"), "untrusted": m("warn", "signed, but the signer is not a trusted publisher"),
+		"unverified": m("err", "signature not verified"), "invalid": m("err", "invalid: the signature does not match the content"),
+		"dangling": m("err", "dangling: the subject is not in its repository"), "unsigned": m("unknown", "unsigned"), "not-checked": m("unknown", "signature not checked"),
+		"unknown": m("unknown", "unknown: Pacto could not check the signature"), "*": m("unknown", "unknown: Pacto could not check the signature"),
+		"": m("unknown", "unknown: Pacto could not check the signature"),
+	},
+	// an advisory's severity as one tone on every drawing of it
+	"advisory.severity": {"critical": m("err", ""), "high": m("err", ""), "medium": m("warn", ""), "low": m("warn", ""), "*": m("unknown", ""), "": m("unknown", "")},
+	// a service against a vulnerability gate: passes, blocked, or unknown until a person decides
+	"vulnGate.verdict": {"pass": m("ok", "passes"), "blocked": m("err", "blocked"), "*": m("unknown", "Unknown, waits for a person"), "": m("unknown", "Unknown, waits for a person")},
+	// a change's impact gate on the changes page: its word and its chip's class
+	"impact.gate": {"clear": m("ok", "Clear"), "blocked": m("err", "Blocked"), "unverified": m("unk", "Unverified"), "*": m("unk", "Unknown"), "": m("unk", "Unknown")},
+	// a change on the delivery map and a target of an environment, as a glyph's tone and the glyph
+	"token.mark":  {"waiting": m("wait", "⧗"), "running": m("run", "→"), "moving": m("run", "→"), "held": m("warn", "▲"), "*": m("unknown", "?"), "": m("unknown", "?")},
+	"target.mark": {"current": m("ok", "✓"), "rolling": m("run", "→"), "held": m("warn", "▲"), "unknown": m("unknown", "?"), "*": m("unknown", "?"), "": m("unknown", "?")},
 	// a temporary environment's phase: its word (the hint names the environment, in the view)
 	"previewPhase.state": {"ready": m("ok", "ready", "ready"), "failed": m("err", "did not start", "failed"), "starting": m("wait", "starting"), "*": m("unknown", "state unknown")},
 }
