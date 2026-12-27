@@ -4,7 +4,7 @@
   // ?chg=<kind> opens it filtered to one kind (owner shows a handover as a change, never as a dispute), ?chg=all unfiltered.
   import Fold from '../../kit/Fold.svelte';
   import { serviceChanges, type SvcChange as Ch } from '../../data/shell/entity.ts';
-  import { plural, localStamp } from '../../kit/kit.ts';
+  import { localStamp } from '../../kit/kit.ts';
   let { svc, kind = '' }: { svc: { key: string; name: string }; kind?: string } = $props();
   // opened by the reader (the fold's toggle) or by the address (?chg=)
   let toggled = $state(false);
@@ -25,7 +25,7 @@
   };
 </script>
 
-<Fold id="s-chg" title="Contract changes" summary={read ? `${plural(read.total, 'change')}${kind && kind !== 'all' ? ` · showing ${kind}` : ''}${read.completeness === 'partial' ? ' · partial' : ''}` : 'what each revision changed'} open={!!kind} ontoggle={(e) => { toggled = (e.currentTarget as HTMLDetailsElement).open; }}>
+<Fold id="s-chg" title="Contract changes" summary={read ? `what each revision changed${kind && kind !== 'all' ? ` · showing ${kind}` : ''}${read.completeness === 'partial' ? ' · partial' : ''}` : 'what each revision changed'} open={!!kind} ontoggle={(e) => { toggled = (e.currentTarget as HTMLDetailsElement).open; }}>
   {#if fail}<p class="more">Pacto could not read the changes of {svc.name}: {fail}</p>
   {:else if !read}<p class="more">Reading the changes of {svc.name}…</p>
   {:else}

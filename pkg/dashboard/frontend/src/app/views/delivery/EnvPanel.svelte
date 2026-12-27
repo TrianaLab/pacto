@@ -157,7 +157,7 @@
   </details>
   <details class="md envp-live" use:openAt={first === 'live'}><summary>Live state</summary>
     <h3 class="h4">Changes here <span class="more" {...figAttrs('delivery.envChanges', id)}>{#if EC}<FactFig f={EC} bare />{/if}</span></h3>{#if !X}<p class="more">Open Delivery to see the changes moving through it.</p>{:else}<FactList k="delivery.envChanges" at={{ ...shownSc(), object: r.id }} page="ecp" label="the changes moving through {r.name}">{#snippet list(rows)}{#if ontok}<div class="lm-tks">{#each ecOf(rows) as e (e.row)}{#if e.t}<TokChip t={e.t} onopen={ontok} />{:else}<span class="tag">{e.said}</span>{/if}{/each}</div>{:else}<ul class="dl">{#each ecOf(rows) as e (e.row)}{#if e.t}<DlvItem i={e.t} />{:else}<li>{e.said}</li>{/if}{/each}</ul>{/if}{/snippet}{#snippet none()}<p class="more">Quiet.</p>{/snippet}</FactList>{/if}
-    <h3 class="h4">Where it runs <span class="more">{envSummary(r.envs)}</span></h3><p class="more" {...figAttrs('delivery.targets', r.id)}><FactFig f={fact('delivery.targets', { ...shownSc(), object: r.id })} /> in all</p><EnvGrid id={r.id} envs={r.envs} env={{ name: r.name, prov: r.prov }} />
+    <h3 class="h4">Where it runs <span class="more">{envSummary(r.envs)}</span></h3><EnvGrid id={r.id} envs={r.envs} env={{ name: r.name, prov: r.prov }} />
     <AuditSection read objs={[]} ref="environment/{name}" label={name} env={name} fold />
   </details>
 {:else}<p class="more">{M || X ? `Pacto reads no environment ${id} on the platform map.` : 'Pacto is reading the platform map.'}</p>{/if}

@@ -15,7 +15,7 @@
   import Copyable from '../../kit/Copyable.svelte';
   import PagedList from '../../kit/PagedList.svelte';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural, detailHref, q, asOfText, complianceTone, toneGlyph } from '../../kit/kit.ts';
+  import { detailHref, q, asOfText, complianceTone, toneGlyph } from '../../kit/kit.ts';
   import { callerWord, planWord, repoRows, badgeLine, CALLER_NEXT, type RepositoryEntityDetail } from '../../data/flows/reads.ts';
   import { runStripSaid } from '../../data/builder/reads.ts';
   import { CI_STEP, CI_STEP_SAID } from '../../kit/vocab.ts';
@@ -48,7 +48,7 @@
   <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if plan === 'none'}<span class="more">no CI run</span>{:else}<Sw status={plan === 'clear' ? 'ok' : plan === 'blocked' ? 'err' : 'unknown'} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <!-- R9-31 (RC40): the mark says its word beside it, never a bare letter --><span class="more" data-repo-prov><Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} /> {f.provenance === 'attested' ? 'attested by a signed report' : 'inferred from what Pacto read'}</span>{/snippet}</PageHeader>
   {#if f.caller === 'none'}<div class="banner"><Sw status="warn" word="adoption gap" /> No CI publish from this repository was verified{f.gap ? ', and a declared service names it as its source' : ''}. To connect it, {CI_STEP}: the steps are under CI connection below.</div>
   {:else if f.caller === 'old'}<div class="banner"><Sw status="warn" word="CI on an old version" /> Its newest verified publish was signed by the retired pacto-actions. {CALLER_NEXT}: the steps are under CI connection below.</div>{/if}
-  <Fig question="What does {name} publish, and for whom?" answer="{plural(r.servicesTotal, 'service')} owned by {plural((r.owners ?? []).length, 'team')}; {callerWord(f.caller).toLowerCase()}, last plan {pw}{f.plan.ref ? ' on ' + f.plan.ref : ''}{f.plan.at ? ', ' + asOfText(f.plan.at) : ''}."><Focus spec={spec!} /></Fig>
+  <Fig question="What does {name} publish, and for whom?" answer="The teams that own it on the left and the services it publishes on the right; {callerWord(f.caller).toLowerCase()}, last plan {pw}{f.plan.ref ? ' on ' + f.plan.ref : ''}{f.plan.at ? ', ' + asOfText(f.plan.at) : ''}."><Focus spec={spec!} /></Fig>
   <div class="folds">
     <Fold id="r-runs" title="Publish and CI runs" summary={rows.length ? 'oldest to newest' : 'none read'} open>
       <!-- R5-23 (RC40, dashboard: no tables by default): the runs are drawn first, one mark per run oldest to newest, each

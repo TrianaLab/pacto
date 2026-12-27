@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import Empty from '../../kit/Empty.svelte';
@@ -44,6 +45,9 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
 
   const regs = $derived(page.registries ?? []);
   const down = $derived(regsDown(regs));
+  // the registries it could not read are the served audit.registriesUnread rows (RC12); a down registry's read dresses its time
+  const UR = $derived(fact('audit.registriesUnread', {}));
+  const downOf = $derived(new Map(down.map((d) => [d.registry, d] as const)));
   const unk = $derived(sel('reg').length > 0 && sel('reg').every((r) => down.some((d) => d.registry === r)) ? down.find((d) => d.registry === sel('reg')[0]) : undefined);
 
   // the time window the filters ask for, else the span of the log's days
@@ -139,6 +143,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
 <TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters>
 <!-- R8-36: Save this view sits below the filters it saves -->
 <AudSaved views={saved} cur={curView} auto={autoName} filtered={autoName !== 'Everything' || !!p.get('q') || !!p.get('env') || !!p.get('sig')} onsave={save} onrename={rename} onremove={unsave} onrestore={restore} />{#if range === 'custom'}<div class="aud-f"><span class="aud-cust"><label class="fld"><span>From</span><input type="datetime-local" data-f="from" value={audIso(new Date(lo))} onchange={(e) => setF('from', e.currentTarget.value)}></label><label class="fld"><span>To</span><input type="datetime-local" data-f="to" value={audIso(new Date(Math.min(hi, Date.now())))} onchange={(e) => setF('to', e.currentTarget.value)}></label></span></div>{/if}
-<p class="more aud-comp" title={regs.map(registryRead).join('\n')}>Reading <FactFig f={fact('audit.registriesRead', {})} bare /> of <FactFig f={fact('audit.registries', {})} />{#each down as d (d.registry)}{' · '}<span>{d.registry} · Unknown{d.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}; its events are not counted</span>{/each}</p>
+<div class="aud-regs" role="group" aria-label="The registries Pacto reads"><p class="more aud-comp" title={regs.map(registryRead).join('\n')}>Reading <FactFig f={fact('audit.registriesRead', {})} bare /> of <FactFig f={fact('audit.registries', {})} /> · <FactFig f={UR} bare /> unknown, their events not counted</p>
+<FactList k="audit.registriesUnread" at={{}} per={8} page="aurp" label="the registries Pacto could not read" cls="more aud-down">{#snippet row(r)}{@const d = downOf.get(r)}<li>{r} · Unknown{d?.asOf ? `: unreachable since ${localStamp(d.asOf).slice(11, 16)}` : ''}</li>{/snippet}</FactList></div>
 <!-- Back to the list is the filters' one chain toggle (aud-chainl) -->{#if ev}<div class="mt-wrap zoomed aud-zoom"><div class="mt-zoomc"><div class="aud-under" aria-hidden="true" data-vqa-overlay="1" inert>{@render shown()}</div><AudCard e={ev} wide={wide?.events ?? []} {chainZ} /></div></div>{:else}{@render shown()}{/if}
 <Cli s={cmd} mcp="pacto_fleet_audit" />

@@ -233,7 +233,7 @@ test.describe('UC-HOME unowned', () => {
   // cold test 12 C4: the List fold says whom its count is over
   test('[UC-HOME] edge: the list says whom it searches over', async ({ page }) => {
     await open(page, '#/');
-    await expect(view(page).locator('#ov-list [data-ov-count]'), 'the list says whom it searches over').toContainText(/fine search over \d+ services? in \S/);
+    await expect(view(page).locator('#ov-list [data-ov-count]'), 'the list says whom it searches over').toContainText(/fine search over the services in \S/);
   });
 });
 

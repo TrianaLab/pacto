@@ -2826,13 +2826,7 @@
    "editable": true,
    "suggest": 10
   },
-  "text:Search # keys": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Search # operations": {
+  "text:Search the operations": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -3496,13 +3490,7 @@
    "editable": true,
    "suggest": 10
   },
-  "text:Search # keys": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Search # operations": {
+  "text:Search the operations": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -4086,13 +4074,7 @@
    "editable": true,
    "suggest": 10
   },
-  "text:Search # keys": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Search # operations": {
+  "text:Search the operations": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -4740,13 +4722,7 @@
    "editable": true,
    "suggest": 10
   },
-  "text:Search # keys": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Search # operations": {
+  "text:Search the operations": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -5192,7 +5168,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -5414,7 +5390,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -7000,7 +6976,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -7222,7 +7198,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -17392,13 +17368,7 @@
    "editable": true,
    "suggest": 10
   },
-  "text:Search # keys": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Search # operations": {
+  "text:Search the operations": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -18019,13 +17989,7 @@
    "editable": true,
    "suggest": 10
   },
-  "text:Search # keys": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Search # operations": {
+  "text:Search the operations": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -26163,13 +26127,7 @@
    "editable": true,
    "suggest": 10
   },
-  "text:Search # keys": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Search # operations": {
+  "text:Search the operations": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -26770,13 +26728,7 @@
    "editable": true,
    "suggest": 10
   },
-  "text:Search # keys": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Search # operations": {
+  "text:Search the operations": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -27400,13 +27352,7 @@
    "editable": true,
    "suggest": 10
   },
-  "text:Search # keys": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Search # operations": {
+  "text:Search the operations": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -28027,13 +27973,7 @@
    "editable": true,
    "suggest": 10
   },
-  "text:Search # keys": {
-   "kind": "text",
-   "eff": "value",
-   "editable": true,
-   "suggest": 0
-  },
-  "text:Search # operations": {
+  "text:Search the operations": {
    "kind": "text",
    "eff": "value",
    "editable": true,
@@ -38368,7 +38308,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -38698,7 +38638,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -39770,7 +39710,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -40191,7 +40131,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -40592,7 +40532,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -40938,7 +40878,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -41327,7 +41267,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -41626,7 +41566,7 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -42203,7 +42143,7 @@
    "kind": "button",
    "eff": "disabled"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -42452,7 +42392,7 @@
    "kind": "button",
    "eff": "disabled"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -42709,7 +42649,7 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -42956,7 +42896,7 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Every ladder as one graph # ladders · # environm": {
+  "button:Every ladder as one graph every published ladder": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },

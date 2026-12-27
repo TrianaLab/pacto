@@ -506,6 +506,10 @@ var contractParts = map[string]part[fleet.RevisionDetailData]{
 	"secrets": {"secret ref", "", func(r *fleet.RevisionDetailData) []string {
 		return configKeys(r.Configurations.Items, secretRef.MatchString)
 	}},
+	// every configuration key as its schema describes it (and each value it leaves out): the list required and secret part
+	"props": {"key", "", func(r *fleet.RevisionDetailData) []string {
+		return props(r.Configurations.Items, func(bool, bool) bool { return true })
+	}},
 	"propsRequired": {"required key", "", func(r *fleet.RevisionDetailData) []string {
 		return props(r.Configurations.Items, func(req, _ bool) bool { return req })
 	}},
@@ -534,6 +538,10 @@ var contractParts = map[string]part[fleet.RevisionDetailData]{
 	"errors":   {"error", "", func(r *fleet.RevisionDetailData) []string { return findingRows(r.Validation.Items, "error") }},
 	"metadata": {"key", "", func(r *fleet.RevisionDetailData) []string {
 		return names(r.Metadata.Items, func(m fleet.RuntimeFact) string { return m.Key })
+	}},
+	// what Pacto cannot see of the revision: "<code> <message>", the rows its What Pacto cannot see section lists
+	"limitations": {"limitation", "", func(r *fleet.RevisionDetailData) []string {
+		return names(r.Limitations.Items, func(l fleet.Limitation) string { return l.Code + " " + l.Message })
 	}},
 	// the accepted fields: those the declaration's signer accepted, then those an acceptance record attached to the bundle names
 	"accepted": {"range", "", func(r *fleet.RevisionDetailData) []string {
@@ -594,6 +602,10 @@ var serviceParts = map[string]part[svcPage]{
 			}
 		}
 		return rows
+	}},
+	// the environments its current revision declares, each once: the list the persistent, temporary and expired counts part
+	"environmentsDeclared": {"environment", "", func(p *svcPage) []string {
+		return envsWhere(p.rv, func(fleet.EnvironmentResult) bool { return true })
 	}},
 	"environmentsPersistent": {"persistent environment", "", func(p *svcPage) []string {
 		return envsWhere(p.rv, func(e fleet.EnvironmentResult) bool { return e.Lifetime == "persistent" })

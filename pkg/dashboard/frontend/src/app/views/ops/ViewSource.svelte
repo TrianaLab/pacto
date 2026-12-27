@@ -44,7 +44,7 @@ import { sourceTone } from '../../data/facts.ts';
 {#if !s}<NotFound kind="Data source" name={id} back={['Data sources', '#/sources']} />
 {:else}
   <Crumb parts={[['Data sources', '#/sources'], [id]]} /><PageHeader title={id} asOf={src?.providers?.meta.asOf} code={sourceCode(s)} owner={PLATFORM} {dels} verdict={tone === 'ok' ? 'Pacto reads it.' : tone === 'warn' ? 'Pacto reads only part of it.' : 'Pacto cannot read it now, so what it reports may be out of date.'}>{#snippet status()}<Sw status={tone} word={s.status} />{/snippet}{#snippet sub()}{s.kind}{/snippet}{#snippet actions()}<EntCause kind="source" keys={[id]} />{/snippet}{#snippet primary()}{#if editHref}<a class="btn primary" data-srcedit="1" href={editHref}>Edit</a>{/if}{/snippet}</PageHeader><p class="purpose">Where this knowledge comes from.</p>
-  <Fig question="What does {id} tell Pacto?" answer="It feeds {plural(s.revisionCount, 'revision')}.{!sourceAnswers(s) ? ' Partial: a missing result from it means unknown.' : ''}">
+  <Fig question="What does {id} tell Pacto?" answer="What it reads from on the left and the revisions it feeds on the right.{!sourceAnswers(s) ? ' Partial: a missing result from it means unknown.' : ''}">
     <Focus spec={{ center: { label: id, sub: s.kind, tone, ent: 'src:' + id }, lt: 'Reads from', rt: 'Feeds', left, right: [{ label: plural(s.revisionCount, 'revision'), sub: 'evidence about them', tone: feedsTone(s.revisionCount), href: `#/services?ctx=src:${encodeURIComponent(id)}`, edge: { label: 'feeds' } }, ...(s.targetCount ? [{ label: `${fmt(s.targetCount)} targets`, sub: 'where they run', tone: 'ok', edge: { label: 'feeds' } }] : [])] }} />
   </Fig>
   <div class="folds">

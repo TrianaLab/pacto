@@ -34,6 +34,7 @@ func TestPagePartsOverDetails(t *testing.T) {
 		Checks:       []contract.Check{{Name: "smoke"}},
 		Validation:   fleet.FindingsPreview{Items: []fleet.ProductFinding{{Code: "X", Severity: "error"}, {Code: "Y", Severity: "warning"}}},
 		Metadata:     fleet.RuntimePreview{Items: []fleet.RuntimeFact{{Key: "tier"}}},
+		Limitations:  fleet.LimitationsPreview{Items: []fleet.Limitation{{Code: "NO_SBOM", Message: "no SBOM"}}},
 		Declaration:  &fleet.DeclarationView{Accepted: []string{"dependencies[a].compatibility"}},
 		Ownership:    &fleet.OwnershipInfo{Owner: "team-payments"},
 		Provenance: fleet.RevisionProvenance{Bundle: &fleet.BundleProvenance{Acceptances: &fleet.RevisionAcceptances{Ranges: []fleet.RevisionAcceptance{{Fields: []string{"dependencies[b].compatibility"}}},
@@ -41,8 +42,8 @@ func TestPagePartsOverDetails(t *testing.T) {
 	}
 	want := map[string]int{"sections": 2, "sectionsDeclared": 1, "interfaces": 2, "operations": 2, "dependencies": 3, "dependenciesOptional": 1, "dependenciesUnresolved": 1,
 		"dependenciesInRange": 1, "dependenciesOutOfRange": 1, "dependenciesRangeUnknown": 1, "needs": 2, "needsOptional": 1, "configurations": 1, "keys": 3, "secrets": 2,
-		"propsRequired": 1, "propsSecret": 2, "policies": 1, "environments": 2, "environmentsPersistent": 1, "environmentsTemporary": 1, "environmentsExpired": 1,
-		"checks": 1, "findings": 2, "errors": 1, "metadata": 1, "accepted": 2}
+		"props": 3, "propsRequired": 1, "propsSecret": 2, "policies": 1, "environments": 2, "environmentsPersistent": 1, "environmentsTemporary": 1, "environmentsExpired": 1,
+		"checks": 1, "findings": 2, "errors": 1, "metadata": 1, "limitations": 1, "accepted": 2}
 	wantPartCounts(t, "contract", contractParts, r, want)
 	if len(want) != len(contractParts) {
 		t.Errorf("%d contract parts, %d checked", len(contractParts), len(want))
@@ -81,7 +82,7 @@ func TestPagePartsOverDetails(t *testing.T) {
 		Relationships:          fleet.RelationshipsPreview{Items: []fleet.NeighborhoodEdge{{Relation: "dependency", To: fleet.EntityRef{Key: "a"}}, {Relation: "runs", To: fleet.EntityRef{Key: "x"}}}},
 		UnresolvedDependencies: r.UnresolvedDependencies}, rv: r}
 	swant := map[string]int{"targets": 3, "targetsNonCompliant": 1, "targetsUnknown": 1, "targetsWarning": 1, "sections": 2, "sectionsDeclared": 1, "sources": 1, "capabilities": 1, "limitations": 1,
-		"dependencies": 2, "environmentsObserved": 1, "targetsNoEnvironment": 1, "environmentsPersistent": 1, "environmentsTemporary": 1, "environmentsExpired": 1}
+		"dependencies": 2, "environmentsObserved": 1, "targetsNoEnvironment": 1, "environmentsDeclared": 2, "environmentsPersistent": 1, "environmentsTemporary": 1, "environmentsExpired": 1}
 	wantPartCounts(t, "service", serviceParts, p, swant)
 	if n := len(serviceParts["environmentsExpired"].rows(&svcPage{d: &fleet.ServiceDetailData{}})); n != 0 {
 		t.Errorf("no page revision: %d", n)

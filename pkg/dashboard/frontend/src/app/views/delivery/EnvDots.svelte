@@ -7,9 +7,8 @@
   import { envSummary, targetGroups } from './delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import type { Rung, Tok, Target } from '../../data/api/delivery.ts';
-  let { r, toks }: { r: Rung; toks: Tok[] } = $props();
+  let { r, lead }: { r: Rung; lead?: Tok } = $props();
   const ts = $derived(r.envs || []);
-  const lead = $derived(toks.find((t) => t.prog && t.prog.total === ts.length && t.at === 'n'));
   const gs = $derived.by(() => { let gs = targetGroups(ts); if (gs.length > 4) { gs.sort((a, b) => b[1].length - a[1].length); gs = gs.slice(0, 3).concat([[`+${gs.length - 3} groups`, gs.slice(3).flatMap((x) => x[1])]]); } return gs; });
   // the dot of each target in order: the first `got` of the current ones have the rolling change
   const dots = $derived.by(() => { const got = lead ? lead.prog!.done : -1; let n = 0; return new Map(gs.map(([g, l]) => [g, l.map((e: Target) => { let c: string = e.st; if (got >= 0 && (c === 'current' || c === 'rolling')) { c = n < got ? 'got' : c === 'rolling' ? 'rolling' : 'pending'; n++; } return c; })])); });

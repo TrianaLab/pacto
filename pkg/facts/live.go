@@ -194,9 +194,11 @@ func init() {
 		// the registry and blocks
 		"registry.referrers": {Unit: "referrer", Scopes: obj, rows: live(referrers)},
 		// the registries the Audit log reads, and those it read in full (its "Reading N of M")
-		"audit.registries":     {Unit: "registry", Many: "registries", Scopes: nil, rows: live(registries(false))},
-		"audit.registriesRead": {Unit: "registry", Many: "registries", Scopes: nil, rows: live(registries(true))},
-		"agent.identities":     {Unit: "identity", Many: "identities", Scopes: obj, rows: live(agentIdentities)},
+		"audit.registries":     {Unit: "registry", Many: "registries", Scopes: nil, rows: live(registries(func(string) bool { return true }))},
+		"audit.registriesRead": {Unit: "registry", Many: "registries", Scopes: nil, rows: live(registries(func(st string) bool { return st == "read" }))},
+		// the registries it could not read in full: the ones whose events are unknown, each named under "Reading N of M"
+		"audit.registriesUnread": {Unit: "registry", Many: "registries", Scopes: nil, rows: live(registries(func(st string) bool { return st != "read" }))},
+		"agent.identities":       {Unit: "identity", Many: "identities", Scopes: obj, rows: live(agentIdentities)},
 		// R13-11: the published revision the registry index holds of one service (object: its name), the one answer
 		// declare, the builder's Add list and the route panel read: one row, its reference, or none
 		"registry.held": {Unit: "revision", Scopes: obj, rows: live(registryHeld)},
@@ -211,7 +213,7 @@ func init() {
 	}
 	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
-		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "registry.held", "agent.identities", "audit.registries", "audit.registriesRead", "touched.byRelation",
+		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "registry.held", "agent.identities", "audit.registries", "audit.registriesRead", "audit.registriesUnread", "touched.byRelation",
 		"impact.rebinds", "impact.portLines",
 		"metric.backups"} { // metric.backups joins the data boxes' backup runs (Live.Backups)
 		liveKeys[k] = true
@@ -696,7 +698,7 @@ func agentIdentities(in Input, s Scope) ([]string, bool, error) {
 func ReadsLive(key string) bool { return liveKeys[key] }
 
 // registries is the registries the Audit log reads (read: only those every repository of which it read), by name.
-func registries(read bool) func(Input, Scope) ([]string, bool, error) {
+func registries(keep func(state string) bool) func(Input, Scope) ([]string, bool, error) {
 	return func(in Input, _ Scope) ([]string, bool, error) {
 		if in.Live == nil || in.Live.Registries == nil {
 			return nil, false, nil
@@ -707,7 +709,7 @@ func registries(read bool) func(Input, Scope) ([]string, bool, error) {
 		}
 		var rows []string
 		for name, state := range all {
-			if !read || state == "read" {
+			if keep(state) {
 				rows = append(rows, name)
 			}
 		}

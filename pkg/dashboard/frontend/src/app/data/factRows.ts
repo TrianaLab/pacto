@@ -34,6 +34,8 @@ export const gateOfRow = (row: string) => {
   return { type: s('type'), state: s('state'), rule: s('rule') as unknown as RuleWords, stages: Number(s('stages')), holds: Number(s('holds')), platform: s('platform') === 'true', group: s('group'), ...(v.get('block') ? { block: s('block') } : {}),
     ...(v.get('threshold') ? { threshold: JSON.parse(s('threshold')) as components['schemas']['Facts.GateThreshold'] } : {}) };
 };
+// an entity row: its key (an offering's, a golden path's, a found release's), and the name its last part gives
+export const entityOfRow = (r: string) => ({ key: r, name: r.slice(r.lastIndexOf('/') + 1).replace(/^offering:/, '') });
 // a bundled offering row of golden.bundled: "<offering> via <dependency>"
 export const bundleOfRow = (r: string) => {
   const at = r.indexOf(' via ');
