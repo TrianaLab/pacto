@@ -984,10 +984,10 @@ func joinInts(ns []int) string {
 // owner.team is the team's bare name, such as billing, usually the team label
 // on its workloads; a team/ or teams/ prefix only repeats that it is a team.
 func OwnerHint(team string) string {
-	for _, prefix := range []string{"team/", "teams/"} {
-		if rest, ok := strings.CutPrefix(strings.ToLower(team), prefix); ok && rest != "" {
-			return fmt.Sprintf("owner %q starts with %s: owner.team is the team's bare name, so write %q", team, prefix, team[len(prefix):])
-		}
+	// the name is what follows the first slash: a team/ or teams/ before it only repeats that it is a team
+	kind, rest, ok := strings.Cut(team, "/")
+	if !ok || rest == "" || !strings.EqualFold(kind, "team") && !strings.EqualFold(kind, "teams") {
+		return ""
 	}
-	return ""
+	return fmt.Sprintf("owner %q starts with %s/: owner.team is the team's bare name, so write %q", team, strings.ToLower(kind), rest)
 }
