@@ -513,7 +513,8 @@ declaration, else the published baseline raised by the change), every
 dependency range and who signs; a proposed range stays unknown unless you
 name the dependency with --accept. external:&lt;identity&gt; claims an external
 system for --owner, published under the block's name (default: the
-identity's last segment). inferred:&lt;ref&gt; accepts an inferred offering (its
+contract that already stands for the system, whose version series the claim
+continues, else the identity's last segment). inferred:&lt;ref&gt; accepts an inferred offering (its
 contribution ref) or a golden path from a Backstage template
 (&lt;namespace&gt;/&lt;name&gt;), wrap:&lt;file&gt; drafts an offering from a running workload
 read into a file, golden-path:&lt;ref&gt; creates a service from a golden path

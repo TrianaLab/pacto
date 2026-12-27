@@ -210,9 +210,8 @@ func TestDashboardReclaimUsesClaimedName(t *testing.T) {
 	expect(t, ans.Refusal == nil && ans.Plan.BundleRepo == h.w.host+"/acme/payments-stripe" && strings.Contains(ans.Command, "service/payments-stripe"), "%+v %q", ans.Refusal, ans.Command)
 	hid := h.claimPlan(t, stripeWL(t, nil, &fleet.ExternalClaim{Hidden: true}), dashboard.DeclareInput{ClaimInput: platform})
 	expect(t, hid.Refusal == nil && hid.Plan.BundleRepo == h.w.host+"/acme/stripe", "%+v", hid.Refusal)
-	expect(t, claimerName(nil, "stripe") == "" && claimerName(w.View, "twilio") == "", "a view that lists no claim names no claimer")
-	orphan := stripeWL(t, nil, &fleet.ExternalClaim{Service: "gone"})
-	expect(t, claimerName(orphan.View, "stripe") == "", "a claimer the view holds no record of is named nowhere")
+	orphan := h.claimPlan(t, stripeWL(t, nil, &fleet.ExternalClaim{Service: "gone"}), dashboard.DeclareInput{ClaimInput: platform})
+	expect(t, orphan.Refusal == nil && orphan.Plan.BundleRepo == h.w.host+"/acme/stripe", "a claimer the view holds no record of is named nowhere: %+v", orphan.Refusal)
 }
 
 // TestDashboardClaimOffering: the dashboard claim panel's offering reaches

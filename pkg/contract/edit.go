@@ -168,17 +168,30 @@ func replaceScalar(root, n *yaml.Node, bom, body []byte, text string, quote bool
 // domain is replaced in place, on its own line; an undeclared one is added
 // at the end of service.
 func SetServiceDomain(raw []byte, d string) ([]byte, error) {
+	return setServiceScalar(raw, "domain", d)
+}
+
+// SetServiceExternal returns raw with service.external set to id, the
+// outside system the service describes, as SetServiceDomain sets a domain.
+func SetServiceExternal(raw []byte, id string) ([]byte, error) {
+	return setServiceScalar(raw, "external", id)
+}
+
+// setServiceScalar returns raw with the plain scalar service.<key> set to v:
+// a declared one is replaced in place, on its own line; an undeclared one is
+// added at the end of service.
+func setServiceScalar(raw []byte, key, v string) ([]byte, error) {
 	bom, body, root, top, err := decodeRoot(raw)
 	if err != nil {
-		return nil, fmt.Errorf("set service.domain: %w", err)
+		return nil, fmt.Errorf("set service.%s: %w", key, err)
 	}
 	svc := mappingPath(top, "service")
 	if svc == nil || svc.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("set service.domain: pacto.yaml declares no service")
+		return nil, fmt.Errorf("set service.%s: pacto.yaml declares no service", key)
 	}
-	if n := valueOf(svc, "domain"); n != nil && n.Kind == yaml.ScalarNode {
-		return replaceScalar(root, n, bom, body, d, false), nil
+	if n := valueOf(svc, key); n != nil && n.Kind == yaml.ScalarNode {
+		return replaceScalar(root, n, bom, body, v, false), nil
 	}
-	svc.Content = append(svc.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "domain"}, &yaml.Node{Kind: yaml.ScalarNode, Value: d})
+	svc.Content = append(svc.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, &yaml.Node{Kind: yaml.ScalarNode, Value: v})
 	return reencode(root, bom, body), nil
 }

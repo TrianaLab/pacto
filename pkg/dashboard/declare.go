@@ -110,7 +110,7 @@ type OfferingInput struct {
 // serviceKey is external:<identity>.
 type ClaimInput struct {
 	Owner string `json:"owner,omitempty" maxLength:"253" pattern:"^[a-zA-Z0-9._/-]+$" doc:"The team that owns the external system; set only when serviceKey is external:<identity>"`
-	Name  string `json:"name,omitempty" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"The claimed contract's service name; defaults to the name the visible claim already has, else the identity's last segment"`
+	Name  string `json:"name,omitempty" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"The claimed contract's service name; defaults to the contract that already stands for the system in your view (its claimer, its vendor's contract or one its catalog alias names), whose version series the claim continues, else the identity's last segment"`
 	// Offering has no pattern: an invalid slug is the OfferingInvalid
 	// refusal the CLI and MCP give, never a bare 422.
 	Offering string `json:"offering,omitempty" maxLength:"253" doc:"The platform offering the external system is meant to join, written as display-only metadata on the claimed contract and never as service.offering; joining an offering another team provides writes a draft for that team. Invalid slugs are refused with OfferingInvalid"`

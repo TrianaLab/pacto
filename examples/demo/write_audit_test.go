@@ -101,8 +101,8 @@ func TestDemoClaimRecordsOneEvent(t *testing.T) {
 	p := f.planInferredFrom()
 	f.ask(dashboard.DeclareInput{ClaimInput: claimTeam, IntentDigest: p.IntentDigest})
 	f.personSignsAndPublishes(p)
-	if len(got) != 1 || got[0].object != "stripe" || got[0].version != "0.1.0" || got[0].action != "claimed" || !strings.HasPrefix(got[0].digest, "sha256:") {
-		t.Fatalf("the claim recorded %+v, want one claimed stripe 0.1.0 by its digest", got)
+	if len(got) != 1 || got[0].object != "stripe-api" || got[0].version != f.version || got[0].action != "claimed" || !strings.HasPrefix(got[0].digest, "sha256:") {
+		t.Fatalf("the claim recorded %+v, want one claimed stripe-api %s (the series stripe's standing contract continues) by its digest", got, f.version)
 	}
 }
 

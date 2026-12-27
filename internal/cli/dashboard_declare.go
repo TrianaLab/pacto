@@ -30,7 +30,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
-	"github.com/trianalab/pacto/v5/pkg/inferredcontract"
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/publish"
@@ -162,10 +161,11 @@ func (d *dashboardDeclarer) request(r *http.Request, w dashboard.DeclareWorkload
 		return req, nil
 	}
 	if id, ok := claimOf(w); ok {
-		req.Service, req.Owner, req.Name, req.Offering = fleet.ExternalSubjectPrefix+id, claim.Owner, cmp.Or(claim.Name, claimerName(w.View, id)), claim.Offering
-		// An offering's providers are read from the viewer's own view, never
-		// with the dashboard's registry credentials; with none they are
-		// unknown.
+		req.Service, req.Owner, req.Name, req.Offering = fleet.ExternalSubjectPrefix+id, claim.Owner, claim.Name, claim.Offering
+		// An offering's providers, and the contract that already stands for
+		// the system (the claim's default name), are read from the viewer's
+		// own view, never with the dashboard's registry credentials; with
+		// none they are unknown.
 		req.Fleet = &fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial}
 		if w.View != nil {
 			req.Fleet = w.View.SnapshotForSerialization()
@@ -419,7 +419,7 @@ func claimRedacted(w dashboard.DeclareWorkload, req app.DeclareRequest, p *app.D
 		return nil
 	}
 	id, ok := claimOf(w)
-	if !ok || !claimHidden(w.View, id, cmp.Or(req.Name, inferredcontract.ServiceName(fleet.ExternalKey(id))), p, err) {
+	if !ok || !claimHidden(w.View, id, req.ClaimName(), p, err) {
 		return nil
 	}
 	return refused(refusal.NotAllowed, claimHiddenMessage, declareCommand(req, ""))
@@ -471,7 +471,7 @@ func declareCommand(req app.DeclareRequest, intent string) string {
 		intent = ""
 	}
 	r := app.DeclareRequest{Service: req.Service, Namespace: req.Namespace, Registry: req.Registry, Accept: req.Accept, FromDraft: req.FromDraft,
-		Name: req.Name, Owner: req.Owner, Offering: req.Offering}
+		Name: req.Name, Owner: req.Owner, Offering: req.Offering, Fleet: req.Fleet} // Fleet names the contract a claim continues
 	return r.Command(intent)
 }
 

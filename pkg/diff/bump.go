@@ -1,12 +1,26 @@
 package diff
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 )
+
+// NextVersion is the version local publishes as over base, which was
+// published as baseline: baseline raised by the bump the change since base
+// requires, "" when baseline is not semver. It is the one version rule:
+// publish.DeriveVersion and a claim that continues the contract standing for
+// an outside system (fleet.ContinueClaim) both read it.
+func NextVersion(ctx context.Context, base, local *contract.Bundle, baseline string) (string, Classification, Bump) {
+	class := Compare(ctx, base.Contract, local.Contract, base.FS, local.FS).Classification
+	bump := RequiredBump(class, baseline)
+	version, _ := Floor(baseline, bump)
+	return version, class, bump
+}
 
 // Bump is the smallest version change a classification needs.
 type Bump string

@@ -167,7 +167,11 @@ for a system with no workload; `pacto block plan` prints the plan. It
 publishes `service.external` and `service.owner.team`, signed by your Sigstore
 login, with a [record](contract-reference/inferred-record.md#declaration) that
 names `inferredFrom: external:stripe`, to `<registry>/<name>` (the
-`service/<name>` name, else the identity's last segment), never under `pacto-inferred`. Naming the first
+`service/<name>` name, else the contract that already stands for the system,
+else the identity's last segment), never under `pacto-inferred`. A claim of a
+system a contract already stands for (`stripe-api` for `stripe`) continues
+that contract's version series, and migrates it to the current `pactoVersion`
+when it is older; the plan says so. Naming the first
 owner takes a default approver of the [owner policy](owner-setting.md). An
 agent's `pacto_block_publish` with start `external: {identity: stripe}`
 writes a `draft-<n>` a person accepts with `--from-draft`. The External

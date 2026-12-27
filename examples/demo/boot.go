@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/trianalab/pacto/v5/examples/story"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -154,6 +155,7 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 	// refolds the narrative fleet with every claimed revision of the tab.
 	declarer := newDemoDeclarer(func(r *http.Request) string { return d.State(r).User })
 	declarer.seedDrafts()
+	declarer.bundle = func(ref string) *contract.Bundle { return byRef[ref] } // every fold adds its revisions (demoFolder.fold)
 	opts.Declare = declarer
 	// The agent's world (source_story.go) over the narrative fleet: its
 	// requests run at boot, or, in the demo story, once the reader leaves it

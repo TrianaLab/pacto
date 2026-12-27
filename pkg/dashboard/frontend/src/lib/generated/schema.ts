@@ -4213,7 +4213,7 @@ export interface components {
              * @enum {string}
              */
             mode: "sign" | "draft" | "withdraw";
-            /** @description The claimed contract's service name; defaults to the name the visible claim already has, else the identity's last segment */
+            /** @description The claimed contract's service name; defaults to the contract that already stands for the system in your view (its claimer, its vendor's contract or one its catalog alias names), whose version series the claim continues, else the identity's last segment */
             name?: string;
             /** @description The platform offering the external system is meant to join, written as display-only metadata on the claimed contract and never as service.offering; joining an offering another team provides writes a draft for that team. Invalid slugs are refused with OfferingInvalid */
             offering?: string;
@@ -4279,7 +4279,7 @@ export interface components {
             fromDraft?: components["schemas"]["DraftRef"];
             /** @description The intent a signing login was started for: back from that login, the accepted ranges are the ones it was started with, whatever accept says */
             intentDigest?: string;
-            /** @description The claimed contract's service name; defaults to the name the visible claim already has, else the identity's last segment */
+            /** @description The claimed contract's service name; defaults to the contract that already stands for the system in your view (its claimer, its vendor's contract or one its catalog alias names), whose version series the claim continues, else the identity's last segment */
             name?: string;
             /** @description The platform offering the external system is meant to join, written as display-only metadata on the claimed contract and never as service.offering; joining an offering another team provides writes a draft for that team. Invalid slugs are refused with OfferingInvalid */
             offering?: string;

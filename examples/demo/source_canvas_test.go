@@ -41,7 +41,7 @@ func TestDemoNewService(t *testing.T) {
 		{c: block.Change{Kind: block.KindService, Name: "o", Owner: "Bad Team", Start: &block.Start{Scratch: &block.Scratch{}}}, code: refusal.ArgumentInvalid},
 		{c: block.Change{Kind: block.KindService, Name: "i", Start: &block.Start{Scratch: &block.Scratch{Interfaces: []block.InlineInterface{{Name: "x", Port: 0, Protocol: "http"}}}}}, code: refusal.ArgumentInvalid},
 	} {
-		p, ok, err := demoNewService(tc.c, q)
+		p, ok, err := demoNewService(tc.c, q, nil)
 		if !ok {
 			t.Fatalf("%s: not a start", tc.c.Name)
 		}
@@ -55,7 +55,7 @@ func TestDemoNewService(t *testing.T) {
 			t.Errorf("%s: %s %v", tc.c.Name, p.Declarations, err)
 		}
 	}
-	if _, ok, _ := demoNewService(block.Change{}, q); ok {
+	if _, ok, _ := demoNewService(block.Change{}, q, nil); ok {
 		t.Fatal("no start")
 	}
 }
@@ -75,7 +75,7 @@ func TestDemoGoldenPathStartCarriesConfigurations(t *testing.T) {
 			continue
 		}
 		ref := block.ParseRef("oci://" + string(key))
-		p, _, err := demoNewService(block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &ref}}, q)
+		p, _, err := demoNewService(block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &ref}}, q, nil)
 		// R4-06 (RC08): as readable block YAML, never a JSON line with escapes
 		if err != nil || !strings.Contains(string(p.Declarations), "- name: "+rev.Contract.Configurations[0].Name) || strings.Contains(string(p.Declarations), `\u00`) || strings.Contains(string(p.Declarations), `[{"`) {
 			t.Errorf("%s: the start drops the golden path's configurations: %s %v", key, p.Declarations, err)
@@ -198,7 +198,7 @@ func TestGoldenPathStartCarriesTheTemplate(t *testing.T) {
 			continue
 		}
 		seen++
-		p, _, err := demoNewService(block.Change{Kind: block.KindGoldenPath, Name: "from-" + s.Name, Owner: "payments", Start: &block.Start{GoldenPath: &ref}}, q)
+		p, _, err := demoNewService(block.Change{Kind: block.KindGoldenPath, Name: "from-" + s.Name, Owner: "payments", Start: &block.Start{GoldenPath: &ref}}, q, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", s.Name, err)
 		}

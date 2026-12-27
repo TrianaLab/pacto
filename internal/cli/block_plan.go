@@ -484,13 +484,16 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 }
 
 // registryFleet is the fleet an edit of a published service reads its
-// impact from: the organization index of the registry it is published to,
-// as pacto mcp --fleet --index <registry>/pacto-index reads it, so the CLI
-// and pacto_block_plan answer one impact (unified audit V21). nil for any
-// other change, with no registry, or when the index does not read (the
-// impact is then unknown, and the plan says which command answers it).
+// impact from, and a claim of an outside system the contract already
+// standing for it (which the claim continues): the organization index of
+// the registry it is published to, as pacto mcp --fleet --index
+// <registry>/pacto-index reads it, so the CLI and pacto_block_plan answer
+// one impact (unified audit V21) and one claim. nil for any other change,
+// with no registry, or when the index does not read (the impact is then
+// unknown, and the plan says which command answers it; a claim then knows
+// no standing contract).
 func registryFleet(ctx context.Context, svc *app.Service, c block.Change, registry string) *fleet.FleetSnapshot {
-	if c.Kind != block.KindService || c.Start != nil || registry == "" || svc.BundleStore == nil {
+	if c.Kind != block.KindService || c.Start != nil && c.Start.Name() != "external" || registry == "" || svc.BundleStore == nil {
 		return nil
 	}
 	snap, err := svc.Fleet(ctx, app.FleetOptions{ReadIndex: pactomcp.IndexOf(registry)})
@@ -608,7 +611,8 @@ declaration, else the published baseline raised by the change), every
 dependency range and who signs; a proposed range stays unknown unless you
 name the dependency with --accept. external:<identity> claims an external
 system for --owner, published under the block's name (default: the
-identity's last segment). inferred:<ref> accepts an inferred offering (its
+contract that already stands for the system, whose version series the claim
+continues, else the identity's last segment). inferred:<ref> accepts an inferred offering (its
 contribution ref) or a golden path from a Backstage template
 (<namespace>/<name>), wrap:<file> drafts an offering from a running workload
 read into a file, golden-path:<ref> creates a service from a golden path

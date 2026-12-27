@@ -65,6 +65,10 @@ type demoDeclarer struct {
 	// claimed refolds the fleet with every claimed revision of the tab; nil
 	// leaves the fleet as it is.
 	claimed func([]fleet.RawRevision) error
+	// bundle is the bundle the fleet read under a resolved ref, nil when the
+	// tab holds none: a claim continues the newest bundle of the contract
+	// standing for the system (newClaim). nil reads none.
+	bundle func(ref string) *contract.Bundle
 	// wrote records each accept in the Audit log (storyWorld.wrote, R10-09); nil records nothing.
 	wrote func(demoWrite) error
 }
@@ -147,7 +151,7 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if id, ok := fleet.ParseExternalSubject(w.Key); ok {
-		ans, _ := d.planClaim(d.who(r), id, in.ClaimInput, in.IntentDigest)
+		ans, _ := d.planClaim(d.who(r), id, in.ClaimInput, in.IntentDigest, w.View)
 		return ans, nil
 	}
 	if w.Offering != "" {
@@ -225,7 +229,7 @@ func acceptWrite(who string, w dashboard.DeclareWorkload, in dashboard.DeclareAc
 
 func (d *demoDeclarer) accept(r *http.Request, w dashboard.DeclareWorkload, in dashboard.DeclareAcceptInput) (*dashboard.DeclareAcceptAnswer, error) {
 	if id, ok := fleet.ParseExternalSubject(w.Key); ok {
-		return d.acceptClaim(d.who(r), id, in)
+		return d.acceptClaim(d.who(r), id, in, w.View)
 	}
 	if w.Offering != "" {
 		return d.acceptOffering(w, in, d.who(r))
