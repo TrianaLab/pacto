@@ -69,7 +69,9 @@ func CheckReferences(doc []byte, values map[string]any, settings SettingsRead) [
 		}
 		for _, n := range names {
 			// one form on both sides (RC38): team:payments-team names the payments team Settings declares as payments
-			if !slices.ContainsFunc(held, func(h string) bool { return h == n || list == "declare.teams" && contract.TeamName(h) == contract.TeamName(n) }) {
+			if !slices.ContainsFunc(held, func(h string) bool {
+				return h == n || list == "declare.teams" && contract.TeamName(h) == contract.TeamName(n)
+			}) {
 				out = append(out, *refusal.New(refusal.NotFound, at, "the "+strings.TrimSuffix(lastSegment(list), "s")+" "+n+" is not one of "+list+" in Settings: add it there first (a person does), or name one that is"))
 			}
 		}
