@@ -15,6 +15,7 @@
   import { openDialog } from '../ui.svelte.ts';
   import { nextVersion } from './entities.ts';
   import { FieldCheck, ruleCheck } from './fieldCheck.svelte.ts';
+  import { validation, required, form } from './validation.ts';
   import { scope } from './scope.ts';
   import { W } from './words.ts';
   import { declareDoor } from './doors.ts';
@@ -28,12 +29,14 @@
   const label = $derived(asked ?? (kind === 'service' ? W.declare : FOUND_VERB[kind]));
   const takesOwner = $derived(kind === 'offering' || kind === 'external system');
   const takesVersion = $derived(kind === 'offering');
-  let version = $state(nextVersion()), owner = $state(''), ownerOk = $state(true);
-  // the version reads semver and the owner names a team Pacto reads (EntityPick), before anything is planned
+  let version = $state(nextVersion()), owner = $state('');
   // R15-forms (RC05): the version is judged by the server's version rule (POST /api/field-check), the rule the offering
-  // acceptance applies (--version), as it is typed
+  // acceptance applies (--version), and the owner by its entity rule (a team Pacto reads), as they are typed; an external
+  // system's claim names its owner (required(), the one client rule). The fields' one result is what Review waits on, in
+  // the server's words (H3: no words of this form's own)
   const vc = new FieldCheck(() => (takesVersion ? ruleCheck('version', 'the offering', version, 'version') : null));
-  const fieldWhy = $derived(vc.of('version') || (takesOwner && !ownerOk ? 'Pick an owner team Pacto reads first.' : '') || (kind === 'external system' && !owner.trim() ? 'Name the team that owns it first.' : ''));
+  const oc = new FieldCheck(() => (takesOwner && owner.trim() ? ruleCheck('entity', 'team', owner, 'owner') : null));
+  const fv = $derived(validation([...vc.refused, required('owner', owner, 'the team that owns it', kind === 'external system'), ...oc.refused]));
   // what the page picked, read when the drawer opens (it is modal)
   type Picked = { accept?: string[]; fromDraft: DraftRef | null; supersedes: DraftRef | null };
   let picked: Picked = { fromDraft: null, supersedes: null };
@@ -76,12 +79,12 @@
 </script>
 
 {#snippet fields()}
-  {#if takesVersion || takesOwner}<div class="form">{#if takesVersion}<label class="fld"><span>Version</span><input data-declf="version" bind:value={version} oninput={() => flow.reset()} autocomplete="off" spellcheck="false" aria-invalid={vc.invalid('version')} aria-describedby="decl-ver-e"></label><p class="ferr" id="decl-ver-e" hidden={!vc.of('version')} data-code={vc.at('version')[0]?.code}>{vc.of('version')}</p>{/if}{#if takesOwner}<!-- R13-23 (RC50): the owner is the one team picker (kit/EntityPick), fed from the team record and refusing a team Pacto does not read; it starts at your own team --><EntityPick kind="team" label="Owner team" bind:value={owner} bind:ok={ownerOk} placeholder="the team that owns it" hint="Picked from the teams Pacto reads." attrs={{ 'data-declf': 'owner' }} oninput={() => flow.reset()} />{/if}</div>{/if}
+  {#if takesVersion || takesOwner}<div class="form" use:form={fv}>{#if takesVersion}<label class="fld"><span>Version</span><input data-declf="version" bind:value={version} oninput={() => flow.reset()} autocomplete="off" spellcheck="false" aria-invalid={vc.invalid('version')} aria-describedby="decl-ver-e"></label><p class="ferr" id="decl-ver-e" hidden={!vc.of('version')} data-code={vc.at('version')[0]?.code}>{vc.of('version')}</p>{/if}{#if takesOwner}<!-- R13-23 (RC50): the owner is the one team picker (kit/EntityPick), fed from the team record and refusing a team Pacto does not read; it starts at your own team --><EntityPick kind="team" label="Owner team" bind:value={owner} check={oc} field="owner" placeholder="the team that owns it" hint="Picked from the teams Pacto reads." attrs={{ 'data-declf': 'owner' }} oninput={() => flow.reset()} />{/if}</div>{/if}
 {/snippet}
 {#snippet dlg()}
   <!-- R13-23 (RC50): the drawer's heading carries its close control, as every ChangeFlow drawer does -->
   <header class="dlg-head"><h2 tabindex="-1">{title}</h2><button type="button" class="icon-btn" aria-label="Close" data-dclose="1">✕</button></header>
-  <ChangeFlow {flow} {kind} {name} {home} {sentences} edit={fields} blocked={fieldWhy} ver={(flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''} {after} />
+  <ChangeFlow {flow} {kind} {name} {home} {sentences} edit={fields} blocked={fv.why} ver={(flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''} {after} />
   <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}
 

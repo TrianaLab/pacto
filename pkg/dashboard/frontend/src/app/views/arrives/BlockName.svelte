@@ -17,4 +17,4 @@
 </script>
 
 <label class="cb-f">Name <input value={name} data-cb-name-input aria-invalid={rc.invalid('name')} aria-describedby="cb-name-err" oninput={(e) => { typed = e.currentTarget.value; left = false; }} onchange={(e) => { typed = e.currentTarget.value; left = true; }} /></label>
-{#if err}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err><span data-cb-name-why>{err}</span> {name} keeps its name until then.</p>{/if}
+{#if err}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err><span data-cb-name-why>{err}</span></p><p class="more" data-cb-name-keeps>{name} keeps its name until then.</p>{/if}

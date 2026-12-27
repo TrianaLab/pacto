@@ -30,8 +30,9 @@ it('R5-12: the rail\'s checks and Continue read one result; the name follows the
   vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.value === 'Bad Name!' ? [{ code: 'NameInvalid', path: 'name', message: '"Bad Name!" is no agent access name: use lower-case letters, digits and dashes, starting and ending with a letter or digit' }] : [] }) as never);
   name.value = 'Bad Name!'; name.dispatchEvent(new Event('input', { bubbles: true })); await settle();
   expect(document.querySelector<HTMLButtonElement>('[data-cfnext="1"]')!.disabled).toBe(true);
-  const rail = p.rail as unknown as { checks: [string, boolean][] };
-  expect(rail.checks.find((c) => /name/.test(c[0]))![1], 'the check fails while Continue is off').toBe(false);
+  // the rail's checks are drawn by the flow itself from the same result (H3: no verdict bound out), so the field says it
+  expect(document.querySelector('#cf-e-name')!.textContent, 'the check fails while Continue is off').toContain('is no agent access name');
+  expect(typeof (p.rail as unknown as { checks: unknown }).checks, 'the rail carries the drawing, never a verdict').toBe('function');
 });
 
 it('R5-30: a grant of the same name is added to: its identities kept, the review says it adds', async () => {

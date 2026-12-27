@@ -336,7 +336,10 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
       for (const d of (r.add_dependencies as unknown[]) ?? []) push('add_dependencies', d);
       const env = Object.fromEntries(Object.entries(e.env ?? {}).filter(([, v]) => v));
       // a catalog row read without its consume entries still names the reference its snippet pins
-      const cfgs = (r.add_configuration_refs as Record<string, unknown>[] | undefined) ?? (o.snippet?.ref ? [{ ref: o.snippet.ref, required: true }] : []);
+      // and one that gives a service no configuration to name (an environment offering, one no provider offers yet) is
+      // named as the person drew it, by its reference or its name, so the kernel's plan judges it (it pins a bare name to
+      // the newest version published under it, and refuses one that declares no configuration): never left out unsaid
+      const cfgs = (r.add_configuration_refs as Record<string, unknown>[] | undefined) ?? [{ ref: o.snippet?.ref || o.ref || o.n, required: true }];
       for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name, ...(Object.keys(env).length ? { env } : {}) });
     } else if (e.kind === 'route') {
       const p = s.ports?.find((x) => x.name === e.port);
@@ -347,7 +350,13 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
       // a catalog row read without its consume entries still names the reference its snippet pins, as a claim does
       const base = o ? ((requestEdit(o, {}).add_configuration_refs as Record<string, unknown>[] | undefined)?.[0] ?? (o.snippet?.ref ? { ref: o.snippet.ref, required: true } : undefined)) : undefined;
       if (base) push('add_configuration_refs', { ...base, name, values: { ...((base.values as object) ?? {}), ...values } });
-    } else if (e.kind === 'dep') { if (refs[t.name]) push('add_dependencies', { name: t.name, ref: refs[t.name], required: true, ...callRange(refs[t.name]) }); else wait = true; }
+    } else if (e.kind === 'dep') {
+      // a call to a service drawn new here waits for its first revision; one the registry holds no contract of is a
+      // dependency by name, which the kernel resolves in the fleet (pactoVersion 2.5) or refuses: its plan judges it
+      if (refs[t.name]) push('add_dependencies', { name: t.name, ref: refs[t.name], required: true, ...callRange(refs[t.name]) });
+      else if (isNew(t)) wait = true;
+      else push('add_dependencies', { name: t.name, required: true });
+    }
   }
   // a published offering with changed values is written again: removed and added back with them in the same edit
   for (const e of c.edges.filter((x) => x.kind === 'claim' && x.pub && x.from === s.id)) {
@@ -578,30 +587,6 @@ export function missingOf(c: Canvas, offs: readonly Off[], all = false): { node:
     return keys.length ? [{ node: n, keys }] : [];
   });
 }
-// reading: the offerings whose consume entries are still being read, never judged before they land
-// refs: every published service's reference, given only once the registry's whole service list was read
-// edge: the call a NotFound names, so the notice offers its removal beside its words (a notice with no way forward is a dead end)
-export function blockedOf(c: Canvas, offs: readonly Off[], pairs?: readonly AttachPair[], reading: readonly string[] = [], refs?: Readonly<Record<string, string>>): (Refusal & { edge?: string }) | null {
-  // a call needs the called service's published contract: one the registry holds none of would wait for a publish that
-  // never comes, so Review and publish says so instead of doing nothing (a service drawn new here waits for its own)
-  const call = refs ? c.edges.find((e) => { const t = e.kind === 'dep' && !e.pub ? node(c, e.to) : undefined; return t?.kind === 'service' && !isNew(t) && !refs[t.name]; }) : undefined;
-  const unref = call && node(c, call.to);
-  if (call && unref) return { code: 'NotFound', message: `Pacto holds no published contract of ${unref.name} to call: remove the call, or publish ${unref.name} first.`, edge: call.id };
-  const loose = pairs ? looseOf(c, pairs, offs) : [];
-  // what an attachable goes on is a required value: a loose one is refused as the kernel refuses a missing parameter
-  if (loose.length) return { code: 'ParameterRequired', message: loose[0].text };
-  // a service started from a running workload names that workload before it plans (the kernel's own refusal, said first)
-  const wl = c.nodes.find((n) => n.kind === 'service' && isNew(n) && n.start?.k === 'workload' && !n.start.workload.trim());
-  if (wl) return { code: 'ParameterRequired', message: `${wl.name} needs the workload it adopts: select it and type it under Workload as namespace/kind/name, such as shop/Deployment/legacy-billing.` };
-  // a block whose offering gives a service no configuration to name (no consume entries, no snippet: an environment
-  // offering, which an environment runs on, or one no provider offers yet) would publish no change at all, so Review and
-  // publish says what to do instead of doing nothing
-  const bare = c.edges.filter((e) => e.kind === 'claim' && !e.pub).map((e) => node(c, e.to)).find((t) => { const o = t && offs.find((x) => x.n === t.offering); if (!t || t.kind !== 'offering' || !o || reading.includes(o.n)) return false; const r = requestEdit(o, {}); return !r.add_configuration_refs && !r.add_dependencies && !o.snippet?.ref; });
-  if (bare) return { code: 'ArgumentInvalid', message: `Remove ${bare.name} before you publish: it gives a service no configuration to name` };
-  const m = missingOf(c, offs);
-  if (!m.length) return null;
-  return { code: 'ParameterRequired', message: m.map((x) => `${x.node.name} needs its ${andList(x.keys.map((k) => inSentence(labelOf(k))))}`).join('; ') + `: select ${m.length > 1 ? 'each' : 'it'} and fill ${m.length > 1 || m[0].keys.length > 1 ? 'them' : 'it'} in.` };
-}
 // whether a block runs today, in plain words: only a published block a target runs does
 // undelivered: the version its service published and has not delivered yet, whose blocks run nowhere though the service does
 export function runWords(o: { pub: boolean; running: boolean; claimed?: boolean; undelivered?: string }): string {
@@ -613,11 +598,12 @@ export function runWords(o: { pub: boolean; running: boolean; claimed?: boolean;
 // where a published block of the service runs, from the same facts as the service page: a version published and not
 // delivered yet says so, and a service that runs elsewhere names where (cold test 2, B1); where it is created is every
 // environment its service runs in, never only the one the drawing shows (cold test 12 m7, one scope rule)
-export function boxRunWords(o: { owner: string; where: readonly string[]; undelivered: string; live: boolean; env: string }): string {
+// where: null when Pacto does not know where the service runs (its version states unread): said unknown, never nowhere
+export function boxRunWords(o: { owner: string; where: readonly string[] | null; undelivered: string; live: boolean; env: string }): string {
   const w = o.where;
-  if (o.undelivered) return `Published in ${o.owner} ${o.undelivered}, not delivered yet: ${w.length ? `${andList([...w])} still run${w.length > 1 ? '' : 's'} an earlier version` : `${o.owner} runs nowhere yet`}`;
-  if (o.live) return `Requested by ${o.owner}: the platform creates it in ${w.length ? andList([...w]) : o.env}`;
-  return w.length ? `Published; ${o.owner} runs in ${andList([...w])}, not in ${o.env}` : `Published; ${o.owner} runs in no environment yet`;
+  if (o.undelivered) return `Published in ${o.owner} ${o.undelivered}, not delivered yet: ${!w ? `where ${o.owner} runs is unknown` : w.length ? `${andList([...w])} still run${w.length > 1 ? '' : 's'} an earlier version` : `${o.owner} runs nowhere yet`}`;
+  if (o.live) return `Requested by ${o.owner}: the platform creates it in ${w?.length ? andList([...w]) : o.env}`;
+  return !w ? `Published; where ${o.owner} runs is unknown` : w.length ? `Published; ${o.owner} runs in ${andList([...w])}, not in ${o.env}` : `Published; ${o.owner} runs in no environment yet`;
 }
 // The services the Add list offers beside the offerings: the shared gateways first, marked; never the one it edits or
 // one already placed, never a name an offering already carries (the platform service behind it) and never a raw key

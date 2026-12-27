@@ -222,7 +222,9 @@ it('lists each check the plan could not pass alone on its own line, with its fie
   // cold test 16 C17 and 17 C18: the dialog opens on what prod binds now, so Plan is off until a value differs
   const plan = document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-review]')!;
   expect(plan.disabled).toBe(true);
-  expect(document.querySelector('[role=dialog] [data-act-why]')!.textContent).toBe('This is what postgresql binds now: pick another adapter or change a value to plan a change.');
+  // nothing differs from what it binds now: no sentence, so the review says there is nothing to change (H3: no words of
+  // the form's own beside the presence rule); the picked line says what it binds
+  expect(document.querySelector('[role=dialog] [data-act-why]')!.textContent).toBe('Add or change something first.');
   const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
   pick.value = ''; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
   expect(plan.disabled).toBe(false);

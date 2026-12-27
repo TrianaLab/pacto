@@ -41,11 +41,21 @@ import SignIn from '../SignIn.svelte';
 import ImplEdit from '../views/arrives/ImplEdit.svelte';
 import ImportCanonical from '../views/arrives/ImportCanonical.svelte';
 import BlockName from '../views/arrives/BlockName.svelte';
+import ServiceBuilder from '../views/arrives/ServiceBuilder.svelte';
 import ExportChart from '../views/arrives/ExportChart.svelte';
 import AudSaved from '../views/ops/AudSaved.svelte';
 import CfView from '../views/arrives/CfView.svelte';
-import { CF_GOALS } from '../data/api/arrives.ts';
+import { CF_GOALS, cfNew } from '../data/api/arrives.ts';
+import * as drafts from '../data/draftStore.ts';
 import { verdictHits, allSrc, SRCDIR } from './verdicts.testkit.ts';
+import FixFlow from './FixFlow.svelte';
+import ImportCatalog from '../views/arrives/ImportCatalog.svelte';
+import Adopt from '../views/ops/Adopt.svelte';
+import Producers from '../views/ops/Producers.svelte';
+import BuildAdvanced from '../views/arrives/BuildAdvanced.svelte';
+import OwnerEdit from '../views/entity/OwnerEdit.svelte';
+import { refusalLine } from '../data/refusal.ts';
+import { mapOf } from '../data/api/arrives.ts';
 
 type Case = { name: string; form: string; input: Record<string, unknown>; code: string; path: string; message: string };
 const CASES = JSON.parse(readFileSync(join(__dirname, 'testdata', 'fieldcheck-cases.json'), 'utf8')) as Case[];
@@ -178,7 +188,7 @@ async function agentaccess(c: Case, answer: Case | null): Promise<Seen> {
   const f = g.querySelector<HTMLInputElement>('[data-cff="name"]')!;
   typeIn(f, String(c.input.name)); await checked();
   const seen = { said: shownText(g.querySelector('#cf-e-name')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: g.querySelector<HTMLButtonElement>('[data-cfnext="1"]')!.disabled };
-  location.hash = '';
+  location.hash = ''; await settle(); // the hashchange lands here, never closing the next form's dialog
   return seen;
 }
 
@@ -269,12 +279,14 @@ async function declare(c: Case, answer: Case | null): Promise<Seen> {
 async function entity(c: Case, answer: Case | null): Promise<Seen> {
   ruled(answer);
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
-  const g = host(); let ok = true;
-  apps.push(mount(EntityPick, { target: g, props: { kind: 'team', label: 'Owner', blank: true, get ok() { return ok; }, set ok(v: boolean) { ok = v; } } }));
+  const g = host();
+  apps.push(mount(EntityPick, { target: g, props: { kind: 'team', label: 'Owner', blank: true } }));
   await settle();
   const f = g.querySelector<HTMLInputElement>('[data-entity-pick="team"]')!;
   typeIn(f, String(c.input.value)); f.dispatchEvent(new Event('blur')); await checked();
-  return { said: shownText(g.querySelector('.ferr')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: !ok };
+  // it has no confirm of its own (a host hands its check in and gates on it, H3), so its refusal is the field's
+  const invalid = f.getAttribute('aria-invalid') === 'true';
+  return { said: shownText(g.querySelector('.ferr')), invalid, confirmOff: invalid };
 }
 
 // a block's values (SchemaForm, every values form): the block check its host runs, shown in words at the field. It has no
@@ -345,6 +357,31 @@ async function rename(c: Case, answer: Case | null): Promise<Seen> {
   return { said: shownText(g.querySelector('[data-cb-name-why]')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: !onrename.mock.calls.length };
 }
 
+// the builder (ServiceBuilder): a new service's start fields are judged by the kernel's plan of the drawing's changes, its
+// live check (POST /api/block/plan), shown at the field; Review and publish plans the same changes, so its Publish waits on
+// the same refusal
+async function builder(c: Case, answer: Case | null): Promise<Seen> {
+  // every read the builder makes answers nothing, so it draws one environment and the starts of a new service
+  for (const k of Object.keys(api) as (keyof typeof api)[]) if (typeof api[k] === 'function') (vi.spyOn(api, k as never) as unknown as { mockRejectedValue: (e: Error) => void }).mockRejectedValue(new Error('not read here'));
+  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [], environmentTiers: {} } as never);
+  vi.spyOn(api, 'blockList').mockImplementation((async (q: { kind?: string }) => ({ blocks: q.kind === 'ladder' ? [{ kind: 'ladder', name: 'platform-map', values: { environments: [{ name: 'test' }] } }] : [] })) as never);
+  vi.spyOn(api, 'fieldCheck').mockResolvedValue({ refusals: [] } as never);
+  vi.spyOn(api, 'blockPlan').mockImplementation((async (ch: { name?: string }) => ({ kind: 'service', name: ch.name, intentDigest: 'sha256:1', declarations: '', refusals: answer ? [{ code: answer.code, path: answer.path, message: answer.message }] : [] })) as never);
+  location.hash = '#/build/service';
+  apps.push(mount(ServiceBuilder, { target: host(), props: { route: route('#/build/service') as unknown as Route } }));
+  await settle();
+  document.querySelector<HTMLButtonElement>(`[data-cb-start="${c.input.start}"]`)!.click();
+  await settle(); await new Promise((r) => setTimeout(r, 450)); await settle(); await checked();
+  const f = document.querySelector<HTMLInputElement>('[data-cb-workload]')!;
+  const said = shownText(document.querySelector(`[data-cb-start-err="${c.input.start}"]`));
+  const invalid = f.getAttribute('aria-invalid') === 'true';
+  document.querySelector<HTMLButtonElement>('[data-cf-review]')!.click();
+  await settle();
+  const seen = { said, invalid, confirmOff: disabled(document.querySelector('[data-cf-publish]')) };
+  location.hash = ''; await settle(); // the hashchange lands here, never closing the next form's dialog
+  return seen;
+}
+
 // Settings' Export as chart: where it is pushed, by the server's chartRepo rule
 async function chartrepo(c: Case, answer: Case | null): Promise<Seen> {
   ruled(answer);
@@ -355,7 +392,7 @@ async function chartrepo(c: Case, answer: Case | null): Promise<Seen> {
   typeIn(f, String(c.input.repo)); await checked();
   g.querySelector<HTMLButtonElement>('[data-xp-go]')!.click(); flushSync();
   const err = g.querySelector('#xp-repo-e');
-  return { said: err ? err.textContent!.replace(err.querySelector('b')?.textContent ?? '', '').trim() : '', invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: !g.querySelector('[role=status]') };
+  return { said: err ? err.textContent!.trim() : '', invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: !g.querySelector('[role=status]') };
 }
 
 // a saved Audit log view's name, by the server's label rule given the names the other views hold
@@ -371,8 +408,10 @@ async function savedview(c: Case, answer: Case | null): Promise<Seen> {
   return { said: shownText(g.querySelector('#aud-sv-why')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: !onsave.mock.calls.length };
 }
 
-// the create flow's name (CfView): a new offering under a name the catalog holds, by the server's name rule (new)
+// the create flow's name (CfView): a new offering under a name the catalog holds, by the server's name rule (new); a first
+// publish with no owner is the plan's refusal on Review (survivor 2), linked to the step and field its path names
 async function create(c: Case, answer: Case | null): Promise<Seen> {
+  if (c.path === 'owner') return firstOwner(answer);
   ruled(answer);
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
   location.hash = '#/build/new?goal=offer&step=1';
@@ -384,7 +423,24 @@ async function create(c: Case, answer: Case | null): Promise<Seen> {
   const f = g.querySelector<HTMLInputElement>('[data-cff="name"]')!;
   typeIn(f, String(c.input.name)); await checked();
   const seen = { said: shownText(g.querySelector('#cf-e-name')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(g.querySelector('[data-cfnext="1"]')) };
-  location.hash = '';
+  location.hash = ''; await settle(); // the hashchange lands here, never closing the next form's dialog
+  return seen;
+}
+
+async function firstOwner(answer: Case | null): Promise<Seen> {
+  ruled(null);
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+  planned(answer, 'offering');
+  const pick = { src: 'run', id: 'xbucket', title: 'xbucket', says: '', tag: '', start: { wrap: { kind: 'helm', name: 'xbucket', namespace: 'data' } }, params: [] };
+  drafts.save('wizard', 'offer', { ...cfNew('offer'), name: 'xbucket', version: '0.1.0', owner: '', pick, tried: { 1: true, 2: true, 3: true } }, { base: { rev: '' }, source: 'run:xbucket' });
+  location.hash = '#/build/new?goal=offer&step=4';
+  const cat = { offerings: [], offTotal: 0, inferredOff: 0, golden: [], gpTotal: 0, asOf: '2026-12-26T00:00:00Z', partial: false, limits: [] };
+  const g = host();
+  apps.push(mount(CfView, { target: g, props: { goal: CF_GOALS.find((x) => x[0] === 'offer')!, step: 4, cat: cat as never, releases: [] as never, teams: ['payments'] } }));
+  await checked(); await settle();
+  const at = g.querySelector('[data-cfplanerr="owner"]');
+  const seen = { said: at ? at.querySelector('[data-ferr]')!.textContent!.trim() : '', invalid: !!at, confirmOff: !g.querySelector('[data-cf-publish]') || disabled(g.querySelector('[data-cf-publish]')) };
+  location.hash = ''; drafts.clear('wizard', 'offer'); await settle();
   return seen;
 }
 
@@ -405,6 +461,113 @@ async function pitr(c: Case, answer: Case | null): Promise<Seen> {
   typeIn(f, String(c.input.pitr).slice(0, 16)); await checked();
   const send = document.querySelector('[role=dialog] .actions .btn.primary');
   return { said: shownText(document.querySelector('[role=dialog] [data-pit-check]')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(send) };
+}
+
+
+// a plan answered for a write form whose fields reach the plan (H4): the case's refusal, or none
+const planned = (answer: Case | null, kind: string) => vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind, declarations: 'x', intentDigest: answer ? '' : 'sha256:p', refusals: answer ? [{ code: answer.code, path: answer.path, message: answer.message }] : [] } as never);
+// ChangeFlow's refusal list, in the one refusal renderer's words
+const refusalSaid = (root: ParentNode) => [...root.querySelectorAll('[data-refusal] .t1')].map((e) => e.textContent!.replace(/^Problem: /, '').trim()).join(' | ');
+
+// a finding's Fix: the range typed, by the plan of the same change (H4)
+async function fixflow(c: Case, answer: Case | null): Promise<Seen> {
+  session.data = { self: { agent: false, teams: ['orders'] }, mode: 'shared', signedIn: true, user: 'o@example.com', groups: ['team-orders'] } as typeof session.data;
+  planned(answer, 'service'); vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ refusals: [] } as never);
+  frame();
+  const g = host();
+  apps.push(mount(FixFlow, { target: g, props: { it: { category: 'out-of-range', code: 'OUT_OF_RANGE', entity: { label: 'orders', kind: 'service' }, service: 'orders', provider: { label: 'payments-api', kind: 'service' }, providerVersions: ['2.0.0'], accepts: '^1.0.0', owner: 'orders' } as never } }));
+  flushSync(); g.querySelector<HTMLButtonElement>('[data-fix]')!.click(); await settle();
+  const f = inDialog<HTMLInputElement>('[data-fix-to]');
+  typeIn(f, String(c.input.to)); await checked();
+  return { said: shownText(inDialog('#fix-to-e')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(inDialog('[data-cf-review]')) };
+}
+
+// Import a catalog: each field by the plan of the import (H4)
+async function catalog(c: Case, answer: Case | null): Promise<Seen> {
+  planned(answer, 'catalog'); vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
+  frame();
+  const g = host();
+  apps.push(mount(ImportCatalog, { target: g }));
+  g.querySelector<HTMLButtonElement>('[data-catopen]')!.click(); await settle();
+  await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-catf]')).not.toBeNull());
+  for (const k of ['name', 'ref', 'identity', 'issuer']) typeIn(inDialog<HTMLInputElement>(`[data-catf="${k}"]`), String(c.input[k]));
+  await checked();
+  const at = c.path.replace(/^values\./, ''), f = inDialog<HTMLInputElement>(`[data-catf="${at}"]`);
+  return { said: shownText(document.querySelector(`[role=dialog] [data-catf-err="${at}"]`)), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(inDialog('[data-cf-review]')) };
+}
+
+// Adopt: the step, by the adoption plan's answer on Review (H4)
+async function adopt(_c: Case, answer: Case | null): Promise<Seen> {
+  planned(answer, 'adoption');
+  frame();
+  const g = host();
+  apps.push(mount(Adopt, { target: g, props: { kind: 'Kustomization', name: 'pay', namespace: 'flux-system', adopted: false } }));
+  g.querySelector<HTMLButtonElement>('[data-adopt="Kustomization/pay"]')!.click(); await checked();
+  const invalid = inDialog<HTMLSelectElement>('[data-adstep]').getAttribute('aria-invalid') === 'true';
+  // an adoption is committed in Git, never published: its confirm is Review, which waits on the step's refusal
+  const confirmOff = disabled(inDialog('[data-cf-review]'));
+  return { said: shownText(document.querySelector('[role=dialog] [data-adstep-err]')), invalid, confirmOff };
+}
+
+// Install a producer: its package, by the install plan's answer on Review (H4)
+async function producer(c: Case, answer: Case | null): Promise<Seen> {
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
+  vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { uid: 'h', name: 'hub' }, clusters: [] } as never);
+  vi.spyOn(api, 'audit').mockResolvedValue({ events: [], total: 0 } as never);
+  planned(answer, 'producer');
+  frame();
+  const g = host();
+  apps.push(mount(Producers, { target: g })); await settle();
+  const f = g.querySelector<HTMLInputElement>('[data-pi="ref"]')!;
+  typeIn(f, String(c.input.ref)); await checked();
+  const invalid = f.getAttribute('aria-invalid') === 'true';
+  g.querySelector<HTMLButtonElement>('.prod-inst [data-cf-review]')!.click(); await settle();
+  return { said: refusalSaid(g.querySelector('.prod-inst')!), invalid, confirmOff: disabled(g.querySelector('.prod-inst [data-cf-publish]')) };
+}
+
+// the platform map as code: the typed declarations, by the map's plan as it is typed (H4); it has no confirm of its own
+// (the unsaved changes bar publishes it), so its refusal is the field's
+async function advanced(c: Case, answer: Case | null): Promise<Seen> {
+  planned(answer, 'ladder');
+  const r = route('#/build/advanced'); if (r.kind !== 'area') throw new Error('no area');
+  const g = host();
+  apps.push(mount(BuildAdvanced, { target: g, props: { route: r.route as Route, map: mapOf({ environments: [], environmentTiers: {}, asOf: '', completeness: 'complete' } as never) } }));
+  await settle();
+  const f = g.querySelector<HTMLTextAreaElement>('#cv-src')!;
+  typeIn(f, String(c.input.src)); await new Promise((ok) => setTimeout(ok, 700)); await settle();
+  const invalid = f.getAttribute('aria-invalid') === 'true';
+  return { said: [...g.querySelectorAll('#cv-errs li[data-code]')].map((e) => e.textContent!.replace(/^\s*✕\s*/, '').trim()).join(' | '), invalid, confirmOff: invalid };
+}
+
+// Change owner: every field by the plan of the one change as it is typed (H4): a domain beside a responsible person
+async function ownerform(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(null); planned(answer, 'service');
+  frame();
+  const g = host();
+  apps.push(mount(OwnerEdit, { target: g, props: { name: 'pay', team: 'payments', domain: 'payments', contacts: [] } }));
+  flushSync(); g.querySelector<HTMLButtonElement>('[data-owedit]')!.click(); await settle();
+  typeIn(inDialog<HTMLInputElement>('[data-owf="domain"]'), String(c.input.domain));
+  const f = inDialog<HTMLInputElement>('[data-owf="dri"]');
+  typeIn(f, String(c.input.dri)); await checked();
+  return { said: shownText(document.querySelector('[role=dialog] [data-owf-err="dri"]')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(inDialog('[data-cf-review]')) };
+}
+
+// the create flow's own chart (Your own > I have a chart): the reference, by the server's chartRef rule (POST /api/field-check)
+async function chart(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(answer);
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+  location.hash = '#/build/new?goal=offer&step=1';
+  const cat = { offerings: [], offTotal: 0, inferredOff: 0, golden: [], gpTotal: 0, asOf: '2026-12-26T00:00:00Z', partial: false, limits: [] };
+  const g = host();
+  apps.push(mount(CfView, { target: g, props: { goal: CF_GOALS.find((x) => x[0] === 'offer')!, step: 1, cat: cat as never, releases: [] as never, teams: ['payments'] } }));
+  await settle();
+  g.querySelector<HTMLButtonElement>('[data-cftab="own"]')!.click(); await settle();
+  g.querySelector<HTMLButtonElement>('[data-cfownmode="have"]')!.click(); await settle();
+  const f = g.querySelector<HTMLInputElement>('[data-cff="ownRef"]')!;
+  typeIn(f, String(c.input.ref)); await checked();
+  const seen = { said: g.querySelector('#cf-own-r.ferr') ? shownText(g.querySelector('#cf-own-r')) : '', invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: !g.querySelector('[data-cfuseown]') };
+  location.hash = ''; await settle(); // the hashchange lands here, never closing the next form's dialog
+  return seen;
 }
 
 // every form, the component file it mounts and how; presence: the form's only rule is required(), and these are its words
@@ -433,9 +596,17 @@ const FORMS: Record<string, Entry> = {
   impledit: { file: 'app/views/arrives/ImplEdit.svelte', run: impledit, presence: 'Give region.' },
   importref: { file: 'app/views/arrives/ImportCanonical.svelte', run: importref },
   rename: { file: 'app/views/arrives/BlockName.svelte', run: rename },
+  builder: { file: 'app/views/arrives/ServiceBuilder.svelte', run: builder },
   chartrepo: { file: 'app/views/arrives/ExportChart.svelte', run: chartrepo },
   savedview: { file: 'app/views/ops/AudSaved.svelte', run: savedview },
   create: { file: 'app/views/arrives/CfView.svelte', run: create },
+  chart: { file: 'app/views/arrives/CfView.svelte', run: chart },
+  fix: { file: 'app/kit/FixFlow.svelte', run: fixflow },
+  catalog: { file: 'app/views/arrives/ImportCatalog.svelte', run: catalog },
+  adopt: { file: 'app/views/ops/Adopt.svelte', run: adopt },
+  producer: { file: 'app/views/ops/Producers.svelte', run: producer, words: (c) => refusalLine(c) },
+  advanced: { file: 'app/views/arrives/BuildAdvanced.svelte', run: advanced },
+  owner: { file: 'app/views/entity/OwnerEdit.svelte', run: ownerform },
 };
 
 describe('the field validator is the plan check (R15-09)', () => {

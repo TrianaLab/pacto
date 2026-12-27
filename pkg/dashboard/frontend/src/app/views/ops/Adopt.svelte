@@ -4,6 +4,9 @@
   // call pacto block plan and pacto_block_plan make): the declarations are the annotations a person commits in Git next
   // to the object, since Pacto publishes no adoption. Release hands off removing them: once they are gone the operator
   // raises the release Operation, which switches the source back and waits for a person in Delivery.
+  import { FieldCheck } from '../../kit/fieldCheck.svelte.ts';
+  import { validation, form } from '../../kit/validation.ts';
+  import { planChange } from '../../data/flows/reads.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -18,6 +21,8 @@
   const values = $derived({ kind, ...(namespace ? { namespace } : {}), ...(step ? { step } : {}) });
   // the one editing pattern (ChangeFlow): the step, then its review, which ends in Git and never publishes
   const flow = createBlockFlow(() => [{ kind: 'adoption', name, values: $state.snapshot(values) }]);
+  // R15-forms (H4): the step states its invalidity from the plan of the same adoption, as it is picked
+  const sc = new FieldCheck(() => { const v = $state.snapshot(values); return mode === 'plan' ? () => planChange({ kind: 'adoption', name, values: v } as never).then((r) => r.refusals ?? []) : null; }, () => 'step');
   const sentences = $derived([{ text: `Step: ${STEPS.find(([v]) => v === step)?.[1] ?? step}` }]);
   const cli = $derived(`pacto block plan adoption/${name} --values values.json`);
   function open(m: 'plan' | 'release') {
@@ -28,8 +33,8 @@
     steps: mode === 'release' ? ['Open a pull request that removes the pacto.trianalab.io annotations from the object.', 'A person merges it; the operator raises the release Operation.', 'A person approves the release in Delivery.'] : ['Plan the step with pacto_block_plan (kind adoption).', 'Open a pull request that adds the declarations next to the object.', 'A person merges it; the operator follows the step.'] }));
 </script>
 
-{#snippet form()}
-  <div class="form"><label class="fld"><span>Step</span><select data-adstep="1" bind:value={step} onchange={() => flow.reset()}>{#each STEPS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></label></div>
+{#snippet fields()}
+  <div class="form" use:form={validation([...sc.rules])}><label class="fld"><span>Step</span><select data-adstep="1" bind:value={step} onchange={() => flow.reset()} aria-invalid={sc.invalid('step')}>{#each STEPS as [v, l] (v)}<option value={v}>{l}</option>{/each}</select></label>{#if sc.of('step')}<p class="ferr" data-adstep-err data-code={sc.at('step')[0]?.code}>{sc.of('step')}</p>{/if}</div>
 {/snippet}
 {#snippet dlg()}
   {#if mode === 'release'}
@@ -40,7 +45,7 @@
     <div class="actions"><a class="btn primary" data-adfollow="1" href="#/delivery">Follow the release in Delivery</a><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {:else}
     <h2 tabindex="-1">{adopted ? 'Change the adoption step' : 'Adopt'} <span class="more">{kind}/{name}</span></h2>
-    <ChangeFlow {flow} kind="adoption" owner={PLATFORM} {name} home="#/sources?lens=touched" {sentences} edit={form} commit="Pacto publishes no adoption: a person commits these annotations in Git next to the object and the operator follows them." />
+    <ChangeFlow {flow} kind="adoption" owner={PLATFORM} {name} home="#/sources?lens=touched" {sentences} edit={fields} blocked={validation([...sc.refused]).why} commit="Pacto publishes no adoption: a person commits these annotations in Git next to the object and the operator follows them." />
     <details class="md"><summary>Code</summary><p class="more mono">{cli}</p></details>
     <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {/if}

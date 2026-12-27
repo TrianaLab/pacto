@@ -22,11 +22,12 @@
   const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
   // each field is the gate block's key it sets; the waves field sets waves and sizes
   const KEYS = ['approvers', 'count', 'minScore', 'days', 'hours', 'bundle', 'waves', 'wait', 'budget', 'provider'];
-  const keyOf = (path: string) => { const k = path.replace(/^values\./, '').split(/[.[]/)[0]; return k === 'sizes' ? 'waves' : k; };
+  // a refusal at none of the fields drawn here (the gate's type, a budget source) is the form's own ('')
+  const keyOf = (path: string) => { const k0 = path.replace(/^values\./, '').split(/[.[]/)[0], k = k0 === 'sizes' ? 'waves' : k0; return KEYS.includes(k) ? k : ''; };
   const fc = new FieldCheck(() => { const values = ruleValues(r); return () => planChange({ kind: 'policy', name: name || checkBlockName(r.t, id), values } as never).then((p) => p.refusals ?? []); }, keyOf);
   $effect(() => { result = fc.result; });
-  // a refusal at none of the fields drawn here (the gate's type, a budget source) shows under them all
-  const loose = $derived((fc.refusals ?? []).filter((x) => !KEYS.includes(keyOf(x.path ?? ''))));
+  // a refusal at none of the fields drawn here shows under them all
+  const loose = $derived(fc.at(''));
 </script>
 
 {#snippet err(k: string)}{#each fc.at(k) as x, i (i)}<p class="ferr" role="alert" data-ferr={k} data-code={x.code}>{x.message}</p>{/each}{/snippet}

@@ -37,19 +37,17 @@ it('renames and removes a saved view, with Undo', async () => {
   unmount(app);
 });
 
-it('V18: Save refuses a view with no filter, and the name field has a visible label', () => {
+it('V18: a log with no filter offers no Save (no rule of the form refuses it), and the name field has a visible label', () => {
   const onsave = vi.fn();
   const app = mount(AudSaved, { target: document.body, props: { views: [], auto: 'Everything', filtered: false, onsave } });
-  const label = q('label.fld > span');
-  expect(label.classList.contains('visually-hidden')).toBe(false);
-  expect(label.textContent).toBe('View name');
-  q<HTMLButtonElement>('[data-aud-save]').click(); flushSync();
-  expect(onsave).not.toHaveBeenCalled();
-  expect(q('[data-aud-save]').getAttribute('aria-disabled')).toBe('true');
-  expect(q('#aud-sv-why').textContent).toBe('Give the log a filter first: a view with no filter is the whole log.');
+  expect(document.body.querySelector('[data-aud-save]'), 'nothing to save: no Save, never a refused one').toBeNull();
+  expect(q('[data-aud-nofilter]').textContent).toBe('Filter the log to save a view of it: a saved view keeps its filters.');
   unmount(app);
   const b = mount(AudSaved, { target: document.body, props: { views: [], auto: 'promoted', filtered: true, onsave } });
   flushSync();
+  const label = q('label.fld > span');
+  expect(label.classList.contains('visually-hidden')).toBe(false);
+  expect(label.textContent).toBe('View name');
   q<HTMLButtonElement>('[data-aud-save]').click();
   expect(onsave).toHaveBeenCalledWith('promoted');
   unmount(b);

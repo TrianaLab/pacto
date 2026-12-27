@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
 import RULES from '../../../lib/generated/field-rules.json';
-import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { hostError } from '../../data/prereq.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
@@ -186,7 +186,8 @@ describe('the canvas model (#452 Lane M)', () => {
     e.env = { DATABASE_URL: 'DB_URL', password: '' };
     const bare = OFFS.map((o) => ({ ...o, snippet: o.snippet ? { ...o.snippet, entries: undefined } : undefined }));
     expect((changesOf(c, bare, {}).now[0].edit as Record<string, unknown[]>).add_configuration_refs).toEqual([{ ref: 'oci://reg.io/acme/postgresql:1.0.0', required: true, name: 'db', env: { DATABASE_URL: 'DB_URL' } }]);
-    expect(changesOf(c, bare.map((o) => ({ ...o, snippet: undefined })), {}).now).toEqual([]);
+    // with no snippet at all it is named as drawn, by the offering's name, for the kernel to judge
+    expect((changesOf(c, bare.map((o) => ({ ...o, snippet: undefined })), {}).now[0].edit as Record<string, unknown[]>).add_configuration_refs).toEqual([{ ref: 'postgresql', required: true, name: 'db', env: { DATABASE_URL: 'DB_URL' } }]);
     // and so does a route through a gateway
     const gw = svc(c, 'edge-gw', { gateway: true }); shop.ports = [{ name: 'api', port: 8080, protocol: 'http' }];
     edge(connect(c, shop.id, gw.id, PAIRS));
@@ -419,34 +420,29 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(defaultsOf(pg)).toEqual({ class: 'small', version: '17' });
   });
 
-  it('a block whose offering gives a service nothing to name blocks the review and says to remove it, once its entries are read', () => {
+  it('R15-forms: a block whose offering gives a service no configuration to name is planned as drawn, by its name, so the kernel judges it', () => {
     const env = off('environment-cloud', 'environment', { snippet: undefined, tune: [], requestable: false });
     const c = empty();
-    const shop = addNode(c, { kind: 'service', name: 'shop' });
+    const shop = addNode(c, { kind: 'service', name: 'shop', start: { k: 'existing' }, pub: true });
     const n = addNode(c, { kind: 'offering', name: 'environment-cloud', offering: 'environment-cloud', values: {} });
     c.edges.push({ id: 'cl-env', kind: 'claim', from: shop.id, to: n.id });
-    expect(blockedOf(c, [env])?.message).toMatch(/^Remove environment-cloud before you publish/);
-    expect(blockedOf(c, [env], undefined, ['environment-cloud']), 'still being read').toBeNull();
-    expect(blockedOf(c, [off('environment-cloud', 'x')])).toBeNull();
+    expect(changesOf(c, [env], {}).now[0].edit).toEqual({ add_configuration_refs: [{ ref: 'environment-cloud', required: true, name: 'environment-cloud' }] });
+    // by its reference when the catalog names one
+    expect((changesOf(c, [{ ...env, ref: 'oci://reg.io/acme/environment-cloud:1.0.0' }], {}).now[0].edit as Record<string, { ref: string }[]>).add_configuration_refs[0].ref).toBe('oci://reg.io/acme/environment-cloud:1.0.0');
   });
 
-  it('a call to a service the registry holds no contract of blocks the review, never a Review that does nothing', () => {
+  it('R15-forms: a call names the called service by its published reference, else by name (the kernel resolves or refuses it); a service drawn new waits', () => {
     const c = empty();
     const me = addNode(c, { kind: 'service', name: 'shop', start: { k: 'existing' }, pub: true });
     const them = addNode(c, { kind: 'service', name: 'ledger', start: { k: 'existing' }, pub: true });
     c.edges.push({ id: 'e1', kind: 'dep', from: me.id, to: them.id } as CEdge);
-    expect(blockedOf(c, [], undefined, [], {})?.message).toBe('Pacto holds no published contract of ledger to call: remove the call, or publish ledger first.');
-    expect(blockedOf(c, [], undefined, [], {})?.edge, 'the notice offers the call it names for removal').toBe('e1');
-    expect(blockedOf(c, [], undefined, [], { ledger: 'oci://r/ledger@sha256:1' }), 'its contract is published').toBeNull();
-    expect(blockedOf(c, []), 'the registry list not read whole: unknown, not blocked').toBeNull();
-  });
-
-  it('a new service from a running workload blocks the review until it names the workload', () => {
-    const c = empty();
-    const n = addNode(c, { kind: 'service', name: 'shop', start: { k: 'workload', workload: '' } });
-    expect(blockedOf(c, [])?.message).toMatch(/^shop needs the workload it adopts/);
-    n.start = { k: 'workload', workload: 'shop/Deployment/web' };
-    expect(blockedOf(c, [])).toBeNull();
+    expect(changesOf(c, [], {}).now[0].edit).toEqual({ add_dependencies: [{ name: 'ledger', required: true }] });
+    expect(changesOf(c, [], { ledger: 'oci://r/ledger:2.1.0@sha256:1' }).now[0].edit).toEqual({ add_dependencies: [{ name: 'ledger', ref: 'oci://r/ledger:2.1.0@sha256:1', required: true, compatibility: '^2.0.0' }] });
+    const fresh = addNode(c, { kind: 'service', name: 'ledger-2', start: { k: 'scratch' } });
+    c.edges = [{ id: 'e2', kind: 'dep', from: me.id, to: fresh.id } as CEdge];
+    const x = changesOf(c, [], {});
+    expect(x.now.some((ch) => ch.name === 'shop'), 'it waits for the new service').toBe(false);
+    expect(x.later.map((ch) => ch.name)).toEqual(['shop']);
   });
 
   it('B1/B6: a draft block with an empty required field blocks the review and names the fields; a route through a gateway takes the gateway\'s', () => {
@@ -455,9 +451,8 @@ describe('the canvas model (#452 Lane M)', () => {
     const c = empty();
     const n = addNode(c, { kind: 'offering', name: 'tls', offering: 'certificate', values: {} });
     expect(missingOf(c, [cert])).toEqual([{ node: n, keys: ['host', 'issuer'] }]);
-    expect(blockedOf(c, [cert])?.message).toBe('tls needs its host and issuer: select it and fill them in.');
     n.values = { host: 'pay.example.com', issuer: 'letsencrypt' };
-    expect(blockedOf(c, [cert])).toBeNull();
+    expect(missingOf(c, [cert])).toEqual([]);
     const r = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: {} });
     expect(missingOf(c, [route]).map((x) => x.keys)).toEqual([['tls.certificate']]);
     r.values = { gateway: 'edge-gateway' };
@@ -563,12 +558,12 @@ describe('the canvas model (#452 Lane M)', () => {
     c.nodes = c.nodes.filter((n) => n.id !== other.id && n.id !== theirs.id); c.edges = c.edges.filter((e) => e.from !== other.id);
     // the certificate goes on nothing yet: publishing is refused with one instruction naming every target it may go on
     expect(unconnectedOf(c, PAIRS).map((n) => n.name)).toEqual(['edge', 'tls']);
-    expect(blockedOf(c, OFFS, PAIRS)).toEqual({ code: 'ParameterRequired', message: 'No service uses edge yet: connect a service to it, or remove it.' });
+    expect(looseOf(c, PAIRS, OFFS)[0].text).toBe('No service uses edge yet: connect a service to it, or remove it.');
     c.scope = 'shop';
-    expect(blockedOf(c, OFFS, PAIRS)?.message).toBe('No service uses edge yet: use it in shop, or remove it.');
+    expect(looseOf(c, PAIRS, OFFS)[0].text).toBe('No service uses edge yet: use it in shop, or remove it.');
     edge(connect(c, shop.id, gw.id, PAIRS));
     // cold test 13 C1: the instruction names the true targets on the drawing, as the Attach to picker ranks them
-    expect(blockedOf(c, OFFS, PAIRS)?.message).toBe('tls goes on nothing yet: attach it to orders-db, edge or shop.');
+    expect(looseOf(c, PAIRS, OFFS)[0].text).toBe('tls goes on nothing yet: attach it to orders-db, edge or shop.');
     edge(connect(c, cert.id, db.id, PAIRS));
     expect(unconnectedOf(c, PAIRS)).toEqual([]);
     // published blocks and what a golden path brings never count
@@ -602,9 +597,8 @@ describe('the canvas model (#452 Lane M)', () => {
     const it = changeItemsOf(back, [], {}, PAIRS, OFFS);
     expect(it.filter((x) => x.act)).toEqual([{ node: bk.id, act: 'attach', text: loose[0].text }]);
     expect(it.some((x) => /waits for a service/.test(x.text))).toBe(false);
-    // the panel's sentence and the publish refusal are the same words
+    // the panel's sentence and Your changes say the same words
     expect(unconnectedWords(bk, PAIRS, back, OFFS)).toBe(loose[0].text);
-    expect(blockedOf(back, OFFS, PAIRS)?.message).toBe(loose[0].text);
     // every other item names what a click selects: the block it adds, or the connection it draws
     expect(it.filter((x) => !x.act).every((x) => x.node && (node(back, x.node) || back.edges.some((e) => e.id === x.node)))).toBe(true);
     // attached, nothing is loose anymore and the item says what it goes on
@@ -987,6 +981,10 @@ describe('seedRevision', () => {
     expect(boxRunWords({ owner: 'svc', where: ['test', 'prod'], undelivered: '', live: true, env: 'test' })).toBe('Requested by svc: the platform creates it in test and prod');
     expect(boxRunWords({ owner: 'svc', where: [], undelivered: '', live: true, env: 'test' })).toBe('Requested by svc: the platform creates it in test');
     expect(boxRunWords({ owner: 'svc', where: ['test'], undelivered: '1.2.0', live: false, env: 'test' })).toBe('Published in svc 1.2.0, not delivered yet: test still runs an earlier version');
+    // where the service runs not read: unknown, never nowhere
+    expect(boxRunWords({ owner: 'svc', where: null, undelivered: '1.2.0', live: false, env: 'test' })).toBe('Published in svc 1.2.0, not delivered yet: where svc runs is unknown');
+    expect(boxRunWords({ owner: 'svc', where: null, undelivered: '', live: false, env: 'test' })).toBe('Published; where svc runs is unknown');
+    expect(boxRunWords({ owner: 'svc', where: [], undelivered: '', live: false, env: 'test' })).toBe('Published; svc runs in no environment yet');
   });
   it('resourceName mirrors delivery.ResourceName (pkg/delivery/provision.go)', async () => {
     expect(await resourceName('', 'payments-webhooks', 'postgresql-certificate', 'test')).toBe('payments-webhooks-postgresql-certificate-test-cf4bf7ba');

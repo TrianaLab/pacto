@@ -36,6 +36,7 @@
   import PlanFields from '../../kit/PlanFields.svelte';
   import SchemaForm, { flat, valuesOf, labelOf, leaves, type JsonSchema } from '../../kit/SchemaForm.svelte';
   import { validation, required } from '../../kit/validation.ts';
+  import { refusalsAt } from '../../kit/fieldCheck.svelte.ts';
   import { planFields, filled, unfielded } from '../../kit/planFields.ts';
   import type { Refusal } from '../../data/errors.ts';
 
@@ -98,7 +99,9 @@
   // in words through the one refusal renderer (kit/Refusal), the code kept in data-code
   const fpaths = $derived(Object.keys(form?.properties ?? {}).map((k) => (mode === 'accounts' ? '' : at) + k));
   const strip = (p?: string) => (p ?? '').replace(/\[\d+\]$/, '');
-  const given = $derived(refusals.filter((r) => fpaths.includes(strip(r.path))).map((r) => ({ code: r.code, path: strip(r.path), message: r.message })));
+  // (H1, H2: the refusals at the form's fields are handed as the plan answered them, partitioned by the validator's own
+  // refusalsAt; SchemaForm reads an item's index as its list)
+  const given = $derived(refusalsAt(refusals, (p) => (fpaths.includes(strip(p)) ? 'form' : ''), 'form'));
   const loose = $derived(unfielded(refusals, fields).filter((r) => !fpaths.includes(strip(r.path))));
   const removed = $derived((plan?.notes ?? []).filter((n) => n.code === 'ParameterNotDeclared' && n.path));
   // cold test 12 C22 and 13 C24: one line per check the plan could not pass alone, with its field and next step (the
@@ -162,7 +165,9 @@
   $effect(() => { const e = bind; if (e) untrack(() => { const v = e === 'default' ? '' : e; open(v, impl.adapters.find((b) => (b.environment ?? '') === v)); }); });
   const what = $derived(mode === 'accounts' ? 'cloud accounts' : 'adapter binding');
   // why Plan the change stays off: an empty required field, or a form that sets only what it binds now
-  const why = $derived(!check.ok ? check.why : unchanged ? `This is what ${name} binds now: pick another adapter or change a value to plan a change.` : '');
+  // (a form that sets only what it binds now has no sentence, so the review says there is nothing to change: H3, never
+  // words of this form's own beside the presence rule's)
+  const why = $derived(check.why);
   const spec = $derived(promptOf({ kind: what, name, goal: mode === 'accounts' ? `Change the cloud accounts ${possessive(name)} claims may reach` : `Change the adapter ${name} binds: ${scopeWords(impl, env)}`, person: true, personAct: `publish the ${what} of ${name}`, cmd: cli, mcp: 'pacto_block_plan', steps: ['Plan it with pacto_block_plan and the offering edit paths.', 'Read its refusals and the values it removes.', 'Stop before publishing: a person signs it.'] }));
   // cold test 14 C16: an adapter's own actions (owner, retire) show once, on the first row that binds it, never per row
   const firstOf = $derived(Object.fromEntries([...providedBy(impl)].reverse().map((a) => [a.adapter, a.key])));
@@ -170,7 +175,7 @@
   const optLabel = (c: AdapterChoice) => `${choiceWord(c)}${c.ref === cur?.ref ? ' (current)' : ''}`;
   const picked = $derived(choices.find((c) => c.ref === ref.trim()));
   // the change in one sentence: the adapter a scope binds, or the accounts the offering's claims may reach
-  const sentences = $derived<Sentence[]>(mode === 'accounts' ? [{ text: `Allowed cloud accounts: ${listed.filter(Boolean).join(', ') || 'every account its producers name'}` }] : [{ text: `${scopeWords(impl, env)}: ${picked?.label ?? (ref.trim() || 'the default adapter')}` }]);
+  const sentences = $derived<Sentence[]>(unchanged ? [] : mode === 'accounts' ? [{ text: `Allowed cloud accounts: ${listed.filter(Boolean).join(', ') || 'every account its producers name'}` }] : [{ text: `${scopeWords(impl, env)}: ${picked?.label ?? (ref.trim() || 'the default adapter')}` }]);
   // the adapter the open draft moves env to, in words (R18-18)
   const pendingTo = (e: string) => { const r = String(drafted(e ? `adapters.${e}.ref` : 'adapter') ?? ''); return r ? (choices.find((c) => c.ref === r)?.label ?? (r.split('/').pop() ?? '').split(/[:@]/)[0]) : ''; };
   const defLabel = $derived(`The default adapter${def ? `, ${choices.find((c) => c.ref === def.ref)?.label ?? def.adapter ?? 'unknown'}` : ''}${env && !cur ? ' (current)' : ''}`);
@@ -182,9 +187,9 @@
     {#if !done}<p class="more">List the cloud accounts where {name} may create resources. Leave it empty to allow every account its producers run in.</p>
     {#if unlisted.length}<p class="more" data-known-accounts>Accounts Pacto knows from its producers: {#each unlisted as a (a.id)}<button type="button" class="btn sm" data-add-account={a.id} onclick={() => addAccount(a.id)}>Add {a.id} <span class="more">({a.of})</span></button>{' '}{/each}</p>{/if}{/if}
   {:else}<h2 tabindex="-1">Change the adapter of {name}</h2>{#if myDraft && !done}<p class="more" data-draft-start>It starts from your open draft ({draftTitle(myDraft)}), which waits for review.</p>{/if}<p class="more" data-bind-scope>{scopeWords(impl, env)}.</p>{#if !done}
-    <div class="form"><label class="fld"><span>Adapter</span><select data-bind-pick={env || 'default'} value={choices.some((c) => c.ref === ref) ? ref : ''} data-path={env ? `adapters.${env}.ref` : 'adapter'} onchange={(e) => { ref = e.currentTarget.value; reset(); }}>{#if env}<option value="">{defLabel}</option>{:else}<option value="" disabled>Pick an adapter</option>{/if}{#each choices as c (c.ref)}<option value={c.ref}>{optLabel(c)}</option>{/each}</select></label></div>
+    <div class="form"><label class="fld"><span>Adapter</span><select data-bind-pick={env || 'default'} value={choices.some((c) => c.ref === ref) ? ref : ''} data-path={env ? `adapters.${env}.ref` : 'adapter'} aria-invalid={check.invalid('adapter')} onchange={(e) => { ref = e.currentTarget.value; reset(); }}>{#if env}<option value="">{defLabel}</option>{:else}<option value="" disabled>Pick an adapter</option>{/if}{#each choices as c (c.ref)}<option value={c.ref}>{optLabel(c)}</option>{/each}</select></label></div>
     {#if picked && unchanged}<p class="more" data-bind-picked>{confWords(picked.conf)}. {name} binds {picked.label} here now.</p>{:else if picked}<p class="more" data-bind-picked>{confWords(picked.conf)}. Every service that uses {name} {env ? `in ${env}` : 'where the default adapter applies'} moves to {picked.label} once this is published{prop ? ' and team ' + prop.team + ' approves it' : ''}.{#if users != null}{' '}<span data-bind-moves>{movesSaid(users, appliesIn(env), envs)}</span>{/if}</p>{/if}
-    <details class="md"><summary>Use an adapter reference</summary><label class="fld"><span>Adapter reference</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={reset} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></details>
+    <details class="md"><summary>Use an adapter reference</summary><label class="fld"><span>Adapter reference</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={reset} aria-invalid={check.invalid('adapter')} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></details>
     {#if env && !ref.trim()}<p class="more" data-bind-default>{env} drops its own adapter and uses the default one. The plan removes the values only its own adapter took and lists them.</p>{/if}
     {#if schemaWhy}<p class="more" role="status" data-bind-schema="unread">Pacto could not read this adapter's fields ({schemaWhy}); plan it to see what it needs.</p>{/if}{/if}{/if}
   {#snippet values()}{#if form && Object.keys(form.properties ?? {}).length}<SchemaForm schema={form} bind:vals eager={mode === 'adapter'} check={null} unchecked="" at={mode === 'accounts' ? '' : at} {given} name={(k) => 'b.' + k} onset={() => flow.reset()} />

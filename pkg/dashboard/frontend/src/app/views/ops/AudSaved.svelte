@@ -1,10 +1,11 @@
 <script lang="ts">
   // audSaved(): the Audit log views you saved, in this browser, and the field that saves one. Each one renames in place and
-  // removes (#600 M13c2); a name another view holds is refused at the field (the server label rule). Unified audit round 2 V18 (RC27, RC05): Save
-  // refuses a view with no filter (it would be the whole log under a name), one validation result drives the message and
-  // the button, the name field has a visible label, and a removal offers Undo in the one toast.
+  // removes (#600 M13c2); a name another view holds is refused at the field (the server label rule). Unified audit round 2 V18 (RC27, RC05): a
+  // log with no filter has no view to save (it would be the whole log under a name), so Save is offered once a filter is
+  // set, never refused by a rule of this form (R15-forms, survivor 3); the name's one validation result drives the message
+  // and the button, the name field has a visible label, and a removal offers Undo in the one toast.
   import { toast } from '../../ui.svelte.ts';
-  import { validation, required } from '../../kit/validation.ts';
+  import { validation } from '../../kit/validation.ts';
   import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
   type View = { n: string; h: string };
   // cur: the address a view saved now would keep: the saved view it equals is marked as the one shown (R6-40)
@@ -22,9 +23,9 @@
   let vname = $state('');
   let tried = $state(false);
   // R15-forms (RC05): a view's name is judged by the server's label rule (POST /api/field-check): at most 60 characters and
-  // none another view in this browser holds (sent as held, refused as taken); the form only says the log needs a filter
+  // none another view in this browser holds (sent as held, refused as taken)
   const sc = new FieldCheck(() => (vname.trim() ? ruleCheck('label', 'saved view', vname, 'name', { held: views.map((x) => x.n) }) : null));
-  const v = $derived(validation([required('name', filtered ? 'filtered' : '', 'the log a filter first: a view with no filter is the whole log'), ...sc.rules]));
+  const v = $derived(validation([...sc.rules]));
   function save() {
     tried = true;
     if (!v.ok) return;
@@ -49,7 +50,8 @@
   }
 </script>
 
-<div class="actions aud-sv"><label class="fld"><span>View name</span><input data-aud-name placeholder={auto} bind:value={vname} autocomplete="off" spellcheck="false" aria-invalid={v.invalid('name', tried)} aria-describedby={tried && !v.ok ? 'aud-sv-why' : undefined} onkeydown={(e) => e.key === 'Enter' && save()}></label><button type="button" class="btn" data-aud-save="1" aria-disabled={!v.ok ? 'true' : undefined} onclick={save}>Save this view</button>{#if v.why && (tried || !filtered || !!sc.refusals?.length)}<span class="more" id="aud-sv-why" role={tried ? 'alert' : undefined}>{v.why}</span>{/if}</div>
+{#if filtered}<div class="actions aud-sv"><label class="fld"><span>View name</span><input data-aud-name placeholder={auto} bind:value={vname} autocomplete="off" spellcheck="false" aria-invalid={v.invalid('name', tried)} aria-describedby={tried && !v.ok ? 'aud-sv-why' : undefined} onkeydown={(e) => e.key === 'Enter' && save()}></label><button type="button" class="btn" data-aud-save="1" aria-disabled={!v.ok ? 'true' : undefined} onclick={save}>Save this view</button>{#if v.why && (tried || !!sc.refusals?.length)}<span class="more" id="aud-sv-why" role={tried ? 'alert' : undefined}>{v.why}</span>{/if}</div>
+{:else}<p class="more aud-sv" data-aud-nofilter>Filter the log to save a view of it: a saved view keeps its filters.</p>{/if}
 {#if views.length}<nav class="chips aud-saved" aria-labelledby="aud-saved-l"><span class="more" id="aud-saved-l">Saved views</span>{#each views as x (x.n)}{#if editing === x.n}<input class="chip" value={x.n} aria-label="Rename the saved view {x.n}" aria-invalid={rv.invalid('rename', renameTried)} autocomplete="off" {@attach (el) => el.focus()} oninput={(e) => (renameTo = e.currentTarget.value)} onkeydown={(e) => { if (e.key === 'Enter') done(x.n, e.currentTarget.value); else if (e.key === 'Escape') { editing = ''; renameTried = false; } }} onblur={(e) => done(x.n, e.currentTarget.value)}>{:else}<span class="aud-sv-one"><a class="chip" href={x.h} title={x.n} aria-current={shown(x) ? 'page' : undefined} data-saved-active={shown(x) ? '1' : undefined}>{#if shown(x)}<span class="g g-ok" aria-hidden="true">✓</span> {/if}{x.n}{#if shown(x)}<span class="visually-hidden">, shown now</span>{/if}</a><button type="button" class="icon-btn" data-savedren={x.n} aria-label="Rename the saved view {x.n}" title="Rename" onclick={() => edit(x.n)}>✎</button><button type="button" class="icon-btn" data-savedrm={x.n} aria-label="Remove the saved view {x.n}" title="Remove" onclick={() => remove(x)}>✕</button></span>{/if}{/each}{#if renameTried && rv.of('rename')}<span class="ferr" role="alert" data-code={rc.at('rename')[0]?.code}>{rv.of('rename')}</span>{/if}</nav>{/if}
 
 <style>

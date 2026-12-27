@@ -206,15 +206,13 @@ export const cfStarters = (goal: string): CfPick[] => !cfTabs(goal).includes('st
 } as CfPick)));
 // A template you point to, as <namespace>/<name> (the golden-path Your own tab; an offering's Your own is cfChartPick).
 export const cfOwnPick = (ref: string): CfPick => ({ src: 'own', id: ref.split(/[/:@]/).filter(Boolean).slice(-1)[0] || ref, title: ref, says: 'a template you point to', tag: 'your own', start: { inferred: ref }, params: [] });
-// The "I have a chart": where a Helm chart lives, as repo/name:version or oci://host/path/name:version, read
-// into the kernel's helm wrap (chart, chartVersion, repository). This only reads the words: whether the chart exists and
-// comes from a trusted source is the plan's answer. A version is required: Pacto never follows latest.
-export function cfChartPick(ref: string): CfPick | { code: string; message: string } {
-  const r = ref.trim();
-  const m = r.match(/^((?:oci:\/\/)?[^\s:@]+)\/([a-z0-9][a-z0-9._-]*)(?::v?([\w.+-]+))?$/i);
-  if (!m) return { code: 'OfferingWithoutProducer', message: `Pacto cannot read a chart in ${r}: write the repository and the name, for example bitnami/redis:19.0.1, or an oci:// address.` };
+// The "I have a chart": where a Helm chart lives, as repo/name:version or oci://host/path/name:version, read into the
+// kernel's helm wrap (chart, chartVersion, repository). Whether it reads at all is the server's chartRef rule (POST
+// /api/field-check, R15-forms), which the field shows; this only splits a reference that rule holds (null for any other).
+export function cfChartPick(ref: string): CfPick | null {
+  const m = ref.trim().match(/^((?:oci:\/\/)?[^\s:@]+)\/([a-z0-9][a-z0-9._-]*):v?([\w.+-]+)$/i);
+  if (!m) return null;
   const [, repository, chart, chartVersion] = m;
-  if (!chartVersion || !/^[0-9]/.test(chartVersion)) return { code: 'ProducerVersionMissing', message: `Add a version, for example ${repository}/${chart}:1.0.0. Pacto never follows "latest".` };
   return { src: 'own', id: chart, title: `${chart} ${chartVersion}`, says: `the Helm chart ${chart}, version ${chartVersion}, from ${repository}`, tag: 'your chart', start: { wrap: { kind: 'helm', chart, chartVersion, repository } }, params: [] };
 }
 // A release that runs and no read lists as an offering: Pacto wraps it as it runs, today's values the defaults.
@@ -241,23 +239,6 @@ export function releasesOf(rows: { scope?: string; secondary?: string; label: st
 // wraps a group of objects)
 export const readReleases = (): Promise<(Release[] & { total?: number }) | null> => soft(cached('arr:releases', () => Promise.all([api.fleetEntities({ ...servicesQ('inferred'), limit: 500 }), soft(readClusters())])
   .then(([l, j]) => { const more = (l.total ?? 0) > (l.entities?.length ?? 0); return Object.assign(releasesOf((l.entities ?? []) as never, () => j?.hub?.name || 'this cluster').filter((r) => r.kind === 'helm'), { total: more ? l.total : undefined }); })));
-
-// The mistakes a draft has that are what it picked, each with the step that fixes it.
-export type CfErr = { step: number; f: string; code: string; msg: string };
-// first: the block is published for the first time, so it names its owner team (the kernel's OwnerRequired, refused here
-// at the field before the plan)
-export function cfErrs(d: CfDraft, first = false): CfErr[] {
-  const out: CfErr[] = [];
-  if (!d.pick) out.push({ step: 1, f: 'pick', code: 'ArgumentInvalid', msg: d.goal === 'offer' ? 'Pick what to offer.' : 'Pick a template.' });
-  // R15-forms (RC05): the name (a name at all, one the catalog holds) and the version are the server's name and version
-  // rules, the adapter's presence the step's required(): the flow runs them beside this list (CfView), never a copy here
-  // R10-06 (RC64): an offering built from an interface implements it by its pinned reference: with none read, the change
-  // would implement nothing, so the refusal links to the pick (never 'Interface: postgresql 1.1.0' beside it); '' is a
-  // read that found none, undefined a read still on its way
-  if (d.pick?.src === 'iface' && d.ifaceRef === '') out.push({ step: 1, f: 'pick', code: 'OfferingRefNotPinned', msg: `Pacto reads no published version of ${d.pick.id} to implement: import it from a reference at Build > The catalog, or pick another interface.` });
-  if (first && !d.owner.trim()) out.push({ step: 3, f: 'owner', code: 'OwnerRequired', msg: `${d.name || 'It'} is published for the first time: name the team that owns it.` });
-  return out;
-}
 
 // cfStepOf: the step and the field a plan refusal's path names, so the review links the refusal to the control that
 // fixes it by reference, never by its words (round 9 B4: "pick one under Found in your catalog" named a tab that does not

@@ -28,7 +28,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json';
 const SETG_N = SETG.length;
-import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfPickKey, cfAcceptHref, cfChartPick, releasesOf, cfErrs, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edRebase, cfSave } from './arrives.ts';
+import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edTryPath, edErrors, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfPickKey, cfAcceptHref, cfChartPick, releasesOf, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edRebase, cfSave } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
 import { ui } from '../../ui.svelte.ts';
@@ -310,7 +310,7 @@ describe('the arrives-with routes (M10)', () => {
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1'), cat: CAT, releases: [], teams: [] } }); flushSync();
     const go = document.body.querySelector<HTMLButtonElement>('[data-cfnext="1"]')!;
     expect(go.disabled).toBe(true);
-    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Pick what to offer.');
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Give what to offer: pick it.');
     unmount(app); document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear());
   });
 
@@ -374,7 +374,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(b.querySelector('#set-seed a')!.getAttribute('href')).toBe('#/build/path');
     (b.querySelector('input[value="oci"]') as HTMLInputElement).click(); flushSync();
     (b.querySelector('[data-xp-go]') as HTMLButtonElement).click(); flushSync();
-    expect(b.querySelector('#xp-repo-e')!.textContent).toContain('ParameterRequired');
+    expect(b.querySelector('#xp-repo-e')!.getAttribute('data-code')).toBe('ParameterRequired');
+    expect(b.querySelector('#xp-repo-e')!.textContent).not.toContain('ParameterRequired');
     expect(b.querySelector('.selfm')!.textContent).toContain('version 2 is current');
     expect(b.querySelector('.selfm .xu-d > summary')?.textContent).toBe('Expose the dashboard');
     unmount(app);
@@ -570,11 +571,15 @@ describe('the arrives-with routes (M10)', () => {
     (document.body.querySelector('[data-cfownmode="have"]') as HTMLButtonElement).click();
     flushSync();
     const ref = document.body.querySelector('[data-cfownref]') as HTMLInputElement;
+    // R15-forms: whether the reference reads is the server's chartRef rule (POST /api/field-check), shown at the field
+    api.fieldCheck.mockImplementation((async (b: { rule: string; value: string }) => ({ refusals: b.rule === 'chartRef' && !/:\d/.test(b.value) ? [{ code: 'ProducerVersionMissing', path: 'ownRef', message: 'Add a version, for example bitnami/redis:1.0.0. Pacto never follows "latest".' }] : [] })) as never);
     ref.value = 'bitnami/redis'; ref.dispatchEvent(new Event('input')); flushSync();
     // cold test 11 and flow audit B6: the code stays in data (on the line or a child of it), the words name the field
-    expect(document.body.querySelector('#cf-own-r[data-code], #cf-own-r [data-code]')?.getAttribute('data-code')).toBe('ProducerVersionMissing');
+    await vi.waitFor(() => expect(document.body.querySelector('#cf-own-r[data-code], #cf-own-r [data-code]')?.getAttribute('data-code')).toBe('ProducerVersionMissing'));
     expect(document.body.querySelector('#cf-own-r')?.textContent, 'the code stays off the words (flow audit B6)').not.toContain('ProducerVersionMissing');
     ref.value = 'bitnami/redis:19.0.1'; ref.dispatchEvent(new Event('input')); flushSync();
+    api.fieldCheck.mockImplementation((async () => ({ refusals: [] })) as never);
+    await vi.waitFor(() => expect(document.body.querySelector('[data-cfuseown]')).not.toBeNull());
     (document.body.querySelector('[data-cfuseown]') as HTMLButtonElement).click();
     flushSync();
     expect(document.body.querySelector('#cf-ph')?.textContent).toContain('redis');
@@ -649,7 +654,6 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfFound('offer', CAT as never, rel).filter((x) => !x.href).map((x) => [x.title, x.says, x.tag, x.start])).toEqual([
       ['redis', 'Helm release redis in cache-ns', 'running', { wrap: { kind: 'helm', name: 'redis', namespace: 'cache-ns' } }],
       ['reports-api', 'Kubernetes objects reports-api in reports', 'running', { wrap: { kind: 'objects', name: 'reports-api', namespace: 'reports' } }]]);
-    expect(cfErrs(cfNew('offer')).map((e) => e.code)).toEqual(['ArgumentInvalid']);
   });
   it('keys every Found card apart: several XRDs (each starts from {}) and one release read on two clusters (each_key_duplicate)', () => {
     const cat = { ...(CAT as object), offerings: [{ n: 'xbucket', key: 'xrd:a', prov: 'inferred', xrd: true }, { n: 'xqueue', key: 'xrd:b', prov: 'inferred', xrd: true }] };
@@ -836,7 +840,7 @@ describe('the arrives-with routes (M10)', () => {
     const four = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=golden-path&step=4'), cat: CAT, releases: [], teams: [] } });
     await vi.waitFor(() => expect(document.body.querySelector('[data-cfplanerr="pick"] a')?.getAttribute('href')).toBe('#/build/new?goal=golden-path&step=1'));
     // the summary counts the refusal as a thing to fix, never as a check that waits for choices
-    expect(document.body.querySelector('.cf-checks p')?.textContent).toContain('One thing to fix');
+    expect(document.body.querySelector('.cf-checks p')?.textContent).toContain('Things to fix');
     expect(document.body.querySelector('.cf-checks p')?.textContent).not.toContain('waits for your choices');
     unmount(four);
   });
@@ -865,10 +869,9 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('[data-cfquick]')).toBeNull();
     unmount(app);
     const d = { ...cfNew('golden-path'), name: 'springboot', pick: cfFound('golden-path', CAT as never)[0] };
-    // R15-forms: a name the catalog holds is the server name rule's NameTaken (POST /api/field-check, new), never judged here
-    expect(cfErrs(d)).toEqual([]);
-    // a golden path published for the first time names its owner team too
-    expect(cfErrs(d, true).map((e) => [e.step, e.code])).toEqual([[3, 'OwnerRequired']]);
+    // R15-forms (survivor 2): a name the catalog holds is the server name rule's NameTaken and a first publish's owner the
+    // plan's OwnerRequired: the draft carries no verdict of its own to judge here
+    expect(cfChange(d)).toMatchObject({ kind: 'golden-path', name: 'springboot' });
   });
 
   it('marks a starter already in the catalog before the pick and opens its page instead (path coverage, root cause 3)', async () => {
@@ -911,9 +914,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(new Set(many.map((p) => p.says.replaceAll(p.id, ''))).size, 'each says what sets it apart').toBe(17);
     const d = { ...cfNew('offer'), pick: picks[0], name: 'orders-queue', owner: 'platform', ifaceRef: 'oci://r/interfaces/queue@sha256:a' };
     // R15-forms: the adapter's presence is the step's required() (CfView), never a rule here
-    expect(cfErrs(d)).toEqual([]);
     const done = { ...d, adapters: { '': 'oci://r/adapters/queue/nats@sha256:b', prod: 'oci://r/adapters/queue/nats@sha256:b', test: '' } };
-    expect(cfErrs(done)).toEqual([]);
     expect(cfChange(done)).toEqual({ kind: 'offering', name: 'orders-queue', version: '0.1.0', owner: 'platform',
       edit: { implements: 'oci://r/interfaces/queue@sha256:a', adapter: 'oci://r/adapters/queue/nats@sha256:b', 'adapters.prod.ref': 'oci://r/adapters/queue/nats@sha256:b' } });
     expect(cfYaml(done)).toContain('edit:\n  implements: "oci://r/interfaces/queue@sha256:a"');
@@ -965,9 +966,9 @@ describe('the arrives-with routes (M10)', () => {
   it('reads where a chart lives into the helm wrap the kernel plans, and asks for a version (build-23)', () => {
     expect((cfChartPick('bitnami/redis:19.0.1') as { start: unknown }).start).toEqual({ wrap: { kind: 'helm', chart: 'redis', chartVersion: '19.0.1', repository: 'bitnami' } });
     expect((cfChartPick(' oci://ghcr.io/acme/producers/objectstore:v1.2.0 ') as { start: unknown }).start).toEqual({ wrap: { kind: 'helm', chart: 'objectstore', chartVersion: '1.2.0', repository: 'oci://ghcr.io/acme/producers' } });
-    expect(cfChartPick('bitnami/redis')).toMatchObject({ code: 'ProducerVersionMissing' });
-    expect(cfChartPick('bitnami/redis:latest')).toMatchObject({ code: 'ProducerVersionMissing' });
-    expect(cfChartPick('redis')).toMatchObject({ code: 'OfferingWithoutProducer' });
+    // whether a reference reads is the server's chartRef rule (the field shows it): one with no version is no pick here
+    expect(cfChartPick('bitnami/redis')).toBeNull();
+    expect(cfChartPick('redis')).toBeNull();
   });
   it('takes a gate off a step in the draft, and names the gate block an edit plans (M13c2)', () => {
     const m = mapOf({ ...ENV, ...meta } as never);

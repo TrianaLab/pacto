@@ -13,6 +13,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { forget } from '../../data/core.ts';
   import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
+  import { validation, required, form } from '../../kit/validation.ts';
   // iface: on an interface's page, the interface the imported adapter implements (the dialog says so)
   let { kind, iface = '' }: { kind: 'interface' | 'adapter'; iface?: string } = $props();
   let ref = $state(''), name = $state('');
@@ -22,6 +23,10 @@
   // after it), judged by the server's ociRef rule (POST /api/field-check), the rule the import plan applies, as it is typed
   const ic = new FieldCheck(() => (ref.trim() ? ruleCheck('ociRef', `the ${kind}`, ref, 'ref') : null));
   const refErr = $derived(ic.of('ref'));
+  // a name typed (empty: its repository's) is judged by the server's name rule, as it is typed
+  const nc = new FieldCheck(() => (name.trim() ? ruleCheck('name', kind, name, 'name') : null));
+  // the reference is present (required(), the one client rule) and the server's rules hold it and the name: what Review waits on
+  const iv = $derived(validation([required('ref', ref, 'the OCI reference: paste it above'), ...ic.refused, ...nc.refused]));
   const flow = createBlockFlow(() => [$state.snapshot(change) as never]);
   const reset = () => flow.reset();
   // the planned change in one sentence (R5-03): what is copied, under which name, for which interface
@@ -36,10 +41,10 @@
 {#snippet dlg()}
   <h2 tabindex="-1">Import an {kind}{#if iface}{' '}<span class="more">of {iface}</span>{/if}</h2>
   <p class="more">Pacto copies another installation's published {kind} into your registry exactly as published, after it checks who signed it and runs its checks here.</p>
-  {#snippet edit()}<div class="form"><label class="fld"><span>OCI reference</span><input data-icref="1" bind:value={ref} oninput={reset} aria-invalid={ic.invalid('ref')} aria-describedby={refErr ? 'icref-e' : undefined} placeholder="ghcr.io/acme/{kind === 'interface' ? 'interfaces/postgresql' : 'adapters/postgresql/aws-rds'}@sha256:…" autocomplete="off" spellcheck="false"></label>{#if refErr}<p class="ferr" id="icref-e" data-icref-err data-code={ic.at('ref')[0]?.code}>{refErr}</p>{/if}
-    <label class="fld"><span>Name</span><input data-icname="1" bind:value={name} oninput={reset} placeholder="its repository name" autocomplete="off" spellcheck="false"></label></div>
+  {#snippet edit()}<div class="form" use:form={iv}><label class="fld"><span>OCI reference</span><input data-icref="1" bind:value={ref} oninput={reset} aria-invalid={ic.invalid('ref')} aria-describedby={refErr ? 'icref-e' : undefined} placeholder="ghcr.io/acme/{kind === 'interface' ? 'interfaces/postgresql' : 'adapters/postgresql/aws-rds'}@sha256:…" autocomplete="off" spellcheck="false"></label>{#if refErr}<p class="ferr" id="icref-e" data-icref-err data-code={ic.at('ref')[0]?.code}>{refErr}</p>{/if}
+    <label class="fld"><span>Name</span><input data-icname="1" bind:value={name} oninput={reset} placeholder="its repository name" autocomplete="off" spellcheck="false" aria-invalid={nc.invalid('name')} aria-describedby={nc.of('name') ? 'icname-e' : undefined}></label>{#if nc.of('name')}<p class="ferr" id="icname-e" data-code={nc.at('name')[0]?.code}>{nc.of('name')}</p>{/if}</div>
   {/snippet}
-  <ChangeFlow {flow} owner={PLATFORM} {kind} name={shown} home="#/{kind === 'interface' ? 'interfaces' : 'adapters'}/{encodeURIComponent(shown)}" {sentences} {edit} blocked={ref.trim() ? ic.result.why : 'Paste the OCI reference above first.'} what="{kind} {shown}" done="{shown} is imported into your registry." />
+  <ChangeFlow {flow} owner={PLATFORM} {kind} name={shown} home="#/{kind === 'interface' ? 'interfaces' : 'adapters'}/{encodeURIComponent(shown)}" {sentences} {edit} blocked={iv.why} what="{kind} {shown}" done="{shown} is imported into your registry." />
   <Cli s={cli} mcp="pacto_block_plan" />
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}

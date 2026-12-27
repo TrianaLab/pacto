@@ -23,17 +23,15 @@ it('lists the teams Pacto reads, starts at your team, refuses one that does not 
   scope.teams = ['data'];
   const check = reads(['data', 'growth', 'payments']);
   const host = document.createElement('div'); document.body.append(host);
-  const props = $state({ value: '', ok: true });
-  apps.push(mount(EntityPick, { target: host, props: { kind: 'team', label: 'Owner', get value() { return props.value; }, set value(v) { props.value = v; }, get ok() { return props.ok; }, set ok(v) { props.ok = v; } } }));
+  const props = $state({ value: '' });
+  apps.push(mount(EntityPick, { target: host, props: { kind: 'team', label: 'Owner', get value() { return props.value; }, set value(v) { props.value = v; } } }));
   await settle();
   expect(props.value, 'your own team first').toBe('data');
   expect([...host.querySelectorAll('datalist option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['data', 'growth', 'payments']);
   const inp = host.querySelector<HTMLInputElement>('[data-entity-pick="team"]')!;
   inp.value = 'nope'; inp.dispatchEvent(new Event('input', { bubbles: true })); await settle();
-  expect(props.ok, 'unchecked is never ready').toBe(false);
   await checked(); await settle();
   expect(check).toHaveBeenLastCalledWith(expect.objectContaining({ rule: 'entity', what: 'team', value: 'nope' }));
-  expect(props.ok).toBe(false);
   // round 3 W04: nothing is said mid-word; the message shows once the person leaves the field
   expect(host.querySelector('[data-code="NotFound"]'), 'no message while typing').toBeNull();
   expect(inp.getAttribute('aria-invalid')).toBeNull();
@@ -42,7 +40,6 @@ it('lists the teams Pacto reads, starts at your team, refuses one that does not 
   expect(inp.getAttribute('aria-invalid')).toBe('true');
   expect(host.querySelector('.ferr a'), 'a team is picked, never typed into being').toBeNull();
   inp.value = 'growth'; inp.dispatchEvent(new Event('input', { bubbles: true })); await checked(); await settle();
-  expect(props.ok).toBe(true);
 });
 
 it('offers the create path where a person may create one, and a disabled field is never checked', async () => {

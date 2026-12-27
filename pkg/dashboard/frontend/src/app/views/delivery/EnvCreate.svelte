@@ -102,8 +102,9 @@
     required('svc', svc, 'the service that declares it', life === 'temporary'), ...svcC.rules, required('exp', exp, 'its expiry', life === 'temporary'), ...teamC.rules]));
   // a temporary environment's first mistake, said under its fields, with its code (ParameterRequired for a missing one)
   const TMP = ['svc', 'exp', 'team', 'tmp'];
-  const tmpWhy = $derived(v.reasons.find((r) => TMP.includes(r.field)));
-  const tmpCode = $derived(tmpWhy ? [...svcC.at(tmpWhy.field), ...teamC.at(tmpWhy.field), ...fc.at(tmpWhy.field)][0]?.code ?? 'ParameterRequired' : '');
+  // (the result's own words at its field: H1, never a reason picked out and reshaped here)
+  const tmpAt = $derived(TMP.find((f) => v.of(f)) ?? '');
+  const tmpCode = $derived(tmpAt ? [...svcC.at(tmpAt), ...teamC.at(tmpAt), ...fc.at(tmpAt)][0]?.code ?? 'ParameterRequired' : '');
   const problems = $derived(v.reasons);
   // R13-30 (RC69): the team that owns a persistent environment, read from the kind owners the session serves (the platform
   // map's), the fact both lifetimes state
@@ -135,9 +136,9 @@
 
 {#snippet tmpFields()}
   <EntityPick kind="service" label="Service that declares it" bind:value={svc} check={svcC} field="svc" disabled={!!edit} hint="A temporary environment is a field of this service's contract." attrs={{ 'data-envc-svc': '1' }} oninput={() => flow.reset()} />
-  <label class="fld"><span>Expires</span><input type="datetime-local" data-envc-exp="1" bind:value={exp} oninput={() => flow.reset()}><small>Pacto removes what runs in it at this time, in your time zone.</small></label>
+  <label class="fld"><span>Expires</span><input type="datetime-local" data-envc-exp="1" bind:value={exp} oninput={() => flow.reset()} aria-invalid={v.invalid('exp', !!exp || !!edit)}><small>Pacto removes what runs in it at this time, in your time zone.</small></label>
   <EntityPick kind="team" blank label="Owner team" bind:value={team} check={teamC} field="team" disabled={!!edit} placeholder={edit ? 'the service owner' : 'leave empty for the service owner'} attrs={{ 'data-envc-owner': '1' }} oninput={() => flow.reset()} />
-  {#if tmpWhy && (svc || exp || edit || tmpWhy.field === 'tmp')}<p class="ferr" role="alert" data-code={tmpCode}>{tmpWhy.why}</p>{/if}
+  {#if tmpAt && (svc || exp || edit || tmpAt === 'tmp')}<p class="ferr" role="alert" data-code={tmpCode}>{v.of(tmpAt)}</p>{/if}
 {/snippet}
 {#if edit}<div class="envp envcr" data-envc="edit" use:form={v}>
   <h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Change {edit.name} <span class="more">temporary environment of {edit.service}</span></h3>

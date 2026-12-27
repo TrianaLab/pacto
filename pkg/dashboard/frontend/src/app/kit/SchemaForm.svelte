@@ -230,7 +230,7 @@
     // where the values sit in a plan, when not values. (a binding's adapters.<env>.values.): refusals at prefix+field show there
     at?: string;
     // the refusals a plan answered, for a form that runs no check of its own (check null)
-    given?: Refusal[] | null;
+    given?: readonly { code: string; path?: string; message: string }[] | null;
   };
   let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after, eager = false, quiet = false, proposed = false, published, at: atPath, given = null, addable, adddep }: Props = $props();
   const changedFrom = (k: string) => (published && k in published && String(vals[k] ?? '') !== published[k] ? published[k] : null);
@@ -256,7 +256,6 @@
   // a required field the person has not reached yet is marked, not refused: ParameterRequired shows once they set a value
   // or the form arrived with values (a shared link, Back from Review), never on a fresh form or one the page proposed (catalog-02)
   let touched = $state(untrack(() => eager || (!proposed && Object.values(vals).some((v) => v != null && v !== ''))));
-  const shown = (r: Refusal) => touched || r.code !== 'ParameterRequired';
   // a field's label (flow audit B6): its schema title when the schema gives one, else its key in words; a refusal that
   // names a key reads the same label
   const titled = (k: string) => all.find((l) => l.k === k || l.k.endsWith('.' + k))?.s.title || labelOf(k);
@@ -274,19 +273,24 @@
     const run = check, g = given;
     if (run) void sig; // a plan's refusals answer the values held when they arrive, never values typed after
     const values = untrack(() => valuesOf(schema, vals));
-    const plan = run ? () => run(values) : g ? () => Promise.resolve(g) : null;
+    const plan = run ? () => run(values) : g ? () => Promise.resolve([...g]) : null;
     return plan && (() => plan().then((r) => { judged = flat(values); return r; }));
-  }, (p) => (p.startsWith(prefix) ? p.slice(prefix.length) : ''));
-  const refusals = $derived(fc.refusals as Refusal[] | null);
+  }, (p0) => { const p = p0.replace(/\[\d+\]$/, ''); return keys.has(p) ? p.slice(prefix.length) : belongs(p) ? '' : `\u0000${p}`; });
   const failed = $derived(check ? fc.failed : '');
   // a refusal at one of this form's fields shows there, while its value is the one it judged; one at none of them shows
   // above the fields, in the form of the values set once (an environment's form shows only its own)
   const fresh = (k: string) => (judged[k] ?? '') === String(vals[k] ?? '').trim();
-  const at = (k: string) => fc.at(k).filter((r) => fresh(k) && shown(r as Refusal)) as Refusal[];
+  // (H2) the refusals are never filtered: each shows at the one field its path names, at the form ('') when it names none
+  // of its fields, or at another form's (another environment's) key no field here reads; a field whose value changed
+  // since it was judged, or a required field not reached yet (only ParameterRequired at it), shows nothing meanwhile
+  // (quiet: the page says the missing ones itself, with its way to them)
+  const unreached = (rs: readonly Refusal[]) => (quiet || !touched) && rs.every((r) => r.code === 'ParameterRequired');
+  const at = (k: string) => (fresh(k) && !unreached(fc.at(k) as Refusal[]) ? fc.at(k) : []) as Refusal[];
   // a field's one validation result: the plan check's refusals at it
-  const fv = (k: string) => fieldResult(k, fc.at(k).filter((r) => fresh(k) && shown(r as Refusal)));
+  const fv = (k: string) => fieldResult(k, at(k));
   const keys = $derived(new Set(all.map((l) => prefix + l.k)));
-  const loose = $derived((refusals ?? []).filter((r) => shown(r) && !keys.has(r.path) && (env || atPath ? r.path.startsWith(prefix) : !r.path.startsWith('environments['))));
+  const belongs = (p: string) => (env || atPath ? p.startsWith(prefix) : !p.startsWith('environments['));
+  const loose = $derived((unreached(fc.at('') as Refusal[]) ? [] : fc.at('')) as Refusal[]);
   const eid = (k: string) => 'sf-e-' + (env ? env + '-' : '') + k.replace(/\W+/g, '-');
   const tunable = (s: JsonSchema) => s['x-pacto-tier'] === 'tunable';
   const lo = (s: JsonSchema) => s.minimum ?? s.exclusiveMinimum;
@@ -313,7 +317,7 @@
       <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''}</span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleSaid(exampleOf(l.k, s))} autocomplete="off" spellcheck="false" aria-invalid={fv(l.k).invalid(l.k)} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
       {#if isCron(l.k, s) && cronWords(vals[l.k] ?? '')}<p class="more" data-sf-cron={l.k}>{cronWords(vals[l.k] ?? '')}</p>{/if}
     {/if}
-    {#each er.filter((r) => !(quiet && r.code === 'ParameterRequired')) as r, i (i)}{@const raw = rawOf(r, titled)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, titled)}</p>{#if raw}<details class="sf-raw" data-sf-raw={l.k}><summary>Code</summary><code class="mono">{raw}</code></details>{/if}{/each}{@render after?.(l.k, s)}
+    {#each er as r, i (i)}{@const raw = rawOf(r, titled)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, titled)}</p>{#if raw}<details class="sf-raw" data-sf-raw={l.k}><summary>Code</summary><code class="mono">{raw}</code></details>{/if}{/each}{@render after?.(l.k, s)}
     </div>
   {/snippet}
   {#each split.shown as l (l.k)}{@render field(l)}{/each}

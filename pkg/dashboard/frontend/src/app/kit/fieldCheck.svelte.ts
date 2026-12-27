@@ -31,6 +31,10 @@ async function answer(plan: PlanCheck): Promise<{ refusals: FieldRefusal[] } | {
 export const ruleCheck = (rule: FieldCheckBody['rule'], what: string, value: string, path: string, o: { held?: readonly string[]; new?: boolean } = {}): PlanCheck => () =>
   checkField({ rule, what, value, path, ...(o.held?.length ? { held: [...o.held] } : {}), ...(o.new ? { new: true } : {}) }).then((r) => r.refusals ?? []);
 
+// refusalsAt: the refusals a check answered that a form shows at one field (field maps a refusal's path to the form's
+// field key): the one narrowing of an answer, so every refusal shows at exactly one place and none is dropped (FieldCheck.at)
+export const refusalsAt = <R extends { path?: string }>(refusals: readonly R[], field: (path: string) => string, f: string): R[] => refusals.filter((r) => field(r.path ?? '') === f);
+
 // fieldResult: one field's result from the refusals the check answered at it (SchemaForm's), so the field states its
 // invalidity through the same result API as a form
 export const fieldResult = (field: string, refusals: readonly { message: string }[]): Validation => validation(refusals.map((r): Rule => [field, true, r.message]));
@@ -55,12 +59,15 @@ export class FieldCheck {
   }
   get pending() { return this.#pending; }
   // the refusals at one field
-  at(f: string): FieldRefusal[] { return (this.refusals ?? []).filter((r) => this.field(r.path ?? '') === f); }
+  at(f: string): FieldRefusal[] { return refusalsAt(this.refusals ?? [], this.field, f); }
   of(f: string): string { return this.at(f)[0]?.message ?? ''; }
   invalid(f: string, shown = true): 'true' | undefined { return this.of(f) && shown ? 'true' : undefined; }
   // the form's one validation result: every refusal at its field, and a check still running or failed as the form's own
   get result(): Validation { return validation(this.rules); }
-  get rules(): Rule[] {
-    return [['', this.pending, CHECKING], ['', !!this.failed, unchecked(this.failed)], ...(this.refusals ?? []).map((r): Rule => [this.field(r.path ?? ''), true, r.message])];
+  get rules(): Rule[] { return [['', this.pending, CHECKING], ...this.refused]; }
+  // refused: what the check answered so far (its refusals, a check that failed), without one still running: for a confirm
+  // that runs the server's plan of the same values itself (Review), so a check in flight is no reason to wait on it there
+  get refused(): Rule[] {
+    return [['', !!this.failed, unchecked(this.failed)], ...(this.refusals ?? []).map((r): Rule => [this.field(r.path ?? ''), true, r.message])];
   }
 }

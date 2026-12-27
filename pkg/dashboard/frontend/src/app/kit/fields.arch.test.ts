@@ -108,14 +108,18 @@ it('the provenance detector reads roles, never names', () => {
   expect(run(`${head} const held = ['a']; const v = $derived(validation([['n', held.includes(x), 'taken'], ['n', x === 'b', 'no']]));</script><div use:form={v}></div>`)).toEqual(["['n', held.includes(x), 'taken']", "['n', x === 'b', 'no']"]);
   // a map of hand errors made rules is unproven, and so is an aria-invalid read from a flag
   expect(run(`${head} const err: Record<string, string> = {}; const v = $derived(validation(Object.entries(err).map(([k, w]) => [k, true, w])));</script><input aria-invalid={x ? 'true' : undefined}>`)).toHaveLength(2);
-  // a FieldCheck's rules mapped into new tuples can carry a verdict of the form's own: unproven; narrowed (filter), proven
+  // a FieldCheck's rules mapped into new tuples can carry a verdict of the form's own, and filtered they can drop a refusal
+  // (H2: the CHECKING rule dropped, so a value still being checked read ready): both unproven; its own at() is the narrowing
   expect(run(`${head} const fc = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...fc.rules.map(([f, , w]): [string, unknown, string] => [f, x === 'b', w])]));</script><div use:form={v}></div>`)).toHaveLength(1);
-  expect(run(`${head} const fc = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...fc.rules.filter((r) => r[0] !== '')]));</script><div use:form={v}><input aria-invalid={fc.invalid('n')}></div>`)).toEqual([]);
+  expect(run(`${head} const fc = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...fc.rules.filter((r) => r[0] !== '' || !fc.pending)]));</script><div use:form={v}><input aria-invalid={fc.invalid('n')}></div>`)).toEqual(["...fc.rules.filter((r) => r[0] !== '' || !fc.pending)"]);
+  expect(run(`${head} const fc = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...fc.rules]));</script><div use:form={v}><input aria-invalid={fc.invalid('n')}></div><p class="ferr">{fc.of('n')}</p>`)).toEqual([]);
   // presence of each of a list of fields (a spread of X.map(cb) whose callback is one required() call) is proven, and so is a
   // rule list a local function returns, made only of required(); a membership hidden in such a list is not
   expect(run(`${head} const keys = ['a', 'b']; const vals: Record<string, string> = {}; const v = $derived(validation([...keys.map((k) => required(k, vals[k], k))]));</script><div use:form={v}></div>`)).toEqual([]);
   expect(run(`${head} const needs = (on: boolean) => [required('n', x, 'a name', on)]; const v = $derived(validation([...needs(true)])); const w = $derived(validation(needs(false)));</script><div use:form={v}></div><div use:form={w}></div>`)).toEqual([]);
   expect(run(`${head} const held = ['a']; const needs = () => [required('n', x, 'a name'), ['n', held.includes(x), 'taken']]; const v = $derived(validation([...needs()]));</script><div use:form={v}></div>`)).toEqual(['...needs()']);
+  // survivor 3: required() is presence of a value a person gives; a flag turned into its value hides a verdict of the form's own
+  expect(run(`${head} let filtered = $state(false); const v = $derived(validation([required('n', filtered ? 'filtered' : '', 'a filter first')]));</script><div use:form={v}></div>`)).toEqual(["required('n', filtered ? 'filtered' : '', 'a filter first')"]);
   // a FieldCheck handed in by a prop (typed FieldCheck) is the one validator too
   expect(run(`<script lang="ts">import { FieldCheck } from '../kit/fieldCheck.svelte.ts'; let { check }: { check: FieldCheck } = $props();</script><input aria-invalid={check.invalid('v')}>`)).toEqual([]);
 });
@@ -132,9 +136,52 @@ it('the provenance detector follows a verdict handed to a child component, by ro
   expect(run(`${head} const mine = $derived(v ? [] : [{ code: 'ParameterRequired', path: 'v', message: 'fill it in' }]);</script><Kid anyName={mine} />`)).toEqual(['Kid anyName={mine}']);
   // a FieldCheck's refusals, or the refusals of the plan the submit plans with, are the server's
   expect(run(`${head} const fc = new FieldCheck(() => ruleCheck('name', 'team', v, 'v'));</script><Kid anyName={fc.refusals} />`)).toEqual([]);
-  expect(run(`${head} const flow = createBlockFlow(() => []); const errs = $derived(flow.errs);</script><Kid anyName={[...errs.map((e) => e)]} />`)).toEqual([]);
+  expect(run(`${head} const flow = createBlockFlow(() => []); const errs = $derived(flow.errs);</script><Kid anyName={errs} />`)).toEqual([]);
+  // H1: the plan's refusals mapped (the agent hints stripped, a message rewritten) or joined with the form's own are no
+  // longer the plan's answer
+  expect(run(`${head} const flow = createBlockFlow(() => []); const errs = $derived(flow.errs);</script><Kid anyName={[...errs.map((e) => ({ ...e, message: e.message.slice(0, 9) }))]} />`)).toHaveLength(1);
+  expect(run(`${head} const flow = createBlockFlow(() => []);</script><Kid anyName={flow.errs.concat([{ code: 'X', path: 'v', message: 'mine' }])} />`)).toHaveLength(1);
   // a value the child hands the server (who) and a field's name (label) carry no verdict
   expect(run(`${head}</script><Kid who={v ? 'a' : 'b'} label={v} />`)).toEqual([]);
+});
+
+// H3: a verdict of any shape is followed by role, whatever it is called: words a child shows as the reason its confirm is
+// off (offWhy's why), what a field's error line draws (class ferr, data-ferr), and a verdict a child binds out to its host
+it('the provenance detector follows every verdict shape by role: a confirm\'s reason, an error line, a bound verdict (H3)', () => {
+  const KIT = ['kit/fieldCheck.svelte.ts', 'kit/validation.ts', 'kit/keep.ts', 'kit/kit.ts', 'data/errors.ts', 'data/flows/reads.ts', 'data/blockFlow.svelte.ts'].map((f) => ({ path: join(SRCDIR, 'app', f), src: readFileSync(join(SRCDIR, 'app', f), 'utf8') }));
+  const gate = { path: join(SRCDIR, 'app', 'views', 'Gate.svelte'), src: `<script lang="ts">import { offWhy } from '../kit/kit.ts'; let { stop = '', what = '' }: { stop?: string; what?: string } = $props(); const why = $derived(offWhy([stop, stop], [!what, 'Name it first.']));</script><button class="btn primary" disabled={!!why}>Publish {what}</button><span>{why}</span>` };
+  const run = (path: string, src: string, more: { path: string; src: string }[] = []) => verdictHits([...KIT, gate, ...more, { path: join(SRCDIR, 'app', 'views', path), src }]).unproven.map((h) => h.what);
+  const head = `<script lang="ts">import Gate from './Gate.svelte'; import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; import { validation, required } from '../kit/validation.ts'; import { createBlockFlow } from '../data/blockFlow.svelte.ts'; let v = $state('');`;
+  // a reason handed to a child that shows it as its confirm's reason: the host's own words are a verdict, whatever the
+  // prop is called; the server's answer or a presence rule's (required()) words are proven; what it names (what) is data
+  expect(run('P1.svelte', `${head} const ok = $state(true);</script><Gate stop={ok ? '' : 'Pick a team Pacto reads first.'} what={v} />`)).toEqual(["Gate stop={ok ? '' : 'Pick a team Pacto reads first.'}"]);
+  expect(run('P2.svelte', `${head} const fc = new FieldCheck(() => ruleCheck('name', 'team', v, 'v')); const w = $derived(validation([required('v', v, 'a team'), ...fc.rules]));</script><Gate stop={w.why} what={v} />`)).toEqual([]);
+  // a hand error list drawn in a field's error line, however it is shaped; the check's own answer there is proven
+  expect(run('P3.svelte', `${head} const errs = $derived(v ? [] : [{ step: 1, msg: 'Pick one first.' }]);</script>{#each errs as e (e.msg)}<p class="ferr">{e.msg}</p>{/each}`)).toEqual(['drawn as a refusal: e.msg']);
+  expect(run('P4.svelte', `${head} const flow = createBlockFlow(() => []);</script>{#each flow.errs as e (e.message)}<p data-ferr="x"><span>{e.message}</span></p>{/each}`)).toEqual([]);
+  // a verdict a child binds out, changed on the way (a presence of its own beside the check), is a second verdict path
+  expect(run('P5.svelte', `<script lang="ts">import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; let { value = '', ok = $bindable(true) }: { value?: string; ok?: boolean } = $props(); const fc = new FieldCheck(() => ruleCheck('entity', 'team', value, 'v')); $effect(() => { ok = fc.result.ok && !!value.trim(); });</script><input aria-invalid={fc.invalid('v')}>`)).toEqual(['bound out: ok = fc.result.ok && !!value.trim()']);
+});
+
+// H4: an editable form is any region whose input reaches a write or a plan (the one write path, a plan flow, a write or
+// plan operation of the API), whatever wraps it: only bind:value beside a ChangeFlow is one too. Each of its fields states
+// its invalidity from the one validator, and each such form is in the parity enumeration (fieldCheck.parity.test.ts).
+it('every field whose input reaches a write or a plan takes its error from the one validator (H4)', () => {
+  const { regions, forms } = verdictHits(allSrc(SRCDIR).map((p) => ({ path: p, src: readFileSync(p, 'utf8') })));
+  expect(regions.length, 'the detector sees the fields that reach a write or a plan').toBeGreaterThan(40);
+  expect(regions.filter((r) => !r.bound).map((r) => `${r.at} ${r.what}`), 'give each field aria-invalid={<check>.invalid(<field>)} from a FieldCheck (the plan or field-check answer) or required(), or data-field inside use:form').toEqual([]);
+  for (const r of regions) expect(forms, r.at).toContain(r.at.replace(/:\d+$/, ''));
+}, 120_000);
+
+it('the region detector finds a write form by role: bind:value into the change a flow plans, never by a name (H4)', () => {
+  const KIT = ['kit/fieldCheck.svelte.ts', 'kit/validation.ts', 'kit/keep.ts', 'data/errors.ts', 'data/flows/reads.ts', 'data/blockFlow.svelte.ts', 'data/write.ts'].map((f) => ({ path: join(SRCDIR, 'app', f), src: readFileSync(join(SRCDIR, 'app', f), 'utf8') }));
+  const run = (src: string) => verdictHits([...KIT, { path: join(SRCDIR, 'app', 'views', 'AnyName.svelte'), src }]).regions.map((r) => `${r.what} ${r.bound}`);
+  const head = `<script lang="ts">import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; import { createBlockFlow } from '../data/blockFlow.svelte.ts'; let to = $state(''); let q = $state('');`;
+  // a field bound into the change a flow plans is a write form's field: unbound it is caught, bound to a check it passes
+  expect(run(`${head} const flow = createBlockFlow(() => [{ kind: 'service', name: 'a', edit: { range: to.trim() } }]);</script><input bind:value={to}><input bind:value={q}>`)).toEqual(['<input> false']);
+  expect(run(`${head} const flow = createBlockFlow(() => [{ kind: 'service', name: 'a', edit: { range: to.trim() } }]); const fc = new FieldCheck(() => ruleCheck('version', 'a', to, 'to'));</script><input bind:value={to} aria-invalid={fc.invalid('to')}>`)).toEqual(['<input> true']);
+  // a value that reaches no write or plan (a filter of what the page shows) makes no editable form
+  expect(run(`${head} const shown = $derived(q.toLowerCase());</script><select bind:value={q}><option>a</option></select>{shown}`)).toEqual([]);
 });
 
 it('the detector fires on a hand-written rule wherever a verdict is made, never by a name', () => {

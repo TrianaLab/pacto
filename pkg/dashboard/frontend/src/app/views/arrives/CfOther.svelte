@@ -5,13 +5,14 @@
   import { figAttrs } from '../../data/figures.ts';
   import { agentProposes, agentReadsOnly } from '../../data/flows/states.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
-  import { failing, idKey, idSaid } from '../../data/flows/states.ts';
+  import { idKey, idSaid } from '../../data/flows/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import * as drafts from '../../data/draftStore.ts';
   import Act from '../../kit/Act.svelte';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
-  import { valueOr, required } from '../../kit/validation.ts';
-  import { FieldCheck, ruleCheck, CHECKING } from '../../kit/fieldCheck.svelte.ts';
+  import { valueOr, required, validation, form } from '../../kit/validation.ts';
+  import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
+  import type { Snippet } from 'svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { proposalOf } from '../../kit/propose.ts';
   import { PLATFORM, actor } from '../../../lib/session.svelte.ts';
@@ -27,7 +28,9 @@
   import type { CodeSpec, PromptSpec } from '../../ui.svelte.ts';
 
   // What the page's rail and Code show for this draft: CfView draws them beside the steps.
-  export type CfOtherRail = { code: CodeSpec; sum: string; sees: string; creates: string[]; createsHead: string; avail: string; checks: [string, boolean][]; errs: { step: number; f: string; msg: string }[]; spec: PromptSpec };
+  // R15-forms (H3): the checks and the summary line are snippets drawn here from the steps' one result, so no verdict is
+  // bound out to the page; checks takes the page's jump to a step's field
+  export type CfOtherRail = { code: CodeSpec; sum: Snippet; sees: string; creates: string[]; createsHead: string; avail: string; checks: Snippet<[(st: number, f: string) => void]>; spec: PromptSpec };
   type Props = { goal: 'agent'; kind: string; step: number; map?: PlatformMap; rail?: CfOtherRail | null };
   let { goal, kind, step, map = null, rail = $bindable(null) }: Props = $props();
   // the agent accesses already published, read once: an identity one of them names is flagged on step 3 (R4-34), and a grant
@@ -68,26 +71,17 @@
   const suggested = $derived(`agents-${agentProposes(d) ? 'propose' : 'read-only'}`);
   const nm = $derived(valueOr(d.name, suggested));
 
-  // the mistakes a draft has, each with the step that fixes it
-  type Err = { step: number; f: string; code: string; msg: string };
-  // R15-forms (RC05): the name is judged by the server's name rule (POST /api/field-check) as it is typed
+  // R15-forms (RC05): the name is judged by the server's name rule (POST /api/field-check) as it is typed, and the
+  // identities are present (required(), the one client rule): the steps' one result, each reason at the step that sets it
   const nfc = new FieldCheck(() => ruleCheck('name', 'agent access', nm, 'name'));
-  // the draft's mistakes: the server's name check (a check still running or failed is the name's), and the identities
-  // present (required(), the one client rule)
-  const idsNeed = $derived(required('ids', d.ids, 'at least one agent identity'));
-  const checking = $derived(nfc.pending);
-  const errs = $derived.by(() => {
-    const out: Err[] = [];
-    if (checking || nfc.failed) out.push({ step: 1, f: 'name', code: '', msg: nfc.failed ? nfc.result.why : CHECKING });
-    for (const r of nfc.at('name')) out.push({ step: 1, f: 'name', code: r.code, msg: r.message });
-    if (idsNeed[1]) out.push({ step: 3, f: 'ids', code: 'ParameterRequired', msg: idsNeed[2] });
-    return out;
-  });
+  const wv = $derived(validation([...nfc.rules, required('ids', d.ids, 'at least one agent identity')]));
+  const stepOf = (f: string) => (f === 'ids' ? 3 : 1);
   const kindWord = $derived(kind.replace(/-/g, ' '));
-  const fe = (f: string) => errs.find((e) => e.f === f && (tried[e.step] || touched[f]));
   let tried = $state<Record<number, boolean>>({});
   let touched = $state<Record<string, boolean>>({});
-  const next = () => { const bad = errs.filter((e) => e.step === step); if (bad.length) { tried[step] = true; return; } location.hash = href(step + 1); };
+  const shows = (f: string) => !!(tried[stepOf(f)] || touched[f]);
+  const stepWhy = (n: number) => wv.reasons.find((r) => stepOf(r.field) === n)?.why ?? '';
+  const next = () => { if (stepWhy(step)) { tried[step] = true; return; } location.hash = href(step + 1); };
 
   // The block the draft plans: agent access is one agent-access document. Nothing Pacto invents beyond the draft's fields.
   type Change = { kind: string; name: string; values: Record<string, unknown> };
@@ -121,7 +115,7 @@
   const preview = () => flow.preview().finally(() => { plannedAt = localTime(Date.now()); planN++; });
   const sig = $derived(JSON.stringify(changes));
   let planned = '';
-  $effect(() => { if (step === 4 && !errs.length && sig !== planned) { planned = sig; void preview(); } });
+  $effect(() => { if (step === 4 && wv.ok && sig !== planned) { planned = sig; void preview(); } });
   const decls = $derived(plans.filter((p) => p.plan?.declarations).map((p) => `# ${p.c.kind} ${p.c.name}\n${p.plan!.declarations}`).join('\n'));
   const what = $derived(`Agents with ${nm} ${agentReadsOnly(d) ? 'read services, impact and status.' : 'draft and propose changes; a person approves each one. Publishing needs a second person to approve.'}`);
   // the one planned change in sentences (R5-03, RC64): every value the steps collected, each once
@@ -135,8 +129,7 @@
   const kw = 'agent access';
   // R5-12 (RC05): the rail's checks are the same validation result Continue reads, never a count that passes while
   // Continue is off
-  const checks = $derived<[string, boolean][]>([['A name a grant can carry', !errs.some((e) => e.f === 'name')], ['At least one agent identity', !errs.some((e) => e.f === 'ids')], ['Widening needs a second person', true]]);
-  const bad = $derived(failing(checks).length > 0);
+  const railAny = $derived(wv.reasons.some((r) => shows(r.field)));
   const draftYaml = $derived(changes.map((c) => `# ${c.kind} ${c.name}\n${toYaml({ kind: c.kind, name: c.name, values: c.values })}`).join('\n---\n'));
   const railSpec = $derived(promptOf({ kind: `${kw} (draft)`, name: d.name || '(unnamed)', goal: `Create the ${kw} ${d.name || '(unnamed)'} in Pacto exactly as drafted below`,
     ev: [`Context: step ${step} of 4 (${CF_STEPS[step - 1] ?? 'Done'})`, `Draft:\n${draftYaml.split('\n').map((l) => '  ' + l).join('\n')}`], cmd: `pacto block plan ${kind}/${d.name || '<name>'}`, mcp: 'pacto_block_plan, then pacto_block_publish',
@@ -144,12 +137,12 @@
   $effect(() => {
     rail = {
       code: { title: `${kw} ${nm}`, ref: '', cmd: `pacto block plan ${kind}/${d.name || '<name>'}`, mcp: 'pacto_block_plan', files: [{ name: `${nm}.yaml`, kind: decls ? 'declarations the plan publishes' : 'the change the plan sends', text: decls || draftYaml }] },
-      sum: `${nm} · ${bad ? 'to do' : '✓ every check passes'}`,
+      sum: railSum,
       sees: `Agents can ${agentReadsOnly(d) ? 'read services, impact and status' : 'draft and propose changes; people approve each one'}.`,
       createsHead: 'Pacto creates',
       creates: [same ? `Adds to the agent access ${nm}` : `Agent access ${nm}`, `Acts in ${envSaid}`, `${AGENT_LEVELS[d.mode as AgentLevel]?.[0] ?? d.mode}: ${AGENT_LEVELS[d.mode as AgentLevel]?.[1] ?? AGENT_LEVELS.read[1]}`],
       avail: envSaid,
-      checks, errs: errs.filter((e) => tried[e.step] || touched[e.f]), spec: railSpec,
+      checks: railChecks, spec: railSpec,
     };
   });
   const spec = $derived(promptOf({ kind, name: d.name || kind, goal: `Plan a new ${kind}`, cmd: `pacto block plan ${kind}/${d.name || '<name>'}`, mcp: 'pacto_block_plan',
@@ -159,15 +152,17 @@
 <svelte:window onhashchange={reroute} />
 <!-- R5-04 (RC50): step 4 is the one Review and publish (ChangeFlow), its result named from the planned change -->
 {#snippet review()}
-  {#if !published && errs.length}<div class="cf-block" id="cf-blk">{#each errs as e (e.f)}<p>{e.msg}<span class="cf-code" data-code={e.code}></span> <a href={href(e.step)}>Go to step {e.step}</a></p>{/each}</div>{/if}
-  <ChangeFlow {flow} owner={PLATFORM} kind="agent-access" name={nm} what={nm} home="#/settings/agents" {sentences} steps={false} notes={[what]} blocked={errs[0] ? `Fix this first: ${errs[0].msg}` : ''} done={same ? `${added.join(', ') || 'Nothing new'} can use the agent access ${nm}.` : `The agent access ${nm} is published.`} after={{ text: 'Every agent access is listed in Settings › Agents.', href: back, act: backLabel }}>
+  {#if !published && !wv.ok}<div class="cf-block" id="cf-blk">{#each wv.reasons as e (e.field)}<p><span data-ferr="">{e.why}</span><span class="cf-code" data-code={nfc.at(e.field)[0]?.code ?? (e.field ? 'ParameterRequired' : '')}></span> <a href={href(stepOf(e.field))}>Go to step {stepOf(e.field)}</a></p>{/each}</div>{/if}
+  <ChangeFlow {flow} owner={PLATFORM} kind="agent-access" name={nm} what={nm} home="#/settings/agents" {sentences} steps={false} notes={[what]} blocked={wv.why} done={same ? `${added.join(', ') || 'Nothing new'} can use the agent access ${nm}.` : `The agent access ${nm} is published.`} after={{ text: 'Every agent access is listed in Settings › Agents.', href: back, act: backLabel }}>
     {#snippet edit()}{#if plannedAt && !busy}<p class="more" role="status" data-cfplanned>Plan {planN}, made at {plannedAt}.</p>{/if}<div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={href(3)}>Back to where and who</a></span><span class="cf-nav-r"><AgentPrompt {spec} /></span></div>{/snippet}
   </ChangeFlow>
 {/snippet}
-{#snippet ferr(f: string)}{@const e = fe(f)}<p class="ferr cf-err" id="cf-e-{f}" hidden={!e} data-code={e?.code}>{#if e}{e.msg}{/if}</p>{/snippet}
+{#snippet ferr(f: string)}{@const m = shows(f) ? wv.of(f) : ''}<p class="ferr cf-err" id="cf-e-{f}" hidden={!m} data-code={m ? nfc.at(f)[0]?.code ?? 'ParameterRequired' : undefined}>{m}</p>{/snippet}
+{#snippet railSum()}{nm} · {wv.ok ? '✓ every check passes' : 'to do'}{/snippet}
+{#snippet railChecks(jump: (st: number, f: string) => void)}<section class="cf-p cf-checks"><h2 class="h4">Checks</h2><p class={railAny ? 'bad' : 'ok'}>{#if railAny}<span class="g g-err" aria-hidden="true">✕</span> Things to fix{:else}<span class="g g-ok" aria-hidden="true">✓</span> {wv.ok ? 'Every check passes' : 'The other checks pass; some wait for your choices'}{/if}</p>{#if railAny}<ul class="cf-res">{#each wv.reasons as e (e.field)}{#if shows(e.field)}<li><button type="button" class="linkish" data-cfjump="{stepOf(e.field)}|{e.field}" onclick={() => jump(stepOf(e.field), e.field)}><span data-ferr="">{e.why}</span></button></li>{/if}{/each}</ul>{/if}</section>{/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="cf-other" style="display: contents" oninput={input} onchange={input} onclick={(e) => { if ((e.target as Element).closest('button')) input(); }}>
+<div class="cf-other" style="display: contents" use:form={wv} oninput={input} onchange={input} onclick={(e) => { if ((e.target as Element).closest('button')) input(); }}>
 {#if d.edit && !published}<div class="callout" role="status"><b>Editing {kindWord} {d.edit}</b> Changes plan the published {kindWord} again. <button type="button" class="btn sm" data-cfstopedit="1" onclick={() => { d = fresh(); location.hash = cfHref(goal, 1); }}>Stop editing</button></div>{/if}
 {#if published}{@render review()}
 {:else if step === 1}
@@ -178,7 +173,7 @@
     <h2 id="cf-h" tabindex="-1">Limit it</h2>
     <fieldset class="fld"><legend>Environments it may act in</legend>{#each rungs as r (r)}<label class="chk"><input type="checkbox" data-cfagenv={r} checked={d.envs.includes(r)} onchange={(e) => (d.envs = e.currentTarget.checked ? [...d.envs, r] : d.envs.filter((x) => x !== r))}> {r}</label>{:else}<p class="more">{map ? EMPTY_LINE.envs : 'Pacto could not read the environments: unknown, not none.'}</p>{/each}<small>From the platform map. With none chosen it acts in every environment its tools reach; choose some to limit it</small></fieldset>
 {:else if step === 3}
-    <h2 id="cf-h" tabindex="-1">Who may connect</h2><label class="fld"><span>Agent identities</span><input data-cff="ids" bind:value={d.ids} oninput={() => (touched.ids = true)} placeholder="system:serviceaccount:agents:reviewer" autocomplete="off" spellcheck="false" aria-describedby="cf-e-ids"><small>The name an agent signs in as, exactly as your sign-in provider (the OIDC issuer Pacto trusts) writes it in the token's subject: a Kubernetes service account reads system:serviceaccount:&lt;namespace&gt;:&lt;name&gt;. Separate several with commas. An agent acting for a person still gets only these tools. <a href={docsAt('mcp-integration.md', 'pick-what-the-agent-may-do')} target="_blank" rel="noopener" data-cf-agent-docs>How agent access works</a></small></label>{@render ferr('ids')}
+    <h2 id="cf-h" tabindex="-1">Who may connect</h2><label class="fld"><span>Agent identities</span><input data-cff="ids" bind:value={d.ids} oninput={() => (touched.ids = true)} aria-invalid={wv.invalid('ids', shows('ids'))} placeholder="system:serviceaccount:agents:reviewer" autocomplete="off" spellcheck="false" aria-describedby="cf-e-ids"><small>The name an agent signs in as, exactly as your sign-in provider (the OIDC issuer Pacto trusts) writes it in the token's subject: a Kubernetes service account reads system:serviceaccount:&lt;namespace&gt;:&lt;name&gt;. Separate several with commas. An agent acting for a person still gets only these tools. <a href={docsAt('mcp-integration.md', 'pick-what-the-agent-may-do')} target="_blank" rel="noopener" data-cf-agent-docs>How agent access works</a></small></label>{@render ferr('ids')}
     <!-- R4-34 (RC58): an identity another agent access already names is flagged here, before Review -->
     {#each granted as g (g.id + g.grant)}<p class="callout warn" role="status" data-cf-granted={g.id}>{g.id} already has the agent access {g.grant}{g.tools ? ` (${g.tools})` : ''}. <a href="#/settings/agents">See it in Settings › Agents</a>: edit that one instead, or this grant adds to it.</p>{/each}
     {#if same}<p class="callout info" role="status" data-cf-adds={same.name} {...figAttrs('agent.identities', same.name)}>The agent access {same.name} exists already: publishing adds these identities to it, and keeps the <FactFig f={fact('agent.identities', { object: same.name })} many={'identities'} /> it names.</p>{/if}
@@ -186,5 +181,5 @@
   <h2 id="cf-h" tabindex="-1">Review and publish</h2>
   {@render review()}
 {/if}
-{#if step < 4 && !published}<div class="cf-nav"><span class="cf-nav-l">{#if step > 1}<a class="btn" href={href(step - 1)}>Back to {CF_STEPS[step - 2].toLowerCase()}</a>{/if}</span><span class="cf-nav-r"><Act action="local" class="btn primary" data-cfnext={step} why={errs.find((e) => e.step === step)?.msg ?? ''} onclick={next}>Continue to {CF_STEPS[step].toLowerCase()}</Act></span></div>{/if}
+{#if step < 4 && !published}<div class="cf-nav"><span class="cf-nav-l">{#if step > 1}<a class="btn" href={href(step - 1)}>Back to {CF_STEPS[step - 2].toLowerCase()}</a>{/if}</span><span class="cf-nav-r"><Act action="local" class="btn primary" data-cfnext={step} why={stepWhy(step)} onclick={next}>Continue to {CF_STEPS[step].toLowerCase()}</Act></span></div>{/if}
 </div>
