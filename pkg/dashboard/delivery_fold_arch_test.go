@@ -112,8 +112,9 @@ func ladderFixture(r *rand.Rand) ([]delivery.StageObject, []delivery.OperationOb
 			if r.IntN(2) == 0 {
 				o.Status.Phase = delivery.PhaseHeld
 			}
-			// a change carries verdicts of the gates its Stage runs (and a readiness check the step draws no gate for)
-			gates := []string{delivery.GateImpact, delivery.GateReadiness}
+			// a change carries verdicts of the gates its Stage runs, and checks the step draws no gate for (a suite, listed
+			// in its own name)
+			gates := []string{delivery.GateImpact, delivery.GateReadiness, delivery.GateSuites}
 			if st.Spec.Gates.ErrorBudget != nil {
 				gates = append(gates, delivery.GateErrorBudget)
 			}
