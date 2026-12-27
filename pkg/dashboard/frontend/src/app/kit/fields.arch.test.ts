@@ -216,7 +216,7 @@ it('every field whose input reaches a write or a plan takes its error from the o
 }, 120_000);
 
 it('the region detector finds a write form by role: bind:value into the change a flow plans, never by a name (H4)', () => {
-  const KIT = ['kit/fieldCheck.svelte.ts', 'kit/validation.ts', 'kit/keep.ts', 'data/errors.ts', 'data/flows/reads.ts', 'data/blockFlow.svelte.ts', 'data/write.ts'].map((f) => ({ path: join(SRCDIR, 'app', f), src: readFileSync(join(SRCDIR, 'app', f), 'utf8') }));
+  const KIT = ['kit/fieldCheck.svelte.ts', 'kit/validation.ts', 'kit/keep.ts', 'data/errors.ts', 'data/flows/reads.ts', 'data/blockFlow.svelte.ts', 'data/write.ts', 'data/draftStore.ts'].map((f) => ({ path: join(SRCDIR, 'app', f), src: readFileSync(join(SRCDIR, 'app', f), 'utf8') }));
   const run = (src: string) => verdictHits([...KIT, { path: join(SRCDIR, 'app', 'views', 'AnyName.svelte'), src }]).regions.map((r) => `${r.what} ${r.bound}`);
   const head = `<script lang="ts">import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; import { createBlockFlow } from '../data/blockFlow.svelte.ts'; let to = $state(''); let q = $state('');`;
   // a field bound into the change a flow plans is a write form's field: unbound it is caught, bound to a check it passes
@@ -224,6 +224,12 @@ it('the region detector finds a write form by role: bind:value into the change a
   expect(run(`${head} const flow = createBlockFlow(() => [{ kind: 'service', name: 'a', edit: { range: to.trim() } }]); const fc = new FieldCheck(() => ruleCheck('version', 'a', to, 'to'));</script><input bind:value={to} aria-invalid={fc.invalid('to')}>`)).toEqual(['<input> true']);
   // a value that reaches no write or plan (a filter of what the page shows) makes no editable form
   expect(run(`${head} const shown = $derived(q.toLowerCase());</script><select bind:value={q}><option>a</option></select>{shown}`)).toEqual([]);
+  // (G5) a draft edit is a write: a field whose input reaches data/draftStore.ts save or replace, directly or through a
+  // helper of the page, is a write form's field, caught unbound and passing bound to a check
+  const draft = `<script lang="ts">import { save, replace } from '../data/draftStore.ts'; import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; let to = $state('');`;
+  expect(run(`${draft} const keep = () => save('platform-map', 'm', { to }, { base: { rev: '' }, source: 'x' });</script><input bind:value={to} oninput={keep}>`)).toEqual(['<input> false']);
+  expect(run(`${draft} const keep = () => replace('platform-map', 'm', { rev: '', value: { to }, base: null, asked: null, source: 'x' });</script><input bind:value={to} oninput={keep}>`)).toEqual(['<input> false']);
+  expect(run(`${draft} const fc = new FieldCheck(() => ruleCheck('name', 'environment', to, 'to')); const keep = () => save('platform-map', 'm', { to }, { base: { rev: '' }, source: 'x' });</script><input bind:value={to} oninput={keep} aria-invalid={fc.invalid('to')}>`)).toEqual(['<input> true']);
 });
 
 it('the detector fires on a hand-written rule wherever a verdict is made, never by a name', () => {

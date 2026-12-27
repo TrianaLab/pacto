@@ -146,7 +146,8 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
   const where = (n: ts.Node) => `${rel(n.getSourceFile())}:${lineOf(n.getSourceFile(), n.getStart())}`;
   // every assignment to a symbol, for the variables a site reads
   const assigned = new Map<ts.Symbol, ts.Expression[]>();
-  const symOf = (n: ts.Node) => { let s = checker.getSymbolAtLocation(n); if (s && s.flags & ts.SymbolFlags.Alias) s = checker.getAliasedSymbol(s); return s; };
+  // a shorthand property ({ to }) reads the variable it names, never the property it makes
+  const symOf = (n: ts.Node) => { let s = ts.isShorthandPropertyAssignment(n.parent) && n.parent.name === n ? checker.getShorthandAssignmentValueSymbol(n.parent) : checker.getSymbolAtLocation(n); if (s && s.flags & ts.SymbolFlags.Alias) s = checker.getAliasedSymbol(s); return s; };
   for (const sf of program.getSourceFiles().filter(ours)) {
     const v = (n: ts.Node) => { if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(n.left)) { const s = symOf(n.left); if (s) assigned.set(s, [...(assigned.get(s) ?? []), n.right]); } ts.forEachChild(n, v); };
     v(sf);

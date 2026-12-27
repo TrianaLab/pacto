@@ -2,7 +2,8 @@
 // verdictOf) takes only a Finding, and a Finding is made here alone, from what a server route answered (a plan's note, a
 // served prerequisite): its code, its words and its next step as served. No page computes one: the brand below is a
 // symbol no other module can name, so an object literal never type-checks as a Finding (kit/readiness.typetest.ts), and
-// the provenance detector (kit/provenance.arch.test.ts) fails any cast to one and any argument here built on the client.
+// the client-finding detector (kit/verdicts.testkit.ts findings, run by kit/fields.arch.test.ts) fails any cast to one and any
+// argument here not traced to a served answer.
 import type { components } from '../../lib/generated/schema.ts';
 
 declare const SERVED: unique symbol;

@@ -127,7 +127,7 @@ describe('frontend backend-access architecture', () => {
     // drift parser. Neither may return: the generated SDK is the single wire truth.
     const files = readdirSync(join(SRC, 'lib'));
     expect(files, 'a hand-written wire DTO mirror (productTypes.ts) must not exist').not.toContain('productTypes.ts');
-    expect(files).not.toContain('productTypes.typetest.ts');
+    expect(files).not.toContain('productTypes' + '.typetest.ts');
   });
 });
 
@@ -227,4 +227,23 @@ describe('no copy space lost at a block edge', () => {
     const out = compile((await preprocess(src, keepBlockSpace)).code, { generate: 'server' }).js.code;
     for (const t of ['--> · ${', '<b>p</b> · `', '-->, `', '(c)} `', '--><b>q</b>`', '--><i>r</i>`']) expect(out).toContain(t);
   }, 30000); // the compiler import is slow on a loaded runner
+});
+
+// A guard a comment cites exists (R15-fields): a comment that names a test file as the guard of a rule names one that is
+// there, so no rule reads guarded by a test that was renamed or never written (data/served.ts cited a provenance arch
+// test that did not exist).
+describe('cited guards', () => {
+  const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : /\.(ts|svelte|mjs)$/.test(e.name) ? [join(d, e.name)] : []));
+  const all = walk(SRC);
+  const names = new Set(all.map((f) => f.split('/').pop()!));
+  // every word of the text that names a test file, by its file name (one linear split, never a backtracking scan)
+  const cited = (text: string) => text.split(/[^\w.-]+/).filter((w) => /^[\w-]+(?:\.[\w-]+)*\.(?:test|typetest|testkit)\.ts$/.test(w));
+  it('finds a cited test file that is not there (probe)', () => {
+    const gone = 'provenance.arch' + '.test.ts';
+    expect(cited(`// the provenance detector (kit/${gone}) fails it`).filter((n) => !names.has(n))).toEqual([gone]);
+  });
+  it('every test file a comment cites exists', () => {
+    const bad = all.flatMap((f) => cited(readFileSync(f, 'utf8')).filter((n) => !names.has(n)).map((n) => `${relative(SRC, f)}: ${n}`));
+    expect(bad, 'cite the guard that holds the rule, or write it').toEqual([]);
+  }, 60_000);
 });

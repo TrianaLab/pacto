@@ -100,7 +100,7 @@ export const waitsFor = (who: string) => `waits for ${teamWords(who)}`;
 // the whole plan: the findings the host was served, and every plan note the server marks a warning (R15-fields: its
 // served flag, pkg/refusal WarningNote; a proof Pacto could not read is the server's ConformanceUnknown, never a match of
 // the note's words), so nothing the plan warns of reads "found no problem"; and the viewer's outcome: a change that goes to
-// the owning team for review (sends) is ready to send for review, never ready to publish. verdict.property.test.ts drives
+// the owning team for review (sends) is ready to send for review, never ready to publish. kit/ChangeFlow.verdict.property.test.ts drives
 // every flow, role and note.
 export type PlanNote = Said & { warning?: boolean };
 export const CONFORMANCE_UNKNOWN = 'ConformanceUnknown';
