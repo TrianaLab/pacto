@@ -246,6 +246,7 @@ describe('ChangeFlow', () => {
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect(q('[data-cf-verdict]')!.getAttribute('data-cf-verdict')).toBe('warn');
     expect([...document.querySelectorAll('[data-cf-check]')].map((x) => x.textContent), 'the served words, once; a note the server does not mark is no finding').toEqual([expect.stringContaining('Conformance unknown: Pacto could not read the proofs of aws-rds 1.1.0.')]);
+    expect([...document.querySelectorAll('[data-cf-note]')].map((x) => x.textContent), 'a warning is listed once, as a finding; an advisory note stays a line').toEqual(['the platform map could not be read']);
   });
 
   it('r5 C2: a step that happens after publishing is a Next step, never a warning, and leaves the verdict ready', async () => {
