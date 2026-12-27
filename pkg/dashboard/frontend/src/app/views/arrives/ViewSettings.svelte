@@ -140,11 +140,11 @@
   const discard = () => { edits = {}; reset(); toast('The change was discarded; nothing was published'); };
   // after a publish the declaration reads again, so the pending list empties against the version just published
   $effect(() => { if (setFlow.published.length && !setFlow.proposed) void readSettingsDecl().then((x) => (fresh = x)); });
-  const nextVer = $derived(Number(ver || 0) + 1);
   const setNotes = $derived([
     ...(setFlow.plan?.level ? [`Pacto's write scale moves from ${setFlow.plan.level.from} to ${setFlow.plan.level.to}.${(setFlow.plan.level.adds ?? []).map((a) => ` Adds ${a}.`).join('')}${(setFlow.plan.level.stops ?? []).map((x) => ` Stops ${x}.`).join('')}`] : []),
     ...(setFlow.plan?.ownedBy || gitops ? [`${setFlow.plan?.ownedBy || 'Argo CD'} applies Pacto's release. The settings are still published to OCI and the operator applies them${setFlow.plan?.gitOpsPath ? `; ${setFlow.plan.gitOpsPath}` : ''}.`] : []),
-    `Publishes settings version ${nextVer}, signed; the operator reconciles it and rolls itself when a key needs a restart. To go back, promote an earlier version.`,
+    // R15-fields: the publish numbers the version (internal/app block_settings), never a count made here
+    'Publishes a new settings version, signed; the operator reconciles it and rolls itself when a key needs a restart. To go back, promote an earlier version.',
   ]);
 
   const yaml = $derived(cur ? `# settings version ${ver}, ${cur.ref}\n${setYaml(current)}` : `# No settings declaration is published yet: what the host reads, every other key unknown\n${setYaml(Object.fromEntries(Object.entries(host).map(([k, x]) => [k, x.v])))}`);

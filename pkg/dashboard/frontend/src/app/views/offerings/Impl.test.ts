@@ -104,6 +104,7 @@ it('lists the rebinds over live resources and the consumer lines of a change', (
 });
 
 it('opens the one binding editor from a binding row elsewhere, with the interface\'s adapters to pick from (#600 M15l D6)', async () => {
+  vi.spyOn(api, 'versionOrder').mockResolvedValue({ versions: ['2.0.0'] }); // the served order the choices read (R15-fields)
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'interface', key: 'postgresql', label: 'postgresql', canonical: { adapters: ['acme/aws-rds'], offerings: [] } }] } as never);
   vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'adapter', name: 'aws-rds', ref: 'oci://r/aws-rds:2.0.0@sha256:z' }] } as never);

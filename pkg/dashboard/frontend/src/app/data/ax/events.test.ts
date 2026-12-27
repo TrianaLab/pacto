@@ -10,10 +10,10 @@ import type { AuditEvent } from '../api/audit.ts';
 
 const ev = (o: Partial<AuditEvent>): AuditEvent => ({ digest: 'sha256:' + Math.random().toString(16).slice(2).padEnd(64, '0'), kind: 'application/vnd.pacto.bundle', registry: 'r', repository: 'acme/x', time: '2026-12-01T00:00:00Z', verdict: 'verified', ...o });
 const EVENTS = [
-  ev({ object: 'payments-api', tags: ['1.2.0'], environment: 'prod' }),
-  ev({ object: 'payments-api', tags: ['1.1.0'], environment: 'staging' }),
-  ev({ object: 'newsletter-service', tags: ['0.3.0'], environment: 'prod' }),
-  ev({ object: 'ledger', tags: ['2.0.0'], environment: 'prod' }),
+  ev({ object: 'payments-api', tags: ['1.2.0'], version: '1.2.0', environment: 'prod' }),
+  ev({ object: 'payments-api', tags: ['1.1.0'], version: '1.1.0', environment: 'staging' }),
+  ev({ object: 'newsletter-service', tags: ['0.3.0'], version: '0.3.0', environment: 'prod' }),
+  ev({ object: 'ledger', tags: ['2.0.0'], version: '2.0.0', environment: 'prod' }),
   ev({ object: 'payments-api', tags: ['CVE-2026-1234'], kind: 'application/vnd.pacto.vex' }),
   ev({ object: 'payments-api/db', environment: 'dev' }),
 ];

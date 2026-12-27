@@ -2187,7 +2187,7 @@ export interface paths {
         put?: never;
         /**
          * Order versions by semver
-         * @description Orders versions by semver precedence, newest first, the order every Pacto read uses. A version that is not semver is left out. Writes nothing.
+         * @description Orders versions by semver precedence, newest first, the order every Pacto read uses, with the range a dependency that pins each accepts. A version that is not semver is left out. Writes nothing.
          */
         post: operations["version-order"];
         delete?: never;
@@ -2504,6 +2504,8 @@ export interface components {
              * @enum {string}
              */
             verdict: "verified" | "unsigned" | "invalid" | "untrusted" | "unknown";
+            /** @description The version the event names, from its first tag (VersionOf): a semver version without the action a record's tag appends (0.2.0-refused names 0.2.0), revision N for a declaration tagged <object>-N, empty when it names none */
+            version?: string;
         };
         "Auditlog.Facets": {
             actions: components["schemas"]["Auditlog.Count"][] | null;
@@ -11706,6 +11708,11 @@ export interface components {
         };
         HealthOutputBody: {
             /**
+             * @description The docs release every docs link opens (pacto.run/<docs>/): the version when it is a release, else latest
+             * @example 1.2.3
+             */
+            docs?: string;
+            /**
              * @description Health status
              * @example ok
              */
@@ -13035,6 +13042,8 @@ export interface components {
             entity: components["schemas"]["ProductRef"];
             /** @description An invalid contract: the block and field of its first error, <configuration>.<key>, that a person's editor opens */
             field?: string;
+            /** @description The range that fixes an out-of-range item: the accepted range widened to also accept the provider's newest version, or its successor; empty when no range edit fixes it */
+            fixRange?: string;
             label: string;
             /** @description NextStep as an operation an existing tool makes. Pacto infers it from the item's code; it grants nothing, and the edit decides */
             nextAction?: components["schemas"]["Fleet.NextAction"];
@@ -16365,6 +16374,10 @@ export interface components {
             version: string;
         };
         VersionOrder: {
+            /** @description For each version in versions, the range a dependency that pins it accepts: its major (^2.0.0 for 2.3.1) */
+            accepts?: {
+                [key: string]: string;
+            };
             /** @description Each distinct version that is semver, newest first by semver precedence (a prerelease before its release); a version that is not semver is left out, so its order is unknown */
             versions: string[] | null;
         };

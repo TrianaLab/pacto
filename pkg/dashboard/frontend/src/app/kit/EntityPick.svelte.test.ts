@@ -6,7 +6,7 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import EntityPick from './EntityPick.svelte';
-import { nextVersion } from './entities.ts';
+import { FIRST_VERSION } from './entities.ts';
 import { scope } from './scope.ts';
 import { api } from '../../lib/api.ts';
 
@@ -56,9 +56,8 @@ it('offers the create path where a person may create one, and a disabled field i
   expect(check).not.toHaveBeenCalled();
 });
 
-it('suggests the next version', () => {
-  expect(nextVersion()).toBe('1.0.0');
-  expect(nextVersion('1.4.2')).toBe('1.5.0');
+it('suggests the first version of something new', () => {
+  expect(FIRST_VERSION).toBe('1.0.0');
 });
 
 // The class check: across every route, an input bound to an entity reference (an owner, team, cluster, environment,

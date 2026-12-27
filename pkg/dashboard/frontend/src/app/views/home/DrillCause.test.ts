@@ -64,7 +64,7 @@ describe('conformance checks open their own fix', () => {
 import { fixActionOf } from '../../data/fix.ts';
 describe('one fix action per finding (R10-05)', () => {
   afterEach(() => { document.body.innerHTML = ''; location.hash = ''; });
-  const range = { category: 'out-of-range', code: 'RANGE_UNSATISFIED', severity: 'error', service: 'orders', label: 'orders', summary: 'Range does not fit', reason: 'orders accepts ^16 of postgresql', provider: { label: 'postgresql', key: 'postgresql' }, providerVersions: ['17.0.0'], accepts: '^16.0.0', nextAction: { verb: 'edit-contract' } } as never;
+  const range = { category: 'out-of-range', code: 'RANGE_UNSATISFIED', severity: 'error', service: 'orders', label: 'orders', summary: 'Range does not fit', reason: 'orders accepts ^16 of postgresql', provider: { label: 'postgresql', key: 'postgresql' }, providerVersions: ['17.0.0'], accepts: '^16.0.0', fixRange: '^16.0.0 || ^17.0.0', nextAction: { verb: 'edit-contract' } } as never;
   it('a fixable range draws only its contract-line fix', () => {
     location.hash = '#/services/orders';
     const t = document.body.appendChild(document.createElement('div'));
@@ -76,7 +76,7 @@ describe('one fix action per finding (R10-05)', () => {
   });
   it.each(CATEGORIES)('%s: one action whatever the fix sources', (cat) => {
     for (const verb of ['', 'accept', 'edit-contract']) for (const fixTo of ['', '#/services/x?edit=1']) for (const onEntity of [false, true]) {
-      const a = fixActionOf({ category: cat, service: 'x', provider: { label: 'p' }, providerVersions: ['2.0.0'] } as never, { verb, pk: 'range:x', fixTo, onEntity });
+      const a = fixActionOf({ category: cat, service: 'x', provider: { label: 'p' }, providerVersions: ['2.0.0'], fixRange: '^2.0.0' } as never, { verb, pk: 'range:x', fixTo, onEntity });
       expect(['accept', 'line', 'editor', '']).toContain(a);
     }
   });

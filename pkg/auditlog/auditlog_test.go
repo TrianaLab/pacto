@@ -461,3 +461,31 @@ func TestOutsidePlanEventNamesWhere(t *testing.T) {
 		t.Fatalf("events = %+v %v", p.Events, err)
 	}
 }
+
+// TestVersionOf (R15-fields): the version an event names is served, the rule
+// the dashboard's audit rows read instead of parsing a tag.
+func TestVersionOf(t *testing.T) {
+	for _, c := range []struct {
+		tags   []string
+		object string
+		want   string
+	}{
+		{nil, "x", ""},
+		{[]string{"0.2.0-refused"}, "x", "0.2.0"},
+		{[]string{"0.2.0-approved-ab12"}, "x", "0.2.0"},
+		{[]string{"1.4.0-signed"}, "x", "1.4.0"},
+		{[]string{"2.1.3-today"}, "x", "2.1.3"},
+		{[]string{"vuln-5"}, "vuln", "revision 5"},
+		{[]string{"1.0.0-rc.1"}, "x", "1.0.0-rc.1"},
+		{[]string{"v1.2.3", "latest"}, "x", "v1.2.3"},
+		{[]string{"readiness-6"}, "readiness", "revision 6"},
+		{[]string{"readiness-six"}, "readiness", ""},
+		{[]string{"run-0012-promoted"}, "run", ""},
+		{[]string{"latest"}, "", ""},
+		{[]string{"7"}, "", ""},
+	} {
+		if got := VersionOf(c.tags, c.object); got != c.want {
+			t.Errorf("VersionOf(%q, %q) = %q, want %q", c.tags, c.object, got, c.want)
+		}
+	}
+}

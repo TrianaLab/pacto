@@ -15,6 +15,8 @@ type Caps = components['schemas']['CapabilitiesOutputBody'];
 
 export const frame = $state<{
   version: string;
+  // the docs release every docs link opens, the server's (health docs, R15-fields): the version of a release, else latest
+  docs: string;
   // undefined until the session answers (the top bar's placeholder), null when nobody is signed in
   user: { email: string; name: string } | null | undefined;
   level: string;
@@ -26,7 +28,7 @@ export const frame = $state<{
   caps: Caps | null;
   // the last overview answer failed: the page says it cannot reach Pacto instead of showing stale figures as current
   unreachable: boolean;
-}>({ version: '', user: undefined, level: '', portal: null, sources: null, caps: null, unreachable: false });
+}>({ version: '', docs: 'latest', user: undefined, level: '', portal: null, sources: null, caps: null, unreachable: false });
 
 // The person the dashboard reads as: the ID token's email, else the API server's username. Nobody signed in: no one.
 export function userOf(s: Session | null, me: MeAnswer | null): { email: string; name: string } | null {
@@ -139,6 +141,7 @@ export async function loadFrame() {
     api.capabilities().catch(() => null),
   ]);
   frame.version = versionOf(health?.version);
+  frame.docs = health?.docs || 'latest';
   // the sign-in gate (Root) and the Sign out control read the shared session store
   if (!sessionFailed) { auth.data = session ?? auth.data; auth.loaded = true; }
   frame.user = sessionFailed ? frame.user ?? keptPerson() : keepPerson(userOf(auth.data, me));

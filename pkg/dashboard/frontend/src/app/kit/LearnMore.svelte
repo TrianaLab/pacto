@@ -6,4 +6,4 @@
   let { r }: { r: DocRef } = $props();
 </script>
 
-<a class="learn" href={docsHref(r, frame.version)} target="_blank" rel="noopener" data-docs="{r.page}#{r.anchor}">Learn more<span class="visually-hidden"> about {r.about} in the docs (opens a new tab)</span></a>
+<a class="learn" href={docsHref(r, frame.docs)} target="_blank" rel="noopener" data-docs="{r.page}#{r.anchor}">Learn more<span class="visually-hidden"> about {r.about} in the docs (opens a new tab)</span></a>

@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // lifecycleAttention reports each service that consumes a deprecated or
@@ -108,6 +110,7 @@ func (q *Query) successorOutOfRange(it *AttentionItem, rel Relationship, consume
 		it.Reason = fmt.Sprintf("%s accepts %s %s, which excludes %s, the version that replaces it", consumer.Name, provider.Name, rel.Compatibility, succ.Version)
 	}
 	it.NextStep = fmt.Sprintf("Widen the range in the contract of %s to accept %s", consumer.Name, succ.Version)
+	it.FixRange = semver.Widen(rel.Compatibility, succ.Version)
 	it.NextAction = editContract()
 }
 

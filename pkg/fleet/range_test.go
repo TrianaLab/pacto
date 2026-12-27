@@ -213,7 +213,7 @@ func TestRangeAttentionOncePerProblem(t *testing.T) {
 	}
 	dep := contract.Dependency{Name: "ledger", Compatibility: "^2.0.0"}
 	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow}, NewMemorySource("local", "local", &Collection{Revisions: []RawRevision{
-		svc("ledger", "1.6.2"), svc("reporting", "1.0.0", dep), svc("reporting", "1.1.0", dep),
+		svc("ledger", "1.6.2"), svc("ledger", "10.0.0"), svc("reporting", "1.0.0", dep), svc("reporting", "1.1.0", dep),
 	}}))
 	if err != nil {
 		t.Fatal(err)
@@ -222,6 +222,10 @@ func TestRangeAttentionOncePerProblem(t *testing.T) {
 	for _, it := range NewQuery(snap).unresolvedAttention() {
 		if it.Service == "reporting" && it.Category == categoryOutOfRange {
 			n++
+			// R15-fields: the fix widens the range to the provider's newest version by semver, never the first string
+			if it.FixRange != "^2.0.0 || ^10.0.0" {
+				t.Errorf("FixRange = %q, want ^2.0.0 || ^10.0.0", it.FixRange)
+			}
 		}
 	}
 	if n != 1 {

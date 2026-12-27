@@ -6,9 +6,10 @@ import { readFileSync } from 'node:fs';
 
 const ev = (kind: string, object = 'x', repository = 'r') => ({ kind, object, repository, digest: 'sha256:d', time: '2026-12-08T10:00:00Z', registry: 'reg' }) as never;
 describe('the Audit log vocabulary', () => {
-  it('names the version an event is about, never the action a record appends to its tag', () => {
-    expect(['0.2.0-refused', '0.2.0-approved-prod', '1.4.0-signed', '2.1.3-today', '1.0.0-rc.1', '2.2.1', undefined].map((t) => audVer({ tags: t ? [t] : [] })))
-      .toEqual(['0.2.0', '0.2.0', '1.4.0', '2.1.3', '1.0.0-rc.1', '2.2.1', '']);
+  // R15-fields: the rule is the server's (auditlog.VersionOf, TestVersionOf); a row reads the served version, never its tag
+  it('names the version the server serves on the event, never one parsed from its tag', () => {
+    expect(audVer({ version: '0.2.0' })).toBe('0.2.0');
+    expect(audVer({})).toBe('');
   });
   it('words and links every kind Pacto stores', () => {
     const rows: [string, string, string][] = [
@@ -82,17 +83,6 @@ describe('audObject', () => {
   });
 });
 
-// round 3 W10: a gate document's tag reads as its revision, never 'vuln vuln-5'
-import { audVer as audV } from './audit.ts';
-import { it as itA, expect as exA } from 'vitest';
-itA('W10: audVer reads <object>-<n> as a revision', () => {
-  exA(audV({ tags: ['vuln-5'], object: 'vuln' })).toBe('revision 5');
-  exA(audV({ tags: ['1.2.0-approved'], object: 'pay' })).toBe('1.2.0');
-  exA(audV({ tags: ['readiness-6'], object: 'readiness' })).toBe('revision 6');
-  // a record name is never read as a version
-  exA(audV({ tags: ['run-0012-promoted'], object: 'pay' })).toBe('');
-  exA(audV({ tags: ['latest'] })).toBe('');
-});
 
 // round 3 W10: a promotion that names its approval as its subject links it, and the approval links back
 import { sameDecision as sd } from './audit.ts';
