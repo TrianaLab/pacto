@@ -136,7 +136,7 @@
   // waiting now (pkg/facts gate.holdsNow), each decision once, never a sum of per-step counts drawn here
   // (the served steps, stepGates, whatever draft is open: what it holds now is the published map's)
   const served = $derived(G ? X.ladders.flatMap((l) => l.path.slice(1).map((b, i) => ({ b, gs: stepGates(l.name, l.path[i], b) }))) : []);
-  const guardedUnknown = $derived(served.some((s) => s.gs.state === 'unknown'));
+  const guardedUnknown = $derived(served.some((s) => s.gs.state !== 'known' && s.gs.state !== 'loading'));
   const guarded = $derived(G && served.every((s) => s.gs.state === 'known') ? [...new Set(served.flatMap((s) => (s.gs.state === 'known' && s.gs.gates.some((y) => y.type === G.type) ? [s.b] : [])))].sort().join(',') : '');
   const holdsNow = $derived(guarded ? fact('gate.holdsNow', { ...shownSc(), object: guarded }) : null);
   // the services a gate into r would hold: those with a Stage there (pkg/facts services.staged)

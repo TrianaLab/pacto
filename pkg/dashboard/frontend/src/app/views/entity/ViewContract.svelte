@@ -77,7 +77,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
   const n = (k: string) => { const f = C(k); return f.state === 'known' ? f.total : undefined; };
   const OPS = $derived(C('operations'));
   const spec = $derived({
-    center: { label: `${m.name} ${m.version}`, sub: `${N('sectionsDeclared')} of ${factSaid(C('sections'))} · ${m.valid ? 'valid' : 'invalid'}`, tone: !m.status ? 'unknown' : m.status.wd ? 'warn' : 'accent' },
+    center: { label: `${m.name} ${m.version}`, sub: `${N('sectionsDeclared')} of ${factSaid(C('sections'))} · ${m.valid ? 'valid' : 'invalid'}`, tone: m.status == null ? 'unknown' : m.status.wd ? 'warn' : 'accent' },
     lt: 'Offers', rt: 'Needs',
     // Focus caps each side itself: +N more opens the rest in the drawing's own panel
     left: m.ifaces.map((i) => ({ label: i.name, sub: `${i.type} · ${i.ops == null ? 'operations unknown' : plural(i.ops, 'operation')}`, tone: i.ops == null ? 'unknown' : 'ok', edge: { label: i.visibility } })),
