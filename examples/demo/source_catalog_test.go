@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -86,7 +87,7 @@ func TestDemoStarterOfferingsAreBuilt(t *testing.T) {
 
 // TestDemoOfferingBindingEdit: Change adapter plans postgresql's next patch
 // with the binding path set on its producers.yaml, from the fleet's current
-// revision, and the tab publishes no binding: nobody signs in the demo.
+// revision, and the tab publishes no binding: nobody signs in the demo, so it is held as a person's pending draft.
 func TestDemoOfferingBindingEdit(t *testing.T) {
 	w, ref := bindingWriter(t), cnpgRef
 	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapters.test.ref": ref}}})
@@ -96,7 +97,8 @@ func TestDemoOfferingBindingEdit(t *testing.T) {
 	if prod := string(p.Files["producers.yaml"]); !strings.Contains(prod, "test:\n    ref: "+ref) || !strings.Contains(string(p.Declarations), "version: 17.2.1") {
 		t.Fatalf("plan:\n%s\n%s", p.Declarations, prod)
 	}
-	if _, _, err := w.Publish(nil, nil, p, ""); err == nil || !strings.Contains(err.Error(), "nobody signs in the demo") {
+	// nobody signs in the demo: the one write gate (block.Decide) holds the binding as a person's pending draft
+	if _, _, err := w.Publish(nil, nil, p, ""); !errors.As(err, new(*block.HeldForPerson)) {
 		t.Fatalf("publish: %v", err)
 	}
 	if _, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapter": ""}}}); err == nil || !strings.Contains(err.Error(), "names no digest") {
