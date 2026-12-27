@@ -1,6 +1,7 @@
 // Delivery's page logic (#600, phase M8): the helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
-import { stepGates, type Rung, type Tok, type Target, type Ladder, type Gate } from '../../data/api/delivery.ts';
+import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
+import { stepGates } from '../../data/delivery.ts';
 import type { Fact } from '../../data/fact.svelte.ts';
 import { withQ, envHref } from '../../kit/kit.ts';
 import { wordOf } from '../../data/states.ts';

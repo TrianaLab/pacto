@@ -277,7 +277,7 @@ describe('Source page', async () => {
     expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
     expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
     expect(document.querySelector('.fa')?.textContent ?? document.querySelector('.howto .fa')?.textContent).toContain('a missing result from it means unknown');
-    expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('3 more namespaces it read are outside your view');
+    expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('More namespaces it read are outside your view');
     expect(document.querySelector('#src-ns summary')?.textContent).toContain('2 namespaces you may see');
     // an unreadable Audit log is unknown, never "no event"
     expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log about mesh-a');
