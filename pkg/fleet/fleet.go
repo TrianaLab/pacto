@@ -1800,7 +1800,7 @@ type ExternalClaim struct {
 // It is a link, never a claim: nobody inside the organization reviews a
 // change to the system through it (unified audit round 1, U43).
 type ExternalVendor struct {
-	Owner   string     `json:"owner" doc:"The owner the contract names, external/<identity>"`
+	Owner   string     `json:"owner" doc:"The vendor team the contract is published under, external/<identity>: the vendor runs the system and is never its owner (ExternalRecord.Owner is)"`
 	Service ServiceKey `json:"service,omitempty" doc:"The service whose contract names it; absent when you may not read that service"`
 }
 

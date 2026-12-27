@@ -8179,7 +8179,7 @@ export interface components {
             version?: string;
         };
         "Fleet.ExternalVendor": {
-            /** @description The owner the contract names, external/<identity> */
+            /** @description The vendor team the contract is published under, external/<identity>: the vendor runs the system and is never its owner (ExternalRecord.Owner is) */
             owner: string;
             /** @description The service whose contract names it; absent when you may not read that service */
             service?: string;
