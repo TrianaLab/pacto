@@ -9,6 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parse } from 'svelte/compiler';
+import ts from 'typescript';
 
 type N = { type: string; start: number; end: number; [k: string]: unknown };
 const APP = __dirname;
@@ -351,43 +352,119 @@ export function listOffences(f: string, src: string, lists: Map<string, Set<stri
   return [...new Set(out)];
 }
 
-// dressOffences (RC12, lane factunion debt): a FactList row the page dresses from another read (a lookup of the row in it:
-// {@const e = E.get(key)}, {@const l = m.limitations.find(..)}) says so when that read does not hold the row, past its first
-// page: a branch on the dress has an {:else} that words the undressed row, and no field of it falls back to a blank or a
-// made-up word (l?.source ?? ''). An expiry and a signer that vanish past row 100 with no word read as none.
+// dressOffences (RC12, lane factunion debt, debt 2): a FactList row the page dresses from another read (a lookup of the row
+// in it: {@const e = E.get(key)}, {@const l = m.limitations.find(..)}, or a helper that looks one up) says so when that read
+// does not hold the row, past its first page. Judged by what the code does with the dress, wherever it reads it: a dress
+// that may miss is read only in the {#if dress} branch of a block whose {:else} words the undressed row, so no field of it
+// drops to a blank, a 0 or a made-up word outside that branch (a?.package ? ` in ${a.package}` : '' past row 100); and a
+// lookup that stands in for the row it misses (find(..) ?? {..}) stands in with words and unknown states, never with a
+// blank, a 0, a null, a flag or a cast that hides the fields it leaves out (?? { consumers: 0, owner: '' } reads as
+// nobody's, consumed by none).
 export function dressOffences(f: string, src: string, pagers: Set<string> = new Set(['FactList'])): string[] {
   if (!f.endsWith('.svelte')) return [];
   const { ast, code } = tree(f, src);
   const out: string[] = [];
-  const lookup = (e: N | undefined) => !!e && e.type === 'CallExpression' && (e.callee as N).type === 'MemberExpression' && ['get', 'find'].includes(((e.callee as N).property as { name?: string }).name ?? '');
+  const unwrap = (e: N): N => (e.type === 'TSAsExpression' || e.type === 'TSNonNullExpression' || e.type === 'ChainExpression' ? unwrap(e.expression as N) : e);
+  const isLookupCall = (e0: N | undefined): boolean => { if (!e0) return false; const e = unwrap(e0); return e.type === 'CallExpression' && unwrap(e.callee as N).type === 'MemberExpression' && ['get', 'find'].includes(((unwrap(e.callee as N).property as { name?: string }).name ?? '')); };
+  // blank: what an undressed row would draw instead of words: '', a template with no text, 0, null or undefined
+  const blank = (e: N) => { const u = unwrap(e); return (u.type === 'Literal' && ((u as unknown as { value: unknown }).value === '' || (u as unknown as { value: unknown }).value === 0 || (u as unknown as { value: unknown }).value === null)) || (u.type === 'TemplateLiteral' && !((u.quasis as N[]) ?? []).some((q) => String(((q as unknown as { value: { cooked: string } }).value.cooked) ?? '').trim())) || (u.type === 'Identifier' && (u as unknown as { name: string }).name === 'undefined'); };
+  // a stand-in: what a lookup answers when it misses (find(..) ?? x, get(..) || x)
+  const standIn = (e: N) => e.type === 'LogicalExpression' && ['??', '||'].includes(e.operator as string) && isLookupCall(e.left as N);
+  // an invented stand-in holds a blank anywhere, or a cast that hides the fields it leaves out
+  // (a flag is a claim too: a stand-in says no `unclaimed: false` or `acceptable: true` of a row it never read)
+  const invented = (e: N) => { let bad = blank(e.right as N); walk(e.right, (x) => { if (blank(x) || x.type === 'TSAsExpression' || (x.type === 'Literal' && typeof (x as unknown as { value: unknown }).value === 'boolean')) bad = true; }); return bad; };
+  // the answers a function gives (its body, or each return)
+  const answers = (fn: N): N[] => { const rets: N[] = []; if ((fn.body as N).type !== 'BlockStatement') rets.push(fn.body as N); else walk(fn.body, (x) => { if (x.type === 'ReturnStatement' && x.argument) rets.push(x.argument as N); }); return rets.map(unwrap); };
+  // helpers: a function the component binds whose answer is a lookup, bare (it may miss) or with a stand-in
+  const helpers = new Map<string, { fn: N; misses: boolean }>();
+  walk(ast, (n) => {
+    if (n.type !== 'VariableDeclarator' || (n.id as N).type !== 'Identifier' || !n.init) return;
+    const fn = unwrap(n.init as N);
+    if (fn.type !== 'ArrowFunctionExpression' && fn.type !== 'FunctionExpression') return;
+    const rs = answers(fn);
+    if (rs.some((r) => isLookupCall(r) || standIn(r))) helpers.set((n.id as unknown as { name: string }).name, { fn, misses: rs.some((r) => isLookupCall(r)) });
+  });
+  const inPager = (up: N[]) => up.some((u) => u.type === 'Component' && pagers.has(u.name as string));
+  const used = new Set<string>();
   walk(ast.fragment, (n, up) => {
-    if (n.type !== 'ConstTag' || !up.some((u) => u.type === 'Component' && pagers.has(u.name as string))) return;
+    if (!inPager(up)) return;
+    // a helper called on a row (probOf(r)) or handed the rows (rows.map(probOf)), anywhere in a pager's markup
+    if (n.type === 'Identifier' && helpers.has((n as unknown as { name: string }).name)) used.add((n as unknown as { name: string }).name);
+  });
+  for (const h of used) walk(helpers.get(h)!.fn, (x) => { if (standIn(x) && invented(x)) out.push(`${f}: ${h} stands in for a row it does not hold with ${code.slice((x.right as N).start, (x.right as N).end).slice(0, 60)}`); });
+  walk(ast.fragment, (n, up) => {
+    if (n.type !== 'ConstTag' || !inPager(up)) return;
     const d = ((n.declaration as N).declarations as N[])[0];
-    if (!d || (d.id as N).type !== 'Identifier' || !lookup(d.init as N)) return;
+    if (!d || (d.id as N).type !== 'Identifier' || !d.init) return;
+    const init = unwrap(d.init as N);
+    const callee = init.type === 'CallExpression' && unwrap(init.callee as N).type === 'Identifier' ? (unwrap(init.callee as N) as unknown as { name: string }).name : '';
+    if (standIn(init)) { if (invented(init)) out.push(`${f}: ${code.slice(d.start, d.end).slice(0, 80)} stands in for a row it does not hold`); return; }
+    // only a dress that may miss is read under its branch
+    if (!isLookupCall(init) && !helpers.get(callee)?.misses) return;
     const name = (d.id as unknown as { name: string }).name;
-    // the dress's scope: the snippet body the {@const} sits in
+    // the dress's scope: the snippet or {#each} body the {@const} sits in; every read of the dress is in its {#if} branch
     const body = [...up].reverse().find((u) => u.type === 'SnippetBlock' || u.type === 'EachBlock') ?? ast;
-    walk(body, (x) => {
-      if (x.type === 'IfBlock' && (x.test as N).type === 'Identifier' && (x.test as unknown as { name: string }).name === name && !x.alternate) out.push(`${f}: {#if ${name}} with no {:else} for a row ${code.slice(d.start, d.end).slice(0, 60)} does not dress`);
-      if (x.type === 'LogicalExpression' && ['??', '||'].includes(x.operator as string) && (x.right as N).type === 'Literal' && /^\s*[A-Za-z_$][\w$]*\?\./.test(code.slice((x.left as N).start, (x.left as N).end)) && code.slice((x.left as N).start, (x.left as N).end).startsWith(name + '?.')) out.push(`${f}: ${code.slice(x.start, x.end)} draws an undressed row blank`);
+    const isN = (e: N | undefined) => !!e && unwrap(e).type === 'Identifier' && (unwrap(e) as unknown as { name: string }).name === name;
+    const notN = (e: N | undefined) => !!e && e.type === 'UnaryExpression' && e.operator === '!' && isN(e.argument as N);
+    walk(body, (x, xu) => {
+      if (x.type !== 'Identifier' || (x as unknown as { name: string }).name !== name || x === d.id) return;
+      const chain = [...xu, x];
+      const parent = xu[xu.length - 1], above = xu[xu.length - 2];
+      // the test of a branch on the dress: a block needs both branches, a ternary words the miss
+      const test = parent?.type === 'IfBlock' && parent.test === x ? parent : parent?.type === 'UnaryExpression' && above?.type === 'IfBlock' && above.test === parent ? above : null;
+      if (test) { if (!test.alternate) out.push(`${f}: {#if ${code.slice((test.test as N).start, (test.test as N).end)}} with no {:else} for a row ${code.slice(d.start, d.end).slice(0, 60)} does not dress`); return; }
+      if (parent?.type === 'ConditionalExpression' && parent.test === x) { if (blank(parent.alternate as N)) out.push(`${f}: ${code.slice(parent.start, parent.end).slice(0, 90)} draws an undressed row blank`); return; }
+      // (a branch with no {:else} is said once, of its test)
+      const guarded = chain.some((u, i) => (u.type === 'IfBlock' && ((isN(u.test as N) && chain[i + 1] === u.consequent) || (notN(u.test as N) && chain[i + 1] === u.alternate))) || (u.type === 'ConditionalExpression' && isN(u.test as N) && chain[i + 1] === u.consequent && !blank(u.alternate as N))
+        // a miss that falls back to the row's own field (o?.n ?? e.name), never to a word or a blank of the page's own
+        || (u.type === 'LogicalExpression' && u.operator === '??' && chain[i + 1] === u.left && !['Literal', 'TemplateLiteral'].includes(unwrap(u.right as N).type)));
+      if (!guarded) { const st = [...xu].reverse().find((u) => /Expression$|Tag$/.test(u.type) && u.type !== 'MemberExpression' && u.type !== 'ChainExpression') ?? x; out.push(`${f}: ${code.slice(st.start, st.end).slice(0, 90)} reads the dress ${name} outside its {#if ${name}} branch, so a row it does not hold draws blank`); }
     });
   });
   return [...new Set(out)];
 }
 
+// collapseOffences (RC13, RC60, lane factunion debt 2): no reader invents a number for a fact it narrowed. The branch a
+// state test leaves to a fact read or unknown (the alternate of `X.state === 'known' ? ..`, the consequent of `!== 'known'`)
+// holds no number of its own, however deep: `F.state === 'known' ? F.total : 0`, and a bucket whose facts are not all
+// known drawn as `{ c: 0, u: 0, b: 0, t: 0 }`, the very bars of an empty week
 export function collapseOffences(f: string, src: string): string[] {
   const { ast, code } = tree(f, src);
   const out: string[] = [];
-  const zero = (n: N) => n.type === 'Literal' && (n as unknown as { value: unknown }).value === 0;
-  const total = (n: N) => n.type === 'MemberExpression' && ((n.property as { name?: string }).name === 'total');
   walk(ast, (n) => {
     if (n.type !== 'ConditionalExpression') return;
     const t = text(code, n.test as N);
     if (!/\.state\s*[!=]==?\s*'(known|unknown|loading)'/.test(t)) return;
-    const [a, b] = [n.consequent as N, n.alternate as N];
-    if ((total(a) && zero(b)) || (zero(a) && total(b))) out.push(`${f}: ${text(code, n)}`);
+    const notKnown = /!==?\s*'known'|===?\s*'(unknown|loading)'/.test(t) ? (n.consequent as N) : (n.alternate as N);
+    let num: N | null = null;
+    walk(notKnown, (x) => { if (!num && x.type === 'Literal' && typeof (x as unknown as { value: unknown }).value === 'number') num = x; });
+    if (num) out.push(`${f}: ${text(code, n).slice(0, 140)}`);
   });
   return out;
+}
+
+// rowReaderOffences (RC60, lane factunion debt 2): a reader of a fact's rows never invents a number. Judged by what a function
+// does, wherever it sits: one that takes a row (a parameter typed FactRow, or an alias of it) or that a list of rows is
+// mapped through (F.rows.map(..), rows.flatMap(..)) never falls back to a number of its own when the row writes none there
+// (Number(ttl) || 0 read a preview with no seconds left as expired now): a count the row does not write is absent, unknown
+export function rowReaderOffences(f: string, src: string): string[] {
+  const { ast, code } = tree(f, src);
+  const out: string[] = [];
+  // the aliases of a row this file declares (type Row = FactRow | string)
+  const aliases = new Set(['FactRow']);
+  for (const m of code.matchAll(/type\s+([A-Za-z_$][\w$]*)\s*=\s*([^;\n]*)/g)) if (/\bFactRow\b/.test(m[2])) aliases.add(m[1]);
+  const typed = (p: N) => { const a = (p.typeAnnotation as N | undefined) ?? ((p.left as N | undefined)?.typeAnnotation as N | undefined); return !!a && [...aliases].some((x) => new RegExp(`\\b${x}\\b`).test(text(code, a))); };
+  const FN = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration']);
+  // a callback a fact's rows are mapped through: the rows of a fact (F.rows, the known answer's rows member)
+  const overRows = (fn: N, up: N[]) => { const call = up[up.length - 1]; if (!call || call.type !== 'CallExpression' || !(call.arguments as N[]).includes(fn)) return false; const c = call.callee as N, o = c.type === 'MemberExpression' ? (c.object as N) : null; return !!o && o.type === 'MemberExpression' && (o.property as { name?: string }).name === 'rows'; };
+  const num = (x: N) => x.type === 'Literal' && typeof (x as unknown as { value: unknown }).value === 'number';
+  walk(ast, (fn, up) => {
+    if (!FN.has(fn.type) || !(((fn.params as N[]) ?? []).some(typed) || overRows(fn, up))) return;
+    walk(fn.body, (x) => {
+      if ((x.type === 'LogicalExpression' && ['??', '||'].includes(x.operator as string) && num(x.right as N)) || (x.type === 'ConditionalExpression' && (num(x.consequent as N) || num(x.alternate as N)))) out.push(`${f}: ${text(code, x).slice(0, 120)}`);
+    });
+  });
+  return [...new Set(out)];
 }
 
 // toneOffences (RC06, lane factunion debt): a tone chosen by a condition over a value that may be unread (an optional read,
@@ -417,6 +494,38 @@ export function toneOffences(f: string, src: string): string[] {
   return out;
 }
 
+// deadFieldOffences (RC12, lane factunion debt 2): a page model carries no field no page reads. A model is an object type a
+// reader exports from data/api (what a page draws from); a field of it is read when some source outside the tests reads
+// it (.f, ?.f, a destructuring, or its parent object indexed or walked whole: open[k], Object.entries(open)). A dead count
+// kept beside the fact that counts the same thing (envTotal beside service.environmentsDeclared, problemsTotal beside
+// findings.open) is a second source waiting for a page to read it again, and it collapses a missing answer to 0
+export function deadFieldOffences(models: readonly (readonly [string, string])[], corpus: string): string[] {
+  const out: string[] = [];
+  const esc = (x: string) => x.replace(/[$]/g, '\\$');
+  // a read: a member read, a destructuring ({ f } =, { a, f }), an index by the field's name; never the field written (f: v)
+  const read = (k: string) => new RegExp(`\\??\\.${esc(k)}(?![\\w$])|[{,]\\s*${esc(k)}\\s*[,}=](?!=)|\\[\\s*['"\`]${esc(k)}['"\`]\\s*\\]`).test(corpus);
+  const whole = (k: string) => new RegExp(`\\.${esc(k)}\\s*\\[|Object\\.(?:entries|keys|values)\\([^)]*\\.${esc(k)}\\b`).test(corpus);
+  for (const [f, src] of models) {
+    const sf = ts.createSourceFile(f, src, ts.ScriptTarget.Latest, true);
+    const visit = (n: ts.Node) => {
+      if (ts.isTypeAliasDeclaration(n) && n.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
+        const lit = (t: ts.Node, parent: string) => {
+          if (ts.isTypeLiteralNode(t)) for (const m of t.members) {
+            if (!ts.isPropertySignature(m) || !m.name || !ts.isIdentifier(m.name)) continue;
+            const k = m.name.text;
+            if (!read(k) && !(parent && whole(parent))) out.push(`${f}: ${n.name.text}.${k}`);
+            if (m.type) lit(m.type, k);
+          } else ts.forEachChild(t, (c) => lit(c, parent));
+        };
+        lit(n.type, '');
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+  return out;
+}
+
 const every = files(APP).concat(files(join(APP, '..', 'lib'))).map((p) => [relative(APP, p), readFileSync(p, 'utf8')] as const);
 // the list props of every component, by its name (the file's base name, as it is imported)
 const LISTS = new Map(every.filter(([f]) => f.endsWith('.svelte')).map(([f, s]) => [f.replace(/^.*\//, '').replace(/\.svelte$/, ''), listPropsOf(s)] as const));
@@ -440,9 +549,30 @@ describe('fact readers (RC12, RC13, RC60)', () => {
     expect(dressOffences('x/ViewService.svelte', `<FactList k="service.limitations" label="x">{#snippet row(r)}{@const l = m.limitations.find((y) => y.code === r)}<li>{l?.source ?? ''}</li>{/snippet}</FactList>`), 'a source drawn blank').toHaveLength(1);
     expect(dressOffences('x/A.svelte', `<FactList k="x" label="x">{#snippet row(r)}{@const e = E.get(rowText(r))}<li>{#if e}{e.a}{:else}open it for its expiry{/if}</li>{/snippet}</FactList>`)).toEqual([]);
     expect(dressOffences('x/A.svelte', `{#each xs as r (r)}{@const e = E.get(r)}{#if e}{e.a}{/if}{/each}`), 'no FactList row').toEqual([]);
+    // debt 2: a field read off the dress outside its branch, the ternary that falls back to a blank (SecLens past row 100)
+    expect(dressOffences('x/SecLens.svelte', `<FactList k="security.advisories" label="x">{#snippet row(r)}{@const a = A.get(rowText(r))}<li>{a?.package ? \` in \${a.package}\` : ''}{#if a}{a.severity}{:else}open it{/if}</li>{/snippet}</FactList>`), 'a package that drops to blank').toHaveLength(1);
+    // a stand-in that makes the row up: a 0, a blank, a flag, a cast; a helper handed the rows counts as a dress
+    expect(dressOffences('x/OvFolds.svelte', `<script lang="ts">const extOf = (r: FactRow) => X.find((e) => e.key === r) ?? { key: r, consumers: 0, owner: '', unclaimed: false };</script><FactList k="x" label="x">{#snippet list(rows)}{@const ext = rows.map(extOf)}{#each ext as e (e.key)}<i>{e.owner}</i>{/each}{/snippet}</FactList>`), 'nobody\'s, consumed by none').toHaveLength(1);
+    expect(dressOffences('x/A.svelte', `<FactList k="x" label="x">{#snippet row(r)}{@const s = S.get(rowText(r)) ?? 'unknown'}<i>{s}</i>{/snippet}</FactList>`), 'an unknown state stands in honestly').toEqual([]);
   });
   it('no reader turns a fact it narrowed into a 0', () => {
     expect(every.flatMap(([f, s]) => collapseOffences(f, s))).toEqual([]);
+    expect(collapseOffences('x/ViewMetrics.svelte', `<script lang="ts">const wk = fs.map(([c, u], i) => (c.state === 'known' && u.state === 'known' ? { i, c: c.total, u: u.total } : { i, c: 0, u: 0, none: true }));</script>`), 'a bucket not known drawn as an empty week').toHaveLength(1);
+    expect(collapseOffences('x/A.svelte', `<script lang="ts">const wk = fs.map(([c], i) => (c.state === 'known' ? { i, state: 'known', c: c.total } : { i, state: c.state }));</script>`)).toEqual([]);
+  });
+  it('no reader of a fact\'s rows invents a number the row does not write (RC60)', () => {
+    expect(every.flatMap(([f, s]) => rowReaderOffences(f, s))).toEqual([]);
+    expect(rowReaderOffences('x/factRows.ts', `type Row = FactRow | string; export const previewOfRow = (r0: Row) => { const [k, ttl] = txt(r0).split(' '); return { k, ttlLeft: Number(ttl) || 0 }; };`), 'a preview with no seconds left read as expired').toHaveLength(1);
+    expect(rowReaderOffences('x/A.svelte', `<script lang="ts">const xs = $derived(F.rows.map((r) => Number(rowText(r)) ?? 0));</script>`), 'a row mapped through a callback').toHaveLength(1);
+    expect(rowReaderOffences('x/factRows.ts', `type Row = FactRow | string; export const ok = (r0: Row) => num(txt(r0));`)).toEqual([]);
+  });
+  it('a page model carries no field no page reads (RC12)', () => {
+    const models = every.filter(([f]) => f.startsWith('data/api/') && f.endsWith('.ts'));
+    // the reads: every source outside the tests, the declaring lines of the models' own types left out
+    const corpus = every.map(([, s]) => s.replace(/^export type [\s\S]*?;$/gm, '')).join('\n');
+    expect(deadFieldOffences(models, corpus)).toEqual([]);
+    expect(deadFieldOffences([['data/api/x.ts', 'export type M = { envs: string[]; envTotal: number };']], 'const m = read(); m.envs.map((e) => e);'), 'a count no page reads').toEqual(['data/api/x.ts: M.envTotal']);
+    expect(deadFieldOffences([['data/api/x.ts', 'export type M = { open: { low: number; high: number } };']], 'SEV.map((k) => m.open[k]);')).toEqual([]);
   });
   it('the rules catch the shapes they name', () => {
     const sec = `<script lang="ts">const FA = fact('security.advisories');</script><h2>Open advisories <FactFig f={FA} /></h2><ul>{#each V.advisories as a (a.id)}<li>{a.id}</li>{/each}</ul>`;
