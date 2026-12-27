@@ -24,7 +24,8 @@ import { fromWire } from '../../data/fact.svelte.ts';
 const W = (rows: string[]) => fromWire({ key: '', total: rows.length, known: true, rows, unit: '', scope: {}, asOf: '' });
 
 // a gate as the environments read serves it, with the list it is drawn in (SegmentGate.group): no block, so the services'
-const gate = (type: string, rule: string, state = 'clear') => ({ type, rule, state, stages: 2, group: ['soak', 'verify'].includes(type) ? 'after' : 'services' });
+// threshold: what the gate needs, as the server serves it (RC10); a readiness gate's label reads its minimum from it
+const gate = (type: string, rule: string, state = 'clear', threshold?: object) => ({ type, rule, state, stages: 2, group: ['soak', 'verify'].includes(type) ? 'after' : 'services', ...(threshold ? { threshold } : {}) });
 // Two ladders over one graph: dev → staging → prod and dev → data → prod, the same step gated differently per ladder.
 const ENV = {
   asOf: '2026-11-30T10:00:00Z', completeness: 'complete', hiddenClusters: 0,
@@ -33,7 +34,7 @@ const ENV = {
   ladders: [
     { id: 'dev>staging>prod', name: 'dev → staging → prod', colour: 0, stations: ['dev', 'staging', 'prod'], provenance: 'declared', source: 'the installation ladder', services: 4,
       segments: [{ from: 'dev', to: 'staging', stages: 2, gates: [gate('check', 'the contract check passes'), gate('impact', 'no consumer breaks', 'holding')] },
-        { from: 'staging', to: 'prod', stages: 2, gates: [gate('readiness', 'readiness 70 or more'), gate('person', 'one approver who is not the author', 'unknown')] }] },
+        { from: 'staging', to: 'prod', stages: 2, gates: [gate('readiness', 'readiness 70 or more', 'clear', { minScore: 70 }), gate('person', 'one approver who is not the author', 'unknown')] }] },
     { id: 'dev>data>prod', name: 'dev → data → prod', colour: 1, stations: ['dev', 'data', 'prod'], provenance: 'inferred', source: 'the upstream links of 2 Stages', services: 1,
       segments: [{ from: 'dev', to: 'data', stages: 1, gates: [gate('soak', '2 h soak without rollback')] }, { from: 'data', to: 'prod', stages: 1, gates: [] }] },
   ],
@@ -193,14 +194,15 @@ describe('the Delivery data layer', () => {
   });
 
   it('says the gate in its short words', () => {
-    expect(gateLabel('readiness', 'readiness 70 or more')).toBe('readiness 70');
-    expect(gateLabel('readiness', 'The declared readiness meets its minimum score (on 3 of 5 Stages)')).toBe('readiness');
-    expect(gateLabel('readiness', 'The declared readiness meets its minimum score of 70 to 90, by Stage; unknown on the 5 whose contract declares no readiness')).toBe('readiness 70–90');
-    expect(gateLabel('soak', '2 h soak')).toBe('soak 2h');
-    expect(gateLabel('person', 'one approver')).toBe('approval');
-    expect(gateLabel('vuln', 'no confirmed critical vulnerability')).toBe('vulnerabilities');
-    expect(gateLabel('waves', 'Moves in 3 waves, each verified before the next (on 1 of 2 Stages)')).toBe('rollout');
-    expect(gateLabel('budget', 'At least 25% of the error budget remains')).toBe('rollout');
+    // RC10: from the served threshold, never the rule's words
+    expect(gateLabel('readiness', { minScore: 70 })).toBe('readiness 70');
+    expect(gateLabel('readiness')).toBe('readiness');
+    expect(gateLabel('readiness', { minScore: 70, maxScore: 90 })).toBe('readiness 70–90');
+    expect(gateLabel('soak', { window: '2h' })).toBe('soak 2h');
+    expect(gateLabel('person')).toBe('approval');
+    expect(gateLabel('vuln', { severity: 'critical' })).toBe('vulnerabilities');
+    expect(gateLabel('waves', { waves: 3 })).toBe('rollout');
+    expect(gateLabel('budget', { budgetMin: 25 })).toBe('rollout');
     // a vulnerability gate keeps the state the server judged from the signed scans
     const L = graphOf({ ...ENV, ladders: [{ ...ENV.ladders![0], segments: [{ from: 'dev', to: 'staging', stages: 1, gates: [gate('vuln', 'no confirmed critical vulnerability', 'clear')] }] }] } as DeliveryEnvironments).ladders[0];
     expect(L.gates['dev>staging'][0]).toMatchObject({ label: 'vulnerabilities', state: 'clear' });
@@ -956,10 +958,10 @@ describe('a Stage whose newest candidate the plan refuses', () => {
     const { rungs, ladders } = graphOf(ENV);
     // the step as GET /api/delivery/steps?blocked=true answers it: judged on the candidate's plan, a gate failing
     const step = { environment: 'prod', namespace: 'ord', stage: 'ord-prod', service: 'orders-service', candidate: '1.4.1', state: 'failing',
-      gates: [{ type: 'readiness', in: true, result: 'fail', rule: 'readiness at least 90', reason: 'readiness 70 is below minScore 90 (missing: load-test)', remedy: 'finish the readiness claims (load-test), then it promotes' }, { type: 'impact', in: true, result: 'pass', rule: 'impact', reason: '0 consumers, none incompatible' }] };
+      gates: [{ type: 'readiness', in: true, result: 'fail', rule: 'readiness at least 90', reason: 'readiness 70 is below minScore 90 (missing: load-test)', remedy: 'finish the readiness claims (load-test), then it promotes' }, { type: 'impact', in: true, result: 'pass', rule: 'impact', reason: 'no consumer it reaches is incompatible' }] };
     const [t] = blockedToks([step as never], rungs, ladders);
     expect(t).toMatchObject({ svc: 'orders-service', ver: '1.4.1', st: 'held', why: 'waits: readiness 70 is below minScore 90 (missing: load-test)', drill: 'checks:orders-service:readiness' });
-    expect(t.pv).toEqual([['Why', 'readiness 70 is below minScore 90 (missing: load-test)'], ['Impact', '✓ 0 consumers, none incompatible'], ['Fix', 'finish the readiness claims (load-test), then it promotes']]);
+    expect(t.pv).toEqual([['Why', 'readiness 70 is below minScore 90 (missing: load-test)'], ['Impact', '✓ no consumer it reaches is incompatible'], ['Fix', 'finish the readiness claims (load-test), then it promotes']]);
     expect(blockedToks([{ ...step, gates: [] } as never], rungs, ladders)).toEqual([]);
   });
 });
@@ -1058,12 +1060,12 @@ describe('stepGates reads the served ladder.checks', () => {
   it('decodes each row the server serves for the step, in its order; read and unknown are states, never no gate (RC60)', async () => {
     const row = (v: Record<string, string>) => new URLSearchParams(v).toString();
     const spy = serveFacts({
-      'ladder.checks|||||main/staging>prod': { total: 2, known: true, unit: 'gate', rows: [row({ type: 'readiness', platform: 'true', state: 'holding', rule: 'readiness of at least 70', stages: '2', holds: '1', block: 'rd', group: 'platform' }), row({ type: 'person', platform: 'false', state: 'clear', rule: 'A person approves', stages: '1', holds: '0', group: 'services' })] },
+      'ladder.checks|||||main/staging>prod': { total: 2, known: true, unit: 'gate', rows: [row({ type: 'readiness', platform: 'true', state: 'holding', rule: 'readiness of at least 70', stages: '2', holds: '1', block: 'rd', group: 'platform', threshold: JSON.stringify({ minScore: 70 }) }), row({ type: 'person', platform: 'false', state: 'clear', rule: 'A person approves', stages: '1', holds: '0', group: 'services' })] },
     });
     expect(stepGates('main', 'staging', 'prod')).toEqual({ state: 'loading' });
     await settleFacts();
     expect(stepGates('main', 'staging', 'prod')).toEqual({ state: 'known', gates: [
-      { type: 'readiness', label: 'readiness 70', state: 'holding', rule: 'readiness of at least 70', stages: 2, holds: 1, platform: true, group: 'platform', block: 'rd' },
+      { type: 'readiness', label: 'readiness 70', state: 'holding', rule: 'readiness of at least 70', stages: 2, holds: 1, platform: true, group: 'platform', block: 'rd', threshold: { minScore: 70 } },
       { type: 'person', label: expect.any(String), state: 'clear', rule: 'A person approves', stages: 1, holds: 0, platform: false, group: 'services' },
     ] });
     stepGates('other', 'dev', 'prod');

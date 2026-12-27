@@ -2,6 +2,7 @@
 // where its object lives and its signature, shared by the Audit log page and every page's Audit log section.
 import { identity, operationName, dayTwo, opPast, isClusterSource } from '../../kit/human.ts';
 import { eventSignature } from '../flows/states.ts';
+import { is, wordOf } from '../states.ts';
 import { api, type AuditQuery } from '../../../lib/api.ts';
 import { auditFilters } from './ops.ts';
 import type { components } from '../../../lib/generated/schema';
@@ -27,8 +28,8 @@ const ACT_WORDS: Record<string, string> = { held: 'waiting', sbomAttached: 'SBOM
 const OUTSIDE_PLAN: Record<string, string> = { outsidePlanAttempted: 'tried a change', outsidePlanApplied: 'changed', outsidePlanNotRecorded: 'made changes Pacto could not record on', outsidePlanDelayed: 'made changes not yet recorded on' };
 // audOutcome (R14-12, RC33): how the operation an event decides ended, when it did not succeed, in the words its run
 // reads, so a failed run's record never reads "promoted" alone; '' for a success or a record that names none
-const OUTCOME_WORDS: Record<string, string> = { '': '', Succeeded: '', Witnessed: '', Failed: 'failed', Errored: 'errored', Cancelled: 'cancelled', Rejected: 'refused', Expired: 'expired', Superseded: 'superseded' };
-export const audOutcome = (e: { outcome?: string }) => OUTCOME_WORDS[e.outcome ?? ''] ?? (e.outcome ?? '').toLowerCase();
+// (pkg/facts States audit.outcome, RC06); an outcome it does not list reads in its own word
+export const audOutcome = (e: { outcome?: string }) => (is('audit.outcome', e.outcome ?? '', 'quiet') ? '' : wordOf('audit.outcome', e.outcome, (e.outcome ?? '').toLowerCase()));
 export const outsidePlan = (a?: string) => !!a && a.startsWith('outsidePlan');
 export const actWord = (a?: string) => (a ? ACT_WORDS[a] ?? OUTSIDE_PLAN[a] ?? (opPast(a) || (outsidePlan(a) ? 'changed' : a)) : 'stored');
 // sameDecision: the other decision records on the same version as e (its approvals, rejections and promotion share the

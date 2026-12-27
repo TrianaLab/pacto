@@ -6296,6 +6296,40 @@ export interface components {
             /** @description The window a metric was taken over */
             window?: string;
         };
+        "Facts.GateThreshold": {
+            /** @description An approval gate block: who it asks (team:<name>, role:<name> or user:<name>) */
+            approvers?: string[] | null;
+            /**
+             * Format: int64
+             * @description An error budget gate, or a progressive rollout's: the percent of the error budget that must remain
+             */
+            budgetMin?: number;
+            /** @description A vulnerability gate: how old a signed scan may be (a Go duration), as the Stage declares it; absent when the installation's applies */
+            maxScanAge?: string;
+            /**
+             * Format: int64
+             * @description A readiness gate: the highest minimum, when the Stages' contracts declare different ones
+             */
+            maxScore?: number;
+            /**
+             * Format: int64
+             * @description A readiness gate: the minimum score (the lowest its Stages' contracts declare)
+             */
+            minScore?: number;
+            /** @description A vulnerability gate: the lowest severity that refuses, as the Stage declares it; absent when the installation's applies */
+            severity?: string;
+            /** @description A progressive rollout: how many targets the waves up to each one cover, every wave but the last */
+            sizes?: string[] | null;
+            /** @description A progressive rollout: how long a wave waits after the waves before it verified (a Go duration) */
+            wait?: string;
+            /**
+             * Format: int64
+             * @description A progressive rollout: how many waves
+             */
+            waves?: number;
+            /** @description A soak gate: how long after release the verify gates judge (a Go duration) */
+            window?: string;
+        };
         "Facts.Scope": {
             cluster?: string;
             configuration?: string;
@@ -14885,6 +14919,8 @@ export interface components {
              * @enum {string}
              */
             state: "clear" | "holding" | "unknown";
+            /** @description What the gate needs, one field per figure, as its Stages or its gate block declare it; a figure not declared is absent */
+            threshold?: components["schemas"]["Facts.GateThreshold"];
             /**
              * @description check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); vuln: the Stage's vulnerability gate (gates.vulnerabilities); budget: the error budget that must remain (gates.errorBudget); waves: the promote moves wave by wave (gates.waves), each wave verified before the next; person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge; policy, window, external and runtime: a gate block of that type the platform map names
              * @enum {string}

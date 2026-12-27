@@ -1380,7 +1380,9 @@ func impactGate(ctx context.Context, in PlanInput, p *Plan) {
 		p.Floor = Floor{Human: true, Decision: AcceptUnknown}
 		p.Question = "Pacto cannot see enough to clear " + in.Stage.Service.Name + " " + res.NewVersion + ": " + v.Message + ". Accept the unknown?"
 	default:
-		v.Message = words.Count(len(res.Consumers), "consumer", "consumers") + ", none incompatible"
+		// RC10: who the change reaches is counted once, on the step's record (the dashboard joins this plan's floor with
+		// the callers the fleet sees); the verdict says none breaks and never counts its own set of consumers
+		v.Message = "no consumer it reaches is incompatible"
 	}
 	p.Verdicts = append(p.Verdicts, v)
 }

@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { causeOf } from './cause.ts';
-import { FAMILY, FAMILY_TITLE } from '../../data/api/findings.ts';
+import { CATEGORIES, familyOf, FAMILY_TITLE } from '../../data/api/findings.ts';
 import { nextStepOf } from '../../data/fix.ts';
 import { askedToFix } from '../../kit/kit.ts';
 import { route } from '../../router.ts';
@@ -27,7 +27,7 @@ describe('every finding has one cause, owner and next step (W13 RC21)', () => {
     expect(categories.length).toBeGreaterThan(10);
   });
   it('maps every attention category to a family with a title', () => {
-    for (const c of categories) { expect(FAMILY[c as keyof typeof FAMILY], c).toBeTruthy(); expect(FAMILY_TITLE[FAMILY[c as keyof typeof FAMILY]], c).toBeTruthy(); }
+    for (const c of categories) { expect(CATEGORIES, c).toContain(c); expect(FAMILY_TITLE[familyOf(c)], c).toBeTruthy(); }
   });
   for (const code of [...findingCodes, ...attentionCodes]) {
     it(code, () => {
@@ -143,7 +143,10 @@ describe('the drill shows one count of what it lists (R7-13)', () => {
 // R8-12 (RC21) property: the text and the drawing classify each row the same way. For every mix of results (checks of every
 // severity; findings of every severity and every attention category) the count the lede says per class equals the number
 // of drawn rows labelled with that class's word, so "2 fail, 1 warn, 1 other" never sits beside Error, Warning, Warning, Error.
-import { CHECK_WORD, FINDING_WORD } from '../../data/facts.registry.ts';
+import { wordOf } from '../../data/states.ts';
+// a check's and a finding's word, as the server says them (pkg/facts States tone.check, tone.finding)
+const CHECK_WORD = { err: wordOf('tone.check', 'err'), warn: wordOf('tone.check', 'warn'), unknown: wordOf('tone.check', 'unknown') };
+const FINDING_WORD = { err: wordOf('tone.finding', 'err'), warn: wordOf('tone.finding', 'warn'), unknown: wordOf('tone.finding', 'unknown'), ok: wordOf('tone.finding', 'ok') };
 describe('the drill text and its drawing agree on every row (R8-12)', () => {
   const SEVS = ['error', 'warning', 'info', 'unknown', undefined];
   it('a runtime drill: each class the lede names is a class of a row drawn with its word', () => {

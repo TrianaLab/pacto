@@ -54,7 +54,7 @@ export function locate(id: string, env: Env, inbox: DeliveryInbox | null): { ns:
   return h ? { ns: h.namespace, name: id } : null;
 }
 // which source judges a signer, in words (the read's ruleSource)
-const RULE_W: Record<string, string> = { rule: 'the installation\'s publisher rule', policy: 'the signed publisher policy', none: 'none: only a person\'s pin accepts a signer', unknown: 'unknown: Pacto could not read the publisher trust config' };
+// (pkg/facts States trust.ruleSource, RC06)
 export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null; team?: string; step?: StepEvaluation | null } = {}): DecisionM {
   const op = A.operation!;
   const ns = op.metadata.namespace ?? '', name = op.metadata.name ?? '', s = op.status, plan = s.plan;
@@ -138,7 +138,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // the subject a kind acts on comes first (the signer a trust decision trusts)
   if (rec.subject) facts.unshift(rec.subject);
   // which source judges the artifact's signer: the installation's rule, the signed policy or only a person's pin
-  if (more.trust) facts.push(['Signer rule', `${RULE_W[more.trust.ruleSource] ?? more.trust.ruleSource}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);
+  if (more.trust) facts.push(['Signer rule', `${wordOf('trust.ruleSource', more.trust.ruleSource, more.trust.ruleSource)}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);
   // a decision that stopped waiting is offered to nobody (U44): it says who was asked, never that you are offered it
   const whyYou = !waiting && opConcluded(op.status) && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
     : refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`

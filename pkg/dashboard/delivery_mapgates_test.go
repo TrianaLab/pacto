@@ -159,3 +159,21 @@ func TestWideSegmentAndBlockRuleEdges(t *testing.T) {
 		t.Fatalf("no values, no rule: %q", r)
 	}
 }
+
+// TestBlockThresholdIsTheBlocksFields (RC10): a progressive gate block's waves, sizes, wait and error budget are served as
+// the gate's threshold fields, whatever number type the values decode to; any other block, or one not read, sets none.
+func TestBlockThresholdIsTheBlocksFields(t *testing.T) {
+	th := blockThreshold(GateTypeWaves, map[string]any{"waves": float64(3), "sizes": []any{"10%", "50%"}, "wait": "10m", "budget": 20})
+	if th == nil || *th.Waves != 3 || *th.BudgetMin != 20 || th.Wait != "10m" || len(th.Sizes) != 2 || th.Sizes[1] != "50%" {
+		t.Fatalf("waves threshold = %+v", th)
+	}
+	if th := blockThreshold(GateTypeWaves, map[string]any{"budget": "x"}); th.Waves != nil || th.BudgetMin != nil {
+		t.Errorf("a value that is no number is absent: %+v", th)
+	}
+	if th := blockThreshold(GateTypePerson, map[string]any{"approvers": []any{"team:a"}}); th == nil || len(th.Approvers) != 1 || th.Approvers[0] != "team:a" {
+		t.Errorf("an approval block's approvers = %+v", th)
+	}
+	if blockThreshold(GateTypePerson, map[string]any{}) != nil || blockThreshold(GateTypeImpact, map[string]any{"x": 1}) != nil || blockThreshold(GateTypeWaves, nil) != nil {
+		t.Error("a block that sets nothing, of another type, or not read, sets no threshold")
+	}
+}

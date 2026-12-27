@@ -471,8 +471,6 @@ describe('the entity pages', () => {
     const edge = (from: string, to: string, count: number) => ({ from: { label: from, key: from }, to: { label: to, key: to }, observed: false, inferred: true, observationSources: { items: [{ source: 'k8s-production-mesh', count }] } });
     const im = inferredModel({ ...d, entity: { ...d.entity, key: 'k8s:uid/shop/Deployment/legacy-billing' }, service: { ...d.service, dependents: { total: 0 }, relationships: { items: [edge('k8s:uid/shop/Deployment/billing-worker', 'k8s:uid/shop/Deployment/legacy-billing', 42), edge('k8s:uid/shop/Deployment/legacy-billing', 'auth-service', 3)] } } } as never, 'legacy-billing', { scope: 'shop' } as never, declare as never, code, undefined, new Map([['k8s-production-mesh', 'Istio']]));
     const calls = im.seen;
-    // no contract declares a consumer of it: the callers Pacto saw are its consumers (Rotate secret restarts them)
-    expect(im.consumers).toBe(1);
     expect(calls.find((x) => x.src === 'k8s-production-mesh')).toEqual({ label: 'Istio', sub: 'billing-worker → legacy-billing and 1 more edge', src: 'k8s-production-mesh', how: 'inferred' });
     app = mount(ViewInferred, { target: document.body, props: { m } });
     flushSync();

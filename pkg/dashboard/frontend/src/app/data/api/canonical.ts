@@ -3,6 +3,7 @@
 // kinds=interface|adapter (its canonical facts); the bindings and their conformance are on the offerings that implement
 // it (fleet-entity-detail offering, implementation.adapters), read once each. Nothing is seeded: an offering whose detail
 // does not answer leaves its bindings unknown, never none.
+import { wordOf } from '../states.ts';
 import { api, type ProductEntityRef } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
@@ -191,5 +192,6 @@ export function providedBy(impl: Pick<Implementation, 'adapters'>): Provided[] {
 // confWords: a binding's conformance in plain words, never the kit's own (builder round 10 C26: "render or live leg failed")
 // choiceWord (cold test 15 C14, r14 C17): an adapter option in the dropdown says whether it is proven, in the How it is built
 // row's words, so a non-conformant one is never offered as if it were fine
-export const choiceWord = (c: Pick<AdapterChoice, 'label' | 'conf'>): string => `${c.label} · ${({ conformant: 'proven', notConformant: 'not proven: its test failed' } as Record<string, string>)[c.conf ?? ''] ?? 'not proven yet'}`;
-export const confWords = (s?: string): string => ({ conformant: 'Proven to provide the interface', notConformant: 'Not proven: its conformance test failed' } as Record<string, string>)[s ?? ''] ?? 'Not proven yet: Pacto reads no conformance proof for it';
+// (pkg/facts States conformance.choice, conformance.row, RC06)
+export const choiceWord = (c: Pick<AdapterChoice, 'label' | 'conf'>): string => `${c.label} · ${wordOf('conformance.choice', c.conf)}`;
+export const confWords = (s?: string): string => wordOf('conformance.row', s);

@@ -1,6 +1,7 @@
 // The finding catalog (#600 M15o): the drill key of every attention item and its finding family. Pure, so the data
 // layer, the drill and the browser checks share one list.
 import type { ProductAttentionList } from '../../../lib/api.ts';
+import { wordOf, valuesOf } from '../states.ts';
 type AttItem = NonNullable<ProductAttentionList['items']>[number];
 // the dimension of a finding, as the drill keys name it (checks:<service>:<dimension>)
 export const DIM: Record<string, [dim: string, label: string]> = {
@@ -35,12 +36,11 @@ export const itemHref = (it: AttItem) => {
 export type Family = 'lifecycle' | 'range' | 'ownership' | 'compliance' | 'readiness' | 'health' | 'evidence' | 'knowledge' | 'cluster' | 'delivery' | 'security';
 
 // the finding catalog: every attention category the server sends (ProductAttentionItem.category) and its family
-export const FAMILY: Record<AttItem['category'], Family> = {
-  lifecycle: 'lifecycle', 'out-of-range': 'range', undeclared: 'range', unresolved: 'range',
-  unowned: 'ownership', 'non-compliant': 'compliance', invalid: 'compliance', 'cross-environment': 'compliance',
-  readiness: 'readiness', health: 'health', stale: 'evidence', unknown: 'evidence', knowledge: 'knowledge',
-  cluster: 'cluster', provisioning: 'delivery', 'golden-path': 'delivery', adoption: 'delivery', vulnerability: 'security',
-};
+// familyOf: the family a category's cause is told under, as the server says it (pkg/facts States attention.family, RC06);
+// a category it does not list is a knowledge gap
+export const familyOf = (category?: string): Family => wordOf('attention.family', category, 'knowledge') as Family;
+// CATEGORIES: every attention category the server words
+export const CATEGORIES = valuesOf('attention.family');
 // what each family is about, in a reader's words: the heading over the cause
 export const FAMILY_TITLE: Record<Family, string> = {
   lifecycle: 'A provider it uses is being retired', range: 'A dependency does not fit', ownership: 'Nobody owns it',

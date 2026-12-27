@@ -16,7 +16,7 @@ const FILLED: Record<string, EditRule> = {
 it.each(Object.keys(NEW_RULE))('%s: a filled rule reads back as written', (t) => {
   const r = FILLED[t] ?? NEW_RULE[t];
   const v = ruleValues(r, 'UTC');
-  const back = gateEdit({ type: String(v.type), rule: '', block: 'b' }, v)?.rule;
+  const back = gateEdit({ type: String(v.type), block: 'b' }, v)?.rule;
   expect(back, t).toEqual(r);
   expect(ruleValues(back!, 'UTC'), `${t}: no edit, no change`).toEqual(v);
 });

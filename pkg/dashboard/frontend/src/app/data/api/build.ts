@@ -55,27 +55,28 @@ export function checkKinds(onStep: readonly Pick<Gate, 'type' | 'block' | 'state
   ];
 }
 
-// The value a check takes on this step, in a few words: what its gate block sets when Pacto read it, else what its rule
-// says, else on (a check with nothing to set). Unknown is said, never guessed.
-export function effectiveOf(g: Pick<Gate, 'type' | 'rule' | 'block'>, v?: Record<string, unknown>): string {
-  const num = (s: string) => s.match(/\d+/)?.[0];
+// The value a check takes on this step, in a few words: what its gate block sets when Pacto read it, else the threshold the
+// server serves (RC10, pkg/facts GateThreshold: never a figure read out of the rule's words), else on (a check with
+// nothing to set). Unknown is said, never guessed.
+export function effectiveOf(g: Pick<Gate, 'type' | 'rule' | 'block' | 'threshold'>, v?: Record<string, unknown>): string {
+  const th = g.threshold;
   switch (g.type) {
-    case 'readiness': { const n = typeof v?.minScore === 'number' ? String(v.minScore) : num(g.rule); return n ?? 'unknown'; }
+    case 'readiness': { const n = typeof v?.minScore === 'number' ? v.minScore : th?.minScore; return n == null ? 'unknown' : `${n}${th?.maxScore != null && typeof v?.minScore !== 'number' ? ` to ${th.maxScore}` : ''}`; }
     case 'person': { const who = approversOf(g, v); return who.length ? who.map((w) => w.replace(/^(team|role|user):/, '$1 ')).join(', ') : 'any person'; }
-    case 'waves': { const n = typeof v?.waves === 'number' ? v.waves : Number(g.rule.match(/(\d+) waves/)?.[1] ?? NaN); return Number.isNaN(n) ? 'unknown' : `${n} waves`; }
-    case 'budget': { const n = num(g.rule); return n ? `${n}% left` : 'unknown'; }
-    case 'soak': return g.rule.match(/\d+\s*\w+/)?.[0] ?? 'unknown';
+    case 'waves': { const n = typeof v?.waves === 'number' ? v.waves : th?.waves; return n == null ? 'unknown' : `${n} waves`; }
+    case 'budget': return th?.budgetMin == null ? 'unknown' : `${th.budgetMin}% left`;
+    case 'soak': return th?.window || 'unknown';
     // R6-05: a change window reads its days, hours and time zone, never "on"
-    case 'window': { const days = Array.isArray(v?.days) ? (v.days as string[]).join(', ') : '', hours = typeof v?.hours === 'string' ? v.hours : '', tz = typeof v?.timezone === 'string' ? `(${v.timezone})` : ''; return [days, hours, tz].filter(Boolean).join(' ') || g.rule || 'unknown'; }
+    case 'window': { const days = Array.isArray(v?.days) ? (v.days as string[]).join(', ') : '', hours = typeof v?.hours === 'string' ? v.hours : '', tz = typeof v?.timezone === 'string' ? `(${v.timezone})` : ''; return [days, hours, tz].filter(Boolean).join(' ') || 'unknown'; }
     default: return 'on';
   }
 }
 
 // The approvers an approval check starts from when it is opened: the gate block's approvers when Pacto read them, else
 // the teams its rule names (team <name>), so a published approval never opens empty and fails ParameterRequired.
-export function approversOf(g: Pick<Gate, 'rule' | 'block'>, v?: Record<string, unknown>): string[] {
+export function approversOf(g: Pick<Gate, 'threshold'>, v?: Record<string, unknown>): string[] {
   if (Array.isArray(v?.approvers)) return (v.approvers as unknown[]).map(String).filter(Boolean);
-  return [...new Set([...(g.rule ?? '').matchAll(/\bteam[: ]([a-z0-9][a-z0-9-]*)/g)].map((m) => `team:${m[1]}`))];
+  return g.threshold?.approvers ?? [];
 }
 
 // Who follows each ladder: one default ladder (everything else) and exceptions by domain, team or label. ladderFor answers

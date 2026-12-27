@@ -148,7 +148,10 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 	expect(t, got[GateTypeCheck].State == GateClear && got[GateTypeCheck].Stages == 3, "check: %+v", got[GateTypeCheck])
 	expect(t, got[GateTypeVerify].State == GateUnknown && got[GateTypeVerify].Rule == "Verified after release by errors, runtime (on 1 of 3 Stages)", "verify: %+v", got[GateTypeVerify])
 	expect(t, got[GateTypePerson].State == GateHolding && got[GateTypePerson].Stages == 3 && got[GateTypePerson].Rule == "A person approves every promotion (other Stages differ)", "person: %+v", got[GateTypePerson])
-	expect(t, got[GateTypeVuln].Rule == "No open vulnerability at or above critical in a signed scan no older than 168h (on 1 of 3 Stages)", "vuln: %+v", got[GateTypeVuln])
+	// a scan age the Stage leaves out is the installation's: said so, and absent from the threshold, never a figure made up
+	expect(t, got[GateTypeVuln].Rule == "No open vulnerability at or above critical in a signed scan no older than the installation's scan age (on 1 of 3 Stages)" &&
+		got[GateTypeVuln].Threshold.Severity == "critical" && got[GateTypeVuln].Threshold.MaxScanAge == "", "vuln: %+v", got[GateTypeVuln])
+	expect(t, got[GateTypeSoak].Threshold.Window == "2h", "soak threshold: %+v", got[GateTypeSoak].Threshold)
 	expect(t, got[GateTypeSoak].Rule == "Judged over 2h after release (on 1 of 3 Stages)" && got[GateTypeReadiness].Stages == 3, "soak and readiness: %+v", got)
 
 	// The readiness gate names the minimum the Stages' contracts declare (D-82.1); one that differs says so
@@ -165,6 +168,7 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70", "readiness names its minimum: %+v", readiness())
 	mins[key(&newer)] = 80
 	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70 to 80, by Stage", "differing minimums name their range: %+v", readiness())
+	expect(t, *readiness().Threshold.MinScore == 70 && *readiness().Threshold.MaxScore == 80, "the range as fields: %+v", readiness().Threshold)
 	// a contract with no readiness is unknown there and leaves the minimum the others declare
 	mins[key(&newer)] = 70
 	delete(mins, key(&loose))

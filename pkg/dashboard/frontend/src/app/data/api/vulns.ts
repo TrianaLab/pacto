@@ -18,11 +18,13 @@ export const reasonWords = (r?: string | null) => (r ? REASON_WORDS[r] ?? r : 'n
 // R7-35 (RC34): through the one duration formatter (durText), so a scan age reads in the units the server's rule reads
 // ("7 days", never "168 hours" beside it)
 export const ageWords = (d: string): string => (durSecs(d) === 0 ? 'under a second' : durText(d));
-// A vulnerability gate's rule in plain words, with what an unknown does; '' when the rule names no threshold and age.
-export function vulnRuleWords(rule: string): string {
-  const v = rule.match(/at or above (\S+) in a signed scan no older than (\S+)/);
-  return v ? `No confirmed ${v[1]} vulnerability unless a VEX statement or an exception covers it; no SBOM or a scan older than ${ageWords(v[2])} reads Unknown and waits for a person.` : '';
-}
+// A vulnerability gate's threshold in plain words, with what an unknown does, from the fields the server serves (RC10,
+// pkg/facts GateThreshold): a severity or scan age the Stage leaves out is the installation's, said as such
+export type VThreshold = { severity?: string; maxScanAge?: string };
+export const sevWords = (th?: VThreshold) => th?.severity || "the installation's severity";
+export const scanAgeWords = (th?: VThreshold) => (th?.maxScanAge ? ageWords(th.maxScanAge) : "the installation's scan age");
+export const vulnWords = (th?: VThreshold): string =>
+  `No confirmed vulnerability at or above ${sevWords(th)} unless a VEX statement or an exception covers it; no SBOM or a scan older than ${scanAgeWords(th)} reads Unknown and waits for a person.`;
 // How old a scan was at the snapshot's time, in whole hours through durText ("1 day 6 hours old"); '' when either time is unknown or the scan is newer.
 export function scanAge(last: string, asOf: string): string {
   const h = Math.floor((Date.parse(asOf) - Date.parse(last)) / 36e5);
@@ -30,8 +32,9 @@ export function scanAge(last: string, asOf: string): string {
 }
 
 export type { AffectedItem };
-// One vulnerability gate on a ladder step: the environment it guards, its threshold and scan age, as the Stages declare it.
-export type VGate = { into: string; min: string; age: string; rule: string };
+// One vulnerability gate on a ladder step: the environment it guards and its threshold (severity and scan age), as the
+// Stages declare it; a field they leave out is the installation's, unknown here.
+export type VGate = { into: string; th: VThreshold; rule: string };
 export type Verdict = { v: 'pass' | 'blocked' | 'unknown'; code: string; why: string };
 
 // Every revision that carries the advisory (affected, under investigation or cleared by VEX), then the first 50 Unknown
@@ -42,13 +45,13 @@ export const readAffected = (id: string): Promise<ProductAffected | null> => sof
 ]).then(([a, u]) => ({ ...a, items: [...(a.items ?? []), ...(u.items ?? [])], total: a.total + u.total }))));
 export const readVGates = (): Promise<VGate[] | null> => soft(readEnvironments({}).then(vGatesOf));
 
-// vGatesOf: each ladder step whose Stages declare gates.vulnerabilities, once per environment, from the rule the server
-// writes ("No open vulnerability at or above <min> in a signed scan no older than <age>").
+// vGatesOf: each ladder step whose Stages declare gates.vulnerabilities, once per environment, with the threshold the
+// server serves as fields (RC10, never read out of its rule)
 export function vGatesOf(env: DeliveryEnvironments): VGate[] {
   const out: VGate[] = [];
   for (const l of env.ladders ?? []) for (const s of l.segments ?? []) for (const g of s.gates ?? []) {
     if ((g.type as string) !== 'vuln' || out.some((x) => x.into === s.to)) continue;
-    out.push({ into: s.to, min: g.rule.match(/at or above (\w+)/)?.[1] ?? 'unknown', age: g.rule.match(/no older than (\S+)/)?.[1] ?? '168h', rule: g.rule });
+    out.push({ into: s.to, th: { severity: g.threshold?.severity, maxScanAge: g.threshold?.maxScanAge }, rule: g.rule });
   }
   return out;
 }
@@ -61,14 +64,17 @@ const SEV = ['critical', 'high', 'medium', 'low'];
 const atLeast = (s: string | undefined, min: string) => !s || s === 'unknown' || SEV.indexOf(s) <= SEV.indexOf(min);
 // gateVerdict: what the Stage's vulnerability gate says about one revision for this advisory, with the refusal code
 // an agent gets (VulnerabilityBlocksPromotion, ScanTooOld, EvidenceUnsigned, VulnerabilityUnknown)
+// a gate whose severity is the installation's (not read here) cannot say whether a carrier blocks: unknown, never a pass
 export function gateVerdict(it: AffectedItem, g: VGate): Verdict {
-  if (vexOf(it).affected && it.coveredBy !== 'exception' && atLeast(it.severity, g.min))
+  const min = g.th.severity;
+  if (vexOf(it).affected && it.coveredBy !== 'exception' && !min) return { v: 'unknown', code: 'VulnerabilityUnknown', why: `${pkgOf(it)} carries it (${it.severity ?? 'unknown severity'}); the gate's severity is the installation's, which Pacto does not read here` };
+  if (vexOf(it).affected && it.coveredBy !== 'exception' && min && atLeast(it.severity, min))
     return { v: 'blocked', code: 'VulnerabilityBlocksPromotion', why: `${pkgOf(it)} carries it (${it.severity ?? 'unknown severity'}); no VEX statement or exception covers it` };
   if (vexOf(it).unknown) {
     const code = it.reason === 'scanTooOld' ? 'ScanTooOld' : it.reason === 'evidenceUnsigned' ? 'EvidenceUnsigned' : 'VulnerabilityUnknown';
     return { v: 'unknown', code, why: it.reason === 'noSbom' ? 'no SBOM, so Pacto cannot tell what it carries; waits for a person' : `${it.reason ?? 'unknown'}; waits for a person` };
   }
-  return { v: 'pass', code: '', why: vexOf(it).vex ? 'a VEX statement says the vulnerable code does not run' : it.coveredBy === 'exception' ? 'covered by an exception' : `below ${g.min}` };
+  return { v: 'pass', code: '', why: vexOf(it).vex ? 'a VEX statement says the vulnerable code does not run' : it.coveredBy === 'exception' ? 'covered by an exception' : `below ${sevWords(g.th)}` };
 }
 
 export const pkgOf = (it: AffectedItem) => (it.packages ?? []).map((p) => `${p.name}${p.version ? ' ' + p.version : ''}`).join(', ');

@@ -133,8 +133,8 @@ export type PreviewStatus = {
   // the log command of each service the preview runs, in the namespace its target reports
   logs: string[];
 };
-const RES_WORD: Record<PreviewResource['state'], string> = { ready: 'ready', provisioning: 'starting', failed: 'failed', unknown: 'not reported yet' };
-export const resourceWord = (s: PreviewResource['state']) => RES_WORD[s];
+// a temporary environment's box in the server's words (pkg/facts States previewBox.state, RC06)
+export const resourceWord = (s: PreviewResource['state']) => wordOf('previewBox.state', s);
 export function previewStatus(st: PState | null): PreviewStatus {
   const resources: PreviewResource[] = (st?.boxes ?? []).map((b) => ({ name: b.kind === 'offering' ? `${b.configuration ?? ''}` : b.service, kind: b.kind as PreviewResource['kind'], state: (b.state ?? 'unknown') as PreviewResource['state'], why: b.why ?? '', ...(b.namespace ? { namespace: b.namespace } : {}) }));
   // what is still starting is named, never counted (convergence round 2, item 17)

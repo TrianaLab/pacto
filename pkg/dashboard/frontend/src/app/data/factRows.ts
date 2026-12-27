@@ -2,6 +2,8 @@
 // row through these, never with a split of its own, so a row format changes in one place.
 import { keyName } from './api/findings.ts';
 import type { Fact } from './fact.svelte.ts';
+import type { components } from '../../lib/generated/schema';
+import type { RuleWords } from './api/delivery.ts';
 
 // a Stage row: "<service> <environment> (<namespace>/<name>)"
 export const stageOfRow = (r: string) => {
@@ -28,7 +30,9 @@ export const findingOfRow = (r: string) => {
 export const gateOfRow = (row: string) => {
   const v = new URLSearchParams(row);
   const s = (k: string) => v.get(k) ?? '';
-  return { type: s('type'), state: s('state'), rule: s('rule'), stages: Number(s('stages')), holds: Number(s('holds')), platform: s('platform') === 'true', group: s('group'), ...(v.get('block') ? { block: s('block') } : {}) };
+  // threshold: the gate's figures as the server's fields (pkg/facts GateThreshold, RC10), absent when it declares none
+  return { type: s('type'), state: s('state'), rule: s('rule') as unknown as RuleWords, stages: Number(s('stages')), holds: Number(s('holds')), platform: s('platform') === 'true', group: s('group'), ...(v.get('block') ? { block: s('block') } : {}),
+    ...(v.get('threshold') ? { threshold: JSON.parse(s('threshold')) as components['schemas']['Facts.GateThreshold'] } : {}) };
 };
 // a bundled offering row of golden.bundled: "<offering> via <dependency>"
 export const bundleOfRow = (r: string) => {

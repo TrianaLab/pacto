@@ -18,13 +18,13 @@ import { sameName, exists, nameKey } from '../names.ts';
 import { readTeams, readClusters, readEnvironments, clusterJoined } from './fleet.ts';
 import { parseYaml } from '../../yaml.ts';
 import { plural } from '../../kit/kit.ts';
-import { graphOf, gateHoldsOf, clusterLabels, toYaml, type ClusterLabels, type Rung, type Ladder, type Gate } from './delivery.ts';
+import { graphOf, gateHoldsOf, clusterLabels, toYaml, ruleWords, type ClusterLabels, type Rung, type Ladder, type Gate, type RuleWords } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
 import { foundHome, foundSaid } from '../flows/found.ts';
 import type { Route } from '../../router.ts';
 import { famLabel, type Iface } from './canonical.ts';
 import { resolve, detail, audAbout, sourceAvailable } from './entity.ts';
-import { is, toneOf } from '../states.ts';
+import { is, toneOf, wordOf } from '../states.ts';
 import { readAffected, readVGates, vexOf } from './vulns.ts';
 import type { RepositoryEntityDetail, RevisionEntityDetail } from '../../../lib/api.ts';
 import { versionOf, type SetDecl } from './settings.ts';
@@ -369,7 +369,7 @@ export function repoPath(e: { registry: string; repository: string; object?: str
 // ladder a line through them in promotion order, the gates on each step; the palette lists the gate types the ladders hold
 // and the offerings and golden paths of the catalog. Where an offering is available per environment is no read yet
 // (515-S13): the map never draws a guess.
-export type MapGate = { type: string; label: string; steps: number; rule: string };
+export type MapGate = { type: string; label: string; steps: number; rule: RuleWords };
 // avail: the offerings each environment offers, by environment name, as the newest published platform map (ladder
 // document) lists them; an environment it does not list is absent (unknown), and no map read leaves avail unset
 // rules: which services follow each ladder, by its slug, as the published map's assignments say (one rule per ladder)
@@ -387,7 +387,7 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = '', doc?: Record
     if (typeof l?.name !== 'string' || !Array.isArray(l.path)) continue;
     const path = (l.path as unknown[]).map((x) => idOf(String(x)) ?? String(x));
     if (ladders.some((x) => x.path.join('>') === path.join('>'))) continue;
-    const gates = Object.fromEntries(Object.entries(l.gates ?? {}).map(([k, v]) => [k.split('>').map((x) => idOf(x) ?? x).join('>'), (Array.isArray(v) ? v : []).map(String).map((b) => { const t = blocks[b] ?? b; return { type: t, label: t, state: 'clear', rule: `Set by the gate block ${b} (the platform map's; no Stage runs it yet)`, stages: 0, block: b, platform: true }; })]));
+    const gates = Object.fromEntries(Object.entries(l.gates ?? {}).map(([k, v]) => [k.split('>').map((x) => idOf(x) ?? x).join('>'), (Array.isArray(v) ? v : []).map(String).map((b) => { const t = blocks[b] ?? b; return { type: t, label: t, state: 'clear', rule: ruleWords(`Set by the gate block ${b} (the platform map's; no Stage runs it yet)`), stages: 0, block: b, platform: true }; })]));
     ladders.push({ id: path.join('>'), name: l.name, colour: ladders.length % 6, path, gates, services: 0, provenance: 'declared', source: 'the platform map', gatesRead: true });
   }
   const gates = new Map<string, MapGate>();
@@ -800,17 +800,18 @@ export function edDropGate(d: EdDraft, lid: string, seg: string, type: string, b
   return null;
 }
 // The gate block a gate on a step is (the block the published platform map names, else the type's name, as mapDoc writes
-// a new one) and the rule its edit starts from: the block's own values when Pacto read them, else the rule the step
-// states. null for a gate no block sets (the contract check, a Stage's verify, soak, vulnerability gate, waves and error
+// a new one) and the rule its edit starts from: the block's own values when Pacto read them, else the threshold the server
+// serves for the step (RC10, pkg/facts GateThreshold: never a figure read out of the rule's words; a figure it does not
+// declare starts empty, never a made-up default). null for a gate no block sets (the contract check, a Stage's verify, soak, vulnerability gate, waves and error
 // budget): the Stage that declares it owns it, and the gate panel links to it.
 export type EditRule = { t: string; n?: number; who?: string; min?: number; waves?: string; wait?: string; budget?: number | null; days?: string[]; hours?: string; bundle?: string; prov?: string };
-export function gateEdit(g: { type: string; rule: string; block?: string }, v?: Record<string, unknown>): { name: string; rule: EditRule } | null {
-  const name = g.block || slugName(g.type), rule = g.rule;
+export function gateEdit(g: Pick<Gate, 'type' | 'block' | 'threshold'>, v?: Record<string, unknown>): { name: string; rule: EditRule } | null {
+  const name = g.block || slugName(g.type), th = g.threshold;
   if (!g.block && !['impact', 'readiness', 'person'].includes(g.type)) return null;
   const t = typeof v?.type === 'string' ? v.type : g.type === 'person' ? 'approval' : g.type === 'waves' ? 'progressive' : g.type;
   switch (t) {
     case 'impact': case 'runtime': return { name, rule: { t } };
-    case 'readiness': return { name, rule: { t, min: typeof v?.minScore === 'number' ? v.minScore : Number(rule.match(/\d+/)?.[0] ?? 70) } };
+    case 'readiness': return { name, rule: { t, min: typeof v?.minScore === 'number' ? v.minScore : th?.minScore } };
     case 'approval': return { name, rule: { t, n: typeof v?.count === 'number' ? v.count : 1, who: Array.isArray(v?.approvers) ? v.approvers.join(', ') : '' } };
     case 'window': return { name, rule: { t, days: Array.isArray(v?.days) ? (v.days as string[]) : [], hours: typeof v?.hours === 'string' ? v.hours : '' } };
     case 'policy': return { name, rule: { t, bundle: typeof v?.bundle === 'string' ? v.bundle : '' } };
@@ -818,10 +819,9 @@ export function gateEdit(g: { type: string; rule: string; block?: string }, v?: 
     case 'progressive': {
       if (v && typeof v.waves === 'number') { const n = v.waves; const sizes = Array.isArray(v.sizes) ? (v.sizes as string[]).map((x) => x.replace('%', '')) : Array.from({ length: n - 1 }, (_, i) => String(Math.round(((i + 1) * 100) / n)));
         return { name, rule: { t, waves: [...sizes, '100'].join(','), wait: typeof v.wait === 'string' ? v.wait : '', budget: typeof v.budget === 'number' ? v.budget : null } }; }
-      // wavesRule's words (pkg/dashboard delivery_mapgates.go): "Moves in 3 waves of 10%, 50%, 100%, waiting 10m ..., waiting while less than 20% ..."
-      const n = Number(rule.match(/Moves in (\d+) waves/)?.[1] ?? 3); const of = rule.match(/waves of ([\d%, ]+)/)?.[1];
-      const waves = of ? of.split(/,\s*/).map((x) => x.replace('%', '')).filter(Boolean).join(',') : Array.from({ length: n }, (_, i) => Math.round(((i + 1) * 100) / n)).join(',');
-      return { name, rule: { t, waves, wait: rule.match(/waiting (\S+) between/)?.[1] ?? '', budget: rule.match(/less than (\d+)% of the error budget/) ? Number(rule.match(/less than (\d+)%/)![1]) : null } };
+      // the served threshold (its waves, cumulative sizes, wait and error budget); a wave count it does not declare starts empty
+      const n = th?.waves; const sizes = th?.sizes?.length ? [...th.sizes.map((x) => x.replace('%', '')), '100'] : n ? Array.from({ length: n }, (_, i) => String(Math.round(((i + 1) * 100) / n))) : [];
+      return { name, rule: { t, waves: sizes.join(','), wait: th?.wait ?? '', budget: th?.budgetMin ?? null } };
     }
   }
   return null;
@@ -829,10 +829,10 @@ export function gateEdit(g: { type: string; rule: string; block?: string }, v?: 
 // A waves or error budget gate only the Stages set (#600 M15p): the progressive gate block that sets the same rule on the
 // way into to, for every Stage there, through the create-a-gate form and the shared platform map draft (one name for both:
 // Progressive rollout). null for any other gate, and for one a gate block already sets (Edit gate edits that block).
-export function gateLift(g: { type: string; rule: string; block?: string }, to: string): { name: string; rule: EditRule } | null {
+export function gateLift(g: Pick<Gate, 'type' | 'block' | 'threshold'>, to: string): { name: string; rule: EditRule } | null {
   if (g.block || !['waves', 'budget'].includes(g.type)) return null;
   const name = slugName(`progressive-into-${to}`).slice(0, 63);
-  if (g.type === 'budget') return { name, rule: { t: 'progressive', waves: '100', wait: '', budget: Number(g.rule.match(/At least (\d+)%/)?.[1] ?? 20) } };
+  if (g.type === 'budget') return { name, rule: { t: 'progressive', waves: '100', wait: '', budget: g.threshold?.budgetMin ?? null } };
   return { name, rule: gateEdit({ ...g, block: name })!.rule };
 }
 // A name the read already answers keeps its form (a Stage may name an environment cluster/namespace); a name written here
@@ -903,7 +903,7 @@ export function onSteps<G>(gates: Record<string, G[]>, path: string[], key: (g: 
 export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<PlatformMap> {
   const by = new Map(m.rungs.map((r) => [r.id, r])); const ok = new Set(d.envs.map((e) => e.id));
   const ladders = d.ladders.map((l, i) => { const o = m.ladders.find((x) => x.id === l.id); const gates = { ...(o?.gates ?? {}) };
-    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? DRAWN_AS[pt] ?? pt : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: '', stages: 0, platform: true, group: 'proposed', ...(b !== t ? { block: b } : {}) }))]; });
+    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? DRAWN_AS[pt] ?? pt : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: ruleWords(''), stages: 0, platform: true, group: 'proposed', ...(b !== t ? { block: b } : {}) }))]; });
     Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { if (gates[sg]) gates[sg] = gates[sg].filter((g) => !ts.includes(g.type)); });
     const path = l.path.filter((x) => ok.has(x));
     return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates: onSteps(gates, path), id: l.id, name: l.name, path }; });
@@ -976,8 +976,8 @@ export function installSettingsActs() {
 // A repository's words (508-S9): what calls Pacto in its CI and its last plan in the D9 words; unknown is never checked.
 const CALLER: Record<string, string> = { old: 'CI on an old version (pacto-actions)', workflow: 'CI from its own workflow', none: 'No CI run' };
 export const callerWord = (c?: string) => CALLER[c ?? ''] ?? 'CI unknown';
-const PLAN: Record<string, string> = { clear: 'checked', blocked: 'blocked', unverified: 'unverified', none: 'no CI run' };
-export const planWord = (s?: string) => PLAN[s ?? ''] ?? 'unknown';
+// a repository's last CI plan in the server's words (pkg/facts States ciPlan.state, RC06); unknown is never checked
+export const planWord = (s?: string) => wordOf('ciPlan.state', s, 'unknown');
 export const CALLER_NEXT = 'Move to trianalab/pacto@v5';
 type RepoDetail = RepositoryEntityDetail['repository'];
 // R9-31 (RC40): the run strip's caption, from the marks it draws (the newest 60, oldest first): how many of each word, so a

@@ -11,7 +11,7 @@ import (
 
 // changeConsumers is who a change into a service reaches (RC10): the consumers
 // its plan's impact floor names joined with the services the fleet sees
-// calling it (the served service.callers fact), sorted, each once. It is the
+// calling it (facts.Callers, the set service.callers serves), by name, sorted, each once. It is the
 // ONE set the step evaluation, the inbox and the changes in flight serve, so
 // no surface joins declared and observed consumers itself. nil means Pacto
 // could not read who calls the service (no fleet, or an unknown service): an
@@ -28,8 +28,11 @@ func (s *Server) changeConsumers(ctx context.Context) func(service string, floor
 		}
 		var c []string
 		if q != nil && service != "" {
-			if f, err := facts.Compute(facts.Input{Q: q}, "service.callers", facts.Scope{Object: service}); err == nil && f.Known {
-				c = append([]string{}, f.Rows...)
+			if cs, err := facts.Callers(q, service); err == nil {
+				c = []string{}
+				for _, x := range cs {
+					c = append(c, x.Name)
+				}
 			}
 		}
 		seen[service] = c

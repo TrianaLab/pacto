@@ -21,8 +21,10 @@
   import { actor, session } from '../../../lib/session.svelte.ts';
   import { canAct, viewOnlyFor, mayDraft, mayNew, ownWant, mineTeam, PLATFORM, teamRef } from '../../data/builder/perm.ts';
   import { when } from '../../kit/acting.ts';
+  import { is, toneOf, wordOf } from '../../data/states.ts';
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { rowKeys } from '../../data/factRows.ts';
   import { readPending, staleBase, publishedVersion } from '../../data/builder/drafts.ts';
   import { identity } from '../../kit/human.ts';
   import { waitingOfferings, sharedOffered } from '../../data/builder/catalog.ts';
@@ -247,7 +249,8 @@
     // one node per service: the node a person drew for a service they just published is the one the fleet now reads
     const add = (name: string, extra: Partial<CNode> = {}) => { const had = c.nodes.find((n) => n.kind === 'service' && n.name === name); if (had) return had.id; const id = `stage:${name}`; c.nodes.push({ id, kind: 'service', name, start: { k: 'existing' }, pub: true, ...extra }); return id; };
     const me = add(m.name);
-    for (const x of m.consumers) { const id = add(x.name); const eid = `dep:${x.name}:${m.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: id, to: me, pub: true }); }
+    // a published dependency on it is a contract that declares it (a caller only a source observed declares none)
+    for (const [name] of Object.entries(m.callerDress).filter(([, d]) => d.recon !== 'observed')) { const id = add(name); const eid = `dep:${name}:${m.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: id, to: me, pub: true }); }
     for (const d of m.deps.filter((x) => !x.offering && !x.unresolved)) { const id = add(d.name, d.ext ? { start: { k: 'external', identity: d.name } } : {}); const eid = `dep:${m.name}:${d.name}`; if (!c.edges.some((y) => y.id === eid)) c.edges.push({ id: eid, kind: 'dep', from: me, to: id, pub: true }); }
     void seedClaims(node(c, me)!, e).then(() => { seeded = m.name; });
     // what its published revision says of its own fields, which an edit of them is planned against (cold test 5 C12)
@@ -470,7 +473,9 @@
   const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment')), ...resolved]), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...backupChecks(c, offs, runsIn, scope && model ? scope : ''), ...secretChecks(c, offs, scope, me?.id, (id) => { sel = id; flow.reset(); }), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id, runsAs: model ? '' : adopting }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it with Discard in its row once you are done trying the change.` }] : [])]);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
-  const callers = $derived((model?.consumers ?? []).map((x) => x.name));
+  // the services that call it: the served set (RC10, ServiceModel callers), never one the builder joins itself
+  const CALLERS = $derived(model ? fact(model.callers.key, { object: model.callers.object }) : null);
+  const callers = $derived(CALLERS ? [...(rowKeys(CALLERS) ?? [])] : []);
   // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
   // a service not published yet runs nowhere until someone chooses where (cold test 11 C20); a model not read yet is unknown
   // R13-14 (RC64): delivery is said from the Stage records alone (the environments a Stage delivers the service into, as
@@ -759,12 +764,12 @@
   const EDGE_CLS: Record<CEdge['kind'], string> = { route: 'delivers', dep: 'calls', claim: 'consumes', attach: 'other' };
   const edgeLabel = (e: CEdge) => { if (e.kind !== 'route') return EDGE_WORDS[e.kind]; const pr = node(c, e.from)?.ports?.find((p) => p.name === e.port)?.protocol ?? 'http'; return e.port && e.port !== pr ? `${pr.toUpperCase()} ${e.port}` : pr.toUpperCase(); };
   const edgeWords = (e: CEdge) => `Connection: ${node(c, e.from)?.name} ${EDGE_WORDS[e.kind]} ${e.to === 'env' ? env : node(c, e.to)?.name}`;
-  const ST: Record<string, St> = { err: 'breaking', ok: 'ok', wait: 'unknown', draft: 'unknown' };
-  // what the tooltip says for each state (cold test 3 M2: a bare Unknown explained nothing)
-  const STW: Record<string, string> = { err: 'Pacto refuses it: select it to see why', ok: 'Runs here', wait: 'Published, not running here yet', draft: 'Not published yet' };
-  // cold test 12 m2: the mark on the plate says what Pacto knows, never "?": ⧗ for published and not running here yet, none
-  // for a draft (its kind line says not published)
-  const GLYPH: Record<string, string> = { wait: '⧗', draft: '' };
+  // a block's drawn state, what the tooltip says for it (cold test 3 M2: a bare Unknown explained nothing) and its mark
+  // (cold test 12 m2: what Pacto knows, never "?": ⧗ for published and not running here yet, none for a draft) are the
+  // server's (pkg/facts States builderBlock.state, builderBlock.glyph, RC06)
+  const ST = (s: string) => toneOf('builderBlock.state', s) as St;
+  const STW = (s: string) => wordOf('builderBlock.state', s);
+  const GLYPH = (s: string) => (is('builderBlock.glyph', s, 'none') ? '' : wordOf('builderBlock.glyph', s) || undefined);
   const pvSt = (n: CNode): St | null => { const b = boxOf(n); return mode !== 'preview' || !b ? null : boxTone(b); };
   // a model's kind line in plain words: what it is, whether it is new, not published yet or a published one changed here
   // (never "not published" for one that runs, cold test 5 C17), and its backup mark
@@ -778,7 +783,7 @@
       const n = node(c, id)!, p = laid.get(id)!;
       const url = mode === 'preview' ? boxOf(n)?.url : undefined;
       const rp = refusedOf(n).length ? undefined : runOf(n), pl = rp && runPlate(rp);
-      return { key: id, kind: modelOf(n, offs), name: typed(n), x: p.x, y: p.y, state: pvSt(n) ?? (marks[n.id] && !marks[n.id].ok ? 'attention' : pl ? pl.state : ST[stOf(n)]), glyph: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.glyph : GLYPH[stOf(n)], stw: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.stw : STW[stOf(n)], kl: klOf(n), sub: teamOf(n) || undefined,
+      return { key: id, kind: modelOf(n, offs), name: typed(n), x: p.x, y: p.y, state: pvSt(n) ?? (marks[n.id] && !marks[n.id].ok ? 'attention' : pl ? pl.state : ST(stOf(n))), glyph: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.glyph : GLYPH(stOf(n)), stw: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.stw : STW(stOf(n)), kl: klOf(n), sub: teamOf(n) || undefined,
         act: url ? `Open app: ${url}` : from && from !== id ? (lit?.has(id) ? 'Select to connect it here' : 'This does not take that connection') : n.kind === 'service' && n.id !== me?.id ? `Select it to see how it connects to ${scope}` : `Select to change it. Drag its ring onto another block to connect them${madeHref(n) ? '. Press H for how it is made' : ''}`,
         sel: sel === id || from === id, halo: !!lit?.has(id), dim: !!lit && !lit.has(id) && from !== id };
     });

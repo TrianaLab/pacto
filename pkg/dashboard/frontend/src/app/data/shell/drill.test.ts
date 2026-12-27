@@ -5,11 +5,11 @@
 import { describe, it, expect } from 'vitest';
 import { drillSet, subjectOf } from './drill.ts';
 import { drillRows } from '../facts.registry.ts';
-import { FAMILY } from '../api/findings.ts';
+import { CATEGORIES } from '../api/findings.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const CATS = Object.keys(FAMILY), SEVS = ['error', 'warning', 'info'], ENVS = ['dev', 'test', 'prod'];
+const CATS = CATEGORIES, SEVS = ['error', 'warning', 'info'], ENVS = ['dev', 'test', 'prod'];
 const item = (svc: string, i: number) => ({ service: svc, label: svc, category: CATS[i % CATS.length], severity: SEVS[i % SEVS.length], code: `CODE_${i % 7}`, summary: `finding ${i % 11}`, entity: { kind: 'target', key: `${svc}/${ENVS[i % 3]}`, environment: ENVS[i % 3] } });
 const fleetOf = (n: number) => Array.from({ length: n }, (_, i) => item(`svc-${i % Math.max(1, Math.floor(n / 4))}`, i));
 

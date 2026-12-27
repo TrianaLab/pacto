@@ -46,11 +46,13 @@
 </script>
 
 <script lang="ts">
+  import { toneColor } from '../../data/states.ts';
   // sankey(): bands from the change (left) to what it does (mids) to each verdict (rights), sized by
   // consumers. A verdict with no consumer keeps a 4 px node so it is still named.
   let { left, mids, rights, flows }: { left: { label: string }; mids: SkNode[]; rights: SkNode[]; flows: SkFlow[] } = $props();
   const { W, nw, xL, xM, xR } = SK;
-  const tone = (t: string) => ({ err: 'var(--c-err)', ok: 'var(--c-ok)', unknown: 'var(--c-neutral)', info: 'var(--c-info)', acc: 'var(--c-accent)' } as Record<string, string>)[t];
+  // a flow's colour is the server's palette for its tone (pkg/facts States tone.palette, RC06)
+  const tone = (t: string) => toneColor(t);
   // audit r3 W37 (RC39): a label fits its column on up to `max` lines broken after a space, dash, slash, dot or bracket, a
   // version never split; only past those lines does it end in an ellipsis, its full text in the title
   const cut = (t: string, n: number, max = 1) => sankeyLines(t, n, max);

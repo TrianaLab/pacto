@@ -2,6 +2,7 @@ package facts
 
 import (
 	"cmp"
+	"encoding/json"
 	"net/url"
 	"slices"
 	"strconv"
@@ -60,6 +61,29 @@ type StepGate struct {
 	Platform, After, In, Blocking bool
 }
 
+// GateThreshold is what a gate on a step needs, as the Stages (or the
+// platform map's gate block) declare it, one field per figure (RC10: a page
+// reads these, never a number out of the rule's words). A field a gate does
+// not declare is absent: unknown, never a default the dashboard makes up.
+type GateThreshold struct {
+	// MinScore is a readiness gate's minimum, the lowest its Stages' contracts declare; MaxScore the highest when they differ.
+	MinScore *int `json:"minScore,omitempty" doc:"A readiness gate: the minimum score (the lowest its Stages' contracts declare)"`
+	MaxScore *int `json:"maxScore,omitempty" doc:"A readiness gate: the highest minimum, when the Stages' contracts declare different ones"`
+	// Severity and MaxScanAge are a vulnerability gate's: the lowest severity that refuses and how old a scan may be.
+	Severity   string `json:"severity,omitempty" doc:"A vulnerability gate: the lowest severity that refuses, as the Stage declares it; absent when the installation's applies"`
+	MaxScanAge string `json:"maxScanAge,omitempty" doc:"A vulnerability gate: how old a signed scan may be (a Go duration), as the Stage declares it; absent when the installation's applies"`
+	// BudgetMin is the percent of the error budget that must remain.
+	BudgetMin *int `json:"budgetMin,omitempty" doc:"An error budget gate, or a progressive rollout's: the percent of the error budget that must remain"`
+	// Waves, Sizes and Wait are a progressive rollout's: how many waves, the cumulative size of each but the last, the wait between.
+	Waves *int     `json:"waves,omitempty" doc:"A progressive rollout: how many waves"`
+	Sizes []string `json:"sizes,omitempty" doc:"A progressive rollout: how many targets the waves up to each one cover, every wave but the last"`
+	Wait  string   `json:"wait,omitempty" doc:"A progressive rollout: how long a wave waits after the waves before it verified (a Go duration)"`
+	// Window is a soak gate's: how long after release the verify gates judge.
+	Window string `json:"window,omitempty" doc:"A soak gate: how long after release the verify gates judge (a Go duration)"`
+	// Approvers are who an approval gate block asks (team:<name>, role:<name>, user:<name>).
+	Approvers []string `json:"approvers,omitempty" doc:"An approval gate block: who it asks (team:<name>, role:<name> or user:<name>)"`
+}
+
 // Ladder is one ladder and its steps.
 type Ladder struct {
 	ID, Name string
@@ -78,6 +102,8 @@ type LadderGate struct {
 	Type, Block, State, Rule string
 	Platform                 bool
 	Stages, Holds            int
+	// Threshold is what the gate needs, as fields (RC10): no surface reads a figure out of Rule's words
+	Threshold *GateThreshold
 }
 
 func init() {
@@ -213,6 +239,11 @@ func ladderGateRow(g LadderGate, group string) string {
 		"stages": {strconv.Itoa(g.Stages)}, "holds": {strconv.Itoa(g.Holds)}, "group": {group}}
 	if g.Block != "" {
 		v.Set("block", g.Block)
+	}
+	// the gate's threshold, as its fields (GateThreshold's JSON): a page reads them, never the rule's words
+	if g.Threshold != nil {
+		b, _ := json.Marshal(g.Threshold)
+		v.Set("threshold", string(b))
 	}
 	return v.Encode()
 }

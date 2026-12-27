@@ -9,13 +9,13 @@ import { problemsOf, drillItems } from './api/home.ts';
 import { toProblem } from './api/entity.ts';
 import { attentionOf, waitsOf } from './attention.svelte.ts';
 import { modelOf } from './api/delivery.ts';
-import { DIM, FAMILY, keyName, svcOf } from './api/findings.ts';
+import { DIM, CATEGORIES, keyName, svcOf } from './api/findings.ts';
 import { fromWire } from './fact.svelte.ts';
 
 type Item = Parameters<typeof findingOf>[0];
 const it0 = (service: string, category: string, severity: string, summary = `${category} finding`): Item => ({ code: 'X', category, severity, service, summary, entity: { key: `service:${service}`, kind: 'service', label: service, owner: '' } }) as never;
 // one finding of every category the server sends, at each severity
-const DEMO: Item[] = Object.keys(FAMILY).flatMap((c, i) => ['error', 'warning'].map((s) => it0(`svc-${i}-${s}`, c, s)));
+const DEMO: Item[] = CATEGORIES.flatMap((c, i) => ['error', 'warning'].map((s) => it0(`svc-${i}-${s}`, c, s)));
 
 describe('the verdict source', () => {
 
@@ -54,29 +54,6 @@ describe('the verdict source', () => {
 
 });
 
-// r4 C3, r5 C6: the decision listed one gate, the service page counted 7 and the Stage named six. One list of the gates
-// that apply to a change, each with its result, for the decision page, its confirm step, the ladder strip and the Stage.
-describe('a change reads its gates for itself (cold test 6, C1)', () => {
-  it('drops the fleet counts from a step gate rule', async () => {
-    const { ruleForChange } = await import('./verdict.ts');
-    expect(ruleForChange('a person approves: the Stage is at level advise (on 1 of 2 Stages)')).toBe('a person approves: the Stage is at level advise');
-    expect(ruleForChange('of 70; unknown on the 10 whose contract declares no readiness')).toBe('of 70');
-  });
-});
-
-
-describe('cold test 11 C22: a change reads its own gate threshold', () => {
-  it('words a step range as the minimum the service\'s contract sets', async () => {
-    const { ruleForChange } = await import('./verdict.ts');
-    const r = 'The declared readiness meets its minimum score of 80 to 90, by Stage (on 4 of 28 Stages)';
-    // cold test 13 C9: the one gate sentence template
-    // cold test 14 C14: never a range for one service
-    expect(ruleForChange(r)).toBe("this step needs the readiness minimum this service's contract sets");
-    expect(ruleForChange(r, 90)).toBe('this step needs readiness of at least 90');
-    expect(ruleForChange('The declared readiness meets its minimum score of 75')).toBe('this step needs readiness of at least 75');
-    expect(ruleForChange(r)).not.toContain('by Stage');
-  });
-});
 
 // cold test 17 B1: the vulnerability gate reads one evaluation record: the promoter's verdict for this change, else the signed
 // evidence of the version it promotes. It never says OK over an open finding at or above its threshold in that version.

@@ -3,7 +3,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { causeOf, byVerdict, VERDICT_GROUP } from './cause.ts';
+import { causeOf, byVerdict } from './cause.ts';
+import { wordOf } from '../../data/states.ts';
 
 const repo = join(__dirname, '../../../../../../..');
 const findingCodes = [...readFileSync(join(repo, 'pkg/finding/codes.go'), 'utf8').matchAll(/^\s+Code[A-Za-z0-9]+\s+(?:Code\s+)?=\s+"([A-Za-z_0-9]+)"/gm)].map((m) => m[1]);
@@ -27,7 +28,7 @@ describe('the drill column groups by verdict (R13-16)', () => {
     const g = byVerdict(rows, (r) => r.c);
     expect(g.map((r) => r.k)).toEqual(['e1', 'e2', 'w1', 'w2', 'u1']);
     expect(g.map((r) => r.grp)).toEqual(['Fail', 'Fail', 'Warn', 'Warn', "Can't tell"]);
-    expect(Object.values(VERDICT_GROUP)).toEqual(['Fail', 'Warn', "Can't tell", 'Pass']);
+    expect(['err', 'warn', 'unknown', 'ok'].map((t) => wordOf('tone.verdict', t))).toEqual(['Fail', 'Warn', "Can't tell", 'Pass']);
   });
   it('labels the column Checks, never Failing checks', () => {
     const src = readFileSync(join(__dirname, 'RenderDrill.svelte'), 'utf8');

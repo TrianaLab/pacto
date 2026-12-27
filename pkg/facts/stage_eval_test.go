@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/url"
-	"strconv"
 	"testing"
 	"time"
 
@@ -52,10 +51,6 @@ func TestStageEvaluation(t *testing.T) {
 		if v.Get(k) != w {
 			t.Errorf("%s = %q, want %q", k, v.Get(k), w)
 		}
-	}
-	held, _ := facts.Compute(in, "step.held", facts.Scope{Object: "pay/prod"})
-	if v.Get("held") != strconv.Itoa(held.Total) {
-		t.Errorf("held %s, step.held %d: one figure", v.Get("held"), held.Total)
 	}
 	tg, _ := facts.Compute(in, "stage.targets", facts.Scope{Object: "pay/prod"})
 	if tg.Total != 2 {

@@ -55,40 +55,71 @@ func service(q *fleet.Query, s Scope) (*fleet.ServiceRecord, error) {
 	return sv, nil
 }
 
-// serviceCallers is who calls a service, as its page lists them: the
-// services that depend on it, then those routed through it when it is a
-// gateway, each once ("name" or "name route <route>").
-func serviceCallers(q *fleet.Query, s Scope) ([]string, error) {
-	v, err := q.GetService(s.Object)
+// ServiceCaller is one service that calls another: its name and, for a
+// caller routed through a gateway, the route.
+type ServiceCaller struct{ Name, Route string }
+
+// Callers is who calls a service (RC10), the ONE set every surface says: the
+// services that depend on it (an outside system's whole caller list for a
+// contract that stands for one), then the callers a source observed or
+// inferred that no contract declares (as the fleet map draws them), then
+// those routed through it when it is a gateway, each once by the name a
+// reader sees. service.callers serves it and a change's consumers join it,
+// so no surface joins declared and observed callers itself.
+func Callers(q *fleet.Query, service string) ([]ServiceCaller, error) {
+	v, err := q.GetService(service)
 	if err != nil {
-		return nil, &Error{"no service " + s.Object + " in this view"}
+		return nil, &Error{"no service " + service + " in this view"}
 	}
 	snap, seen := q.SnapshotForSerialization(), map[string]bool{}
-	var rows []string
+	var out []ServiceCaller
+	add := func(c ServiceCaller) {
+		if !seen[c.Name] {
+			seen[c.Name] = true
+			out = append(out, c)
+		}
+	}
 	// a contract that stands for an outside system (stripe-api is Stripe) is
 	// called by that system's one caller list (R13-09)
-	if ext := q.ExternalOfService(s.Object); ext != "" {
+	if ext := q.ExternalOfService(service); ext != "" {
 		cs, _ := q.ExternalCallers(string(ext))
 		for _, c := range cs {
-			if c.Service != v.Service.Key && !seen[c.Name] {
-				seen[c.Name] = true
-				rows = append(rows, c.Name)
+			if c.Service != v.Service.Key {
+				add(ServiceCaller{Name: c.Name})
 			}
 		}
 	}
 	for _, k := range v.Dependents {
-		if sv := snap.Services[k]; sv != nil && !seen[sv.Name] {
-			seen[sv.Name] = true
-			rows = append(rows, sv.Name)
+		if sv := snap.Services[k]; sv != nil {
+			add(ServiceCaller{Name: sv.Name})
+		}
+	}
+	if g, err := q.Graph(fleet.GraphQuery{Service: string(v.Service.Key), Direction: fleet.DirectionDependents, IncludeObserved: true}); err == nil {
+		for _, n := range g.Nodes {
+			name := n.Name
+			if sv := snap.Services[n.Key]; sv != nil {
+				name = sv.Label()
+			}
+			add(ServiceCaller{Name: name})
 		}
 	}
 	for _, r := range q.RoutesBehind(v.Service.Key) {
-		if !seen[r.Service] {
-			seen[r.Service] = true
-			rows = append(rows, r.Service+" route "+r.Configuration)
+		add(ServiceCaller{Name: r.Service, Route: r.Configuration})
+	}
+	return out, nil
+}
+
+// serviceCallers is Callers as rows: "name" or "name route <route>".
+func serviceCallers(q *fleet.Query, s Scope) ([]string, error) {
+	cs, err := Callers(q, s.Object)
+	rows := make([]string, len(cs))
+	for i, c := range cs {
+		rows[i] = c.Name
+		if c.Route != "" {
+			rows[i] += " route " + c.Route
 		}
 	}
-	return rows, nil
+	return rows, err
 }
 
 // externalCallers is the one caller list of an outside system (object: its

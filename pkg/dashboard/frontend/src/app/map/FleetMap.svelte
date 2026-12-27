@@ -22,7 +22,8 @@
   import { scene, type St } from '../iso/geo.ts';
   import { areaHooks } from '../hooks.ts';
   import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope, problemsOf, itemPk, readAttention } from '../data/shell/home.ts';
-  import { callersOf, type ServiceModel } from '../data/shell/entity.ts';
+  import type { ServiceModel } from '../data/shell/entity.ts';
+  import { rowKeys } from '../data/factRows.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
   import { onTheme } from '../../lib/theme.ts';
   import { agree } from '../../lib/format.ts';
@@ -78,7 +79,10 @@
   $effect(() => { if (items) return; let live = true; readAttention().then((a) => { if (live) readItems = a.items ?? []; }, () => { if (live) readItems = []; }); return () => { live = false; }; });
   const its = $derived(items ?? readItems ?? []);
   const S = $derived(focus.S);
-  const near = $derived(S ? new Set([S.name, ...callersOf(S).map((c) => c.name), ...S.deps.map((d) => d.name), ...(S.seenCallers ?? []).map((c) => c.name)]) : null);
+  // its callers are the served set (RC10, ServiceModel callers), never one the map joins itself
+  const SC = $derived(S ? fact(S.callers.key, { object: S.callers.object }) : null);
+  const callersNear = $derived(SC ? [...(rowKeys(SC) ?? [])] : []);
+  const near = $derived(S ? new Set([S.name, ...callersNear, ...S.deps.map((d) => d.name)]) : null);
   const probs = $derived.by(() => {
     const all = problemsOf(its);
     if (!S || !near) return all;
@@ -395,7 +399,7 @@
   // Table view (#600 M16 phase 5): the drawing as a searchable, paged table, behind its toggle (?table=1); a focused
   // service lists its neighbourhood
   const tableV = $derived(p.get('table') === '1');
-  const nearRows = $derived(S ? [{ name: S.name, state: '' }, ...S.consumers, ...S.deps.map((d) => ({ name: d.name, state: '' }))].filter((x, i, A) => A.findIndex((y) => y.name === x.name) === i).map((x) => ({ name: x.name, kind: 'Service', team: '', domain: '', status: x.state || 'Unknown', version: '', href: detailHref('svc', x.name) })) : null);
+  const nearRows = $derived(S ? [{ name: S.name, state: '' }, ...callersNear.map((name) => ({ name, state: S.callerDress[name]?.state ?? '' })), ...S.deps.map((d) => ({ name: d.name, state: '' }))].filter((x, i, A) => A.findIndex((y) => y.name === x.name) === i).map((x) => ({ name: x.name, kind: 'Service', team: '', domain: '', status: x.state || 'Unknown', version: '', href: detailHref('svc', x.name) })) : null);
   // the legend draws each line in the dash the map draws it with (render.ts EDGE_DASH), so it cannot drift from the map
   const LEG_MARKS = [['err', 'A problem: a double ring'], ['warn', 'A warning: a single ring'], ['unknown', "Can't tell"], ['inferred', 'Inferred: a dashed ring, muted'], ['external', 'External system']] as const;
   const LEG: [keyof typeof EDGE_DASH, string][] = [['matched', 'Declared and found running'], ['expectedOnly', 'Declared, not found running'], ['observedOnly', 'Found running, not declared'], ['insufficient', "Can't tell: not enough evidence"], ['crossEnvironment', 'Calls across environments']];

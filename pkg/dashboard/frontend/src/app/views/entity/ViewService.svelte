@@ -195,7 +195,7 @@ import { sourceTone } from '../../data/facts.ts';
   const useHref = $derived(changeHref);
   // a shared gateway (a service that claims the gateway offering) says so and offers to route a service through it
   // and a service that routes through a gateway lists it under Uses, from the route configurations of its published
-  // revision (cold test 2, B1); the gateway lists the route under Is called by (m.routedBy)
+  // revision (cold test 2, B1); the gateway lists the route under Is called by (the served service.callers)
   // attTo: each target offering with the names of what attaches to it; attOn: the offerings that attach to another (r4 C12)
   let boxes = $state<NonNullable<Awaited<ReturnType<typeof boxesOf>>>>([]);
   let gw = $state(false), via = $state<RouteFacts[]>([]), attTo = $state(new Map<string, string[]>()), attOn = $state(new Set<string>());
@@ -237,6 +237,8 @@ import { sourceTone } from '../../data/facts.ts';
   // who calls it and what it uses are the served facts (pkg/facts service.callers, service.uses): the heading, the answer
   // and the list below draw the same rows ("name" or "name route <route>")
   const CF = $derived(fact('service.callers', { object: m.name }));
+  // the table view's consumers: a page of the served callers (RC10), each dressed with the state the page read of it
+  const callerRowsOf = (rows: readonly string[]) => rows.map((r) => callerOfRow(r).name).map((name): { _muted?: boolean; name: string; state: string } => ({ name, state: m.callerDress[name]?.state ?? 'unknown' }));
   const UF = $derived(fact('service.uses', { object: m.name }));
   // RC12: the list under Uses is the served service.uses rows (each dependency once), the answer its figure counts; the
   // page's own reading of each (its claim, its range, its route) only dresses the row it names
@@ -319,7 +321,7 @@ import { sourceTone } from '../../data/facts.ts';
       <FactList k="service.limitations" at={so} page="slp" label="what Pacto cannot see of {m.name}">{#snippet row(r)}{@const c = keyedRow(r)}{@const l = m.limitations.find((y) => y.code === c.key && y.message === c.rest)}<li data-code={c.key}><span class="t1">{words(c.key)}</span><span class="more">{l?.source ?? ''}</span><span class="s">{c.rest}</span></li>{/snippet}{#snippet none()}<ul class="rows"><li class="more">No source names a limitation for {m.name}: what Pacto reads of it, it reads in full.</li></ul>{/snippet}</FactList>
     </Fold>
   </div>
-  <Tv><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => toneWord(c.state) }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>
+  <Tv><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><FactList k="service.callers" at={{ object: m.name }} per={50} page="cpage" label="the services that call {m.name}" tag="div">{#snippet list(rows)}<Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => toneWord(c.state) }]} rows={callerRowsOf(rows)} label="Consumers" />{/snippet}</FactList></Tv>
 </Fold>
 {:else if tab === 'history'}
 <Metrics service={m.name} label={m.name} />

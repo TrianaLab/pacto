@@ -3,7 +3,7 @@
 // fixes it. Any other finding has no line Pacto changes from here yet: the Fix says what to do and asks an agent. Pure.
 import { possessive } from '../kit/words.ts';
 import type { ProductAttentionList } from '../../lib/api.ts';
-import { svcOf, FAMILY } from './api/findings.ts';
+import { svcOf, familyOf } from './api/findings.ts';
 import { adoptHref, hrefFor } from '../router.ts';
 import { builderHref } from '../kit/doors.ts';
 
@@ -80,7 +80,7 @@ export function nextStepOf(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' 
   if (it.category === 'non-compliant') return { href: `${here.split('?')[0] || '#/'}?${new URLSearchParams({ drill: `checks:${svc}:runtime`, dp: 'fleet,svc' })}`, label: `Open the conformance checks that fail on ${svc}`, flow: 'drill' };
   // no operation named: a contract family edits the contract, every other opens the service's page (its editor when the
   // drill already stands on that page)
-  const fam = FAMILY[it.category as keyof typeof FAMILY] ?? 'knowledge';
+  const fam = familyOf(it.category);
   const onPage = here.replace(/^#/, '').split('?')[0] === svcPage.slice(1);
   if (fam === 'range' || fam === 'lifecycle' || fam === 'knowledge' || fam === 'compliance' || onPage) return { href: fixHref(svc, it.field ?? '', aboutOf(it)), label: fixLabel(it, svc), flow: 'editor' };
   return { href: svcPage, label: `Open ${svc}`, flow: 'service' };

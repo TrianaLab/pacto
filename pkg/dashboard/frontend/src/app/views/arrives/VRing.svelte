@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { toneColor, glyphOf } from '../../data/states.ts';
+  import { toneColor, glyphOf, rankOf } from '../../data/states.ts';
   // vRing(): the package at the centre; the revisions that carry it on a ring, grouped by where they run (a
   // band per group); the consumers that call them as the outer ring, the consumers it reaches. VEX not affected is muted; Unknown
   // is hatched, never safe. Same geometry; the labels are text nodes, never markup from the API.
@@ -10,7 +10,8 @@
   // nothing: the consumer figure is the fact's, drawn with FactFig in the strip under the figure (ViewVuln, R11-01 RC12)
   let { id, line, pkg, fix, sev, sevTone, hits, cons, href }: { id: string; line: string; pkg: string; fix: string; sev: string; sevTone: string; hits: RingHit[]; cons: RingCons[]; href: (focus: string) => string } = $props();
   const W = 1100, H = 690, cx = 550, cy = 345, NX = 340, NY = 212, nh = 62;
-  const ord = { affected: 0, notAffected: 1, unknown: 2 }, wo = { production: 0, running: 1, none: 2 };
+  // a revision's place on the ring, worst first: its status as the server ranks it (pkg/facts States affected.status, RC06)
+  const wo = { production: 0, running: 1, none: 2 };
   const WHERE = { production: 'In production', running: 'Running', none: 'Published, not deployed' };
   const grp = (h: RingHit) => (h.st === 'notAffected' ? 'Not affected (VEX)' : h.st === 'unknown' ? `Unknown: ${h.why}` : WHERE[h.where]);
   const tone = (h: RingHit) => (h.st === 'unknown' ? 'unknown' : h.st === 'notAffected' ? 'none' : h.where === 'production' ? 'err' : 'warn');
@@ -18,7 +19,7 @@
   const f1 = (x: number) => x.toFixed(1);
   const sans = () => (typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim()) || 'system-ui';
   const tw = (t: string, font: string) => measure.width(t, font);
-  const R = $derived(hits.slice().sort((x, y) => ord[x.st] - ord[y.st] || wo[x.where] - wo[y.where]));
+  const R = $derived(hits.slice().sort((x, y) => rankOf('affected.status', x.st) - rankOf('affected.status', y.st) || wo[x.where] - wo[y.where]));
   const step = $derived((2 * Math.PI) / Math.max(1, R.length)); // the angle between two revisions on the ring
   const ang = $derived(R.map((_, i) => -Math.PI / 2 + i * step));
   const P = (t: number, rx: number, ry: number): [number, number] => [cx + Math.cos(t) * rx, cy + Math.sin(t) * ry];

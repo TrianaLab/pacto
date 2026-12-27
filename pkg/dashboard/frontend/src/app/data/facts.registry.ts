@@ -18,6 +18,7 @@
 // data/builder/counts.ts, data/flows/counts.ts, views/ops/ops.ts countWhere/srcAgg/srcTitle) collapsed into this file.
 import { plural } from '../kit/kit.ts';
 import { sevOf, findingTri } from './verdict.ts';
+import { wordOf } from './states.ts';
 import type { Catalog, Off } from './api/offerings.ts';
 import type { ServiceNames } from './api/entity.ts';
 import type { PlatformMap } from './api/arrives.ts';
@@ -124,7 +125,6 @@ export const REGISTRY = {
   'fleet.status': { served: true, scope: 'fleet', read: 'facts', what: 'the services each installation holds, from fleet.Query.Status: Home\'s Installations, pacto fleet status and pacto_fleet_status read it' },
   // ── round 12 (lane facts): the served facts of the RC10, RC06, RC02 and RC46 records (pkg/facts) ──
   'starter.groups': { served: true, scope: 'fleet', read: 'facts', what: 'groups of the starter catalog that hold an offering' },
-  'step.held': { served: true, scope: 'object', read: 'facts', what: 'decisions waiting on one service\'s step into one environment (<service>/<environment>)' },
   'stages.paused': { served: true, scope: 'view', read: 'facts', what: 'Stages whose promoter is paused' },
   'stages.frozen': { served: true, scope: 'view', read: 'facts', what: 'Stages that are frozen' },
   'stages.waiting': { served: true, scope: 'view', read: 'facts', what: 'Stages with a change waiting for you' },
@@ -188,15 +188,14 @@ export type Counted<T> = { rows: readonly T[]; total: number; unit: string; scop
 type Sev = { severity?: string | null; category?: string };
 export type RowClass = 'err' | 'warn' | 'unknown' | 'ok';
 export const checkClass = (severity?: string | null): RowClass => (severity === 'error' ? 'err' : severity === 'warning' ? 'warn' : 'unknown');
-export const CHECK_WORD: Record<RowClass, string> = { err: 'Fails', warn: 'Warns', unknown: "Can't tell", ok: 'Passes' };
-// R10-05: a finding listed in a drill is never labelled OK; an info finding is a suggestion, in the tally and on its edge
-export const FINDING_WORD: Record<RowClass, string> = { err: 'Problem', warn: 'Warning', unknown: "Can't tell", ok: 'Suggestion' };
+// R10-05: a finding listed in a drill is never labelled OK; an info finding is a suggestion, in the tally and on its edge:
+// a check's and a finding's word are the server's (pkg/facts States tone.check, tone.finding, RC06)
 const findingClass = (it: Sev): RowClass => { const x = it as Parameters<typeof sevOf>[0]; return findingTri(x) === 'OK' ? 'ok' : sevOf(x); };
 // drillRows: each row a drill lists, classified once (its tone and its word), so the drawing's row labels and the figure
 // the drill words from these rows (RenderDrill) cannot disagree; it counts nothing
 export function drillRows(items: readonly Sev[], checks: readonly Sev[], runtime: boolean): { cls: RowClass; word: string }[] {
-  if (runtime) return checks.map((c) => { const cls = checkClass(c.severity); return { cls, word: CHECK_WORD[cls] }; });
-  return items.map((it) => { const cls = findingClass(it); return { cls, word: FINDING_WORD[cls] }; });
+  if (runtime) return checks.map((c) => { const cls = checkClass(c.severity); return { cls, word: wordOf('tone.check', cls) }; });
+  return items.map((it) => { const cls = findingClass(it); return { cls, word: wordOf('tone.finding', cls) }; });
 }
 
 // the registered facts (factRegistry.ts): every registry key is a count fact, drawn wherever data-fact or data-fig names it

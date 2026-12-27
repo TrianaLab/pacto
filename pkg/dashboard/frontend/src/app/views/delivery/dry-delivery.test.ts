@@ -99,13 +99,13 @@ describe('gates: one step view, every gate editable, one name per type (P5, P6, 
   });
 
   it('P6: every gate type the form creates opens in Edit gate with the block\'s own rule', () => {
-    expect(gateEdit({ type: 'window', rule: 'Set by the gate block w', block: 'w' }, { type: 'window', timezone: 'UTC', days: ['sat'], hours: '09:00-17:00' })?.rule).toEqual({ t: 'window', days: ['sat'], hours: '09:00-17:00' });
-    expect(gateEdit({ type: 'policy', rule: '', block: 'pci' }, { type: 'policy', bundle: 'oci://r/p@sha256:' + 'a'.repeat(64) })?.rule).toEqual({ t: 'policy', bundle: 'oci://r/p@sha256:' + 'a'.repeat(64) });
-    expect(gateEdit({ type: 'external', rule: '', block: 'scan' }, { type: 'external', provider: 'security-scan' })?.rule).toEqual({ t: 'external', prov: 'security-scan' });
-    expect(gateEdit({ type: 'runtime', rule: '', block: 'rt' }, { type: 'runtime' })?.rule).toEqual({ t: 'runtime' });
+    expect(gateEdit({ type: 'window', block: 'w' }, { type: 'window', timezone: 'UTC', days: ['sat'], hours: '09:00-17:00' })?.rule).toEqual({ t: 'window', days: ['sat'], hours: '09:00-17:00' });
+    expect(gateEdit({ type: 'policy', block: 'pci' }, { type: 'policy', bundle: 'oci://r/p@sha256:' + 'a'.repeat(64) })?.rule).toEqual({ t: 'policy', bundle: 'oci://r/p@sha256:' + 'a'.repeat(64) });
+    expect(gateEdit({ type: 'external', block: 'scan' }, { type: 'external', provider: 'security-scan' })?.rule).toEqual({ t: 'external', prov: 'security-scan' });
+    expect(gateEdit({ type: 'runtime', block: 'rt' }, { type: 'runtime' })?.rule).toEqual({ t: 'runtime' });
     // an approval keeps its approvers, never resets them
-    expect(gateEdit({ type: 'person', rule: '', block: 'two' }, { type: 'approval', approvers: ['team:sre', 'role:lead'], count: 2 })?.rule).toEqual({ t: 'approval', n: 2, who: 'team:sre, role:lead' });
-    expect(gateEdit({ type: 'waves', rule: '', block: 'rollout' }, { type: 'progressive', waves: 3, sizes: ['10%', '50%'], wait: '5m', budget: 20 })?.rule).toEqual({ t: 'progressive', waves: '10,50,100', wait: '5m', budget: 20 });
+    expect(gateEdit({ type: 'person', block: 'two' }, { type: 'approval', approvers: ['team:sre', 'role:lead'], count: 2 })?.rule).toEqual({ t: 'approval', n: 2, who: 'team:sre, role:lead' });
+    expect(gateEdit({ type: 'waves', block: 'rollout' }, { type: 'progressive', waves: 3, sizes: ['10%', '50%'], wait: '5m', budget: 20 })?.rule).toEqual({ t: 'progressive', waves: '10,50,100', wait: '5m', budget: 20 });
     // a vulnerability gate is each Stage's: the step offers it disabled with the reason
     expect(src('data/api/build.ts')).toContain("kind: 'vulnerability', type: 'vuln'");
     expect(src('views/delivery/GateDialog.svelte')).not.toContain('Edit threshold');
@@ -116,7 +116,7 @@ describe('gates: one step view, every gate editable, one name per type (P5, P6, 
     expect(gateName('progressive')).toBe(gateName('waves'));
     expect(gateName('budget')).toBe(gateName('waves'));
     expect(gateName('approval')).toBe(gateName('person'));
-    expect(gateLabel('person', 'one approver')).toBe(GATE_WORDS.person.short);
+    expect(gateLabel('person')).toBe(GATE_WORDS.person.short);
     expect(src('views/arrives/BuildPath.svelte')).not.toMatch(/Who approves what|'Production gate'|GATE_N/);
     expect(src('views/delivery/GateRule.svelte')).not.toMatch(/\['progressive', 'Progressive'\]/);
     expect(src('views/delivery/ViewStage.svelte')).not.toContain('>Error budget: {S.budget}');

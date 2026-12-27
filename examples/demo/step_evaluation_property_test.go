@@ -1,13 +1,16 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,7 +28,7 @@ import (
 // of every Stage's gates: 6 where the Stage judges 3) or a surface that joins
 // consumers itself fails here; so does bringing back a second record key.
 func TestOneStepEvaluationOnEverySurface(t *testing.T) {
-	for _, k := range []string{"step.gates", "stage.evaluation", "step.after"} {
+	for _, k := range []string{"step.gates", "stage.evaluation", "step.after", "step.held"} {
 		if slices.Contains(facts.Keys(), k) {
 			t.Errorf("%s is served again: a second key for the step the step.evaluation record says", k)
 		}
@@ -74,7 +77,10 @@ func stepSurfacesAgree(t *testing.T, s demoScale) {
 		return a.Facts[0]
 	}
 	said := changesSaid(t, h)
-	n, withConsumers := 0, 0
+	ladderOf := laddersSaid(t, h, get)
+	callersOf := callersSaid(t, h, get)
+	n, withConsumers, onLadder := 0, 0, 0
+	judged, listed := map[string][]string{}, map[string][]string{}
 	seen := map[string]bool{}
 	for _, st := range everyStage(t, h, d) {
 		obj := st.Service + "/" + st.Environment
@@ -95,6 +101,45 @@ func stepSurfacesAgree(t *testing.T, s demoScale) {
 				t.Errorf("%s (candidate %q): %s says %d (known %v), the record's %s %s", obj, st.Candidate, k, f.Total, f.Known, field, r.Get(field))
 			}
 		}
+		// the ladder step the Stage climbs (the map's ladder.checks over <ladder>/<from>><to>) says the gates the Stage
+		// judges: the platform's are the same gates, and each gate the Stage adds is one the ladder step lists
+		if lg := ladderOf(st); lg != nil {
+			onLadder++
+			listed[lg.name] = lg.all
+			mine := gateTypes(st.Gates, func(g dashboard.StepGateResult) bool { return g.Platform })
+			if !slices.Equal(mine, lg.platform) {
+				t.Errorf("%s: the ladder step %s lists the platform's gates %v, the Stage judges %v", obj, lg.name, lg.platform, mine)
+			}
+			for _, g := range gateTypes(st.Gates, func(g dashboard.StepGateResult) bool { return true }) {
+				judged[lg.name] = append(judged[lg.name], g)
+				if !slices.Contains(lg.all, g) {
+					t.Errorf("%s: the Stage judges the %s gate, the ladder step %s lists only %v", obj, g, lg.name, lg.all)
+				}
+			}
+		}
+		// who the change reaches holds every caller of the service as the service's page, its drawing and the map say it
+		// (service.callers): one set, never a second the page joins itself
+		// (a service outside the fleet's view, Pacto's own, has its consumers unread: nil, never none)
+		var callers []string
+		if st.Consumers != nil {
+			callers = callersOf(obj, st.Service)
+		}
+		for _, c := range callers {
+			if !slices.Contains(st.Consumers, c) {
+				t.Errorf("%s: service.callers names %s, the step evaluation's consumers %v do not", obj, c, st.Consumers)
+			}
+		}
+		for _, c := range st.Consumers {
+			if strings.Contains(c, " ") {
+				t.Errorf("%s: the step evaluation names a consumer %q, not a service", obj, c)
+			}
+		}
+		// a gate's reason never counts the consumers itself: who the change reaches is the record's one set
+		for _, g := range st.Gates {
+			if m := countedConsumers.FindStringSubmatch(g.Reason); m != nil && (st.Consumers == nil || m[1] != strconv.Itoa(len(st.Consumers))) {
+				t.Errorf("%s: the %s gate says %q, the step evaluation names consumers %v", obj, g.Type, g.Reason, st.Consumers)
+			}
+		}
 		// the step the record is taken over (the worst toned of the Stages into the environment) is one the route served
 		if st.Operation != r.Get("operation") {
 			continue
@@ -113,8 +158,118 @@ func stepSurfacesAgree(t *testing.T, s demoScale) {
 		}
 		n++
 	}
-	if n < 20 || withConsumers == 0 {
-		t.Fatalf("only %d steps compared, %d decisions", n, withConsumers)
+	// and the ladder step lists no gate none of the Stages on it judges: its gates are the Stages' gates, each once
+	for obj, all := range listed {
+		j := slices.Compact(slices.Sorted(slices.Values(judged[obj])))
+		if !slices.Equal(j, all) {
+			t.Errorf("the ladder step %s lists %v, the Stages on it judge %v", obj, all, j)
+		}
+	}
+	if n < 20 || withConsumers == 0 || onLadder < 20 {
+		t.Fatalf("only %d steps compared, %d decisions, %d on a ladder", n, withConsumers, onLadder)
+	}
+}
+
+// callersSaid is, for a service, the names service.callers serves (each row "<service>" or "<service> route <route>"),
+// after holding that every caller the fleet map draws beside it (its focus, one hop) is one of them: the map, the
+// service page and its drawing say one set of callers.
+func callersSaid(t *testing.T, h http.Handler, get func(key, object string) facts.Fact) func(obj, svc string) []string {
+	t.Helper()
+	memo := map[string][]string{}
+	return func(obj, svc string) []string {
+		if c, ok := memo[svc]; ok {
+			return c
+		}
+		f := get("service.callers", svc)
+		var names []string
+		for _, r := range f.Rows {
+			n, _, _ := strings.Cut(r, " route ")
+			names = append(names, n)
+		}
+		var mf struct {
+			Columns []struct {
+				Hop   int `json:"hop"`
+				Total int `json:"total"`
+				Nodes []struct {
+					Name  string `json:"name"`
+					Label string `json:"label"`
+				} `json:"nodes"`
+			} `json:"columns"`
+		}
+		if code := call(t, h, http.MethodGet, "/api/fleet/map/focus?service="+url.QueryEscape(svc), "", &mf); code == http.StatusOK {
+			for _, c := range mf.Columns {
+				for _, n := range c.Nodes {
+					if name := cmp.Or(n.Label, n.Name); c.Hop == -1 && !slices.Contains(names, name) {
+						t.Errorf("%s: the fleet map draws %s calling %s, service.callers names %v", obj, name, svc, names)
+					}
+				}
+			}
+		}
+		memo[svc] = names
+		return names
+	}
+}
+
+// countedConsumers is a count of consumers said in words ("3 consumers").
+var countedConsumers = regexp.MustCompile(`\b(\d+) consumers?\b`)
+
+// ladderGates is one ladder step's gate types as the map's ladder.checks lists them: every one, and the platform's.
+type ladderGates struct {
+	name          string
+	all, platform []string
+}
+
+// gateTypes is the sorted gate types of the gates keep takes on the way in, judged before release (verify and soak judge
+// after it lands and are listed apart), waves and an error budget as one rollout.
+func gateTypes(gs []dashboard.StepGateResult, keep func(dashboard.StepGateResult) bool) []string {
+	var out []string
+	for _, g := range gs {
+		if g.In && g.Name == "" && g.Type != "verify" && g.Type != "soak" && keep(g) {
+			out = append(out, rollout(g.Type))
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func rollout(t string) string {
+	if t == "waves" || t == "budget" || t == "errorBudget" {
+		return "rollout"
+	}
+	return t
+}
+
+// laddersSaid is, for a Stage's step, the ladder step it climbs as the map's ladder.checks says it (nil on a first rung
+// or off every ladder): the ladder whose stations are the step's path (the one the step evaluation reads).
+func laddersSaid(t *testing.T, h http.Handler, get func(key, object string) facts.Fact) func(dashboard.StepEvaluation) *ladderGates {
+	t.Helper()
+	var env struct {
+		Ladders []dashboard.DeliveryLadder `json:"ladders"`
+	}
+	call(t, h, http.MethodGet, "/api/delivery/environments", "", &env)
+	return func(st dashboard.StepEvaluation) *ladderGates {
+		if st.From == "" {
+			return nil
+		}
+		i := slices.IndexFunc(env.Ladders, func(l dashboard.DeliveryLadder) bool { return slices.Equal(l.Stations, st.Path) })
+		if i < 0 {
+			return nil
+		}
+		obj := env.Ladders[i].Name + "/" + st.From + ">" + st.Environment
+		lg := &ladderGates{name: obj}
+		for k, dst := range map[string]*[]string{"ladder.checks": &lg.all, "ladder.checksPlatform": &lg.platform} {
+			f := get(k, obj)
+			if !f.Known {
+				t.Fatalf("%s: %s unknown", obj, k)
+			}
+			for _, r := range f.Rows {
+				q, _ := url.ParseQuery(r)
+				*dst = append(*dst, rollout(q.Get("type")))
+			}
+			slices.Sort(*dst)
+			*dst = slices.Compact(*dst)
+		}
+		return lg
 	}
 }
 

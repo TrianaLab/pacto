@@ -13,7 +13,8 @@ import { fact, factMore, factSaid, type Fact } from '../data/fact.svelte.ts';
 import { breaks } from '../data/builder/states.ts';
 import { knownTone } from '../data/status.ts';
 import { stepChecks, stepTone, gatesWords, checkCountOf, type Check, type CheckCount, type GateState } from '../data/verdict.ts';
-import { wordOf } from '../data/states.ts';
+import { wordOf, toneOf, rankOf } from '../data/states.ts';
+import { callerOfRow } from '../data/factRows.ts';
 // R10-36: a hint names the gesture the reader has: Tap on a touch screen (a coarse pointer, no hover), else Hover
 export const pointWord = () => (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches ? 'Tap' : 'Hover');
 
@@ -21,17 +22,19 @@ const enc = encodeURIComponent;
 
 // RC40: the one mark list lives with the drawing's geometry (geo.ts MARKS), read by every Legend
 export { MARKS, markOf, type Mark } from './geo.ts';
-// the page tones (kit.ts) as the four isometric states; anything unrecognised is unknown
-const TONE: Record<string, St> = { err: 'breaking', warn: 'attention', unknown: 'unknown', inferred: 'unknown', none: 'unknown', ok: 'ok', reference: 'ok' };
-export const toneSt = (t?: string): St => TONE[t ?? ''] ?? 'unknown';
-const TC: Record<string, St> = { NonCompliant: 'breaking', Warning: 'attention', Unknown: 'unknown', Compliant: 'ok' };
+// the page tones (kit.ts) as the four isometric states, as the server says them (pkg/facts States tone.iso, RC06);
+// anything unrecognised is unknown
+export const toneSt = (t?: string): St => toneOf('tone.iso', t) as St;
+// a compliance status as one of those states, and its order worst first (pkg/facts States compliance.iso)
+const compSt = (c?: string): St => toneOf('compliance.iso', c) as St;
+// a drawing's states, worst first (pkg/facts States isoNode.state)
+const stRank = (s: St) => rankOf('isoNode.state', s);
 // a step's gates as one drawn barrier (geo.ts ladderStack), from the server's evaluation of the step (RC10, checksOf): its
 // first gate's name and how many more, its mark the worst of them (a person's approval it waits for draws as attention: the
 // barrier is lowered). It opens that gate on Path to production (?focus=env:<to>/gate:<ladder>:<from>><to>), or the
 // ladder's gates when Pacto reads no ladder id
-const GT: Record<string, St> = { warn: 'attention', wait: 'attention', unknown: 'unknown', ok: 'ok' };
 // tone: the step's one tone, served (pkg/facts step.tone for a service's step, ladder.tone for a ladder's), never judged here
-const gateNode = (cs: Check[], env: string, from = '', lad = '', tone = 'unknown'): INode | null => { return cs.length ? { kind: 'gate-closed', name: cs.length > 1 ? `${cs[0].label} +${cs.length - 1}` : cs[0].label, state: GT[tone] ?? 'unknown', sub: `gate before ${env}`,
+const gateNode = (cs: Check[], env: string, from = '', lad = '', tone = 'unknown'): INode | null => { return cs.length ? { kind: 'gate-closed', name: cs.length > 1 ? `${cs[0].label} +${cs.length - 1}` : cs[0].label, state: toneOf('stepTone.iso', tone) as St, sub: `gate before ${env}`,
   href: lad && from ? withQ('#/build/path', { focus: `env:${env}/gate:${lad}:${from}>${env}` }) : '#/build/path', act: lad && from ? 'Select to open this gate' : 'Select to open the gates of this ladder' } as INode : null; };
 // the platform's ladder on Build (no candidate): each gate on a step in the server's segment state, clear, holding or unknown,
 // as the server says it (pkg/facts States ladderGate.tri)
@@ -41,7 +44,6 @@ type Builder = () => { nodes: INode[]; plats: IPlat[]; edges: IEdge[]; add: (o: 
 const builder: Builder = () => { const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; return { nodes, plats, edges, add: (o) => { o.id = nodes.length; nodes.push(o); return o; } }; };
 
 export type DlvSvc = Pick<ServiceModel, 'name' | 'version' | 'targets' | 'dlv'> & Partial<Pick<ServiceModel, 'security'>>;
-const CW: Record<string, number> = { NonCompliant: 0, Warning: 1, Unknown: 2, Compliant: 3 };
 // the environments of a service's ladder in its promotion order (then any it runs in off the ladder), and the gates on the
 // step into each: the ladder's own gates, never one when the rungs come from its targets (no Stage applies a gate)
 // One cluster, one name (maintainer 2026-12-21): a Stage that names no cluster runs where Pacto runs, which the delivery
@@ -78,7 +80,7 @@ export function ladderRows(m: DlvSvc): { from: 'stages' | 'targets'; why: string
   const rows = envs.map((env, i): LadRow => {
     const rs = placed.filter((r) => r.env === env), ts = m.targets.filter((t) => t.env === env), sp = stepAt(i);
     // the worst compliance of what runs there; no target read there is unknown, never compliant
-    const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => (CW[a] ?? 2) - (CW[b] ?? 2))[0] : 'Unknown';
+    const comp = ts.length ? ts.map((t) => t.comp).sort((a, b) => rankOf('compliance.iso', a) - rankOf('compliance.iso', b))[0] : 'Unknown';
     return { env, stage: !viaT, href: !viaT ? `#/stages/${enc(m.name)}/${enc(env)}` : ts[0] ? tHref(ts[0].key) : '', vers: [...new Set([...rs.map((r) => r.ver), ...ts.map((t) => t.version)].filter(Boolean))], comp,
       // R11-04: verified is the served step.evaluation of the service's Stages into env (pkg/facts: its tone, 'ok' once
       // they verified what runs and nothing holds them), never decided here from the Stage rows
@@ -114,7 +116,7 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
     const rows = placed.filter((r) => r.env === env); const gs = checksInto(i); const lr = L[i];
     const cls = [...new Set(rows.map((r) => r.cluster))]; const vs = [...new Set(cls.map((c) => verOn(env, c)).filter(Boolean))]; const v = vs.length ? `runs ${vs.join(', ')} · ` : '';
     // the environment's and each Stage's tone are the server's (counts.byEnvironment tone, StageRow tone), never re-derived
-    const st: St = viaT ? TC[lr.comp] ?? 'unknown' : ((d.tones?.[env] ?? 'unknown') as St);
+    const st: St = viaT ? compSt(lr.comp) : ((d.tones?.[env] ?? 'unknown') as St);
     return {
       env: viaT ? { kind: 'environment', name: env, state: st, sub: `${v}environment its targets report; no Stage delivers it`, href: lr.href || null, act: 'Select to open its target', kl: 'environment' }
         : { kind: 'environment', name: env, state: st, sub: `${v}environment on the platform map`, href: '#/build/path', kl: 'environment' },
@@ -124,7 +126,7 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
     };
   });
   (opt.targets || (viaT ? m.targets : [])).forEach((t) => { const r = rungs.find((x) => x.env.name === t.env); if (!r) return; if (!r.clusters!.some((x) => x.name === t.cluster)) r.clusters!.push(clNode(t.cluster));
-    r.targets!.push({ cluster: t.cluster, n: { kind: 'service', name: verOn(t.env, t.cluster) || 'a version you cannot see', ent: stand(t.env, t.cluster), state: TC[t.comp] ?? 'unknown', kl: `target · ${t.env}`, sub: `${m.name} in ${t.env} on ${t.cluster} · target ${t.name}`, href: tHref(t.key) } }); });
+    r.targets!.push({ cluster: t.cluster, n: { kind: 'service', name: verOn(t.env, t.cluster) || 'a version you cannot see', ent: stand(t.env, t.cluster), state: compSt(t.comp), kl: `target · ${t.env}`, sub: `${m.name} in ${t.env} on ${t.cluster} · target ${t.name}`, href: tHref(t.key) } }); });
   // where this revision stands now: the highest rung with a target running it
   const ver = String(opt.ver || m.version).replace(/^v/, '');
   const now = Math.max(-1, ...m.targets.filter((t) => t.version && t.version.replace(/^v/, '') === ver).map((t) => rungs.findIndex((r) => r.env.name === t.env)));
@@ -148,11 +150,10 @@ type X = RingNode & { external?: boolean; group?: string; compatibility?: string
 // (dotted, muted), never drawn as a declared one
 const callOf = (c: { compatibility?: string; recon?: string }, cls: string) => (c.recon === 'observed' ? { cls: `${cls} inferred`, label: 'inferred' } : { cls, label: c.compatibility ? `accepts ${c.compatibility}` : 'calls' });
 const MAXC = 16;
-const RANK: Record<St, number> = { breaking: 0, attention: 1, unknown: 2, ok: 3 };
 // the models a side draws, worst first when it overflows, and the rest its aggregate lists
 function sideOf<T>(list: T[], st: (x: T) => St, max = MAXC): { shown: T[]; rest: T[] } {
   if (list.length <= max) return { shown: list, rest: [] };
-  const s = [...list].sort((a, b) => RANK[st(a)] - RANK[st(b)]);
+  const s = [...list].sort((a, b) => stRank(st(a)) - stRank(st(b)));
   return { shown: s.slice(0, max - 1), rest: s.slice(max - 1) };
 }
 // groups by domain; past four groups, the domains with one model share one platform
@@ -181,7 +182,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
     const envd = opt.by === 'env' ? shown.flatMap((x): X[] => { const es = x.group ? [] : m.runsIn?.[x.name] ?? []; return es.length ? es.map((group, i) => ({ ...x, group, copy: i > 0 })) : [{ ...x, group: x.group ?? 'Where it runs is not read' }]; }) : shown;
     const gs = domainGroups(envd, (x) => { const n = sv(x, opt.by === 'env' && x.group ? { ent: `${x.external ? 'ext' : 'svc'}:${x.name}@${x.group}` } : {}); at.set(x.copy ? `${x.name}\t${x.group}` : x.name, n); return n; }, opt.by === 'team' ? 'team' : 'domain');
     if (rest.length) {
-      const key = what + ':' + nodes.length /* an id unique in the scene, never a figure */, worst = rest.map(stOf).sort((a, b) => RANK[a] - RANK[b])[0];
+      const key = what + ':' + nodes.length /* an id unique in the scene, never a figure */, worst = rest.map(stOf).sort((a, b) => stRank(a) - stRank(b))[0];
       // the aggregate's figure is the served fact behind the side (its total past the models drawn); a side no fact counts
       // names what it holds, never a count the client makes (R11-01, RC12)
       const n = f?.state === 'known' ? factMore(f, shown.length) : 0;
@@ -197,14 +198,17 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   // a model the graph read names no domain for has its domain unread, never "no domain": it groups under what it is
   const unread = (l: RingNode[], group: string): X[] => l.map((x) => (x.domain ? x : { ...x, group }));
   const own = (x: X): X => (x.team || !m.owners?.[x.name] ? x : { ...x, team: m.owners[x.name] });
-  const consAll: X[] = [...m.consumers, ...unread(m.seenCallers ?? [], 'Observed callers')].map(own);
+  // RC10: the callers are the served set (pkg/facts Callers: declared, observed and routed, each once), dressed by what the
+  // page read of each; a caller only a source saw, with no domain read, groups as an observed caller
+  const CF = fact(m.callers.key, { object: m.callers.object });
+  const consAll: X[] = (CF.state === 'known' ? CF.rows.map(callerOfRow) : []).map(({ name }): X => { const d = m.callerDress[name] ?? { state: 'unknown' }; return d.domain || d.recon !== 'observed' ? { name, ...d } : { name, ...d, group: 'Observed callers' }; }).map(own);
   const unres = m.deps.filter((d) => d.unresolved); const depsAll = m.deps.filter((d) => !d.unresolved);
   const deps = depsAll.filter((d) => !d.ext); const exts = depsAll.filter((d) => d.ext);
   const F = opt.far && m.far ? m.far : null;
   const hidden = m.hiddenConsumers ? `${plural(m.hiddenConsumers, 'more caller')} you cannot see.` : '';
   // the callers, and in front of them the callers of its callers (one more hop), so the drawing grows in depth, not in a line
   const xC = 0;
-  const c0 = block(consAll, xC, 'callers', hidden, 0, m.seenCallers?.length ? null : fact('service.callers', { object: m.name }));
+  const c0 = block(consAll, xC, 'callers', hidden, 0, CF);
   const fc = F?.callers.length ? block(unread(F.callers, 'Callers of callers'), xC, 'callers of callers', F.callersTotal > F.callers.length ? `${(F.callersTotal - F.callers.length).toLocaleString('en-US')} more Pacto does not list here: open a caller to see its callers.` : '', c0.h + GAP) : null;
   const W0 = xC + Math.max(c0.w, fc?.w ?? 0);
   // the service on its domain platform, its owner and the golden path it came from; the bus row runs at me.y
@@ -371,7 +375,7 @@ export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
     // heading carries the served figure
     const all = list.filter((n) => !n.more), folded = list.filter((n) => n.more).map((n) => n.label).join('; ');
     if (all.length <= 7) return all;
-    const worst = [...all].sort((a, b) => RANK[toneSt(a.tone || 'ok')] - RANK[toneSt(b.tone || 'ok')]);
+    const worst = [...all].sort((a, b) => stRank(toneSt(a.tone || 'ok')) - stRank(toneSt(b.tone || 'ok')));
     const shown = worst.slice(0, 6), rest = worst.slice(shown.length);
     more[key] = { title: `More${title ? ' · ' + title.toLowerCase() : ''}`, items: rest.map((x) => ({ name: x.label, href: x.href || (x.ent ? detailHref(x.ent.split(':')[0], x.ent.split(':').slice(1).join(':')) : null), sub: x.sub, state: toneSt(x.tone || 'ok') })), ...(folded ? { note: `${folded} on the page this drawing is on.` } : {}) };
     return [...shown, { label: 'More', sub: 'not drawn', tone: 'none', grp: key }];
@@ -381,7 +385,7 @@ export function focusScene(sp: FocusSpec, centerKind?: string | null): Scene {
   const key = (n: FocusNode) => n.ent || n.label;
   const once = (list: FocusNode[]) => { const m = new Map<string, FocusNode>(), out: FocusNode[] = [];
     for (const n of list) { if (n.more) { out.push(n); continue; } const o = m.get(key(n)); if (!o) { const c = { ...n }; m.set(key(n), c); out.push(c); continue; }
-      o.sub = [...new Set([o.sub, n.sub].filter(Boolean))].join(' · '); if (RANK[toneSt(n.tone || 'ok')] < RANK[toneSt(o.tone || 'ok')]) o.tone = n.tone; }
+      o.sub = [...new Set([o.sub, n.sub].filter(Boolean))].join(' · '); if (stRank(toneSt(n.tone || 'ok')) < stRank(toneSt(o.tone || 'ok'))) o.tone = n.tone; }
     return out.filter((n) => n.more || key(n) !== key(sp.center)); };
   const lAll = once(sp.left || []), lKeys = new Set(lAll.map(key));
   const rAll = once(sp.right || []), both = rAll.filter((n) => !n.more && lKeys.has(key(n)));

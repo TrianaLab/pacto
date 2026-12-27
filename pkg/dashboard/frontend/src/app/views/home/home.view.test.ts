@@ -275,9 +275,9 @@ describe('Home', () => {
   it('opens every finding family of the catalog with its cause and next step expanded', async () => {
     const { default: spec } = await import('../../../lib/generated/openapi.json');
     const { itemPk } = await import('../../data/api/home.ts');
-    const { FAMILY } = await import('./cause.ts');
+    const { CATEGORIES } = await import('./cause.ts');
     const cats = (spec as { components: { schemas: { ProductAttentionItem: { properties: { category: { enum: string[] } } } } } }).components.schemas.ProductAttentionItem.properties.category.enum;
-    expect(cats.filter((c) => !(c in FAMILY))).toEqual([]);
+    expect(cats.filter((c) => !CATEGORIES.includes(c))).toEqual([]);
     for (const category of cats) {
       const it = { severity: 'error', category, code: 'CODE_' + category, label: 'svc-a uses p', summary: `summary of ${category}`, reason: `the reason of ${category}`, nextStep: `do ${category}`, service: 'svc-a', entity: { key: 'service:svc-a', kind: 'service', label: 'svc-a', href: '' } };
       await showDrill(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);

@@ -6,7 +6,7 @@ import { humanText } from '../kit/human.ts';
 import { fails, passes } from './status.ts';
 export { fails, passes };
 import type { ProductAttentionList } from '../../lib/api.ts';
-import { DIM, FAMILY, itemPk, svcOf, findingName } from './api/findings.ts';
+import { DIM, familyOf, itemPk, svcOf, findingName } from './api/findings.ts';
 import { GATE_ID, gateName } from '../kit/vocab.ts';
 import { fact, type Fact, type FactKnown } from './fact.svelte.ts';
 
@@ -15,11 +15,7 @@ type AttItem = NonNullable<ProductAttentionList['items']>[number];
 // The three results a person reads: OK, Problem or Can't tell. Unknown is never positive and never a problem.
 export type Tri = 'OK' | 'Problem' | "Can't tell";
 // A mark's word (ok, warn, err, unknown) in the same three results, so a tile that draws ▲ or ✕ says Problem like the
-// list beside it (cold test 5 C6), never "warnings" or "no".
-export const SEV_WORD: Record<'ok' | 'warn' | 'err' | 'unknown', Tri> = { ok: 'OK', warn: 'Problem', err: 'Problem', unknown: "Can't tell" };
-// R4-07 (RC21): a finding's label follows its severity: a warning reads Warning, never Problem like an error. Every edge,
-// title and mark that names one finding's severity reads it here; SEV_WORD stays the three-word verdict of a dimension.
-export const SEV_LABEL: Record<'ok' | 'warn' | 'err' | 'unknown', string> = { ok: 'OK', warn: 'Warning', err: 'Error', unknown: "Can't tell" };
+// list beside it (cold test 5 C6), never "warnings" or "no", is the server's (pkg/facts States tone.tri, RC06).
 export const sevPhrase = (s: 'ok' | 'warn' | 'err' | 'unknown') => (s === 'err' ? 'an error' : s === 'warn' ? 'a warning' : s === 'unknown' ? 'an unknown state' : 'no problem');
 export const TRI_TONE: Record<Tri, 'ok' | 'err' | 'unknown'> = { OK: 'ok', Problem: 'err', "Can't tell": 'unknown' };
 
@@ -30,7 +26,7 @@ export const stateTri = (state: string | undefined): Tri => (state === 'clear' ?
 // A finding's result: info is no problem; a finding that only says Pacto cannot confirm something (stale or unknown
 // evidence) is Can't tell; every other error or warning is a Problem.
 export const findingTri = (it: Pick<AttItem, 'severity' | 'category'>): Tri =>
-  it.severity === 'info' ? 'OK' : FAMILY[it.category] === 'evidence' ? "Can't tell" : 'Problem';
+  it.severity === 'info' ? 'OK' : familyOf(it.category) === 'evidence' ? "Can't tell" : 'Problem';
 
 // The mark a finding draws on every page (err, warn or unknown): a Can't tell finding is unknown whatever its severity,
 // so Home, the service, the team, the Why? drawer and the Stage never disagree about it.
@@ -153,15 +149,6 @@ export const stepTone = (f: StepFacts): 'warn' | 'wait' | 'unknown' | 'ok' => ((
 export type StepGate = { type: string; state: string; rule?: string; measured?: number; min?: number | null; stages?: number; has?: number | null; vuln?: VulnFacts | null; here?: boolean };
 const lower = (x: string) => x[0].toLowerCase() + x.slice(1);
 const andWords = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
-// A step's gate rule is the fleet's ("(on 4 of 28 Stages)", "unknown on the 10 whose contract declares no readiness"): a
-// change is one service at one Stage, so its gate reads the rule alone (cold test 6, C1)
-// cold test 11 C22: a step whose Stages declare different minimums ("of 80 to 90, by Stage") reads, for one change, as
-// the minimum this service's own contract sets, with the range only as what the step spans; min: that minimum, when read
-// cold test 13 C9: one gate sentence template, the threshold as what this step needs ("this step needs readiness of at
-// least 80"), never a range of Stages the person cannot place
-export const ruleForChange = (rule: string, min?: number | null) => rule.replace(/ \(on \d+ of \d+ Stages\)$/, '').replace(/; unknown on the \d+ whose contract declares no readiness/, '')
-  // cold test 14 C14: a step whose Stages differ never shows a range for one service: its own minimum, else the words for it
-  .replace(/^The declared readiness meets its minimum score of (\d+)(?: to (\d+), by Stage)?/, (_, lo: string, hi?: string) => (min == null && hi ? 'this step needs the readiness minimum this service\'s contract sets' : `this step needs readiness of at least ${min ?? lo}`));
 // a camelCase key in a server's message reads in words (flow audit B6): "meets minScore 90" reads "meets min score 90"
 export const keyWords = (t: string) => t.replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/g, (k) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase());
 // whoApprovesSaid (R4-11, RC10): what Who approves leaves to a person once the step's gates are read, from the same

@@ -168,7 +168,6 @@ func init() {
 		"stages.frozen":  {Unit: "Stage", Scopes: team, rows: live(stagesWhere(condition("frozen")))},
 		"stages.waiting": {Unit: "Stage", Scopes: team, Act: stageRowMay, rows: live(stagesWhere(condition("waiting")))},
 		"settings.gated": {Unit: "environment", Scopes: nil, rows: live(gatedEnvironments)},
-		"step.held":      {Unit: "decision", Scopes: obj, rows: live(stepHeld)},
 		// RC02: what the caller may do on one Stage (object: <service>/<environment>), and what is refused and why
 		"person.actions": {Unit: "action", Scopes: obj, Act: stageActMay, rows: live(offers(true))},
 		"person.refused": {Unit: "action", Scopes: obj, rows: live(offers(false))},
@@ -210,7 +209,7 @@ func init() {
 	} {
 		defs[k] = d
 	}
-	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
+	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
 		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "registry.held", "agent.identities", "audit.registries", "audit.registriesRead", "touched.byRelation",
 		"impact.rebinds", "impact.portLines",
@@ -330,25 +329,21 @@ func decisionRow(d Decision) string {
 	return d.Namespace + "/" + d.Name + " " + d.Service + " " + cmp.Or(d.Version, "?") + " " + d.Environment
 }
 
-// stepHeld is the decisions waiting on one service's step into one
-// environment (object: <service>/<environment>): the approvals a ladder
-// step, its decision page and Delivery count alike.
-func stepHeld(in Input, s Scope) ([]string, bool, error) {
-	svc, env, ok := strings.Cut(s.Object, "/")
-	if !ok {
-		return nil, false, &Error{"step.held names one step as <service>/<environment>"}
-	}
+// stepHeld is how many decisions wait on one service's step into one
+// environment, the step.evaluation record's held field (RC10: no second key
+// serves them); known false when no decision was read.
+func stepHeld(in Input, svc, env string) (int, bool, error) {
 	all, known, err := decisionsOf(in)
 	if !known {
-		return nil, false, err
+		return 0, false, err
 	}
-	var rows []string
+	n := 0
 	for _, d := range all {
 		if d.Service == svc && d.Environment == env {
-			rows = append(rows, decisionRow(d))
+			n++
 		}
 	}
-	return rows, true, nil
+	return n, true, nil
 }
 
 // offers is the actions the caller may (or may not) ask for on one Stage,

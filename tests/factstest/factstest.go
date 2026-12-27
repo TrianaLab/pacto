@@ -109,7 +109,7 @@ func ScopesOf(t testing.TB, q *fleet.Query, n int) Scopes {
 		sc.Objects[k] = names[:min(n, len(names))]
 	}
 	sc.Objects["golden.bundled"] = paths[:min(n, len(paths))]
-	for _, k := range []string{"step.held", "person.actions", "person.refused"} {
+	for _, k := range []string{"person.actions", "person.refused"} {
 		sc.Objects[k] = steps
 	}
 	adv, _, _, _, _ := q.SecurityRows(q.AsOf(), nil)

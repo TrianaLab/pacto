@@ -34,7 +34,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import ExceptionForm from './ExceptionForm.svelte';
   import VexForm from './VexForm.svelte';
-  import { type Aud, vFacts, vLine, nOf, found, perService, gateVerdict, pkgOf, revOf, whereOf, isProd, ageWords, reasonWords, scanAge, type AffectedItem, type VGate, type ProductAffected } from '../../data/flows/reads.ts';
+  import { type Aud, vFacts, vLine, nOf, found, perService, gateVerdict, pkgOf, revOf, whereOf, isProd, reasonWords, scanAge, sevWords, scanAgeWords, type AffectedItem, type VGate, type ProductAffected } from '../../data/flows/reads.ts';
   import { vulnFacts, vState, vulnHeading, ownerRevisions, vulnBar, exceptable } from '../../data/flows/vuln.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { promptOf, promptCtx } from '../../kit/prompts.ts';
@@ -109,7 +109,7 @@
     { name: 'affected.yaml', kind: 'pacto fleet affected, read-only', text: JSON.stringify(adv, null, 2) },
     ...(A[0] ? [{ name: `vex/${id.toLowerCase()}.openvex.json`, kind: "OpenVEX document (the contract directory's vex/ folder; the next publish attaches it signed)", text: vexDoc(A[0]) }] : []),
     { name: 'exception.yaml', kind: 'service block plan with acceptVulnerability (an exception; a person who owns the service signs it)', text: `# the block plan body (POST /api/block/plan, pacto_block_plan); a person who owns the service signs it\n# ${excCmd}\nkind: service\nname: ${excFor?.service ?? '<service>'}\nacceptVulnerability:\n  id: ${id}\n  until: <date, at most 30 days ahead>\n  reason: <the owner's mitigation>` },
-    ...(G0 ? [{ name: 'gate.yaml', kind: `Stage gate (the way into ${G0.into})`, text: `# the Stages into ${G0.into}: ${G0.rule}\nspec:\n  gates:\n    vulnerabilities:\n      minSeverity: ${G0.min}\n      maxScanAge: ${G0.age}` }] : []),
+    ...(G0 ? [{ name: 'gate.yaml', kind: `Stage gate (the way into ${G0.into})`, text: `# the Stages into ${G0.into}: ${G0.rule}\nspec:\n  gates:\n    vulnerabilities:\n      minSeverity: ${G0.th.severity ?? "<the installation's>"}\n      maxScanAge: ${G0.th.maxScanAge ?? "<the installation's>"}` }] : []),
   ] } : null);
   // V36 (RC22): Notify gives each owner a message to send through their own channel, copied in one click
   const notifyText = (o: string) => `${id} affects ${ownerRevisions(F, o)}${fix ? `. ${pkg} ${fix} fixes it` : ''}. ${location.origin}${location.pathname}${vHref()}`;
@@ -147,7 +147,7 @@
     <!-- the grouping (#639): where each revision runs, then VEX, then what Pacto could not read, never safe -->
     {#each vgroups as g (g.label)}<h3 class="vgrp">{g.label} <span class="more">{g.said}</span></h3><ul class="rows">{#each g.items as it (it.service)}{@const vs = vState(it)}{#if vs.unknown}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a></span><span class="r"><Sw status="unknown" word="Unknown, never safe" /></span><span class="s">{reasonWords(it.reason)} · runs in {where(it)} · owner {owner(it)}</span></li>{:else}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a> {revOf(it)}</span><span class="r"><Sw status={vs.sw} word={vs.word} /></span><span class="s">{pkgOf(it)} · runs in {where(it)} · owner {owner(it)} · {plural(it.consumers.total, 'consumer')}{it.exception ? ` · ${SECW.covered}, ${SECW.expires} ${it.exception.until}` : it.coveredBy === 'exception' ? ` · ${SECW.covered}` : ''}</span></li>{/if}{/each}</ul>{/each}
   </section>
-  {#if G0}<section class="sec" aria-labelledby="v-gate"><h2 class="h4" id="v-gate">At the gate into {G0.into} <span class="more">{G0.min} or above, scans no older than {ageWords(G0.age)}</span></h2>
+  {#if G0}<section class="sec" aria-labelledby="v-gate"><h2 class="h4" id="v-gate">At the gate into {G0.into} <span class="more">{sevWords(G0.th)} or above, scans no older than {scanAgeWords(G0.th)}</span></h2>
     <ul class="vg-strip">{#each vg as g (g.it.service)}<li class="vg-b vg-{g.v}" data-code={g.code || undefined}><a href={svcHref(g.it)}><span class="vg-h"><span class="g g-{VVERD[g.v][0]}" aria-hidden="true">{glyphOf(VVERD[g.v][0])}</span><b title={g.it.service}>{g.it.service}</b><span>{revOf(g.it)}</span></span><span class="vg-v">{VVERD[g.v][1]}: {g.why}</span></a></li>{/each}</ul>
     <p class="more"><a href="#/delivery">Where the gate sits</a> · <a href="#/settings?open=security">Thresholds per environment</a></p></section>{/if}
   {#if aud}<AuditSection {...aud} ref="vulnerability/{id}" />{/if}

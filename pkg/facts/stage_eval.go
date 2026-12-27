@@ -11,7 +11,7 @@ import (
 // service and environment (object: <service>/<environment>). step.evaluation
 // is that one record, taken over the one step evaluation (Live.Steps: the
 // steps into the environment, their condition, hold and running version) and
-// the decisions waiting on the step (step.held); stage.targets each Stage it is
+// the decisions waiting on the step (its held field); stage.targets each Stage it is
 // taken over, with the version and level the delivery read lists (Live.Offers).
 // Both tone a Stage by one function (targetTone). Every surface that says
 // whether the environment is frozen, paused, what runs there, which target
@@ -98,7 +98,7 @@ func worstStep(steps []Step) *Step {
 
 // stepEvaluation is the environment's one record, taken over the one step
 // evaluation (envSteps: Live.Steps, pkg/dashboard evaluateStep) and the
-// decisions waiting on the step (stepHeld, the step.held fact): found (a Stage
+// decisions waiting on the step (stepHeld; no second key serves them): found (a Stage
 // delivers it), its tone (no Stage: unknown; else the first warn step, else
 // the first unknown, else ok) and the Stage that sets it (bad: ns/stage),
 // frozen and why, the pause's message, the versions it runs and how many
@@ -138,11 +138,11 @@ func stepEvaluation(in Input, s Scope) ([]string, bool, error) {
 	}
 	v.Set("frozen", strconv.FormatBool(frozen))
 	v.Set("running", strings.Join(running, ", "))
-	// the decisions waiting on the step: the step.held fact's rows, unknown (absent) when no decision was read
-	if held, ok, err := stepHeld(in, s); err != nil {
+	// the decisions waiting on the step, unknown (absent) when no decision was read
+	if held, ok, err := stepHeld(in, steps[0].Service, steps[0].Environment); err != nil {
 		return nil, false, err
 	} else if ok {
-		v.Set("held", strconv.Itoa(len(held)))
+		v.Set("held", strconv.Itoa(held))
 	}
 	stepRecord(v, steps[0])
 	return []string{v.Encode()}, true, nil

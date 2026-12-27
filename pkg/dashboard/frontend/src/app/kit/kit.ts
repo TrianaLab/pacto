@@ -53,8 +53,8 @@ export const problemsSaid = (e: number, w: number) => (e ? `${plural(e, 'service
 // The kind a producer or source id names (crossplane-<kube-system UID> reads crossplane): the UID is an identity, never copy.
 export const srcKind = (id: string) => id.replace(/-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, '');
 // A server reason names the diff classification enum (the change is NON_BREAKING); the dashboard reads it in words.
-const CLASS_WORDS: Record<string, string> = { BREAKING: 'breaking', POTENTIAL_BREAKING: 'potentially breaking', NON_BREAKING: 'non-breaking' };
-export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/g, (m) => CLASS_WORDS[m]);
+// Each classification's words are the server's (pkg/facts States change.classification, RC06).
+export const classWords = (s: string) => s.replace(/\b(?:NON_BREAKING|POTENTIAL_BREAKING|BREAKING)\b/g, (m) => wordOf('change.classification', m, m));
 // The one time formatter (flow audit C5): every page writes a time as the reader's clock reads it, "YYYY-MM-DD HH:MM" on
 // 24 hours (cold test 5 B3, M10): the header's as-of, the Timeline, the builder and Delivery. What is no time comes back
 // as it is. A relative time ("5 min ago") is never used on its own: it moves on every reload.

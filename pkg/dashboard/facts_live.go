@@ -392,7 +392,7 @@ func (s *Server) factLadders(ctx context.Context) ([]facts.Ladder, error) {
 		for _, seg := range l.Segments {
 			step := facts.LadderStep{From: seg.From, To: seg.To}
 			for _, g := range seg.Gates {
-				step.Gates = append(step.Gates, facts.LadderGate{Type: g.Type, Block: g.Block, State: g.State, Rule: g.Rule, Platform: g.Platform, Stages: g.Stages, Holds: g.Holds})
+				step.Gates = append(step.Gates, facts.LadderGate{Type: g.Type, Block: g.Block, State: g.State, Rule: g.Rule, Platform: g.Platform, Stages: g.Stages, Holds: g.Holds, Threshold: g.Threshold})
 			}
 			out[i].Steps = append(out[i].Steps, step)
 		}

@@ -32,7 +32,6 @@
   const seen = (n: HTMLElement) => { if (n.clientWidth) cw0 = n.clientWidth; };
   const W0 = $derived(Math.max(280, width ?? cw0));
   const narrow = $derived(W0 < 640);
-  const WORD: Record<string, string> = { ok: 'fine', warn: 'warning', err: 'problem', unknown: 'unknown', inferred: 'inferred' };
   // a side longer than seven shows six and a "+N more" node that opens the rest in the drawing's own panel (#600 M15r):
   // never a silent cap and never a table
   const cap = (a: FocusNode[]): FocusNode[] => (a.length > 7 ? a.slice(0, 6).concat([{ label: `+${a.length - 6} more`, sub: 'open the list', tone: 'none', more: true }]) : a);
@@ -131,8 +130,8 @@
 {#snippet nodeInner(n: FocusNode, x: number, y: number, w: number, h: number, side: 'l' | 'r')}
   {@const tone = n.tone || 'none'}{@const g = glyphOf(tone) || ''}{@const sub = narrow && n.edge?.label ? `${side === 'l' ? '→ ' : ''}${n.edge.label}` : n.sub}
   {@const NL = n.mark ? Object.assign(markLines(n, w), { small: false }) : wrap2(n.label, g ? w - 40 : w - 20, 7.4)}{@const two = NL.length > 1}
-  {#if n.mark}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={toneColor(tone)} stroke-dasharray={tone === 'unknown' || tone === 'inferred' ? '4 3' : undefined}/><text class="fn-l">{@render tsp(NL, x + 10, y + 19, 16)}</text>{#if sub}{@const SL = narrow && n.edge?.label ? [sub] : subLines(n, w)}<text class="fn-s">{@render tsp(SL, x + 10, y + h - 10 - (SL.length - 1) * 14, 14)}</text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + WORD[tone] : ''}</title>
-  {:else}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={toneColor(tone)} stroke-dasharray={tone === 'unknown' || tone === 'inferred' || n.more ? '4 3' : undefined}/><text class="fn-l{NL.small ? ' fn-sm' : ''}">{@render tsp(NL, x + 10, y + (sub ? (two ? (h > 50 ? 16 : 13) : 19) : two ? h / 2 - 3 : h / 2 + 5), NL.small ? 14 : 16)}</text>{#if sub}<text x={x + 10} y={y + (two ? (h > 50 ? h - 8 : 42) : h > 50 ? 40 : 36)} class="fn-s">{fitTxt(sub, w - 18, 6.2)}<title>{sub}</title></text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + WORD[tone] : ''}</title>{/if}
+  {#if n.mark}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={toneColor(tone)} stroke-dasharray={tone === 'unknown' || tone === 'inferred' ? '4 3' : undefined}/><text class="fn-l">{@render tsp(NL, x + 10, y + 19, 16)}</text>{#if sub}{@const SL = narrow && n.edge?.label ? [sub] : subLines(n, w)}<text class="fn-s">{@render tsp(SL, x + 10, y + h - 10 - (SL.length - 1) * 14, 14)}</text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + toneSaid(tone) : ''}</title>
+  {:else}<rect {x} {y} width={w} height={h} rx="6" class="fn-box" stroke={toneColor(tone)} stroke-dasharray={tone === 'unknown' || tone === 'inferred' || n.more ? '4 3' : undefined}/><text class="fn-l{NL.small ? ' fn-sm' : ''}">{@render tsp(NL, x + 10, y + (sub ? (two ? (h > 50 ? 16 : 13) : 19) : two ? h / 2 - 3 : h / 2 + 5), NL.small ? 14 : 16)}</text>{#if sub}<text x={x + 10} y={y + (two ? (h > 50 ? h - 8 : 42) : h > 50 ? 40 : 36)} class="fn-s">{fitTxt(sub, w - 18, 6.2)}<title>{sub}</title></text>{/if}<title>{n.label}{n.sub ? ' · ' + n.sub : ''}{n.edge?.label ? ' · ' + n.edge.label : ''}{g ? ' · ' + toneSaid(tone) : ''}</title>{/if}
 {/snippet}
 
 {#snippet node(n: FocusNode, x: number, y: number, w: number, h: number, side: 'l' | 'r')}

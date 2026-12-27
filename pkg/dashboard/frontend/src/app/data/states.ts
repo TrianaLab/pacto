@@ -20,6 +20,9 @@ export const is = (field: StateField, value: string | null | undefined, flag: st
 export const toneOf = (field: StateField, value: string | null | undefined, fallback = 'unknown'): string => meaningOf(field, value).tone ?? fallback;
 // wordOf: the word the server says value of field reads as, fallback when it says none
 export const wordOf = (field: StateField, value: string | null | undefined, fallback = ''): string => meaningOf(field, value).word ?? fallback;
+// valuesOf: every value the server words for field (the record's "" and the server's "*" left out): a list of the values a
+// server enum holds, as its words are served
+export const valuesOf = (field: StateField): string[] => Object.keys(T[field] ?? {}).filter((k) => k && k !== '*');
 // rankOf: where value of field stands in the server's order, 1 the worst; a value with no rank ranks after every ranked one
 export const rankOf = (field: StateField, value: string | null | undefined): number => meaningOf(field, value).rank ?? Number.MAX_SAFE_INTEGER;
 // (RC06) a status tone as a reader sees it, the server's words for it (pkg/facts States): its glyph, its word in a sentence,

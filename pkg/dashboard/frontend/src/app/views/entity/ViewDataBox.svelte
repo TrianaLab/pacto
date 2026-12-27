@@ -11,6 +11,7 @@
 
 <script lang="ts">
   import { fact } from '../../data/fact.svelte.ts';
+  import { wordOf } from '../../data/states.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { boxOf } from '../../data/write.ts';
   import { untrack } from 'svelte';
@@ -87,7 +88,6 @@
   const from = $derived((b?.restore ?? []).filter((x) => x !== 'pointInTime' || rv.kind === 'moments'));
   const pitFix = $derived((b?.restore ?? []).includes('pointInTime') && rv.kind !== 'moments');
   // a request that ended without running stays listed with how it ended (cold test 12 B3)
-  const ENDED: Record<string, string> = { Superseded: 'replaced', Expired: 'expired', Cancelled: 'withdrawn', Rejected: 'refused', Failed: 'failed', Errored: 'failed' };
   const ended = $derived(b?.ended ?? []);
   const heading = $derived(b?.policy ? `${b.policy.configuration}${b.policy.schedule ? `: ${cronWords(b.policy.schedule)}` : ''}${b.policy.retention ? `, kept ${b.policy.retention.replace(/^(\d+)d$/, (_, n: string) => plural(+n, 'day'))}` : ''}` : '');
   // cold test 7 B1: a restore or backup asked for and not done shows here, read from its operation record (the record
@@ -143,7 +143,7 @@
       {#if b!.unread}<LoadError f={failureOf(new Error(`Pacto could not read the backups of ${name}, so its runs and what it can return to are unknown: ${b!.unread}`))} retry={() => window.dispatchEvent(new CustomEvent('pacto:refresh', { detail: { host: true } }))} data-db-unread="1" />
       {:else if b!.range}<p data-db-range>{rv.words}</p>{:else if !nd}<p class="more" data-db-range-none>Nothing to return to yet: no backup has finished, and {NO_PIT}.</p>{/if}
       {#if askedRestores.length}<ul class="rows" data-db-asked aria-label="Asked for, not done yet">{#each askedRestores as x (x.name)}<li data-db-asked-op={x.type}><span class="g g-wait" aria-hidden="true">○</span> <a href={decisionHref(x.namespace, x.name)}>{x.type === 'restore' ? 'Restore' : 'Backup'} asked for{x.by ? ` by ${personWord(x.by, session.data?.user)}` : ''}{x.created ? ` at ${fmtT(x.created)}` : ''}</a> <span class="more">{opHeld(x) ? waitsOn(x) : 'running'}</span>{#if opHeld(x)} <a class="btn sm" data-db-withdraw={x.name} href={decisionHref(x.namespace, x.name)}>Withdraw on its record</a>{/if}</li>{/each}</ul>{/if}
-      {#if ended.length}<ul class="rows" data-db-ended aria-label="Asked for, ended without running">{#each ended as x (x.name)}<li data-db-ended-op={x.outcome}><span class="g g-unknown" aria-hidden="true">–</span> <a href={decisionHref(x.namespace, x.name)}>{x.type === 'restore' ? 'Restore' : 'Back up now'} asked for{x.by ? ` by ${personWord(x.by, session.data?.user)}` : ''}{x.created ? ` at ${fmtT(x.created)}` : ''}</a> <span class="more">{ENDED[x.outcome ?? ''] ?? 'ended'}{x.finished ? ` at ${fmtT(x.finished)}` : ''}{x.reason ? `: ${x.reason}` : ''}</span></li>{/each}</ul>{/if}
+      {#if ended.length}<ul class="rows" data-db-ended aria-label="Asked for, ended without running">{#each ended as x (x.name)}<li data-db-ended-op={x.outcome}><span class="g g-unknown" aria-hidden="true">–</span> <a href={decisionHref(x.namespace, x.name)}>{x.type === 'restore' ? 'Restore' : 'Back up now'} asked for{x.by ? ` by ${personWord(x.by, session.data?.user)}` : ''}{x.created ? ` at ${fmtT(x.created)}` : ''}</a> <span class="more">{wordOf('opEnded.outcome', x.outcome)}{x.finished ? ` at ${fmtT(x.finished)}` : ''}{x.reason ? `: ${x.reason}` : ''}</span></li>{/each}</ul>{/if}
       <ol class="rows db-runs" aria-label="Backup runs">{#if sent?.type === 'backup'}<li data-db-run="sent" role="status"><span class="g g-wait" aria-hidden="true">{toneGlyph('wait')}</span> <span class="t1">now</span> <span class="more">Back up now: sent, Pacto is reading its record</span></li>{/if}{#each askedBackups as x (x.name)}<li data-db-run="pending"><span class="g g-wait" aria-hidden="true">○</span> <span class="t1">{fmtT(x.created) || 'now'}</span> <a class="more" href={decisionHref(x.namespace, x.name)}>Back up now{x.by ? ` by ${personWord(x.by, session.data?.user)}` : ''}, {opHeld(x) ? waitsOn(x) : 'running'}</a></li>{/each}{#each b!.runs ?? [] as r (r.name + r.at)}<li data-db-run={r.status}><span class="g {runOk(r) ? 'g-ok' : 'g-err'}" aria-hidden="true">{runOk(r) ? '✓' : '✕'}</span> <span class="t1">{fmtT(r.at)}</span> <span class="more">{backupKind(r.kind)} {r.name}{r.reason ? `: ${r.reason}` : ''}</span></li>{:else}{#if !askedBackups.length && sent?.type !== 'backup' && !b?.unread}<li class="more" data-db-run-none>Pacto read no backup run of {name} yet: Back up now runs the first.</li>{/if}{/each}</ol>
       <!-- round 3 W13 (RC21): a failed run says why, as its record names it, and the step that follows: run it again, else the
            offering's owners, who run its adapter -->

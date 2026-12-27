@@ -23,6 +23,7 @@ import { ask, cached, forget, settle } from '../core.ts';
 import { send } from '../write.ts';
 import { refreshFacts, fact } from '../fact.svelte.ts';
 import { gateOfRow } from '../factRows.ts';
+import type { components } from '../../../lib/generated/schema';
 import { envOrder, envOrderOf } from './envOrder.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
@@ -46,7 +47,21 @@ type Held = NonNullable<DeliveryInbox['held']>[number];
 // group: the list the step draws it in, as the server groups a step's gates (SegmentGate.group, pkg/facts GateGroups):
 // platform, services, after, '' when another gate of the same name stands for it; proposed: a gate the reader's own draft
 // of the platform map adds (edGraph), never live and never counted
-export type Gate = { type: string; label: string; state: string; rule: string; stages: number; holds?: number; block?: string; platform?: boolean; measured?: number; here?: boolean; group?: string };
+// threshold: what the gate needs, as the server serves it (pkg/facts GateThreshold, RC10): a page reads a gate's readiness
+// minimum, vulnerability severity and scan age, error budget, waves and soak window here, never out of the rule's words
+export type Threshold = components['schemas']['Facts.GateThreshold'];
+// RuleWords (RC10): a gate's rule as the server words it, for a reader to read and nothing else. It is no string to the
+// compiler (no match, replace, split or number taken out of it, in a module or in a component's markup), so a figure a
+// page needs comes from the gate's threshold or its block's values; the template renders it as the words it is
+declare const RULE_WORDS: unique symbol;
+export type RuleWords = { readonly [RULE_WORDS]: 'the rule in words' };
+// ruleWords: the server's rule as RuleWords, where a gate is read off the wire (graphOf, gateOfRow) and where a draft
+// words its own gate
+export const ruleWords = (s: string): RuleWords => s as unknown as RuleWords;
+// ruleSaid: the rule's words as text, for a sentence written out whole (an agent's evidence, a copied line); nothing reads
+// a figure out of what it returns (rule.words.arch.test.ts)
+export const ruleSaid = (r: RuleWords): string => r as unknown as string;
+export type Gate = { type: string; label: string; state: string; rule: RuleWords; stages: number; holds?: number; block?: string; platform?: boolean; measured?: number; here?: boolean; group?: string; threshold?: Threshold };
 // byGroup: a step's gates in the lists the server put them in (each gate's served group), read only: nothing here
 // judges, dedupes or counts a gate
 export const byGroup = <G extends { group?: string }>(gs: readonly G[]) => {
@@ -133,19 +148,17 @@ export type StepGatesRead = { state: 'loading' } | { state: 'unknown' } | { stat
 export const knownGates = (gates: Gate[]): StepGatesRead => ({ state: 'known', gates });
 export function stepGates(ladder: string, from: string, to: string): StepGatesRead {
   const f = fact('ladder.checks', { object: `${ladder}/${from}>${to}` });
-  return f.state === 'known' ? { state: 'known', gates: f.rows.map((r) => { const g = gateOfRow(r); return { ...g, label: gateLabel(g.type, g.rule) }; }) } : { state: f.state };
+  return f.state === 'known' ? { state: 'known', gates: f.rows.map((r) => { const g = gateOfRow(r); return { ...g, label: gateLabel(g.type, g.threshold) }; }) } : { state: f.state };
 }
 // gatesSaid: a step's gates in words, their labels; loading and unknown said as such, never as no gate
 export const gatesSaid = (g: StepGatesRead) => (g.state === 'loading' ? '…' : g.state !== 'known' ? 'gates unknown' : g.gates.map((x) => x.label).join(', ') || 'no gate');
 
-// The gate's short label: the words (check, impact, readiness 70, soak 2h, person, budget, waves), read from
-// its rule; the budget's minimum and the number of waves stay in the rule the gate's dialog shows.
-// The server's "(on N of M Stages)" suffix is a count of Stages, never the gate's own figure.
-export function gateLabel(type: string, full: string): string {
-  const rule = full.replace(/ \(on \d+ of \d+ Stages\)$/, '');
-  // the minimum the Stages' contracts declare, or the range they span ("of 70 to 90, by Stage")
-  if (type === 'readiness') { const m = rule.match(/(\d+)(?: to (\d+))?/); return m ? `readiness ${m[1]}${m[2] ? '–' + m[2] : ''}` : 'readiness'; }
-  if (type === 'soak') { const m = rule.match(/(\d+)\s*(h|m|min)/i); return m ? `soak ${m[1]}${m[2][0].toLowerCase()}` : 'soak'; }
+// The gate's short label: the words (check, impact, readiness 70, soak 2h, person, budget, waves), from the threshold the
+// server serves (RC10, never its rule's words); the budget's minimum and the number of waves stay in the gate's dialog.
+export function gateLabel(type: string, th?: Threshold): string {
+  // the minimum the Stages' contracts declare, or the range they span
+  if (type === 'readiness' && th?.minScore != null) return `readiness ${th.minScore}${th.maxScore != null ? '–' + th.maxScore : ''}`;
+  if (type === 'soak' && th?.window) return `soak ${th.window}`;
   return GATE_WORDS[type]?.short ?? type;
 }
 
@@ -182,7 +195,7 @@ export const gateHoldsOf = (env: Pick<Env, 'gateHolds'>): Record<string, number 
 export function graphOf(env: Env, L: ClusterLabels = null, hub = '', held: readonly StepEvaluation[] = []): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source, gatesRead: !!env.gateBlocksRead,
-    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.rule), state: g.state, rule: g.rule, stages: g.stages, holds: g.holds, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}), group: g.group }))])),
+    gates: Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.threshold), threshold: g.threshold, state: g.state, rule: ruleWords(g.rule), stages: g.stages, holds: g.holds, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}), group: g.group }))])),
     // the changes held at each step's gate now, as the server counts them over every Stage (never the moving list's page)
     held: Object.fromEntries((l.segments ?? []).filter((s) => s.held > 0).map((s) => [`${s.from}>${s.to}`, s.held])),
   }));
