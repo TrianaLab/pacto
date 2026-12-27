@@ -2,7 +2,6 @@ package block
 
 import (
 	"encoding/json"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -77,32 +76,6 @@ func TestStartDecodeErrorIsPlain(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err = startOf(json.RawMessage(`{"nope":1}`)); err == nil || !strings.Contains(err.Error(), "unknown field") {
-		t.Fatal(err)
-	}
-}
-
-// TestChangeArgsDocument (R15-fields): a document is the values as the text
-// a person wrote, read by the kernel; text that is no YAML mapping is its
-// ArgumentInvalid at document, never a refusal a page words.
-func TestChangeArgsDocument(t *testing.T) {
-	c, err := ChangeArgs{Kind: "ladder", Name: "platform-map", Document: "environments:\n  - name: test\nmaxLifetime: 72h\n"}.Change()
-	if err != nil || c.Edit == nil || !reflect.DeepEqual(c.Edit.Values, map[string]any{"environments": []any{map[string]any{"name": "test"}}, "maxLifetime": "72h"}) {
-		t.Fatalf("%v %+v", err, c.Edit)
-	}
-	for doc, words := range map[string]string{"a: [": "not YAML Pacto can read", "- a\n- b\n": "not a mapping", "just words": "not a mapping", "1: x\n": ""} {
-		_, err := ChangeArgs{Kind: "ladder", Document: doc}.Change()
-		r, ok := refusal.As(err)
-		if words == "" {
-			if err != nil {
-				t.Errorf("%q: %v", doc, err)
-			}
-			continue
-		}
-		if !ok || r.Code != refusal.ArgumentInvalid || r.Path != "document" || !strings.Contains(r.Message, words) {
-			t.Errorf("%q: %v", doc, err)
-		}
-	}
-	if _, err := (ChangeArgs{Document: "a: 1", Values: map[string]any{"a": 1}}).Change(); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
 }

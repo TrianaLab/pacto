@@ -209,11 +209,19 @@ func NamesCheckout(name string) bool {
 	return name == "." || strings.HasPrefix(name, "./") || strings.HasPrefix(name, "../") || filepath.IsAbs(name)
 }
 
+// NothingToPreview is why a preview of no change is refused.
+const NothingToPreview = "nothing to try: a temporary environment runs new services and service changes, so place a service first"
+
 // CheckPreviewable refuses, before anything is read for the preview (its
 // environment offering), the first reviewed plan a preview cannot run, by
 // the rule PreviewChanges refuses by: a checkout is refused with its reason
-// first, never after an unrelated lookup (cold test r13 B3).
+// first, never after an unrelated lookup (cold test r13 B3). A preview of
+// no change at all is refused too: every surface says it from here, never
+// a rule of its own (R15-fields).
 func CheckPreviewable(reviewed []Plan) error {
+	if len(reviewed) == 0 {
+		return refusal.New(refusal.ArgumentInvalid, "", NothingToPreview)
+	}
 	for i, p := range reviewed {
 		if err := previewable(p.Change, "changes["+strconv.Itoa(i)+"]"); err != nil {
 			return err

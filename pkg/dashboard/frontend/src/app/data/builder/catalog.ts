@@ -53,6 +53,10 @@ export const FACT: Fact = { id: 'builder-catalog', kind: 'count', selector: 'dat
 // absent while it is read). A gateway whose answer is still read is not offered: unknown never reads as fits.
 // gatewayFit: the server's answer for one shared gateway and the service it would route to ('' offered, else why not)
 export const gatewayFit = (svc: string, gateway: string, envs: readonly string[]): Promise<string> => api.fleetGatewayFit(svc, gateway, envs).then((r) => r.why ?? '');
+// gatewayAddresses (R15-fields): where the service answers through the gateway in each environment, by the server's host
+// rule on the same answer (pkg/prereq AddressesOf), and its one address when the host is set once in the contract
+export const gatewayAddresses = (svc: string, gateway: string, envs: readonly string[]): Promise<{ addresses: { env: string; host: string }[]; address?: string }> =>
+  api.fleetGatewayFit(svc, gateway, envs).then((r) => ({ addresses: r.addresses ?? [], ...(r.address ? { address: r.address } : {}) }));
 export function sharedOffered<T extends { n: string }>(cands: readonly T[], registry: Readonly<Record<string, string>>, fits: Readonly<Record<string, string | undefined>>): (T & { why: string })[] {
   return cands.map((x) => ({ ...x, why: !registry[x.n] ? 'not offered: the registry holds no published revision of it' : fits[x.n] ?? 'not offered yet: Pacto is reading whether its certificate covers the service\'s addresses' }));
 }

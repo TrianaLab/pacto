@@ -3,7 +3,7 @@ import { api } from '../../../lib/api.ts';
 import { resetCore } from '../../data/core.ts';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
-import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsSnippet, tlsSnippets, tlsSecret, certsOf, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge, refTag } from './canvas.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
@@ -152,14 +152,15 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(ed.add_configuration_refs[0].values.host, 'no base domain read: no host guessed').toBeUndefined();
     c2.scope = 'api';
     const at = (where: Parameters<typeof changesOf>[3]) => changesOf(c2, OFFS, {}, where).now[0].edit as Record<string, Record<string, unknown>[]>;
-    const doms = { 'edge-gw': { owner: 'team-b', envs: ['test', 'prod'], domains: { test: 'test.apps.example.io', prod: 'apps.example.io' } } };
+    // R15-fields: the addresses the server's host rule serves for api through edge-gw (GET /api/fleet/gateway-fit)
+    const doms = { 'edge-gw': { owner: 'team-b', envs: ['test', 'prod'], domains: { test: 'test.apps.example.io', prod: 'apps.example.io' }, addresses: [{ env: 'test', host: 'api.test.apps.example.io' }, { env: 'prod', host: 'api.prod.apps.example.io' }], address: 'api.test.apps.example.io' } };
     // cold test 11 B2: the route's host is set once in the contract (no tier says tunable), so it is one address in every
     // environment and no environment's values file sets it: TierNotTunable made the published contract invalid
     const ed2 = at({ envs: ['test', 'prod'], declared: ['test'], gws: doms });
     expect((ed2.add_configuration_refs[0].values as Record<string, unknown>).host).toBe('api.test.apps.example.io');
     expect(ed2.set_environment_values, 'no environment sets a field the contract sets once').toBeUndefined();
     expect(ed2.add_environments).toBeUndefined();
-    const same = at({ envs: ['test', 'prod'], declared: [], gws: { 'edge-gw': { ...doms['edge-gw'], domains: { test: 'apps.example.io', prod: 'apps.example.io' } } } });
+    const same = at({ envs: ['test', 'prod'], declared: [], gws: { 'edge-gw': { ...doms['edge-gw'], domains: { test: 'apps.example.io', prod: 'apps.example.io' }, address: 'api.apps.example.io' } } });
     expect((same.add_configuration_refs[0].values as Record<string, unknown>).host, 'one host under the one base domain').toBe('api.apps.example.io');
     expect(same.set_environment_values).toBeUndefined();
     // an offering that marks host tunable gives each environment its own host (<service>.<env>.<base>, cold test 10 C16)
@@ -458,7 +459,7 @@ describe('the canvas model (#452 Lane M)', () => {
     const them = addNode(c, { kind: 'service', name: 'ledger', start: { k: 'existing' }, pub: true });
     c.edges.push({ id: 'e1', kind: 'dep', from: me.id, to: them.id } as CEdge);
     expect(changesOf(c, [], {}).now[0].edit).toEqual({ add_dependencies: [{ name: 'ledger', required: true }] });
-    expect(changesOf(c, [], { ledger: 'oci://r/ledger:2.1.0@sha256:1' }).now[0].edit).toEqual({ add_dependencies: [{ name: 'ledger', ref: 'oci://r/ledger:2.1.0@sha256:1', required: true, compatibility: '^2.0.0' }] });
+    expect(changesOf(c, [], { ledger: 'oci://r/ledger:2.1.0@sha256:1' }, undefined, { '2.1.0': '^2.0.0' }).now[0].edit).toEqual({ add_dependencies: [{ name: 'ledger', ref: 'oci://r/ledger:2.1.0@sha256:1', required: true, compatibility: '^2.0.0' }] });
     const fresh = addNode(c, { kind: 'service', name: 'ledger-2', start: { k: 'scratch' } });
     c.edges = [{ id: 'e2', kind: 'dep', from: me.id, to: fresh.id } as CEdge];
     const x = changesOf(c, [], {});
@@ -633,13 +634,6 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(hits('nothing-like-it')).toEqual([]);
   });
 
-  it('M2: suggests prefixed variable names, never a bare lower-case key', () => {
-    expect(envSuggest('postgresql', 'uri')).toBe('POSTGRESQL_URI');
-    expect(envSuggest('orders-db', 'host')).toBe('ORDERS_DB_HOST');
-    expect(envSuggest('postgresql', 'POSTGRESQL_HOST'), 'already prefixed').toBe('POSTGRESQL_HOST');
-    expect(envSuggest('cache', 'redis.port')).toBe('CACHE_REDIS_PORT');
-  });
-
   it('M3: says what an offering gives by default, in words', () => {
     const pg = off('postgresql', 'relational', { tune: [
       { k: 'class', kind: 'enum', vals: ['small', 'large'], def: 'large' },
@@ -757,14 +751,15 @@ describe('the canvas model (#452 Lane M)', () => {
       .toBe('web answers at https://webhooks.apps.example.io/in through edge-gateway. edge-gateway belongs to team platform, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team platform keeps the shared gateway running for every service that routes through it.');
     expect(connectWarn({ name: 'edge', envs: ['dev', 'staging'], owner: 'team-bookings' }, { name: 'pay', envs: ['test', 'prod'] })).toBe('edge runs only in dev and staging and pay in test and prod: this connection reaches nothing until they share an environment. Ask team bookings to run edge in test and prod.');
     expect(connectWarn({ name: 'edge', envs: [] }, { name: 'pay', envs: ['test'] }), 'unread: no warning').toBe('');
-    // r5 B4: each environment's public address, from the gateway's base domain there; a gateway with none blocks
-    const gw = { name: 'edge', owner: 'team-bookings', envs: ['dev', 'test', 'prod'], domains: { dev: 'dev.example.io', test: '', prod: 'apps.example.io' } };
-    expect(addressesOf('pay', gw, ['test', 'prod'])).toEqual([{ env: 'test', host: '' }, { env: 'prod', host: 'pay.prod.apps.example.io' }]);
-    expect(addressesOf('pay', gw, ['dev']), 'a base domain that names the environment is not named twice').toEqual([{ env: 'dev', host: 'pay.dev.example.io' }]);
-    expect(addressesOf('pay', gw, ['test', 'prod'], { test: 'pay.example.io' })[0]).toEqual({ env: 'test', host: 'pay.example.io' });
+    // r5 B4, R15-fields: each environment's public address, as the server's host rule serves it (gateway-fit addresses); a
+    // gateway with no base domain there, or one not read yet, gives none
+    const gw = { name: 'edge', owner: 'team-bookings', envs: ['dev', 'test', 'prod'], addresses: [{ env: 'dev', host: 'pay.dev.example.io' }, { env: 'test', host: '' }, { env: 'prod', host: 'pay.prod.apps.example.io' }], address: 'pay.dev.example.io' };
+    expect(addressesOf(gw, ['test', 'prod'])).toEqual([{ env: 'test', host: '' }, { env: 'prod', host: 'pay.prod.apps.example.io' }]);
+    expect(addressesOf(undefined, ['test']), 'unread').toEqual([{ env: 'test', host: '' }]);
+    expect(addressesOf(gw, ['test', 'prod'], { test: 'pay.example.io' })[0]).toEqual({ env: 'test', host: 'pay.example.io' });
     // a host set once in the contract: one address listed in every environment (cold test 11 B2)
-    expect(addressesOf('pay', gw, ['test', 'prod'], {}, false)).toEqual([{ env: 'test', host: 'pay.apps.example.io' }, { env: 'prod', host: 'pay.apps.example.io' }]);
-    expect(addressesOf('pay', gw, ['test', 'prod'], { prod: 'p.example.io' }, false).map((l) => l.host)).toEqual(['p.example.io', 'p.example.io']);
+    expect(addressesOf(gw, ['test', 'prod'], {}, false)).toEqual([{ env: 'test', host: 'pay.dev.example.io' }, { env: 'prod', host: 'pay.dev.example.io' }]);
+    expect(addressesOf(gw, ['test', 'prod'], { prod: 'p.example.io' }, false).map((l) => l.host)).toEqual(['p.example.io', 'p.example.io']);
     expect(tunable({ tune: [{ k: 'host', p: { tier: 'tunable' } }] }, 'host')).toBe(true);
     expect(tunable({ tune: [{ k: 'host' }] }, 'host'), 'no tier reads contract').toBe(false);
     // r4 C11: the service page says which environments a published route serves and its public address
@@ -953,17 +948,18 @@ describe('seedRevision', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true },
       { id: 'crt', kind: 'offering', name: 'certificate', offering: 'certificate', values: { host: 'pg.apps.example.io' } }],
       edges: [{ id: 'e', kind: 'claim', from: 's', to: 'db', pub: true }, { id: 'a', kind: 'attach', from: 'crt', to: 'db' }] };
-    // cold test 12 C2: one TLS record for What the app receives and Review: the variables the connection gains and the snippet
+    // cold test 12 C2, R15-fields: the certificate as drawn, asked of the server as name:host; the snippet draws the served
+    // record (pkg/prereq TLSOf), its variables and its mount, as served
     const [t] = tlsOf(c, 'db');
-    expect(t).toEqual({ cert: 'certificate', host: 'pg.apps.example.io', issuer: '', mount: '/etc/tls/certificate/ca.crt', app: 'svc', target: 'postgresql', prefix: 'POSTGRESQL_' });
-    const vars = tlsVars(t, { offering: 'postgresql', fam: 'relational', port: '5432', db: 'postgresql' });
-    expect(vars).toEqual([{ name: 'POSTGRESQL_SSLROOTCERT', value: '/etc/tls/certificate/ca.crt' }, { name: 'POSTGRESQL_TLS_URI', value: 'postgresql://app@pg.apps.example.io:5432/postgresql?sslmode=verify-full&sslrootcert=/etc/tls/certificate/ca.crt' }]);
-    expect(tlsVars(t, { offering: 'redis', fam: 'keyValue', port: '6379', db: '' })[1].value).toBe('rediss://pg.apps.example.io:6379');
-    const snip = tlsSnippet(t, vars, await tlsSecret(t, 'test'));
+    expect(t).toEqual({ cert: 'certificate', host: 'pg.apps.example.io', issuer: '', app: 'svc', target: 'postgresql' });
+    expect(certsOf([t])).toEqual(['certificate:pg.apps.example.io']);
+    const rec = { cert: 'certificate', host: 'pg.apps.example.io', mount: '/served/mount/ca.crt', prefix: 'SERVED_', variables: [{ name: 'SERVED_VAR', value: 'served-value' }] };
+    const snip = tlsSnippet(t, rec, await tlsSecret(t, 'test'));
     expect(snip).toContain('secretName: svc-certificate-test-tls');
-    expect(snip).toContain('mountPath: /etc/tls/certificate');
+    expect(snip).toContain('mountPath: /served/mount');
+    expect(snip).toContain('  - name: SERVED_VAR\n    value: "served-value"');
     // cold test 16 B1: one snippet per environment, each with that environment's literal Secret
-    const per = await tlsSnippets(t, vars, ['test', 'prod']);
+    const per = await tlsSnippets(t, rec, ['test', 'prod']);
     expect(per.map((x) => [x.env, x.secret])).toEqual([['test', 'svc-certificate-test-tls'], ['prod', 'svc-certificate-prod-tls']]);
     expect(per[1].text).toContain('secretName: svc-certificate-prod-tls');
     for (const x of per) expect(unexpanded(x.text), 'no $(VAR) where Kubernetes leaves it as typed').toEqual([]);
@@ -1424,9 +1420,13 @@ i8('R7-14: the Add list pages its services to call', () => {
 });
 
 describe('callRange: a service the builder adds to call declares the versions it accepts', () => {
-  it('takes the major of the pinned version, and none when the ref pins no version', () => {
-    expect(callRange('ghcr.io/acme/analytics-pipeline:2.3.1@sha256:abc')).toEqual({ compatibility: '^2.0.0' });
-    expect(callRange('oci://localhost:5000/acme/ledger:v1.0.0')).toEqual({ compatibility: '^1.0.0' });
-    expect(callRange('oci://localhost:5000/acme/ledger@sha256:abc')).toEqual({});
+  // R15-fields: the range is the server's (POST /api/versions/order accepts, pkg/semver Widen) for the tag the ref pins
+  it('writes the range the server serves for the pinned tag, and none when the ref pins none or the server answers none', () => {
+    const accepts = { '2.3.1': '^2.0.0', 'v1.0.0': '^1.0.0' };
+    expect(refTag('oci://localhost:5000/acme/ledger:v1.0.0@sha256:abc')).toBe('v1.0.0');
+    expect(callRange('ghcr.io/acme/analytics-pipeline:2.3.1@sha256:abc', accepts)).toEqual({ compatibility: '^2.0.0' });
+    expect(callRange('oci://localhost:5000/acme/ledger:v1.0.0', accepts)).toEqual({ compatibility: '^1.0.0' });
+    expect(callRange('oci://localhost:5000/acme/ledger@sha256:abc', accepts)).toEqual({});
+    expect(callRange('oci://localhost:5000/acme/ledger:edge', accepts), 'no range of its own').toEqual({});
   });
 });

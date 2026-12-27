@@ -87,11 +87,16 @@ describe('choicesOf (builder round 10 C21)', () => {
       { name: 'cloudnativepg', ref: `oci://r/cnpg${d('2')}`, version: '1.1.1' },
       { name: 'awsRds', ref: `oci://r/rds${d('3')}` },
       { name: 'cloudnativepg', ref: `oci://r/cnpg${d('2')}`, version: '1.1.1', conf: 'notConformant' },
-    ])).toEqual([
+    ], ['1.1.1', '1.1.0'])).toEqual([
       { label: 'awsRds', ref: `oci://r/rds${d('3')}`, version: '' },
       { label: 'cloudnativepg 1.1.0', ref: `oci://r/cnpg:1.1.0${d('1')}`, version: '1.1.0' },
       { label: 'cloudnativepg 1.1.1', ref: `oci://r/cnpg${d('2')}`, version: '1.1.1', conf: 'notConformant' },
     ]);
+  });
+  // R15-fields: two versions of one adapter in the served semver order, oldest first, never a string order
+  it('orders the versions of one adapter by the served order', () => {
+    const xs = ['1.10.0', '1.9.0', 'edge'].map((v, i) => ({ name: 'cnpg', ref: `oci://r/cnpg${d(String(i + 4))}`, version: v }));
+    expect(choicesOf(xs, ['1.10.0', '1.9.0']).map((c) => c.version)).toEqual(['1.9.0', '1.10.0', 'edge']);
   });
   // cold test 15 C14: an option says whether it is proven, so a non-conformant adapter is never offered as fine
   it('labels each option with its conformance', async () => {

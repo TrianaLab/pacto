@@ -44,6 +44,7 @@ it('reads the rule in every builder surface: the form, the panel sentence and th
   expect(sb).toMatch(/sc = coveredSchema\(sc, gwCovered\(n\)\)/);
   expect(sb).toMatch(/data-cb-viagw>\{gwCovered\(selN\)\?\.why\}/);
   expect(sb).not.toMatch(/so those stay empty here/);
-  expect(sb).toMatch(/tlsVarsOn\(c, u\.n\.id/);
-  expect(ce).toMatch(/tlsVarsAll = \$derived\(tlsVarsOn\(/);
+  // R15-fields: both read the TLS variables from the served record (GET /api/block/connection tls)
+  expect(sb).toMatch(/certsOf\(tlsOf\(c, u\.n\.id\)\)/);
+  expect(ce).toMatch(/tlsVarsAll = \$derived\(\(conn\?\.tls/);
 });

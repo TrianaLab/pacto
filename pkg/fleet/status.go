@@ -44,6 +44,11 @@ type StatusPart struct {
 	Checks []string   `json:"checks,omitempty" doc:"Readiness: the ids of the checks that earn no full credit"`
 	Count  int        `json:"count,omitempty" doc:"Owner, domain and offering: how many of their services are in this part's state"`
 	Field  string     `json:"field,omitempty" doc:"Contract: the block and field of the first error, <configuration>.<key>, that a person's editor opens; empty when the error names no configuration"`
+	// Score and MinScore are the readiness score and minimum the reason
+	// names, so a reader says them from the fields, never from the reason's
+	// words (R15-fields).
+	Score    *int `json:"score,omitempty" doc:"Readiness: the score the contract's readiness reaches, when it declares one"`
+	MinScore *int `json:"minScore,omitempty" doc:"Readiness: the minimum score the contract asks for, when it declares one"`
 }
 
 // invalidReason is the reason an invalid revision's contract part and
@@ -413,9 +418,9 @@ func (q *Query) revisionReadiness(r *ContractRevision) StatusPart {
 		if len(checks) > 0 {
 			reason += "; checks without full credit: " + joinWords(checks)
 		}
-		return StatusPart{Name: PartReadiness, State: PartWarn, Code: codeReadinessBelow, Reason: reason, Checks: checks, Drill: &ref}
+		return StatusPart{Name: PartReadiness, State: PartWarn, Code: codeReadinessBelow, Reason: reason, Checks: checks, Drill: &ref, Score: &res.Score, MinScore: &res.MinScore}
 	}
-	return StatusPart{Name: PartReadiness, State: PartOK, Reason: fmt.Sprintf("readiness scores %d, at or above its minimum of %d", res.Score, res.MinScore), Drill: &ref}
+	return StatusPart{Name: PartReadiness, State: PartOK, Reason: fmt.Sprintf("readiness scores %d, at or above its minimum of %d", res.Score, res.MinScore), Drill: &ref, Score: &res.Score, MinScore: &res.MinScore}
 }
 
 // groupStrip is the strip of the services member keeps (no inferred

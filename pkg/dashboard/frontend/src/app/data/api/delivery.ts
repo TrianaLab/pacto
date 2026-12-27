@@ -375,7 +375,7 @@ export function needsOf(held: Held[]): NeedsYou[] {
 
 // A change the promoter holds (an errored operation whose Stage stays frozen): nobody approves past it, so its Needs-you line
 // offers who breaks and the cause, never Approve, and the map draws it as a held chip.
-const shortCause = (r: string) => { const m = r.match(/readiness (\d+)/); return m ? `readiness ${m[1]}` : /break/i.test(r) ? 'breaks consumers' : /rolled back/i.test(r) ? 'rolled back' : 'it failed'; };
+const shortCause = (r: string) => (/readiness \d/.test(r) ? 'readiness too low' : /break/i.test(r) ? 'breaks consumers' : /rolled back/i.test(r) ? 'rolled back' : 'it failed');
 export function heldOf(errored: Held[]): NeedsYou[] {
   return errored.filter((h) => !h.readOnly).map((h) => ({
     key: opKey(h.namespace, h.name), title: `${h.service || h.stage}${h.toVersion ? ' ' + h.toVersion : ''}: failed, ${shortCause(h.reason || '')}`,

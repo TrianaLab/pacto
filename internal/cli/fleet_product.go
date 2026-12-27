@@ -1187,6 +1187,9 @@ func printFleetAttention(cmd *cobra.Command, res *fleet.AttentionList, format st
 			if it.Caller != nil {
 				action += " (inferred service " + it.Caller.Key + ")"
 			}
+			if it.FixRange != "" { // R15-fields: the range the dashboard's Fix writes, semver.Widen
+				action += " (fix range: " + it.FixRange + ")"
+			}
 			_, _ = fmt.Fprintf(w, "  [%s] %s %s: %s (next: %s)%s\n", it.Severity, it.Category, it.Label, it.Summary, orDash(it.NextStep), action)
 		}
 		warnProductPartial(cmd, res.Meta)

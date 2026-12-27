@@ -121,7 +121,7 @@
     return () => clearInterval(t);
   });
   // who approves a pending request, from the one approval rule (cold test 10 B5)
-  const waitsOn = (x: { by?: string; question?: string }) => `waits until ${approvalLine(teamsOf([], x.question ?? ''), { asker: personWord(x.by, session.data?.user) || 'the person who asked' })}`;
+  const waitsOn = (x: { by?: string; owners?: string[] | null }) => `waits until ${approvalLine(teamsOf(x.owners), { asker: personWord(x.by, session.data?.user) || 'the person who asked' })}`;
 </script>
 
 <Crumb parts={[['Home', '#/'], [svc, `#/services/${encodeURIComponent(svc)}`], [name]]} />

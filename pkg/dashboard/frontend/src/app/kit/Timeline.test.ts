@@ -19,10 +19,10 @@ const put = (C: unknown, props: Record<string, unknown>) => { const d = document
 const ev = (i: number, o: Partial<AuditEvent>): AuditEvent => ({ digest: `sha256:${String(i).padStart(64, '0')}`, time: `2026-12-${String(10 - (i % 9)).padStart(2, '0')}T10:00:00Z`, actor: 'alice@example.com', action: 'promoted', object: 'payments-service', kind: 'application/vnd.pacto.decision.v1', registry: 'r', repository: 'pacto/payments-service', verdict: 'verified', tags: [], ...o });
 // newest first, as the server orders them
 const ALL: AuditEvent[] = [
-  ev(1, { action: 'approved', environment: 'prod', tags: ['2.2.0'] }), ev(2, { object: 'chargebacks-service', environment: 'prod', tags: ['1.3.0'] }),
-  ev(3, { action: 'promoted', environment: 'test', tags: ['2.2.0'] }), ev(4, { action: 'approved', environment: 'prod', tags: ['2.1.3'] }),
-  ev(5, { action: 'refused', environment: 'prod', code: 'ReadinessBelowMinimum', tags: ['2.1.2'] }), ev(6, { environment: 'prod', tags: ['2.1.1'] }),
-  ev(7, { environment: 'prod', tags: ['2.1.0'] }), ev(8, { actor: 'agent:pay-agent', environment: 'prod', tags: ['2.0.0'] }),
+  ev(1, { action: 'approved', environment: 'prod', tags: ['2.2.0'], version: '2.2.0' }), ev(2, { object: 'chargebacks-service', environment: 'prod', tags: ['1.3.0'], version: '1.3.0' }),
+  ev(3, { action: 'promoted', environment: 'test', tags: ['2.2.0'], version: '2.2.0' }), ev(4, { action: 'approved', environment: 'prod', tags: ['2.1.3'], version: '2.1.3' }),
+  ev(5, { action: 'refused', environment: 'prod', code: 'ReadinessBelowMinimum', tags: ['2.1.2'], version: '2.1.2' }), ev(6, { environment: 'prod', tags: ['2.1.1'], version: '2.1.1' }),
+  ev(7, { environment: 'prod', tags: ['2.1.0'], version: '2.1.0' }), ev(8, { actor: 'agent:pay-agent', environment: 'prod', tags: ['2.0.0'], version: '2.0.0' }),
 ];
 // the server's filter: object, environment and match, newest first, cut at the limit
 const serve = () => vi.spyOn(api, 'audit').mockImplementation(async (q0) => { const q = (q0 ?? {}) as Record<string, unknown>;

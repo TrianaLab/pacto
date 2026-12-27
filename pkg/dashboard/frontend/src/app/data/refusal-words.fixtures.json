@@ -1,0 +1,192 @@
+{
+  "codes": [
+    {
+      "code": "PlanStale",
+      "cause": "The plan changed after you reviewed it.",
+      "step": "Review the new plan, then confirm again"
+    },
+    {
+      "code": "IntentRequired",
+      "cause": "This change needs a reviewed plan first.",
+      "step": "Review the plan, then confirm"
+    },
+    {
+      "code": "WorkloadNotFound",
+      "cause": "Pacto cannot find what this names.",
+      "step": "Check the name, or search for it",
+      "page": "home"
+    },
+    {
+      "code": "NoRegistry",
+      "cause": "This dashboard has no registry to publish to.",
+      "step": "Connect a registry",
+      "page": "connect"
+    },
+    {
+      "code": "RegistryUnreadable",
+      "cause": "Pacto could not read the registry.",
+      "step": "Check the data sources",
+      "page": "sources"
+    },
+    {
+      "code": "DraftNotFound",
+      "cause": "Pacto cannot find what this names.",
+      "step": "Check the name, or search for it",
+      "page": "home"
+    },
+    {
+      "code": "ExceptionNotFound",
+      "cause": "Pacto cannot find what this names.",
+      "step": "Check the name, or search for it",
+      "page": "home"
+    },
+    {
+      "code": "NotAllowed",
+      "cause": "Your role may not do this here.",
+      "step": "Ask for access",
+      "page": "team",
+      "role": true
+    },
+    {
+      "code": "TemplateNotFound",
+      "cause": "The golden path names a template Pacto cannot find.",
+      "step": "Open the golden paths in Build",
+      "page": "catalog"
+    },
+    {
+      "code": "DraftNotOffered",
+      "cause": "This dashboard saves no draft of it: a person of the owning team accepts it with their own sign-in.",
+      "step": "Ask the owning team",
+      "page": "team"
+    },
+    {
+      "code": "NameTaken",
+      "cause": "Something already has this name.",
+      "step": "Choose another name"
+    },
+    {
+      "code": "InterfaceInvalid",
+      "cause": "The interface changed in a way its callers do not accept.",
+      "step": "See who it breaks",
+      "page": "service-changes"
+    },
+    {
+      "code": "AdapterNotConformant",
+      "cause": "The adapter does not provide everything its interface asks for.",
+      "step": "Open the adapters in Build",
+      "page": "catalog"
+    },
+    {
+      "code": "ParameterRequired",
+      "cause": "A required field is empty.",
+      "step": "Fill in {field}"
+    },
+    {
+      "code": "BlockPublisherNotTrusted",
+      "cause": "Pacto does not trust the publisher of this block yet.",
+      "step": "Add a trusted publisher in Settings (a person approves it), then plan again",
+      "page": "settings",
+      "find": "publishers"
+    },
+    {
+      "code": "ProducerNotFound",
+      "cause": "Pacto cannot find what this names.",
+      "step": "Check the name, or search for it",
+      "page": "home"
+    },
+    {
+      "code": "HostNotAllowed",
+      "cause": "This host is not on the list of hosts Pacto may connect to.",
+      "step": "Use an allowed host, or ask a person on team platform to add this one to the allowed hosts in Settings",
+      "page": "settings",
+      "find": "allowed hosts"
+    },
+    {
+      "code": "AgentsMayNotApprove",
+      "cause": "You are an agent: you may prepare this decision, and a person decides it.",
+      "step": "Ask a person to decide it"
+    },
+    {
+      "code": "FreshLoginRequired",
+      "cause": "The Stage asks for a fresh sign-in to decide.",
+      "step": "Sign in again, then retry"
+    },
+    {
+      "code": "NotYourTeam",
+      "cause": "Only a person in one of the teams it is asked of may decide it.",
+      "step": "Ask for access",
+      "page": "team",
+      "role": true
+    },
+    {
+      "code": "OwnChange",
+      "cause": "You proposed it, so you may not decide it.",
+      "step": "You can withdraw it"
+    },
+    {
+      "code": "NoApprovalRights",
+      "cause": "You may not create approvals in this namespace.",
+      "step": "Ask for access",
+      "page": "team",
+      "role": true
+    },
+    {
+      "code": "PolicyUnknown",
+      "cause": "Pacto could not read the published identity policy, so it offers no decision.",
+      "step": "Check the data sources",
+      "page": "sources"
+    },
+    {
+      "code": "DecisionsNotServed",
+      "cause": "This session may not decide.",
+      "step": "Ask for access",
+      "page": "team",
+      "role": true
+    },
+    {
+      "code": "StagePaused",
+      "cause": "Nobody decides it while its Stage is paused: nothing applies there until Pacto reads the Stage again.",
+      "step": "Decide it once the Stage runs again"
+    },
+    {
+      "code": "LifecycleNotFound",
+      "cause": "Pacto cannot find what this names.",
+      "step": "Check the name, or search for it",
+      "page": "home"
+    },
+    {
+      "code": "NotFound",
+      "cause": "Pacto cannot find what this names.",
+      "step": "Check the name, or search for it",
+      "page": "home"
+    },
+    {
+      "code": "VulnerabilityBlocksPromotion",
+      "cause": "A known vulnerability stops this version.",
+      "step": "Open the vulnerabilities",
+      "page": "security"
+    },
+    {
+      "code": "VulnerabilityUnknown",
+      "cause": "A known vulnerability stops this version.",
+      "step": "Open the vulnerabilities",
+      "page": "security"
+    },
+    {
+      "code": "ScanTooOld",
+      "cause": "The last vulnerability scan is too old to rely on.",
+      "step": "Scan again from CI"
+    },
+    {
+      "code": "ErrorBudgetLow",
+      "cause": "The error budget is below the minimum this step asks for.",
+      "step": "A person may still approve it: open the decisions",
+      "page": "delivery"
+    },
+    {
+      "code": "LoginRequired",
+      "cause": "This step needs you to sign in again.",
+      "step": "Sign in again, then retry"
+    }
+  ]
+}

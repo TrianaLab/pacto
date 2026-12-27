@@ -1956,6 +1956,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/refusal-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the words a person reads for each refusal
+         * @description Per refusal code with words of its own, the cause and the next step a person takes in the dashboard, as pacto://refusals serves them over MCP. Writes nothing.
+         */
+        get: operations["refusal-words"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/services": {
         parameters: {
             query?: never;
@@ -2187,7 +2207,7 @@ export interface paths {
         put?: never;
         /**
          * Order versions by semver
-         * @description Orders versions by semver precedence, newest first, the order every Pacto read uses. A version that is not semver is left out. Writes nothing.
+         * @description Orders versions by semver precedence, newest first, the order every Pacto read uses, with the range a dependency that pins each accepts. A version that is not semver is left out. Writes nothing.
          */
         post: operations["version-order"];
         delete?: never;
@@ -2504,6 +2524,8 @@ export interface components {
              * @enum {string}
              */
             verdict: "verified" | "unsigned" | "invalid" | "untrusted" | "unknown";
+            /** @description The version the event names, from its first tag (VersionOf): a semver version without the action a record's tag appends (0.2.0-refused names 0.2.0), revision N for a declaration tagged <object>-N, empty when it names none */
+            version?: string;
         };
         "Auditlog.Facets": {
             actions: components["schemas"]["Auditlog.Count"][] | null;
@@ -2885,7 +2907,7 @@ export interface components {
             ttlMinutes: number;
         };
         "Block.PublishStep": {
-            /** @description The refusal code of a failed block */
+            /** @description On a failed block, always: its refusal's code, CallFailed when the write failed with no refusal */
             code?: string;
             /** @description The digest of what was written, when the write names one */
             digest?: string;
@@ -2988,8 +3010,6 @@ export interface components {
             action?: "create" | "edit" | "delete" | "retire";
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
-            /** @description In place of values, the values as the YAML (or JSON) text a person wrote, such as a platform map's Code view: one that is not a YAML mapping is ArgumentInvalid at document */
-            document?: string;
             /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs) and attach, [{attachable, target}], which sets each attachable configuration's name at the input its target configuration takes (an empty target attaches to the service itself) or refuses AttachmentNotAccepted; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
             edit?: {
                 [key: string]: unknown;
@@ -3031,6 +3051,8 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             };
+            /** @description The values set once as the YAML (or JSON) text an edited Code view holds, in place of values: text Pacto cannot read, or that is no map, is ArgumentInvalid at valuesYaml */
+            valuesYaml?: string;
             /** @description With start golden_path, the golden path's template variables, checked against its template/variables.schema.json */
             variables?: {
                 [key: string]: unknown;
@@ -3374,8 +3396,6 @@ export interface components {
             block?: string;
             /** @description The change set the publish belongs to, so the audit records of one action read as one entry: 1 to 64 letters, digits, dots, dashes or underscores. In POST /api/block/publish/set it is the set's, or absent */
             changeSet?: string;
-            /** @description In place of values, the values as the YAML (or JSON) text a person wrote, such as a platform map's Code view: one that is not a YAML mapping is ArgumentInvalid at document */
-            document?: string;
             /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs) and attach, [{attachable, target}], which sets each attachable configuration's name at the input its target configuration takes (an empty target attaches to the service itself) or refuses AttachmentNotAccepted; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
             edit?: {
                 [key: string]: unknown;
@@ -3419,6 +3439,8 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             };
+            /** @description The values set once as the YAML (or JSON) text an edited Code view holds, in place of values: text Pacto cannot read, or that is no map, is ArgumentInvalid at valuesYaml */
+            valuesYaml?: string;
             /** @description With start golden_path, the golden path's template variables, checked against its template/variables.schema.json */
             variables?: {
                 [key: string]: unknown;
@@ -8490,6 +8512,10 @@ export interface components {
             usage?: components["schemas"]["Fleet.UsageRecord"][] | null;
         };
         "Fleet.GatewayFitView": {
+            /** @description The service's address through the gateway when its host is set once in the contract: under the first environment's base domain */
+            address?: string;
+            /** @description Where the service would answer through the gateway in each environment, by the host rule under its base domain there; empty hosts while its base domains are unread (R15-fields) */
+            addresses: components["schemas"]["Prereq.Address"][];
             gateway: string;
             why: string;
         };
@@ -9750,12 +9776,16 @@ export interface components {
             none?: string;
             /** @description The Secret the keys land in, in the service's namespace: the name the claim gets when the request names the service and its configuration, else with {name} for the claim's resource name. Empty when the offering gives the workload no Secret */
             secret: string;
+            /** @description With certificates: what each certificate on the claim changes in the workload, the variables the connection gains and where it mounts the CA (R15-fields) */
+            tls?: components["schemas"]["Prereq.TLS"][] | null;
             /** @description Why Pacto cannot tell what the offering gives the workload; keys is empty then */
             unread?: string;
         };
         "Fleet.OfferingConnectionKey": {
             /** @description The environment variable the workload reads it as when configurations[].env maps no other name: the configuration and the key in upper snake case when the request names the configuration, else the key */
             env: string;
+            /** @description With service and configuration: an example of the value that arrives, so the app's author knows what to expect; absent for a key Pacto has no example of (R15-fields) */
+            example?: string;
             /** @description The connection key, as the offering's outputs.keys names it: the key configurations[].env maps */
             key: string;
             /** @description The key of the Secret it is read from */
@@ -10223,6 +10253,8 @@ export interface components {
             namespace: string;
             /** @description How it ended, for an ended one: Superseded, Expired, Cancelled, Rejected, Failed or Errored */
             outcome?: string;
+            /** @description The teams that may answer while it waits; empty means no team is declared: nobody may answer when identities.requireOwnerTeam is true (the default), else any person */
+            owners?: string[] | null;
             /** @description Where it is: Held when it waits for a person */
             phase: string;
             /** @description What a person is asked, and of whom, when it waits */
@@ -10282,6 +10314,8 @@ export interface components {
             environments: string[] | null;
             findings: components["schemas"]["Prereq.Finding"][] | null;
             revision: string;
+            /** @description Each route through a shared gateway: its address in each environment, whether it answers there and its one combined status (R15-fields) */
+            routes: components["schemas"]["Prereq.Route"][];
             service: string;
         };
         "Fleet.PreviewBox": {
@@ -11381,10 +11415,20 @@ export interface components {
             drill?: components["schemas"]["Fleet.EntityRef"];
             /** @description Contract: the block and field of the first error, <configuration>.<key>, that a person's editor opens; empty when the error names no configuration */
             field?: string;
+            /**
+             * Format: int64
+             * @description Readiness: the minimum score the contract asks for, when it declares one
+             */
+            minScore?: number;
             /** @enum {string} */
             name: "contract" | "runtime" | "dependencies" | "health" | "readiness";
             /** @description Why the part is in its state, in words */
             reason: string;
+            /**
+             * Format: int64
+             * @description Readiness: the score the contract's readiness reaches, when it declares one
+             */
+            score?: number;
             /** @enum {string} */
             state: "ok" | "warn" | "err" | "unknown";
         };
@@ -11701,6 +11745,11 @@ export interface components {
             version?: string;
         };
         HealthOutputBody: {
+            /**
+             * @description The docs release every docs link opens (pacto.run/<docs>/): the version when it is a release, else latest
+             * @example 1.2.3
+             */
+            docs?: string;
             /**
              * @description Health status
              * @example ok
@@ -12926,6 +12975,15 @@ export interface components {
             /** @description The portal's name, as in Open in <name> */
             name: string;
         };
+        "Prereq.Address": {
+            env: string;
+            /** @description Its address there; empty where Pacto cannot tell */
+            host: string;
+        };
+        "Prereq.EnvVar": {
+            name: string;
+            value: string;
+        };
         "Prereq.Finding": {
             action: string;
             block: string;
@@ -12945,6 +13003,36 @@ export interface components {
             text: string;
             use?: components["schemas"]["Prereq.Use"];
             who: string;
+        };
+        "Prereq.Route": {
+            addresses: components["schemas"]["Prereq.RouteAddress"][];
+            block: string;
+            gateway: string;
+            /** @description Its one combined status over every environment: route configured, what it waits on, address does not answer; empty when nothing stays open on it */
+            said?: string;
+        };
+        "Prereq.RouteAddress": {
+            /** @description Nothing stays open on it there: its gateway runs there, a certificate of the gateway covers it and it needs no DNS record */
+            answers: boolean;
+            env: string;
+            /** @description The host its values set in that environment, else the one set once; empty for a wildcard or none */
+            host?: string;
+            /** @description What it waits on there, in a few words each: does not answer yet: ... */
+            said?: string;
+            /** @description The ids of the findings it waits on there */
+            waitsOn?: string[] | null;
+        };
+        "Prereq.TLS": {
+            /** @description The certificate block */
+            cert: string;
+            /** @description The host the certificate is valid for */
+            host: string;
+            /** @description Where the workload mounts the certificate Secret's ca.crt */
+            mount: string;
+            /** @description The prefix of the variables the connection gains: the block the app connects to, in upper snake case, with a trailing underscore */
+            prefix: string;
+            /** @description The variables the connection gains: the CA file always, a URI that checks the server where the client takes one */
+            variables: components["schemas"]["Prereq.EnvVar"][];
         };
         "Prereq.Use": {
             block: string;
@@ -12992,7 +13080,14 @@ export interface components {
             entity: components["schemas"]["ProductRef"];
             /** @description An invalid contract: the block and field of its first error, <configuration>.<key>, that a person's editor opens */
             field?: string;
+            /** @description The range that fixes an out-of-range item: the accepted range widened to also accept the provider's newest version, or its successor; empty when no range edit fixes it */
+            fixRange?: string;
             label: string;
+            /**
+             * Format: int64
+             * @description A readiness item below its minimum: the minimum score the contract asks for
+             */
+            minScore?: number;
             /** @description NextStep as an operation an existing tool makes. Pacto infers it from the item's code; it grants nothing, and the edit decides */
             nextAction?: components["schemas"]["Fleet.NextAction"];
             nextStep?: string;
@@ -13003,6 +13098,11 @@ export interface components {
             /** @description The versions of the provider the fleet holds that the range is checked against */
             providerVersions?: string[] | null;
             reason: string;
+            /**
+             * Format: int64
+             * @description A readiness item below its minimum: the score the contract's readiness reaches
+             */
+            score?: number;
             service?: string;
             /** @enum {string} */
             severity: "error" | "warning" | "info";
@@ -14928,6 +15028,15 @@ export interface components {
              */
             status: string;
         };
+        "Refusal.Person": {
+            cause: string;
+            code: string;
+            find?: string;
+            /** @enum {string} */
+            page?: "connect" | "sources" | "settings" | "catalog" | "security" | "delivery" | "service-changes" | "team" | "home";
+            role?: boolean;
+            step: string;
+        };
         "Refusal.Refusal": {
             agent?: string;
             cli: string;
@@ -14937,6 +15046,10 @@ export interface components {
             message: string;
             path: string;
             subject?: string;
+        };
+        RefusalWords: {
+            /** @description Per refusal code with words of its own: the cause in plain words, the next step a person takes in the dashboard ({field} is the field the refusal's path names), where that step leads and whether it refuses the person's role. Any other code reads by its refusal's message */
+            codes: components["schemas"]["Refusal.Person"][] | null;
         };
         RefusalsOutputBody: {
             asOf: string;
@@ -16322,6 +16435,10 @@ export interface components {
             version: string;
         };
         VersionOrder: {
+            /** @description For each version in versions, the range a dependency that pins it accepts: its major (^2.0.0 for 2.3.1) */
+            accepts?: {
+                [key: string]: string;
+            };
             /** @description Each distinct version that is semver, newest first by semver precedence (a prerelease before its release); a version that is not semver is left out, so its order is unknown */
             versions: string[] | null;
         };
@@ -16731,6 +16848,8 @@ export interface operations {
                 service?: string;
                 /** @description The service's configuration that claims the offering; with service, the Secret answers the name its claim gets and each key the variable it lands in */
                 configuration?: string;
+                /** @description Each certificate on the claim, as name:host (comma-separated): the answer carries what each changes in the workload (pkg/prereq TLSOf), the variables the WorkloadNeedsTls prerequisite names */
+                certificates?: string[] | null;
             };
             header?: never;
             path?: never;
@@ -21328,6 +21447,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefreshOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "refusal-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalWords"];
                 };
             };
             /** @description Error */

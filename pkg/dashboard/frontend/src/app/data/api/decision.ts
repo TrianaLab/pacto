@@ -15,6 +15,7 @@ import { statusSaid, servedStatus, type Resolved } from '../status.ts';
 import { opHeld, opConcluded } from '../write.ts';
 import { is, toneOf, wordOf } from '../states.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';
+import { refusalWord } from '../refusalWords.svelte.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
 import { W } from '../../kit/words.ts';
@@ -37,15 +38,9 @@ export async function refusedOn(op: NonNullable<DeliveryOperation['operation']>,
   const p = await api.audit({ object: [svc], action: ['refused'], ...(since ? { since } : {}), limit: 20 }).catch(() => null);
   return p ? (p.events ?? []).map((e) => ({ who: e.actor || 'someone unnamed', at: e.time, code: e.code ?? '' })) : null;
 }
-// why a held change offers this person no decision, in words (the code stays in the fact)
-const REFUSAL: Record<string, string> = {
-  AgentsMayNotApprove: 'You are an agent: you may prepare this decision, and a person decides it.', OwnChange: 'You proposed it, so you may not decide it. You can withdraw it.',
-  NotYourTeam: 'Only a person in one of the teams it is asked of may decide it.', FreshLoginRequired: 'Sign in again to decide: the Stage asks for a fresh login.',
-  NoApprovalRights: 'You may not create approvals in this namespace.', PolicyUnknown: 'Pacto could not read the published identity policy, so it offers no decision.',
-  DecisionsNotServed: 'This session may not decide.',
-  // R10-03 (lane ax): the step's hold (delivery_step.go), the one rule every decision list and the Stage header read
-  StagePaused: 'Nobody decides it while its Stage is paused: nothing applies there until Pacto reads the Stage again.',
-};
+// why a held change offers this person no decision, in the server's words for its code (GET /api/refusal-words,
+// R15-fields: never a table kept here): the cause, then the step the person takes; the code stays in the fact
+const refusalWhy = (code: string) => { const w = refusalWord(code); return w ? `${w.cause} ${w.step}.` : ''; };
 // where to find an operation named by the address: an inbox row, a moving change or a Stage held on it ("ns/name" as is)
 export function locate(id: string, env: Env, inbox: DeliveryInbox | null): { ns: string; name: string } | null {
   const k = id.indexOf('/');
@@ -141,8 +136,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (more.trust) facts.push(['Signer rule', `${wordOf('trust.ruleSource', more.trust.ruleSource, more.trust.ruleSource)}${(more.trust.ruleSource === 'none' || more.trust.ruleSource === 'unknown') && more.trust.noRule ? '. ' + more.trust.noRule : ''}`]);
   // a decision that stopped waiting is offered to nobody (U44): it says who was asked, never that you are offered it
   const whyYou = !waiting && opConcluded(op.status) && !(op.status.approvals ?? []).length ? `Nobody decides it any more: it ${String(op.status.outcome ?? 'ended').toLowerCase()}${plan?.floor?.owners?.length ? ` while it waited for ${plan.floor.owners.join(', ')}` : ''}.`
-    : refusal ? REFUSAL[refusal] || `Pacto offers you no decision: ${refusal}.`
-    : waiting && more.caller?.class === 'agent' ? REFUSAL.AgentsMayNotApprove
+    : refusal ? refusalWhy(refusal) || `Pacto offers you no decision: ${refusal}.`
+    : waiting && more.caller?.class === 'agent' ? refusalWhy('AgentsMayNotApprove')
     : plan?.floor?.owners?.length ? `${whoDecides(plan.floor.owners)}. You are offered the decision because you may answer for ${plan.floor.owners.length === 1 ? 'it' : 'one of them'}.` : !more.team ? MAY_DECIDE
     // RC85: while who owns it is read, the reason says what Pacto reads, never that you may decide it or that its owners do
     : when(mayOn({ owner: more.team, verb: 'edit' }), { loading: (m) => m.why, allowed: MAY_DECIDE, refused: `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` });
@@ -151,7 +146,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const fail = checks.find((c) => c.tri === 'Problem' && !c.step);
   const owners = plan?.floor?.owners ?? [];
   // cold test 10 B5: who approves, from the approval rule itself (the teams asked, never the person who asked)
-  const teams = teamsOf(owners, q), agentAsked = s.actorClass === 'agent' || !!op.spec.onBehalfOf;
+  const teams = teamsOf(owners), agentAsked = s.actorClass === 'agent' || !!op.spec.onBehalfOf;
   const rule = approvalLine(teams, { agent: agentAsked, asker: refusal === 'OwnChange' ? 'you' : actorWord(op.spec.actor.user) });
   // R10-03, R11-03: what it waits for is the server's step sentence, the one the Stage page says (a hold first, then a failing
   // gate, then the person asked); the change's own words only when it waits at no step (a trust, an adopt, a restore)

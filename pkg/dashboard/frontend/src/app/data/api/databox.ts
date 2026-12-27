@@ -18,7 +18,10 @@ import { NO_PIT } from '../../kit/vocab.ts';
 import type { PaletteItem } from '../../ui.svelte.ts';
 import type { RequestStatus } from './offerings.ts';
 import type { VulnFacts, SevCounts } from '../verdict.ts';
-import { prereqOf, hostsByRule, type Prereq } from '../prereq.ts';
+import { prereqOf, type Prereq } from '../prereq.ts';
+// cold test 16 C1 and 17 B2, R15-fields: where each route of a published revision answers, per environment, whether it
+// answers there and its one combined status are the server's (pkg/prereq RoutesOf on GET /api/fleet/prerequisites)
+export type ServedRoute = NonNullable<Awaited<ReturnType<typeof api.fleetPrerequisites>>['routes']>[number];
 
 export type Backups = Awaited<ReturnType<typeof api.fleetBackups>>;
 // env: the environment the page acts in (the one asked for, else the first where it runs); blocked: each environment where
@@ -116,10 +119,13 @@ function blockLine(svc: string, how: 'add' | 'remove', name: string, b: { offeri
 // decision page and the builder's Review alike: the server's one rule (GET /api/fleet/prerequisites, pkg/prereq), each
 // route's own address per environment and the service team as owner of its workload change; [] when Pacto cannot read
 // the revision
-export async function prereqsFor(service: string, o: { to?: string; envs: readonly string[]; delivered?: boolean }): Promise<Prereq[]> {
-  if (o.to && !o.to.startsWith('sha256:')) return [];
+export const prereqsFor = (service: string, o: { to?: string; envs: readonly string[]; delivered?: boolean }): Promise<Prereq[]> => readPrereqs(service, o).then((x) => x.findings);
+// readPrereqs: the findings with each route's served address per environment, whether it answers there and its one
+// combined status (pkg/prereq RoutesOf, R15-fields): the service page draws them, never working them out from the findings
+export async function readPrereqs(service: string, o: { to?: string; envs: readonly string[]; delivered?: boolean }): Promise<{ findings: Prereq[]; routes: ServedRoute[] }> {
+  if (o.to && !o.to.startsWith('sha256:')) return { findings: [], routes: [] };
   const v = await api.fleetPrerequisites(service, { ...(o.to ? { revision: o.to } : {}), environments: o.envs, ...(o.delivered ? { delivered: true } : {}) }).catch(() => null);
-  return (v?.findings ?? []).map(prereqOf);
+  return { findings: (v?.findings ?? []).map(prereqOf), routes: v?.routes ?? [] };
 }
 // (the approve dialog before a delivery; delivered: the decision page once it delivered)
 export const prereqsAt = (service: string, to: string | undefined, envs: readonly string[], delivered = false): Promise<Prereq[]> => (to?.startsWith('sha256:') ? prereqsFor(service, { to, envs, delivered }) : Promise.resolve([]));
@@ -182,13 +188,16 @@ export function domainsFrom(cfgs: readonly { name: string; values: Record<string
 export type RouteFacts = { gateway: string; route: string; iface: string; host: string; byEnv: Record<string, string> };
 export async function routesOf(service: string): Promise<RouteFacts[] | null> {
   const [cfgs, d] = await Promise.all([boxesOf(service), serviceOf(service).catch(() => null)]);
-  return cfgs ? byRule(service, routeHosts(cfgs, diffsOf(d)), await gatewayEnvs(cfgs)) : null;
+  return cfgs ? served(service, routeHosts(cfgs, diffsOf(d)), await gatewayEnvs(cfgs)) : null;
 }
-// cold test 17 B2: each route's address in every environment its gateway has a base domain in, the host rule filling what
-// the differences of a revision not delivered yet do not show (hostsByRule), so the service page, the approve dialog and
-// Review name the same address per environment
-const byRule = (service: string, rs: RouteFacts[], gws: Readonly<Record<string, GatewayFacts | undefined>>): RouteFacts[] =>
-  rs.map((x) => { const ds = gws[x.gateway]?.domains; return { ...x, byEnv: hostsByRule(service, x.host, Object.keys(ds ?? {}), ds, x.byEnv) }; });
+// cold test 17 B2, R15-fields: each route's address in every environment its gateway runs in, as the server reads the
+// revision's own values files (pkg/prereq RoutesOf), which the differences of a revision not delivered yet do not show, so
+// the service page, the approve dialog and Review name the same address per environment
+async function served(service: string, rs: RouteFacts[], gws: Readonly<Record<string, GatewayFacts | undefined>>): Promise<RouteFacts[]> {
+  const envs = [...new Set(Object.values(gws).flatMap((g) => Object.keys(g?.domains ?? {})))];
+  const routes = envs.length && rs.length ? (await readPrereqs(service, { envs })).routes : [];
+  return rs.map((x) => ({ ...x, byEnv: { ...x.byEnv, ...Object.fromEntries((routes.find((r) => r.block === x.route)?.addresses ?? []).filter((a) => a.host && a.host !== x.host).map((a) => [a.env, a.host!])) } }));
+}
 const diffsOf = (d: unknown): Diff[] => (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [];
 // each route configuration's gateway and its address in every environment whose values differ (the placement differences)
 function routeHosts(cfgs: readonly { name: string; gateway: string; values: Record<string, string> }[], diffs: readonly Diff[]): RouteFacts[] {

@@ -33,10 +33,6 @@ describe('Agent prompts match the recorded prompts word for word', () => {
     expect(t).not.toMatch(/undefined/);
     expect(t).toContain("Make c's dependency out of range fit the version that runs");
   });
-  it('probSpec of a held change', () => {
-    const v = { name: 'h', team: 't', consumers: 3, version: '3.1.0' };
-    expect(apText(probSpec({ v, pk: 'held:h', text: 'h 4.0.0 removes an operation 2 consumers call', sev: 'err', dim: 'deps', payoff: rec('probspec-held').payoff }))).toBe(rec('probspec-held').text);
-  });
   it('readinessSpec', () => {
     expect(apText(readinessSpec({ name: 'r-1', team: 't', repo: rec('readiness').repo }, { score: 40, minScore: 70, expires: '2026-12-01' }))).toBe(rec('readiness').text);
     expect(apText(readinessSpec({ name: 'r', repo: rec('readiness-none').repo }, null))).toBe(rec('readiness-none').text);

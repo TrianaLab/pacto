@@ -376,7 +376,7 @@ func TestPreviewShapesEveryStart(t *testing.T) {
 		{Kind: KindGoldenPath, Name: "d", Start: &Start{GoldenPath: gp}},
 	} {
 		cs, err := PreviewChanges([]Change{c}, "ab", map[string]any{"name": "preview-ab"})
-		if err != nil || CheckPreviewable([]Plan{{Change: c}}) != nil {
+		if err != nil || CheckPreviewable([]Plan{{Change: c}}) != nil || CheckPreviewable(nil) == nil {
 			t.Fatalf("%s: %v", c.Name, err)
 		}
 		spec := specOf(c.Kind)

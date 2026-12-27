@@ -8,13 +8,9 @@ import { api } from '../../lib/api.ts';
 import { cached } from './core.ts';
 import { samePerson } from '../../lib/format.ts';
 
-// the teams a change is asked of: the plan's floor, else the promoter's question ("… Asked of: payments, payments-leads")
-export function teamsOf(owners?: readonly string[] | null, question = ''): string[] {
-  if (owners?.length) return [...owners];
-  const asked = question.match(/Asked of: ([^.?]+)/)?.[1] ?? '';
-  // 'any person, because no team is declared' and 'nobody. …' name no team
-  return /^(any person|nobody)\b/.test(asked) ? [] : asked.split(/,\s*/).map((t) => t.trim()).filter(Boolean);
-}
+// the teams a change is asked of: the served field (the plan's floor owners, a pending operation's owners), never read out
+// of the promoter's question (R15-fields); none when no team is declared
+export const teamsOf = (owners?: readonly string[] | null): string[] => [...(owners ?? [])];
 // 'someone in team payments other than you approves'. agent: the request is an agent's; asker: who asked, in words, when
 // the reader is not the one who asked ('you' by default). Pacto itself (the promoter) excludes nobody, so a request it
 // made reads '… approves' with no 'other than' (cold test r11 lane agent)

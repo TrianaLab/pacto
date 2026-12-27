@@ -7,6 +7,7 @@ import { wordOf, markOf } from '../states.ts';
 import { api, type ProductEntityRef } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { newestFirst } from '../versions.ts';
 import { LIMIT } from './offerings.ts';
 import { andList } from '../../kit/kit.ts';
 
@@ -83,8 +84,10 @@ export type AdapterChoice = { label: string; ref: string; version: string; conf?
 export const refVersion = (ref: string) => /:([^:@/]+)@sha256:/.exec(ref)?.[1] ?? '';
 // choicesOf (builder round 10 C21): one entry per adapter identity, its digest, labelled with its name and version, in
 // name then version order; a reference seen twice (a block and a binding of it) is one entry, and two versions of one
-// adapter are two entries that say which is which
-export function choicesOf(xs: readonly { name: string; ref: string; version?: string; conf?: string }[]): AdapterChoice[] {
+// adapter are two entries that say which is which.
+// R15-fields: the version order is the served one (order: newestFirst over POST /api/versions/order, pkg/semver), oldest
+// first; a version outside it (not semver) after every ordered one. Never a comparison made here.
+export function choicesOf(xs: readonly { name: string; ref: string; version?: string; conf?: string }[], order: readonly string[]): AdapterChoice[] {
   const digest = (r: string) => r.slice(r.indexOf('@sha256:') + 1) || r;
   const by = new Map<string, AdapterChoice>();
   for (const x of xs) {
@@ -92,7 +95,9 @@ export function choicesOf(xs: readonly { name: string; ref: string; version?: st
     if (!had || (!had.version && v)) by.set(k, { label: v ? `${x.name} ${v}` : x.name, ref: had?.ref ?? x.ref, version: v, ...(conf ? { conf } : {}) });
     else if (conf && !had.conf) had.conf = conf;
   }
-  return [...by.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  const at = (c: AdapterChoice) => { const i = order.indexOf(c.version); return i < 0 ? Infinity : -i; };
+  const name = (c: AdapterChoice) => (c.version ? c.label.slice(0, -c.version.length - 1) : c.label);
+  return [...by.values()].sort((a, b) => name(a).localeCompare(name(b)) || at(a) - at(b) || 0);
 }
 export function adapterChoices(iface: string): Promise<AdapterChoice[]> {
   return cached(`canonical:choices:${iface}`, async () => {
@@ -104,7 +109,8 @@ export function adapterChoices(iface: string): Promise<AdapterChoice[]> {
     for (const x of c?.bindings ?? []) if (x.b.ref && x.b.adapter) named.set(repo(x.b.ref), tail(x.b.adapter));
     for (const k of c?.facts.adapters ?? []) { const b = (l?.blocks ?? []).find((x) => x.name === tail(k)); if (b) xs.push({ name: named.get(repo(b.ref)) ?? tail(k), ref: b.ref }); }
     for (const x of c?.bindings ?? []) if (x.b.ref) xs.push({ name: named.get(repo(x.b.ref)) ?? x.b.ref, ref: x.b.ref, version: x.b.version, conf: x.b.conformance?.state });
-    return choicesOf(xs);
+    // an order Pacto could not read leaves the versions of one adapter in the order read, never one judged here
+    return choicesOf(xs, await newestFirst(xs.map((x) => x.version || refVersion(x.ref))).catch(() => []));
   }).catch(() => []);
 }
 

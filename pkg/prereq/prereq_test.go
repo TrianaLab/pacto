@@ -188,3 +188,65 @@ func TestParts(t *testing.T) {
 		t.Errorf("ValuesIn: %v", v)
 	}
 }
+
+// TestTLSAndExamples (R15-fields): the TLS record and the example values What
+// the app receives draws are served from here, the record the same one the
+// WorkloadNeedsTls finding names.
+func TestTLSAndExamples(t *testing.T) {
+	x := TLSOf("pg-cert", "pg.acme.io", "orders-db", "postgresql")
+	if x.Mount != "/etc/tls/pg-cert/ca.crt" || x.Prefix != "ORDERS_DB_" || len(x.Variables) != 2 || x.Variables[0] != (EnvVar{"ORDERS_DB_SSLROOTCERT", x.Mount}) ||
+		x.Variables[1].Value != "postgresql://app@pg.acme.io:5432/orders_db?sslmode=verify-full&sslrootcert=/etc/tls/pg-cert/ca.crt" {
+		t.Errorf("relational: %+v", x)
+	}
+	if x := TLSOf("c", "c.io", "cache", "valkey"); x.Variables[1] != (EnvVar{"CACHE_TLS_URI", "rediss://c.io:6379"}) {
+		t.Errorf("keyValue: %+v", x)
+	}
+	if x := TLSOf("m", "m.io", "-model-", "model"); x.Prefix != "MODEL_" || len(x.Variables) != 1 {
+		t.Errorf("other: %+v", x)
+	}
+	for _, c := range [][4]string{
+		{"host", "postgresql", "orders-db", "orders-db"}, {"PORT", "postgresql", "x", "5432"}, {"dbname", "postgresql", "orders-db", "orders_db"},
+		{"username", "redis", "x", "app"}, {"api_token", "redis", "x", "<generated, hidden>"}, {"uri", "postgresql", "db", "postgresql://app:<password>@db:5432/db"},
+		{"url", "redis", "c", "redis://app:<password>@c:6379"}, {"dsn", "model", "m", "model://app:<password>@m"}, {"region", "redis", "c", ""},
+	} {
+		if got := Example(c[0], c[1], c[2]); got != c[3] {
+			t.Errorf("Example(%q, %q, %q) = %q", c[0], c[1], c[2], got)
+		}
+	}
+}
+
+// TestRoutesOf (cold test 16 C1 and 17 B2, R15-fields): each route's
+// address per environment, whether it answers there and its one combined
+// status are the server's.
+func TestRoutesOf(t *testing.T) {
+	c := svc("", cfg("http-route-edge", "oci://reg.io/acme/http-route:1", map[string]any{"gateway": "edge", "host": "bookings.test.acme.io"}),
+		cfg("wild", "x", map[string]any{"gateway": "edge", "host": "*.acme.io"}), cfg("db", "oci://reg.io/acme/postgresql:1", nil))
+	fsys := fstest.MapFS{"test.yaml": {Data: []byte("{}")}, "prod.yaml": {Data: []byte("http-route-edge: {host: bookings.acme.io}")}}
+	in := Input{Service: "bookings", Environments: []string{"test", "prod"}, Gateways: map[string]*Gateway{"edge": {Running: []string{"prod"}, Certs: []string{"*.acme.io"}}}}
+	rs := RoutesOf(c, fsys, in, Of(c, fsys, in))
+	if len(rs) != 2 || rs[0].Block != "http-route-edge" || rs[0].Gateway != "edge" || rs[0].Said != "route configured, no certificate of edge covers bookings.test.acme.io, edge not running in test yet, address does not answer" {
+		t.Fatalf("routes: %+v", rs)
+	}
+	test, prod := rs[0].Addresses[0], rs[0].Addresses[1]
+	if test.Host != "bookings.test.acme.io" || test.Answers || len(test.WaitsOn) != 2 || test.Said != "does not answer yet: no certificate of edge covers bookings.test.acme.io, edge not running in test yet" {
+		t.Errorf("test: %+v", test)
+	}
+	if prod.Env != "prod" || prod.Host != "bookings.acme.io" || !prod.Answers || prod.WaitsOn != nil || prod.Said != "" {
+		t.Errorf("prod: %+v", prod)
+	}
+	if rs[1].Addresses[0].Host != "" || rs[1].Said == "" {
+		t.Errorf("wildcard: %+v", rs[1])
+	}
+}
+
+// TestAddressesOf: each environment's address by the host rule, and the one
+// address of a host set once.
+func TestAddressesOf(t *testing.T) {
+	per, once := AddressesOf("pay", []string{"dev", "test", "prod"}, map[string]string{"test": "test.apps.io", "prod": "apps.io"})
+	if !slices.Equal(per, []Address{{"dev", ""}, {"test", "pay.test.apps.io"}, {"prod", "pay.prod.apps.io"}}) || once != "pay.test.apps.io" {
+		t.Errorf("%v %q", per, once)
+	}
+	if per, once := AddressesOf("pay", nil, nil); len(per) != 0 || per == nil || once != "" {
+		t.Errorf("none: %v %q", per, once)
+	}
+}

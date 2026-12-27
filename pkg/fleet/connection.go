@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
@@ -16,6 +17,7 @@ type OfferingConnection struct {
 	Keys   []OfferingConnectionKey `json:"keys" nullable:"false" doc:"Each key the workload reads, in the order the offering's outputs list them"`
 	None   string                  `json:"none,omitempty" doc:"Why the offering gives the workload no Secret, when it gives none"`
 	Unread string                  `json:"unread,omitempty" doc:"Why Pacto cannot tell what the offering gives the workload; keys is empty then"`
+	TLS    []prereq.TLS            `json:"tls,omitempty" doc:"With certificates: what each certificate on the claim changes in the workload, the variables the connection gains and where it mounts the CA (R15-fields)"`
 }
 
 // OfferingConnectionKey is one key a claim gives the workload: the key as
@@ -26,6 +28,7 @@ type OfferingConnectionKey struct {
 	Key       string `json:"key" doc:"The connection key, as the offering's outputs.keys names it: the key configurations[].env maps"`
 	SecretKey string `json:"secretKey" doc:"The key of the Secret it is read from"`
 	Env       string `json:"env" doc:"The environment variable the workload reads it as when configurations[].env maps no other name: the configuration and the key in upper snake case when the request names the configuration, else the key"`
+	Example   string `json:"example,omitempty" doc:"With service and configuration: an example of the value that arrives, so the app's author knows what to expect; absent for a key Pacto has no example of (R15-fields)"`
 }
 
 // OfferingConnection is what a claim of the offering named gives the

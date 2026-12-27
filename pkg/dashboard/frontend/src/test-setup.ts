@@ -110,3 +110,9 @@ afterEach(() => { const seen = depthSeen.splice(0); if (seen.length) throw new E
  */
 import { api } from './lib/api.ts';
 api.fieldCheck = async () => ({ refusals: [] });
+
+// The unit run reads the served refusal words once, as a page does (GET /api/refusal-words, R15-fields): the answer the
+// server serves, kept by pkg/dashboard TestRefusalWordsRoute, never words written here.
+import REFUSAL_WORDS from './app/data/refusal-words.fixtures.json';
+import { seedRefusalWords } from './app/data/refusalWords.svelte.ts';
+seedRefusalWords(REFUSAL_WORDS as Parameters<typeof seedRefusalWords>[0]);

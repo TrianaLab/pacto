@@ -27,9 +27,9 @@ export function entityValues(kind: EntityKind): Promise<string[] | null> {
     case 'offering': return labels(['offering']);
   }
 }
-// A version field suggests the next version (whether a value is one is the server's version rule, POST /api/field-check):
-// the version after newest (a minor step), or 1.0.0 when newest is none
-export const nextVersion = (newest?: string | null): string => { const [ma, mi, pa] = (newest ?? '').trim().split('.'); return pa && Number.isInteger(+ma) && Number.isInteger(+mi) ? `${+ma}.${+mi + 1}.0` : '1.0.0'; };
+// A version field of something new suggests its first version (whether a value is one is the server's version rule, POST
+// /api/field-check); the client steps no version of its own (R15-fields)
+export const FIRST_VERSION = '1.0.0';
 
 // versionHref (R4-32, RC26): the level record of a version: a service's version opens its contract at that version; an
 // offering's opens the offering at its own level (its History), never the service page of the contract behind it

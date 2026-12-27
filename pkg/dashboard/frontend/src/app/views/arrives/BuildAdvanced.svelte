@@ -58,8 +58,7 @@
   // the platform map as declarations: typed text is the draft's own until the next form edit, checked a moment after a key
   let draft = $state<string | null>(edCode());
   const src = $derived(draft ?? (M ? mapYaml(M, d) : ''));
-  // R15-fields: the Code view's text is planned as it is (the kernel refuses what it cannot read); with the map unread the
-  // page says Unknown above and plans nothing
+  // R15-fields: with the map unread the page says Unknown above and plans nothing, never a refusal of its own
   const flow = createBlockFlow(() => (M ? [ladderChange(M, d, src)] : []));
   let checkT: ReturnType<typeof setTimeout> | undefined;
   const spec = promptOf({ kind: 'platform', name: 'your platform', goal: 'Build the platform map with me: environments, ladders and their gates', cmd: 'pacto block plan ladder/platform-map', mcp: 'pacto_block_plan',

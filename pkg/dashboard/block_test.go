@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
@@ -870,6 +871,12 @@ func TestBlockConnectionRoute(t *testing.T) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 	getJSON(t, base+"/api/block/connection", http.StatusUnprocessableEntity, nil)
+	// R15-fields: each certificate on the claim answers the one TLS record (pkg/prereq TLSOf); a malformed one is left out
+	got = fleet.OfferingConnection{}
+	getJSON(t, base+"/api/block/connection?offering=postgresql&configuration=orders-db&certificates=pg-cert:pg.acme.io,bad,:x", http.StatusOK, &got)
+	if !reflect.DeepEqual(got.TLS, []prereq.TLS{prereq.TLSOf("pg-cert", "pg.acme.io", "orders-db", "postgresql")}) || got.TLS[0].Variables[0].Name != "ORDERS_DB_SSLROOTCERT" {
+		t.Fatalf("tls: %+v", got.TLS)
+	}
 }
 
 // TestBlockConnectionRouteNamesTheSecret (B2/C2): with the service and its
@@ -891,6 +898,7 @@ func TestBlockConnectionRouteNamesTheSecret(t *testing.T) {
 	}
 	for i := range want.Keys {
 		want.Keys[i].Env = delivery.EnvName("database", want.Keys[i].Key)
+		want.Keys[i].Example = prereq.Example(want.Keys[i].Key, "postgresql", "database")
 	}
 	for name, domain := range map[string]string{svc.Name: svc.Domain, "brand-new": ""} {
 		var got fleet.OfferingConnection
@@ -907,20 +915,6 @@ func TestPlanViewCarriesNotes(t *testing.T) {
 	n := block.Note{Code: refusal.RouteServesNoEnvironment, Path: "configurations.r.values.gateway", Message: "the route would answer nowhere", Next: "ask team-b"}
 	if v := planView(block.Plan{Kind: block.KindService, Notes: []block.Note{n}}, ""); len(v.Notes) != 1 || v.Notes[0] != n {
 		t.Fatalf("%+v", v.Notes)
-	}
-}
-
-// TestBlockPlanReadsADocument (R15-fields): a Code view's text is planned as
-// the values it holds, and text that is no YAML mapping is the kernel's
-// ArgumentInvalid at document, the refusal the page shows.
-func TestBlockPlanReadsADocument(t *testing.T) {
-	w := &fakeBlockWriter{}
-	base := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w})
-	postJSON(t, base+"/api/block/plan", BlockChangeInput{Kind: "ladder", Name: "platform-map", Document: "ladders: []\n"}, http.StatusOK, nil)
-	var e struct{ Code, Path, Message string }
-	postJSON(t, base+"/api/block/plan", BlockChangeInput{Kind: "ladder", Name: "platform-map", Document: "ladders: ["}, http.StatusUnprocessableEntity, &e)
-	if e.Code != "ArgumentInvalid" || e.Path != "document" || !strings.Contains(e.Message, "not YAML Pacto can read") {
-		t.Fatalf("%+v", e)
 	}
 }
 

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // Verdicts: what the trust verifier said of an event's signatures. Dangling
@@ -81,6 +82,37 @@ type Event struct {
 	Run         string    `json:"run,omitempty" doc:"The run record id this event is the decision of (io.pacto.run): a run opens its own record by this id"`
 	Verdict     string    `json:"verdict" enum:"verified,unsigned,invalid,untrusted,unknown" doc:"Signature verdict from the installation's trust verifier"`
 	Tags        []string  `json:"tags,omitempty" doc:"Tags naming the manifest, the version among them"`
+	Version     string    `json:"version,omitempty" doc:"The version the event names, from its first tag (VersionOf): a semver version without the action a record's tag appends (0.2.0-refused names 0.2.0), revision N for a declaration tagged <object>-N, empty when it names none"`
+}
+
+// recordActions are the actions a record of a version appends to its tag to
+// keep it apart from the artifact's.
+var recordActions = []string{"refused", "requested", "signed", "approved", "rejected", "today"}
+
+// VersionOf is the version an event with tags about object names (R15-fields):
+// its first tag, without the action a record of the same version appends
+// ("0.2.0-refused" names 0.2.0; a prerelease stays); a declaration tagged
+// <object>-N (a gate or placement document, readiness-6) reads as revision N;
+// any other tag is a record name (run-0012-promoted), never a version, so it
+// reads as none. Every surface reads it here, never by parsing the tag.
+func VersionOf(tags []string, object string) string {
+	if len(tags) == 0 {
+		return ""
+	}
+	t := tags[0]
+	if core, rest, ok := strings.Cut(t, "-"); ok {
+		action, _, _ := strings.Cut(rest, "-")
+		if _, err := semver.Parse(core, semver.Strict); err == nil && slices.Contains(recordActions, action) {
+			t = core
+		}
+	}
+	if n, ok := strings.CutPrefix(t, object+"-"); ok && object != "" && n != "" && strings.Trim(n, "0123456789") == "" {
+		return "revision " + n
+	}
+	if _, err := semver.Parse(t, semver.Lenient); err == nil && strings.Contains(t, ".") {
+		return t
+	}
+	return ""
 }
 
 // Filter selects events. An empty list matches every value; Since is
@@ -478,7 +510,7 @@ func keep(top []Event, e *ociindex.Entry, dangling bool, n int) []Event {
 func event(e *ociindex.Entry, dangling bool) Event {
 	return Event{
 		Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Subject: e.Subject, Dangling: dangling,
-		Kind: e.Kind, Action: e.Action, Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags),
+		Kind: e.Kind, Action: e.Action, Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags), Version: VersionOf(e.Tags, e.Object),
 	}
 }
 

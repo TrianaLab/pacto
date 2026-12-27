@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -113,10 +114,11 @@ type BlockList struct {
 type blockListOutput struct{ Body BlockList }
 
 type blockConnectionInput struct {
-	Offering      string `query:"offering" required:"true" minLength:"1" maxLength:"253" doc:"The offering's name in your view of the fleet"`
-	Environment   string `query:"environment" maxLength:"253" doc:"The environment whose adapter gives the connection; the default environment when absent"`
-	Service       string `query:"service" maxLength:"253" doc:"The consuming service; with configuration, the Secret answers the name its claim gets"`
-	Configuration string `query:"configuration" maxLength:"253" doc:"The service's configuration that claims the offering; with service, the Secret answers the name its claim gets and each key the variable it lands in"`
+	Offering      string   `query:"offering" required:"true" minLength:"1" maxLength:"253" doc:"The offering's name in your view of the fleet"`
+	Environment   string   `query:"environment" maxLength:"253" doc:"The environment whose adapter gives the connection; the default environment when absent"`
+	Service       string   `query:"service" maxLength:"253" doc:"The consuming service; with configuration, the Secret answers the name its claim gets"`
+	Configuration string   `query:"configuration" maxLength:"253" doc:"The service's configuration that claims the offering; with service, the Secret answers the name its claim gets and each key the variable it lands in"`
+	Certificates  []string `query:"certificates" maxItems:"20" doc:"Each certificate on the claim, as name:host (comma-separated): the answer carries what each changes in the workload (pkg/prereq TLSOf), the variables the WorkloadNeedsTls prerequisite names"`
 }
 
 // connectionFor is what a claim of the offering in gives the workload,
@@ -126,6 +128,12 @@ type blockConnectionInput struct {
 // service the fleet does not hold yet is named with no domain.
 func connectionFor(q *fleet.Query, in *blockConnectionInput) fleet.OfferingConnection {
 	c := q.OfferingConnection(in.Offering, in.Environment)
+	target := cmp.Or(in.Configuration, in.Offering)
+	for _, x := range in.Certificates {
+		if cert, host, ok := strings.Cut(x, ":"); ok && cert != "" && host != "" {
+			c.TLS = append(c.TLS, prereq.TLSOf(cert, host, target, in.Offering))
+		}
+	}
 	if in.Service == "" || in.Configuration == "" {
 		return c
 	}
@@ -136,6 +144,7 @@ func connectionFor(q *fleet.Query, in *blockConnectionInput) fleet.OfferingConne
 	c.Secret = strings.ReplaceAll(c.Secret, producer.SecretNamePlaceholder, delivery.ResourceName(domain, in.Service, in.Configuration, in.Environment))
 	for i := range c.Keys {
 		c.Keys[i].Env = delivery.EnvName(in.Configuration, c.Keys[i].Key)
+		c.Keys[i].Example = prereq.Example(c.Keys[i].Key, in.Offering, in.Configuration)
 	}
 	return c
 }
@@ -281,7 +290,7 @@ type BlockChangeInput struct {
 	Without             []string                  `json:"without,omitempty" maxItems:"16" doc:"With start golden_path, the offerings the golden path requests that the service leaves out, such as postgresql; one it does not request is ArgumentInvalid at without"`
 	Block               string                    `json:"block,omitempty" maxLength:"1024" doc:"The reference of the block the values fill, oci://repo:version@digest"`
 	Values              map[string]any            `json:"values,omitempty" doc:"The values set once"`
-	Document            string                    `json:"document,omitempty" maxLength:"1048576" doc:"In place of values, the values as the YAML (or JSON) text a person wrote, such as a platform map's Code view: one that is not a YAML mapping is ArgumentInvalid at document"`
+	ValuesYAML          string                    `json:"valuesYaml,omitempty" maxLength:"1048576" doc:"The values set once as the YAML (or JSON) text an edited Code view holds, in place of values: text Pacto cannot read, or that is no map, is ArgumentInvalid at valuesYaml"`
 	Environments        map[string]map[string]any `json:"environments,omitempty" doc:"Per environment, the values set there"`
 	Accept              []BlockAccept             `json:"accept,omitempty" maxItems:"64" doc:"The dependency ranges accepted"`
 	Overlay             map[string]any            `json:"overlay,omitempty" doc:"An overlay on the block's document"`
@@ -295,8 +304,12 @@ type BlockChangeInput struct {
 // change is the kernel change in names, decoded as pacto_block_plan
 // decodes its arguments.
 func (in BlockChangeInput) change() (block.Change, error) {
+	values, err := in.values()
+	if err != nil {
+		return block.Change{}, err
+	}
 	a := block.ChangeArgs{Kind: in.Kind, Name: in.Name, Action: in.Action, Registry: in.Registry, Version: in.Version, Owner: in.Owner,
-		Language: in.Language, Variables: in.Variables, Without: in.Without, Block: in.Block, Values: in.Values, Document: in.Document, Environments: in.Environments, Overlay: in.Overlay, Edit: in.Edit,
+		Language: in.Language, Variables: in.Variables, Without: in.Without, Block: in.Block, Values: values, Environments: in.Environments, Overlay: in.Overlay, Edit: in.Edit,
 		Origin: in.Origin}
 	if in.Start != nil {
 		a.Start, _ = json.Marshal(in.Start) // a decoded JSON object always marshals
@@ -310,6 +323,28 @@ func (in BlockChangeInput) change() (block.Change, error) {
 	c, err := a.Change()
 	c.Scopes = in.Scopes
 	return c, err
+}
+
+// values are the values in sets, read from its valuesYaml text when it
+// carries one: the server reads the text an edited Code view holds, so no
+// client judges it (R15-fields). A number reads as JSON decodes it.
+func (in BlockChangeInput) values() (map[string]any, error) {
+	if in.ValuesYAML == "" {
+		return in.Values, nil
+	}
+	if in.Values != nil {
+		return nil, refusal.New(refusal.ArgumentInvalid, "valuesYaml", "name exactly one of values and valuesYaml")
+	}
+	var doc any
+	if err := yaml.Unmarshal([]byte(in.ValuesYAML), &doc); err != nil {
+		return nil, refusal.New(refusal.ArgumentInvalid, "valuesYaml", "the edited Code view is not YAML Pacto can read ("+strings.TrimPrefix(err.Error(), "yaml: ")+"): fix that line, or discard the edit to plan the form")
+	}
+	b, _ := json.Marshal(doc) // a key JSON cannot hold leaves b empty, which no map decodes from
+	var out map[string]any
+	if json.Unmarshal(b, &out) != nil || out == nil {
+		return nil, refusal.New(refusal.ArgumentInvalid, "valuesYaml", "the edited Code view is not a map of keys: write each top-level setting as a key, or discard the edit to plan the form")
+	}
+	return out, nil
 }
 
 // BlockPlan is what a change would publish, written nowhere.

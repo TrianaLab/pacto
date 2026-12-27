@@ -473,16 +473,16 @@ function modelDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unkn
   };
 }
 export const mapYaml = (m: NonNullable<PlatformMap>, d?: EdDraft): string => toYaml(mapDoc(m, d)).replace(/^\n/, '') + '\n';
-// The ladder change for the draft: the form's document, or the Code view's text when a person edited it. The edited text
-// goes to the server as it is (document): the kernel reads it and refuses what it cannot read at document (R15-fields).
-export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: string): { kind: 'ladder'; name: string; values?: Record<string, unknown>; document?: string } {
-  return src === mapYaml(m, d) ? { kind: 'ladder', name: 'platform-map', values: mapDoc(m, d) } : { kind: 'ladder', name: 'platform-map', document: src };
+// The ladder change for the draft: the form's document, or the Code view's text when a person edited it, which the server
+// reads (valuesYaml): text it cannot read is its refusal, in its words, never a parse of the app's own (R15-fields)
+export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: string): { kind: 'ladder'; name: string; values?: Record<string, unknown>; valuesYaml?: string } {
+  return src === mapYaml(m, d) ? { kind: 'ladder', name: 'platform-map', values: mapDoc(m, d) } : { kind: 'ladder', name: 'platform-map', valuesYaml: src };
 }
 
 // The platform map draft as the block changes one Review and publish plans (MapReview and the canvas): the draft's gate
-// blocks, the platform map (ladder/platform-map) and every placement its environments write. Everything in it is the
-// plan's to judge, an edited Code view included. origin: canvas on a change the canvas draws, so an environment it adds
-// denies by default.
+// blocks, the platform map (ladder/platform-map) and every placement its environments write; all of it is the plan's to
+// judge (an edited Code view the server cannot read is its refusal at valuesYaml). origin: canvas on
+// a change the canvas draws, so an environment it adds denies by default.
 export function mapChanges(G: NonNullable<PlatformMap>, d: EdDraft, runsOn: (sel: string) => string[], src: string, origin = ''): Record<string, unknown>[] {
   const c = ladderChange(G, d, src);
   const pol = Object.entries(d.pol ?? {}).map(([name, values]) => ({ kind: 'policy', name, values }));

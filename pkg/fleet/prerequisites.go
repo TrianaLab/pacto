@@ -23,6 +23,7 @@ type PrerequisitesView struct {
 	Revision     string           `json:"revision"`
 	Environments []string         `json:"environments"`
 	Findings     []prereq.Finding `json:"findings"`
+	Routes       []prereq.Route   `json:"routes" nullable:"false" doc:"Each route through a shared gateway: its address in each environment, whether it answers there and its one combined status (R15-fields)"`
 }
 
 // Prerequisites answers pq: the revision's prerequisites, each gateway a
@@ -64,15 +65,19 @@ func (q *Query) Prerequisites(pq PrerequisitesQuery) (*PrerequisitesView, error)
 		gws[name] = g
 	}
 	in := prereq.Input{Service: s.Name, Owner: rev.Contract.Service.Owner.Team, Environments: envs, Delivered: pq.Delivered, Gateways: gws}
+	found := append([]prereq.Finding{}, prereq.Of(rev.Contract, rev.BundleFS(), in)...)
 	return &PrerequisitesView{Service: s.Name, Revision: rev.Digest, Environments: append([]string{}, envs...),
-		Findings: append([]prereq.Finding{}, prereq.Of(rev.Contract, rev.BundleFS(), in)...)}, nil
+		Findings: found, Routes: prereq.RoutesOf(rev.Contract, rev.BundleFS(), in, found)}, nil
 }
 
 // GatewayFitView is whether the shared gateway is offered to a service: Why
-// says why not, "" when it is (pkg/prereq SharedFit).
+// says why not, "" when it is (pkg/prereq SharedFit); Addresses and Address
+// are where the service would answer through it (pkg/prereq AddressesOf).
 type GatewayFitView struct {
-	Gateway string `json:"gateway"`
-	Why     string `json:"why"`
+	Gateway   string           `json:"gateway"`
+	Why       string           `json:"why"`
+	Addresses []prereq.Address `json:"addresses" nullable:"false" doc:"Where the service would answer through the gateway in each environment, by the host rule under its base domain there; empty hosts while its base domains are unread (R15-fields)"`
+	Address   string           `json:"address,omitempty" doc:"The service's address through the gateway when its host is set once in the contract: under the first environment's base domain"`
 }
 
 // GatewayFit answers whether the shared gateway is offered to the service
@@ -89,5 +94,10 @@ func (q *Query) GatewayFit(service, gateway string, envs []string, stages func(s
 			}
 		}
 	}
-	return &GatewayFitView{Gateway: gateway, Why: prereq.SharedFit(service, envs, g)}
+	var domains map[string]string
+	if g != nil {
+		domains = g.Domains
+	}
+	per, once := prereq.AddressesOf(service, envs, domains)
+	return &GatewayFitView{Gateway: gateway, Why: prereq.SharedFit(service, envs, g), Addresses: per, Address: once}
 }

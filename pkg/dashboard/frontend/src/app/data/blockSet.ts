@@ -7,7 +7,7 @@ import { refusalOf, type Refusal } from './errors.ts';
 import { type FlowState, type Planned } from './blockFlow.svelte.ts';
 
 // one ordered publish of every plan; a retry passes the set and the failed step back
-export async function publishSet(s: FlowState, ps: Planned[], then?: (done: BlockPublishedSet) => BlockChangeBody[]): Promise<boolean> {
+export async function publishSet(s: FlowState, ps: Planned[], then?: (done: BlockPublishedSet) => BlockChangeBody[] | Promise<BlockChangeBody[]>): Promise<boolean> {
   const failed = s.steps?.steps?.findIndex(stepFailed) ?? -1;
   const published = (r: BlockPublishedSet) => (r.steps ?? []).filter(stepDone).map((x): BlockPublished => ({ ref: x.ref ?? '', draft: false }));
   try {
@@ -20,7 +20,7 @@ export async function publishSet(s: FlowState, ps: Planned[], then?: (done: Bloc
     // R15-fields: a failed step always carries its code (CallFailed when no refusal), as the server answers it
     if (bad) { s.refused = { code: bad.code ?? '', message: `${bad.kind} ${bad.name}: ${bad.error ?? 'failed'}; Publish again resumes from it` }; return false; }
     // what waited for these blocks plans now and publishes right after, under the same change set
-    const more = then?.(r) ?? [];
+    const more = (await then?.(r)) ?? [];
     if (more.length) {
       const plans = await Promise.all(more.map((c) => api.blockPlan(c).then((plan) => ({ c, plan, err: null as Refusal | null }), (e) => ({ c, plan: null, err: refusalOf(e) }))));
       const no = plans.find((x) => x.err || x.plan?.refusals?.length || !x.plan?.intentDigest);

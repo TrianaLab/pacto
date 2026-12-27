@@ -19,7 +19,7 @@ import { sourceTone } from '../../data/facts.ts';
   import { decLabel } from '../../kit/words.ts';
   import DataStores from './DataStores.svelte';
   import { builderHref, editDoor } from '../../kit/doors.ts';
-  import { answersIn, openSaid, routeSaid, waitsOn, type Prereq } from '../../data/prereq.ts';
+  import { openSaid, type Prereq } from '../../data/prereq.ts';
   import Prereqs from '../../kit/Prereqs.svelte';
   import LogView from '../../kit/LogView.svelte';
   import { storesOf, dataOfferings, dataSummary, dataClaims, type Store } from '../../data/shell/entity.ts';
@@ -73,7 +73,7 @@ import { sourceTone } from '../../data/facts.ts';
   import { live } from '../../../lib/live.svelte.ts';
   import NextStep from '../../kit/NextStep.svelte';
   import { fixLineOf } from '../../data/fix.ts';
-  import { boxesOf, routesOf, attachmentsOf, gatewayFacts, prereqsFor, type GatewayFacts, type RouteFacts } from '../../data/shell/entity.ts';
+  import { boxesOf, routesOf, attachmentsOf, gatewayFacts, readPrereqs, type ServedRoute, type GatewayFacts, type RouteFacts } from '../../data/shell/entity.ts';
   import { routeStatus, domainWords } from '../arrives/canvas.ts';
   import { previewsOf } from '../../data/previews.ts';
   import { untrack } from 'svelte';
@@ -151,7 +151,7 @@ import { sourceTone } from '../../data/facts.ts';
     // cold test 10 C16: where the version that has the route runs, each environment's declared address and the interface in
     // words; a route of a version not delivered anywhere yet says so
     const runs = versionRunsIn(m, m.version);
-    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered${routeSaid(prereqs, r.route) ? `; even then: ${routeSaid(prereqs, r.route)}` : ''}` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: r.byEnv[env] || r.host })), routeSaid(prereqs, r.route))) }; });
+    const rt = via.filter((r) => !ds.some((d) => d.name === r.gateway)).map((r): Use => { const what = r.iface ? `its ${r.iface} interface` : 'its traffic'; return { name: r.gateway, href: detailHref('svc', r.gateway), ...(m.undelivered && !runs.length ? { tone: 'wait', word: 'Not delivered', what: `routes ${what} through it once ${m.undelivered} is delivered${saidOf(r.route) ? `; even then: ${saidOf(r.route)}` : ''}` } : routeStatus(what, gwOf[r.gateway] ? { name: r.gateway, ...gwOf[r.gateway] } : undefined, runs, runs.map((env) => ({ env, host: r.byEnv[env] || r.host })), saidOf(r.route))) }; });
     return [...cl, ...ds, ...rt];
   });
 
@@ -217,8 +217,12 @@ import { sourceTone } from '../../data/facts.ts';
   // cold test 15 C1: the words follow the delivery state: a version that runs reads what fails now, never "before you deliver"
   // cold test 17 B2: the same loader the approve dialog and the decision page read (prereqsFor), read again on every write
   let prereqs = $state<Prereq[]>([]);
+  // R15-fields: each route's served address per environment, whether it answers there and its one combined status
+  let routes = $state<ServedRoute[]>([]);
+  const saidOf = (route: string) => routes.find((x) => x.block === route)?.said ?? '';
+  const addrOf = (route: string, env: string) => routes.find((x) => x.block === route)?.addresses.find((a) => a.env === env);
   // (a read that answers after the page left or moved on is dropped: on, never the page's props read after it unmounts)
-  $effect(() => { const n = m.name, envs = [...order], delivered = !m.undelivered; let on = true; void live.tick; untrack(() => void prereqsFor(n, { envs, delivered }).then((x) => { if (on) prereqs = x; }, () => {})); return () => { on = false; }; });
+  $effect(() => { const n = m.name, envs = [...order], delivered = !m.undelivered; let on = true; void live.tick; untrack(() => void readPrereqs(n, { envs, delivered }).then((x) => { if (on) { prereqs = x.findings; routes = x.routes; } }, () => {})); return () => { on = false; }; });
   // cold test 14 B3: a prerequisite still open is said in the verdict, so the page never reads OK over its warning
   // cold test 16 C1: compliant with a to-do still open reads "Compliant, 1 open to-do" in the verdict and on the runtime
   // mark, until the finding resolves (runtime evidence shows the change), never a plain OK
@@ -237,7 +241,7 @@ import { sourceTone } from '../../data/facts.ts';
     const [tone, word] = certWord(ph, open ? openPrereqs(prereqs, b.name).map((p) => p.short).join(', ') : '', m.undelivered ?? '');
     return { name: b.name, host: b.values.host, on: boxes.find((t) => t.uses.includes(b.name))?.name ?? m.name, tone, word };
   }));
-  const addrs = $derived((ladderRows(m)?.rows ?? []).flatMap((r) => via.map((x) => ({ env: r.env, gw: x.gateway, host: x.byEnv[r.env] || (x.host.startsWith('*') ? '' : x.host), runs: r.vers.includes(m.version), gwRuns: answersIn(prereqs, x.route, r.env), waits: waitsOn(prereqs, x.route, r.env) }))).filter((a) => a.host).map((a) => ({ ...a, live: a.runs && a.gwRuns })));
+  const addrs = $derived((ladderRows(m)?.rows ?? []).flatMap((r) => via.map((x) => ({ env: r.env, gw: x.gateway, host: x.byEnv[r.env] || (x.host.startsWith('*') ? '' : x.host), runs: r.vers.includes(m.version), gwRuns: addrOf(x.route, r.env)?.answers ?? false, said: addrOf(x.route, r.env)?.said ?? '' }))).filter((a) => a.host).map((a) => ({ ...a, live: a.runs && a.gwRuns })));
   // cold test 13 C16: its logs in each environment it runs in (ladder order), read in the page when the person picks one
   // (RC12) the environments are the served service.environmentsObserved rows, each with the namespace of a target there
   let logAt = $state<{ env: string; ns: string } | null>(null);
@@ -284,7 +288,7 @@ import { sourceTone } from '../../data/facts.ts';
      however the reads land, so it never moves between loads -->
 <!-- cold test 14 C10: a shared gateway holding no data shows no data empty state -->
 {#if !(gw && Array.isArray(stores) && !stores.length)}<DataStores svc={m.name} team={m.team ?? ''} add={mayEdit} given={stores} {order} claimed={loose} />{/if}
-{#if addrs.length}<section class="sec" aria-labelledby="s-addr-h" data-svc-addr><h2 class="h4" id="s-addr-h">Public address</h2><ul class="rows">{#each addrs as a (a.env + a.host)}<li data-svc-addr-env={a.env}><span class="t1">In {a.env}</span><span class="s">{#if a.live}<a href="https://{a.host}/" rel="noopener noreferrer" target="_blank" data-svc-addr-link>https://{a.host}/</a>{:else}<span class="mono">https://{a.host}/</span> {!a.gwRuns ? `does not answer yet: ${a.waits}` : `answers once ${m.name} ${m.version} reaches ${a.env}`}{/if}</span></li>{/each}</ul></section>{/if}
+{#if addrs.length}<section class="sec" aria-labelledby="s-addr-h" data-svc-addr><h2 class="h4" id="s-addr-h">Public address</h2><ul class="rows">{#each addrs as a (a.env + a.host)}<li data-svc-addr-env={a.env}><span class="t1">In {a.env}</span><span class="s">{#if a.live}<a href="https://{a.host}/" rel="noopener noreferrer" target="_blank" data-svc-addr-link>https://{a.host}/</a>{:else}<span class="mono">https://{a.host}/</span> {!a.gwRuns ? a.said || 'Pacto has not read whether it answers yet' : `answers once ${m.name} ${m.version} reaches ${a.env}`}{/if}</span></li>{/each}</ul></section>{/if}
 {#if certs.length}<section class="sec" aria-labelledby="s-cert-h" data-svc-certs><h2 class="h4" id="s-cert-h">Certificates</h2><ul class="rows">{#each certs as x (x.name)}<li data-svc-cert={x.name}><span class="t1">{x.name}</span><span class="r"><Sw status={x.tone} word={x.word} /></span><span class="s">for <code class="mono">{x.host}</code> on {x.on}</span></li>{/each}</ul></section>{/if}
 {#if prereqs.length}<section class="sec" aria-labelledby="s-pre-h" data-svc-prereqs={prereqs.length}><h2 class="h4" id="s-pre-h" tabindex="-1">Needs something Pacto does not make</h2><Prereqs ps={prereqs} /></section>{/if}
 {#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}

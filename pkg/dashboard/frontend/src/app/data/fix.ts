@@ -10,16 +10,12 @@ import { builderHref } from '../kit/doors.ts';
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 export type FixLine = { svc: string; dep: string; path: string; from: string; to: string };
 
-// the range that also takes version v: the major it starts ('^17.0.0' for 17.0.0), after what the contract accepts now
-const widen = (from: string, v: string) => { const m = v.match(/^v?(\d+)\./); const r = m ? `^${m[1]}.0.0` : v; return from ? `${from} || ${r}` : r; };
-
+// R15-fields: the range is the one the server serves on the item (fixRange, pkg/semver Widen: the accepted range widened to
+// the provider's newest version or its successor), what the CLI and MCP name too; the client builds no range.
 export function fixLineOf(it: AttRaw): FixLine | null {
   const dep = it.provider?.label, svc = svcOf(it);
-  if (!dep || !svc) return null;
-  const v = it.code === 'SUCCESSOR_OUT_OF_RANGE' ? it.successor : it.category === 'out-of-range' ? it.providerVersions?.[0] : undefined;
-  if (!v) return null;
-  const from = it.accepts ?? '';
-  return { svc, dep, path: `dependencies.${dep}.compatibility`, from, to: widen(from, v) };
+  if (!dep || !svc || !it.fixRange) return null;
+  return { svc, dep, path: `dependencies.${dep}.compatibility`, from: it.accepts ?? '', to: it.fixRange };
 }
 
 // R10-05 (RC21): the ONE fix action a finding's cause offers, so a drill never shows two Fix controls with no stated
