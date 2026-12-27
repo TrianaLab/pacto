@@ -273,7 +273,7 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 	}
 	var a answer
 	// a person-scoped fact (asks) is the caller's own answer: never memoized on the snapshot, which every caller shares
-	if slices.Contains(d.Scopes, sWindow) || liveKeys[key] || d.asks != nil {
+	if slices.Contains(d.Scopes, sWindow) || ReadsLive(key) {
 		a = compute().(answer) // a metric reads the run records and a live fact Live, which are not the snapshot's: never memoized on it
 	} else {
 		a = in.Q.Memo("fact\x00"+key+"\x00"+s.key(), compute).(answer)

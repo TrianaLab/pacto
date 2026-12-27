@@ -283,3 +283,33 @@ func checkLiveUnreadOrFailing(t *testing.T, q *fleet.Query, scopes []facts.Scope
 		}
 	}
 }
+
+// TestNoLiveReadOutsideReadsLive holds ReadsLive to what each key reads: a surface builds Live only for a key ReadsLive
+// names (GET /api/facts), so a key whose answer changes once Live is there, and that ReadsLive leaves out, answers
+// unknown wherever it is asked for alone (todo.fix on Home). Every key over the whole fleet, with Live and without.
+func TestNoLiveReadOutsideReadsLive(t *testing.T) {
+	in, _, _ := everyKeyFleet(t)
+	bare := facts.Input{Q: in.Q, Records: in.Records}
+	// a reader who may act on everything, so a key whose rows ask an act answers with Live and unknown without it
+	lv := *in.Live
+	lv.Caller = &facts.Caller{Mode: "local"}
+	in.Live = &lv
+	checked := 0
+	for _, k := range facts.Keys() {
+		if facts.ReadsLive(k) {
+			continue
+		}
+		with, err1 := facts.Compute(in, k, facts.Scope{})
+		without, err2 := facts.Compute(bare, k, facts.Scope{})
+		if err1 != nil || err2 != nil {
+			continue // a key that takes no fleet scope is judged over its own scopes by TestEveryKeyOverEveryScope
+		}
+		checked++
+		if with.Known != without.Known || !slices.Equal(with.Rows, without.Rows) {
+			t.Errorf("%s reads Live (known %v with it, %v without) and ReadsLive leaves it out", k, with.Known, without.Known)
+		}
+	}
+	if checked < 50 {
+		t.Fatalf("only %d keys compared", checked)
+	}
+}

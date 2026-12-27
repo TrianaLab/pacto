@@ -691,8 +691,11 @@ func agentIdentities(in Input, s Scope) ([]string, bool, error) {
 
 // ReadsLive reports whether key reads Live (the caller's delivery, drafts,
 // blocks or Audit log): its answer depends on the reader, not the snapshot
-// alone, so a surface with no Live reader answers it unknown.
-func ReadsLive(key string) bool { return liveKeys[key] }
+// alone, so a surface with no Live reader answers it unknown. A fact whose
+// rows ask an act reads its caller (Live.Caller), so it reads Live by
+// construction: no list to keep it on (todo.fix was left off one, and every
+// surface that asked for it alone answered it unknown).
+func ReadsLive(key string) bool { return liveKeys[key] || defs[key].asks != nil }
 
 // registries is the registries the Audit log reads (read: only those every repository of which it read), by name.
 func registries(keep func(state string) bool) func(Input, Scope) ([]string, bool, error) {
