@@ -212,6 +212,13 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		planned("a platform map with no environments", "advanced", map[string]any{"src": "ladders: []\n"}, e,
 			block.Change{Kind: block.KindLadder, Name: "platform-map", Edit: &block.Edit{Values: map[string]any{"ladders": []any{}}}}),
 	)
+	// the platform map panels' fields: each by the field rule POST /api/field-check serves, at the field (a ladder's path is
+	// the platform map plan's, views/delivery/draftVerdicts.test.ts)
+	got = append(got,
+		rule("a limit that is no quantity", "envpanel", map[string]any{"field": "pods", "value": "lots"}, validation.RuleQuantity, "lim.pods", "pods", "lots"),
+		rule("a ladder renamed to a name another ladder holds", "ladderpanel", map[string]any{"name": "main", "held": []string{"main"}}, validation.RuleName, "#name", "ladder", "main", "main"),
+		rule("a Runs on offering named by a tag", "envpanel", map[string]any{"field": "sel", "value": "ghcr.io/acme/offerings/vcluster:1.0.0"}, validation.RuleRunsOn, "sel", "where it runs", "ghcr.io/acme/offerings/vcluster:1.0.0"),
+	)
 	// a Fix of a dependency's range, by the service's own lifecycle plan of the next version
 	pay := "pactoVersion: \"2.6\"\nservice:\n  name: pay\n  version: 1.0.0\n  owner: {team: billing}\ndependencies:\n  - name: invoices\n    ref: oci://" + rev.registry + "/invoices\n    compatibility: \"^0.3.0\"\n"
 	rev.pushBundle(t, rev.registry+"/pay", "1.0.0", pay, rev.vendor)

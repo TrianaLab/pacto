@@ -57,9 +57,10 @@ describe('a gate on a step', () => {
     expect(card.querySelector<HTMLInputElement>('[data-grmin="g"]')!.value).toBe('80');
     await saveWhenChecked(card);
     expect(draft().pol).toEqual({ readiness: { type: 'readiness', minScore: 80 } });
-    // only the field validator planned: the gate block as typed, never the platform map
+    // only verdict reads planned: the gate block as typed (the rule's field validator) and the platform map draft (the
+    // step's refusals, R15-forms), never a publish
     expect(plan.mock.calls.map(([c]) => (c as { kind: string }).kind)).toEqual(expect.arrayContaining(['policy']));
-    expect(plan.mock.calls.every(([c]) => (c as { kind: string }).kind === 'policy')).toBe(true);
+    expect(plan.mock.calls.every(([c]) => ['policy', 'ladder'].includes((c as { kind: string }).kind))).toBe(true);
   });
 
   it('takes the gate off the step in the shared draft, published only by the unsaved changes bar (#600 M15l)', async () => {

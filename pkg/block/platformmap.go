@@ -328,26 +328,37 @@ func cmpNil(s []string) []string {
 	return s
 }
 
-// Check is what the platform map's shape cannot say: an environment
+// Check is what the platform map's shape cannot say: two environments or
+// two ladders of one name (NameTaken), an environment
 // upstream of itself or a ladder step into the same environment
 // (EnvironmentSelfUpstream), a ladder step that names
-// no environment of the map, follows a step its upstreams leave out or
-// gates a segment the ladder does not take (LadderNotLinear), environments
-// that take their versions from each other, a step twice in one path
-// among them (LadderCycle), and an
-// assignment to a ladder the map does not hold (NotFound).
+// no environment of the map (an environment the map dropped while a ladder
+// still passes through it), follows a step its upstreams leave out or
+// gates a segment the ladder does not take (LadderNotLinear), a ladder
+// that passes through one environment twice (LadderCycle at its path) and
+// environments that take their versions from each other (LadderCycle), and
+// an assignment to a ladder the map does not hold (NotFound).
 func (m PlatformMap) Check() []refusal.Refusal {
 	var out []refusal.Refusal
 	add := func(code refusal.Code, path, msg string) { out = append(out, *refusal.New(code, path, msg)) }
-	for _, e := range m.Environments {
+	for i, e := range m.Environments {
+		if slices.ContainsFunc(m.Environments[:i], func(o MapEnvironment) bool { return o.Name == e.Name }) {
+			add(refusal.NameTaken, "environments."+e.Name, "two environments are named "+e.Name+": give each environment its own name")
+		}
 		if slices.Contains(e.Upstreams, e.Name) {
 			add(refusal.EnvironmentSelfUpstream, "environments."+e.Name+".upstreams", e.Name+" lists itself as an upstream: an environment takes its versions from another one")
 		}
 	}
-	for _, l := range m.Ladders {
-		out = append(out, m.checkLadder(l)...)
+	repeats := false
+	for i, l := range m.Ladders {
+		if slices.ContainsFunc(m.Ladders[:i], func(o MapLadder) bool { return o.Name == l.Name }) {
+			add(refusal.NameTaken, "ladders."+l.Name, "two ladders are named "+l.Name+": give each ladder its own name")
+		}
+		rs := m.checkLadder(l)
+		repeats = repeats || slices.ContainsFunc(rs, func(r refusal.Refusal) bool { return r.Code == refusal.LadderCycle })
+		out = append(out, rs...)
 	}
-	if c := m.cycle(); c != nil {
+	if c := m.cycle(); c != nil && !repeats { // a step twice in one path is that ladder's cycle, said at its path
 		add(refusal.LadderCycle, "environments."+c[0], "the environments take their versions from each other: "+strings.Join(c, " > "))
 	}
 	for i, a := range m.Assignments {
@@ -359,8 +370,8 @@ func (m PlatformMap) Check() []refusal.Refusal {
 }
 
 // checkLadder is LadderNotLinear for each step of l that names no
-// environment or follows one its upstreams leave out, and each gated
-// segment l does not take. Upstreams left empty are derived from the
+// environment or follows one its upstreams leave out, LadderCycle for a
+// step l already passed through, and each gated segment l does not take. Upstreams left empty are derived from the
 // paths, so they leave nothing out.
 func (m PlatformMap) checkLadder(l MapLadder) []refusal.Refusal {
 	var out []refusal.Refusal
@@ -372,6 +383,8 @@ func (m PlatformMap) checkLadder(l MapLadder) []refusal.Refusal {
 			out = append(out, *refusal.New(refusal.LadderNotLinear, at+".path", "ladder "+l.Name+" steps through "+step+", which the platform map holds no environment for"))
 		case i > 0 && step == l.Path[i-1]:
 			out = append(out, *refusal.New(refusal.EnvironmentSelfUpstream, at+".path", "ladder "+l.Name+" steps from "+step+" into itself: an environment takes its versions from another one"))
+		case slices.Contains(l.Path[:i], step):
+			out = append(out, *refusal.New(refusal.LadderCycle, at+".path", "ladder "+l.Name+" passes through "+step+" twice: a ladder is one straight path"))
 		case i > 0 && len(e.Upstreams) > 0 && !slices.Contains(e.Upstreams, l.Path[i-1]):
 			out = append(out, *refusal.New(refusal.LadderNotLinear, at+".path", "ladder "+l.Name+" goes from "+l.Path[i-1]+" to "+step+
 				", whose upstreams are "+listed(e.Upstreams)+": add "+l.Path[i-1]+" to them or reorder the path"))

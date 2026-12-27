@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -11,7 +10,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
-	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/publish"
@@ -377,45 +375,6 @@ func TestLadderPlanRefusesDroppingAFollowedLadder(t *testing.T) {
 // map's rules place on it, one whose contract was not read, one a label
 // rule leaves unknown, and a hidden service counted; naming the map
 // itself counts the followers of every ladder.
-func TestLadderFollowers(t *testing.T) {
-	m := block.PlatformMap{Ladders: []block.MapLadder{{Name: "web"}, {Name: "data"}},
-		Assignments: []block.MapAssignment{{Ladder: "data", Domain: "analytics"}, {Ladder: "web", Default: true}}}
-	snap := &fleet.FleetSnapshot{Services: map[fleet.ServiceKey]*fleet.ServiceRecord{}, Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{}}
-	add := func(name, domain string, read bool) {
-		key := fleet.ServiceKey("reg.io/acme/" + name)
-		rec := &fleet.ServiceRecord{Key: key, Name: name}
-		if read {
-			rk := fleet.RevisionKey(string(key) + "@1")
-			snap.Revisions[rk] = &fleet.ContractRevision{Key: rk, ServiceKey: key, Contract: &contract.Contract{Service: contract.Service{Name: name, Domain: domain}}}
-			rec.Revisions = []fleet.RevisionKey{rk}
-		}
-		snap.Services[key] = rec
-	}
-	add("orders", "", true)
-	add("warehouse", "analytics", true)
-	add("ghost", "", false)
-	add("starter", "", true)
-	snap.Services["reg.io/acme/starter"].Template = true // a golden path follows no ladder
-	names := func(uses []block.Use) []string {
-		var out []string
-		for _, u := range uses {
-			out = append(out, cmp.Or(u.Service, "hidden"))
-		}
-		return out
-	}
-	if got := names(followers(m, snap, "data")); !slices.Equal(got, []string{"ghost", "warehouse"}) {
-		t.Fatalf("data: %v", got)
-	}
-	if got := names(followers(m, snap, "acme")); !slices.Equal(got, []string{"ghost", "orders", "warehouse"}) {
-		t.Fatalf("the whole map: %v", got)
-	}
-	m.Assignments = append(m.Assignments, block.MapAssignment{Ladder: "data", Label: "tier=batch"})
-	snap.Limitations = []fleet.Limitation{{Code: fleet.LimitationHiddenByPermissions}}
-	if got := names(followers(m, snap, "web")); !slices.Equal(got, []string{"ghost", "orders", "hidden"}) {
-		t.Fatalf("a label rule and a hidden service: %v", got)
-	}
-}
-
 // TestEveryMapReferenceResolves (unified audit W26, RC55): every reference
 // a platform map change adds, of every kind and field PlatformMap.References
 // yields (an environment's offering, an interface's serving offering, a

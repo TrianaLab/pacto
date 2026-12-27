@@ -32,6 +32,8 @@ import ActionConfirm from './ActionConfirm.svelte';
 import VexForm from '../views/arrives/VexForm.svelte';
 import CfOther from '../views/arrives/CfOther.svelte';
 import EnvCreate from '../views/delivery/EnvCreate.svelte';
+import EnvPanel from '../views/delivery/EnvPanel.svelte';
+import LadderPanel from '../views/delivery/LadderPanel.svelte';
 import IfaceFields from '../views/arrives/IfaceFields.svelte';
 import ExceptionForm from '../views/arrives/ExceptionForm.svelte';
 import Declare from './Declare.svelte';
@@ -570,6 +572,38 @@ async function chart(c: Case, answer: Case | null): Promise<Seen> {
   return seen;
 }
 
+// the platform map panels (EnvPanel, LadderPanel): each edit goes into the draft as made and each field shows the server's
+// verdict on it, the field rule's (POST /api/field-check) or the platform map plan's at the ladder's path. They have no
+// confirm of their own (the unsaved changes bar's Review plans the same draft), so a refusal is the field's
+const PANEL_ENV = { environmentNames: ['dev', 'prod'], environmentTiers: { prod: 'prod' }, environments: [], asOf: '', completeness: 'complete',
+  ladders: [{ id: 'web', name: 'web', colour: 0, stations: ['dev', 'prod'], services: 0, provenance: 'declared', source: 'stages', segments: [{ from: 'dev', to: 'prod', gates: [] }] }] };
+// the one refusal renderer's sentence (kit/Refusal, State refused) inside a field's refusal, its folded Code aside
+const stateSaid = (root: Element | null) => [...(root?.querySelectorAll('[data-refusal]') ?? [])].map((e) => { const x = e.cloneNode(true) as Element; x.querySelector('[data-refusal-code]')?.remove(); return x.textContent!.trim(); }).join(' | ');
+const panelReads = () => { vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [], hidden: 0, pinned: false } as never); vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { uid: 'h', name: 'hub' }, clusters: [] } as never); vi.spyOn(api, 'audit').mockResolvedValue({ events: [], total: 0 } as never); };
+async function envpanel(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(answer); panelReads(); (sessionStorage.clear(), localStorage.clear());
+  const g = host();
+  apps.push(mount(EnvPanel, { target: g, props: { id: 'dev', map: mapOf(PANEL_ENV as never), first: 'definition' } }));
+  await settle();
+  const f = g.querySelector<HTMLInputElement>(c.input.field === 'sel' ? '[data-led-sel="dev"]' : `[data-env-lim="dev|${String(c.input.field)}"]`)!;
+  f.value = String(c.input.value); f.dispatchEvent(new Event('change', { bubbles: true })); await checked();
+  const at = c.input.field === 'sel' ? 'sel' : `lim.${String(c.input.field)}`;
+  const invalid = f.getAttribute('aria-invalid') === 'true';
+  return { said: stateSaid(g.querySelector(`[data-ferr="${at}"]`)), invalid, confirmOff: invalid };
+}
+async function ladderpanel(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(answer); panelReads(); vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'ladder', declarations: 'x', intentDigest: 'sha256:p', refusals: [] } as never);
+  (sessionStorage.clear(), localStorage.clear());
+  const m = mapOf({ ...PANEL_ENV, ladders: [...PANEL_ENV.ladders, ...(c.input.held as string[]).map((n) => ({ ...PANEL_ENV.ladders[0], id: n, name: n }))] } as never);
+  const g = host();
+  apps.push(mount(LadderPanel, { target: g, props: { id: 'web', map: m, first: 'definition' } }));
+  await settle();
+  const f = g.querySelector<HTMLInputElement>('[data-ld-name="web"]')!;
+  f.value = String(c.input.name); f.dispatchEvent(new Event('change', { bubbles: true })); await checked();
+  const invalid = f.getAttribute('aria-invalid') === 'true';
+  return { said: stateSaid(g.querySelector('[data-ferr="name"]')), invalid, confirmOff: invalid };
+}
+
 // every form, the component file it mounts and how; presence: the form's only rule is required(), and these are its words
 // words: a form that shows a refusal through the one refusal renderer (SchemaForm's plainRefusal) says the server's
 // message in those words
@@ -607,6 +641,8 @@ const FORMS: Record<string, Entry> = {
   producer: { file: 'app/views/ops/Producers.svelte', run: producer, words: (c) => refusalLine(c) },
   advanced: { file: 'app/views/arrives/BuildAdvanced.svelte', run: advanced },
   owner: { file: 'app/views/entity/OwnerEdit.svelte', run: ownerform },
+  envpanel: { file: 'app/views/delivery/EnvPanel.svelte', run: envpanel, words: (c) => refusalLine(c) },
+  ladderpanel: { file: 'app/views/delivery/LadderPanel.svelte', run: ladderpanel, words: (c) => refusalLine(c) },
 };
 
 describe('the field validator is the plan check (R15-09)', () => {

@@ -486,7 +486,7 @@ crud:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
-      dashboard: {route: "#/build/path", file: views/delivery/GateDialog.svelte, marker: "edCheck(full!"}
+      dashboard: {route: "#/build/path", file: views/delivery/GateDialog.svelte, marker: "edCheck(x, e.lid"}
       journey: "e2e-functional/journeys/gaps.spec.ts: ['a gate', async"
     read:
       api: delivery-environments

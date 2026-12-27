@@ -388,7 +388,7 @@
     // each is read, so a reference read late never turns a call into one by name
     if (refUnread.length) return { code: 'Reading', message: `Pacto is reading what the registry holds of ${andList(refUnread)}` };
     const { now } = changesOf(c, offs, refs, where);
-    const m = mapDirty && map && G && md ? (mapChanges(map, G, md, () => [], mapYaml(G, md), 'canvas') as BlockChangeBody[]) : [];
+    const m = mapDirty && map && G && md ? (mapChanges(G, md, () => [], mapYaml(G, md), 'canvas') as BlockChangeBody[]) : [];
     return [...m, ...now];
   }
   // one Review and publish: what plans now, then, right after it publishes and in the same change set, the edges of the

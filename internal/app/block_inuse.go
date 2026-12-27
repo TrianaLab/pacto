@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"maps"
 	"path"
 	"slices"
 
@@ -75,35 +74,7 @@ func (s *Service) ladderUses(ctx context.Context, r block.Ref) ([]block.Use, err
 	if err != nil {
 		return nil, err
 	}
-	return followers(*m, snap, path.Base(r.Repo)), nil
-}
-
-// followers is ladderUses over m and snap for the ladder name.
-func followers(m block.PlatformMap, snap *fleet.FleetSnapshot, name string) []block.Use {
-	whole := !slices.ContainsFunc(m.Ladders, func(l block.MapLadder) bool { return l.Name == name })
-	// A label rule over labels never read leaves the ladder unknown: when no
-	// rule matches, the default may be this ladder too.
-	byLabel := slices.ContainsFunc(m.Assignments, func(a block.MapAssignment) bool { return a.Label != "" })
-	var out []block.Use
-	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
-		rec := snap.Services[key]
-		if rec.Template || rec.Inferred() {
-			continue
-		}
-		rev := fleet.NewestRevision(snap, rec, func(r *fleet.ContractRevision) bool { return r.Contract != nil })
-		if rev == nil {
-			out = append(out, block.Use{Service: rec.Name, Place: rec.Name + " (its contract was not read)"})
-			continue
-		}
-		l, _ := m.LadderOf(block.LadderSubjectOf(rev.Contract.Service))
-		if l.Name == name || whole && l.Name != "" || l.Name == "" && byLabel {
-			out = append(out, block.Use{Service: rec.Name})
-		}
-	}
-	if slices.ContainsFunc(snap.Limitations, func(l fleet.Limitation) bool { return l.Code == fleet.LimitationHiddenByPermissions }) {
-		out = append(out, block.Use{Hidden: true})
-	}
-	return out
+	return fleet.LadderFollowers(*m, snap, path.Base(r.Repo)), nil
 }
 
 // fleetBlockUses is blockUses for the kinds the fleet answers: an offering,

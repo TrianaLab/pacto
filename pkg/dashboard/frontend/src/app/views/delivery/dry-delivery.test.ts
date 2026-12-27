@@ -32,14 +32,14 @@ const map = (): NonNullable<PlatformMap> => ({ ...mapOf(ENV as never), doc: DOC 
 describe('one flow for every edit of the platform map (P1, P2, P3, P9)', () => {
   it('P1: a placement added or removed is a draft edit planned with the ladders, never a publish of its own', () => {
     const m = map(); const d = edFrom(m);
-    expect(edPlace(d, 'prod', 'eu-1', [])).toBeNull();
-    expect(edPlace(d, 'prod', 'eu-1', [])?.[0]).toBe('AlreadyExists');
-    expect(edUnplace(d, 'prod', 'prod-eu-2')).toBeNull();
+    edPlace(d, 'prod', 'eu-1');
+    edPlace(d, 'prod', 'eu-1'); // placing it again where it is placed is the same placement
+    edUnplace(d, 'prod', 'prod-eu-2');
     expect(edPlacements(d, () => [])).toEqual([{ kind: 'placement', name: 'prod-eu-1', values: { environment: 'prod', target: { cluster: 'eu-1', namespace: 'prod' } } }]);
     expect(edDiff(m, d)).toEqual(expect.arrayContaining(['Place prod on cluster eu-1, namespace prod', 'Remove placement prod-eu-2']));
     // a placement the draft removed comes back with Keep it; one it added leaves the draft
-    expect(edPlace(d, 'prod', 'eu-2', [], { name: 'prod-eu-2' })).toBeNull(); expect(d.envs[1].unplace).toEqual([]);
-    expect(edUnplace(d, 'prod', 'prod-eu-1')).toBeNull(); expect(d.envs[1].place).toEqual([]);
+    edPlace(d, 'prod', 'eu-2', { name: 'prod-eu-2' }); expect(d.envs[1].unplace).toEqual([]);
+    edUnplace(d, 'prod', 'prod-eu-1'); expect(d.envs[1].place).toEqual([]);
     const panel = src('views/delivery/EnvPanel.svelte');
     expect(panel).not.toMatch(/api\.block(Plan|Publish)\(/);
     // the one DelMenu here plans a temporary environment's edit of its service contract (#600 M15p), never a platform map edit
@@ -54,13 +54,13 @@ describe('one flow for every edit of the platform map (P1, P2, P3, P9)', () => {
 
   it('P3, P4: the create-an-environment form writes one entry of the shared draft, its limits kept and published as written', () => {
     const m = map(); const d = edFrom(m);
-    expect(edAddEnvFrom(d, { name: 'staging', limits: { defaultDeny: false }, joins: { web: 'dev' }, cluster: 'eu-1', ns: 'staging' })).toBeNull();
+    const id = edAddEnvFrom(d, { name: 'staging', limits: { defaultDeny: false }, joins: { web: 'dev' }, cluster: 'eu-1', ns: 'staging' });
     const e = d.envs.find((x) => x.name === 'staging')!;
+    expect(e.id).toBe(id);
     expect(d.ladders[0].path).toEqual(['dev', e.id, 'prod']);
     expect(edPlacements(d, () => [])).toEqual([{ kind: 'placement', name: 'staging', values: { environment: 'staging', target: { cluster: 'eu-1', namespace: 'staging' } } }]);
     const doc = mapDoc(edGraph(m, d), d) as { environments: Record<string, unknown>[]; maxLifetime?: string };
     expect(doc.environments.find((x) => x.name === 'staging')).toEqual({ name: 'staging', limits: { defaultDeny: false } });
-    expect(edAddEnvFrom(d, { name: 'staging', joins: {} })?.[0]).toBe('NameTaken');
     expect(src('views/arrives/CfOther.svelte')).not.toMatch(/kind: 'ladder'|kind: 'placement'|edAddEnvFrom/);
   });
 
@@ -70,9 +70,8 @@ describe('one flow for every edit of the platform map (P1, P2, P3, P9)', () => {
     const doc = mapDoc(edGraph(m, d), d) as { environments: Record<string, unknown>[]; maxLifetime?: string };
     expect(doc.maxLifetime).toBe('14d');
     expect(doc.environments[1]).toMatchObject({ name: 'prod', interfaces: { postgresql: 'pg' }, limits: { defaultDeny: true, nodeSelector: { pool: 'a' } } });
-    expect(edLimit(d, 'prod', 'cpu', 'lots')?.[0]).toBe('ParameterOutOfRange');
-    expect(edLimit(d, 'prod', 'cpu', '16')).toBeNull();
-    expect(edLimit(d, 'prod', 'deny', false)).toBeNull();
+    edLimit(d, 'prod', 'cpu', '16');
+    edLimit(d, 'prod', 'deny', false);
     const after = (mapDoc(edGraph(m, d), d) as { environments: { limits: Record<string, unknown> }[] }).environments[1].limits;
     expect(after).toEqual({ defaultDeny: false, nodeSelector: { pool: 'a' }, resourceQuota: { hard: { 'requests.cpu': '16' } } });
     expect(edDiff(m, d).some((l) => l.startsWith('Limits of prod: 16 CPU'))).toBe(true);
@@ -91,7 +90,7 @@ describe('gates: one step view, every gate editable, one name per type (P5, P6, 
     d.ladders[0].gates = { 'dev>prod': ['office-hours'] };
     expect(edGraph({ ...m, blocks: { 'office-hours': 'window' } }, d).ladders[0].gates['dev>prod'].map((g) => [g.type, g.block])).toEqual([['readiness', undefined], ['window', 'office-hours']]);
     expect((mapDoc(edGraph({ ...m, blocks: { 'office-hours': 'window' } }, d), d).ladders as { gates: Record<string, string[]> }[])[0].gates['dev>prod']).toContain('office-hours');
-    expect(edDropGate(d, 'web', 'dev>prod', 'window', 'office-hours')).toBeNull();
+    edDropGate(d, 'web', 'dev>prod', 'window', 'office-hours');
     expect(edDiff(m, d)).toEqual([]);
     for (const f of ['views/arrives/BuildPath.svelte', 'views/delivery/LadderPanel.svelte', 'views/delivery/EnvPanel.svelte', 'views/delivery/EnvCreate.svelte']) expect(src(f), f).not.toMatch(/\bed(AddGate|DropGate)\(|gateRemoval/);
     expect(src('views/delivery/GateDialog.svelte')).not.toMatch(/api\.block(Plan|Publish)|gateRemoval/);
@@ -129,8 +128,7 @@ describe('gates: one step view, every gate editable, one name per type (P5, P6, 
 describe('every action where users look for it (P8, P11, P13, P14, P15, P16, P17)', () => {
   it('P8: temporary environments have one surface, and the create form writes no lifetime it cannot keep', () => {
     const m = map(); const d = edFrom(m);
-    expect(edMaxLifetime(d, '3 weeks')?.[0]).toBe('ParameterOutOfRange');
-    expect(edMaxLifetime(d, '7d')).toBeNull();
+    edMaxLifetime(d, '7d');
     expect((mapDoc(edGraph(m, d), d) as { maxLifetime?: string }).maxLifetime).toBe('7d');
     expect(edDiff(m, d)).toContain('Temporary environments run at most 7d');
     expect(src('views/delivery/EnvCreate.svelte')).not.toMatch(/data-cff="temp"|d\.temp/);
@@ -210,7 +208,7 @@ describe('the unsaved changes bar for who may not publish the platform map (M16 
   const apps: ReturnType<typeof mount>[] = [];
   afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear()); forget(); vi.restoreAllMocks(); session.data = null; });
   const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
-  const draft = () => { const m = map(); const d = edFrom(m); expect(edMaxLifetime(d, '7d')).toBeNull(); return { m, d }; };
+  const draft = () => { const m = map(); const d = edFrom(m); edMaxLifetime(d, '7d'); return { m, d }; };
 
   it('a person without the right asks for the draft, which waits in the platform team\'s Review, and never publishes', async () => {
     // the owner of a kind is the server's (the session's kindOwners, as pkg/dashboard TestSessionKindOwners writes them)

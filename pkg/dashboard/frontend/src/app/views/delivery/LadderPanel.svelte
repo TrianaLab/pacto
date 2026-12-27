@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { whyText } from '../../data/errors.ts';
-  import { ruleCheck, unchecked } from '../../kit/fieldCheck.svelte.ts';
+  import { FieldCheck, ruleCheck, type PlanCheck } from '../../kit/fieldCheck.svelte.ts';
   import Empty from '../../kit/Empty.svelte';
   import Act from '../../kit/Act.svelte';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
@@ -21,7 +20,7 @@
   import { stepGates, knownGates, type StepGatesRead } from '../../data/delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import { followsLine } from '../../data/delivery.ts';
-  import { readMap, edLoad, edSave, edGraph, edRenameLadder, edLadderPath, edTryPath, edLadderRule, edRetireLadder, edDeleteLadder, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/delivery.ts';
+  import { readMap, edLoad, edSave, edGraph, edRenameLadder, edLadderPath, edLadderRule, edRetireLadder, edDeleteLadder, mapRefusals, slugName, type EdDraft, type EdRule, type PlatformMap } from '../../data/delivery.ts';
   import type { Gate, Rung, Tok } from '../../data/api/delivery.ts';
 
   type Props = {
@@ -51,22 +50,29 @@
   const pathEnd = $derived.by(() => path.length);
   const RULES: [EdRule['k'], string][] = [['default', 'everything else'], ['domain', 'domain ='], ['team', 'team ='], ['label', 'label =']];
 
-  let err = $state<EdErr | null>(null);
-  // R15-forms (RC05): a new name is judged by the server's name rule (POST /api/field-check) before the draft takes it; its
-  // refusal shows where every edit's refusal shows, and the draft keeps the old name
-  const named = (v: string, then: () => void) => void ruleCheck('name', 'ladder', v, 'name')().then((rs) => { if (rs[0]) err = [rs[0].code, rs[0].message]; else then(); }, (e: unknown) => { err = ['Unchecked', unchecked(whyText(e))]; });
-  function edit(fn: (x: EdDraft) => EdErr | null | void, focus?: string) {
+  // every edit goes into the draft as the person made it; the draft edits judge nothing (R15-forms, RC05)
+  function edit(fn: (x: EdDraft) => void, focus?: string) {
     if (!D) return;
-    const x = $state.snapshot(D) as EdDraft; const bad = fn(x);
-    if (bad) { err = bad; return; }
-    err = null; edSave(x); if (draft && onedit) onedit(x); else own = x;
+    const x = $state.snapshot(D) as EdDraft; fn(x);
+    edSave(x); if (draft && onedit) onedit(x); else own = x;
     if (focus) requestAnimationFrame(() => document.querySelector<HTMLElement>(focus)?.focus());
   }
+  // R15-forms (RC05): the server's verdict on the draft, at the field: a new name by the name rule (the draft's other ladder
+  // names held), and the platform map plan's refusals of this ladder (a step twice, a step into an environment the draft
+  // deleted, two ladders of one name, a ladder services still follow) at its path and at the ladder (mapRefusals)
+  // a published ladder the draft deletes stays drawn, so the plan's refusal of the delete (LadderInUse) shows at it
+  const pubL = $derived(M?.ladders.find((x) => x.id === id));
+  const gone = $derived(!!D && !!pubL && !d);
+  const at = $derived(`ladders.${slugName(d?.name ?? pubL?.name ?? '')}`);
+  const fc = new FieldCheck(() => {
+    if (!M || !D || (!d && !gone)) return null;
+    const jobs: PlanCheck[] = [mapRefusals(M, D)];
+    if (d && d.name !== pubL?.name) jobs.push(ruleCheck('name', 'ladder', d.name, '#name', { held: D.ladders.filter((o) => o.id !== id).map((o) => o.name) }));
+    return () => Promise.all(jobs.map((j) => j())).then((r) => r.flat());
+  }, (p) => (p === '#name' ? 'name' : p === `${at}.path` ? 'path' : p === at ? 'ladder' : ''));
   const step = (p: string[], focus?: string) => edit((x) => edLadderPath(x, id, p), focus);
   const swapped = (i: number, dir: number) => { const p = [...path]; [p[i], p[i + dir]] = [p[i + dir], p[i]]; return p; };
   const move = (i: number, dir: number) => step(swapped(i, dir), `[data-ld-mv="${id}|${i + dir}|${dir}"]`);
-  // prevent, do not report (edTryPath): a move that would break the graph is disabled and says why
-  const moveWhy = (i: number, dir: number) => (D && i + dir >= 0 && i + dir < path.length ? edTryPath(D, id, swapped(i, dir))?.[1] ?? '' : '');
   // drag a step onto another, or Alt+Left and Alt+Right on a focused step, to reorder
   let dragI = -1;
   const dropAt = (j: number) => { const i = dragI; dragI = -1; if (i < 0 || i === j) return; const p = [...path]; p.splice(j, 0, ...p.splice(i, 1)); step(p, `[data-ld-step-i="${id}|${j}"]`); };
@@ -84,20 +90,21 @@
   const openAt = (node: HTMLDetailsElement, v: boolean) => { node.open = v; };
 </script>
 
+{#snippet refused(f: string)}{#each fc.at(f) as x, i (i)}<div class="ed-bad mp-ref" data-ferr={f}><Refusal r={x} /></div>{/each}{/snippet}
 {#snippet head(t: string, sub: string)}{#if place === 'card'}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">{t} <span class="more">{sub}</span></h3>{:else if place === 'inline'}<h3 class="lm-nh" id="edl-{id}">{t}</h3>{:else}<h2 tabindex="-1">{t} <span class="more">{sub}</span></h2>{/if}{/snippet}
 <div class="ladp" data-ladp={id} aria-busy={!M && !X ? 'true' : undefined}>
 {#if l || d}{@const name = d?.name ?? l?.name ?? id}{@render head(title || name, `Ladder ${name} · ${plural(services, 'service')}`)}
-  <div class="fld ladp-steps"><h4 class="h4" id="edp-{id}">Steps, in order</h4><ol class="mt-steps ed-path" aria-labelledby="edp-{id}">{#each path as sid, i (sid)}{@const gs = gatesIn(i)}{@const r = rungs.find((x) => x.id === sid)}{#if d && !actor().agent}<li class="ld-ins"><a class="ld-plus" href={mFHref(`ins:${id}:${i}`)} data-ld-ins="{id}|{i}" title="Add an environment here"><span aria-hidden="true">+</span><span class="visually-hidden">Add an environment {i ? `between ${nm(path[i - 1])} and ${nm(sid)}` : `before ${nm(sid)}`} on {name}</span></a></li>{/if}<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions --><li class="ed-chip" data-ld-step="{i ? path[i - 1] : ''}>{sid}" data-ld-step-i="{id}|{i}" tabindex={d ? 0 : -1} draggable={!!d} ondragstart={() => (dragI = i)} ondragover={(e) => { if (dragI >= 0) e.preventDefault(); }} ondrop={(e) => { e.preventDefault(); dropAt(i); }} onkeydown={(e) => altKey(e, i)} aria-keyshortcuts={d ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}><span class="t1">{nm(sid)}</span>{#if i}<span class="mt-gw">{#if place === 'card' && !ongate}<a href={mFHref(`env:${sid}/gate:${id}:${path[i - 1]}>${sid}`)} data-gstep="{id}|{path[i - 1]}">Gates on the way in</a>{:else if r}<button type="button" class="linkb" data-gstep="{id}|{path[i - 1]}" aria-haspopup="dialog" onclick={() => openStep(r, path[i - 1])}>Gates on the way in</button>{:else}<span class="more">Gates on the way in</span>{/if}<!-- R6-40: the label and its value stay one phrase, never "Gates on the way in" over ": none" --><span>:&nbsp;{#if gs.state === 'loading'}<span class="more">…</span>{:else if gs.state !== 'known'}<span class="more">unknown</span>{:else if !gs.gates.length}<span class="more">none</span>{:else if ongate && r}<StepGates {gs} {r} from={path[i - 1]} onopen={ongate} />{:else}{((p) => [...p.platform, ...p.services])(byGroup(gs.gates)).map((g) => GATE_WORDS[g.type]?.short ?? g.type).join(', ')}{/if}</span></span>{/if}
-      {#if X && ontok}<span class="lm-tks">{#each toks(i) as t (t.id)}<TokChip {t} onopen={ontok} />{:else}<span class="more">quiet</span>{/each}</span>{/if}{#if d}<span class="ed-cb mt-sa">{#if i}<Act action="local" class="icon-btn" data-ld-mv="{id}|{i}|-1" data-mlmv="{id}:{i}:-1" aria-label="Move {nm(sid)} earlier" why={moveWhy(i, -1)} onclick={() => move(i, -1)}>←</Act>{/if}{#if i < path.length - 1}<Act action="local" class="icon-btn" data-ld-mv="{id}|{i}|1" data-mlmv="{id}:{i}:1" aria-label="Move {nm(sid)} later" why={moveWhy(i, 1)} onclick={() => move(i, 1)}>→</Act>{/if}<Act action={{ owner: PLATFORM, verb: 'remove', what: `${nm(sid)} from ${name}` }} class="icon-btn" data-mlrm="{id}:{i}" aria-label="Remove {nm(sid)} from {name}" title="Remove {nm(sid)}" whyId="ladp-why-{id}" whyShared onclick={() => step(path.filter((_, k) => k !== i), `[data-ladp="${id}"] .ld-plus`)}>✕</Act></span>{/if}</li>{:else}<li><Empty title="No steps yet" why="This ladder names no environment: add the first one to start it." act={null} /></li>{/each}{#if d && !actor().agent && path.length}<li class="ld-ins"><a class="ld-plus" href={mFHref(`ins:${id}:${pathEnd}`)} data-ld-ins="{id}|{pathEnd}" title="Add an environment here"><span aria-hidden="true">+</span><span class="visually-hidden">Add an environment after {nm(path[path.length - 1])} on {name}</span></a></li>{/if}</ol>{#if d}<p class="more ld-hint">'+' adds an environment there. Drag a step, or press Alt+Left or Alt+Right on it, to reorder.</p>{/if}
+  <div class="fld ladp-steps"><h4 class="h4" id="edp-{id}">Steps, in order</h4><ol class="mt-steps ed-path" aria-labelledby="edp-{id}">{#each path as sid, i (`${i}:${sid}`)}{@const gs = gatesIn(i)}{@const r = rungs.find((x) => x.id === sid)}{#if d && !actor().agent}<li class="ld-ins"><a class="ld-plus" href={mFHref(`ins:${id}:${i}`)} data-ld-ins="{id}|{i}" title="Add an environment here"><span aria-hidden="true">+</span><span class="visually-hidden">Add an environment {i ? `between ${nm(path[i - 1])} and ${nm(sid)}` : `before ${nm(sid)}`} on {name}</span></a></li>{/if}<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions --><li class="ed-chip" data-ld-step="{i ? path[i - 1] : ''}>{sid}" data-ld-step-i="{id}|{i}" tabindex={d ? 0 : -1} draggable={!!d} ondragstart={() => (dragI = i)} ondragover={(e) => { if (dragI >= 0) e.preventDefault(); }} ondrop={(e) => { e.preventDefault(); dropAt(i); }} onkeydown={(e) => altKey(e, i)} aria-keyshortcuts={d ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}><span class="t1">{nm(sid)}</span>{#if i}<span class="mt-gw">{#if place === 'card' && !ongate}<a href={mFHref(`env:${sid}/gate:${id}:${path[i - 1]}>${sid}`)} data-gstep="{id}|{path[i - 1]}">Gates on the way in</a>{:else if r}<button type="button" class="linkb" data-gstep="{id}|{path[i - 1]}" aria-haspopup="dialog" onclick={() => openStep(r, path[i - 1])}>Gates on the way in</button>{:else}<span class="more">Gates on the way in</span>{/if}<!-- R6-40: the label and its value stay one phrase, never "Gates on the way in" over ": none" --><span>:&nbsp;{#if gs.state === 'loading'}<span class="more">…</span>{:else if gs.state !== 'known'}<span class="more">unknown</span>{:else if !gs.gates.length}<span class="more">none</span>{:else if ongate && r}<StepGates {gs} {r} from={path[i - 1]} onopen={ongate} />{:else}{((p) => [...p.platform, ...p.services])(byGroup(gs.gates)).map((g) => GATE_WORDS[g.type]?.short ?? g.type).join(', ')}{/if}</span></span>{/if}
+      {#if X && ontok}<span class="lm-tks">{#each toks(i) as t (t.id)}<TokChip {t} onopen={ontok} />{:else}<span class="more">quiet</span>{/each}</span>{/if}{#if d}<span class="ed-cb mt-sa">{#if i}<Act action="local" class="icon-btn" data-ld-mv="{id}|{i}|-1" data-mlmv="{id}:{i}:-1" aria-label="Move {nm(sid)} earlier" onclick={() => move(i, -1)}>←</Act>{/if}{#if i < path.length - 1}<Act action="local" class="icon-btn" data-ld-mv="{id}|{i}|1" data-mlmv="{id}:{i}:1" aria-label="Move {nm(sid)} later" onclick={() => move(i, 1)}>→</Act>{/if}<Act action={{ owner: PLATFORM, verb: 'remove', what: `${nm(sid)} from ${name}` }} class="icon-btn" data-mlrm="{id}:{i}" aria-label="Remove {nm(sid)} from {name}" title="Remove {nm(sid)}" whyId="ladp-why-{id}" whyShared onclick={() => step(path.filter((_, k) => k !== i), `[data-ladp="${id}"] .ld-plus`)}>✕</Act></span>{/if}</li>{:else}<li><Empty title="No steps yet" why="This ladder names no environment: add the first one to start it." act={null} /></li>{/each}{#if d && !actor().agent && path.length}<li class="ld-ins"><a class="ld-plus" href={mFHref(`ins:${id}:${pathEnd}`)} data-ld-ins="{id}|{pathEnd}" title="Add an environment here"><span aria-hidden="true">+</span><span class="visually-hidden">Add an environment after {nm(path[path.length - 1])} on {name}</span></a></li>{/if}</ol>{#if d}<p class="more ld-hint">'+' adds an environment there. Drag a step, or press Alt+Left or Alt+Right on it, to reorder.</p>{/if}{@render refused('path')}
       </div>
   <details class="md ladp-def" use:openAt={first === 'definition'}><summary>Definition</summary>
-    {#if d}<label class="fld"><span>Name</span><input data-ld-name={id} data-mren={id} aria-label="Name" value={name} autocomplete="off" spellcheck="false" onchange={(e) => { const v = e.currentTarget.value; named(v, () => edit((x) => edRenameLadder(x, id, v))); }}></label>{/if}
-    {#if err}<div class="ed-bad mp-ref"><Refusal r={{ code: err[0], message: err[1] }} /></div>{/if}
+    {#if d}<label class="fld"><span>Name</span><input data-ld-name={id} data-mren={id} aria-label="Name" value={name} autocomplete="off" spellcheck="false" aria-invalid={fc.invalid('name')} onchange={(e) => { const v = e.currentTarget.value; edit((x) => edRenameLadder(x, id, v)); }}></label>{@render refused('name')}{/if}
     <h4 class="h4">Who follows it</h4><p class="ed-pv"><b>{plural(services, 'service')}</b> <span class="more">follow it · {l?.provenance ?? 'new'}{l?.source ? ` from ${l.source}` : ''}</span></p>{#if D}<p class="more" data-ld-follows={id}>{followsLine(id, D.ladders)}</p>{/if}
     {#if d}<div class="ed-rule"><label class="fld"><span>Services that follow it</span><select data-ld-rk={id} value={d.rule?.k ?? ''} onchange={(e) => edit((x) => edLadderRule(x, id, e.currentTarget.value))}>{#if !d.rule}<option value="">as published</option>{/if}{#each RULES as [k, t] (k)}<option value={k}>{t}</option>{/each}</select></label>{#if d.rule && d.rule.k !== 'default'}{@const rk = d.rule.k}<label class="fld"><span>Value</span><input data-ld-rv={id} value={d.rule.v ?? ''} placeholder={rk === 'label' ? 'tier=edge' : rk === 'team' ? 'web-team' : 'analytics'} autocomplete="off" spellcheck="false" onchange={(e) => edit((x) => edLadderRule(x, id, rk, e.currentTarget.value))}></label>{/if}</div>
-      <div class="actions ladp-acts"><Act action={{ owner: PLATFORM, verb: 'edit', what: `the ladder ${name}` }} class="btn" data-ld-retire={id} whyId="ladp-why-{id}" onclick={() => edit((x) => edRetireLadder(x, id))}>Retire ladder</Act><Act action={{ owner: PLATFORM, verb: 'remove', what: `the ladder ${name}` }} class="btn" data-ld-del={id} whyId="ladp-why-{id}" whyShared onclick={() => edit((x) => edDeleteLadder(x, id, M?.ladders.find((y) => y.id === id)?.services ?? 0), `[data-ld-del="${id}"]`)}>Delete ladder</Act></div>
+      <div class="actions ladp-acts"><Act action={{ owner: PLATFORM, verb: 'edit', what: `the ladder ${name}` }} class="btn" data-ld-retire={id} whyId="ladp-why-{id}" onclick={() => edit((x) => edRetireLadder(x, id))}>Retire ladder</Act><Act action={{ owner: PLATFORM, verb: 'remove', what: `the ladder ${name}` }} class="btn" data-ld-del={id} whyId="ladp-why-{id}" whyShared onclick={() => edit((x) => edDeleteLadder(x, id), `[data-ld-del="${id}"]`)}>Delete ladder</Act></div>{@render refused('ladder')}
     {:else if ro}<p class="more"><a href={PATH_HREF}>Edit in Path to production</a></p>{:else if !M}<p class="more">Pacto could not read the platform map: this ladder cannot be edited here now.</p>{/if}
   </details>
+{:else if gone && pubL}{@render head(pubL.name, `Ladder ${pubL.name} · ${plural(services, 'service')}`)}<p class="more" data-ld-gone={id}>Deleted in this draft: the unsaved changes bar reviews and publishes it, or Discard keeps it.</p>{@render refused('ladder')}
 {:else}{@render head(id, 'Ladder')}<p class="more">{M || X ? `Pacto reads no ladder ${id} on the platform map.` : 'Pacto is reading the platform map.'}</p>{/if}
 {#if place === 'dialog'}<div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>{/if}
 </div>

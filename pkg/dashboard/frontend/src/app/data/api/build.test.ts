@@ -34,14 +34,13 @@ describe('the environment a new name duplicates', () => {
 describe('the insert on a ladder', () => {
   it('puts the environment at the position, at either end too', () => {
     const m = map();
-    const d = edFrom(m); expect(edInsertStep(m, d, 'main', 1, 'staging')).toBeNull(); expect(d.ladders[0].path).toEqual(['test', 'staging', 'prod']);
-    const e = edFrom(m); expect(edInsertStep(m, e, 'main', 0, 'staging')).toBeNull(); expect(e.ladders[0].path).toEqual(['staging', 'test', 'prod']);
-    const f = edFrom(m); expect(edInsertStep(m, f, 'edge', 0, 'test')).toBeNull(); expect(f.ladders[1].path).toEqual(['test', 'staging', 'prod']);
-    // after prod on main, staging would promote back into prod's own upstream on edge: the draft takes it and the server's
-    // plan of the platform map refuses it with LadderCycle (pkg/block platformmap_test), no client loop check
-    expect(edInsertStep(m, edFrom(m), 'main', 2, 'staging')).toBeNull();
-    expect(edInsertStep(m, edFrom(m), 'main', 5, 'staging')?.[0]).toBe('ParameterOutOfRange');
-    expect(edInsertStep(m, edFrom(m), 'main', 1, 'test')?.[0]).toBe('LadderNotLinear');
+    const d = edFrom(m); edInsertStep(m, d, 'main', 1, 'staging'); expect(d.ladders[0].path).toEqual(['test', 'staging', 'prod']);
+    const e = edFrom(m); edInsertStep(m, e, 'main', 0, 'staging'); expect(e.ladders[0].path).toEqual(['staging', 'test', 'prod']);
+    const f = edFrom(m); edInsertStep(m, f, 'edge', 0, 'test'); expect(f.ladders[1].path).toEqual(['test', 'staging', 'prod']);
+    // a loop across ladders and an environment twice on one ladder go into the draft as asked: the server's plan of the
+    // platform map refuses them with LadderCycle at the ladder's path (pkg/block platformmap_test), no client check
+    const g = edFrom(m); edInsertStep(m, g, 'main', 2, 'staging'); expect(g.ladders[0].path).toEqual(['test', 'prod', 'staging']);
+    const h = edFrom(m); edInsertStep(m, h, 'main', 1, 'test'); expect(h.ladders[0].path).toEqual(['test', 'test', 'prod']);
   });
   it('keeps the checks on the step into the old target by default (inserting never weakens prod)', () => {
     const m = map(); const d = edFrom(m);
@@ -89,13 +88,15 @@ describe('the checks on a step', () => {
     // a figure the server does not serve is unknown, never one read out of the rule's words
     for (const type of ['readiness', 'waves', 'budget', 'soak']) expect(effectiveOf({ type, rule: R })).toBe('unknown');
   });
-  it('adds a new check as a gate block on the step, refusing a second of a kind', () => {
+  it('adds a new check as a gate block on the step; a second of a kind is the plan\'s refusal, never the edit\'s', () => {
     const m = map(); const d = edFrom(m);
-    expect(edCheck(m, d, 'main', 'test>prod', { t: 'approval', who: 'team:platform', n: 1 })?.[0]).toBe('GateAlreadyOnStep');
-    expect(edCheck(m, d, 'main', 'test>prod', { t: 'readiness', min: 80 })).toBeNull();
+    edCheck(d, 'main', 'test>prod', { t: 'readiness', min: 80 });
     expect(d.pol).toEqual({ 'readiness-into-prod': { type: 'readiness', minScore: 80 } });
     expect(edGraph(m, d).ladders[0].gates['test>prod'].find((g) => g.type === 'readiness')?.block).toBe('readiness-into-prod');
-    expect(edCheck(m, d, 'main', 'test>prod', { t: 'approval', who: 'team:platform', n: 1 }, 'approval')).toBeNull();
+    // a second approval on the step goes into the draft as asked: GateAlreadyOnStep is the platform map plan's
+    const twice = edFrom(m); edCheck(twice, 'main', 'test>prod', { t: 'approval', who: 'team:platform', n: 1 });
+    expect(twice.ladders[0].gates?.['test>prod']).toEqual(['approval-into-prod']);
+    edCheck(d, 'main', 'test>prod', { t: 'approval', who: 'team:platform', n: 1 }, 'approval');
     expect(d.pol?.approval).toEqual({ type: 'approval', approvers: ['team:platform'], count: 1 });
     expect(edDiff(m, d)).toContain('Change the approval check approval');
   });
