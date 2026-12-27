@@ -97,6 +97,9 @@ type Filter struct {
 	// Environments keeps the events about these environments
 	// (io.pacto.environment); an event that names none never passes it.
 	Environments []string
+	// Verbs keeps the events one of these verbs names (Did): the person's
+	// "who approved", never a guess at action ids. Like Match it is no facet.
+	Verbs []string
 	// Within keeps the events whose object it admits: the Showing filter's
 	// services (a team's); nil keeps every event. Like Match it is no facet.
 	Within       func(object string) bool
@@ -411,7 +414,7 @@ func (f Filter) sets() [nFilters]map[string]bool {
 }
 
 // fails is the bit set of the filters e does not pass. Match, the
-// repository list and the environment list are not facets: an event they refuse fails every bit.
+// repository list, the environment list and the verbs are not facets: an event they refuse fails every bit.
 func (f Filter) fails(sets [nFilters]map[string]bool, e *ociindex.Entry, dangling bool) int {
 	if f.refuses(e) {
 		return 1<<nFilters - 1
@@ -428,10 +431,11 @@ func (f Filter) fails(sets [nFilters]map[string]bool, e *ociindex.Entry, danglin
 	return mask
 }
 
-// refuses reports whether Match, the repository list or the environment list
-// refuses e.
+// refuses reports whether Match, the repository list, the environment list,
+// the verbs or Within refuses e.
 func (f Filter) refuses(e *ociindex.Entry) bool {
 	return !f.matches(e) || (len(f.Repositories) > 0 && !slices.Contains(f.Repositories, e.Repository)) || (len(f.Environments) > 0 && !slices.Contains(f.Environments, e.Environment)) ||
+		(len(f.Verbs) > 0 && !slices.ContainsFunc(f.Verbs, func(v string) bool { return Did(v, e) })) ||
 		(f.Within != nil && !f.Within(e.Object))
 }
 

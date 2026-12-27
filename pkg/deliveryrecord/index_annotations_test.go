@@ -62,3 +62,18 @@ func TestPushNamesIndexFields(t *testing.T) {
 		}
 	}
 }
+
+// TestApprovalAnnotations (RC33): an approval record names its decision as its
+// action, so the Audit log tells who approved from who rejected; one that names
+// no decision keeps the kind's action, which Push writes.
+func TestApprovalAnnotations(t *testing.T) {
+	st := delivery.ApprovalStatement{Predicate: delivery.ApprovalPredicate{Decision: delivery.Reject, Operation: delivery.ApprovedOperation{UID: "u1"}}}
+	if got := ApprovalAnnotations(st); !maps.Equal(got, map[string]string{AnnUID: "u1", ociindex.AnnAction: "reject"}) {
+		t.Fatalf("got %v", got)
+	}
+	st.Predicate.Decision = ""
+	a := ApprovalAnnotations(st)
+	if indexFields(a, kindOf(delivery.PredicateApproval)); a[ociindex.AnnAction] != "approval" {
+		t.Fatalf("no decision: got %v", a)
+	}
+}

@@ -59,3 +59,16 @@ func indexFields(a map[string]string, kind string) {
 		a[ociindex.AnnCreated] = at
 	}
 }
+
+// ApprovalAnnotations are the annotations [Push] is given for an approval
+// record: its operation's uid and its decision as the action (approve,
+// reject), so the Audit log tells an approval from a rejection
+// (auditlog.Verbs); a statement that names no decision keeps the kind's
+// action (approval).
+func ApprovalAnnotations(st delivery.ApprovalStatement) map[string]string {
+	a := map[string]string{AnnUID: st.Predicate.Operation.UID}
+	if st.Predicate.Decision != "" {
+		a[ociindex.AnnAction] = string(st.Predicate.Decision)
+	}
+	return a
+}
