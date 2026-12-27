@@ -1,7 +1,7 @@
 import { glyphOf, toneOf, wordOf } from '../data/states.ts';
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
-import { teamHref } from '../data/facts.ts';
+import { teamHref } from '../data/shell/identity.ts';
 import { teamKey } from '../../lib/team.ts';
 import { pathOf, nav } from '../ui.svelte.ts';
 import { HOST_KEYS, seg } from '../data/urlParams.ts';

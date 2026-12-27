@@ -1,0 +1,1 @@
+import{Mt as e,uc as t}from"./index-CIaDL2wQ.js";function n(n,r){let i=t(r,`tone`,3,`err`),a=t(r,`owner`,3,``);e(n,{state:`refused`,get r(){return r.r},get tone(){return i()},get owner(){return a()}})}export{n as t};

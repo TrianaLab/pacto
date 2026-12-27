@@ -15,7 +15,6 @@ import { UPDATED_TEXT, DROPPED_TEXT } from './data/errors.ts';
 import { loadFrame } from './data/frame.svelte.ts';
 import { RETRY_EVENT } from './data/errors.ts';
 import { startLive } from './data/live.svelte.ts';
-import { installDrafts } from './data/facts.ts';
 import { takeSignInLink } from '../lib/signInLink.ts';
 import { trackParams } from './data/urlParams.ts';
 // every read of an address parameter is recorded from the first one on, so a page can say which it ignored (U26)
@@ -45,7 +44,9 @@ installActing();
 // (Accept puts itself in front of the other planners whenever it lands)
 const homeData = import('./data/api/home.ts');
 void homeData.then((h) => h.installAccept());
-installDrafts();
+// the drafts' publish and withdraw planners load with the write path they drive, beside the first load like Accept (its
+// buttons are drawn only by a page that loads the same module, so it has landed before one is pressed)
+void import('./data/api/drafts.ts').then((d) => d.installDrafts());
 installPost();
 installOvm();
 // the detector suite's globals load on their own: they draw nothing, so they stay out of the first load's budget

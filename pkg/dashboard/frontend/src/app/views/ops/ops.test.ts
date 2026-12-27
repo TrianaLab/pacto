@@ -478,4 +478,3 @@ it('W10: withSubjects reads the subjects an action-filtered chain refers to', as
   expect(spy).toHaveBeenCalledWith(expect.objectContaining({ object: ['pay'] }));
   expect((w.events ?? []).map((e) => e.digest)).toEqual(['sha256:r', 'sha256:s']);
 });
-

@@ -13,7 +13,7 @@ import { cached, soft } from './core.ts';
 import { refreshFacts, factNow, type FactRow } from './fact.svelte.ts';
 import { decisionKey, decisionOfRow, previewOfRow, pathOfRow, todoKeyOfRow, fixOfRow, reviewOfRow, draftOfRow } from './factRows.ts';
 import { previewItem, previewRow } from './previewTodo.ts';
-import { draftHref } from './api/drafts.ts';
+import { draftHref } from './draftPage.ts';
 import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
