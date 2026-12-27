@@ -308,7 +308,7 @@ describe('watchedScope', () => {
         { id: 'k8s', kind: 'kubernetes', status: 'partial', namespaces: ['payments', 'ledger'] },
         { id: 'oci', kind: 'oci', status: 'available', namespaces: ['ignored'] },
       ],
-      [{ code: 'K8S_NAMESPACE_UNREADABLE', source: 'k8s', message: 'source k8s could not read namespace billing: forbidden' }],
+      [{ code: 'K8S_NAMESPACE_UNREADABLE', source: 'k8s', namespace: 'billing', message: 'source k8s could not read namespace billing: forbidden' }],
     );
     expect(s).toEqual({ count: 2, names: ['ledger', 'payments'], unreadable: ['billing'] });
   });

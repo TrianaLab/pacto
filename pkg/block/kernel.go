@@ -897,6 +897,7 @@ func (k *Kernel) checkPlanned(ctx context.Context, spec KindSpec, planned *Plan)
 	if PreviewLifetime(planned.Change) {
 		planned.Refusals = lifetimeRefusals(planned.Refusals)
 	}
+	nameConfigurations(planned)
 	return planned.Refusals
 }
 

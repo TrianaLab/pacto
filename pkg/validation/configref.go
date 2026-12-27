@@ -454,7 +454,8 @@ func checkRefValues(res *ValidationResult, path string, i int, who string, cfg c
 	}
 	legacy := func(v *jsonschema.ValidationError) {
 		_, msg, _ := strings.Cut(v.Error()+enumSuggestion(v.ErrorKind), "': ")
-		res.AddError(path, "CONFIG_VALUES_VALIDATION_FAILED", fmt.Sprintf("%s at %s: %s", who, "/"+strings.TrimPrefix(jsonPointer(v.InstanceLocation), "/"), msg))
+		at := strings.TrimPrefix(jsonPointer(v.InstanceLocation), "/")
+		res.addFieldError(path, "CONFIG_VALUES_VALIDATION_FAILED", fmt.Sprintf("%s at %s: %s", who, "/"+at, msg), strings.ReplaceAll(at, "/", "."))
 	}
 	values := EffectiveValues(cfg.Values, nil)
 	doc, offering, _ := offeringDoc(r) // an inferred or unreadable offering keeps the generic code
@@ -476,7 +477,7 @@ func checkRefValues(res *ValidationResult, path string, i int, who string, cfg c
 			res.AddWarning(path, f.code, f.msg)
 		case !reported[paramKey(f.path)]:
 			reported[paramKey(f.path)] = true
-			res.AddError(path, f.code, f.msg)
+			res.addFieldError(path, f.code, f.msg, strings.Join(f.path, "."))
 		}
 	}
 }

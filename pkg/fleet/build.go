@@ -1096,7 +1096,7 @@ func mergeRevisionLock(existing, add *ContractRevision) []Limitation {
 	existing.lockConflict = "two sources contributed this revision with disagreeing pacto.lock " +
 		"resolutions, so the pins it recorded were discarded rather than picked by arrival order"
 	return []Limitation{{
-		Code: LimitationRevisionLockConflict, Source: add.Source,
+		Code: LimitationRevisionLockConflict, Source: add.Source, Service: existing.ServiceKey,
 		Message: "sources disagree on the pacto.lock of revision " + string(existing.Key) +
 			"; its recorded resolutions are not used to resolve dependencies or references",
 	}}
@@ -1159,7 +1159,7 @@ func mergeRevisionDocs(existing, add *ContractRevision) []Limitation {
 	}
 	existing.docConflict = "two sources contributed this revision with different document content, so no document body can be attributed to it"
 	return []Limitation{{
-		Code: LimitationRevisionDocConflict, Source: add.Source,
+		Code: LimitationRevisionDocConflict, Source: add.Source, Service: existing.ServiceKey,
 		Message: "sources disagree on the documents of revision " + string(existing.Key) +
 			"; its document bodies are not served",
 	}}
@@ -1526,13 +1526,13 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 			// digest. Omit the revision rather than assign a contract-only identity
 			// that would be presented as collision-safe when it is not.
 			return nil, []Limitation{{
-				Code: LimitationRevisionUnresolved, Source: source,
+				Code: LimitationRevisionUnresolved, Source: source, Service: serviceKey,
 				Message: "revision " + c.Service.Name + " has no immutable digest and its bundle content could not be hashed (" + err.Error() + "); it is omitted rather than given a non-collision-safe identity",
 			}}
 		}
 		contentID = cd
 		lims = append(lims, Limitation{
-			Code: LimitationRevisionUnresolved, Source: source,
+			Code: LimitationRevisionUnresolved, Source: source, Service: serviceKey,
 			Message: "revision " + c.Service.Name + " has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
 		})
 	}
@@ -1574,6 +1574,9 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 	var recLims []Limitation
 	rev.Record, recLims = inferredRecord(b.FS, c, source)
 	rev.recordUnreadable = len(recLims) > 0
+	for i := range recLims {
+		recLims[i].Service = serviceKey
+	}
 	lims = append(lims, recLims...)
 	// Validation needs the contract DOCUMENT, and RawYAML holds it only for a local
 	// read -- every bundle fetched from a registry carries the same document in its
@@ -1620,7 +1623,7 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 		// The bundle ships an SBOM we could not read. Say so, because a missing
 		// summary must never be presented as "this revision declares no packages".
 		lims = append(lims, Limitation{
-			Code: LimitationSBOMUnreadable, Source: source,
+			Code: LimitationSBOMUnreadable, Source: source, Service: serviceKey,
 			Message: "revision " + c.Service.Name + " ships an SBOM that could not be parsed (" + err.Error() + "); its software inventory is unknown, not empty",
 		})
 	} else if s != nil {

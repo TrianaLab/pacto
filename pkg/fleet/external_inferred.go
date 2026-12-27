@@ -113,11 +113,14 @@ func externalUseLimitations(snap *FleetSnapshot, unattributed map[string]int, mi
 	for _, m := range slices.SortedFunc(maps.Keys(mismatch), func(a, b [3]string) int {
 		return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1]), cmp.Compare(a[2], b[2]))
 	}) {
-		who := "source " + m[0]
+		who, svc := "source "+m[0], ServiceKey("")
 		if m[1] != "" {
 			who = "the inferred record of revision " + m[1]
+			if r := snap.Revisions[RevisionKey(m[1])]; r != nil {
+				svc = r.ServiceKey
+			}
 		}
-		snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationExternalCatalogMismatch, Source: m[0],
+		snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationExternalCatalogMismatch, Source: m[0], Service: svc,
 			Message: fmt.Sprintf("%s classified external uses with catalog %s; this snapshot classifies with %s", who, m[2], strings.Join(digests, ", "))})
 	}
 }

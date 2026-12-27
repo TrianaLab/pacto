@@ -597,12 +597,11 @@
   // the field of the block's panel a refusal names: a start's workload, folder or identity, or one of its values
   const fieldOf = (r: Refusal) => { const p = r.path ?? ''; const st = p.match(/^start\.(workload|scratch\.dir|external\.identity)$/); if (st) return `[data-cb-${({ workload: 'workload', 'scratch.dir': 'dir', 'external.identity': 'identity' } as Record<string, string>)[st[1]]}]`;
     const v = p.match(/^values\.(.+)$/); if (v) return `[name="p.${CSS.escape(v[1])}"]`;
-    // a block's values the contract refuses ("configuration <name>: egressCIDRs.0 …", or "… at /egressCIDRs/0: …" from a
-    // schema with no parameters): the field of that key, or the first input of its list
-    const at = r.message.match(/\bconfiguration [\w.-]+(?: at \/([^:\s]*):|: ([A-Za-z_][\w.]*))/); const segs = at ? (at[1] !== undefined ? at[1].split('/') : at[2].split('.')) : [];
-    const k = CSS.escape(segs.filter((x) => x && !/^\d+$/.test(x)).join('.'));
+    // a block's values the contract refuses: the key inside them the refusal serves (field, R15-fields: egressCIDRs.0),
+    // the field of that key or the first input of its list
+    const k = CSS.escape((r.field ?? '').split('.').filter((x) => x && !/^\d+$/.test(x)).join('.'));
     return k ? `:is(input, select, textarea)[name="p.${k}"], [name="p.${k}"] :is(input, select, textarea)` : ''; };
-  const refusedOf = (n: CNode): Refusal[] => probe.plans.filter((p) => p.c.name === n.name || (p.c.name === (n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '')?.name : ''))).flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])]).filter((r) => n.kind === 'service' || r.message.includes(n.name));
+  const refusedOf = (n: CNode): Refusal[] => probe.plans.filter((p) => p.c.name === n.name || (p.c.name === (n.kind === 'offering' ? node(c, ownerOf(c, n.id) ?? '')?.name : ''))).flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])]).filter((r) => n.kind === 'service' || r.configuration === n.name);
   // R15-forms (RC05): a service's own fields (its start's workload, folder or identity, its interfaces) are judged by the
   // kernel's plan of the drawing's changes, the live check's answer: each refusal shows at the field its path names
   // (sbField), through the one validator, never a check of the builder's own
@@ -615,10 +614,10 @@
     return i === undefined ? '' : `if.${i}.${f[3]}`;
   };
 
-  // the block a refusal of the live check is about, which its Select opens: the configuration its message names (of the
+  // the block a refusal of the live check is about, which its Select opens: the configuration it serves (R15-fields: of the
   // service whose plan refused), else that service
   // (one per refusal of probe.errs, in its order: the call's own, then each plan's)
-  const refusedNode = (svcName: string, r: { message: string }) => { const svc = c.nodes.find((n) => n.kind === 'service' && n.name === svcName), m = r.message.match(/\bconfiguration ([\w.-]+)/); return (m && c.nodes.find((n) => n.kind === 'offering' && n.name === m[1] && ownerOf(c, n.id) === svc?.id)) || svc; };
+  const refusedNode = (svcName: string, r: { configuration?: string }) => { const svc = c.nodes.find((n) => n.kind === 'service' && n.name === svcName); return (r.configuration && c.nodes.find((n) => n.kind === 'offering' && n.name === r.configuration && ownerOf(c, n.id) === svc?.id)) || svc; };
   const refusedNodes = $derived([...(probe.refused ? [undefined] : []), ...probe.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => refusedNode(p.c.name ?? '', r)))]);
   const teamOf = (n: CNode) => n.owner || owners[n.name] || '';
   // R14-01 (RC85): a published service's owner, one field read by its owner line and its Remove alike, stated once
@@ -1291,9 +1290,9 @@
   const PV_START = 'pacto:pv-start:';
   const pvSince = $derived.by(() => { try { return pv ? localStorage.getItem(PV_START + pv.environment) ?? '' : ''; } catch { return ''; } });
   let pvErr = $state<Refusal | null>(null);
-  // a try the contract refuses at one block's values ("configuration <name>: …") opens that block's settings: the notice
-  // names the way forward, never a dead end
-  const pvFix = $derived.by(() => { const m = pvErr?.message.match(/\bconfiguration ([\w.-]+)(?: at [^:]*)?:/); return m ? c.nodes.find((x) => x.name === m[1]) : undefined; });
+  // a try the contract refuses at one block's values (its served configuration, R15-fields) opens that block's settings:
+  // the notice names the way forward, never a dead end
+  const pvFix = $derived(pvErr?.configuration ? c.nodes.find((x) => x.name === pvErr!.configuration) : undefined);
   let pvBusy = $state(false);
   let pvState = $state('');
   // Draft shows what you are building; Preview shows the same boxes live in the preview's temporary environment

@@ -70,7 +70,8 @@ describe('W28: refusals name a target and keep commands behind Code', () => {
     expect(refusalLine({ code: 'Odd', message: 'bad' })).not.toMatch(/Correct it and try again/);
   });
   it('moves a command the message names behind Code', () => {
-    const s = refusalSaid({ code: 'Odd', message: 'The cluster is unknown; run pacto cluster list to see them' });
+    // R15-fields: the command is the refusal's served cli, never taken out of the words; the sentence names the CLI
+    const s = refusalSaid({ code: 'Odd', message: 'The cluster is unknown; run pacto cluster list to see them', cli: 'pacto cluster list' });
     expect(s.cause).not.toMatch(/pacto /);
     expect(s.next.cli).toBe('pacto cluster list');
   });

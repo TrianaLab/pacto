@@ -315,7 +315,7 @@ func TestInterfaceKeywordRefusesARouteToNoInterface(t *testing.T) {
 		t.Fatalf("an interface with a port: %+v", errs)
 	}
 	errs := run(map[string]any{"interface": "rpc"}, api, contract.Interface{Name: "rpc", Type: "grpc"})
-	if len(errs) != 1 || errs[0].Code != string(refusal.RoutePortNotAnInterface) ||
+	if len(errs) != 1 || errs[0].Code != string(refusal.RoutePortNotAnInterface) || errs[0].Field != "interface" ||
 		errs[0].Message != "configuration database: interface: rpc is none of the service's interfaces with a port a http-route sends to. Next: name one of api" {
 		t.Fatalf("an interface with no port: %+v", errs)
 	}

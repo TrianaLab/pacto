@@ -68,10 +68,10 @@ export const objectAuditHref = (object: string, o: { digest?: string; env?: stri
 // scopeChip: the one chip a group's log carries (a domain's 33 services are "domain payments", never 33 chips)
 export const scopeChip = (s: Subject, label: string) => (s.group ? `${s.kind} ${label}` : label);
 
-// evidenceAbout: the limitations and notices a service's Changes tab shows, about that service only: one that names
-// another service's revision (name@sha256:...) belongs to that service's page
-export function evidenceAbout<T extends { message?: string }>(svc: string, items: readonly T[]): T[] {
-  return items.filter((x) => { const named = [...(x.message ?? '').matchAll(/([a-z0-9][a-z0-9._-]*)@sha256:/gi)].map((m) => m[1]); return !named.length || named.includes(svc); });
+// evidenceAbout: the limitations and notices a service's Changes tab shows, about that service only: one whose revision
+// is another service's (its served service field, pkg/fleet Limitation.service, R15-fields) belongs to that service's page
+export function evidenceAbout<T extends { service?: string }>(svc: string, items: readonly T[]): T[] {
+  return items.filter((x) => !x.service || x.service === svc);
 }
 
 // referrersOf (RC12): the referrers a figure counts are the served registry.referrers rows ('<kind> <digest>'), each dressed

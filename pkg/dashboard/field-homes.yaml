@@ -1742,6 +1742,9 @@ api:
     "caller.withGaps": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "category": {today: "FleetOverview", home: {page: my-work, section: attention}}
     "check": {today: "none", home: {page: my-work, section: attention}}
+    "fixRange": {today: "none", home: {page: my-work, section: attention}}
+    "minScore": {today: "parent: TodoRail", home: {page: my-work, section: attention}}
+    "score": {today: "parent: RenderDrill", home: {page: my-work, section: attention}}
     "code": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "entity": {container: its fields have their own entries}
     "entity.availability": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -2217,6 +2220,8 @@ api:
     "limitations": {container: its fields have their own entries}
     "limitations[].code": {today: "parent: FleetMetricsView", home: {page: runs, section: records}}
     "limitations[].message": {today: "parent: FleetMetricsView", home: {page: runs, section: records}}
+    "limitations[].namespace": {today: "none", home: {page: runs, section: records}}
+    "limitations[].service": {today: "none", home: {page: runs, section: records}}
     "limitations[].source": {today: "parent: FleetMetricsView", home: {page: runs, section: records}}
     "of": {today: "the Metrics change failure rate tile: N of M promotions", home: {page: runs, section: records}}
     "provenance": {today: "StatsStrip", home: {page: runs, section: records}}
@@ -2258,6 +2263,8 @@ api:
     "parts[].code": {today: "none", home: {page: service, section: status}}
     "parts[].count": {today: "none", home: {page: owner, section: status}}
     "parts[].field": {today: "parent: DrillCause", home: {page: service, section: status}}
+    "parts[].minScore": {today: "none", home: {page: service, section: status}}
+    "parts[].score": {today: "none", home: {page: service, section: status}}
     "parts[].drill": {today: "none", home: {page: service, section: status}}
     "parts[].name": {today: "none", home: {page: service, section: status}}
     "parts[].reason": {today: "none", home: {page: service, section: status}}

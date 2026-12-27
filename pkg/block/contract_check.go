@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"regexp"
+	"strconv"
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -46,9 +48,35 @@ func (k *Kernel) contractRefusals(ctx context.Context, spec KindSpec, p Plan) []
 		if known, ok := refusal.Parse(e.Code); ok {
 			code = known
 		}
-		out = append(out, *refusal.New(code, at, validation.InvalidAt(p.Name, at, e.Message)+"; fix "+at+" and plan again"))
+		r := refusal.New(code, at, validation.InvalidAt(p.Name, at, e.Message)+"; fix "+at+" and plan again")
+		r.Field = e.Field
+		out = append(out, *r)
 	}
 	return out
+}
+
+// configurationAt is a contract path into one configuration,
+// configurations[<index>], and the key inside its values when it names one.
+var configurationAt = regexp.MustCompile(`^configurations\[(\d+)\](?:\.values\.(.+))?`)
+
+// nameConfigurations sets, on each refusal of p whose path is inside one of
+// the contract's configurations, that configuration's name and the key
+// inside its values (R15-fields): a page opens the block and field from
+// these fields, never from the message.
+func nameConfigurations(p *Plan) {
+	c, _, err := contract.ParseDocument(p.Declarations)
+	if err != nil || c == nil {
+		return
+	}
+	for i, r := range p.Refusals {
+		m := configurationAt.FindStringSubmatch(r.Path)
+		if m == nil {
+			continue
+		}
+		if n, _ := strconv.Atoi(m[1]); n < len(c.Configurations) {
+			p.Refusals[i].Configuration, p.Refusals[i].Field = c.Configurations[n].Name, cmp.Or(r.Field, m[2])
+		}
+	}
 }
 
 // kernelBundles resolves a configuration ref through the kernel's

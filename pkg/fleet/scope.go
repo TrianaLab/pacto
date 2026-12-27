@@ -30,29 +30,20 @@ func NamespaceScopeLimitation(source string, names []string, hidden int) Limitat
 	}
 }
 
-// unreadablePhrase separates the source from the namespace in an unreadable
-// namespace limitation; unreadableNamespace reads it back.
-const unreadablePhrase = " could not read namespace "
-
 // NamespaceUnreadableLimitation names a namespace source could not read and
-// why, as a reason class (forbidden, not found or error).
+// why, as a reason class (forbidden, not found or error); the namespace is
+// its field, which every reader reads (R15-fields).
 func NamespaceUnreadableLimitation(source, namespace, reason string) Limitation {
 	return Limitation{
-		Code: LimitationK8sNamespaceUnreadable, Source: source,
-		Message: "source " + source + unreadablePhrase + namespace + ": " + reason,
+		Code: LimitationK8sNamespaceUnreadable, Source: source, Namespace: namespace,
+		Message: "source " + source + " could not read namespace " + namespace + ": " + reason,
 	}
 }
 
 // unreadableNamespace is the namespace an unreadable namespace limitation
-// names. ponytail: the namespace lives only in the prose, read back here;
-// a structured subject on Limitation would make it exact.
+// names, from its field.
 func unreadableNamespace(l Limitation) (string, bool) {
-	if l.Code != LimitationK8sNamespaceUnreadable {
-		return "", false
-	}
-	_, rest, ok := strings.Cut(l.Message, unreadablePhrase)
-	ns, _, _ := strings.Cut(rest, ":")
-	return ns, ok && ns != ""
+	return l.Namespace, l.Code == LimitationK8sNamespaceUnreadable && l.Namespace != ""
 }
 
 // joinNames joins names with commas and a final "and"; more than 4 show the

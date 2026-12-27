@@ -64,13 +64,11 @@ export const withoutAgentHints = (m: string) => m
   .replace(/\s*\(pacto_[a-z_]+\s*\{[^}]*\}\)/g, '')
   .replace(/\boci:\/\/[^\s,;)]+/g, 'the block');
 export function refusalSaid(r0: RefusalLike): Said {
-  let r = r0.message ? { ...r0, message: withoutAgentHints(r0.message) } : r0;
+  const r = r0.message ? { ...r0, message: withoutAgentHints(r0.message) } : r0;
   const code = r.code ?? '';
   const w = code ? wordOf(code) : undefined;
-  // W28 RC22: a command the server's message names ("run pacto cluster list") moves behind Code, never into the sentence
-  const cmd = (r.message ?? '').match(/[,;:]?\s*(?:then\s+)?(?:run|with|use|try)\s+`?(pacto\s[^.;`]+)`?/i);
-  if (cmd) r = { ...r, message: (r.message ?? '').replace(cmd[0], ''), cli: r.cli || cmd[1].replace(/\s+(?:to|so|and|for)\s.*$/, '').trim() };
-  // any other command the message names reads as the CLI, its exact form behind Code (W28)
+  // W28 RC22: a command the message names reads as the CLI in the sentence; its exact form is the refusal's served cli,
+  // behind Code (R15-fields: never taken out of the words)
   const msg = sentence(clean((r.message ?? '').replace(/`?pacto (?:block (?:plan|publish|list|get|preview|starter|drafts|test)|cluster [a-z]+|ci(?: [a-z]+)?|publish|delivery [a-z]+|fleet [a-z]+|mcp|migrate|init|validate|verify)\b`?/g, 'the CLI'), code));
   if (!w && (!code || NO_REFUSAL.test(code)) && (!msg || /^(TypeError: )?(Failed to fetch|NetworkError|Load failed)/i.test(r.message ?? ''))) return { cause: NO_ANSWER + '.', next: { text: 'Try again in a moment' } };
   const field = r.path && !/[:/]/.test(r.path) ? words(r.path.split('.').pop()!) : '';
