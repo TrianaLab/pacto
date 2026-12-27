@@ -123,7 +123,6 @@ export const REGISTRY = {
   'metric.blocked': { served: true, scope: 'view', read: 'facts', what: 'changes a gate blocked in the window and scope' },
   'metric.breaking': { served: true, scope: 'view', read: 'facts', what: 'changes a diff or impact run caught BREAKING in the window and scope' },
   'metric.breakingByService': { served: true, scope: 'view', read: 'facts', what: 'the services whose changes Pacto caught BREAKING in the window, most first, with how many' },
-  'metric.verdictsByBucket': { served: true, scope: 'view', read: 'facts', what: 'the window\'s gate verdicts per day or week: clear, unverified and blocked, as the tiles count them' },
   'metric.consumersProtected': { served: true, scope: 'view', read: 'facts', what: 'consumers the blocked changes of the window held back, one row per consumer' },
   'metric.consumersUnchecked': { served: true, scope: 'view', read: 'facts', what: 'consumers of the blocked changes no impact run could check, one row per consumer' },
   'metric.clear': { served: true, scope: 'view', read: 'facts', what: 'changes whose newest gate verdict is clear, in the window and scope' },

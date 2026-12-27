@@ -130,7 +130,6 @@
  "metric.leadTime",
  "metric.promotions",
  "metric.unverified",
- "metric.verdictsByBucket",
  "object.owner",
  "offering.consumers",
  "offering.runsIn",

@@ -317,8 +317,8 @@ func TestStatsWindowTotalsAreFacts(t *testing.T) {
 	}
 }
 
-// samePerBucket holds the Metrics page's per-bucket verdicts and its services caught BREAKING, both served facts
-// (metric.verdictsByBucket, metric.breakingByService), to the stats answer's buckets and service rows in the same scope:
+// samePerBucket holds the Metrics page's per-bucket verdicts (metric.clear, .unverified and .blocked over each bucket)
+// and its services caught BREAKING (metric.breakingByService) to the stats answer's buckets and service rows in the same scope:
 // the weekly bars and the tile above them read one definition, and so do the services list and the BREAKING figure.
 func samePerBucket(t *testing.T, get func(string, any), what string, stats, factQ url.Values) {
 	t.Helper()
@@ -349,26 +349,28 @@ func samePerBucket(t *testing.T, get func(string, any), what string, stats, fact
 		get("/api/stats?"+q.Encode(), &st)
 		svcs = append(svcs, st.Services...)
 	}
-	factQ.Set("keys", "metric.verdictsByBucket,metric.breakingByService")
+	// each bucket's verdicts are metric.clear, .unverified and .blocked over that bucket (window 90d/<n>)
+	for i, b := range st.Buckets {
+		var want [3]int
+		if b.Metrics != nil {
+			want = [3]int{b.Metrics.Gates.Clear, b.Metrics.Gates.Unverified, b.Metrics.Gates.Blocked}
+		}
+		bq := url.Values{}
+		for k, v := range factQ {
+			bq[k] = v
+		}
+		bq.Set("keys", "metric.clear,metric.unverified,metric.blocked")
+		bq.Set("window", "90d/"+strconv.Itoa(i))
+		var a facts.Answer
+		get("/api/facts?"+bq.Encode(), &a)
+		if got := [3]int{a.Facts[0].Total, a.Facts[1].Total, a.Facts[2].Total}; got != want {
+			t.Errorf("%s: bucket %d (%s) verdicts %v, the stats answer's %v", what, i, b.Since.UTC().Format(time.RFC3339), got, want)
+		}
+	}
+	factQ.Set("keys", "metric.breakingByService")
 	factQ.Set("rows", "-1")
 	var a facts.Answer
 	get("/api/facts?"+factQ.Encode(), &a)
-	var buckets []string
-	for _, b := range st.Buckets {
-		var g [3]int
-		if b.Metrics != nil {
-			g = [3]int{b.Metrics.Gates.Clear, b.Metrics.Gates.Unverified, b.Metrics.Gates.Blocked}
-		}
-		buckets = append(buckets, fmt.Sprintf("%s %d %d %d", b.Since.UTC().Format(time.RFC3339), g[0], g[1], g[2]))
-	}
-	var got []string
-	for _, r := range a.Facts[0].Rows {
-		f := strings.Split(r, "\t")
-		got = append(got, f[0]+" "+strings.Join(f[2:], " "))
-	}
-	if !slices.Equal(got, buckets) {
-		t.Errorf("%s: metric.verdictsByBucket %q, the stats answer's buckets %q", what, got, buckets)
-	}
 	var broke []string
 	for _, r := range svcs {
 		if n := r.Metrics.BreakingCaught.Distinct; n > 0 {
@@ -376,7 +378,7 @@ func samePerBucket(t *testing.T, get func(string, any), what string, stats, fact
 		}
 	}
 	slices.Sort(broke)
-	served := slices.Sorted(slices.Values(a.Facts[1].Rows))
+	served := slices.Sorted(slices.Values(a.Facts[0].Rows))
 	if !slices.Equal(served, broke) {
 		t.Errorf("%s: metric.breakingByService %q, the stats answer's services %q", what, served, broke)
 	}

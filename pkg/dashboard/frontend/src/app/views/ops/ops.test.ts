@@ -76,15 +76,17 @@ describe('Metrics', () => {
     const v = [...document.querySelectorAll('.kpi .v')].map((x) => x.textContent);
     // four key figures: time to prod, change failure rate, changes stopped, promotions
     expect(v).toEqual(['Unknown', 'Unknown', 'Unknown', 'Unknown']);
-    // the bars are the served metric.verdictsByBucket (RC13): unread, no bar is drawn from the stats answer's buckets
+    // the bars are metric.clear, .unverified and .blocked over each bucket (RC13): unread, no bar is drawn from the stats
+    // answer's buckets
     expect(document.querySelector('a[href^="#/metrics/runs"]')).toBeNull();
-    // served, a bucket with no verdict draws no bar; the one with verdicts links each to its run records
+    // served, each bucket links each verdict it counts to its run records (here every bucket reads the same answer)
     unmount(app); app = undefined; document.body.innerHTML = '';
-    serveFacts({ 'metric.verdictsByBucket': { total: 2, known: true, rows: ['2026-11-16T10:00:00Z\t2026-11-23T10:00:00Z\t2\t0\t1', '2026-11-23T10:00:00Z\t2026-11-30T10:00:00Z\t0\t0\t0'], unit: 'bucket' } });
+    const F = (total: number) => ({ total, known: true, rows: Array.from({ length: total }, (_, i) => `r${i}`), unit: 'change' });
+    serveFacts({ 'metric.clear': F(2), 'metric.unverified': F(0), 'metric.blocked': F(1) });
     app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics') } });
     flushSync();
     await settle();
-    expect([...document.querySelectorAll('a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked', '#/metrics/runs?window=90&week=0&verdict=blocked']);
+    expect([...document.querySelectorAll('svg a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked', '#/metrics/runs?window=90&week=1&verdict=clear', '#/metrics/runs?window=90&week=1&verdict=blocked']);
   });
 
   it('lays every chart out in the grid with no More details fold, and answers the lead time from the tile\'s served fact (RC13)', async () => {

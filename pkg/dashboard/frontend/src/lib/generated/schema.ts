@@ -19231,8 +19231,8 @@ export interface operations {
                 service?: string;
                 /** @description With service: one data box of it, a metric over that box's own runs */
                 configuration?: string;
-                /** @description A metric's window (default 30d); 1d is the last 24 hours; month is the calendar month to date, from its first day in UTC */
-                window?: "1d" | "7d" | "30d" | "90d" | "month";
+                /** @description A metric's window (default 30d); 1d is the last 24 hours; month is the calendar month to date, from its first day in UTC; <window>/<n> is its n-th bucket, oldest first (a day of 7d, else a week), as the stats answer's buckets part it */
+                window?: string;
                 /** @description Rows each fact lists, -1 for every row; total always counts them all */
                 rows?: number;
                 /** @description The first row each fact lists: a list under a figure pages the rows of that same answer */

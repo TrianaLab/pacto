@@ -18,6 +18,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -206,10 +207,9 @@ var defs = map[string]Def{
 	"metric.breaking":           {Unit: "breaking change", Scopes: ciScopes, rows: metric("breaking")},
 	"metric.consumersProtected": {Unit: "consumer", Scopes: metricScopes, rows: metric("consumersProtected")},
 	"metric.consumersUnchecked": {Unit: "consumer", Scopes: metricScopes, rows: metric("consumersUnchecked")},
-	// RC13 (lane factunion debt): the window's gate verdicts per bucket (a day of a 7-day window, else a week, the stats
-	// answer's bucketing: stats.Buckets), each counted as metric.clear, .unverified and .blocked count the window, so a
-	// weekly bar and a tile read one definition; and the services whose changes Pacto caught BREAKING, most first
-	"metric.verdictsByBucket":  {Unit: "bucket", Scopes: metricScopes, rows: metric("verdictsByBucket")},
+	// RC13 (lane factunion debt): the services whose changes Pacto caught BREAKING, most first, each with how many; a
+	// window's bucket (a day of a 7-day window, else a week: window <window>/<n>, metricWindow) is a window of every
+	// metric, so a weekly bar is metric.blocked over its week, never a second count beside the tile's
 	"metric.breakingByService": {Unit: "service", Scopes: ciScopes, rows: metric("breakingByService")},
 }
 
@@ -746,8 +746,22 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 	}
 }
 
-// metricWindow is the window a metric is read over, as of now.
+// metricWindow is the window a metric is read over, as of now: <window>/<n> is the n-th bucket of the window, oldest
+// first, as the stats answer parts it (stats.Buckets: days of a 7-day window, else weeks), so a chart's bar per bucket
+// is the metric over that bucket.
 func metricWindow(since string, now time.Time) (stats.Window, error) {
+	if base, n, ok := strings.Cut(since, "/"); ok {
+		w, err := metricWindow(base, now)
+		if err != nil {
+			return w, err
+		}
+		bs := stats.Buckets(w)
+		i, err := strconv.Atoi(n)
+		if err != nil || i < 0 || i >= len(bs) {
+			return stats.Window{}, fmt.Errorf("window %s: the %s window has buckets 0 to %d", since, base, len(bs)-1)
+		}
+		return bs[i], nil
+	}
 	if since == "month" { // the calendar month to date, from its first day in UTC (the stats answer's month)
 		since = time.Date(now.UTC().Year(), now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
 	}
@@ -759,8 +773,6 @@ func metricBehind(p *stats.Prepared, w stats.Window, name, env string) ([]string
 	switch name {
 	case "consumersProtected", "consumersUnchecked":
 		return consumerRows(p, w, name == "consumersUnchecked", env)
-	case "verdictsByBucket":
-		return verdictRows(p, w, env), nil, nil
 	case "breakingByService":
 		return breakingRows(p, w), nil, nil
 	}
@@ -799,20 +811,6 @@ func consumerRows(p *stats.Prepared, w stats.Window, unknown bool, env string) (
 		}
 	}
 	return rows, nil, nil
-}
-
-// verdictRows is one row per bucket of w: "<since>\t<until>\t<clear>\t<unverified>\t<blocked>", each count the records
-// metric.clear, .unverified and .blocked list over that bucket (RFC 3339 times, UTC).
-func verdictRows(p *stats.Prepared, w stats.Window, env string) []string {
-	n := func(b stats.Window, m string) int {
-		recs, _ := p.Behind(stats.Query{Window: b}, m, env) // ponytail: Behind errs only on a metric name it does not know
-		return len(recs)
-	}
-	var rows []string
-	for _, b := range stats.Buckets(w) {
-		rows = append(rows, fmt.Sprintf("%s\t%s\t%d\t%d\t%d", b.Since.UTC().Format(time.RFC3339), b.Until.UTC().Format(time.RFC3339), n(b, "clear"), n(b, "unverified"), n(b, "blocked")))
-	}
-	return rows
 }
 
 // breakingRows is "<service>: <changes caught BREAKING>" for every service metric.breaking lists a change of, most first,

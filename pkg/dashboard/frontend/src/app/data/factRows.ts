@@ -181,10 +181,3 @@ export const observedOfRow = (r: Row) => {
   const [env = '', comp = '', key = ''] = txt(r).split('\t');
   return { env, comp: comp || 'Unknown', key, ns: key.split('/')[1] ?? '' };
 };
-// a bucket row of metric.verdictsByBucket: "<since>\t<until>\t<clear>\t<unverified>\t<blocked>" (RFC 3339 times), each count
-// the bucket's metric.clear, .unverified and .blocked; days: the days it spans, as the stats answer's bucket says them
-export const verdictBucketOfRow = (r: Row) => {
-  const [since = '', until = '', c, u, b] = txt(r).split('\t');
-  const d = (Date.parse(until) - Date.parse(since)) / 86400000;
-  return { since, until, days: Number.isFinite(d) ? Math.max(1, Math.ceil(d)) : undefined, c: num(c), u: num(u), b: num(b) };
-};

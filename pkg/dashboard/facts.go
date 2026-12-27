@@ -23,7 +23,7 @@ type factsInput struct {
 	Object  string `query:"object" doc:"The entity an object fact is about: a team's owner key, a domain, a cluster"`
 	Service string `query:"service" doc:"A service's name: its slice of a To do (todo.*)"`
 	Config  string `query:"configuration" maxLength:"253" doc:"With service: one data box of it, a metric over that box's own runs"`
-	Window  string `query:"window" enum:"1d,7d,30d,90d,month" doc:"A metric's window (default 30d); 1d is the last 24 hours; month is the calendar month to date, from its first day in UTC"`
+	Window  string `query:"window" pattern:"^(1d|7d|30d|90d|month)(/[0-9]{1,2})?$" doc:"A metric's window (default 30d); 1d is the last 24 hours; month is the calendar month to date, from its first day in UTC; <window>/<n> is its n-th bucket, oldest first (a day of 7d, else a week), as the stats answer's buckets part it"`
 	Rows    int    `query:"rows" minimum:"-1" default:"100" doc:"Rows each fact lists, -1 for every row; total always counts them all"`
 	Offset  int    `query:"offset" minimum:"0" doc:"The first row each fact lists: a list under a figure pages the rows of that same answer"`
 }

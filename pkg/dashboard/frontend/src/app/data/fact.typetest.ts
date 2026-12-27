@@ -46,7 +46,7 @@ export const failures = stats.delivery.changeFailures;
 export const protectedN = stats.totals?.consumersProtected.count;
 // @ts-expect-error the changes caught BREAKING are metric.breaking
 export const breaking = stats.totals?.breakingCaught.distinct;
-// @ts-expect-error a bucket's verdicts are metric.verdictsByBucket, the tiles' own definition per week
+// @ts-expect-error a bucket's verdicts are metric.clear, .unverified and .blocked over its bucket (window <window>/<n>)
 export const weekly = stats.buckets?.[0]?.metrics?.gates.blocked;
 // @ts-expect-error a service's changes caught BREAKING are metric.breakingByService
 export const perService = stats.services?.[0]?.metrics.breakingCaught.distinct;
