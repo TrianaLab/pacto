@@ -115,7 +115,7 @@ export function listPropsOf(src: string): Set<string> {
     if (!root) return;
     if (props.has(root)) lists.add(root);
     // ... that the value walks (p.map(..), p.filter(..), f(p), [...p]), never one it only reads a field of (lead.prog.done)
-    else if (defs.has(root)) for (const p of props) { const q = p.replace(/\$/g, '\\$'); if (!plain.has(p) && new RegExp(`(?<![.\\w$])${q}\\??\\.(?:map|filter|flatMap|slice|reduce|forEach|entries|keys|values|sort|find)\\(|[(,]\\s*${q}\\s*[,)]|\\.\\.\\.${q}(?![\\w$])|(?<![.\\w$])${q}\\s*\\?\\?`).test(defs.get(root)!)) lists.add(p); }
+    else if (defs.has(root)) for (const p of props) { const q = esc(p); if (!plain.has(p) && new RegExp(`(?<![.\\w$])${q}\\??\\.(?:map|filter|flatMap|slice|reduce|forEach|entries|keys|values|sort|find)\\(|[(,]\\s*${q}\\s*[,)]|\\.\\.\\.${q}(?![\\w$])|(?<![.\\w$])${q}\\s*\\?\\?`).test(defs.get(root)!)) lists.add(p); }
   });
   return lists;
 }
@@ -150,7 +150,7 @@ export function listOffences(f: string, src: string, lists: Map<string, Set<stri
   // what a list iterates, the bodies of its callbacks that take an argument left out (a thunk, $derived.by(() => ..), stays): rows a predicate reads (left = offs.filter((o) => !rows.includes(o)))
   // are not the list
   const outer = (src: string) => { let out = '', depth = 0, skip = -1; for (let i = 0; i < src.length; i++) { const c = src[i]; if (skip < 0 && c === '=' && src[i + 1] === '>' && !/\(\s*\)\s*$/.test(src.slice(0, i))) { skip = depth; i++; continue; } if (c === '(' || c === '[' || c === '{') depth++; if (c === ')' || c === ']' || c === '}') { depth--; if (skip >= 0 && depth < skip) skip = -1; } if (skip >= 0 && c === ',' && depth === skip) skip = -1; if (skip < 0) out += c; } return out; };
-  const ofRows = (src0: string) => { const src = outer(src0); return /(?<![\w$])fact\([^)]*\)\s*\.rows(?!\s*\[|\.(?:length|includes|some|every|indexOf|find)\b)/.test(src) || [...factNames].some((k) => new RegExp(`(?<![.\\w$])${k.replace(/\$/g, '\\$')}\\??\\.rows(?!\\s*\\[|\\.(?:length|includes|some|every|indexOf|find)\\b)`).test(outer(reads(src0, defs, k)))); };
+  const ofRows = (src0: string) => { const src = outer(src0); return /(?<![\w$])fact\([^)]*\)\s*\.rows(?!\s*\[|\.(?:length|includes|some|every|indexOf|find)\b)/.test(src) || [...factNames].some((k) => new RegExp(`(?<![.\\w$])${esc(k)}\\??\\.rows(?!\\s*\\[|\\.(?:length|includes|some|every|indexOf|find)\\b)`).test(outer(reads(src0, defs, k)))); };
   // a FactList, or a component that hands its own k to one (kit/Waffle): it pages the fact k names
   const isList = (u: N) => u.type === 'Component' && pagers.has(u.name as string);
   const inList = (up: N[]) => up.some(isList);
@@ -190,7 +190,6 @@ export function listOffences(f: string, src: string, lists: Map<string, Set<stri
   const FACT = /(?<![\w$])fact\(/;
   // drawn: the facts an expression draws as a number: a fact (a fact() call, a name bound to one, a helper's call that
   // returns one) whose total it reads, directly (F.total) or through a helper that reads its argument's total (kn(F))
-  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const drawn = (src: string, caption = false): string[] => {
     const got = new Set<string>(), cands = new Set<string>();
     for (const m of src.matchAll(/(?<![\w$.])fact\([^()]*(?:\([^()]*\)[^()]*)*\)/g)) cands.add(m[0]);
@@ -275,7 +274,7 @@ export function listOffences(f: string, src: string, lists: Map<string, Set<stri
   };
   // own: a list over the rows of a fact the region's figure draws: one answer, its count and its rows (whether it is
   // paged is the rule below's: a fact's rows are listed by FactList alone, or as the one page a read with rows: asked for)
-  const own = (src: string, Xs: string[]) => Xs.some((X) => /^[A-Za-z_$][\w$]*$/.test(X) && new RegExp(`(?<![.\\w$])${X.replace(/\$/g, '\\$')}\\??\\.rows\\b`).test(reads(src, defs, X)));
+  const own = (src: string, Xs: string[]) => Xs.some((X) => /^[A-Za-z_$][\w$]*$/.test(X) && new RegExp(`(?<![.\\w$])${esc(X)}\\??\\.rows\\b`).test(reads(src, defs, X)));
   const regions = new Map<unknown, { nodes: N[]; what: string; Xs: Set<string> }>();
   walk(ast.fragment, (e, up) => {
     if (inList(up)) return;
@@ -516,6 +515,11 @@ export function toneOffences(f: string, src: string): string[] {
 // {#if} an if, an {#each} a for over its items, a snippet an arrow over its parameters, an {@const} a const), so a read in
 // markup (m.envs, t.name in an {#each} of m.targets) resolves to the member of the type it reads
 const TPL = new Set(['Fragment', 'Text', 'Comment', 'ExpressionTag', 'HtmlTag', 'ConstTag', 'DebugTag', 'RenderTag', 'AttachTag', 'RegularElement', 'Component', 'SvelteElement', 'SvelteComponent', 'SvelteSelf', 'SlotElement', 'TitleElement', 'SvelteHead', 'SvelteBody', 'SvelteWindow', 'SvelteDocument', 'SvelteFragment', 'SvelteBoundary', 'SvelteOptions', 'IfBlock', 'EachBlock', 'AwaitBlock', 'KeyBlock', 'SnippetBlock', 'Attribute', 'SpreadAttribute', 'BindDirective', 'ClassDirective', 'StyleDirective', 'OnDirective', 'UseDirective', 'TransitionDirective', 'AnimateDirective', 'LetDirective']);
+// esc: a name read into a RegExp, every metacharacter escaped (a $ in an identifier included), never only its $
+const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// quoted: a string written into the TypeScript text asTs builds, as a literal that ends nowhere but at its own quote (JSON's
+// quoting, with <, >, / and the two line separators escaped too)
+const quoted = (x: unknown) => JSON.stringify(String(x)).replace(/[<>/\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 function asTs(src: string): string {
   const ast = parse(src, { modern: true }) as unknown as N;
   const t = (n: N) => src.slice(n.start, n.end);
@@ -533,16 +537,16 @@ function asTs(src: string): string {
       // a component is a call of its props: a value handed to one flows into the type its props declare, a snippet it is
       // handed is typed by the props it fills ({#snippet row(t)} in a PagedList of m.targets reads a target)
       case 'Component': {
-        const val = (v: unknown) => (v === true ? 'true' : Array.isArray(v) ? (v.length === 1 && (v[0] as N).type === 'ExpressionTag' ? `(${t((v[0] as N).expression as N)})` : `[${(v as N[]).map((x) => (x.type === 'Text' ? JSON.stringify(x.data) : `(${t(x.expression as N)})`)).join(', ')}].join('')`) : `(${t((v as N).expression as N)})`);
+        const val = (v: unknown) => (v === true ? 'true' : Array.isArray(v) ? (v.length === 1 && (v[0] as N).type === 'ExpressionTag' ? `(${t((v[0] as N).expression as N)})` : `[${(v as N[]).map((x) => (x.type === 'Text' ? quoted(x.data) : `(${t(x.expression as N)})`)).join(', ')}].join('')`) : `(${t((v as N).expression as N)})`);
         const props: string[] = [], rest: string[] = [];
         for (const a of o.attributes as N[]) {
-          if (a.type === 'Attribute') props.push(`${JSON.stringify(a.name)}: ${val(a.value)}`);
+          if (a.type === 'Attribute') props.push(`${quoted(a.name)}: ${val(a.value)}`);
           else if (a.type === 'SpreadAttribute') props.push(`...(${t(a.expression as N)})`);
-          else if (a.type === 'BindDirective') props.push(`${JSON.stringify(a.name)}: (${t(a.expression as N)})`);
+          else if (a.type === 'BindDirective') props.push(`${quoted(a.name)}: (${t(a.expression as N)})`);
           else rest.push(emit(a));
         }
         const kids = ((o.fragment as N).nodes as N[]);
-        for (const k of kids) if (k.type === 'SnippetBlock') props.push(`${JSON.stringify(t(k.expression as N))}: (${((k.parameters as N[]) ?? []).map(t).join(', ')}) => {\n${emit(k.body)}\n}`);
+        for (const k of kids) if (k.type === 'SnippetBlock') props.push(`${quoted(t(k.expression as N))}: (${((k.parameters as N[]) ?? []).map(t).join(', ')}) => {\n${emit(k.body)}\n}`);
         const other = kids.filter((k) => k.type !== 'SnippetBlock' && !(k.type === 'Text' && !String(k.data).trim()));
         if (other.length) props.push(`children: () => {\n${emit(other)}\n}`);
         return `${rest.join('\n')}\n${o.name}(null as any, { ${props.join(',\n')} });`;

@@ -19,7 +19,9 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
 const production = (rel: string) => !/\.test\.|\.testkit\.|(^|\/)testdata\//.test(rel);
 
 // comments say what a rule is, in words that may name the very patterns: they are no code
-const code = (src: string) => src.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+// a removal runs until nothing is left to remove, so a comment cut out of another never leaves one standing (<!-<!---->->)
+const stripAll = (s: string, re: RegExp) => { for (let p = ''; p !== s; ) { p = s; s = s.replace(re, ''); } return s; };
+const code = (src: string) => stripAll(stripAll(src, /<!--[\s\S]*?-->/g), /\/\*[\s\S]*?\*\//g).replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 
 const RULES: [name: string, re: RegExp][] = [
   ['numeric collation', /localeCompare\([^\n]*numeric|Collator\([^\n]*numeric/],

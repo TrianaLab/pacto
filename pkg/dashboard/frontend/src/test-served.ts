@@ -10,7 +10,8 @@ import { asRows } from './app/data/facts.testkit.ts';
 export type AttRead = Omit<AttInput, 'served'> & Partial<Pick<AttInput, 'served'>>;
 // rowOf: the row todoKeyOfRow names key by
 const rowOf = (g: Group, key: string) => {
-  const row = key.replace(g === 'fix' ? /^fix:/ : g === 'review' ? /^draft:/ : /^$/, '');
+  const prefix = g === 'fix' ? /^fix:/ : g === 'review' ? /^draft:/ : null;
+  const row = prefix ? key.replace(prefix, '') : key;
   if (todoKeyOfRow(g, row as never) !== key) throw new Error(`no ${g} row names the item ${key}`);
   return row;
 };

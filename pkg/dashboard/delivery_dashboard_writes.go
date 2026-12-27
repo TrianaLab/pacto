@@ -130,7 +130,10 @@ func (s *Server) deliveryDay2Facts(ctx context.Context, in *day2FactsInput) (*da
 			running := int(*q.Replicas)
 			nq.Running = &running
 		}
-		out.Body.Max = int32(nq.MaxReplicas())
+		// MaxReplicas never exceeds the bound; the check says so where the value narrows to the wire's int32
+		if m := nq.MaxReplicas(); m >= 0 && m <= delivery.MaxReplicas {
+			out.Body.Max = int32(m)
+		}
 	}
 	return out, nil
 }
