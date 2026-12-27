@@ -23,7 +23,7 @@
   // prefilled from the published block), into the shared ladder draft the unsaved changes bar publishes.
   import Gico from './Gico.svelte';
   import { mFHref, PATH_HREF, type MapX } from './delivery.ts';
-  import { stepGates, knownGates, gatesSaid, type StepGatesRead } from '../../data/delivery.ts';
+  import { stepGates, knownGates, gatesOfStep, gatesSaid, type StepGatesRead } from '../../data/delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { gateName, MAP_WORDS, advIds } from '../../kit/vocab.ts';
@@ -31,7 +31,7 @@
   import DelMenu from '../../kit/DelMenu.svelte';
   import type { DelItem } from '../../kit/del.ts';
   import { closeDialog } from '../../ui.svelte.ts';
-  import type { Gate, Rung } from '../../data/api/delivery.ts';
+  import type { Gate, Rung, Ladder, MapLadder } from '../../data/api/delivery.ts';
   import { vulnWords, sevWords, scanAgeWords, ruleSaid } from '../../data/delivery.ts';
   import { mapPlan, mapCount } from '../../data/builder/mapReview.ts';
   import { readMap, edLoad, edSave, gateEdit, gateLift, slugName, type EditRule } from '../../data/delivery.ts';
@@ -76,7 +76,7 @@
   const stepLads = $derived(r && from ? L.filter((l) => (!lad || l.id === lad) && l.path.some((x, i) => i && x === r.id && l.path[i - 1] === from)) : []);
   // (round 3, item 9) a ladder's gates on this step: the served ladder.checks (data/delivery.ts stepGates); a draft of the map
   // draws its own, which nobody has published yet
-  const gatesOn = (l: { name: string; gates: Record<string, Gate[]> }): StepGatesRead => gatesAt(l, from, r?.id ?? '');
+  const gatesOn = (l: Ladder | MapLadder): StepGatesRead => gatesAt(l, from, r?.id ?? '');
   // what one gate holds on this step, as the server counts it: the changes its step judgement fails or waits on (holds)
   // a count the server did not write is unknown, as is a gate Pacto cannot judge that holds none it can see (RC60)
   const heldOf = (x: Gate): string => (x.holds == null || (gateUnknown(x) && !x.holds) ? 'unknown' : String(x.holds));
@@ -96,7 +96,7 @@
   // RC60/RC10 (lane factunion debt): a step's gates come from one reader, gatesAt: the draft's own (known by construction)
   // while a draft is open, else the served step's (stepGates, pkg/facts ladder.checks). A step whose gates are still read or
   // that Pacto cannot tell is never a step without this gate: Where it is used says so
-  const gatesAt = (l: { name: string; gates: Record<string, Gate[]> }, a: string, b: string): StepGatesRead => (DG ? knownGates(l.gates[`${a}>${b}`] ?? []) : stepGates(l.name, a, b));
+  const gatesAt = (l: Ladder | MapLadder, a: string, b: string): StepGatesRead => gatesOfStep(l, a, b);
   const steps = $derived(G ? L.flatMap((l) => l.path.slice(1).map((b, i) => ({ l, a: l.path[i], b, gs: gatesAt(l, l.path[i], b) }))) : []);
   const uses = $derived(G ? steps.flatMap(({ l, a, b, gs }) => { const x = gs.state === 'known' ? gs.gates.find((y) => y.type === G.type) : undefined; return x ? [{ key: `${l.id}:${a}>${b}`, lid: l.id, name: l.name, a, b, g: x }] : []; }) : []);
   const usesOpen = $derived(steps.some((s) => s.gs.state !== 'known'));

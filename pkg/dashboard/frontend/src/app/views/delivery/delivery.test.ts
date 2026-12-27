@@ -5,7 +5,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { forget } from '../../data/core.ts';
 import { serveFacts } from '../../data/facts.testkit.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, readAutonomy, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
+import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, mapGatesOf, gateLabel, historyOf, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, readAutonomy, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf, withHandover } from '../../data/api/decision.ts';
 import { localStamp } from '../../kit/kit.ts';
 import DlvDecision from './DlvDecision.svelte';
@@ -98,7 +98,8 @@ describe('the Delivery data layer', () => {
     expect(rungs.map((r) => r.id)).toEqual(['dev', 'staging', 'data', 'prod', 'lab']);
     expect(rungs.find((r) => r.id === 'prod')!.ups).toEqual(['staging', 'data']);
     expect(rungs.find((r) => r.id === 'data')!.source).toBe('inferred');
-    expect(ladders[0].gates['staging>prod'].map((g) => g.label)).toEqual(['readiness 70', 'approval']);
+    expect(ladders[0]).not.toHaveProperty('gates');
+    expect(mapGatesOf(ENV)[ladders[0].id]['staging>prod'].map((g) => g.label)).toEqual(['readiness 70', 'approval']);
   });
 
   it('keeps one target per place at its worst state, and never counts an unknown one as current', () => {
@@ -166,10 +167,17 @@ describe('the Delivery data layer', () => {
     spy.mockRestore();
   });
 
-  it('shows the environments and ladders as read in the Code view, with each step\'s gates', () => {
-    const t = ladderCode(modelOf(ENV, INBOX)).files[0].text;
+  it('shows the environments and ladders as read in the Code view, with each step\'s gates as the step\'s one evaluation serves them (RC60, RC10)', async () => {
+    const gr = (type: string, group: string) => new URLSearchParams({ type, state: 'clear', rule: type, platform: String(group === 'platform'), stages: '2', holds: '0', group }).toString();
+    // the served step lists person only: the environments read's readiness gate on that step is no source of the Code view
+    serveFacts({ 'ladder.checks|||||dev → staging → prod/staging>prod': { total: 1, known: true, unit: 'gate', rows: [gr('person', 'services')] } });
+    const M = modelOf(ENV, INBOX);
+    expect(ladderCode(M).files[0].text).toContain('      dev -> staging: being read\n');
+    await settleFacts();
+    const t = ladderCode(M).files[0].text;
     expect(t).toContain('# The environments and ladders as Pacto read them, as of 2026-11-30T10:00:00Z\nenvironments:\n  - name: dev\n');
-    expect(t).toContain('      staging -> prod:\n        - readiness\n        - person');
+    expect(t).toContain('      staging -> prod:\n        - person\n');
+    expect(t, 'a step Pacto cannot tell says so, never no gate').toContain('      dev -> staging: unknown\n');
   });
 
   it('offers the seed the installation settings give, while no platform map is published, as the declaration to publish', () => {
@@ -205,8 +213,8 @@ describe('the Delivery data layer', () => {
     expect(gateLabel('waves', { waves: 3 })).toBe('rollout');
     expect(gateLabel('budget', { budgetMin: 25 })).toBe('rollout');
     // a vulnerability gate keeps the state the server judged from the signed scans
-    const L = graphOf({ ...ENV, ladders: [{ ...ENV.ladders![0], segments: [{ from: 'dev', to: 'staging', stages: 1, gates: [gate('vuln', 'no confirmed critical vulnerability', 'clear')] }] }] } as DeliveryEnvironments).ladders[0];
-    expect(L.gates['dev>staging'][0]).toMatchObject({ label: 'vulnerabilities', state: 'clear' });
+    const E = { ...ENV, ladders: [{ ...ENV.ladders![0], segments: [{ from: 'dev', to: 'staging', stages: 1, gates: [gate('vuln', 'no confirmed critical vulnerability', 'clear')] }] }] } as DeliveryEnvironments;
+    expect(mapGatesOf(E)[ENV.ladders![0].id]['dev>staging'][0]).toMatchObject({ label: 'vulnerabilities', state: 'clear' });
   });
 
 

@@ -28,7 +28,7 @@ const ENV = { asOf: '2026-12-18T10:00:00Z', completeness: 'complete', moving: []
   environments: [{ environment: 'test', namespace: 'test', service: 'hooks', stage: 'hooks', version: '1.9.0' }, { environment: 'prod', namespace: 'prod', service: 'hooks', stage: 'hooks', version: '1.8.0', held: 1 }] } as never;
 const op = (verdicts: object[], status: object = { phase: 'Held' }) => ({ operation: { metadata: { namespace: 'prod', name: 'hooks-1-9-0' }, spec: { type: 'delivery.pacto.trianalab.io/promote', stage: 'hooks', actor: { user: 'promoter' } },
   status: { plan: { toVersion: '1.9.0', verdicts, floor: { owners: ['payments'] } }, ...status } }, actions: ['approve', 'reject'], environment: 'prod' }) as never;
-const strip = () => put(SvcLadder, { m: { name: 'hooks', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates: modelOf(ENV, null).ladders[0].gates }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: true, unknown: false, ver: '1.8.0' }], from: 'stages', why: '' } } });
+const strip = () => put(SvcLadder, { m: { name: 'hooks', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'] }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: true, unknown: false, ver: '1.8.0' }], from: 'stages', why: '' } } });
 
 async function surfaces(A: never) {
   const M = modelOf(ENV, null);

@@ -16,7 +16,7 @@
   import { MAP_WORDS } from '../../kit/vocab.ts';
   import TokChip from './TokChip.svelte';
   import { mFHref, PATH_HREF, type MapX } from './delivery.ts';
-  import { stepGates, knownGates, type StepGatesRead } from '../../data/delivery.ts';
+  import { knownGates, gatesOfStep, type StepGatesRead } from '../../data/delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import { followsLine } from '../../data/delivery.ts';
   import { readMap, edLoad, edSave, edGraph, edRenameLadder, edLadderPath, edTryPath, edLadderRule, edRetireLadder, edDeleteLadder, type EdDraft, type EdErr, type EdRule, type PlatformMap } from '../../data/delivery.ts';
@@ -74,7 +74,7 @@
   const openStep = (r: Rung, from: string) => { stepAt = { r, from }; openDialog({ kind: 'custom', label: `Gates on the way into ${r.name}`, body: stepPanel }); };
   // (round 3, item 9) a step's gates are the served ladder.checks of this ladder (data/delivery.ts stepGates)
   // (a draft of the map, edited here with no live map, draws its own gates)
-  const gatesIn = (i: number): StepGatesRead => (!i || !l ? knownGates([]) : X ? stepGates(l.name, path[i - 1], path[i]) : knownGates(l.gates[`${path[i - 1]}>${path[i]}`] ?? []));
+  const gatesIn = (i: number): StepGatesRead => (!i || !l ? knownGates([]) : gatesOfStep(l, path[i - 1], path[i]));
   // a fold opens as the panel first draws and then keeps what the person chose: a re-render never closes the one they opened
   const openAt = (node: HTMLDetailsElement, v: boolean) => { node.open = v; };
 </script>

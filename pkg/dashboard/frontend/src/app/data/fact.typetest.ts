@@ -71,3 +71,12 @@ export const asStrings: readonly string[] = kf.rows;
 // @ts-expect-error a FactList's row snippet hands its row over as a row
 export const rowSnippet: NonNullable<import('svelte').ComponentProps<typeof import('../kit/FactList.svelte').default>['row']> = null as unknown as import('svelte').Snippet<[string, number]>;
 export const read = kf.rows.map(claimOfRow).map((c) => c.offering);
+
+// RC60/RC10 (lane factunion debt): a served ladder carries no gates, so no page reads a step's gates beside stepGates
+// (the Code view, the hover preview and a raise's readiness gate read Ladder.gates from the environments read)
+declare const served: import('./api/delivery.ts').Ladder;
+// @ts-expect-error a served step's gates are read by stepGates (gatesOfStep), never off the ladder
+export const offLadder = served.gates;
+// the platform map a person edits holds its own (the builder, an open draft)
+declare const edited: import('./api/delivery.ts').MapLadder;
+export const ofDocument = edited.gates;

@@ -150,7 +150,7 @@ describe('the scenes on real data', () => {
     expect(sc.nodes.find((n) => n.name === 'postgresql')).toMatchObject({ kind: 'offering-database', state: 'unknown' });
     expect(sc.nodes.find((n) => n.name === 'pg-operator')!.kind).toBe('producer');
   });
-  const dlv: ServiceModel['dlv'] = { ladder: { id: 'l', name: 'default', path: ['dev', 'staging', 'prod'], gates: { 'staging>prod': [{ type: 'approval', label: 'approval', state: 'holding', rule: ruleWords(''), stages: 1 }], 'dev>staging': [{ type: 'readiness', label: 'readiness', state: 'clear', rule: ruleWords(''), stages: 1 }] } },
+  const dlv: ServiceModel['dlv'] = { ladder: { id: 'l', name: 'default', path: ['dev', 'staging', 'prod'] },
     rows: [{ env: 'prod', cluster: 'eu', ver: '1.1.0' }, { env: 'dev', cluster: 'this cluster', ver: '' }, { env: 'staging', cluster: 'eu', state: 'waiting', holding: true, tone: 'attention', ver: '1.2.0' }], from: 'stages', why: '',
     // each environment's tone as the server draws it (counts.byEnvironment tone)
     tones: { dev: 'ok', staging: 'attention', prod: 'ok' },
@@ -225,7 +225,8 @@ describe('the scenes on real data', () => {
     const targets = [t('staging', 'production', 'Compliant'), t('production', 'production', 'NonCompliant'), { ...t('', 'production', 'Unknown'), key: 'u/x/Deployment/checkout' }];
     const env = { environments: [], ladders: [{ id: 'l', name: 'default', stations: ['staging', 'production'], services: 0, provenance: 'declared', source: '', segments: [{ from: 'staging', to: 'production', gates: [{ type: 'approval', state: 'holding', rule: 'one approval' }] }] }] };
     const d = isoDlv(env as never, 'checkout', targets);
-    expect(d).toMatchObject({ from: 'targets', ladder: { name: 'default', gates: {} }, why: 'No Stage delivers checkout, so these are the environments its targets report.' });
+    expect(d.ladder, 'a served ladder carries no gates').not.toHaveProperty('gates');
+    expect(d).toMatchObject({ from: 'targets', ladder: { name: 'default' }, why: 'No Stage delivers checkout, so these are the environments its targets report.' });
     expect(d.rows.map((r) => r.env)).toEqual(['staging', 'production']);
     expect(isoDlv(null, 'checkout', targets).why).toMatch(/^Pacto reads no Stage of checkout here/);
     // an approved change on its way is rolling out; one that waits for a person is not
@@ -799,7 +800,7 @@ describe('one drawn object per model entity', () => {
   const hubSvc = (gates: Record<string, Gate[]>) => {
     const t = (env: string, version: string) => ({ key: `u/${env}/Deployment/payouts`, name: 'payouts', cluster: 'hub-eu-west', ns: env, state: 'ok', comp: 'Compliant', env, version, match: 'exact', findings: 0, first: '' });
     return svc({ name: 'payouts', version: '1.3.0', targets: [t('test', '1.3.0'), t('prod', '1.2.0')] as never,
-      dlv: { ladder: { id: 'main', name: 'main', path: ['test', 'prod'], gates }, steps: Object.keys(gates).length ? [PROD] : [], rows: [{ env: 'test', cluster: 'this cluster', ver: '1.2.0' }, { env: 'prod', cluster: 'this cluster', ver: '1.2.0' }], from: 'stages', why: '' } });
+      dlv: { ladder: { id: 'main', name: 'main', path: ['test', 'prod'] }, steps: Object.keys(gates).length ? [PROD] : [], rows: [{ env: 'test', cluster: 'this cluster', ver: '1.2.0' }, { env: 'prod', cluster: 'this cluster', ver: '1.2.0' }], from: 'stages', why: '' } });
   };
   const gs = [{ type: 'readiness', label: 'readiness', state: 'clear', rule: '', stages: 1 }, { type: 'approval', label: 'approval', state: 'clear', rule: '', stages: 1 }] as never;
   // the step into prod as the server evaluates it (GET /api/delivery/steps): the drawing reads its gates, never the ladder's

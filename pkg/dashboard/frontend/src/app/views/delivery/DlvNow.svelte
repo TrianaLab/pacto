@@ -33,7 +33,7 @@
   import { showParam } from '../../kit/scope.ts';
   import { openDialog } from '../../ui.svelte.ts';
   import { attention, type AttItem } from '../../data/attention.svelte.ts';
-  import { takeFocus, pactoLine, DLV_PART, type DlvModel, type Gate, type Rung, type Tok } from '../../data/delivery.ts';
+  import { takeFocus, pactoLine, stepGates, DLV_PART, type DlvModel, type Gate, type Rung, type Tok } from '../../data/delivery.ts';
   import type { Route } from '../../router.ts';
   import { pactoStageSaid } from '../../data/ax/delivery.ts';
   let { M, route, teams = null, missing = [] }: { M: DlvModel; route: Route; teams?: string[] | null; missing?: readonly string[] } = $props();
@@ -110,7 +110,7 @@
     const el = (e.target as Element).closest?.<HTMLElement>('[data-tok], [data-gate], .lm-nb[data-envd]');
     if (!el) return;
     if (el.dataset.tok) { const env = el.closest<HTMLElement>('[data-env]')?.dataset.env; const t = M.toks.find((x) => x.id === el.dataset.tok && (!env || M.rungs[x.k]?.id === env)) ?? M.toks.find((x) => x.id === el.dataset.tok); if (t) pv = `${t.svc} ${t.ver} · ${t.why}${t.pv.slice(0, 2).map(([a, b]) => ` · ${a}: ${b}`).join('')}`; return; }
-    if (el.dataset.gate) { const [rid, g, from] = el.dataset.gate.split('|'); const r = M.rungs.find((x) => x.id === rid); const gt = r && M.ladders.flatMap((l) => l.gates[`${from}>${rid}`] ?? []).find((x) => x.type === g); pv = `${g} · ${gt?.rule ?? ''}`; return; }
+    if (el.dataset.gate) { const [rid, g, from] = el.dataset.gate.split('|'); const r = M.rungs.find((x) => x.id === rid); const reads = r ? M.ladders.filter((l) => l.path.some((x, i) => i > 0 && l.path[i - 1] === from && x === rid)).map((l) => stepGates(l.name, from, rid)) : []; const gt = reads.flatMap((s) => (s.state === 'known' ? s.gates : [])).find((x) => x.type === g); pv = `${g} · ${gt?.rule ?? (reads.some((s) => s.state === 'loading') ? 'its rule is being read' : reads.some((s) => s.state === 'unknown') ? 'Pacto cannot tell its rule' : '')}`; return; }
     const id = el.dataset.envd; if (id === 'temporary') { pv = `Temporary · ${factSaid(fact('delivery.temporary'))}`; return; }
     const r = M.rungs.find((x) => x.id === id); if (r) pv = `${r.name} · ${factSaid(fact('delivery.targets', { ...shownSc(), object: r.id }))} · ${r.source}`;
   }

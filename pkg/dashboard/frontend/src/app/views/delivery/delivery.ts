@@ -1,6 +1,6 @@
 // Delivery's page logic (#600, phase M8): the helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
-import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
+import { stepGates, type Rung, type Tok, type Target, type Ladder, type Gate } from '../../data/api/delivery.ts';
 import type { Fact } from '../../data/fact.svelte.ts';
 import { withQ, envHref } from '../../kit/kit.ts';
 import { wordOf } from '../../data/states.ts';
@@ -107,8 +107,9 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Par
   const doc = {
     environments: M.rungs.map((r) => ({ name: r.name, upstreams: r.ups, provenance: r.source, source: r.prov })),
     // each step's gates as the step's one evaluation lists them (stepGates: the release gates once per name, then those
-    // judged after release), never a draft's proposed gate: the panel and Code read one list
-    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(Object.entries(l.gates).map(([k, g]) => { const s = byGroup(g); return [k.replaceAll('>', ' -> '), [...s.platform, ...s.services, ...s.after].map((x) => x.type)] as const; }).filter(([, g]) => g.length)) })),
+    // judged after release), never a draft's proposed gate: the panel and Code read one list. A step still read, or one
+    // Pacto cannot tell, says so, never no gate
+    ladders: M.ladders.map((l) => ({ name: l.name, path: l.path, provenance: l.provenance, source: l.source, gates: Object.fromEntries(l.path.slice(1).map((to, i) => [l.path[i], to] as const).map(([from, to]) => { const g = stepGates(l.name, from, to); const s = g.state === 'known' ? byGroup(g.gates) : null; return [`${from} -> ${to}`, s ? [...s.platform, ...s.services, ...s.after].map((x) => x.type) : g.state === 'loading' ? 'being read' : 'unknown'] as const; }).filter(([, g]) => g.length)) })),
   };
   // a ladder the chart declares (delivery.environments.ladder) is published in the installation's signed settings declaration:
   // pull it from there; a ladder the Stages' upstream links declare has no artifact of its own, so the read is the source
