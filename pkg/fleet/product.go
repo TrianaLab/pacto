@@ -1305,6 +1305,8 @@ type AttentionItem struct {
 	// [EntityRef.Owner]), set on the page an attention list answers.
 	Owner string `json:"owner,omitempty" doc:"Who owns the item's service, as its service list row names it: a team label, N owners claim it or declared by contacts only; empty when none declares an owner. Set on the page an attention list answers"`
 	Label string `json:"label"`
+	// FixKey is the key of the Fix the item is part of (fixKey), the one key todo.fix serves its rows by.
+	FixKey string `json:"fixKey" doc:"The key of the Fix the item is part of, the one key the served to-do (todo.fix) names its rows by: checks:<service>:<dimension>, range:<service> or ent:<kind>:<escaped key>"`
 	// Severity is the narrower attention domain (it never carries "unknown", unlike
 	// finding severity).
 	Severity string `json:"severity" enum:"error,warning,info"`
@@ -1809,7 +1811,11 @@ func (q *Query) gatherAttention() []AttentionItem {
 	items = append(items, q.readinessAttention()...)
 	items = append(items, q.repositoryAttention()...)
 	items = append(items, q.vulnerabilityAttention()...)
-	return slices.DeleteFunc(items, func(it AttentionItem) bool { return q.apart(ServiceKey(it.Service)) })
+	items = slices.DeleteFunc(items, func(it AttentionItem) bool { return q.apart(ServiceKey(it.Service)) })
+	for i := range items {
+		items[i].FixKey = q.fixKey(items[i])
+	}
+	return items
 }
 
 // undeclaredAttention reports each observed-only runtime call against the

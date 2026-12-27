@@ -6,7 +6,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount } from 'svelte';
 import TodoRail from '../kit/TodoRail.svelte';
-import { attentionOf, decisionsOf, draftsOf, sumSaid, type AttInput } from './attention.svelte.ts';
+import { attentionOf, decisionsOf, draftsOf, dressingsOf, sumSaid, type AttInput } from './attention.svelte.ts';
 import { asRows, serveFacts, settle } from './facts.testkit.ts';
 import { resetCore } from './core.ts';
 import { draftHref } from './api/drafts.ts';
@@ -21,7 +21,7 @@ function read(seed: number): AttInput {
   const svcs = Array.from({ length: 8 }, (_, i) => `svc-${i}`);
   const ops = Array.from({ length: 6 }, (_, i) => ({ namespace: 'prod', name: `op-${i}`, service: svcs[i], stage: svcs[i], toVersion: `1.${i}.0`, type: PROMOTE, mayDecide: true }));
   const drafts = Array.from({ length: 3 }, (_, i) => ({ id: `d-${seed}-${i}`, kind: 'service', name: svcs[i], author: 'claude', actorClass: 'agent', intentDigest: 'sha256:a', createdAt: '', expiresAt: '' }));
-  const findings = svcs.filter(() => r() < 0.6).map((s) => ({ code: 'X', category: 'readiness', severity: 'error', service: s, summary: 'low', entity: { key: `service:${s}`, kind: 'service', label: s, owner: 'payments' } }));
+  const findings = svcs.filter(() => r() < 0.6).map((s) => ({ fixKey: `checks:${s}:readiness`, code: 'X', category: 'readiness', severity: 'error', service: s, summary: 'low', entity: { key: `service:${s}`, kind: 'service', label: s, owner: 'payments' } }));
   return servedAll({ agent: false, label: 'the payments team', findings: findings as never, waits: [], decisions: decisionsOf({ decisions: ops as never }, null, () => 'prod'), drafts: draftsOf({ drafts } as never, draftHref), ciGap: { n: 1, names: [] } });
 }
 const keys = (i: AttInput, g: 'decide' | 'fix' | 'review') => new Set((i.served[g] ?? []).map((row) => todoKeyOfRow(g, row)));
@@ -38,6 +38,17 @@ describe('the To do lists the served To do only (RC02)', () => {
         for (const k of listed) expect(served.has(k), `seed ${seed}: ${g} lists ${k}, which the server did not serve`).toBe(true);
         for (const x of full[g]) if (served.has(x.key)) expect(listed.has(x.key), `seed ${seed}: ${g} leaves out the served ${x.key}`).toBe(true);
       }
+    }
+  });
+  // the model words what the server serves and builds no item of its own: every Fix it can dress is keyed by a finding's
+  // served key (AttentionItem.fixKey, todo.fix's row), so a waiting change with no finding, which no served row names, is
+  // no Fix of its own (its finding's Fix says it keeps the change waiting)
+  it('dresses no Fix the server cannot serve: each is a finding’s served key', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const i = read(seed);
+      const waits = ['svc-6', 'svc-7', 'svc-0'].map((svc) => ({ svc, ver: '1.0.0', env: 'prod', dim: 'readiness', why: 'readiness 50 below 80', href: '' }));
+      const fixes = [...dressingsOf({ ...i, waits }).values()].filter((x) => x.group === 'fix').map((x) => x.key).sort();
+      expect(fixes, `seed ${seed}`).toEqual([...new Set(i.findings.map((it) => `fix:${(it as { fixKey: string }).fixKey}`))].sort());
     }
   });
   it('a person on another team reads none of payments’ decisions or drafts when the server serves them none', () => {

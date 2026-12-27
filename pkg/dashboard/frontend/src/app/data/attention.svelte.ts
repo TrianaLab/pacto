@@ -11,7 +11,9 @@ import { actorWord, samePerson } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
 import { refreshFacts, factNow, type FactRow } from './fact.svelte.ts';
-import { decisionOfRow, previewOfRow, pathOfRow, todoKeyOfRow } from './factRows.ts';
+import { decisionOfRow, previewOfRow, pathOfRow, todoKeyOfRow, fixOfRow, reviewOfRow, draftOfRow } from './factRows.ts';
+import { previewItem, previewRow } from './previewTodo.ts';
+import { draftHref } from './api/drafts.ts';
 import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
@@ -19,7 +21,7 @@ import { mineSet } from './mine.ts';
 import { findingOf, keepsText, questionWords, fails, type Waits, type Finding, type GateVerdict } from './verdict.ts';
 import { blockedFail, blockedDim, type StepEvaluation as Blocked } from './api/steps.ts';
 import { itemHref, findingName } from './api/findings.ts';
-import { plural, decisionHref, andList, askedToFix } from '../kit/kit.ts';
+import { plural, decisionHref, andList, askedToFix, withQ, pathOf } from '../kit/kit.ts';
 import { toast } from '../ui.svelte.ts';
 import { GATE_ID } from '../kit/vocab.ts';
 import { draftTitle, draftOwner } from './draftWords.ts';
@@ -144,53 +146,43 @@ export const fixKey = (viewOnly: boolean | undefined) => (viewOnly ? 'problems.o
 // the rows each part's membership is read with: the attention list's own limit, so the served set covers what it dresses
 export const TODO_READ = 500;
 
-// attentionOf is the attention query over what the data layer read. Agents get no count: null.
-export function attentionOf(i: AttInput): Attention | null {
-  if (i.agent) return null;
-  const known = { decide: (i.known?.decide ?? true) && i.served.decide != null, fix: (i.known?.fix ?? true) && i.served.fix != null };
-  if (i.empty) return { label: i.label, items: [], decide: [], fix: [], review: [], known, pending: [], empty: true };
-  const acted = i.acted ?? new Set<string>();
+// rowItem: a served row no read dresses yet (a row past the read's first page, a read on its way), drawn in its own words,
+// so every list is its part's served rows whatever the reads answered (RC02: todo.decide '<ns>/<name> <service> <version>
+// <environment>', a decision the server says the caller may answer, which offers its Approve; todo.fix the Fix's key;
+// todo.review '<draft id> <kind> <name>', ladder:, preview: or review:ci)
+export function rowItem(r: FactRow, group: Group): AttItem {
+  if (group === 'decide') { const { key: k, ns, name, svc, ver, env } = decisionOfRow(r); return { key: k, group, svc, ver, env, title: `${[svc, ver].filter(Boolean).join(' ')} waits for a person at ${env}`, why: '', href: decisionHref(ns || name, name), acts: [[`approve:${k}`, 'Approve']] }; }
+  if (group === 'fix') { const { key: k, svc } = fixOfRow(r); return { key: todoKeyOfRow('fix', r), group, svc, title: `${svc}: open its findings`, why: '', href: withQ(pathOf(), { drill: k, dp: '', df: '', dk: '' }), acts: [], keeps: keepsText(null) }; }
+  const v = reviewOfRow(r);
+  // the installation ladder proposal the reader may confirm (todo.review 'ladder:<digest>'): its one signed confirmation
+  if (v.type === 'ladder') return { key: v.key, group, svc: '', title: 'Confirm the new environment', why: 'One signed confirmation adds it', href: '#/delivery', acts: [[v.key, 'Confirm']], owner: PLATFORM };
+  // a preview the reader asked for (the server serves one only while it asks something: ready, or ending within the hour)
+  const pv = v.type === 'preview' ? previewItem(v.preview) : null;
+  if (pv) return pv;
+  if (v.type === 'ci') return { key: v.key, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] };
+  const { kind, name } = draftOfRow(r);
+  return { key: todoKeyOfRow('review', r), group, svc: '', title: `Review the draft: ${kind} ${name}`, why: '', href: draftHref({ kind, name }), acts: [] };
+}
+
+// dressingsOf: what the reads say about each item a served row may name, keyed as todoKeyOfRow reads the row: a Fix by its
+// finding's served key (AttentionItem.fixKey), a decision by its operation, a draft by its id. A dressing lists nothing on
+// its own: attentionOf lists the served rows, each in its dressing's words (rowItem's when none).
+export function dressingsOf(i: Omit<AttInput, 'served'>): Map<string, AttItem> {
   const out = new Map<string, AttItem>();
-  const sending = i.sending ?? {};
-  const add = (it: AttItem) => { if (acted.has(it.key) || out.has(it.key)) return; const v = sending[it.key]; out.set(it.key, v ? { ...it, acts: [], sending: sendingSaid(v) } : it); };
-  // superseded and acted are judged on what was read, so acting on the newest version never brings an older one back
-  // a destructive operation waiting for a person (a restore, cold test 7 B1) is decided in the same To decide list as a
-  // promotion, and never superseded by one: only a newer promotion replaces an older promotion
-  const isPromo = (d: { type: string }) => d.type === PROMOTE || !d.type;
-  // cold test 15 C3: an older promotion waiting where a newer one now waits stays listed, marked replaced, so it never
-  // vanishes with no word; it counts nothing and offers no Approve (below)
+  const add = (it: AttItem) => { if (!out.has(it.key)) out.set(it.key, it); };
   const decs = [...i.decisions.filter(isPromo), ...i.decisions.filter((d) => !isPromo(d))];
-  const promos = decs.filter(isPromo);
-  // a newer version of the same service waiting anywhere replaces an older one: it stays, marked, after the rest (r4 C1).
-  // Which is replaced is the server's (decisions.waiting leaves it out); the version that replaces it is the one the server keeps
-  const served = i.decideRows ? i.decideRows.map(decisionOfRow) : null;
-  const kept = new Set(served?.map((r) => r.key) ?? []);
-  const keptVer = new Map(served?.map((r) => [r.svc, r.ver] as const) ?? []);
-  const replacedBy = (d: { key: string; svc: string }) => (served && !kept.has(d.key) ? keptVer.get(d.svc) || 'a newer version' : '');
-  // cold test 12 C5: a replaced decision is withdrawn: it offers no Approve (only Reject, which dismisses it) and counts
-  // nothing, while its label says which version replaced it
-  for (const d of promos) {
-    const n = replacedBy(d), replaced = !!n;
-    add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: replaced ? d.acts.filter(([id]) => !/^(approve|accept):/.test(id)) : d.acts, ...(replaced ? { newer: n } : {}), by: d.by, since: d.since, ...(d.move && !replaced ? { move: d.move } : {}) });
-  }
-  // a waiting change is a Decide item when a person can approve it; otherwise it is the Fix of the service that must change
-  const decided = new Set(promos.map((d) => `${d.svc}\u0000${d.env}`));
+  for (const d of decs.filter(isPromo)) add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: d.acts, by: d.by, since: d.since, ...(d.move ? { move: d.move } : {}) });
+  // a waiting change is a Decide item when a person can approve it; otherwise the Fix of its service says it keeps it waiting
+  const decided = new Set(decs.filter(isPromo).map((d) => `${d.svc}\u0000${d.env}`));
   const waits = i.waits.filter((w) => !decided.has(`${w.svc}\u0000${w.env}`));
-  const seenWait = new Set<Waits>();
   for (const it of i.findings) {
     const f = findingOf(it, { ownerOf: i.ownerOf, waits });
     if (f.tri !== 'Problem') continue;
-    if (f.waits) seenWait.add(f.waits);
     const k = `fix:${f.pk}`;
     const prev = out.get(k);
     // one subject plus one action: two findings of one dimension of one service are one Fix; a waiting one wins
     if (prev) { if (!prev.finding?.waits && f.waits) out.set(k, { ...prev, keeps: keepsText(f.waits), finding: f, raw: it }); continue; }
     add({ key: k, group: 'fix', svc: f.svc, title: `${f.svc}: ${actionOf(it)}`, why: f.owner ? askedToFix(f.owner).replace(/\.$/, '') : '', href: itemHref(it), acts: [], keeps: keepsText(f.waits), finding: f, raw: it });
-  }
-  // a waiting change with no open finding of its dimension is its own Fix
-  for (const w of waits) {
-    if (seenWait.has(w)) continue;
-    add({ key: `fix:wait:${w.svc}:${w.env}`, group: 'fix', svc: w.svc, title: `${w.svc}: pass ${w.why}`, why: '', href: w.href, acts: [], keeps: keepsText(w) });
   }
   for (const d of decs) if (!isPromo(d)) add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, op: d.type.split('/').pop(), title: d.title, why: d.why, href: d.href, acts: d.acts, by: d.by, since: d.since });
   for (const d of i.drafts) add({ ...d, group: 'review', svc: '' });
@@ -199,21 +191,52 @@ export function attentionOf(i: AttInput): Attention | null {
   // R8-09 (RC52): the href is built by the target's parser (hrefFor): one repository opens its page, where Ask an agent
   // has the CI step; several open Data sources > Repositories filtered to those with no CI run
   if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', repos: i.ciGap.n, title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${pathOfRow(i.ciGap.names[0])}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
-  // RC02: an item is listed only when its part's served rows name it (the server's MayOf kept it for this reader); a decision
-  // a newer version replaced stays beside the newer one it names, which the served rows name instead
-  const keysOf = (g: Group) => new Set((i.served[g] ?? []).map((r) => todoKeyOfRow(g, r)));
-  const servedKeys = { decide: keysOf('decide'), fix: keysOf('fix'), review: keysOf('review') };
-  const named = (x: AttItem) => servedKeys[x.group].has(x.key) || (!!x.newer && [...servedKeys.decide].some((k) => out.get(k)?.svc === x.svc && out.get(k)?.ver === x.newer));
-  const items = [...out.values()].filter(named);
-  // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
+  return out;
+}
+const isPromo = (d: { type: string }) => d.type === PROMOTE || !d.type;
+
+// attentionOf is the attention query over what the data layer read. Agents get no count: null. RC02: its lists are its
+// parts' served rows and nothing else, each row in what the reads say of it (dressingsOf) or in its own words (rowItem);
+// a decision a newer version replaced, which no row names, stays right after the newer one, counted by nobody.
+export function attentionOf(i: AttInput): Attention | null {
+  if (i.agent) return null;
+  const known = { decide: (i.known?.decide ?? true) && i.served.decide != null, fix: (i.known?.fix ?? true) && i.served.fix != null };
+  if (i.empty) return { label: i.label, items: [], decide: [], fix: [], review: [], known, pending: [], empty: true };
+  const acted = i.acted ?? new Set<string>();
+  const sending = i.sending ?? {};
+  const dress = dressingsOf(i);
+  const shown = (it: AttItem): AttItem => { const v = sending[it.key]; return v ? { ...it, acts: [], sending: sendingSaid(v) } : it; };
+  const listed = (g: Group) => {
+    const seen = new Set<string>();
+    return (i.served[g] ?? []).flatMap((r) => { const k = todoKeyOfRow(g, r); if (acted.has(k) || seen.has(k)) return []; seen.add(k); return [shown(dress.get(k) ?? rowItem(r, g))]; });
+  };
+  // a newer version of the same service waiting anywhere replaces an older one (r4 C1). Which is replaced is the server's
+  // (decisions.waiting leaves it out); the version that replaces it is the one the server keeps
+  const promos = i.decisions.filter(isPromo);
+  const served = i.decideRows ? i.decideRows.map(decisionOfRow) : null;
+  const kept = new Set(served?.map((r) => r.key) ?? []);
+  const keptVer = new Map(served?.map((r) => [r.svc, r.ver] as const) ?? []);
+  const replacedBy = (d: { key: string; svc: string }) => (served && !kept.has(d.key) ? keptVer.get(d.svc) || 'a newer version' : '');
+  // cold test 12 C5: a replaced decision is withdrawn: it offers no Approve (only Reject, which dismisses it) and counts
+  // nothing, while its label says which version replaced it; one no served row names is listed beside the newer one
+  const withdrawn = (x: AttItem, n: string): AttItem => { const { move: _, ...rest } = x; return { ...rest, acts: x.acts.filter(([id]) => !/^(approve|accept):/.test(id)), newer: n }; };
+  const promoKeys = new Set(promos.map((d) => d.key));
+  const decide0 = listed('decide').map((x) => (promoKeys.has(x.key) && replacedBy(x) ? withdrawn(x, replacedBy(x)) : x));
+  const replaced = promos.flatMap((d): AttItem[] => {
+    const n = replacedBy(d), x = dress.get(d.key);
+    if (!n || !x || acted.has(d.key) || decide0.some((y) => y.key === d.key) || !decide0.some((y) => y.svc === d.svc && y.ver === n)) return [];
+    return [shown(withdrawn(x, n))];
+  });
   // To decide, one order for every surface (r4 C1): the person's own changes first (the server's proposer, or a version they
   // published in this tab), a replaced one last; between them a change only a person holds back before one a gate keeps,
   // nearest to production first, and within each the newest first (cold test 13 C8: from the server's data, never the tab's)
   const mine = i.mine ?? new Set<string>();
   const own = (x: AttItem) => mine.has(`${x.svc}@${x.ver}`) || samePerson(x.by, i.me);
   const rank = (x: AttItem) => (own(x) ? 0 : 100) + (x.newer ? 50 : 0) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (/prod/.test(x.env ?? '') ? 0 : 1);
-  const decide = items.filter((x) => x.group === 'decide').sort((a, b) => rank(a) - rank(b) || (b.since ?? '').localeCompare(a.since ?? '')), review = items.filter((x) => x.group === 'review');
-  const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
+  const decide = [...decide0, ...replaced].sort((a, b) => rank(a) - rank(b) || (b.since ?? '').localeCompare(a.since ?? ''));
+  // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
+  const fix = listed('fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
+  const review = listed('review');
   const pending = promos.filter((d) => acted.has(d.key) && !replacedBy(d)).map((d): AttItem => ({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: [] }));
   // R4-09 (RC60): a part Pacto could not read leaves the total unknown, never the sum of what answered
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, known, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
@@ -363,7 +386,7 @@ export function waitsOf(blocked: readonly Blocked[]): AttInput['waits'] {
 // out of a team's first page, and the scope's CI gap (a Home line) is not read
 export async function readInput(sq: Sq, label: string, service?: string): Promise<AttInput> {
   const sk = `${sq.scope ?? ''}:${sq.teams ?? ''}`;
-  const [{ readRaw, readCaller, DLV_PART }, { draftHref }, { frame }] = await Promise.all([import('./api/delivery.ts'), import('./api/drafts.ts'), import('./frame.svelte.ts')]);
+  const [{ readRaw, readCaller, DLV_PART }, { frame }] = await Promise.all([import('./api/delivery.ts'), import('./frame.svelte.ts')]);
   // V09 RC32: a team scope reads whether it holds any service; the person's own inbox joins only their own scope, so another
   // team's page never lists their decisions
   const team = sq.scope === 'teams' && !service ? sq.teams ?? '' : '';
@@ -392,7 +415,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     viewOnlyNow().then((v) => part(fixKey(v))),
   ]);
   const previewRows = (rev ?? []).filter((r) => previewOfRow(r));
-  const previews = previewRows.length ? await import('./previewTodo.ts').then((m) => previewRows.flatMap((r) => m.previewRow(r) ?? [])) : [];
+  const previews = previewRows.flatMap((r) => previewRow(r) ?? []);
   const dp = decisionPart(raw, own, DLV_PART);
   return {
     agent: caller?.class === 'agent', label, viewOnly,

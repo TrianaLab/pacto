@@ -11,6 +11,7 @@ import { scope } from '../../kit/scope.ts';
 import type { HomeExtra } from '../../data/api/home.ts';
 import { att, decisionsOf, readInput } from '../../data/attention.svelte.ts';
 import { TAGLINE } from '../../kit/kit.ts';
+import { dimOf } from '../../data/api/findings.ts';
 import { api } from '../../../lib/api.ts';
 import { resetCore } from '../../data/core.ts';
 import { serveFacts, settle } from '../../data/facts.testkit.ts';
@@ -107,7 +108,7 @@ describe('Home', () => {
     const svc = (total: number) => ({ total, known: true, rows: [], unit: 'service' });
     // services is the declared and inferred services in scope (RC12), the outside systems their own figure
     serveFacts({ services: svc(12), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3), match: { total: 0, known: true, rows: [], unit: 'percent', value: 87 }, complete: { total: 0, known: true, rows: [], unit: 'percent', value: 40 } });
-    const items = [{ severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
+    const items = [{ fixKey: 'checks:orders:runtime', severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
     await settle();
     // the key figures card (direction A): each figure with its words beside it, services first, then match and completeness
@@ -220,7 +221,7 @@ describe('Home', () => {
   });
 
   it('opens the drill on ?drill= with the finding as its cause', async () => {
-    const items = [{ severity: 'error', category: 'non-compliant', code: 'PORT_NOT_DECLARED', summary: 'runtime check fails', reason: 'port 8080 is not declared', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
+    const items = [{ fixKey: 'checks:orders:runtime', severity: 'error', category: 'non-compliant', code: 'PORT_NOT_DECLARED', summary: 'runtime check fails', reason: 'port 8080 is not declared', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     await showDrill(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Aruntime&dp=fleet%2Csvc%2Cfinding', full);
     expect(document.querySelector('.drill .dq')?.textContent).toBe('Why does orders have an error on Runtime conforms?');
     expect(document.querySelector('.drill .dcause .dc-why')?.textContent).toBe('Port 8080 is not declared.');
@@ -232,8 +233,8 @@ describe('Home', () => {
   it('opens on the worst finding with its cause, next step and actions expanded, no click needed', async () => {
     const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
     const items = [
-      { severity: 'warning', category: 'lifecycle', code: 'DEPENDENCY_SERVICE_DEPRECATED', label: 'orders uses pg', summary: 'Uses a deprecated provider', reason: 'pg@16.1.0 is deprecated since 2026-11-01', service: 'orders', entity: ent },
-      { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'orders uses postgresql', summary: "Its range excludes the provider's successor", reason: 'orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: "Widen the range in the contract of orders to accept 17.0.0", nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'orders', entity: ent, provider: { key: 'service:postgresql', kind: 'service', label: 'postgresql', href: '' }, successor: '17.0.0', accepts: '^16.0.0' },
+      { fixKey: 'checks:orders:lifecycle', severity: 'warning', category: 'lifecycle', code: 'DEPENDENCY_SERVICE_DEPRECATED', label: 'orders uses pg', summary: 'Uses a deprecated provider', reason: 'pg@16.1.0 is deprecated since 2026-11-01', service: 'orders', entity: ent },
+      { fixKey: 'checks:orders:lifecycle', severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'orders uses postgresql', summary: "Its range excludes the provider's successor", reason: 'orders accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: "Widen the range in the contract of orders to accept 17.0.0", nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'orders', entity: ent, provider: { key: 'service:postgresql', kind: 'service', label: 'postgresql', href: '' }, successor: '17.0.0', accepts: '^16.0.0' },
     ] as never;
     await showDrill(mapAnswer(), attention({ items }), '#/?drill=checks%3Aorders%3Alifecycle', full);
     const c = document.querySelector('.drill .dcause')!;
@@ -257,7 +258,7 @@ describe('Home', () => {
   it('offers no Fix for a finding the dashboard cannot change, only the Agent prompt', async () => {
     const { itemPk } = await import('../../data/api/home.ts');
     const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
-    const it = { severity: 'error', category: 'unresolved', code: 'UNRESOLVED_DEPENDENCY', label: 'orders uses ledger', summary: 'declared dependency is unresolved', reason: 'the declared dependency ledger is not resolved in the fleet', nextStep: 'Publish ledger, or fix the reference in the contract of orders', service: 'orders', entity: ent };
+    const it = { fixKey: 'checks:orders:deps', severity: 'error', category: 'unresolved', code: 'UNRESOLVED_DEPENDENCY', label: 'orders uses ledger', summary: 'declared dependency is unresolved', reason: 'the declared dependency ledger is not resolved in the fleet', nextStep: 'Publish ledger, or fix the reference in the contract of orders', service: 'orders', entity: ent };
     await showDrill(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
     const c = document.querySelector('.drill .dcause')!;
     expect(c.querySelector('.dc-acts [data-fix]')).toBeNull();
@@ -268,8 +269,8 @@ describe('Home', () => {
     const { findingKey } = await import('../../data/api/findings.ts');
     const ent = { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' };
     const items = [
-      { severity: 'error', category: 'out-of-range', code: 'DEPENDENCY_RANGE_UNSATISFIED', label: 'orders uses worker', summary: 'Dependency version is outside the accepted range', reason: 'orders accepts worker ^2.0.0', provider: { label: 'worker' }, service: 'orders', entity: ent },
-      { severity: 'warning', category: 'out-of-range', code: 'UNRESOLVED_DEPENDENCY', label: 'orders uses certificate', summary: 'Declared dependency is unresolved', reason: 'the declared dependency certificate is not resolved', provider: { label: 'certificate' }, service: 'orders', entity: ent },
+      { fixKey: 'range:orders', severity: 'error', category: 'out-of-range', code: 'DEPENDENCY_RANGE_UNSATISFIED', label: 'orders uses worker', summary: 'Dependency version is outside the accepted range', reason: 'orders accepts worker ^2.0.0', provider: { label: 'worker' }, service: 'orders', entity: ent },
+      { fixKey: 'range:orders', severity: 'warning', category: 'out-of-range', code: 'UNRESOLVED_DEPENDENCY', label: 'orders uses certificate', summary: 'Declared dependency is unresolved', reason: 'the declared dependency certificate is not resolved', provider: { label: 'certificate' }, service: 'orders', entity: ent },
     ] as never;
     await showDrill(mapAnswer(), attention({ items }), `#/?drill=checks%3Aorders%3Adeps&dk=${encodeURIComponent(findingKey((items as unknown[])[1] as never))}`, full);
     expect(document.querySelector('.drill .dcause .dc-why')?.textContent).toBe('The declared dependency certificate is not resolved.');
@@ -283,7 +284,7 @@ describe('Home', () => {
     const cats = (spec as { components: { schemas: { ProductAttentionItem: { properties: { category: { enum: string[] } } } } } }).components.schemas.ProductAttentionItem.properties.category.enum;
     expect(cats.filter((c) => !CATEGORIES.includes(c))).toEqual([]);
     for (const category of cats) {
-      const it = { severity: 'error', category, code: 'CODE_' + category, label: 'svc-a uses p', summary: `summary of ${category}`, reason: `the reason of ${category}`, nextStep: `do ${category}`, service: 'svc-a', entity: { key: 'service:svc-a', kind: 'service', label: 'svc-a', href: '' } };
+      const it = { fixKey: category === 'out-of-range' ? 'range:svc-a' : `checks:svc-a:${dimOf(category)}`, severity: 'error', category, code: 'CODE_' + category, label: 'svc-a uses p', summary: `summary of ${category}`, reason: `the reason of ${category}`, nextStep: `do ${category}`, service: 'svc-a', entity: { key: 'service:svc-a', kind: 'service', label: 'svc-a', href: '' } };
       await showDrill(mapAnswer(), attention({ items: [it] as never }), `#/?drill=${encodeURIComponent(itemPk(it as never))}`, full);
       const c = document.querySelector('.drill .dcause');
       expect(c?.querySelector('.dc-why')?.textContent, category).toBe(`The reason of ${category}.`);
@@ -326,7 +327,7 @@ describe('Home', () => {
   it('the security lens lists the services that carry an open advisory, the unowned lens the services with no owner', async () => {
     // the fold lists a page of the lens's served population: security.carriers, findings.unowned (kit/FactList)
     serveFacts({ 'security.carriers': { total: 1, known: true, rows: ['orders'], unit: 'service' }, 'findings.unowned': { total: 1, known: true, rows: ['service:ledger UNOWNED no owner'], unit: 'finding' } });
-    const items = [{ severity: 'error', category: 'non-compliant', summary: 'fails 2 checks', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '', owner: 'team:shop' } }, { severity: 'warning', category: 'health', summary: 'is unhealthy', service: 'ledger', entity: { key: 'service:ledger', kind: 'service', label: 'ledger', href: '' } }] as never;
+    const items = [{ fixKey: 'checks:orders:runtime', severity: 'error', category: 'non-compliant', summary: 'fails 2 checks', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '', owner: 'team:shop' } }, { fixKey: 'checks:ledger:health', severity: 'warning', category: 'health', summary: 'is unhealthy', service: 'ledger', entity: { key: 'service:ledger', kind: 'service', label: 'ledger', href: '' } }] as never;
     const sec = { advisories: [], total: 1, critical: 0, services: 2, unknown: 0, carriers: ['orders'], exceptions: [] };
     const rows = () => [...document.querySelectorAll('#ov-needs li.prob-row .pt a')].map((a) => a.textContent);
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, sec });
@@ -339,7 +340,7 @@ describe('Home', () => {
   });
   it('offers Accept range only where the server proposes ranges to accept', async () => {
     serveFacts({ 'services.problem': { total: 2, known: true, rows: ['orders', 'hooks'], unit: 'service' } });
-    const it0 = (service: string, verb: string) => ({ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service, nextAction: { verb, cli: 'pacto ci' }, entity: { key: `service:${service}`, kind: 'service', label: service, href: '', owner: 'team:shop' } });
+    const it0 = (service: string, verb: string) => ({ fixKey: `range:${service}`, severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service, nextAction: { verb, cli: 'pacto ci' }, entity: { key: `service:${service}`, kind: 'service', label: service, href: '', owner: 'team:shop' } });
     show(mapAnswer(), attention({ items: [it0('orders', 'accept'), it0('hooks', 'edit-contract')] as never }), '#/?show=all', full);
     await settle();
     expect([...document.querySelectorAll('#ov-needs [data-act]')].map((b) => b.getAttribute('data-act'))).toEqual(['accept:range:orders']);
@@ -358,7 +359,7 @@ describe('Home', () => {
     vi.restoreAllMocks();
   });
   it('ends the whole fleet on the pillars with their links and More details, and Both stays pressed under ?show=all, whose click keeps the scope (R7-01)', () => {
-    const items = [{ severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
+    const items = [{ fixKey: 'range:orders', severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, clusters: { hub: 'hub', members: 2, pending: 'ap-dev' } });
     const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));
     expect(links['Compare revisions']).toBe('#/services/orders/changes');

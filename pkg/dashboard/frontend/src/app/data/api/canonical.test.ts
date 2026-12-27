@@ -8,8 +8,8 @@ const { resetCore } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-12-07T09:00:00Z', completeness, limitations: [] });
 const list = (rows: unknown[]) => ({ meta: meta(), entities: rows, total: rows.length });
-const iface = { kind: 'interface', key: 'postgresql', label: 'postgresql', category: 'database', family: 'relational', canonical: { version: '1.0.0', adapters: ['postgresql-cloudnativepg'], offerings: ['postgresql'] } };
-const adapter = { kind: 'adapter', key: 'postgresql-cloudnativepg', label: 'postgresql-cloudnativepg', category: 'database', family: 'relational', canonical: { version: '1.0.0', adapter: 'cloudnativepg', interface: 'postgresql', target: 'postgresql.cnpg.io/v1/Cluster', offerings: ['postgresql'] } };
+const iface = { fixKey: 'checks:postgresql:database', kind: 'interface', key: 'postgresql', label: 'postgresql', category: 'database', family: 'relational', canonical: { version: '1.0.0', adapters: ['postgresql-cloudnativepg'], offerings: ['postgresql'] } };
+const adapter = { fixKey: 'checks:postgresql-cloudnativepg:database', kind: 'adapter', key: 'postgresql-cloudnativepg', label: 'postgresql-cloudnativepg', category: 'database', family: 'relational', canonical: { version: '1.0.0', adapter: 'cloudnativepg', interface: 'postgresql', target: 'postgresql.cnpg.io/v1/Cluster', offerings: ['postgresql'] } };
 const binding = (adapter: string, environment = '', state = 'conformant') => ({ adapter, environment, at: environment ? `adapters.${environment}.ref` : 'adapter', ref: `oci://r/${adapter}@sha256:a`, conformance: { state } });
 const offering = (adapters: unknown[], unread = '') => ({ meta: meta(), entity: { kind: 'offering', key: 'postgresql', label: 'postgresql', implementation: { interface: { ref: 'oci://r/postgresql', name: 'postgresql', read: true }, adapters, unread, resources: { total: 0, items: [] }, portability: { portable: 0, nonPortable: 0, items: [] } } } });
 

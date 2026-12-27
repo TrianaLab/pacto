@@ -43,7 +43,7 @@ afterEach(() => { done(); exitFocus(); vi.restoreAllMocks(); vi.unstubAllGlobals
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const VP = { w: 800, h: 500 };
-const item = (svc: string, sev = 'error') => ({ code: 'X', category: 'out-of-range', severity: sev, service: svc, summary: 'its range excludes the provider', entity: { key: `service:${svc}`, label: svc } });
+const item = (svc: string, sev = 'error') => ({ fixKey: `range:${svc}`, code: 'X', category: 'out-of-range', severity: sev, service: svc, summary: 'its range excludes the provider', entity: { key: `service:${svc}`, label: svc } });
 // the service model as loadFocus answers it: its callers are the served service.callers (serveFacts), never a list it carries
 const model = (name: string) => ({ name, key: name, domain: 'payments', team: 'pay', state: 'ok', version: '1.0.0', callers: { key: 'service.callers', object: name }, deps: [], claims: [], targets: [], problems: [] });
 async function mountView(props: Record<string, unknown> = {}, over: Parameters<typeof mapAnswer>[1] = {}) {

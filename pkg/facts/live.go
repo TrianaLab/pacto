@@ -3,7 +3,6 @@ package facts
 import (
 	"cmp"
 	"fmt"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -479,14 +478,6 @@ func newestPromotions(all []Decision) map[string]string {
 	return newest
 }
 
-// fixDim is the drill dimension of an attention category: two findings of
-// one dimension of one service are one Fix.
-var fixDim = map[string]string{
-	"non-compliant": "runtime", "invalid": "contract", "health": "health", "out-of-range": "deps", "undeclared": "deps", "unresolved": "deps",
-	"readiness": "readiness", "knowledge": "knowledge", "unowned": "owner", "cluster": "cluster", "lifecycle": "lifecycle",
-	"golden-path": "template", "provisioning": "provisioning", "cross-environment": "environments", "vulnerability": "security",
-}
-
 // todoFix is the Problems on the services in scope, one per service and
 // dimension: an attention item that is no suggestion (info) and no
 // evidence gap (stale, unknown: Can't tell, never a Problem).
@@ -504,17 +495,16 @@ func todoFix(in Input, s Scope) ([]Asked, bool, error) {
 		if it.Severity == "info" || it.Category == "stale" || it.Category == "unknown" {
 			continue
 		}
-		// each row is the drill key the dashboard opens the Fix by: the service by its name, an entity by its escaped key
-		name := it.Service
-		if sv := snap.Services[fleet.ServiceKey(it.Service)]; sv != nil {
+		// each row is the item's FixKey, the one key the dashboard lists and opens the Fix by; it asks the owner of its
+		// service, or of the entity an entity's finding is on
+		svc := cmp.Or(it.Service, it.Entity.ParentService)
+		name := svc
+		if sv := snap.Services[fleet.ServiceKey(svc)]; sv != nil {
 			name = sv.Name
 		}
-		pk, ref := "checks:"+name+":"+cmp.Or(fixDim[it.Category], it.Category), "service:"+name
-		switch {
-		case it.Service == "" && it.Entity.Kind != "" && it.Entity.Kind != fleet.KindService && it.Entity.Kind != fleet.KindTarget && it.Entity.Kind != fleet.KindRevision:
-			pk, ref = "ent:"+string(it.Entity.Kind)+":"+strings.ReplaceAll(url.QueryEscape(it.Entity.Key), "+", "%20"), string(it.Entity.Kind)+":"+it.Entity.Key
-		case it.Category == "out-of-range":
-			pk = "range:" + name
+		pk, ref := it.FixKey, "service:"+name
+		if fleet.AboutEntity(it) {
+			ref = string(it.Entity.Kind) + ":" + it.Entity.Key
 		}
 		if !seen[pk] {
 			seen[pk] = true

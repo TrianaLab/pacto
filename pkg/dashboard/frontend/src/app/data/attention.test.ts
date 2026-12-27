@@ -266,7 +266,7 @@ describe('the one attention count', () => {
 
   it('V03: a view-only person is counted nothing and never told a decision waits for them', () => {
     const dec = { key: 'p/a', svc: 'pay', ver: '1.9.0', env: 'prod', type: PROMOTE, title: 't', why: '', href: '#/d', acts: [['approve:p/a', 'Approve']] as [string, string][] };
-    const f = { code: 'X', category: 'readiness', severity: 'error', service: 'pay', summary: 'low', entity: { key: 'service:pay', kind: 'service', label: 'pay', owner: 'payments' } };
+    const f = { fixKey: 'checks:pay:readiness', code: 'X', category: 'readiness', severity: 'error', service: 'pay', summary: 'low', entity: { key: 'service:pay', kind: 'service', label: 'pay', owner: 'payments' } };
     // the server serves a view-only reader no decision (todo.decide) and the owners' Fix list (problems.open)
     const read = servedAll({ agent: false, viewOnly: true, label: 'x', findings: [f as never], waits: [], decisions: [dec], drafts: [], ciGap: null });
     const A = attentionOf({ ...read, served: { ...read.served, decide: [] } })!;
@@ -288,7 +288,7 @@ describe('the one attention count', () => {
   });
 
   it('counts a waiting change once: Decide when a person can approve it, else the Fix that keeps it waiting', () => {
-    const readiness = { code: 'X', category: 'readiness', severity: 'error', service: 'chargebacks-service', summary: 'readiness 50 below 80', entity: { key: 'service:chargebacks-service', kind: 'service', label: 'chargebacks-service', owner: 'payments' } } as never;
+    const readiness = { fixKey: 'checks:chargebacks-service:readiness', code: 'X', category: 'readiness', severity: 'error', service: 'chargebacks-service', summary: 'readiness 50 below 80', entity: { key: 'service:chargebacks-service', kind: 'service', label: 'chargebacks-service', owner: 'payments' } } as never;
     const wait = { svc: 'chargebacks-service', ver: '1.3.0', env: 'prod', dim: 'readiness', why: 'Readiness 50, minimum 80: Problem', href: '' };
     const base = { agent: false, label: 'the payments team', findings: [readiness], waits: [wait], decisions: [], drafts: [], ciGap: null };
     const A = attentionOf(base)!;
@@ -315,7 +315,7 @@ describe('the one attention count', () => {
 // read keeps what the last poll of the same scope read, so only a real change moves the count.
 describe('a read that fails keeps the last answer', () => {
   it('keeps the findings, the waiting changes and the CI gap a failed read would drop', () => {
-    const f = { severity: 'error', category: 'non-compliant', summary: 's', entity: { key: 'service:a', kind: 'service', label: 'a' }, service: 'a' } as never;
+    const f = { fixKey: 'checks:a:runtime', severity: 'error', category: 'non-compliant', summary: 's', entity: { key: 'service:a', kind: 'service', label: 'a' }, service: 'a' } as never;
     const prev: AttInput = servedAll({ agent: false, label: 't', findings: [f], waits: [], decisions: [], drafts: [], ciGap: { n: 2, names: asRows('x', 'y') }, known: { decide: true, fix: true } });
     const next: AttInput = { ...prev, findings: [], ciGap: null, known: { decide: true, fix: false }, served: { ...prev.served, fix: null } };
     const k = keepKnown(prev, next);

@@ -15,12 +15,13 @@ export const checkName = (dim: string) => wordOf('attention.check', valuesOf('at
 export const keyName = (key: string) => key.slice(key.indexOf('/') + 1).replace(/%2F/g, '/').replace(/%25/g, '%');
 // svcOf: the service an item is about, by name, for every subject and drill key the dashboard writes
 export const svcOf = (it: AttItem) => { const k = it.service || it.entity?.parentService; return k ? keyName(k) : it.entity?.label || it.label; };
-// an item about an entity that is no service (an external system, a source, a cluster) opens a drill keyed by its kind
-// and key (ent:<kind>:<key>), so its findings are read by that key and never matched by a name another entity shares
-const SVC_KINDS = new Set(['service', 'target', 'revision']);
-export const entPk = (kind: string, key: string) => `ent:${kind}:${encodeURIComponent(key)}`;
-export const itemPk = (it: AttItem) => (!it.service && it.entity?.kind && !SVC_KINDS.has(it.entity.kind) ? entPk(it.entity.kind, it.entity.key)
-  : it.category === 'out-of-range' ? `range:${svcOf(it)}` : `checks:${svcOf(it)}:${dimOf(it.category)}`);
+// entPk: the Fix key of an entity's findings (ent:<kind>:<key>) for a page that holds the entity but no item of it (its cause
+// link), escaped as the server escapes it (pkg/fleet fixKey: every byte but letters, digits and -_.~), so it is the key
+// the item carries
+export const entPk = (kind: string, key: string) => `ent:${kind}:${encodeURIComponent(key).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+// itemPk: the key of the Fix an item is part of, as the server serves it (AttentionItem.fixKey, the one key todo.fix names
+// its rows by, RC02): never worked out here
+export const itemPk = (it: AttItem) => it.fixKey;
 
 // the page an item's name opens: the entity it is about when that is no service (an external system, a source, a cluster,
 // an offering), else its service; one map, so Home's rows, the queue and entity pages link a name the same way

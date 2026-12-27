@@ -69,7 +69,7 @@ func TestNoLocalTeamTrim(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(bad) > 0 {
-		t.Errorf("a team read outside contract.TeamName (normalise and compare through it, or lib/team.ts in the dashboard):\n%s", strings.Join(bad, "\n"))
+		t.Errorf("a team read outside the one team module (pkg/contract/team.go; lib/team.ts in the dashboard): read, normalise and compare it through those:\n%s", strings.Join(bad, "\n"))
 	}
 }
 
