@@ -579,12 +579,6 @@
   // stale: an edit queued a new check, so the last check's answers are about a draft that is gone and never show meanwhile
   let stale = $state(false);
   const queuePlan = () => { clearTimeout(timer); stale = true; timer = setTimeout(() => { stale = false; if (nChanges) void probe.preview(); else probe.reset(); }, 400); };
-  // a block's form names the required values it lacks the moment it opens (r5 M15): the server's ParameterRequired at its
-  // values (R15-fields), the answer of the check its own form runs (SchemaForm checked, POST /api/block/check), never a
-  // reading of the schema's required marks here. Fill in … (data-cb-missing) says them with the way forward, so the form
-  // marks none of them again under its field (quiet)
-  let answered = $state<{ id: string; rs: readonly Refusal[] } | null>(null);
-  const missing = $derived(selN && answered?.id === selN.id ? [...new Set(answered.rs.filter((r) => r.code === 'ParameterRequired' && r.path?.startsWith('values.')).map((r) => r.path!.slice('values.'.length)))] : []);
   // the field of the block's panel a refusal names: a start's workload, folder or identity, or one of its values
   const fieldOf = (r: Refusal) => { const p = r.path ?? ''; const st = p.match(/^start\.(workload|scratch\.dir|external\.identity)$/); if (st) return `[data-cb-${({ workload: 'workload', 'scratch.dir': 'dir', 'external.identity': 'identity' } as Record<string, string>)[st[1]]}]`;
     const v = p.match(/^values\.(.+)$/); if (v) return `[name="p.${CSS.escape(v[1])}"]`;
@@ -1492,6 +1486,12 @@
   // R6-10: a connection goes with the same 10 s Undo every removal offers
   function dropEdge(eid: string) { const e = c.edges.find((x) => x.id === eid); if (!e) return; const before = JSON.stringify($state.snapshot(c)); edit(() => removeEdge(c, eid)); sel = ''; const said = `Removed the connection ${node(c, e.from)?.name} ${EDGE_WORDS[e.kind]} ${e.to === 'env' ? env : node(c, e.to)?.name}; both blocks stay.`; say(said); toastAct(`Remove the connection from your draft`, `edge-remove:${eid}`, { undo: async () => edit(() => { c = JSON.parse(before); }) }); }
   const selOff = $derived(selN?.kind === 'offering' ? offs.find((o) => o.n === selN.offering) : undefined);
+  // a block's form names the required values it lacks the moment it opens (r5 M15): the server's ParameterRequired at its
+  // values (R15-fields), the answer of the check its own form runs (SchemaForm checked, POST /api/block/check), never a
+  // reading of the schema's required marks here. Fill in … (data-cb-missing) says them with the way forward, so the form
+  // marks none of them again under its field (quiet)
+  let answered = $state<{ id: string; rs: readonly Refusal[] } | null>(null);
+  const missing = $derived(selN && answered?.id === selN.id ? [...new Set(answered.rs.filter((r) => r.code === 'ParameterRequired' && r.path?.startsWith('values.')).map((r) => r.path!.slice('values.'.length)))] : []);
   const renderOf = (n: CNode) => probe.plans.filter((p) => p.c.name === (n.kind === 'service' ? n.name : node(c, ownerOf(c, n.id) ?? '')?.name)).flatMap((p) => p.plan?.render ?? []);
   // a block with nothing to produce has no Produces tab: selecting it after one that had shows its Settings, never no tab
   $effect(() => { if (selN && tab === 'produces' && !renderOf(selN).length) tab = 'settings'; });
