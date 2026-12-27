@@ -190,7 +190,7 @@ var States = map[string]map[string]Meaning{
 	// a compared change's classification as its chip's tone
 	// a revision compare's completeness (RevisionCompare.completeness): a partial compare of a change that does not break
 	// reads unknown, never compatible
-	"compare.completeness": {"partial": m("unknown", "unknown")},
+	"compare.completeness":  {"partial": m("unknown", "unknown")},
 	"change.classification": {"BREAKING": m("del", "breaking", "breaks"), "POTENTIAL_BREAKING": m("warn", "potentially breaking"), "NON_BREAKING": m("", "non-breaking")},
 	// a temporary environment's readiness when its phase names no word ("" unread)
 	"preview.ready": {"true": m("", "ready"), "false": m("", "starting"), "": m("", "state unknown")},
