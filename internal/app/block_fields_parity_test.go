@@ -63,8 +63,8 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		if p.Predicted != delivery.PredictRejected || len(p.Conflicts) != 1 {
 			t.Fatalf("%s: want one conflict, got %+v", name, p)
 		}
-		code, msg, _ := strings.Cut(p.Conflicts[0], ": ")
-		return fieldCase{Name: name, Form: "scale", Input: map[string]any{"replicas": replicas, "max": room}, Code: code, Message: msg}
+		r := delivery.PlanRefusals(p)[0] // the served refusal (R15-fields)
+		return fieldCase{Name: name, Form: "scale", Input: map[string]any{"replicas": replicas, "max": room}, Code: string(r.Code), Path: r.Path, Message: r.Message}
 	}
 	// R15-hosts: a route's public address, through the kernel's plan of the
 	// service's contract, as POST /api/block/plan answers the builder
@@ -126,8 +126,8 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		if p.Predicted != delivery.PredictRejected || len(p.Conflicts) != 1 {
 			t.Fatalf("%s: want one conflict, got %+v", name, p)
 		}
-		code, msg, _ := strings.Cut(p.Conflicts[0], ": ")
-		return fieldCase{Name: name, Form: "freeze", Input: map[string]any{"reason": reason}, Code: code, Message: msg}
+		r := delivery.PlanRefusals(p)[0] // the served refusal (R15-fields)
+		return fieldCase{Name: name, Form: "freeze", Input: map[string]any{"reason": reason}, Code: string(r.Code), Path: r.Path, Message: r.Message}
 	}
 	// an interface's new field, by the interface's own check (edit.core.properties.<field>), as Add a field plans it
 	rev := newRevisionEnv(t)
@@ -294,9 +294,14 @@ func restoreMoment(t *testing.T, name, at string) fieldCase {
 		Backups: &delivery.BackupInventory{Logs: []fleet.ContinuousLog{{Name: "invoices-database-staging", Days: 7, Since: "2026-12-18T04:00:00Z"}}},
 		Now:     time.Date(2026, 12, 18, 8, 0, 0, 0, time.UTC),
 	}
-	for _, v := range delivery.PlanFor(t.Context(), in).Verdicts {
+	p := delivery.PlanFor(t.Context(), in)
+	for _, v := range p.Verdicts {
 		if v.Gate == delivery.GateRestore && v.Result == delivery.Fail {
-			return fieldCase{Name: name, Form: "pitr", Input: map[string]any{"pitr": at}, Code: v.Citation["code"], Message: v.Message}
+			for _, r := range delivery.PlanRefusals(p) { // the served refusal of that verdict (R15-fields)
+				if r.Message == v.Message {
+					return fieldCase{Name: name, Form: "pitr", Input: map[string]any{"pitr": at}, Code: string(r.Code), Path: r.Path, Message: r.Message}
+				}
+			}
 		}
 	}
 	t.Fatalf("%s: the restore gate admitted %s", name, at)

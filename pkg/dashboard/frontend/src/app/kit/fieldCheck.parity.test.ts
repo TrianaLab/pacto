@@ -91,7 +91,7 @@ async function scale(c: Case, answer: Case | null): Promise<Seen> {
   vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [{ namespace: 'payments', stage: 'payments-prod', environment: 'prod', service: 'payments', frozen: false, paused: false }] } as never);
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: { prod: 'prod' }, environments: [{ service: 'payments', namespace: 'payments', environment: 'prod', stage: 'payments-prod', offers: [] }] } as never);
   vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', workload: 'Deployment payments', replicas: 3, quota: 'pods', pods: 40, podsUsed: 33, max: (c.input.max as number | null) ?? 1000, snapshots: [] } as never);
-  vi.spyOn(api, 'deliveryPlan').mockResolvedValue((answer ? { predicted: 'Rejected', conflicts: [`${answer.code}: ${answer.message}`] } : { predicted: 'Admitted', intentDigest: 'sha256:1', verdicts: [] }) as never);
+  vi.spyOn(api, 'deliveryPlan').mockResolvedValue((answer ? { predicted: 'Rejected', conflicts: [`${answer.code}: ${answer.message}`], refusals: [{ code: answer.code, path: answer.path, message: answer.message }] } : { predicted: 'Admitted', intentDigest: 'sha256:1', verdicts: [] }) as never);
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
   apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(OpsGroup, { target: g, props: { svc: 'payments' } }));
@@ -248,7 +248,7 @@ async function freeze(c: Case, answer: Case | null): Promise<Seen> {
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
   vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [{ namespace: 'payments', stage: 'payments-prod', environment: 'prod', service: 'payments', frozen: false, paused: false }] } as never);
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: { prod: 'prod' }, environments: [{ service: 'payments', namespace: 'payments', environment: 'prod', stage: 'payments-prod', offers: [] }] } as never);
-  vi.spyOn(api, 'deliveryPlan').mockResolvedValue((answer ? { predicted: 'Rejected', conflicts: [`${answer.code}: ${answer.message}`] } : { predicted: 'Admitted', intentDigest: 'sha256:1', verdicts: [] }) as never);
+  vi.spyOn(api, 'deliveryPlan').mockResolvedValue((answer ? { predicted: 'Rejected', conflicts: [`${answer.code}: ${answer.message}`], refusals: [{ code: answer.code, path: answer.path, message: answer.message }] } : { predicted: 'Admitted', intentDigest: 'sha256:1', verdicts: [] }) as never);
   const f0 = host(), g = host();
   apps.push(mount(Frame, { target: f0, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
   apps.push(mount(OpsGroup, { target: g, props: { svc: 'payments' } }));
@@ -453,7 +453,7 @@ async function pitr(c: Case, answer: Case | null): Promise<Seen> {
   vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [{ namespace: 'payments', stage: 'payments-prod', environment: 'prod', service: 'payments', frozen: false, paused: false }] } as never);
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: { prod: 'prod' }, environments: [{ service: 'payments', namespace: 'payments', environment: 'prod', stage: 'payments-prod', offers: [] }] } as never);
   vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', workload: 'Deployment payments', replicas: 3, pointInTimeDays: 7, pointInTimeVia: 'cnpg', snapshots: [] } as never);
-  vi.spyOn(api, 'deliveryPlan').mockResolvedValue((answer ? { predicted: 'Rejected', conflicts: [], verdicts: [{ gate: 'pacto.restore', result: 'Fail', message: answer.message, citation: { code: answer.code } }] } : { predicted: 'Held', intentDigest: 'sha256:1', verdicts: [] }) as never);
+  vi.spyOn(api, 'deliveryPlan').mockResolvedValue((answer ? { predicted: 'Rejected', conflicts: [], verdicts: [{ gate: 'pacto.restore', result: 'Fail', message: answer.message, citation: { code: answer.code } }], refusals: [{ code: answer.code, path: answer.path, message: answer.message }] } : { predicted: 'Held', intentDigest: 'sha256:1', verdicts: [] }) as never);
   vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot', 'pointInTime'], runs: [], range: { continuous: true, from: '2026-12-01T00:00:00Z' } } as never);
   frame();
   // a data box's page opens the restore (?op=restore), with nothing to restore but a moment
