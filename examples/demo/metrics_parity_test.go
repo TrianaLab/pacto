@@ -311,22 +311,7 @@ func TestStatsWindowTotalsAreFacts(t *testing.T) {
 			// a team's consumers are those of the blocked changes the team's metric.blocked lists: one scope, one set of records
 			for team := range teams {
 				same("team "+team, url.Values{"window": {"90d"}, "scope": {"teams"}, "teams": {"team:" + team}}, url.Values{"team": {"team:" + team}})
-				var a facts.Answer
-				get("/api/facts?"+url.Values{"keys": {"metric.blocked,metric.consumersProtected,metric.consumersUnchecked"}, "window": {"90d"}, "team": {"team:" + team}, "rows": {"-1"}}.Encode(), &a)
-				if len(a.Facts) != 3 {
-					t.Fatalf("team %s: %d facts", team, len(a.Facts))
-				}
-				blocked := map[string]bool{}
-				for _, r := range a.Facts[0].Rows {
-					blocked[r] = true
-				}
-				for _, f := range a.Facts[1:] {
-					for _, r := range f.Rows {
-						if id, _, _ := strings.Cut(r, " #"); !blocked[id] {
-							t.Errorf("team %s: %s row %q is of no change metric.blocked lists", team, f.Key, r)
-						}
-					}
-				}
+				consumersOfBlocked(t, get, team)
 			}
 		})
 	}
@@ -397,5 +382,27 @@ func samePerBucket(t *testing.T, get func(string, any), what string, stats, fact
 	}
 	if what == "fleet" && len(broke) == 0 {
 		t.Errorf("the demo's services catch no BREAKING change, so the services are compared with nothing")
+	}
+}
+
+// consumersOfBlocked holds a team's consumers to the blocked changes the team's metric.blocked lists: one scope, one set
+// of records.
+func consumersOfBlocked(t *testing.T, get func(string, any), team string) {
+	t.Helper()
+	var a facts.Answer
+	get("/api/facts?"+url.Values{"keys": {"metric.blocked,metric.consumersProtected,metric.consumersUnchecked"}, "window": {"90d"}, "team": {"team:" + team}, "rows": {"-1"}}.Encode(), &a)
+	if len(a.Facts) != 3 {
+		t.Fatalf("team %s: %d facts", team, len(a.Facts))
+	}
+	blocked := map[string]bool{}
+	for _, r := range a.Facts[0].Rows {
+		blocked[r] = true
+	}
+	for _, f := range a.Facts[1:] {
+		for _, r := range f.Rows {
+			if id, _, _ := strings.Cut(r, " #"); !blocked[id] {
+				t.Errorf("team %s: %s row %q is of no change metric.blocked lists", team, f.Key, r)
+			}
+		}
 	}
 }
