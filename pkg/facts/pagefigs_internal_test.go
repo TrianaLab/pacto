@@ -84,6 +84,14 @@ func TestPagePartsOverDetails(t *testing.T) {
 	swant := map[string]int{"targets": 3, "targetsNonCompliant": 1, "targetsUnknown": 1, "targetsWarning": 1, "sections": 2, "sectionsDeclared": 1, "sources": 1, "capabilities": 1, "limitations": 1,
 		"dependencies": 2, "environmentsObserved": 1, "targetsNoEnvironment": 1, "environmentsDeclared": 2, "environmentsPersistent": 1, "environmentsTemporary": 1, "environmentsExpired": 1}
 	wantPartCounts(t, "service", serviceParts, p, swant)
+	pl := placementRows([]placed{{t: fleet.EntityRef{Key: "c/a/Deployment/x", Environment: "prod", Status: "NonCompliant"}, cluster: "c", ns: "a"}, {t: fleet.EntityRef{Key: "c/b/Deployment/x", Environment: "prod", Status: "Warning"}, cluster: "c", ns: "b"},
+		{t: fleet.EntityRef{Key: "c/n/Deployment/y"}, cluster: "c", ns: "n"}, {t: fleet.EntityRef{Key: "c/n/Deployment/z", Status: "Compliant"}, cluster: "c", ns: "n"}})
+	if want := []string{"prod\t\tc\tc/a/Deployment/x\t2\t1\t1\t0", "\tn\tc\tc/n/Deployment/y\t2\t0\t0\t1"}; !slices.Equal(pl, want) {
+		t.Errorf("placements group by environment, else namespace, and cluster: %q", pl)
+	}
+	if got := serviceParts["environmentsObserved"].rows(p); !slices.Equal(got, []string{"prod\tNonCompliant\tt1"}) {
+		t.Errorf("observed environments name the worst target of each: %q", got)
+	}
 	if n := len(serviceParts["environmentsExpired"].rows(&svcPage{d: &fleet.ServiceDetailData{}})); n != 0 {
 		t.Errorf("no page revision: %d", n)
 	}

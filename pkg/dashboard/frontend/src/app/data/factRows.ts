@@ -168,3 +168,16 @@ export const svcKeyOfRow = (r0: Row) => {
 };
 // a message row (a backup's failure): its sentence without the closing stop, for a page to quote inside its own sentence
 export const messageOfRow = (r: Row) => txt(r).replace(/[.\s]+$/, '');
+// a count a row writes: absent, unknown, when the row writes no number there (RC60)
+const num = (x: string | undefined) => (x == null || x.trim() === '' || !Number.isFinite(Number(x)) ? undefined : Number(x));
+// a placement row of service.placements (pkg/facts servicePlacements): "<environment>\t<namespace>\t<cluster>\t<first target
+// key>\t<targets>\t<not compliant>\t<warnings>\t<unknown>", the namespace only when no environment is reported
+export const placementOfRow = (r: Row) => {
+  const [env = '', ns = '', cluster = '', key = '', n, nc, warn, unk] = txt(r).split('\t');
+  return { env, ns, cluster, key, n: num(n), c: { NonCompliant: num(nc), Warning: num(warn), Unknown: num(unk) } };
+};
+// an observed environment row of service.environmentsObserved: "<environment>\t<worst state of its targets>\t<that target's key>"
+export const observedOfRow = (r: Row) => {
+  const [env = '', comp = '', key = ''] = txt(r).split('\t');
+  return { env, comp: comp || 'Unknown', key, ns: key.split('/')[1] ?? '' };
+};

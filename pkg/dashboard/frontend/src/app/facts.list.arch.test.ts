@@ -302,6 +302,36 @@ export function listOffences(f: string, src: string, lists: Map<string, Set<stri
       for (const a of listAttrs(e)) if (a.type === 'Attribute' && !fixed(reads(attrSrc(a), defs, '')) && !own(attrSrc(a), Xs) && !isFigure(a, [...up, e]).length) out.push(`${f}: <${e.name} ${a.name}={${attrSrc(a)}}> in ${what}`);
     }, []);
   }
+  // a dress is never a population (RC12-unpaged-rows): a model list a FactList's rows are dressed from (a Map or a find over
+  // it, read inside the FactList: the service page's targets by key) is that read's first page, so no list outside a
+  // FactList walks it, whatever it draws (the By Stage and cluster counts, the By cluster options, the observed
+  // environments, a table of it): the rows the fact pages are the population, the model only dresses those it holds
+  const dress = new Set<string>();
+  const MODEL = /^[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)+$/;
+  walk(ast.fragment, (e, up) => {
+    if (!inList(up) || e.type !== 'Identifier') return;
+    const d = defs.get((e as unknown as { name: string }).name) ?? '';
+    const m = /^\$?(?:derived\()?\s*new Map\(\s*\(?\s*([^()]+?)\s*\)?\s*\.map\(/.exec(d.replace(/^\$derived\(/, ''));
+    if (m && MODEL.test(m[1].replace(/\s*\?\?\s*\[\]$/, ''))) dress.add(m[1].replace(/\s*\?\?\s*\[\]$/, '').replace(/\?\./g, '.'));
+  });
+  // walks: the dress a list iterates (d.map(..), d.filter(..), for (const x of d), [...d], or d itself), in its own source or
+  // in the binding its root names (byStage.slice(0, 12) walks what byStage is bound to), three bindings deep; never a dress
+  // it only hands on inside an object
+  const walks = (src: string, depth = 3): string | undefined => {
+    if (fixed(src)) return undefined;
+    const r = src.replace(/\?\./g, '.').trim();
+    // an object handed on (a map's model: { rungs, toks: .. }) is no list of the dress, whatever its fields hold
+    if (/^\$derived(?:<[^>]*>)?\(\s*\{/.test(r) || r.startsWith('{')) return undefined;
+    const hit = [...dress].find((d) => { const x = esc(d); return new RegExp(`(?<![\\w$.])${x}\\s*\\.\\s*(?:map|filter|flatMap|forEach|reduce|slice|sort|toSorted|some|every|entries|values|keys)\\(|\\bof\\s+\\(*${x}(?![\\w$])|\\.\\.\\.\\(*${x}(?![\\w$])|^\\(*${x}\\)*$`).test(r); });
+    if (hit || !depth) return hit;
+    const root = /^(?:\$derived(?:\.by)?\(|\(|\[|\.\.\.|new\s+(?:Set|Map)\(|\s)*([A-Za-z_$][\w$]*)/.exec(r)?.[1];
+    return root && defs.has(root) ? walks(defs.get(root)!, depth - 1) : undefined;
+  };
+  walk(ast.fragment, (e, up) => {
+    if (inList(up)) return;
+    if (e.type === 'EachBlock') { const d = walks(text(code, e.expression as N)); if (d) out.push(`${f}: {#each ${text(code, e.expression as N)}} walks ${d}, which only dresses a FactList's rows`); }
+    for (const a of listAttrs(e)) if (a.type === 'Attribute') { const d = walks(attrSrc(a)); if (d) out.push(`${f}: <${e.name} ${a.name}={${attrSrc(a)}}> walks ${d}, which only dresses a FactList's rows`); }
+  }, []);
   // anywhere: a fact's rows are listed by FactList alone
   walk(ast.fragment, (e, up) => {
     if (inList(up)) return;
@@ -410,6 +440,14 @@ describe('fact readers (RC12, RC13, RC60)', () => {
     // a figure in one branch and a list in another never head each other; a list in a role=group of its own is its own part
     expect(listOffences('x/A.svelte', `<p>{#if r}{factSaid(F)} call it{:else}Pick one{/if}</p>{#each doms as d (d)}<i>{d}</i>{/each}`)).toEqual([]);
     expect(listOffences('x/A.svelte', `<h3>Prod</h3><div role="group" aria-label="changes">{#each toks as t (t)}<i>{t}</i>{/each}</div><p><FactFig f={fact('delivery.targets')} /></p>`)).toEqual([]);
+    // RC12-unpaged-rows: a list the model read derives beside the paged rows of the same part, no figure in its row (the service
+    // page's Targets fold: By Stage and cluster counted from the first page of targets, the By cluster options from it)
+    const fs = new Map([['Fsegs', new Set(['opts'])]]);
+    const dressed = `<script lang="ts">const tOf = $derived(new Map(m.targets.map((t) => [t.key, t] as const)));</script>`, rows = `<FactList k="service.targets" label="targets">{#snippet row(k)}{@const t = tOf.get(rowText(k))}<li>{t?.name}</li>{/snippet}</FactList>`;
+    expect(listOffences('x/ViewService.svelte', `${dressed.replace('</script>', 'const byStage = $derived.by(() => { const g = new Map(); for (const t of m.targets) g.set(t.env, t); return [...g]; });</script>')}<Fold title="Targets"><div class="agg">{#each byStage.slice(0, 12) as [k, g] (k)}<a>{g.n}</a>{/each}</div>${rows}</Fold>`), 'counts beside the paged rows').toHaveLength(1);
+    expect(listOffences('x/ViewService.svelte', `${dressed.replace('</script>', 'const clusters = $derived([...new Set(m.targets.map((t) => t.cluster))]);</script>')}<Fold title="Targets"><Fsegs key="tgc" opts={clusters.map((c) => [c, c])} />${rows}</Fold>`, fs), 'facet options beside the paged rows').toHaveLength(1);
+    expect(listOffences('x/ViewService.svelte', `${dressed.replace('</script>', 'const obs = $derived(m.targets.filter((t) => t.env));</script>')}<Fold title="Targets">${rows}</Fold><Fold title="Environments">{#each obs as t (t.env)}<i>{t.env}</i>{/each}</Fold>`), 'another part of the page walks the dress too').toHaveLength(1);
+    expect(listOffences('x/ViewService.svelte', `${dressed}<Fold title="Targets"><FactList k="service.clusters" label="clusters">{#snippet list(rs)}<Fsegs key="tgc" opts={rs.map(rowText)} />{/snippet}</FactList><FactList k="service.placements" label="places" /><Fsegs key="tgf" opts={[['a', 'A']]} />${rows}</Fold>`, fs)).toEqual([]);
     expect(collapseOffences('x/a.ts', `const n = F.state === 'known' ? F.total : 0;`)).toHaveLength(1);
     expect(collapseOffences('x/A.svelte', `<p>{F.state !== 'known' ? 0 : F.total}</p>`)).toHaveLength(1);
     expect(collapseOffences('x/a.ts', `const n = F.state === 'known' ? F.total : null;`)).toEqual([]);

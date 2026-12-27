@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { FactRow } from '../../data/fact.svelte.ts';
   import FactList from '../../kit/FactList.svelte';
   import { keyedRow, checkedRow, breakOfRow, rowText } from '../../data/factRows.ts';
   import { words } from '../../data/refusal.ts';
@@ -108,6 +109,8 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
   const envOf = $derived(new Map(m.envs.map((e) => [e.name, e] as const)));
   const depKey = $derived(dpf === 'optional' ? 'contract.dependenciesOptional' : dpf === 'unresolved' ? 'contract.dependenciesUnresolved' : dpf === 'in-range' ? 'contract.dependenciesInRange' : dpf === 'out-of-range' ? 'contract.dependenciesOutOfRange' : dpf === 'unknown' ? 'contract.dependenciesRangeUnknown' : 'contract.dependencies');
   const depOf = $derived(new Map(m.deps.map((d) => [d.name, d] as const)));
+  // a served dependency row in the table's words: the revision read's dress of it, else its name and the words that open it
+  const depRowsOf = (rows: readonly FactRow[]) => rows.map(rowText).map((n): { _muted?: boolean; name: string; compatibility: string; rangeStatus: string; required: string } => { const d = depOf.get(n); return d ? { name: d.name, compatibility: d.compatibility ?? '', rangeStatus: d.rangeStatus ?? '', required: d.required ? 'required' : 'optional' } : { name: n, compatibility: 'open it for its range', rangeStatus: '', required: '' }; });
   const metaOf = $derived(new Map(m.metadata.map((x) => [x.key, x] as const)));
   const sectionOf = $derived(new Map(m.completeness));
   const mk = $derived(pageParam('mkp', Infinity, p)), me = $derived(pageParam('mep', Infinity, p));
@@ -224,6 +227,6 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
   <h3 class="h4">Behavioural requirements against the provider's guarantees</h3>{#if c?.requires?.length}<ul class="rows">{#each c.requires as rq, i (i)}{#each Object.entries(rq).filter(([k]) => k !== 'interface') as [k, v] (k)}{@const miss = (c.unmet ?? []).find((u) => u.interface === rq.interface && u.guarantee === k)}<li><span class="t1">{rq.interface} · {k}</span><span class="r"><Sw status={miss ? 'err' : c.guaranteeStatus === 'unknown' ? 'unknown' : 'ok'} word={miss ? `requires ${v}, provider guarantees ${miss.offered || 'nothing'}` : `requires ${v}`} /></span></li>{/each}{/each}</ul>{:else}<p class="more">This dependency declares no requirements.</p>{/if}
   {#if !dsel.unresolved}<p><a class="btn" href={detailHref(dsel.ext ? 'ext' : 'svc', dsel.name)}>Open {dsel.name}</a></p>{/if}
 </Drawer>{/if}
-<Tv id="contract"><Table cols={[{ l: 'Interface', w: '30%', v: (i) => i.name }, { l: 'Type', w: '20%', v: (i) => i.type }, { l: 'Visibility', w: '20%', v: (i) => i.visibility }, { l: 'Operations', w: '30%', num: true, v: (i) => (i.ops == null ? 'unknown' : i.ops) }]} rows={m.ifaces} label="Interfaces" page={pageParam('page', Infinity, p)} /><Table cols={[{ l: 'Dependency', w: '30%', v: (d) => d.name }, { l: 'Accepts', w: '20%', v: (d) => d.compatibility }, { l: 'Status', w: '25%', v: (d) => d.rangeStatus }, { l: 'Required', w: '25%', v: (d) => (d.required ? 'required' : 'optional') }]} rows={m.deps} label="Dependencies" pageKey="dpage" page={+(p.get('dpage') || 1)} /></Tv>
+<Tv id="contract"><Table cols={[{ l: 'Interface', w: '30%', v: (i) => i.name }, { l: 'Type', w: '20%', v: (i) => i.type }, { l: 'Visibility', w: '20%', v: (i) => i.visibility }, { l: 'Operations', w: '30%', num: true, v: (i) => (i.ops == null ? 'unknown' : i.ops) }]} rows={m.ifaces} label="Interfaces" page={pageParam('page', Infinity, p)} /><FactList k="contract.dependencies" at={o} per={50} page="dpage" label="the dependencies of the contract" tag="div">{#snippet list(rows)}<Table cols={[{ l: 'Dependency', w: '30%', v: (d) => d.name }, { l: 'Accepts', w: '20%', v: (d) => d.compatibility }, { l: 'Status', w: '25%', v: (d) => d.rangeStatus }, { l: 'Required', w: '25%', v: (d) => d.required }]} rows={depRowsOf(rows)} label="Dependencies" />{/snippet}</FactList></Tv>
 
 <AuditSection {...m.aud} ref="service/{m.name}@{m.version}" />

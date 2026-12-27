@@ -200,7 +200,8 @@ describe('the entity pages', () => {
     const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 2, count: 2, items: [run, tag] } } };
     const lad = { id: 'staging>production', name: 'staging → production', provenance: 'declared', source: 'the Stages\' upstream links' };
     const m = serviceModel(d as never, undefined, { list: [], total: 0 }, code, null, { claims: [], aud: { page: null, objs: [], label: '' }, wins: [], stages: ['production'], ladders: [lad as never] });
-    serveFacts({ 'service.targets': { total: 2, known: true, rows: m.targets.map((t) => t.key), unit: 'target' } });
+    serveFacts({ 'service.targets': { total: 2, known: true, rows: m.targets.map((t) => t.key), unit: 'target' },
+      'service.placements': { total: 2, known: true, rows: [`production\t\tproduction\t${run.key}\t1\t0\t0\t0`, `qa\t\tproduction\t${tag.key}\t1\t0\t0\t0`], unit: 'place' } });
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     await settle();
@@ -217,8 +218,11 @@ describe('the entity pages', () => {
   const F = (total: number, unit: string, rows: string[] = []) => ({ total, known: true, rows, unit });
   it('service: its ladder sits near the top, each rung opens its Stage; every place it runs links to its Stage or target', async () => {
     // the page's counts are served (pkg/facts service.*): the environments its targets report and those that report none
-    serveFacts({ 'service.environmentsObserved': F(2, 'observed environment', ['qa', 'production']), 'service.targetsNoEnvironment': F(0, 'target reports no environment'), 'service.environments': F(2, 'environment', ['qa', 'production']),
-      'service.targets': F(2, 'target', [`${UID}/qa/Deployment/payments-service`, target.key]) });
+    // where its targets run is served too (service.placements, service.environmentsObserved, RC12): every target, never the
+    // detail's first page of them
+    serveFacts({ 'service.environmentsObserved': F(2, 'observed environment', [`production\tCompliant\t${target.key}`, `qa\tNonCompliant\t${UID}/qa/Deployment/payments-service`]), 'service.targetsNoEnvironment': F(0, 'target reports no environment'), 'service.environments': F(2, 'environment', ['qa', 'production']),
+      'service.targets': F(2, 'target', [`${UID}/qa/Deployment/payments-service`, target.key]),
+      'service.placements': F(2, 'place', [`qa\t\tproduction\t${UID}/qa/Deployment/payments-service\t1\t1\t0\t0`, `production\t\tproduction\t${target.key}\t1\t0\t0\t0`]), 'service.clusters': F(1, 'cluster', ['production']) });
     const run = { ...target, environment: 'production', running: { version: '2.1.0', match: 'exact', findings: 0 } };
     const qa = { ...target, key: `${UID}/qa/Deployment/payments-service`, label: 'production / qa / payments-service', scope: 'qa', environment: 'qa', status: 'NonCompliant', running: { version: '2.0.0', match: 'exact', findings: 1 } };
     const d = { ...svcDetail, service: { ...svcDetail.service, deployments: { total: 2, count: 2, items: [qa, run] } } };
