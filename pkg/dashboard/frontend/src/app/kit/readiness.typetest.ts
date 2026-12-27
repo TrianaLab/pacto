@@ -23,6 +23,6 @@ export const step: Finding = { code: 'deliver', text: 'Deliver pay 1.2.0.' } sat
 export const stop: Finding = { ...fromServer({ code: 'NoBackup', message: 'm' }), block: true };
 
 // what compiles: a served finding with its action, and a next step
-export const served: Finding = fromServer({ code: 'NoBackup', message: 'postgresql keeps no backup in prod.', next: 'Add a backup.' }, { act: 'Add a backup', href: '#/x' });
+export const served: Finding = fromServer({ code: 'NoBackup', message: 'postgresql keeps no backup in prod.', next: 'Add a backup.' }, { act: 'Add a backup', href: '#/services/pay' });
 export const next: Step = { code: 'deliver', text: 'Deliver pay 1.2.0.' };
 export const ok = readiness([served], false, [next]);
