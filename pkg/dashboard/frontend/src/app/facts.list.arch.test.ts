@@ -323,6 +323,33 @@ export function collapseOffences(f: string, src: string): string[] {
   return out;
 }
 
+// toneOffences (RC06, lane factunion debt): a tone chosen by a condition over a value that may be unread (an optional read,
+// x?.err) or over the absence of a row in a list (rows.some(..), a helper that walks one) has an unknown branch of its own:
+// its last word is never a fine tone ('ok', 'accent', 'pass') that unread or not-yet-listed reads as (a list the expression
+// walks itself, complete by construction, is its own business). Judged by what the
+// expression does (picks tone words), wherever it sits: a drawing's node, a strip's dot, a Sw's status
+const TONES = new Set(['ok', 'warn', 'err', 'accent', 'unknown', 'pass', 'fail', 'wait', 'info', 'none', 'current', 'held']);
+const FINE = new Set(['ok', 'accent', 'pass', 'current']);
+export function toneOffences(f: string, src: string): string[] {
+  const { ast, code } = tree(f, src);
+  const defs = defsOf(code, ast);
+  const out: string[] = [];
+  const lit = (n: N): string | null => (n.type === 'Literal' && typeof (n as unknown as { value: unknown }).value === 'string' ? String((n as unknown as { value: string }).value) : null);
+  walk(ast, (n, up) => {
+    if (n.type !== 'ConditionalExpression' || up[up.length - 1]?.type === 'ConditionalExpression') return;
+    const leaves: string[] = [], tests: string[] = [];
+    const chain = (x: N) => { if (x.type === 'ConditionalExpression') { tests.push(text(code, x.test as N)); chain(x.consequent as N); chain(x.alternate as N); } else leaves.push(lit(x) ?? '\u0000'); };
+    chain(n);
+    const last = leaves[leaves.length - 1];
+    if (!leaves.some((l) => TONES.has(l)) || !FINE.has(last) || leaves.includes('unknown') || /'unknown'|'loading'|"unknown"/.test(tests.join(' '))) return;
+    const t = tests.join(' ');
+    const absent = (s: string) => /\.(?:some|find|includes|every|has)\(/.test(s);
+    const helper = [...t.matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)\(/g)].some((m) => absent(defs.get(m[1]) ?? ''));
+    if (/\?\./.test(t) || helper) out.push(`${f}: ${text(code, n)}`);
+  });
+  return out;
+}
+
 const every = files(APP).concat(files(join(APP, '..', 'lib'))).map((p) => [relative(APP, p), readFileSync(p, 'utf8')] as const);
 // the list props of every component, by its name (the file's base name, as it is imported)
 const LISTS = new Map(every.filter(([f]) => f.endsWith('.svelte')).map(([f, s]) => [f.replace(/^.*\//, '').replace(/\.svelte$/, ''), listPropsOf(s)] as const));
@@ -332,6 +359,13 @@ const PAGERS = new Set(['FactList', ...every.filter(([f, s]) => f.endsWith('.sve
 describe('fact readers (RC12, RC13, RC60)', () => {
   it('every list under a figure is that figure\'s rows, paged (kit/FactList), and a fact\'s rows are listed only paged', () => {
     expect(every.flatMap(([f, s]) => listOffences(f, s, LISTS, PAGERS))).toEqual([]);
+  });
+  it('no tone reads an unread value or an unlisted row as fine (RC06)', () => {
+    expect(every.flatMap(([f, s]) => toneOffences(f, s))).toEqual([]);
+    expect(toneOffences('x/ViewOwner.svelte', `<script lang="ts">const c = { tone: sev?.err ? 'err' : 'accent' };</script>`), 'a severity still read').toHaveLength(1);
+    expect(toneOffences('x/ViewTarget.svelte', `<script lang="ts">const has = (c: string) => m.findings.some((f) => f.code === c); const t = r.key === 'image' && has('X') ? 'err' : 'ok';</script>`), 'a finding never read').toHaveLength(1);
+    expect(toneOffences('x/A.svelte', `<script lang="ts">const c = { tone: !sev ? 'unknown' : sev.err ? 'err' : 'accent' };</script>`)).toEqual([]);
+    expect(toneOffences('x/A.svelte', `<script lang="ts">const c = exact ? 'ok' : 'unknown';</script>`)).toEqual([]);
   });
   it('no reader turns a fact it narrowed into a 0', () => {
     expect(every.flatMap(([f, s]) => collapseOffences(f, s))).toEqual([]);

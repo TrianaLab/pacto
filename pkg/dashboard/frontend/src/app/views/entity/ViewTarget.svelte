@@ -29,12 +29,15 @@
 
   const exact = $derived(m.revisionMatch === 'exact');
   const replicas = $derived(m.runtime.find((r) => r.key === 'replicas')?.value);
-  const has = (code: string) => m.findings.some((f) => f.code === code);
+  // the image's digest mismatch is the served finding count of that code on this target (RC06): unread or unknown is unknown,
+  // never fine, whatever the findings the page holds
+  const DM = $derived(fact('target.findingsCode', { object: `${m.key}|IMAGE_DIGEST_MISMATCH` }));
+  const imageTone = $derived(DM.state === 'known' ? (DM.total ? 'err' : 'ok') : 'unknown');
   const spec = $derived({
     center: { label: m.name, sub: `${m.tkind} · ${complianceWord(m.comp)}`, tone: TT(m.comp) },
     lt: 'Declared', rt: 'Observed',
     left: m.service ? [{ label: `${m.service} ${m.version}`.trim(), sub: `revision match ${m.revisionMatch}`, tone: exact ? 'ok' : 'unknown', href: m.version ? `#/services/${encodeURIComponent(m.service)}/v/${m.version}` : detailHref('svc', m.service), edge: { label: 'declares' } }] : [],
-    right: m.runtime.map((r): FocusNode => ({ label: `${r.key} ${r.value.split('@')[0].split('/').pop()}`, sub: r.value, tone: (r.key === 'image' && has('IMAGE_DIGEST_MISMATCH') ? 'err' : 'ok'), edge: { label: 'runs' } })).concat(
+    right: m.runtime.map((r): FocusNode => ({ label: `${r.key} ${r.value.split('@')[0].split('/').pop()}`, sub: r.value, tone: r.key === 'image' ? imageTone : 'ok', edge: { label: 'runs' } })).concat(
       // the drawing never reads all fine beside a target that is not (flow audit B4): its findings stand as one node, in the
       // worst finding's tone, that opens the list
       m.findings.length ? [{ label: factSaid(NF), sub: factSaid(NK), tone: NE.state === 'known' && NE.total ? 'err' : NW.state === 'known' && NW.total ? 'warn' : 'unknown', href: '#t-find', edge: { label: 'contradicts' } }] : []),

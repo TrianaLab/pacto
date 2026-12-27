@@ -1,6 +1,6 @@
 <script lang="ts">
   import FactList from '../../kit/FactList.svelte';
-  import { keyedRow, checkedRow } from '../../data/factRows.ts';
+  import { keyedRow, checkedRow, breakOfRow } from '../../data/factRows.ts';
   import { words } from '../../data/refusal.ts';
   import { figAttrs } from '../../data/figures.ts';
   import Empty from '../../kit/Empty.svelte';
@@ -77,7 +77,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
   const n = (k: string) => { const f = C(k); return f.state === 'known' ? f.total : undefined; };
   const OPS = $derived(C('operations'));
   const spec = $derived({
-    center: { label: `${m.name} ${m.version}`, sub: `${N('sectionsDeclared')} of ${factSaid(C('sections'))} · ${m.valid ? 'valid' : 'invalid'}`, tone: m.status?.wd ? 'warn' : 'accent' },
+    center: { label: `${m.name} ${m.version}`, sub: `${N('sectionsDeclared')} of ${factSaid(C('sections'))} · ${m.valid ? 'valid' : 'invalid'}`, tone: !m.status ? 'unknown' : m.status.wd ? 'warn' : 'accent' },
     lt: 'Offers', rt: 'Needs',
     // Focus caps each side itself: +N more opens the rest in the drawing's own panel
     left: m.ifaces.map((i) => ({ label: i.name, sub: `${i.type} · ${i.ops == null ? 'operations unknown' : plural(i.ops, 'operation')}`, tone: i.ops == null ? 'unknown' : 'ok', edge: { label: i.visibility } })),
@@ -195,7 +195,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
   </Fold>
   <Fold id="c-acc" title="Accepted ranges and breaks" summary="{factSaid(C('accepted'))} · {((f) => (f.state === 'loading' ? factSaid(f) : f.state !== 'known' ? 'breaks unknown' : factSaid(f)))(C('acceptedBreaks'))}" open={anyQ('acp')}>
     <FactList k="contract.accepted" at={o} per={20} page="acp" label="acceptance records">{#snippet row(f)}{@const a = m.accepted.find((x) => x.field === f) ?? { field: f, signer: '', state: '' }}<li><span class="k" title={a.field}>{a.field}</span><span><Pmk prov="accepted" tip="Accepted by {a.signer}" worded={false} />{a.signer}</span><span><Sw status={acceptanceTone(a.state)} word={a.state} /></span><span></span></li>{/snippet}{#snippet none()}<p class="more">Nobody accepted an inferred field into this revision.</p>{/snippet}</FactList>
-    {#if m.acceptedBreaks?.length}<h3 class="h4">Accepted breaks</h3><FactList k="contract.acceptedBreaks" at={o} page="abp" label="accepted breaks">{#snippet row(r)}{@const b = m.acceptedBreaks?.find((x) => r.endsWith(`@${x.version}`) && r.slice(0, r.lastIndexOf('@')).endsWith(x.provider))}<li><span class="t1">{b ? `${b.provider} ${b.version}` : r}</span>{#if b}<span class="r" title={b.reason}><Sw status={acceptanceTone(b.state, true)} word={b.state} /> by {b.signer}</span>{/if}</li>{/snippet}</FactList>{/if}
+    {#if m.acceptedBreaks?.length}<h3 class="h4">Accepted breaks</h3><FactList k="contract.acceptedBreaks" at={o} page="abp" label="accepted breaks">{#snippet row(r)}{@const ab = breakOfRow(r)}{@const b = m.acceptedBreaks?.find((x) => ab.version === x.version && ab.who.endsWith(x.provider))}<li><span class="t1">{b ? `${b.provider} ${b.version}` : r}</span>{#if b}<span class="r" title={b.reason}><Sw status={acceptanceTone(b.state, true)} word={b.state} /> by {b.signer}</span>{/if}</li>{/snippet}</FactList>{/if}
     {#if !m.acceptedBreaks}<p class="more">No source read the acceptance records attached to this revision, so its accepted breaks are unknown.</p>{:else if m.acceptedWhy}<p class="more">{m.acceptedWhy}</p>{/if}
     {#if m.acceptedBreaksHidden}<p class="more">{m.acceptedBreaksHidden} more accepted breaks are hidden by your permissions.</p>{/if}
   </Fold>

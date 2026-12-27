@@ -85,7 +85,7 @@
   // the Owner unknown node's calls: the served team.unknownDependencies on that side (pkg/facts, the edges the relations sum)
   const UC = $derived(fact('team.unknownDependencies', { object: `${tk}|callers` })), UE = $derived(fact('team.unknownDependencies', { object: `${tk}|callees` }));
   const merged = (L: Rl[], U: typeof UC) => [...L.filter((l) => l.owner).map(tn), ...(L.some((l) => !l.owner) ? [{ label: 'Owner unknown', sub: 'no owner declared', tone: 'unknown', edge: { label: factSaid(U) } }] : [])];
-  const spec = $derived({ center: { label: m.name, sub: sev ? `${factSaid(S)} · ✕ ${sev.err} ▲ ${sev.warn}` : factSaid(S), tone: sev?.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? [], UC).slice(0, 6), right: merged(rel?.callees ?? [], UE).slice(0, 6) });
+  const spec = $derived({ center: { label: m.name, sub: sev ? `${factSaid(S)} · ✕ ${sev.err} ▲ ${sev.warn}` : factSaid(S), tone: !sev ? 'unknown' : sev.err ? 'err' : 'accent', ent: 'team:' + m.name }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? [], UC).slice(0, 6), right: merged(rel?.callees ?? [], UE).slice(0, 6) });
 </script>
 
 <Crumb parts={[[m.name]]} />
