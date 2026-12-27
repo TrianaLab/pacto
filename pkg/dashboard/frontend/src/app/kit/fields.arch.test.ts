@@ -120,6 +120,23 @@ it('the provenance detector reads roles, never names', () => {
   expect(run(`<script lang="ts">import { FieldCheck } from '../kit/fieldCheck.svelte.ts'; let { check }: { check: FieldCheck } = $props();</script><input aria-invalid={check.invalid('v')}>`)).toEqual([]);
 });
 
+// a verdict handed to a child: whatever the prop is called, one the child resolves a FieldCheck's job with (or reads in its
+// aria-invalid, a fieldResult(), a validation() rule) carries a verdict, and the parent must hand it a FieldCheck's or a
+// plan's answer; a prop the child hands a server call is data, and so is a field's name
+it('the provenance detector follows a verdict handed to a child component, by role', () => {
+  const KIT = ['kit/fieldCheck.svelte.ts', 'kit/validation.ts', 'kit/keep.ts', 'data/errors.ts', 'data/flows/reads.ts', 'data/blockFlow.svelte.ts'].map((f) => ({ path: join(SRCDIR, 'app', f), src: readFileSync(join(SRCDIR, 'app', f), 'utf8') }));
+  const child = { path: join(SRCDIR, 'app', 'views', 'Kid.svelte'), src: `<script lang="ts">import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; let { anyName = null, who = '', label = 'x' }: { anyName?: { code: string; path: string; message: string }[] | null; who?: string; label?: string } = $props(); const g = anyName; const fc = new FieldCheck(() => (g ? () => Promise.resolve(g) : ruleCheck('name', 'team', who, 'v')));</script><input aria-invalid={fc.invalid(label)}>` };
+  const run = (parent: string) => verdictHits([...KIT, child, { path: join(SRCDIR, 'app', 'views', 'Dad.svelte'), src: parent }]).unproven.map((h) => h.what);
+  const head = `<script lang="ts">import Kid from './Kid.svelte'; import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; import { createBlockFlow } from '../data/blockFlow.svelte.ts'; let v = $state('');`;
+  // refusals the parent made itself are a client verdict, whatever the prop is called
+  expect(run(`${head} const mine = $derived(v ? [] : [{ code: 'ParameterRequired', path: 'v', message: 'fill it in' }]);</script><Kid anyName={mine} />`)).toEqual(['Kid anyName={mine}']);
+  // a FieldCheck's refusals, or the refusals of the plan the submit plans with, are the server's
+  expect(run(`${head} const fc = new FieldCheck(() => ruleCheck('name', 'team', v, 'v'));</script><Kid anyName={fc.refusals} />`)).toEqual([]);
+  expect(run(`${head} const flow = createBlockFlow(() => []); const errs = $derived(flow.errs);</script><Kid anyName={[...errs.map((e) => e)]} />`)).toEqual([]);
+  // a value the child hands the server (who) and a field's name (label) carry no verdict
+  expect(run(`${head}</script><Kid who={v ? 'a' : 'b'} label={v} />`)).toEqual([]);
+});
+
 it('the detector fires on a hand-written rule wherever a verdict is made, never by a name', () => {
   const at = (path: string, src: string) => verdictHits([{ path: join(SRCDIR, 'app', path), src }]).hits.map((h) => h.what);
   const V = "type Rule = [field: string, failing: unknown, why: string]; declare function validation(r: Rule[]): unknown;";

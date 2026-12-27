@@ -35,3 +35,31 @@ it('R12-09: Continue follows the adapter values as they are typed, and Go to it 
   expect(off(), 'every value typed: Continue is on').toBe(false);
   expect(document.querySelector('[data-cf-goto]')).toBeNull();
 });
+
+// R15-forms (a11y): the adapter every environment binds states its invalidity from the step's one validation result
+// (required(), use:form), and the step's form is kept as it is typed (data-kept, the draft store), so moving between the
+// wizard's steps asks nothing
+it('the adapter select is aria-invalid from the step\'s one result, and moving between steps asks nothing', async () => {
+  const { unsavedWhy } = await import('../../kit/keep.ts');
+  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  save('wizard', 'offer', { ...cfNew('offer'), name: 'pg-small', version: '0.1.0', owner: 'team-platform', pick: { src: 'iface', id: 'postgresql', title: 'PostgreSQL', params: [] } as never, ifaceRef: 'oci://reg/interfaces/postgresql:1.0.0@sha256:aa', adapters: {} }, { base: { rev: '' }, source: 'new' });
+  location.hash = '#/build/new?goal=offer&step=3';
+  app = mount(CfView, { target: document.body, props: { goal: CF_GOALS.find((x) => x[0] === 'offer')!, step: 3 } });
+  await settle();
+  const sel = () => document.querySelector<HTMLSelectElement>('[data-cfadapter="default"]')!;
+  expect(sel().getAttribute('aria-invalid'), 'nothing tried yet').toBeNull();
+  sel().dispatchEvent(new FocusEvent('blur')); await settle();
+  expect(sel().getAttribute('aria-invalid'), 'left with no adapter').toBe('true');
+  expect(document.getElementById('cf-e-adapter')!.textContent).toContain('Give the adapter that builds postgresql in every environment.');
+  sel().value = AD; sel().dispatchEvent(new Event('change', { bubbles: true })); await settle();
+  expect(sel().getAttribute('aria-invalid')).toBeNull();
+  const i = document.querySelector<HTMLInputElement>('[name="ad.region"]')!;
+  i.value = 'eu-west-1'; i.dispatchEvent(new Event('input', { bubbles: true })); await settle();
+  expect(unsavedWhy(), 'what the step holds is kept in the draft').toBe('');
+  const from = location.href;
+  history.replaceState(null, '', '#/build/new?goal=offer&step=2');
+  window.dispatchEvent(new HashChangeEvent('hashchange', { oldURL: from, newURL: location.href }));
+  expect(ask).not.toHaveBeenCalled();
+  expect(location.hash).toBe('#/build/new?goal=offer&step=2');
+  ask.mockRestore();
+});

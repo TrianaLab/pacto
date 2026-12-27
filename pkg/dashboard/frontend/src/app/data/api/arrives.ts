@@ -250,12 +250,11 @@ export function cfErrs(d: CfDraft, first = false): CfErr[] {
   const out: CfErr[] = [];
   if (!d.pick) out.push({ step: 1, f: 'pick', code: 'ArgumentInvalid', msg: d.goal === 'offer' ? 'Pick what to offer.' : 'Pick a template.' });
   // R15-forms (RC05): the name (a name at all, one the catalog holds) and the version are the server's name and version
-  // rules: the flow runs them beside this list (CfView), never a copy here
+  // rules, the adapter's presence the step's required(): the flow runs them beside this list (CfView), never a copy here
   // R10-06 (RC64): an offering built from an interface implements it by its pinned reference: with none read, the change
   // would implement nothing, so the refusal links to the pick (never 'Interface: postgresql 1.1.0' beside it); '' is a
   // read that found none, undefined a read still on its way
   if (d.pick?.src === 'iface' && d.ifaceRef === '') out.push({ step: 1, f: 'pick', code: 'OfferingRefNotPinned', msg: `Pacto reads no published version of ${d.pick.id} to implement: import it from a reference at Build > The catalog, or pick another interface.` });
-  if (d.pick?.src === 'iface' && !d.adapters?.['']) out.push({ step: 3, f: 'adapter', code: 'SlotRequired', msg: `Pick the adapter that builds ${d.pick.id} in every environment.` });
   if (first && !d.owner.trim()) out.push({ step: 3, f: 'owner', code: 'OwnerRequired', msg: `${d.name || 'It'} is published for the first time: name the team that owns it.` });
   return out;
 }

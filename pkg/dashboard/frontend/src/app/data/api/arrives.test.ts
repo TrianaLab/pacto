@@ -897,7 +897,8 @@ describe('the arrives-with routes (M10)', () => {
     const many = cfIfaces(Array.from({ length: 17 }, (_, i) => ({ n: `i${i}`, key: `i${i}`, v: '', cat: '', fam: '', adapters: [`a/x${i}`], offerings: [] })));
     expect(new Set(many.map((p) => p.says.replaceAll(p.id, ''))).size, 'each says what sets it apart').toBe(17);
     const d = { ...cfNew('offer'), pick: picks[0], name: 'orders-queue', owner: 'platform', ifaceRef: 'oci://r/interfaces/queue@sha256:a' };
-    expect(cfErrs(d).map((e) => [e.step, e.code]), 'every environment needs an adapter').toEqual([[3, 'SlotRequired']]);
+    // R15-forms: the adapter's presence is the step's required() (CfView), never a rule here
+    expect(cfErrs(d)).toEqual([]);
     const done = { ...d, adapters: { '': 'oci://r/adapters/queue/nats@sha256:b', prod: 'oci://r/adapters/queue/nats@sha256:b', test: '' } };
     expect(cfErrs(done)).toEqual([]);
     expect(cfChange(done)).toEqual({ kind: 'offering', name: 'orders-queue', version: '0.1.0', owner: 'platform',

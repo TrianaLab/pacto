@@ -32,6 +32,22 @@ function navigate(from: string, to: string) {
 
 afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
 
+// R15-forms: a form whose every value is kept as it is typed (data-kept, a wizard's draft in the draft store) holds nothing
+// a close drops: typing in it and moving on asks nothing, while the same form unkept asks
+it('a kept form (data-kept) asks nothing when the address moves, an unkept one asks', () => {
+  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  const kept = mountForm((n) => { n.setAttribute('data-kept', ''); return form(n, validation([])); });
+  type(kept.el);
+  expect(unsavedWhy()).toBe('');
+  navigate('#/build/new?goal=offer&step=3', '#/build/new?goal=offer&step=4');
+  expect(ask).not.toHaveBeenCalled();
+  kept.a.destroy(); kept.el.remove();
+  const plain = mountForm((n) => form(n, validation([])));
+  type(plain.el);
+  expect(unsavedWhy()).not.toBe('');
+  plain.a.destroy(); plain.el.remove();
+});
+
 describe('R13-13: every guarded form asks before any close drops its input (RC83)', () => {
   for (const [kind, mk] of KINDS) {
     it(`${kind}: nothing typed, nothing asks`, () => {

@@ -22,6 +22,7 @@
   import { cfRepick, cfSteps, cfFoundWhere, writtenMapSaid } from '../../data/builder/reads.ts';
   import { proposalOf } from '../../kit/propose.ts';
   import { FieldCheck, ruleCheck, CHECKING } from '../../kit/fieldCheck.svelte.ts';
+  import { validation, required, form } from '../../kit/validation.ts';
   // cfView() (#600, M10b): one create goal, its four steps and the rail of what the request creates. An
   // offering and a golden path, the two kinds the kernel plans today, start from a release that runs, a starter, an
   // interface (an offering only: the adapter each environment binds is picked in Where can teams use it) or a
@@ -127,9 +128,13 @@
   let adForm = $state<Record<string, string>>({});
   let adFor = '';
   $effect.pre(() => { const key = `${d.goal}|${d.adapters?.[''] ?? ''}`; if (key !== adFor) { adFor = key; adForm = untrack(() => ({ ...adVals })); } });
-  const adMissing = $derived(adFields.filter((l) => l.required && l.s.default === undefined && !String(adForm[l.k] ?? '').trim()));
-  // each missing value is said under its own field (SchemaForm given), never in one line below the form
-  const adGiven = $derived(adMissing.map((l) => ({ code: 'ParameterRequired', path: 'adapterValues.' + l.k, message: `${labelOf(l.k)}: fill it in.` })));
+  // R15-forms (RC05): how it is built, the step's one validation result: the adapter every environment binds and each value
+  // it needs with no default are present (required(), the one client rule); whether a value holds is the plan's verdict
+  const adNeeded = $derived(adFields.filter((l) => l.required && l.s.default === undefined));
+  const built = $derived(validation([
+    required('adapter', d.adapters?.[''], `the adapter that builds ${d.pick?.id ?? 'it'} in every environment`, d.pick?.src === 'iface'),
+    ...adNeeded.map((l) => required('ad.' + l.k, adForm[l.k], labelOf(l.k).toLowerCase())),
+  ]));
   // ?use= starts from what a suggestion or a palette tile named, once per draft: what Pacto found first, then a starter;
   // src:id names one source exactly (run:postgres-legacy, a running release)
   // (every Accept button lands here with ?use=, #600 M15l D1: it replaces an older pick the session kept, once per address)
@@ -167,7 +172,7 @@
     ...nc.at('name').map((r) => ({ step: 1, f: 'name', code: r.code, msg: r.message })),
     ...vc.at('version').map((r) => ({ step: 2, f: 'version', code: r.code, msg: r.message })),
   ]);
-  const errs = $derived(builds ? [...cfErrs(d, taken === false), ...cvErrs, ...(ownerOk ? [] : [{ f: 'owner', step: 3, code: 'ArgumentInvalid', msg: 'Pick an owner team Pacto reads.' }]), ...(adMissing.length ? [{ f: 'ad.' + adMissing[0].k, step: 3, code: 'ParameterRequired', msg: `Fill in what the adapter needs: ${adMissing.map((l) => labelOf(l.k).toLowerCase()).join(', ')}.` }] : [])] : []);
+  const errs = $derived(builds ? [...cfErrs(d, taken === false), ...cvErrs, ...(ownerOk ? [] : [{ f: 'owner', step: 3, code: 'ArgumentInvalid', msg: 'Pick an owner team Pacto reads.' }]), ...built.reasons.map((r) => ({ f: r.field, step: 3, code: r.field === 'adapter' ? 'SlotRequired' : 'ParameterRequired', msg: r.why }))] : []);
   // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
   // a pick whose own step still refuses it (a name already in the catalog) holds the flow there too: the later steps never
   // say a step 1 mistake
@@ -386,12 +391,12 @@
     <label class="fld"><span>Version</span><input data-cff="version" bind:value={d.version} oninput={() => (touched.version = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-version" aria-invalid={vc.invalid('version', shows({ f: 'version', step: 2 }))}><small>MAJOR.MINOR.PATCH, above the newest Pacto holds for {nm}</small></label>{@render ferr('version')}
   {:else if at === 3}
     <h2 id="cf-h" tabindex="-1">{k === 'offer' ? 'Where can teams use it?' : 'Who owns it?'}</h2>
-    {#if k === 'offer' && d.pick?.src === 'iface'}<section class="cf-avail cf-built" aria-labelledby="cf-ad-h"><h3 class="h4" id="cf-ad-h">How it is built</h3>
+    {#if k === 'offer' && d.pick?.src === 'iface'}<section class="cf-avail cf-built" aria-labelledby="cf-ad-h" use:form={built} data-kept><h3 class="h4" id="cf-ad-h">How it is built</h3>
       {#if ifStart === undefined}<p class="more" role="status">Pacto is reading the adapters of {d.pick.id}…</p>
       {:else if !ifStart}<!-- the adapter the step asks for cannot be picked here: Go to it lands on the import that makes one pickable --><p class="more" data-cff="adapter">No offering Pacto reads implements {d.pick.id} yet, so its pinned reference is unknown. <a href="#/build/catalog?import=interface">Import it</a> by digest first.</p>
-      {:else}<label class="fld"><span>Adapter in every environment</span><select data-cfadapter="default" data-cff="adapter" value={d.adapters?.[''] ?? ''} onchange={(e) => setAdapter('', e.currentTarget.value)} aria-describedby="cf-e-adapter"><option value="">Pick an adapter</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{@render ferr('adapter')}
-        {#if envNames.length}<details class="md cf-envad"><summary>A different adapter in one environment</summary>{#each envNames as e (e)}<label class="fld"><span>In {e}</span><select data-cfadapter={e} value={d.adapters?.[e] ?? ''} onchange={(ev) => setAdapter(e, ev.currentTarget.value)}><option value="">the adapter above</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{/each}</details>{/if}
-        {#if d.adapters?.['']}<div class="cf-adfields" data-cf-adfields data-cff="adapterValues" tabindex="-1">{#if adSchema === undefined}<p class="more" role="status">Pacto is reading what {adapterLabel(d.adapters[''])} needs…</p>{:else if adSchema === null}<p class="more" data-cf-adfields-unknown>Pacto could not read what {adapterLabel(d.adapters['']) || 'the adapter'} needs: unknown, not none. Review and publish names any value it still needs.</p>{:else if adFields.length}<h4 class="h4">What {adapterLabel(d.adapters['']) || 'the adapter'} needs from the platform</h4><SchemaForm schema={adSchema} vals={adForm} onset={() => setAd({ ...adForm })} check={null} eager={!!tried[3]} unchecked="Review and publish checks these with the rest of the offering." name={(f) => 'ad.' + f} at="adapterValues." given={[...(tried[3] ? adGiven : []), ...pErrs.map((e) => ({ code: e.code, path: e.path ?? '', message: withoutAgentHints(e.message) }))]} />{:else}<p class="more" data-cf-adfields-none>{adapterLabel(d.adapters['']) || 'The adapter'} needs nothing more from the platform.</p>{/if}</div>{/if}{/if}</section>{/if}
+      {:else}<label class="fld"><span>Adapter in every environment</span><select data-cfadapter="default" data-cff="adapter" value={d.adapters?.[''] ?? ''} onchange={(e) => setAdapter('', e.currentTarget.value)} onblur={() => (touched.adapter = true)} aria-describedby="cf-e-adapter" aria-invalid={built.invalid('adapter', shows({ f: 'adapter', step: 3 }))}><option value="">Pick an adapter</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{@render ferr('adapter')}
+        {#if envNames.length}<details class="md cf-envad"><summary>A different adapter in one environment</summary>{#each envNames as e (e)}<label class="fld"><span>In {e}</span><select data-cfadapter={e} data-field="adapter.{e}" value={d.adapters?.[e] ?? ''} onchange={(ev) => setAdapter(e, ev.currentTarget.value)}><option value="">the adapter above</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{/each}</details>{/if}
+        {#if d.adapters?.['']}<div class="cf-adfields" data-cf-adfields data-cff="adapterValues" tabindex="-1">{#if adSchema === undefined}<p class="more" role="status">Pacto is reading what {adapterLabel(d.adapters[''])} needs…</p>{:else if adSchema === null}<p class="more" data-cf-adfields-unknown>Pacto could not read what {adapterLabel(d.adapters['']) || 'the adapter'} needs: unknown, not none. Review and publish names any value it still needs.</p>{:else if adFields.length}<h4 class="h4">What {adapterLabel(d.adapters['']) || 'the adapter'} needs from the platform</h4><SchemaForm schema={adSchema} vals={adForm} onset={() => setAd({ ...adForm })} check={null} eager={!!tried[3]} unchecked="Review and publish checks these with the rest of the offering." name={(f) => 'ad.' + f} at="adapterValues." given={[...pErrs.map((e) => ({ code: e.code, path: e.path ?? '', message: withoutAgentHints(e.message) }))]} />{:else}<p class="more" data-cf-adfields-none>{adapterLabel(d.adapters['']) || 'The adapter'} needs nothing more from the platform.</p>{/if}</div>{/if}{/if}</section>{/if}
     {#if k === 'offer'}<section class="cf-avail" aria-labelledby="cf-av-h"><h3 class="h4" id="cf-av-h">Environments</h3><AvailEdit name={nm} {map} own bind:picked={() => d.avail ?? [], (v) => (d.avail = v)} bind:edits={() => d.availEdits, (v) => (d.availEdits = v)} /></section>{/if}
     <EntityPick kind="team" blank label="Owner (team)" bind:value={d.owner} bind:ok={ownerOk} placeholder="Type a team" attrs={{ 'data-cff': 'owner' }} hint="The team that owns it. {k === 'offer' ? 'An offering' : 'A golden path'} published for the first time needs one." oninput={() => (touched.owner = true)} />{@render ferr('owner')}
   {:else}

@@ -1461,7 +1461,7 @@
   let renaming = $state<{ id: string; v: string; apply: boolean } | null>(null);
   // R15-forms (RC05): the server's name rule judges the new name, given the names the other blocks of this canvas hold
   // (refused as taken, NameTaken): never judged here
-  const rc = new FieldCheck(() => { const r = renaming; return r ? ruleCheck('name', 'block', r.v, 'name', { held: c.nodes.filter((x) => x.id !== r.id).map((x) => x.name) }) : null; });
+  const rc = new FieldCheck(() => { const r = renaming; return r ? ruleCheck('name', 'service', r.v, 'name', { held: c.nodes.filter((x) => x.id !== r.id).map((x) => x.name) }) : null; });
   const nameErr = $derived(renaming ? rc.of('name') || rc.failed : '');
   const rename = (n: CNode, v: string) => { renaming = { id: n.id, v, apply: true }; };
   // renamed: n takes the name v the check passed (a service's, here; a block's, its BlockName field)

@@ -30,6 +30,8 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
   const virt = new Map<string, string>();
   const aria = new Map<string, { start: number; end: number }[]>();
   const useForm = new Map<string, { start: number; end: number }[]>();
+  // what a component hands a child component (<Child prop={expr}>), by the child's tag and the prop's name
+  const handed = new Map<string, { start: number; end: number; tag: string; prop: string }[]>();
   const origin = new Map<string, { src: string; segs: [number, number][] }>();
   for (const f of files) {
     if (!f.path.endsWith('.svelte')) { virt.set(f.path, f.src); continue; }
@@ -38,7 +40,7 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
     const segs: [number, number][] = [];
     let text = RUNE_TYPES;
     for (const s of [ast.module, ast.instance].filter(Boolean)) { segs.push([text.length, s!.content.start]); text += f.src.slice(s!.content.start, s!.content.end) + '\n;\n'; }
-    const exprs: { text: string; at: number }[] = [], consts: { text: string; at: number }[] = [], forms: { text: string; at: number }[] = [];
+    const exprs: { text: string; at: number }[] = [], consts: { text: string; at: number }[] = [], forms: { text: string; at: number }[] = [], props: { text: string; at: number; tag: string; prop: string }[] = [];
     const walkT = (n: unknown) => {
       if (!n || typeof n !== 'object') return;
       if (Array.isArray(n)) { for (const x of n) walkT(x); return; }
@@ -49,6 +51,13 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
         const parts = Array.isArray(o.value) ? o.value : o.value && typeof o.value === 'object' ? [o.value] : [];
         for (const p of parts as { type: string; expression?: { start: number; end: number } }[]) if (p.type === 'ExpressionTag' && p.expression) exprs.push({ text: f.src.slice(p.expression.start, p.expression.end), at: p.expression.start });
       }
+      if (o.type === 'Component' && Array.isArray(o.attributes)) {
+        for (const a of o.attributes as { type: string; name: string; value?: unknown }[]) {
+          if (a.type !== 'Attribute') continue;
+          const parts = Array.isArray(a.value) ? a.value : a.value && typeof a.value === 'object' ? [a.value] : [];
+          for (const p of parts as { type: string; expression?: { start: number; end: number } }[]) if (p.type === 'ExpressionTag' && p.expression) props.push({ text: f.src.slice(p.expression.start, p.expression.end), at: p.expression.start, tag: o.name ?? '', prop: a.name });
+        }
+      }
       for (const [k, v] of Object.entries(o)) if (k !== 'parent' && k !== 'metadata' && v && typeof v === 'object') walkT(v);
     };
     walkT(ast.fragment);
@@ -58,7 +67,9 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
     for (const e of exprs) { const s = text.length + 'void ('.length; segs.push([s, e.at]); text += `void (${e.text});\n`; marks.push({ start: s, end: s + e.text.length }); }
     const fmarks: { start: number; end: number }[] = [];
     for (const e of forms) { const s = text.length + 'void ('.length; segs.push([s, e.at]); text += `void (${e.text});\n`; fmarks.push({ start: s, end: s + e.text.length }); }
-    virt.set(f.path + '.ts', text); aria.set(f.path + '.ts', marks); useForm.set(f.path + '.ts', fmarks); origin.set(f.path + '.ts', { src: f.src, segs });
+    const pmarks: { start: number; end: number; tag: string; prop: string }[] = [];
+    for (const e of props) { const s = text.length + 'void ('.length; segs.push([s, e.at]); text += `void (${e.text});\n`; pmarks.push({ start: s, end: s + e.text.length, tag: e.tag, prop: e.prop }); }
+    virt.set(f.path + '.ts', text); aria.set(f.path + '.ts', marks); useForm.set(f.path + '.ts', fmarks); handed.set(f.path + '.ts', pmarks); origin.set(f.path + '.ts', { src: f.src, segs });
   }
   const options: ts.CompilerOptions = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022, moduleResolution: ts.ModuleResolutionKind.Bundler, allowImportingTsExtensions: true, noEmit: true, strict: true, skipLibCheck: true, noLib: false, types: [] };
   const host = ts.createCompilerHost(options);
@@ -231,6 +242,113 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
         else flag(e);
       } else if (isMark(n, fmarks)) { formFiles.add(rel(sf)); validationOk(n as ts.Expression, flag); }
       else if (ts.isCallExpression(n) && (declIn(n, 'kit/validation.ts', 'validation') || declIn(n, 'kit/validation.ts', 'formResult'))) { formFiles.add(rel(sf)); if (n.arguments[0]) rulesOk(n.arguments[0], flag); }
+      ts.forEachChild(n, v);
+    };
+    v(sf);
+  }
+  // ── a verdict handed to a child (R15-forms, adversarial review): a prop the child turns into a verdict (what a FieldCheck's
+  // job resolves with, the refusals of a fieldResult(), a rule of a validation()/formResult() other than required(), what an
+  // aria-invalid reads, never the field it names) carries one, whatever it is called. What a parent hands such a prop is a
+  // verdict site: it is proven when it is a FieldCheck's answer, a plan's answer (what the block flow the submit plans with,
+  // createBlockFlow, answers) or nothing. A value handed to a call is data and is not followed (the callee judges it), and a
+  // FieldCheck is itself the verdict, so neither is read past.
+  const isPlanSource = (n: ts.Expression) => ts.isCallExpression(n) && declIn(n, 'data/blockFlow.svelte.ts', 'createBlockFlow');
+  const inPlan = new Set<ts.Node>();
+  const planAnswer = (e0: ts.Expression): boolean => {
+    const e = strip(e0);
+    if (nothing(e) || fromFieldCheck(e) || isPlanSource(e)) return true;
+    if (ts.isArrayLiteralExpression(e)) return e.elements.every((el) => planAnswer(ts.isSpreadElement(el) ? el.expression : el));
+    if (ts.isCallExpression(e) && ts.isIdentifier(e.expression) && RUNES.has(e.expression.text)) return !!e.arguments[0] && planAnswer(e.arguments[0]);
+    if (ts.isCallExpression(e) || ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) return planAnswer(e.expression);
+    if (!ts.isIdentifier(e)) return false;
+    const sym = symOf(e), ds = (sym?.declarations ?? []).filter((d) => ours(d.getSourceFile()));
+    if (!ds.length) return false;
+    return ds.every((d) => {
+      if (inPlan.has(d)) return true;
+      inPlan.add(d);
+      const init = ts.isVariableDeclaration(d) ? d.initializer : undefined;
+      const ok = !!init && planAnswer(init) && (assigned.get(sym!) ?? []).every(planAnswer);
+      inPlan.delete(d);
+      return ok;
+    });
+  };
+  const isNewFieldCheck = (n: ts.Node) => ts.isNewExpression(n) && isFieldCheck(n);
+  // the props a component declares ($props() destructured), by the symbol each binds
+  const propsOf = (sf: ts.SourceFile) => {
+    const out = new Map<ts.Symbol, string>();
+    const v = (n: ts.Node) => {
+      if (ts.isVariableDeclaration(n) && n.initializer && ts.isCallExpression(n.initializer) && ts.isIdentifier(n.initializer.expression) && n.initializer.expression.text === '$props' && ts.isObjectBindingPattern(n.name)) {
+        for (const el of n.name.elements) { const s = symOf(el.name); if (s) out.set(s, (el.propertyName ?? el.name).getText()); }
+      }
+      ts.forEachChild(n, v);
+    };
+    v(sf);
+    return out;
+  };
+  // the props whose value reaches one of the component's verdicts
+  const verdictProps = new Map<string, Set<string>>();
+  const carried = (sf: ts.SourceFile): Set<string> => {
+    const have = verdictProps.get(sf.fileName);
+    if (have) return have;
+    const found = new Set<string>();
+    verdictProps.set(sf.fileName, found);
+    const props = propsOf(sf);
+    if (!props.size) return found;
+    const reachSeen = new Set<ts.Node>();
+    const reach = (n: ts.Node): void => {
+      if (isNewFieldCheck(n)) return; // a FieldCheck is the verdict itself
+      if (ts.isIdentifier(n) && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n)) {
+        const s = symOf(n);
+        if (s && props.has(s)) found.add(props.get(s)!);
+        for (const d of s?.declarations ?? []) {
+          if (!ours(d.getSourceFile()) || reachSeen.has(d) || props.has(s!)) continue;
+          reachSeen.add(d);
+          if ((ts.isVariableDeclaration(d) || ts.isBindingElement(d)) && d.initializer) reach(d.initializer);
+          else if (ts.isFunctionDeclaration(d) && d.body) reach(d.body);
+          for (const r of assigned.get(s!) ?? []) reach(r);
+        }
+      }
+      // a value handed to a call is data (the callee judges it), but untrack() and the runes only read it
+      if ((ts.isCallExpression(n) || ts.isNewExpression(n)) && !(ts.isIdentifier(n.expression) && (RUNES.has(n.expression.text) || n.expression.text === 'untrack'))) { reach(n.expression); return; }
+      ts.forEachChild(n, reach);
+    };
+    const marks = aria.get(sf.fileName) ?? [];
+    const v = (n: ts.Node) => {
+      if (isNewFieldCheck(n)) {
+        // what the job resolves with: Promise.resolve(x) in it
+        const w = (m: ts.Node) => { if (ts.isCallExpression(m) && ts.isPropertyAccessExpression(m.expression) && m.expression.name.text === 'resolve' && ts.isIdentifier(m.expression.expression) && m.expression.expression.text === 'Promise' && m.arguments[0]) reach(m.arguments[0]); ts.forEachChild(m, w); };
+        for (const a of (n as ts.NewExpression).arguments ?? []) w(a);
+      } else if (ts.isCallExpression(n) && declIn(n, 'kit/fieldCheck.svelte.ts', 'fieldResult') && n.arguments[1]) reach(n.arguments[1]);
+      else if (ts.isCallExpression(n) && (declIn(n, 'kit/validation.ts', 'validation') || declIn(n, 'kit/validation.ts', 'formResult')) && n.arguments[0]) {
+        const a = strip(n.arguments[0]);
+        if (ts.isArrayLiteralExpression(a)) { for (const el of a.elements) if (!isRequired(el)) reach(el); } else reach(a);
+      } else if (ts.isExpression(n) && marks.some((m) => m.start === n.getStart() && m.end === n.getEnd())) {
+        const e = strip(n);
+        reach(ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === 'invalid' ? e.expression.expression : e);
+      }
+      ts.forEachChild(n, v);
+    };
+    v(sf);
+    return found;
+  };
+  // the child component a tag names: the component the parent imports under that name
+  const childOf = (sf: ts.SourceFile, tag: string): ts.SourceFile | undefined => {
+    for (const st of sf.statements) {
+      if (!ts.isImportDeclaration(st) || st.importClause?.name?.text !== tag || !ts.isStringLiteral(st.moduleSpecifier) || !st.moduleSpecifier.text.endsWith('.svelte')) continue;
+      return program.getSourceFile(join(sf.fileName.replace(/[^/]+$/, ''), st.moduleSpecifier.text) + '.ts');
+    }
+    return undefined;
+  };
+  for (const sf of program.getSourceFiles().filter(ours)) {
+    const pm = handed.get(sf.fileName) ?? [];
+    if (!pm.length) continue;
+    const v = (n: ts.Node) => {
+      const m = ts.isExpression(n) ? pm.find((x) => x.start === n.getStart() && x.end === n.getEnd()) : undefined;
+      const child = m && childOf(sf, m.tag);
+      if (m && child && carried(child).has(m.prop) && !planAnswer(n as ts.Expression)) {
+        const key = `${sf.fileName}:${n.getStart()}`;
+        if (!unproven.has(key)) unproven.set(key, { at: where(n), what: `${m.tag} ${m.prop}={${n.getText().slice(0, 80)}}`, from: where(n) });
+      }
       ts.forEachChild(n, v);
     };
     v(sf);

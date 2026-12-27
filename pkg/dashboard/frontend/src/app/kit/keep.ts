@@ -62,7 +62,9 @@ export function guarded(node: HTMLElement, what = 'What you typed here') {
   let dirty = false, label = what;
   const saved = () => { dirty = false; };
   const release = holdInput(() => (dirty ? `${label} is not saved.` : ''), saved);
-  const typed = (e: Event) => { if ((e.target as Element | null)?.matches?.('input, textarea, select')) dirty = true; };
+  // a form whose every value is kept as it is typed (data-kept: a wizard's draft in the one draft store) holds nothing a
+  // close drops, so moving between its steps asks nothing
+  const typed = (e: Event) => { if ((e.target as Element | null)?.matches?.('input, textarea, select') && !node.closest('[data-kept]')) dirty = true; };
   // the form's own commit (its primary action: Add to draft, Save, Review and publish, a submit) keeps what it holds: the
   // host around the form holds that action (a gate's rule sits beside its Add to draft), so the click there releases it
   const host = node.parentElement ?? node;
