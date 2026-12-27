@@ -155,7 +155,7 @@ describe('the day-2 operations dialog', () => {
     dlg.querySelector<HTMLButtonElement>('.actions .btn.primary')!.click();
     await settle();
     expect(plan).not.toHaveBeenCalled();
-    expect(dlg.textContent).toContain('An agent names the person who asked it');
+    expect(dlg.querySelector('[data-ferr=behalf]')?.textContent).toBe('Give the person who asked you for this.');
     const who = dlg.querySelector<HTMLInputElement>('[data-opf=behalf]')!;
     who.value = 'dana@example.com'; who.dispatchEvent(new Event('input', { bubbles: true }));
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

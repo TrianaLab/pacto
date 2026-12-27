@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // What an import writes beside the bytes it copies, and the publisher's
@@ -134,6 +135,9 @@ func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, i
 	ref, catalog, err := pl.s.catalogEntryRef(ctx, *c.Start.Import)
 	if err != nil {
 		return block.Plan{}, importDraftOf{}, err
+	}
+	if r := validation.OCIRefRefusal("start.import", "the "+string(pl.kind), ref.String()); catalog == "" && r != nil {
+		return block.Plan{}, importDraftOf{}, r
 	}
 	return pl.s.importEntry(ctx, pl.kind, ref, catalog, registry, c.Name, overlay)
 }

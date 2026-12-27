@@ -24,10 +24,10 @@
   // the default is what the field holds (R15-forms: edit.core.properties.<field>), never a rule here
   const dv = $derived(type === 'boolean' ? def === 'true' : def.trim() === '' ? null : type === 'integer' && !Number.isNaN(Number(def.trim())) ? Number(def.trim()) : def.trim());
   const draft = $derived<Record<string, unknown>>(!key || dv === null ? {} : { [`core.properties.${key}`]: { type, default: dv, 'x-pacto-tier': perEnv ? 'tunable' : 'contract', ...(about.trim() ? { description: about.trim() } : {}) } });
-  const fc = new FieldCheck(() => { if (!Object.keys(draft).length) return null; const c = { kind: 'interface', name, edit: $state.snapshot(draft) }; return () => planChange(c as never).then((r) => r.refusals ?? []); }, (path) => (path.startsWith('edit.core.properties.') ? 'name' : ''));
-  // a refusal of the default names it first (the default of <field> is no ...): it shows at the default
-  const bad = $derived(fc.of('name').startsWith('the default') ? '' : fc.of('name'));
-  const badDefault = $derived(fc.of('name').startsWith('the default') ? fc.of('name') : '');
+  const fc = new FieldCheck(() => { if (!Object.keys(draft).length) return null; const c = { kind: 'interface', name, edit: $state.snapshot(draft) }; return () => planChange(c as never).then((r) => r.refusals ?? []); }, (path) => (!path.startsWith('edit.core.properties.') ? '' : path.endsWith('.default') ? 'default' : 'name'));
+  // a refusal of the default names its path (edit.core.properties.<field>.default): it shows at the default
+  const bad = $derived(fc.of('name'));
+  const badDefault = $derived(fc.of('default'));
   const checking = $derived(fc.pending);
   const why = $derived(!key ? 'Name the field first.' : dv === null ? 'Give the default a team that sets nothing gets.' : checking ? CHECKING : bad || badDefault || (fc.failed ? fc.result.why : ''));
   const edit = $derived<Record<string, unknown>>(why ? {} : draft);
@@ -41,12 +41,12 @@
   <p class="more">{asks ? `Teams fill ${asks} today.` : 'The fields every team fills when it asks for this offering, the same on every platform.'} A new field reaches every offering and adapter of {name} with its next revision.</p>
   {#if prop}<p class="callout" data-propose-why>{prop.why}</p>{/if}
   {#snippet form()}<div class="form">
-    <label class="fld"><span>Field name</span><input data-iff="name" bind:value={f} oninput={changed} placeholder="e.g. retentionDays" autocomplete="off" spellcheck="false" aria-invalid={bad ? 'true' : undefined} aria-describedby={bad ? 'iff-bad' : undefined}></label>
+    <label class="fld"><span>Field name</span><input data-iff="name" bind:value={f} oninput={changed} placeholder="e.g. retentionDays" autocomplete="off" spellcheck="false" aria-invalid={fc.invalid('name')} aria-describedby={bad ? 'iff-bad' : undefined}></label>
     {#if bad}<p class="more err" id="iff-bad" role="alert">{bad}</p>{/if}
     <label class="fld"><span>What it holds</span><select data-iff="type" bind:value={type} onchange={changed}>{#each TYPES as [v, w] (v)}<option value={v}>{w}</option>{/each}</select></label>
     <label class="fld"><span>What teams read beside it (optional)</span><input data-iff="about" bind:value={about} oninput={changed} placeholder="e.g. how many days backups are kept" autocomplete="off"></label>
     {#if type === 'boolean'}<label class="fld"><span>Default</span><select data-iff="default" bind:value={def} onchange={changed}><option value="false">no</option><option value="true">yes</option></select></label>
-    {:else}<label class="fld"><span>Default, for a team that sets nothing</span><input data-iff="default" bind:value={def} oninput={changed} inputmode={type === 'integer' ? 'numeric' : undefined} autocomplete="off" aria-invalid={badDefault ? 'true' : undefined} aria-describedby={badDefault ? 'iff-bad-d' : undefined}></label>{#if badDefault}<p class="more err" id="iff-bad-d" role="alert">{badDefault}</p>{/if}{/if}
+    {:else}<label class="fld"><span>Default, for a team that sets nothing</span><input data-iff="default" bind:value={def} oninput={changed} inputmode={type === 'integer' ? 'numeric' : undefined} autocomplete="off" aria-invalid={fc.invalid('default')} aria-describedby={badDefault ? 'iff-bad-d' : undefined}></label>{#if badDefault}<p class="more err" id="iff-bad-d" role="alert">{badDefault}</p>{/if}{/if}
     <label class="cb-f"><input type="checkbox" data-iff="tier" bind:checked={perEnv} onchange={changed}> It may differ per environment</label>
   </div>{/snippet}
   <ChangeFlow {flow} owner={owner || PLATFORM} kind="interface" {name} home="#/build/catalog?open=interface" {sentences} edit={form} what="field" blocked={why} />

@@ -9,7 +9,8 @@ import { api } from '../../lib/api.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
-const settle = async () => { for (let i = 0; i < 30; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
+// a field check (the owner's entity rule, the version rule) answers after CHECK_MS, so settling waits it out once
+const settle = async () => { await new Promise((r) => setTimeout(r, 260)); for (let i = 0; i < 30; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
 const set = (el: HTMLInputElement, v: string) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
 const draftHost = { write: { available: true }, signing: { mode: 'draft', reason: 'no signing login' } };
 
@@ -26,7 +27,7 @@ it('plans with the owner you choose in the one Review and publish, then saves a 
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
   expect(q('[data-declf="version"]'), 'an external system takes no version').toBeNull();
   expect(q('header [aria-label="Close"]'), 'the heading carries its close control').not.toBeNull();
-  set(q<HTMLInputElement>('[data-declf="owner"]')!, 'billing'); flushSync();
+  set(q<HTMLInputElement>('[data-declf="owner"]')!, 'billing'); await settle();
   q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
   expect(plan).toHaveBeenCalledWith({ serviceKey: 'external:stripe', owner: 'billing' });
   // the review is ChangeFlow's: the sentence, the plan's notes, Before you publish, Who publishes and the code
@@ -51,7 +52,7 @@ it('accepts an inferred offering with its version and owner, and words a refusal
   apps.push(mount(Declare, { target: g, props: { serviceKey: 'offering:s3', name: 's3', kind: 'offering', auto: true } }));
   await settle();
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
-  set(q<HTMLInputElement>('[data-declf="owner"]')!, 'data'); flushSync();
+  set(q<HTMLInputElement>('[data-declf="owner"]')!, 'data'); await settle();
   q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
   expect(plan).toHaveBeenCalledWith({ serviceKey: 'offering:s3', offeringAcceptance: { version: '1.0.0', owner: 'data' } });
   // the refusal in words with its next step, never its code, which stays on data-code for tools (flow audit B6)

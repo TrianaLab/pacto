@@ -266,21 +266,24 @@
   // the values the refusals answer: a field's refusal clears the moment its value changes (cold test 5 M15)
   let judged = $state<Record<string, string>>({});
   const sig = $derived(JSON.stringify(valuesOf(schema, vals)));
-  // R15-09: the one field validator (kit/fieldCheck.svelte.ts) runs check, the plan check of these values, as they are typed
-  const fc = new FieldCheck(() => { void sig; const run = check; if (!run) return null; const values = untrack(() => valuesOf(schema, vals)); return () => run(values).then((r) => { judged = flat(values); return r; }); });
-  // a plan's refusals answer the values held when they arrive (a form that runs no check of its own)
-  let givenNow = $state<Refusal[] | null>(null);
-  $effect(() => { const g = given; if (!check) untrack(() => { givenNow = g; judged = flat(valuesOf(schema, vals)); }); });
-  const refusals = $derived<Refusal[] | null>(check ? (fc.refusals as Refusal[] | null) : givenNow);
+  // R15-09: the one field validator (kit/fieldCheck.svelte.ts) runs check, the plan check of these values, as they are
+  // typed; a form that runs no check of its own shows the refusals a plan answered (given) through the same validator. A
+  // refusal maps to the field its path names (prefix + field) and answers the values held when it was judged.
+  const fc = new FieldCheck(() => {
+    const run = check, g = given;
+    if (run) void sig; // a plan's refusals answer the values held when they arrive, never values typed after
+    const values = untrack(() => valuesOf(schema, vals));
+    const plan = run ? () => run(values) : g ? () => Promise.resolve(g) : null;
+    return plan && (() => plan().then((r) => { judged = flat(values); return r; }));
+  }, (p) => (p.startsWith(prefix) ? p.slice(prefix.length) : ''));
+  const refusals = $derived(fc.refusals as Refusal[] | null);
   const failed = $derived(check ? fc.failed : '');
-  // a refusal at one of this form's fields shows there; one at none of them shows above the fields, in the form of the values
-  // set once (an environment's form shows only its own)
-  // a required field with no value and no default is marked (aria-invalid) from the first frame once the form shows its
-  // mistakes (touched); its words stay with the page's own note (Fill in …), so opening a block never raises an error
-  const missing = (k: string): (Refusal & { local?: boolean })[] => { const l = all.find((x) => x.k === k); return touched && check && l?.required && l.s.default === undefined && !String(vals[k] ?? '').trim() ? [{ code: 'ParameterRequired', path: prefix + k, message: `${prefix + k} is required by this offering and has no value`, local: true }] : []; };
-  const at = (k: string) => { const rs = (judged[k] ?? '') === String(vals[k] ?? '').trim() ? (refusals ?? []).filter((r) => r.path === prefix + k && shown(r)) : []; return rs.length ? rs : missing(k); };
-  // a field's one validation result: the plan check's refusals at it, or what the schema says as it is typed (extra)
-  const fv = (k: string) => fieldResult(k, at(k));
+  // a refusal at one of this form's fields shows there, while its value is the one it judged; one at none of them shows
+  // above the fields, in the form of the values set once (an environment's form shows only its own)
+  const fresh = (k: string) => (judged[k] ?? '') === String(vals[k] ?? '').trim();
+  const at = (k: string) => fc.at(k).filter((r) => fresh(k) && shown(r as Refusal)) as Refusal[];
+  // a field's one validation result: the plan check's refusals at it
+  const fv = (k: string) => fieldResult(k, fc.at(k).filter((r) => fresh(k) && shown(r as Refusal)));
   const keys = $derived(new Set(all.map((l) => prefix + l.k)));
   const loose = $derived((refusals ?? []).filter((r) => shown(r) && !keys.has(r.path) && (env || atPath ? r.path.startsWith(prefix) : !r.path.startsWith('environments['))));
   const eid = (k: string) => 'sf-e-' + (env ? env + '-' : '') + k.replace(/\W+/g, '-');
@@ -309,7 +312,7 @@
       <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''}</span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleSaid(exampleOf(l.k, s))} autocomplete="off" spellcheck="false" aria-invalid={fv(l.k).invalid(l.k)} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
       {#if isCron(l.k, s) && cronWords(vals[l.k] ?? '')}<p class="more" data-sf-cron={l.k}>{cronWords(vals[l.k] ?? '')}</p>{/if}
     {/if}
-    {#each er.filter((r) => !('local' in r) && !(quiet && r.code === 'ParameterRequired')) as r, i (i)}{@const raw = rawOf(r, titled)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, titled)}</p>{#if raw}<details class="sf-raw" data-sf-raw={l.k}><summary>Code</summary><code class="mono">{raw}</code></details>{/if}{/each}{@render after?.(l.k, s)}
+    {#each er.filter((r) => !(quiet && r.code === 'ParameterRequired')) as r, i (i)}{@const raw = rawOf(r, titled)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, titled)}</p>{#if raw}<details class="sf-raw" data-sf-raw={l.k}><summary>Code</summary><code class="mono">{raw}</code></details>{/if}{/each}{@render after?.(l.k, s)}
     </div>
   {/snippet}
   {#each split.shown as l (l.k)}{@render field(l)}{/each}

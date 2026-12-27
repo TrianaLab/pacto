@@ -242,19 +242,15 @@ export function releasesOf(rows: { scope?: string; secondary?: string; label: st
 export const readReleases = (): Promise<(Release[] & { total?: number }) | null> => soft(cached('arr:releases', () => Promise.all([api.fleetEntities({ ...servicesQ('inferred'), limit: 500 }), soft(readClusters())])
   .then(([l, j]) => { const more = (l.total ?? 0) > (l.entities?.length ?? 0); return Object.assign(releasesOf((l.entities ?? []) as never, () => j?.hub?.name || 'this cluster').filter((r) => r.kind === 'helm'), { total: more ? l.total : undefined }); })));
 
-// The mistakes a draft has, each with the step that fixes it: the same rules the kernel refuses with, so the flow says
-// them before a plan does.
+// The mistakes a draft has that are what it picked, each with the step that fixes it.
 export type CfErr = { step: number; f: string; code: string; msg: string };
 // first: the block is published for the first time, so it names its owner team (the kernel's OwnerRequired, refused here
-// at the field before the plan). taken: the name is already declared; the create flow never publishes a new version of
-// it (#600 M15l D2): Edit on its page is the one way to change a block, so the flow refuses the name (NameTaken)
-export function cfErrs(d: CfDraft, first = false, taken = false): CfErr[] {
+// at the field before the plan)
+export function cfErrs(d: CfDraft, first = false): CfErr[] {
   const out: CfErr[] = [];
   if (!d.pick) out.push({ step: 1, f: 'pick', code: 'ArgumentInvalid', msg: d.goal === 'offer' ? 'Pick what to offer.' : 'Pick a template.' });
-  // the name follows the pick: nothing picked is the one thing to do
-  if (d.pick && !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(d.name)) out.push({ step: 1, f: 'name', code: 'NameInvalid', msg: 'A name is lower-case letters, digits and dashes, at most 63 characters.' });
-  if (d.pick && taken) out.push({ step: 1, f: 'name', code: 'NameTaken', msg: `${d.name} is already in the catalog: change it with Edit on its page, or pick another name.` });
-  if (!/^\d+\.\d+\.\d+$/.test(d.version)) out.push({ step: 2, f: 'version', code: 'VersionRequired', msg: 'A version is MAJOR.MINOR.PATCH, such as 0.1.0.' });
+  // R15-forms (RC05): the name (a name at all, one the catalog holds) and the version are the server's name and version
+  // rules: the flow runs them beside this list (CfView), never a copy here
   // R10-06 (RC64): an offering built from an interface implements it by its pinned reference: with none read, the change
   // would implement nothing, so the refusal links to the pick (never 'Interface: postgresql 1.1.0' beside it); '' is a
   // read that found none, undefined a read still on its way

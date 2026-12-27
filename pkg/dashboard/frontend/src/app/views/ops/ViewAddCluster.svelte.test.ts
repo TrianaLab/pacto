@@ -47,7 +47,7 @@ it('R5-12: an empty or invalid name draws no command, no Copy and no cluster cal
   for (const [val, ok] of [['Bad Name!', false], ['Payments Asia_1', false], ['payments-asia-1', true]] as const) {
     inp.value = val; inp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
     await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
-    expect(check).toHaveBeenLastCalledWith({ rule: 'name', what: 'cluster', value: val, path: 'nm' });
+    expect(check).toHaveBeenLastCalledWith({ rule: 'name', what: 'cluster', value: val, path: 'nm', new: true });
     expect(!!copy(), val).toBe(ok);
     expect(!!document.querySelector('[data-install-cmd]'), val).toBe(ok);
     if (!ok) expect(document.body.textContent, val).not.toContain(`Once ${val} calls home`);
@@ -72,9 +72,11 @@ it('W05: a name arriving by a hash change replaces the typed one', () => {
   expect(document.querySelector<HTMLInputElement>('[data-f="nm"]')!.value).toBe('from-link');
 });
 
-// R6-27 (RC37): a cluster already in the fleet is not offered its install again; typing its name says it is in the fleet
-it('R6-27: an installed member draws no install command, and its name typed again is flagged', () => {
+// R6-27 (RC37): a cluster already in the fleet is not offered its install again; typing its name shows the server's name
+// rule refusing it as taken (R15-forms: the hub's members are judged by the field check, never here)
+it('R6-27: an installed member draws no install command, and its name typed again is flagged', async () => {
   session.loaded = true;
+  const check = vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.value === 'ap-dev' ? [{ code: 'NameTaken', path: b.path ?? 'value', message: 'ap-dev already names another cluster: pick a new name' }] : [] }) as never);
   app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([{ uid: 'u-1', name: 'ap-dev', state: 'pending', keyID: 'abc' }]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?cl=ap-dev') } });
   flushSync();
   expect(document.querySelector<HTMLInputElement>('[data-f="nm"]')!.value).toBe('');
@@ -82,7 +84,10 @@ it('R6-27: an installed member draws no install command, and its name typed agai
   const inp = document.querySelector<HTMLInputElement>('[data-f="nm"]')!;
   inp.value = 'ap-dev'; inp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
   expect(document.querySelector('[data-install-cmd]')).toBeNull();
-  expect(document.body.textContent).toContain('ap-dev is already in the fleet');
+  await new Promise((r) => setTimeout(r, 300)); flushSync();
+  expect(check).toHaveBeenLastCalledWith(expect.objectContaining({ rule: 'name', what: 'cluster', value: 'ap-dev', new: true }));
+  expect(document.body.textContent).toContain('ap-dev already names another cluster');
+  check.mockRestore();
 });
 
 // R13-03 (RC02): a stepper shows only real progress: a ?cl= address with no served join request (even a name no cluster

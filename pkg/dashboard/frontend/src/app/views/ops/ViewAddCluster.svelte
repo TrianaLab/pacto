@@ -51,11 +51,10 @@
   // R6-27 (RC37): a cluster already in the fleet is not offered its install again: the name field starts empty for it
   const nm = $derived((typed ?? (p.get('nm') || (m ? '' : name))).trim());
   // one validation result (RC05): the field's message, Copy, I ran it and the agent prompt all read it
-  const isMember = $derived(!!nm && members.some((c) => clName(c) === nm));
   // R15-forms (RC05): the name is judged by the server's name rule (POST /api/field-check), the rule pacto cluster approve
-  // --name applies, as it is typed; a name the fleet already holds is said from the fleet Pacto read
-  const fc = new FieldCheck(() => ruleCheck('name', 'cluster', nm, 'nm'));
-  const v = $derived(validation([...fc.rules, ['nm', isMember, `${nm} is already in the fleet: open it in Data sources.`]]));
+  // --name applies, as it is typed: a name the hub or one of its members holds is refused there as taken (NameTaken)
+  const fc = new FieldCheck(() => ruleCheck('name', 'cluster', nm, 'nm', { new: true }));
+  const v = $derived(validation([...fc.rules]));
   const bad = $derived(!v.ok);
   const registry = $derived((CL?.repository || '<registry>/pacto-targets').replace(/\/pacto-targets$/, ''));
   const helm = $derived(`helm install pacto oci://ghcr.io/trianalab/pacto/charts/pacto-operator \\\n  --kube-context ${shellArg(nm || 'CLUSTER')} --namespace pacto --create-namespace \\\n  --set registry=${registry}`);

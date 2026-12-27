@@ -24,8 +24,12 @@ async function answer(plan: PlanCheck): Promise<{ refusals: FieldRefusal[] } | {
 }
 
 // ruleCheck (R15-forms): the check of one value by a server field rule (POST /api/field-check: a name, a reason, a
-// selector), the rule every write applies, at the form's field path; for a form whose own write plans nothing first
-export const ruleCheck = (rule: FieldCheckBody['rule'], what: string, value: string, path: string): PlanCheck => () => checkField({ rule, what, value, path }).then((r) => r.refusals ?? []);
+// selector, a version, a reference, a label, an entity Pacto reads), the rule every write applies, at the form's field
+// path; for a form whose own write plans nothing first. held: the names a draft the person edits holds already (the server
+// refuses one of them as taken); new: the value names a new one of what, so the server refuses a name it reads for that kind
+// (what only the server reads, it reads itself)
+export const ruleCheck = (rule: FieldCheckBody['rule'], what: string, value: string, path: string, o: { held?: readonly string[]; new?: boolean } = {}): PlanCheck => () =>
+  checkField({ rule, what, value, path, ...(o.held?.length ? { held: [...o.held] } : {}), ...(o.new ? { new: true } : {}) }).then((r) => r.refusals ?? []);
 
 // fieldResult: one field's result from the refusals the check answered at it (SchemaForm's), so the field states its
 // invalidity through the same result API as a form

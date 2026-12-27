@@ -57,7 +57,7 @@ delivery-steps: {tool: pacto_delivery_steps}
 delivery-trust: {tool: pacto_delivery_trust}
 delivery-undo: {tool: pacto_delivery_undo_plan}
 export-audit: {tool: pacto_fleet_audit}
-field-check: {tool: pacto_block_plan} # the field rules a form says as it is typed (a name, a reason, a selector) are the rules every plan applies
+field-check: {tool: pacto_block_plan} # the field rules a form says as it is typed (a name, a reason, a selector, a version, a reference, a label, an entity Pacto reads) are the rules every plan applies
 fleet-accept: {tool: pacto_block_plan}
 fleet-accept-execute: {tool: pacto_block_publish}
 fleet-affected: {tool: pacto_fleet_affected}

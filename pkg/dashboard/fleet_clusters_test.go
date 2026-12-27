@@ -247,7 +247,9 @@ func TestClusterApproveSignsAPendingMember(t *testing.T) {
 		"unknown":       {func() DeliveryAPI { return d }, same, "ghost", http.StatusNotFound},
 		"approved":      {func() DeliveryAPI { return d }, same, "9f1c4e2a", http.StatusConflict},
 		"another key":   {func() DeliveryAPI { return d }, func(l *delivery.ClusterJoinList) { l.Clusters[1].KeyID = "b" }, "77ad31b0", http.StatusConflict},
-		"no client":     {func() DeliveryAPI { return nil }, same, "77ad31b0", http.StatusInternalServerError},
+		// R15-forms: a name another member holds is refused as pacto cluster approve --name refuses it (NameTaken)
+		"name taken": {func() DeliveryAPI { return d }, func(l *delivery.ClusterJoinList) { l.Clusters[0].Name = "us-west" }, "77ad31b0", http.StatusConflict},
+		"no client":  {func() DeliveryAPI { return nil }, same, "77ad31b0", http.StatusInternalServerError},
 		"who unread": {func() DeliveryAPI {
 			return &approvingDelivery{fakeDelivery: &fakeDelivery{caller: person(), callerErr: errors.New("down")}}
 		}, same, "77ad31b0", http.StatusInternalServerError},

@@ -27,18 +27,9 @@ export function entityValues(kind: EntityKind): Promise<string[] | null> {
     case 'offering': return labels(['offering']);
   }
 }
-// unknownEntity is why value cannot name one of vals ('' when it can, when it is empty or when vals were not read)
-export const unknownEntity = (kind: EntityKind, value: string, vals: readonly string[] | null): string => {
-  const v = value.trim();
-  if (!v || !vals || vals.includes(v)) return '';
-  return `No ${ENTITY[kind].noun} is called ${v}: pick one Pacto reads.`;
-};
-
-// A version field suggests the next valid version and reads semver (MAJOR.MINOR.PATCH, an optional pre-release)
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
-export const semverWhy = (v: string): string => (SEMVER.test(v.trim()) ? '' : `${v.trim() || 'An empty version'} is not a version: write MAJOR.MINOR.PATCH, such as 1.0.0.`);
-// the version after newest (a minor step), or 1.0.0 when there is none
-export const nextVersion = (newest?: string | null): string => { const m = newest?.trim().match(SEMVER); return m ? `${m[1]}.${Number(m[2]) + 1}.0` : '1.0.0'; };
+// A version field suggests the next version (whether a value is one is the server's version rule, POST /api/field-check):
+// the version after newest (a minor step), or 1.0.0 when newest is none
+export const nextVersion = (newest?: string | null): string => { const [ma, mi, pa] = (newest ?? '').trim().split('.'); return pa && Number.isInteger(+ma) && Number.isInteger(+mi) ? `${+ma}.${+mi + 1}.0` : '1.0.0'; };
 
 // versionHref (R4-32, RC26): the level record of a version: a service's version opens its contract at that version; an
 // offering's opens the offering at its own level (its History), never the service page of the contract behind it

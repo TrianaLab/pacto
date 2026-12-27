@@ -1059,7 +1059,7 @@ export interface paths {
         put?: never;
         /**
          * Check one value by a field rule
-         * @description Judges one value by the field rule every write applies to it (a name, a reason): its refusal with its code, or none. Writes nothing.
+         * @description Judges one value by the field rule every write applies to it (a name, a reason, a version, a reference): its refusal with its code, or none. An entity is judged against what Pacto reads of its kind, and answers none when Pacto cannot read them. Writes nothing.
          */
         post: operations["field-check"];
         delete?: never;
@@ -6416,16 +6416,20 @@ export interface components {
             refusals: components["schemas"]["Refusal.Refusal"][] | null;
         };
         FieldCheckInputBody: {
+            /** @description For name and label: the names a draft the person edits holds already, refused as taken (NameTaken) */
+            held?: string[] | null;
+            /** @description For name: the value names a new cluster, offering or golden-path, so a name Pacto reads for that kind (the hub's members, the declared offerings, the golden paths) is refused as taken (NameTaken) */
+            new?: boolean;
             /** @description The field the refusal names; value when empty */
             path?: string;
             /**
-             * @description The field rule: name (a Kubernetes name), reason (the reason a record keeps) or selector (a cluster label selector, label=value)
+             * @description The field rule: name (a Kubernetes name), reason (the reason a record keeps), selector (a cluster label selector, label=value), version (a release version), ociRef (an OCI reference with its registry and repository), chartRepo (where a chart is pushed, oci://<registry>/<path>), label (a label a person gives what they keep) or entity (a team, cluster, environment, service or offering Pacto reads)
              * @enum {string}
              */
-            rule: "name" | "reason" | "selector";
+            rule: "name" | "reason" | "selector" | "version" | "ociRef" | "chartRepo" | "label" | "entity";
             /** @description The value as typed */
             value: string;
-            /** @description What the value names (a cluster, an environment) or what the reason answers (why you reject it) */
+            /** @description What the value names (a cluster, an environment) or what the reason answers (why you reject it); for entity, the kind: team, cluster, environment, service or offering */
             what: string;
         };
         "Finding.EvidenceRef": {

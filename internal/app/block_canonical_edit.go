@@ -124,7 +124,12 @@ func canonicalEditor(kind block.Kind, set map[string]any) fileEditor {
 		files = maps.Clone(files)
 		for _, key := range slices.Sorted(maps.Keys(set)) {
 			if err := setCanonical(kind, files, key, set[key]); err != nil {
-				return nil, nil, refusal.New(refusal.ArgumentInvalid, "edit."+key, err.Error())
+				at := "edit." + key
+				var sub fieldAt
+				if errors.As(err, &sub) {
+					at += sub.at // the part of the value it refuses (a property's default)
+				}
+				return nil, nil, refusal.New(refusal.ArgumentInvalid, at, err.Error())
 			}
 		}
 		return files, nil, nil
@@ -213,9 +218,16 @@ func coreFieldError(name string, v any) error {
 		"string":  {func(x any) bool { _, ok := x.(string); return ok }, "text"},
 	}
 	if t, _ := node["type"].(string); holds[t].ok != nil && !holds[t].ok(d) {
-		return fmt.Errorf("the default of %s is no %s: give %s", name, t, holds[t].said)
+		return fieldAt{".default", fmt.Errorf("the default of %s is no %s: give %s", name, t, holds[t].said)}
 	}
 	return nil
+}
+
+// fieldAt is an error about the part at of the value an edit path sets (its
+// refusal names edit.<path><at>), so a form shows it at that part's field.
+type fieldAt struct {
+	at string
+	error
 }
 
 // integral reports whether x is a whole number, as JSON decodes one or as

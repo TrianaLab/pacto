@@ -150,6 +150,9 @@ func (s *Server) approveCluster(ctx context.Context, in *clusterApproveInput) (*
 	case "sha256:"+m.KeyID != in.Body.KeyID:
 		return nil, Refuse(http.StatusConflict, refusal.PlanStale, "the member's snapshot names another key than the one you checked: read it again")
 	}
+	if r := l.NameTaken("name", in.UID, in.Body.Name); r != nil {
+		return nil, Refuse(http.StatusConflict, r.Code, r.Message)
+	}
 	api, err := s.deliveryFor(ctx)
 	if err != nil {
 		return nil, err

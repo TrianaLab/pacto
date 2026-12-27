@@ -31,6 +31,7 @@
   import Empty from '../../kit/Empty.svelte';
   import Waiting from '../../kit/Waiting.svelte';
   import OwnerEdit from '../entity/OwnerEdit.svelte';
+  import BlockName from './BlockName.svelte';
   import SchemaForm, { cronWords, labelOf, inSentence, type JsonSchema, plainRefusal } from '../../kit/SchemaForm.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Crumb from '../../kit/Crumb.svelte';
@@ -1454,18 +1455,21 @@
   // a block with nothing to produce has no Produces tab: selecting it after one that had shows its Settings, never no tab
   $effect(() => { if (selN && tab === 'produces' && !renderOf(selN).length) tab = 'settings'; });
   const changeOf = (n: CNode) => { try { const cs = changes(); return Array.isArray(cs) ? cs.filter((x) => x.name === (n.kind === 'service' ? n.name : node(c, ownerOf(c, n.id) ?? '')?.name)) : []; } catch { return []; } };
-  // R15-forms (RC05): a name is judged by the server's name rule (POST /api/field-check) as it is typed, and one another
-  // block of this drawing holds is taken here; the draft keeps its name until the check passes the one typed (apply: the
-  // field was left), so an empty or invalid name is said at the field and never renames anything
+  // R15-forms (RC05): a service's name (a field of its own form) is judged by the server's name rule (POST /api/field-check)
+  // as it is typed; the draft keeps its name until the check passes the one typed (apply: the field was left), so an empty
+  // or invalid name is said at the field and never renames anything (a block's name: BlockName, the same rule)
   let renaming = $state<{ id: string; v: string; apply: boolean } | null>(null);
-  const rc = new FieldCheck(() => (renaming ? ruleCheck('name', 'block', renaming.v, 'name') : null));
-  const takenHere = (id: string, v: string) => c.nodes.some((x) => x.name === v.trim() && x.id !== id);
-  const nameErr = $derived(renaming ? rc.of('name') || rc.failed || (takenHere(renaming.id, renaming.v) ? `${renaming.v.trim()} is taken here: pick another name.` : '') : '');
+  // R15-forms (RC05): the server's name rule judges the new name, given the names the other blocks of this canvas hold
+  // (refused as taken, NameTaken): never judged here
+  const rc = new FieldCheck(() => { const r = renaming; return r ? ruleCheck('name', 'block', r.v, 'name', { held: c.nodes.filter((x) => x.id !== r.id).map((x) => x.name) }) : null; });
+  const nameErr = $derived(renaming ? rc.of('name') || rc.failed : '');
   const rename = (n: CNode, v: string) => { renaming = { id: n.id, v, apply: true }; };
+  // renamed: n takes the name v the check passed (a service's, here; a block's, its BlockName field)
+  const renamed = (n: CNode, v: string) => { if (v === n.name) return; const was = n.name === scope, old = n.name; edit(() => { n.name = v; if (was) c.scope = v; }); if (was) scope = v; say(`Renamed ${old} to ${v}.`); };
   $effect(() => {
     const r = renaming; if (!r?.apply || rc.pending || nameErr) return;
     const n = c.nodes.find((x) => x.id === r.id), v = r.v.trim();
-    untrack(() => { renaming = null; if (!n || v === n.name) return; const was = n.name === scope, old = n.name; edit(() => { n.name = v; if (was) c.scope = v; }); if (was) scope = v; say(`Renamed ${old} to ${v}.`); });
+    untrack(() => { renaming = null; if (n) renamed(n, v); });
   });
   $effect(() => { void sel; untrack(() => (renaming = null)); });
   const setPorts = (n: CNode, ps: Port[]) => edit(() => { n.ports = ps; });
@@ -1726,8 +1730,7 @@
           {:else if backupKind(selN) && can && (!selN.pub || (!dependsOnly(selN) && c.edges.some((e) => e.kind === 'claim' && e.to === selN.id)))}<button type="button" class="btn sm" data-cb-addbackup="1" onclick={() => addBackup(selN)}>Back up this database</button>{/if}{#if can}{#each attachActs(selN) as a (a)}<button type="button" class="btn sm cb-attachact" data-cb-attachact={a} title="Adds {a} on {selN.name}" onclick={() => attachTo(a, selN)}>Add {a}</button>{/each}{@render attachWhy(selN)}{/if}
           {#if !selOff.tune.length}<p class="more" data-cb-nosettings>{NO_SETTINGS}</p>{:else}{#key selN.id}<SchemaForm schema={formOf(selOff, selN)} vals={selN.values ?? {}} check={checkOf(selOff)} onset={() => edit(() => { selN.values = { ...(selN.values ?? {}) }; selN.changed = true; })} unchecked="Pacto checks these values when it plans the change." after={depAdd} eager={selN.pub || !missKeysOf(selN).length} proposed={!selN.pub && !!missKeysOf(selN).length} quiet={!!missKeysOf(selN).length} addable={depAddable} adddep={(k, dep) => selN && addDep(selN, k, dep)} />{/key}{/if}
         {:else if selN.pub}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}.</p>
-        {:else}<label class="cb-f">Name <input value={selN.name} data-cb-name-input aria-invalid={nameErr ? 'true' : undefined} aria-describedby="cb-name-err" oninput={(e) => { if (selN) renaming = { id: selN.id, v: e.currentTarget.value, apply: false }; }} onchange={(e) => rename(selN, e.currentTarget.value)} /></label>
-          {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr} {selN.name} keeps its name until then.</p>{/if}
+        {:else}{#key selN.id}<BlockName name={selN.name} held={c.nodes.filter((x) => x.id !== selN.id).map((x) => x.name)} onrename={(v) => selN && renamed(selN, v)} />{/key}
           {#if selOff}
             <!-- cold test 12 C1: one sentence and one action for a block connected to nothing, the same rule publishing reads -->
             {#if attachable(selN.offering, P)}{@const on = c.edges.find((e) => e.kind === 'attach' && e.from === selN.id)}{#if on}<p class="more" data-cb-attaches>It goes on {on.to === 'env' ? env : node(c, on.to)?.name}: the platform sets it up there, not as something {scope} calls.</p>{:else}<p class="callout warn" data-cb-attaches>{unconnectedWords(selN, P, c, offs)}{#if can && looseBy.get(selN.id)?.targets.length === 0}{' '}<button type="button" class="btn sm" data-cb-findfor={attachesTo(selN.offering, P)} onclick={() => findFor(attachesTo(selN?.offering, P))}>Find {attachesTo(selN.offering, P)} to add</button>{:else if can} <button type="button" class="btn sm" data-cb-attachpick onclick={() => attachPick(selN)}>Attach to…</button>{/if}</p>{/if}

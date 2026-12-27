@@ -7,12 +7,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	"github.com/santhosh-tekuri/jsonschema/v6"
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
@@ -100,8 +104,8 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 	)
 	// R15-forms: the forms whose own write plans nothing first take their verdict from the field rules
 	// (POST /api/field-check serves validation.CheckField), the rule each write applies
-	rule := func(name, form string, input map[string]any, r validation.FieldRule, path, what, value string) fieldCase {
-		rs := validation.CheckField(r, path, what, value)
+	rule := func(name, form string, input map[string]any, r validation.FieldRule, path, what, value string, held ...string) fieldCase {
+		rs := validation.CheckField(r, path, what, value, held...)
 		if len(rs) != 1 {
 			t.Fatalf("%s: want one refusal, got %+v", name, rs)
 		}
@@ -152,6 +156,27 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		exception("an exception with no reason", map[string]any{"until": "2027-01-01", "reason": ""}, delivery.AcceptedVulnerability{ID: "CVE-1", Until: "2027-01-01", Reason: ""}),
 		freeze("a Freeze with no reason", ""),
 	)
+	// R15-forms (adversarial review): every editable form the verdict detector finds (kit/verdicts.testkit.ts) has its
+	// case. The field rules each write applies, as POST /api/field-check serves them; the plan of a values form, the
+	// builder's rename, a restore's moment and a presence the server refuses as ParameterRequired.
+	policyRequired := gate("no provider", e, map[string]any{"prov": ""}, map[string]any{"type": "external"})
+	as := func(c fieldCase, form string, input map[string]any) fieldCase {
+		c.Form, c.Input = form, input
+		return c
+	}
+	got = append(got,
+		rule("an offering version that is no release", "declare", map[string]any{"version": "1.0"}, validation.RuleVersion, "version", "the offering", "1.0"),
+		rule("a team Pacto does not read", "entity", map[string]any{"value": "nope", "known": []string{"payments"}}, validation.RuleEntity, "v", "team", "nope", "payments"),
+		as(policyRequired, "schemaform", map[string]any{"provider": ""}),
+		as(policyRequired, "signin", map[string]any{"token": ""}),
+		as(policyRequired, "impledit", map[string]any{"region": ""}),
+		rule("an import reference with no registry", "importref", map[string]any{"ref": "acme/postgres"}, validation.RuleOCIRef, "ref", "the adapter", "acme/postgres"),
+		rule("a block renamed to a name the drawing holds", "rename", map[string]any{"name": "db", "held": []string{"db"}}, validation.RuleName, "name", "block", "db", "db"),
+		rule("a chart repository with a tag", "chartrepo", map[string]any{"repo": "oci://ghcr.io/acme/charts:1.0.0"}, validation.RuleChartRepo, "repo", "the chart", "oci://ghcr.io/acme/charts:1.0.0"),
+		rule("a saved view name another view holds", "savedview", map[string]any{"name": "prod", "held": []string{"prod"}}, validation.RuleLabel, "name", "saved view", "prod", "prod"),
+		rule("a new offering under a name the catalog holds", "create", map[string]any{"name": "cache", "held": []string{"cache"}}, validation.RuleName, "name", "offering", "cache", "cache"),
+		restoreMoment(t, "a moment before the database existed", "2026-12-17T05:00:00Z"),
+	)
 	body, _ := json.MarshalIndent(got, "", "  ")
 	body = append(body, '\n')
 	if os.Getenv("PACTO_UPDATE_FIELD_CASES") == "1" {
@@ -163,4 +188,38 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 	if err != nil || string(want) != string(body) {
 		t.Fatalf("%s is not what the plan check answers; run PACTO_UPDATE_FIELD_CASES=1 go test ./internal/app -run TestFieldCheckCasesAreThePlanCheck (%v)\n%s", fieldCheckCasesFile, err, body)
 	}
+}
+
+// restoreMoment is the restore gate's verdict on a point in time the box's
+// recovery record cannot return to (pacto.restore Fail, its message naming
+// pointInTime first), as the day-2 dialog's field check plans it.
+func restoreMoment(t *testing.T, name, at string) fieldCase {
+	t.Helper()
+	const schema = `{"type":"object","x-pacto-restore":["pointInTime","snapshot"],"properties":{"class":{"type":"string","x-pacto-tier":"contract"}}}`
+	doc, _ := jsonschema.UnmarshalJSON(strings.NewReader(schema))
+	c := jsonschema.NewCompiler()
+	_ = c.AddResource("mem:///schema.json", doc)
+	compiled, _ := c.Compile("mem:///schema.json")
+	off := &contract.Contract{Service: contract.Service{Name: "postgresql", Version: "1.0.0", Offering: "postgresql"}, State: &contract.State{Type: contract.StateStateful}}
+	fsys := fstest.MapFS{"configuration/schema.json": {Data: []byte(schema)}}
+	const digest = "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+	ref := validation.ResolvedConfigRef{Name: "database", Ref: "oci://reg.example/offerings/postgresql@" + digest, Provider: off, Offering: off, OfferingFS: fsys, ProviderFS: fsys, SchemaPath: "configuration/schema.json", Schema: compiled}
+	b := &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "invoices", Version: "0.3.0", Owner: contract.Owner{Team: "team-invoices"}},
+		Configurations: []contract.Configuration{{Name: "database", Ref: ref.Ref, Values: map[string]any{"class": "small"}}}}}
+	to := delivery.Revision{Digest: digest, ContractRef: "oci://reg.example/pactos/invoices@" + digest, Bundle: b, ConfigRefs: validation.ConfigRefs{"database": ref}}
+	r := delivery.RestoreParams{Configuration: "database", PointInTime: at}
+	in := delivery.PlanInput{
+		Spec:  delivery.OperationSpec{Type: delivery.TypeRestore, Stage: "invoices-staging", Facet: delivery.FacetRestore, Params: delivery.Params{To: to.ContractRef, Restore: &r}, Actor: delivery.Actor{User: "ana"}},
+		Stage: delivery.StageSpec{Service: delivery.ServiceRef{Name: "invoices"}, Environment: "staging", ApplyRef: delivery.ApplyRef{Name: "invoices"}}, Status: delivery.StageStatus{Level: delivery.LevelAutonomous},
+		Namespace: "team-billing", To: to, Class: delivery.ClassHuman, Running: to.ContractRef, RestoreTarget: &delivery.NamespaceView{Exists: true},
+		Backups: &delivery.BackupInventory{Logs: []fleet.ContinuousLog{{Name: "invoices-database-staging", Days: 7, Since: "2026-12-18T04:00:00Z"}}},
+		Now:     time.Date(2026, 12, 18, 8, 0, 0, 0, time.UTC),
+	}
+	for _, v := range delivery.PlanFor(t.Context(), in).Verdicts {
+		if v.Gate == delivery.GateRestore && v.Result == delivery.Fail {
+			return fieldCase{Name: name, Form: "pitr", Input: map[string]any{"pitr": at}, Code: v.Citation["code"], Message: v.Message}
+		}
+	}
+	t.Fatalf("%s: the restore gate admitted %s", name, at)
+	return fieldCase{}
 }

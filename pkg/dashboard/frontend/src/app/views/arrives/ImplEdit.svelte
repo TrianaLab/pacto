@@ -17,7 +17,7 @@
   import AgentPrompt from '../../AgentPrompt.svelte';
   import { openDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { plural, andList } from '../../kit/kit.ts';
+  import { plural } from '../../kit/kit.ts';
   import { readBlock } from '../../data/builder/reads.ts';
   import { session } from '../../../lib/session.svelte.ts';
   import { blockedWhy, PLATFORM, objRef } from '../../data/builder/perm.ts';
@@ -35,7 +35,7 @@
   import { adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, choiceWord, confWords, type AdapterChoice, type Binding, type Implementation } from '../../data/builder/reads.ts';
   import PlanFields from '../../kit/PlanFields.svelte';
   import SchemaForm, { flat, valuesOf, labelOf, leaves, type JsonSchema } from '../../kit/SchemaForm.svelte';
-  import { validation } from '../../kit/validation.ts';
+  import { validation, required } from '../../kit/validation.ts';
   import { planFields, filled, unfielded } from '../../kit/planFields.ts';
   import type { Refusal } from '../../data/errors.ts';
 
@@ -86,10 +86,11 @@
   const form = $derived(mode === 'accounts' ? ACCOUNTS : schema);
   // cold test 18 R18-10 (RC05): one validation result drives Plan: it stays off while a required field of the picked
   // adapter is empty, says which beside it, and the form marks each empty one at once (eager)
-  const missing = $derived(mode === 'adapter' && schema ? leaves(schema).filter((l) => l.required && !String(vals[l.k] ?? '').trim()).map((l) => labelOf(l.k)) : []);
+  // (presence only: required(); every other verdict is the plan's)
+  const needed = $derived(mode === 'adapter' && schema ? leaves(schema).filter((l) => l.required) : []);
   const check = $derived(validation([
-    ['adapter', mode === 'adapter' && !env && !ref.trim(), 'Pick an adapter to plan the change.'],
-    ['values', missing.length, `Fill in ${andList(missing)} to plan the change.`],
+    required('adapter', env || ref, 'an adapter to plan the change', mode === 'adapter'),
+    ...needed.map((l) => required('values', vals[l.k], labelOf(l.k).toLowerCase())),
   ]));
   const drawn = $derived(mode === 'accounts' ? ['allowedAccounts'] : [env ? `adapters.${env}.ref` : 'adapter', ...Object.keys(schema?.properties ?? {}).map((k) => at + k)]);
   const fields = $derived(planFields(refusals, drawn, extra));

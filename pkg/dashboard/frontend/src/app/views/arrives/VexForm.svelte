@@ -10,7 +10,7 @@
   // is affected or under_investigation. The product is the package, never a digest: the document speaks about the image
   // it is attached to.
   import { human } from '../../kit/human.ts';
-  import { validation, form } from '../../kit/validation.ts';
+  import { validation, form, required } from '../../kit/validation.ts';
   import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
   import RULES from '../../../lib/generated/field-rules.json';
   import { toast } from '../../ui.svelte.ts';
@@ -37,7 +37,7 @@
   // R6-19, R15-forms (RC05): one validation result drives the reason's message and Download; the reason is judged by the
   // server's one reason rule (POST /api/field-check), the rule every record that keeps a reason applies
   const fc = new FieldCheck(() => (status === 'not_affected' ? ruleCheck('reason', "the owner's reason", why, 'why') : null));
-  const v = $derived(validation([['svc', !target, 'Pick the service the statement is for.'], ...fc.rules]));
+  const v = $derived(validation([required('svc', target?.service, 'the service the statement is for'), ...fc.rules]));
   function start(m: Mode, it?: AffectedItem) { mode = m; svc = it?.service ?? ''; status = m === 'withdraw' ? 'under_investigation' : it?.vex ? snake(it.vex.status) : 'not_affected'; just = it?.vex?.justification || JUST[0]; why = ''; saved = ''; stamp = new Date().toISOString(); }
   function download() {
     const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([doc], { type: 'application/json' })), download: file.slice(4) });

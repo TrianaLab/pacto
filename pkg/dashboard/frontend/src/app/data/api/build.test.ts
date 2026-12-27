@@ -14,11 +14,9 @@ const ENV = { environmentNames: ['test', 'staging', 'prod'], environmentTiers: {
   ] };
 const map = () => ({ ...mapOf(ENV as never), blocks: { approval: 'person' } }) as NonNullable<PlatformMap>;
 
-describe('the live name check', () => {
-  it('refuses a taken name and offers Use it here, naming its ladders', () => {
-    const c = envNameCheck(edFrom(map()), 'staging');
-    expect(c.err).toEqual(['NameTaken', 'staging already exists on ladder edge.']);
-    expect(c.like).toEqual({ id: 'staging', name: 'staging', on: ['edge'] });
+describe('the environment a new name duplicates', () => {
+  it('offers Use it here, naming its ladders, and judges nothing (R15-forms: NameTaken is the server name rule\'s)', () => {
+    expect(envNameCheck(edFrom(map()), 'staging')).toEqual({ like: { id: 'staging', name: 'staging', on: ['edge'] } });
   });
   it.each(['staging-2', 'staging-eu', 'stagingx', 'prod-3', 'stagin'])('R6-18: a near miss %s is a new name, never a duplicate', (v) => {
     expect(envNameCheck(edFrom(map()), v)).toEqual({});

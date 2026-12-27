@@ -2,7 +2,10 @@
 // invalid input. testdata/fieldcheck-cases.json is what the plan check answers each input (Go regenerates and checks it:
 // internal/app TestFieldCheckCasesAreThePlanCheck). Each form, given that answer, shows exactly that reason at the field,
 // marks the field invalid and keeps its confirm off; given no refusal for the same input it shows none, so no form keeps
-// a verdict of its own.
+// a verdict of its own. The forms are not listed by hand: every component holding a verdict site (the verdict detector,
+// kit/verdicts.testkit.ts) is a form, and each has an entry here that mounts it and a case (R15-forms, adversarial review).
+// A form whose only rule is presence (required(), the one client rule) is tied to the server's ParameterRequired case and
+// says its own required() words.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { readFileSync } from 'node:fs';
@@ -31,13 +34,26 @@ import CfOther from '../views/arrives/CfOther.svelte';
 import EnvCreate from '../views/delivery/EnvCreate.svelte';
 import IfaceFields from '../views/arrives/IfaceFields.svelte';
 import ExceptionForm from '../views/arrives/ExceptionForm.svelte';
+import Declare from './Declare.svelte';
+import EntityPick from './EntityPick.svelte';
+import SchemaForm, { plainRefusal, labelOf } from './SchemaForm.svelte';
+import SignIn from '../SignIn.svelte';
+import ImplEdit from '../views/arrives/ImplEdit.svelte';
+import ImportCanonical from '../views/arrives/ImportCanonical.svelte';
+import BlockName from '../views/arrives/BlockName.svelte';
+import ExportChart from '../views/arrives/ExportChart.svelte';
+import AudSaved from '../views/ops/AudSaved.svelte';
+import CfView from '../views/arrives/CfView.svelte';
+import { CF_GOALS } from '../data/api/arrives.ts';
+import { verdictHits, allSrc, SRCDIR } from './verdicts.testkit.ts';
 
 type Case = { name: string; form: string; input: Record<string, unknown>; code: string; path: string; message: string };
 const CASES = JSON.parse(readFileSync(join(__dirname, 'testdata', 'fieldcheck-cases.json'), 'utf8')) as Case[];
 Object.assign(testOwners, { payments: ['payments'] });
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; session.caller = null; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); resetPending(); });
+const sessionWas = session.data;
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; session.caller = null; session.data = sessionWas; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); resetPending(); sessionStorage.clear(); localStorage.clear(); });
 const settle = async () => { for (let i = 0; i < 12; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
 const checked = async () => { await new Promise((r) => setTimeout(r, 300)); await settle(); };
 
@@ -113,8 +129,9 @@ async function connect(c: Case, answer: Case | null): Promise<Seen> {
   return { said: err && !err.hasAttribute('hidden') ? err.textContent!.trim() : '', invalid: field.getAttribute('aria-invalid') === 'true', confirmOff: g.querySelector('[data-next]')?.getAttribute('aria-disabled') === 'true' };
 }
 
-// the server's field rules as POST /api/field-check answers the case's value (or holds it)
-const ruled = (answer: Case | null) => vi.spyOn(api, 'fieldCheck').mockResolvedValue({ refusals: answer ? [{ code: answer.code, path: answer.path, message: answer.message }] : [] } as never);
+// the server's field rules as POST /api/field-check answers the case's value at the case's field (or holds it); a check of
+// another field of the same form (its owner, its version) holds
+const ruled = (answer: Case | null) => vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: answer && (b.path ?? 'value') === answer.path ? [{ code: answer.code, path: answer.path, message: answer.message }] : [] }) as never);
 const typeIn = (el: HTMLInputElement | HTMLTextAreaElement, v: string) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
 const host = () => { const g = document.createElement('div'); document.body.append(g); return g; };
 const shownText = (e: Element | null | undefined) => (e && !e.hasAttribute('hidden') ? e.textContent!.trim() : '');
@@ -232,19 +249,216 @@ async function freeze(c: Case, answer: Case | null): Promise<Seen> {
   return { said: dlg.querySelector('[data-ferr="reason"]')?.textContent?.trim() ?? '', invalid: field.getAttribute('aria-invalid') === 'true', confirmOff: !!send && (send.disabled || send.getAttribute('aria-disabled') === 'true') };
 }
 
-const FORMS: Record<string, (c: Case, a: Case | null) => Promise<Seen>> = { gate, scale, route: publicAddress, connect, addcluster, reject, vex, agentaccess, envcreate, envsel, iface, exception, freeze };
+const frame = () => apps.push(mount(Frame, { target: host(), props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
+const inDialog = <T extends Element>(sel: string) => document.querySelector<T>(`[role=dialog] ${sel}`)!;
+const disabled = (b: Element | null) => !!b && ((b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true');
+
+// an inferred offering's acceptance: its version, by the server's version rule
+async function declare(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(answer);
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+  frame();
+  apps.push(mount(Declare, { target: host(), props: { serviceKey: 'offering:s3', name: 's3', kind: 'offering', auto: true } }));
+  await checked();
+  const f = inDialog<HTMLInputElement>('[data-declf="version"]');
+  typeIn(f, String(c.input.version)); await checked();
+  return { said: shownText(inDialog('#decl-ver-e')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(inDialog('[data-cf-review]')) };
+}
+
+// a field that names an entity, by the server's entity rule
+async function entity(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(answer);
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+  const g = host(); let ok = true;
+  apps.push(mount(EntityPick, { target: g, props: { kind: 'team', label: 'Owner', blank: true, get ok() { return ok; }, set ok(v: boolean) { ok = v; } } }));
+  await settle();
+  const f = g.querySelector<HTMLInputElement>('[data-entity-pick="team"]')!;
+  typeIn(f, String(c.input.value)); f.dispatchEvent(new Event('blur')); await checked();
+  return { said: shownText(g.querySelector('.ferr')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: !ok };
+}
+
+// a block's values (SchemaForm, every values form): the block check its host runs, shown in words at the field. It has no
+// confirm of its own (its host's flow plans the same values), so its refusal is the field's
+async function schemaform(c: Case, answer: Case | null): Promise<Seen> {
+  const g = host();
+  apps.push(mount(SchemaForm, { target: g, props: { schema: { type: 'object', required: ['provider'], properties: { provider: { type: 'string' } } }, vals: { provider: String(c.input.provider) }, check: async () => (answer ? [{ code: answer.code, path: answer.path, message: answer.message }] : []), eager: true } }));
+  await checked();
+  const f = g.querySelector<HTMLInputElement>('input[name="p.provider"]')!;
+  const invalid = f.getAttribute('aria-invalid') === 'true';
+  return { said: shownText(g.querySelector('[data-err="provider"]')), invalid, confirmOff: invalid };
+}
+
+// presence (required()): the token sign-in's token
+async function signin(_c: Case, answer: Case | null): Promise<Seen> {
+  session.data = { mode: 'shared', login: false, tokenLogin: true, signedIn: false } as typeof session.data;
+  const g = host();
+  apps.push(mount(SignIn, { target: g }));
+  await settle();
+  const f = g.querySelector<HTMLInputElement>('#signin-token')!;
+  typeIn(f, answer ? '' : 'a-token'); leave(f); await settle();
+  const why = g.querySelector('[data-form-why]');
+  return { said: why?.isConnected ? why.textContent!.trim() : '', invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(g.querySelector('button[type=submit]')) };
+}
+
+// presence (required()): an offering's binding, a value its picked adapter requires; the plan judges every other value
+async function impledit(_c: Case, answer: Case | null): Promise<Seen> {
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'interface', key: 'postgresql', label: 'postgresql', canonical: { adapters: ['acme/aws-rds'], offerings: [] } }] } as never);
+  vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'adapter', name: 'aws-rds', ref: 'oci://r/aws-rds:2.0.0@sha256:z' }] } as never);
+  vi.spyOn(api, 'blockGet').mockResolvedValue({ kind: 'adapter', name: 'aws-rds', ref: 'x', inputSchema: { type: 'object', required: ['region'], properties: { region: { type: 'string', 'x-pacto-owner': 'platform' } } } } as never);
+  frame();
+  const impl = { interface: { ref: 'oci://r/postgresql:1.0.0', name: 'postgresql', read: true, version: '1.0.0' }, adapters: [{ adapter: 'cloudnativepg', at: 'adapter', ref: 'oci://r/cnpg@sha256:a', conformance: { state: 'conformant' } }], resources: { total: 0, items: [] }, portability: { portable: 0, nonPortable: 0, items: [] } };
+  apps.push(mount(ImplEdit, { target: host(), props: { impl, name: 'postgresql', bind: 'prod', users: 64, envs: ['test', 'prod'] } as never }));
+  await settle();
+  await vi.waitFor(() => expect(document.querySelectorAll('[role=dialog] [data-bind-pick] option').length).toBe(2));
+  const pick = inDialog<HTMLSelectElement>('[data-bind-pick]');
+  pick.value = 'oci://r/aws-rds:2.0.0@sha256:z'; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
+  await vi.waitFor(() => expect(document.querySelector('[role=dialog] input[name="b.region"]')).not.toBeNull());
+  const f = inDialog<HTMLInputElement>('input[name="b.region"]');
+  if (!answer) { typeIn(f, 'eu-west-1'); f.dispatchEvent(new Event('change', { bubbles: true })); }
+  await settle();
+  const said = document.querySelector('[role=dialog] [data-act-why]')?.textContent?.trim() ?? '';
+  // the binding's one result names the missing value beside Plan: that is the field's mark
+  return { said, invalid: !!said, confirmOff: disabled(inDialog('[data-cf-review]')) };
+}
+
+// an import's reference, by the server's ociRef rule
+async function importref(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(answer);
+  frame();
+  const g = host();
+  apps.push(mount(ImportCanonical, { target: g, props: { kind: 'adapter' } }));
+  g.querySelector<HTMLButtonElement>('[data-icopen]')!.click(); await settle();
+  const f = inDialog<HTMLInputElement>('[data-icref]');
+  typeIn(f, String(c.input.ref)); await checked();
+  return { said: shownText(document.querySelector('[role=dialog] [data-icref-err]')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(inDialog('[data-cf-review]')) };
+}
+
+// the builder's rename of a block (BlockName), by the server's name rule given the names the drawing holds
+async function rename(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(answer);
+  const onrename = vi.fn();
+  const g = host();
+  apps.push(mount(BlockName, { target: g, props: { name: 'cache', held: c.input.held as string[], onrename } }));
+  const f = g.querySelector<HTMLInputElement>('[data-cb-name-input]')!;
+  typeIn(f, String(c.input.name)); f.dispatchEvent(new Event('change', { bubbles: true })); await checked();
+  return { said: shownText(g.querySelector('[data-cb-name-why]')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: !onrename.mock.calls.length };
+}
+
+// Settings' Export as chart: where it is pushed, by the server's chartRepo rule
+async function chartrepo(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(answer);
+  const g = host();
+  apps.push(mount(ExportChart, { target: g, props: { clusters: ['hub'] } }));
+  g.querySelector<HTMLInputElement>('input[name="xp-to"][value="oci"]')!.click(); flushSync();
+  const f = g.querySelector<HTMLInputElement>('.xp-repo input')!;
+  typeIn(f, String(c.input.repo)); await checked();
+  g.querySelector<HTMLButtonElement>('[data-xp-go]')!.click(); flushSync();
+  const err = g.querySelector('#xp-repo-e');
+  return { said: err ? err.textContent!.replace(err.querySelector('b')?.textContent ?? '', '').trim() : '', invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: !g.querySelector('[role=status]') };
+}
+
+// a saved Audit log view's name, by the server's label rule given the names the other views hold
+async function savedview(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(answer);
+  const onsave = vi.fn();
+  const g = host();
+  apps.push(mount(AudSaved, { target: g, props: { views: (c.input.held as string[]).map((n) => ({ n, h: `#/audit?q=${n}` })), auto: 'x', filtered: true, onsave } }));
+  flushSync();
+  const f = g.querySelector<HTMLInputElement>('[data-aud-name]')!;
+  typeIn(f, String(c.input.name)); await checked();
+  g.querySelector<HTMLButtonElement>('[data-aud-save]')!.click(); flushSync();
+  return { said: shownText(g.querySelector('#aud-sv-why')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: !onsave.mock.calls.length };
+}
+
+// the create flow's name (CfView): a new offering under a name the catalog holds, by the server's name rule (new)
+async function create(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(answer);
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+  location.hash = '#/build/new?goal=offer&step=1';
+  const cat = { offerings: [], offTotal: 0, inferredOff: 0, golden: [], gpTotal: 0, asOf: '2026-12-26T00:00:00Z', partial: false, limits: [] };
+  const g = host();
+  apps.push(mount(CfView, { target: g, props: { goal: CF_GOALS.find((x) => x[0] === 'offer')!, step: 1, cat: cat as never, releases: [{ cluster: 'hub', ns: 'data', name: 'xbucket', kind: 'helm', found: true }] as never, teams: ['payments'] } }));
+  await settle();
+  g.querySelector<HTMLButtonElement>('[data-cfpick="run|xbucket"]')!.click(); await settle();
+  const f = g.querySelector<HTMLInputElement>('[data-cff="name"]')!;
+  typeIn(f, String(c.input.name)); await checked();
+  const seen = { said: shownText(g.querySelector('#cf-e-name')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(g.querySelector('[data-cfnext="1"]')) };
+  location.hash = '';
+  return seen;
+}
+
+// a restore's point in time: the restore gate of the delivery plan the day-2 dialog's field check asks (pacto.restore)
+async function pitr(c: Case, answer: Case | null): Promise<Seen> {
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+  vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [{ namespace: 'payments', stage: 'payments-prod', environment: 'prod', service: 'payments', frozen: false, paused: false }] } as never);
+  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environmentTiers: { prod: 'prod' }, environments: [{ service: 'payments', namespace: 'payments', environment: 'prod', stage: 'payments-prod', offers: [] }] } as never);
+  vi.spyOn(api, 'deliveryDay2Facts').mockResolvedValue({ namespace: 'payments', workload: 'Deployment payments', replicas: 3, pointInTimeDays: 7, pointInTimeVia: 'cnpg', snapshots: [] } as never);
+  vi.spyOn(api, 'deliveryPlan').mockResolvedValue((answer ? { predicted: 'Rejected', conflicts: [], verdicts: [{ gate: 'pacto.restore', result: 'Fail', message: answer.message, citation: { code: answer.code } }] } : { predicted: 'Held', intentDigest: 'sha256:1', verdicts: [] }) as never);
+  vi.spyOn(api, 'fleetBackups').mockResolvedValue({ restore: ['snapshot', 'pointInTime'], runs: [], range: { continuous: true, from: '2026-12-01T00:00:00Z' } } as never);
+  frame();
+  // a data box's page opens the restore (?op=restore), with nothing to restore but a moment
+  const app = mount(OpsGroup, { target: host(), props: { svc: 'payments', env: 'prod', box: 'database', backup: 'nightly' } }); apps.push(app);
+  await settle();
+  (app as unknown as { openOp: (id: string) => void }).openOp('restore'); await settle();
+  const f = inDialog<HTMLInputElement>('input[data-opf="pitr"]');
+  typeIn(f, String(c.input.pitr).slice(0, 16)); await checked();
+  const send = document.querySelector('[role=dialog] .actions .btn.primary');
+  return { said: shownText(document.querySelector('[role=dialog] [data-pit-check]')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(send) };
+}
+
+// every form, the component file it mounts and how; presence: the form's only rule is required(), and these are its words
+// words: a form that shows a refusal through the one refusal renderer (SchemaForm's plainRefusal) says the server's
+// message in those words
+type Entry = { file: string; run: (c: Case, a: Case | null) => Promise<Seen>; presence?: string; words?: (c: Case) => string };
+const FORMS: Record<string, Entry> = {
+  gate: { file: 'app/views/delivery/GateRule.svelte', run: gate },
+  scale: { file: 'app/views/entity/OpsGroup.svelte', run: scale },
+  freeze: { file: 'app/views/entity/OpsGroup.svelte', run: freeze },
+  pitr: { file: 'app/views/entity/OpsGroup.svelte', run: pitr },
+  route: { file: 'app/views/arrives/PublicAddress.svelte', run: publicAddress },
+  connect: { file: 'app/views/ops/ViewConnect.svelte', run: connect },
+  addcluster: { file: 'app/views/ops/ViewAddCluster.svelte', run: addcluster },
+  reject: { file: 'app/kit/ActionConfirm.svelte', run: reject },
+  vex: { file: 'app/views/arrives/VexForm.svelte', run: vex },
+  agentaccess: { file: 'app/views/arrives/CfOther.svelte', run: agentaccess },
+  envcreate: { file: 'app/views/delivery/EnvCreate.svelte', run: envcreate },
+  envsel: { file: 'app/views/delivery/EnvCreate.svelte', run: envsel },
+  iface: { file: 'app/views/arrives/IfaceFields.svelte', run: iface },
+  exception: { file: 'app/views/arrives/ExceptionForm.svelte', run: exception },
+  declare: { file: 'app/kit/Declare.svelte', run: declare },
+  entity: { file: 'app/kit/EntityPick.svelte', run: entity },
+  schemaform: { file: 'app/kit/SchemaForm.svelte', run: schemaform, words: (c) => plainRefusal(c, labelOf) },
+  signin: { file: 'app/SignIn.svelte', run: signin, presence: 'Give the token to sign in with.' },
+  impledit: { file: 'app/views/arrives/ImplEdit.svelte', run: impledit, presence: 'Give region.' },
+  importref: { file: 'app/views/arrives/ImportCanonical.svelte', run: importref },
+  rename: { file: 'app/views/arrives/BlockName.svelte', run: rename },
+  chartrepo: { file: 'app/views/arrives/ExportChart.svelte', run: chartrepo },
+  savedview: { file: 'app/views/ops/AudSaved.svelte', run: savedview },
+  create: { file: 'app/views/arrives/CfView.svelte', run: create },
+};
 
 describe('the field validator is the plan check (R15-09)', () => {
-  it('covers every form the cases name', () => { expect(CASES.length).toBeGreaterThan(3); for (const c of CASES) expect(FORMS[c.form], c.form).toBeTypeOf('function'); });
+  it('every editable form the verdict detector finds has an entry, and every entry a case (R15-forms)', () => {
+    const { forms } = verdictHits(allSrc(SRCDIR).map((p) => ({ path: p, src: readFileSync(p, 'utf8') })));
+    expect(forms.length, 'the detector sees the editable forms').toBeGreaterThan(8);
+    const mounted = new Set(Object.values(FORMS).map((e) => e.file));
+    expect(forms.filter((f) => !mounted.has(f)), 'give each form an entry in FORMS that mounts it').toEqual([]);
+    expect(Object.keys(FORMS).filter((k) => !CASES.some((c) => c.form === k)), 'give each entry a case in internal/app TestFieldCheckCasesAreThePlanCheck').toEqual([]);
+    for (const c of CASES) expect(FORMS[c.form], c.form).toBeDefined();
+    // a presence form is tied to the server's ParameterRequired, the one rule it keeps
+    for (const [k, e] of Object.entries(FORMS)) if (e.presence) expect(CASES.filter((c) => c.form === k).map((c) => c.code), k).toEqual(['ParameterRequired']);
+  }, 120_000);
   for (const c of CASES) {
     it(`${c.form}: ${c.name}: the server's reason at the field, the confirm off`, async () => {
-      const seen = await FORMS[c.form](c, c);
-      expect(seen.said, 'the same reason the plan check gives').toBe(c.message);
+      const e = FORMS[c.form];
+      const seen = await e.run(c, c);
+      expect(seen.said, e.presence ? 'the presence rule\'s words' : 'the same reason the plan check gives').toBe(e.presence ?? e.words?.(c) ?? c.message);
       expect(seen.invalid, 'the field is marked invalid').toBe(true);
       expect(seen.confirmOff, 'the confirm waits').toBe(true);
     });
     it(`${c.form}: ${c.name}: no verdict of its own when the plan check finds none`, async () => {
-      const seen = await FORMS[c.form](c, null);
+      const seen = await FORMS[c.form].run(c, null);
       expect(seen.said, 'nothing the plan check did not say').toBe('');
       expect(seen.invalid).toBe(false);
     });

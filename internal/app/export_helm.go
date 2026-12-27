@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // OwnershipSelectors are the label selectors that name what Pacto installed
@@ -508,10 +509,10 @@ type exportRecord struct {
 // PushExport pushes res as an OCI Helm chart, signs it, checks the
 // signature and attaches the audit record the audit log reads.
 func (s *Service) PushExport(ctx context.Context, res *ExportHelmResult, opts ExportPushOptions) (*ExportPushResult, error) {
-	loc, ok := strings.CutPrefix(opts.Ref, "oci://")
-	if !ok || loc == "" || hasTagOrDigest(loc) {
-		return nil, refusal.New(refusal.ArgumentInvalid, "--push", opts.Ref+" is no oci://<registry>/<path> without a tag or digest: the chart is pushed as <path>/"+res.Name+":"+res.Version)
+	if r := validation.ChartRepoRefusal("--push", opts.Ref); r != nil {
+		return nil, r
 	}
+	loc := strings.TrimPrefix(strings.TrimSpace(opts.Ref), "oci://")
 	repo := strings.TrimRight(loc, "/") + "/" + res.Name
 	art, _ := publish.ChartArtifact(chartexport.Package(res.Chart), nil) // Package always writes Chart.yaml
 	reg := s.env().publishRegistry()

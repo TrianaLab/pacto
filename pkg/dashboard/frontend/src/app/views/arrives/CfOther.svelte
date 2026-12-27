@@ -10,7 +10,7 @@
   import * as drafts from '../../data/draftStore.ts';
   import Act from '../../kit/Act.svelte';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
-  import { valueOr } from '../../kit/validation.ts';
+  import { valueOr, required } from '../../kit/validation.ts';
   import { FieldCheck, ruleCheck, CHECKING } from '../../kit/fieldCheck.svelte.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { proposalOf } from '../../kit/propose.ts';
@@ -72,12 +72,15 @@
   type Err = { step: number; f: string; code: string; msg: string };
   // R15-forms (RC05): the name is judged by the server's name rule (POST /api/field-check) as it is typed
   const nfc = new FieldCheck(() => ruleCheck('name', 'agent access', nm, 'name'));
+  // the draft's mistakes: the server's name check (a check still running or failed is the name's), and the identities
+  // present (required(), the one client rule)
+  const idsNeed = $derived(required('ids', d.ids, 'at least one agent identity'));
   const checking = $derived(nfc.pending);
   const errs = $derived.by(() => {
     const out: Err[] = [];
     if (checking || nfc.failed) out.push({ step: 1, f: 'name', code: '', msg: nfc.failed ? nfc.result.why : CHECKING });
     for (const r of nfc.at('name')) out.push({ step: 1, f: 'name', code: r.code, msg: r.message });
-    if (!d.ids.trim()) out.push({ step: 3, f: 'ids', code: 'ParameterRequired', msg: 'Name at least one agent identity.' });
+    if (idsNeed[1]) out.push({ step: 3, f: 'ids', code: 'ParameterRequired', msg: idsNeed[2] });
     return out;
   });
   const kindWord = $derived(kind.replace(/-/g, ' '));
@@ -170,7 +173,7 @@
 {:else if step === 1}
     <h2 id="cf-h" tabindex="-1">What should agents be able to do?</h2>
     <fieldset class="fld"><legend>Agents may</legend><span class="cf-cards3">{#each Object.entries(AGENT_LEVELS) as [k, [t, s]] (k)}<label class="cf-card3" class:on={d.mode === k}><input type="radio" name="cfmode" data-cff="mode" value={k} bind:group={d.mode}><b>{t}</b><span class="more">{s}</span></label>{/each}</span></fieldset>
-    <label class="fld"><span>Name</span><input data-cff="name" bind:value={d.name} placeholder={suggested} readonly={!!d.edit} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name cf-h-name" aria-invalid={fe('name') ? 'true' : undefined}><small id="cf-h-name">How the grant reads in Settings › Agents. Left empty it is {suggested}{grants.some((g) => g.name === suggested) ? `, which exists already: this adds to it` : ''}.</small></label>{@render ferr('name')}
+    <label class="fld"><span>Name</span><input data-cff="name" bind:value={d.name} placeholder={suggested} readonly={!!d.edit} oninput={() => (touched.name = true)} autocomplete="off" spellcheck="false" aria-describedby="cf-e-name cf-h-name" aria-invalid={nfc.invalid('name', !!(tried[1] || touched.name))}><small id="cf-h-name">How the grant reads in Settings › Agents. Left empty it is {suggested}{grants.some((g) => g.name === suggested) ? `, which exists already: this adds to it` : ''}.</small></label>{@render ferr('name')}
 {:else if step === 2}
     <h2 id="cf-h" tabindex="-1">Limit it</h2>
     <fieldset class="fld"><legend>Environments it may act in</legend>{#each rungs as r (r)}<label class="chk"><input type="checkbox" data-cfagenv={r} checked={d.envs.includes(r)} onchange={(e) => (d.envs = e.currentTarget.checked ? [...d.envs, r] : d.envs.filter((x) => x !== r))}> {r}</label>{:else}<p class="more">{map ? EMPTY_LINE.envs : 'Pacto could not read the environments: unknown, not none.'}</p>{/each}<small>From the platform map. With none chosen it acts in every environment its tools reach; choose some to limit it</small></fieldset>

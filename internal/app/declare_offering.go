@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // offered is the offering req accepts, and whether req is an acceptance.
@@ -79,13 +80,11 @@ func (pl *declarePlanner) offeringSource(ctx context.Context) error {
 }
 
 // checkOfferingVersion refuses an acceptance with no version, or one that
-// is no release (MAJOR.MINOR.PATCH, no prerelease or build).
+// is no release (validation.VersionRefusal: MAJOR.MINOR.PATCH, no
+// prerelease or build), the rule the dashboard's field check serves.
 func (req DeclareRequest) checkOfferingVersion() error {
-	if req.Version == "" {
-		return refusal.New(refusal.VersionRequired, "--version", "accepting an offering publishes the version you set: "+refusal.Arg("--version <version>")).WithCLI(req.command(""))
-	}
-	if v, err := semver.Parse(req.Version, semver.Strict); err != nil || v.Prerelease() != "" || v.Metadata() != "" {
-		return refusal.New(refusal.VersionConflict, "--version", req.Version+" is no release version: "+refusal.Arg("--version MAJOR.MINOR.PATCH")).WithCLI(req.command(""))
+	if r := validation.VersionRefusal("--version", "the offering", req.Version); r != nil {
+		return r.WithCLI(req.command(""))
 	}
 	return nil
 }

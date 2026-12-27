@@ -828,6 +828,8 @@ func blockRows() []surfaceRow {
 			{"", "", "POST /api/field-check body.what", whyFieldCheck},
 			{"", "", "POST /api/field-check body.value", whyFieldCheck},
 			{"", "", "POST /api/field-check body.path", whyFieldCheck},
+			{"", "", "POST /api/field-check body.held", whyFieldCheck},
+			{"", "", "POST /api/field-check body.new", whyFieldCheck},
 			{"block plan --values", "pacto_block_plan.values", plan + " body.values", why},
 			{"block plan --values-json", "", "", "the values as one JSON object on the command line: MCP takes values as a typed object"},
 			{"block plan --environment-values", "pacto_block_plan.environments", plan + " body.environments", why},

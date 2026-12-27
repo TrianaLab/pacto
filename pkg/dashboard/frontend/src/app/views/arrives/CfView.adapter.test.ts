@@ -5,13 +5,15 @@ import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 const AD = 'oci://reg/adapters/postgresql-aws-rds:1.1.0@sha256:bb';
 const schema = { type: 'object', properties: { region: { type: 'string', 'x-pacto-owner': 'platform' }, securityGroups: { type: 'string', 'x-pacto-owner': 'platform' }, subnetGroup: { type: 'string', 'x-pacto-owner': 'platform' } } };
-vi.mock('../../../lib/api.ts', () => ({ api: new Proxy({}, { get: (_t, k) => (k === 'blockGet' ? async () => ({ inputSchema: schema }) : () => new Promise(() => {})) }) }));
+// the field check (POST /api/field-check: the name, the version, the owner) answers no refusal, as for values that hold
+vi.mock('../../../lib/api.ts', () => ({ api: new Proxy({}, { get: (_t, k) => (k === 'blockGet' ? async () => ({ inputSchema: schema }) : k === 'fieldCheck' ? async () => ({ refusals: [] }) : () => new Promise(() => {})) }) }));
 vi.mock('../../data/api/canonical.ts', async (orig) => ({ ...(await orig<object>()), interfaceStart: async () => ({ ref: 'oci://reg/interfaces/postgresql:1.0.0@sha256:aa', adapters: [{ ref: AD, label: 'AWS RDS' }] }) }));
 const { default: CfView } = await import('./CfView.svelte');
 const { CF_GOALS, cfNew } = await import('../../data/api/arrives.ts');
 const { save } = await import('../../data/draftStore.ts');
 
-const settle = async () => { for (let i = 0; i < 8; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
+// a field check answers after CHECK_MS
+const settle = async () => { await new Promise((r) => setTimeout(r, 260)); for (let i = 0; i < 8; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 

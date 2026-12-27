@@ -6,6 +6,11 @@
   "rules": [
     "name",
     "reason",
-    "selector"
+    "selector",
+    "version",
+    "ociRef",
+    "chartRepo",
+    "label",
+    "entity"
   ]
 }

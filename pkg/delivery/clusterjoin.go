@@ -20,6 +20,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
 	"github.com/trianalab/pacto/v5/pkg/predicate"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // maxAdvertisedEnvironments bounds the environments a join block names, and
@@ -498,6 +500,30 @@ type ClusterJoinList struct {
 	CandidatesAsOf         string             `json:"candidatesAsOf,omitempty"`
 	CandidatesCompleteness fleet.Completeness `json:"candidatesCompleteness,omitempty"`
 	HiddenCandidates       int                `json:"hiddenCandidates,omitempty"`
+}
+
+// Names are the names the hub and its members other than uid hold (a
+// removed member holds none): the names a member is never approved as, and
+// the names a new cluster is never given (the dashboard's field check,
+// pacto cluster approve --name).
+func (l ClusterJoinList) Names(uid string) []string {
+	var out []string
+	if l.Hub.Name != "" && l.Hub.UID != uid {
+		out = append(out, l.Hub.Name)
+	}
+	for _, c := range l.Clusters {
+		if c.Name != "" && c.UID != uid && c.State != JoinRemoved {
+			out = append(out, c.Name)
+		}
+	}
+	return out
+}
+
+// NameTaken refuses name, at path, as the name of member uid when the hub
+// or another member holds it (validation.TakenRefusal); nil when it is free
+// or empty (the member keeps its own).
+func (l ClusterJoinList) NameTaken(path, uid, name string) *refusal.Refusal {
+	return validation.TakenRefusal(path, "cluster", name, l.Names(uid))
 }
 
 // JoinStates are the states of cands as hub reads them with recs (by UID):

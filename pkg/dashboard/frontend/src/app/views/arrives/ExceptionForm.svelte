@@ -15,7 +15,7 @@
   import { teamKey } from '../../data/facts.ts';
   import { revOf, perService, type AffectedItem } from '../../data/flows/reads.ts';
   import { exceptionsInForce } from '../../data/flows/vuln.ts';
-  import { validation, form } from '../../kit/validation.ts';
+  import { validation, form, required } from '../../kit/validation.ts';
   import { FieldCheck } from '../../kit/fieldCheck.svelte.ts';
   import { planChange } from '../../data/flows/reads.ts';
   import RULES from '../../../lib/generated/field-rules.json';
@@ -43,7 +43,7 @@
   // (ChangeFlow blocked)
   const AT: Record<string, string> = { '--until': 'until', '--reason': 'reason' };
   const fc = new FieldCheck(() => { if (!target) return null; const c = { kind: 'service', name: target, acceptVulnerability: $state.snapshot(body) }; return () => planChange(c as never).then((r) => r.refusals ?? []); }, (path) => AT[path] ?? '');
-  const v = $derived(validation([['svc', !target, 'Pick the service the exception is for.'], ...fc.rules]));
+  const v = $derived(validation([required('svc', target, 'the service the exception is for'), ...fc.rules]));
   // R6-12 (RC50): the record covers every revision of the service the advisory lists, and the review names each one, so
   // the scope it publishes is the scope it says
   const revs = $derived([...new Set(items.filter((x) => x.service === target).map(revOf))]);

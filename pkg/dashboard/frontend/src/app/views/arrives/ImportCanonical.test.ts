@@ -12,6 +12,8 @@ const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const set = (el: HTMLInputElement, v: string) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); };
+// the reference is judged by the server's ociRef rule (POST /api/field-check) after CHECK_MS
+const checked = async () => { await new Promise((r) => setTimeout(r, 300)); await settle(); };
 const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
 const mountIt = () => {
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
@@ -28,7 +30,7 @@ it('plans the import by reference and publishes the reviewed plan by its intent 
   mountIt(); await settle();
   expect(q<HTMLButtonElement>('[data-cf-review]').disabled).toBe(true);
   set(q<HTMLInputElement>('[data-icref]'), 'ghcr.io/acme/adapters/postgresql/aws-rds@sha256:bb');
-  set(q<HTMLInputElement>('[data-icname]'), 'aws-rds');
+  set(q<HTMLInputElement>('[data-icname]'), 'aws-rds'); await checked();
   q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'adapter', name: 'aws-rds', start: { import: 'ghcr.io/acme/adapters/postgresql/aws-rds@sha256:bb' } });
   expect(q('[data-cf-yaml]').textContent).toContain('name: aws-rds');
@@ -43,7 +45,7 @@ it('plans the import by reference and publishes the reviewed plan by its intent 
 it('shows a refusal with its code and offers nothing to publish', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'adapter', refusals: [{ code: 'BlockSignatureUnverified', message: 'nobody you trust signed it', path: 'start' }] } as never);
   mountIt(); await settle();
-  set(q<HTMLInputElement>('[data-icref]'), 'ghcr.io/x/y@sha256:cc');
+  set(q<HTMLInputElement>('[data-icref]'), 'ghcr.io/x/y@sha256:cc'); await checked();
   q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(q('[data-tri="Problem"]').getAttribute('data-code')).toBe('BlockSignatureUnverified');
   expect(q('[data-tri="Problem"]').textContent, 'in words, never the code (flow audit B6)').not.toContain('BlockSignatureUnverified');
@@ -51,13 +53,16 @@ it('shows a refusal with its code and offers nothing to publish', async () => {
   expect(q<HTMLButtonElement>('[data-cf-publish]').disabled).toBe(true);
 });
 
-it('says beside the field that a value names no OCI reference, and plans nothing', async () => {
+it('says beside the field that a value names no OCI reference, and plans nothing (R15-forms: the server\'s ociRef rule)', async () => {
   const plan = vi.spyOn(api, 'blockPlan');
+  const check = vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.rule === 'ociRef' && !b.value.includes('/') ? [{ code: 'ArgumentInvalid', path: b.path ?? 'value', message: `an OCI reference of the adapter names its registry and repository, such as ghcr.io/acme/adapters/postgresql@sha256:…, not "${b.value}"` }] : [] }) as never);
   mountIt(); await settle();
-  set(q<HTMLInputElement>('[data-icref]'), 'walk-x');
+  set(q<HTMLInputElement>('[data-icref]'), 'walk-x'); await checked();
+  expect(check).toHaveBeenLastCalledWith(expect.objectContaining({ rule: 'ociRef', what: 'the adapter', value: 'walk-x', path: 'ref' }));
   expect(q('[data-icref-err]').textContent).toContain('registry and repository');
+  expect(q('[data-icref-err]').getAttribute('data-code')).toBe('ArgumentInvalid');
   expect(q<HTMLButtonElement>('[data-cf-review]').disabled).toBe(true);
-  set(q<HTMLInputElement>('[data-icref]'), 'localhost:5000/adapters/x:1.0.0');
+  set(q<HTMLInputElement>('[data-icref]'), 'localhost:5000/adapters/x:1.0.0'); await checked();
   expect(document.querySelector('[role=dialog] [data-icref-err]')).toBeNull();
   expect(q<HTMLButtonElement>('[data-cf-review]').disabled).toBe(false);
   expect(plan).not.toHaveBeenCalled();

@@ -195,7 +195,7 @@ it('counts the services an adapter change moves', async () => {
   expect(movesSaid(68, ['test', 'prod'], ['test', 'prod'])).toBe('68 services move, in test and prod.');
 });
 
-// cold test 18 R18-10 (RC05): Plan stays off while a required field of the picked adapter is empty and says which
+// cold test 18 R18-10 (RC05): Plan stays off while a required field of the picked adapter is empty and says which (required())
 it('keeps Plan off and names the empty required fields of the picked adapter', async () => {
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'interface', key: 'postgresql', label: 'postgresql', canonical: { adapters: ['acme/aws-rds'], offerings: [] } }] } as never);
   vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('unread'));
@@ -206,7 +206,7 @@ it('keeps Plan off and names the empty required fields of the picked adapter', a
   await vi.waitFor(() => expect(document.querySelectorAll('[role=dialog] [data-bind-pick] option').length).toBe(2));
   const pick = document.querySelector<HTMLSelectElement>('[role=dialog] [data-bind-pick]')!;
   pick.value = 'oci://r/aws-rds:2.0.0@sha256:z'; pick.dispatchEvent(new Event('change', { bubbles: true })); await settle();
-  await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-act-why]')?.textContent).toMatch(/^Fill in .*region.* and .*subnet group.* to plan the change\.$/i));
+  await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-act-why]')?.textContent).toBe('Give region.'));
   expect(document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-review]')!.disabled).toBe(true);
 });
 
@@ -250,9 +250,13 @@ it('plans the cloud accounts the offering\'s claims may reach, beside Change ada
   expect(items().map((i) => i.value)).toEqual(['123456789012']);
   document.querySelector<HTMLButtonElement>('[role=dialog] [data-sf-add="allowedAccounts"]')!.click(); flushSync();
   items()[1].value = 'x'; items()[1].dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-review]')!.click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { allowedAccounts: ['123456789012', 'x'] } });
   // the refusal shows at the list, in words, never as a raw path
+  // the form shows it through its field check, CHECK_MS after the plan answers (fake timers: no other test's timer runs)
+  vi.advanceTimersByTime(260); await settle();
+  vi.useRealTimers();
   expect(document.querySelector('[role=dialog] [data-err="allowedAccounts"]')!.textContent).toBe('"x" is no cloud account.');
 });
 

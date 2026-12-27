@@ -7,19 +7,14 @@ import { gateName, DRAWN_AS } from '../../kit/vocab.ts';
 import type { Gate } from './delivery.ts';
 import { findByName } from '../names.ts';
 
-// The live taken check of a new environment: err is the refusal shown at the field (and counted), like the environment it
-// exactly duplicates, offered as Use it here, with the ladders it is on. An empty name says nothing yet. Whether the name
-// is a name at all is the server's name rule (POST /api/field-check), which the form runs beside it (R15-forms).
-export type NameCheck = { err?: EdErr; like?: { id: string; name: string; on: string[] } };
+// The environment a new name exactly duplicates (RC68, data/names.ts), offered as Use it here, with the ladders it is on;
+// none for an empty or a new name. Whether the name is taken, or a name at all, is the server's name rule (POST
+// /api/field-check, given the draft's names as held), which the form runs beside it (R15-forms): never judged here.
+export type NameCheck = { like?: { id: string; name: string; on: string[] } };
 export function envNameCheck(x: EdDraft, v: string): NameCheck {
-  v = v.trim();
-  if (!v) return {};
-  const on = (id: string) => x.ladders.filter((l) => l.path.includes(id)).map((l) => l.name);
-  // RC68: only an exact identity is the same environment (data/names.ts); a near miss is a new name
-  const same = findByName(x.envs, v);
+  const same = v.trim() ? findByName(x.envs, v.trim()) : undefined;
   if (!same) return {};
-  const o = on(same.id);
-  return { err: ['NameTaken', `${same.name} already exists${o.length ? ` on ladder ${o.join(', ')}` : ''}.`], like: { id: same.id, name: same.name, on: o } };
+  return { like: { id: same.id, name: same.name, on: x.ladders.filter((l) => l.path.includes(same.id)).map((l) => l.name) } };
 }
 
 // The '+' on a ladder: env goes into the ladder's path at position at (0 is before the first step, path.length after the

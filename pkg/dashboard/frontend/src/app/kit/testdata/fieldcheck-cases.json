@@ -116,7 +116,7 @@
       "name": "retentionDays"
     },
     "code": "ArgumentInvalid",
-    "path": "edit.core.properties.retentionDays",
+    "path": "edit.core.properties.retentionDays.default",
     "message": "the default of retentionDays is no integer: give a whole number"
   },
   {
@@ -210,5 +210,127 @@
     "code": "ReasonRequired",
     "path": "",
     "message": "reason: say why it is frozen: the record keeps it"
+  },
+  {
+    "name": "an offering version that is no release",
+    "form": "declare",
+    "input": {
+      "version": "1.0"
+    },
+    "code": "VersionConflict",
+    "path": "version",
+    "message": "1.0 is no release version: write MAJOR.MINOR.PATCH, such as 1.0.0"
+  },
+  {
+    "name": "a team Pacto does not read",
+    "form": "entity",
+    "input": {
+      "known": [
+        "payments"
+      ],
+      "value": "nope"
+    },
+    "code": "NotFound",
+    "path": "v",
+    "message": "no team is called nope: pick one Pacto reads"
+  },
+  {
+    "name": "no provider",
+    "form": "schemaform",
+    "input": {
+      "provider": ""
+    },
+    "code": "ParameterRequired",
+    "path": "values.provider",
+    "message": "values.provider is required by this policy and has no value"
+  },
+  {
+    "name": "no provider",
+    "form": "signin",
+    "input": {
+      "token": ""
+    },
+    "code": "ParameterRequired",
+    "path": "values.provider",
+    "message": "values.provider is required by this policy and has no value"
+  },
+  {
+    "name": "no provider",
+    "form": "impledit",
+    "input": {
+      "region": ""
+    },
+    "code": "ParameterRequired",
+    "path": "values.provider",
+    "message": "values.provider is required by this policy and has no value"
+  },
+  {
+    "name": "an import reference with no registry",
+    "form": "importref",
+    "input": {
+      "ref": "acme/postgres"
+    },
+    "code": "ArgumentInvalid",
+    "path": "ref",
+    "message": "an OCI reference of the adapter names its registry and repository, such as ghcr.io/acme/adapters/postgresql@sha256:…, not \"acme/postgres\""
+  },
+  {
+    "name": "a block renamed to a name the drawing holds",
+    "form": "rename",
+    "input": {
+      "held": [
+        "db"
+      ],
+      "name": "db"
+    },
+    "code": "NameTaken",
+    "path": "name",
+    "message": "db already names another block: pick a new name"
+  },
+  {
+    "name": "a chart repository with a tag",
+    "form": "chartrepo",
+    "input": {
+      "repo": "oci://ghcr.io/acme/charts:1.0.0"
+    },
+    "code": "ArgumentInvalid",
+    "path": "repo",
+    "message": "\"oci://ghcr.io/acme/charts:1.0.0\" is no oci://\u003cregistry\u003e/\u003cpath\u003e in lowercase without a tag or digest: the chart is pushed as \u003cpath\u003e/\u003cname\u003e:\u003cversion\u003e"
+  },
+  {
+    "name": "a saved view name another view holds",
+    "form": "savedview",
+    "input": {
+      "held": [
+        "prod"
+      ],
+      "name": "prod"
+    },
+    "code": "NameTaken",
+    "path": "name",
+    "message": "prod already names another saved view: pick a new name"
+  },
+  {
+    "name": "a new offering under a name the catalog holds",
+    "form": "create",
+    "input": {
+      "held": [
+        "cache"
+      ],
+      "name": "cache"
+    },
+    "code": "NameTaken",
+    "path": "name",
+    "message": "cache already names another offering: pick a new name"
+  },
+  {
+    "name": "a moment before the database existed",
+    "form": "pitr",
+    "input": {
+      "pitr": "2026-12-17T05:00:00Z"
+    },
+    "code": "RestoreNotAllowed",
+    "path": "",
+    "message": "pointInTime 2026-12-17T05:00:00Z is no moment database can return to: the earliest moment it can return to is 2026-12-18T04:00:00Z: it recorded no changes before then"
   }
 ]

@@ -300,7 +300,7 @@ describe('the arrives-with routes (M10)', () => {
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=3'), map: null, clusters: null } }); flushSync();
     const go = document.body.querySelector<HTMLButtonElement>('[data-cfnext="3"]')!;
     expect(go.disabled).toBe(true);
-    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Name at least one agent identity.');
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Give at least one agent identity.');
     expect(document.body.textContent).not.toContain('ParameterRequired');
     unmount(app); document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear());
   });
@@ -852,7 +852,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('[data-cfquick]')).toBeNull();
     unmount(app);
     const d = { ...cfNew('golden-path'), name: 'springboot', pick: cfFound('golden-path', CAT as never)[0] };
-    expect(cfErrs(d, false, true).map((e) => [e.step, e.code])).toEqual([[1, 'NameTaken']]);
+    // R15-forms: a name the catalog holds is the server name rule's NameTaken (POST /api/field-check, new), never judged here
+    expect(cfErrs(d)).toEqual([]);
     // a golden path published for the first time names its owner team too
     expect(cfErrs(d, true).map((e) => [e.step, e.code])).toEqual([[3, 'OwnerRequired']]);
   });

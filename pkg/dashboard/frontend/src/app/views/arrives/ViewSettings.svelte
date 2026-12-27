@@ -20,6 +20,7 @@
   import { EMPTY_LINE, AGENTS_HREF } from '../../data/flows/words.ts';
   import { W } from '../../kit/words.ts';
   import Fold from '../../kit/Fold.svelte';
+  import ExportChart from './ExportChart.svelte';
   // viewSettings() with its setRow(), setHist(), exportSection(), agentSection(), breakGlass() and
   // audSection() (#600, build-07) on the settings kind (511-S9): Pacto's chart values in the groups with Find a
   // setting (its YAML in the header's Code), the pending change, its plan (POST /api/block/plan) and publish (POST /api/block/publish),
@@ -39,7 +40,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import { plural, withQ, envHref, detailHref, short, durDays, daysDur } from '../../kit/kit.ts';
-  import { copyText, toast } from '../../ui.svelte.ts';
+  import { toast } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { changes, mergeEdits, parseInput, show, humanValue, needsPerson, sensitiveKeysFromSchema, type Field, type Values } from '../../../lib/settings.ts';
   import { readSettingsDecl, installSettingsActs, cfHref, SETG, SETI, setMatch, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView, ageWords, type VGate } from '../../data/flows/reads.ts';
@@ -178,17 +179,6 @@
   const matches = $derived(shownItems.some(hit) || (!!find.trim() && rest.some((g) => g.fields.map(item).some(hit))));
   let restOpen = $state(false);
 
-  // Export as chart: the form. pacto export helm reads every cluster with the caller's own kubeconfig, which
-  // the dashboard does not hold, so the form writes that command (the agent runs the same) instead of a chart
-  let xscope = $state('all'), xto = $state('folder'), xrepo = $state(''), xerr = $state<[string, string] | null>(null), xsaid = $state('');
-  const xcmd = $derived(`pacto export helm ${xto === 'oci' ? `--push ${xrepo}` : '-o pacto-installation'}${xscope === 'all' ? '' : ` --context ${xscope} --cluster ${xscope}`}`);
-  const XP_RE = /^oci:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d+)?(\/[a-z0-9]+([._-][a-z0-9]+)*)+$/;
-  const xpGo = () => {
-    xerr = xto === 'oci' ? (!xrepo ? ['ParameterRequired', 'Type the OCI repository to push to.'] : !XP_RE.test(xrepo) ? ['ArgumentInvalid', 'Use oci://<registry>/<repository> in lowercase, e.g. oci://registry.example.com/platform/pacto-install.'] : null) : null;
-    xsaid = xerr ? '' : xcmd;
-    if (!xerr) copyText(xcmd, 'pacto export helm copied: run it where your kubeconfig reaches the clusters');
-  };
-
   // the agent identities the agent access documents name
   // Edit (#600 M13c2, M15l): the agent access form prefilled with the document as published, named as it is, so its plan
   // is the next version of the same document; the address names what is edited and the page to return to
@@ -258,13 +248,7 @@
 <AgentLine tools={['pacto_block_get', 'pacto_block_plan', 'pacto_block_publish']} note="plan and apply; a person approves sensitive changes" />
 
 <section class="card set-export" id="set-export" aria-labelledby="sx-h"><h2 id="sx-h" class="h4">Installation <span class="more">Helm release pacto · revision unknown</span></h2>
-  <h3 class="h4" id="xp-h">Export as chart</h3><p class="more">Renders everything Pacto installed and governs as a Helm chart you can install again. A Pacto that starts against a cluster installed from it adopts those objects, so its diff is empty.</p>
-  <div class="form xp-f" role="group" aria-labelledby="xp-h"><label class="fld"><span>Scope</span><select bind:value={xscope}><option value="all">Whole installation</option>{#each clusters ?? [] as c (c)}<option value={c}>Cluster {c}</option>{/each}</select></label>
-    <fieldset class="fld"><legend>Target</legend><label class="chk"><input type="radio" name="xp-to" bind:group={xto} value="folder"> Download a folder</label><label class="chk"><input type="radio" name="xp-to" bind:group={xto} value="oci"> Push to an OCI repository</label></fieldset>
-    {#if xto === 'oci'}<label class="fld xp-repo"><span>OCI repository</span><input bind:value={xrepo} placeholder="oci://registry.example.com/platform/pacto-install" autocomplete="off" spellcheck="false" aria-invalid={xerr ? 'true' : undefined} aria-describedby="xp-repo-h xp-repo-e"><small id="xp-repo-h">Signed like every Pacto artifact, versioned by the installation revision and recorded in the Audit log</small>{#if xerr}<p class="ferr" id="xp-repo-e"><b>{xerr[0]}</b> {xerr[1]}</p>{/if}</label>{/if}</div>
-  <h4 class="h4">What the chart holds</h4><p class="more">Which objects carry Pacto's ownership labels in {xscope === 'all' ? 'the installation' : xscope} is unknown until the export reads them.</p>
-  <p class="callout info">Secrets are exported as references, never values: each one becomes a secret store path or a value the installer supplies.</p>
-  <div class="actions"><button type="button" class="btn primary" data-xp-go="1" onclick={xpGo}>{xto === 'oci' ? 'Push the chart' : 'Download the chart'}</button></div>{#if xsaid}<p class="more" role="status">The export reads each cluster with your own credentials, so it runs where your kubeconfig reaches them: <span class="mono">{xsaid}</span></p>{/if}
+  <ExportChart {clusters} />
 </section>
 <AuditSection page={audit} objs={['pacto-settings']} ref="pacto-settings" label="the installation settings" />
 {/if}

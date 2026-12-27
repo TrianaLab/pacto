@@ -11,7 +11,7 @@ test.describe('UC-AUDIT', () => {
     await settled(page);
     await expect(page.getByLabel('View name')).toBeVisible();
     await expect(page.locator('[data-aud-save]')).toHaveAttribute('aria-disabled', 'true');
-    await expect(page.locator('#aud-sv-why'), 'the disabled Save names what is missing').toContainText('Choose a filter first');
+    await expect(page.locator('#aud-sv-why'), 'the disabled Save names what is missing').toContainText('Give the log a filter first');
     await expect(page.locator('[data-savedrm]')).toHaveCount(0);
     // the next step: filter, save, remove, then Undo brings it back
     await page.goto('?live=0#/audit?act=promoted');

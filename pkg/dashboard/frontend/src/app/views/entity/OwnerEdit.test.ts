@@ -13,6 +13,8 @@ const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
 // a macrotask too: a publish loads the fresh sign-in (data/freshSignIn.ts) lazily first
 const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+// the owner team is judged by the server's entity rule (POST /api/field-check, EntityPick) after CHECK_MS
+const checked = () => new Promise((ok) => setTimeout(ok, 300));
 const frame = (f: HTMLElement) => mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } });
 const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { el.value = v; el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
 
@@ -29,14 +31,14 @@ it('reassigns the owner and changes its contact routes as a plan of the next ver
   q<HTMLButtonElement>('[data-owadd]').click(); flushSync();
   set(q<HTMLInputElement>('[data-owc="value:1"]'), '#billing');
   set(q<HTMLSelectElement>('[data-owc="purpose:1"]'), 'oncall');
-  q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
+  await checked(); q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing', 'service.owner.contacts': [{ type: 'email', value: 'pay@acme.io' }, { type: 'chat', value: '#billing', purpose: 'oncall' }] } });
   expect(q('pre.code').textContent).toContain('team: billing');
   // Review and publish says the change in plain sentences; Keep editing goes back to the form
   expect([...document.querySelectorAll('[role=dialog] .cf-sents .t1')].map((e) => e.textContent)).toEqual(['Owner: team payments → team billing', 'Contact routes: 1 route → 2 routes']);
   q<HTMLButtonElement>('[data-cf-keep]').click(); flushSync();
   q<HTMLButtonElement>('[data-owrm="0"]').click(); q<HTMLButtonElement>('[data-owrm="0"]').click(); set(q<HTMLInputElement>('[data-owf="team"]'), 'payments'); flushSync();
-  q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
+  await checked(); q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenLastCalledWith({ kind: 'service', name: 'pay', edit: { 'service.owner.contacts': null } });
 });
 
@@ -52,7 +54,7 @@ it('publishes the plan it showed, signed as you or saved as a draft, as Deprecat
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
   expect(q('[data-cf-publish]'), 'nothing publishes before a plan').toBeNull();
   set(q<HTMLInputElement>('[data-owf="team"]')!, 'billing'); flushSync();
-  q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+  await checked(); q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
   q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
   expect(pub).toHaveBeenCalledWith({ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' }, intentDigest: 'sha256:o' });
   expect(q('[role=status]')!.textContent).toContain('Saved pay:1.1.0 as a draft');
@@ -69,7 +71,7 @@ it('changes the summary and owner of an offering through the same dialog, never 
   expect(q('[data-owadd]'), 'contacts a page did not read stay as declared').toBeNull();
   set(q<HTMLInputElement>('[data-owf="summary"]'), 'Managed Postgres');
   set(q<HTMLInputElement>('[data-owf="team"]'), 'platform');
-  flushSync(); q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
+  flushSync(); await checked(); q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'service.summary': 'Managed Postgres', 'service.owner.team': 'platform' } });
 });
 
@@ -135,7 +137,7 @@ it('R12-15: a new domain is one planned change with the owner, and asks for the 
   const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
   set(q<HTMLInputElement>('[data-owf="domain"]'), 'billing');
   set(q<HTMLInputElement>('[data-owf="team"]'), 'billing'); await settle();
-  q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
+  await checked(); q<HTMLButtonElement>('[data-cf-review]').click(); await settle();
   expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', name: 'pay', edit: { domain: 'billing', owner: 'billing' } }));
   vi.restoreAllMocks();
 });

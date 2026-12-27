@@ -384,8 +384,12 @@ func (c *clusterDecision) approveSteps(uid string) (delivery.ClusterJoin, bool, 
 	if fullUID.MatchString(uid) {
 		c.opts.Include = uid // read past the bounds, and without a tag
 	}
-	if c.member, err = findCluster(c.svc.ClusterJoins(c.cmd.Context(), c.opts), uid); err != nil {
+	l := c.svc.ClusterJoins(c.cmd.Context(), c.opts)
+	if c.member, err = findCluster(l, uid); err != nil {
 		return delivery.ClusterJoin{}, false, err
+	}
+	if r := l.NameTaken("--name", c.member.UID, name); c.dec == delivery.JoinApprove && r != nil {
+		return delivery.ClusterJoin{}, false, r
 	}
 	if done, err := c.standing(strings.TrimPrefix(key, "sha256:"), name); done || err != nil {
 		return delivery.ClusterJoin{}, done, err

@@ -137,9 +137,10 @@ describe('the environment form (B10)', () => {
     const set = (sel: string, v: string) => { const i = document.querySelector<HTMLInputElement>(sel)!; i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); };
     expect(why()).toBe('Give the environment a name.');
     set('[data-envc-name]', 'pr-43'); await settle();
-    expect(why()).toBe('Name the service that declares it.');
-    set('[data-envc-svc]', 'payments'); await settle();
-    expect(why()).toBe('Pick when it expires.');
+    expect(why()).toBe('Give the service that declares it.');
+    // the service is judged by the server's entity rule (POST /api/field-check) after CHECK_MS
+    set('[data-envc-svc]', 'payments'); await new Promise((r) => setTimeout(r, 300)); await settle();
+    expect(why()).toBe('Give its expiry.');
   });
 
   // R7-23 (RC69), the property over every door: + New environment, a ladder's + and a step's + open the one form with the
