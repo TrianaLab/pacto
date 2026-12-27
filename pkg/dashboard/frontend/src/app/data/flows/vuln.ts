@@ -66,15 +66,14 @@ export function vulnHeading(f: VulnFacts): string {
   return [`${s(f.affected.total, 'service')} affected`, ...(f.vex.total ? [`${f.vex.total} not affected (VEX)`] : []), ...(f.unknown.total ? [`${s(f.unknown.total, 'revision')} Unknown`] : [])].join(' · ');
 }
 
-// the counts bar under the figure: each segment's count (n) and drawn width (w: Unknown at most 3 wide), over max
-// n is null when Pacto cannot tell or is still reading that count: the bar draws no segment for it, the line words it
-export type Seg = { n: number | null; w: number; cls: string; t: string };
+// the counts bar under the figure: each known segment's count (n) and drawn width (w: Unknown at most 3 wide), over max
+// a count Pacto cannot tell or is still reading has no segment (the bar draws only what it knows; the line words the rest)
+export type Seg = { n: number; w: number; cls: string; t: string };
 // c: the advisory's served counts (pkg/facts cve.*); the widths only lay them out
 export function vulnBar(c: Record<'prod' | 'elsewhere' | 'none' | 'vex' | 'unk', Fact> | null): { segs: Seg[]; max: number } {
   if (!c) return { segs: [], max: 1 };
-  const n = (f: Fact) => (f.state === 'known' ? f.total : null);
-  const seg = (k: number | null, cls: string, t: string, w = k ?? 0): Seg => ({ n: k, w, cls, t });
-  const segs = [seg(n(c.prod), 'vl-prod', 'in production'), seg(n(c.elsewhere), 'vl-stg', c.prod.state !== 'known' && c.prod.state !== 'loading' ? 'running, environment unknown' : 'running elsewhere'), seg(n(c.none), 'vl-none', 'not running'), seg(n(c.vex), 'vl-vex', 'not affected (VEX)'), seg(n(c.unk), 'vl-unk', 'Unknown', Math.min(n(c.unk) ?? 0, 3))];
+  const parts: [Fact, string, string, number][] = [[c.prod, 'vl-prod', 'in production', Infinity], [c.elsewhere, 'vl-stg', c.prod.state !== 'known' && c.prod.state !== 'loading' ? 'running, environment unknown' : 'running elsewhere', Infinity], [c.none, 'vl-none', 'not running', Infinity], [c.vex, 'vl-vex', 'not affected (VEX)', Infinity], [c.unk, 'vl-unk', 'Unknown', 3]];
+  const segs = parts.flatMap(([f, cls, t, cap]) => (f.state === 'known' ? [f] : []).map((k): Seg => ({ n: k.total, w: Math.min(k.total, cap), cls, t })));
   // the bar's scale: its segments' widths end to end (a layout value, never a figure)
   let w = 0; for (const x of segs) w += x.w;
   return { segs, max: Math.max(1, w) };

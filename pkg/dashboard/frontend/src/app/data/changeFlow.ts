@@ -102,9 +102,9 @@ export const waitsFor = (who: string) => `waits for ${teamWords(who)}`;
 export const UNREAD_NOTE = /could not be read|cannot be read|could not be verified|cannot be verified/i;
 export const unreadOf = (notes: readonly string[]): string[] => notes.filter((n) => UNREAD_NOTE.test(n));
 export const CONFORMANCE_UNKNOWN = 'ConformanceUnknown';
-export function verdictOf(o: { checks: readonly Check[]; notes?: readonly string[]; sends?: boolean; errs?: number }): Readiness {
+export function verdictOf(o: { checks: readonly Check[]; notes?: readonly string[]; sends?: boolean; refused?: boolean }): Readiness {
   const unread: Check[] = unreadOf(o.notes ?? []).map((n) => ({ code: CONFORMANCE_UNKNOWN, text: `Conformance unknown: ${n.replace(/\.$/, '')}. Pacto cannot say it conforms until it reads them.` }));
-  const r = readiness([...o.checks, ...unread], o.errs ?? 0);
+  const r = readiness([...o.checks, ...unread], !!o.refused);
   if (!o.sends) return r;
   return { ...r, text: wordOf('readiness.sends', r.state) };
 }

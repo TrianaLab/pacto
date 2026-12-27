@@ -122,9 +122,10 @@ describe('the catalog read', () => {
     expect(worksIn({ envs: ['prod'], envsPartial: true })).toBe('prod; elsewhere unknown');
     expect(worksIn({ envs: [], envsPartial: false })).toBe('no environment yet');
     // U06: a binding that failed its conformance test is no environment it works in
-    expect(worksIn({ bound: { every: true, envs: ['test'], failing: ['test'] } })).toBe('every environment except test, where its adapter failed its conformance test');
+    expect(worksIn({ bound: { every: true, envs: ['test'], failing: ['test'] } }), 'where resources run is unread: said unknown, never none').toBe('every environment except test (whether resources still run there is unknown), where its adapter failed its conformance test');
     expect(worksIn({ bound: { every: true, envs: [], failing: [''] } })).toMatch(/^no environment proven/);
-    expect(worksIn({ bound: { every: false, envs: ['test', 'prod'], failing: ['test'] } })).toBe('prod; test failed its conformance test');
+    expect(worksIn({ bound: { every: false, envs: ['test', 'prod'], failing: ['test'] } })).toBe('prod; test failed its conformance test, and whether resources still run there is unknown');
+    expect(worksIn({ envs: [], bound: { every: false, envs: ['test', 'prod'], failing: ['test'] } })).toBe('prod; test failed its conformance test');
     expect(worksInText({}), 'nothing read is unknown, never none').toBe('Where it works is unknown');
   });
 

@@ -75,11 +75,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(d.locator('[data-cf-who]')).toContainText(/edge-gateway belongs to team .+, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team .+ keeps the shared gateway running/);
   });
 
-  test('[UC-SERVICE-BUILD] edge: r4 B3: a route with its required fields empty cannot be published and says which', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] edge: r4 B3, R15-fields: a route with its required fields empty cannot be published and the plan says which', async ({ page }) => {
     await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await pal(page, 'http-route');
-    await expect(view(page).locator('[data-cf-review]'), 'Review and publish is closed while a required field is empty').toBeDisabled();
-    await expect(view(page).locator('#cf-why')).toContainText(/needs its .*host/);
+    // the stop is the plan's own refusal at the field (ParameterRequired), never a finding the builder makes
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    await expect(d.locator('[data-refusal][data-code="ParameterRequired"]').first(), 'the plan names the empty field').toContainText(/host/, { timeout: 20_000 });
+    await expect(d.locator('[data-cf-publish]'), 'and Publish stays closed').toBeDisabled();
   });
 
   test('[UC-SERVICE-BUILD] edge: r5 C6: a dependency on Uses reads with the severity the Dependencies fit tile reads', async ({ page }) => {

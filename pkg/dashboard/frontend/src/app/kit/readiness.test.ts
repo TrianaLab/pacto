@@ -14,12 +14,12 @@ describe('readiness', () => {
     expect(r.state).toBe('warn');
     expect(r.text).toBe('You can publish, but read the warnings listed here first.');
   });
-  it('a blocking finding or a refusal makes it blocked, the blocking finding first', () => {
-    const r = readiness([{ code: 'W', text: 'a warning' }, { code: 'B', text: 'broken', block: true }, { code: 'B2', text: 'broken too', block: true }]);
-    expect(r.state).toBe('blocked');
+  it('R15-fields: only the plan\'s refusal makes it blocked; a finding of the page warns', () => {
+    expect(readiness([{ code: 'W', text: 'a warning' }]).state).toBe('warn');
+    const r = readiness([{ code: 'W', text: 'a warning' }], true);
+    expect(r.state, 'a refusal is a problem').toBe('blocked');
     expect(r.text).toBe('Not ready to publish: fix the problems listed here first.');
-    expect(r.findings.map((f) => f.code)).toEqual(['B', 'B2', 'W']);
-    expect(readiness([], 1).state, 'a refusal is a problem').toBe('blocked');
+    expect(r.findings.map((f) => f.code)).toEqual(['W']);
   });
   it('r5 C2: a next step is listed apart and never lowers the verdict', () => {
     const r = readiness([{ code: 'PROVISIONING_NONCONFORMANT', text: 'After publishing, approve 1.9.0 into test, then prod.', next: true }]);

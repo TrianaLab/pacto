@@ -16,12 +16,12 @@ import { resetPending } from '../data/write.ts';
 import type { Check } from './readiness.ts';
 
 const PROOF = 'oci://reg.io/acme/adapters/postgresql/aws-rds:1.1.0: its conformance proofs could not be read: unauthorized';
-const PLANS: [string, { checks: Check[]; notes: string[] }][] = [
+const PLANS: [string, { checks: Check[]; notes: string[]; refused?: boolean }][] = [
   ['clean', { checks: [], notes: [] }],
   ['advisory note', { checks: [], notes: ['Pacto keeps the golden path contract only.'] }],
   ['unread proof', { checks: [], notes: [PROOF] }],
   ['warning', { checks: [{ code: 'NoBackup', text: 'db keeps no backup in prod.' }], notes: [] }],
-  ['problem and unread proof', { checks: [{ code: 'ParameterRequired', block: true, text: 'db needs its size.' }], notes: [PROOF] }],
+  ['refused and unread proof', { checks: [], notes: [PROOF], refused: true }],
   ['next step only', { checks: [{ code: 'deliver', next: true, text: 'Follow pay 1.2.0 on its page.' }], notes: [] }],
 ];
 const FLOWS = ['builder', 'offer', 'golden-path', 'connect', 'declare'];

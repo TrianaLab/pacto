@@ -11,6 +11,27 @@ const plan = (d: string) => ({ intentDigest: d, declarations: d, refusals: [] })
 describe('the block flow (frontend-07)', () => {
   beforeEach(() => vi.restoreAllMocks());
 
+  // R15-fields: a new service's claims wait for its first revision (then), so the client used to judge their required fields
+  // itself (review.ts requiredChecks over missingOf). The server judges them before the publish: each configuration a then
+  // change consumes, by its pinned reference, through POST /api/block/check, and its refusals stop the one Review
+  it('the server judges the values a then change consumes before the set publishes, and its refusal stops the publish', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:s'));
+    const check = vi.spyOn(api, 'blockCheck').mockResolvedValue({ refusals: [{ code: 'ParameterRequired', path: 'values.host', message: 'values.host is required by this offering and has no value' }] } as never);
+    const pinned = 'oci://reg.io/acme/http-route:1.0.0@sha256:d';
+    const later = () => [{ kind: 'service', name: 'pay', edit: { add_configuration_refs: [{ name: 'web', ref: pinned, values: { visibility: 'public' } }, { name: 'bare', ref: 'grpc-route' }], set_environment_values: [{ environment: 'prod', configuration: 'web', values: { host: 'pay.example.io' } }] } }] as never;
+    const f = createBlockFlow(() => [{ kind: 'service', name: 'pay', start: { scratch: {} } }] as never, { set: true, then: later });
+    await f.preview();
+    // only a pinned reference is judged now (a bare name is pinned and judged by the plan after the publish)
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(check).toHaveBeenCalledWith({ ref: pinned, values: { visibility: 'public' }, environments: { prod: { visibility: 'public', host: 'pay.example.io' } } });
+    expect(f.errs).toEqual([{ code: 'ParameterRequired', message: 'service pay: web: values.host is required by this offering and has no value', path: 'web.values.host' }]);
+    expect(f.ready, 'Publish waits for the value').toBe(false);
+    check.mockResolvedValue({ refusals: [] } as never);
+    await f.preview();
+    expect(f.errs).toEqual([]);
+    expect(f.ready).toBe(true);
+  });
+
   it('a flow that proposes sends each planned change to the owning team as a draft and never publishes it (cold test 11 B5)', async () => {
     // cold test 14 B1: a proposal plans as its ask stores it, never as a plain plan
     const plain = vi.spyOn(api, 'blockPlan').mockResolvedValue(plan('sha256:x'));
@@ -164,7 +185,8 @@ describe('the block flow (frontend-07)', () => {
     expect(await f.publish()).toBe(true);
     expect(set).toHaveBeenLastCalledWith({ changes: [{ kind: 'service', name: 'svc', edit: { attach: [] }, intentDigest: 'sha256:edit' }], changeSet: 'cs-9' });
     expect(f.steps?.steps?.map((x) => x.ref)).toEqual(['oci://r/svc:0.1.0', 'oci://r/svc:0.2.0']);
-    expect(seen).toEqual(['cs-9']);
+    // the preview asks for what waits with nothing published yet (laterChecks judges what it can), the publish with the set
+    expect(seen).toEqual(['', 'cs-9']);
     // what runs right after is refused: the first blocks stay published and the refusal says so
     f.reset();
     await f.preview();

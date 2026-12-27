@@ -69,7 +69,7 @@
   import PublicAddress from './PublicAddress.svelte';
   import LogView from '../../kit/LogView.svelte';
   import { attention, nextOf } from '../../data/attention.svelte.ts';
-  import { requiredChecks, addressChecks, referenceChecks, versionChecks, nextSteps, defaultsIn, prereqChecks, backupChecks, secretChecks, deliverOf } from './review.ts';
+  import { versionChecks, nextSteps, defaultsIn, prereqChecks, backupChecks, secretChecks, deliverOf } from './review.ts';
   import { prereqsOf, inCluster, internalIssuer, resolvedBy, type Prereq } from '../../data/prereq.ts';
   import { mapPlan } from '../../data/builder/mapReview.ts';
   import { edFrom, edGraph, edAvail, availIn, mapChanges, mapYaml, readMap, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
@@ -82,7 +82,7 @@
   import { toastAct, mayNow, may, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
-  import { gwCovered, coveredSchema, tlsVarsOn, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, gatewayNote, routeApartCheck, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
+  import { gwCovered, coveredSchema, tlsVarsOn, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, missingOf, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, issuerHint, defaultIssuer, blockCodeOf, prereqBlocks, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -469,11 +469,9 @@
   // reads its connection Secret runs anywhere (the same check as the PROVISIONING_NONCONFORMANT finding)
   // the review's findings, the blocking ones first (ChangeFlow sorts): a route that would answer nowhere, then what the
   // service does not use until its new version is delivered
-  const routeChecks = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g] ? [routeApartCheck(`The route to ${scope}`, { name: g, ...gwFacts[g] }, { name: scope, envs: runsIn })].filter((x) => !!x) : [])));
   // the range the service accepts for each block it calls, by name and by offering: a version outside it is a finding (r5 C19)
   const accepts = $derived(Object.fromEntries((model?.deps ?? []).flatMap((d) => (d.compatibility ? [[d.name, d.compatibility], ...(d.offering ? [[d.offering, d.compatibility]] : [])] : []))) as Record<string, string>);
   // and what only happens after publishing is the next step, never a finding (r5 C2)
-  const addrChecks = $derived(addressChecks(c.edges.filter((e) => e.kind === 'route' && !e.pub).map((e) => { const g = node(c, e.to)?.name ?? ''; return { name: `The route to ${scope} through ${g}`, lines: addrOf(e, g) }; })));
   // cold test 14 B3: the one prerequisite rule, as the approve dialog and the service page read it
   // cold test 17 B2: each route (a block that names a gateway, or a route connection) with its address in every environment
   const gwOfX = (x: CNode | CEdge) => (x.kind === 'route' ? node(c, x.to)?.name ?? '' : x.kind === 'offering' ? String(x.values?.gateway ?? '') : '');
@@ -483,7 +481,10 @@
   let pubPre = $state<Prereq[]>([]);
   $effect(() => { const s = scope, envs = [...runsIn]; let on = true; void live.tick; untrack(() => { pubPre = []; if (s) void prereqsFor(s, { envs, delivered: true }).then((x) => { if (on) pubPre = x; }, () => {}); }); return () => { on = false; }; });
   const resolved = $derived(resolvedBy(pubPre, prereqs));
-  const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment')), ...resolved]), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...backupChecks(c, offs, runsIn, scope && model ? scope : ''), ...secretChecks(c, offs, scope, me?.id, (id) => { sel = id; flow.reset(); }), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id, runsAs: model ? '' : adopting }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it with Discard in its row once you are done trying the change.` }] : [])]);
+  // a route whose gateway runs nowhere the service runs is the plan's note (RouteServesNoEnvironment), which Review lists;
+  // the gateway's own not-running prerequisite then says nothing more
+  const routeApart = $derived(flow.plans.some((p) => p.plan?.notes?.some((x) => x.code === 'RouteServesNoEnvironment')));
+  const checks = $derived.by(() => [...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeApart), ...resolved]), ...backupChecks(c, offs, runsIn, scope && model ? scope : ''), ...secretChecks(c, offs, scope, me?.id, (id) => { sel = id; flow.reset(); }), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id, runsAs: model ? '' : adopting }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it with Discard in its row once you are done trying the change.` }] : [])]);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && gwFacts[g].owner !== model?.team ? [{ name: g, owner: gwFacts[g].owner }] : [])));
   // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
@@ -511,7 +512,7 @@
   // published revision), read by the declare check, this Add list and the route panel alike; refsWhole once every name
   // drawn or offered here has its answer, so nothing is refused while it is read
   const refNames = $derived.by(() => [...new Set([...c.nodes.filter((n) => n.kind === 'service' && !isNewN(n)).map((n) => n.name), ...gwCands.map((x) => x.n)])]);
-  const refs = $derived(Object.fromEntries(refNames.flatMap((n) => { const f = fact('registry.held', { object: n }); const r = f.state === 'known' ? f.rows[0] : undefined; return r ? [[n, r]] : []; })) as Record<string, string>);
+  const refs = $derived(Object.fromEntries(refNames.flatMap((n) => { const f = fact('registry.held', { object: n }); return (f.state === 'known' ? [f] : []).flatMap((k) => (k.rows[0] ? [[n, k.rows[0]]] : [])); })) as Record<string, string>);
   const refsWhole = $derived(refNames.every((n) => fact('registry.held', { object: n }).state === 'known'));
   // the services the draft calls whose registry answer is not read yet (a call to one waits for it, changes)
   const refUnread = $derived(refsWhole ? [] : [...new Set(c.edges.filter((e) => e.kind === 'dep' && !e.pub).map((e) => node(c, e.to)).filter((t) => t?.kind === 'service' && !isNewN(t) && !refs[t.name]).map((t) => t!.name))]);

@@ -215,17 +215,24 @@ describe('ChangeFlow', () => {
     expect(dr.querySelector('[data-cf-gone]')!.textContent, 'warns before the preview goes').toContain('removes the temporary environment pv-1');
   });
 
-  it('r4 B2: the verdict is the worst finding: a blocking finding says Not ready, comes first and closes Publish', async () => {
+  it('r4 B2, R15-fields: a finding is a warning with its fix; only the plan\'s refusal stops the publish', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
-    const { q } = put({ sentences: [{ text: 'x' }], checks: [{ code: 'W', text: 'a warning' }, { code: 'RouteServesNoEnvironment', text: 'the route answers nowhere', fix: 'ask team-b', block: true, href: '#/services/gw' }] });
+    const { q } = put({ sentences: [{ text: 'x' }], checks: [{ code: 'W', text: 'a warning' }, { code: 'NoBackup', text: 'db keeps no backup', fix: 'Add a backup', href: '#/services/pay' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
-    expect(q('[data-cf-verdict]')!.textContent).toContain('Not ready to publish');
-    expect(q('[data-cf-check]')!.textContent, 'a blocking finding says it is a problem').toContain('Problem: the route answers nowhere');
-    expect(q('[data-tri="OK"]')).toBeNull();
-    expect(q('[data-cf-check]')!.getAttribute('data-cf-check'), 'the blocking finding first').toBe('RouteServesNoEnvironment');
-    expect(q<HTMLAnchorElement>('[data-cf-fix="RouteServesNoEnvironment"]')!.getAttribute('href'), 'its fix is a link').toBe('#/services/gw');
+    expect(q('[data-cf-verdict]')!.textContent).toContain('You can publish, but read the warnings');
+    expect([...document.querySelectorAll('[data-cf-check]')].map((x) => x.getAttribute('data-tri')), 'every finding is a warning').toEqual(['Warning', 'Warning']);
+    expect(q<HTMLAnchorElement>('[data-cf-fix="NoBackup"]')!.getAttribute('href'), 'its fix is a link').toBe('#/services/pay');
     // cold test 17 M3: a finding's action renders as a button, as the approve dialog's Add a backup does
-    expect(q('[data-cf-fix="RouteServesNoEnvironment"]')!.classList.contains('btn')).toBe(true);
+    expect(q('[data-cf-fix="NoBackup"]')!.classList.contains('btn')).toBe(true);
+    expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(false);
+  });
+
+  it('R15-fields: the plan\'s refusal says Not ready and closes Publish, with its reason beside it', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', refusals: [{ code: 'ParameterRequired', path: 'values.class', message: 'values.class is required by this offering and has no value' }] } as never);
+    const { q } = put({ sentences: [{ text: 'x' }], checks: [{ code: 'W', text: 'a warning' }] });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    expect(q('[data-refusal]')!.getAttribute('data-code')).toBe('ParameterRequired');
+    expect(q('[data-tri="OK"]')).toBeNull();
     expect(q<HTMLButtonElement>('[data-cf-publish]')!.disabled).toBe(true);
     expect(q(`[id="${q('[data-cf-publish]')!.getAttribute('aria-describedby')}"]`)!.textContent, 'its reason beside it (kit/Act)').toBe('Fix the problems above first.');
   });

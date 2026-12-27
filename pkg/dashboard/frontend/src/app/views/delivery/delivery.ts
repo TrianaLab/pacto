@@ -1,7 +1,6 @@
 // Delivery's page logic (#600, phase M8): the helpers for the live map, verbatim where they only read the model.
 // The model itself (environments, ladders, gates, changes) is the data layer's (data/api/delivery.ts).
 import type { Rung, Tok, Target, Ladder, Gate } from '../../data/api/delivery.ts';
-import type { Fact } from '../../data/fact.svelte.ts';
 import { withQ, envHref } from '../../kit/kit.ts';
 import { wordOf } from '../../data/states.ts';
 import { pathOf } from '../../ui.svelte.ts';
@@ -46,16 +45,13 @@ export function movesOn(t: Pick<Tok, 'key' | 'why' | 'href' | 'svc' | 'drill' | 
   return { text: `Moves on when this is fixed: ${w}`, act: ['Open', t.href] };
 }
 
-// a station's drawn height on the live map: its target groups (up to four rows of ten) and its changes (a layout
-// estimate, no figure: changes is the served delivery.envChanges total, read by the map)
-// changes: the served changes on their way into it; one read or unknown keeps the one line that words it
-// the drawn lines a changes answer takes: one per change once known; read or unknown, the one line of words ('…', 'unknown')
-// the station draws for it (a layout reservation, never a figure: nothing reads it as a count of changes)
-const WORD_LINES = 1;
-export function stationHeight(r: Rung, changes: Fact): number {
+// a station's first drawn height on the live map, before MetroCore measures it: its target groups (up to four rows of
+// ten) and one line for what it says of the changes into it. A layout estimate reads no fact: the station's real height is
+// measured on every layout pass (MetroCore mh), so nothing a fact Pacto cannot tell is turned into here
+export function stationHeight(r: Rung): number {
   const g = new Map<string, number>(); r.envs.forEach((e) => g.set(e.group, (g.get(e.group) || 0) + 1));
   const rows = [...g.values()].sort((x, y) => y - x).slice(0, 4).reduce((n, c) => n + Math.ceil(c / 10), 0);
-  return 80 + rows * 20 + (changes.state === 'known' ? changes.total : WORD_LINES) * 50;
+  return 80 + rows * 20 + 50;
 }
 // The environment graph's layers: an environment's depth is one more than its deepest upstream (a cycle stops at 0).
 export function lgLayers(rungs: Rung[]): Record<string, number> {

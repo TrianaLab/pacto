@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
 import RULES from '../../../lib/generated/field-rules.json';
-import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { hostError } from '../../data/prereq.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
@@ -114,6 +114,26 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(connect(c, gw.id, api.id, PAIRS)).toMatchObject({ kind: 'route', from: api.id, to: gw.id, port: 'web' });
   });
 
+  // a drawn connection is never silently dropped (R15-fields): whatever the catalog holds of its offering (a full row, a row
+  // read without its snippet, no row at all), every claim, route and changed published block is in the edit, named, so
+  // the kernel's plan either plans it or refuses it in words
+  it('writes every drawn connection into the edit, whatever the catalog holds of its offering', () => {
+    const bare = (o: Off): Off => ({ ...o, snippet: undefined, ref: undefined });
+    const catalogs: [string, Off[]][] = [['full rows', OFFS], ['rows with no snippet', OFFS.map(bare)], ['no rows', []]];
+    for (const [what, offs] of catalogs) {
+      const c = empty();
+      const api = svc(c, 'api', { ports: [{ name: 'web', port: 80, protocol: 'http' }, { name: 'rpc', port: 90, protocol: 'grpc' }] }), gw = svc(c, 'edge', { gateway: true }), gw2 = svc(c, 'inner', { gateway: true });
+      edge(connect(c, api.id, gw.id, PAIRS, 'web'));
+      edge(connect(c, api.id, gw2.id, PAIRS, 'rpc'));
+      edge(connect(c, api.id, offering(c, 'orders-db', 'postgresql').id, PAIRS));
+      c.nodes.push({ id: 'use:api:cache', kind: 'offering', name: 'cache', offering: 'redis', pub: true, changed: true, values: { size: 'm' } });
+      c.edges.push({ id: 'usec:api:cache', kind: 'claim', from: api.id, to: 'use:api:cache', pub: true });
+      const ed = changesOf(c, offs, {}).now.find((x) => x.name === 'api')!.edit as Record<string, { name: string; ref: string }[]>;
+      expect(ed.add_configuration_refs.map((x) => x.name).sort(), what).toEqual(['cache', 'grpc-route-inner-rpc', 'http-route-edge-web', 'orders-db']);
+      for (const x of ed.add_configuration_refs) expect(x.ref, `${what}: ${x.name} names what it consumes`).toBeTruthy();
+    }
+  });
+
   it('routes a service through a gateway service by one of its interfaces, as an http or grpc route', () => {
     const c = empty();
     const gw = svc(c, 'edge-gw', { gateway: true }), api = svc(c, 'api', { start: { k: 'scratch' }, ports: [{ name: 'web', port: 8080, protocol: 'http' }, { name: 'rpc', port: 9090, protocol: 'grpc' }] }), bare = svc(c, 'bare');
@@ -151,7 +171,8 @@ describe('the canvas model (#452 Lane M)', () => {
     c2.edges[0].hosts = { prod: 'rpc.example.io' };
     expect(atT({ envs: ['test', 'prod'], declared: ['test', 'prod'], gws: doms }).set_environment_values, 'an address edited for one environment').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'rpc.example.io' } }]);
     expect((at({ envs: ['test', 'prod'], declared: ['test', 'prod'], gws: doms }).add_configuration_refs[0].values as Record<string, unknown>).host, 'the address a person set serves every environment').toBe('rpc.example.io');
-    expect(changesOf(c2, OFFS.filter((o) => o.n !== 'grpc-route'), {}).now).toEqual([]);
+    // a catalog with no grpc-route row still writes the route, named by the bare offering name, for the kernel to judge
+    expect((changesOf(c2, OFFS.filter((o) => o.n !== 'grpc-route'), {}).now[0].edit as Record<string, Record<string, unknown>[]>).add_configuration_refs[0]).toMatchObject({ name: 'grpc-route-edge-gw-rpc', ref: 'grpc-route', values: { gateway: 'edge-gw', interface: 'rpc' } });
     expect(sentencesOf(c2)).toEqual(['api is reached through edge-gw on its rpc interface']);
   }, 10_000);
 
@@ -185,9 +206,9 @@ describe('the canvas model (#452 Lane M)', () => {
     const e = edge(connect(c, shop.id, db.id, PAIRS));
     e.env = { DATABASE_URL: 'DB_URL', password: '' };
     const bare = OFFS.map((o) => ({ ...o, snippet: o.snippet ? { ...o.snippet, entries: undefined } : undefined }));
-    expect((changesOf(c, bare, {}).now[0].edit as Record<string, unknown[]>).add_configuration_refs).toEqual([{ ref: 'oci://reg.io/acme/postgresql:1.0.0', required: true, name: 'db', env: { DATABASE_URL: 'DB_URL' } }]);
+    expect((changesOf(c, bare, {}).now[0].edit as Record<string, unknown[]>).add_configuration_refs).toEqual([{ ref: 'oci://reg.io/acme/postgresql:1.0.0', required: true, values: { size: 'm' }, name: 'db', env: { DATABASE_URL: 'DB_URL' } }]);
     // with no snippet at all it is named as drawn, by the offering's name, for the kernel to judge
-    expect((changesOf(c, bare.map((o) => ({ ...o, snippet: undefined })), {}).now[0].edit as Record<string, unknown[]>).add_configuration_refs).toEqual([{ ref: 'postgresql', required: true, name: 'db', env: { DATABASE_URL: 'DB_URL' } }]);
+    expect((changesOf(c, bare.map((o) => ({ ...o, snippet: undefined })), {}).now[0].edit as Record<string, unknown[]>).add_configuration_refs).toEqual([{ ref: 'postgresql', required: true, values: { size: 'm' }, name: 'db', env: { DATABASE_URL: 'DB_URL' } }]);
     // and so does a route through a gateway
     const gw = svc(c, 'edge-gw', { gateway: true }); shop.ports = [{ name: 'api', port: 8080, protocol: 'http' }];
     edge(connect(c, shop.id, gw.id, PAIRS));
@@ -757,8 +778,6 @@ describe('the canvas model (#452 Lane M)', () => {
     const v = { host: 'webhooks.apps.example.io', path: '/in', gateway: 'edge-gateway' };
     expect(routeWords('web', v, { owner: 'platform', envs: ['prod'] }, { name: 'pay', envs: ['prod'] }))
       .toBe('web answers at https://webhooks.apps.example.io/in through edge-gateway. edge-gateway belongs to team platform, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team platform keeps the shared gateway running for every service that routes through it.');
-    expect(routeApartCheck('r', { name: 'edge', owner: 'team-b', envs: ['dev', 'staging'] }, { name: 'pay', envs: ['test', 'prod'] })).toMatchObject({ code: 'RouteServesNoEnvironment', block: true, fix: 'Ask team-b to run edge in test and prod, or pick a gateway that runs there.', href: '#/services/edge' });
-    expect(routeApartCheck('r', { name: 'edge', owner: '', envs: ['prod'] }, { name: 'pay', envs: ['test', 'prod'] }), 'a shared environment').toBeNull();
     expect(connectWarn({ name: 'edge', envs: ['dev', 'staging'], owner: 'team-bookings' }, { name: 'pay', envs: ['test', 'prod'] })).toBe('edge runs only in dev and staging and pay in test and prod: this connection reaches nothing until they share an environment. Ask team bookings to run edge in test and prod.');
     expect(connectWarn({ name: 'edge', envs: [] }, { name: 'pay', envs: ['test'] }), 'unread: no warning').toBe('');
     // r5 B4: each environment's public address, from the gateway's base domain there; a gateway with none blocks

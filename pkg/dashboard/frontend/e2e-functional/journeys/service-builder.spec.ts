@@ -679,9 +679,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-missing]'), 'the empty required fields are named').toContainText(/host/);
     await expect(view(page).locator('.cb-side fieldset.ci-envv'), 'the form shows them').toContainText(/Host/);
     await expect(view(page).locator('[data-cb-preview]'), 'Preview cannot work yet and says why').toBeDisabled();
-    // cold test 3, C8: the review button and its reason come from the same check: closed, the reason beside it, no code
-    await expect(view(page).locator('[data-cf-review]'), 'Review and publish is closed while a field is empty').toBeDisabled();
-    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]'), 'and says why beside it').toContainText(/needs its host/);
+    // R15-fields: the stop is the plan's refusal at the field, said where the field is (the panel), never a check of the builder's
+    await expect(view(page).locator('.cb-side [role=alert][data-code="ParameterRequired"], .cb-side .ferr').first(), 'the plan names the empty field').toContainText(/host/i, { timeout: 20_000 });
     await expect(view(page).locator('.cb-root'), 'no raw code').not.toContainText('ValuesMissing');
     // C1: the certificate block is labelled, and its claim and attachment are one item, with no parts (cold test 11 C17)
     await expect(named(page, `postgresql-certificate`).locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);

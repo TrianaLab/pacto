@@ -66,8 +66,11 @@ export type AttItem = {
 // and the next step reads them as on their way
 // empty: the scope holds no service (a team nobody is called, or one with nothing yet, V09): every surface draws the shared
 // empty state with Show your team, never another scope's to-dos
-export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; known: { decide: boolean; fix: boolean }; pending?: AttItem[]; empty?: boolean; viewOnly?: boolean };
+export type Known = { decide: boolean; fix: boolean; review: boolean };
+export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; known: Known; pending?: AttItem[]; empty?: boolean; viewOnly?: boolean };
 
+// knownOf: which reads of an input answered, each answered when the input does not say (a test's input, a scope with no read)
+export const knownOf = (i: Pick<AttInput, 'known' | 'review'>): Known => ({ decide: i.known?.decide !== false, fix: i.known?.fix !== false, review: !i.review || i.review.state === 'known' });
 // A change waiting at a Stage: the service, version and environment, and the op that asks.
 export type Move = Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'to' | 'from' | 'toVersion' | 'fromVersion'>;
 export type WaitingDecision = { key: string; svc: string; ver: string; env: string; type: string; title: string; why: string; href: string; acts: [string, string][]; by?: string; since?: string; move?: Move };
@@ -88,8 +91,9 @@ export type AttInput = {
   decisions: WaitingDecision[];
   drafts: { key: string; title: string; why: string; href: string; acts: [string, string][]; owner?: string }[];
   extra?: AttItem[];
-  // what the previews the signed-in person asked for ask of them: the served todo.review's preview rows (previewTodo.ts)
-  previews?: AttItem[];
+  // the served Review (pkg/facts todo.review): known with what the previews the signed-in person asked for ask of them (its
+  // preview rows, previewTodo.ts), or unknown when Pacto cannot tell it, which Review then says; none read when absent
+  review?: { state: 'known'; previews: AttItem[] } | { state: 'unknown' };
   ciGap: { n: number; names: string[] } | null;
   // which reads answered: the delivery read (Decide) and the attention list (Fix); both when absent
   known?: { decide: boolean; fix: boolean };
@@ -133,7 +137,7 @@ export function actionOf(it: AttRaw): string {
 // attentionOf is the attention query over what the data layer read. Agents get no count: null.
 export function attentionOf(i: AttInput): Attention | null {
   if (i.agent) return null;
-  if (i.empty) return { label: i.label, items: [], decide: [], fix: [], review: [], known: i.known ?? { decide: true, fix: true }, pending: [], empty: true };
+  if (i.empty) return { label: i.label, items: [], decide: [], fix: [], review: [], known: knownOf(i), pending: [], empty: true };
   const acted = i.acted ?? new Set<string>();
   const out = new Map<string, AttItem>();
   const sending = i.sending ?? {};
@@ -180,7 +184,7 @@ export function attentionOf(i: AttInput): Attention | null {
   for (const d of decs) if (!isPromo(d)) add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, op: d.type.split('/').pop(), title: d.title, why: d.why, href: d.href, acts: d.acts, by: d.by, since: d.since });
   for (const d of i.drafts) add({ ...d, group: 'review', svc: '' });
   for (const x of i.extra ?? []) add(x);
-  for (const x of i.previews ?? []) add(x);
+  if (i.review?.state === 'known') for (const x of i.review.previews) add(x);
   // R8-09 (RC52): the href is built by the target's parser (hrefFor): one repository opens its page, where Ask an agent
   // has the CI step; several open Data sources > Repositories filtered to those with no CI run
   if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', repos: i.ciGap.n, title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${i.ciGap.names[0].split("/").map(encodeURIComponent).join("/")}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
@@ -199,7 +203,7 @@ export function attentionOf(i: AttInput): Attention | null {
   // V03 RC02: a view-only person acts on nothing, so nothing counts for them (the badge and Home's lead read 0); the Fix items
   // stay listed as what their owners fix
   // R4-09 (RC60): a part Pacto could not read leaves the total unknown, never the sum of what answered
-  const known = i.known ?? { decide: true, fix: true };
+  const known = knownOf(i);
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, known, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
 }
 
@@ -370,9 +374,10 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     // rows, never a client list of the temporary environments
     soft(factNow('todo.review', factScope)),
   ]);
-  // previews: undefined when Pacto cannot tell the Review (its served figure then reads unknown), never no preview
-  const previewRows = rev?.state === 'known' ? rev.rows.filter((r) => r.startsWith('preview:')) : undefined;
-  const previews = previewRows?.length ? await import('./previewTodo.ts').then((m) => previewRows.flatMap((r) => m.previewRow(r) ?? [])) : previewRows && [];
+  // the Review's previews, only when Pacto tells it: one it cannot tell stays unknown (its served figure reads unknown and
+  // Review says so), never no preview
+  const previewsOf = async (rows: string[]) => { const ps = rows.filter((r) => r.startsWith('preview:')); if (!ps.length) return []; const { previewRow } = await import('./previewTodo.ts'); return ps.flatMap((r) => previewRow(r) ?? []); };
+  const review: AttInput['review'] = rev?.state === 'known' ? { state: 'known', previews: await previewsOf(rev.rows) } : { state: 'unknown' };
   const part = decisionPart(raw, own, DLV_PART);
   return {
     agent: caller?.class === 'agent', label, viewOnly,
@@ -384,7 +389,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     drafts: draftsOf(drafts, draftHref),
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread
       ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']], owner: PLATFORM }] : [],
-    previews,
+    review,
     ciGap: gap?.state === 'known' ? { n: gap.total, names: gap.rows } : null,
     // R4-09 (RC60): the decisions are known only when the inbox and the changes on their way both answered
     // (an installation that runs no delivery engine has no decisions, which is none, not unknown)
@@ -464,10 +469,11 @@ const seeTodos = (keys: string[]) => { try { localStorage.setItem(SHOWN, JSON.st
 // keepKnown: a read that failed this poll keeps what the last poll of the same scope read, so the count moves only when an
 // answer changes, never because one read missed (cold test 3, M21: the badge flipped between 28 and 29)
 export function keepKnown(prev: AttInput, next: AttInput): AttInput {
-  const pk = prev.known ?? { decide: true, fix: true }, nk = next.known ?? { decide: true, fix: true };
+  const pk = knownOf(prev), nk = knownOf(next);
   return { ...next,
     ...(nk.fix ? {} : { findings: prev.findings }),
-    ...(nk.decide ? {} : { waits: prev.waits, decisions: prev.decisions, previews: prev.previews, decideRows: prev.decideRows }),
+    ...(nk.decide ? {} : { waits: prev.waits, decisions: prev.decisions, decideRows: prev.decideRows }),
+    ...(nk.review ? {} : { review: prev.review }),
     ciGap: next.ciGap ?? prev.ciGap,
     known: { decide: nk.decide || pk.decide, fix: nk.fix || pk.fix } };
 }

@@ -9,8 +9,7 @@ import type { Check } from '../../kit/readiness.ts';
 import { askTeam, type Prereq } from '../../data/prereq.ts';
 import { deliverWords } from '../../data/attention.svelte.ts';
 import type { Off } from '../../data/api/offerings.ts';
-import { defaultsOf, missingOf, modelOf, node, ownerOf, type Canvas } from './canvas.ts';
-import { labelOf, inSentence } from '../../kit/SchemaForm.svelte';
+import { defaultsOf, modelOf, node, type Canvas } from './canvas.ts';
 
 // ── versions against the ranges a service accepts (r5 C19) ──
 type V = [number, number, number];
@@ -63,33 +62,9 @@ export function versionChecks(c: Canvas, offs: readonly Off[], accepts: Readonly
   });
 }
 
-// ── required fields (r4 B3): every block kind, from its schema's required fields (missingOf) ──
-const said = (k: string) => inSentence(labelOf(k));
-export const requiredChecks = (c: Canvas, offs: readonly Off[]): Check[] => missingOf(c, offs).map(({ node: n, keys }) => ({
-  code: 'ParameterRequired', block: true, text: `${n.name} needs its ${andList(keys.map(said))} before it can be published.`, fix: `Select ${n.name} and fill ${keys.length > 1 ? 'them' : 'it'} in.`,
-}));
-
-// ── a route's public address (r5 B4): a route that would publish with no host in an environment is held, the same as a
-// required field left empty
-export const addressChecks = (routes: readonly { name: string; lines: readonly { env: string; host: string }[] }[]): Check[] => routes.flatMap((r) => {
-  const miss = r.lines.filter((l) => !l.host).map((l) => l.env);
-  return miss.length ? [{ code: 'ParameterRequired', block: true, text: `${r.name} needs its public address in ${andList(miss)} before it can be published.`, fix: 'Select the connection and fill in its address, or wait while Pacto reads the gateway\'s base domain.' }] : [];
-});
-
-// ── a field naming another block (r5 C16): every block kind, from its schema's x-pacto-dependency ──
-// The value must be a block of that offering the same service holds (or one no service holds yet); a name that is none
-// is the plan's ParameterOutOfRange (pkg/validation dependencyFindings), said before the publish.
-export function referenceChecks(c: Canvas, offs: readonly Off[]): Check[] {
-  return c.nodes.flatMap((n) => {
-    if (n.kind !== 'offering' || n.tmpl || (n.pub && !n.changed)) return [];
-    const own = ownerOf(c, n.id);
-    return (offs.find((x) => x.n === n.offering)?.tune ?? []).flatMap((t) => {
-      const dep = t.p?.dependency, v = String(n.values?.[t.k] ?? '').trim();
-      if (!dep || !v || c.nodes.some((x) => x.kind === 'offering' && x.name === v && x.offering === dep && (!ownerOf(c, x.id) || ownerOf(c, x.id) === own))) return [];
-      return [{ code: 'ParameterOutOfRange', block: true, text: `${possessive(n.name)} ${said(t.k)} names ${v}, and no ${dep} called ${v} is in this service.`, fix: `Select ${n.name} and pick a ${dep} from the list, or add one.` }];
-    });
-  });
-}
+// ── required fields, public addresses and references to another block: the plan's own refusals (ParameterRequired at the
+// field, pkg/validation BlockFindings; ParameterOutOfRange, dependencyFindings), which Review lists and stops on (flow.errs),
+// so the builder makes no finding of its own for them (R15-fields)
 
 // ── the next step after publishing (r5 C2): delivering the version is what makes the service use its new blocks ──
 // cold test 13 C14: what a restore will allow comes from the one rule the recovery record reads (restoreAllows)

@@ -18,16 +18,21 @@ describe('preview to-do', () => {
     // earlier page load) is never announced again
     expect(newTodoNote([], [it0], new Set([it0.key])), 'seen before: never again').toBe('');
   });
-  it('keeps the preview to-dos when the delivery read misses, so the count never flips (cold test 5, C7)', () => {
+  it('keeps the preview to-dos when the Review read misses, so the count never flips (cold test 5, C7)', () => {
     const it0 = previewItem({ name: 'preview-ab12', service: 'payments', from: 'staging', ready: true, ttlLeft: 7200 })!;
-    const prev = { ...base, previews: [it0], known: { decide: true, fix: true } };
-    expect(total(attentionOf(keepKnown(prev, { ...base, previews: [], known: { decide: false, fix: true } })))).toBe(1);
-    expect(total(attentionOf(keepKnown(prev, { ...base, previews: [], known: { decide: true, fix: true } }))), 'an answered read moves it').toBe(0);
+    const prev = { ...base, review: { state: 'known' as const, previews: [it0] } };
+    expect(total(attentionOf(keepKnown(prev, { ...base, review: { state: 'unknown' } })))).toBe(1);
+    expect(total(attentionOf(keepKnown(prev, { ...base, review: { state: 'known', previews: [] } }))), 'an answered read moves it').toBe(0);
+  });
+  it('a Review Pacto cannot tell is unknown, never no preview', () => {
+    const A = attentionOf({ ...base, review: { state: 'unknown' } });
+    expect(A?.known.review).toBe(false);
+    expect(A?.review).toEqual([]);
   });
   it('asks the requester of a ready preview to try it, with the way back to the service builder', () => {
     const it0 = previewItem({ name: 'preview-ab12', service: 'payments', from: 'staging', ready: true, ttlLeft: 7200 });
     expect(it0).toMatchObject({ key: 'preview:preview-ab12', group: 'review', title: 'Your temporary environment is ready: try it, then publish or discard', href: '#/services/payments?edit=1&env=staging&preview=preview-ab12' });
-    const A = attentionOf({ ...base, previews: [it0!] });
+    const A = attentionOf({ ...base, review: { state: 'known', previews: [it0!] } });
     expect(A?.review.map((x) => x.key)).toEqual(['preview:preview-ab12']);
   });
   it('reminds them once less than an hour is left, and asks nothing of a preview still starting', () => {

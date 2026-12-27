@@ -71,7 +71,24 @@ export const publishedSaid = (p: BlockPublished) => (p.draft ? draftSaid(p.ref) 
 const kindSaid = madeKind; // one rule: a golden path started is the service it makes
 // what a flow holds; blockSet.ts writes it for an ordered publish
 // unconfirmed: the published references the store did not serve back in time (untilServed), which the result says
-export type FlowState = { plans: Planned[]; refused: Refusal | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null; joined?: string; unconfirmed?: string[] };
+// later: the server's refusals of the values the then changes consume (laterChecks), before they can be planned
+export type FlowState = { plans: Planned[]; refused: Refusal | null; error: unknown; busy: boolean; published: BlockPublished[]; steps: BlockPublishedSet | null; joined?: string; unconfirmed?: string[]; later?: Refusal[] };
+// laterChecks (R15-fields): a then change is planned only once the set published (a new service's claims and routes wait
+// for its first revision), so before the publish the server judges what it can of them: each configuration a then change
+// consumes, by its pinned reference, against that offering's closed parameters (POST /api/block/check: a required field
+// left empty is its ParameterRequired, once and per environment). Its refusals are the flow's own, so the one Review stops
+// on them before anything is published; a reference no catalog pins is judged by the plan after the publish, in words.
+type Cfg = { name?: string; ref?: string; values?: Record<string, unknown> };
+type EnvVals = { environment?: string; configuration?: string; values?: Record<string, unknown> };
+export function laterChecks(cs: readonly BlockChangeBody[]): { change: BlockChangeBody; name: string; ref: string; values: Record<string, unknown>; environments?: Record<string, Record<string, unknown>> }[] {
+  return cs.flatMap((change) => {
+    const e = ((change as { edit?: Record<string, unknown> }).edit ?? {}) as { add_configuration_refs?: Cfg[]; set_environment_values?: EnvVals[] };
+    return (e.add_configuration_refs ?? []).filter((x) => !!x.name && !!x.ref && x.ref.includes('@sha256:')).map((x) => {
+      const envs = Object.fromEntries((e.set_environment_values ?? []).filter((v) => v.configuration === x.name && v.environment).map((v) => [v.environment!, { ...x.values, ...v.values }]));
+      return { change, name: x.name!, ref: x.ref!, values: x.values ?? {}, ...(Object.keys(envs).length ? { environments: envs } : {}) };
+    });
+  });
+}
 // error: what the plan call threw (an ApiError carries the refused draft and what uses the block)
 export type Planned = { c: BlockChangeBody; plan: BlockPlan | null; refused: Refusal | null; error?: unknown };
 // changes returns the page's changes now, or the refusal that keeps it from planning (a draft that does not parse).
@@ -86,9 +103,18 @@ export type Planned = { c: BlockChangeBody; plan: BlockPlan | null; refused: Ref
 // (RC02): with no propose of its own, a flow proposes whenever the one decision (session decide) says draft for the owner
 // of any change it holds: a platform object (owner team platform by its kind) or the owner given, so no flow can say
 // 'Who publishes: You' to a person whose change goes to another team as a draft
+// laterRefusals: the server's answer to each of laterChecks, as the flow's refusals, named by the change and configuration
+async function laterRefusals(cs: readonly BlockChangeBody[]): Promise<Refusal[]> {
+  const each = await Promise.all(laterChecks(cs).map(async (x) => {
+    let rs: { code: string; message: string; path?: string }[];
+    try { rs = (await api.blockCheck({ ref: x.ref, values: x.values, ...(x.environments ? { environments: x.environments } : {}) })).refusals ?? []; } catch (e) { rs = [refusalOf(e)]; }
+    return rs.map((r): Refusal => ({ code: r.code, message: `${kindSaid(x.change)} ${x.change.name}: ${x.name}: ${r.message}`, ...(r.path ? { path: `${x.name}.${r.path}` } : {}) }));
+  }));
+  return each.flat();
+}
 export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: { named?: boolean; set?: boolean; then?: (done: BlockPublishedSet) => BlockChangeBody[]; propose?: () => string; owner?: () => string } = {}) {
   let seq = 0;
-  const s: FlowState = $state({ plans: [] as Planned[], refused: null as Refusal | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[], steps: null as BlockPublishedSet | null, unconfirmed: [] as string[] });
+  const s: FlowState = $state({ plans: [] as Planned[], refused: null as Refusal | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[], steps: null as BlockPublishedSet | null, unconfirmed: [] as string[], later: [] as Refusal[] });
   // the team the changes go to as a draft: the flow's own rule, else the one decision over the owner of every change it
   // planned (cs: the changes a preview is about to plan, before any plan exists)
   // a service a golden path starts is the person's own service, never a golden path team platform owns (madeKind); the
@@ -99,7 +125,7 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     for (const w of ownersOf(cs)) { const to = draftTo(may({ owner: w, verb: 'publish' })); if (to) return to; }
     return '';
   };
-  const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; s.unconfirmed = []; };
+  const reset = () => { seq++; s.plans = []; s.refused = null; s.error = undefined; s.busy = false; s.published = []; s.steps = null; s.unconfirmed = []; s.later = []; };
   return {
     get plans() { return s.plans; },
     // the first change's plan, for a page that writes one block
@@ -131,9 +157,9 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
     // every refusal: the call's own, then each plan's, named by its block when the page writes several
     get errs(): Refusal[] {
       const many = o.named || s.plans.length > 1;
-      return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: many ? `${kindSaid(p.c)} ${p.c.name}: ${r.message}` : r.message, ...(r.cli ? { cli: r.cli } : {}), ...(r.path ? { path: r.path } : {}) })))];
+      return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: many ? `${kindSaid(p.c)} ${p.c.name}: ${r.message}` : r.message, ...(r.cli ? { cli: r.cli } : {}), ...(r.path ? { path: r.path } : {}) }))), ...(s.later ?? [])];
     },
-    get ready() { return s.plans.length > 0 && s.plans.every((p) => !!p.plan?.intentDigest && !p.refused && !p.plan.refusals?.length) && (!s.refused || !!s.steps) && !s.busy && !s.published.length; },
+    get ready() { return s.plans.length > 0 && s.plans.every((p) => !!p.plan?.intentDigest && !p.refused && !p.plan.refusals?.length) && !s.later?.length && (!s.refused || !!s.steps) && !s.busy && !s.published.length; },
     reset,
     async preview() {
       reset();
@@ -147,8 +173,12 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal, o: {
       // a proposal plans as its ask stores it, on top of the person's open draft (cold test 14 B1, kit/propose.ts planAs)
       const proposing = !!proposeTo(snap), { planAs } = proposing ? await import('../kit/propose.ts') : { planAs: null };
       const plans = await Promise.all(snap.map(async (c): Promise<Planned> => { try { return { c, plan: await (planAs ? planAs(c, true) : api.blockPlan(c)), refused: null }; } catch (e) { return { c, plan: null, refused: refusalOf(e), error: e }; } }));
+      // the then changes, judged by the server as far as they can be before the set publishes (laterChecks): nothing is
+      // published yet, so the set's answer is empty
+      let later: Refusal[] = [];
+      if (o.then) { try { later = await laterRefusals(o.then({ changeSet: '', steps: [] })); } catch (e) { later = [refusalOf(e)]; } }
       if (my !== seq) return; // a newer preview or a reset came after this one: its answer is the one the page shows
-      s.plans = plans; s.busy = false;
+      s.plans = plans; s.later = later; s.busy = false;
       // R14-08 (RC46): one action is one request. A proposal of exactly these changes already waits (sent before a reload,
       // which laid its values over the page again): the flow reads as sent to that team, never as a change to send again
       if (proposing && snap.every((c) => waitingLike('blockDraftAsk', [c]))) s.published = snap.map((c) => ({ ref: c.name ?? c.kind, draft: true }) as BlockPublished);

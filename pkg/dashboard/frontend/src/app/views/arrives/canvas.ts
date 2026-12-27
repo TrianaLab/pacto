@@ -301,6 +301,14 @@ export function callRange(ref: string): { compatibility?: string } {
   const m = /^v?(\d+)\.\d+\.\d+/.exec(tag);
   return m ? { compatibility: `^${m[1]}.0.0` } : {};
 }
+// The configurations a drawn block or route is written as: its offering's consume entries (values through its settings),
+// else the reference it is named by (its snippet's, its catalog row's, or the bare name drawn, when the catalog holds no row
+// of it), with the values as drawn, so the kernel's plan judges it: it pins a bare name to the newest version published
+// under it, or refuses it in words. Never left out unsaid.
+function configsOf(o: Off | undefined, drawn: string, vals: Record<string, string>): Record<string, unknown>[] {
+  const cfgs = o ? (requestEdit(o, vals).add_configuration_refs as Record<string, unknown>[] | undefined) : undefined;
+  return cfgs?.length ? cfgs : [{ ref: o?.snippet?.ref || o?.ref || drawn, required: true, ...(Object.keys(vals).length ? { values: vals } : {}) }];
+}
 export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Readonly<Record<string, string>>, where?: Where): { edit: Record<string, unknown>; wait: boolean } {
   const out: Record<string, unknown> = ownEdit(s);
   let wait = false;
@@ -330,26 +338,18 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
     const t = node(c, e.to);
     if (!t) continue;
     if (e.kind === 'claim') {
-      const o = offs.find((x) => x.n === t.offering);
-      if (!o) continue;
-      const r = requestEdit(o, withAddress(t));
-      for (const d of (r.add_dependencies as unknown[]) ?? []) push('add_dependencies', d);
+      const o = offs.find((x) => x.n === t.offering), vals = withAddress(t);
+      if (o) for (const d of (requestEdit(o, vals).add_dependencies as unknown[]) ?? []) push('add_dependencies', d);
       const env = Object.fromEntries(Object.entries(e.env ?? {}).filter(([, v]) => v));
-      // a catalog row read without its consume entries still names the reference its snippet pins
-      // and one that gives a service no configuration to name (an environment offering, one no provider offers yet) is
-      // named as the person drew it, by its reference or its name, so the kernel's plan judges it (it pins a bare name to
-      // the newest version published under it, and refuses one that declares no configuration): never left out unsaid
-      const cfgs = (r.add_configuration_refs as Record<string, unknown>[] | undefined) ?? [{ ref: o.snippet?.ref || o.ref || o.n, required: true }];
-      for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name, ...(Object.keys(env).length ? { env } : {}) });
+      for (const cfg of configsOf(o, t.offering || t.name, vals)) push('add_configuration_refs', { ...cfg, name: t.name, ...(Object.keys(env).length ? { env } : {}) });
     } else if (e.kind === 'route') {
       const p = s.ports?.find((x) => x.name === e.port);
       const route = p?.protocol === 'grpc' ? 'grpc-route' : 'http-route';
       const o = offs.find((x) => x.n === route);
       const name = `${route}-${t.name}-${e.port}`, host = address(name, t.name, e.hosts, tunable(o, 'host'));
       const values = { ...(host ? { host } : {}), visibility: 'public', gateway: t.name, interface: e.port };
-      // a catalog row read without its consume entries still names the reference its snippet pins, as a claim does
-      const base = o ? ((requestEdit(o, {}).add_configuration_refs as Record<string, unknown>[] | undefined)?.[0] ?? (o.snippet?.ref ? { ref: o.snippet.ref, required: true } : undefined)) : undefined;
-      if (base) push('add_configuration_refs', { ...base, name, values: { ...((base.values as object) ?? {}), ...values } });
+      const [base] = configsOf(o, route, {});
+      push('add_configuration_refs', { ...base, name, values: { ...((base.values as object) ?? {}), ...values } });
     } else if (e.kind === 'dep') {
       // a call to a service drawn new here waits for its first revision; one the registry holds no contract of is a
       // dependency by name, which the kernel resolves in the fleet (pactoVersion 2.5) or refuses: its plan judges it
@@ -362,10 +362,9 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
   for (const e of c.edges.filter((x) => x.kind === 'claim' && x.pub && x.from === s.id)) {
     // (with the names the app reads its keys under, so a value change keeps them and a rename marks it changed, cold test 3 B5)
     const t = node(c, e.to), o = offs.find((x) => x.n === t?.offering), env = Object.fromEntries(Object.entries(e.env ?? {}).filter(([, v]) => v));
-    if (!t?.changed || !o) continue;
-    const cfgs = (requestEdit(o, withAddress(t)).add_configuration_refs as Record<string, unknown>[] | undefined) ?? [];
+    if (!t?.changed) continue;
     push('remove_configuration_refs', t.name);
-    for (const cfg of cfgs) push('add_configuration_refs', { ...cfg, name: t.name, ...(Object.keys(env).length ? { env } : {}) });
+    for (const cfg of configsOf(o, t.offering || t.name, withAddress(t))) push('add_configuration_refs', { ...cfg, name: t.name, ...(Object.keys(env).length ? { env } : {}) });
   }
   // what was detached here leaves the service on publish
   for (const g of (c.gone ?? []).filter((x) => x.from === s.id)) push(g.kind === 'dep' ? 'remove_dependencies' : 'remove_configuration_refs', g.name);
@@ -1282,19 +1281,11 @@ export function addressesOf(label: string, gw: GwFacts | undefined, envs: readon
   const one = envs.map((e) => own[e]).find(Boolean) || lines.find((l) => l.host)?.host || '';
   return envs.map((env) => ({ env, host: one }));
 }
-// Where both sides run, checked the moment two services are connected (cold test 4, B2): the same rule the review blocks
-// on, said at once; '' when they share an environment or Pacto has not read where one of them runs.
+// Where both sides run, checked the moment two services are connected (cold test 4, B2): what the plan notes as
+// RouteServesNoEnvironment, said at once; '' when they share an environment or Pacto has not read where one of them runs.
 // The fix rides with it: ask the team that owns the other end to run it where the service runs.
 export const connectWarn = (to: { name: string; envs: readonly string[]; owner?: string }, svc: { name: string; envs: readonly string[] }) =>
   apartOf(to, svc) ? `${to.name} runs only in ${andList([...to.envs])} and ${svc.name} in ${andList([...svc.envs])}: this connection reaches nothing until they share an environment. Ask ${to.owner ? teamWords(to.owner) : 'the team that runs it'} to run ${to.name} in ${andList([...svc.envs])}.` : '';
-// The finding of a route through a gateway that runs nowhere its service runs (cold test 4, B2): the route would answer
-// nowhere, so the review says it before the publish and whom to ask.
-// ponytail: a warning, not a stop, while the demo's one shared gateway runs only where its own team does; set block: true
-// once a person can ask for the gateway in more environments from the dashboard.
-export function routeApartCheck(route: string, gw: { name: string; owner: string; envs: readonly string[] }, svc: { name: string; envs: readonly string[] }) {
-  if (!apartOf(gw, svc)) return null;
-  return { code: 'RouteServesNoEnvironment', block: true, text: `${route} goes through ${gw.name}, which runs only in ${andList([...gw.envs])}, while ${svc.name} runs in ${andList([...svc.envs])}: the route would answer nowhere.`, fix: `${gw.owner ? `Ask ${gw.owner}` : 'Ask the team that runs it'} to run ${gw.name} in ${andList([...svc.envs])}, or pick a gateway that runs there.`, href: `#/services/${encodeURIComponent(gw.name)}` };
-}
 // sign: false where Who publishes already says why the gateway's team does not sign (the builder's review), so the
 // sign-off is said once (cold test 5)
 // R18-56 (RC25): what a backup block is, from its own values: what it backs up, when and for how long, the line its
