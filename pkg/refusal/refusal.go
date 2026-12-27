@@ -190,14 +190,17 @@ func CodeRefSchema() map[string]any {
 }
 
 // MeaningsDocument is the catalog as one document: per code its family, the
-// check Pacto ran, the next step, the MCP tool and whether only a person
-// clears it. MCP serves it as pacto://refusals.
+// check Pacto ran, the next step, the MCP tool, whether only a person
+// clears it and, when it has them, the cause and step a person reads. MCP serves it as pacto://refusals.
 func MeaningsDocument() map[string]any {
 	codes := make([]map[string]any, len(catalog))
 	for i, e := range catalog {
 		codes[i] = map[string]any{"code": e.Code, "family": e.Family, "meaning": e.Meaning, "next": e.Next, "mcp": e.MCP, "person": e.Person}
 		if e.Agent != "" {
 			codes[i]["agent"] = e.Agent
+		}
+		if p, ok := PersonOf(e.Code); ok { // the words the dashboard shows a person, the same served there (R15-fields)
+			codes[i]["cause"], codes[i]["step"] = p.Cause, p.Step
 		}
 	}
 	return map[string]any{"$id": CatalogVersion, "codes": codes}

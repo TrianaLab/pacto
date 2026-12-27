@@ -223,7 +223,7 @@ describe('the Delivery data layer', () => {
   it('orders the graph in columns by depth', () => {
     const M = modelOf(ENV, INBOX);
     expect(lgCols(M.rungs).map((c) => c.map((i) => M.rungs[i].id))).toEqual([['dev', 'lab'], ['staging', 'data'], ['prod']]);
-    expect(shortWhy({ why: 'held: readiness 61 below 70' })).toBe('readiness 61');
+    expect(shortWhy({ why: 'held: readiness 61 below 70' })).toBe('readiness too low'); // R15-fields: no figure read out of the words
   });
 
   it('reads History newest first, naming each version and its outcome', () => {
@@ -430,7 +430,7 @@ describe('a decision and a Stage', () => {
     const ag = decisionOf(OP, modelOf(ENV, INBOX), ENV, null, { caller: { user: 'ci-bot', class: 'agent' } as never, trust: { ruleSource: 'rule' } as never });
     expect(ag.facts).toContainEqual(['Signer', 'ci-bot (agent)']);
     expect(ag.facts).toContainEqual(['Signer rule', "the installation's publisher rule"]); // in words, never the enum
-    expect(ag.whyYou).toBe('You are an agent: you may prepare this decision, and a person decides it.');
+    expect(ag.whyYou).toBe('You are an agent: you may prepare this decision, and a person decides it. Ask a person to decide it.'); // the served words (R15-fields)
     expect(decisionOf(OP, modelOf(ENV, INBOX), ENV, null).facts).toContainEqual(['Signer', 'unknown: Pacto could not read who is signed in']);
     // a done change offers Roll back (M15l services P4); one already undone does not
     const done = { ...OP, operation: { ...OPO, status: { ...OPO.status, phase: 'Concluded', outcome: 'Succeeded' } } } as unknown as DeliveryOperation;

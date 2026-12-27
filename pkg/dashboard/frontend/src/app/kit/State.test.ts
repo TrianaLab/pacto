@@ -43,7 +43,8 @@ describe('the one State', () => {
     expect(failureOf(new TypeError('Failed to fetch')).text).toBe(DROPPED_TEXT);
   });
   it('every role refusal is Ask for access, the same words on every page', () => {
-    for (const code of ['NotYourTeam', 'Forbidden', 'NotAllowed', 'ViewOnly', '403']) {
+    // R15-fields: the server says which codes refuse the person's role (GET /api/refusal-words role); a bare 403 too
+    for (const code of ['NotYourTeam', 'NotAllowed', 'NoApprovalRights', 'DecisionsNotServed', '403']) {
       expect(roleRefusal(code)).toBe(true);
       expect(refusalSaid({ code, message: '' }).next.text).toBe('Ask for access');
     }

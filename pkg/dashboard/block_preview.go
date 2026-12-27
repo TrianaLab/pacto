@@ -27,7 +27,7 @@ type BlockPreviewOffering struct {
 // BlockPreviewInput is the reviewed changes a preview runs and the
 // environment it runs them in.
 type BlockPreviewInput struct {
-	Changes    []BlockPublishInput   `json:"changes" minItems:"1" maxItems:"64" doc:"The reviewed changes, each with its intent digest, as POST /api/block/publish/set takes them: edits of published services and new services (scratch, workload, external or golden path)"`
+	Changes    []BlockPublishInput   `json:"changes" maxItems:"64" doc:"The reviewed changes, each with its intent digest, as POST /api/block/publish/set takes them: edits of published services and new services (scratch, workload, external or golden path)"`
 	Offering   *BlockPreviewOffering `json:"offering,omitempty" doc:"The environment offering the preview's environment is built from; the starter catalog's vcluster when absent"`
 	TTLMinutes int                   `json:"ttlMinutes,omitempty" minimum:"15" maximum:"4320" doc:"How long the preview lives, in minutes: 15 to 4320 (72 hours), 240 when absent. At its end the promoter retires the environment"`
 	ChangeSet  string                `json:"changeSet,omitempty" maxLength:"64" pattern:"^[A-Za-z0-9][A-Za-z0-9._-]*$" doc:"The change set every preview publish names; a fresh one when absent"`
@@ -124,6 +124,9 @@ func (s *Server) preview(ctx context.Context, w BlockWriter, in BlockPreviewInpu
 	subjects, reviewed, err := s.decodeSet(ctx, in.Changes, set)
 	if err != nil {
 		return nil, err
+	}
+	if err := block.CheckPreviewable(reviewed); err != nil {
+		return nil, blockError(err)
 	}
 	o, err := s.previewOffering(ctx, in.Offering)
 	if err != nil {

@@ -275,7 +275,7 @@ describe('the day-2 operations dialog', () => {
     } finally { delete (globalThis as { __pactoPeople?: unknown }).__pactoPeople; }
   });
   // cold test 7 B1: the record is written first, the toast links to it; no record, no success toast
-  for (const [row, op] of [['links the toast to the written record', { metadata: { name: 'restore-7', namespace: 'payments' }, status: { phase: 'Held', question: 'Restore? Asked of: billing' } }], ['says it was not proposed when no record came back', {}]] as const) {
+  for (const [row, op] of [['links the toast to the written record', { metadata: { name: 'restore-7', namespace: 'payments' }, status: { phase: 'Held', question: 'Restore? Asked of: billing', plan: { floor: { human: true, owners: ['billing'] } } } }], ['says it was not proposed when no record came back', {}]] as const) {
     it(row, async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       try {

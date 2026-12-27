@@ -36,6 +36,7 @@ func (q *Query) readinessAttention() []AttentionItem {
 			NextStep: "Renew the readiness evidence in the contract of " + s.Name + ", move readiness.expires forward and run pacto ci",
 		}
 		if p.Code == codeReadinessBelow {
+			it.Score, it.MinScore = p.Score, p.MinScore
 			it.Summary = "Readiness is below its minimum"
 			it.NextStep = "Raise the readiness score in the contract of " + s.Name + " to its minimum and run pacto ci"
 			if len(p.Checks) > 0 {

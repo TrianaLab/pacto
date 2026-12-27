@@ -14,7 +14,6 @@ import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments, clusterJoined } from './fleet.ts';
-import { parseYaml } from '../../yaml.ts';
 import { graphOf, mapGatesOf, gateHoldsOf, clusterLabels, toYaml, ruleWords, type ClusterLabels, type Rung, type Ladder, type MapLadder, type Gate, type RuleWords } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
 import { foundHome, foundSaid } from '../flows/found.ts';
@@ -474,22 +473,18 @@ function modelDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unkn
   };
 }
 export const mapYaml = (m: NonNullable<PlatformMap>, d?: EdDraft): string => toYaml(mapDoc(m, d)).replace(/^\n/, '') + '\n';
-// The ladder change for the draft: the form's document, or the Code view's text when a person edited it.
-// ponytail: an edited Code view is read as JSON (the app carries no YAML parser); one replaces it when the app needs it
-export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: string): { kind: 'ladder'; name: string; values: Record<string, unknown> } | { code: string; message: string } {
-  let values: unknown = src === mapYaml(m, d) ? mapDoc(m, d) : null;
-  // an edited Code view is read as the YAML it shows (JSON is read too); a line it cannot read is refused at that line
-  if (!values) try { values = parseYaml(src); } catch (e) { return { code: 'ArgumentInvalid', message: `The edited Code view is not YAML Pacto can read, ${e instanceof Error ? e.message : String(e)}. Fix that line, or Discard the edit to plan the form.` }; }
-  if (!values || typeof values !== 'object' || Array.isArray(values)) return { code: 'ArgumentInvalid', message: 'The edited Code view is not a platform map: write environments and ladders as keys, or Discard the edit to plan the form.' };
-  return { kind: 'ladder', name: 'platform-map', values: values as Record<string, unknown> };
+// The ladder change for the draft: the form's document, or the Code view's text when a person edited it, which the server
+// reads (valuesYaml): text it cannot read is its refusal, in its words, never a parse of the app's own (R15-fields)
+export function ladderChange(m: NonNullable<PlatformMap>, d: EdDraft, src: string): { kind: 'ladder'; name: string; values?: Record<string, unknown>; valuesYaml?: string } {
+  return src === mapYaml(m, d) ? { kind: 'ladder', name: 'platform-map', values: mapDoc(m, d) } : { kind: 'ladder', name: 'platform-map', valuesYaml: src };
 }
 
 // The platform map draft as the block changes one Review and publish plans (MapReview and the canvas): the draft's gate
-// blocks, the platform map (ladder/platform-map) and every placement its environments write. A draft that does not plan
-// throws its refusal (an edited Code view Pacto cannot read); everything else in it is the plan's to judge. origin: canvas on
+// blocks, the platform map (ladder/platform-map) and every placement its environments write; all of it is the plan's to
+// judge (an edited Code view the server cannot read is its refusal at valuesYaml). origin: canvas on
 // a change the canvas draws, so an environment it adds denies by default.
 export function mapChanges(G: NonNullable<PlatformMap>, d: EdDraft, runsOn: (sel: string) => string[], src: string, origin = ''): Record<string, unknown>[] {
-  const c = ladderChange(G, d, src); if ('code' in c) throw c;
+  const c = ladderChange(G, d, src);
   const pol = Object.entries(d.pol ?? {}).map(([name, values]) => ({ kind: 'policy', name, values }));
   return [...pol, origin ? { ...c, origin } : c, ...edPlacements(d, runsOn)];
 }

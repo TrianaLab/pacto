@@ -132,8 +132,11 @@ func dataOps(ops []delivery.OperationObject, configurations []string, keep func(
 		}
 		p := fleet.PendingOperation{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Type: t, Phase: string(o.Status.Phase),
 			Question: o.Status.Question, By: o.Spec.Actor.User, Created: o.Metadata.CreationTimestamp}
+		if o.Status.Plan != nil {
+			p.Owners = o.Status.Plan.Floor.Owners
+		}
 		if o.Status.Phase == delivery.PhaseConcluded {
-			p.Question, p.Outcome, p.Reason, p.Finished = "", string(o.Status.Outcome), cmp.Or(o.Status.Message, o.Status.Reason), o.Status.Times.Finished
+			p.Question, p.Owners, p.Outcome, p.Reason, p.Finished = "", nil, string(o.Status.Outcome), cmp.Or(o.Status.Message, o.Status.Reason), o.Status.Times.Finished
 		}
 		out = append(out, p)
 	}

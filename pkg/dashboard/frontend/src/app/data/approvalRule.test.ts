@@ -22,10 +22,9 @@ const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await P
 const team = () => vi.spyOn(api, 'fleetTeam').mockImplementation(async (k: string) => ({ members: k === 'team:payments' ? [{ identity: 'alice@example.com', email: 'alice@example.com' }, { identity: 'sam@example.com', email: 'sam@example.com' }] : [] }) as never);
 
 describe('the approval rule in words', () => {
-  it('reads the teams asked from the floor, else the question, and words the rule for the asker or an agent', () => {
-    expect(teamsOf(['payments'])).toEqual(['payments']);
-    expect(teamsOf([], 'Restore hooks? Asked of: payments, payments-leads')).toEqual(['payments', 'payments-leads']);
-    expect(teamsOf(null, 'Asked of: any person, because no team is declared.')).toEqual([]);
+  it('reads the teams asked from the served owners (never the question, R15-fields), and words the rule for the asker or an agent', () => {
+    expect(teamsOf(['payments', 'payments-leads'])).toEqual(['payments', 'payments-leads']);
+    expect(teamsOf(null)).toEqual([]);
     expect(approvalLine(['payments'])).toBe('someone in team payments other than you approves');
     expect(approvalLine(['payments'], { agent: true })).toBe('someone in team payments other than the agent and the person it acts for approves');
     expect(approvalLine([], { asker: 'alice' })).toBe('a person other than alice approves');
@@ -48,7 +47,7 @@ describe('the approval rule in words', () => {
     team();
     const ENV = { asOf: '2026-12-18T10:00:00Z', completeness: 'complete', moving: [], ladders: [], environments: [{ environment: 'prod', namespace: 'prod', service: 'hooks', stage: 'hooks' }] } as never;
     const A = { operation: { metadata: { namespace: 'prod', name: 'hooks-restore-1' }, spec: { type: 'delivery.pacto.trianalab.io/restore', stage: 'hooks', actor: { user: 'alice@example.com' } },
-      status: { phase: 'Held', question: 'Restore hooks? Asked of: payments', plan: { verdicts: [] } } }, actions: ['cancel'], decisionRefusal: 'OwnChange', environment: 'prod' } as never;
+      status: { phase: 'Held', question: 'Restore hooks? Asked of: payments', plan: { verdicts: [], floor: { human: true, owners: ['payments'] } } } }, actions: ['cancel'], decisionRefusal: 'OwnChange', environment: 'prod' } as never;
     const D = decisionOf(A, modelOf(ENV, null), ENV, null);
     // R11-16 (RC02): the attention query (the delivery reads the Home reads) lists it in To decide
     waitsInTheQuery(true);
@@ -78,7 +77,7 @@ describe('the approval rule in words', () => {
     team();
     const ENV = { asOf: '2026-12-18T10:00:00Z', completeness: 'complete', moving: [], ladders: [], environments: [{ environment: 'prod', namespace: 'prod', service: 'hooks', stage: 'hooks' }] } as never;
     const A = { operation: { metadata: { namespace: 'prod', name: 'hooks-restore-1' }, spec: { type: 'delivery.pacto.trianalab.io/restore', stage: 'hooks', actor: { user: 'alice@example.com' } },
-      status: { phase: 'Held', question: 'Restore hooks? Asked of: payments', plan: { verdicts: [] } } }, actions: ['cancel'], decisionRefusal: 'OwnChange', environment: 'prod' } as never;
+      status: { phase: 'Held', question: 'Restore hooks? Asked of: payments', plan: { verdicts: [], floor: { human: true, owners: ['payments'] } } } }, actions: ['cancel'], decisionRefusal: 'OwnChange', environment: 'prod' } as never;
     for (const listed of [false, true]) {
       forget();
       waitsInTheQuery(listed);

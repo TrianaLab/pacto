@@ -52,10 +52,10 @@ describe('V24: the forms the testers saw read in words', () => {
     expect(opAsk('delivery.pacto.trianalab.io/restore', 'pay')).toBe('the restore of pay');
   });
   it('a switched-off setting names the setting and where it is turned on; no command or key in the line', () => {
-    const s = refusalSaid({ code: 'NotPermitted', message: 'break glass is not permitted (delivery.breakGlass.enabled)' });
-    expect(s.cause + s.next.text).not.toMatch(/breakGlass|NotPermitted|break glass/);
-    expect(s.next.text).toContain('Emergency access');
-    expect(s.next.href).toBe('#/settings?q=Emergency%20access');
+    // NotPermitted has no words of its own (R15-fields: it refuses many things), so its message reads, its key as the setting
+    const s = refusalSaid({ code: 'NotPermitted', message: 'NotPermitted: break-glass is off in this installation (delivery.breakGlass.enabled)' });
+    expect(s.cause + s.next.text).not.toMatch(/breakGlass|NotPermitted/);
+    expect(s.cause).toContain('the Emergency access setting');
     const line = refusalLine({ code: 'SomethingOdd', message: 'odd', cli: 'pacto block plan x' });
     expect(line).not.toMatch(/Do it from a terminal|pacto block/);
     for (const [rule, re] of MACHINE) expect(re.test(s.cause + ' ' + s.next.text), rule).toBe(false);
