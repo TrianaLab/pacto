@@ -27,6 +27,11 @@ func TestPrerequisitesOfARevision(t *testing.T) {
 		v.Findings[2].Code != refusal.GatewayNotRunning || v.Findings[2].Request != "Please start edge in prod: orders' address https://orders.other.io/ answers there only once edge runs there." {
 		t.Fatalf("%+v", v)
 	}
+	// R15-fields: each route's address and whether it answers are served beside the findings it waits on
+	if len(v.Routes) != 2 || v.Routes[1].Gateway != "gone" || !v.Routes[1].Addresses[0].Answers || v.Routes[0].Gateway != "edge" || len(v.Routes[0].Addresses) != 1 || v.Routes[0].Addresses[0].Host != "orders.other.io" ||
+		v.Routes[0].Addresses[0].Answers || len(v.Routes[0].Addresses[0].WaitsOn) != 3 || !strings.HasPrefix(v.Routes[0].Said, "route configured, ") {
+		t.Fatalf("routes: %+v", v.Routes)
+	}
 	v, err = q.Prerequisites(fleet.PrerequisitesQuery{Service: "orders", Revision: "sha256:" + strings.Repeat("1", 64), Environments: []string{"test"}, Delivered: true})
 	if err != nil || len(v.Findings) != 1 || v.Findings[0].Code != refusal.GatewayNotRunning || v.Findings[0].Request != "Please deliver edge in test: orders' address https://orders.acme.io/ answers there only once edge runs there." {
 		t.Fatalf("named revision: %+v %v", v, err)
@@ -46,7 +51,8 @@ func TestPrerequisitesOfARevision(t *testing.T) {
 func TestGatewayFit(t *testing.T) {
 	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalPrerequisites(t)))
 	prod := func(string) []string { return []string{"prod"} }
-	if v := q.GatewayFit("pay", "edge", []string{"prod"}, prod); v.Gateway != "edge" || v.Why != "not offered: its certificate covers only *.acme.io, not pay.prod.acme.io" {
+	if v := q.GatewayFit("pay", "edge", []string{"prod"}, prod); v.Gateway != "edge" || v.Why != "not offered: its certificate covers only *.acme.io, not pay.prod.acme.io" ||
+		len(v.Addresses) != 1 || v.Addresses[0].Host != "pay.prod.acme.io" || v.Address != "pay.acme.io" {
 		t.Fatalf("%+v", v)
 	}
 	if v := q.GatewayFit("pay", "edge", []string{"dev"}, prod); v.Why != "not offered: it runs in none of the environments pay runs in" {
@@ -55,7 +61,7 @@ func TestGatewayFit(t *testing.T) {
 	if v := q.GatewayFit("pay", "edge", []string{"dev"}, nil); v.Why == "" || strings.Contains(v.Why, "none of the environments") {
 		t.Fatalf("no Stages read: %+v", v)
 	}
-	if v := q.GatewayFit("pay", "gone", []string{"prod"}, prod); v.Why != "not offered yet: Pacto has not read its certificate and base domains" {
+	if v := q.GatewayFit("pay", "gone", []string{"prod"}, prod); v.Why != "not offered yet: Pacto has not read its certificate and base domains" || v.Addresses[0].Host != "" || v.Address != "" {
 		t.Fatalf("unread: %+v", v)
 	}
 }

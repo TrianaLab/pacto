@@ -113,10 +113,11 @@ type BlockList struct {
 type blockListOutput struct{ Body BlockList }
 
 type blockConnectionInput struct {
-	Offering      string `query:"offering" required:"true" minLength:"1" maxLength:"253" doc:"The offering's name in your view of the fleet"`
-	Environment   string `query:"environment" maxLength:"253" doc:"The environment whose adapter gives the connection; the default environment when absent"`
-	Service       string `query:"service" maxLength:"253" doc:"The consuming service; with configuration, the Secret answers the name its claim gets"`
-	Configuration string `query:"configuration" maxLength:"253" doc:"The service's configuration that claims the offering; with service, the Secret answers the name its claim gets and each key the variable it lands in"`
+	Offering      string   `query:"offering" required:"true" minLength:"1" maxLength:"253" doc:"The offering's name in your view of the fleet"`
+	Environment   string   `query:"environment" maxLength:"253" doc:"The environment whose adapter gives the connection; the default environment when absent"`
+	Service       string   `query:"service" maxLength:"253" doc:"The consuming service; with configuration, the Secret answers the name its claim gets"`
+	Configuration string   `query:"configuration" maxLength:"253" doc:"The service's configuration that claims the offering; with service, the Secret answers the name its claim gets and each key the variable it lands in"`
+	Certificates  []string `query:"certificates" maxItems:"20" doc:"Each certificate on the claim, as name:host (comma-separated): the answer carries what each changes in the workload (pkg/prereq TLSOf), the variables the WorkloadNeedsTls prerequisite names"`
 }
 
 // connectionFor is what a claim of the offering in gives the workload,
@@ -126,6 +127,12 @@ type blockConnectionInput struct {
 // service the fleet does not hold yet is named with no domain.
 func connectionFor(q *fleet.Query, in *blockConnectionInput) fleet.OfferingConnection {
 	c := q.OfferingConnection(in.Offering, in.Environment)
+	target := cmp.Or(in.Configuration, in.Offering)
+	for _, x := range in.Certificates {
+		if cert, host, ok := strings.Cut(x, ":"); ok && cert != "" && host != "" {
+			c.TLS = append(c.TLS, prereq.TLSOf(cert, host, target, in.Offering))
+		}
+	}
 	if in.Service == "" || in.Configuration == "" {
 		return c
 	}
@@ -136,6 +143,7 @@ func connectionFor(q *fleet.Query, in *blockConnectionInput) fleet.OfferingConne
 	c.Secret = strings.ReplaceAll(c.Secret, producer.SecretNamePlaceholder, delivery.ResourceName(domain, in.Service, in.Configuration, in.Environment))
 	for i := range c.Keys {
 		c.Keys[i].Env = delivery.EnvName(in.Configuration, c.Keys[i].Key)
+		c.Keys[i].Example = prereq.Example(c.Keys[i].Key, in.Offering, in.Configuration)
 	}
 	return c
 }

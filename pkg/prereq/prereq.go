@@ -286,17 +286,17 @@ func (in Input) certificate(b, t *block) []Finding {
 	var out []Finding
 	// a gateway serves its certificate, so only a block the app connects to as a client takes the workload change
 	if t != nil && !t.route() && (familyOf(t.offering) != "" || portOf(t.offering) != "") {
-		x := tlsRecord(in.Service, b.name, host, t.name)
-		vs := tlsVars(x, t.offering)
+		x := TLSOf(b.name, host, t.name, t.offering)
+		vs := x.Variables
 		own, kind := in.Owner, "team"
 		if own == "" {
 			own, kind = in.Service, "service"
 		}
 		pairs := make([]string, len(vs))
 		for i, v := range vs {
-			pairs[i] = v.name + "=" + v.value
+			pairs[i] = v.Name + "=" + v.Value
 		}
-		words := x.changeWords(vs)
+		words := x.changeWords(in.Service)
 		out = append(out, Finding{Code: refusal.WorkloadNeedsTls, Block: b.name, Short: "the workload change for " + b.name + " is not seen yet",
 			Solved: in.Service + " no longer connects to " + t.name + " over " + b.name, Team: own, TeamKind: kind, Action: "Copy the workload change",
 			Request: "Change " + words + ": " + strings.Join(pairs, ", ") + ". The snippet for each environment is under What the app receives on " + in.Service + " uses " + t.name + ".",
@@ -461,25 +461,158 @@ func (in Input) route(b *block) []Finding {
 		Fix:     ask + " to " + verb + " " + gw + " in " + AndList(miss) + "."})
 }
 
-// tls is the one TLS record (cold test 12 C2 and 16 C1): what a certificate
-// cert on block target the app app connects to changes in the app's
-// workload. The workload mounts the certificate Secret's ca.crt at
-// /etc/tls/<cert>; the connection gains <PREFIX>SSLROOTCERT and, where the
-// client takes a URI, <PREFIX>TLS_URI.
-type tls struct{ cert, host, mount, app, target, prefix string }
+// Route is where a route block of the service, through the shared gateway
+// Gateway, answers (cold test 16 C1 and 17 B2, R15-fields): its address in
+// each environment of the input and whether it answers there, and its one
+// combined status. The service page draws it, so no surface works out from
+// the findings itself whether an address answers.
+type Route struct {
+	Block     string         `json:"block"`
+	Gateway   string         `json:"gateway"`
+	Said      string         `json:"said,omitempty" doc:"Its one combined status over every environment: route configured, what it waits on, address does not answer; empty when nothing stays open on it"`
+	Addresses []RouteAddress `json:"addresses" nullable:"false"`
+}
 
-type envVar struct{ name, value string }
+// RouteAddress is a route's address in Env and whether it answers there.
+type RouteAddress struct {
+	Env     string   `json:"env"`
+	Host    string   `json:"host,omitempty" doc:"The host its values set in that environment, else the one set once; empty for a wildcard or none"`
+	Answers bool     `json:"answers" doc:"Nothing stays open on it there: its gateway runs there, a certificate of the gateway covers it and it needs no DNS record"`
+	WaitsOn []string `json:"waitsOn,omitempty" doc:"The ids of the findings it waits on there"`
+	Said    string   `json:"said,omitempty" doc:"What it waits on there, in a few words each: does not answer yet: ..."`
+}
+
+// RoutesOf is each route block of ct (its files fsys) through a shared
+// gateway, answered over found, the findings Of gives for in.
+func RoutesOf(ct *contract.Contract, fsys fs.FS, in Input, found []Finding) []Route {
+	out := []Route{}
+	for _, b := range blocksOf(ct, fsys, in.Environments) {
+		gw := b.values["gateway"]
+		if gw == "" {
+			continue
+		}
+		r := Route{Block: b.name, Gateway: gw, Addresses: []RouteAddress{}}
+		if w := waitsOn(found, b.name, ""); len(w) > 0 {
+			r.Said = "route configured, " + shortsOf(w) + ", address does not answer"
+		}
+		for _, e := range in.Environments {
+			a := RouteAddress{Env: e, Host: cmp.Or(b.hosts[e], b.values["host"])}
+			if strings.Contains(a.Host, "*") {
+				a.Host = ""
+			}
+			w := waitsOn(found, b.name, e)
+			a.Answers = len(w) == 0
+			for _, f := range w {
+				a.WaitsOn = append(a.WaitsOn, f.ID)
+			}
+			if len(w) > 0 {
+				a.Said = "does not answer yet: " + shortsOf(w)
+			}
+			r.Addresses = append(r.Addresses, a)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// waitsOn is each finding of found on block that holds in env ("" every
+// environment).
+func waitsOn(found []Finding, block, env string) []Finding {
+	var out []Finding
+	for _, f := range found {
+		if f.Block == block && (env == "" || f.Env == "" || slices.Contains(strings.Split(f.Env, ","), env)) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// shortsOf is each finding's few words, once each, comma-separated.
+func shortsOf(xs []Finding) string {
+	var out []string
+	for _, f := range xs {
+		if !slices.Contains(out, f.Short) {
+			out = append(out, f.Short)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// TLS is the one TLS record (cold test 12 C2 and 16 C1, R15-fields): what
+// a certificate Cert valid for Host, on a block the app connects to, changes
+// in the app's workload. The workload mounts the certificate Secret's ca.crt
+// at Mount (/etc/tls/<cert>/ca.crt); the connection gains <Prefix>SSLROOTCERT
+// and, where the client takes a URI, <Prefix>TLS_URI. The WorkloadNeedsTls
+// finding names these variables and GET /api/block/connection serves the
+// record, so What the app receives and the finding never disagree.
+type TLS struct {
+	Cert      string   `json:"cert" doc:"The certificate block"`
+	Host      string   `json:"host" doc:"The host the certificate is valid for"`
+	Mount     string   `json:"mount" doc:"Where the workload mounts the certificate Secret's ca.crt"`
+	Prefix    string   `json:"prefix" doc:"The prefix of the variables the connection gains: the block the app connects to, in upper snake case, with a trailing underscore"`
+	Variables []EnvVar `json:"variables" nullable:"false" doc:"The variables the connection gains: the CA file always, a URI that checks the server where the client takes one"`
+}
+
+// EnvVar is one environment variable of the app's workload.
+type EnvVar struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
 
 var notAlnum = regexp.MustCompile(`[^A-Za-z0-9]+`)
 
-func tlsRecord(app, cert, host, target string) tls {
-	prefix := strings.ToUpper(strings.Trim(notAlnum.ReplaceAllString(target, "_"), "_")) + "_"
-	return tls{cert: cert, host: host, mount: "/etc/tls/" + cert + "/ca.crt", app: app, target: target, prefix: prefix}
+// TLSOf is the TLS record of the certificate cert valid for host on the
+// block target, a claim of offering, the app connects to.
+func TLSOf(cert, host, target, offering string) TLS {
+	x := TLS{Cert: cert, Host: host, Mount: "/etc/tls/" + cert + "/ca.crt", Prefix: strings.ToUpper(strings.Trim(notAlnum.ReplaceAllString(target, "_"), "_")) + "_"}
+	at := host
+	if p := portOf(offering); p != "" {
+		at += ":" + p
+	}
+	x.Variables = []EnvVar{{x.Prefix + "SSLROOTCERT", x.Mount}}
+	switch familyOf(offering) {
+	case "relational":
+		x.Variables = append(x.Variables, EnvVar{x.Prefix + "TLS_URI", offering + "://app@" + at + "/" + dbOf(target) + "?sslmode=verify-full&sslrootcert=" + x.Mount})
+	case "keyValue":
+		x.Variables = append(x.Variables, EnvVar{x.Prefix + "TLS_URI", "rediss://" + at})
+	}
+	return x
 }
 
-// ponytail: by the offering's name, as the dashboard's What the app receives
-// reads it; the interface family and an example port in the catalog when
-// every offering declares them.
+func dbOf(target string) string { return strings.ReplaceAll(target, "-", "_") }
+
+// Example is an example value of the connection key key a claim target of
+// offering gives the workload (cold test 4 C4 and 16 M5, R15-fields): what
+// What the app receives shows beside each variable, so the app's author
+// knows what arrives; "" for a key it does not know, never a made-up value.
+func Example(key, offering, target string) string {
+	port, db := portOf(offering), dbOf(target)
+	switch k := strings.ToLower(key); {
+	case k == "host" || k == "hostname" || k == "address":
+		return target
+	case k == "port":
+		return port
+	case k == "dbname" || k == "database" || k == "db":
+		return db
+	case k == "user" || k == "username":
+		return "app"
+	case strings.Contains(k, "password") || strings.Contains(k, "secret") || strings.Contains(k, "token"):
+		return "<generated, hidden>"
+	case k == "uri" || k == "url" || k == "dsn":
+		at := target
+		if port != "" {
+			at += ":" + port
+		}
+		if familyOf(offering) == "relational" {
+			at += "/" + db
+		}
+		return offering + "://app:<password>@" + at
+	}
+	return ""
+}
+
+// ponytail: by the offering's name; the interface family and an example
+// port in the catalog when every offering declares them.
 var ports = []struct {
 	re   *regexp.Regexp
 	port string
@@ -509,29 +642,12 @@ func familyOf(offering string) string {
 	return ""
 }
 
-// tlsVars are the variables the connection gains: the CA file always, a URI
-// that checks the server where the client takes one.
-func tlsVars(x tls, offering string) []envVar {
-	at := x.host
-	if p := portOf(offering); p != "" {
-		at += ":" + p
+func (x TLS) changeWords(app string) string {
+	names := make([]string, len(x.Variables))
+	for i, v := range x.Variables {
+		names[i] = v.Name
 	}
-	out := []envVar{{x.prefix + "SSLROOTCERT", x.mount}}
-	switch familyOf(offering) {
-	case "relational":
-		out = append(out, envVar{x.prefix + "TLS_URI", offering + "://app@" + at + "/" + strings.ReplaceAll(x.target, "-", "_") + "?sslmode=verify-full&sslrootcert=" + x.mount})
-	case "keyValue":
-		out = append(out, envVar{x.prefix + "TLS_URI", "rediss://" + at})
-	}
-	return out
-}
-
-func (x tls) changeWords(vs []envVar) string {
-	names := make([]string, len(vs))
-	for i, v := range vs {
-		names[i] = v.name
-	}
-	return "the workload of " + x.app + " mounts ca.crt from the Secret of " + x.cert + " at " + x.mount + " and reads " + AndList(names)
+	return "the workload of " + app + " mounts ca.crt from the Secret of " + x.Cert + " at " + x.Mount + " and reads " + AndList(names)
 }
 
 // AndList is xs as "a, b and c".

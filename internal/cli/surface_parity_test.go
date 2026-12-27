@@ -808,6 +808,7 @@ func blockRows() []surfaceRow {
 			{"", "", "GET /api/block/connection?environment", "covered by pacto_delivery_operation_plan: each provision change carries its connection, the Secret and the name the workload reads each key as; the canvas reads it before a plan exists"},
 			{"", "", "GET /api/block/connection?service", "covered by pacto_delivery_operation_plan: each provision change names the Secret its claim gets; the canvas names it before a plan exists"},
 			{"", "", "GET /api/block/connection?configuration", "covered by pacto_delivery_operation_plan: each provision change names the Secret its claim gets; the canvas names it before a plan exists"},
+			{"", "", "GET /api/block/connection?certificates", "covered by pacto_block_plan: the WorkloadNeedsTls prerequisite of a certificate on a block names the same variables and mount (pkg/prereq TLSOf); the canvas reads them before a plan exists"},
 			{"block publish --attach", "", "", whyPub},
 			{"block publish --implements", "", "", whyPub},
 			{"block test --implements", "", "", whyTestPlan},

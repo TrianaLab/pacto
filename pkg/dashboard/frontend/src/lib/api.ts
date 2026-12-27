@@ -758,8 +758,9 @@ export const api = {
   /** What a workload receives from an offering's connection Secret: each output key, the Secret key it comes from and
    *  the environment variable it lands in by default, in one environment (the default one when none is named). */
   // with service and configuration, the Secret answers the real name the claim gets (cold test 1, C2)
-  blockConnection: (offering: string, environment?: string, claim?: { service: string; configuration: string }): Promise<JSON200<'block-connection'>> =>
-    unwrap(client.GET('/api/block/connection', { params: { query: { offering, ...(environment ? { environment } : {}), ...(claim?.service && claim.configuration ? claim : {}) } } })),
+  // certificates: each certificate on the claim as name:host; the answer carries what each changes in the workload (R15-fields)
+  blockConnection: (offering: string, environment?: string, claim?: { service: string; configuration: string }, certificates: readonly string[] = []): Promise<JSON200<'block-connection'>> =>
+    unwrap(client.GET('/api/block/connection', { params: { query: { offering, ...(environment ? { environment } : {}), ...(claim?.service && claim.configuration ? claim : {}), ...(certificates.length ? { certificates: [...certificates] } : {}) } } })),
   /** A data box's backups: the policy attached to it, what its offering can restore, its runs and the range to return to. */
   fleetBackups: (service: string, configuration: string, environment?: string): Promise<JSON200<'fleet-backups'>> =>
     unwrap(client.GET('/api/fleet/backups', { params: { query: { service, configuration, ...(environment ? { environment } : {}) } } })),

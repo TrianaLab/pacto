@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { prereqOf, prereqSaid, answersIn, resolvedBy, openSaid, envParts, routeSaid, hostsByRule, askTeam, type Served } from './prereq.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { prereqOf, prereqSaid, resolvedBy, openSaid, envParts, askTeam, type Served } from './prereq.ts';
+import { readPrereqs, type ServedRoute } from './api/databox.ts';
+import { api } from '../../lib/api.ts';
 import { ui } from '../ui.svelte.ts';
 import { readFileSync } from 'node:fs';
 
@@ -26,12 +28,19 @@ describe('a served prerequisite (R15-fields)', () => {
     expect(openSaid([after[0]])).toBe('open to-do: edge-gateway not running in test and prod yet');
     expect(openSaid([])).toBe('');
   });
-  it('an address answers only where nothing stays open on it, and a dependency row says one combined status', () => {
-    expect(answersIn(before, route, 'test')).toBe(false);
-    expect(answersIn(before.slice(0, 1), route, 'prod')).toBe(true);
-    expect(routeSaid(before, route)).toBe('route configured, no certificate of edge-gateway covers pay.test.apps.example.io, edge-gateway not running in test and prod yet, address does not answer');
-    expect(routeSaid(before, route, 'prod')).not.toContain('pay.test');
-    expect(routeSaid([], 'x')).toBe('');
+  // cold test 16 C1 and 17 B2, R15-fields: whether an address answers, what it waits on and a route's one combined status are
+  // served (pkg/prereq RoutesOf); the loader hands them on as served, the findings beside them
+  it('whether an address answers and a route\'s combined status are read as served, never worked out here', async () => {
+    const routes: ServedRoute[] = [{ block: route, gateway: 'edge-gateway', said: 'served: route waits', addresses: [{ env: 'test', host: 'pay.test.apps.example.io', answers: false, waitsOn: [before[0].id], said: 'served: does not answer yet' }, { env: 'prod', host: 'pay.prod.apps.example.io', answers: true }] }];
+    const spy = vi.spyOn(api, 'fleetPrerequisites').mockResolvedValue({ service: 'pay', revision: 'sha256:x', environments: ['test', 'prod'], findings: before, routes } as never);
+    const got = await readPrereqs('pay', { envs: ['test', 'prod'], delivered: true });
+    expect(spy).toHaveBeenCalledWith('pay', { environments: ['test', 'prod'], delivered: true });
+    expect(got.routes).toEqual(routes);
+    expect(got.findings.map((p) => [p.id, p.state])).toEqual(before.map((p) => [p.id, 'open']));
+    expect(await readPrereqs('pay', { to: 'v1', envs: [] })).toEqual({ findings: [], routes: [] });
+    spy.mockRejectedValue(new Error('down'));
+    expect(await readPrereqs('pay', { envs: [] }), 'unread: nothing is said').toEqual({ findings: [], routes: [] });
+    spy.mockRestore();
   });
 });
 
@@ -39,16 +48,6 @@ describe('envParts', () => {
   it('splits a sentence around the environment variable names it holds', () => {
     expect(envParts('reads POSTGRESQL_SSLROOTCERT and CACHE_TLS_URI now')).toEqual(['reads ', 'POSTGRESQL_SSLROOTCERT', ' and ', 'CACHE_TLS_URI', ' now']);
     expect(envParts('no names, TLS or ca.crt')).toEqual(['no names, TLS or ca.crt']);
-  });
-});
-
-describe('cold test 17 B2: a route published and not delivered yet names each environment\'s own address', () => {
-  it('fills the environments its values files set by the host rule, and keeps a host set apart or one that follows no rule', () => {
-    const ds = { test: 'apps.example.io', prod: 'apps.example.io' };
-    expect(hostsByRule('pay', 'pay.test.apps.example.io', ['test', 'prod'], ds)).toEqual({ test: 'pay.test.apps.example.io', prod: 'pay.prod.apps.example.io' });
-    expect(hostsByRule('pay', 'pay.test.apps.example.io', ['test', 'prod'], ds, { prod: 'shop.example.com' })).toEqual({ test: 'pay.test.apps.example.io', prod: 'shop.example.com' });
-    expect(hostsByRule('pay', 'pay.example.com', ['test', 'prod'], ds)).toEqual({});
-    expect(hostsByRule('pay', 'pay.test.apps.example.io', ['test', 'prod'], undefined)).toEqual({});
   });
 });
 

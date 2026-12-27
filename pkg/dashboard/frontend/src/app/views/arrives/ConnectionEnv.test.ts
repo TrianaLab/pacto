@@ -9,7 +9,11 @@ import type { Canvas } from './canvas.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); });
-const KEYS = ['uri', 'host', 'port', 'dbname', 'user', 'password'].map((k) => ({ key: k, env: k }));
+// R15-fields: what the server answers (pkg/prereq Example and TLSOf on GET /api/block/connection): the panel draws it as served
+const EX: Record<string, string> = { uri: 'postgresql://app:<password>@postgresql:5432/postgresql', host: 'postgresql', port: '5432', dbname: 'postgresql', user: 'app', password: '<generated, hidden>' };
+const KEYS = Object.keys(EX).map((k) => ({ key: k, env: k, example: EX[k] }));
+const MOUNT = '/etc/tls/certificate/ca.crt';
+const TLS = { cert: 'certificate', host: 'postgresql.svc.apps.example.io', mount: MOUNT, prefix: 'POSTGRESQL_', variables: [{ name: 'POSTGRESQL_SSLROOTCERT', value: MOUNT }, { name: 'POSTGRESQL_TLS_URI', value: `postgresql://app@postgresql.svc.apps.example.io:5432/postgresql?sslmode=verify-full&sslrootcert=${MOUNT}` }] };
 const canvas = (cert = false): Canvas => ({ env: 'prod', scope: 'svc', nodes: [
   { id: 's', kind: 'service', name: 'svc', pub: true },
   { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true },
@@ -19,8 +23,8 @@ const canvas = (cert = false): Canvas => ({ env: 'prod', scope: 'svc', nodes: [
   ...(cert ? [{ id: 'a', kind: 'attach' as const, from: 'crt', to: 'db' }] : []),
 ] });
 async function draw(c: Canvas, onchange = vi.fn(), disabled = false, envs: string[] = [], dnsHosts: string[] = ['postgresql.svc.apps.example.io']) {
-  vi.spyOn(api, 'blockConnection').mockResolvedValue({ keys: KEYS, secret: '{name}-app' } as never);
-  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'postgresql', env: 'prod', envs, fam: 'relational', disabled, dnsHosts, onchange } });
+  vi.spyOn(api, 'blockConnection').mockImplementation(async (_o, _e, _c, certs = []) => ({ keys: KEYS, secret: '{name}-app', ...(certs.length ? { tls: certs.map((x) => ({ ...TLS, cert: x.split(':')[0], host: x.split(':')[1] })) } : {}) }) as never);
+  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'postgresql', env: 'prod', envs, disabled, dnsHosts, onchange } });
   await tick(); await Promise.resolve(); flushSync();
   return onchange;
 }
@@ -32,10 +36,9 @@ it('B5: leads with what the app gets and renames as a secondary, editable action
   expect(fold.open).toBe(false);
   const ins = [...document.querySelectorAll<HTMLInputElement>('[data-cb-envmap]')];
   expect(ins.every((i) => !i.disabled && !/POSTGRESQL/.test(i.placeholder))).toBe(true);
-  const bulk = document.querySelector<HTMLButtonElement>('[data-cb-envsuggest]')!;
-  expect(bulk.textContent).toBe('Use POSTGRESQL_* names');
-  bulk.click();
-  expect(on).toHaveBeenCalledWith(expect.objectContaining({ uri: 'POSTGRESQL_URI', password: 'POSTGRESQL_PASSWORD' }));
+  // R15-fields: the names are the server's (delivery.EnvName): the panel builds none and offers no rename of its own
+  expect(document.querySelector('[data-cb-envsuggest]')).toBeNull();
+  expect(on).not.toHaveBeenCalled();
 });
 
 it('B5: a person who may not change it sees the names disabled with the reason next to them', async () => {
@@ -105,13 +108,18 @@ it('cold test 16 B1: one snippet per environment, each with the literal Secret W
   expect(t.querySelector('[data-cb-tls-copy]')?.textContent).toBe('Copy the snippet for test');
 });
 
-it('cold test 11 C3: a new connection reads its keys under names prefixed by its block from the start; a published one keeps its names', async () => {
+it('cold test 11 C3, R15-fields: a new connection reads its keys under the names the server gives them; the panel writes none', async () => {
   const c = canvas();
   c.edges[0].pub = false;
-  const on = await draw(c);
-  expect(on).toHaveBeenCalledWith(expect.objectContaining({ uri: 'POSTGRESQL_URI', host: 'POSTGRESQL_HOST' }));
-  unmount(app!); app = undefined;
-  expect(await draw(canvas())).not.toHaveBeenCalled();
+  expect(await draw(c)).not.toHaveBeenCalled();
+});
+
+it('R15-fields: the TLS record is asked as name:host and drawn as served, its variables and its mount', async () => {
+  await draw(canvas(true));
+  expect(vi.mocked(api.blockConnection)).toHaveBeenLastCalledWith('postgresql', 'prod', { service: 'svc', configuration: 'postgresql' }, ['certificate:postgresql.svc.apps.example.io']);
+  const t = document.querySelector('[data-cb-conn-tls]')!;
+  expect([...t.querySelectorAll('[aria-label="TLS variables you add"] li')].map((x) => x.textContent)).toEqual(TLS.variables.map((v) => `${v.name}=${v.value}`));
+  expect(t.querySelector('[data-cb-tls-vars]')?.textContent).toContain(MOUNT);
 });
 
 it('cold test 14 C1: with a certificate on, the plain address is marked replaced and the panel says which variable to switch to', async () => {

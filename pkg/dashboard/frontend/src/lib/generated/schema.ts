@@ -8484,6 +8484,10 @@ export interface components {
             usage?: components["schemas"]["Fleet.UsageRecord"][] | null;
         };
         "Fleet.GatewayFitView": {
+            /** @description The service's address through the gateway when its host is set once in the contract: under the first environment's base domain */
+            address?: string;
+            /** @description Where the service would answer through the gateway in each environment, by the host rule under its base domain there; empty hosts while its base domains are unread (R15-fields) */
+            addresses: components["schemas"]["Prereq.Address"][];
             gateway: string;
             why: string;
         };
@@ -9744,12 +9748,16 @@ export interface components {
             none?: string;
             /** @description The Secret the keys land in, in the service's namespace: the name the claim gets when the request names the service and its configuration, else with {name} for the claim's resource name. Empty when the offering gives the workload no Secret */
             secret: string;
+            /** @description With certificates: what each certificate on the claim changes in the workload, the variables the connection gains and where it mounts the CA (R15-fields) */
+            tls?: components["schemas"]["Prereq.TLS"][] | null;
             /** @description Why Pacto cannot tell what the offering gives the workload; keys is empty then */
             unread?: string;
         };
         "Fleet.OfferingConnectionKey": {
             /** @description The environment variable the workload reads it as when configurations[].env maps no other name: the configuration and the key in upper snake case when the request names the configuration, else the key */
             env: string;
+            /** @description With service and configuration: an example of the value that arrives, so the app's author knows what to expect; absent for a key Pacto has no example of (R15-fields) */
+            example?: string;
             /** @description The connection key, as the offering's outputs.keys names it: the key configurations[].env maps */
             key: string;
             /** @description The key of the Secret it is read from */
@@ -10276,6 +10284,8 @@ export interface components {
             environments: string[] | null;
             findings: components["schemas"]["Prereq.Finding"][] | null;
             revision: string;
+            /** @description Each route through a shared gateway: its address in each environment, whether it answers there and its one combined status (R15-fields) */
+            routes: components["schemas"]["Prereq.Route"][];
             service: string;
         };
         "Fleet.PreviewBox": {
@@ -12920,6 +12930,15 @@ export interface components {
             /** @description The portal's name, as in Open in <name> */
             name: string;
         };
+        "Prereq.Address": {
+            env: string;
+            /** @description Its address there; empty where Pacto cannot tell */
+            host: string;
+        };
+        "Prereq.EnvVar": {
+            name: string;
+            value: string;
+        };
         "Prereq.Finding": {
             action: string;
             block: string;
@@ -12939,6 +12958,36 @@ export interface components {
             text: string;
             use?: components["schemas"]["Prereq.Use"];
             who: string;
+        };
+        "Prereq.Route": {
+            addresses: components["schemas"]["Prereq.RouteAddress"][];
+            block: string;
+            gateway: string;
+            /** @description Its one combined status over every environment: route configured, what it waits on, address does not answer; empty when nothing stays open on it */
+            said?: string;
+        };
+        "Prereq.RouteAddress": {
+            /** @description Nothing stays open on it there: its gateway runs there, a certificate of the gateway covers it and it needs no DNS record */
+            answers: boolean;
+            env: string;
+            /** @description The host its values set in that environment, else the one set once; empty for a wildcard or none */
+            host?: string;
+            /** @description What it waits on there, in a few words each: does not answer yet: ... */
+            said?: string;
+            /** @description The ids of the findings it waits on there */
+            waitsOn?: string[] | null;
+        };
+        "Prereq.TLS": {
+            /** @description The certificate block */
+            cert: string;
+            /** @description The host the certificate is valid for */
+            host: string;
+            /** @description Where the workload mounts the certificate Secret's ca.crt */
+            mount: string;
+            /** @description The prefix of the variables the connection gains: the block the app connects to, in upper snake case, with a trailing underscore */
+            prefix: string;
+            /** @description The variables the connection gains: the CA file always, a URI that checks the server where the client takes one */
+            variables: components["schemas"]["Prereq.EnvVar"][];
         };
         "Prereq.Use": {
             block: string;
@@ -16725,6 +16774,8 @@ export interface operations {
                 service?: string;
                 /** @description The service's configuration that claims the offering; with service, the Secret answers the name its claim gets and each key the variable it lands in */
                 configuration?: string;
+                /** @description Each certificate on the claim, as name:host (comma-separated): the answer carries what each changes in the workload (pkg/prereq TLSOf), the variables the WorkloadNeedsTls prerequisite names */
+                certificates?: string[] | null;
             };
             header?: never;
             path?: never;
