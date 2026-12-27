@@ -166,9 +166,26 @@ func (o Owner) DisplayString() string {
 // An owner declaring only contacts has no canonical key and matches none. So
 // does a raw, un-namespaced name: `alice` is not `team:alice`, and answering it
 // with either namespace — or both — is the collision this key exists to close.
+// A team key is one team in every spelling TeamName reads as one (RC38): team:commerce-team is team:commerce.
 func (o Owner) IsKey(key string) bool {
 	k := o.KeyString()
-	return k != "" && k == key
+	return k != "" && SameOwnerKey(k, key)
+}
+
+// SameOwnerKey reports whether two owner keys name one owner: the same kind, and for a team the same TeamName (RC38: one
+// comparison rule for every team key, whoever spelled it), for a DRI the same value.
+func SameOwnerKey(a, b string) bool {
+	ka, ea := ParseOwnerKey(a)
+	kb, eb := ParseOwnerKey(b)
+	switch {
+	case ea != nil || eb != nil:
+		return a == b
+	case ka.Kind != kb.Kind:
+		return false
+	case ka.Kind == OwnerKindTeam:
+		return TeamName(ka.Value) == TeamName(kb.Value)
+	}
+	return ka.Value == kb.Value
 }
 
 // Equal reports semantic equality of the whole declaration.
