@@ -235,8 +235,13 @@ func nextPatch(version string) string {
 // implement points d at the interface ref names: its contract implements
 // it, and its core is a byte copy of the interface's at that digest
 // (D13). A new offering gets a contract of its own, named and owned as c
-// says. An unpinned ref is refused: the copy must name what it copies.
+// says: its first version names its owner (ownerRequiredFirst). An empty
+// or unpinned ref is refused: the copy must name what it copies.
 func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindingDraft, ref string) error {
+	if strings.TrimSpace(ref) == "" {
+		// what the dashboard sends when it read no published version of the interface
+		return refusal.New(refusal.ParameterRequired, implementsPath, "the offering implements no interface: import the interface from a reference, or pick another interface")
+	}
 	if strings.ContainsAny(ref, ", ") {
 		// an offering of several interfaces is composition, which is not in
 		// this release: the services compose them instead, never a pinning
@@ -261,9 +266,12 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 		return refusal.New(refusal.InterfaceInvalid, implementsPath, ref+": reading its core "+core).WithCause(err)
 	}
 	if d.files[DefaultContractPath] == nil {
+		if c.Owner == "" {
+			return ownerRequiredFirst(c.Name, "offered") // current found no published version: this is the offering's first
+		}
 		d.files[DefaultContractPath] = fmt.Appendf(nil, "pactoVersion: %q\nservice:\n  name: %s\n  version: 1.0.0\n  owner: {team: %s}\n  offering: %s\n"+
 			"configurations:\n  - name: %s\n    schema: %s\n    required: true\n",
-			contract.Current(), c.Name, cmp.Or(c.Owner, "platform"), c.Name, contract.CoreConfiguration, core)
+			contract.Current(), c.Name, c.Owner, c.Name, contract.CoreConfiguration, core)
 	}
 	pinned := contract.OCIScheme + r.String() // repo[:version]@digest
 	raw, err := producer.SetYAML(d.files[DefaultContractPath], []string{"service", "implements"}, map[string]string{"ref": pinned})

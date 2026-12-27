@@ -1210,8 +1210,9 @@ func TestOfferingBindingParityThroughThePlanner(t *testing.T) {
 	// An adapter named by tag only: the kernel judges the drafted binding
 	// and refuses it, OfferingRefNotPinned, with nothing read off the network.
 	rds := "oci://" + host + "/acme/adapters/postgresql/aws-rds:1.0.0"
-	cli := s.cli(t, "offering/postgresql", "--registry", host+"/acme", "--implements", iface, "--set", "adapter="+rds)
-	args := map[string]any{"kind": "offering", "name": "postgresql", "registry": host + "/acme", "edit": map[string]any{"implements": iface, "adapter": rds}}
+	// A new offering's first version names its owner.
+	cli := s.cli(t, "offering/postgresql", "--registry", host+"/acme", "--owner", "platform", "--implements", iface, "--set", "adapter="+rds)
+	args := map[string]any{"kind": "offering", "name": "postgresql", "registry": host + "/acme", "owner": "platform", "edit": map[string]any{"implements": iface, "adapter": rds}}
 	same(t, "binding", cli, s.mcp(t, args), s.route(t, args))
 	if !strings.Contains(cli.Declarations, "implements:") || !strings.Contains(cli.Declarations, iface) ||
 		len(cli.Refusals) != 1 || cli.Refusals[0].Code != refusal.OfferingRefNotPinned || cli.Refusals[0].Path != "adapter" {

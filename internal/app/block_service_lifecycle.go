@@ -6,12 +6,47 @@ import (
 	"context"
 	"maps"
 	"path"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
+
+// mixedLifecycleEdit refuses c, an edit of a published service revision
+// that sets a path only the contract's next version sets
+// (block.LifecyclePath, drafted by planLifecycle) beside pacto_edit's paths
+// (block.ServiceEditPaths): the two engines each draft a next version, so a
+// change takes the paths of one. It names the first such path, in order,
+// and the edit paths it is set apart from; a revision start beside only
+// such paths is refused too. nil when c sets none.
+func mixedLifecycleEdit(c block.Change) *refusal.Refusal {
+	var life, edit []string
+	for _, key := range slices.Sorted(maps.Keys(c.Edit.Set)) {
+		if block.LifecyclePath(key) {
+			life = append(life, key)
+		} else {
+			edit = append(edit, key)
+		}
+	}
+	switch n := len(edit); {
+	case len(life) == 0:
+		return nil
+	case n == 0: // only a revision start keeps a lifecycle change from planLifecycle, which drafts from the newest version
+		return refusal.New(refusal.ArgumentInvalid, "edit."+life[0], life[0]+" is set by the contract's next version alone, from the newest version: drop the revision start")
+	case n == 1:
+		return mixedRefusal(life[0], edit[0])
+	}
+	return mixedRefusal(life[0], strings.Join(edit[:len(edit)-1], ", ")+" and "+edit[len(edit)-1])
+}
+
+// mixedRefusal is mixedLifecycleEdit's refusal of key, set apart from the
+// edit paths apart names.
+func mixedRefusal(key, apart string) *refusal.Refusal {
+	return refusal.New(refusal.ArgumentInvalid, "edit."+key, key+" is set by the contract's next version alone, apart from "+apart+": set it in a change of its own")
+}
 
 // planLifecycle drafts the next version of the service, offering or golden
 // path c names from the newest version its repository holds (LifecycleDraft).

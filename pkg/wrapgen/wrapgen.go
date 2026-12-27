@@ -39,6 +39,7 @@ type Source struct {
 	Chart, ChartVersion, Repository string           // helm
 	Values                          map[string]any   // helm, as running
 	Objects                         []map[string]any // objects, as running
+	Owner                           string           // the team that owns the offering, none when empty
 }
 
 // Choice is one value a person exposes as a parameter. Path is dotted: a
@@ -778,8 +779,11 @@ func marshal(v any) []byte {
 }
 
 func (w *wrap) pacto() map[string]any {
-	return map[string]any{"pactoVersion": "2.5",
-		"service":        map[string]any{"name": w.name, "version": "0.1.0", "offering": w.name, "summary": w.summary()},
+	svc := map[string]any{"name": w.name, "version": "0.1.0", "offering": w.name, "summary": w.summary()}
+	if w.src.Owner != "" {
+		svc["owner"] = map[string]any{"team": w.src.Owner}
+	}
+	return map[string]any{"pactoVersion": "2.5", "service": svc,
 		"configurations": []any{map[string]any{"name": "provisioning", "schema": schemaFile, "required": true}}}
 }
 

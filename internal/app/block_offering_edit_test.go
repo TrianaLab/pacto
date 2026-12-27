@@ -146,3 +146,41 @@ func TestServiceSummaryEditIsNoLifecycleChange(t *testing.T) {
 		t.Fatalf("%+v %v", r, err)
 	}
 }
+
+// TestFirstOfferingNamesItsOwner: the first version of an offering names
+// the team that owns it, OwnerRequired at owner otherwise, as the demo
+// answers; a wrapped draft writes the owner it names into its contract.
+// An offering the registry holds a version of plans with no owner, and a
+// plan that cannot tell whether it is the first (no registry is named, or
+// the registry does not read) does not invent the refusal.
+func TestFirstOfferingNamesItsOwner(t *testing.T) {
+	e := newRevisionEnv(t)
+	ctx := e.ctx(t, nil)
+	k := e.svc.BlockKernel()
+	c := objectsWrapChange(2)
+	c.Owner = ""
+	_, err := k.PlanChange(ctx, c)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.OwnerRequired || r.Path != "owner" || r.Message != "name the team that owns web: it is offered for the first time" {
+		t.Fatalf("a first wrap with no owner: %v", err)
+	}
+	c.Owner = "platform"
+	p, err := k.PlanChange(ctx, c)
+	if err != nil || !strings.Contains(string(p.Declarations), "team: platform") {
+		t.Fatalf("a first wrap with its owner: %v\n%s", err, p.Declarations)
+	}
+	p.Kind, p.Change = c.Kind, c
+	if _, err := k.Publish(ctx, p, block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	c.Owner = ""
+	if _, err := k.PlanChange(ctx, c); err != nil {
+		t.Fatalf("a wrap of a published offering: %v", err)
+	}
+	c.Name = "other"
+	if _, err := NewService(nil, nil).BlockKernel().PlanChange(t.Context(), c); err != nil {
+		t.Fatalf("no registry: %v", err)
+	}
+	if _, err := k.PlanChange(e.ctx(t, func(bc *BlockCaller) { bc.Declare.Store = failingTags{e.reg} }), c); err != nil {
+		t.Fatalf("a registry that does not read: %v", err)
+	}
+}

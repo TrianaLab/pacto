@@ -332,5 +332,110 @@
     "code": "RestoreNotAllowed",
     "path": "",
     "message": "pointInTime 2026-12-17T05:00:00Z is no moment database can return to: the earliest moment it can return to is 2026-12-18T04:00:00Z: it recorded no changes before then"
+  },
+  {
+    "name": "a running workload left unnamed",
+    "form": "builder",
+    "input": {
+      "start": "workload",
+      "workload": ""
+    },
+    "code": "ParameterRequired",
+    "path": "start.workload",
+    "message": "name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing"
+  },
+  {
+    "name": "a catalog reference that is no OCI reference",
+    "form": "catalog",
+    "input": {
+      "identity": "x",
+      "issuer": "https://token.actions.githubusercontent.com",
+      "name": "acme",
+      "ref": "not a ref"
+    },
+    "code": "ParameterOutOfRange",
+    "path": "values.ref",
+    "message": "values.ref is outside this catalog's parameters: use a value of type string, at least 1 characters long, at most 512 characters long, matching ^(oci://)?[^\\s@]+(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[a-f0-9]{64})?$"
+  },
+  {
+    "name": "an adoption step there is none of",
+    "form": "adopt",
+    "input": {
+      "step": "bogus"
+    },
+    "code": "ArgumentInvalid",
+    "path": "values.step",
+    "message": "no step bogus: use gate, oci or revert"
+  },
+  {
+    "name": "a producer package whose tag is no version",
+    "form": "producer",
+    "input": {
+      "ref": "xpkg.upbound.io/upbound/provider-aws:v1"
+    },
+    "code": "ContractInvalid",
+    "path": "version",
+    "message": "producer provider-aws declares version \"1\", which is no semver version"
+  },
+  {
+    "name": "a platform map with no environments",
+    "form": "advanced",
+    "input": {
+      "src": "ladders: []\n"
+    },
+    "code": "ParameterRequired",
+    "path": "values.environments",
+    "message": "values.environments is required by this ladder and has no value"
+  },
+  {
+    "name": "a range that is no semver range",
+    "form": "fix",
+    "input": {
+      "to": "not a range"
+    },
+    "code": "ContractInvalid",
+    "path": "dependencies[0].compatibility",
+    "message": "the contract pay is not valid at dependencies[0].compatibility: invalid compatibility range \"not a range\": invalid semver range \"not a range\": improper constraint: \"not a range\"; fix dependencies[0].compatibility and plan again"
+  },
+  {
+    "name": "a domain and a responsible person in one change",
+    "form": "owner",
+    "input": {
+      "domain": "billing",
+      "dri": "ana@acme.example"
+    },
+    "code": "ArgumentInvalid",
+    "path": "edit.service.owner.dri",
+    "message": "service.owner.dri is set by the contract's next version alone, apart from domain: set it in a change of its own"
+  },
+  {
+    "name": "a first offering with no owner",
+    "form": "create",
+    "input": {
+      "owner": ""
+    },
+    "code": "OwnerRequired",
+    "path": "owner",
+    "message": "name the team that owns web: it is offered for the first time"
+  },
+  {
+    "name": "a chart reference Pacto cannot read",
+    "form": "chart",
+    "input": {
+      "ref": "not a chart"
+    },
+    "code": "OfferingWithoutProducer",
+    "path": "ownRef",
+    "message": "Pacto cannot read a chart in not a chart: write the repository and the name, for example bitnami/redis:19.0.1, or an oci:// address."
+  },
+  {
+    "name": "a chart reference with no version",
+    "form": "chart",
+    "input": {
+      "ref": "bitnami/redis"
+    },
+    "code": "ProducerVersionMissing",
+    "path": "ownRef",
+    "message": "Add a version, for example bitnami/redis:1.0.0. Pacto never follows \"latest\"."
   }
 ]

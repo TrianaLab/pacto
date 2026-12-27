@@ -190,6 +190,18 @@ func TestWrapSummaryNamesSourceNamespace(t *testing.T) {
 	eq(t, "no Kubernetes namespace", odd.summary(), "Wrapped from a running workload, as it runs today")
 }
 
+// TestWrapNamesItsOwner: the draft's contract names the team the source
+// names as owner, and none when it names none.
+func TestWrapNamesItsOwner(t *testing.T) {
+	choices := []Choice{{Path: "deployment-web.spec.replicas", Tier: schemax.TierTunable, Minimum: ptr(1)}}
+	src := objectsSource(t)
+	d, _ := Generate(src, choices)
+	eq(t, "no owner", validBundle(t, d).Service.Owner.Team, "")
+	src.Owner = "platform"
+	d, _ = Generate(src, choices)
+	eq(t, "owner", validBundle(t, d).Service.Owner.Team, "platform")
+}
+
 // eq fails the test when got is not want.
 func eq(t *testing.T, what string, got, want any) {
 	t.Helper()

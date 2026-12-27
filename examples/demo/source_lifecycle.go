@@ -215,9 +215,16 @@ func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
 // implementing is a new offering c names that implements the interface ref
 // pins, as the app's binding planner drafts it (internal/app,
 // bindingPlanner.implement): its own contract, named, versioned and owned
-// as c says, and a byte copy of the interface's core. An unpinned ref, or
-// one the tab holds no interface at, is refused.
+// as c says, and a byte copy of the interface's core. An empty or unpinned
+// ref, one the tab holds no interface at, or no owner (the offering's first
+// version names its owner) is refused, as the app refuses each.
 func (p demoServicePlanner) implementing(c block.Change, ref string) (map[string][]byte, error) {
+	switch {
+	case strings.TrimSpace(ref) == "":
+		return nil, refusal.New(refusal.ParameterRequired, "implements", "the offering implements no interface: import the interface from a reference, or pick another interface")
+	case c.Owner == "":
+		return nil, refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+c.Name+": it is offered for the first time")
+	}
 	if !strings.Contains(ref, "@sha256:") {
 		return nil, refusal.New(refusal.OfferingRefNotPinned, "implements", ref+" names no digest: pin the interface the offering implements")
 	}
@@ -231,7 +238,7 @@ func (p demoServicePlanner) implementing(c block.Change, ref string) (map[string
 		return nil, refusal.New(refusal.InterfaceInvalid, "implements", ref+": reading its core "+core)
 	}
 	text := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  owner: {team: %s}\n  offering: %s\n  implements:\n    ref: %s\nconfigurations:\n  - name: %s\n    schema: %s\n    required: true\n",
-		contract.Current(), c.Name, cmp.Or(c.Version, "1.0.0"), cmp.Or(c.Owner, "platform"), c.Name, ref, contract.CoreConfiguration, core)
+		contract.Current(), c.Name, cmp.Or(c.Version, "1.0.0"), c.Owner, c.Name, ref, contract.CoreConfiguration, core)
 	return map[string][]byte{contractFile: []byte(text), core: data}, nil
 }
 

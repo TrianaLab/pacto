@@ -365,9 +365,9 @@ func wrapChange(replicas any) block.Change {
 }
 
 // objectsWrapChange wraps the shop/web Deployment exposing its replicas
-// (1 to 5).
+// (1 to 5), owned by team platform (a first version names its owner).
 func objectsWrapChange(replicas any) block.Change {
-	return block.Change{Kind: block.KindOffering, Start: &block.Start{Wrap: &block.WrapSource{Kind: "objects", Name: "web", Namespace: "shop",
+	return block.Change{Kind: block.KindOffering, Owner: "platform", Start: &block.Start{Wrap: &block.WrapSource{Kind: "objects", Name: "web", Namespace: "shop",
 		Objects: []map[string]any{{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": map[string]any{"name": "web"}, "spec": map[string]any{"replicas": replicas}}},
 		Choices: []block.WrapChoice{{Path: "deployment-web.spec.replicas", Tier: "tunable", Minimum: ptr(1.0), Maximum: ptr(5.0)}}}}}
 }
@@ -1024,5 +1024,26 @@ func TestBlockRegistryListRefusesWhatItCannotRead(t *testing.T) {
 	}
 	if _, err := k.List(t.Context(), block.ListQuery{Registry: "127.0.0.1:1/acme"}); refusalOf(t, err).Code != refusal.RegistryUnreadable {
 		t.Fatalf("an unreachable registry: %v", err)
+	}
+}
+
+// TestStartNamesWhatItReads (R15-forms, the builder): a start that adopts a
+// workload or claims an external system names it, so the plan refuses an
+// empty workload or identity as a missing parameter at that start's field,
+// whitespace included: the builder shows the kernel's refusal at the field.
+func TestStartNamesWhatItReads(t *testing.T) {
+	e := newDeclareEnv(t)
+	k := e.svc.BlockKernel()
+	for _, w := range []string{"", "  "} {
+		_, err := k.PlanChange(kernelCtx(t.Context(), claimBase(e)), block.Change{Kind: block.KindService, Name: "shop", Registry: e.host + "/acme", Start: &block.Start{Workload: &w}})
+		if r := refusalOf(t, err); r.Code != refusal.ParameterRequired || r.Path != "start.workload" {
+			t.Fatalf("workload %q: %+v", w, r)
+		}
+	}
+	c := claimChange(e)
+	c.Start.External.Identity = " "
+	_, err := k.PlanChange(kernelCtx(t.Context(), claimBase(e)), c)
+	if r := refusalOf(t, err); r.Code != refusal.ParameterRequired || r.Path != "start.external.identity" {
+		t.Fatalf("identity: %+v", r)
 	}
 }

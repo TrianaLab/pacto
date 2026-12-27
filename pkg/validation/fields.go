@@ -2,6 +2,7 @@ package validation
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -41,6 +42,10 @@ const (
 	// RuleChartRepo is where a chart is pushed: oci://<registry>/<path>,
 	// with no tag or digest (pacto export helm --push).
 	RuleChartRepo FieldRule = "chartRepo"
+	// RuleChartRef is a Helm chart a wrap starts from:
+	// <repository>/<name>:<version> or oci://<host>/<path>/<name>:<version>,
+	// with a version Pacto pins.
+	RuleChartRef FieldRule = "chartRef"
 	// RuleLabel is a label a person gives what they keep (a saved view):
 	// at most MaxLabel characters.
 	RuleLabel FieldRule = "label"
@@ -51,7 +56,7 @@ const (
 )
 
 // FieldRules is every field rule, in order.
-var FieldRules = []FieldRule{RuleName, RuleReason, RuleSelector, RuleVersion, RuleOCIRef, RuleChartRepo, RuleLabel, RuleEntity}
+var FieldRules = []FieldRule{RuleName, RuleReason, RuleSelector, RuleVersion, RuleOCIRef, RuleChartRepo, RuleChartRef, RuleLabel, RuleEntity}
 
 // MaxReason is the longest reason a record keeps, in characters.
 const MaxReason = 500
@@ -138,6 +143,26 @@ func ChartRepoRefusal(path, v string) *refusal.Refusal {
 	return nil
 }
 
+// chartRef reads a chart reference: the repository (oci:// optional), the
+// chart's name and its version, a leading v aside.
+var chartRef = regexp.MustCompile(`(?i)^((?:oci://)?[^\s:@]+)/([a-z0-9][a-z0-9._-]*)(?::v?([\w.+-]+))?$`)
+
+// ChartRefRefusal refuses v as the Helm chart a wrap starts from: one that
+// names no repository and chart (OfferingWithoutProducer), or no version
+// starting with a digit (ProducerVersionMissing: Pacto pins a version and
+// never follows latest). nil when it holds.
+func ChartRefRefusal(path, v string) *refusal.Refusal {
+	t := strings.TrimSpace(v)
+	m := chartRef.FindStringSubmatch(t)
+	switch {
+	case m == nil:
+		return refusal.New(refusal.OfferingWithoutProducer, path, "Pacto cannot read a chart in "+t+": write the repository and the name, for example bitnami/redis:19.0.1, or an oci:// address.")
+	case m[3] == "" || m[3][0] < '0' || m[3][0] > '9':
+		return refusal.New(refusal.ProducerVersionMissing, path, "Add a version, for example "+m[1]+"/"+m[2]+`:1.0.0. Pacto never follows "latest".`)
+	}
+	return nil
+}
+
 // LabelRefusal refuses v as a label a person gives what they keep: longer
 // than MaxLabel characters. nil when it holds.
 func LabelRefusal(path, v string) *refusal.Refusal {
@@ -191,6 +216,8 @@ func CheckField(rule FieldRule, path, what, v string, held ...string) []refusal.
 		r = OCIRefRefusal(path, what, v)
 	case RuleChartRepo:
 		r = ChartRepoRefusal(path, v)
+	case RuleChartRef:
+		r = ChartRefRefusal(path, v)
 	case RuleLabel:
 		r = cmpRefusal(LabelRefusal(path, v), TakenRefusal(path, what, v, held))
 	case RuleEntity:

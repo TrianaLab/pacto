@@ -137,6 +137,29 @@ func TestDemoOfferingFromAnUnpinnedInterface(t *testing.T) {
 	}
 }
 
+// TestDemoOfferingFromNoInterfaceOrOwner: a new offering that implements
+// no interface (an empty implements) is refused ParameterRequired at
+// implements, and one that names no owner OwnerRequired at owner, as the
+// app's binding planner refuses each.
+func TestDemoOfferingFromNoInterfaceOrOwner(t *testing.T) {
+	snap, byRef, err := buildDemoFleet(bundlesFS(t), mustPartners(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	w := demoBlockWriter{k: demoBlockKernel(byRef, func() *fleet.Query { return q })}
+	pinned := q.OfferingImplementation("queue").Interface.Ref
+	for _, tc := range []struct {
+		ref, owner, path string
+		code             refusal.Code
+	}{{"", "platform", "implements", refusal.ParameterRequired}, {pinned, "", "owner", refusal.OwnerRequired}} {
+		_, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "orders-queue", Version: "0.1.0", Owner: tc.owner, Edit: &block.Edit{Set: map[string]any{"implements": tc.ref}}})
+		if r, ok := refusal.As(err); !ok || r.Code != tc.code || r.Path != tc.path {
+			t.Errorf("%+v: %v", tc, err)
+		}
+	}
+}
+
 // isCode says err is a refusal with code.
 func isCode(err error, code refusal.Code) bool {
 	r, ok := refusal.As(err)

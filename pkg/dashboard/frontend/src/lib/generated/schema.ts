@@ -6457,10 +6457,10 @@ export interface components {
             /** @description The field the refusal names; value when empty */
             path?: string;
             /**
-             * @description The field rule: name (a Kubernetes name), reason (the reason a record keeps), selector (a cluster label selector, label=value), version (a release version), ociRef (an OCI reference with its registry and repository), chartRepo (where a chart is pushed, oci://<registry>/<path>), label (a label a person gives what they keep) or entity (a team, cluster, environment, service or offering Pacto reads)
+             * @description The field rule: name (a Kubernetes name), reason (the reason a record keeps), selector (a cluster label selector, label=value), version (a release version), ociRef (an OCI reference with its registry and repository), chartRepo (where a chart is pushed, oci://<registry>/<path>), chartRef (a Helm chart a wrap starts from, <repository>/<name>:<version> or oci://<host>/<path>/<name>:<version>), label (a label a person gives what they keep) or entity (a team, cluster, environment, service or offering Pacto reads)
              * @enum {string}
              */
-            rule: "name" | "reason" | "selector" | "version" | "ociRef" | "chartRepo" | "label" | "entity";
+            rule: "name" | "reason" | "selector" | "version" | "ociRef" | "chartRepo" | "chartRef" | "label" | "entity";
             /** @description The value as typed */
             value: string;
             /** @description What the value names (a cluster, an environment) or what the reason answers (why you reject it); for entity, the kind: team, cluster, environment, service or offering */

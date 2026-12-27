@@ -29,9 +29,10 @@ func (e *canonEnv) bindingCtx(t *testing.T, edit func(*BlockCaller)) context.Con
 // ociPinned is ref as an oci reference pinned to its digest.
 func ociPinned(ref block.Ref) string { return "oci://" + ref.Repo + "@" + ref.Digest }
 
-// bindingChange binds name to set, the offering kind with no start.
+// bindingChange binds name to set, the offering kind with no start, owned
+// by team platform (a new offering's first version names its owner).
 func bindingChange(name string, set map[string]any) block.Change {
-	return block.Change{Kind: block.KindOffering, Name: name, Edit: &block.Edit{Set: set}}
+	return block.Change{Kind: block.KindOffering, Name: name, Owner: "platform", Edit: &block.Edit{Set: set}}
 }
 
 // TestBindingPlansANewImplementingOffering: binding an offering not
@@ -463,5 +464,30 @@ func TestBindingOfSeveralInterfacesIsNotInThisRelease(t *testing.T) {
 	r, ok := refusal.As(err)
 	if !ok || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Message, "not in this release") || r.CLI != block.ComposeCLI || r.MCP != block.ComposeMCP {
 		t.Fatalf("%+v %v", r, err)
+	}
+}
+
+// TestNewImplementingOfferingNamesItsOwner: a binding that creates an
+// offering implementing an interface names the team that owns it,
+// OwnerRequired at owner otherwise, never an owner Pacto invents; an
+// implements left empty (the interface was never read) is refused at
+// implements, saying the offering implements no interface and what to do,
+// on a new offering and a published one alike.
+func TestNewImplementingOfferingNamesItsOwner(t *testing.T) {
+	e := newCanonEnv(t)
+	ctx := e.bindingCtx(t, nil)
+	pl := offeringPlanner{e.svc}
+	c := bindingChange("pg", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)})
+	c.Owner = ""
+	_, err := pl.Plan(ctx, c)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.OwnerRequired || r.Path != "owner" || r.Message != "name the team that owns pg: it is offered for the first time" {
+		t.Errorf("a new offering with no owner: %v", err)
+	}
+	const none = "the offering implements no interface: import the interface from a reference, or pick another interface"
+	for name, ref := range map[string]string{"pg": "", "fresh": " "} {
+		_, err := pl.Plan(ctx, bindingChange(name, map[string]any{implementsPath: ref}))
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterRequired || r.Path != implementsPath || r.Message != none {
+			t.Errorf("%s with an empty implements: %v", name, err)
+		}
 	}
 }

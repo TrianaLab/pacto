@@ -57,6 +57,9 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c) && c.Preview == "":
 		return block.Plan{}, editBeforeItExists(c)
 	case editsRevision(c):
+		if r := mixedLifecycleEdit(c); r != nil {
+			return block.Plan{}, r
+		}
 		return planRevisionEdit(ctx, pl.s, c)
 	case accepts(c):
 		p, err := pl.s.AcceptPlan(ctx, acceptOptions(ctx, c))
@@ -160,9 +163,15 @@ func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error)
 	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
 	switch c.Start.Name() {
 	case "workload":
+		if strings.TrimSpace(*c.Start.Workload) == "" {
+			return req, refusal.New(refusal.ParameterRequired, "start.workload", "name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing")
+		}
 		req.Service = *c.Start.Workload
 	case "external":
 		x := c.Start.External
+		if strings.TrimSpace(x.Identity) == "" {
+			return req, refusal.New(refusal.ParameterRequired, "start.external.identity", "name the external system to claim, such as stripe")
+		}
 		req.Service, req.Name, req.Owner, req.Offering, req.Interfaces = fleet.ExternalSubjectPrefix+x.Identity, c.Name, cmp.Or(c.Owner, req.Owner), x.Offering, x.Interfaces
 		return req, block.CheckInterfaces("start.external.interfaces", x.Interfaces)
 	default:

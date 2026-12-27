@@ -532,7 +532,7 @@ func (pl *declarePlanner) prepare(ctx context.Context) ([]byte, error) {
 		return nil, err
 	}
 	if pl.offering && pl.baseline == nil && pl.folder.Service.Owner.IsEmpty() {
-		return nil, refusal.New(refusal.OwnerRequired, "--owner", "the first acceptance of offering "+pl.offer+" names its owner: "+refusal.Arg("--owner <team>")).WithCLI(pl.req.command(""))
+		return nil, ownerRequiredFirst(pl.offer, "accepted").WithCLI(pl.req.command(""))
 	}
 	return pl.edit(ctx)
 }

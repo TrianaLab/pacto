@@ -49,7 +49,11 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 		p.Files = files
 		return p, err
 	case "wrap":
-		return planWrap(c)
+		p, err := planWrap(c)
+		if err == nil {
+			err = firstOfferingOwner(ctx, pl.s, c, p.Name)
+		}
+		return p, err
 	case "catalog":
 		return catalogPlanner(pl).Plan(ctx, c)
 	case "import":
@@ -107,6 +111,35 @@ func editsOnlyContractFields(c block.Change) bool {
 	return true
 }
 
+// ownerRequiredFirst is the refusal of the first version of the offering
+// name that names no owner team, at the change's owner field, offered or
+// accepted (how) for the first time: the demo answers the same.
+func ownerRequiredFirst(name, how string) *refusal.Refusal {
+	return refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+name+": it is "+how+" for the first time")
+}
+
+// firstOfferingOwner refuses c, a change that drafts the offering name
+// whose contract names c's owner alone (a wrapped draft), when it names
+// none and the registry holds no version of name: a first version names
+// the team that owns it (ownerRequiredFirst). A plan that cannot tell
+// whether it is the first (no registry is named, or the registry does not
+// read) does not invent the refusal: its publish names the registry and
+// reads it, refusing NoRegistry or RegistryUnreadable there, and the kernel
+// plans the change again before any publish, so a first version is never
+// written without its owner. A catalog or an import copies a publisher's
+// signed bytes, its owner theirs, so neither starts here; an inferred
+// offering's first acceptance is the declare engine's (OwnerRequired).
+func firstOfferingOwner(ctx context.Context, s *Service, c block.Change, name string) error {
+	repo := subjectRepo(block.Change{Name: name, Registry: c.Registry}, BlockCallerOf(ctx).Declare.Registry)
+	if c.Owner != "" || repo == "" {
+		return nil
+	}
+	if head, err := (blockRegistry{s}).Head(ctx, repo); err != nil || head != "" {
+		return nil
+	}
+	return ownerRequiredFirst(name, "offered")
+}
+
 // observedProducer is the producers file of an offering accepted from an
 // inferred contribution: the installation the detection observed, which
 // Pacto never installs.
@@ -137,7 +170,7 @@ func planWrap(c block.Change) (block.Plan, error) {
 		choices[i] = wrapgen.Choice{Path: x.Path, Tier: x.Tier, Minimum: x.Minimum, Maximum: x.Maximum, Enum: x.Enum, Sensitive: x.Sensitive}
 	}
 	d, findings := wrapgen.Generate(wrapgen.Source{Kind: w.Kind, Name: w.Name, Namespace: w.Namespace, Chart: w.Chart, ChartVersion: w.ChartVersion,
-		Repository: w.Repository, Values: w.Values, Objects: w.Objects}, choices)
+		Repository: w.Repository, Values: w.Values, Objects: w.Objects, Owner: c.Owner}, choices)
 	p := block.Plan{Name: cmp.Or(c.Name, w.Name)}
 	for _, f := range findings {
 		p.Refusals = append(p.Refusals, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Path, f.Message))

@@ -17,7 +17,7 @@ import (
 // fieldCheckInput is one value and the field rule that judges it.
 type fieldCheckInput struct {
 	Body struct {
-		Rule  validation.FieldRule `json:"rule" enum:"name,reason,selector,version,ociRef,chartRepo,label,entity" doc:"The field rule: name (a Kubernetes name), reason (the reason a record keeps), selector (a cluster label selector, label=value), version (a release version), ociRef (an OCI reference with its registry and repository), chartRepo (where a chart is pushed, oci://<registry>/<path>), label (a label a person gives what they keep) or entity (a team, cluster, environment, service or offering Pacto reads)"`
+		Rule  validation.FieldRule `json:"rule" enum:"name,reason,selector,version,ociRef,chartRepo,chartRef,label,entity" doc:"The field rule: name (a Kubernetes name), reason (the reason a record keeps), selector (a cluster label selector, label=value), version (a release version), ociRef (an OCI reference with its registry and repository), chartRepo (where a chart is pushed, oci://<registry>/<path>), chartRef (a Helm chart a wrap starts from, <repository>/<name>:<version> or oci://<host>/<path>/<name>:<version>), label (a label a person gives what they keep) or entity (a team, cluster, environment, service or offering Pacto reads)"`
 		What  string               `json:"what" maxLength:"200" doc:"What the value names (a cluster, an environment) or what the reason answers (why you reject it); for entity, the kind: team, cluster, environment, service or offering"`
 		Value string               `json:"value" maxLength:"4096" doc:"The value as typed"`
 		Path  string               `json:"path,omitempty" maxLength:"200" doc:"The field the refusal names; value when empty"`

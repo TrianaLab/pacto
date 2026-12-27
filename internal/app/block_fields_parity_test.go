@@ -177,6 +177,69 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		rule("a new offering under a name the catalog holds", "create", map[string]any{"name": "cache", "held": []string{"cache"}}, validation.RuleName, "name", "offering", "cache", "cache"),
 		restoreMoment(t, "a moment before the database existed", "2026-12-17T05:00:00Z"),
 	)
+	// R15-forms: the builder's start fields (ServiceBuilder), by the kernel's plan of the new service's start, as POST
+	// /api/block/plan answers the builder's live check
+	builder := func(name string, input map[string]any, start *block.Start) fieldCase {
+		d := newDeclareEnv(t)
+		_, err := d.svc.BlockKernel().PlanChange(kernelCtx(t.Context(), claimBase(d)), block.Change{Kind: block.KindService, Name: "shop", Registry: d.host + "/acme", Start: start})
+		r, ok := refusal.As(err)
+		if !ok {
+			t.Fatalf("%s: want a refusal, got %v", name, err)
+		}
+		return fieldCase{Name: name, Form: "builder", Input: input, Code: string(r.Code), Path: r.Path, Message: r.Message}
+	}
+	empty := ""
+	got = append(got, builder("a running workload left unnamed", map[string]any{"start": "workload", "workload": ""}, &block.Start{Workload: &empty}))
+	// R15-forms (H4): the write forms whose fields reach a plan with no verdict site of their own (only bind:value beside a
+	// ChangeFlow): each field states the plan's refusal, so each form has its case, through the kernel's plan of its change
+	planned := func(name, form string, input map[string]any, env *settingsEnv, c block.Change) fieldCase {
+		c.Registry = env.registry
+		p, _ := env.svc.BlockKernel().PlanChange(WithBlockCaller(t.Context(), env.person), c)
+		if len(p.Refusals) == 0 {
+			t.Fatalf("%s: want a refusal, got none", name)
+		}
+		r := p.Refusals[0]
+		return fieldCase{Name: name, Form: form, Input: input, Code: string(r.Code), Path: r.Path, Message: r.Message}
+	}
+	issuer := "https://token.actions.githubusercontent.com"
+	got = append(got,
+		planned("a catalog reference that is no OCI reference", "catalog", map[string]any{"name": "acme", "ref": "not a ref", "identity": "x", "issuer": issuer}, e,
+			block.Change{Kind: block.KindCatalog, Name: "acme", Edit: &block.Edit{Values: map[string]any{"name": "acme", "ref": "not a ref", "identity": "x", "issuer": issuer}}}),
+		planned("an adoption step there is none of", "adopt", map[string]any{"step": "bogus"}, e,
+			block.Change{Kind: block.KindAdoption, Name: "web", Edit: &block.Edit{Values: map[string]any{"kind": "Application", "step": "bogus"}}}),
+		planned("a producer package whose tag is no version", "producer", map[string]any{"ref": "xpkg.upbound.io/upbound/provider-aws:v1"}, e,
+			block.Change{Kind: block.KindProducer, Name: "provider-aws", Edit: &block.Edit{Values: map[string]any{"type": "provider", "package": "xpkg.upbound.io/upbound/provider-aws:v1"}}}),
+		planned("a platform map with no environments", "advanced", map[string]any{"src": "ladders: []\n"}, e,
+			block.Change{Kind: block.KindLadder, Name: "platform-map", Edit: &block.Edit{Values: map[string]any{"ladders": []any{}}}}),
+	)
+	// a Fix of a dependency's range, by the service's own lifecycle plan of the next version
+	pay := "pactoVersion: \"2.6\"\nservice:\n  name: pay\n  version: 1.0.0\n  owner: {team: billing}\ndependencies:\n  - name: invoices\n    ref: oci://" + rev.registry + "/invoices\n    compatibility: \"^0.3.0\"\n"
+	rev.pushBundle(t, rev.registry+"/pay", "1.0.0", pay, rev.vendor)
+	fp, _ := rev.svc.BlockKernel().PlanChange(rev.ctx(t, nil), block.Change{Kind: block.KindService, Name: "pay", Registry: rev.registry, Edit: &block.Edit{Set: map[string]any{"dependencies.invoices.compatibility": "not a range"}}})
+	if len(fp.Refusals) == 0 {
+		t.Fatal("a range that is no range: want a refusal, got none")
+	}
+	got = append(got, fieldCase{Name: "a range that is no semver range", Form: "fix", Input: map[string]any{"to": "not a range"}, Code: string(fp.Refusals[0].Code), Path: fp.Refusals[0].Path, Message: fp.Refusals[0].Message})
+	// a published service's edit that sets a domain beside a responsible person, by the service planner (the owner form
+	// sets service.owner.dri, which only the contract's next version sets); a first offering with no owner, by the
+	// offering planner's plan of a wrapped draft; a chart reference, by the chart rule POST /api/field-check serves
+	kernelCase := func(name, form string, input map[string]any, c block.Change) fieldCase {
+		_, err := rev.svc.BlockKernel().PlanChange(rev.ctx(t, nil), c)
+		r, ok := refusal.As(err)
+		if !ok {
+			t.Fatalf("%s: want a refusal, got %v", name, err)
+		}
+		return fieldCase{Name: name, Form: form, Input: input, Code: string(r.Code), Path: r.Path, Message: r.Message}
+	}
+	firstOffering := objectsWrapChange(2)
+	firstOffering.Owner = ""
+	got = append(got,
+		kernelCase("a domain and a responsible person in one change", "owner", map[string]any{"domain": "billing", "dri": "ana@acme.example"},
+			block.Change{Kind: block.KindService, Name: "invoices", Registry: rev.registry, Edit: &block.Edit{Set: map[string]any{"domain": "billing", "service.owner.dri": "ana@acme.example"}}}),
+		kernelCase("a first offering with no owner", "create", map[string]any{"owner": ""}, firstOffering),
+		rule("a chart reference Pacto cannot read", "chart", map[string]any{"ref": "not a chart"}, validation.RuleChartRef, "ownRef", "the chart", "not a chart"),
+		rule("a chart reference with no version", "chart", map[string]any{"ref": "bitnami/redis"}, validation.RuleChartRef, "ownRef", "the chart", "bitnami/redis"),
+	)
 	body, _ := json.MarshalIndent(got, "", "  ")
 	body = append(body, '\n')
 	if os.Getenv("PACTO_UPDATE_FIELD_CASES") == "1" {
