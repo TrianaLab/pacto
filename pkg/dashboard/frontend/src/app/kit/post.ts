@@ -2,7 +2,7 @@
 // Truncated text gets its full text as a title, every <select> and <input list> gets the themed popup, rows that scroll
 // sideways fade at the cut edge, every problem mark becomes a way in, and actions the page did not wire get an Agent
 // prompt. installPost runs them whenever the page's DOM changes, so a component needs to do nothing for them.
-import { drillKey } from '../data/shell/home.ts';
+import { drillKey } from '../data/shell/keys.ts';
 import { curSel } from './selection.ts';
 import { popRoom } from './ovm.ts';
 import { withQ, pathOf } from './kit.ts';

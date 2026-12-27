@@ -2,7 +2,6 @@ package fleet
 
 import (
 	"cmp"
-	"net/url"
 	"strings"
 )
 
@@ -25,8 +24,12 @@ func AttentionDimensions() map[string]string {
 	return out
 }
 
+// fixKeyEscaper escapes an entity key inside a Fix key: "%" first then ":", the key grammar's one separator, so the key
+// reads back whole (findings.ts parseDrill decodes it). A Fix key is no route: whoever puts it in a URL escapes it there.
+var fixKeyEscaper = strings.NewReplacer("%", "%25", ":", "%3A")
+
 // fixKey is the key of the Fix an attention item is part of, the one key todo.fix serves its rows by and the dashboard
-// lists and opens a Fix by (RC02): an entity that is no service by its kind and escaped key (ent:<kind>:<key>), a
+// lists and opens a Fix by (RC02): an entity that is no service by its kind and escaped key (ent:<kind>:<key>, the key's "%" and ":" escaped), a
 // service's out-of-range dependencies by the service (range:<service>), any other finding by its service and dimension
 // (checks:<service>:<dimension>). A service is named by its name.
 func (q *Query) fixKey(it AttentionItem) string {
@@ -37,7 +40,7 @@ func (q *Query) fixKey(it AttentionItem) string {
 	}
 	switch {
 	case AboutEntity(it):
-		return "ent:" + string(it.Entity.Kind) + ":" + strings.ReplaceAll(url.QueryEscape(it.Entity.Key), "+", "%20")
+		return "ent:" + string(it.Entity.Kind) + ":" + fixKeyEscaper.Replace(it.Entity.Key)
 	case it.Category == categoryOutOfRange:
 		return "range:" + name
 	}

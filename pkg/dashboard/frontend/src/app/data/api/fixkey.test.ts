@@ -17,10 +17,12 @@ type AttItem = NonNullable<ProductAttentionList['items']>[number];
 const fx = JSON.parse(readFileSync(join(__dirname, '..', 'testdata', 'todo-demo.json'), 'utf8')) as Record<'demo' | 'scale', { team: string; attention: AttItem[] | null }[]>;
 
 describe('the client writes and reads the server Fix key (RC02)', () => {
-  it('the fixtures hold every kind of key, an escaped entity key among them', () => {
+  it('the fixtures hold every kind of key', () => {
     const keys = Object.values(fx).flat().flatMap((s) => (s.attention ?? []).map((it) => it.fixKey));
     for (const k of ['checks', 'range', 'ent']) expect(keys.some((x) => parseDrill(x).type === k), k).toBe(true);
-    expect(keys.some((x) => x.startsWith('ent') && x.includes('%')), 'an escaped entity key').toBe(true);
+  });
+  it('an entity key holding the grammar\'s separator or an escape reads back whole', () => {
+    for (const key of ['ext/stripe:api', 'a%3Ab', '50%:x/y']) expect(parseDrill(entPk('external', key)).ent).toEqual({ kind: 'external', key });
   });
   for (const name of ['demo', 'scale'] as const) for (const s of fx[name]) it(`${name} ${s.team || 'fleet'}: every served key is built by the builders and read back to its item`, () => {
     const items = s.attention ?? [];

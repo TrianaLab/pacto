@@ -3,8 +3,6 @@ package facts_test
 import (
 	"cmp"
 	"errors"
-	"net/url"
-	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
@@ -75,7 +73,7 @@ func drillTallyOf(t *testing.T, in facts.Input) drillTally {
 	}
 }
 
-// checkEntityDrill: an entity drill reads the entity's own findings, by kind and escaped key.
+// checkEntityDrill: an entity drill reads the entity's own findings, by the item's served Fix key (ent:<kind>:<key>).
 func checkEntityDrill(t *testing.T, in facts.Input, tally drillTally) {
 	t.Helper()
 	all, _ := in.Q.AttentionItems(fleet.AttentionFilter{})
@@ -83,9 +81,8 @@ func checkEntityDrill(t *testing.T, in facts.Input, tally drillTally) {
 		if it.Service != "" || it.Entity.Kind == "" || it.Entity.Kind == fleet.KindService {
 			continue
 		}
-		key := "ent:" + string(it.Entity.Kind) + ":" + strings.ReplaceAll(url.QueryEscape(it.Entity.Key), "+", "%20")
-		if _, n := tally(key); n == 0 {
-			t.Errorf("%s: no finding in its drill", key)
+		if _, n := tally(it.FixKey); n == 0 {
+			t.Errorf("%s: no finding in its drill", it.FixKey)
 		}
 		break
 	}
