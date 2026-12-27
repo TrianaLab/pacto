@@ -5,6 +5,7 @@
   // in the check (check=) and reads its verdict there, the server's words: there is no second verdict path out of here
   // (R15-forms, H3). Every route's entity field is this component (kit/entities.ts, editors.test.ts).
   import { untrack } from 'svelte';
+  import { uniqueTeams } from '../../lib/team.ts';
   import { ENTITY, entityValues, type EntityKind } from './entities.ts';
   import { FieldCheck, ruleCheck } from './fieldCheck.svelte.ts';
   import { shown } from './validation.ts';
@@ -20,7 +21,7 @@
   let read = $state<string[] | null>(null);
   $effect(() => { const k = kind; void entityValues(k).then((v) => (read = v), () => (read = null)); });
   // a person's own teams exist whether or not they own a service yet
-  const vals = $derived(kind === 'team' && read ? [...new Set([...read, ...scope.teams])].sort() : read);
+  const vals = $derived(kind === 'team' && read ? uniqueTeams([...read, ...scope.teams]).sort() : read);
   $effect.pre(() => { if (kind === 'team' && !blank && !untrack(() => value)) value = scope.teams[0] ?? ''; });
   // R15-forms (RC05): whether the value names one is the server's entity rule (POST /api/field-check), judged against what
   // Pacto reads of the kind; a disabled field keeps the value it was given (an edit names what exists): it is never checked

@@ -2,7 +2,7 @@ import { glyphOf, toneOf, wordOf } from '../data/states.ts';
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { teamHref } from '../data/facts.ts';
-import { teamKey } from '../../lib/team.ts';
+import { teamKey, uniqueTeams } from '../../lib/team.ts';
 import { pathOf, nav } from '../ui.svelte.ts';
 import { HOST_KEYS, seg } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
@@ -352,7 +352,7 @@ export const capture = (el: Element | undefined | null, id: number) => { try { e
 // U04, the one owner rule every owner field reads: pick from the teams Pacto knows (teams: null when unread, so the field
 // takes a team name by its pattern) and warn when the pick takes away the person's own right to change it (from: the owner
 // it has now, '' for a new one; may: whether the person may change what a team owns, session canChange)
-export const ownerChoices = (teams: readonly string[] | null, cur = ''): string[] | null => (teams ? [...new Set([...teams, ...(cur ? [cur] : [])])].sort() : null);
+export const ownerChoices = (teams: readonly string[] | null, cur = ''): string[] | null => (teams ? uniqueTeams([...teams, ...(cur ? [cur] : [])]).sort() : null);
 // may: the permission answer for a team (RC85): only a refusal for to and an answer that lets the person act for from lose
 // a right; while either loads, nothing is said
 export const ownerLossWords = (what: string, from: string, to: string, may: (team: string) => May) =>

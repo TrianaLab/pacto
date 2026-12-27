@@ -1,6 +1,6 @@
 <script lang="ts">
   import { teamSaid } from '../../data/shell/identity.ts';
-  import { isTeamKey, sameTeam, teamOwnerKey } from '../../../lib/team.ts';
+  import { isTeamKey, sameTeam, teamOwnerKey, uniqueOwners } from '../../../lib/team.ts';
   // One check's rule (#600 M16 phase 9), the fields of its kind: who approves (picked from the real teams, plus a role or a
   // person typed), a readiness minimum, the days and hours of a window, the waves of a progressive rollout, a policy bundle
   // or the provider of an external verdict. The gate panel owns the rule and puts it in the draft; this draws it and judges
@@ -18,7 +18,7 @@
   let providers = $state<string[] | null | undefined>(undefined);
   $effect(() => { if (r.t === 'external') void readGateProviders().then((p) => (providers = p)); });
   const who = $derived((r.who ?? '').split(/[\s,]+/).filter(Boolean));
-  const setWho = (w: string[]) => (r.who = [...new Set(w)].join(', '));
+  const setWho = (w: string[]) => (r.who = uniqueOwners(w).join(', '));
   let typed = $state('');
   const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
   // each field is the gate block's key it sets; the waves field sets waves and sizes

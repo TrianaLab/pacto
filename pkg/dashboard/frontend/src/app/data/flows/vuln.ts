@@ -6,7 +6,7 @@
 import type { Fact } from '../fact.svelte.ts';
 import { perService, reasonWords, whereOf, revOf, vexOf, type AffectedItem } from '../api/vulns.ts';
 import type { ProductAffected, AffectedGate } from '../../../lib/api.ts';
-import { sameOwner } from '../../../lib/team.ts';
+import { sameOwner, uniqueOwners } from '../../../lib/team.ts';
 
 export type Rows<T> = { rows: T[]; total: number };
 const rows = <T>(r: T[], total = r.length): Rows<T> => ({ rows: r, total });
@@ -55,7 +55,7 @@ export function vulnFacts(adv: ProductAffected | null): VulnFacts {
   // the consumers are the server's (summary.dependents, counted by summary.consumers: fact cve.consumers), never re-derived
   // from one page of revisions
   const deps: Consumer[] = (adv?.summary.dependents ?? []).map((x) => ({ name: x.service.slice(x.service.lastIndexOf('/') + 1), owner: x.owner ?? '', via: x.via ?? '' }));
-  const owners = [...new Set(A.map((it) => it.owner).filter((o): o is string => !!o))];
+  const owners = uniqueOwners(A.map((it) => it.owner).filter((o): o is string => !!o));
   return { all: rows(L), hits, services: rows(S), affected: rows(A), vex: rows(V), unknown: rows(unk, Math.max(adv?.summary.unknown ?? 0, unk.length)), consumers: rows(deps, Math.max(adv?.summary.consumers ?? 0, deps.length)), owners: rows(owners), groups: groupsOf(S, unk), running: perService(L.filter((it) => !!it.runsIn?.length)), more: Math.max(0, (adv?.total ?? 0) - L.length) };
 }
 

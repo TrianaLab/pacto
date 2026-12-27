@@ -8,6 +8,7 @@ import { detailHref, withQ, complianceTone, plural, domainName, TERMS } from '..
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import { byEnvOrder, type Gate } from '../data/builder/reads.ts';
+import { ownerName } from '../../lib/team.ts';
 import { checksOf, stepInto, stepOfStage, stepHoldSaid } from '../data/delivery.ts';
 import { fact, factMore, factSaid, type Fact } from '../data/fact.svelte.ts';
 import { breaks } from '../data/builder/states.ts';
@@ -161,7 +162,7 @@ function sideOf<T>(list: T[], st: (x: T) => St, max = MAXC): { shown: T[]; rest:
 // groups by domain; past four groups, the domains with one model share one platform
 // by team (the fleet view grouped by team): the owner the graph read, or "owner not read", never a guess
 function domainGroups(list: X[], nodeOf: (x: X) => INode, by: 'domain' | 'team' = 'domain'): Group[] {
-  const keyOf = (x: X) => x.group ?? (by === 'team' ? x.team || x.owner || (x.external ? 'no owner' : 'owner not read') : domainName(x.domain));
+  const keyOf = (x: X) => x.group ?? (by === 'team' ? ownerName(x.team || x.owner || '') || (x.external ? 'no owner' : 'owner not read') : domainName(x.domain));
   const g = new Map<string, X[]>(); list.forEach((x) => { const k = keyOf(x); (g.get(k) || g.set(k, []).get(k)!).push(x); });
   let gs = [...g].map(([label, l]) => ({ label, l }));
   const many = by === 'team' ? 'teams' : 'domains';

@@ -7,7 +7,7 @@
 // through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
 import { claimOfRow, rowText } from '../factRows.ts';
-import { teamOwnerKey } from '../../../lib/team.ts';
+import { ownerKind, ownerName, teamOwnerKey } from '../../../lib/team.ts';
 import { servicesQ } from '../population.ts';
 import { declareDoor } from '../../kit/doors.ts';
 import { teamKey } from './identity.ts';
@@ -435,7 +435,8 @@ export type InferredModel = {
 // a proposed service field as the page names it: service.owner team:x is owner.team x; it stays out of the contract
 // until accepted, so it reads proposed (on) by default
 const svcFields = (declare: InferredModel['declare'], field: 'service.owner' | 'service.domain') => (declare?.plan?.fields ?? []).filter((f) => f.field === field).map((f) => {
-  const [kind, name] = f.field === 'service.owner' && f.value.includes(':') ? f.value.split(/:(.*)/s) : ['', f.value];
+  const kind = f.field === 'service.owner' ? ownerKind(f.value) : '';
+  const name = kind ? ownerName(f.value) : f.value;
   return { path: kind ? `owner.${kind}` : f.field, accept: f.field, value: name, source: f.source, accepted: true };
 });
 // a catalog source's id names its tool (backstage-catalog), an owner file's its file (acme-billing-codeowners): the
