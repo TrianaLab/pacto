@@ -1,7 +1,7 @@
 {
   "chain-regressed": {
     "schemaVersion": "pacto.dev/impact/v1",
-    "snapshotId": "sha256:04b9aa29a14dbc9e93544014ec24a641b5473dd87854ffa66b97ccae3059f133",
+    "snapshotId": "sha256:b71349b548f944e760b288de14baa16b901e5efb0b42092f35549dd6aaba27d7",
     "asOf": "2026-11-10T12:00:00Z",
     "service": "auth-service",
     "classification": "",
@@ -74,17 +74,20 @@
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision api-gateway has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision api-gateway has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "api-gateway"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "auth-service"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision frontend has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision frontend has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "frontend"
       }
     ],
     "sources": [
@@ -149,7 +152,7 @@
   },
   "chain-removed": {
     "schemaVersion": "pacto.dev/impact/v1",
-    "snapshotId": "sha256:04b9aa29a14dbc9e93544014ec24a641b5473dd87854ffa66b97ccae3059f133",
+    "snapshotId": "sha256:b71349b548f944e760b288de14baa16b901e5efb0b42092f35549dd6aaba27d7",
     "asOf": "2026-11-10T12:00:00Z",
     "service": "auth-service",
     "classification": "",
@@ -231,17 +234,20 @@
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision api-gateway has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision api-gateway has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "api-gateway"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "auth-service"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision frontend has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision frontend has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "frontend"
       }
     ],
     "sources": [
@@ -298,7 +304,7 @@
   },
   "chain-unavailable": {
     "schemaVersion": "pacto.dev/impact/v1",
-    "snapshotId": "sha256:04b9aa29a14dbc9e93544014ec24a641b5473dd87854ffa66b97ccae3059f133",
+    "snapshotId": "sha256:b71349b548f944e760b288de14baa16b901e5efb0b42092f35549dd6aaba27d7",
     "asOf": "2026-11-10T12:00:00Z",
     "service": "auth-service",
     "classification": "",
@@ -380,17 +386,20 @@
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision api-gateway has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision api-gateway has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "api-gateway"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "auth-service"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision frontend has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision frontend has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "frontend"
       }
     ],
     "sources": [
@@ -447,7 +456,7 @@
   },
   "observed-unavailable": {
     "schemaVersion": "pacto.dev/impact/v1",
-    "snapshotId": "sha256:a4eadd3c2fd38c4ec799ffcf805a1523c69a0260241d1363e568ecb6aba47670",
+    "snapshotId": "sha256:9e2e698475728553889764a09e542a86d64d674110acf89ea7001db7817e7537",
     "asOf": "2026-11-10T12:00:00Z",
     "service": "auth-service",
     "classification": "",
@@ -583,22 +592,26 @@
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision a has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision a has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "a"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision auth-service has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "auth-service"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision b has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision b has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "b"
       },
       {
         "code": "REVISION_IDENTITY_UNRESOLVED",
         "source": "test",
-        "message": "revision shadow has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference"
+        "message": "revision shadow has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
+        "service": "shadow"
       }
     ],
     "sources": [
