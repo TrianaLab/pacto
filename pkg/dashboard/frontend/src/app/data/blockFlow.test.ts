@@ -104,7 +104,7 @@ describe('the block flow (frontend-07)', () => {
     const pub = vi.spyOn(api, 'blockPublish');
     const f = createBlockFlow(() => [{ kind: 'ladder', name: 'map' }, { kind: 'placement', name: 'p' }] as never);
     await f.preview();
-    expect(f.errs).toEqual([{ code: 'Unknown', message: 'placement p: down' }]);
+    expect(f.errs).toEqual([{ code: '', message: 'placement p: down' }]); // a call that never reached the server has no code (R15-fields)
     expect(f.ready).toBe(false);
     expect(await f.publish()).toBe(false);
     expect(pub).not.toHaveBeenCalled();
