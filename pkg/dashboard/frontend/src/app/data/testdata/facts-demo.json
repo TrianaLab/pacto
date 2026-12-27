@@ -70,9 +70,11 @@
  },
  "services.error|team:checkout-team||||": {
   "key": "services.error",
-  "total": 0,
+  "total": 1,
   "known": true,
-  "rows": [],
+  "rows": [
+   "gift-cards"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:checkout-team"
@@ -300,9 +302,18 @@
  },
  "services.error|team:payments-team||||": {
   "key": "services.error",
-  "total": 0,
+  "total": 8,
   "known": true,
-  "rows": [],
+  "rows": [
+   "billing-cycles",
+   "card-tokens",
+   "fee-calculator",
+   "payments-reconciler",
+   "payments-service",
+   "payments-webhooks",
+   "payments-worker",
+   "refunds-service"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:payments-team"
@@ -469,9 +480,11 @@
  },
  "services.error|team:team/commerce||||": {
   "key": "services.error",
-  "total": 0,
+  "total": 1,
   "known": true,
-  "rows": [],
+  "rows": [
+   "orders-service"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:team/commerce"
@@ -480,9 +493,18 @@
  },
  "services.error|team:team/payments||||": {
   "key": "services.error",
-  "total": 0,
+  "total": 8,
   "known": true,
-  "rows": [],
+  "rows": [
+   "billing-cycles",
+   "card-tokens",
+   "fee-calculator",
+   "payments-reconciler",
+   "payments-service",
+   "payments-webhooks",
+   "payments-worker",
+   "refunds-service"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:team/payments"
@@ -1052,9 +1074,13 @@
  },
  "services.warning|team:payments-team||||": {
   "key": "services.warning",
-  "total": 0,
+  "total": 3,
   "known": true,
-  "rows": [],
+  "rows": [
+   "chargebacks-service",
+   "fraud-service",
+   "payments-batch"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:payments-team"
@@ -1214,9 +1240,11 @@
  },
  "services.warning|team:team/commerce||||": {
   "key": "services.warning",
-  "total": 0,
+  "total": 1,
   "known": true,
-  "rows": [],
+  "rows": [
+   "notification-worker"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:team/commerce"
@@ -1225,9 +1253,13 @@
  },
  "services.warning|team:team/payments||||": {
   "key": "services.warning",
-  "total": 0,
+  "total": 3,
   "known": true,
-  "rows": [],
+  "rows": [
+   "chargebacks-service",
+   "fraud-service",
+   "payments-batch"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:team/payments"
@@ -1566,9 +1598,14 @@
  },
  "services|team:checkout-team||||": {
   "key": "services",
-  "total": 0,
+  "total": 4,
   "known": true,
-  "rows": [],
+  "rows": [
+   "checkout-api",
+   "gift-cards",
+   "receipt-mailer",
+   "registry.pacto.demo%2Fstory/checkout"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:checkout-team"
@@ -1845,9 +1882,41 @@
  },
  "services|team:payments-team||||": {
   "key": "services",
-  "total": 0,
+  "total": 31,
   "known": true,
-  "rows": [],
+  "rows": [
+   "billing-cycles",
+   "card-tokens",
+   "chargebacks-service",
+   "checkout-web",
+   "disputes-service",
+   "fee-calculator",
+   "fraud-service",
+   "fx-rates",
+   "installments-service",
+   "ledger-exports",
+   "merchant-accounts",
+   "payment-limits",
+   "payment-links",
+   "payment-methods",
+   "payments-batch",
+   "payments-ledger",
+   "payments-reconciler",
+   "payments-router",
+   "payments-service",
+   "payments-webhooks",
+   "payments-worker",
+   "payout-scheduler",
+   "payouts-service",
+   "receipts",
+   "refunds-service",
+   "registry.pacto.demo%2Fstory/pay-agent",
+   "registry.pacto.demo%2Fstory/payments",
+   "settlement-reports",
+   "stripe-api",
+   "subscription-billing",
+   "wallet-service"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:payments-team"
@@ -2094,9 +2163,12 @@
  },
  "services|team:team/commerce||||": {
   "key": "services",
-  "total": 0,
+  "total": 2,
   "known": true,
-  "rows": [],
+  "rows": [
+   "notification-worker",
+   "orders-service"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:team/commerce"
@@ -2105,9 +2177,41 @@
  },
  "services|team:team/payments||||": {
   "key": "services",
-  "total": 0,
+  "total": 31,
   "known": true,
-  "rows": [],
+  "rows": [
+   "billing-cycles",
+   "card-tokens",
+   "chargebacks-service",
+   "checkout-web",
+   "disputes-service",
+   "fee-calculator",
+   "fraud-service",
+   "fx-rates",
+   "installments-service",
+   "ledger-exports",
+   "merchant-accounts",
+   "payment-limits",
+   "payment-links",
+   "payment-methods",
+   "payments-batch",
+   "payments-ledger",
+   "payments-reconciler",
+   "payments-router",
+   "payments-service",
+   "payments-webhooks",
+   "payments-worker",
+   "payout-scheduler",
+   "payouts-service",
+   "receipts",
+   "refunds-service",
+   "registry.pacto.demo%2Fstory/pay-agent",
+   "registry.pacto.demo%2Fstory/payments",
+   "settlement-reports",
+   "stripe-api",
+   "subscription-billing",
+   "wallet-service"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:team/payments"
@@ -2116,9 +2220,28 @@
  },
  "services|team:team/platform||||": {
   "key": "services",
-  "total": 0,
+  "total": 18,
   "known": true,
-  "rows": [],
+  "rows": [
+   "environment-cloud",
+   "environment-vcluster",
+   "starter/agent-sandbox",
+   "starter/backup",
+   "starter/bucket",
+   "starter/cache",
+   "starter/certificate",
+   "starter/dns-record",
+   "starter/gateway",
+   "starter/grpc-route",
+   "starter/http-route",
+   "starter/model",
+   "starter/observability",
+   "starter/oidc-auth",
+   "starter/pacto",
+   "starter/queue",
+   "starter/secrets-store",
+   "starter/vcluster"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:team/platform"

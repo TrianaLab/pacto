@@ -104,10 +104,11 @@ type Def struct {
 	AnyObject bool
 	// Window is the one window a fact is always taken over (day: since midnight UTC), served with it.
 	Window string
-	// Act (RC02) is the act each row asks of its reader, for a fact whose rows are what the reader is asked to do (their
-	// To do, the drafts they may publish, the Stages waiting for them, the actions they may take on a Stage): Compute keeps
-	// only the rows the one rule (MayOf) lets the caller do, and none for a caller nobody identified, whose answer is unknown.
-	Act  func(in Input, s Scope, row string) May
+	// asks (RC02) lists a fact whose rows are what the reader is asked to do (their To do, the drafts they may publish, the
+	// Stages waiting for them, the actions they may take on a Stage): each row with the owner of what it acts on and the
+	// verb, read off the record it is built from. Compute keeps only the rows the one rule (MayOf) lets the caller do, and
+	// none for a caller nobody identified, whose answer is unknown. A key has rows or asks, never both.
+	asks func(in Input, s Scope) (rows []Asked, known bool, err error)
 	rows func(in Input, s Scope) (rows []string, value *float64, known bool, err error)
 }
 
@@ -231,7 +232,7 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 		err error
 	}
 	compute := func() any {
-		rows, value, known, err := d.rows(in, s)
+		rows, value, known, err := d.list(in, s)
 		// an object or a filter the fleet refuses (an offering that is no slug) is the caller's request, never a fault
 		var iq *fleet.InvalidQueryError
 		if errors.As(err, &iq) {
@@ -239,9 +240,6 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 		}
 		if err != nil {
 			return answer{err: err}
-		}
-		if d.Act != nil {
-			rows, known = mayRows(in, s, d.Act, rows, known)
 		}
 		if rows == nil {
 			rows = []string{}
@@ -256,8 +254,8 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 		return answer{f: f}
 	}
 	var a answer
-	// a person-scoped fact (Act) is the caller's own answer: never memoized on the snapshot, which every caller shares
-	if slices.Contains(d.Scopes, sWindow) || liveKeys[key] || d.Act != nil {
+	// a person-scoped fact (asks) is the caller's own answer: never memoized on the snapshot, which every caller shares
+	if slices.Contains(d.Scopes, sWindow) || liveKeys[key] || d.asks != nil {
 		a = compute().(answer) // a metric reads the run records and a live fact Live, which are not the snapshot's: never memoized on it
 	} else {
 		a = in.Q.Memo("fact\x00"+key+"\x00"+s.key(), compute).(answer)

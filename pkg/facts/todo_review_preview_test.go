@@ -48,7 +48,7 @@ func TestTodoReviewPreview(t *testing.T) {
 	in := func(user string) Input {
 		return Input{Q: q, Live: &Live{Drafts: func() ([]Draft, error) { return nil, nil }, Caller: &Caller{Mode: "shared", User: user, Teams: []string{"team:shop"}}}}
 	}
-	rows, known, err := todoReview(in("dev@acme.io"), Scope{})
+	rows, known, err := rowsOf(todoReview)(in("dev@acme.io"), Scope{})
 	i := slices.IndexFunc(rows, func(r string) bool { return strings.HasPrefix(r, "preview:") })
 	if err != nil || !known || i < 0 || rows[i] != "preview:preview-soon false 1800 shop staging" {
 		t.Fatalf("todo.review = %v %v %v, want the row of preview-soon only", rows, known, err)
@@ -63,7 +63,7 @@ func TestTodoReviewPreview(t *testing.T) {
 		user string
 		s    Scope
 	}{{"ann@acme.io", Scope{}}, {"dev@acme.io", Scope{Team: "team:orders"}}, {"dev@acme.io", Scope{Service: "shop"}}, {"", Scope{}}} {
-		if rows, _, _ := todoReview(in(c.user), c.s); slices.ContainsFunc(rows, func(r string) bool { return strings.HasPrefix(r, "preview:") }) {
+		if rows, _, _ := rowsOf(todoReview)(in(c.user), c.s); slices.ContainsFunc(rows, func(r string) bool { return strings.HasPrefix(r, "preview:") }) {
 			t.Errorf("%q over %+v lists a preview: %v", c.user, c.s, rows)
 		}
 	}
