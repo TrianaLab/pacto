@@ -538,10 +538,6 @@
     "skip": {
       "tone": "unknown",
       "word": "skipped"
-    },
-    "unverified": {
-      "tone": "warn",
-      "word": "unverified"
     }
   },
   "ciPlan.state": {
@@ -874,25 +870,6 @@
       "word": "Service"
     }
   },
-  "envValues.status": {
-    "": {
-      "word": "skipped"
-    },
-    "*": {
-      "word": "skipped"
-    },
-    "err": {
-      "is": [
-        "findings"
-      ]
-    },
-    "ok": {
-      "word": "valid"
-    },
-    "warn": {
-      "word": "unverified"
-    }
-  },
   "environment.canonical": {
     "dev": {
       "word": "development"
@@ -916,6 +893,34 @@
       "is": [
         "production"
       ]
+    }
+  },
+  "environment.status": {
+    "": {
+      "tone": "unknown",
+      "word": "state unknown"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "state unknown"
+    },
+    "fail": {
+      "tone": "err",
+      "is": [
+        "findings"
+      ]
+    },
+    "pass": {
+      "tone": "ok",
+      "word": "valid"
+    },
+    "skip": {
+      "tone": "unknown",
+      "word": "skipped"
+    },
+    "unverified": {
+      "tone": "warn",
+      "word": "unverified"
     }
   },
   "environment.tier": {
@@ -1006,11 +1011,26 @@
       ]
     }
   },
+  "history.chip": {
+    "partial": {
+      "word": "partial"
+    }
+  },
+  "history.completeness": {
+    "partial": {
+      "word": "Pacto holds only some revisions, so a change it does not list is unknown."
+    }
+  },
   "history.outcome": {
     "Superseded": {
       "is": [
         "superseded"
       ]
+    }
+  },
+  "impact.completeness": {
+    "partial": {
+      "word": "Partial answer: a consumer Pacto cannot see is unknown."
     }
   },
   "impact.gate": {
@@ -1148,6 +1168,17 @@
     },
     "holding": {
       "word": "Problem"
+    }
+  },
+  "mapGroup.unit": {
+    "": {
+      "word": "service"
+    },
+    "*": {
+      "word": "service"
+    },
+    "external": {
+      "word": "external system"
     }
   },
   "member.state": {
@@ -1643,6 +1674,34 @@
     },
     "workflow": {
       "word": "CI from its own workflow"
+    }
+  },
+  "repository.provenance": {
+    "": {
+      "word": "Provenance unknown: Pacto reads no source for it"
+    },
+    "*": {
+      "word": "Provenance unknown: Pacto reads no source for it"
+    },
+    "attested": {
+      "word": "Attested: a verified CI certificate names this repository as the source of a published version."
+    },
+    "inferred": {
+      "word": "Inferred: only a pacto.inferred.yaml names this repository. Inferred never clears a gate."
+    }
+  },
+  "repository.provenanceLine": {
+    "": {
+      "word": "provenance unknown"
+    },
+    "*": {
+      "word": "provenance unknown"
+    },
+    "attested": {
+      "word": "attested by a signed report"
+    },
+    "inferred": {
+      "word": "inferred from what Pacto read"
     }
   },
   "revision.class": {

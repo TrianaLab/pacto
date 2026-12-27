@@ -742,7 +742,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     publish: r.publish ? { bundle: r.publish.bundle, deploy: r.publish.deploy ?? '' } : null,
   };
 }
-export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: toneOf('checkStage.status', e.status), findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));
+export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: e.status, findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));
 function provOf(r: RevisionDetail['revision']): Prov {
   const b = r.provenance?.bundle, sb = r.sbom;
   return {

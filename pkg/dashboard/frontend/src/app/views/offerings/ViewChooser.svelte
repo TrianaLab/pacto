@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { wordOf } from '../../data/states.ts';
   // #/interfaces/<name> and #/adapters/<name> (#600 M16 phase 9): the old address of an interface or adapter page. It is
   // edited where it is used, in How it is built on Build's page of an offering (#600 M16 phase 13b-2), so the address shows
   // a short chooser of the offerings that implement the interface or bind the adapter; one no offering uses yet is edited
@@ -17,7 +18,7 @@
 </script>
 
 {#if !canon}
-  <NotFound kind={kind === 'interface' ? 'Interface' : 'Adapter'} {name} back={['The catalog', '#/build/catalog']} />
+  <NotFound kind={wordOf('entity.kind', kind)} {name} back={['The catalog', '#/build/catalog']} />
 {:else}
   <Crumb parts={[['Build', '#/build'], ['The catalog', '#/build/catalog'], [canon.n]]} level={kind === 'interface' ? 3 : 4} />
   <PageHeader title={canon.n} asOf={canon.asOf} />

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { teamOwnerKey } from '../../../lib/team.ts';
   import { figAttrs } from '../../data/figures.ts';
-  import { is, toneOf } from '../../data/states.ts';
+  import { is, toneOf, wordOf } from '../../data/states.ts';
   import Cli from '../../kit/Cli.svelte';
   // viewRepo() (#600, M10c) on the repository answer (508-S9): what a repository publishes and for whom,
   // whether its CI calls Pacto, its publish and CI runs, its README badges and how to connect its CI. Run records are
@@ -31,7 +31,7 @@
   const rows = $derived(r ? repoRows(r) : []);
   const badges = $derived(r?.badges ?? []);
   const base = $derived(typeof location === 'undefined' ? '' : location.origin + '/');
-  const provTip = $derived(f?.provenance === 'attested' ? 'Attested: a verified CI certificate names this repository as the source of a published version.' : 'Inferred: only a pacto.inferred.yaml names this repository. Inferred never clears a gate.');
+  const provTip = $derived(wordOf('repository.provenance', f?.provenance));
   const spec = $derived(r && f ? {
     center: { label: name, sub: `${callerWord(f.caller)} · ${pw}`, tone: toneOf('ciPlan.state', plan) === 'err' ? 'err' : is('repo.caller', f.caller, 'norun') ? 'warn' : 'accent' },
     lt: 'Owned by', rt: 'Publishes',
@@ -47,7 +47,7 @@
   <NotFound kind="Repository" name={path} back={['Data sources', '#/sources']} />
 {:else}
   <Crumb parts={[['Data sources', '#/sources'], ['Repositories', '#/sources/repositories'], [name]]} />
-  <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if is('ciPlan.state', plan, 'norun')}<span class="more">{pw}</span>{:else}<Sw status={toneOf('ciPlan.state', plan)} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <!-- R9-31 (RC40): the mark says its word beside it, never a bare letter --><span class="more" data-repo-prov><Pmk prov={f.provenance === 'attested' ? 'attested' : 'inferred'} tip={provTip} /> {f.provenance === 'attested' ? 'attested by a signed report' : 'inferred from what Pacto read'}</span>{/snippet}</PageHeader>
+  <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if is('ciPlan.state', plan, 'norun')}<span class="more">{pw}</span>{:else}<Sw status={toneOf('ciPlan.state', plan)} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <!-- R9-31 (RC40): the mark says its word beside it, never a bare letter --><span class="more" data-repo-prov><Pmk prov={f.provenance} tip={provTip} /> {wordOf('repository.provenanceLine', f.provenance)}</span>{/snippet}</PageHeader>
   {#if f.caller === 'none'}<div class="banner"><Sw status="warn" word="adoption gap" /> No CI publish from this repository was verified{f.gap ? ', and a declared service names it as its source' : ''}. To connect it, {CI_STEP}: the steps are under CI connection below.</div>
   {:else if f.caller === 'old'}<div class="banner"><Sw status="warn" word="CI on an old version" /> Its newest verified publish was signed by the retired pacto-actions. {CALLER_NEXT}: the steps are under CI connection below.</div>{/if}
   <Fig question="What does {name} publish, and for whom?" answer="The teams that own it on the left and the services it publishes on the right; {callerWord(f.caller).toLowerCase()}, last plan {pw}{f.plan.ref ? ' on ' + f.plan.ref : ''}{f.plan.at ? ', ' + asOfText(f.plan.at) : ''}."><Focus spec={spec!} /></Fig>

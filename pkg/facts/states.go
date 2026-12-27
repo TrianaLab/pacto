@@ -178,13 +178,35 @@ var States = map[string]map[string]Meaning{
 	},
 	// a contract's provenance signature
 	"signature.status": {"verified": m("ok", ""), "unverified": m("err", "")},
-	// an environment's values check on the contract page
-	"envValues.status": {"ok": m("", "valid"), "err": m("", "", "findings"), "warn": m("", "unverified"), "*": m("", "skipped"), "": m("", "skipped")},
+	// an environment's values check (EnvironmentResult.status), one key for its one field: an unverified value set is a
+	// missing observation (warn), and a status this table does not list is unknown, never a failure
+	"environment.status": {
+		"pass": m("ok", "valid"), "fail": m("err", "", "findings"), "unverified": m("warn", "unverified"), "skip": m("unknown", "skipped"),
+		"*": m("unknown", "state unknown"), "": m("unknown", "state unknown"),
+	},
 	// an acceptance record counts when verified or counted; an accepted break only when counted
 	"acceptance.state":    {"counted": m("ok", ""), "verified": m("ok", ""), "*": m("err", ""), "": m("err", "")},
 	"acceptedBreak.state": {"counted": m("ok", ""), "*": m("err", ""), "": m("err", "")},
-	// a validation stage of a contract check
-	"checkStage.status": {"pass": m("ok", "passed"), "skip": m("unknown", "skipped"), "fail": m("err", "failed"), "unverified": m("warn", "unverified"), "*": m("err", "failed"), "": m("err", "failed")},
+	// how a repository is known (RepositoryFacts.provenance), as its page's mark tip and line say it: a provenance this
+	// table does not list is unknown, never inferred
+	"repository.provenance": {
+		"attested": m("", "Attested: a verified CI certificate names this repository as the source of a published version."),
+		"inferred": m("", "Inferred: only a pacto.inferred.yaml names this repository. Inferred never clears a gate."),
+		"*":        m("", "Provenance unknown: Pacto reads no source for it"), "": m("", "Provenance unknown: Pacto reads no source for it"),
+	},
+	"repository.provenanceLine": {
+		"attested": m("", "attested by a signed report"), "inferred": m("", "inferred from what Pacto read"),
+		"*": m("", "provenance unknown"), "": m("", "provenance unknown"),
+	},
+	// what a fleet map group counts (MapGroup.kind): external systems in the external group, services in every other
+	"mapGroup.unit": {"external": m("", "external system"), "*": m("", "service"), "": m("", "service")},
+	// what a partial answer (ProductMeta.completeness) leaves unknown, said after the answer: an impact read, the
+	// changes a service's history lists, and the history's chip
+	"impact.completeness":  {"partial": m("", "Partial answer: a consumer Pacto cannot see is unknown.")},
+	"history.completeness": {"partial": m("", "Pacto holds only some revisions, so a change it does not list is unknown.")},
+	"history.chip":         {"partial": m("", "partial")},
+	// a validation stage of a contract check (ValidationStage.status)
+	"checkStage.status": {"pass": m("ok", "passed"), "skip": m("unknown", "skipped"), "fail": m("err", "failed"), "*": m("err", "failed"), "": m("err", "failed")},
 	// a compared change's classification as its chip's tone
 	// a revision compare's completeness (RevisionCompare.completeness): a partial compare of a change that does not break
 	// reads unknown, never compatible

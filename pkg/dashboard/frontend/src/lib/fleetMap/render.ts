@@ -20,7 +20,7 @@
  * the smallest type step.
  */
 import { wordOf, rankOf } from '../../app/data/states.ts';
-import { plural, formatCount } from '../format';
+import { plural, pluralOf, formatCount } from '../format';
 import { attentionCategoryLabel } from '../entityLabels';
 import { edgeVisible, groupCount, isSpecial, ribbonCount, type Lens, type MapEdge, type MapGroup, type MapNode, type MapRibbon, type Visibility, nodeVisibility } from './lens';
 import { edgeEmphasis, groupEmphasis, groupModeLine, nodeEmphasis, ribbonEmphasis, type GapKind, type Mode } from './modes';
@@ -710,7 +710,7 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   // the title in the map's own Plex Sans: Plex Mono's wider names left too many team bubbles untitled at the fit (home-18)
   const tf = `600 ${fs}px ${P.sans}`, cf = `400 ${cs}px ${P.sans}`;
   const n = groupCount(gr, s.lens);
-  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : plural(n, gr.kind === 'external' ? 'external system' : 'service');
+  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : plural(n, wordOf('mapGroup.unit', gr.kind));
   const pct = gr.match.percent;
   const third = (special ? null : groupModeLine(gr, m)) ?? (special ? '' : pct == null ? 'no evidence' : `${pct}% match`);
   const title = gr.label;
@@ -747,7 +747,7 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
 }
 
 /** cold test 13 C10: a group caption says what its count counts ('payments · 30 services'); the external group's name says it. */
-export const captionText = (gr: Pick<MapGroup, 'label' | 'kind'>, n: number) => `${gr.label} · ${formatCount(n)}${gr.kind === 'external' ? '' : n === 1 ? ' service' : ' services'}`;
+export const captionText = (gr: Pick<MapGroup, 'label' | 'kind'>, n: number) => `${gr.label} · ${formatCount(n)}${gr.kind === 'external' ? '' : ` ${n === 1 ? wordOf('mapGroup.unit', gr.kind) : pluralOf(wordOf('mapGroup.unit', gr.kind))}`}`;
 
 /** At the Services level a group keeps a caption over its rim: name, count and attention. */
 function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occupancy, halo: Halo) {
