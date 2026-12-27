@@ -17,6 +17,7 @@ import { mFocus, lgCols, shortWhy, flipPlay, ladderCode, ladSrc, whereRuns, targ
 import DlvNow from './DlvNow.svelte';
 import EnvGrid from './EnvGrid.svelte';
 import DlvHistoryView, { PROMOTIONS, PROMOTION_ACTS } from './DlvHistoryView.svelte';
+import { auditQuery, AUD_FILTERS } from '../../data/ax/reads.ts';
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
 import type { Route } from '../../router.ts';
 import { fromWire } from '../../data/fact.svelte.ts';
@@ -896,6 +897,27 @@ describe('Delivery pages', () => {
     expect(document.body.textContent).not.toMatch(/automatic/);
     // R12-17 (RC33): History reads through the Showing scope, so it draws the Showing control as Now does
     expect(document.querySelector('.ph')!.textContent).toContain('Showing');
+  });
+
+  it('every address key the Audit log reads (but its free-text search) reaches History\'s Open in Audit log', async () => {
+    // the keys are the ones auditQuery itself reads from the address, recorded as it reads them: a filter it gains reaches
+    // the link or fails here
+    const read = new Set<string>(), p = new URLSearchParams('range=custom&obj=x');
+    const spy = new Proxy(p, { get: (t, k) => (k === 'get' || k === 'getAll' || k === 'has' ? (x: string) => { read.add(x); return (t[k as 'get'] as (x: string) => unknown).call(t, x); } : Reflect.get(t, k)) });
+    auditQuery(spy);
+    read.delete('q');
+    expect([...read].sort(), 'the Audit log filters, held in one list').toEqual([...AUD_FILTERS].sort());
+    const page = { events: [], total: 0, completeness: 'complete' as const, buckets: [], facets: null, registries: [] };
+    for (const k of read) {
+      // History asks the promotion kind whatever the address says; every other filter is carried as written
+      if (k === 'type') continue;
+      const v = k === 'range' ? 'custom' : `v-${k}`;
+      app && unmount(app);
+      app = mount(DlvHistoryView, { target: document.body, props: { page: page as never, asOf: '', route: route(`/delivery/history?${k}=${v}`) } });
+      await settle();
+      const h = new URLSearchParams(document.querySelector<HTMLAnchorElement>('[data-hist-audit]')!.getAttribute('href')!.split('?')[1]);
+      expect(h.get(k), k).toBe(v);
+    }
   });
 });
 

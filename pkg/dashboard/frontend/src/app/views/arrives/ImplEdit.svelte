@@ -1,5 +1,6 @@
 <script lang="ts">
   import { possessive } from '../../kit/words.ts';
+  import { samePerson } from '../../../lib/format.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { refusalOf } from '../../data/errors.ts';
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
@@ -130,7 +131,7 @@
   // it changes say pending in your draft, and a dialog reopened starts from the values it holds
   let drafts = $state<NonNullable<Awaited<ReturnType<typeof readDrafts>>>['drafts']>([]);
   $effect(() => { void live.tick; let on = true; void cached('drafts:pending', readDrafts).then((l) => { if (on) drafts = l?.drafts ?? []; }); return () => { on = false; }; });
-  const myDraft = $derived((drafts ?? []).find((d) => d.kind === 'offering' && d.name === name && d.actorClass === 'person' && !!session.data?.user && d.author === session.data.user));
+  const myDraft = $derived((drafts ?? []).find((d) => d.kind === 'offering' && d.name === name && d.actorClass === 'person' && samePerson(d.author, session.data?.user)));
   const drafted = (path: string) => myDraft?.set?.[path];
   const reset = () => { flow.reset(); refusals = []; };
   function open(e: string, b?: Binding) {

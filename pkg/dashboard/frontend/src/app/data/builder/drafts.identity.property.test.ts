@@ -4,7 +4,8 @@
 //   - a version only a CI or agent identity or a key signed (the installation's own signature on a person's publish, as a
 //     live server makes it: internal/app blockSigner) never reads as someone else's: it names no person;
 //   - a read that failed is unread, never the same answer as an unsigned bundle;
-//   - Build's own drafts, a withdrawal's words and "you" in a sentence tell the person by the same comparison.
+//   - Build's own drafts, Waiting's drafts asked of others, a withdrawal's words, "(you)" beside a name and "you" in a
+//     sentence tell the person by the same comparison; every other comparison of a person is refused (lib/samePerson.arch.test.ts).
 // The served record is made by publishedVersion from the server's answers (testdata/own-publish.json, the demo's real
 // ones), its revision's signers replaced by each subject and class the server can serve (Fleet.VerifiedSigner).
 import { it, expect, vi, beforeEach } from 'vitest';
@@ -60,18 +61,26 @@ it('a read that failed is unread, never the answer of an unsigned version', asyn
   expect(staleBase(base, served, ME)).toBe('unread');
 }, 30_000);
 
-it('Build\'s own drafts, a withdrawal and "you" tell the person by the same comparison', async () => {
+it('Build\'s own drafts, Waiting\'s drafts, a withdrawal, "(you)" and "you" tell the person by the same comparison', async () => {
   const { mineOf } = await import('./drafts.ts');
   const { withdrawnSaid } = await import('../draftWords.ts');
   const { personWord } = await import('../../kit/kit.ts');
-  const { samePerson } = await import('../../../lib/format.ts');
+  const { samePerson, keptFor } = await import('../../../lib/format.ts');
+  const { draftAsked } = await import('../api/drafts.ts');
+  const { whoSaidOf } = await import('../../../lib/session.svelte.ts');
   for (const author of SPELLINGS) {
+    expect(draftAsked({ drafts: [{ id: 'd1', author, notPublishable: 'no rule lets you publish it', kind: 'offering', name: 'x' }] } as never, ME), author).toHaveLength(1);
+    expect(whoSaidOf(author, ME), author).toMatch(/\(you\)$/);
+    expect(keptFor(author, ME), author).toBe(true);
     expect(samePerson(author, ME), author).toBe(true);
     expect(mineOf({ drafts: [{ author }] } as never, ME), author).toHaveLength(1);
     expect(withdrawnSaid(author, ME), author).toMatch(/your own draft/);
     expect(personWord(author, ME), author).toBe('you');
   }
   expect(mineOf({ drafts: [{ author: 'bob@example.com' }] } as never, ME)).toEqual([]);
+  expect(draftAsked({ drafts: [{ id: 'd1', author: 'bob@example.com', notPublishable: 'x', kind: 'offering', name: 'x' }] } as never, ME)).toEqual([]);
+  expect(whoSaidOf('bob@example.com', ME)).toBe('bob@example.com');
+  expect(keptFor('bob@example.com', ME)).toBe(false);
   expect(samePerson('', '')).toBe(false);
   expect(samePerson(ME, '')).toBe(false);
 }, 30_000);

@@ -6,6 +6,7 @@
   import { approversOf, askSaid, askLabel, askWaits, type Approver } from '../data/approvalRule.ts';
   import { waitsInToDecide } from '../data/attention.svelte.ts';
   import { session } from '../../lib/session.svelte.ts';
+  import { samePerson } from '../../lib/format.ts';
   import { localStamp } from './kit.ts';
   import { copyText } from '../ui.svelte.ts';
   // until: when the request expires if nobody decides it (its approval deadline), '' when it sets none
@@ -17,7 +18,7 @@
   $effect(() => { const k = waitKey, t = teams; waits = false; if (!k) return; let live = true; void waitsInToDecide(k, t).then((w) => { if (live) waits = w; }, () => {}); return () => { live = false; }; });
   // the link is for the others: the reader is never offered a link to send to themselves
   const reader = $derived(session.data?.user ?? '');
-  const others = $derived((people ?? []).filter((p) => !reader || (p.id !== reader && p.email !== reader && p.name !== reader)));
+  const others = $derived((people ?? []).filter((p) => !reader || (!samePerson(p.id, reader) && !samePerson(p.email, reader) && !samePerson(p.name, reader))));
   $effect(() => { const t = teams, m = me; people = null; let live = true; void approversOf(t, m).then((p) => { if (live) people = p; }); return () => { live = false; }; });
   const link = $derived(href ? new URL(href, location.href).href : '');
 </script>

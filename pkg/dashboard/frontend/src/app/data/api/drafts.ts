@@ -9,7 +9,7 @@ import type { ActionPlan } from '../../kit/prompts.ts';
 import { localStamp, plural } from '../../kit/kit.ts';
 import { toast } from '../../ui.svelte.ts';
 import { forget } from '../core.ts';
-import { actorWord } from '../../../lib/format.ts';
+import { actorWord, samePerson } from '../../../lib/format.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import type { NeedsYou } from './delivery.ts';
 import { write, pendingAll, waits, type Pending } from '../write.ts';
@@ -87,7 +87,7 @@ export function draftNeeds(l: BlockDraftList | null): NeedsYou[] {
 }
 // The person's own drafts, waiting on whoever may publish them: Waiting lists them beside the decisions they asked for.
 export function draftAsked(l: BlockDraftList | null, me: string): AskedRow[] {
-  return (l?.drafts ?? []).filter((d) => d.notPublishable && me && d.author === me)
+  return (l?.drafts ?? []).filter((d) => d.notPublishable && samePerson(d.author, me))
     .map((d) => ({ key: `draft:${d.id}`, title: draftTitle(d), why: `Waits for review: ${d.notPublishable}`, href: hrefOf(d) }));
 }
 

@@ -26,8 +26,9 @@ const FIXTURE_KEYS: string[] = JSON.parse(BOOT.match(/var FIXTURE_KEYS = (\[[^\]
 // BOOT_READS: every address key boot.js reads, read from its code: boot.js parses nothing from the address itself
 // (bootParam.test.ts) and reads each switch through bootParam, the one reader (public/host.js). A key is the literal a
 // call names, or each key of the list a callback's parameter walks (FIXTURE_KEYS.some(function (k) { bootParam(k) }));
-// a key no reader can name (any other argument) and the reader passed anywhere but a call are offences, so a key read
-// late (in the worker's ready callback, in a played fetch) is a key here as much as one read while the script loads.
+// a key no reader can name (any other argument), the reader passed anywhere but a call and host.js's reader read under any
+// name but its one binding (var bootParam = window.__pactoHostParam) are offences, so a key read late (in the worker's
+// ready callback, in a played fetch) is a key here as much as one read while the script loads.
 function bootReads(src: string): { keys: Set<string>; offences: string[] } {
   const sf = ts.createSourceFile('boot.js', src, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const lists = new Map<string, string[]>(), keys = new Set<string>(), offences: string[] = [];
@@ -45,7 +46,13 @@ function bootReads(src: string): { keys: Set<string>; offences: string[] } {
     }
     return null;
   };
+  // the one binding of host.js's reader: var bootParam = window.__pactoHostParam
+  const binding = (n: ts.Node) => ts.isPropertyAccessExpression(n.parent) && n.parent.name === n && ts.isVariableDeclaration(n.parent.parent) && n.parent.parent.initializer === n.parent && n.parent.parent.name.getText() === 'bootParam';
+  // the expression a mention of the reader is part of, up to its call or declaration
+  const use = (n: ts.Node): ts.Node => { let u = n.parent; while (ts.isPropertyAccessExpression(u) || ts.isElementAccessExpression(u)) { if (ts.isCallExpression(u.parent) || ts.isVariableDeclaration(u.parent)) return u.parent; u = u.parent; } return u; };
   const visit = (n: ts.Node) => {
+    // host.js's reader read any other way (called directly, under another name) reads keys this list never sees
+    if ((ts.isIdentifier(n) || ts.isStringLiteral(n)) && n.text === '__pactoHostParam' && !binding(n)) offences.push(`the reader under another name than bootParam: ${use(n).getText().slice(0, 80)}`);
     if (ts.isIdentifier(n) && n.text === 'bootParam' && !(ts.isVariableDeclaration(n.parent) && n.parent.name === n)) {
       const call = n.parent;
       if (!ts.isCallExpression(call) || call.expression !== n) offences.push(`the reader handed on: ${call.getText().slice(0, 80)}`);
@@ -103,6 +110,16 @@ describe('the keys boot.js reads (RC23)', () => {
     const r = bootReads('var L = ["a", "b"]; L.some(function (k) { return bootParam(k); }); w.onmessage = function () { bootParam("late"); }; function f(x) { bootParam(x); } var g = bootParam;');
     expect([...r.keys].sort()).toEqual(['a', 'b', 'late']);
     expect(r.offences).toEqual(['a key no reader can name: bootParam(x)', 'the reader handed on: g = bootParam']);
+  });
+  it('the reader is read under its one name: a direct call or another name for host.js\'s reader is an offence', () => {
+    const r = bootReads('var bootParam = window.__pactoHostParam; window.__pactoHostParam("newkey"); var read = window.__pactoHostParam; read("x"); window["__pactoHostParam"]("y");');
+    expect(r.keys.size).toBe(0);
+    expect(r.offences).toEqual([
+      'the reader under another name than bootParam: window.__pactoHostParam("newkey")',
+      'the reader under another name than bootParam: read = window.__pactoHostParam',
+      'the reader under another name than bootParam: window["__pactoHostParam"]("y")',
+    ]);
+    expect(bootReads('var bootParam = window.__pactoHostParam; bootParam("as");').offences).toEqual([]);
   });
   it('reads the keys boot.js reads only late: who the tab acts as (the worker is ready) and the played delay (a fetch)', () => {
     expect(BOOT_READS.has('as') && BOOT_READS.has('delay')).toBe(true);

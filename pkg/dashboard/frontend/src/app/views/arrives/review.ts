@@ -109,8 +109,8 @@ export function deliverOf(svc: string, stages: readonly string[] | null, runs: r
   return deliverWords(stages, takes);
 }
 // the next step of a builder change: the blocks the service starts using once its new version is delivered
-export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; envs: readonly string[]; svc: string; me?: string; runsAs?: string }): Check[] {
-  const added = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === o.me).map((e) => node(c, e.to)).filter((n) => !!n);
+export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; envs: readonly string[]; svc: string; svcId?: string; runsAs?: string }): Check[] {
+  const added = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === o.svcId).map((e) => node(c, e.to)).filter((n) => !!n);
   // every change that moves the version has the step, whatever it adds (minor 6, cold test 11: the route review had none)
   if (!o.ver) return [];
   // a backup is the catalog's backup family (data, never a block name)
@@ -131,9 +131,9 @@ export function nextSteps(c: Canvas, offs: readonly Off[], o: { ver: string; env
 // show: selects the connection whose "What the app receives" lists the keys
 export const SECRET_UNREAD = 'Workload does not read its connection Secret';
 const DATA_MODELS = new Set(['offering-database', 'offering-cache', 'offering-queue', 'offering-bucket']);
-export function secretChecks(c: Canvas, offs: readonly Off[], svc: string, me?: string, show?: (edge: string) => void): Check[] {
+export function secretChecks(c: Canvas, offs: readonly Off[], svc: string, svcId?: string, show?: (edge: string) => void): Check[] {
   const fam = (o?: string) => offs.find((x) => x.n === o)?.fam ?? '';
-  return c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me).flatMap((e) => {
+  return c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === svcId).flatMap((e) => {
     const n = node(c, e.to);
     // only a block that holds data (a database, cache, queue or bucket: the catalog's model of it) gives the app a
     // connection Secret; a route, a certificate or a backup gives none of its own

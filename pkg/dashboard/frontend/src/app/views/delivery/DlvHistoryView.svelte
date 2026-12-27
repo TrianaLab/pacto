@@ -11,14 +11,16 @@
   import { withQ } from '../../kit/kit.ts';
   import { AUD_PER } from '../../data/delivery.ts';
   import type { AuditPage } from '../../data/api/audit.ts';
+  import type { AudFilter } from '../../data/ax/reads.ts';
   import type { Route } from '../../router.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
   let { page, asOf, code = null, route, teams = null }: { page: AuditPage; asOf: string; code?: CodeSpec | null; route: Route; teams?: string[] | null } = $props();
   const events = $derived(page.events ?? []);
   // the Audit log with History's filters, each named (RC33): never the page's whole address, whose free-text search (q) and
-  // open record (focus) the Audit log would read as its own
-  const kept = (k: string) => route.query.get(k) ?? '';
-  const audit = $derived(withQ('#/audit', { show: kept('show'), actor: kept('actor'), env: kept('env'), range: kept('range'), reg: kept('reg'), sig: kept('sig'), obj: kept('obj'), type: PROMOTIONS, act: kept('act') || PROMOTION_ACTS.join(','), hp: '' }));
+  // open record (focus) the Audit log would read as its own. Every Audit log filter is written (Record<AudFilter, string>):
+  // one the Audit log gains fails to compile here until History carries it
+  const kept = (k: AudFilter) => route.query.get(k) ?? '';
+  const audit = $derived(withQ('#/audit', { show: kept('show'), actor: kept('actor'), env: kept('env'), range: kept('range'), from: kept('from'), to: kept('to'), reg: kept('reg'), sig: kept('sig'), obj: kept('obj'), did: kept('did'), type: PROMOTIONS, act: kept('act') || PROMOTION_ACTS.join(',') } satisfies Record<AudFilter, string>));
 </script>
 
 <script module lang="ts">
