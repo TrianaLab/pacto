@@ -13,7 +13,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
 import ts from 'typescript';
 import { codeOf } from './ast.testkit.ts';
-import SERVED from '../lib/generated/actions.json';
+import SERVED from '../lib/generated/actions.json' with { type: 'json' };
 
 const SRC = resolve(__dirname, '..');
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });

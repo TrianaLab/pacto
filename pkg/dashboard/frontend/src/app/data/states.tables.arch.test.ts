@@ -14,8 +14,8 @@
 // or where it came from (a served field, a parameter, an alias), so it fails here too (branchOffenders).
 import { it, expect } from 'vitest';
 import ts from 'typescript';
-import STATES from '../../lib/generated/states.json';
-import OPENAPI from '../../lib/generated/openapi.json';
+import STATES from '../../lib/generated/states.json' with { type: 'json' };
+import OPENAPI from '../../lib/generated/openapi.json' with { type: 'json' };
 import { sources, parsed, lineOf, unwrap } from '../arch.testkit.ts';
 
 // each served field's state words (its keys, the record's "" and the server's "*" left out)

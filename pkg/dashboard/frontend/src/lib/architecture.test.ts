@@ -247,3 +247,24 @@ describe('cited guards', () => {
     expect(bad, 'cite the guard that holds the rule, or write it').toEqual([]);
   }, 60_000);
 });
+
+// Node loads the browser specs (e2e*/) and every module they import natively, where a JSON module without its import
+// attribute is refused (the dashboard-e2e shards failed on states.json); Vite reads the attribute too. So every JSON import
+// a script can reach, in src and in the specs, says what it is.
+describe('JSON modules', () => {
+  const ROOT = join(SRC, '..');
+  const scripts = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = join(dir, e.name);
+    if (e.isDirectory()) return e.name === 'node_modules' || e.name === 'generated' ? [] : scripts(full);
+    return /\.(ts|mts|mjs|js|svelte)$/.test(e.name) ? [full] : [];
+  });
+  const bare = (src: string) => [...src.matchAll(/^\s*import\s[^;]*?from\s+['"][^'"]+\.json['"]\s*(?:with\s*\{[^}]*\})?\s*;?/gm)].map((m) => m[0].trim()).filter((s) => !/with\s*\{\s*type:\s*['"]json['"]\s*\}/.test(s));
+  it('every JSON import carries with { type: \'json\' }', () => {
+    const dirs = readdirSync(ROOT, { withFileTypes: true }).filter((e) => e.isDirectory() && (e.name === 'src' || e.name.startsWith('e2e'))).map((e) => join(ROOT, e.name));
+    const bad = dirs.flatMap(scripts).flatMap((f) => bare(readFileSync(f, 'utf8')).map((s) => `${relative(ROOT, f)}: ${s}`));
+    expect(bad).toEqual([]);
+  });
+  it('the rule sees an import without the attribute and passes one with it', () => {
+    expect(bare("import S from '../x/states.json';\nimport G from './g.json' with { type: 'json' };")).toEqual(["import S from '../x/states.json';"]);
+  });
+});

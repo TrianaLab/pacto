@@ -3,7 +3,7 @@
 // builder took as an HTML string arrives here as a snippet; <x-raw> wraps it and the comparison unwraps it.
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet, type Component } from 'svelte';
-import fixtures from './kit.fixtures.json';
+import fixtures from './kit.fixtures.json' with { type: 'json' };
 import { localStamp, asOfText, localDay, localTime } from './kit.ts';
 import { lineDiff } from './lineDiff.ts';
 import St from './St.svelte';
@@ -31,7 +31,7 @@ import ToastAct from './ToastAct.svelte';
 import ContactLinks from './ContactLinks.svelte';
 import ActionConfirm from './ActionConfirm.svelte';
 import { promptCtx, type Problem } from './prompts.ts';
-import pfx from './prompts.fixtures.json';
+import pfx from './prompts.fixtures.json' with { type: 'json' };
 import { canon, canonAll } from './canon.ts';
 
 const raw = (html: string) => createRawSnippet(() => ({ render: () => `<x-raw>${html}</x-raw>` }));

@@ -6,7 +6,7 @@
 // and every module and component (tests too) that defaults one to 0 with ?? or || fails here.
 import { it, expect } from 'vitest';
 import ts from 'typescript';
-import OPENAPI from '../../lib/generated/openapi.json';
+import OPENAPI from '../../lib/generated/openapi.json' with { type: 'json' };
 import { sources, lineOf, unwrap } from '../arch.testkit.ts';
 
 // the same role words the Go guard reads (tests/architecture hidden_counts_served_test.go hidesWords)

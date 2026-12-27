@@ -3,7 +3,7 @@
 // compared as one placeholder.
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-import fixtures from './focus.fixtures.json';
+import fixtures from './focus.fixtures.json' with { type: 'json' };
 import Focus, { type FocusSpec } from './Focus.svelte';
 import { measure } from './focus.ts';
 import { canonAll } from './canon.ts';

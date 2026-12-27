@@ -3,7 +3,7 @@
 // resolves to a key or to nothing, and the history and the compare read fleet-history and fleet-compare.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, type Component } from 'svelte';
-import fixtures from './changes.fixtures.json';
+import fixtures from './changes.fixtures.json' with { type: 'json' };
 import Sankey from './Sankey.svelte';
 import ViewChanges from './ViewChanges.svelte';
 import ViewExtChanges from './ViewExtChanges.svelte';

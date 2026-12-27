@@ -27,11 +27,11 @@ const api = vi.hoisted(() => ({
 vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/api.ts')>()), api }));
 
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
-import SCHEMA from '../../../../../../block/schema/settings.schema.json';
+import SCHEMA from '../../../../../../block/schema/settings.schema.json' with { type: 'json' };
 const SETG_N = SETG.length;
 import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfPickKey, cfAcceptHref, cfChartPick, releasesOf, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edRebase, cfSave } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
-import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
+import BLOCK_STARTS from '../../../lib/generated/block-starts.json' with { type: 'json' };
 import { ui } from '../../ui.svelte.ts';
 import Frame from '../../Frame.svelte';
 import { resetCore } from '../core.ts';

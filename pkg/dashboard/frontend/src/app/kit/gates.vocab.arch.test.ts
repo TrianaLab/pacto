@@ -6,7 +6,7 @@
 // step type it draws as, restates the server's record and fails here.
 import { it, expect } from 'vitest';
 import ts from 'typescript';
-import GATES from '../../lib/generated/gates.json';
+import GATES from '../../lib/generated/gates.json' with { type: 'json' };
 import { sources, lineOf, unwrap } from '../arch.testkit.ts';
 
 const GK = GATES as { drawnAs: Record<string, string>; groups: Record<string, string> };

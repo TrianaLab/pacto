@@ -3,7 +3,7 @@
 // (pkg/facts States), and mirrored here as lib/generated/states.json (pkg/dashboard TestStatesMirror fails a copy that
 // drifts). No data/ module or view compares a record's state word to a literal (facts.arch.test.ts, rule derive): it asks
 // this module what the server says the word means. A word the server does not list means nothing: tone unknown, no flag.
-import STATES from '../../lib/generated/states.json';
+import STATES from '../../lib/generated/states.json' with { type: 'json' };
 
 type Meaning = { tone?: string; word?: string; is?: string[]; rank?: number };
 const T = STATES as Record<string, Record<string, Meaning>>;

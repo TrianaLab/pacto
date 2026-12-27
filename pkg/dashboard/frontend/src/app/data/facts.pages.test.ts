@@ -12,9 +12,9 @@ import ViewDomain from '../views/entity/ViewDomain.svelte';
 import { mapAnswer } from '../../lib/fleetMap/testkit.ts';
 import { ownerModel, domainModel } from './api/entity.ts';
 import { serveFacts, settle, type Served } from './facts.testkit.ts';
-import golden from './testdata/facts-demo.json';
+import golden from './testdata/facts-demo.json' with { type: 'json' };
 import { isTeamKey, ownerName, sameTeam } from '../../lib/team.ts';
-import demoMap from './testdata/map-demo.json';
+import demoMap from './testdata/map-demo.json' with { type: 'json' };
 
 const served = golden as unknown as Served;
 const meta = { schemaVersion: 'pacto.dev/fleet-product/v1', snapshotId: 's', asOf: '2026-11-30T15:18:00Z', completeness: 'complete' };

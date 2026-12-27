@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { zoneName } from '../../lib/format.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, choiceLabel, allowsOf, ruleOf, plainRefusal, rawOf, cronWords, itemsOf, type JsonSchema, type Refusal } from './SchemaForm.svelte';
-import rows from './conformance-form.fixtures.json';
+import rows from './conformance-form.fixtures.json' with { type: 'json' };
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
 // row: pkg/dashboard TestConformanceForm writes the fixture from the route itself and fails when it goes stale.

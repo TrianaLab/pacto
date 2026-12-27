@@ -28,7 +28,7 @@ import { actions } from '../../kit/acting.ts';
 // ponytail: the starter catalog index ships with the UI at Pacto's version; a read replaces it once catalogs are blocks (515-S14)
 // @ts-expect-error — a raw import has no declaration file
 import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
-import BLOCK_STARTS from '../../../lib/generated/block-starts.json';
+import BLOCK_STARTS from '../../../lib/generated/block-starts.json' with { type: 'json' };
 import { send } from '../write.ts';
 import * as drafts from '../draftStore.ts';
 import { patchDoc } from '../flows/mapPatch.ts';

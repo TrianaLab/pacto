@@ -1,6 +1,6 @@
 // One signature vocabulary for every page (code-quality D5): only a verified signature is fine. Unsigned is unknown, a
 // signer nobody trusts is a warning, and a dangling referrer or a signature that does not match is an error.
-import GATES from '../../lib/generated/gates.json';
+import GATES from '../../lib/generated/gates.json' with { type: 'json' };
 import { builderHref, NEW_SERVICE_WORD } from './doors.ts';
 import { markOf } from '../data/states.ts';
 export type Sig = [tone: string, word: string];

@@ -2,7 +2,7 @@
 // past tense, what an operation of it is called and the kinds of record it makes (an operation, a change outside a plan)
 // are decided once, in Go (pkg/auditlog Actions), and mirrored here as lib/generated/actions.json (pkg/dashboard
 // TestActionsMirror fails a copy that drifts). No module keeps a table of its own (actions.arch.test.ts).
-import ACTIONS from '../../lib/generated/actions.json';
+import ACTIONS from '../../lib/generated/actions.json' with { type: 'json' };
 
 type Served = { words: string; noun?: string; is?: string[] };
 const A = ACTIONS as Record<string, Served>;

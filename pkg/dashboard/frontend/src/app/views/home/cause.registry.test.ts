@@ -9,7 +9,7 @@ import { CATEGORIES, familyOf, FAMILY_TITLE } from '../../data/api/findings.ts';
 import { nextStepOf } from '../../data/fix.ts';
 import { askedToFix } from '../../kit/kit.ts';
 import { route } from '../../router.ts';
-import openapi from '../../../lib/generated/openapi.json';
+import openapi from '../../../lib/generated/openapi.json' with { type: 'json' };
 import { fromWire } from '../../data/fact.svelte.ts';
 
 const repo = join(__dirname, '../../../../../../..');

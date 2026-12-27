@@ -3,7 +3,7 @@
 // asOf and completeness are set to the recorded ones.
 import { teamOwnerKey } from '../../lib/team.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
-import fixtures from './prompts.fixtures.json';
+import fixtures from './prompts.fixtures.json' with { type: 'json' };
 import { apText, probSpec, readinessSpec, decSpec, fixAllSpec, envSpec, ownerPolicySpec, costSpec, emptySpec, actSpec, btnSpec, connJSON, promptCtx, agentTools, agtFor, type Problem } from './prompts.ts';
 import { scope, inScope, scopeLabel, showParam } from './scope.ts';
 import { contactLink } from './kit.ts';

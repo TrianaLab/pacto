@@ -46,7 +46,7 @@ describe('facts: every registered fact answers through one selector (conventions
 // CLI and MCP) and read with fact(key, scope), which takes no rows and no total; a HELD key counts a list one component
 // holds, through heldFigure in that one component only, so no second surface can count it another way.
 import { REGISTRY, type FactKey } from './facts.registry.ts';
-import served from './testdata/facts-keys.json';
+import served from './testdata/facts-keys.json' with { type: 'json' };
 describe('facts: one registry fact per figure (R10 S0, R11-01, round 13)', () => {
   const KEYS = Object.keys(REGISTRY) as FactKey[];
   const SRC2 = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts', '!./facts.registry.ts', '!./fact.svelte.ts', '!./shell/facts.ts', '!./builder/facts.ts'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;

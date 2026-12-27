@@ -45,7 +45,7 @@ it('links every compare through compareHref, never an address written by hand', 
 // R13-28 (RC94): a change's revision tag is worded by its kind: a removed operation was removed in a revision, never introduced
 import { stepTag } from './changes.ts';
 import { valuesOf } from '../../data/states.ts';
-import openapi from '../../../lib/generated/openapi.json';
+import openapi from '../../../lib/generated/openapi.json' with { type: 'json' };
 it('words the revision tag by the change kind, for every kind the compare answers', () => {
   const kinds = (openapi as unknown as { components: { schemas: Record<string, { properties: Record<string, { enum?: string[] }> }> } }).components.schemas['Fleet.CompareChange'].properties.type.enum!;
   expect(kinds.length).toBeGreaterThan(2);

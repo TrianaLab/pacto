@@ -2,7 +2,7 @@
 // real data never invent a model and never call an unknown fine.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-import fixtures from './iso.fixtures.json';
+import fixtures from './iso.fixtures.json' with { type: 'json' };
 import IsoStage from './IsoStage.svelte';
 import IsoModel from './IsoModel.svelte';
 import IsoMini from './IsoMini.svelte';
