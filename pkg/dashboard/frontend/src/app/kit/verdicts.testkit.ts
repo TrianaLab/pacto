@@ -1,8 +1,8 @@
 // The verdict detector (R15-forms, RC05), test-only: shared by kit/fields.arch.test.ts (no form judges a field itself) and
 // kit/fieldCheck.parity.test.ts (every editable form it finds shows the server's verdict). It reads the TypeScript program
 // of every module and component script, never a name.
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { parse } from 'svelte/compiler';
 import ts from 'typescript';
 
@@ -170,7 +170,7 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
   const REL = new Set([ts.SyntaxKind.LessThanToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanEqualsToken]);
   const tupleRoles = (t: ts.Type | undefined) => { const tt = t && (checker.isTupleType(t) ? ((t as ts.TypeReference).target as ts.TupleType) : undefined); return (tt?.labeledElementDeclarations ?? []).map((d) => (d && ts.isNamedTupleMember(d) ? d.name.text : '')); };
   const isRule = (n: ts.Node): n is ts.ArrayLiteralExpression => ts.isArrayLiteralExpression(n) && n.elements.length === 3 && tupleRoles(checker.getContextualType(n)).join() === 'field,failing,why';
-  // a value a verdict is made of: a flag, words, nothing, or a tuple of them (never an object a form reads data from)
+  // a value a verdict is made of: a flag, words, nothing or a tuple of them (never an object a form reads data from)
   const verdictLike = (t: ts.Type): boolean => (t.isUnion() ? t.types.every(verdictLike) : checker.isTupleType(t) ? true : !!(t.flags & (ts.TypeFlags.BooleanLike | ts.TypeFlags.StringLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void | ts.TypeFlags.Never)));
   // a value compared for equality is a value, never a verdict ('not_affected' === status)
   const EQ = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
@@ -769,3 +769,21 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
 
 // every module and component of the app, never a test, a test kit or a declaration
 export const allSrc = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? allSrc(join(d, e.name)) : /\.(ts|svelte)$/.test(e.name) && !/\.(test|typetest|spec|testkit)\.ts$|\.d\.ts$/.test(e.name) ? [join(d, e.name)] : []));
+
+// kitOf: the app's modules a probe needs to type-check, found by what its code imports (transitively), never named: every
+// relative import of each given source that resolves to a file of the app, read once; the given sources themselves are
+// never added again
+export function kitOf(given: { path: string; src: string }[]): { path: string; src: string }[] {
+  const out = new Map<string, string>(), have = new Set(given.map((g) => g.path));
+  const visit = (path: string, src: string) => {
+    for (const m of src.matchAll(/(?:from|import)\s*['"](\.{1,2}\/[^'"]+)['"]/g)) {
+      const f = resolve(dirname(path), m[1]);
+      if (have.has(f) || out.has(f) || !f.startsWith(SRCDIR) || !existsSync(f) || !/\.(ts|svelte)$/.test(f)) continue;
+      const text = readFileSync(f, 'utf8');
+      out.set(f, text);
+      visit(f, text);
+    }
+  };
+  for (const g of given) visit(g.path, g.src);
+  return [...out].map(([path, src]) => ({ path, src }));
+}

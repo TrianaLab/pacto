@@ -185,6 +185,7 @@ jobs:
               - 'pkg/openapi/**'
               - 'pkg/orgindex/**'
               - 'pkg/publish/**'
+              - 'pkg/prereq/**'
               - 'pkg/readiness/**'
               - 'pkg/refusal/**'
               - 'pkg/runrecord/**'
@@ -275,6 +276,7 @@ jobs:
               - 'internal/cli/delivery*.go'
               - 'internal/cli/publish.go'
               - 'pkg/publish/**'
+              - 'pkg/prereq/**'
               # The composed remote MCP server, the token exchange and review
               # behind it and the dashboard's bind rule: the kind identity phase
               # drives them as a person and an agent.

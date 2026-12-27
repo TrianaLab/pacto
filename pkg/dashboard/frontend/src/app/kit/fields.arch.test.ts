@@ -84,7 +84,7 @@ it('the detector reads the roles, never the names', () => {
 
 // The verdict detector (verdicts.testkit.ts): a verdict site is the failing slot of a rule tuple, an aria-invalid, a use:form
 // result or a validation()/formResult() call; see the test kit for how it follows each one.
-import { verdictHits, allSrc, SRCDIR } from './verdicts.testkit.ts';
+import { verdictHits, allSrc, SRCDIR, kitOf } from './verdicts.testkit.ts';
 
 it('no form computes a verdict of its own: no regex, range or length decides a field (R15-forms)', () => {
   const { hits, sites } = verdictHits(allSrc(SRCDIR).map((p) => ({ path: p, src: readFileSync(p, 'utf8') })));
@@ -156,8 +156,7 @@ it('every field verdict is proven to come from the one validator: a FieldCheck, 
 }, 120_000);
 
 it('the provenance detector reads roles, never names', () => {
-  const KIT = ['kit/fieldCheck.svelte.ts', 'kit/validation.ts', 'kit/keep.ts', 'data/errors.ts', 'data/flows/reads.ts'].map((f) => ({ path: join(SRCDIR, 'app', f), src: readFileSync(join(SRCDIR, 'app', f), 'utf8') }));
-  const run = (src: string) => verdictHits([...KIT, { path: join(SRCDIR, 'app', 'views', 'probe.svelte'), src }]).unproven.map((h) => h.what);
+  const run = (src: string) => { const probe = { path: join(SRCDIR, 'app', 'views', 'probe.svelte'), src }; return verdictHits([...kitOf([probe]), probe]).unproven.map((h) => h.what); };
   const head = `<script lang="ts">import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; import { validation, required, form } from '../kit/validation.ts'; let x = $state('');`;
   // a FieldCheck under any name, and required(), are proven
   expect(run(`${head} const anyName = new FieldCheck(() => ruleCheck('name', 'cluster', x, 'n')); const v = $derived(validation([...anyName.rules, required('n', x, 'a name')]));</script><div use:form={v}><input aria-invalid={v.invalid('n')}></div>`)).toEqual([]);
@@ -185,9 +184,8 @@ it('the provenance detector reads roles, never names', () => {
 // aria-invalid, a fieldResult(), a validation() rule) carries a verdict, and the parent must hand it a FieldCheck's or a
 // plan's answer; a prop the child hands a server call is data, and so is a field's name
 it('the provenance detector follows a verdict handed to a child component, by role', () => {
-  const KIT = ['kit/fieldCheck.svelte.ts', 'kit/validation.ts', 'kit/keep.ts', 'data/errors.ts', 'data/flows/reads.ts', 'data/blockFlow.svelte.ts'].map((f) => ({ path: join(SRCDIR, 'app', f), src: readFileSync(join(SRCDIR, 'app', f), 'utf8') }));
   const child = { path: join(SRCDIR, 'app', 'views', 'Kid.svelte'), src: `<script lang="ts">import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; let { anyName = null, who = '', label = 'x' }: { anyName?: { code: string; path: string; message: string }[] | null; who?: string; label?: string } = $props(); const g = anyName; const fc = new FieldCheck(() => (g ? () => Promise.resolve(g) : ruleCheck('name', 'team', who, 'v')));</script><input aria-invalid={fc.invalid(label)}>` };
-  const run = (parent: string) => verdictHits([...KIT, child, { path: join(SRCDIR, 'app', 'views', 'Dad.svelte'), src: parent }]).unproven.map((h) => h.what);
+  const run = (parent: string) => { const dad = { path: join(SRCDIR, 'app', 'views', 'Dad.svelte'), src: parent }; return verdictHits([...kitOf([child, dad]), child, dad]).unproven.map((h) => h.what); };
   const head = `<script lang="ts">import Kid from './Kid.svelte'; import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; import { createBlockFlow } from '../data/blockFlow.svelte.ts'; let v = $state('');`;
   // refusals the parent made itself are a client verdict, whatever the prop is called
   expect(run(`${head} const mine = $derived(v ? [] : [{ code: 'ParameterRequired', path: 'v', message: 'fill it in' }]);</script><Kid anyName={mine} />`)).toEqual(['Kid anyName={mine}']);
@@ -205,9 +203,8 @@ it('the provenance detector follows a verdict handed to a child component, by ro
 // H3: a verdict of any shape is followed by role, whatever it is called: words a child shows as the reason its confirm is
 // off (offWhy's why), what a field's error line draws (class ferr, data-ferr), and a verdict a child binds out to its host
 it('the provenance detector follows every verdict shape by role: a confirm\'s reason, an error line, a bound verdict (H3)', () => {
-  const KIT = ['kit/fieldCheck.svelte.ts', 'kit/validation.ts', 'kit/keep.ts', 'kit/kit.ts', 'data/errors.ts', 'data/flows/reads.ts', 'data/blockFlow.svelte.ts'].map((f) => ({ path: join(SRCDIR, 'app', f), src: readFileSync(join(SRCDIR, 'app', f), 'utf8') }));
   const gate = { path: join(SRCDIR, 'app', 'views', 'Gate.svelte'), src: `<script lang="ts">import { offWhy } from '../kit/kit.ts'; let { stop = '', what = '' }: { stop?: string; what?: string } = $props(); const why = $derived(offWhy([stop, stop], [!what, 'Name it first.']));</script><button class="btn primary" disabled={!!why}>Publish {what}</button><span>{why}</span>` };
-  const run = (path: string, src: string, more: { path: string; src: string }[] = []) => verdictHits([...KIT, gate, ...more, { path: join(SRCDIR, 'app', 'views', path), src }]).unproven.map((h) => h.what);
+  const run = (path: string, src: string, more: { path: string; src: string }[] = []) => { const probe = { path: join(SRCDIR, 'app', 'views', path), src }; return verdictHits([...kitOf([gate, ...more, probe]), gate, ...more, probe]).unproven.map((h) => h.what); };
   const head = `<script lang="ts">import Gate from './Gate.svelte'; import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; import { validation, required } from '../kit/validation.ts'; import { createBlockFlow } from '../data/blockFlow.svelte.ts'; let v = $state('');`;
   // a reason handed to a child that shows it as its confirm's reason: the host's own words are a verdict, whatever the
   // prop is called; the server's answer or a presence rule's (required()) words are proven; what it names (what) is data
@@ -231,8 +228,7 @@ it('every field whose input reaches a write or a plan takes its error from the o
 }, 120_000);
 
 it('the region detector finds a write form by role: bind:value into the change a flow plans, never by a name (H4)', () => {
-  const KIT = ['kit/fieldCheck.svelte.ts', 'kit/validation.ts', 'kit/keep.ts', 'data/errors.ts', 'data/flows/reads.ts', 'data/blockFlow.svelte.ts', 'data/write.ts', 'data/draftStore.ts'].map((f) => ({ path: join(SRCDIR, 'app', f), src: readFileSync(join(SRCDIR, 'app', f), 'utf8') }));
-  const run = (src: string) => verdictHits([...KIT, { path: join(SRCDIR, 'app', 'views', 'AnyName.svelte'), src }]).regions.map((r) => `${r.what} ${r.bound}`);
+  const run = (src: string) => { const probe = { path: join(SRCDIR, 'app', 'views', 'AnyName.svelte'), src }; return verdictHits([...kitOf([probe]), probe]).regions.map((r) => `${r.what} ${r.bound}`); };
   const head = `<script lang="ts">import { FieldCheck, ruleCheck } from '../kit/fieldCheck.svelte.ts'; import { createBlockFlow } from '../data/blockFlow.svelte.ts'; let to = $state(''); let q = $state('');`;
   // a field bound into the change a flow plans is a write form's field: unbound it is caught, bound to a check it passes
   expect(run(`${head} const flow = createBlockFlow(() => [{ kind: 'service', name: 'a', edit: { range: to.trim() } }]);</script><input bind:value={to}><input bind:value={q}>`)).toEqual(['<input> false']);
