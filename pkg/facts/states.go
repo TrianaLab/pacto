@@ -120,11 +120,31 @@ var States = map[string]map[string]Meaning{
 	// one of Pacto's own Stages: verified, or not verified yet
 	"pactoStage.verified": {"true": m("ok", "verified"), "false": m("unknown", "not verified yet")},
 	// a claim's provider version against the range the service accepts (Dep.rangeStatus)
-	"range.status": {"in-range": m("", "", "inside"), "out-of-range": m("", "", "outside")},
+	"range.status": {"in-range": m("ok", "", "inside"), "out-of-range": m("warn", "", "outside")},
+	// the line to a claimed provider as its range reads: outside warns, unknown is unknown, inside or unread draws plain
+	"range.edge": {"out-of-range": m("warn", ""), "unknown": m("unknown", ""), "*": m("none", ""), "": m("none", "")},
 	// a declared claim's range verdict (fleet DeclaredClaim.RangeStatus): its word, and which side of the range it reads
 	"claim.rangeStatus": {"satisfied": m("", "fits", "inRange"), "unsatisfied": m("", "does not fit", "outOfRange"), "*": m("", "fit unknown"), "": m("", "fit unknown")},
 	// a promotion History lists, by its outcome
-	"promotion.outcome": {"verified": m("ok", "", "verified")},
+	"promotion.outcome": {
+		"verified": m("ok", "", "verified"), "unverified": m("warn", ""), "failed": m("err", ""), "refused": m("err", ""), "*": m("unknown", ""), "": m("unknown", ""),
+	},
+	// a consumer's lane in a change's impact: its compatibility verdict, or what an event does to it (breaks or not)
+	"consumer.compatibilityVerdict": {"incompatible": m("inc", ""), "compatible": m("ok", ""), "*": m("unk", ""), "": m("unk", "")},
+	"consumer.effect":               {"breaks": m("inc", ""), "*": m("unk", ""), "": m("unk", "")},
+	// a station of a change's path where it is now, by the change's word (operation.outcome's, or waiting)
+	"station.state": {"failed": m("err", ""), "done": m("ok", ""), "waiting": m("wait", ""), "*": m("run", ""), "": m("run", "")},
+	// a repository's CI plan, and a run record's gate verdict: clear passes, blocked refuses
+	"ciPlan.verdict": {"clear": m("ok", ""), "blocked": m("err", ""), "*": m("unknown", ""), "": m("unknown", "")},
+	// a revision on a service's history by its class
+	"revision.class": {"breaking": m("err", ""), "held": m("warn", ""), "unknown": m("unknown", ""), "potential": m("unknown", ""), "*": m("ok", ""), "": m("ok", "")},
+	// where an affected revision runs, on the vulnerability ring: in production is a problem, anywhere else a warning
+	"affected.where": {"production": m("err", ""), "*": m("warn", ""), "": m("warn", "")},
+	// a contract section's completeness (declared, missing) and a capability's check by its producer
+	"completeness.section": {"missing": m("warn", "", "gap"), "declared": m("ok", "")},
+	"capability.check":     {"covered": m("ok", "covered"), "failing": m("err", "reported absent"), "*": m("unknown", "unknown"), "": m("unknown", "unknown")},
+	// a gate row of a checklist that is neither passed nor failed: accepted past (unknown) and not run on this Stage (pending)
+	"checkRow.state": {"accepted": m("unknown", "?"), "none": m("unknown", "○")},
 	// RC06: every state word the dashboard words, tones or draws a glyph for is here, so no page keeps its own table.
 	// a status tone itself, as a reader sees it: its glyph, its word in a sentence, its compliance word and the palette
 	// colour a drawing strokes it in (an unlisted tone draws as unknown, never ok)

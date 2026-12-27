@@ -8,6 +8,7 @@ import { api, isServiceDetail, type ProductImpact, type HistoryWindow, type Revi
 import { readRecent, rememberRecent, landedOf } from '../../../lib/changeCheck.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { toneOf } from '../states.ts';
 import { lastVisit } from '../../../lib/lastVisit.ts';
 
 type Ref = components['schemas']['ProductRef'];
@@ -132,8 +133,8 @@ export function tallyOf(imp: ProductImpact): Tally {
 }
 // One consumer's lane: what the answer says about it, with unknown for anything it cannot affirm.
 export function verdictOf(c: Consumer, event: boolean): 'inc' | 'unk' | 'ok' {
-  if (event) return c.effect === 'breaks' ? 'inc' : 'unk';
-  return c.compatibilityVerdict === 'incompatible' ? 'inc' : c.compatibilityVerdict === 'compatible' ? 'ok' : 'unk';
+  // the lane is the server's (pkg/facts States consumer.effect, consumer.compatibilityVerdict, RC06)
+  return (event ? toneOf('consumer.effect', c.effect) : toneOf('consumer.compatibilityVerdict', c.compatibilityVerdict)) as 'inc' | 'unk' | 'ok';
 }
 
 // The Check a change list: with nothing typed, the services this browser checked lately; with a name, the services whose

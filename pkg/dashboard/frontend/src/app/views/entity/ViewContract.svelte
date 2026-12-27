@@ -1,5 +1,6 @@
 <script lang="ts">
   import FactList from '../../kit/FactList.svelte';
+  import { is, toneOf, wordOf, glyphOf } from '../../data/states.ts';
   import { keyedRow, checkedRow } from '../../data/factRows.ts';
   import { figAttrs } from '../../data/figures.ts';
   import Empty from '../../kit/Empty.svelte';
@@ -58,7 +59,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
     return { ver, state, targets: run.length ? run : ver === v.version ? v.targets : [], note: `Revision ${ver} of ${v.name}: ${ver === v.version ? 'the running version' : run.length ? 'still runs on some targets' : 'not running anywhere'}. Providers on the right, consumers on the left, the offerings it declares behind, its Stages and targets in front.` }; });
   const anyQ = (...ks: string[]) => ks.some((k) => p.get(k));
   // one drill per cause: every gap opens the same story, so only the first gap's glyph carries it (two 24 px marks in a row overlap)
-  const firstGap = $derived(m.completeness.find(([, s]) => s === 'missing')?.[0]);
+  const firstGap = $derived(m.completeness.find(([, s]) => is('completeness.section', s, 'gap'))?.[0]);
   const opi = $derived(p.get('opi') || ''), opq = $derived((p.get('opq') || '').toLowerCase()), opm = $derived(p.get('opm') || '');
   const opsF = $derived(m.operations.filter((o) => (!opi || o.iface === opi) && (!opm || (opm === 'mutating' ? o.mutating : o.method === opm)) && (!opq || `${o.method} ${o.path} ${o.summary}`.toLowerCase().includes(opq))));
   // the lead names the services it needs; an offering it claims is infrastructure, not a provider to select
@@ -80,7 +81,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
     lt: 'Offers', rt: 'Needs',
     // Focus caps each side itself: +N more opens the rest in the drawing's own panel
     left: m.ifaces.map((i) => ({ label: i.name, sub: `${i.type} · ${i.ops == null ? 'operations unknown' : plural(i.ops, 'operation')}`, tone: i.ops == null ? 'unknown' : 'ok', edge: { label: i.visibility } })),
-    right: svcDeps.map((d): FocusNode => d.ext ? { label: d.name, sub: 'external system', tone: 'reference', ent: 'ext:' + d.name, edge: { label: `${d.required ? 'required' : 'optional'} · external`, style: d.required ? 'solid' : 'dash' } } : { label: d.name, sub: d.rangeStatus.replace(/-/g, ' '), tone: d.rangeStatus === 'out-of-range' ? 'warn' : d.rangeStatus === 'in-range' ? 'ok' : 'unknown', ent: 'svc:' + d.name, href: detailHref('svc', d.name), edge: { label: `${d.required ? '' : 'optional · '}${d.compatibility ? 'accepts ' + d.compatibility : 'declared'}`, style: d.required ? 'solid' : 'dash', tone: d.rangeStatus === 'out-of-range' ? 'warn' : d.rangeStatus === 'unknown' ? 'unknown' : 'none', pk: d.rangeStatus === 'out-of-range' ? `range:${m.name}:${d.name}` : undefined } }),
+    right: svcDeps.map((d): FocusNode => d.ext ? { label: d.name, sub: 'external system', tone: 'reference', ent: 'ext:' + d.name, edge: { label: `${d.required ? 'required' : 'optional'} · external`, style: d.required ? 'solid' : 'dash' } } : { label: d.name, sub: d.rangeStatus.replace(/-/g, ' '), tone: toneOf('range.status', d.rangeStatus), ent: 'svc:' + d.name, href: detailHref('svc', d.name), edge: { label: `${d.required ? '' : 'optional · '}${d.compatibility ? 'accepts ' + d.compatibility : 'declared'}`, style: d.required ? 'solid' : 'dash', tone: toneOf('range.edge', d.rangeStatus), pk: d.rangeStatus === 'out-of-range' ? `range:${m.name}:${d.name}` : undefined } }),
   });
   // RC12 (lane factunion): a caption counts only what the body under it lists. These folds list the revision's own read
   // (client-filtered), so their captions name what they hold in words and each count stands with the list that pages it
@@ -131,7 +132,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> <FactFig f={C('errors')} />. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
 <Fig question="What does {m.name} {m.version} offer, and what does it need?" {answer}>
   <Focus {spec} />
-  {#snippet aside()}<ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={s === 'missing' && k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span><a href="#{SEC[k] ?? 'c-fields'}">{secName(k)}</a> <span class="more">{s}</span></li>{/each}</ul><p class="more">Each section above says whether the contract declares it. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}
+  {#snippet aside()}<ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{toneOf('completeness.section', s)}" data-drill={is('completeness.section', s, 'gap') && k === firstGap ? `gap:${m.name}` : undefined}>{glyphOf(toneOf('completeness.section', s))}</span><a href="#{SEC[k] ?? 'c-fields'}">{secName(k)}</a> <span class="more">{s}</span></li>{/each}</ul><p class="more">Each section above says whether the contract declares it. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}
 </Fig>
 {#if m.svc && rev}<Fig cls="fig-fleet" question="What is around {m.name} {m.version}?" answer="The services that call it and the ones it calls, with this revision at the centre."><FleetMap svc={m.svc} revision={rev} scope={scopeQuery()} /></Fig>{/if}
 {#if m.hread}<HistorySection name={m.name} read={m.hread} curVer={m.version} focus={m.current ? [] : [m.version]} />{/if}
@@ -170,7 +171,7 @@ import { signatureTone, envCheckWord, acceptanceTone, checkStage } from '../../d
   <Fold id="c-runtime" title="Workload, state and capabilities" summary="{m.workload || 'no workload'} declared · {m.observed.join(', ') || 'no target'} observed · state {m.state?.type ?? 'not declared'}">
     <dl class="kvg"><dt>workload <Pmk prov="declared" /></dt><dd>{m.workload || 'not declared'} <span class="more">declared</span> · {m.observed.join(', ') || 'no target reports it'} <span class="more">observed</span></dd>
     <dt>state <Pmk prov="declared" /></dt><dd>{persistenceSaid(m.state)}</dd></dl>
-    <h3 class="h4">Capabilities</h3>{#if m.capabilities.length}<ul class="rows">{#each m.capabilities as c, i (i)}<li><span class="t1">{c.type}{c.ref ? ' ' + c.ref : ''}</span><span class="more">{c.binding ? `binding ${c.binding}` : c.producer ? 'checked by ' + c.producer : 'no producer reports it'}</span><span class="r"><Sw status={c.check === 'covered' ? 'ok' : c.check === 'failing' ? 'err' : 'unknown'} word={c.check === 'covered' ? 'covered' : c.check === 'failing' ? 'reported absent' : 'unknown'} /></span></li>{/each}</ul>{:else}<p class="more">The contract declares no capability.</p>{/if}
+    <h3 class="h4">Capabilities</h3>{#if m.capabilities.length}<ul class="rows">{#each m.capabilities as c, i (i)}<li><span class="t1">{c.type}{c.ref ? ' ' + c.ref : ''}</span><span class="more">{c.binding ? `binding ${c.binding}` : c.producer ? 'checked by ' + c.producer : 'no producer reports it'}</span><span class="r"><Sw status={toneOf('capability.check', c.check)} word={wordOf('capability.check', c.check)} /></span></li>{/each}</ul>{:else}<p class="more">The contract declares no capability.</p>{/if}
   </Fold>
   <Fold id="c-prov" title="Provenance, signature and SBOM" summary="{P.sig?.status ?? 'unknown'} · {P.referrers ? factSaid(RF) : 'referrers unavailable'} · {P.sbom ? `SBOM ${fmt(P.sbom.packages)} packages` : 'no SBOM'}">
     <div class="flow"><Station name="signature" sub="{P.sig?.status ?? 'unknown'}{P.sig?.source ? ' · source ' + P.sig.source : ''}" state={signatureTone(P.sig?.status)} /><span class="arrow"></span><Station name="owner right" sub={P.ownerRight ? (P.ownerRight.allowed ? 'the signer may publish for this owner' : P.ownerRight.message || 'signer lacks the owner right') : 'not checked'} state={P.ownerRight ? (P.ownerRight.allowed ? 'ok' : 'err') : 'unknown'} /></div>

@@ -79,6 +79,17 @@
       "rank": 3
     }
   },
+  "affected.where": {
+    "": {
+      "tone": "warn"
+    },
+    "*": {
+      "tone": "warn"
+    },
+    "production": {
+      "tone": "err"
+    }
+  },
   "attention.category": {
     "adoption": {
       "word": "No CI connected"
@@ -377,6 +388,24 @@
       "word": "Published, not running here yet"
     }
   },
+  "capability.check": {
+    "": {
+      "tone": "unknown",
+      "word": "unknown"
+    },
+    "*": {
+      "tone": "unknown",
+      "word": "unknown"
+    },
+    "covered": {
+      "tone": "ok",
+      "word": "covered"
+    },
+    "failing": {
+      "tone": "err",
+      "word": "reported absent"
+    }
+  },
   "chain.badge": {
     "invalid": {
       "tone": "err",
@@ -421,6 +450,16 @@
       "word": "potentially breaking"
     }
   },
+  "checkRow.state": {
+    "accepted": {
+      "tone": "unknown",
+      "word": "?"
+    },
+    "none": {
+      "tone": "unknown",
+      "word": "○"
+    }
+  },
   "checkStage.status": {
     "": {
       "tone": "err",
@@ -455,6 +494,20 @@
       "word": "unverified"
     }
   },
+  "ciPlan.verdict": {
+    "": {
+      "tone": "unknown"
+    },
+    "*": {
+      "tone": "unknown"
+    },
+    "blocked": {
+      "tone": "err"
+    },
+    "clear": {
+      "tone": "ok"
+    }
+  },
   "claim.rangeStatus": {
     "": {
       "word": "fit unknown"
@@ -485,6 +538,17 @@
     "removed": {
       "is": [
         "removed"
+      ]
+    }
+  },
+  "completeness.section": {
+    "declared": {
+      "tone": "ok"
+    },
+    "missing": {
+      "tone": "warn",
+      "is": [
+        "gap"
       ]
     }
   },
@@ -650,6 +714,31 @@
       "is": [
         "fails"
       ]
+    }
+  },
+  "consumer.compatibilityVerdict": {
+    "": {
+      "tone": "unk"
+    },
+    "*": {
+      "tone": "unk"
+    },
+    "compatible": {
+      "tone": "ok"
+    },
+    "incompatible": {
+      "tone": "inc"
+    }
+  },
+  "consumer.effect": {
+    "": {
+      "tone": "unk"
+    },
+    "*": {
+      "tone": "unk"
+    },
+    "breaks": {
+      "tone": "inc"
     }
   },
   "decisionGates.state": {
@@ -1130,6 +1219,21 @@
     }
   },
   "promotion.outcome": {
+    "": {
+      "tone": "unknown"
+    },
+    "*": {
+      "tone": "unknown"
+    },
+    "failed": {
+      "tone": "err"
+    },
+    "refused": {
+      "tone": "err"
+    },
+    "unverified": {
+      "tone": "warn"
+    },
     "verified": {
       "tone": "ok",
       "is": [
@@ -1193,13 +1297,29 @@
       ]
     }
   },
+  "range.edge": {
+    "": {
+      "tone": "none"
+    },
+    "*": {
+      "tone": "none"
+    },
+    "out-of-range": {
+      "tone": "warn"
+    },
+    "unknown": {
+      "tone": "unknown"
+    }
+  },
   "range.status": {
     "in-range": {
+      "tone": "ok",
       "is": [
         "inside"
       ]
     },
     "out-of-range": {
+      "tone": "warn",
       "is": [
         "outside"
       ]
@@ -1256,6 +1376,26 @@
       "is": [
         "unknown"
       ]
+    }
+  },
+  "revision.class": {
+    "": {
+      "tone": "ok"
+    },
+    "*": {
+      "tone": "ok"
+    },
+    "breaking": {
+      "tone": "err"
+    },
+    "held": {
+      "tone": "warn"
+    },
+    "potential": {
+      "tone": "unknown"
+    },
+    "unknown": {
+      "tone": "unknown"
     }
   },
   "scan.status": {
@@ -1487,6 +1627,23 @@
       "is": [
         "holds"
       ]
+    }
+  },
+  "station.state": {
+    "": {
+      "tone": "run"
+    },
+    "*": {
+      "tone": "run"
+    },
+    "done": {
+      "tone": "ok"
+    },
+    "failed": {
+      "tone": "err"
+    },
+    "waiting": {
+      "tone": "wait"
     }
   },
   "status.part": {

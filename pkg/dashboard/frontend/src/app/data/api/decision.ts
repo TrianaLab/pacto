@@ -13,7 +13,7 @@ import { dayTwo } from '../../kit/human.ts';
 import { fails } from '../verdict.ts';
 import { statusSaid, servedStatus, type Resolved } from '../status.ts';
 import { opHeld, opConcluded } from '../write.ts';
-import { is, wordOf } from '../states.ts';
+import { is, toneOf, wordOf } from '../states.ts';
 import { approvalLine, teamsOf } from '../approvalRule.ts';
 import { readEnvironments } from './fleet.ts';
 import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryOperation, type DeliveryBlame, type DeliveryLifecycle, type DeliveryCaller, type DeliveryTrust, type DeliveryProgress } from '../../../lib/api.ts';
@@ -108,7 +108,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // "Where is it now?" and its impact is its own target, never a promotion's
   const oneOff = !raise && !/\/(promote|rollback|override)$/.test(type);
   const target = op.spec.params?.restore?.configuration || op.spec.params?.claim || '';
-  const where = oneOff ? [] : path.map((r, k): Station => ({ name: r, sub: r === where0 ? here : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (gone ? 'pending' : st === 'failed' ? 'err' : st === 'done' ? 'ok' : waiting ? 'wait' : 'run') : k < ri ? 'ok' : 'pending' }));
+  const where = oneOff ? [] : path.map((r, k): Station => ({ name: r, sub: r === where0 ? here : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (gone ? 'pending' : toneOf('station.state', st) as Station['state']) : k < ri ? 'ok' : 'pending' }));
   // RC10: who it reaches is the server's one set, the step evaluation's (or, unread, the inbox item's, the same set)
   const consumers = (more.step ? more.step.consumers : more.item?.consumers) ?? null;
   const cw = consumerWords(raise, consumers);

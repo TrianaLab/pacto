@@ -479,9 +479,13 @@ export function dataSummary(stores: readonly Store[] | null, order: readonly str
   const shown = worst.slice(0, 3).map((s) => `${s.name}: ${statusLine(s, order)}`), more = stores.length - shown.length;
   return { text: `${shown.join(' · ')}${more > 0 ? ` · ${more} more` : ''}`, tone: worst[0].tone };
 }
-// cold test 14 C5: the tone of a store from where its provider says it stands (lw) and its backup status (s): Ready is
-// green; a failed or missing backup speaks over it, a backup still on its way never does
-export const storeTone = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store['tone'] => (lw === 'Problem' || s.tone === 'err' ? 'err' : s.tone === 'warn' ? 'warn' : lw === 'Creating' ? 'wait' : lw === 'Ready' ? 'ok' : s.status ? s.tone : 'wait');
+// cold test 14 C5: the tone of a store from where its provider says it stands (lw, toned by the server: pkg/facts States
+// provisioning.phase, RC06) and its backup status (s): Ready is green; a failed or missing backup speaks over it, a backup
+// still on its way never does; a phase the server tones nothing reads by its backup
+export const storeTone = (lw: string, s: Pick<Store, 'status' | 'tone'>): Store['tone'] => {
+  const p = toneOf('provisioning.phase', lw, '') as Store['tone'] | '';
+  return p === 'err' || s.tone === 'err' ? 'err' : s.tone === 'warn' ? 'warn' : p || (s.status ? s.tone : 'wait');
+};
 // cold test 14 C9: the version a box comes in is the newest (never "arrives with", which the copy lint holds as stub copy) (a newer publish replaces one that waits), and the one it
 // was added in is said apart when older; every status line of a box says it this way
 export const arrivesWords = (version: string, added?: string) => { const v = releaseOf(version), a = added ? releaseOf(added) : ''; return a && a !== v ? `added in ${a}, it comes with ${v}` : `it comes with ${v}`; };

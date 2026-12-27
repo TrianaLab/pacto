@@ -6,7 +6,7 @@ import { humanText } from '../../kit/human.ts';
 import { teamKey } from './identity.ts';
 import { fails } from '../status.ts';
 import { opConcluded, opHeld } from '../write.ts';
-import { is, wordOf } from '../states.ts';
+import { is, toneOf, wordOf } from '../states.ts';
 import { operationName } from '../../kit/human.ts';
 import { markActed, unmarkActed, markSending, unmarkSending, sendingSaid, canvasHref } from '../attention.svelte.ts';
 export { sendingSaid };
@@ -133,8 +133,9 @@ export function outcomeOf(e: { outcome?: string; verification?: string }): Outco
   const o = e.outcome || '';
   return o === 'Succeeded' ? (e.verification === 'Verified' ? 'verified' : 'unverified') : o === 'Failed' || o === 'Errored' ? 'failed' : o === 'Rejected' ? 'refused' : (o.toLowerCase() as Outcome);
 }
-// the status tone of an outcome: ok verified, warn not verified, err failed or refused, unknown otherwise
-export const outcomeTone = (o: Outcome): string => (o === 'verified' ? 'ok' : o === 'unverified' ? 'warn' : o === 'failed' || o === 'refused' ? 'err' : 'unknown');
+// the status tone of an outcome, the server's (pkg/facts States promotion.outcome, RC06): ok verified, warn not verified,
+// err failed or refused, unknown otherwise
+export const outcomeTone = (o: Outcome): string => toneOf('promotion.outcome', o);
 export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: Outcome; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
 
 // stepGates (convergence round 3, item 9, RC10): the gates on one ladder step, as the server serves them (pkg/facts
@@ -501,10 +502,10 @@ export function historyOf(h: DeliveryHistory): HEntry[] {
     const repo = (e.to && h.repositories?.[e.to]) || '';
     // an autonomy change moves a level, not a digest: there is no reference to copy
     const dg = /^sha256:/.test(e.to || '') ? e.to! : '';
-    const outcome = outcomeOf(e);
+    const outcome = outcomeOf(e), tone = outcomeTone(outcome);
     out.push({
       at: localStamp(e.finished || e.applied || e.since || ''), text: `${svc}${ver ? ' ' + ver : ''} → ${env}`, svc, env, outcome,
-      by: e.actor || '', auto: e.actorClass === 'controller', ref: pullRef(repo, ver, dg), digest: dg, op: e.operation || '', cls: outcomeTone(outcome) === 'err' ? 'h-err' : outcome === 'unverified' ? 'h-warn' : '',
+      by: e.actor || '', auto: e.actorClass === 'controller', ref: pullRef(repo, ver, dg), digest: dg, op: e.operation || '', cls: tone === 'err' || tone === 'warn' ? `h-${tone}` : '',
       href: `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(env)}`,
     });
   }

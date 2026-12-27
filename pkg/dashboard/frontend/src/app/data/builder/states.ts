@@ -2,7 +2,7 @@
 // environment's box, a backup run, a preview phase or a prerequisite is, read here once from the word the server or the
 // one preview phase answered, so no builder view infers one state from another (facts.arch.test.ts 'derive').
 import type { Fact } from '../factRegistry.ts';
-import { is } from '../states.ts';
+import { is, toneOf } from '../states.ts';
 
 type Step = { status?: string; name?: string; ref?: string };
 // a publish set's step that published (with the name it published) or failed
@@ -13,7 +13,7 @@ export const stepFailed = (x: Step): boolean => x.status === 'failed';
 export const publishedRefs = (steps: readonly Step[] | null | undefined): [string, string][] => (steps ?? []).filter((x) => stepPublished(x) && !!x.ref).map((x) => [x.name!, x.ref!]);
 // a temporary environment's box as the drawing marks it: ready, failed or still unknown
 export type Tone = 'ok' | 'breaking' | 'unknown';
-export const boxTone = (b: { state?: string }): Tone => (b.state === 'ready' ? 'ok' : b.state === 'failed' ? 'breaking' : 'unknown');
+export const boxTone = (b: { state?: string }): Tone => toneOf('tone.iso', toneOf('previewBox.state', b.state)) as Tone;
 // a backup run kept, or not
 // runOk: a backup or restore run that succeeded; runArrives: a run still on its way (every run list reads these here)
 export const runOk = (r: { status?: string }) => r.status === 'succeeded';
