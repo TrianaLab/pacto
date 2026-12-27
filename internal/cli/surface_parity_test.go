@@ -760,6 +760,7 @@ const whyOrphan = "confirming that a lowered profile leaves managed objects unma
 func blockRows() []surfaceRow {
 	const why = "MCP plans and publishes over stdio and over an authenticated /mcp with 510-S10 P13b; the dashboard plans and publishes as the person, a shared one only from a subject in their view"
 	const whyKey = "covered by pacto_block_plan: a shared dashboard plans and publishes only from a subject the viewer's view shows, named as POST /api/fleet/declare names it; the CLI and MCP name the subject in the start"
+	const whyDraftBase = "browser only: a dashboard draft names the published version it was made on, and its plan notes DraftMoved when a newer one was published since; the CLI and pacto_block_plan plan the newest published version they read, with no draft kept apart"
 	const whyValuesYAML = "browser only: the dashboard's Code view sends the text a person edited, which the server reads as YAML; the CLI reads YAML files itself (--values) and pacto_block_plan takes values as a typed object"
 	const whyPub = "covered by pacto_block_publish: publish takes the change it planned again with the reviewed intent; MCP keeps its plans by intent digest, the CLI reads them from --plan"
 	const plan, pub = "POST /api/block/plan", "POST /api/block/publish"
@@ -867,6 +868,9 @@ func blockRows() []surfaceRow {
 			// R15-fields: the text an edited Code view holds, which the server reads; no client parses it
 			{"", "", plan + " body.valuesYaml", whyValuesYAML},
 			{"", "", pub + " body.valuesYaml", whyValuesYAML},
+			// R15-fields: the published version a dashboard draft was made on; its plan notes DraftMoved against a newer one
+			{"", "", plan + " body.base", whyDraftBase},
+			{"", "", pub + " body.base", whyDraftBase},
 			// R15-forms: the scopes Connect offers an applier source, which its plan answers held and free
 			{"", "", plan + " body.scopes", whyScopes},
 			{"", "", pub + " body.scopes", whyScopes},
@@ -944,9 +948,9 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", why+"; pacto_block_plan.start.upgrade_origin with no ref", "upgrade-origin"),
 		draftRows(whyOutput, whyKey),
 		body("", "", "POST /api/block/drafts/ask", "covered by pacto_block_plan: an agent's plan is kept as a pending draft; a person on the dashboard asks with the same change body as POST /api/block/plan",
-			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes", "values-yaml"),
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes", "values-yaml", "base"),
 		body("", "", "POST /api/block/drafts/ask/plan", "covered by pacto_block_plan: the dashboard previews an ask on top of the open draft with the same change body as POST /api/block/plan, and writes nothing",
-			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes", "values-yaml"),
+			"kind", "name", "action", "registry", "version", "owner", "start", "block", "values", "environments", "accept", "accept-vulnerability", "edit", "overlay", "language", "variables", "without", "service-key", "origin", "scopes", "values-yaml", "base"),
 		[]surfaceRow{{"block plan --without", "pacto_block_plan.without", plan + " body.without", why},
 			{"block publish --without", "", pub + " body.without", whyPub}},
 		[]surfaceRow{{"block plan --language", "pacto_block_plan.language", plan + " body.language", why},
