@@ -5,11 +5,10 @@
 // reason, never leaves it out.
 import { STARTER, type Starter } from '../api/arrives.ts';
 import type { Catalog, Off, Gp } from '../api/offerings.ts';
-import type { BlockDraftList } from '../../../lib/api.ts';
+import { api, type BlockDraftList } from '../../../lib/api.ts';
 import type { Fact } from '../factRegistry.ts';
 import { pendingAll, waits, sending, type Pending } from '../write.ts';
 import { running } from '../interaction.ts';
-import { covers, hostFor } from '../prereq.ts';
 import { FOUND_VERB } from '../flows/found.ts';
 
 // waiting (RC46, R11-07): the one list of what waits for review of kind, by name, with who it waits for: a proposal in the
@@ -48,26 +47,14 @@ export function catalogParts(cat: Catalog | null, drafts: BlockDraftList | null)
 
 export const FACT: Fact = { id: 'builder-catalog', kind: 'count', selector: 'data/builder/catalog.ts#catalogParts', read: 'fleetEntities', surfaces: ['data-bk-off', 'data-bk-found'] };
 
-// R12-07 (RC86): the one rule of which shared block the builder offers: one the registry holds (a published revision,
-// read from the block list: unknown when that list is cut) whose certificates cover every address the service would
-// answer at through it (the host rule, in each environment both run in). A gateway whose facts are still unread, whose
-// revision Pacto could not read or whose certificate fits none of the service's addresses is not offered: unknown never
-// reads as fits. The Add list, ?through= and every future shared-block entry read it.
-export type SharedFacts = { envs: readonly string[]; domains?: Readonly<Record<string, string>>; certs?: readonly string[] };
-// sharedWhy: why a shared block is not offered to svc ('' when it is): the one sentence its muted entry shows
-export function sharedWhy(svc: { name: string; envs: readonly string[] }, held: boolean, gw: SharedFacts | undefined): string {
-  if (!held) return 'not offered: the registry holds no published revision of it';
-  if (!gw?.certs || !gw.domains) return 'not offered yet: Pacto has not read its certificate and base domains';
-  const envs = svc.envs.filter((e) => !gw.envs.length || gw.envs.includes(e));
-  if (!envs.length) return `not offered: it runs in none of the environments ${svc.name} runs in`;
-  const miss = envs.map((e) => hostFor(svc.name, e, gw.domains![e] ?? '')).filter((h) => !h || !gw.certs!.some((c) => covers(c, h)));
-  if (!miss.length) return '';
-  const only = gw.certs.length ? `its certificate covers only ${gw.certs.join(', ')}` : 'it has no certificate';
-  return miss.some((h) => !h) ? 'not offered: it has no base domain where the service runs' : `not offered: ${only}, not ${miss.join(' or ')}`;
-}
-export const sharedFits = (svc: { name: string; envs: readonly string[] }, gw: SharedFacts | undefined): boolean => !sharedWhy(svc, true, gw);
-export function sharedOffered<T extends { n: string }>(cands: readonly T[], registry: Readonly<Record<string, string>>, facts: Readonly<Record<string, SharedFacts | undefined>>, svc: { name: string; envs: readonly string[] }): (T & { why: string })[] {
-  return cands.map((x) => ({ ...x, why: sharedWhy(svc, !!registry[x.n], facts[x.n]) }));
+// R12-07 (RC86), R15-fields: the one rule of which shared block the builder offers is the server's (GET /api/fleet/gateway-fit,
+// pkg/prereq SharedFit): one the registry holds (a published revision, read from the block list) whose certificates cover
+// every address the service would answer at through it. fits: the server's answer per gateway ('' offered, else why not;
+// absent while it is read). A gateway whose answer is still read is not offered: unknown never reads as fits.
+// gatewayFit: the server's answer for one shared gateway and the service it would route to ('' offered, else why not)
+export const gatewayFit = (svc: string, gateway: string, envs: readonly string[]): Promise<string> => api.fleetGatewayFit(svc, gateway, envs).then((r) => r.why ?? '');
+export function sharedOffered<T extends { n: string }>(cands: readonly T[], registry: Readonly<Record<string, string>>, fits: Readonly<Record<string, string | undefined>>): (T & { why: string })[] {
+  return cands.map((x) => ({ ...x, why: !registry[x.n] ? 'not offered: the registry holds no published revision of it' : fits[x.n] ?? 'not offered yet: Pacto is reading whether its certificate covers the service\'s addresses' }));
 }
 
 // R12-30 (RC37): the one list of what Pacto found that nobody offers, by kind, each kind with its one flow: a release

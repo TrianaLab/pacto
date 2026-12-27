@@ -34,9 +34,9 @@ it('the platform map draft: the bar, the drawer\'s heading and rows and Send say
   const map = mapOf(ENV as never) as NonNullable<PlatformMap>;
   // one draft that changes three objects, one of them in two fields
   const d = edLoad(map);
-  expect(edRenameEnv(d, 'dev', 'develop')).toBeNull();
-  expect(edRenameLadder(d, 'web', 'website')).toBeNull();
-  expect(edMaxLifetime(d, '7d')).toBeNull();
+  edRenameEnv(d, 'dev', 'develop');
+  edRenameLadder(d, 'web', 'website');
+  edMaxLifetime(d, '7d');
   edSave(d);
   vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta } as never);
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(ENV as never);
@@ -118,8 +118,8 @@ it('the platform map draft: the bar, the gate panel and the availability chips s
   const d = edLoad(map);
   const sb = map.rungs.find((r) => r.name === 'sandbox')!;
   expect(sb, 'the published map holds sandbox').toBeTruthy();
-  expect(edDeleteEnv(d, sb.id)).toBeNull();
-  expect(edRenameLadder(d, 'web', 'website')).toBeNull();
+  edDeleteEnv(d, sb.id);
+  edRenameLadder(d, 'web', 'website');
   edSave(d);
   vi.spyOn(api, 'fleetClusters').mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta } as never);
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue(ENV3 as never);

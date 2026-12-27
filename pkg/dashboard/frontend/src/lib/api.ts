@@ -752,6 +752,9 @@ export const api = {
    *  service plan's prerequisites answer; delivered: it already runs there. */
   fleetPrerequisites: (service: string, o: { revision?: string; environments?: readonly string[]; delivered?: boolean } = {}): Promise<JSON200<'fleet-prerequisites'>> =>
     unwrap(client.GET('/api/fleet/prerequisites', { params: { query: { service, ...(o.revision ? { revision: o.revision } : {}), ...(o.environments?.length ? { environments: [...o.environments] } : {}), ...(o.delivered ? { delivered: true } : {}) } } })),
+  /** Whether a shared gateway is offered to a service that runs in environments: why not, or '' when it is (pkg/prereq SharedFit). */
+  fleetGatewayFit: (service: string, gateway: string, environments: readonly string[]): Promise<JSON200<'fleet-gateway-fit'>> =>
+    unwrap(client.GET('/api/fleet/gateway-fit', { params: { query: { service, gateway, ...(environments.length ? { environments: [...environments] } : {}) } } })),
   /** Lists the pending drafts agents planned over /mcp, newest first; each unsigned, never applied. */
   // every listing records each draft's author (draftAuthors), so Withdraw is asked of its author wherever it is drawn (R12-10)
   blockDrafts: (query: operations['block-drafts']['parameters']['query'] = {}): Promise<BlockDraftList> =>

@@ -29,7 +29,7 @@
   import { rowKeys } from '../../data/factRows.ts';
   import { readPending, staleBase, publishedVersion } from '../../data/builder/drafts.ts';
   import { identity } from '../../kit/human.ts';
-  import { waitingOfferings, sharedOffered } from '../../data/builder/catalog.ts';
+  import { waitingOfferings, sharedOffered, gatewayFit } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import Act from '../../kit/Act.svelte';
@@ -1178,7 +1178,10 @@
   // R12-07 (RC86): a shared gateway is offered only when the registry holds it and its certificate covers the service's
   // addresses (data/builder/catalog.ts sharedOffered); a candidate that does not fit is neither a route nor a call here
   const gwCands = $derived(svcs.filter((x) => x.gw)), plainSvcs = $derived(svcs.filter((x) => !x.gw));
-  const gwAll = $derived(sharedOffered(gwCands, refs, gwFacts, { name: scope, envs: runsIn }).map((x) => (fact('registry.held', { object: x.n }).state === 'known' ? x : { ...x, why: 'not offered yet: Pacto is reading what the registry holds' })));
+  // the server's answer per candidate (GET /api/fleet/gateway-fit), read again when the service's name or environments move
+  let gwFits = $state<Record<string, string | undefined>>({});
+  $effect(() => { const svc = scope, envs = [...runsIn], names = gwCands.map((x) => x.n); let on = true; untrack(() => { gwFits = {}; for (const n of names) void gatewayFit(svc, n, envs).then((why) => { if (on) gwFits = { ...gwFits, [n]: why }; }, () => {}); }); return () => { on = false; }; });
+  const gwAll = $derived(sharedOffered(gwCands, refs, gwFits).map((x) => (fact('registry.held', { object: x.n }).state === 'known' ? x : { ...x, why: 'not offered yet: Pacto is reading what the registry holds' })));
   // one not offered stays out of reach, listed muted with its reason under Show not offered here, as every muted entry is
   const gwSvcs = $derived(gwAll.filter((x) => !x.why || showMuted));
   const mutedN = $derived(palette.some((p) => p.muted) || gwAll.some((x) => !!x.why));

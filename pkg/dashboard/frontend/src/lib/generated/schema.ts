@@ -1388,6 +1388,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fleet/gateway-fit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a shared gateway is offered to a service
+         * @description Whether a shared gateway is offered to a service that runs in the given environments: why not, in words, or empty when it is. A gateway is offered once its certificates cover every address the service would answer at through it, under its base domain in each environment both run in; one whose revision Pacto could not read is not offered yet (pkg/prereq SharedFit).
+         */
+        get: operations["fleet-gateway-fit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/history": {
         parameters: {
             query?: never;
@@ -8411,6 +8431,10 @@ export interface components {
              */
             unreadClusters?: number;
             usage?: components["schemas"]["Fleet.UsageRecord"][] | null;
+        };
+        "Fleet.GatewayFitView": {
+            gateway: string;
+            why: string;
         };
         "Fleet.GraphNode": {
             /** Format: int64 */
@@ -20197,6 +20221,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-gateway-fit": {
+        parameters: {
+            query: {
+                /** @description The service the gateway would route to, by name (a new service's too) */
+                service: string;
+                /** @description The shared gateway service, by name */
+                gateway: string;
+                /** @description Where the service runs, comma-separated */
+                environments?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fleet.GatewayFitView"];
                 };
             };
             /** @description Error */

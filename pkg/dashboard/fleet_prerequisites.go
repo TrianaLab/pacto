@@ -23,6 +23,25 @@ func (s *Server) registerPrerequisitesOperation(api huma.API) {
 			"certificate on a block the app connects to needs (WorkloadNeedsTls). Each finding carries its words, its owning team, the request to send them " +
 			"and a stable id. The plan of a service change (POST /api/block/plan, pacto_block_plan) answers the same rule as its prerequisites.",
 	}, fleetGet(s, s.fleetPrerequisites))
+	huma.Register(api, huma.Operation{
+		OperationID: "fleet-gateway-fit", Method: http.MethodGet, Path: "/api/fleet/gateway-fit",
+		Summary: "Whether a shared gateway is offered to a service", Tags: []string{"Fleet"},
+		Description: "Whether a shared gateway is offered to a service that runs in the given environments: why not, in words, or empty when it is. " +
+			"A gateway is offered once its certificates cover every address the service would answer at through it, under its base domain in each " +
+			"environment both run in; one whose revision Pacto could not read is not offered yet (pkg/prereq SharedFit).",
+	}, fleetGet(s, s.fleetGatewayFit))
+}
+
+type fleetGatewayFitInput struct {
+	Service      string   `query:"service" required:"true" doc:"The service the gateway would route to, by name (a new service's too)"`
+	Gateway      string   `query:"gateway" required:"true" doc:"The shared gateway service, by name"`
+	Environments []string `query:"environments" doc:"Where the service runs, comma-separated"`
+}
+
+// fleetGatewayFit answers in from the caller's view q, the gateway's Stages
+// read as fleetPrerequisites reads them.
+func (s *Server) fleetGatewayFit(ctx context.Context, q *fleet.Query, in *fleetGatewayFitInput) (*fleet.GatewayFitView, error) {
+	return q.GatewayFit(in.Service, in.Gateway, in.Environments, s.gatewayStages(ctx)), nil
 }
 
 type fleetPrerequisitesInput struct {
@@ -35,25 +54,32 @@ type fleetPrerequisitesInput struct {
 // fleetPrerequisites answers in from the caller's view q, each gateway's
 // Stages read as GET /api/delivery/environments lists them.
 func (s *Server) fleetPrerequisites(ctx context.Context, q *fleet.Query, in *fleetPrerequisitesInput) (*fleet.PrerequisitesView, error) {
-	pq := fleet.PrerequisitesQuery{Service: in.Service, Revision: in.Revision, Environments: in.Environments, Delivered: in.Delivered}
-	if s.opts.Delivery != nil {
-		pq.Stages = func(service string) []string {
-			stages, err := s.factStages(ctx, service)
-			if err != nil {
-				return nil
-			}
-			out := []string{}
-			for _, st := range stages {
-				if st.Environment != "" && !slices.Contains(out, st.Environment) {
-					out = append(out, st.Environment)
-				}
-			}
-			return out
-		}
-	}
+	pq := fleet.PrerequisitesQuery{Service: in.Service, Revision: in.Revision, Environments: in.Environments, Delivered: in.Delivered, Stages: s.gatewayStages(ctx)}
 	v, err := q.Prerequisites(pq)
 	if err != nil {
 		return nil, fleetLookupError(err)
 	}
 	return v, nil
+}
+
+// gatewayStages reads the environments a service's Stages deliver it
+// to, as GET /api/delivery/environments lists them; nil when this host
+// reads no delivery.
+func (s *Server) gatewayStages(ctx context.Context) func(string) []string {
+	if s.opts.Delivery == nil {
+		return nil
+	}
+	return func(service string) []string {
+		stages, err := s.factStages(ctx, service)
+		if err != nil {
+			return nil
+		}
+		out := []string{}
+		for _, st := range stages {
+			if st.Environment != "" && !slices.Contains(out, st.Environment) {
+				out = append(out, st.Environment)
+			}
+		}
+		return out
+	}
 }

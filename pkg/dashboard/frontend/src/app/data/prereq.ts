@@ -39,9 +39,6 @@ export function tlsVars(x: Tls, o: { offering: string; fam?: string; port?: stri
 // a sentence split around the environment variable names it holds (POSTGRESQL_TLS_URI): the odd parts are names, drawn as
 // code so a reader sees a name to type, never a code to decode
 export const envParts = (t: string) => t.split(/\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b/);
-// a host a certificate covers: the same name, or one label under its wildcard
-// ponytail: still read by the builder's shared-gateway offer (data/builder/catalog.ts sharedWhy), a client verdict of its own
-export const covers = (cert: string, host: string) => { const c = cert.toLowerCase(), h = host.toLowerCase(); return c === h || (c.startsWith('*.') && h.endsWith(c.slice(1)) && !h.slice(0, -c.length + 1).includes('.')); };
 
 // the host rule under a gateway's base domain (the builder's addresses read it too): <label>.<env>.<base>, or <label>.<base>
 // where the base already names the environment or the host is set once (perEnv false); '' with no base domain

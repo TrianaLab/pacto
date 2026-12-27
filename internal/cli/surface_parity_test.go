@@ -770,6 +770,7 @@ func blockRows() []surfaceRow {
 	const whyOutput = "the CLI prints text or JSON; MCP and the dashboard answer JSON"
 	const whyDetail = "the CLI prints the summary and the input schema together; MCP and the dashboard answer one view per call"
 	const whyScopes = "browser only: Connect offers a source's scopes as lists and the plan answers which another applier holds and the first free one; the CLI and MCP name one scope, which the plan refuses with ApplierOverlap"
+	const whyGatewayFit = "browser only: the builder's Add list offers a shared gateway the server says fits; pacto_block_plan refuses a route through one whose certificates do not cover its address (GatewayCertMissing)"
 	const whyFieldCheck = "browser only: the dashboard says a field rule's refusal as the value is typed; the CLI and MCP apply the same rule (pkg/validation) where the value is written, so no command checks one value alone"
 	const whyCheckDoc = "pacto block check checks a block's document as pacto validate does; pacto_block_check and POST /api/block/check check a consumer's values against a published block"
 	const list, get = "GET /api/block/list", "GET /api/block/get"
@@ -833,6 +834,16 @@ func blockRows() []surfaceRow {
 			{"", "", "POST /api/field-check body.path", whyFieldCheck},
 			{"", "", "POST /api/field-check body.held", whyFieldCheck},
 			{"", "", "POST /api/field-check body.new", whyFieldCheck},
+			// R15-fields: the semver order, the prerequisites of a published revision and the fit of a shared gateway, each
+			// the server's rule (pkg/semver, pkg/prereq) every surface reads
+			{"", "", "POST /api/versions/order body.versions", "browser only: a page orders the versions it shows by the server's semver order; the CLI and MCP serve every version list in that order already"},
+			{"", "pacto_fleet_get.prerequisites", "GET /api/fleet/prerequisites?service", "the newest revision's prerequisites of a service, as pacto_block_plan answers a draft's"},
+			{"", "", "GET /api/fleet/prerequisites?revision", "browser only: the approve dialog and the decision page read the revision a delivery moves to; pacto_fleet_get reads the newest"},
+			{"", "", "GET /api/fleet/prerequisites?environments", "browser only: a page names where the revision runs or will run; pacto_fleet_get reads where its targets run"},
+			{"", "", "GET /api/fleet/prerequisites?delivered", "browser only: the service page words what fails now; pacto_fleet_get words the same findings"},
+			{"", "", "GET /api/fleet/gateway-fit?service", whyGatewayFit},
+			{"", "", "GET /api/fleet/gateway-fit?gateway", whyGatewayFit},
+			{"", "", "GET /api/fleet/gateway-fit?environments", whyGatewayFit},
 			{"block plan --values", "pacto_block_plan.values", plan + " body.values", why},
 			{"block plan --values-json", "", "", "the values as one JSON object on the command line: MCP takes values as a typed object"},
 			{"block plan --environment-values", "pacto_block_plan.environments", plan + " body.environments", why},

@@ -39,3 +39,23 @@ func TestPrerequisitesOfARevision(t *testing.T) {
 		t.Error("unknown service")
 	}
 }
+
+// TestGatewayFit (R15-fields): whether a shared gateway is offered to a
+// service is the server's rule over the gateway's newest revision and its
+// Stages (pkg/prereq SharedFit); a gateway the view does not hold is unread.
+func TestGatewayFit(t *testing.T) {
+	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalPrerequisites(t)))
+	prod := func(string) []string { return []string{"prod"} }
+	if v := q.GatewayFit("pay", "edge", []string{"prod"}, prod); v.Gateway != "edge" || v.Why != "not offered: its certificate covers only *.acme.io, not pay.prod.acme.io" {
+		t.Fatalf("%+v", v)
+	}
+	if v := q.GatewayFit("pay", "edge", []string{"dev"}, prod); v.Why != "not offered: it runs in none of the environments pay runs in" {
+		t.Fatalf("apart: %+v", v)
+	}
+	if v := q.GatewayFit("pay", "edge", []string{"dev"}, nil); v.Why == "" || strings.Contains(v.Why, "none of the environments") {
+		t.Fatalf("no Stages read: %+v", v)
+	}
+	if v := q.GatewayFit("pay", "gone", []string{"prod"}, prod); v.Why != "not offered yet: Pacto has not read its certificate and base domains" {
+		t.Fatalf("unread: %+v", v)
+	}
+}

@@ -67,3 +67,27 @@ func (q *Query) Prerequisites(pq PrerequisitesQuery) (*PrerequisitesView, error)
 	return &PrerequisitesView{Service: s.Name, Revision: rev.Digest, Environments: append([]string{}, envs...),
 		Findings: append([]prereq.Finding{}, prereq.Of(rev.Contract, rev.BundleFS(), in)...)}, nil
 }
+
+// GatewayFitView is whether the shared gateway is offered to a service: Why
+// says why not, "" when it is (pkg/prereq SharedFit).
+type GatewayFitView struct {
+	Gateway string `json:"gateway"`
+	Why     string `json:"why"`
+}
+
+// GatewayFit answers whether the shared gateway is offered to the service
+// named service that runs in envs, the gateway read from its newest
+// revision in the view with where its Stages deliver it (stages; nil reads
+// none). A gateway the view does not hold is unread: not offered yet.
+func (q *Query) GatewayFit(service, gateway string, envs []string, stages func(string) []string) *GatewayFitView {
+	var g *prereq.Gateway
+	if gs, err := q.resolveService(gateway); err == nil {
+		if gr := NewestRevision(q.snap, gs, func(r *ContractRevision) bool { return r.Contract != nil }); gr != nil {
+			g = prereq.GatewayOf(gr.Contract, gr.BundleFS(), envs)
+			if stages != nil {
+				g.Delivered = stages(gs.Name)
+			}
+		}
+	}
+	return &GatewayFitView{Gateway: gateway, Why: prereq.SharedFit(service, envs, g)}
+}
