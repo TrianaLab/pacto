@@ -22,8 +22,8 @@
   // what an event does to a consumer is the server's (pkg/facts States consumer.effect): the effects a reader acts on are
   // its hits, every other is not known to reach the consumer
   const hits = (effect?: string) => is('consumer.effect', effect, 'hits');
-  const outcomes = $derived(imp?.consumers.byOutcome ?? []);
-  const n = $derived({ att: outcomes.filter((b) => hits(b.key)).reduce((t, b) => t + b.count, 0), unk: outcomes.filter((b) => !hits(b.key)).reduce((t, b) => t + b.count, 0) });
+  const by = $derived(Object.fromEntries((imp?.consumers.byOutcome ?? []).map((b) => [b.key, b.count])));
+  const n = $derived({ att: (by.attention ?? 0) + (by.breaks ?? 0), unk: (by['may-degrade'] ?? 0) + (by.unknown ?? 0) });
   const ch = $derived(imp?.external?.change);
   const moved = $derived(!ch ? 'no change read' : ch.openapiTo ? 'OpenAPI document moved' : ch.engineTo ? 'observed engines moved' : `${(ch.added?.length ?? 0) + (ch.removed?.length ?? 0)} surface values changed`);
   const gate = $derived(impactGate(imp?.gate ?? ''));

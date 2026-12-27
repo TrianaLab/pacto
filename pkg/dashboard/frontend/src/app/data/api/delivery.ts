@@ -61,7 +61,7 @@ export const ruleWords = (s: string): RuleWords => s as unknown as RuleWords;
 // ruleSaid: the rule's words as text, for a sentence written out whole (an agent's evidence, a copied line); nothing reads
 // a figure out of what it returns (rule.words.arch.test.ts)
 export const ruleSaid = (r: RuleWords): string => r as unknown as string;
-export type Gate = { type: string; label: string; state: string; rule: RuleWords; stages?: number; holds?: number; block?: string; platform?: boolean; measured?: number; here?: boolean; group?: string; threshold?: Threshold };
+export type Gate = { type: string; label: string; state: string; rule: RuleWords; stages?: number; holds?: number; block?: string; platform?: boolean; measured?: number; here?: boolean; group?: string; blockKind?: string; threshold?: Threshold };
 // byGroup: a step's gates in the lists the server put them in (each gate's served group), read only: nothing here
 // judges, dedupes or counts a gate
 export const byGroup = <G extends { group?: string }>(gs: readonly G[]) => {
@@ -206,7 +206,7 @@ export type MapLadder = Ladder & { gates: Record<string, Gate[]> };
 // mapGatesOf: the gates each step of the platform map declares, by ladder id: the document a person edits (mapOf), never a
 // page's reading of a served step (stepGates)
 export const mapGatesOf = (env: Env): Record<string, Record<string, Gate[]>> => Object.fromEntries((env.ladders ?? []).map((l) => [l.id,
-    Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.threshold), threshold: g.threshold, state: g.state, rule: ruleWords(g.rule), stages: g.stages, holds: g.holds, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}), group: g.group }))]))]));
+    Object.fromEntries((l.segments ?? []).map((s) => [`${s.from}>${s.to}`, (s.gates ?? []).map((g) => ({ type: g.type, label: gateLabel(g.type, g.threshold), threshold: g.threshold, state: g.state, rule: ruleWords(g.rule), stages: g.stages, holds: g.holds, ...(g.block ? { block: g.block } : {}), ...(typeof g.platform === 'boolean' ? { platform: g.platform } : {}), group: g.group, ...(g.blockKind ? { blockKind: g.blockKind } : {}) }))]))]));
 export function graphOf(env: Env, L: ClusterLabels = null, hub = '', held: readonly StepEvaluation[] = []): { rungs: Rung[]; ladders: Ladder[] } {
   const ladders: Ladder[] = (env.ladders ?? []).map((l) => ({
     id: l.id, name: l.name, colour: l.colour, path: l.stations ?? [], services: l.services, provenance: l.provenance, source: l.source, gatesRead: !!env.gateBlocksRead,

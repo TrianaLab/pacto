@@ -830,8 +830,9 @@ export function gateEdit(g: Pick<Gate, 'type' | 'block' | 'threshold'>, v?: Reco
 // A waves or error budget gate only the Stages set (#600 M15p): the progressive gate block that sets the same rule on the
 // way into to, for every Stage there, through the create-a-gate form and the shared platform map draft (one name for both:
 // Progressive rollout). null for any other gate, and for one a gate block already sets (Edit gate edits that block).
-export function gateLift(g: Pick<Gate, 'type' | 'block' | 'threshold'>, to: string): { name: string; rule: EditRule } | null {
-  if (g.block || !['waves', 'budget'].includes(g.type)) return null;
+// The block that lifts a gate is the server's (SegmentGate.blockKind, by facts.GateGroup), never a list of types here.
+export function gateLift(g: Pick<Gate, 'type' | 'block' | 'threshold' | 'blockKind'>, to: string): { name: string; rule: EditRule } | null {
+  if (g.block || g.blockKind !== 'progressive') return null;
   const name = slugName(`progressive-into-${to}`).slice(0, 63);
   if (g.type === 'budget') return { name, rule: { t: 'progressive', waves: '100', wait: '', budget: g.threshold?.budgetMin ?? null } };
   return { name, rule: gateEdit({ ...g, block: name })!.rule };

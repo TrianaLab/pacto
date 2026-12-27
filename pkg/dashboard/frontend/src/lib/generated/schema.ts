@@ -14906,6 +14906,8 @@ export interface components {
         SegmentGate: {
             /** @description The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set */
             block?: string;
+            /** @description The gate block type (a gate document's type) that sets this gate on a step (an error budget and waves are both set by a progressive block); absent for a gate no block sets */
+            blockKind?: string;
             /**
              * @description The list the step draws this gate in: platform, services (added by the services' Stages) or after (judged once a release lands, never a check before the move); empty for a gate another gate of the same name on the step stands for (waves and an error budget are one progressive rollout)
              * @enum {string}
