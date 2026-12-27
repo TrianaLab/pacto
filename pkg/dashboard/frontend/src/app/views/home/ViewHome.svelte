@@ -149,8 +149,9 @@
 
 <div class="page">
   <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf} purpose={fs ? undefined : TAGLINE}>
-    <!-- full screen keeps the header one line, so the map is the screen tall: what the down sources may miss stays on Home -->
-    {#snippet tail()}{#if sources}{' · '}<a href="#/sources" data-src-tally>{srcTally(fs ? { total: sources.total, down: sources.down } : sources)}</a>{/if}{/snippet}
+    <!-- the header stays one line, so the first thing to do sits above the fold at 1280x800: the tally links to Data sources,
+         which names the sources that did not answer and what Pacto may miss because of them -->
+    {#snippet tail()}{#if sources}{' · '}<a href="#/sources" data-src-tally>{srcTally({ total: sources.total, down: sources.down })}</a>{/if}{/snippet}
     {#snippet actions()}{#if !fs}<ShowChip teams={extra.teams} row={false} />{/if}{/snippet}
   </PageHeader>
   {#if !fs}<HomeLead />{/if}
