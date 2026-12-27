@@ -41,6 +41,7 @@
   "backup": {
     "words": "backed up",
     "noun": "Backup",
+    "ask": "Back up now",
     "is": [
       "operation"
     ]
@@ -134,7 +135,8 @@
   },
   "promote": {
     "words": "promoted",
-    "noun": "Promotion"
+    "noun": "Promotion",
+    "ask": "Promote"
   },
   "promoted": {
     "words": "promoted"
@@ -218,6 +220,7 @@
   "rotate-secret": {
     "words": "rotated the secret of",
     "noun": "Secret rotation",
+    "ask": "Rotate secret",
     "is": [
       "operation"
     ]

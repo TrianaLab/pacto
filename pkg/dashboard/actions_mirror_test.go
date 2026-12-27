@@ -20,6 +20,7 @@ const actionsFile = "frontend/src/lib/generated/actions.json"
 type served struct {
 	Words string   `json:"words"`
 	Noun  string   `json:"noun,omitempty"`
+	Ask   string   `json:"ask,omitempty"`
 	Is    []string `json:"is,omitempty"`
 }
 
@@ -28,7 +29,7 @@ type served struct {
 func TestActionsMirror(t *testing.T) {
 	m := map[string]served{}
 	for a, am := range auditlog.Actions {
-		m[a] = served{Words: auditlog.Words(a), Noun: am.Noun, Is: am.Is}
+		m[a] = served{Words: auditlog.Words(a), Noun: am.Noun, Ask: am.Ask, Is: am.Is}
 	}
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {

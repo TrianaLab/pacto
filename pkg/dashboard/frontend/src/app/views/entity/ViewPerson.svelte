@@ -8,17 +8,18 @@
   import Focus from '../../kit/Focus.svelte';
   import Avatar from './Avatar.svelte';
   import PageHeader from '../../PageHeader.svelte';
+  import { actionPast } from '../../data/actions.ts';
   import { plural, detailHref, asOfText } from '../../kit/kit.ts';
   import type { PersonModel } from '../../data/shell/entity.ts';
   import { appHref } from '../../router.ts';
   let { m }: { m: PersonModel } = $props();
   const teams = $derived(m.ans.teams ?? []);
-  // a decision's verb in words, never the raw enum (accept-unknown)
-  const VERB: Record<string, string> = { approve: 'approved', reject: 'rejected', 'accept-unknown': 'accepted an unknown verdict', hold: 'held', cancel: 'withdrew', withdraw: 'withdrew', undo: 'undid', promote: 'promoted', publish: 'published', confirm: 'confirmed', decide: 'decided' };
+  // a decision's verb in words, the Audit log's one vocabulary of actions (data/actions.ts), never the raw spelling
+  // (accept-unknown) nor a table of its own
   // a role in words, never its key (flow audit M6: "dri")
   const ROLE: Record<string, string> = ROLE_SAID; // the one role word set (identity.ts, R4-23)
   const role = (r?: string) => ROLE[r ?? ''] ?? (r ?? '').replace(/[-_]/g, ' ');
-  const verb = (k?: string) => VERB[k ?? ''] ?? (k ?? '').replace(/-/g, ' ');
+  const verb = (k?: string) => actionPast(k) || (k ?? '').replace(/-/g, ' ');
   // the identity only where it says more than the id
   const ident = $derived(m.ans.identity && m.ans.identity !== m.id ? m.ans.identity : '');
   const acts = $derived((m.ans.decisions ?? []).map((d) => ({ what: verb(d.kind), subject: d.subject?.label ?? d.stage ?? '', at: d.at, stage: d.stage, href: appHref(d.subject?.href) })));

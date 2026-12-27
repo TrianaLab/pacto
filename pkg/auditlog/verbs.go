@@ -14,7 +14,8 @@ import (
 // (Group), the verbs a person asks about it by ("who approved", Did), what a
 // row reads it as, in the past tense (Words; empty reads as written), what
 // an operation of it is called (Noun: "Restart"; empty for an action no
-// operation runs) and the kinds of record it makes (Is: IsOperation,
+// operation runs), what a person asks for to run one (Ask: "Back up now";
+// empty is its Noun) and the kinds of record it makes (Is: IsOperation,
 // IsOutsidePlan). The dashboard reads it mirrored (pkg/dashboard
 // TestActionsMirror, frontend/src/lib/generated/actions.json), never a table
 // of its own.
@@ -23,6 +24,7 @@ type Meaning struct {
 	Verbs []string
 	Words string
 	Noun  string
+	Ask   string
 	Is    []string
 }
 
@@ -61,15 +63,15 @@ var Actions = map[string]Meaning{
 	"approve":        {Group: GroupApproved, Verbs: []string{"approved"}, Words: "approved"},
 	"approved":       {Group: GroupApproved, Verbs: []string{"approved", "decided"}},
 	"accept-unknown": {Group: GroupApproved, Words: "accepted the unknowns of"},
-	"promote":        {Group: GroupApproved, Verbs: []string{"promoted", "deployed", "decided"}, Words: "promoted", Noun: "Promotion"},
+	"promote":        {Group: GroupApproved, Verbs: []string{"promoted", "deployed", "decided"}, Words: "promoted", Noun: "Promotion", Ask: "Promote"},
 	"promoted":       {Group: GroupApproved, Verbs: []string{"promoted", "deployed", "decided"}},
 	"provision":      {Group: GroupApproved, Words: "provisioned"},
 	"restart":        {Group: GroupApproved, Words: "restarted", Noun: "Restart", Is: op},
 	"resume":         {Group: GroupApproved, Words: "unfroze", Noun: "Unfreeze", Is: op},
 	"unfreeze":       {Group: GroupApproved, Verbs: []string{"unfroze"}, Words: "unfroze", Noun: "Unfreeze", Is: op},
 	"scale-override": {Group: GroupApproved, Words: "scaled", Noun: "Scale", Is: op},
-	"rotate-secret":  {Group: GroupApproved, Words: "rotated the secret of", Noun: "Secret rotation", Is: op},
-	"backup":         {Group: GroupApproved, Words: "backed up", Noun: "Backup", Is: op},
+	"rotate-secret":  {Group: GroupApproved, Words: "rotated the secret of", Noun: "Secret rotation", Ask: "Rotate secret", Is: op},
+	"backup":         {Group: GroupApproved, Words: "backed up", Noun: "Backup", Ask: "Back up now", Is: op},
 	"restore":        {Group: GroupApproved, Words: "restored", Noun: "Restore", Is: op},
 
 	"pause":    {Group: GroupWaiting, Words: "froze", Noun: "Freeze", Is: op},

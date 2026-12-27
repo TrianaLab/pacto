@@ -4,7 +4,7 @@
 // TestActionsMirror fails a copy that drifts). No module keeps a table of its own (actions.arch.test.ts).
 import ACTIONS from '../../lib/generated/actions.json';
 
-type Served = { words: string; noun?: string; is?: string[] };
+type Served = { words: string; noun?: string; ask?: string; is?: string[] };
 const A = ACTIONS as Record<string, Served>;
 const of = (a: string | null | undefined): Served | undefined => (a && Object.hasOwn(A, a) ? A[a] : undefined);
 
@@ -14,5 +14,7 @@ export const actionIs = (a: string | null | undefined, kind: 'operation' | 'outs
 export const actionPast = (a: string | null | undefined): string => of(a)?.words ?? '';
 // actionNoun: what an operation of a is called ('Restart'), fallback when the server names none
 export const actionNoun = (a: string | null | undefined, fallback = ''): string => of(a)?.noun ?? fallback;
+// actionAsk: what a person asks for to run an operation of a ('Back up now'), its noun when the server names no other
+export const actionAsk = (a: string | null | undefined): string => of(a)?.ask ?? of(a)?.noun ?? '';
 // actionsWith: every action the server names whose meaning keep admits
 export const actionsWith = (keep: (s: Served) => boolean): string[] => Object.keys(A).filter((a) => keep(A[a]));
