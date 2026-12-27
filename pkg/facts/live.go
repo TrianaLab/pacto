@@ -166,31 +166,34 @@ func init() {
 		// its held count or its freeze flag
 		"stages.paused":  {Unit: "Stage", Scopes: team, rows: live(stagesWhere(condition("paused")))},
 		"stages.frozen":  {Unit: "Stage", Scopes: team, rows: live(stagesWhere(condition("frozen")))},
-		"stages.waiting": {Unit: "Stage", Scopes: team, Act: stageRowMay, rows: live(stagesWhere(condition("waiting")))},
+		"stages.waiting": {Unit: "Stage", Scopes: team, asks: stagesAsked(condition("waiting"))},
 		"settings.gated": {Unit: "environment", Scopes: nil, rows: live(gatedEnvironments)},
 		// RC02: what the caller may do on one Stage (object: <service>/<environment>), and what is refused and why
-		"person.actions": {Unit: "action", Scopes: obj, Act: stageActMay, rows: live(offers(true))},
-		"person.refused": {Unit: "action", Scopes: obj, rows: live(offers(false))},
+		"person.actions": {Unit: "action", Scopes: obj, asks: offers(true)},
+		"person.refused": {Unit: "action", Scopes: obj, rows: asking(offers(false))},
 		// RC46: the pending drafts the caller sees, and those they may publish
 		// object, when named, keeps one object's drafts (<kind>/<name>), the kinds it lists (offering,golden-path) or
 		// every kind but those (!service,settings: Build's, with every nameless draft): Offerings' and Build's
 		// "Waiting for review", Settings' pending changes, the bar, the drawer and the palette read these
-		"drafts.pending": {Unit: "draft", Scopes: obj, AnyObject: true, rows: live(drafts(false))},
-		"drafts.review":  {Unit: "draft", Scopes: obj, AnyObject: true, Act: todoRowMay, rows: live(drafts(true))},
+		"drafts.pending": {Unit: "draft", Scopes: obj, AnyObject: true, rows: asking(drafts(false))},
+		"drafts.review":  {Unit: "draft", Scopes: obj, AnyObject: true, asks: drafts(true)},
 		// the To do (RC12): Decide, Fix and Review, over a team's scope (todo.*) or the caller's own teams (todo.own.*)
-		// every To do row is an act its reader is asked to take (Act, RC02): each lists only what the caller may do
-		"todo.decide":     {Unit: "decision", Scopes: todoScopes, Act: todoRowMay, rows: live(todoDecide)},
-		"todo.fix":        {Unit: "problem", Scopes: todoScopes, Act: todoRowMay, rows: count(todoFix)},
-		"todo.review":     {Unit: "review", Scopes: todoScopes, Act: todoRowMay, rows: live(todoReview)},
-		"todo.view":       {Unit: "to-do", Scopes: todoScopes, Act: todoRowMay, rows: live(todoAll)},
-		"todo.own.decide": {Unit: "decision", Scopes: nil, Act: todoRowMay, rows: live(own(todoDecide))},
-		"todo.own.fix":    {Unit: "problem", Scopes: nil, Act: todoRowMay, rows: live(own(func(in Input, s Scope) ([]string, bool, error) { r, err := todoFix(in.Q, s); return r, true, err }))},
-		"todo.own.review": {Unit: "review", Scopes: nil, Act: todoRowMay, rows: live(own(todoReview))},
-		"todo.own":        {Unit: "to-do", Scopes: nil, Act: todoRowMay, rows: live(own(todoAll))},
-		// the decisions waiting for a person, whoever they wait for (no Act: an observation of the fleet, never the reader's
-		// To do): a decision page reads it to say a request waits in the asked teams' To decide, and the To do which
+		// every To do row is an act its reader is asked to take (asks, RC02): each lists only what the caller may do
+		"todo.decide":     {Unit: "decision", Scopes: todoScopes, asks: todoDecide},
+		"todo.fix":        {Unit: "problem", Scopes: todoScopes, asks: todoFix},
+		"todo.review":     {Unit: "review", Scopes: todoScopes, asks: todoReview},
+		"todo.view":       {Unit: "to-do", Scopes: todoScopes, asks: todoAll},
+		"todo.own.decide": {Unit: "decision", Scopes: nil, asks: own(todoDecide)},
+		"todo.own.fix":    {Unit: "problem", Scopes: nil, asks: own(todoFix)},
+		"todo.own.review": {Unit: "review", Scopes: nil, asks: own(todoReview)},
+		"todo.own":        {Unit: "to-do", Scopes: nil, asks: own(todoAll)},
+		// the decisions waiting for a person, whoever they wait for (an observation of the fleet, never the reader's To
+		// do): a decision page reads it to say a request waits in the asked teams' To decide, and the To do which
 		// waiting promotion a newer version replaces
-		"decisions.waiting": {Unit: "decision", Scopes: todoScopes, rows: live(todoDecide)},
+		"decisions.waiting": {Unit: "decision", Scopes: todoScopes, rows: asking(todoDecide)},
+		// the problems in scope their owners fix, whoever reads them (an observation, never the reader's To do): what a
+		// view-only person reads in place of a Fix list, which asks of them nothing they may do (RC02)
+		"problems.open": {Unit: "problem", Scopes: todoScopes, rows: asking(todoFix)},
 		// the registry and blocks
 		"registry.referrers": {Unit: "referrer", Scopes: obj, rows: live(referrers)},
 		// the registries the Audit log reads, and those it read in full (its "Reading N of M")
@@ -212,7 +215,7 @@ func init() {
 		defs[k] = d
 	}
 	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated",
-		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
+		"person.actions", "person.refused", "drafts.pending", "drafts.review", "decisions.waiting", "todo.decide", "todo.review", "todo.view",
 		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "registry.held", "agent.identities", "audit.registries", "audit.registriesRead", "audit.registriesUnread", "touched.byRelation",
 		"impact.rebinds", "impact.portLines",
 		"metric.backups"} { // metric.backups joins the data boxes' backup runs (Live.Backups)
@@ -269,8 +272,8 @@ func stageRow(st Stage) string {
 
 // inStages is f over the services and environment of s: in2 says whether a service's Stage in an environment is in s.
 // Every delivery fact a view scopes (its Stages, the changes moving and stopped) reads its population here.
-func inStages(f func(in Input, in2 func(service, env string) bool) ([]string, bool, error)) func(Input, Scope) ([]string, bool, error) {
-	return func(in Input, s Scope) ([]string, bool, error) {
+func inStages[T any](f func(in Input, in2 func(service, env string) bool) ([]T, bool, error)) func(Input, Scope) ([]T, bool, error) {
+	return func(in Input, s Scope) ([]T, bool, error) {
 		names, err := stageServices(in.Q, s)
 		if err != nil {
 			return nil, false, err
@@ -282,18 +285,23 @@ func inStages(f func(in Input, in2 func(service, env string) bool) ([]string, bo
 // stagesWhere is the Stages of the services in scope, in the environment
 // when one is named, that keep holds: one row per Stage.
 func stagesWhere(keep func(Stage) bool) func(Input, Scope) ([]string, bool, error) {
-	return inStages(func(in Input, in2 func(service, env string) bool) ([]string, bool, error) {
+	return rowsOf(stagesAsked(keep))
+}
+
+// stagesAsked is stagesWhere's Stages, each asking its owner to decide the change waiting there.
+func stagesAsked(keep func(Stage) bool) func(Input, Scope) ([]Asked, bool, error) {
+	return inStages(func(in Input, in2 func(service, env string) bool) ([]Asked, bool, error) {
 		all, known, err := stagesOf(in)
 		if !known {
 			return nil, false, err
 		}
-		var rows []string
+		var rows []Asked
 		for _, st := range all {
 			if in2(st.Service, st.Environment) && keep(st) {
-				rows = append(rows, stageRow(st))
+				rows = append(rows, ask(in, stageRow(st), "stage:"+st.Service+"/"+st.Environment, "decide"))
 			}
 		}
-		slices.Sort(rows)
+		slices.SortFunc(rows, func(a, b Asked) int { return strings.Compare(a.Row, b.Row) })
 		return rows, true, nil
 	})
 }
@@ -350,8 +358,8 @@ func stepHeld(in Input, svc, env string) (int, bool, error) {
 
 // offers is the actions the caller may (or may not) ask for on one Stage,
 // object <service>/<environment>: "promote" or "freeze: <why not>".
-func offers(available bool) func(Input, Scope) ([]string, bool, error) {
-	return func(in Input, s Scope) ([]string, bool, error) {
+func offers(available bool) func(Input, Scope) ([]Asked, bool, error) {
+	return func(in Input, s Scope) ([]Asked, bool, error) {
 		svc, env, ok := strings.Cut(s.Object, "/")
 		if !ok {
 			return nil, false, &Error{"person.actions names one Stage as <service>/<environment>"}
@@ -363,17 +371,17 @@ func offers(available bool) func(Input, Scope) ([]string, bool, error) {
 		if err != nil {
 			return nil, false, err
 		}
-		var rows []string
+		var rows []Asked
 		for _, st := range stages {
 			if st.Environment != env {
 				continue
 			}
 			for _, o := range st.Offers {
-				switch {
+				switch { // every action on the Stage asks its owner to operate it
 				case o.Available && available:
-					rows = append(rows, o.Action)
+					rows = append(rows, ask(in, o.Action, "stage:"+s.Object, "operate"))
 				case !o.Available && !available:
-					rows = append(rows, o.Action+": "+o.Reason)
+					rows = append(rows, ask(in, o.Action+": "+o.Reason, "stage:"+s.Object, "operate"))
 				}
 			}
 		}
@@ -406,7 +414,7 @@ func touched(in Input, s Scope) ([]string, bool, error) {
 // todoDecide is the decisions waiting for a person on the services in scope,
 // a promotion an newer version of the same service replaces left out (it is
 // listed, marked replaced, and counts nothing).
-func todoDecide(in Input, s Scope) ([]string, bool, error) {
+func todoDecide(in Input, s Scope) ([]Asked, bool, error) {
 	all, known, err := decisionsOf(in)
 	if !known {
 		return nil, false, err
@@ -417,7 +425,7 @@ func todoDecide(in Input, s Scope) ([]string, bool, error) {
 	}
 	newest := newestPromotions(all)
 	paused := stageCandidates(in, newest)
-	var rows []string
+	var rows []Asked
 	for _, d := range all {
 		if (names != nil && !names[d.Service]) || (s.Env != "" && d.Environment != s.Env) {
 			continue
@@ -425,7 +433,7 @@ func todoDecide(in Input, s Scope) ([]string, bool, error) {
 		if promo(d) && newer(newest[d.Service], d.Version) || paused[d.Service+"/"+d.Environment] {
 			continue
 		}
-		rows = append(rows, decisionRow(d))
+		rows = append(rows, decisionAsk(in, d))
 	}
 	return rows, true, nil
 }
@@ -482,12 +490,14 @@ var fixDim = map[string]string{
 // todoFix is the Problems on the services in scope, one per service and
 // dimension: an attention item that is no suggestion (info) and no
 // evidence gap (stale, unknown: Can't tell, never a Problem).
-func todoFix(q *fleet.Query, s Scope) ([]string, error) {
+// Each asks the owner of what it names (its service, or the entity an entity's finding is on) to edit it.
+func todoFix(in Input, s Scope) ([]Asked, bool, error) {
+	q := in.Q
 	items, err := findings(q, s)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	var rows []string
+	var rows []Asked
 	seen := map[string]bool{}
 	snap := q.SnapshotForSerialization()
 	for _, it := range items {
@@ -499,25 +509,25 @@ func todoFix(q *fleet.Query, s Scope) ([]string, error) {
 		if sv := snap.Services[fleet.ServiceKey(it.Service)]; sv != nil {
 			name = sv.Name
 		}
-		pk := "checks:" + name + ":" + cmp.Or(fixDim[it.Category], it.Category)
+		pk, ref := "checks:"+name+":"+cmp.Or(fixDim[it.Category], it.Category), "service:"+name
 		switch {
 		case it.Service == "" && it.Entity.Kind != "" && it.Entity.Kind != fleet.KindService && it.Entity.Kind != fleet.KindTarget && it.Entity.Kind != fleet.KindRevision:
-			pk = "ent:" + string(it.Entity.Kind) + ":" + strings.ReplaceAll(url.QueryEscape(it.Entity.Key), "+", "%20")
+			pk, ref = "ent:"+string(it.Entity.Kind)+":"+strings.ReplaceAll(url.QueryEscape(it.Entity.Key), "+", "%20"), string(it.Entity.Kind)+":"+it.Entity.Key
 		case it.Category == "out-of-range":
 			pk = "range:" + name
 		}
 		if !seen[pk] {
 			seen[pk] = true
-			rows = append(rows, pk)
+			rows = append(rows, ask(in, pk, ref, "edit"))
 		}
 	}
-	return rows, nil
+	return rows, true, nil
 }
 
 // todoReview is the drafts the caller may publish, the installation ladder
 // proposal the caller may confirm and, when a repository in scope has a
 // contract and no CI run, the one CI step to add.
-func todoReview(in Input, s Scope) ([]string, bool, error) {
+func todoReview(in Input, s Scope) ([]Asked, bool, error) {
 	rows, known, err := drafts(true)(in, s)
 	if !known {
 		return nil, false, err
@@ -533,8 +543,8 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 		if err != nil {
 			return nil, false, err
 		}
-		if d != "" {
-			rows = append(rows, "ladder:"+d)
+		if d != "" { // the installation's ladder is decided by its owner
+			rows = append(rows, ask(in, "ladder:"+d, "ladder:installation", "decide"))
 		}
 	}
 	// each preview the caller asked for that asks something of them now (ready to try, or ending within the hour), on the
@@ -547,8 +557,8 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	if len(noCI) > 0 {
-		rows = append(rows, "review:ci")
+	if len(noCI) > 0 { // a change to the caller's own team's repositories
+		rows = append(rows, ask(in, "review:ci", "mine", "edit"))
 	}
 	return rows, true, nil
 }
@@ -560,10 +570,10 @@ const previewSoon = 3600
 // "preview:<environment> <ready> <seconds left> <service> <environment it previews from>" (a ready preview asks them to try
 // it, then publish or discard it; one ending within the hour reminds them it ends). A preview neither ready nor ending
 // soon asks nothing yet, and one whose state Pacto cannot read lists nothing.
-func previewRows(q *fleet.Query, who string) []string {
+func previewRows(q *fleet.Query, who string) []Asked {
 	asOf := q.AsOf()
 	seen := map[string]bool{}
-	var rows []string
+	var rows []Asked
 	for _, e := range q.TemporaryEnvironments(asOf) {
 		if !fleet.IsPreviewEnvironment(e.Name) || seen[e.Name] {
 			continue
@@ -577,7 +587,7 @@ func previewRows(q *fleet.Query, who string) []string {
 		if !st.Ready && !soon {
 			continue
 		}
-		rows = append(rows, fmt.Sprintf("preview:%s %t %d %s %s", e.Name, st.Ready, st.TTLLeft, e.Service, cmp.Or(st.From, e.From)))
+		rows = append(rows, previewAsk(fmt.Sprintf("preview:%s %t %d %s %s", e.Name, st.Ready, st.TTLLeft, e.Service, cmp.Or(st.From, e.From)), st.Owner))
 	}
 	return rows
 }
@@ -588,7 +598,7 @@ func callersTeams(c *Caller, team string) bool {
 		return true
 	}
 	for _, t := range strings.Split(team, ",") {
-		if c == nil || !slices.Contains(c.Teams, strings.TrimSpace(t)) {
+		if c == nil || !c.OnTeam(strings.TrimSpace(t)) {
 			return false
 		}
 	}
@@ -596,12 +606,12 @@ func callersTeams(c *Caller, team string) bool {
 }
 
 // todoAll is the sum of the parts: Decide, Fix and Review.
-func todoAll(in Input, s Scope) ([]string, bool, error) {
+func todoAll(in Input, s Scope) ([]Asked, bool, error) {
 	d, dk, err := todoDecide(in, s)
 	if err != nil {
 		return nil, false, err
 	}
-	f, err := todoFix(in.Q, s)
+	f, _, err := todoFix(in, s)
 	if err != nil {
 		return nil, false, err
 	}
@@ -612,13 +622,10 @@ func todoAll(in Input, s Scope) ([]string, bool, error) {
 	return slices.Concat(d, f, r), dk && rk, nil
 }
 
-// own is f over the caller's own teams; unknown when the caller is not known. R14-03 (RC02): a known caller on no
-// team (a view-only person) has nothing waiting for them: known and empty, never unknown and never a team's To do.
-func own(f func(Input, Scope) ([]string, bool, error)) func(Input, Scope) ([]string, bool, error) {
-	return func(in Input, _ Scope) ([]string, bool, error) {
-		if in.Live == nil || in.Live.Caller == nil {
-			return nil, false, nil
-		}
+// own is f over the caller's own teams (a person-scoped lister, only ever asked for a known caller). R14-03 (RC02): a
+// known caller on no team (a view-only person) has nothing waiting for them: known and empty, never a team's To do.
+func own(f func(Input, Scope) ([]Asked, bool, error)) func(Input, Scope) ([]Asked, bool, error) {
+	return func(in Input, _ Scope) ([]Asked, bool, error) {
 		if len(in.Live.Caller.Teams) == 0 {
 			return nil, in.Live.Caller.User != "", nil
 		}

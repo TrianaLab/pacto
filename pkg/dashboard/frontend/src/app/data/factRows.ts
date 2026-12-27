@@ -63,6 +63,12 @@ export const keyedRow = (r0: Row) => {
   const sp = r.indexOf(' ');
   return sp < 0 ? { key: r, rest: '' } : { key: r.slice(0, sp), rest: r.slice(sp + 1) };
 };
+// todoKeyOfRow: the attention item a served To do row names (RC02), by its part: a decision by its operation (its first
+// word), a Fix by its drill key (fix:<row>), a review by its own key (ladder:, preview:, review:ci) or its draft id
+export const todoKeyOfRow = (group: 'decide' | 'fix' | 'review', r: Row): string => {
+  const k = keyedRow(r).key;
+  return group === 'fix' ? `fix:${txt(r)}` : group === 'decide' || /^(ladder|preview|review):/.test(k) ? k : `draft:${k}`;
+};
 // rowKeys: the first word of every row of the facts given, once all of them are known (null until then): the set a
 // drawing keeps its items to (a membership, never a list of its own)
 export const rowKeys = (...fs: Fact[]): Set<string> | null => (fs.every((f) => f.state === 'known') ? new Set(fs.flatMap((f) => (f.state === 'known' ? f.rows.map((r) => keyedRow(r).key) : []))) : null);

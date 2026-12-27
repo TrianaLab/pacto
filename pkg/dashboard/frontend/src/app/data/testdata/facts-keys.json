@@ -146,6 +146,7 @@
  "person.refused",
  "platform.environments",
  "platform.gates",
+ "problems.open",
  "registry.held",
  "registry.referrers",
  "repositories",

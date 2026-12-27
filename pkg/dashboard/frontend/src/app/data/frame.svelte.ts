@@ -123,10 +123,8 @@ export async function loadFrame() {
   // R12-01 (RC85): a re-read (pacto:identity, pacto:recovered) that fails keeps the last known teams and session, so an open
   // draft and its Review panel never vanish and nobody reads as view-only for a blink; only an answer replaces them
   scopeReady = meRead.then((me) => {
-    if (!me && scope.keys.length) return;
-    const mine = (me?.teams ?? []).filter((t) => t.label);
-    scope.teams = mine.map((t) => t.label);
-    scope.keys = mine.map((t) => t.ownerKey);
+    if (!me && scope.mine.length) return;
+    scope.mine = (me?.teams ?? []).filter((t) => t.label).map((t) => ({ label: t.label, key: t.ownerKey }));
   });
   // the person shows in the top bar as soon as the session names them, before the slower reads (cold test 5 M9)
   // R11-35 (RC74): a session read that failed is no answer: the person stays the one this tab last read (personKept), never

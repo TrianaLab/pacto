@@ -2,6 +2,7 @@
 // that item leaves the list (the scope resolved after the first answer) the new top item is highlighted, so the map never
 // keeps a stale highlight.
 import { asRows } from '../data/facts.testkit.ts';
+import { servedAll } from '../../test-served.ts';
 import { describe, it, expect } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -11,7 +12,7 @@ import { attentionOf, draftsOf, att, type AttInput } from '../data/attention.sve
 import { draftHref } from '../data/api/drafts.ts';
 
 const finding = (svc: string) => ({ code: 'X', category: 'invalid', severity: 'error', service: svc, summary: 'invalid', entity: { key: `service:${svc}`, label: svc } }) as never;
-const input = (svcs: string[], over: Partial<AttInput> = {}): AttInput => ({ agent: false, label: 'the payments team', findings: svcs.map(finding), waits: [], decisions: [], drafts: [], ciGap: null, ...over });
+const input = (svcs: string[], over: Partial<AttInput> = {}): AttInput => servedAll({ agent: false, label: 'the payments team', findings: svcs.map(finding), waits: [], decisions: [], drafts: [], ciGap: null, ...over });
 
 describe('TodoRail', () => {
   // round 3 W11: a decision a newer version replaced offers nothing to decide: no Review, and it counts nothing

@@ -136,6 +136,8 @@ export const REGISTRY = {
   'stages.waiting': { served: true, scope: 'view', read: 'facts', what: 'Stages with a change waiting for you' },
   // RC02: the decisions waiting for a person, whoever they wait for (the fleet's, never the reader's To do)
   'decisions.waiting': { served: true, scope: 'view', read: 'facts', what: 'decisions waiting for a person' },
+  // RC02: the problems in scope their owners fix, whoever reads them (never the reader's To do): a view-only person's Fix list
+  'problems.open': { served: true, scope: 'view', read: 'facts', what: 'problems their owners fix' },
   'status.perEnv': { served: true, scope: 'object', read: 'facts', what: 'one resolved status per environment of one service ("prod: NonCompliant")' },
   'person.actions': { served: true, scope: 'object', read: 'facts', what: 'what the caller may ask for on one Stage (<service>/<environment>)' },
   'person.refused': { served: true, scope: 'object', read: 'facts', what: 'what the caller may not ask for on one Stage, each with why' },

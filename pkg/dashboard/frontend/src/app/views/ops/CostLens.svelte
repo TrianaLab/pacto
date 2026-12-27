@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isOwnerKey, ownerName } from '../../../lib/team.ts';
   import Empty from '../../kit/Empty.svelte';
   import { figAttrs } from '../../data/figures.ts';
 import { costSourceRead } from '../../data/facts.ts';
@@ -36,7 +37,7 @@ import { costSourceRead } from '../../data/facts.ts';
   const pct = (x: number, all: number) => (all ? Math.round((x / all) * 100) + '%' : 'Unknown');
   const each = (f: (g: (typeof G)[number]) => string) => G.map(f).join(' · ');
   // a service key names its domain before the name (registry.pacto.demo%2Fstory/payments): the row reads the name
-  const label = (k: string, unknown: boolean) => (unknown ? `(no ${by === 'team' ? 'owner' : by})` : by === 'service' ? keyName(k.replace(/^service:/, '')) : k.replace(/^(team|dri|service):/, ''));
+  const label = (k: string, unknown: boolean) => (unknown ? `(no ${by === 'team' ? 'owner' : by})` : by === 'service' ? keyName(k.replace(/^service:/, '')) : (isOwnerKey(k) ? ownerName(k) : k.replace(/^service:/, '')));
   const apiBy = $derived(COST_BY.find(([m]) => m === by)![1]);
 </script>
 

@@ -10,13 +10,13 @@ import { PAL_ACTIONS } from '../palette.ts';
 
 const at = (h: string) => { location.hash = h; nav.hash = h; };
 const state = (h: string) => { const p = new URLSearchParams(h.split('?')[1] ?? ''); return { path: h.split('?')[0], lens: p.get('lens'), show: p.get('show'), group: p.get('group'), domain: p.get('domain') }; };
-afterEach(() => { at(''); scope.teams = []; });
+afterEach(() => { at(''); scope.mine = []; });
 
 const PLACES = ['#/', '#/?show=orders', '#/?show=all', '#/?group=team&domain=commerce', '#/delivery?show=orders', '#/services/payments'];
 describe('every door to a lens lands on one page state (R6-20)', () => {
   for (const place of PLACES) for (const l of Object.keys(LENSES)) {
     it(`${l} from ${place}`, () => {
-      scope.teams = ['payments'];
+      scope.mine = [{ label: 'payments', key: 'team:payments' }];
       at(place);
       const button = state(lensHref(l));
       const palette = state(doorHref(`#/?lens=${l}`));

@@ -11,7 +11,7 @@ import { actorWord } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
 import { refreshFacts, factNow, type FactRow } from './fact.svelte.ts';
-import { decisionOfRow, previewOfRow, pathOfRow } from './factRows.ts';
+import { decisionOfRow, previewOfRow, pathOfRow, todoKeyOfRow } from './factRows.ts';
 import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
@@ -29,6 +29,7 @@ import { PLATFORM } from '../../lib/session.svelte.ts';
 import { viewOnlyNow } from './flows/perm.ts';
 import { scope, ownerKey } from '../kit/scope.ts';
 import { teamSaid } from './api/identity.ts';
+import { sameTeam } from '../../lib/team.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -74,8 +75,14 @@ export type Move = Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'to' 
 export type WaitingDecision = { key: string; svc: string; ver: string; env: string; type: string; title: string; why: string; href: string; acts: [string, string][]; by?: string; since?: string; move?: Move };
 export type AttInput = {
   agent: boolean;
-  // who acts may change nothing (lib/session.svelte.ts viewOnly, U02): nothing waits for them to decide or review
+  // who acts may change nothing (lib/session.svelte.ts viewOnly, U02): the served To do asks nothing of them, and their
+  // Fix list is the problems their owners fix (problems.open); only the words say so
   viewOnly?: boolean;
+  // RC02: the served rows of each part, the only source of what the model lists (pkg/facts todo.decide, todo.fix (or
+  // problems.open for a view-only reader, fixKey) and todo.review over the same scope, which keep only the rows MayOf lets
+  // the reader act on); the reads below only dress them. null: a part not read, or unknown, which lists nothing and is
+  // said unknown
+  served: Record<Group, readonly FactRow[] | null>;
   // the scope in words, as it reads next to every number ('the payments team', 'all teams')
   label: string;
   // the scope's open findings (the server's attention list, scoped)
@@ -131,10 +138,17 @@ export function actionOf(it: AttRaw): string {
   return t ? t[0].toLowerCase() + t.slice(1) : 'look at it';
 }
 
+// fixKey: the served fact a reader's Fix list is (RC02): todo.fix, the problems they may fix, or for a view-only reader,
+// who may fix none, problems.open, the problems their owners fix
+export const fixKey = (viewOnly: boolean | undefined) => (viewOnly ? 'problems.open' : 'todo.fix');
+// the rows each part's membership is read with: the attention list's own limit, so the served set covers what it dresses
+export const TODO_READ = 500;
+
 // attentionOf is the attention query over what the data layer read. Agents get no count: null.
 export function attentionOf(i: AttInput): Attention | null {
   if (i.agent) return null;
-  if (i.empty) return { label: i.label, items: [], decide: [], fix: [], review: [], known: i.known ?? { decide: true, fix: true }, pending: [], empty: true };
+  const known = { decide: (i.known?.decide ?? true) && i.served.decide != null, fix: (i.known?.fix ?? true) && i.served.fix != null };
+  if (i.empty) return { label: i.label, items: [], decide: [], fix: [], review: [], known, pending: [], empty: true };
   const acted = i.acted ?? new Set<string>();
   const out = new Map<string, AttItem>();
   const sending = i.sending ?? {};
@@ -185,8 +199,12 @@ export function attentionOf(i: AttInput): Attention | null {
   // R8-09 (RC52): the href is built by the target's parser (hrefFor): one repository opens its page, where Ask an agent
   // has the CI step; several open Data sources > Repositories filtered to those with no CI run
   if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', repos: i.ciGap.n, title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${pathOfRow(i.ciGap.names[0])}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
-  // a view-only person is never told a decision or a review waits for them (U02): what they read is the Fix list
-  const items = [...out.values()].filter((x) => !i.viewOnly || x.group === 'fix');
+  // RC02: an item is listed only when its part's served rows name it (the server's MayOf kept it for this reader); a decision
+  // a newer version replaced stays beside the newer one it names, which the served rows name instead
+  const keysOf = (g: Group) => new Set((i.served[g] ?? []).map((r) => todoKeyOfRow(g, r)));
+  const servedKeys = { decide: keysOf('decide'), fix: keysOf('fix'), review: keysOf('review') };
+  const named = (x: AttItem) => servedKeys[x.group].has(x.key) || (!!x.newer && [...servedKeys.decide].some((k) => out.get(k)?.svc === x.svc && out.get(k)?.ver === x.newer));
+  const items = [...out.values()].filter(named);
   // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
   // To decide, one order for every surface (r4 C1): the person's own changes first (the server's proposer, or a version they
   // published in this tab), a replaced one last; between them a change only a person holds back before one a gate keeps,
@@ -197,10 +215,7 @@ export function attentionOf(i: AttInput): Attention | null {
   const decide = items.filter((x) => x.group === 'decide').sort((a, b) => rank(a) - rank(b) || (b.since ?? '').localeCompare(a.since ?? '')), review = items.filter((x) => x.group === 'review');
   const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
   const pending = promos.filter((d) => acted.has(d.key) && !replacedBy(d)).map((d): AttItem => ({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, title: d.title, why: d.why, href: d.href, acts: [] }));
-  // V03 RC02: a view-only person acts on nothing, so nothing counts for them (the badge and Home's lead read 0); the Fix items
-  // stay listed as what their owners fix
   // R4-09 (RC60): a part Pacto could not read leaves the total unknown, never the sum of what answered
-  const known = i.known ?? { decide: true, fix: true };
   return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, known, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
 }
 
@@ -213,7 +228,8 @@ export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Rec
   // (undefined) reads … as every figure being read does (factSaid), never unknown
   const w = (x: number | null | undefined) => (x === undefined ? '…' : x === null ? 'unknown' : String(x));
   const d = v['todo.decide'], f = v['todo.fix'], r = v['todo.review'], n = v['todo.view'];
-  if (M.viewOnly) return `Fix ${w(f)} for their owners: you have view-only access, so nothing waits for you`;
+  // RC02: a view-only reader's Fix is the served problems.open (fixKey), the list their rail draws under it
+  if (M.viewOnly) return `Fix ${w(v['problems.open'])} for their owners: you have view-only access, so nothing waits for you`;
   if (n === undefined) return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)} = … for ${M.label}`;
   if (n === null) return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)}: the total for ${M.label} is unknown`;
   return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)} = ${of && of.own != null && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
@@ -351,11 +367,13 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   // V09 RC32: a team scope reads whether it holds any service; the person's own inbox joins only their own scope, so another
   // team's page never lists their decisions
   const team = sq.scope === 'teams' && !service ? sq.teams ?? '' : '';
-  const own = !team || scope.teams.some((t) => ownerKey(t) === team || t === team);
+  const own = !team || scope.teams.some((t) => sameTeam(ownerKey(t), team));
   const factScope = service ? { service } : sq.teams ? { team: sq.teams } : sq.scope === 'teams' ? { team: scope.teams.map(ownerKey).join(',') } : {};
-  const [caller, att, raw, drafts, gap, held, dec, viewOnly, rev] = await Promise.all([
+  // RC02: each part's served rows are what the model lists (membership), read whole up to the attention list's own limit
+  const part = (key: string) => soft(factNow(key, { ...factScope, rows: TODO_READ })).then((f) => (f?.state === 'known' ? f.rows : null));
+  const [caller, att, raw, drafts, gap, held, dec, viewOnly, rev, sDecide, sFix] = await Promise.all([
     readCaller(),
-    soft(service ? cached(`attention:svc:${service}`, () => api.fleetAttention({ service, limit: 500 })) : cached(`attention:${sk}`, () => api.fleetAttention({ ...sq, limit: 500 }))),
+    soft(service ? cached(`attention:svc:${service}`, () => api.fleetAttention({ service, limit: TODO_READ })) : cached(`attention:${sk}`, () => api.fleetAttention({ ...sq, limit: TODO_READ }))),
     soft(readRaw(sq)),
     soft(cached('attention:drafts', () => api.blockDrafts({}))),
     // R11 item 18: the CI gap is the served todo.repositories (pkg/facts: the repositories in scope with no CI run), the one
@@ -367,20 +385,23 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     // fleet's decisions.waiting, never the reader's To decide, which lists only what they may decide (RC02)
     soft(factNow('decisions.waiting', {})),
     viewOnlyNow(),
-    // the served Review (pkg/facts todo.review) of the same scope: the previews that ask something of the reader are its
-    // rows, never a client list of the temporary environments
-    soft(factNow('todo.review', factScope)),
+    // the served Review (pkg/facts todo.review) of the same scope: its rows are what Review lists, the previews that ask
+    // something of the reader among them, never a client list of the temporary environments
+    part('todo.review'),
+    part('todo.decide'),
+    viewOnlyNow().then((v) => part(fixKey(v))),
   ]);
-  const previewRows = (rev?.state === 'known' ? rev.rows : []).filter((r) => previewOfRow(r));
+  const previewRows = (rev ?? []).filter((r) => previewOfRow(r));
   const previews = previewRows.length ? await import('./previewTodo.ts').then((m) => previewRows.flatMap((r) => m.previewRow(r) ?? [])) : [];
-  const part = decisionPart(raw, own, DLV_PART);
+  const dp = decisionPart(raw, own, DLV_PART);
   return {
     agent: caller?.class === 'agent', label, viewOnly,
+    served: { decide: sDecide, fix: sFix, review: rev },
     findings: att?.items ?? [],
     services: att?.services ?? null,
     waits: waitsOf(raw?.blocked ?? []),
     empty: !!held && !held.total,
-    decisions: part.decisions,
+    decisions: dp.decisions,
     drafts: draftsOf(drafts, draftHref),
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread
       ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']], owner: PLATFORM }] : [],
@@ -388,7 +409,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     ciGap: gap?.state === 'known' ? { n: gap.total, names: gap.rows } : null,
     // R4-09 (RC60): the decisions are known only when the inbox and the changes on their way both answered
     // (an installation that runs no delivery engine has no decisions, which is none, not unknown)
-    known: { decide: part.known ?? frame.caps?.delivery !== true, fix: !!att },
+    known: { decide: dp.known ?? frame.caps?.delivery !== true, fix: !!att },
     mine: mineSet(), me: caller?.user ?? '',
     decideRows: dec?.state === 'known' ? dec.rows : null,
   };
@@ -468,6 +489,8 @@ export function keepKnown(prev: AttInput, next: AttInput): AttInput {
   return { ...next,
     ...(nk.fix ? {} : { findings: prev.findings }),
     ...(nk.decide ? {} : { waits: prev.waits, decisions: prev.decisions, previews: prev.previews, decideRows: prev.decideRows }),
+    // a part whose served rows a poll missed keeps the last poll's rows, as its reads do
+    served: { decide: next.served.decide ?? prev.served.decide, fix: next.served.fix ?? prev.served.fix, review: next.served.review ?? prev.served.review },
     ciGap: next.ciGap ?? prev.ciGap,
     known: { decide: nk.decide || pk.decide, fix: nk.fix || pk.fix } };
 }

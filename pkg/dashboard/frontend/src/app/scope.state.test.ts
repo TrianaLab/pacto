@@ -71,7 +71,7 @@ describe('R8-17: every door lands on the state it names', () => {
   const at = (h: string) => { location.hash = h; nav.hash = h; };
   const st = (h: string) => new URLSearchParams(h.split('?')[1] ?? '');
   it('a palette lens command names no scope it does not land on, from any scope', () => {
-    sc.teams = ['payments'];
+    sc.mine = [{ label: 'payments', key: 'team:payments' }];
     for (const from of ['#/', '#/?show=payments', '#/?show=all', '#/delivery?show=orders']) {
       at(from);
       for (const a of PAL_ACTIONS.filter((x) => x.h.startsWith('#/?') && st(x.h).has('lens'))) {
@@ -81,16 +81,16 @@ describe('R8-17: every door lands on the state it names', () => {
         if (FLEET_LENSES.has(st(a.h).get('lens')!)) expect(to.get('show'), `${a.t} from ${from}`).toBe('all');
       }
     }
-    sc.teams = [];
+    sc.mine = [];
   });
   it('the banner says where the lens looks, and the banner exit leaves only the lens', () => {
-    sc.teams = ['payments'];
+    sc.mine = [{ label: 'payments', key: 'team:payments' }];
     at('#/?lens=security'); expect(lensScope('security')).toBe('in payments (your team)');
     at('#/?lens=security&show=all'); expect(lensScope('security')).toBe('across everything');
     expect(st(lensHref('', { exc: '' })).get('show')).toBe('all');
     expect(st(lensHref('', { exc: '' })).get('lens')).toBeNull();
     at('#/?lens=unowned&show=all'); expect(lensScope('unowned')).toBe('across everything');
-    sc.teams = [];
+    sc.mine = [];
   });
   it('back to your team keeps a team lens and leaves a fleet lens', () => {
     expect(st(homeHref({ show: '' }, '#/?show=orders&lens=security')).get('lens')).toBe('security');

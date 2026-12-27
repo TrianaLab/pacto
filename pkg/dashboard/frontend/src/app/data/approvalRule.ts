@@ -2,6 +2,7 @@
 // The operation dialog, its toast, the decision page and its confirm dialog all say who approves through approvalLine, and
 // list who can through approversOf. The rule: a person in one of the teams asked approves, never the person who asked
 // (OwnChange) and, for an agent's request, never the agent or the person it acts for.
+import { teamOwnerKey } from '../../lib/team.ts';
 import { possessive } from '../kit/words.ts';
 import { api } from '../../lib/api.ts';
 import { cached } from './core.ts';
@@ -38,7 +39,7 @@ export async function approversOf(teams: readonly string[], me = ''): Promise<Ap
     // the entity layer loads with the first ask: the frame reads hostPeople from here, and stays out of it (first-load budget)
     const r = await import('./api/entity.ts').then((e) => e.resolve('owner', t)).catch(() => null);
     const key = r && !('candidates' in r) ? r.key : t;
-    const team = await cached(`team:${key}`, () => api.fleetTeam(key)).catch(() => null);
+    const team = await cached(teamOwnerKey(key), () => api.fleetTeam(key)).catch(() => null);
     for (const m of team?.members ?? []) if (m.identity !== me && m.email !== me) seen.set(m.identity, { name: m.identity, ...(m.email ? { email: m.email } : {}) });
   }
   return [...seen.values()];

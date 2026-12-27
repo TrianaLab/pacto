@@ -24,6 +24,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/anypath"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
@@ -398,8 +399,8 @@ func (p policyPlanner) references(ctx context.Context, c block.Change) ([]refusa
 	var teams []string
 	approvers, _ := v["approvers"].([]any) // decoded values: CheckDocument accepted a list of strings
 	for _, a := range approvers {
-		if t, ok := strings.CutPrefix(a.(string), "team:"); ok {
-			teams = append(teams, t)
+		if k, err := contract.ParseOwnerKey(a.(string)); err == nil && k.Kind == contract.OwnerKindTeam {
+			teams = append(teams, k.Value)
 		}
 	}
 	if provider == "" && budgetSource == "" && len(teams) == 0 {
@@ -426,7 +427,8 @@ func (p policyPlanner) references(ctx context.Context, c block.Change) ([]refusa
 	}
 	declared, _ := anypath.Get(settings, "declare", "teams").(map[string]any)
 	for _, t := range teams {
-		if _, ok := declared[t]; len(declared) > 0 && !ok {
+		// one form on both sides (RC38): team:payments-team names the payments team Settings declares as payments
+		if len(declared) > 0 && !slices.ContainsFunc(slices.Collect(maps.Keys(declared)), func(d string) bool { return contract.TeamName(d) == contract.TeamName(t) }) {
 			out = append(out, *refusal.New(refusal.NotFound, "approvers", "the team "+t+" is not one of declare.teams in Settings: name a team it lists"))
 		}
 	}

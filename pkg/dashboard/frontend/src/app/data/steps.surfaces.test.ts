@@ -3,6 +3,7 @@
 // it from the real handlers and fails when it goes stale): every surface below renders the same step from it, and the
 // test asserts they say the same gate results, the same count and the same Approve, and that a paused or frozen step
 // offers Approve nowhere.
+import { servedAll } from '../../test-served.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { mount, unmount, flushSync, tick } from 'svelte';
@@ -36,7 +37,7 @@ const rows = (d: Element) => [...d.querySelectorAll('[data-check]')].map((li) =>
 // Home's To decide, as the queue draws it: the decisions the inbox and the changes in flight answer, through the attention model
 const homeDecide = (svc: string, env: string) => {
   const envOf = (ns: string, st: string) => Object.values(FX.services).flatMap((s) => s.environments.environments ?? []).find((r) => r.namespace === ns && r.stage === st)?.environment ?? '';
-  att.input = { agent: false, label: 'alice', findings: [], waits: [], drafts: [], ciGap: null, decisions: decisionsOf(FX.inflight, FX.inbox, envOf), mine: new Set<string>(), known: { decide: true, fix: true } } as never;
+  att.input = servedAll({ agent: false, label: 'alice', findings: [], waits: [], drafts: [], ciGap: null, decisions: decisionsOf(FX.inflight, FX.inbox, envOf), mine: new Set<string>(), known: { decide: true, fix: true } });
   return attention()?.decide.find((d) => d.svc === svc && d.env === env) ?? null;
 };
 

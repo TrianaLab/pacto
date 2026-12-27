@@ -36,8 +36,6 @@
   // a team row of the served teams.attention, dressed by the map's team row of that name
   const teamOf = (n: string) => T.find((x) => x.k === n || x.key === ownerKey(n)) ?? { key: ownerKey(n), k: n, n: 0, err: null, warn: null, dom: '', worst: '' };
   const G = $derived([...all].filter((g) => !isSpecial(g)).sort((a, b) => b.attention.errors - a.attention.errors || b.attention.warnings - a.attention.warnings || b.services - a.services));
-  // the services.error and services.warning facts of a domain or a team row, under the scope key its own page draws them with
-  const SK: Record<string, string> = { domain: 'dom:', team: 'team:' };
   const K: Record<string, string> = { domain: 'dom', team: 'team', env: 'stage' };
   // R11-01 (RC12): a row's ✕ and ▲ are the served facts services.error and services.warning of its team, domain or
   // environment (pkg/facts), the numbers its own page shows, never the map group's attention item tally

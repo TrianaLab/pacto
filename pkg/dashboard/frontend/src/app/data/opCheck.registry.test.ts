@@ -1,6 +1,7 @@
 // R9 M-F2 (RC50 RC02 RC51): the one operation registry holds every operation, and every operation keeps the invariants.
 // A new write operation, Stage operation or confirm dialog that is not registered fails here, and so does a write that
 // skips the one write path, a count that moves before the change is written, or a denied action that names nobody.
+import { teamOwnerKey } from '../../lib/team.ts';
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -79,7 +80,7 @@ describe('one permission per person, object and operation (M-F2, R8-11)', () => 
   it.each(Object.keys(PEOPLE))('%s: every operation on every owner is decided before the flow opens, and a denied one names who and offers an ask', (who) => {
     session.loaded = true; session.data = PEOPLE[who as keyof typeof PEOPLE] as never;
     for (const owner of ['platform', 'payments']) for (const id of ids) {
-      const m = id in OPS ? canAct(`team:${owner}`, id, 'x') : may(wantOf(id, { owner }));
+      const m = id in OPS ? canAct(teamOwnerKey(owner), id, 'x') : may(wantOf(id, { owner }));
       if (ok(m)) { expect(m.why, `${who} ${id} ${owner}`).toBe(''); continue; }
       expect(m.who, `${who} ${id} ${owner}: who can act`).toBe(owner);
       expect(m.why, `${who} ${id} ${owner}: why`).not.toBe('');

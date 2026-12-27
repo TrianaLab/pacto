@@ -8,8 +8,8 @@ import (
 // drafts is the one count of pending drafts (drafts.pending, and
 // drafts.review with publishable): every page's Pending drafts figure, the
 // badge and Needs you read it over the scope the page lists (draftIn).
-func drafts(publishable bool) func(Input, Scope) ([]string, bool, error) {
-	return func(in Input, s Scope) ([]string, bool, error) {
+func drafts(publishable bool) func(Input, Scope) ([]Asked, bool, error) {
+	return func(in Input, s Scope) ([]Asked, bool, error) {
 		if in.Live == nil || in.Live.Drafts == nil {
 			return nil, false, nil
 		}
@@ -17,10 +17,10 @@ func drafts(publishable bool) func(Input, Scope) ([]string, bool, error) {
 		if err != nil {
 			return nil, false, err
 		}
-		var rows []string
+		var rows []Asked
 		for _, d := range all {
 			if (!publishable || d.Publishable) && draftIn(d, s.Object) {
-				rows = append(rows, d.ID+" "+d.Kind+" "+d.Name)
+				rows = append(rows, draftAsk(in, d))
 			}
 		}
 		return rows, true, nil

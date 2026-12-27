@@ -16,12 +16,11 @@ const page = (from: number, n: number, next?: string): FeedAnswer => ({ meta: { 
 beforeAll(() => import('./databox.ts'));
 
 describe('home data: the scope', () => {
-  beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/feed'; vi.restoreAllMocks(); });
+  beforeEach(() => { resetCore(); scope.mine = []; location.hash = '#/feed'; vi.restoreAllMocks(); });
 
   it('asks the server for the scope of the address', () => {
     expect(scopeQuery()).toEqual({});
-    scope.teams = ['payments', 'ana'];
-    scope.keys = ['team:payments', 'dri:ana'];
+    scope.mine = [{ label: 'payments', key: 'team:payments' }, { label: 'ana', key: 'dri:ana' }];
     location.hash = '#/feed';
     expect(scopeQuery()).toEqual({});
     // chosen teams go out as owner keys, a key of the reader's own kept as it is
@@ -44,7 +43,7 @@ describe('home data: the scope', () => {
 });
 
 describe('home data: sections', () => {
-  beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/'; vi.restoreAllMocks(); });
+  beforeEach(() => { resetCore(); scope.mine = []; location.hash = '#/'; vi.restoreAllMocks(); });
 
   it('answers null for every section a host does not serve, never zero', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
@@ -321,7 +320,7 @@ describe('home data: Accept range', () => {
 });
 
 describe('home data: the teams list and the List fold', () => {
-  beforeEach(() => { resetCore(); scope.teams = []; scope.keys = []; location.hash = '#/?group=team'; vi.restoreAllMocks(); });
+  beforeEach(() => { resetCore(); scope.mine = []; location.hash = '#/?group=team'; vi.restoreAllMocks(); });
   const g = (key: string, kind: string, services: number, errors = 0, warnings = 0, subs?: { key: string; services: number }[]) => ({ key, kind, services, attention: { errors, warnings, worst: [] }, subs }) as never;
 
   it('ranks teams by errors from the map tallies and counts the unowned services', () => {
@@ -344,12 +343,12 @@ describe('home data: the teams list and the List fold', () => {
 
   it('narrows the fine search to your team as viewScope, never as the target scope', async () => {
     const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 0, entities: [] } as never);
-    scope.teams = ['payments']; scope.keys = ['team:payments'];
+    scope.mine = [{ label: 'payments', key: 'team:payments' }];
     location.hash = '#/';
     await listPage('', 1);
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ viewScope: 'teams', teams: 'team:payments' }));
     expect(spy.mock.calls[0][0]).not.toHaveProperty('scope');
-    scope.teams = []; scope.keys = [];
+    scope.mine = [];
   });
 });
 

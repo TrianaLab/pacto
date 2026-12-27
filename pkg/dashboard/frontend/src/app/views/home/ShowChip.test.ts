@@ -7,11 +7,11 @@ import { nav } from '../../ui.svelte.ts';
 import { scope } from '../../kit/scope.ts';
 
 let app: ReturnType<typeof mount> | null = null;
-afterEach(() => { if (app) unmount(app); app = null; document.body.innerHTML = ''; location.hash = ''; nav.hash = ''; scope.teams = []; });
+afterEach(() => { if (app) unmount(app); app = null; document.body.innerHTML = ''; location.hash = ''; nav.hash = ''; scope.mine = []; });
 const at = (h: string) => { location.hash = h; nav.hash = h; app = mount(ShowChip, { target: document.body, props: { teams: ['payments', 'orders'] } }); flushSync(); return document.querySelector<HTMLAnchorElement>('[data-scope-exit]'); };
 
 it('changes only the scope: the Security lens stays, so the page state is the one the link names (R8-17)', () => {
-  scope.teams = ['payments'];
+  scope.mine = [{ label: 'payments', key: 'team:payments' }];
   const a = at('#/?show=orders&lens=security');
   expect(a?.textContent).toBe('back to your team');
   const q = new URLSearchParams(a!.getAttribute('href')!.split('?')[1] ?? '');
@@ -19,7 +19,7 @@ it('changes only the scope: the Security lens stays, so the page state is the on
   expect(q.get('lens')).toBe('security');
 });
 it('is no exit on your own team alone, with or without a lens (the lens banner is the lens\'s one exit, R6-20)', () => {
-  scope.teams = ['payments'];
+  scope.mine = [{ label: 'payments', key: 'team:payments' }];
   expect(at('#/?show=payments')).toBeNull();
   unmount(app!); app = null;
   expect(at('#/?lens=security')).toBeNull();
@@ -30,7 +30,7 @@ it('is no exit on your own team alone, with or without a lens (the lens banner i
 // re-read as a door into the lens it keeps (kit/scope.ts doorHref), which put show=all back and went nowhere
 import { LENSES, FLEET_LENSES, doorHref } from '../../kit/scope.ts';
 it('offers back to your team under every lens, and the exit changes only the scope and is followed as written', () => {
-  scope.teams = ['payments'];
+  scope.mine = [{ label: 'payments', key: 'team:payments' }];
   for (const l of Object.keys(LENSES)) for (const sh of ['all', 'orders']) {
     const a = at(`#/?show=${sh}&lens=${l}`);
     expect(a, `${l} under ${sh}`).not.toBeNull();
@@ -47,7 +47,7 @@ it('offers back to your team under every lens, and the exit changes only the sco
 // R5-18 (RC32): ?show=<your team> reads exactly as the default, and one team is one row under its one name
 import { showCur, SCOPE } from '../../kit/scope.ts';
 it('reads ?show=<your team> as the default and lists each team once', () => {
-  scope.teams = ['payments'];
+  scope.mine = [{ label: 'payments', key: 'team:payments' }];
   location.hash = '#/'; nav.hash = '#/';
   const dflt = [showCur(), SCOPE.get()];
   location.hash = '#/?show=payments'; nav.hash = location.hash;
@@ -59,6 +59,6 @@ it('reads ?show=<your team> as the default and lists each team once', () => {
 });
 
 it('a page view named lens (Metrics ?lens=cost) on your own team offers no way back (R5-18)', () => {
-  scope.teams = ['payments'];
+  scope.mine = [{ label: 'payments', key: 'team:payments' }];
   expect(at('#/metrics?lens=cost')).toBeNull();
 });
