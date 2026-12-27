@@ -412,13 +412,16 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 	undeclared, lo, hi := 0, -1, -1
 	for _, st := range into {
 		key := delivery.StageKey(st.Metadata, st.Metadata.Name)
-		// the Stage's own gates and the one its judged change adds (withChangeGates): the step evaluation's, so the
-		// step's gates are ONE fold of its Stages' evaluations (RC10)
-		own := stageGates(st, production, minScores)
+		// the gates the Stage's own step evaluation judges (judgedGates over judgeGates, the one judgement the step
+		// evaluation reads): the ladder step is ONE fold of its Stages' evaluations, so a gate the evaluation adds
+		// (a person a change needs) is the ladder's too, and no rule here decides a Stage's gates a second time (RC10)
+		base := stageGates(st, production, minScores)
+		j := gateJudgement{env: st.Spec.Environment, approvals: []StepApproval{}}
 		if op := candidateOf(st, release[key]); op != nil {
-			own = withChangeGates(own, judgementOf(op, st.Spec.Environment, ""))
+			j = judgementOf(op, st.Spec.Environment, "")
 		}
-		for _, g := range own {
+		j.stage = key
+		for _, g := range judgedGates(base, j) {
 			if g.Type == GateTypeReadiness {
 				if m, ok := minScores[delivery.StageKey(st.Metadata, st.Metadata.Name)]; !ok {
 					undeclared++
@@ -427,27 +430,27 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 				}
 			}
 			if have := byType[g.Type]; have != nil {
-				have.Stages++
 				have.on[key] = true
 				mixed[g.Type] = mixed[g.Type] || (g.Type != GateTypeReadiness && have.Rule != g.Rule)
 				continue
 			}
-			g.Stages, g.on = 1, map[string]bool{key: true}
+			g.on = map[string]bool{key: true}
 			byType[g.Type] = &g
 		}
-		seg.Held += judgeAll(states, holds, stageGates(st, production, minScores), opsOf[delivery.StageKey(st.Metadata, st.Metadata.Name)])
+		seg.Held += judgeAll(states, holds, base, opsOf[key])
 	}
 	// waves and an error budget are one progressive rollout (GateGroups): a Stage runs it once whichever it declares
 	if w, b := byType[GateTypeWaves], byType[GateTypeBudget]; w != nil && b != nil {
 		on := maps.Clone(w.on)
 		maps.Copy(on, b.on)
-		w.on, b.on, w.Stages, b.Stages = on, on, len(on), len(on)
+		w.on, b.on = on, on
 	}
 	for _, t := range gateTypeOrder {
 		g := byType[t]
 		if g == nil {
 			continue
 		}
+		g.Stages = len(g.on) // the Stages whose own evaluation judges it
 		if t == GateTypeReadiness && lo >= 0 {
 			g.Rule = readinessRuleOf(lo, hi, undeclared)
 			g.Threshold = &facts.GateThreshold{MinScore: &lo}
