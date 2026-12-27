@@ -1295,12 +1295,6 @@ export function addressesOf(label: string, gw: GwFacts | undefined, envs: readon
   const one = envs.map((e) => own[e]).find(Boolean) || lines.find((l) => l.host)?.host || '';
   return envs.map((env) => ({ env, host: one }));
 }
-// and the finding of a gateway with no base domain where the route would serve: there is no address to publish
-export function domainCheck(route: string, gw: { name: string } & GwFacts, svc: { name: string; envs: readonly string[] }) {
-  const miss = gw.domains ? svc.envs.filter((e) => (!gw.envs.length || gw.envs.includes(e)) && !gw.domains![e]) : [];
-  if (!miss.length) return null;
-  return { code: 'GatewayHasNoBaseDomain', block: true, text: `${gw.name} has no base domain in ${andList(miss)}: ask ${gw.owner ? teamWords(gw.owner) : 'the team that runs it'} to set one.`, fix: `${route} has no public address there until it has one, or route through a gateway that has one.`, href: `#/services/${encodeURIComponent(gw.name)}` };
-}
 // Where both sides run, checked the moment two services are connected (cold test 4, B2): the same rule the review blocks
 // on, said at once; '' when they share an environment or Pacto has not read where one of them runs.
 // The fix rides with it: ask the team that owns the other end to run it where the service runs.

@@ -434,7 +434,7 @@ func (q *Query) installationProvisioning(d *InstallationDeclared, now time.Time)
 			none = &p
 		}
 	}
-	r := q.reportsIn(d.ClusterID, clusters)
+	r := q.reportsIn(d.ClusterID)
 	at := q.snap.GeneratedAt
 	switch {
 	case r.in > 0:
@@ -465,19 +465,13 @@ type reportCount struct {
 // attribution Restrict made from the unrestricted snapshot. A report older
 // than the provisioning window is only stale: an adapter that reported once
 // and was removed runs nowhere now.
-func (q *Query) reportsIn(cluster string, clusters map[string]string) reportCount {
+func (q *Query) reportsIn(cluster string) reportCount {
 	var r reportCount
-	var envs map[serviceEnv]map[string]bool
 	var newestStale time.Time
+	place := q.snap.ReportPlacer()
 	for i := range q.snap.Provisioning {
 		rec := &q.snap.Provisioning[i]
-		c := rec.cluster
-		if !q.snap.reportsPlaced {
-			if envs == nil && clusters[rec.Source] == "" {
-				envs = envClusterIndex(q.snap)
-			}
-			c = reportCluster(rec, clusters, envs)
-		}
+		c := place(*rec)
 		switch {
 		case c != "" && c != cluster:
 		case q.staleReport(rec):

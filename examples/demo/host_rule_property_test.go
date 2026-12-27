@@ -1,0 +1,132 @@
+package main
+
+import (
+	"fmt"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+)
+
+// hostAsker is the service the property plans a route for: a published
+// service that declares no environment, so each plan asks for its host in
+// exactly the environment the request adds.
+const hostAsker = "host-asker"
+
+// TestEveryClusterServesAHostOnce (R15-hosts): a gateway on one cluster
+// serves a host once, and environments share clusters. Over the demo fleet
+// and the scale fixture, for every cluster: a route of a service running
+// there in one environment holds a host on that cluster; the tab's block
+// plan of another service asking for that host in any environment that runs
+// on the cluster is refused HostNotAllowed, naming the holder and its
+// environment, and in an environment that runs on none of the holder's
+// clusters it plans. The plan is the one the dashboard's field check runs
+// (POST /api/block/plan, demoServicePlanner), judged by the provision gate's
+// own rule (delivery.ContractHostRefusal).
+func TestEveryClusterServesAHostOnce(t *testing.T) {
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	asker := fstest.MapFS{contractFile: {Data: []byte("pactoVersion: \"" + contract.Current() + "\"\nservice:\n  name: " + hostAsker + "\n  version: 1.0.0\n  owner:\n    team: team-web\nworkload: service\n")}}
+	b, doc, h := offeringBundle(asker)
+	claim := fleet.RawRevision{Bundle: b, Document: doc, RequestedRef: requestedRef(demoRegistry, hostAsker, "1.0.0"), ResolvedRef: demoRegistry + hostAsker + "@" + h, Digest: h}
+	for _, fx := range []struct {
+		name  string
+		scale demoScale
+	}{{"demo", nil}, {"scale", demoScale{"services": 80, "clusters": 3}}} {
+		t.Run(fx.name, func(t *testing.T) {
+			was := scale
+			t.Cleanup(func() { scale = was })
+			scale = fx.scale
+			snap, byRef, err := buildDemoFleet(bundlesFS(t), partners, claim)
+			if err != nil {
+				t.Fatal(err)
+			}
+			route := ""
+			for ref := range byRef {
+				if strings.HasPrefix(ref, catalogRegistry+"offerings/http-route@") {
+					route = ref
+				}
+			}
+			if route == "" {
+				t.Fatal("the fixture holds no http-route offering")
+			}
+			// where each environment runs, and each service's clusters per environment
+			envClusters, svcClusters := map[string]map[string]bool{}, map[string]map[string]bool{}
+			add := func(m map[string]map[string]bool, k, cl string) {
+				if m[k] == nil {
+					m[k] = map[string]bool{}
+				}
+				m[k][cl] = true
+			}
+			var targets []*fleet.TargetRecord
+			for _, tg := range snap.Targets {
+				if tg.Cluster != "" && tg.Environment != "" {
+					add(envClusters, tg.Environment, tg.Cluster)
+					add(svcClusters, string(tg.ServiceKey)+"\x00"+tg.Environment, tg.Cluster)
+					targets = append(targets, tg)
+				}
+			}
+			slices.SortFunc(targets, func(a, b *fleet.TargetRecord) int { return strings.Compare(string(a.Key), string(b.Key)) })
+			// one holder per cluster: a service that runs in one environment on that cluster only, so its report is placed there
+			holders := map[string]*fleet.TargetRecord{}
+			for _, tg := range targets {
+				if holders[tg.Cluster] == nil && len(svcClusters[string(tg.ServiceKey)+"\x00"+tg.Environment]) == 1 && snap.Services[tg.ServiceKey] != nil {
+					holders[tg.Cluster] = tg
+				}
+			}
+			if len(holders) < 2 {
+				t.Fatalf("the fixture places routes on %d clusters, want every cluster it runs on (%d)", len(holders), len(envClusters))
+			}
+			hostOf := func(tg *fleet.TargetRecord) string { return tg.Service + "-" + tg.Environment + ".apps.example.io" }
+			for i, cl := range slices.Sorted(maps.Keys(holders)) {
+				tg, digest := holders[cl], fmt.Sprintf("sha256:%064x", i+1) // a revision of its own per holder
+				snap.Provisioning = append(snap.Provisioning, fleet.ProvisioningRecord{ServiceKey: tg.ServiceKey, Service: tg.Service, Digest: digest,
+					Kind: "configuration", Name: "edge-route", Environment: tg.Environment, Provider: "http-route", Outcome: string(evidence.Observed),
+					ObservedAt: snap.GeneratedAt, Verified: true, ExternalRef: fleet.ManagedObjectRef("HTTPRoute", tg.Scope, tg.Service+"-edge-route")})
+				snap.Revisions[fleet.RevisionKey(string(tg.ServiceKey)+"@"+digest)] = &fleet.ContractRevision{ServiceKey: tg.ServiceKey, Service: tg.Service, Digest: digest,
+					Contract: &contract.Contract{Service: contract.Service{Name: tg.Service}, Configurations: []contract.Configuration{{Name: "edge-route", Values: map[string]any{"host": hostOf(tg)}}}}}
+			}
+			q := fleet.NewQuery(snap)
+			p := demoServicePlanner{q: func() *fleet.Query { return q }, byRef: byRef}
+			ask := func(host, env string) error {
+				_, err := p.Plan(t.Context(), block.Change{Kind: block.KindService, Name: hostAsker, Edit: &block.Edit{Set: map[string]any{
+					"add_configuration_refs": []any{map[string]any{"name": "web", "ref": route, "required": true,
+						"values": map[string]any{"host": host, "visibility": "public", "gateway": stackGateway, "interface": "api"}}},
+					"add_environments": []any{map[string]any{"name": env}}}}})
+				return err
+			}
+			refused, free := 0, 0
+			for cl, tg := range holders {
+				for env, cls := range envClusters {
+					err := ask(hostOf(tg), env)
+					r, isRefusal := refusal.As(err)
+					switch {
+					case cls[cl]:
+						refused++
+						want := "is held by " + tg.Service + " in " + tg.Environment
+						if !isRefusal || r.Code != refusal.HostNotAllowed || r.Path != "configurations.web.values.host" || !strings.Contains(r.Message, want) {
+							t.Errorf("cluster %s: %s in %s asks for %s held by %s in %s: got %v, want HostNotAllowed %q", cl, hostAsker, env, hostOf(tg), tg.Service, tg.Environment, err, want)
+						}
+					case isRefusal && r.Code == refusal.HostNotAllowed:
+						t.Errorf("cluster %s: %s in %s, on none of %s's clusters, is refused: %v", cl, hostAsker, env, tg.Service, err)
+					default:
+						free++
+					}
+				}
+			}
+			if refused == 0 || free == 0 {
+				t.Fatalf("refused %d, free %d: the property must see both a shared cluster and another one", refused, free)
+			}
+		})
+	}
+}

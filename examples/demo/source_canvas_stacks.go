@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing/fstest"
@@ -211,6 +212,9 @@ func (r refResolver) ResolveBundle(ctx context.Context, ref string) (*contract.B
 		if strings.HasPrefix(k, repo+"@") && tag != "" && b.Contract != nil && b.Contract.Service.Version == tag {
 			return b, nil
 		}
+	}
+	if r.src == nil {
+		return nil, errors.New(ref + " is no bundle the tab holds")
 	}
 	return r.src.ResolveBundle(ctx, ref)
 }

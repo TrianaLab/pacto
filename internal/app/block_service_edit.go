@@ -762,19 +762,31 @@ const (
 // caller read them, leave out: a host outside the allowed domains is
 // HostNotAllowed at the value, its message naming what the list allows
 // (cold test r2 C4). With no lists read it refuses nothing: the provision
-// gate judges the value against its own installation.
+// gate judges the value against its own installation. A host another
+// service, or the service in another environment, holds on the cluster of
+// an environment the contract declares is HostNotAllowed too, judged by the
+// provision gate's own rule (delivery.ContractHostRefusal) over the fleet
+// the caller reads (R15-hosts).
 func (s *Service) allowedValues(ctx context.Context, repo string, files map[string][]byte) (*contract.Contract, error) {
 	nc, err := contract.Parse(bytes.NewReader(files[DefaultContractPath]))
 	if err != nil {
 		return nil, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
 	}
-	lists := BlockCallerOf(ctx).Facts.Allowed
-	if lists == nil {
-		return nc, nil
+	bc := BlockCallerOf(ctx)
+	lists, snap := bc.Facts.Allowed, bc.Declare.Fleet
+	held := snap != nil && slices.ContainsFunc(snap.Provisioning, func(r fleet.ProvisioningRecord) bool { return r.Kind == "configuration" })
+	if lists == nil && !held {
+		return nc, nil // nothing to judge the values against: resolve no offering
 	}
 	refs, _ := validation.ResolveConfigRefs(ctx, nc, mapFS(files), validation.ConfigRefOptions{Resolver: s.PolicyResolver(contract.OCIScheme + repo)})
-	if rs := validation.AllowedRefusals(nc, refs, lists); len(rs) > 0 {
-		return nil, &rs[0]
+	if lists != nil {
+		if rs := validation.AllowedRefusals(nc, refs, lists); len(rs) > 0 {
+			return nil, &rs[0]
+		}
+	}
+	claim := delivery.HostClaim{Service: nc.Service.Name, Domain: contract.OCIDomain(contract.OCIScheme + repo), Viewer: true, Snapshot: snap}
+	if r := delivery.ContractHostRefusal(claim, nc, mapFS(files), refs); r != nil {
+		return nil, r
 	}
 	return nc, nil
 }

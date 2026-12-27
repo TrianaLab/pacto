@@ -17,6 +17,10 @@ import GateRule from '../views/delivery/GateRule.svelte';
 import Frame from '../Frame.svelte';
 import OpsGroup from '../views/entity/OpsGroup.svelte';
 import type { EditRule } from '../data/api/arrives.ts';
+import PublicAddress from '../views/arrives/PublicAddress.svelte';
+import { planBlock } from '../data/builder/reads.ts';
+import { createBlockFlow } from '../data/blockFlow.svelte.ts';
+import { ApiError } from '../../lib/api.ts';
 
 type Case = { name: string; form: string; input: Record<string, unknown>; code: string; path: string; message: string };
 const CASES = JSON.parse(readFileSync(join(__dirname, 'testdata', 'fieldcheck-cases.json'), 'utf8')) as Case[];
@@ -65,7 +69,22 @@ async function scale(c: Case, answer: Case | null): Promise<Seen> {
   return { said: [...dlg.querySelectorAll('.ferr, [role=alert]')].map((e) => e.textContent?.trim()).filter(Boolean).join(' | '), invalid: field.getAttribute('aria-invalid') === 'true', confirmOff: !!send && (send.disabled || send.getAttribute('aria-disabled') === 'true') };
 }
 
-const FORMS: Record<string, (c: Case, a: Case | null) => Promise<Seen>> = { gate, scale };
+// R15-hosts: the builder's public address (PublicAddress) checks the service's change with the server's plan as it is typed;
+// its confirm is the builder's publish, whose flow plans the same change (createBlockFlow), so it waits on the same refusal
+async function route(c: Case, answer: Case | null): Promise<Seen> {
+  const refused = () => Object.assign(new ApiError(422, answer!.message, answer!.code), { path: answer!.path });
+  vi.spyOn(api, 'blockPlan').mockImplementation(async () => { if (answer) throw refused(); return { intentDigest: 'sha256:1', refusals: [] } as never; });
+  const change = { kind: 'service', name: 'web', origin: 'canvas', edit: { set_environment_values: [{ environment: 'staging', configuration: 'route', values: { host: c.input.host } }] } } as never;
+  const g = document.createElement('div'); document.body.append(g);
+  apps.push(mount(PublicAddress, { target: g, props: { lines: [{ env: 'staging', host: String(c.input.host) }], gw: 'edge', onset: () => {}, check: () => () => planBlock(change).then((p) => p.refusals ?? []) } }));
+  await checked();
+  const flow = createBlockFlow(() => [change]);
+  await flow.preview();
+  const field = g.querySelector<HTMLInputElement>('[data-cb-addr] input')!;
+  return { said: [...g.querySelectorAll('[role=alert], .ferr')].map((e) => e.textContent?.trim()).filter(Boolean).join(' | '), invalid: field.getAttribute('aria-invalid') === 'true', confirmOff: !flow.ready };
+}
+
+const FORMS: Record<string, (c: Case, a: Case | null) => Promise<Seen>> = { gate, scale, route };
 
 describe('the field validator is the plan check (R15-09)', () => {
   it('covers every form the cases name', () => { expect(CASES.length).toBeGreaterThan(3); for (const c of CASES) expect(FORMS[c.form], c.form).toBeTypeOf('function'); });

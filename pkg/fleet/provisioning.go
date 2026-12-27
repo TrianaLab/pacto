@@ -563,6 +563,19 @@ func serviceClusterIndex(s *FleetSnapshot) map[ServiceKey]map[string]bool {
 	return out
 }
 
+// ReportPlacer answers the cluster each provisioning report of s is
+// attributed to (see reportCluster), "" when nothing places it: in a
+// restricted snapshot, the attribution Restrict made from the unrestricted
+// one. The installation answer and the delivery plan's host rule read
+// reports through it, so both place a report alike.
+func (s *FleetSnapshot) ReportPlacer() func(ProvisioningRecord) string {
+	if s.reportsPlaced {
+		return func(rec ProvisioningRecord) string { return rec.cluster }
+	}
+	clusters, envs := clusterOfSource(s), envClusterIndex(s)
+	return func(rec ProvisioningRecord) string { return reportCluster(&rec, clusters, envs) }
+}
+
 // reportCluster is the cluster rec is attributed to: its source's, else the
 // one cluster its service's targets in its environment run in, else "".
 func reportCluster(rec *ProvisioningRecord, clusters map[string]string, envs map[serviceEnv]map[string]bool) string {

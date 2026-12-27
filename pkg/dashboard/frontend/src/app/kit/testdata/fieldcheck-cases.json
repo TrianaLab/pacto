@@ -50,5 +50,15 @@
     "code": "ParameterOutOfRange",
     "path": "",
     "message": "replicas must be between 0 and 10, not 15: the namespace's pod quota leaves room for no more"
+  },
+  {
+    "name": "a host another environment holds on the cluster",
+    "form": "route",
+    "input": {
+      "host": "web.example.com"
+    },
+    "code": "HostNotAllowed",
+    "path": "configurations.route.values.host",
+    "message": "host web.example.com is held by shop in staging, which shares a cluster with the default environment: use another host, or ask the team of shop to release it"
   }
 ]

@@ -108,13 +108,12 @@ describe('the review sentences say what the diff changes (r5 C9, r4 C19)', () =>
 });
 
 describe('addressChecks (r5 B4)', () => {
-  it('holds a route with no address in an environment, and leaves a gateway with no base domain to its own finding', () => {
-    const r = addressChecks([{ name: 'The route to a through gw', lines: [{ env: 'test', host: '' }, { env: 'prod', host: 'a.example.io' }, { env: 'dev', host: '' }], noDomain: ['dev'] }]);
+  it('holds a route with no address in an environment, whatever the reason it has none', () => {
+    const r = addressChecks([{ name: 'The route to a through gw', lines: [{ env: 'test', host: '' }, { env: 'prod', host: 'a.example.io' }, { env: 'dev', host: '' }] }]);
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ code: 'ParameterRequired', block: true });
-    expect(r[0].text).toContain('in test');
-    expect(r[0].text).not.toContain('dev');
-    expect(addressChecks([{ name: 'x', lines: [{ env: 'test', host: 'a.b' }], noDomain: [] }])).toEqual([]);
+    expect(r[0].text).toContain('in test and dev');
+    expect(addressChecks([{ name: 'x', lines: [{ env: 'test', host: 'a.b' }] }])).toEqual([]);
   });
 });
 

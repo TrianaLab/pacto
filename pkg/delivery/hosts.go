@@ -1,0 +1,354 @@
+package delivery
+
+import (
+	"cmp"
+	"io/fs"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
+)
+
+// The host rule (R15-hosts): a gateway on one cluster serves a host once,
+// and several environments may share a cluster, so a host a configuration
+// asks for is refused while another service, or the same service in another
+// environment, holds it on the same cluster. HostsHeld is the one judge of
+// it: the provision gate asks it for the Stage it delivers to
+// (parametersGate), and every surface's block plan of a service's contract
+// asks it for each environment the contract declares (ContractHostRefusal),
+// so the CLI, MCP and the dashboard's field check give the same verdict.
+
+// HostClaim is who asks for the hosts of a configuration and where they
+// would serve: Service (its registry Domain) in Environment, on the cluster
+// Cluster, "" when the caller cannot tell (see clusters). Namespace is the
+// Stage's ("" with none). Snapshot is the operational graph read and
+// SnapshotWhy why it could not be; Provisioned and StatusValues are as
+// PlanInput carries them. Viewer says Snapshot is the requester's own view,
+// so every holder it shows may be named; otherwise only one in Namespace is,
+// since the requester may not see services elsewhere.
+type HostClaim struct {
+	Service, Domain, Namespace, Environment, Cluster string
+	Viewer                                           bool
+	Snapshot                                         *fleet.FleetSnapshot
+	SnapshotWhy                                      string
+	Provisioned                                      []fleet.RawProvisioning
+	StatusValues                                     map[string]map[string]map[string]any
+}
+
+// HostFinding is one finding of HostsHeld: a host another holds on the same
+// cluster (Held, at the dotted field Path of the values), or what Pacto
+// cannot tell, which a person decides. Message says it of the configuration
+// judged, Next is the step that answers it.
+type HostFinding struct {
+	Held                bool
+	Path, Message, Next string
+}
+
+// stageClaim is the claim of the Stage in plans: its service and
+// environment, on the cluster a merging reader read it from, else the
+// promoter's own.
+func stageClaim(in PlanInput) HostClaim {
+	// The service's own domain, from To or, as its environment retires,
+	// From: a retire has no To.
+	return HostClaim{Service: in.Stage.Service.Name, Domain: contract.OCIDomain(cmp.Or(in.Spec.Params.To, in.Spec.Params.From)),
+		Namespace: in.Namespace, Environment: in.Stage.Environment, Cluster: cmp.Or(in.Cluster, in.Place.Cluster),
+		Snapshot: in.Snapshot, SnapshotWhy: in.ProvisionedWhy, Provisioned: in.Provisioned, StatusValues: in.StatusValues}
+}
+
+// heldNotes is the provision gate's reading of HostsHeld for the Stage: a
+// held host fails with HostNotAllowed, what Pacto cannot tell is Unknown.
+func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note {
+	var out []note
+	for _, f := range HostsHeld(stageClaim(in), r, values) {
+		n := note{result: Unknown, next: f.Next, msg: "configuration " + r.Name + ": " + f.Message}
+		if f.Held {
+			n.result, n.code, n.msg = Fail, refusal.HostNotAllowed, "configuration "+r.Name+": "+f.Path+": "+f.Message
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// ContractHostRefusal is the first host the contract ct (its files fsys,
+// its configuration refs resolved as refs) asks for, in any environment it
+// declares (the default one when it declares none), that HostsHeld finds
+// held: HostNotAllowed at configurations.<name>.values.<field>, nil when
+// none is. What Pacto cannot tell refuses nothing here: the provision gate
+// asks a person. claim names the service; its Environment is each one's.
+func ContractHostRefusal(claim HostClaim, ct *contract.Contract, fsys fs.FS, refs validation.ConfigRefs) *refusal.Refusal {
+	claims, err := contract.ClaimsOf(ct, fsys)
+	if err != nil {
+		return nil // the contract's own validation refuses an environment file that does not read
+	}
+	envs := []string{""}
+	if len(ct.Environments) > 0 {
+		envs = envs[:0]
+		for _, e := range ct.Environments {
+			envs = append(envs, e.Name)
+		}
+	}
+	for _, c := range claims {
+		r, ok := refs[c.Configuration]
+		if !ok || r.Err != nil {
+			continue
+		}
+		for _, env := range envs {
+			claim.Environment = env
+			var given any
+			if v, ok := c.Environments[env]; ok {
+				given = v
+			}
+			for _, f := range HostsHeld(claim, r, validation.EffectiveValues(c.Values, given)) {
+				if f.Held {
+					return refusal.New(refusal.HostNotAllowed, "configurations."+c.Configuration+".values."+f.Path, f.Message+": "+f.Next)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// HostsHeld judges each host values asks for, in a field of r's offering
+// closed against the installation's domains, against the hosts others hold
+// on the same cluster: a verified report of a resource of the same offering,
+// of another service or of the same service in another environment, whose
+// configuration, in the holder's revision, sets the same host at the same
+// field. A holder whose values cannot be read, whose report of the host is
+// stale, whose cluster Pacto cannot tell, or reports read in part, is an
+// Unknown, counted, never named.
+func HostsHeld(c HostClaim, r validation.ResolvedConfigRef, values any) []HostFinding {
+	doc, why := validation.OfferingSchema(r)
+	hosts := validation.AllowedValues(doc, values, schemax.AllowedDomains)
+	if why != "" || len(hosts) == 0 {
+		return nil // the values check already asks a person when the schema cannot be read
+	}
+	env := environmentName(c.Environment)
+	if c.Snapshot == nil || c.SnapshotWhy != "" {
+		return []HostFinding{{Next: "read the provisioning reports again once their source answers",
+			Message: "Pacto cannot tell whether another service holds its host in " + env + ": " + cmp.Or(c.SnapshotWhy, "no operational graph was read")}}
+	}
+	var out []HostFinding
+	unread := map[fleet.ServiceKey]bool{}
+	place, mine := c.Snapshot.ReportPlacer(), c.clusters()
+	for _, rep := range c.holderReports(r) {
+		same, known := c.sameCluster(place(rep), mine, rep)
+		if known && !same {
+			continue // another cluster's gateway serves its own hosts
+		}
+		held, ok := c.holderValues(rep)
+		if !ok || hidesHost(hosts, held) {
+			unread[rep.ServiceKey] = true
+			continue
+		}
+		taken := heldOf(hosts, validation.AllowedValues(doc, held, schemax.AllowedDomains))
+		if len(taken) > 0 && (!known || c.Snapshot.ReportStale(rep.ObservedAt)) {
+			unread[rep.ServiceKey] = true // it held the host when it last reported, on a cluster Pacto may share
+			continue
+		}
+		name, where := c.holderName(rep), environmentName(rep.Environment)
+		if rep.Environment != c.Environment {
+			where += ", which shares a cluster with " + env
+		}
+		for _, h := range taken {
+			out = append(out, HostFinding{Held: true, Path: strings.Join(h.Path, "."), Next: "use another host, or ask the team of " + name + " to release it",
+				Message: "host " + h.Value + " is held by " + name + " in " + where})
+		}
+	}
+	if n := len(unread); n > 0 {
+		who := strconv.Itoa(n) + " other services hold"
+		if n == 1 {
+			who = "1 other service holds"
+		}
+		out = append(out, HostFinding{Next: "a person checks which hosts the other services of " + r.Offering.Service.Offering + " hold on the cluster of " + env,
+			Message: "Pacto cannot read which host " + who + " in " + env + " or on its cluster, or its last report of it is stale"})
+	}
+	return out
+}
+
+// environmentName is env as a verdict says it: the default environment is
+// the one a contract that declares none runs in.
+func environmentName(env string) string { return cmp.Or(env, "the default environment") }
+
+// clusters is the set of clusters c's environment runs in: c.Cluster, else
+// those c's service's targets there run in, else every cluster a target of
+// that environment runs in; nil when none is known.
+func (c HostClaim) clusters() map[string]bool {
+	if c.Cluster != "" {
+		return map[string]bool{c.Cluster: true}
+	}
+	own, all := map[string]bool{}, map[string]bool{}
+	for _, t := range c.Snapshot.Targets {
+		if t.Cluster == "" || t.Environment != c.Environment {
+			continue
+		}
+		all[t.Cluster] = true
+		if t.Service == c.Service {
+			own[t.Cluster] = true
+		}
+	}
+	switch {
+	case len(own) > 0:
+		return own
+	case len(all) > 0:
+		return all
+	}
+	return nil
+}
+
+// sameCluster says whether rep, placed on cluster at ("" unplaced), is on a
+// cluster of mine, and whether Pacto can tell. With both sides placed it
+// compares them; otherwise a report of the same environment, or any report
+// of a snapshot that knows at most one cluster, shares it.
+func (c HostClaim) sameCluster(at string, mine map[string]bool, rep fleet.ProvisioningRecord) (same, known bool) {
+	switch {
+	case at != "" && mine != nil:
+		return mine[at], true
+	case rep.Environment == c.Environment, len(c.Snapshot.Clusters) <= 1:
+		return true, true
+	}
+	return false, false
+}
+
+// holderReports are the verified reports, stale ones included, of a
+// configuration of r's offering that another holds: another service's, or
+// c's service's in another environment.
+func (c HostClaim) holderReports(r validation.ResolvedConfigRef) []fleet.ProvisioningRecord {
+	repo, _, _ := contract.SplitOCIRef(r.Ref)
+	reps := observedReports(c.Snapshot, "")
+	// The snapshot keeps only reports of the revisions it holds; a resource
+	// an earlier revision provisioned, and no later provision changed, is
+	// reported under that earlier revision and still holds its host.
+	for _, raw := range c.Provisioned {
+		rep := fleet.ProvisioningRecord{ServiceKey: fleet.NewServiceKeyDomain(raw.Domain, raw.Service), Service: raw.Service, Domain: raw.Domain,
+			Digest: raw.Digest, Kind: raw.Kind, Name: raw.Name, Environment: raw.Environment, Provider: raw.Provider,
+			ExternalRef: raw.ExternalRef, Outcome: raw.Outcome, ObservedAt: raw.ObservedAt, Verified: raw.Verified}
+		if rep.Verified && rep.Outcome == string(evidence.Observed) && !slices.ContainsFunc(reps, func(o fleet.ProvisioningRecord) bool {
+			return o.ServiceKey == rep.ServiceKey && o.Digest == rep.Digest && o.Kind == rep.Kind && o.Name == rep.Name && o.Environment == rep.Environment
+		}) {
+			reps = append(reps, rep)
+		}
+	}
+	return slices.DeleteFunc(reps, func(rep fleet.ProvisioningRecord) bool {
+		return rep.Kind != "configuration" || c.owns(rep) && rep.Environment == c.Environment ||
+			rep.Provider != path.Base(repo) && rep.Provider != r.Offering.Service.Offering
+	})
+}
+
+// owns reports whether rep is c's service's: its name, in the service's
+// domain or in none.
+func (c HostClaim) owns(rep fleet.ProvisioningRecord) bool {
+	return rep.Service == c.Service && (rep.Domain == "" || rep.Domain == c.Domain)
+}
+
+// holderName is who holds rep's resource as a verdict names it: its service
+// where the requester may see it (its own view, or the Stage's own
+// namespace), else "another service".
+func (c HostClaim) holderName(rep fleet.ProvisioningRecord) string {
+	if c.Snapshot.Services[rep.ServiceKey] == nil {
+		return "another service"
+	}
+	if ns, _, _ := strings.Cut(objectOf(rep.ExternalRef), "/"); c.Viewer || ns == c.Namespace {
+		return rep.Service
+	}
+	return "another service"
+}
+
+// heldOf is each of hosts that held sets at the same field.
+func heldOf(hosts, held []validation.AllowedValue) []validation.AllowedValue {
+	var out []validation.AllowedValue
+	for _, h := range hosts {
+		if slices.ContainsFunc(held, func(o validation.AllowedValue) bool {
+			return slices.Equal(o.Path, h.Path) && validation.SameHost(o.Value, h.Value)
+		}) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// holderValues is the values the revision rep names sets for rep's
+// configuration in rep's environment: from the snapshot when it carries that
+// revision's bundle (the environment's file over the configuration's
+// values, so a tunable host an environment sets is the one held), else as
+// the holder's Pacto status records them, else the configuration's own
+// values; false when none does.
+// ponytail: status and contract values carry no environment file, so a
+// tunable host read from them is its default: exact for every environment
+// that sets none, and the http-route and grpc-route compositions refuse a
+// host another route serves on the same proxy whatever the plan read.
+func (c HostClaim) holderValues(rep fleet.ProvisioningRecord) (map[string]any, bool) {
+	if vals, ok := c.environmentValues(rep, rep.Digest); ok {
+		return vals, true
+	}
+	if vals, ok := c.StatusValues[rep.Digest][rep.Name]; ok {
+		return vals, true
+	}
+	if vals, ok := c.revisionValues(rep, rep.Digest); ok {
+		return vals, true
+	}
+	// A report of a revision the snapshot does not hold is of a resource no
+	// later provision changed: the service's revision here sets its values.
+	for _, rev := range c.Snapshot.Revisions {
+		if rev.ServiceKey == rep.ServiceKey && rev.Digest != rep.Digest {
+			if vals, ok := rev.ConfigurationValues(rep.Name, rep.Environment); ok {
+				return vals, true
+			}
+			if vals, ok := c.StatusValues[rev.Digest][rep.Name]; ok {
+				return vals, true
+			}
+			if vals, ok := c.revisionValues(rep, rev.Digest); ok {
+				return vals, true
+			}
+		}
+	}
+	return nil, false
+}
+
+// environmentValues is what rep's configuration sets in rep's environment in
+// the snapshot's revision digest of rep's service, read from its bundle;
+// false when the snapshot holds no such revision with its files read.
+func (c HostClaim) environmentValues(rep fleet.ProvisioningRecord, digest string) (map[string]any, bool) {
+	for _, rev := range c.Snapshot.Revisions {
+		if rev.ServiceKey == rep.ServiceKey && rev.Digest == digest {
+			if vals, ok := rev.ConfigurationValues(rep.Name, rep.Environment); ok {
+				return vals, true
+			}
+		}
+	}
+	return nil, false
+}
+
+// hidesHost reports whether held omits an object one of hosts lies in: the
+// host the holder sets there is unknown.
+func hidesHost(hosts []validation.AllowedValue, held map[string]any) bool {
+	return slices.ContainsFunc(hosts, func(h validation.AllowedValue) bool {
+		_, hidden := held[h.Path[0]].(omittedObject)
+		return len(h.Path) > 1 && hidden
+	})
+}
+
+// revisionValues is the values rep's configuration sets in the snapshot's
+// revision digest of rep's service; false when the snapshot holds none.
+func (c HostClaim) revisionValues(rep fleet.ProvisioningRecord, digest string) (map[string]any, bool) {
+	for _, rev := range c.Snapshot.Revisions {
+		if rev.ServiceKey != rep.ServiceKey || rev.Digest != digest || rev.Contract == nil {
+			continue
+		}
+		for _, cf := range rev.Contract.Configurations {
+			if cf.Name == rep.Name {
+				return cf.Values, true
+			}
+		}
+	}
+	return nil, false
+}
+
+// ownReport reports whether rep is the Stage's own service's.
+func ownReport(in PlanInput, rep fleet.ProvisioningRecord) bool { return stageClaim(in).owns(rep) }

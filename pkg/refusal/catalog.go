@@ -495,10 +495,6 @@ const (
 	// VersionOutOfRange: a block the review adds or changes uses a
 	// version the service's dependency on it does not accept.
 	VersionOutOfRange Code = "VersionOutOfRange"
-	// GatewayHasNoBaseDomain: a route through a shared gateway that has
-	// no base domain in an environment the route serves, so it has no
-	// public address there.
-	GatewayHasNoBaseDomain Code = "GatewayHasNoBaseDomain"
 	// PlannedOnCheckout: a service edit planned on its checkout, whose
 	// publish writes the folder (cold test r12 B7).
 	PlannedOnCheckout Code = "PlannedOnCheckout"
@@ -969,7 +965,6 @@ var catalog = []Entry{
 	{Code: PlacementHandWritten, Family: FamilyInfo, Meaning: "Pacto checked the tag placement beside the delivery policy and read a placement policy pushed by hand: publishing a placement block whose adopts names its digest adopts it, so where services run is a block in OCI, signed and audited like every other", Next: "set adopts to the digest the note names to adopt it", MCP: "pacto_block_plan"},
 	{Code: RouteServesNoEnvironment, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked where the gateway and the service run and they share no environment, so the route answers nowhere", Next: "ask the gateway's team to run it in an environment the service runs in, or route through a gateway that runs there", MCP: "pacto_fleet_get"},
 	{Code: VersionOutOfRange, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the version the block uses against the range the service accepts for it and it is outside that range", Next: "pick a version inside the range, or accept the version in the service's contract", MCP: "pacto_check"},
-	{Code: GatewayHasNoBaseDomain, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the gateway's hosts in each environment the route serves and it serves no wildcard host there, so the route has no public address", Next: "ask the gateway's team to serve a wildcard host such as *.apps.example.com in that environment, or route through a gateway that has one", MCP: "pacto_fleet_get"},
 	{Code: PlannedOnCheckout, Family: FamilyInfo, Meaning: "Pacto checked what the service ref names and it is a checkout: the change is planned on the folder, a person's publish of the plan writes it there (an agent, a key or an ambient token writes a draft outside it), and pacto publish pushes it", Next: "pacto publish <dir>", MCP: "pacto_block_publish"},
 	{Code: DataKept, Family: FamilyInfo, Meaning: "Pacto checked the delete of a stateful offering's resource and its deletionPolicy Orphan keeps the data on purpose: the plan lists every object it keeps, and nothing deletes them until a person approves a delete-data operation", Next: "pacto delivery plan --stage <stage> --type delete-data --configuration <configuration>, then a person approves it", MCP: opPlan},
 	{Code: CertificateNeverServed, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the certificate attached to a route and the route goes through a shared gateway, which serves its own certificate, so the route's certificate is never served", Next: "drop the attach from the route; to change the certificate the host is served with, ask the gateway's team to attach one to the gateway", MCP: "pacto_block_plan", Sentence: "The certificate is never served: this route goes through a shared gateway that serves its own certificate. Remove it from the route, or ask the gateway's team for a certificate"},
