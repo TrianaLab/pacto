@@ -212,6 +212,9 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	out.Detail = d
 	out.IntentDigest = filesDigest(map[string][]byte{"ladder.yaml": out.Declarations, "base": []byte(d.Base)})
 	out.Refusals = append(next.Check(), stepGates(next, bc.Gates)...)
+	if n := next.Unassigned(); n != nil {
+		out.Notes = append(out.Notes, *n)
+	}
 	registry := cmp.Or(c.Registry, bc.Declare.Registry)
 	out.Refusals = append(out.Refusals, p.unresolvedReferences(ctx, registry, d.Adds, bc.Gates)...)
 	if bc.Map == nil {
