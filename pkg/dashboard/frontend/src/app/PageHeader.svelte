@@ -21,6 +21,7 @@
   import OwnerLine from './kit/OwnerLine.svelte';
   import MenuButton from './kit/MenuButton.svelte';
   import { delOwner as delOwnerOf, mayDel as mayDelOf, asksOf, type DelItem } from './kit/del.ts';
+  import { when } from './kit/acting.ts';
   import type { CodeSpec, PromptSpec } from './ui.svelte.ts';
   import AgentPrompt from './AgentPrompt.svelte';
   import { pageSpec, promptOf } from './kit/prompts.ts';
@@ -69,16 +70,19 @@
   let { drafts, title, n, asOf, purpose, code = null, actions, actions2, mid, status, sub, tail, lead, heading, bdi = false, hClass, hId, focusable = false, stamp = true, verdict, todo, owner, claims, decides, primary, ask, more, tabs, dels = [], delOwner: dOwner }: Props = $props();
   const dOwn = $derived(dels.length ? delOwnerOf(dels, dOwner) : '');
   // the one removal answer (del.ts mayDel): a draft's withdrawal by its author rule, any other item by remove on its owner
-  const mayDel = $derived(dels.every((i) => (i.by === undefined && !dOwn) || mayDelOf(i, dOwn).allowed));
+  // RC85: only a refusal draws the ask; while the answer loads DelMenu's removals are busy, never the owner line's ask
+  const refusedDel = $derived(dels.some((i) => !(i.by === undefined && !dOwn) && when(mayDelOf(i, dOwn), { loading: false, allowed: false, refused: true })));
   // R13-22 (RC63): a removal, or the ask for one, sits under More only, so the header's lead never offers a destructive
   // action (eu-prod led with "Ask to remove from the fleet"); the owner line says that changes go to the owner as drafts
-  const asks = $derived(mayDel ? [] : asksOf(dels));
+  const asks = $derived(refusedDel ? asksOf(dels) : []);
+  // the removals (or, refused, their asks) More offers
+  const offerDels = $derived(dels.length > 0 && (!refusedDel || asks.length > 0));
   const lineOwner = $derived(owner || (asks.length ? dOwn : ''));
   const what = $derived(subject ? `this ${subject.slice(0, subject.indexOf(':')).replace('-', ' ')}` : 'it');
-  const hasMore = $derived(!!more || (dels.length > 0 && (mayDel || asks.length > 0)));
+  const hasMore = $derived(!!more || offerDels);
   // DelMenu loads with the page that has removals (a component, never a read: no {#await} in markup)
   let Removals = $state<typeof import('./kit/DelMenu.svelte').default | null>(null);
-  $effect(() => { if ((mayDel || asks.length) && dels.length && !Removals) void import('./kit/DelMenu.svelte').then((m) => (Removals = m.default)); });
+  $effect(() => { if (offerDels && !Removals) void import('./kit/DelMenu.svelte').then((m) => (Removals = m.default)); });
   // Ask an agent (flow audit C4): every page has exactly one, here. A page that passes no ask gets the page's own prompt
   // (the one the "a" key copies), read once the page is drawn; ask={null} is a page with nothing to ask (not found).
   let pageAsk = $state<PromptSpec | null>(null);
@@ -107,7 +111,7 @@
   const helpId = `${uid}-help`;
 </script>
 
-<div class={obj ? 'ph obj' : 'ph'}>{@render lead?.()}<!-- svelte-ignore a11y_no_noninteractive_tabindex (only ever -1) --><h1 bind:this={h1El} class={hClass} id={hId} tabindex={focusable ? -1 : undefined}>{#if bdi}<bdi>{title}</bdi>{:else}{title}{/if}{@render heading?.()}</h1>{@render mid?.()}{#if actions || code || primary || askSpec || hasMore || showMe}<span class="ph-actions">{#if showMe}<button type="button" class="btn ph-showme" data-show-me aria-expanded={helpOpen ? 'true' : 'false'} aria-controls={helpId} onclick={() => (helpOpen = !helpOpen)}>Show me how</button>{/if}{@render actions?.()}{@render primary?.()}{#if askSpec}<AgentPrompt spec={askSpec} />{/if}{#if hasMore}<MenuButton label="More" aria="More actions" cls="ph-more">{@render more?.()}{#if dels.length && (mayDel || asks.length)}{#if Removals}<Removals items={dels} owner={dOwner} flat />{/if}{/if}</MenuButton>{/if}{#if code}<CodeBtn {code} />{/if}</span>{/if}<div class="ph-status">{#if n != null && n !== ''}<span class="n">{n}</span>{/if}{@render status?.()}{#if subject && changing.keys.includes(subject)}<span class="chip ph-changing" role="status">Changing</span>{/if}<!-- R4-40: Learn more ends a line of words, never alone on a line of its own. R5-39: it ends the purpose line, which says
+<div class={obj ? 'ph obj' : 'ph'}>{@render lead?.()}<!-- svelte-ignore a11y_no_noninteractive_tabindex (only ever -1) --><h1 bind:this={h1El} class={hClass} id={hId} tabindex={focusable ? -1 : undefined}>{#if bdi}<bdi>{title}</bdi>{:else}{title}{/if}{@render heading?.()}</h1>{@render mid?.()}{#if actions || code || primary || askSpec || hasMore || showMe}<span class="ph-actions">{#if showMe}<button type="button" class="btn ph-showme" data-show-me aria-expanded={helpOpen ? 'true' : 'false'} aria-controls={helpId} onclick={() => (helpOpen = !helpOpen)}>Show me how</button>{/if}{@render actions?.()}{@render primary?.()}{#if askSpec}<AgentPrompt spec={askSpec} />{/if}{#if hasMore}<MenuButton label="More" aria="More actions" cls="ph-more">{@render more?.()}{#if offerDels}{#if Removals}<Removals items={dels} owner={dOwner} flat />{/if}{/if}</MenuButton>{/if}{#if code}<CodeBtn {code} />{/if}</span>{/if}<div class="ph-status">{#if n != null && n !== ''}<span class="n">{n}</span>{/if}{@render status?.()}{#if subject && changing.keys.includes(subject)}<span class="chip ph-changing" role="status">Changing</span>{/if}<!-- R4-40: Learn more ends a line of words, never alone on a line of its own. R5-39: it ends the purpose line, which says
 what the page is (never beside "demo data" or a sources tally it is not about), and a page that read nothing (not found)
 has no section to link -->
 <span class="asof">{@render sub?.()}{#if stamp}<AsOf {asOf} sep={!!sub} />{/if}{@render tail?.()}{#if stamp && !purpose}{' '}<LearnMore r={docsFor(nav.hash)} />{/if}</span></div>{#if actions2}<span class="ph-actions">{@render actions2()}</span>{/if}{#if verdict || lineOwner || todo}<div class="ph-line">{#if verdict}<span class="ph-verdict">{verdict}</span>{/if}{#if todo}{' '}<button type="button" class="linkb ph-todo" data-ph-todo={todo.to} onclick={() => { const e = document.getElementById(todo.to); e?.scrollIntoView({ block: 'start' }); e?.focus({ preventScroll: true }); }}>{todo.text}</button>{/if}{#if lineOwner}<OwnerLine owner={lineOwner} asks={[]} {claims} {decides} {what} drafts={drafts ?? (asks.length > 0 || dels.length > 0 || undefined)} />{/if}</div>{/if}</div>{#if showMe && helpOpen}<div class="callout ph-help" id={helpId} role="region" aria-label="How this page works"><p>{showMe.help}</p><p class="actions"><button type="button" class="btn" data-show-me-demo onclick={showMe.demo}>Walk me through it step by step</button> <button type="button" class="linkb" onclick={() => (helpOpen = false)}>Close</button></p></div>{/if}{#if purpose}<p class="purpose">{purpose}{#if stamp}{' '}<LearnMore r={docsFor(nav.hash)} />{/if}</p>{/if}{#if tabs}<Tabs items={tabs.items} cur={tabs.cur} />{/if}

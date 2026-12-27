@@ -4,7 +4,6 @@ import (
 	"context"
 	"hash/crc32"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/demo/orgfleet"
@@ -302,7 +301,8 @@ func demoOwnerPolicy(context.Context) (*delivery.OwnerPolicy, string) {
 	p := &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{}}
 	for _, who := range []story.Persona{story.Alice, story.Sam, story.Lena, story.Carol, story.Pat} {
 		for _, g := range who.Groups {
-			if team, ok := strings.CutPrefix(g, story.Policy.TeamGroupPrefix); ok && team != "" {
+			// the team a group names, as the dashboard reads a session group (contract.TeamName, RC38)
+			if team := contract.TeamName(g); team != "" {
 				p.Teams[team] = append(p.Teams[team], delivery.SignerRule{Name: displayNames[who.Name], Issuer: demoIssuer, Subject: "^" + regexp.QuoteMeta(who.User) + "$"})
 			}
 		}

@@ -37,7 +37,7 @@
   import { attention, deliverHref } from '../../data/attention.svelte.ts';
   import { session } from '../../../lib/session.svelte.ts';
   import { may } from '../../data/facts.ts';
-  import { objRef } from '../../kit/acting.ts';
+  import { objRef, door } from '../../kit/acting.ts';
   import { plural, withQ, addDataHref, localStamp, decisionHref, andList, toneGlyph, personWord } from '../../kit/kit.ts';
   import { cronWords } from '../../kit/cron.ts';
   import { BACKUP_GLOSSARY } from '../../kit/vocab.ts';
@@ -71,7 +71,8 @@
   // backups read this page draws), never tallied from its runs
   const bo = $derived({ object: `${svc}/${name}@${b?.environment || env}` });
   const FS = $derived(fact('databox.failedSinceSuccess', bo)), KP = $derived(fact('databox.backupsKept', bo));
-  const failed = $derived(FS?.total ?? 0);
+  // a failure count Pacto cannot tell is said so below, never read as none
+  const failed = $derived(FS.state === 'known' ? FS.total : null);
   // the version that adds the box is published and not delivered where it would run: nothing to back up or restore there yet
   const nd = $derived(b?.notDelivered ?? null);
   const ndEnv = $derived(b?.environment || env);
@@ -80,7 +81,7 @@
   const blockOf = (op: 'restore' | 'backup') => (box ? opBlocked({ svc, box: name, where: where.length ? where : box.envs, env: picked || (where.length ? '' : ndEnv), backups: b, op }) || (op === 'restore' && b && !choice.from ? choice.why : '') : '');
   // cold test 12 B1 and C8: what a restore can start from, read from the one recovery record and the backups it lists
   const rv = $derived(recoveryOf(b?.range));
-  const kept = $derived(KP?.total ?? 0);
+  const kept = $derived(KP.state === 'known' ? KP.total : null);
   const choice = $derived(restoreChoices(name, b?.runs ?? [], b?.range));
   // cold test 14 C6: what it restores from in the glossary's words; a point in time it cannot reach yet is said apart, with its fix
   const from = $derived((b?.restore ?? []).filter((x) => x !== 'pointInTime' || rv.kind === 'moments'));
@@ -127,7 +128,7 @@
 <Crumb parts={[['Home', '#/'], [svc, `#/services/${encodeURIComponent(svc)}`], [name]]} />
 {#if !box}
   <PageHeader title={name} />
-  <Empty title="No database yet on {svc}" why="{svc} keeps no data called {name}, or Pacto could not read what it keeps. Back up and Restore need a database that is published and delivered." act={may({ ref: objRef('service', svc), verb: 'edit' }).allowed ? { label: 'Add data', href: addDataHref(svc) } : null} data-db-none={name} />
+  <Empty title="No database yet on {svc}" why="{svc} keeps no data called {name}, or Pacto could not read what it keeps. Back up and Restore need a database that is published and delivered." act={door(may({ ref: objRef('service', svc), verb: 'edit' })) ? { label: 'Add data', href: addDataHref(svc) } : null} data-db-none={name} />
 {:else}
   <PageHeader title={name} purpose="{box.offering} that {svc} uses{where.length ? `, in ${andList(where.map(envName))}` : ''}." />
   <section class="card db-what" aria-labelledby="db-what-h"><h2 class="h4" id="db-what-h">What it is</h2>
@@ -146,10 +147,10 @@
       <ol class="rows db-runs" aria-label="Backup runs">{#if sent?.type === 'backup'}<li data-db-run="sent" role="status"><span class="g g-wait" aria-hidden="true">{toneGlyph('wait')}</span> <span class="t1">now</span> <span class="more">Back up now: sent, Pacto is reading its record</span></li>{/if}{#each askedBackups as x (x.name)}<li data-db-run="pending"><span class="g g-wait" aria-hidden="true">○</span> <span class="t1">{fmtT(x.created) || 'now'}</span> <a class="more" href={decisionHref(x.namespace, x.name)}>Back up now{x.by ? ` by ${personWord(x.by, session.data?.user)}` : ''}, {opHeld(x) ? waitsOn(x) : 'running'}</a></li>{/each}{#each b!.runs ?? [] as r (r.name + r.at)}<li data-db-run={r.status}><span class="g {runOk(r) ? 'g-ok' : 'g-err'}" aria-hidden="true">{runOk(r) ? '✓' : '✕'}</span> <span class="t1">{fmtT(r.at)}</span> <span class="more">{backupKind(r.kind)} {r.name}{r.reason ? `: ${r.reason}` : ''}</span></li>{:else}{#if !askedBackups.length && sent?.type !== 'backup' && !b?.unread}<li class="more" data-db-run-none>Pacto read no backup run of {name} yet: Back up now runs the first.</li>{/if}{/each}</ol>
       <!-- round 3 W13 (RC21): a failed run says why, as its record names it, and the step that follows: run it again, else the
            offering's owners, who run its adapter -->
-      {#if failed}{@const last = FS?.rows?.[0] ?? ''}<p class="callout warn" data-db-failed><FactFig f={FS} /> failed{last ? `; the last: ${last.replace(/[.\s]+$/, '')}` : ''}. {#if b!.policy && env}<span data-db-failed-next>Back up now, below, runs it again</span>; if it fails again, <a href="#/offerings/{encodeURIComponent(box?.offering ?? name)}">its offering</a> names who runs it.{:else}<a href="#/offerings/{encodeURIComponent(box?.offering ?? name)}" data-db-failed-next>Its offering</a> names who runs it.{/if}</p>{/if}
+      {#if FS.state !== 'known' && FS.state !== 'loading'}<p class="more" data-db-failed-unknown>Whether a backup failed since the last success is unknown: Pacto cannot tell.</p>{:else if failed}{@const last = FS.state === 'known' ? FS.rows[0] ?? '' : ''}<p class="callout warn" data-db-failed><FactFig f={FS} /> failed{last ? `; the last: ${last.replace(/[.\s]+$/, '')}` : ''}. {#if b!.policy && env}<span data-db-failed-next>Back up now, below, runs it again</span>; if it fails again, <a href="#/offerings/{encodeURIComponent(box?.offering ?? name)}">its offering</a> names who runs it.{:else}<a href="#/offerings/{encodeURIComponent(box?.offering ?? name)}" data-db-failed-next>Its offering</a> names who runs it.{/if}</p>{/if}
       {#if where.length > 1}<p class="actions" data-db-envs>Act in {#each where as e (e)}<Act action="local" class="btn sm" href={withQ(`#/services/${encodeURIComponent(svc)}/data/${encodeURIComponent(name)}`, { env: e })} aria-current={e === picked ? 'true' : undefined} data-db-env={e}>{e}</Act>{/each}</p>{/if}
       <p class="actions">{#if env}<OpsGroup bind:this={ops} {svc} env={picked} box={name} backup={b!.policy?.configuration ?? ''} />{#if b!.policy}<Act action={{ op: 'backup', ref, what: name, off: blockOf('backup') }} class="btn" whyId="db-why" whyShared onclick={() => ops?.openOp('backup')} data-db-backup-now="1">Back up now</Act>{:else}<a class="btn" href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a>{/if}<Act action={{ op: 'restore', ref, what: name, off: blockOf('restore') }} class="btn" aria-haspopup="dialog" whyId="db-why" onclick={() => ops?.openOp('restore')} data-db-restore="1">Restore…</Act>{:else}<span class="more">{svc} runs in no environment yet: back up and restore act on what runs.</span>{/if}</p>
-      <p class="more" data-db-restore-from>{#if from.length}Restores from {#each from as x, i (x)}{i ? (i === from.length - 1 ? ' or ' : ', ') : ''}{#if x === 'snapshot'}a backup ({kept ? plural(kept, 'backup') + ' kept' : 'none has finished yet'}){:else if x === 'pointInTime'}{#if choice.pit}a point in time{:else}a point in time ({rv.pitWhy}){/if}{:else}{RESTORE[x] ?? x}{/if}{/each}.{/if}{#if pitFix} {BACKUP_GLOSSARY} <a href={bucketHref(svc, name, env)} data-db-pit-fix>Set a backup bucket on {name}</a>.{/if}</p>
+      <p class="more" data-db-restore-from>{#if from.length}Restores from {#each from as x, i (x)}{i ? (i === from.length - 1 ? ' or ' : ', ') : ''}{#if x === 'snapshot'}a backup ({kept == null ? 'how many are kept is unknown' : kept ? plural(kept, 'backup') + ' kept' : 'none has finished yet'}){:else if x === 'pointInTime'}{#if choice.pit}a point in time{:else}a point in time ({rv.pitWhy}){/if}{:else}{RESTORE[x] ?? x}{/if}{/each}.{/if}{#if pitFix} {BACKUP_GLOSSARY} <a href={bucketHref(svc, name, env)} data-db-pit-fix>Set a backup bucket on {name}</a>.{/if}</p>
     </section>
   {:else if b?.unread}<p class="more" data-db-unread>Pacto could not read the backups of {name}: {b.unread}</p>
   {:else}<p class="more" data-db-nopolicy><a href={addBackupHref(svc, name, env)} data-db-addbackup="1">Add a backup</a></p>{/if}

@@ -4,7 +4,7 @@
 // section (kit/Metrics) name a metric only through here, so "Time to prod" and "lead time" can never name one figure
 // twice. The server's MetricNames (pkg/runrecord/stats) is the same list; its TestEveryMetricTileEqualsItsDrill holds every
 // metric x window x scope to tile == drill length, and metrics.test.ts holds this list to the server's.
-import { factNow, type FactScope as FactAt } from './fact.svelte.ts';
+import { factNow, type Fact, type FactScope as FactAt } from './fact.svelte.ts';
 import { metricFact } from './facts.registry.ts';
 import { fmt, plural } from '../kit/kit.ts';
 import { gateWords } from './verdict.ts';
@@ -77,6 +77,9 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
   const q = new URLSearchParams({ metric: m, window: w, show: o.scope?.teams || 'all' });
   if (f.service) q.set('svc', f.service);
   if (f.services) q.set('svcs', f.services);
+  // a domain's or a cluster's figure keeps its scope: the drill reads the records of the services in it, as the figure does
+  if (o.domain) q.set('dom', o.domain);
+  if (o.cluster) q.set('clu', o.cluster);
   if (f.environment) q.set('env', f.environment);
   if (f.configuration) q.set('box', f.configuration);
   return `#/metrics/runs?${q}`;
@@ -88,14 +91,14 @@ export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
 // each publish record) and is null with no joined promotion, which the section says. A read that fails is null: Unknown,
 // never 0.
 // factSeconds: a served duration fact's figure (its value, in hours) in seconds; null when it has none
-export const factSeconds = (f: { known: boolean; value?: number | null } | null | undefined): number | null => (f?.known && f.value != null ? Math.round(f.value * 3600) : null);
+export const factSeconds = (f: Fact): number | null => (f.state === 'known' && f.value != null ? Math.round(f.value * 3600) : null);
 export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promise<number | null> {
   const window = WINDOW_OF[w] ?? '90d';
   // R14-04 (RC13): a group named by its services and by no team (an offering's consumers, a cluster's or a domain's
   // services) has no served scope of its own: its figure is the very read its drill makes (the records of those services),
   // so the tile is the drill's total by construction (postgresql's figure read the fleet's 577 over a drill of 382). A read
   // that fails, or that read no record at all, is Unknown, never 0.
-  if (o.services?.length && !o.team && !o.service) {
+  if (o.services?.length && !o.team && !o.domain && !o.cluster && !o.service) {
     const r = await api.statsRecords({ window, metric: m, services: o.services.join(','), offset: 0, limit: 1 }).catch(() => null);
     if (!r || !r.recordsRead) return null;
     return METRIC[m].duration ? (r.leadTime?.p50Seconds ?? null) : r.total;
@@ -108,7 +111,7 @@ export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promis
   // read through the facts client (fact.svelte.ts); a read that fails or does not know is null, Unknown, never 0
   const sc = Object.fromEntries(Object.entries({ service: o.service, env: o.kind === 'data' ? '' : o.env, configuration: o.kind === 'data' ? o.box : '', team: o.team, domain: o.domain, cluster: o.cluster }).filter(([, v]) => v));
   const x = await factNow(key, { ...sc, window: window as FactAt['window'] });
-  if (!x.known) return null;
+  if (x.state !== 'known') return null;
   return METRIC[m].duration ? factSeconds(x) : x.total;
 }
 
@@ -126,6 +129,8 @@ export function chipsOf(o: Obj, w = '90', label = '', envs: readonly string[] = 
   else if (label) c.push(label);
   // the services a scope names, by name (never a client count of them: the figure's own scope is the server's)
   else if (o.services?.length) c.push(`${o.services.slice(0, 3).join(', ')}${o.services.length > 3 ? ' and more' : ''}`);
+  else if (o.domain) c.push(`domain ${o.domain}`);
+  else if (o.cluster) c.push('one cluster');
   if (o.box) c.push(`data box ${o.box}`);
   if (o.kind !== 'data') c.push(o.env || (envs.length ? envs.join(' and ') : 'every environment'));
   return c;
@@ -173,9 +178,6 @@ export function runOutcomeWord(r: Run, metric = '') {
 }
 // the value a drill row adds to its figure (R7-03): behind lead time, the promotion's own lead time
 export const runValueWord = (row: { leadSeconds?: number | null }, m: string) => (m === 'leadTime' && row.leadSeconds != null ? `lead time ${hoursText(row.leadSeconds)}` : '');
-// R14-12 (RC33): a run opens its own record by its id (the operation's uid every decision record of it names, io.pacto.run),
-// never the events around its time: a failed run opened the promotion a minute away, "promoted, verified"
-export const runAuditHref = (r: Run) => `#/audit?${new URLSearchParams({ q: r.id || '', show: 'all' })}`;
 
 // ── The delivered figures (round 1 U14, round 3 W09, R11-02): the server counts them (get-stats delivery, the records read) ──
 // rateSaid: a rate in words; a non-zero rate never reads 0% (4 of 8,878 is "under 1%"), no promotion reads null

@@ -111,14 +111,15 @@ func checkTeamWork(t *testing.T, h http.Handler) {
 }
 
 // checkInflight: changes stay moving, waiting at a gate, frozen and waiting on alice as the demo ticks: the served
-// facts delivery.moving, todo.decide, stages.frozen and todo.own.decide, the figures Home and Delivery show.
+// facts delivery.moving, decisions.waiting (the fleet's), stages.frozen and todo.own.decide, the figures Home and Delivery
+// show. alice's To decide (todo.decide) lists only what she may decide (RC02), so it is never below her own.
 func checkInflight(t *testing.T, h http.Handler, w *orgWorld) {
 	t.Helper()
 	// R12-04 (RC10): a decision on a paused Stage waits for nobody, so it counts in no To decide (alice's paused one included)
-	want := map[string]int{"delivery.moving": 1, "todo.decide": 4, "stages.frozen": 1, "todo.own.decide": 2}
+	want := map[string]int{"delivery.moving": 1, "decisions.waiting": 4, "todo.decide": 2, "stages.frozen": 1, "todo.own.decide": 2}
 	for i := range 6 {
 		var a facts.Answer
-		if code := call(t, h, "GET", "/api/facts?keys=delivery.moving,todo.decide,stages.frozen,todo.own.decide", "", &a); code != 200 {
+		if code := call(t, h, "GET", "/api/facts?keys=delivery.moving,decisions.waiting,todo.decide,stages.frozen,todo.own.decide", "", &a); code != 200 {
 			t.Fatalf("facts: %d", code)
 		}
 		for _, f := range a.Facts {

@@ -169,7 +169,7 @@ func TestStagesByCondition(t *testing.T) {
 			{Service: "c", Environment: "prod", Namespace: "n", Name: "c", State: "paused", Held: 1},
 			{Service: "d", Environment: "prod", Namespace: "n", Name: "d", State: "verified"},
 		}, nil
-	}}
+	}, Caller: &facts.Caller{Mode: "local"}}
 	in := facts.Input{Q: fleet.NewQuery(snap), Live: live}
 	for k, want := range map[string]string{"stages.frozen": "a prod (n/a)", "stages.waiting": "b prod (n/b)", "stages.paused": "c prod (n/c)"} {
 		f, err := facts.Compute(in, k, facts.Scope{})

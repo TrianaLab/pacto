@@ -17,7 +17,7 @@ const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let
 const edit = createRawSnippet(() => ({ render: () => '<p>form</p>' }));
 
 for (const [team, may] of [['payments', true], ['orders', false]] as const) it(`a ChangeFlow given only a flow owned by ${team} asks Publish of ${team}`, async () => {
-  session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never; session.loaded = true;
+  session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never; session.loaded = true;
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'dependencies.postgresql': null } }], { propose: () => '', owner: () => team });
   const d = document.createElement('div'); document.body.append(d);

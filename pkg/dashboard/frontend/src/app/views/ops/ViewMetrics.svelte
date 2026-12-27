@@ -5,7 +5,8 @@
   import Empty from '../../kit/Empty.svelte';
   import { fact } from '../../data/facts.registry.ts';
   import { homeScope } from '../../data/shell/home.ts';
-  import { WINDOW_OF } from '../../data/metrics.ts';
+  import { WINDOW_OF, factSeconds } from '../../data/metrics.ts';
+  import type { Fact } from '../../data/fact.svelte.ts';
   import { windowWords, windowOf, windowSince, ENV_UNKNOWN } from '../../data/ax/reads.ts';
   // viewMetrics() with its postRender reframe (delivery outcomes first, the coverage charts in #m-fold), on
   // get-stats. Every figure is the server's: a bucket without records draws nothing, a figure the answer leaves out reads
@@ -88,7 +89,8 @@
   const trend = $derived(trendOf(ttpPts));
   // R6-06: the line's end label names its week, so its figure never reads as the tile's, the median of the whole window
   // the typical and slowest figures, the slowest only when it differs (one figure read twice says nothing)
-  const ttpAns = $derived.by(() => { const p50 = D?.leadTime.p50Seconds, p90 = D?.leadTime.p90Seconds; if (promoted === 0) return `${NO_DATA}: no promotion ${windowWords(w)}.`; if (p50 == null) return 'Unknown: no promotion reached prod with a publish record.'; const a = hoursText(p50), b = p90 != null ? hoursText(p90) : null; return b != null && b !== a ? `Typical ${a}, slowest 10% ${b}, per ${bucketUnit(B)}.` : `Typical ${a}, per ${bucketUnit(B)}.`; });
+  // RC13: the answer is the tile's served metric.leadTime and metric.promotions, never the stats answer's delivery figures
+  const ttpAns = $derived.by(() => { if (promoted === 0) return `${NO_DATA}: no promotion ${windowWords(w)}.`; if (ttpS == null) return !FLT ? `Unknown: ${POOL}.` : FLT.state === 'loading' ? 'Reading the lead time…' : 'Unknown: no promotion reached prod with a publish record.'; return `Typical ${hoursText(ttpS)}, per ${bucketUnit(B)}.`; });
   // match and completeness now, each with what it reads (completeness with its fraction, so the two agree)
   // R11-02 (RC13): the answer reads the points the chart draws, so a line is never drawn under "Unknown": with no figure
   // now it names the newest point drawn and its bucket, and says unknown only of a series with no point at all
@@ -101,9 +103,6 @@
   // server function a page's Metrics section's records read counts with, over the environments the chart pools
   const D = $derived(stats?.delivery);
   const envWords = $derived(D?.environments?.length ? ` in ${D.environments.join(', ')}` : '');
-  const dv = $derived({ ttp: D?.leadTime.p50Seconds ?? null, joined: D?.leadTime.joined ?? 0 });
-  const cfr = $derived({ rate: D?.ratePercent ?? null, bad: D?.changeFailures ?? 0, of: D?.promotions ?? 0 });
-  const promoted = $derived(D?.promotions ?? null);
   // (R12, lane facts, RC13) the legend, its answer and Changes stopped are the window's served metric facts (pkg/facts
   // metric.clear, .unverified, .blocked, .changes: one change once, by its newest verdict) over the page's scope and the one
   // environment the delivery figures pool; several environments at once have no one served figure, so they read unknown
@@ -112,6 +111,14 @@
   const msc = $derived({ ...homeScope(), ...(p.get('svc') ? { service: p.get('svc')! } : {}), ...(denv.length === 1 ? { env: denv[0] } : {}), window: FW });
   const served = $derived(!!FW && denv.length <= 1);
   const FLT = $derived(served ? fact('metric.leadTime', msc) : null), FP = $derived(served ? fact('metric.promotions', msc) : null);
+  const FCF = $derived(served ? fact('metric.changeFailures', msc) : null);
+  // RC13: the tiles are the served metrics only (no /api/stats fallback); several environments at once have no one served
+  // figure, which a tile says in words
+  const POOL = 'unknown: several environments have no one figure';
+  const ttpS = $derived(FLT ? factSeconds(FLT) : null);
+  // whether any promotion counts in the window: the served metric.promotions (null while read or unknown)
+  const promoted = $derived(FP?.state === 'known' ? FP.total : null);
+  const cf = $derived(FCF?.state === 'known' && FP?.state === 'known' ? { bad: FCF.total, of: FP.total, rate: FP.total ? Math.round((100 * FCF.total) / FP.total) : null } : null);
   // a gate verdict belongs to the environment of the step it gated, so the verdict figures are the all-environments view,
   // the one the chart's buckets and its table count: a change whose gate record names no environment counts here and in
   // the labelled environment unknown bucket (stats.EnvironmentUnknown), never under the pooled environment and never as 0
@@ -119,7 +126,9 @@
   const FB = $derived(FW ? fact('metric.blocked', vsc) : null), FCL = $derived(FW ? fact('metric.clear', vsc) : null);
   const FUV = $derived(FW ? fact('metric.unverified', vsc) : null), FCH = $derived(FW ? fact('metric.changes', vsc) : null);
   const FUK = $derived(FW ? fact('metric.changes', { ...vsc, env: ENV_UNKNOWN }) : null);
-  const wsum = $derived(FW ? { c: FCL?.total ?? 0, u: FUV?.total ?? 0, b: FB?.total ?? 0, t: FCH?.total ?? 0 } : { c: 0, u: 0, b: 0, t: 0 });
+  // the legend's parts, only when every one is known (RC13, RC60: an unknown part is never drawn as 0)
+  const wsum = $derived(FCL?.state === 'known' && FUV?.state === 'known' && FB?.state === 'known' && FCH?.state === 'known' ? { c: FCL.total, u: FUV.total, b: FB.total, t: FCH.total } : null);
+  const said = (f: Fact | null) => (!f ? 'unknown' : f.state === 'loading' ? 'Reading the changes…' : 'How many changes were checked is unknown.');
   const TABS = $derived<[string, string, null, string][]>([['Speed and safety', wq(pathOf(), { lens: '' }), null, 'speed'], ['Cost', wq(pathOf(), { lens: 'cost' }), null, 'cost']]);
   // the services Metrics can narrow to: those the window counts, and the one the address names (U14)
   const svcOpts = $derived([...new Set([...(stats?.services ?? []).map((x) => x.label), ...(p.get('svc') ? [p.get('svc')!] : [])])].sort().map((v): [string, string] => [v, v]));
@@ -143,18 +152,18 @@
   {:else}
     <!-- Speed and safety (maintainer, 2026-12-14): three key figures, then every chart in a two-column grid, none folded -->
     <div class="kpis met-kpis">
-      <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={dv.ttp ?? ''}>{promoted === 0 ? NO_DATA : dv.ttp != null ? hoursText(dv.ttp) : U}</div><div class="s">{#if promoted === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)}{envWords} over {#if FLT}<span {...figAttrs('metric.leadTime')} data-fig-value={FLT.total}><FactFig f={FLT} /></span>{:else}{plural(dv.joined, 'promotion')}{/if} · <b data-trend={trend.tone}>{trend.word}</b>{#if dv.joined} · <a data-ttp-drill href={runsHref({ window: w, metric: 'leadTime', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{/if}{/if}</div></div>
-      <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cfr.rate ?? ''}>{!D ? U : rateSaid(cfr) ?? NO_DATA}</div><div class="s">{#if D && cfr.of}{fmt(cfr.bad)} of {plural(cfr.of, 'promotion')} failed or rolled back{envWords} · <a href={runsHref({ window: w, metric: 'changeFailures', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{:else if D}no promotion {windowWords(w)}{:else}Pacto read no promotion{/if}</div></div>
-      <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v">{#if FB}<span {...figAttrs('metric.blocked')} data-fig-value={FB.total}><FactFig f={FB} bare /></span>{:else}{T ? fmt(T.gates.blocked) : U}{/if}</div><div class="s">{#if T}before they reached {plural(T.consumersProtected.count, 'consumer')}{#if T.gates.blocked} · <a data-stop-drill href={runsHref({ window: w, metric: 'blocked', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no gate verdict{/if}</div></div>
-      <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if FP}<b data-promoted={promoted} {...figAttrs('metric.promotions')} data-fig-value={FP.total}><FactFig f={FP} bare /></b>{:else if promoted != null}<b data-promoted={promoted}>{fmt(promoted)}</b>{:else}{U}{/if}</div><div class="s">{#if promoted != null}{windowWords(w)}{envWords}{#if promoted} · <a href={runsHref({ window: w, metric: 'promotions', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{/if}{:else}Pacto read no run record{/if}</div></div>
+      <div class="kpi" id="m-ttp"><div class="l">Lead time to production</div><div class="v" data-ttp={ttpS ?? ''}>{!FLT ? U : FP?.state === 'known' && FP.total === 0 ? NO_DATA : ttpS != null ? hoursText(ttpS) : FLT.state === 'loading' ? '…' : U}</div><div class="s">{#if !FLT}{POOL}{:else if FP?.state === 'known' && FP.total === 0}no promotion {windowWords(w)}{:else}median {windowWords(w)}{envWords} over <span {...figAttrs('metric.leadTime')} data-fig-value={FLT.state === 'known' ? FLT.total : undefined}><FactFig f={FLT} /></span> · <b data-trend={trend.tone}>{trend.word}</b>{#if FLT.state === 'known' && FLT.total} · <a data-ttp-drill href={runsHref({ window: w, metric: 'leadTime', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{/if}{/if}</div></div>
+      <div class="kpi" id="m-cfr"><div class="l">Change failure rate</div><div class="v" data-cfr={cf?.rate ?? ''}>{!cf ? (FCF?.state === 'loading' || FP?.state === 'loading' ? '…' : U) : cf.rate == null ? NO_DATA : rateSaid({ rate: cf.rate, bad: cf.bad })}</div><div class="s">{#if !FCF}{POOL}{:else if cf && cf.of}<span {...figAttrs('metric.changeFailures')}><FactFig f={FCF} /></span> of <FactFig f={FP!} /> failed or rolled back{envWords} · <a href={runsHref({ window: w, metric: 'changeFailures', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{:else if cf}no promotion {windowWords(w)}{:else}<FactFig f={FCF} /> of <FactFig f={FP!} />{/if}</div></div>
+      <div class="kpi" id="m-stop"><div class="l">Changes stopped</div><div class="v">{#if FB && (FB.state === 'known' || FB.state === 'loading')}<span {...figAttrs('metric.blocked')} data-fig-value={FB.state === 'known' ? FB.total : undefined}><FactFig f={FB} bare /></span>{:else}{U}{/if}</div><div class="s">{#if T}before they reached {plural(T.consumersProtected.count, 'consumer')}{/if}{#if FB?.state === 'known' && FB.total} · <a data-stop-drill href={runsHref({ window: w, metric: 'blocked', svc: p.get('svc') || '' })}>see which</a>{/if}{#if !T && !FB}Pacto read no gate verdict{/if}</div></div>
+      <div class="kpi" id="m-prom"><div class="l">Promotions</div><div class="v">{#if FP && (FP.state === 'known' || FP.state === 'loading')}<b data-promoted={FP.state === 'known' ? FP.total : ''} {...figAttrs('metric.promotions')} data-fig-value={FP.state === 'known' ? FP.total : undefined}><FactFig f={FP} bare /></b>{:else}{U}{/if}</div><div class="s">{#if !FP}{POOL}{:else}{windowWords(w)}{envWords}{#if FP.state === 'known' && FP.total} · <a href={runsHref({ window: w, metric: 'promotions', group: 'chain-end', svc: p.get('svc') || '' })}>see which</a>{/if}{/if}</div></div>
     </div>
     <div class="grid g2 mgrid">
       <Fig question="How long does a change take to reach prod?" answer={ttpAns}>
-        {#if promoted !== 0 && ttpPts.some((x) => x != null)}<LineChart id="ttp" series={[{ name: 'Lead time to production', col: 'var(--c-accent)', pts: ttpPts, end: dv.ttp != null ? hours(dv.ttp) : null }]} {labels} yfmt={(v) => v + ' h'} />{:else}<p class="empty">No promotion reached prod with a publish record in this window, so time to prod is unknown.</p>{/if}
+        {#if promoted !== 0 && ttpPts.some((x) => x != null)}<LineChart id="ttp" series={[{ name: 'Lead time to production', col: 'var(--c-accent)', pts: ttpPts, end: ttpS != null ? hours(ttpS) : null }]} {labels} yfmt={(v) => v + ' h'} />{:else}<p class="empty">No promotion reached prod with a publish record in this window, so time to prod is unknown.</p>{/if}
       </Fig>
-      <Fig question="Each change by its newest gate verdict" answer={FW && !FCH ? 'Reading the changes…' : FCH && !FCH.known ? 'How many changes were checked is unknown.' : wsum.t ? `${fmt(wsum.b)} of ${fmt(wsum.t)} changes blocked ${windowWords(w)}.` : '0 changes in this window.'}>
-        <Legend cls="legend2" total={wsum.t} items={[['ok', '✓ Clear', wsum.c], ['unknown', '? Unverified', wsum.u], ['err', '✕ Blocked', wsum.b]] as const} key={(x) => x[0]}>{#snippet sample(x)}<i class="sw s-{x[0]}"></i>{/snippet}{#snippet label(x)}{x[1]} <b data-legend-n>{fmt(x[2])}</b>{/snippet}</Legend>
-        {#if FUK?.known && FUK.total}<p class="more" data-env-unknown {...figAttrs('metric.changes', ENV_UNKNOWN)}><FactFig f={FUK} /> of them name no environment: they count under environment unknown</p>{/if}
+      <Fig question="Each change by its newest gate verdict" answer={!wsum ? said(FCH) : wsum.t ? `${fmt(wsum.b)} of ${fmt(wsum.t)} changes blocked ${windowWords(w)}.` : '0 changes in this window.'}>
+        {#if wsum}<Legend cls="legend2" total={wsum.t} items={[['ok', '✓ Clear', wsum.c], ['unknown', '? Unverified', wsum.u], ['err', '✕ Blocked', wsum.b]] as const} key={(x) => x[0]}>{#snippet sample(x)}<i class="sw s-{x[0]}"></i>{/snippet}{#snippet label(x)}{x[1]} <b data-legend-n>{fmt(x[2])}</b>{/snippet}</Legend>{/if}
+        {#if FUK?.state === 'known' && FUK.total}<p class="more" data-env-unknown {...figAttrs('metric.changes', ENV_UNKNOWN)}><FactFig f={FUK} /> of them name no environment: they count under environment unknown</p>{/if}
         <div class="lc-w" bind:clientWidth={vcw}><svg class="fig" viewBox="0 0 {VW} {VH}" width={VW} height={VH} style="display:block;max-inline-size:100%" role="group" aria-label="Changes per bucket by newest gate verdict, {windowWords(w)}; each bar opens its run records"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--c-surface)" /><line x1="0" y1="0" x2="0" y2="6" stroke="var(--c-neutral)" stroke-width="3" /></pattern></defs>{#each vticks as t (t)}<line x1={VL} x2={VW - VR} y1={vy(t)} y2={vy(t)} stroke="var(--c-border)" /><text x={VL - 6} y={vy(t) + 4} text-anchor="end" font-size="11" fill="var(--c-text-3)">{t}</text>{/each}{#each wk as x (x.i)}{#each KS as [k, fill, lab, vd], j (k)}{@const base = KS.slice(0, j).reduce((a, [kk]) => a + x[kk], 0)}{@const h = (x[k] / vmax) * (VH - VB - 10)}{#if x[k]}<a href={runsHref({ window: w, week: x.i, verdict: vd })} aria-label="{labels[x.i]}: {lab} {x[k]}, open the run records"><rect x={bx(x.i)} y={vy(base + x[k]) + 1} width={bw} height={Math.max(0, h - 2)} {fill} stroke={k === 'u' ? 'var(--c-neutral)' : undefined} stroke-width={k === 'u' ? 1 : undefined} rx={k === 'b' ? 3 : 0} class="vbar"><title>{labels[x.i]}: {lab} {x[k]} of {x.t}. Open the run records</title></rect></a>{/if}{/each}{#if vtick(x.i)}<text x={bx(x.i) + bw / 2} y={VH - 8} text-anchor="middle" font-size="11" fill="var(--c-text-3)">{labels[x.i]}</text>{/if}{/each}{#if wk.length}{@const l = wk[wk.length - 1]}{@const lx = bx(wk.length - 1) + bw + 6}<text x={lx} y={vy(l.c / 2) + 4} font-size="11" fill="var(--c-text-2)">Clear</text><text x={lx} y={vy(l.c + l.u / 2) + 4} font-size="11" fill="var(--c-text-2)">Unverified</text><text x={lx} y={vy(l.t) - 2} font-size="11" fill="var(--c-text-2)">Blocked</text>{/if}</svg></div>
       </Fig>
       <Fig question="Which services had the most breaking changes caught?" answer="Top 8 {windowWords(w)}. Select one to follow it.">
@@ -166,9 +175,9 @@
       <Fig question="How long from publish to promotion?" answer="Dot at the median, line to the 90th percentile, in hours.">
         {#if envs.length}<div class="dl">{#each envs as e (e.environment)}{@const p50 = e.leadTime.p50Seconds!}{@const p90 = e.leadTime.p90Seconds!}<div class="dlr" data-ent="cl:{e.environment}"><span>{e.environment}</span><span class="dlt" title="{e.environment}: median {hours(p50)} h, 90th percentile {hours(p90)} h"><i class="ln2" style="left:{(p50 / emax) * 100}%;width:{((p90 - p50) / emax) * 100}%"></i><i class="dot2" style="left:{(p50 / emax) * 100}%"></i></span><span class="more">{hours(p50)} h · {hours(p90)} h</span></div>{/each}<div class="dlr ax"><span></span><span class="dlt axis"><b style="left:0">0</b><b style="left:50%">{hours(emax / 2)}{'\u00a0'}h</b><b style="left:100%">{hours(emax)}{'\u00a0'}h</b></span><span></span></div></div>{:else}<p class="empty">No promotion joined a publish record in this window, so lead time is unknown.</p>{/if}
       </Fig>
-      <Fig question="Changes stopped before they reached consumers" answer={T ? `${fmt(T.gates.blocked)} stopped ${windowWords(w)}, before they reached ${plural(T.consumersProtected.count, 'consumer')}; the weeks with a stop.` : 'Unknown: Pacto read no gate verdict.'}>
+      <Fig question="Changes stopped before they reached consumers" answer={FB?.state === 'known' ? `${fmt(FB.total)} stopped ${windowWords(w)}${T ? `, before they reached ${plural(T.consumersProtected.count, 'consumer')}` : ''}; the weeks with a stop.` : FB?.state === 'loading' ? 'Reading the changes stopped…' : 'Unknown: Pacto read no gate verdict.'}>
         {#if wk.some((x) => x.b)}<ol class="bars hb">{#each wk as x (x.i)}{#if x.b}<li><a href={runsHref({ window: w, week: x.i, verdict: 'blocked' })}>{labels[x.i]}</a><span class="bar"><i style="inline-size:{(x.b / Math.max(1, ...wk.map((y) => y.b))) * 100}%"></i></span><span class="v">{x.b}</span></li>{/if}{/each}</ol>{:else}<p class="empty">No change was stopped in the last {w} days.</p>{/if}
-        {#if T?.gates.unverified}<p class="more" data-cant="1">Couldn't check {fmt(T.gates.unverified)}: <a href={runsHref({ window: w, verdict: 'unverified' })}>see which</a></p>{/if}
+        {#if FUV?.state === 'known' && FUV.total}<p class="more" data-cant="1" {...figAttrs('metric.unverified')}>Couldn't check <FactFig f={FUV} bare />: <a href={runsHref({ window: w, verdict: 'unverified' })}>see which</a></p>{/if}
       </Fig>
     </div>
     <Tv><Table {cols} rows={wk} label="Verdicts per {bucketUnit(B)}" /></Tv>

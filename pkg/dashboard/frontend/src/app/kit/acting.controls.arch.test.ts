@@ -243,6 +243,22 @@ function opDoor(m: Mod, code: string, seen = new Set<string>()): string {
   return '';
 }
 type Door = { rel: string; line: number; why: string };
+// INVITES: the words that ask the reader to act on what a link opens (a decision, a review); textOf: an element's own
+// words as the markup writes them (its text and the static parts of its expressions)
+const INVITES = /^\s*(?:Review|Approve|Reject|Decide|Sign off)\b/;
+function textOf(src: string, e: Node): string {
+  const parts: string[] = [];
+  const v = (n: unknown) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(v); return; }
+    const x = n as Node & { data?: string; expression?: { start: number; end: number } };
+    if (x.type === 'Text' && typeof x.data === 'string') parts.push(x.data);
+    else if (x.type === 'ExpressionTag' && x.expression) { const t = src.slice(x.expression.start, x.expression.end); const lit = t.match(/^\s*['"`]([^'"`$]*)/); parts.push(lit ? lit[1] : ''); }
+    else for (const [k, c] of Object.entries(x)) if (typeof c === 'object' && k !== 'parent' && k !== 'attributes') v(c);
+  };
+  v(e.fragment);
+  return parts.join('').trim();
+}
 function doorsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod) {
   const doors: Door[] = [], acts: Door[] = [];
   const visit = (n: unknown) => {
@@ -255,6 +271,9 @@ function doorsOf(rel: string, src: string, ast: ReturnType<typeof parse>, m: Mod
       const h = at('href'); const code = h ? attrSrc(src, h) ?? '' : '';
       const d = code ? opDoor(m, code) : '';
       if (d) doors.push({ rel, line, why: d });
+      // RC02: a link whose words invite an act (Review, Approve, Reject, Decide, Sign off) is a write's door too, whatever
+      // its address: a view-only person is never invited to act, so it reads the one answer through Act like a button
+      else if (INVITES.test(textOf(src, e))) doors.push({ rel, line, why: `a link that invites an act: "${textOf(src, e).slice(0, 40)}"` });
     }
     // (R9-05) a door that is no link: a button's click or a form's submit that navigates into a write flow. A door is a
     // control a person presses (the one action component draws a link or a button); a field's own change (a picker's
@@ -301,13 +320,14 @@ it('R11-16: an Act asks the action its handler writes, of a named owner, and its
   expect(doorsAll.flatMap((d) => d.acts).map((d) => `${d.rel}:${d.line} ${d.why}`)).toEqual([]);
 });
 it('the door and action checks see real code: a seeded link, a mismatched Act and an owner-less confirm fail', () => {
-  const src = `<script lang="ts">\n  import { send } from '../data/write.ts';\n  const go = () => send('blockPreview', {} as never);\n  const h = (s: string) => \`#/stages/\${s}/prod?op=rollback\`;\n  const t = builderHref({ svc: 'x', try: '1' });\n  import { builderHref } from './doors.ts';\n</script>\n<a href={h('x')}>R</a><a href="#/build/new?goal=offer">N</a><a href="#/x">ok</a><Act action={{ owner: 'p', verb: 'publish' }} onclick={go}>P</Act><Act action={{ op: 'blockPublish', ref: 'service:p' }} onclick={go}>Q</Act><Act action={{ act: 'approve:x' }}>A</Act><Act action={{ op: 'blockPreview', ref: 'service:p' }} why="no" onclick={go}>W</Act><Act action={{ op: 'blockPreview', owner: 'p' }} onclick={go}>O</Act><Act action={{ owner: 'p', verb: 'create' }} onclick={go}>OK</Act><button onclick={() => (location.hash = t)}>T</button><form onsubmit={() => { location.hash = h('y'); }}></form><Act action={{ owner: '', verb: 'create', what: 'x' }} onclick={go}>D</Act><Act action={{ owner: m?.team ?? '', verb: 'create', what: 'x' }} onclick={go}>E</Act>`;
+  const src = `<script lang="ts">\n  import { send } from '../data/write.ts';\n  const go = () => send('blockPreview', {} as never);\n  const h = (s: string) => \`#/stages/\${s}/prod?op=rollback\`;\n  const t = builderHref({ svc: 'x', try: '1' });\n  import { builderHref } from './doors.ts';\n</script>\n<a href={h('x')}>R</a><a href="#/build/new?goal=offer">N</a><a href="#/x">ok</a><a href="#/decisions/x">Approve orders</a><Act action={{ owner: 'p', verb: 'publish' }} onclick={go}>P</Act><Act action={{ op: 'blockPublish', ref: 'service:p' }} onclick={go}>Q</Act><Act action={{ act: 'approve:x' }}>A</Act><Act action={{ op: 'blockPreview', ref: 'service:p' }} why="no" onclick={go}>W</Act><Act action={{ op: 'blockPreview', owner: 'p' }} onclick={go}>O</Act><Act action={{ owner: 'p', verb: 'create' }} onclick={go}>OK</Act><button onclick={() => (location.hash = t)}>T</button><form onsubmit={() => { location.hash = h('y'); }}></form><Act action={{ owner: '', verb: 'create', what: 'x' }} onclick={go}>D</Act><Act action={{ owner: m?.team ?? '', verb: 'create', what: 'x' }} onclick={go}>E</Act>`;
   const rel = 'app/kit/SeedDoor.svelte';
   const m = load(rel, scriptOf('x.svelte', src).code);
   mods.set(rel, m);
   const r = doorsOf(rel, src, parse(src, { modern: true }), m);
-  // two links, a button that navigates into the builder, a form that submits into an operation
-  expect(r.doors.length).toBe(4);
+  // two links, a link that invites an act (Approve), a button that navigates into the builder, a form that submits into
+  // an operation
+  expect(r.doors.length).toBe(5);
   expect(r.acts.map((a) => a.why.split(':')[0].split(' but')[0])).toEqual(['asks publish', 'asks blockPublish', 'a confirm Act with no owner', 'why= on an op Act', 'an op Act passes an owner', 'an Act whose owner is empty', 'an Act whose owner is empty']);
 });
 

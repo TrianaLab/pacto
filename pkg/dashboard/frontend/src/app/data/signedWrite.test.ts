@@ -34,12 +34,12 @@ describe('signed writes (frontend-08)', () => {
   it('signs on the way back only when signed in and the plan still matches', async () => {
     const sign = vi.fn(async () => {});
     const key = (i: string) => `k:${i}`;
-    expect(await resumeSignedWrite('sha256:i', { verb: 'accept', key, replan: async () => ({ signedIn: true, plan: { intentDigest: 'sha256:i' } }), sign })).toBeNull();
+    expect(await resumeSignedWrite('sha256:i', { verb: 'accept', key, replan: async () => ({ self: { agent: false, teams: [] }, signedIn: true, plan: { intentDigest: 'sha256:i' } }), sign })).toBeNull();
     expect(sign).not.toHaveBeenCalled(); // nothing kept: never left for the sign-in
     sessionStorage.setItem('k:sha256:i', '{"v":1}');
-    expect(await resumeSignedWrite('sha256:i', { verb: 'accept', key, replan: async () => ({ signedIn: false }), sign })).toBe('Your signing login expired or was used: accept and sign again');
-    expect(await resumeSignedWrite('sha256:i', { verb: 'accept', key, replan: async () => ({ signedIn: true, plan: { intentDigest: 'sha256:other' } }), sign })).toBe('The plan changed while you signed in, so accept and sign again');
-    const replan = vi.fn(async (k: { v: number }) => (expect(k).toEqual({ v: 1 }), { signedIn: true, plan: { intentDigest: 'sha256:i' } }));
+    expect(await resumeSignedWrite('sha256:i', { verb: 'accept', key, replan: async () => ({ self: { agent: false, teams: [] }, signedIn: false }), sign })).toBe('Your signing login expired or was used: accept and sign again');
+    expect(await resumeSignedWrite('sha256:i', { verb: 'accept', key, replan: async () => ({ self: { agent: false, teams: [] }, signedIn: true, plan: { intentDigest: 'sha256:other' } }), sign })).toBe('The plan changed while you signed in, so accept and sign again');
+    const replan = vi.fn(async (k: { v: number }) => (expect(k).toEqual({ v: 1 }), { self: { agent: false, teams: [] }, signedIn: true, plan: { intentDigest: 'sha256:i' } }));
     expect(await resumeSignedWrite('sha256:i', { verb: 'accept', key, replan, sign })).toBeNull();
     expect(sign).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem('k:sha256:i')).toBeNull();

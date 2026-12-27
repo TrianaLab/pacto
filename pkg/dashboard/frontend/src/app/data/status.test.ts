@@ -9,6 +9,7 @@ import { resolvedOf, servedStatus, statusSaid, NOT_REPORTED } from './status.ts'
 import { worksIn } from './api/offerings.ts';
 import { paletteItem } from './api/home.ts';
 import { stageOf } from './api/decision.ts';
+import { fromWire } from './fact.svelte.ts';
 
 // the served record (pkg/facts status.perEnv) in every combination of its parts, read and worded here
 const T = ['OK', 'Problem', 'Unknown'] as const;
@@ -34,10 +35,10 @@ describe('the served status record (W06 RC06, R12)', () => {
     }
   });
   it('finds one environment\'s record in a served fact, null while it is read', () => {
-    const f = { known: true, rows: ['test: published=OK delivered=OK observed=OK conformant=OK', 'prod: published=OK delivered=OK observed=Unknown conformant=Unknown'] };
+    const f = fromWire({ key: 'status.perEnv', total: 2, unit: 'record', scope: {}, asOf: '', known: true, rows: ['test: published=OK delivered=OK observed=OK conformant=OK', 'prod: published=OK delivered=OK observed=Unknown conformant=Unknown'] });
     expect(servedStatus(f, 'prod')).toMatchObject({ env: 'prod', delivered: 'OK', observed: "Can't tell" });
     expect(servedStatus(null, 'prod')).toBeNull();
-    expect(servedStatus({ known: false, rows: [] }, 'prod')).toBeNull();
+    expect(servedStatus(fromWire({ key: 'status.perEnv', total: 0, unit: 'record', scope: {}, asOf: '', known: false, rows: [] }), 'prod')).toBeNull();
   });
 });
 

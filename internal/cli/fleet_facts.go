@@ -92,7 +92,7 @@ func factsCommand(query func(*cobra.Command) (*fleet.Query, error), records func
 					return err
 				}
 			}
-			out, err := facts.Many(in, keys, s, rows)
+			out, err := facts.Many(in, keys, s, 0, rows)
 			if err != nil {
 				return err
 			}
@@ -122,7 +122,7 @@ func factsCommand(query func(*cobra.Command) (*fleet.Query, error), records func
 	cmd.Flags().String("domain", "", "only the services of this business domain")
 	cmd.Flags().String("env", "", "only what runs, or counts, in this environment")
 	cmd.Flags().String("cluster", "", "only the services observed running on this cluster")
-	cmd.Flags().String("object", "", "the one entity an object fact is about (team.services, domain.services, cluster.services)")
+	cmd.Flags().String("object", "", "the one entity an object fact is about (service.callers, domain.calls), or a search of a services list (services, services.problem, services.inferred: part of a name)")
 	cmd.Flags().String("service", "", "one service's slice of a To do (todo.*)")
 	cmd.Flags().String("configuration", "", "with --service: one data box of it, a metric over that box's own runs")
 	cmd.Flags().String("window", "", "a metric's window: 7d, 30d or 90d (default 30d)")

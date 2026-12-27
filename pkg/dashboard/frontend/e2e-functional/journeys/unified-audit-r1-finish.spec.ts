@@ -263,7 +263,7 @@ test.describe('UC-AUDIT', () => {
     await open(page, '#/audit?show=all');
     await expect(view(page).locator('.show-f .show-btn'), 'the one scope selector').toBeVisible();
     // the heading is the served fact audit.events over the page's filters and scope
-    const fe = () => view(page).locator('#aud-h [data-fact="audit.events"]');
+    const fe = () => view(page).locator('[data-aud-count] [data-fact="audit.events"]');
     const total = async () => { await expect(fe()).toHaveAttribute('data-fact-value', /^\d+$/); return Number(await fe().getAttribute('data-fact-value')); };
     const all = await total();
     expect(all, 'the whole log').toBeGreaterThan(0);

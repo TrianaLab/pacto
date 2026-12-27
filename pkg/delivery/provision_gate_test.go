@@ -224,7 +224,7 @@ func TestProvisionParametersListEveryCode(t *testing.T) {
 // reportOf is a verified, current Observed report of service naming object.
 func reportOf(service, object string) fleet.ProvisioningRecord {
 	return fleet.ProvisioningRecord{ServiceKey: fleet.NewServiceKey(service), Service: service, Outcome: string(evidence.Observed),
-		Verified: true, ObservedAt: now, ExternalRef: fleet.ManagedObjectRef("PostgreSQLInstance", "team-billing", strings.TrimPrefix(object, "team-billing/"))}
+		Verified: true, ObservedAt: now, ExternalRef: fleet.ManagedObjectRef("PostgreSQLInstance", "team-billing", object[strings.IndexByte(object, '/')+1:])}
 }
 
 func TestProvisionImpactOtherConsumerAsksTheirOwners(t *testing.T) {

@@ -24,7 +24,8 @@
   import ModelRail from './ModelRail.svelte';
   import FixFlow from './FixFlow.svelte';
   import ChangeSum from './ChangeSum.svelte';
-  import { G, withQ, pathOf, localStamp, decisionHref } from './kit.ts';
+  import { G, withQ, pathOf, localStamp, decisionHref, pageParam } from './kit.ts';
+  import Pager from './Pager.svelte';
   import { draftHref } from '../data/flows/reads.ts';
   import { hrefFor } from '../router.ts';
   import { actorWord } from '../../lib/format.ts';
@@ -65,6 +66,15 @@
   // its operation (namespace/name), a Fix row its finding's drill key, so the heading and its list are one answer.
   const sc = $derived<FactAt>(of?.scope ?? (near?.size === 1 ? { ...homeScope(), service: [...near][0] } : homeScope()));
   const FD = $derived(fact('todo.decide', sc)), FF = $derived(fact('todo.fix', sc)), FR = $derived(fact('todo.review', sc)), FV = $derived(fact('todo.view', sc));
+  // RC12 (lane factunion): each list is a page of its part's served rows (offset and rows, as kit/FactList reads them), its
+  // first three until Show all opens it, then PER a page under its Pager: never the server's default page drawn whole under
+  // a figure that counts every row (100 rows under 3000)
+  const SHOWN = 3, PER = 25;
+  let all = $state({ decide: false, fix: false });
+  const pd = $derived(pageParam('tdp')), pf = $derived(pageParam('tfp')), pr = $derived(pageParam('trp'));
+  const pageAt = (p: number, open: boolean) => (open ? { offset: (p - 1) * PER, rows: PER } : { offset: 0, rows: SHOWN });
+  const FDp = $derived(fact('todo.decide', { ...sc, ...pageAt(pd, all.decide) })), FFp = $derived(fact('todo.fix', { ...sc, ...pageAt(pf, all.fix) }));
+  const FRp = $derived(fact('todo.review', { ...sc, ...pageAt(pr, true) }));
   // rowItem: a served row the attention model does not hold yet, drawn in its own words (todo.decide: '<ns>/<name> <service>
   // <version> <environment>', a decision the server says the caller may answer, so it offers its Review (round 3, item 8);
   // todo.fix: the finding's drill key; todo.review: '<draft id> <kind> <name>' or review:ci)
@@ -87,18 +97,19 @@
   // not read, draws what the model read under its unknown figure. So Show all {n} always heads the n rows it opens.
   // A decision a newer version replaced is no row of todo.decide (it counts nothing): it is listed right after the row of the
   // newer version it names, so the reader sees what the newer one ships in its place.
-  const byRows = (F: Fact | null, items: readonly AttItem[], rowOf: (x: AttItem) => string, group: AttItem['group']): AttItem[] =>
-    F?.known ? (F.rows ?? []).flatMap((r) => { const x = items.find((y) => r === rowOf(y) || r.startsWith(rowOf(y) + ' ')) ?? rowItem(r, group); return [x, ...items.filter((y) => y.newer && y.svc === x.svc && y.newer === x.ver)]; }) : [...items];
-  // the served rows in the model's DECIDE_ORDER (inDecideOrder), so a row never moves under the reader once the fact lands
+  // rows: the part's served rows once known, null while read or unknown (the model's items then, under a figure that says so)
+  const byRows = (rows: readonly string[] | null, items: readonly AttItem[], rowOf: (x: AttItem) => string, group: AttItem['group']): AttItem[] =>
+    rows ? rows.flatMap((r) => { const x = items.find((y) => r === rowOf(y) || r.startsWith(rowOf(y) + ' ')) ?? rowItem(r, group); return [x, ...items.filter((y) => y.newer && y.svc === x.svc && y.newer === x.ver)]; }) : [...items];
   const decItems = $derived(decide ? decide.items : M?.decide ?? []);
-  const dec = $derived(inDecideOrder(byRows(FD, decItems, (y) => y.key, 'decide').filter((x) => decide || keep(x)), decItems));
+  // the served rows in the model's DECIDE_ORDER (inDecideOrder), so a row never moves under the reader once the fact lands
+  const dec = $derived(inDecideOrder(byRows(FDp.state === 'known' ? FDp.rows : null, decItems, (y) => y.key, 'decide').filter((x) => decide || keep(x)), decItems));
   // the served rows in the model's order (attentionOf): a Fix that keeps a release waiting first, since it stops a change on its
   // way to prod; the set and its count stay the served fact's, only the order is the model's (a stable sort)
-  const fix = $derived(decide ? [] : byRows(FF, M?.fix ?? [], (y) => y.finding?.pk ?? y.key.replace(/^fix:/, ''), 'fix').filter(keep).sort((a, b) => +(b.keeps !== WAITS) - +(a.keeps !== WAITS)));
-  const rev = $derived(decide ? [] : byRows(FR, M?.review ?? [], (y) => (y.key.startsWith('draft:') ? y.key.slice(6) : y.key), 'review').filter(keep));
+  const fix = $derived(decide ? [] : byRows(FFp.state === 'known' ? FFp.rows : null, M?.fix ?? [], (y) => y.finding?.pk ?? y.key.replace(/^fix:/, ''), 'fix').filter(keep).sort((a, b) => +(b.keeps !== WAITS) - +(a.keeps !== WAITS)));
+  const rev = $derived(decide ? [] : byRows(FRp.state === 'known' ? FRp.rows : null, M?.review ?? [], (y) => (y.key.startsWith('draft:') ? y.key.slice(6) : y.key), 'review').filter(keep));
   // R4-09 (RC60): a part Pacto could not read is unknown (null), never the count of what answered; one still on its way is
   // undefined, which the sum says as … and marks busy, never unknown
-  const num = (F: Fact | null) => (!F ? undefined : F.known ? F.total : null);
+  const num = (F: Fact) => (F.state === 'loading' ? undefined : F.state === 'known' ? F.total : null);
   // R12-02 (RC12): each part's figure is its served fact's total and its rows are that same answer's rows, for everyone (a
   // view-only person's served To decide is empty on the server): no figure here is forced, so a heading never reads 0 above rows
   // the sum states its total only once the four come from one answer (factsSettled): a total fresh from the badge beside
@@ -114,11 +125,8 @@
   const ofOwn = $derived(of && own && [...dec, ...fix, ...rev].every((x) => own.items.some((y) => y.key === x.key)) ? { own: num(OWN) } : null);
   // the severity of each Fix: the problems the page read, else the ones its items carry
   const P = $derived(probs ?? problemsOf((M?.fix ?? []).flatMap((x) => (x.raw ? [x.raw] : []))));
-  // the first three of Decide and Fix show; the rest fold under Show all
-  const SHOWN = 3;
   // the rows of Done today the page drew (a page of the day's records): the heading's total is the server's (done.total)
   const doneShown = $derived(done?.length ?? 0);
-  let all = $state({ decide: false, fix: false });
   const decV = $derived(all.decide ? dec : dec.slice(0, SHOWN));
   const fixV = $derived(all.fix ? fix : fix.slice(0, SHOWN));
   const probOf = (x: AttItem) => (x.finding ? P.find((p) => p.pk === x.finding!.pk) : undefined);
@@ -157,11 +165,11 @@
 {#snippet title(x: AttItem)}{@const [b, rest] = head(x)}<span class="mq-t" title="{b ? b + ': ' : ''}{rest}" {...(x.repos == null ? {} : { ...figAttrs('todo.repositories'), 'data-fig-value': x.repos })}>{#if b}<b><bdi>{b}</bdi></b>: {/if}{rest}</span>{/snippet}
 <!-- R12-02 (RC12): an empty part says "Nothing to …" only from its served fact known at 0; while the fact loads it says it
      reads, an unknown fact says so, and rows a selection or lens filtered out say how many wait elsewhere -->
-{#snippet none(F: Fact | null, verb: string, what: string)}{#if F?.known && F.total === 0}<Calm data-todo-calm={verb}>Nothing to {verb}{of ? ` on ${of.name}` : ''}.</Calm>{:else if !F}<Waiting say="Reading {what}…" data-todo-reading={verb} />{:else if !F.known}<p class="more" data-todo-unknown={verb}>How many wait is unknown: Pacto could not read {what}.</p>{:else}<p class="more" data-todo-filtered={verb}><FactFig f={F} /> wait, none of them on this selection.</p>{/if}{/snippet}
+{#snippet none(F: Fact, verb: string, what: string)}{#if F.state === 'known' && F.total === 0}<Calm data-todo-calm={verb}>Nothing to {verb}{of ? ` on ${of.name}` : ''}.</Calm>{:else if F.state === 'loading'}<Waiting say="Reading {what}…" data-todo-reading={verb} />{:else if F.state !== 'known'}<p class="more" data-todo-unknown={verb}>How many wait is unknown: Pacto could not read {what}.</p>{:else}<p class="more" data-todo-filtered={verb}><FactFig f={F} /> wait, none of them on this selection.</p>{/if}{/snippet}
 {#snippet rail()}
 <!-- still reading: busy, and no count, since an unread list is unknown rather than empty -->
 <aside id={of || decide ? 'todo-rail' : 'me-queue'} class="mq" class:mq-of={!!of || !!decide} aria-labelledby="mq-h" data-todo-rail={of?.name ?? (decide ? 'decide' : '')} aria-busy={!M && !decide && !att.input?.agent} onpointerover={(e) => hiAt(e, false)} onfocusin={(e) => hiAt(e, true)}>
-  {#if decide}<h2 id="mq-h" class="mq-oh" data-ask>To decide <span class="more" id="mq-n" {...figAttrs('todo.decide', picked ? `${M?.label ?? ''}|${picked.name}` : of?.name ?? M?.label ?? '')} data-fig-value={FD?.total}><FactFig f={FD} bare /></span>{#if M}{' '}<span class="more">{num(FV) != null ? `(of ${num(FV)} to-dos for ${M.label})` : `(of ${possessive(M.label)} to-dos, total unknown)`}</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2><Missing missing={decide.missing} what="the decisions and their count" />
+  {#if decide}<Missing missing={decide.missing} what="the decisions and their count" /><h2 id="mq-h" class="mq-oh" data-ask>To decide <span class="more" id="mq-n" {...figAttrs('todo.decide', picked ? `${M?.label ?? ''}|${picked.name}` : of?.name ?? M?.label ?? '')} data-fig-value={FD.state === 'known' ? FD.total : undefined}><FactFig f={FD} bare /></span>{#if M}{' '}<span class="more">{num(FV) != null ? `(of ${num(FV)} to-dos for ${M.label})` : `(of ${possessive(M.label)} to-dos, total unknown)`}</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2>
   {:else}<h2 id="mq-h" class="mq-oh" data-ask>To do</h2>{/if}
   {#if acts}<div class="mq-page" data-rail-acts>{@render acts()}</div>{/if}
   {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {num(FV) === undefined ? '…' : num(FV) ?? 'unknown total'}{/if}</span><a class="btn sm primary" href={svcLink(picked)} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
@@ -169,20 +177,20 @@
   {#if of && !M && !att.input?.agent}<p class="more" data-todo-counting>Counting what needs doing on <bdi>{of.name}</bdi>.</p>{:else if of && M && !n}<Calm data-todo-none="">Nothing to do on <bdi>{of.name}</bdi> for {M.label}.</Calm>{:else if !M && !decide && !att.input?.agent}<!-- R6-07, R6-08 (RC23, RC60): an unread list says what it waits for and claims no heading, count or none -->
   <Waiting say="Reading what needs doing…" data-todo-reading="" />
   {:else if !of || M}
-  <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide" class={decide ? 'visually-hidden' : undefined}>Decide {#if M || decide}<span class="more" data-decide-n={decN} {...figAttrs('todo.decide', picked ? `${M?.label ?? ''}|${picked.name}` : of?.name ?? M?.label ?? '')} data-fig-value={FD?.total}><FactFig f={FD} bare /> waiting {of?.on ? `on ${of.on}` : 'for you'}</span>{/if}</h3>
-    {#if dec.length > 1}<p class="more mq-order" data-decide-order>{DECIDE_ORDER}.</p>{/if}{#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} class:mq-top={i === 0} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if i === 0 && (total ?? 0) > 1}<span class="mq-why" data-mq-top>Most urgent</span>{/if}{#if d.why}<span class="mq-why">{d.why}</span>{/if}{#if d.move}<ChangeSum at={d.move} />{/if}{#if d.newer}<span class="mq-why" data-newer>{replacedSaid(d.newer)}</span>{/if}{#if d.since}<span class="mq-why" data-mq-since>Waiting since {localStamp(d.since)}{d.by ? `, asked by ${actorWord(d.by)}` : ''}</span>{/if}</a>{#if d.sending}<div class="mq-acts" data-sending={d.key}><span class="mq-why" role="status">Sending… {d.sending}</span>{#if ui.act?.id.endsWith(':' + d.key)}<button type="button" class="btn sm" onclick={undoAct}>Undo</button>{/if}</div>{:else if d.acts[0] && !d.newer}<div class="mq-acts"><a class="btn sm{i === 0 ? ' primary' : ''}" href={d.href} data-mq-review={d.key}>Review</a></div>{/if}</li>{/each}</ol>
-      {#if dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show all {decN}" onclick={() => (all.decide = !all.decide)} />{/if}
+  <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide" class={decide ? 'visually-hidden' : undefined}>Decide {#if M || decide}<span class="more" data-decide-n={decN} {...figAttrs('todo.decide', picked ? `${M?.label ?? ''}|${picked.name}` : of?.name ?? M?.label ?? '')} data-fig-value={FD.state === 'known' ? FD.total : undefined}><FactFig f={FD} bare /> waiting {of?.on ? `on ${of.on}` : 'for you'}</span>{/if}</h3>
+    {#if dec.length > 1}<p class="more mq-order" data-decide-order>{DECIDE_ORDER}.</p>{/if}{#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} class:mq-top={i === 0} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if i === 0 && (total ?? 0) > 1}<span class="mq-why" data-mq-top>Most urgent</span>{/if}{#if d.why}<span class="mq-why">{d.why}</span>{/if}{#if d.move}<ChangeSum at={d.move} />{/if}{#if d.newer}<span class="mq-why" data-newer>{replacedSaid(d.newer)}</span>{/if}{#if d.since}<span class="mq-why" data-mq-since>Waiting since {localStamp(d.since)}{d.by ? `, asked by ${actorWord(d.by)}` : ''}</span>{/if}</a>{#if d.sending}<div class="mq-acts" data-sending={d.key}><span class="mq-why" role="status">Sending… {d.sending}</span>{#if ui.act?.id.endsWith(':' + d.key)}<button type="button" class="btn sm" onclick={undoAct}>Undo</button>{/if}</div>{:else if d.acts[0] && !d.newer}<div class="mq-acts"><Act action={{ ref: teamRef(d.owner) ?? (d.svc ? objRef('service', d.svc) : undefined), verb: 'decide', what: d.title }} class="btn sm{i === 0 ? ' primary' : ''}" href={d.href} data-mq-review={d.key}>Review</Act></div>{/if}</li>{/each}</ol>
+      {#if FD.state === 'known' ? FD.total > SHOWN : dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show all {decN}" onclick={() => (all.decide = !all.decide)} />{#if all.decide && FD.state === 'known'}<Pager k="tdp" n={FD.total} per={PER} p={pd} label="decisions" />{/if}{/if}
     {:else if M && !M.known.decide}<p class="more">Pacto reads no delivery engine here, so the decisions are unknown.</p>{:else if M || decide}{@render none(FD, 'decide', 'the decisions')}{/if}</section>
   {#if !decide}
-  <section class="mq-g" aria-labelledby="mq-fix"><h3 id="mq-fix">Fix {#if M}<span class="more" {...figAttrs('todo.fix', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={FF?.total}><FactFig f={FF} bare /></span>{/if}</h3>
+  <section class="mq-g" aria-labelledby="mq-fix"><h3 id="mq-fix">Fix {#if M}<span class="more" {...figAttrs('todo.fix', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={FF.state === 'known' ? FF.total : undefined}><FactFig f={FF} bare /></span>{/if}</h3>
     {#if fix.length}<ol class="mq-l">{#each fixV as x, i (x.key)}{@const p = probOf(x)}<li class="mq-i mq-{p?.sev ?? 'err'}" class:mq-top={!decV.length && i === 0} class:mq-on={decV.length + i === cur} data-mq={decV.length + i} data-att={x.key}><a class="mq-main" href={why(x)}><span class="g g-{p?.sev ?? 'err'} pmark-in" aria-hidden="true">{G[p?.sev ?? 'err']}</span>{@render title(x)}{#if !decV.length && i === 0 && (total ?? 0) > 1}<span class="mq-why" data-mq-top>Most urgent</span>{/if}{#if changing.keys.includes(`service:${x.svc}`)}<span class="chip">Changing</span>{/if}<span class="mq-why mq-keeps" class:mq-waits={x.keeps !== WAITS}>{x.keeps}</span></a><div class="mq-acts"><WhyLink href={why(x)} />{#if x.raw}<FixFlow it={x.raw} />{/if}</div></li>{/each}</ol>
-      {#if fix.length > SHOWN}<p class="mq-more"><FoldBtn open={all.fix} more="Show all {V['todo.fix']}" onclick={() => (all.fix = !all.fix)} /> <ApAll spec={promptOf(fixAllSpec(scopeLabel(), fixProbs, dec.map(kd), { fix: FF, decide: FD }))} label="Ask an agent" /></p>{/if}
+      {#if FF.state === 'known' ? FF.total > SHOWN : fix.length > SHOWN}<p class="mq-more"><FoldBtn open={all.fix} more="Show all {V['todo.fix']}" onclick={() => (all.fix = !all.fix)} /> <ApAll spec={promptOf(fixAllSpec(scopeLabel(), fixProbs, dec.map(kd), { fix: FF, decide: FD }))} label="Ask an agent" /></p>{#if all.fix && FF.state === 'known'}<Pager k="tfp" n={FF.total} per={PER} p={pf} label="problems" />{/if}{/if}
     {:else if M && !M.known.fix}<p class="more">Pacto could not read the problems, so what to fix is unknown.</p>{:else if M}{@render none(FF, 'fix', 'the problems')}{/if}</section>
-  <section class="mq-g" aria-labelledby="mq-review"><h3 id="mq-review">Review {#if M}<span class="more" {...figAttrs('todo.review', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={FR?.total}><FactFig f={FR} bare /></span>{/if}</h3>
-    {#if rev.length}<ol class="mq-l">{#each rev as x, i (x.key)}{@const k = decV.length + fixV.length + i}<li class="mq-i mq-accent" class:mq-on={k === cur} data-mq={k} data-att={x.key} data-mqdraft={x.key.startsWith('draft:') ? x.key : undefined}><a class="mq-main" href={x.href}><span class="g g-{x.key === 'review:ci' ? 'warn' : 'ok'}" aria-hidden="true">{x.key === 'review:ci' ? G.warn : '◆'}</span>{@render title(x)}{#if x.why}<span class="mq-why">{x.why}</span>{/if}</a>{#if x.acts[0]}<div class="mq-acts"><Act action={{ act: x.acts[0][0], ref: teamRef(x.owner) ?? (x.svc ? objRef('service', x.svc) : null) }} class="btn sm{k === 0 ? ' primary' : ''}">{x.acts[0][1]}</Act></div>{/if}</li>{/each}</ol>
+  <section class="mq-g" aria-labelledby="mq-review"><h3 id="mq-review">Review {#if M}<span class="more" {...figAttrs('todo.review', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={FR.state === 'known' ? FR.total : undefined}><FactFig f={FR} bare /></span>{/if}</h3>
+    {#if rev.length}<ol class="mq-l">{#each rev as x, i (x.key)}{@const k = decV.length + fixV.length + i}<li class="mq-i mq-accent" class:mq-on={k === cur} data-mq={k} data-att={x.key} data-mqdraft={x.key.startsWith('draft:') ? x.key : undefined}><a class="mq-main" href={x.href}><span class="g g-{x.key === 'review:ci' ? 'warn' : 'ok'}" aria-hidden="true">{x.key === 'review:ci' ? G.warn : '◆'}</span>{@render title(x)}{#if x.why}<span class="mq-why">{x.why}</span>{/if}</a>{#if x.acts[0]}<div class="mq-acts"><Act action={{ act: x.acts[0][0], ref: teamRef(x.owner) ?? (x.svc ? objRef('service', x.svc) : null) }} class="btn sm{k === 0 ? ' primary' : ''}">{x.acts[0][1]}</Act></div>{/if}</li>{/each}</ol>{#if FR.state === 'known'}<Pager k="trp" n={FR.total} per={PER} p={pr} label="reviews" />{/if}
     {:else if M}{@render none(FR, 'review', 'the reviews')}{/if}</section>
   {/if}{/if}
-  {#if decide}{:else if M && (!of || n)}<p class="more mq-sum" id="mq-sum" aria-busy={Object.values(V).some((x) => x === undefined) || undefined} {...figAttrs('todo.view', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={M.viewOnly ? undefined : FV?.total}>{sumSaid(M, V, ofOwn)}</p>{/if}
+  {#if decide}{:else if M && (!of || n)}<p class="more mq-sum" id="mq-sum" aria-busy={Object.values(V).some((x) => x === undefined) || undefined} {...figAttrs('todo.view', picked ? `${M.label}|${picked.name}` : of?.name ?? M.label)} data-fig-value={M.viewOnly || FV.state !== 'known' ? undefined : FV.total}>{sumSaid(M, V, ofOwn)}</p>{/if}
   {#if done?.length}<details class="mq-done"><summary>Done today</summary><ul>{#each done as d, i (i)}<li><span class="g g-ok" aria-hidden="true">✓</span> <span><s>{d.t}</s> <span class="more">· <time datetime={d.at}>{localStamp(d.at).slice(11, 16)}</time></span></span></li>{/each}</ul></details>{/if}
   <p class="visually-hidden mq-keys">j and k move through the list</p>
 </aside>

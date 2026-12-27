@@ -33,7 +33,7 @@ describe('the person in the top bar (cold test 5 M9)', () => {
     vi.spyOn(api, 'health').mockImplementation(never as never);
     vi.spyOn(api, 'capabilities').mockImplementation(never as never);
     vi.spyOn(api, 'me').mockImplementation(never as never);
-    vi.spyOn(api, 'session').mockResolvedValue({ signedIn: true, user: 'alice@acme.io', name: 'Alice', mode: 'shared' } as never);
+    vi.spyOn(api, 'session').mockResolvedValue({ self: { agent: false, teams: [] }, signedIn: true, user: 'alice@acme.io', name: 'Alice', mode: 'shared' } as never);
     expect(frame.user, 'unknown before the session answers').toBeUndefined();
     void loadFrame();
     await vi.waitFor(() => expect(frame.user).toEqual({ email: 'alice@acme.io', name: 'Alice' }));

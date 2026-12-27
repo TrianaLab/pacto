@@ -108,7 +108,7 @@
   const focusLive = $derived.by(() => {
     const s = focus.S; if (!s) return '';
     const cf = fact('service.callers', { object: s.name }), uf = fact('service.uses', { object: s.name });
-    const calls = sentence`${factSaid(cf, 'services', 'service')} ${agree(cf?.total, 'calls', 'call')} it, it calls ${factSaid(uf, 'dependencies')}`;
+    const calls = sentence`${factSaid(cf, 'services', 'service')} ${agree(cf.state === 'known' ? cf.total : null, 'calls', 'call')} it, it calls ${factSaid(uf, 'dependencies')}`;
     return `Focus on ${s.name}${calls ? `: ${calls}` : ''}. Escape returns to the whole fleet.`;
   });
   function leaveFocus() {
@@ -426,7 +426,7 @@
   <div class="graph" data-tour="fleet-map" hidden={tableV}>
     {#if !svc}
       <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
-      <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} data-sec={sec ? (carrierSet && carriersF?.known ? carriersF.total : 'unknown') : undefined} data-fact="security.carriers" aria-label="Fleet map grouped by {groupBy}.{sec ? (carrierSet ? ` Security lens: the ${factSaid(carriersF)} that carry an open advisory are drawn red.` : ' Security lens: no vulnerability evidence is read, so every service is Unknown.') : ''} The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
+      <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} data-sec={sec ? (carrierSet && carriersF?.state === 'known' ? carriersF.total : 'unknown') : undefined} data-fact="security.carriers" aria-label="Fleet map grouped by {groupBy}.{sec ? (carrierSet ? ` Security lens: the ${carriersF ? factSaid(carriersF) : "…"} that carry an open advisory are drawn red.` : ' Security lens: no vulnerability evidence is read, so every service is Unknown.') : ''} The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
       {#if !S}
         <div class="hud">
           <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if crumbs.length || away || pick}<button type="button" onclick={() => { if (pick) go({ [group]: '' }); fit(true); }}>{rootLabel}</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>{rootLabel}</bdi>{/if}</nav>

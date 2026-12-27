@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -71,27 +72,17 @@ var (
 	catalogKinds = map[string]bool{"offering": true, "golden-path": true, "golden path": true}
 )
 
-// TeamName is a team reference in the one form every record is keyed by (R13-08, RC38): team-commerce, team/commerce,
-// commerce-team and team:commerce all read commerce.
-func TeamName(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	for _, p := range []string{"team:", "team-", "team/"} {
-		s = strings.TrimPrefix(s, p)
-	}
-	return strings.TrimSuffix(s, "-team")
-}
-
 // ObjectOwner is who owns the object ref names, for caller c (whose teams own what they make new).
 func ObjectOwner(q *fleet.Query, c *Caller, ref string) Ownership {
 	kind, name, _ := strings.Cut(ref, ":")
 	switch {
 	case ref == "mine":
 		if c != nil && len(c.Teams) > 0 {
-			return Ownership{Teams: []string{TeamName(c.Teams[0])}, Known: true}
+			return Ownership{Teams: []string{contract.TeamName(c.Teams[0])}, Known: true}
 		}
 		return Ownership{Teams: []string{"platform"}, Known: true}
 	case kind == "team":
-		return Ownership{Teams: []string{TeamName(name)}, Known: name != ""}
+		return Ownership{Teams: []string{contract.TeamName(name)}, Known: name != ""}
 	case !serviceKinds[kind] && !catalogKinds[kind]:
 		return Ownership{Teams: []string{"platform"}, Known: true}
 	case q == nil:
@@ -115,7 +106,7 @@ func serviceOwnerTeams(q *fleet.Query) map[string][]string {
 	out := map[string][]string{}
 	for _, s := range q.SnapshotForSerialization().Services {
 		teams := out[s.Name]
-		if t := TeamName(s.Owner.Team); t != "" && !slices.Contains(teams, t) {
+		if t := contract.TeamName(s.Owner.Team); t != "" && !slices.Contains(teams, t) {
 			teams = append(teams, t)
 			slices.Sort(teams)
 		}

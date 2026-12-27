@@ -102,7 +102,7 @@ export type AttInput = {
   mine?: ReadonlySet<string>;
   // the signed-in person: a change the server says they proposed comes first too, after a reload as well (cold test 13 C8)
   me?: string;
-  // the served To decide over every decision the reader sees (pkg/facts todo.decide rows, "<ns>/<op> <service> <version> <environment>"; convergence
+  // the served decisions waiting over every decision the reader sees (pkg/facts decisions.waiting rows, "<ns>/<op> <service> <version> <environment>"; convergence
   // round 4, item 10): which waiting decisions count, a promotion a newer version of the same service replaces left out by
   // the server's own semver order (newestPromotions). null while it is read or when Pacto cannot tell: nothing is marked
   // replaced then, and nothing here orders versions itself
@@ -147,7 +147,7 @@ export function attentionOf(i: AttInput): Attention | null {
   const decs = [...i.decisions.filter(isPromo), ...i.decisions.filter((d) => !isPromo(d))];
   const promos = decs.filter(isPromo);
   // a newer version of the same service waiting anywhere replaces an older one: it stays, marked, after the rest (r4 C1).
-  // Which is replaced is the server's (todo.decide leaves it out); the version that replaces it is the one the server keeps
+  // Which is replaced is the server's (decisions.waiting leaves it out); the version that replaces it is the one the server keeps
   const served = i.decideRows ? i.decideRows.map((r) => r.split(' ')) : null;
   const kept = new Set(served?.map((r) => r[0]) ?? []);
   const keptVer = new Map(served?.map((r) => [r[1], r[2]] as const) ?? []);
@@ -306,7 +306,7 @@ export function waitWhy(d: Pick<Held, 'question' | 'reason' | 'owners' | 'toVers
 // decisionsOf words the waiting changes the server lists: the reader's inbox (each one the promoter would count their
 // decision on) and the scope's changes on their way (in flight), each change once. Whether one offers Approve and Reject
 // is the server's answer per change (mayDecide: the inbox lists it), never decided here; which of them count, and which a
-// newer version replaces, is the served todo.decide (attentionOf, decideRows).
+// newer version replaces, is the served decisions.waiting (attentionOf, decideRows).
 export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: EnvOf = (ns) => ns): WaitingDecision[] {
   const all = new Map<string, WaitingDecision>();
   const put = (d: Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'toVersion' | 'type' | 'question' | 'reason' | 'owners' | 'actor' | 'since'> & Partial<Pick<Held, 'to' | 'from' | 'fromVersion'>>, may: boolean) => {
@@ -361,15 +361,16 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     // figure the CLI and MCP summaries print, never a raw entity read's total
     service ? null : soft(factNow('todo.repositories', factScope)),
     team && !own ? soft(cached(`attention:held:${sk}`, () => api.fleetEntities({ kinds: ['service'], viewScope: sq.scope, teams: sq.teams, limit: 1 }))) : null,
-    // (convergence round 4, item 10) the served To decide over every decision the reader sees (a decision in their inbox on
-    // another team's service included): which decisions count, the ones a newer version replaces left out
-    soft(factNow('todo.decide', {})),
+    // (convergence round 4, item 10) the served decisions waiting over every decision the reader sees (a decision in their
+    // inbox on another team's service included): which decisions count, the ones a newer version replaces left out. The
+    // fleet's decisions.waiting, never the reader's To decide, which lists only what they may decide (RC02)
+    soft(factNow('decisions.waiting', {})),
     viewOnlyNow(),
     // the served Review (pkg/facts todo.review) of the same scope: the previews that ask something of the reader are its
     // rows, never a client list of the temporary environments
     soft(factNow('todo.review', factScope)),
   ]);
-  const previewRows = (rev?.known ? rev.rows ?? [] : []).map(String).filter((r) => r.startsWith('preview:'));
+  const previewRows = (rev?.state === 'known' ? rev.rows : []).filter((r) => r.startsWith('preview:'));
   const previews = previewRows.length ? await import('./previewTodo.ts').then((m) => previewRows.flatMap((r) => m.previewRow(r) ?? [])) : [];
   const part = decisionPart(raw, own, DLV_PART);
   return {
@@ -383,12 +384,12 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread
       ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']], owner: PLATFORM }] : [],
     previews,
-    ciGap: gap?.known ? { n: gap.total, names: gap.rows ?? [] } : null,
+    ciGap: gap?.state === 'known' ? { n: gap.total, names: gap.rows } : null,
     // R4-09 (RC60): the decisions are known only when the inbox and the changes on their way both answered
     // (an installation that runs no delivery engine has no decisions, which is none, not unknown)
     known: { decide: part.known ?? frame.caps?.delivery !== true, fix: !!att },
     mine: mineSet(), me: caller?.user ?? '',
-    decideRows: dec?.known ? (dec.rows ?? []) as string[] : null,
+    decideRows: dec?.state === 'known' ? dec.rows : null,
   };
 }
 
@@ -404,12 +405,13 @@ function decisionPart(raw: RawRead | null, inbox: boolean, part: { inbox: string
 }
 
 // waitsInToDecide (R11-16, RC02; convergence round 4, item 10): whether a decision is in the To decide of the teams asked to
-// approve it: its key is among the rows of each team's served todo.decide (pkg/facts, the same answer that team's Home
-// draws), so a paused, stopped, replaced or concluded decision is in no team's To decide and no sentence claims it is.
+// approve it: its key is among the rows of each team's served decisions.waiting (pkg/facts, the decisions that team's people
+// read in their To decide), so a paused, stopped, replaced or concluded decision is in no team's To decide and no sentence
+// claims it is. Never todo.decide, which lists only what the reader may decide themselves.
 export async function waitsInToDecide(key: string, teams: readonly string[]): Promise<boolean> {
   for (const t of teams) {
-    const f = await soft(factNow('todo.decide', { team: ownerKey(t) }));
-    if (f?.known && (f.rows ?? []).some((r) => String(r).split(' ')[0] === key)) return true;
+    const f = await soft(factNow('decisions.waiting', { team: ownerKey(t) }));
+    if (f?.state === 'known' && f.rows.some((r) => r.split(' ')[0] === key)) return true;
   }
   return false;
 }

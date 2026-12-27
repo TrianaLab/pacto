@@ -1,10 +1,10 @@
 <script lang="ts">
+  import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
-  import { fact, factMore } from '../../data/facts.registry.ts';
+  import { fact } from '../../data/facts.registry.ts';
   // Versions (unified audit round 1, U07, RC06): the one versions list of a service or an offering, sorted by semantic
   // version, newest first, each saying where it runs and its state (pkg/facts service.versionStates). href opens a version;
   // what names what the versions are of ('engine' for an offering's engine, so they never read as interface versions).
-  import { plural } from '../../kit/kit.ts';
   import type { VerRow } from '../../data/api/changes.ts';
   // used: what a running version without a named environment reads (an offering's provider version a service uses)
   // of: the service whose versions these are: its count is the served fact (pkg/facts service.versions), as Changes reads it
@@ -22,7 +22,8 @@
   }
   const VF = $derived(seen ? fact('service.versionStates', { object: of }) : null);
 
-  const rows = $derived<VerRow[]>((VF?.rows ?? []).map((x) => { const [v, state, envs] = x.split('\t'); return { v, key: state === 'unpublished' ? '' : v, envs: envs ? envs.split(',') : [], state: state as VerRow['state'] }; }));
+  // RC12: the versions listed are a page of the served service.versionStates rows (kit/FactList), the heading's answer
+  const verOf = (x: string): VerRow => { const [v = '', state = '', envs = ''] = x.split('\t'); return { v, key: state === 'unpublished' ? '' : v, envs: envs ? envs.split(',') : [], state: state as VerRow['state'] }; };
   const SAID: Record<VerRow['state'], (r: VerRow) => string> = {
     running: (r) => (r.envs.length ? `runs in ${r.envs.join(', ')}` : used),
     unpublished: (r) => `${r.envs.length ? `runs in ${r.envs.join(', ')}` : used}; no revision of it is published`,
@@ -33,9 +34,7 @@
 </script>
 
 <!-- a service's versions draw once the server answered them; while read or unknown the section waits, as the service page's other reads do -->
-{#if !seen}<div class="chg-vers-at" use:inView aria-hidden="true"></div>{:else if VF?.known}<section class="sec chg-vers" aria-labelledby="vers-h"><h2 id="vers-h" class="h4">{what} <span class="more"><FactFig f={VF} /></span></h2>{#if note}<p class="more">{note}</p>{/if}
-  {#if rows.length}<ul class="rows">{#each rows.slice(0, max) as r (r.v)}<li data-ver={r.state} data-v={r.v}><span class="t1">{#if r.key}<a href={href(r.v)}>{r.v}</a>{:else}{r.v}{/if}</span><span class="s"><span class="g g-{TONE[r.state]}" aria-hidden="true">●</span> {SAID[r.state](r)}</span></li>{/each}</ul>
-  {#if factMore(VF, max)}<p class="more" data-fact="service.versionStates">{plural(factMore(VF, max), 'older version')}{#if more}: <a href={more}>see the history</a>{/if}</p>{/if}
-  {:else}<p class="more">Pacto knows no version of it yet: nothing is published and no target reports one.</p>{/if}
+{#if !seen}<div class="chg-vers-at" use:inView aria-hidden="true"></div>{:else if VF?.state === 'known'}<section class="sec chg-vers" aria-labelledby="vers-h"><h2 id="vers-h" class="h4">{what} <span class="more"><FactFig f={VF} /></span></h2>{#if note}<p class="more">{note}</p>{/if}
+  {#if VF}<FactList k="service.versionStates" at={{ object: of }} per={max} page="vvp" label="versions">{#snippet row(x)}{@const r = verOf(x)}<li data-ver={r.state} data-v={r.v}><span class="t1">{#if r.key}<a href={href(r.v)}>{r.v}</a>{:else}{r.v}{/if}</span><span class="s"><span class="g g-{TONE[r.state]}" aria-hidden="true">●</span> {SAID[r.state](r)}</span></li>{/snippet}{#snippet none()}<p class="more">Pacto knows no version of it yet: nothing is published and no target reports one.</p>{/snippet}</FactList>{#if more && VF.state === 'known' && VF.total > max}<p class="more"><a href={more}>See the history</a></p>{/if}{/if}
 </section>
 {/if}

@@ -99,7 +99,7 @@ describe('home data: sections', () => {
 
   it('counts only what the run records answer as wins', () => {
     expect(winsOf(undefined)).toEqual([]);
-    const w = winsOf({ changes: 9, breakingCaught: { distinct: 2, runs: 3 }, gates: { clear: 0, blocked: 1, unverified: 0 }, consumersProtected: { count: 0, unknown: 4 } });
+    const w = winsOf({ breakingCaught: { distinct: 2, runs: 3 }, consumersProtected: { count: 0, unknown: 4 } });
     expect(w.map((x) => x.t)).toEqual(['2 breaking changes stopped at the gate before production']);
   });
 

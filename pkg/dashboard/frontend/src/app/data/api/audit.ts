@@ -8,6 +8,7 @@ import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
 import { sigOf } from '../../kit/vocab.ts';
 import { withQ, localStamp } from '../../kit/kit.ts';
+import { recordHref } from '../ax/events.ts';
 import { zoneName } from '../../../lib/format.ts';
 
 export type AuditPage = components['schemas']['Auditlog.Page'];
@@ -65,10 +66,10 @@ export function audObjHref(e: AuditEvent): string {
   if (/vnd\.pacto\.block\.offering/.test(e.kind)) return `#/offerings/${o}`;
   if (/vnd\.pacto\.settings|helm/.test(e.kind)) return '#/settings';
   // a referrer of a settings declaration (its signature, an approval) is a record of the Audit log, not of the page
-  if (/(^|\/)pacto-settings$/.test(e.repository)) return withQ('#/audit', { view: 'chain', focus: e.digest });
+  if (/(^|\/)pacto-settings$/.test(e.repository)) return recordHref(e.digest, undefined, { chain: true });
   // so is the evidence of a cluster (a temporary environment's vcluster, under <registry>/.../clusters/<name>): it is no
   // service, and a temporary cluster is gone once its environment ends
-  if (/(^|\/)clusters\/[^/]+$/.test(e.repository)) return withQ('#/audit', { view: 'chain', focus: e.digest });
+  if (/(^|\/)clusters\/[^/]+$/.test(e.repository)) return recordHref(e.digest, undefined, { chain: true });
   if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
   if (isClusterSource(e.object)) return '#/sources/clusters';
   return `#/services/${o}`;

@@ -50,7 +50,7 @@ func TestMemberships(t *testing.T) {
 			{OwnerKey: "team:team-a", Why: []string{fleet.WhyContractContact}}, {OwnerKey: "team:team-b", Why: []string{fleet.WhySessionGroup}}}},
 		{fleet.Person{}, nil, []fleet.Membership{}},
 	} {
-		if got := q.Memberships(c.p, c.groups); !reflect.DeepEqual(got, c.want) {
+		if got := q.Memberships(c.p, func(t string) bool { return slices.Contains(c.groups, t) }); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("Memberships(%+v, %v) = %+v, want %+v", c.p, c.groups, got, c.want)
 		}
 	}

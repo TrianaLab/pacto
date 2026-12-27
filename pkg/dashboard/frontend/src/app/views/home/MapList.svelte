@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { ownerKey } from '../../kit/scope.ts';
+  import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
-  import { fact, type FactAt, factSaid, factMore } from '../../data/facts.registry.ts';
+  import { fact, type FactAt, factSaid } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
   import Term from '../../kit/Term.svelte';
   import { envHref } from '../../kit/kit.ts';
@@ -14,17 +16,23 @@
   import { isSpecial } from '../../../lib/fleetMap/lens';
   import type { FleetMapAnswer } from '../../data/shell/types.ts';
   import type { HomeExtra } from '../../data/shell/home.ts';
-  import PagedList from '../../kit/PagedList.svelte';
   let { map, group, clusters, hash = '' }: { map: FleetMapAnswer; group: string; clusters: HomeExtra['clusters']; hash?: string } = $props();
   // teams: eight a page on ?olp=, the most errors first (pagedList over groupRows('team'), the entity pages' PagedList)
   // the folded rows read their served figures once opened: a closed fold asks the server for nothing (one read per row)
-  let moreOpen = $state(false);
   const T = $derived(group === 'team' ? teamRows(map, attentionCategoryLabel) : []);
   const tMax = $derived(Math.max(1, ...T.map((x) => x.n)));
   const none = $derived((void hash, SCOPE.get() === 'fleet' ? unownedOf(map) : 0));
   // a service whose owners disagree ranks under no team: its OWNER_CONFLICT limitation says why and names the owners
   const disputes = $derived(group === 'team' ? (map.meta?.limitations ?? []).filter((l) => l.code === 'OWNER_CONFLICT').map((l) => l.message.charAt(0).toUpperCase() + l.message.slice(1)) : []);
   const all = $derived(map.groups ?? []);
+  // RC12: the ranked list is the served teams.attention or domains.attention rows (the groups in scope, worst first), the
+  // answer its figure counts; the map's group only dresses the row it names
+  const FK = $derived(group === 'team' ? 'teams.attention' : 'domains.attention');
+  const FA = $derived(fact(FK, homeScope()));
+  // a page of the served rows (kit/FactList), each dressed by the map's group of that name
+  const rankOf = (rows: readonly string[]) => rows.map((n) => ({ n, g: G.find((x) => nm(x) === n) }));
+  // a team row of the served teams.attention, dressed by the map's team row of that name
+  const teamOf = (n: string) => T.find((x) => x.k === n || x.key === ownerKey(n)) ?? { key: ownerKey(n), k: n, n: 0, err: null, warn: null, dom: '', worst: '' };
   const G = $derived([...all].filter((g) => !isSpecial(g)).sort((a, b) => b.attention.errors - a.attention.errors || b.attention.warnings - a.attention.warnings || b.services - a.services));
   // the services.error and services.warning facts of a domain or a team row, under the scope key its own page draws them with
   const SK: Record<string, string> = { domain: 'dom:', team: 'team:' };
@@ -41,15 +49,15 @@
 </script>
 
 {#snippet sev(err: number, warn: number)}{#if err}<span class="g g-err" aria-hidden="true">✕</span> {fmt(err)}{/if} {#if warn}<span class="g g-warn" aria-hidden="true">▲</span> {fmt(warn)}{/if}{#if !err && !warn}<span class="g g-ok" aria-hidden="true">✓</span> fine{/if}{/snippet}
-{#snippet sevOf(sc: FactAt)}{@const e = fact('services.error', sc)}{@const w = fact('services.warning', sc)}<span data-fact="services.error" data-fact-of={sc.team ?? sc.domain ?? ''} data-fact-value={e?.total}>{#if !e || !w}…{:else if !e.known || !w.known}<span class="more">unknown</span>{:else}{@render sev(e.total, w.total)}{/if}</span>{/snippet}
+{#snippet sevOf(sc: FactAt)}{@const e = fact('services.error', sc)}{@const w = fact('services.warning', sc)}<span data-fact="services.error" data-fact-of={sc.team ?? sc.domain ?? ''} data-fact-value={e?.state === 'known' ? e.total : undefined}>{#if e.state === 'loading' || w.state === 'loading'}…{:else if e.state !== 'known' || w.state !== 'known'}<span class="more">unknown</span>{:else}{@render sev(e.total, w.total)}{/if}</span>{/snippet}
 {#snippet row(g: (typeof all)[number])}<li><a class="t1" href={detailHref(K[group], nm(g))} data-ent="{K[group]}:{nm(g)}">{nm(g)}</a><span class="r">{@render sevOf(scopeOf(g.key))}</span><span class="s" title={worst(g)}>{worst(g)}</span></li>{/snippet}
 <section id="map-list" aria-labelledby="ml-h" class="card">
-  {#if group === 'env'}<h2 class="h2" id="ml-h">Environments <span class="more">in promotion order · their clusters: {#if clusters}1 hub, {clusters.members} <Term k="member" text={clusters.members === 1 ? 'member' : 'members'} />{:else}unknown{/if} · <a href="#/sources/add-cluster">Add a cluster</a></span></h2><ol class="rows">{#each all.filter((g) => !isSpecial(g)) as g (g.key)}{@const SE = fact('services.byEnv', { ...homeScope(), env: nm(g) })}<li><a class="t1" href={envHref(nm(g))} data-env-link={nm(g)} title="Open {nm(g)} on the Delivery map: its panel, gates and placements">{nm(g)}</a><span class="s" {...figAttrs('services.byEnv', nm(g))} data-fig-value={SE?.total}><span {...figAttrs('services.byEnv', `${(void hash, scopeLabel())} · ${nm(g)}`)} data-fig-value={SE?.total}><FactFig f={SE} bare /></span> running</span></li>{/each}</ol><p class="more"><a href="#/delivery">Where each change is, on the Delivery map</a></p>
-  {:else if group === 'team'}<h2 class="h2" id="ml-h">Teams by attention <span class="more" {...figAttrs('teams.attention')}><FactFig f={fact('teams.attention', homeScope())} /></span></h2>
-    {#if none}<p class="ov-unowned"><span class="g g-warn" aria-hidden="true">▲</span> <a href={lensHref('unowned')}>{plural(none, 'service')} declare no owner</a></p>{/if}
+  {#if group === 'env'}<h2 class="h2" id="ml-h">Environments <span class="more">in promotion order · their clusters: {#if clusters}1 hub, {clusters.members} <Term k="member" text={clusters.members === 1 ? 'member' : 'members'} />{:else}unknown{/if} · <a href="#/sources/add-cluster">Add a cluster</a></span></h2><ol class="rows">{#each all.filter((g) => !isSpecial(g)) as g (g.key)}{@const SE = fact('services', { ...homeScope(), env: nm(g) })}<li><a class="t1" href={envHref(nm(g))} data-env-link={nm(g)} title="Open {nm(g)} on the Delivery map: its panel, gates and placements">{nm(g)}</a><span class="s" {...figAttrs('services', nm(g))} data-fig-value={SE?.state === 'known' ? SE.total : undefined}><span {...figAttrs('services', `${(void hash, scopeLabel())} · ${nm(g)}`)} data-fig-value={SE?.state === 'known' ? SE.total : undefined}><FactFig f={SE} bare /></span> running</span></li>{/each}</ol><p class="more"><a href="#/delivery">Where each change is, on the Delivery map</a></p>
+  {:else if group === 'team'}{#if none}<p class="ov-unowned"><span class="g g-warn" aria-hidden="true">▲</span> <a href={lensHref('unowned')}>{plural(none, 'service')} declare no owner</a></p>{/if}
     {#each disputes as d (d)}<p class="ov-unowned ov-conflict"><span class="g g-warn" aria-hidden="true">▲</span> {d}</p>{/each}
-    <PagedList items={T} key="olp" per={8} label="teams">{#snippet row(x)}<li class="orow"><span class="k"><a href={detailHref('team', x.k)} data-ent="team:{x.k}">{x.k}</a></span><span class="ldb" role="img" aria-label={plural(x.n, 'service')}><i style="inline-size:{(x.n / tMax) * 100}%"></i><b>{x.n}</b></span><span>{@render sevOf({ team: x.key })}</span><span class="more">{x.dom}</span>{#if x.worst}<span class="sub" title={x.worst}>{x.worst}</span>{/if}</li>{/snippet}</PagedList>
-    {#if T.some((x) => x.err)}<div class="ofoot"><b>Most errors</b><span class="chips">{#each T.filter((x) => x.err).slice(0, 5) as x (x.k)}<a class="chipl" href={detailHref('team', x.k)} data-ent="team:{x.k}" data-fact="services.error" data-fact-of={x.key} data-fact-value={x.err}><span class="g g-err" aria-hidden="true">✕</span>{x.err} · {x.k}</a>{/each}</span></div>{/if}
-  {:else}<h2 class="h2" id="ml-h">{group === 'team' ? 'Teams' : 'Domains'} by attention <span class="more" {...figAttrs(group === 'team' ? 'teams.attention' : 'domains.attention')}><FactFig f={fact(group === 'team' ? 'teams.attention' : 'domains.attention', homeScope())} /></span></h2><div class="ml-g"><div><ol class="rows ranked">{#each G.slice(0, 7) as g (g.key)}{@render row(g)}{/each}</ol>{#if G.length > 7}<details class="bmore" bind:open={moreOpen}><summary>{factMore(fact(group === 'team' ? 'teams.attention' : 'domains.attention', homeScope()), 7)} more {group === 'team' ? 'teams' : 'domains'}</summary><ol class="rows ranked" start="8">{#if moreOpen}{#each G.slice(7) as g (g.key)}{@render row(g)}{/each}{/if}</ol></details>{/if}</div>
+    <h2 class="h2" id="ml-h">Teams by attention <span class="more" {...figAttrs('teams.attention')}><FactFig f={FA} /></span></h2>
+    <FactList k={FK} at={homeScope()} per={8} page="olp" label="teams">{#snippet row(n)}{@const x = teamOf(n)}<li class="orow"><span class="k"><a href={detailHref('team', x.k)} data-ent="team:{x.k}">{x.k}</a></span><span class="ldb" role="img" aria-label={plural(x.n, 'service')}><i style="inline-size:{(x.n / tMax) * 100}%"></i><b>{x.n}</b></span><span>{@render sevOf({ team: x.key })}</span><span class="more">{x.dom}</span>{#if x.worst}<span class="sub" title={x.worst}>{x.worst}</span>{/if}</li>{/snippet}</FactList>
+    {#if T.some((x) => x.err)}<h3 class="h4 ofoot-h">Most errors</h3><div class="ofoot"><span class="chips">{#each T.filter((x) => x.err).slice(0, 5) as x (x.k)}<a class="chipl" href={detailHref('team', x.k)} data-ent="team:{x.k}" data-fact="services.error" data-fact-of={x.key} data-fact-value={x.err}><span class="g g-err" aria-hidden="true">✕</span>{x.err} · {x.k}</a>{/each}</span></div>{/if}
+  {:else}<h2 class="h2" id="ml-h">{group === 'team' ? 'Teams' : 'Domains'} by attention <span class="more" {...figAttrs(group === 'team' ? 'teams.attention' : 'domains.attention')}><FactFig f={FA} /></span></h2><div class="ml-g"><div><FactList k={FK} at={homeScope()} per={7} page="mlp" label="{group === 'team' ? 'teams' : 'domains'} by attention">{#snippet list(rows)}<ol class="rows ranked">{#each rankOf(rows) as r (r.n)}{#if r.g}{@render row(r.g)}{:else}<li>{r.n}</li>{/if}{/each}</ol>{/snippet}</FactList></div>
    <div class="ml-links"><h3 class="h4">Links with problems</h3>{#each bad as l (l.k)}<a class="chipl" href={detailHref(K[group], l.a)} data-ent="{K[group]}:{l.a}" title="{l.a} → {l.b}: {l.bad} with problems"><span class="g g-err pmark-in" aria-hidden="true">✕</span>{l.a} → {l.b} · {fmt(l.bad)}</a>{:else}<span class="more">none</span>{/each}<h3 class="h4">Strongest links</h3>{#each links.slice(0, 6) as l (l.k)}<span class="lk"><span title="{l.a} → {l.b}: {plural(l.n, 'dependency', 'dependencies')}">{l.a} → {l.b}</span><span class="bar"><i style="inline-size:{(l.n / maxP) * 100}%"></i></span><span>{fmt(l.n)}</span></span>{:else}<span class="more" data-links-none>none: no {group === 'team' ? 'team' : 'domain'} calls another in this view</span>{/each}</div></div>{/if}
 </section>

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // The one permission result per person and object (convergence round 2,
@@ -16,11 +18,12 @@ import (
 // other object by its owning team and the verb asked.
 
 // Caller is who reads: how the dashboard identifies people (local, shared,
-// open or none), whether the caller is an agent and the teams they are on
-// (no team- prefix).
+// open or none), whether the caller is an agent and the teams they are on.
 type Caller struct {
 	Mode  string
 	Agent bool
+	// Teams are the caller's teams, each once, by the owner key the fleet keys it by (team:commerce-team when a contract
+	// names it so): the person scope of todo.own.*, and every permission reads each in contract.TeamName's one form (RC38).
 	Teams []string
 	// User is the caller's identity, as a draft names its author: withdraw is the author's (R12-10, RC02).
 	User string `json:",omitempty"`
@@ -226,7 +229,7 @@ func MayOf(c Caller, owner, verb string) May {
 	if teams := strings.Split(owner, ","); len(teams) > 1 {
 		return mayOfAny(c, teams, verb)
 	}
-	who := TeamName(owner)
+	who := contract.TeamName(owner)
 	if verb == "local" {
 		return May{Allowed: true, Why: "change"}
 	}
@@ -238,7 +241,7 @@ func MayOf(c Caller, owner, verb string) May {
 	if owner == "" || owner == "\x00" {
 		return mayNoOwner(c, owner, verb, shared, viewOnly)
 	}
-	if !c.Agent && (!shared || slices.ContainsFunc(c.Teams, func(t string) bool { return TeamName(t) == who })) {
+	if !c.Agent && (!shared || slices.ContainsFunc(c.Teams, func(t string) bool { return contract.TeamName(t) == who })) {
 		return May{Allowed: true, Who: who, Why: "change"}
 	}
 	if viewOnly {

@@ -481,7 +481,7 @@ routes:
       - id: pacto-see
         heading: h2:What does Pacto see in eu-prod?
         aboveFold: true
-      # round 11 S3: the count beside the heading is keyed (cluster.services); its number drops, its unit stays
+      # round 11 S3: the count beside the heading is keyed (services); its number drops, its unit stays
       - id: services
         heading: h2:Services that run here services
       - id: found

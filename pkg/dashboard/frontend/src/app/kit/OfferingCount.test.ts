@@ -3,10 +3,11 @@
 import { it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import OfferingCount from './OfferingCount.svelte';
+import { fromWire } from '../data/fact.svelte.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; });
-const F = (total: number) => ({ key: 'offerings.declared', total, known: true, rows: [], unit: 'offering', scope: {}, asOf: '' }) as never;
+const F = (total: number) => fromWire({ key: 'offerings.declared', total, known: true, rows: [], unit: 'offering', scope: {}, asOf: '' });
 const said = (props: Record<string, unknown>) => { const d = document.createElement('p'); document.body.append(d); apps.push(mount(OfferingCount, { target: d, props: props as never })); flushSync(); return d.textContent?.replace(/\s+/g, ' ').trim(); };
 
 it('counts every offering and the ones the reader may add, in one sentence both pages show', () => {
@@ -15,7 +16,8 @@ it('counts every offering and the ones the reader may add, in one sentence both 
   expect(said({ all: F(2), mine: F(2) })).toBe('You can add all 2 offerings Pacto knows for your services.');
   expect(said({ all: F(1), mine: F(1) })).toBe('You can add the one offering Pacto knows for your services.');
   expect(said({ all: F(0), mine: F(0) })).toBe('Pacto knows no offering to add to a service yet.');
-  expect(said({ all: null, mine: F(1) }), 'still read').toBe('…');
+  expect(said({ all: { state: 'loading', key: 'offerings.all' }, mine: F(1) }), 'still read').toBe('…');
+  expect(said({ all: fromWire({ key: 'offerings.all', total: 0, known: false, rows: [], unit: 'offering', scope: {}, asOf: '' }), mine: F(1) }), 'unknown, never a 0').toBe('Pacto cannot tell how many offerings you can add.');
 });
 it('under a filter it says what the filter keeps, and names the filter', () => {
   expect(said({ all: F(2), mine: F(1), label: 'cache' })).toBe('In cache, you can add 1 of the 2 offerings Pacto knows; the rest are under Not available to you.');

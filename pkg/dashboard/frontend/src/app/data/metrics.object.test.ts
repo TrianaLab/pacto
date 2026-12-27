@@ -10,7 +10,8 @@ import { join } from 'node:path';
 const api = vi.hoisted(() => ({ statsRecords: vi.fn(), stats: vi.fn(), facts: vi.fn() }));
 vi.mock('../../lib/api.ts', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/api.ts')>()), api }));
 
-import { FIGS, figureOf, figuresOf, drillHref, chipsOf, figureShown, figureLabel, kindOf, DEPLOY_FREQUENCY, runOutcomeWord, runAuditHref, runEnvWord, runGateWord, type Obj, type ObjKind } from './metrics.ts';
+import { recordHref } from './ax/events.ts';
+import { FIGS, figureOf, figuresOf, drillHref, chipsOf, figureShown, figureLabel, kindOf, DEPLOY_FREQUENCY, runOutcomeWord, runEnvWord, runGateWord, type Obj, type ObjKind } from './metrics.ts';
 import { resetCore } from './core.ts';
 import { pages } from '../views/ops/area.ts';
 import type { Route } from '../router.ts';
@@ -57,9 +58,23 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
   // R14-04 (RC13): a group named by its services and no team (an offering's consumers, a cluster's, a domain's) has no served
   // scope: its figure is its drill's own read, so for every metric and window the tile is the drill's total and asks the very
   // services, metric and window the drill asks; a read of no record is Unknown, never 0
-  const BYSVC: Obj[] = [{ services: ['payments-api', 'ledger'] }, { cluster: 'eu-prod', services: ['payments-api'] }, { domain: 'money', services: ['ledger'] }];
+  // a domain's and a cluster's figure is the served metric over that scope, and its drill asks the records of the same domain
+  // or cluster (GET /api/stats/records domain, cluster): never the records of the page of services the page read (RC13)
+  const SCOPED: Obj[] = [{ cluster: 'uid-eu-prod' }, { domain: 'money' }];
+  for (const o of SCOPED) for (const w of WINDOWS) for (const m of FIGS.group) {
+    it(`${o.cluster ? 'cluster' : 'domain'} ${m} over ${w}: the served metric over its scope, and the drill keeps that scope`, async () => {
+      await figureOf(m, o, w);
+      expect(api.facts.mock.calls.at(-1)![0]).toMatchObject({ keys: `metric.${m}`, ...(o.cluster ? { cluster: o.cluster } : { domain: o.domain }) });
+      const href = drillHref(m, o, w);
+      location.hash = href;
+      await runsPage.load!(route(href));
+      const drill = api.statsRecords.mock.calls.at(-1)![0] as Record<string, unknown>;
+      expect([drill.metric, drill.domain ?? '', drill.cluster ?? '', drill.services]).toEqual([m, o.domain ?? '', o.cluster ?? '', undefined]);
+    });
+  }
+  const BYSVC: Obj[] = [{ services: ['payments-api', 'ledger'] }];
   for (const o of BYSVC) for (const w of WINDOWS) for (const m of FIGS.group) {
-    it(`${o.cluster ? 'cluster' : o.domain ? 'domain' : 'offering'} ${m} over ${w}: the tile is its drill's total`, async () => {
+    it(`offering ${m} over ${w}: the tile is its drill's total`, async () => {
       api.statsRecords.mockReset().mockResolvedValue({ items: [], total: 7, recordsRead: 40, provenance: 'unsigned' });
       expect(await figureOf(m, o, w)).toBe(7);
       const fig = api.statsRecords.mock.calls.at(-1)![0] as Record<string, unknown>;
@@ -107,10 +122,9 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     const r = { id: '0c7dca91-7c97-382b-cb85-26cbcd240155', type: 'rollback', outcome: 'succeeded', service: 'payments-api', recordedAt: '2026-12-01T10:00:00Z', newRevision: '1.2.0' };
     expect(runOutcomeWord(r, 'changeFailures')).toMatch(/counts as a change failure/);
     expect(runGateWord(r)).not.toMatch(/no gate verdict/);
-    // R14-12 (RC33): by its id alone, never a time window that catches the next run's record
-    const q = new URLSearchParams(runAuditHref(r).split('?')[1]);
-    expect(q.get('q')).toBe(r.id);
-    expect([...q.keys()].filter((k) => ['range', 'from', 'to'].includes(k))).toEqual([]);
+    // R14-12 (RC33): the one exact record link by its id, never a free-text search or a time window
+    const q = new URLSearchParams(recordHref(r.id).split('?')[1]);
+    expect([...q]).toEqual([['focus', r.id], ['show', 'all']]);
   });
   it('a run row and its drawer name the environment the run counted in (R11-02)', () => {
     expect(runEnvWord({ kind: 'operation', type: 'promote', environment: 'production' })).toBe('production');

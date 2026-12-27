@@ -10,7 +10,7 @@
   import { envName } from '../../data/envName.svelte.ts';
   import NotFound from '../../kit/NotFound.svelte';
   import type { Snippet } from 'svelte';
-  import { mayChange } from '../../data/flows/perm.ts';
+  import { may, door } from '../../data/flows/perm.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
   // viewOffering() with what its later wrappers add: who requests the offering and where its resources run,
@@ -81,15 +81,16 @@
   // the environments and the places no environment names are served (pkg/facts offering.runsIn, .unplaced)
   const RI = $derived(fact('offering.runsIn', { object: name })), UP = $derived(fact('offering.unplaced', { object: name }));
   const runsSaid = $derived.by(() => {
-    const at = RI?.total ? `resources run in ${(RI.rows ?? []).map((e) => envName(e) || e).join(', ')}` : 'no environment reports its resources running';
-    return UP?.total ? `${at}; ${factSaid(UP)} Pacto cannot tie to an environment also ${UP.total === 1 ? 'reports' : 'report'} them` : at;
+    const at = RI.state === 'loading' ? 'where its resources run is being read' : RI.state !== 'known' ? 'where its resources run is unknown' : RI.total ? `resources run in ${RI.rows.map((e) => envName(e) || e).join(', ')}` : 'no environment reports its resources running';
+    return UP.state !== 'known' && UP.state !== 'loading' ? `${at}; whether a place no environment names reports them is unknown` : UP.state === 'known' && UP.total ? `${at}; ${factSaid(UP)} Pacto cannot tie to an environment also ${UP.total === 1 ? 'reports' : 'report'} them` : at;
   });
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
     // the services that request it, once each: the count Used by reads (cold test 2, C10)
     : `${plural(o!.consumers, 'service')} ${o!.consumers === 1 ? 'requests' : 'request'} it${o!.hidden ? ` and ${plural(o!.hidden, 'more')} you cannot see` : ''}; ${runsSaid}${availNote(d.availability.state, ', availability ')}.`);
   // R4-05 (RC06): where its resources run, from the one rule the card reads, environments named from the platform map
   // who may change it gets one link to Build's page of it; an inferred one is offered by the platform team
-  const mayEdit = $derived(!!o && mayChange(offeringOwner(o)));
+  // Edit in Build is a door: offered while the answer loads, Build's own actions read it again (RC85)
+  const mayEdit = $derived(!!o && door(may({ owner: offeringOwner(o) || '\u0000', verb: 'publish' })));
   const starter = $derived(o ? starterNote(o) : '');
   const pageN = $derived(pageParam('page', Infinity, route.query));
   // U28: Build's How it is built is levels 2 to 5 in place, one at a time (?lv=): the trail, the level's tag and its step

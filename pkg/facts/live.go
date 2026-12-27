@@ -71,8 +71,6 @@ type Live struct {
 	Clusters func() ([]Cluster, error)
 	// Members is the people on one team (an owner key), as GET /api/fleet/team lists them.
 	Members func(owner string) ([]string, error)
-	// Mine is the caller's owner keys (team:<name>): the person scope of todo.own.*.
-	Mine []string
 	// History is one Stage's changes as GET /api/delivery/history lists them (namespace, Stage name and its cluster, ""
 	// this dashboard's own): stage.promotions counts them.
 	History func(namespace, stage, cluster string) ([]Change, error)
@@ -163,33 +161,37 @@ func init() {
 	for k, d := range map[string]Def{
 		// RC10: the Stages, one per service and environment, and their states
 		"delivery.stages": {Unit: "Stage", Scopes: team, rows: live(stagesWhere(func(Stage) bool { return true }))},
-		"owner.stages":    {Unit: "Stage", Scopes: obj, rows: live(ownerStages)},
 		// a Stage's State is the step evaluation's Condition (delivery.StageState, the one state the step into it leads
 		// with), so a Stage paused, frozen or waiting here is the step's paused, frozen or waiting: never re-derived from
 		// its held count or its freeze flag
 		"stages.paused":  {Unit: "Stage", Scopes: team, rows: live(stagesWhere(condition("paused")))},
 		"stages.frozen":  {Unit: "Stage", Scopes: team, rows: live(stagesWhere(condition("frozen")))},
-		"stages.waiting": {Unit: "Stage", Scopes: team, rows: live(stagesWhere(condition("waiting")))},
+		"stages.waiting": {Unit: "Stage", Scopes: team, Act: stageRowMay, rows: live(stagesWhere(condition("waiting")))},
 		"settings.gated": {Unit: "environment", Scopes: nil, rows: live(gatedEnvironments)},
 		"step.held":      {Unit: "decision", Scopes: obj, rows: live(stepHeld)},
 		// RC02: what the caller may do on one Stage (object: <service>/<environment>), and what is refused and why
-		"person.actions": {Unit: "action", Scopes: obj, rows: live(offers(true))},
+		"person.actions": {Unit: "action", Scopes: obj, Act: stageActMay, rows: live(offers(true))},
 		"person.refused": {Unit: "action", Scopes: obj, rows: live(offers(false))},
 		// RC46: the pending drafts the caller sees, and those they may publish
 		// object, when named, keeps one object's drafts (<kind>/<name>), the kinds it lists (offering,golden-path) or
 		// every kind but those (!service,settings: Build's, with every nameless draft): Offerings' and Build's
 		// "Waiting for review", Settings' pending changes, the bar, the drawer and the palette read these
 		"drafts.pending": {Unit: "draft", Scopes: obj, AnyObject: true, rows: live(drafts(false))},
-		"drafts.review":  {Unit: "draft", Scopes: obj, AnyObject: true, rows: live(drafts(true))},
+		"drafts.review":  {Unit: "draft", Scopes: obj, AnyObject: true, Act: todoRowMay, rows: live(drafts(true))},
 		// the To do (RC12): Decide, Fix and Review, over a team's scope (todo.*) or the caller's own teams (todo.own.*)
-		"todo.decide":     {Unit: "decision", Scopes: todoScopes, rows: live(todoDecide)},
-		"todo.fix":        {Unit: "problem", Scopes: todoScopes, rows: count(todoFix)},
-		"todo.review":     {Unit: "review", Scopes: todoScopes, rows: live(todoReview)},
-		"todo.view":       {Unit: "to-do", Scopes: todoScopes, rows: live(todoAll)},
-		"todo.own.decide": {Unit: "decision", Scopes: nil, rows: live(own(todoDecide))},
-		"todo.own.fix":    {Unit: "problem", Scopes: nil, rows: live(own(func(in Input, s Scope) ([]string, bool, error) { r, err := todoFix(in.Q, s); return r, true, err }))},
-		"todo.own.review": {Unit: "review", Scopes: nil, rows: live(own(todoReview))},
-		"todo.own":        {Unit: "to-do", Scopes: nil, rows: live(own(todoAll))},
+		// every To do row is an act its reader is asked to take (Act, RC02): each lists only what the caller may do
+		"todo.decide":     {Unit: "decision", Scopes: todoScopes, Act: todoRowMay, rows: live(todoDecide)},
+		"todo.fix":        {Unit: "problem", Scopes: todoScopes, Act: todoRowMay, rows: count(todoFix)},
+		"todo.review":     {Unit: "review", Scopes: todoScopes, Act: todoRowMay, rows: live(todoReview)},
+		"todo.view":       {Unit: "to-do", Scopes: todoScopes, Act: todoRowMay, rows: live(todoAll)},
+		"todo.own.decide": {Unit: "decision", Scopes: nil, Act: todoRowMay, rows: live(own(todoDecide))},
+		"todo.own.fix":    {Unit: "problem", Scopes: nil, Act: todoRowMay, rows: live(own(func(in Input, s Scope) ([]string, bool, error) { r, err := todoFix(in.Q, s); return r, true, err }))},
+		"todo.own.review": {Unit: "review", Scopes: nil, Act: todoRowMay, rows: live(own(todoReview))},
+		"todo.own":        {Unit: "to-do", Scopes: nil, Act: todoRowMay, rows: live(own(todoAll))},
+		// the decisions waiting for a person, whoever they wait for (no Act: an observation of the fleet, never the reader's
+		// To do): a decision page reads it to say a request waits in the asked teams' To decide, and the To do which
+		// waiting promotion a newer version replaces
+		"decisions.waiting": {Unit: "decision", Scopes: todoScopes, rows: live(todoDecide)},
 		// the registry and blocks
 		"registry.referrers": {Unit: "referrer", Scopes: obj, rows: live(referrers)},
 		// the registries the Audit log reads, and those it read in full (its "Reading N of M")
@@ -208,7 +210,7 @@ func init() {
 	} {
 		defs[k] = d
 	}
-	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "owner.stages", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
+	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "step.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated", "step.held",
 		"person.actions", "person.refused", "drafts.pending", "drafts.review", "todo.decide", "todo.review", "todo.view",
 		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "registry.held", "agent.identities", "audit.registries", "audit.registriesRead", "touched.byRelation",
 		"impact.rebinds", "impact.portLines",
@@ -298,12 +300,6 @@ func stagesWhere(keep func(Stage) bool) func(Input, Scope) ([]string, bool, erro
 // condition keeps the Stages in one state of the step evaluation's Condition.
 func condition(state string) func(Stage) bool {
 	return func(st Stage) bool { return st.State == state }
-}
-
-// ownerStages is the Stages of the services one team owns (object: its owner
-// key, team:<name>).
-func ownerStages(in Input, s Scope) ([]string, bool, error) {
-	return stagesWhere(func(Stage) bool { return true })(in, Scope{Team: s.Object})
 }
 
 // gatedEnvironments is every environment a Stage's vulnerability gate guards.
@@ -418,9 +414,6 @@ func todoDecide(in Input, s Scope) ([]string, bool, error) {
 	if !known {
 		return nil, false, err
 	}
-	if viewOnlyCaller(in) {
-		return nil, true, nil
-	}
 	names, err := stageServices(in.Q, s)
 	if err != nil {
 		return nil, false, err
@@ -532,15 +525,12 @@ func todoReview(in Input, s Scope) ([]string, bool, error) {
 	if !known {
 		return nil, false, err
 	}
-	if viewOnlyCaller(in) {
-		return nil, true, nil
-	}
 	if s.Service != "" { // one service's slice: the CI step is its repository's, on its own page
 		return rows, true, nil
 	}
 	// the installation ladder proposal the caller may confirm is their own to-do (Confirm the new environment): listed
 	// over everything or over the caller's own teams, never a team's slice of somebody else
-	own := s.Object == "" && callersTeams(in.Live.Mine, s.Team)
+	own := s.Object == "" && callersTeams(in.Live.Caller, s.Team)
 	if in.Live.Ladder != nil && own {
 		d, err := in.Live.Ladder()
 		if err != nil {
@@ -596,12 +586,12 @@ func previewRows(q *fleet.Query, who string) []string {
 }
 
 // callersTeams reports whether team (owner keys, comma-separated; "" everything) names only the caller's own teams.
-func callersTeams(mine []string, team string) bool {
+func callersTeams(c *Caller, team string) bool {
 	if team == "" {
 		return true
 	}
 	for _, t := range strings.Split(team, ",") {
-		if !slices.Contains(mine, strings.TrimSpace(t)) {
+		if c == nil || !slices.Contains(c.Teams, strings.TrimSpace(t)) {
 			return false
 		}
 	}
@@ -625,25 +615,17 @@ func todoAll(in Input, s Scope) ([]string, bool, error) {
 	return slices.Concat(d, f, r), dk && rk, nil
 }
 
-// viewOnlyCaller (R14-03, RC02): the caller changes nothing anywhere (MayOf's view-only rule: a person on no team on a
-// shared dashboard), so no decision and no review waits for them, on any scope: their To do is the Fix their owners
-// fix, the same rule the Home headline words ("You have view-only access, so nothing waits for you").
-func viewOnlyCaller(in Input) bool {
-	c := in.Live.Caller
-	return c != nil && c.Mode == "shared" && !c.Agent && len(c.Teams) == 0 && len(in.Live.Mine) == 0
-}
-
 // own is f over the caller's own teams; unknown when the caller is not known. R14-03 (RC02): a known caller on no
 // team (a view-only person) has nothing waiting for them: known and empty, never unknown and never a team's To do.
 func own(f func(Input, Scope) ([]string, bool, error)) func(Input, Scope) ([]string, bool, error) {
 	return func(in Input, _ Scope) ([]string, bool, error) {
-		if in.Live == nil {
+		if in.Live == nil || in.Live.Caller == nil {
 			return nil, false, nil
 		}
-		if len(in.Live.Mine) == 0 {
-			return nil, in.Live.Caller != nil && in.Live.Caller.User != "", nil
+		if len(in.Live.Caller.Teams) == 0 {
+			return nil, in.Live.Caller.User != "", nil
 		}
-		return f(in, Scope{Team: strings.Join(in.Live.Mine, ",")})
+		return f(in, Scope{Team: strings.Join(in.Live.Caller.Teams, ",")})
 	}
 }
 

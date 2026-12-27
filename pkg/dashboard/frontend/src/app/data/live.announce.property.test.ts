@@ -19,7 +19,7 @@ describe('the To do moves only with an announced event (R14-20)', () => {
     const off = onMoved((_k, _s, _w, n) => moved.push(n));
     const sc = { team: 'team:payments' };
     fact('todo.view', sc); await tick();
-    for (let i = 0; i < 8; i++) { refreshFacts('todo.'); expect(fact('todo.view', sc)?.total).toBe(18); await tick(); }
+    for (let i = 0; i < 8; i++) { refreshFacts('todo.'); expect(((f) => (f.state === 'known' ? f.total : undefined))(fact('todo.view', sc))).toBe(18); await tick(); }
     expect(moved).toEqual([]);
     off();
   });

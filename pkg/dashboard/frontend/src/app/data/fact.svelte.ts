@@ -2,25 +2,41 @@
 // fact(key, scope) answers the server's fact (GET /api/facts, pkg/facts: one Go function per key, the same one
 // `pacto fleet facts` and pacto_fleet_facts read) for the key in that scope: the rows it counts, their total, its unit
 // and the scope, window and environment it was taken over. It takes no rows and no total: nothing in the client counts an
-// API list for a figure (facts.arch.test.ts). null while the answer is on its way; known false when Pacto cannot tell
-// (never 0). Reads of one tick and one scope go in one request.
+// API list for a figure (facts.arch.test.ts). state loading while the answer is on its way, unknown when Pacto cannot
+// tell: neither carries a total (never 0). Reads of one tick and one scope go in one request.
 // R12-01 (RC85, stale-while-revalidate): a snapshot change or a write (data/core.ts forget, the live poll, follow()) never
 // empties the store. Every answer is marked stale and asked again under the new generation; fact() keeps returning the
 // last value until the new one lands, and a refresh that fails keeps the last known value with stale: true, never known:
 // false over a known answer. So person.may, the owner facts and every figure resolve once and stay resolved: only the very
-// first read of a key is null (loading), which every guard words as loading (kit/acting.ts), never as a refusal or a 0.
+// first read of a key is loading, which every guard words as loading (kit/acting.ts), never as a refusal or a 0.
 // Only resetCore (a test starting over) empties it.
 import { api, type FactsAnswer } from '../../lib/api.ts';
 import { onClear } from './core.ts';
 import { plural } from '../../lib/format.ts';
 import { untrack } from 'svelte';
 
-export type Fact = NonNullable<FactsAnswer['facts']>[number] & { failed?: boolean; stale?: boolean };
+// RC13 RC60 (lane factunion): a fact is a discriminated union. Loading and unknown carry no total and no rows, so a reader
+// that would draw either as 0 (`f?.total ?? 0`, `f.known ? f.total : 0`) does not compile (fact.typetest.ts): it narrows
+// on state and words loading and unknown as such. stale: a refresh is on its way or failed over this known answer.
+export type Wire = NonNullable<FactsAnswer['facts']>[number];
+type Head = Pick<Wire, 'key' | 'unit' | 'many' | 'scope' | 'asOf' | 'env' | 'window'>;
+export type FactLoading = { state: 'loading'; key: string };
+export type FactUnknown = Head & { state: 'unknown'; failed?: boolean };
+export type FactKnown = Head & { state: 'known'; total: number; rows: string[]; more: boolean; value?: number; stale?: boolean };
+export type FactAnswered = FactUnknown | FactKnown;
+export type Fact = FactLoading | FactAnswered;
+// fromWire: the wire answer as the union: known false is unknown, whatever total it carries (the client's one adapter;
+// a test hands a server answer through it)
+export const fromWire = (w: Wire, failed = false): FactAnswered => {
+  const head: Head = { key: w.key, unit: w.unit, many: w.many, scope: w.scope, asOf: w.asOf, env: w.env, window: w.window };
+  return w.known ? { ...head, state: 'known', total: w.total, rows: w.rows ?? [], more: !!w.more, value: w.value } : { ...head, state: 'unknown', ...(failed ? { failed } : {}) };
+};
 // a fact's scope: Home's Showing teams (owner keys, comma-separated), a business domain, an environment, a cluster, the one object an
 // object fact is about (a team's owner key, a domain, a cluster) and a metric's window
-export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; configuration?: string; window?: '7d' | '30d' | '90d' | 'month' };
+// offset and rows: one page of the answer's rows (kit/FactList), the total still counting them all
+export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; configuration?: string; window?: '7d' | '30d' | '90d' | 'month'; offset?: number; rows?: number };
 
-const store: Record<string, Fact> = $state({});
+const store: Record<string, FactAnswered> = $state({});
 const asked = new Set<string>();
 // fresh: the ids whose answer landed under the current generation; any other stored answer is stale and is being asked again
 const fresh = new Set<string>();
@@ -29,7 +45,7 @@ let flushing = false;
 // gen: the snapshot generation an answer belongs to; an answer asked before the last clear is dropped, never kept
 let gen = 0;
 // waiting: the async readers (factNow) of an answer on its way, settled when it lands
-const waiting = new Map<string, { key: string; scope: FactScope; ws: ((f: Fact) => void)[] }>();
+const waiting = new Map<string, { key: string; scope: FactScope; ws: ((f: FactAnswered) => void)[] }>();
 // landers: what runs once any answer lands outside Svelte's reactivity (kit/acting.ts decides its data-act controls again)
 const landers = new Set<() => void>();
 export const onLand = (f: () => void) => { landers.add(f); return () => { landers.delete(f); }; };
@@ -39,15 +55,18 @@ export const onLand = (f: () => void) => { landers.add(f); return () => { lander
 // poll's announcement of a move nobody on the page made)
 const movers = new Set<(key: string, scope: FactScope, was: number, now: number) => void>();
 export const onMoved = (f: (key: string, scope: FactScope, was: number, now: number) => void) => { movers.add(f); return () => { movers.delete(f); }; };
-const scopeOfId = (id: string): FactScope => { const [team, domain, env, cluster, object, service, window, configuration] = JSON.parse(id.slice(id.indexOf('|') + 1)) as string[]; return Object.fromEntries(Object.entries({ team, domain, env, cluster, object, service, window, configuration }).filter(([, v]) => v)) as FactScope; };
-const land = (id: string, f: Fact) => {
+const scopeOfId = (id: string): FactScope => {
+  const [team, domain, env, cluster, object, service, window, configuration, offset, rows] = JSON.parse(id.slice(id.indexOf('|') + 1)) as (string | number)[];
+  return Object.fromEntries(Object.entries({ team, domain, env, cluster, object, service, window, configuration, offset, rows }).filter(([, v]) => v !== '' && v != null)) as FactScope;
+};
+const land = (id: string, f: FactAnswered) => {
   const was = store[id];
-  store[id] = !f.known && was?.known ? { ...was, stale: true } : f; fresh.add(id);
-  if (was?.known && f.known && was.total !== f.total) for (const m of movers) m(f.key, scopeOfId(id), was.total, f.total);
+  store[id] = f.state !== 'known' && was?.state === 'known' ? { ...was, stale: true } : f; fresh.add(id);
+  if (was?.state === 'known' && f.state === 'known' && was.total !== f.total) for (const m of movers) m(f.key, scopeOfId(id), was.total, f.total);
   for (const w of waiting.get(id)?.ws ?? []) w(f); waiting.delete(id); for (const l of landers) l();
 };
 
-const scopeId = (s: FactScope) => JSON.stringify([s.team ?? '', s.domain ?? '', s.env ?? '', s.cluster ?? '', s.object ?? '', s.service ?? '', s.window ?? '', s.configuration ?? '']);
+const scopeId = (s: FactScope) => JSON.stringify([s.team ?? '', s.domain ?? '', s.env ?? '', s.cluster ?? '', s.object ?? '', s.service ?? '', s.window ?? '', s.configuration ?? '', s.offset ?? '', s.rows ?? '']);
 const idOf = (key: string, s: FactScope) => `${key}|${scopeId(s)}`;
 
 // epoch: a clear every reader depends on, so a fact asked before the clear and dropped with it is asked again
@@ -67,21 +86,21 @@ function flush() {
   queue = new Map();
   for (const { scope, keys } of q.values()) ask([...keys], scope, gen);
 }
-const failed = (k: string): Fact => ({ key: k, total: 0, known: false, failed: true, rows: [], unit: '', scope: {}, asOf: '' }) as Fact;
+const failed = (k: string): FactUnknown => ({ key: k, state: 'unknown', failed: true, unit: '', scope: {}, asOf: '' });
 // ask reads ks in one request. A refused batch (one key that takes no field of this scope answers 422 for all of them)
 // is asked again key by key, so one key's refusal leaves only that key unknown, never every figure it was batched with
 function ask(ks: string[], scope: FactScope, g: number) {
   // a read that throws (a test's mock that lacks it) is a failed read: unknown, never 0
   Promise.resolve().then(() => api.facts({ keys: ks.join(','), ...scope })).then(
     // a key the answer leaves out is unknown, never left waiting (a reader that awaits it settles)
-    (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), f); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), failed(k)); },
+    (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), fromWire(f)); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), failed(k)); },
     () => { if (g !== gen) return; if (ks.length > 1) for (const k of ks) ask([k], scope, g); else land(idOf(ks[0], scope), failed(ks[0])); },
   );
 }
 
 // fact: key's figure in scope, with the server's default page of the rows it counts (more says a drill has more to page;
 // total counts every one). It takes no rows argument: one key and scope is one answer on every surface.
-export function fact(key: string, scope: FactScope = {}): Fact | null {
+export function fact(key: string, scope: FactScope = {}): Fact {
   void clears.epoch;
   const id = idOf(key, scope);
   const f = store[id];
@@ -94,8 +113,8 @@ export function fact(key: string, scope: FactScope = {}): Fact | null {
     queue.set(sid, b);
     if (!flushing) { flushing = true; queueMicrotask(flush); }
   }
-  // the last answer while the new one is asked (stale-while-revalidate); null only before the key's first answer
-  return f ?? null;
+  // the last answer while the new one is asked (stale-while-revalidate); loading only before the key's first answer
+  return f ?? { state: 'loading', key };
 }
 
 // factsSettled: whether keys of one scope (a sum and its parts: Decide + Fix + Review = To do) are drawn from one answer.
@@ -114,11 +133,11 @@ export function factsSettled(keys: readonly string[], scope: FactScope = {}): bo
 
 // factNow: fact(key, scope) for a reader that awaits it (a section's tiles, a page's loader): the same store, the same
 // request batch and the same snapshot cache, settled when the answer lands
-export function factNow(key: string, scope: FactScope = {}): Promise<Fact> {
+export function factNow(key: string, scope: FactScope = {}): Promise<FactAnswered> {
   const id = idOf(key, scope);
   // an awaiting reader (a loader that decides once) waits for the answer of this generation, never a stale one
   const f = untrack(() => fact(key, scope));
-  if (f && fresh.has(id)) return Promise.resolve(f);
+  if (f.state !== 'loading' && fresh.has(id)) return Promise.resolve(f);
   return new Promise((ok) => { const w = waiting.get(id) ?? { key, scope, ws: [] }; w.ws.push(ok); waiting.set(id, w); });
 }
 
@@ -133,12 +152,9 @@ export function refreshFacts(prefix: string) {
   }
 }
 
-// factState: the tri-state every guard and count surface reads (R12-01): loading before the key's first answer, unknown when
-// Pacto cannot tell, else the answer (a stale one included: it keeps the last known value)
-export const factState = (f: Fact | null | undefined): 'loading' | 'unknown' | 'known' => (!f ? 'loading' : f.known ? 'known' : 'unknown');
-
 // factSaid: a fact in words by its unit ("3 services"), "unknown" when Pacto cannot tell, "…" while it is read
 // one: the word a sentence counts the rows by when the fact's unit reads wrong there ("6 services call it", never "6 callers call it")
-export const factSaid = (f: Fact | null | undefined, many?: string, one?: string): string => (!f ? '…' : !f.known ? 'unknown' : plural(f.total, one ?? f.unit, many ?? f.many));
-// factMore: how many rows a list folded after shown leaves under Show more, of the fact's total
-export const factMore = (f: Fact | null | undefined, shown: number): number => Math.max(0, (f?.total ?? 0) - shown);
+export const factSaid = (f: Fact, many?: string, one?: string): string => (f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : plural(f.total, one ?? f.unit, many ?? f.many));
+// factMore: how many rows of a known fact a list folded after shown leaves under Show more (a fact read or unknown has no
+// rows to fold: the caller words it as such)
+export const factMore = (f: FactKnown, shown: number): number => Math.max(0, f.total - shown);

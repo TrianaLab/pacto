@@ -8,6 +8,7 @@
 // search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
 import { servicesQ } from '../population.ts';
 import { declareDoor } from '../../kit/doors.ts';
+import { teamKey } from './identity.ts';
 import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
 import { readCost, type Cost } from './ops.ts';
@@ -179,7 +180,7 @@ export type Claim = { offering: string; provider: string; phase: string; tone: s
 export async function claimsOf(deps: Dep[], _svcKey: string, name: string): Promise<Claim[]> {
   const cs = deps.filter((d) => d.offering && !d.unresolved);
   const F = await factNow('service.claims', { object: name });
-  const served = new Map((F.known ? F.rows ?? [] : []).map((r) => { const [o, phase, tone, word] = r.split('\t'); return [o, { phase, tone, word }] as const; }));
+  const served = new Map((F.state === 'known' ? F.rows : []).map((r) => { const [o, phase, tone, word] = r.split('\t'); return [o, { phase, tone, word }] as const; }));
   return Promise.all(cs.map(async (d) => {
     const ph = served.get(d.offering!) ?? { phase: 'unknown', tone: 'unknown', word: "Can't tell" };
     const pd = d.key ? await detail('service', d.key).catch(() => null) : null;
@@ -356,14 +357,17 @@ export async function serviceNames(): Promise<ServiceNames | null> {
 // serviceWords (builder round 10 C18): the one count of services every door reads, saying what it counts, in words over
 // served facts (convergence round 2, item 17): the services the person's teams own (services.declared over their teams,
 // what they can change) of the fleet's (services.declared); a person on no team (a local dashboard) changes them all
-export function serviceWords(fleet: Fact | null, yours: Fact | null): string {
-  const n = (f: Fact | null) => (!f ? '…' : !f.known ? 'unknown' : f.total.toLocaleString('en-US'));
-  if (!yours) return `${n(fleet)} ${fleet?.total === 1 ? 'service' : 'services'} to change`;
+export function serviceWords(fleet: Fact, yours: Fact | null): string {
+  const n = (f: Fact) => (f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : f.total.toLocaleString('en-US'));
+  if (!yours) return `${n(fleet)} ${fleet.state === 'known' && fleet.total === 1 ? 'service' : 'services'} to change`;
   return `${n(yours)} your team can change · ${n(fleet)} in the fleet`;
 }
 // teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
 // services are in, '' when none of them names one
-export const teamDomain = (team: string): string => (team ? fact('team.domains', { object: `team:${team.replace(/^team-/, '')}` })?.rows?.[0] ?? '' : '');
+export function teamDomain(team: string): string {
+  const f = team ? fact('team.domains', { object: `team:${teamKey(team)}` }) : null;
+  return f?.state === 'known' ? f.rows[0] ?? '' : '';
+}
 // callersOf is who calls a service, as every count and list of its callers says it (cold test 5 C6): the services that
 // declare it, then the ones that route through it when it is a gateway, each once
 export const callersOf = (m: Pick<ServiceModel, 'consumers'> & { routedBy?: ServiceModel['routedBy'] }): { name: string; how: string }[] =>
@@ -736,13 +740,6 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     publish: r.publish ? { bundle: r.publish.bundle, deploy: r.publish.deploy ?? '' } : null,
   };
 }
-// envCounts: the Environments fold's summary (#600 M15h), one section for both, in words over served counts (pkg/facts
-// service.environmentsObserved, service.targetsNoEnvironment, contract.environments, service.environmentsExpired): the
-// environments its targets report, the targets that report none, then the ones the contract declares (null: the revision
-// was not read, so unknown) and how many expired. It never reads 0 while the service runs somewhere.
-export function envCounts(declared: number | null, obs: number, none: number, expired: number): string {
-  return [obs ? `${obs} observed` : '', none ? `${none} ${none === 1 ? 'target reports' : 'targets report'} no environment` : '', declared == null ? 'declared unknown' : `${declared} declared`, expired ? `${expired} expired` : ''].filter(Boolean).join(' · ');
-}
 export const envsOf = (r: RevisionDetail['revision']): Env[] => (r.environments?.items ?? []).map((e) => ({ name: e.name, file: e.file, lifetime: e.lifetime, expires: e.expires ?? '', expired: !!e.expired, status: toneOf('envCheck.status', e.status), findings: e.findings?.total ?? 0, owner: { team: e.owner?.team ?? '', dri: e.owner?.dri ?? '' }, sets: (e.sets ?? []).map((x) => `${x.configuration}/${x.path}`) }));
 function provOf(r: RevisionDetail['revision']): Prov {
   const b = r.provenance?.bundle, sb = r.sbom;
@@ -838,7 +835,7 @@ export async function loadExternal(name: string) {
 type OwnerDetail = OwnerEntityDetail;
 export type OwnerModel = {
   kind: 'owner'; name: string; key: string; meta: Meta; status: Status | null;
-  services: (Row & { name: string; state: string; domain: string })[]; servicesTotal: number; domains: string[];
+  services: (Row & { name: string; state: string; domain: string })[]; domains: string[];
   team: TeamAnswer | null; problems: Problem[]; problemsTotal: number; code: CodeSpec; aud: Aud; wins: Win[];
   // the Stages its services are delivered through (service and environment); null when the delivery read did not answer
   stages: { svc: string; env: string }[] | null;
@@ -854,7 +851,7 @@ export type OwnerModel = {
 export function ownerModel(d: OwnerDetail, team: TeamAnswer | null, problems: { list: Problem[]; total: number }, aud: Aud = { page: null, objs: [], label: d.entity.label }, wins: Win[] = [], stages: OwnerModel['stages'] = null, repos: OwnerModel['repos'] = null): OwnerModel {
   const sv = (d.owner.services?.items ?? []).map((s) => ({ name: refName(s), state: complianceTone(s.status), domain: s.businessDomain ?? '' }));
   return {
-    kind: 'owner', name: d.entity.label, key: d.entity.key, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv, servicesTotal: d.owner.services?.total ?? sv.length,
+    kind: 'owner', name: d.entity.label, key: d.entity.key, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv,
     domains: [...new Set(sv.map((s) => s.domain).filter(Boolean))],
     team, problems: problems.list, problemsTotal: problems.total, code: arrivesCode(d.entity.label, `pacto fleet get owner:${d.entity.key}`), aud, wins, stages, repos,
   };
@@ -918,7 +915,7 @@ export type DomSide = { name: string; key: string; n: number; bad: number };
 // teams: the teams that carry it, most services first; key is empty for its services with no identified or an unknown owner
 // sev: the domain's services at their worst open finding, counted by the server over the domain's whole attention list
 // (facts services.error, services.warning; erring names the services with an error), null when it did not answer
-export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; sev: { errors: number; warnings: number; erring: string[] | null } | null; services: { name: string; state: string }[]; servicesTotal: number; calledBy: DomSide[]; calls: DomSide[]; teams: { name: string; key: string; n: number }[]; code: CodeSpec; aud: Aud };
+export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; sev: { errors: number; warnings: number; erring: string[] | null } | null; services: { name: string; state: string }[]; calledBy: DomSide[]; calls: DomSide[]; teams: { name: string; key: string; n: number }[]; code: CodeSpec; aud: Aud };
 export function domainModel(d: DomainDetail, aud: Aud = { page: null, objs: [], label: d.entity.label }, sev: DomainModel['sev'] = null): DomainModel {
   const dm = d.domain;
   type Link = { domain?: string; label?: string; dependencies?: number; problems?: number };
@@ -926,7 +923,7 @@ export function domainModel(d: DomainDetail, aud: Aud = { page: null, objs: [], 
   const side = (a?: Link[]) => (a ?? []).map((x) => ({ name: x.label || x.domain || '', key: x.domain ?? '', n: x.dependencies ?? 0, bad: x.problems ?? 0 }));
   const sv = (dm.services?.items ?? []).map((s) => ({ name: refName(s), state: complianceTone(s.status) }));
   return {
-    kind: 'domain', name: d.entity.label, meta: metaOf(d.meta), status: statusOf(d.entityStatus), sev, services: sv, servicesTotal: dm.services?.total ?? sv.length,
+    kind: 'domain', name: d.entity.label, meta: metaOf(d.meta), status: statusOf(d.entityStatus), sev, services: sv,
     calledBy: side(rel?.callers), calls: side(rel?.callees), teams: (rel?.teams ?? []).map((t) => ({ name: t.owner ? t.label ?? '' : t.label === 'Owner unknown' ? 'Owner unknown' : 'No owner declared', key: t.owner ?? '', n: t.services ?? 0 })), code: entityCode('domain', d.entity.label, `pacto fleet get domain:${d.entity.key}`, [['kind', 'Domain'], ['name', d.entity.label], ['services', dm.services?.total ?? sv.length], ['teams', (dm.owners?.items ?? []).map(refName)]]), aud,
   };
 }
@@ -946,7 +943,7 @@ export const evidenceOf = (kinds: string[]): string[] => [...EVIDENCE.filter(([,
 // srcs are the data sources that report the cluster (fleet-providers' meta), null when Pacto could not read them.
 export type ClusterSrc = { id: string; label: string; kind: string; status: string; lastSuccessfulSync: string };
 // uid is the cluster's identity, the scope its served facts take (a name is display only, R13-02)
-export type ClusterModel = { kind: 'cluster'; name: string; uid: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; servicesTotal: number; meta: Meta; code: CodeSpec | null; aud: Aud; srcs: ClusterSrc[] | null;
+export type ClusterModel = { kind: 'cluster'; name: string; uid: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; meta: Meta; code: CodeSpec | null; aud: Aud; srcs: ClusterSrc[] | null;
   // found: what runs here that no contract describes (unified audit round 1, U10, RC09), each with its one declare door; null: unread
   found: { name: string; what: string }[] | null; foundTotal: number;
   // a member's join: its uid, the key it joined with and the registry its record lives in, for the person-signed decisions
@@ -969,7 +966,7 @@ export async function loadCluster(name: string) {
   const model: ClusterModel = {
     kind: 'cluster', name, uid, role: hub ? 'hub' : 'member', state: hub ? 'approved' : c!.state ?? 'unknown', status: hub ? 'available' : c!.status ?? 'unknown',
     asOf: (hub ? joins!.asOf : c!.snapshotAsOf) ?? '', environments: hub ? [] : (c!.environments ?? []).map((e) => e.name ?? ''),
-    services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: complianceTone(e.status) })), servicesTotal: ents?.total ?? 0,
+    services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: complianceTone(e.status) })),
     found: found ? foundOf(found.entities ?? []) : null, foundTotal: found?.total ?? 0, meta: metaOf(ents?.meta),
     code: entityCode('cluster', name, `pacto fleet get cluster:${name}`, [['kind', 'Cluster'], ['name', name], ['role', hub ? 'hub' : 'member'], ['services', ents?.total ?? 0]]), aud: await audAbout((ents?.entities ?? []).map((e) => e.label), name), srcs,
     ...(hub ? {} : { join: { uid, keyID: c!.keyID ?? '', repo: joins?.repository ?? '', canApprove: !!joins?.canApprove } }),

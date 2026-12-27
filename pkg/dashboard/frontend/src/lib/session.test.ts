@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { loginUrl, signIn, hostSignsIn, actorOf } from './session.svelte.ts';
-import type { DeliveryCaller, Session } from './api.ts';
+import { loginUrl, signIn, hostSignsIn, actor, session } from './session.svelte.ts';
+import type { Session } from './api.ts';
 
 describe('signing in', () => {
   it('builds the login URLs', () => {
@@ -29,17 +29,15 @@ describe('signing in', () => {
   });
 });
 
-describe('actorOf', () => {
-  const S = (o: Partial<Session>) => ({ mode: 'shared', signedIn: true, ...o }) as Session;
-  it('reads a person by name with the teams their groups name', () => {
-    expect(actorOf(S({ name: 'Alice', user: 'alice@example.com', groups: ['team-payments', 'payments-leads', 'pacto:readers'] }))).toEqual({ name: 'Alice', agent: false, teams: ['payments', 'payments-leads'] });
-  });
-  it('reads an agent from delivery, else from a service account or the pacto:agents group', () => {
-    expect(actorOf(S({ name: 'pay-agent', user: 'system:serviceaccount:agents:pay-agent' })).agent).toBe(true);
-    expect(actorOf(S({ name: 'robot', user: 'robot@example.com', groups: ['pacto:agents'] })).agent).toBe(true);
-    expect(actorOf(S({ user: 'robot@example.com' }), { class: 'agent' } as DeliveryCaller).agent).toBe(true);
-    expect(actorOf(S({ user: 'system:serviceaccount:x:y' }), { class: 'human' } as DeliveryCaller).agent).toBe(false);
-    expect(actorOf(null)).toEqual({ name: '', agent: false, teams: [] });
+describe('actor', () => {
+  // RC38: who acts is the server's person.self record, never re-derived from the session's groups
+  it('reads the served self, not the groups', () => {
+    session.data = { self: { agent: false, teams: ['commerce'] }, mode: 'shared', signedIn: true, name: 'Carol', user: 'carol@example.com', groups: ['team-commerce-team', 'pacto:agents'] } as never;
+    expect(actor()).toEqual({ name: 'Carol', agent: false, teams: ['commerce'] });
+    session.data = { self: { agent: true, teams: [] }, mode: 'shared', signedIn: true, user: 'robot@example.com' } as never;
+    expect(actor()).toEqual({ name: 'robot@example.com', agent: true, teams: [] });
+    session.data = null;
+    expect(actor()).toEqual({ name: '', agent: false, teams: [] });
   });
 });
 

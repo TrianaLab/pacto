@@ -47,14 +47,21 @@ export function about(e: AuditEvent, s: Subject, objs: string[]): boolean {
 }
 export const eventsAbout = (events: readonly AuditEvent[], s: Subject, objs: string[]) => events.filter((e) => about(e, s, objs));
 
-// recordHref: the event's own record in the Audit log, isolated (focus=, every team's events: an object's record is read
-// whatever the Showing), carrying the way back to the object it was opened from
-export const recordHref = (e: AuditEvent, from: { label: string; href?: string }) => drill(`#/audit?${new URLSearchParams({ focus: e.digest, ...(e.object ? { obj: e.object } : {}), show: 'all' })}`, from);
+// recordHref (RC33): the one link to one Audit log record, by its exact id: an event's digest or the run id its decision
+// records name (io.pacto.run). The log opens that record alone (focus=, every team's events: a record is read whatever the
+// Showing), carrying the way back to where it was opened from when from is given; o.chain opens it in the chain view (its
+// signatures and what it points to), o.obj and o.env keep the object and environment the log was narrowed to. Never a
+// free-text search. auditLinks.arch.test.ts fails any Audit log address with a q key, and any that opens a record (a focus
+// with a value) built anywhere but here.
+export const recordHref = (id: string, from?: { label: string; href?: string }, o: { chain?: boolean; obj?: string; env?: string } = {}) => {
+  const h = hrefFor('/audit', { view: o.chain ? 'chain' : '', focus: id, show: 'all', obj: o.obj, env: o.env });
+  return from ? drill(h, from) : h;
+};
 
 // objectAuditHref (R9-17, RC33): an object's events in the Audit log, by the exact object (obj=) and, when the page knows
 // the record, its digest (focus=), never a free-text search (q=payments matched 129 events of every object naming it).
 // Every "See in Audit log" link reads this, so a record opens itself and an object opens its own events only.
-export const objectAuditHref = (object: string, o: { digest?: string; env?: string } = {}) => hrefFor('/audit', { obj: object, focus: o.digest, env: o.env, show: 'all' });
+export const objectAuditHref = (object: string, o: { digest?: string; env?: string } = {}) => (o.digest ? recordHref(o.digest, undefined, { obj: object, env: o.env }) : hrefFor('/audit', { obj: object, env: o.env, show: 'all' }));
 
 // scopeChip: the one chip a group's log carries (a domain's 33 services are "domain payments", never 33 chips)
 export const scopeChip = (s: Subject, label: string) => (s.group ? `${s.kind} ${label}` : label);
@@ -64,3 +71,10 @@ export const scopeChip = (s: Subject, label: string) => (s.group ? `${s.kind} ${
 export function evidenceAbout<T extends { message?: string }>(svc: string, items: readonly T[]): T[] {
   return items.filter((x) => { const named = [...(x.message ?? '').matchAll(/([a-z0-9][a-z0-9._-]*)@sha256:/gi)].map((m) => m[1]); return !named.length || named.includes(svc); });
 }
+
+// referrersOf (RC12): the referrers a figure counts are the served registry.referrers rows ('<kind> <digest>'), each dressed
+// by the event the page read for it, else drawn by its kind and digest: the list is the figure's rows, never another read's
+export const referrersOf = (rows: readonly string[], events: readonly AuditEvent[]): AuditEvent[] => rows.map((r) => {
+  const [kind, digest] = r.split(' ');
+  return events.find((e) => e.digest === digest) ?? ({ kind, digest } as AuditEvent);
+});

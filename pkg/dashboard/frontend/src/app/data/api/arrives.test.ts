@@ -316,7 +316,7 @@ describe('the arrives-with routes (M10)', () => {
   // access flow reads as a page of Settings > Agents, the one agent-access path
   it('shows a view-only person no Add agent, Edit or Revoke, and keeps the agent flow under Settings', async () => {
     const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list'], namespaces: ['*'], environments: ['dev'] } }];
-    for (const [decl, who] of [[declOf(false), null], [declOf(true), { mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] }]] as const) {
+    for (const [decl, who] of [[declOf(false), null], [declOf(true), { self: { agent: false, teams: ['orders'] }, mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] }]] as const) {
       session.data = who as never;
       const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...decl, agents } } }); flushSync();
       // W34 RC58: a person outside team platform drafts the grant (the form says so); with no write, the access request
@@ -341,7 +341,7 @@ describe('the arrives-with routes (M10)', () => {
     unmount(flow);
   });
 
-  it('draws Settings from the newest settings declaration: its version, its values, its history, read-only without settingsWrite', () => {
+  it('draws Settings from the newest settings declaration: its version, its values, its history, read-only without settingsWrite', async () => {
     location.hash = '#/settings';
     const tab = (t: string, extra = {}) => mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/' + t), inst: null, audit: null, clusters: ['hub'], decl: declOf(false), ...extra } });
     const b = document.body;
@@ -381,7 +381,11 @@ describe('the arrives-with routes (M10)', () => {
     expect(b.querySelector('#set-agents')!.textContent).toContain('No agent access is published');
     unmount(app);
     // Safety rules: the emergency access rule only; its requests and open grants live on a Stage (More > Emergency access)
+    // the accepted risks listed are the served security.exceptions rows (RC12); the settings read dresses each
+    const { serveFacts: serveRisks, settle: settleRisks } = await import('../facts.testkit.ts');
+    serveRisks({ 'security.exceptions': { total: 1, known: true, rows: ['payments-service|CVE-1'], unit: 'exception' } });
     app = tab('safety', { risks: [{ id: 'CVE-1', service: 'payments-service', version: '2.2.0', signer: 'alice@acme.io', expires: '2026-12-30T00:00:00Z', reason: 'no fix yet' }] }); flushSync();
+    await settleRisks();
     expect(b.querySelector('[data-skey="delivery.breakGlass.enabled"]')).not.toBeNull();
     expect(b.querySelector('#breakglass')!.textContent).toContain('requested on a Stage');
     expect(b.querySelector('#set-risks li')!.textContent).toContain('accepted by alice@acme.io until 2026-12-30');
@@ -445,8 +449,13 @@ describe('the arrives-with routes (M10)', () => {
 
   it('draws each route with the arrives-with block naming its story, and API strings as text', async () => {
     const draw = (hash: string, data: object = {}) => { const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(hash), ...data } }); flushSync(); const h = document.body.innerHTML; unmount(app); document.body.innerHTML = ''; return h; };
-    expect(draw('#/settings/safety')).toContain('which gates judge vulnerabilities is unknown');
-    expect(draw('#/settings/safety', { gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'r' }] })).toContain('Into prod');
+    // the gated environments listed are the served settings.gated rows (RC12): unknown says so, known lists them
+    const { serveFacts: serveGated, settle: settleGated } = await import('../facts.testkit.ts');
+    const drawn = async (hash: string, data: object = {}) => { const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(hash), ...data } }); flushSync(); await settleGated(); const h = document.body.innerHTML; unmount(app); document.body.innerHTML = ''; return h; };
+    serveGated({});
+    expect(await drawn('#/settings/safety')).toContain('Pacto cannot tell the environments a vulnerability gate guards');
+    serveGated({ 'settings.gated': { total: 1, known: true, rows: ['prod'], unit: 'environment' } });
+    expect(await drawn('#/settings/safety', { gates: [{ into: 'prod', min: 'critical', age: '168h', rule: 'r' }] })).toContain('Into prod');
     expect(draw('#/vulnerabilities/CVE-1', { adv: { query: 'CVE-1', asOf: '', completeness: 'complete', items: [], total: 0, summary: { affected: 0, notAffected: 0, underInvestigation: 0, unknown: 2, notFound: 3 } } })).toContain('No signed SBOM carries CVE-1');
     expect(draw('#/repositories/github.com/o/r', { repo: null })).toContain('No repository named <bdi>github.com/o/r</bdi>');
     const adv = { query: 'CVE-1', asOf: '2026-12-01T00:00:00Z', completeness: 'complete', total: 2, summary: { affected: 1, notAffected: 1, underInvestigation: 0, unknown: 0, notFound: 0, services: 1, owners: 1, consumers: 0 }, items: [
@@ -529,8 +538,12 @@ describe('the arrives-with routes (M10)', () => {
     expect(STARTER.some((x) => x.kind === 'template')).toBe(true);
     expect(cfStarters('offer').find((x) => x.id === 'cache')).toMatchObject({ src: 'starter', start: { catalog: '' } });
     const decl = { ...CAT.offerings[0], n: 'postgresql', key: 'offering:postgresql', prov: 'declared' };
+    // the found offerings listed are the served offerings.found rows (RC12)
+    const { serveFacts: serveFound, settle: settleFound } = await import('../facts.testkit.ts');
+    serveFound({ 'offerings.found': { total: 1, known: true, rows: ['offering:xbucket'], unit: 'offering' } });
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/catalog'), cat: { ...CAT, offerings: [...CAT.offerings, decl] }, ifaces: [] } });
     flushSync();
+    await settleFound();
     const rows = [...document.body.querySelectorAll('[data-bk-starter]')].map((b) => b.getAttribute('data-bk-starter'));
     expect(rows).toContain('certificate');
     expect(rows).not.toContain('postgresql');

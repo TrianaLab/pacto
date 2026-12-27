@@ -9179,7 +9179,7 @@ export interface components {
             r: number;
             /**
              * Format: int64
-             * @description Services in the group, each once (an environment group draws their targets, never counts them), inferred ones included: the fact services.byEnv over an environment group
+             * @description Services in the group, each once (an environment group draws their targets, never counts them), inferred ones included: the fact services over an environment group
              */
             services: number;
             subs?: components["schemas"]["Fleet.MapSub"][] | null;
@@ -15003,12 +15003,22 @@ export interface components {
             mode: "local" | "shared" | "open" | "none";
             /** @description The signed-in person's name from their ID token (name, else email) */
             name?: string;
+            /** @description Who is looking as every permission reads them (the one person.self record): whether they are an agent and their teams, each named once, as GET /api/me names them */
+            self: components["schemas"]["SessionSelf"];
             /** @description The caller has a live session (shared) or the launch cookie (local) */
             signedIn: boolean;
+            /** @description The identity a signature by the signed-in person names, as a revision they publish lists it among its verified signers: their ID token's email, else its subject, else their username */
+            signsAs?: string;
             /** @description People may sign in by pasting a Kubernetes bearer token */
             tokenLogin?: boolean;
             /** @description The signed-in person's username as the API server names them; every view shows what its Kubernetes RBAC lets this user read */
             user?: string;
+        };
+        SessionSelf: {
+            /** @description Delivery classifies the caller as an agent */
+            agent: boolean;
+            /** @description The caller's teams, each in the one form records key teams by (no team- prefix, no -team suffix) */
+            teams: string[] | null;
         };
         ShadowDecision: {
             candidate: string;
@@ -19187,6 +19197,8 @@ export interface operations {
                 window?: "7d" | "30d" | "90d" | "month";
                 /** @description Rows each fact lists, -1 for every row; total always counts them all */
                 rows?: number;
+                /** @description The first row each fact lists: a list under a figure pages the rows of that same answer */
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -21283,6 +21295,10 @@ export interface operations {
                 scope?: "me" | "teams" | "fleet";
                 /** @description With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership */
                 teams?: string;
+                /** @description Only the records of the services of this business domain, the services the domain's metric facts count (pacto fleet facts --domain): a domain page's Metrics drill; with services or service, a record must match both */
+                domain?: string;
+                /** @description Only the records of the services observed running on this cluster (its id), the services the cluster's metric facts count: a cluster page's Metrics drill; with services or service, a record must match both */
+                cluster?: string;
             };
             header?: never;
             path?: never;

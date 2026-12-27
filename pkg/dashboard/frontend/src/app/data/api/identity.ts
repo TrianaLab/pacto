@@ -1,6 +1,7 @@
 // A cloud identity's derived preview (builder round 9, B6): the generated policy re-renders from the form's current values,
 // never from the read it opened with. An AWS role ARN names its account, and the policy's resources follow it.
 import { api } from '../../../lib/api.ts';
+import { teamKey } from '../../../lib/team.ts';
 
 // accountOf: the account an AWS ARN names (arn:aws:iam::<12 digits>:...), '' for any other principal
 export const accountOf = (principal: string): string => /^arn:aws[\w-]*:iam::(\d{12}):/.exec(principal.trim())?.[1] ?? '';
@@ -31,7 +32,7 @@ export const accountWords = (id: string, known: readonly KnownAccount[]) => { co
 // they disagree, a claim), so every page, the owner line and the one OwnerEdit say the same owner.
 // (R4-23: a '-team' suffix too, so payments-team, team/payments and payments are one team)
 // (R8-19: an owner reference, team:payments, is the same team too)
-export const teamKey = (t: string): string => t.trim().toLowerCase().replace(/^team[-/:\s]+/, '').replace(/[-/\s]+team$/, '').replace(/\s+/g, '-');
+export { teamKey } from '../../../lib/team.ts';
 export const teamSaid = (t: string): string => (teamKey(t) ? `team ${teamKey(t)}` : '');
 export type Owned = { owner?: string | null; owners?: readonly string[] | null; team?: string | null; claim?: { owner?: string | null } | null };
 export type Owner = { team: string; claims: string[]; said: string };

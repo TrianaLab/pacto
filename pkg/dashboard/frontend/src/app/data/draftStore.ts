@@ -6,7 +6,7 @@
 // a diff of the draft against the ask, else against the base. Nothing else keeps a draft in localStorage or
 // sessionStorage (draftStore.test.ts fails a file that does).
 import { onWritten, type WriteOp } from './write.ts';
-import { bootParam } from './bootParam.ts';
+import { fixture } from './bootParam.ts';
 import { plain } from './plain.ts';
 
 // target: the object a publish of the draft writes (the platform map is ladder/platform-map), which onWritten matches
@@ -23,15 +23,11 @@ export type DraftRec<T> = { kind: string; name: string; target: Target; rev: str
 // on (recKey: the record's JSON identity after the fleet part), so a draft from another source is a second draft beside the
 // first, never written over it. A draft kept under kind:name alone (a key whose identity is no JSON array) is moved in once.
 const PFX = 'pacto.draft:';
-// R8-06 (RC46): the fleet this page reads, from the boot switches that change which fleet the dashboard opens (the browser
-// demo's scale, cluster, org, fixture, state and story; live=0 only pauses the same fleet). The default fleet is ''. Every
+// R8-06 (RC46, RC23): the fleet this page reads, the fixture's id as the browser demo's boot.js parsed it (bootParam.ts
+// fixture: its scale, state, cluster, org and story; live=0 only pauses the same fleet). The default fleet is ''. Every
 // draft is filed under its fleet, so the scale fleet never replays a draft made on the small one (payments-webhooks drawn with another fleet's
 // boxes) and a draft made there is refused here, never opened.
-const FLEET_KEYS = ['scale', 'cluster', 'org', 'fixture', 'state', 'story'] as const;
-export function fleetId(loc: { search: string; hash: string } | undefined = globalThis.location): string {
-  if (!loc) return '';
-  return FLEET_KEYS.flatMap((k) => { const v = bootParam(k, loc); return v == null ? [] : [`${k}=${v}`]; }).join('&');
-}
+export const fleetId = (): string => fixture().id;
 const fleetPart = () => { const f = fleetId(); return f ? `${encodeURIComponent(f)}|` : ''; };
 type Keyed = { kind: string; name: string; source?: string; rev: string };
 const recKey = (r: Keyed) => `${PFX}${fleetPart()}${JSON.stringify([r.kind, r.name, r.source ?? '', r.rev ?? ''])}`;
@@ -255,22 +251,7 @@ function twinOf(kind: string, name: string, target: Target, source: string | und
   return all().find((r) => r.kind === kind && r.name !== name && identityOf(r) === id && byOf(r.value) === by) ?? null;
 }
 export const mine = (r: Pick<DraftRec<unknown>, 'target'>, obj: Target) => r.target.kind === obj.kind && r.target.name === obj.name;
-onWritten((op, obj, res) => { heard(op, obj, String((res as { id?: string } | null)?.id ?? '')); if (DRAFT_EFFECT[op as WriteOp] === 'clear') noteOwn(obj, res); });
-// R13-10 (RC46): the versions this person published of each object, from what the publish answered it wrote (its ref's tag,
-// oci://repo:1.6.0, or each step's), kept per fleet across reloads: a builder re-basing a draft on a newer version says
-// "published since this draft started" only of a version someone else published, never of the person's own publish
-const OWN = 'pacto.ownpub';
-const ownKey = () => OWN + (fleetId() ? `|${fleetId()}` : '');
-const ownMap = (): Record<string, string[]> => { try { return JSON.parse(store()?.getItem(ownKey()) || '{}') as Record<string, string[]>; } catch { return {}; } };
-const tagOf = (ref: string) => ref.replace(/@sha256:.*$/, '').match(/:([^/:]+)$/)?.[1] ?? '';
-export function noteOwn(obj: Target, res: unknown): void {
-  const r = res as { ref?: string; steps?: { ref?: string; name?: string }[] } | null;
-  const tags = [r?.ref ?? '', ...(r?.steps ?? []).filter((x) => !x.name || x.name === obj.name).map((x) => x.ref ?? '')].map(tagOf).filter(Boolean);
-  if (!tags.length) return;
-  const m = ownMap(), k = tk(obj); m[k] = [...new Set([...(m[k] ?? []), ...tags])].slice(-20);
-  try { store()?.setItem(ownKey(), JSON.stringify(m)); } catch { /* storage off */ }
-}
-export const ownPublished = (obj: Target, version: string): boolean => !!version && (ownMap()[tk(obj)] ?? []).some((v) => v.replace(/^v/, '') === version.replace(/^v/, ''));
+onWritten((op, obj, res) => heard(op, obj, String((res as { id?: string } | null)?.id ?? '')));
 // replace: a draft written whole (its base and ask as well), for a store that edits all three at once (the platform map)
 // source (RC46): what it builds from, as save's: required, so the draft is keyed to object, source and base
 export function replace<T>(kind: string, name0: string, r: { rev: string; value: T; base: T | null; asked: T | null; source: string } | null): void {

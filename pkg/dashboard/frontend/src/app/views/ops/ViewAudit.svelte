@@ -20,6 +20,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
   import AudSaved from './AudSaved.svelte';
   import ShowChip from '../home/ShowChip.svelte';
   import { withQ, localTime, localStamp, tzLabel, localDay } from '../../kit/kit.ts';
+  import { recordHref } from '../../data/ax/events.ts';
   import { ago } from './ops.ts';
   import { toast, openDialog, closeDialog } from '../../ui.svelte.ts';
   import { promptOf } from '../../kit/prompts.ts';
@@ -118,12 +119,14 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
 {#snippet actions()}<MenuButton label="Export" cls="aud-x" list="aud-xm"><span class="aud-xb"><b>{#if unk}Unknown{:else}<FactFig f={FE} />{/if}</b> <a class="btn sm" href="#/audit" data-aud-export="ndjson" download={audFile(p, 'ndjson')} onclick={(e) => exp(e, 'ndjson')}>NDJSON</a><a class="btn sm" href="#/audit" data-aud-export="csv" download={audFile(p, 'csv')} onclick={(e) => exp(e, 'csv')}>CSV</a></span><span class="more">Exactly the filters on the page. Times are on your clock, {tzLabel()}, each with its offset. Each row carries its <Term k="digest" text="digest" /> and signature status; <span class="mono">pacto fleet audit verify &lt;file&gt;</span> re-checks it against the registries.</span></MenuButton>{/snippet}
 {#snippet overDlg()}{#if over}{@const o = over}<h2 tabindex="-1">Replace the saved view <span class="more">{o.n}</span></h2><p class="more">A saved view with this name keeps other filters. Replacing it keeps these filters instead.</p><div class="actions"><button type="button" class="btn primary" data-savedover="1" onclick={() => { o.put(); closeDialog(); }}>Replace</button><button type="button" class="btn" data-dclose="1">Cancel</button></div>{/if}{/snippet}
 {#snippet stream()}
-  <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h" {...figAttrs('audit.events')}>{#if unk}Events: unknown{:else}<FactFig f={FE} />{/if} <span class="more">newest first{#if page.hidden}{' · '}some outside your view{/if}</span></h2>
+  <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">Events <span class="more">newest first{#if page.hidden}{' · '}some outside your view{/if}</span></h2><!-- the count the filters match is the served audit.events; the list is the log's own page under its pager (the
+     log is paged by a cursor), so the heading names the list and the figure stands apart, never a count over another read -->
+    <p class="more" data-aud-count {...figAttrs('audit.events')}>{#if unk}How many events match is unknown.{:else}<FactFig f={FE} /> match these filters.{/if}</p>
     {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${localStamp(unk.asOf).slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none. <a href="#/sources">See its data source</a></p>
     {:else if page.events?.length}<Timeline events={page.events} total={page.total} per={AUD_PER} pageKey="ap" />
     <!-- R5-13 (RC60): with no filter set, an empty log says the log is empty and why, never that filters match nothing -->
     {:else if !filtered}<Empty data-aud-empty="log" title="No event in the Audit log yet" why="The connected registries hold no Pacto record you may read yet: a publish, an approval or an operation adds the first." act={{ label: 'See the connected registries', href: '#/sources' }} />
-    {:else}<Empty data-aud-empty="1" title="No event matches these filters" why={emptyWhy} act={null}><a class="btn primary" href="#/audit" data-aud-clear="1">Clear filters</a>{#if range}<button type="button" class="btn" data-aud-anytime="1" onclick={() => setF('range', '')}>Any time</button>{/if}{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={withQ('#/audit', { focus: nearest.e.digest, range: '', from: '', to: '', ap: '' })}>show</a></span>{/if}</Empty>{/if}
+    {:else}<Empty data-aud-empty="1" title="No event matches these filters" why={emptyWhy} act={null}><a class="btn primary" href="#/audit" data-aud-clear="1">Clear filters</a>{#if range}<button type="button" class="btn" data-aud-anytime="1" onclick={() => setF('range', '')}>Any time</button>{/if}{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={recordHref(nearest.e.digest)}>show</a></span>{/if}</Empty>{/if}
   </section>
 {/snippet}
 {#snippet shown()}{#if chainV && !unk}<AudChain events={wide?.events ?? []} more={!!wide?.next} {route} chains={wide?.chains ?? null} />{:else}{@render stream()}{/if}{/snippet}

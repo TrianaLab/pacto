@@ -1,13 +1,18 @@
 package dashboard
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"testing"
+	"testing/fstest"
+	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/facts"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // TestMetricFactIsItsDrillsRecords (R6-06, RC13; convergence round 4, item 16): a metric's figure (GET /api/facts
@@ -58,5 +63,48 @@ func TestMetricFactIsItsDrillsRecords(t *testing.T) {
 	}
 	if seen == 0 {
 		t.Fatal("no metric held a record: the check compared only zeros")
+	}
+}
+
+// TestMetricDrillOfADomainOrCluster (RC13): a domain's or a cluster's metric (GET /api/facts with domain or cluster) is
+// the total of the records its drill opens (GET /api/stats/records with the same domain or cluster), never the records
+// of a page of the domain's services; with no fleet read the scope holds no service.
+func TestMetricDrillOfADomainOrCluster(t *testing.T) {
+	// orders is of business domain shop, billing of none
+	rev := func(name, domain string, d byte) fleet.RawRevision {
+		c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: name, Version: fmt.Sprintf("1.0.%d", d), Owner: contract.Owner{Team: "t"}, Domain: domain}}
+		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Digest: sha(d)}
+	}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return statsNowAt.Add(-time.Hour) }},
+		fleet.NewMemorySource("k8s", "kubernetes", &fleet.Collection{Revisions: []fleet.RawRevision{rev("orders", "shop", 'a'), rev("orders", "shop", 'b'), rev("billing", "", 'c')}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := statsServer(t, Options{Stats: fixedSet(standardSet()), Fleet: fleetOf(fleet.NewQuery(snap))})
+	seen := 0
+	for _, sc := range []url.Values{{"domain": {"shop"}}, {"domain": {"nowhere"}}, {"cluster": {"nowhere"}}} {
+		for _, m := range []string{"promotions", "changes", "blocked", "changeFailures"} {
+			fq, rq := url.Values{"keys": {"metric." + m}, "window": {"90d"}, "rows": {"-1"}}, url.Values{"metric": {m}, "window": {"90d"}}
+			for k, v := range sc {
+				fq[k], rq[k] = v, v
+			}
+			code, raw := fetch(t, srv, "/api/facts?"+fq.Encode())
+			var a facts.Answer
+			if err := json.Unmarshal([]byte(raw), &a); code != http.StatusOK || err != nil || len(a.Facts) != 1 || !a.Facts[0].Known {
+				t.Fatalf("facts %s = %d: %v %s", fq.Encode(), code, err, raw)
+			}
+			recs, _ := getRecords(t, srv, "?"+rq.Encode())
+			if a.Facts[0].Total != recs.Total {
+				t.Errorf("%s %v: tile %d, drill %d", m, sc, a.Facts[0].Total, recs.Total)
+			}
+			seen += recs.Total
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no domain held a record: the check compared only zeros")
+	}
+	none := statsServer(t, Options{Stats: fixedSet(standardSet())})
+	if recs, _ := getRecords(t, none, "?metric=changes&window=90d&domain=shop"); recs.Total != 0 {
+		t.Errorf("with no fleet a domain holds no service, drill %d", recs.Total)
 	}
 }

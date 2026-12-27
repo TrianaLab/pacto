@@ -1,7 +1,12 @@
 <script lang="ts">
+  import ProbRows from '../../kit/ProbRows.svelte';
+  import type { Problem } from '../../kit/prompts.ts';
+  import Calm from '../../kit/Calm.svelte';
+  import FactList from '../../kit/FactList.svelte';
+  import { findingOfRow, callerOfRow, keyedRow } from '../../data/factRows.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import Act from '../../kit/Act.svelte';
-  import { fact, factSaid, factMore } from '../../data/facts.registry.ts';
+  import { fact, factSaid, type Fact } from '../../data/facts.registry.ts';
   import { figAttrs } from '../../data/figures.ts';
 import { sourceTone } from '../../data/facts.ts';
   import Cli from '../../kit/Cli.svelte';
@@ -26,7 +31,6 @@ import { sourceTone } from '../../data/facts.ts';
   import PageHeader, { headStep } from '../../PageHeader.svelte';
   import { frame } from '../../data/frame.svelte.ts';
   import Strip4 from '../../kit/Strip4.svelte';
-  import ProbRows from '../../kit/ProbRows.svelte';
   import ApAll from '../../kit/ApAll.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Tv from '../../kit/Tv.svelte';
@@ -54,10 +58,10 @@ import { sourceTone } from '../../data/facts.ts';
   import { G, STL, ORDER, plural, detailHref, q, withQ, asOfText, complianceTone as TT, complianceWord, contactLink, andList, domainName, toneGlyph } from '../../kit/kit.ts';
   import { svcTabs } from '../changes/changes.ts';
   import { fixAllSpec, promptOf } from '../../kit/prompts.ts';
-  import { type ServiceModel, envCounts, useTone, serviceNames, certWord, openPrereqs, declared as isDeclared } from '../../data/shell/entity.ts';
+  import { type ServiceModel, useTone, serviceNames, certWord, openPrereqs, declared as isDeclared } from '../../data/shell/entity.ts';
   import FleetMap from '../../map/FleetMap.svelte';
   import ServiceBuilder from '../arrives/ServiceBuilder.svelte';
-  import { may, ownWant, objRef } from '../../kit/acting.ts';
+  import { may, door, ownWant, objRef } from '../../kit/acting.ts';
   import { scopeQuery } from '../../data/shell/home.ts';
   import TodoRail from '../../kit/TodoRail.svelte';
   import { keyName } from '../../data/shell/home.ts';
@@ -85,7 +89,8 @@ import { sourceTone } from '../../data/facts.ts';
   const tab = $derived(p.get('tab') === 'history' ? 'history' : p.get('tab') === 'cost' ? 'cost' : 'overview');
   // Edit: the builder drawn here in place of the scene (?edit=1), for whoever may change the service
   const editing = $derived(p.get('edit') === '1' && tab === 'overview');
-  const mayEdit = $derived(isDeclared(m) && may({ owner: m.team || '\u0000', verb: 'edit' }).allowed);
+  // Add data opens its own flow, which reads the answer again (door: offered while it loads, RC85)
+  const mayEdit = $derived(isDeclared(m) && door(may({ owner: m.team || '\u0000', verb: 'edit' })));
   // R10-08 (RC25, lane builder's door registry): the header's door reads the same answer: Change, or Propose a change
   const editD = $derived(isDeclared(m) ? editDoor(m.name, may({ owner: m.team || '\u0000', verb: 'edit' })) : null);
   // the verdict sentence and its one primary action: a promotion waiting for a person first, then the first Fix
@@ -109,7 +114,8 @@ import { sourceTone } from '../../data/facts.ts';
   const rest = $derived.by(() => { const shown = new Set(todo.flatMap((x) => (x.finding ? [x.finding.pk] : []))); return m.problems.filter((x) => !shown.has(x.pk)); });
   // Uses: what it needs in one list, the offerings it claims and the services and external systems it calls; a claim's
   // provider is listed once, as the claim. OK, Problem or Can't tell, never fine for what Pacto cannot see.
-  type Use = { name: string; href: string; what: string; tone: string; word: string; claim?: boolean };
+  // dep: the dependency the row stands for (a claim's provider), the name the served service.uses rows carry
+  type Use = { name: string; href: string; what: string; tone: string; word: string; claim?: boolean; dep?: string };
   // the machine strings fold under Details: each claim's pinned digest
   const pinned = $derived(m.claims.filter((c) => c.digest));
   // M11 (cold test 3): Data lists each database, cache or bucket with its backup; Uses lists everything else, once
@@ -136,7 +142,7 @@ import { sourceTone } from '../../data/facts.ts';
     // provider reports nothing, or Pacto reads no version of the dependency to check its range against
     const claimWhy = m.undelivered ? `${m.undelivered} is not delivered yet, so nothing reports on it` : 'its provider reports nothing on it yet';
     // an attachment shows on its target (r4 C12): never a use of its own, its name beside what it attaches to
-    const cl = m.claims.filter((c) => !data.has(c.offering) && !attOn.has(c.offering) && !loose.includes(c)).map((c): Use => { const rs = m.deps.find((d) => d.name === c.provider)?.rangeStatus, t = toneOf(c.provider, rs === 'out-of-range' ? rs : '') ?? [c.tone, c.word]; const w = attTo.get(c.offering); return { claim: true, name: c.offering, href: detailHref('off', c.offering), what: [claimSaid(c), c.compatibility && c.range !== 'out-of-range' ? `accepts ${c.compatibility}` : '', w?.length ? `with ${w.join(', ')}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    const cl = m.claims.filter((c) => !data.has(c.offering) && !attOn.has(c.offering) && !loose.includes(c)).map((c): Use => { const rs = m.deps.find((d) => d.name === c.provider)?.rangeStatus, t = toneOf(c.provider, rs === 'out-of-range' ? rs : '') ?? [c.tone, c.word]; const w = attTo.get(c.offering); return { claim: true, dep: c.provider, name: c.offering, href: detailHref('off', c.offering), what: [claimSaid(c), c.compatibility && c.range !== 'out-of-range' ? `accepts ${c.compatibility}` : '', w?.length ? `with ${w.join(', ')}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = toneOf(d.name) ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     // r4 C11: a route says which of the service's environments it serves and where people open it, never a bare tick
     // cold test 10 C16: where the version that has the route runs, each environment's declared address and the interface in
@@ -176,7 +182,9 @@ import { sourceTone } from '../../data/facts.ts';
   // every count of this page is served (pkg/facts service.*, over the service detail it renders): S(part) is its fact
   const so = $derived({ object: m.name });
   const S = (k: string) => fact(`service.${k}`, so);
-  const sn = (k: string) => { const f = S(k); return !f ? '…' : !f.known ? 'unknown' : String(f.total); };
+  // a segment's number when Pacto knows it; none drawn while it is read or unknown (never a 0)
+  const kn = (f: Fact) => (f.state === 'known' ? f.total : undefined);
+  const sn = (k: string) => { const f = S(k); return !f ? '…' : f.state !== 'known' ? 'unknown' : String(f.total); };
   // one drill per cause: every gap opens the same story, so only the first gap's glyph carries it (two 24 px marks in a row overlap)
   const firstGap = $derived(m.completeness.find(([, s]) => s !== 'declared')?.[0]);
   // Change and Add resource open the one builder of this service (?edit=1): the page in its full-height edit mode, in
@@ -229,7 +237,13 @@ import { sourceTone } from '../../data/facts.ts';
   // and the list below draw the same rows ("name" or "name route <route>")
   const CF = $derived(fact('service.callers', { object: m.name }));
   const UF = $derived(fact('service.uses', { object: m.name }));
-  const callers = $derived((CF?.rows ?? []).map((r) => { const [name, route] = r.split(' route '); return { name, how: route ? `route ${route}` : '' }; }));
+  // RC12: the list under Uses is the served service.uses rows (each dependency once), the answer its figure counts; the
+  // page's own reading of each (its claim, its range, its route) only dresses the row it names
+  // RC12: each list under a figure is FactList over that figure's key (a page of its rows), dressed by the page's own reads
+  const useOf = (k: string): Use => uses.find((u) => (u.dep ?? u.name) === keyName(k)) ?? { name: keyName(k), href: detailHref('svc', keyName(k)), what: '', tone: 'unknown', word: "Can't tell" };
+  // a served finding row, drawn as the problem the page read for it (its fix and its owner), else in its own words
+  const probOfRow = (r: string): Problem => { const x = findingOfRow(r); return m.problems.find((p) => !!x.why && p.text.includes(x.why)) ?? m.problems.find((p) => p.v.name === x.name) ?? ({ v: { name: x.name, team: m.team }, pk: `checks:${x.name}:runtime`, text: x.why || x.name, sev: 'unknown', dim: '' } as Problem); };
+  const SRC = $derived(fact('service.sources', so)), CAP = $derived(fact('service.capabilities', so)), LIM = $derived(fact('service.limitations', so));
   // cold test 14 C11: Route a service through this gateway picks the service in a dialog, then opens that service's own
   // builder (its page in edit mode, where it runs) with the route already added: never an empty builder of no service
   let routeDlg = $state<HTMLDialogElement>(), routeTo = $state(''), routeNames = $state<string[]>([]);
@@ -243,7 +257,7 @@ import { sourceTone } from '../../data/facts.ts';
   // C10: its label says a change comes first, since the builder tries a change, never the service as it is
   const pv0 = $derived(pvs[0]);
   const tryHref = $derived(builderHref(pv0 ? { svc: m.name, preview: pv0.environment } : { svc: m.name, try: '1' }));
-  const dels = $derived(svcDelItems(m.name, m.version, CF?.total ?? 0, m.claims.map((c) => ({ offering: c.offering, dep: c.provider })), undefined, m.revisions));
+  const dels = $derived(svcDelItems(m.name, m.version, CF.state === 'known' ? CF.total : null, m.claims.map((c) => ({ offering: c.offering, dep: c.provider })), undefined, m.revisions));
   const answer = $derived(`${factSaid(CF)}${m.hiddenConsumers ? ` (${m.hiddenConsumers} more hidden by your permissions)` : ''}, ${factSaid(S('dependencies'))}. ${m.status?.wd ? `${m.status.headline}. Select ✕ or ▲ for the cause.` : 'Every dimension checks out.'}`);
 </script>
 
@@ -268,40 +282,40 @@ import { sourceTone } from '../../data/facts.ts';
 <!-- V07 (RC06): the one versions list, under the to-do rail and its drawing so 'Is it OK?' and Data stay above the fold (#600 M16 phase 7, cold test 12 C12) -->
 <Versions of={m.name} href={(v) => `#/services/${enc}/v/${encodeURIComponent(v)}`} more={`#/services/${enc}/contract`} />
 <div class="grid g2 svc-uses">
-  <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more"><span {...figAttrs('service.uses', m.name)}><FactFig f={UF} bare /></span>{dataNames.length ? `, plus ${andList(dataNames)} under Data` : ''}</span>{#if mayEdit}{' '}<Act action={{ owner: m.team || '\u0000', verb: 'request', what: `a dependency of ${m.name}` }} class="linkb" href={useHref} data-svc-addres="1" title="Add a service it calls, a certificate or a route to {m.name} in its builder">Add a dependency</Act>{/if}</h2>{#if stores === null}<p class="more" role="status" data-svc-uses-reading>Reading what {m.name} uses…</p>{:else if uses.length}<ul class="rows">{#each uses as u, i (`${u.href}|${i}`)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/each}</ul>{:else}<p class="more">{m.name} uses no other service or offering.</p>{/if}{#if pinned.length}<Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
-  <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more"><span {...figAttrs('service.callers', m.name)}><FactFig f={CF} bare /></span>{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2>{#if callers.length}<p class="svc-by">{#each callers.slice(0, 8) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)} data-svc-caller={c.name}>{c.name}</a>{#if c.how}{' '}<span class="more">({c.how})</span>{/if}{/each}{#if (CF?.total ?? 0) > 8} · {factMore(CF, 8)} more{/if}</p><p class="more"><a href="#svc-map" data-svc-seemap>See them in the drawing</a></p>{:else}<p class="more">No service calls {m.name}.</p>{/if}</section>
+  <section class="sec" id="svc-infra" aria-labelledby="s-uses-h"><h2 class="h4" id="s-uses-h">Uses <span class="more"><span {...figAttrs('service.uses', m.name)}><FactFig f={UF} bare /></span>{dataNames.length ? `, plus ${andList(dataNames)} under Data` : ''}</span>{#if mayEdit}{' '}<Act action={{ owner: m.team || '\u0000', verb: 'request', what: `a dependency of ${m.name}` }} class="linkb" href={useHref} data-svc-addres="1" title="Add a service it calls, a certificate or a route to {m.name} in its builder">Add a dependency</Act>{/if}</h2>{#if stores === null}<p class="more" role="status" data-svc-uses-reading>Reading what {m.name} uses…</p>{:else}<FactList k="service.uses" at={{ object: m.name }} page="sup" label="what {m.name} uses">{#snippet row(k)}{@const u = useOf(k)}<li data-claim={u.claim ? '' : undefined}><a class="t1" href={u.href}>{u.name}</a><span class="r"><Sw status={u.tone} word={u.word} /></span>{#if u.what}<span class="s">{u.what}</span>{/if}</li>{/snippet}{#snippet none()}<p class="more">{m.name} uses no other service or offering.</p>{/snippet}</FactList>{/if}{#if pinned.length}<h3 class="h4 more">Pinned digests</h3><Fold title="Details" summary="the digest each claim is pinned to"><dl class="kvg">{#each pinned as c (c.offering + c.provider)}<dt>{c.offering}</dt><dd><Copyable full={c.digest!} /></dd>{/each}</dl></Fold>{/if}</section>
+  <section class="sec" aria-labelledby="s-by-h"><h2 class="h4" id="s-by-h">Is called by <span class="more"><span {...figAttrs('service.callers', m.name)}><FactFig f={CF} bare /></span>{m.hiddenConsumers ? ` and ${m.hiddenConsumers} hidden by your permissions` : ''}</span></h2><FactList k="service.callers" at={{ object: m.name }} per={8} page="scp" label="the services that call {m.name}">{#snippet list(rows)}<p class="svc-by">{#each rows.map(callerOfRow) as c, i (c.name)}{i ? ' · ' : ''}<a href={detailHref('svc', c.name)} data-svc-caller={c.name}>{c.name}</a>{#if c.how}{' '}<span class="more">({c.how})</span>{/if}{/each}</p><p class="more"><a href="#svc-map" data-svc-seemap>See them in the drawing</a></p>{/snippet}{#snippet none()}<p class="more">No service calls {m.name}.</p>{/snippet}</FactList></section>
 </div>
 {#if logNs.length}<section class="sec" aria-labelledby="s-logs-h" data-svc-logs><h2 class="h4" id="s-logs-h">Logs</h2><p class="more">Read the newest lines {m.name} writes in {#each logNs as l, i (l.env)}{i ? ' ' : ''}<button type="button" class="linkb" aria-pressed={logAt === l.env} data-svc-logs-env={l.env} onclick={() => (logAt = logAt === l.env ? '' : l.env)}>{l.env}</button>{/each}</p>{#each logNs.filter((l) => l.env === logAt) as l (l.env)}<LogView ns={l.ns} svc={m.name} />{/each}</section>{/if}
 <Fold id="s-more" title="More details" summary="findings, targets, environments, security, runtime, completeness, evidence and limits">
   {#if m.summary}<p class="lede">{m.summary}</p>{/if}
   <Wins W={m.wins} id="svc" max={3} of={m.name} />
-  <section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs" class="h4">All findings <span class="more"><span {...figAttrs('findings.open', m.name)}><FactFig f={fact('findings.open', { service: m.name })} bare /></span></span></h2>{#if rest.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, rest))} /></div>{/if}<ProbRows list={rest} opts={{ link: false, label: 'Findings of ' + m.name, empty: rest.length < m.problems.length ? 'The to do list shows every other finding.' : 'Every dimension checks out: no finding.' }} /></section>
+  <section class="sec needs" aria-labelledby="s-needs"><h2 id="s-needs" class="h4">All findings <span class="more"><span {...figAttrs('findings.open', m.name)}><FactFig f={fact('findings.open', { service: m.name })} bare /></span></span></h2>{#if rest.length}<div class="ap-allrow"><ApAll spec={promptOf(fixAllSpec('service ' + m.name, rest))} /></div>{/if}<FactList k="findings.open" at={{ service: m.name }} per={7} page="sfp" label="Findings of {m.name}">{#snippet list(rows)}<ProbRows list={rows.map(probOfRow)} opts={{ link: false, label: 'Findings of ' + m.name, max: 7 }} />{/snippet}{#snippet none()}<Calm>Every dimension checks out: no finding.</Calm>{/snippet}</FactList></section>
   <div class="hchips">{#if m.origin}<a class="chipl" href="#/golden-paths/{encodeURIComponent(m.origin.path)}" title={m.origin.digest ? `Pinned to ${m.origin.digest}` : undefined}>created from {m.origin.path} {m.origin.revision}</a>{/if}{#if m.offering}<a class="chipl" href={detailHref('off', m.offering)}>provides offering {m.offering}</a>{/if}{#if m.obsUrl}<a class="chipl" href={m.obsUrl} rel="noopener" title="Runtime details live in your observability tool; Pacto checks conformance to the contract">Runtime details in {new URL(m.obsUrl).host}</a>{/if}</div>
   {#if m.origin?.behind}<div class="callout info gp-behind"><p>Behind its golden path {m.origin.path} ({m.origin.revision} → {m.origin.behind.newest}). Upgrading is your choice: nothing fails while it waits.</p><Cli s={m.origin.behind.upgrade} /></div>{/if}
   <div class="folds">
-    <Fold id="s-where" title="Targets" summary="{factSaid(S('targets'))} · {factSaid(S('targetsNonCompliant'))} · {factSaid(S('targetsUnknown'))}">
+    <Fold id="s-where" title="Targets" summary="where it runs and whether each target matches its contract">
       {#each m.ladders ?? [] as lad (lad.id)}<LadLine {lad} />{/each}
       {#if m.stages?.length}<p>{#each m.stages as e, i (e)}{i ? ' · ' : ''}<a href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(e)}">{i ? e : `${e} Stage history: what ran when`}</a>{/each}</p>{/if}
       {#if m.budgets && m.budgets.read !== 'not-read'}<p class="rowlab">{gateName('waves')} <span class="more">the error budget, as Pacto observed it{m.budgets.read !== 'read' ? `; ${m.budgets.read}: ${m.budgets.reason || 'some Stages could not be read'}, so a missing Stage is unknown` : ''}</span></p>{#if m.budgets.items?.length}<ul class="rows svc-budget">{#each m.budgets.items as b (b.stage)}<li><a class="t1" href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(b.environment)}">{b.environment}</a><span class="r" title={b.query ? `${b.source || b.sourceType || 'a source'}: ${b.query}` : undefined}>{#if b.completeness === 'complete' && b.remaining != null}<Sw status={b.remaining < 0 ? 'err' : b.remaining < 20 ? 'warn' : 'ok'} word={b.remaining < 0 ? `overspent by ${-b.remaining}%` : `${b.remaining}% left`} />{:else}<Sw status="unknown" word="Unknown" />{/if}</span><span class="s">{b.completeness === 'complete' ? `${b.source || b.sourceType || 'a source'}${b.asOf ? `, as of ${asOfText(b.asOf)}` : ''}` : b.why || 'no source answered'}</span></li>{/each}</ul>{:else if m.budgets.read === 'read'}<p class="more">No Stage of {m.name} reads an error budget.</p>{/if}{/if}
       <p class="rowlab">By Stage and cluster</p><div class="agg">{#each byStage.slice(0, 12) as [k, g] (k)}<a class="aggb" href={g.href}>{g.place} on cluster {g.cluster} <b>{g.n}</b> {#each ['NonCompliant', 'Warning', 'Unknown'].filter((c) => g.c[c]) as c (c)}<span class="g g-{TT(c)}">{G[TT(c)]}</span>{g.c[c]} {/each}</a>{/each}</div>
-      <p class="rowlab">By state</p><Fsegs key="tgf" opts={[['NonCompliant', '✕ not compliant', S('targetsNonCompliant')?.total ?? 0], ['Warning', '▲ warnings', S('targetsWarning')?.total ?? 0], ['Unknown', '? unknown', S('targetsUnknown')?.total ?? 0]]} />
-      <p class="rowlab">By cluster</p><Fsegs key="tgc" opts={clusters.map((c): [string, string, number] => [c, c, fact('service.targetsOn', { object: `${m.name}@${c}` })?.total ?? 0])} />
+      <p class="rowlab">By state</p><Fsegs key="tgf" opts={[['NonCompliant', '✕ not compliant', kn(S('targetsNonCompliant'))], ['Warning', '▲ warnings', kn(S('targetsWarning'))], ['Unknown', '? unknown', kn(S('targetsUnknown'))]]} />
+      <p class="rowlab">By cluster</p><Fsegs key="tgc" opts={clusters.map((c): [string, string, number | undefined] => [c, c, kn(fact('service.targetsOn', { object: `${m.name}@${c}` }))])} />
       <PagedList items={Ts} key="tgp" per={12} label="targets">{#snippet row(t)}<li><span class="k"><a href="#/targets/{t.key.split('/').map(encodeURIComponent).join('/')}" title={t.key}>{t.name}</a></span><span>{#if stageHref(t)}<a href={stageHref(t)}>{placeOf(t)}</a>{:else}{placeOf(t)}{/if} on {t.cluster}</span><span><Sw status={TT(t.comp)} word={complianceWord(t.comp)} /></span><span>{#if t.match === 'exact'}{t.version || 'a version you cannot see'} · exact <Term k="digest" text="digest" /> match{:else if t.match}{t.version || 'a version you cannot see'} · matched by tag, not by digest{:else}no revision linked{/if}</span><span class="sub">{t.findings ? `${plural(t.findings, 'finding')}: ${t.first}` : 'no finding'}</span></li>{/snippet}</PagedList>
     </Fold>
-    {#if m.envs || observedEnvs.length}{@const E = m.envs ?? []}<Fold id="s-envs" title="Environments" summary={envCounts(m.envs ? m.envTotal : null, S('environmentsObserved')?.total ?? 0, S('targetsNoEnvironment')?.total ?? 0, S('environmentsExpired')?.total ?? 0)}>
+    {#if m.envs || observedEnvs.length}{@const E = m.envs ?? []}<Fold id="s-envs" title="Environments" summary="where it runs and the environments its contract declares">
       {#if observedEnvs.length}<p class="rowlab">Observed <span class="more">where its targets run</span></p><div class="chips">{#each observedEnvs as t (t.env)}<a class="chipl" href={stageHref(t) || tHref(t)} title="{t.env}: {stageHref(t) ? 'open its Stage' : 'no Stage delivers it; open its target'}"><Sw status={TT(t.comp)} word={t.env} /></a>{/each}</div>{/if}
       {#if m.envs}<p class="rowlab">Declared <span class="more">in the contract</span></p><div class="agg"><span class="aggb">persistent <b><FactFig f={S('environmentsPersistent')} bare /></b></span><span class="aggb">temporary <b><FactFig f={S('environmentsTemporary')} bare /></b></span><span class="aggb"><span class="g g-warn">▲</span> expired <b><FactFig f={S('environmentsExpired')} bare /></b></span></div><div class="chips">{#each E.slice(0, 8) as e (e.name)}<a class="chipl" href={withQ(`#/services/${encodeURIComponent(m.name)}/contract`, { env: e.name, envf: '', envp: '' })} title="{e.name} · {e.lifetime}{e.expires ? ' · expires ' + e.expires : ''} · owner {e.owner.team || 'none'}"><Sw status={e.expired ? 'warn' : e.status} word={e.name.length > 26 ? e.name.slice(0, 24) + '…' : e.name} /></a>{/each}{#if m.envTotal > 8}<a class="chipl" href="#/services/{encodeURIComponent(m.name)}/contract">{m.envTotal - 8} more environments</a>{/if}</div>{#if !E.length}<p class="more">The current contract declares no environment.</p>{/if}{:else}<p class="more"><Sw status="unknown" word="unknown" /> Pacto could not read the current revision, so the environments it declares are unknown.</p>{/if}
     </Fold>{/if}
     <SecSection name={m.name} sbom={m.sbom} sec={m.security} />
     <Fold id="s-rt" title="Observed runtime" summary="{m.workload || 'no workload'} declared · {m.observed ? m.observed.tkind || 'workload' : 'nothing'} observed"><dl class="kvg"><dt>workload</dt><dd>{m.workload || 'not declared'} <span class="more">declared</span>{#if m.observed}{' · '}{m.observed.tkind || 'unknown kind'} <span class="more">observed</span>{/if}</dd>{#if m.observed}{#each m.observed.runtime as r (r.key)}<dt>{r.key}{#if r.key === 'image'}{' '}<Pmk prov="observed" />{/if}</dt><dd>{#if r.key === 'image'}<Copyable full={r.value} shown={r.value.length > 48 ? r.value.slice(0, 48) + '…' : r.value} />{:else}{r.value}{/if}</dd>{/each}<dt>observed</dt><dd>{asOfText(m.observed.evidenceAt)}{m.observed.source ? ` by ${m.observed.source}` : ''} on <a href="#/targets/{m.observed.key.split('/').map(encodeURIComponent).join('/')}">{m.observed.name}</a></dd>{:else}<dt>observed</dt><dd><Sw status="unknown" word="unknown" /> no target of {m.name} reports what it runs</dd>{/if}</dl></Fold>
-    <Fold id="s-comp" title="Contract completeness" summary="{sn('sectionsDeclared')} of {factSaid(S('sections'))} declared">
+    <Fold id="s-comp" title="Contract completeness" summary="which sections its contract declares">
       <p><a href="#/services/{encodeURIComponent(m.name)}/contract">Open the contract</a></p><div class="ringwrap"><ul class="rlist">{#each m.completeness as [k, s] (k)}<li><span class="g g-{s === 'missing' ? 'warn' : s === 'declared' ? 'ok' : 'unknown'}" data-drill={k === firstGap ? `gap:${m.name}` : undefined}>{s === 'missing' ? '▲' : s === 'declared' ? '✓' : '?'}</span>{k} <span class="more">{s}</span></li>{/each}</ul></div>
     </Fold>
-    <Fold id="s-ev" title="Evidence" summary="{factSaid(S('sources'))} · {factSaid(S('capabilities'))}">
-      <h3 class="h4">Sources <span class="more"><FactFig f={S('sources')} bare /></span></h3><div class="chips">{#each m.sources as s (s.key)}<a class="chipl" href={detailHref('src', s.key)} data-ent="src:{s.key}"><span class="g g-{sourceTone(s.status)}">{G[sourceTone(s.status)]}</span>{s.label}</a>{/each}</div><h3 class="h4">Capabilities <span class="more"><FactFig f={S('capabilities')} bare /></span></h3><div class="chips">{#each m.capabilities as c (c)}<span class="chipl">{c}</span>{/each}</div>
+    <Fold id="s-ev" title="Evidence" summary="{factSaid(SRC)} · {factSaid(CAP)}">
+      <h3 class="h4">Sources <span class="more"><FactFig f={SRC} bare /></span></h3><FactList k="service.sources" at={so} page="ssrp" label="the sources that report {m.name}" tag="div" cls="chips">{#snippet row(k)}{@const s = m.sources.find((x) => x.key === k) ?? { key: k, label: k, status: 'unknown' }}<a class="chipl" href={detailHref('src', s.key)} data-ent="src:{s.key}"><span class="g g-{sourceTone(s.status)}">{G[sourceTone(s.status)]}</span>{s.label}</a>{/snippet}</FactList><h3 class="h4">Capabilities <span class="more"><FactFig f={CAP} bare /></span></h3><FactList k="service.capabilities" at={so} page="scap" label="the capabilities of {m.name}" tag="div" cls="chips">{#snippet row(c)}<span class="chipl">{c}</span>{/snippet}</FactList>
     </Fold>
-    <Fold id="s-lim" title="What Pacto cannot see" summary={factSaid(S('limitations'))}>
-      <ul class="rows">{#each m.limitations as l, i (i)}<li data-code={l.code}><span class="t1">{words(l.code)}</span><span class="more">{l.source}</span><span class="s">{l.message}</span></li>{:else}<li class="more">No source names a limitation for {m.name}: what Pacto reads of it, it reads in full.</li>{/each}</ul>
+    <Fold id="s-lim" title="What Pacto cannot see" summary={factSaid(LIM)}>
+      <FactList k="service.limitations" at={so} page="slp" label="what Pacto cannot see of {m.name}">{#snippet row(r)}{@const c = keyedRow(r)}{@const l = m.limitations.find((y) => y.code === c.key && y.message === c.rest)}<li data-code={c.key}><span class="t1">{words(c.key)}</span><span class="more">{l?.source ?? ''}</span><span class="s">{c.rest}</span></li>{/snippet}{#snippet none()}<ul class="rows"><li class="more">No source names a limitation for {m.name}: what Pacto reads of it, it reads in full.</li></ul>{/snippet}</FactList>
     </Fold>
   </div>
   <Tv><Table cols={[{ l: 'Target', w: '40%', v: (t) => t.name }, { l: 'Cluster', w: '20%', v: (t) => t.cluster }, { l: 'Namespace', w: '20%', v: (t) => t.ns }, { l: 'Compliance', w: '20%', v: (t) => t.comp }]} rows={m.targets} label="Targets" page={+(p.get('page') || 1)} /><Table cols={[{ l: 'Consumer', w: '50%', v: (c) => c.name }, { l: 'State', w: '50%', v: (c) => STL[c.state] ?? 'Unknown' }]} rows={m.consumers} label="Consumers" pageKey="cpage" page={+(p.get('cpage') || 1)} /></Tv>

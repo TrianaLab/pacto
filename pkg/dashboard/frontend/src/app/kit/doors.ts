@@ -9,6 +9,7 @@ import { withArticle } from './words.ts';
 // written too (from=build), so a door on Build marks Build in the sidebar and its trail, and the sidebar's New service (no
 // origin) marks New service; only a service's own page is never written for an edit of it. R5-27: an edit keeps the origin too, so the sidebar and the trail still name where the person
 // came from once a service is picked (Offerings › payments › Add cache to payments)
+import { when, type May } from './acting.ts';
 export const BUILDER_ORIGINS = {
   build: ['Build', '#/build'],
   offerings: ['Offerings', '#/offerings?tab=start'],
@@ -34,10 +35,12 @@ export function builderHref(intent: BuilderIntent = {}, origin?: BuilderOrigin):
 }
 // editDoor (R10-08, RC25): a page's door into the builder for its object, from the one permission answer (kit/acting
 // may): Change when the person may publish, Propose a change when their change goes to the owning team as a draft (the
-// page promises drafts, so the door shows), none for a view-only person or an agent
-export function editDoor(svc: string, m: { allowed: boolean; ask: string }, origin?: BuilderOrigin): { label: 'Change' | 'Propose a change'; href: string } | null {
+// page promises drafts, so the door shows), none for a view-only person or an agent. RC85: while the answer loads the door
+// stays, busy (the Act around it reads the same loading answer), so a door never blinks out and back
+export function editDoor(svc: string, m: May, origin?: BuilderOrigin): { label: 'Change' | 'Propose a change'; href: string; busy?: true } | null {
   if (!svc) return null;
-  return m.allowed ? { label: 'Change', href: builderHref({ svc }, origin) } : m.ask === 'draft' ? { label: 'Propose a change', href: builderHref({ svc }, origin) } : null;
+  const href = builderHref({ svc }, origin);
+  return when(m, { loading: { label: 'Change', href, busy: true }, allowed: { label: 'Change', href }, refused: (r) => (r.ask === 'draft' ? { label: 'Propose a change' as const, href } : null) });
 }
 // DOOR_ONCE (R7-18, RC25): the intents the builder consumes from its address once acted on, because acting again on a
 // reload would do it twice (add a block, start from a golden path, adopt or declare a workload, route through a gateway,

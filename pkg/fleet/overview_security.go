@@ -114,20 +114,38 @@ func (q *Query) securityWalk(now time.Time, keep map[ServiceKey]bool) securityWa
 }
 
 // SecurityRows are, over the running revisions of the services keep holds
-// (nil: every one), the open advisories by ID, the services that carry one by
-// name and the exceptions in force (service and advisory), each sorted,
-// never bounded; judged is false when no running revision has evidence read.
+// (nil: every one), the open advisories by ID, worst first, the services that
+// carry one by name, and the exceptions in force (service|advisory), the
+// soonest to expire first: the order the security lens lists them in, so its
+// list pages these rows. Never bounded; judged is false when no running
+// revision has evidence read.
 func (q *Query) SecurityRows(now time.Time, keep map[ServiceKey]bool) (advisories, carriers, exceptions, expiring []string, judged bool) {
 	w := q.securityWalk(now, keep)
-	for k, e := range w.excs {
+	for _, e := range w.exceptionsSoonestFirst() {
+		k := e.Service + "|" + e.ID
 		exceptions = append(exceptions, k)
 		if e.Expires.Sub(now) <= ExceptionExpiresSoon {
 			expiring = append(expiring, k)
 		}
 	}
-	slices.Sort(exceptions)
-	slices.Sort(expiring)
-	return slices.Sorted(maps.Keys(w.byID)), slices.Sorted(maps.Keys(w.carriers)), exceptions, expiring, len(w.judged) > 0
+	return w.advisoriesWorstFirst(), slices.Sorted(maps.Keys(w.carriers)), exceptions, expiring, len(w.judged) > 0
+}
+
+// advisoriesWorstFirst is the open advisories by ID, the most severe first,
+// then the one more services carry, then by ID.
+func (w securityWalked) advisoriesWorstFirst() []string {
+	return slices.SortedFunc(maps.Keys(w.byID), func(x, y string) int {
+		a, b := w.byID[x], w.byID[y]
+		return cmp.Or(cmp.Compare(vulnSeverityRank[a.sev], vulnSeverityRank[b.sev]), cmp.Compare(len(b.svcs), len(a.svcs)), cmp.Compare(x, y))
+	})
+}
+
+// exceptionsSoonestFirst is the exceptions in force, the soonest to expire
+// first, then by service and advisory.
+func (w securityWalked) exceptionsSoonestFirst() []OverviewException {
+	return slices.SortedFunc(maps.Values(w.excs), func(x, y OverviewException) int {
+		return cmp.Or(x.Expires.Compare(y.Expires), cmp.Compare(x.Service, y.Service), cmp.Compare(x.ID, y.ID))
+	})
 }
 
 // ExceptionExpiresSoon is how close an exception's expiry is before it
@@ -138,25 +156,20 @@ const ExceptionExpiresSoon = 7 * 24 * time.Hour
 // Nil when no running revision has evidence read.
 func (q *Query) overviewSecurity(now time.Time) *OverviewSecurity {
 	w := q.securityWalk(now, nil)
-	byID, judged, unknown, carriers, excs := w.byID, w.judged, w.unknown, w.carriers, w.excs
+	byID, judged, unknown, carriers := w.byID, w.judged, w.unknown, w.carriers
 	if len(judged) == 0 {
 		return nil
 	}
 	out := &OverviewSecurity{Advisories: []OverviewAdvisory{}, Total: len(byID), Services: len(judged), Unknown: len(unknown)}
-	for id, a := range byID {
+	for _, id := range w.advisoriesWorstFirst() {
+		a := byID[id]
 		out.Critical += b2i(a.sev == vuln.SeverityCritical)
 		out.Advisories = append(out.Advisories, OverviewAdvisory{ID: id, Package: a.pkg, Severity: a.sev, Services: len(a.svcs), Production: len(a.prod), ProductionKnown: a.envKnown})
 	}
-	slices.SortFunc(out.Advisories, func(x, y OverviewAdvisory) int {
-		return cmp.Or(cmp.Compare(vulnSeverityRank[x.Severity], vulnSeverityRank[y.Severity]), cmp.Compare(y.Services, x.Services), cmp.Compare(x.ID, y.ID))
-	})
 	out.Advisories, _, _ = boundSlice(out.Advisories, MaxOverviewAdvisories)
 	out.Carriers = append([]string{}, slices.Sorted(maps.Keys(carriers))...)
 	out.Carriers, _, _ = boundSlice(out.Carriers, MaxOverviewCarriers)
-	out.Exceptions = slices.SortedFunc(maps.Values(excs), func(x, y OverviewException) int {
-		return cmp.Or(x.Expires.Compare(y.Expires), cmp.Compare(x.Service, y.Service), cmp.Compare(x.ID, y.ID))
-	})
-	out.Exceptions = append([]OverviewException{}, out.Exceptions...)
+	out.Exceptions = append([]OverviewException{}, w.exceptionsSoonestFirst()...)
 	out.Exceptions, _, _ = boundSlice(out.Exceptions, MaxOverviewExceptions)
 	return out
 }

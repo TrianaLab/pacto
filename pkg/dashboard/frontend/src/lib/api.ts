@@ -121,7 +121,12 @@ export type BlockCheckBody = operations['block-check']['requestBody']['content']
 type CreateServiceAcceptBody = operations['fleet-create-service-accept']['requestBody']['content']['application/json'];
 export type ProductRevisionDocument = JSON200<'fleet-revision-document'>;
 export type ProductOfferingVersions = JSON200<'fleet-versions'>;
-export type ProductStats = JSON200<'get-stats'>;
+// RC13 (lane factunion): the window's figures a served metric fact counts (metric.clear, .blocked, .unverified, .changes,
+// .promotions, .changeFailures, .leadTime) are not on the client's stats answer. A page reads them through fact() alone, so
+// a tile and the answer beside it are never the fact and a stats total of one figure: the type is the guard, a read of
+// totals.gates or delivery.promotions does not compile. The buckets (a figure per week, which no fact serves) stay.
+type RawStats = JSON200<'get-stats'>;
+export type ProductStats = Omit<RawStats, 'totals' | 'delivery'> & { totals?: Omit<NonNullable<RawStats['totals']>, 'gates' | 'changes'>; delivery: Pick<RawStats['delivery'], 'environments'> };
 export type AuditPage = JSON200<'get-audit'>;
 export type AuditQuery = NonNullable<operations['get-audit']['parameters']['query']>;
 export type AuditVerifyAnswer = JSON200<'verify-audit-event'>;

@@ -49,7 +49,7 @@ describe('a per-object section lists its own object only (R6-16, RC33)', () => {
   });
   it('each row opens its own record with focus and the way back', () => {
     location.hash = '#/services/payments-api?tab=history';
-    const h = new URLSearchParams(recordHref(EVENTS[0], { label: 'payments-api' }).split('?')[1]);
+    const h = new URLSearchParams(recordHref(EVENTS[0].digest, { label: 'payments-api' }).split('?')[1]);
     expect(h.get('focus')).toBe(EVENTS[0].digest);
     expect(h.get('from')).toBe('#/services/payments-api?tab=history');
     expect(h.get('fl')).toBe('payments-api');

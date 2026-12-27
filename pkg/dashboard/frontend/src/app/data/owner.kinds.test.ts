@@ -21,7 +21,7 @@ it('the fixture covers every block kind, each with and without an owner', () => 
 });
 
 it.each(FIX.cases)('%o: the client answers the server', async (c) => {
-  session.data = { mode: 'shared', signedIn: true, user: 'lena@example.com', groups: ['team-billing'], kindOwners: FIX.kindOwners } as never;
+  session.data = { self: { agent: false, teams: ['billing'] }, mode: 'shared', signedIn: true, user: 'lena@example.com', groups: ['team-billing'], kindOwners: FIX.kindOwners } as never;
   session.loaded = true;
   expect(ownerOfKind(c.kind, c.owner), 'ownerOfKind').toBe(c.want);
   // the write path plans the change and proposes to the server's owner for a person off it (billing owns nothing here)

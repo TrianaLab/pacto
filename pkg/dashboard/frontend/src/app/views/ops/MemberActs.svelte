@@ -16,7 +16,7 @@
   import { memberDel } from './ops.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { canAct } from '../../data/facts.ts';
-  import { objRef } from '../../data/flows/perm.ts';
+  import { objRef, when } from '../../data/flows/perm.ts';
   import Refusal from '../../kit/Refusal.svelte';
   type Props = { name: string; uid: string; keyID: string; repo: string; pending: boolean; canApprove?: boolean; envs?: string[]; remove?: boolean };
   // remove: false where the page header offers the removal under its More (R13-22, RC63: PageHeader dels)
@@ -28,7 +28,8 @@
   const HUB_NO = "The hub's review does not let you approve members: a person it allows signs it.";
   // the hub's review is the server's answer for this person, carried by the one permission result (canAct refused)
   const appr = $derived({ op: 'fleetClusterApprove', ref: objRef('cluster', name), what: name, phase: pending ? 'pending' : 'joined', refused: hub ? '' : HUB_NO });
-  const canApprove = $derived(canAct(objRef('cluster', name), 'fleetClusterApprove', name, { refused: appr.refused }).allowed);
+  // filled only once the answer allows it (RC85: Act draws it busy while it loads)
+  const canApprove = $derived(when(canAct(objRef('cluster', name), 'fleetClusterApprove', name, { refused: appr.refused }), { loading: false, allowed: true, refused: false }));
   const verb = $derived(pending ? 'Approve' : 'Re-approve');
   let busy = $state(false);
   let err = $state<{ code: string; message: string } | null>(null);
