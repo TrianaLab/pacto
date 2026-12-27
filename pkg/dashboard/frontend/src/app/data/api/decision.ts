@@ -24,7 +24,7 @@ import { prereqsAt, waitingIn, waitingSaid } from './databox.ts';
 import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
-import { T, LEVELS, nsOf, envOfHeld, signerOf, ladderId, digestOf, remember, callerNow, heldNow, budgetText, consumerWords, fleetCallers, type Callers, readCaller, readModel, isRaise, outcomeOf, dlvDone, sendingSaid, stageFile, toYaml, type DecisionM, type DlvModel, type Promo, type Refused, type StageM, type StageTarget, type Station } from './delivery.ts';
+import { T, LEVELS, nsOf, envOfHeld, signerOf, ladderId, digestOf, remember, callerNow, heldNow, budgetText, consumerWords, readCaller, readModel, isRaise, outcomeOf, dlvDone, sendingSaid, stageFile, toYaml, type DecisionM, type DlvModel, type Promo, type Refused, type StageM, type StageTarget, type Station } from './delivery.ts';
 
 type Env = DeliveryEnvironments;
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -55,7 +55,7 @@ export function locate(id: string, env: Env, inbox: DeliveryInbox | null): { ns:
 }
 // which source judges a signer, in words (the read's ruleSource)
 const RULE_W: Record<string, string> = { rule: 'the installation\'s publisher rule', policy: 'the signed publisher policy', none: 'none: only a person\'s pin accepts a signer', unknown: 'unknown: Pacto could not read the publisher trust config' };
-export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { callers?: Callers | null; caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null; team?: string; step?: StepEvaluation | null } = {}): DecisionM {
+export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: DeliveryBlame | null, more: { caller?: DeliveryCaller | null; trust?: DeliveryTrust | null; item?: Pick<Held, 'consumers'> | null; team?: string; step?: StepEvaluation | null } = {}): DecisionM {
   const op = A.operation!;
   const ns = op.metadata.namespace ?? '', name = op.metadata.name ?? '', s = op.status, plan = s.plan;
   const row = env.environments?.find((r) => r.namespace === ns && r.stage === op.spec.stage);
@@ -109,8 +109,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   const oneOff = !raise && !/\/(promote|rollback|override)$/.test(type);
   const target = op.spec.params?.restore?.configuration || op.spec.params?.claim || '';
   const where = oneOff ? [] : path.map((r, k): Station => ({ name: r, sub: r === where0 ? here : k === ri + 1 ? 'next, after its gate' : '', state: r === where0 ? (gone ? 'pending' : st === 'failed' ? 'err' : st === 'done' ? 'ok' : waiting ? 'wait' : 'run') : k < ri ? 'ok' : 'pending' }));
-  const consumers = plan?.floor?.consumers?.length ? plan.floor.consumers : more.item?.consumers ?? [];
-  const cw = consumerWords(raise, consumers.length ? { names: consumers, said: '' } : more.callers);
+  // RC10: who it reaches is the server's one set, the step evaluation's (or, unread, the inbox item's, the same set)
+  const consumers = (more.step ? more.step.consumers : more.item?.consumers) ?? null;
+  const cw = consumerWords(raise, consumers);
   // the figure answers in the map's words; the operation's own message is the first fact. cold test 17 C4: the server's
   // one-line summary ('delivery.pacto.trianalab.io/promote on Stage x, sha256:a -> sha256:b') is the API's, kept in the
   // Code view, never a fact a person reads
@@ -262,16 +263,13 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   const op = A.operation, st0 = op.spec.stage, mine = (r: { namespace?: string; stage?: string }) => r.namespace === at.ns && r.stage === st0;
   const svc0 = item?.service || env.environments?.find(mine)?.service || env.moving?.find((m) => m.namespace === at.ns && m.name === at.name)?.service || st0 || '';
   const sp = op.status, to = sp.plan?.to || sp.pointer?.after || op.spec.params?.to;
-  const named = !!(sp.plan?.floor?.consumers?.length || item?.consumers?.length);
-  const [blame, trust, , own, step, callers, refused, pre, waits] = await Promise.all([
+  const [blame, trust, , own, step, refused, pre, waits] = await Promise.all([
     (st0 ? api.deliveryBlame(at.ns, st0) : Promise.resolve(null)).catch(() => null),
     cached('dlv:trust', () => api.deliveryTrust({ limit: 1 })).catch(() => null),
     readCaller(),
     // the change's own Stage row, for its error budget: the first page of environments may not hold it
     env.environments?.find(mine) ?? (st0 ? api.deliveryEnvironments({ service: item?.service || st0, environment: A.environment || undefined }).then((x) => x?.environments?.find(mine), () => undefined) : Promise.resolve(undefined)),
     readStepOf(at.ns, at.name).catch(() => null),
-    // a decision that names no consumer says who the fleet sees calling the service (consumerWords)
-    named ? Promise.resolve(undefined) : fleetCallers(svc0).catch(() => null),
     refusedOn(op, svc0),
     // cold test 15 C1: a delivered change says what it still needs outside Pacto beside "verified", from the one rule
     is('operation.outcome', sp.outcome, 'done') ? prereqsAt(svc0, to, [A.environment || env.environments?.find(mine)?.environment || at.ns], true).catch(() => []) : Promise.resolve([]),
@@ -279,7 +277,7 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
     is('operation.outcome', sp.outcome, 'done') && /\/(promote|override)$/.test(op.spec.type ?? '') ? waitingIn(svc0, A.environment || env.environments?.find(mine)?.environment || '').catch(() => []) : Promise.resolve([]),
   ]);
   if (own && !env.environments?.some(mine)) env = { ...env, environments: [...(env.environments ?? []), own] };
-  const D = decisionOf(A, model, env, blame, { ...(callers !== undefined ? { callers } : {}), caller: callerNow(), trust, item, step });
+  const D = decisionOf(A, model, env, blame, { caller: callerNow(), trust, item, step });
   const next = D && handoverOf(D, inbox, envOfHeld);
   const open = D?.st === 'done' ? openSaid(pre) : '';
   const status = D?.st === 'done' ? deliveredStatus(D.status, waitingSaid(waits)) : D?.status ?? '';
@@ -303,7 +301,7 @@ export function lifeOf(L: DeliveryLifecycle | null, ns: string, stage: string): 
   const out = [arrived ? `arrived ${at(arrived.finished || arrived.applied || arrived.since)}` : '', st.verified ? `verification ${st.verified.toLowerCase()}` : '', st.lastCheck ? 're-checked since' : '', st.offered ? 'offered downstream' : '', L.signature ? L.signature : ''].filter(Boolean);
   return `${L.version || short(L.digest)}: ${out.join(', ')}${st.completeness && st.completeness !== 'complete' ? ' (Pacto read only part of its history)' : ''}`;
 }
-// The Stage's served evaluation (pkg/facts stage.evaluation and stage.targets, object <service>/<environment>): whether a
+// The Stage's served evaluation (pkg/facts step.evaluation and stage.targets, object <service>/<environment>): whether a
 // Stage delivers the environment, its tone and the target that sets it, the freeze and its reason, the pause, the versions
 // it runs and each target's tone and why, all computed by the server; stageOf only words them.
 type Served = Fact | null | undefined;
@@ -343,7 +341,7 @@ export async function readStage(svc: string, envName: string): Promise<StageM> {
   const rows = (env.environments ?? []).filter((r) => r.service === svc && r.environment === envName);
   const r0 = rows[0], ver = r0?.version;
   const at = { object: `${svc}/${envName}` };
-  const [ev, tg] = await Promise.all([factNow('stage.evaluation', at), factNow('stage.targets', at)]);
+  const [ev, tg] = await Promise.all([factNow('step.evaluation', at), factNow('stage.targets', at)]);
   const [H, life, progress, st] = r0 ? await Promise.all([
     ask('deliveryHistory', r0.namespace, r0.stage).catch(() => null),
     ver ? api.deliveryLifecycle({ service: svc, version: ver }).catch(() => null) : null,

@@ -25,7 +25,7 @@ import type { Route } from '../../router.ts';
 import { famLabel, type Iface } from './canonical.ts';
 import { resolve, detail, audAbout, sourceAvailable } from './entity.ts';
 import { is, toneOf } from '../states.ts';
-import { readAffected, readVGates, vulnRuleWords, vexOf } from './vulns.ts';
+import { readAffected, readVGates, vexOf } from './vulns.ts';
 import type { RepositoryEntityDetail, RevisionEntityDetail } from '../../../lib/api.ts';
 import { versionOf, type SetDecl } from './settings.ts';
 import { actions } from '../../kit/acting.ts';
@@ -370,18 +370,6 @@ export function repoPath(e: { registry: string; repository: string; object?: str
 // and the offerings and golden paths of the catalog. Where an offering is available per environment is no read yet
 // (515-S13): the map never draws a guess.
 export type MapGate = { type: string; label: string; steps: number; rule: string };
-// What a gate holds, in plain words, from the promoter's own rule for its type: the words a
-// palette tile's title and a gate's card name
-export function gateWords(g: { type: string; label: string; rule: string }): string {
-  switch (g.type) {
-    case 'check': return 'Contracts entering the environment must pass pacto check; teams see it at pacto check and on publish, before promotion.';
-    case 'impact': return /waits for a person/.test(g.rule) ? 'No breaking change for consumers; an unknown impact holds.' : 'No breaking change for declared consumers.';
-    case 'readiness': { const m = g.label.match(/\d+/); return m ? `Readiness ${m[0]} or more.` : `${g.rule}.`; }
-    case 'person': return 'A person approves; never the author, never the person an agent acts for; an agent may prepare, not approve.';
-    case 'vuln': case 'vulnerabilities': return vulnRuleWords(g.rule) || `${g.rule}.`;
-  }
-  return g.rule ? `${g.rule}.` : g.label;
-}
 // avail: the offerings each environment offers, by environment name, as the newest published platform map (ladder
 // document) lists them; an environment it does not list is absent (unknown), and no map read leaves avail unset
 // rules: which services follow each ladder, by its slug, as the published map's assignments say (one rule per ladder)

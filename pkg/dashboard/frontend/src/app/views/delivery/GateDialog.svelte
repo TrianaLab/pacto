@@ -73,7 +73,7 @@
   const L = $derived(DG?.ladders ?? X.ladders);
   const seg = $derived(`${from}>${r?.id ?? ''}`);
   const stepLads = $derived(r && from ? L.filter((l) => (!lad || l.id === lad) && l.path.some((x, i) => i && x === r.id && l.path[i - 1] === from)) : []);
-  // (round 3, item 9) a ladder's gates on this step: the served step.gates (data/delivery.ts stepGates); a draft of the map
+  // (round 3, item 9) a ladder's gates on this step: the served ladder.checks (data/delivery.ts stepGates); a draft of the map
   // draws its own, which nobody has published yet
   const gatesOn = (l: { name: string; gates: Record<string, Gate[]> }): StepGatesRead => (DG ? knownGates(l.gates[seg] ?? []) : stepGates(l.name, from, r?.id ?? ''));
   // what one gate holds on this step, as the server counts it: the changes its step judgement fails or waits on (holds)

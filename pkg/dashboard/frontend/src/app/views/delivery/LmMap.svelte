@@ -28,7 +28,7 @@
   // the ladders that take the step a → b, its gates on one ladder, and the changes of that ladder waiting there (a change of
   // a ladder that does not take this step counts on the first one that does)
   const ownOf = (a: string, b: string) => X.ladders.filter((x) => x.path.some((y, i) => i && x.path[i - 1] === a && y === b));
-  // (convergence round 3, item 9) a step's gates on one ladder are the served step.gates (data/delivery.ts stepGates)
+  // (convergence round 3, item 9) a step's gates on one ladder are the served ladder.checks (data/delivery.ts stepGates)
   const gatesAt = (l: Ladder, a: string, b: string) => stepGates(l.name, a, b);
   // the changes waiting for a person at a step, served (pkg/facts step.waiting: the decisions into b of the ladder's services;
   // gate.holdsNow: every decision into b), never counted from the map's tokens

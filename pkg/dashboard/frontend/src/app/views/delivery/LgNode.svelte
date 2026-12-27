@@ -27,7 +27,7 @@
   const ports = $derived(r.ups.map((u) => {
     const onE = !lad || lad.path.some((x, i) => i && lad.path[i - 1] === u && x === r.id);
     const here = X.toks.filter((t) => t.k === k && t.at === 'c' && t.from === u);
-    // (round 3, item 9) the step's gates are the served step.gates of the ladder that takes it (the one asked, else the
+    // (round 3, item 9) the step's gates are the served ladder.checks of the ladder that takes it (the one asked, else the
     // first that does)
     const on = lad && onE ? lad : X.ladders.find((l) => l.path.some((x, i) => i && l.path[i - 1] === u && x === r.id));
     return { u, onE, gates: on ? stepGates(on.name, u, r.id) : knownGates([]), mv: here.filter((t) => t.st === 'moving'), park: here.filter((t) => t.st !== 'moving') };

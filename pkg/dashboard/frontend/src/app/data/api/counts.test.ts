@@ -43,12 +43,12 @@ describe('callersOf', () => {
 describe('consumerWords', () => {
   it('names the callers, says none only when the fleet sees none, and unknown when it could not read', async () => {
     const { consumerWords } = await import('./delivery.ts');
-    // the figure is the served service.callers' (its said words), never a count of the names
-    expect(consumerWords(false, { names: ['payments-router'], said: '1 caller' })).toEqual({ fact: 'payments-router', impact: 'Called by 1 caller: payments-router.' });
-    expect(consumerWords(false, { names: ['payments-router'], said: '' }).impact, 'names the decision lists, no figure').toBe('Called by payments-router.');
-    expect(consumerWords(false, { names: [], said: '' }).fact).toBe('no service calls it');
+    // the served set (RC10), said as it is: never joined, counted or read here
+    expect(consumerWords(false, ['payments-router'])).toEqual({ fact: 'payments-router', impact: 'Called by payments-router.' });
+    expect(consumerWords(false, []).fact).toBe('no service calls it');
     expect(consumerWords(false, null).fact).toMatch(/^unknown/);
-    expect(consumerWords(true, { names: ['x'], said: '' }).fact).toBe('none change: this raises autonomy only');
+    expect(consumerWords(false, undefined).fact).toMatch(/^unknown/);
+    expect(consumerWords(true, ['x']).fact).toBe('none change: this raises autonomy only');
   });
 });
 
@@ -70,8 +70,8 @@ describe('withAsk consumers', () => {
     const { withAsk } = await import('./delivery.ts');
     const tok = { st: 'waiting', key: 'prod/pay', lad: 'main', from: '', pi: 1, pv: [] };
     const row = (h: unknown) => withAsk([tok] as never, h ? [h] as never : [], [])[0].pv[0];
-    // none named: the fleet's callers answer, as on the decision and its confirm step (consumersOf, cold test 11 C6)
-    expect(row({ namespace: 'prod', name: 'pay', service: 'pay-none', consumers: [] })).toEqual(['Consumers', 'Pacto is reading who calls it']);
+    // the served set (RC10): a known empty one is none, as on the decision and its confirm step (cold test 11 C6)
+    expect(row({ namespace: 'prod', name: 'pay', service: 'pay-none', consumers: [] })).toEqual(['Consumers', 'no service calls it']);
     expect(row({ namespace: 'prod', name: 'pay', consumers: ['a', 'b'] })).toEqual(['Consumers', 'a, b']);
     expect(row(null)[1]).toMatch(/^unknown/);
   });

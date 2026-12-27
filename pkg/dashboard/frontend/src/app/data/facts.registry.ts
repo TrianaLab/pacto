@@ -124,9 +124,6 @@ export const REGISTRY = {
   'fleet.status': { served: true, scope: 'fleet', read: 'facts', what: 'the services each installation holds, from fleet.Query.Status: Home\'s Installations, pacto fleet status and pacto_fleet_status read it' },
   // ── round 12 (lane facts): the served facts of the RC10, RC06, RC02 and RC46 records (pkg/facts) ──
   'starter.groups': { served: true, scope: 'fleet', read: 'facts', what: 'groups of the starter catalog that hold an offering' },
-  'step.gates': { served: true, scope: 'object', read: 'facts', what: 'release gates on one ladder step (<ladder>/<from>><to>), once per gate, the platform map\'s first: what the step\'s mark counts' },
-  'step.evaluation': { served: true, scope: 'object', read: 'facts', what: 'gates on the way into one service\'s environment (<service>/<environment>), each with its result for the candidate, measured value, threshold and the step\'s hold' },
-  'step.after': { served: true, scope: 'object', read: 'facts', what: 'gates into one service\'s environment judged after release, listed apart' },
   'step.held': { served: true, scope: 'object', read: 'facts', what: 'decisions waiting on one service\'s step into one environment (<service>/<environment>)' },
   'stages.paused': { served: true, scope: 'view', read: 'facts', what: 'Stages whose promoter is paused' },
   'stages.frozen': { served: true, scope: 'view', read: 'facts', what: 'Stages that are frozen' },
@@ -158,7 +155,7 @@ export const REGISTRY = {
   'service.stages': { served: true, scope: 'object', read: 'facts', what: 'Stages of one service (a drill and its page)' },
   'externals.unclaimed': { served: true, scope: 'view', read: 'facts', what: 'outside systems no declared contract claims' },
   'security.expiringSoon': { served: true, scope: 'view', read: 'facts', what: 'exceptions in force that expire within 7 days' },
-  'stage.evaluation': { served: true, scope: 'object', read: 'facts', what: 'the one record of a service in one environment: found, tone, the target that sets it, freeze, pause, versions it runs' },
+  'step.evaluation': { served: true, scope: 'object', read: 'facts', what: 'the one record of the step into a service\'s environment (<service>/<environment>): found, tone, the target that sets it, freeze, pause, versions it runs, its gates and their results, the approvals recorded and who the change reaches' },
   'stage.targets': { served: true, scope: 'object', read: 'facts', what: 'each Stage of a service in one environment with its tone and why' },
   'ladders.services': { served: true, scope: 'object', read: 'facts', what: 'services with a Stage on any of some ladders (whom a change to them reaches)' },
   'team.unknownDependencies': { served: true, scope: 'object', read: 'facts', what: 'dependencies between a team\'s services and services no team owns (object: <owner key>|callers or |callees)' },

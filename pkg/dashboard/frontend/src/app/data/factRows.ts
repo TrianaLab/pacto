@@ -24,7 +24,7 @@ export const findingOfRow = (r: string) => {
   const name = PAGE[kind] === 'services' ? keyName(key) : key.slice(key.indexOf(':') + 1);
   return { kind, key, name, href: `#/${PAGE[kind] ?? 'services'}/${encodeURIComponent(name)}`, code: cs < 0 ? rest : rest.slice(0, cs), why: cs < 0 ? '' : rest.slice(cs + 1) };
 };
-// a gate row of step.gates (pkg/facts ladderGateRow): its fields as a query string, every one written
+// a gate row of ladder.checks (pkg/facts ladderGateRow): its fields as a query string, every one written
 export const gateOfRow = (row: string) => {
   const v = new URLSearchParams(row);
   const s = (k: string) => v.get(k) ?? '';

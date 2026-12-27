@@ -72,7 +72,7 @@
   let stepAt = $state<{ r: Rung; from: string } | null>(null);
   const LX = $derived<MapX | null>(X ?? (G ? { rungs: G.rungs, ladders: G.ladders, gateHolds: M?.gateHolds, toks: [], flat: false } : null));
   const openStep = (r: Rung, from: string) => { stepAt = { r, from }; openDialog({ kind: 'custom', label: `Gates on the way into ${r.name}`, body: stepPanel }); };
-  // (round 3, item 9) a step's gates are the served step.gates of this ladder (data/delivery.ts stepGates)
+  // (round 3, item 9) a step's gates are the served ladder.checks of this ladder (data/delivery.ts stepGates)
   // (a draft of the map, edited here with no live map, draws its own gates)
   const gatesIn = (i: number): StepGatesRead => (!i || !l ? knownGates([]) : X ? stepGates(l.name, path[i - 1], path[i]) : knownGates(l.gates[`${path[i - 1]}>${path[i]}`] ?? []));
   // a fold opens as the panel first draws and then keeps what the person chose: a re-render never closes the one they opened

@@ -51,7 +51,7 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
       expect(step, 'the fixture holds the step').toBeTruthy();
       const k = `${step.namespace}/${step.operation}`;
       vi.spyOn(api, 'deliverySteps').mockImplementation(async (q) => (q.service ? FX.services[q.service].steps : FX.byOp[`${q.namespace}/${q.operation}`]) as never);
-      // the served facts of each step (GET /api/facts, the demo handler's own answers: stage.evaluation, step.*)
+      // the served facts of each step (GET /api/facts, the demo handler's own answers: step.evaluation, step.*)
       vi.spyOn(api, 'facts').mockImplementation(async (q) => {
         const [sv, ev] = (q.object ?? '').split('/');
         // the strip draws a page of the service's environments (service.environments): its Stages' environments here
@@ -71,8 +71,8 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
       expect(homeApprove, 'Home offers Approve where the step does').toBe(step.approve);
 
       // the Stage page
-      // the Stage's served evaluation, from the same demo handlers (GET /api/facts stage.evaluation and stage.targets)
-      const sf = FX.services[svc].stage[env].facts, ev = sf.find((f) => f.key === 'stage.evaluation'), tg = sf.find((f) => f.key === 'stage.targets');
+      // the Stage's served evaluation, from the same demo handlers (GET /api/facts step.evaluation and stage.targets)
+      const sf = FX.services[svc].stage[env].facts, ev = sf.find((f) => f.key === 'step.evaluation'), tg = sf.find((f) => f.key === 'stage.targets');
       const stage = put(ViewStage, { S: stageOf(svc, env, envRead, null, { ev: ev && fromWire(ev as never), tg: tg && fromWire(tg as never) }), steps, route: route(`/stages/${svc}/${env}`) });
       await settle();
       expect(rows(stage), 'the Stage lists the step\'s gates with their results').toEqual(want);
@@ -137,20 +137,20 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
 });
 
 // (convergence round 3, item 15, R11-03) the live map draws each ladder step's gates from the one served list (pkg/facts
-// step.gates, the list the ladder, the decision page, Delivery and Code count): on the demo's own answers every marker
+// ladder.checks, the one ladder-step list the map, the panels and the gate dialog count): on the demo's own answers every marker
 // lists exactly the served gates of its ladder's step, so the map never says 9 gates where the panel says 6.
 import LmMap from '../views/delivery/LmMap.svelte';
 import { scopeKey } from './facts.testkit.ts';
 type FxMore = { board: DeliveryEnvironments; held: { steps: StepEvaluation[] }; blocked: { steps: StepEvaluation[] }; ladderGates: Record<string, { facts: { key: string; known: boolean; total: number; rows: string[] }[] }>; now: { facts: { key: string; known: boolean; total: number; rows: string[] }[] } };
 const FM = FX as unknown as FxMore;
-describe('the live map draws the served step.gates of every ladder step (RC10, round 3)', () => {
+describe('the live map draws the served ladder.checks of every ladder step (RC10, round 3)', () => {
   const M = modelOf(FM.board, FX.inbox, { held: FM.held.steps, blocked: FM.blocked.steps });
   const served = (o: string) => FM.ladderGates[o]?.facts[0];
   const typeOf = (row: string) => new URLSearchParams(row).get('type') ?? '';
   for (const l of M.ladders) {
     it(`${l.name}: each step's marker lists the served gates`, async () => {
       vi.spyOn(api, 'facts').mockImplementation(async (q) => ({ facts: (q.keys ?? '').split(',').map((key) => {
-        const f = key === 'step.gates' ? served(q.object ?? '') : FM.now.facts.find((x) => x.key === key && !q.object);
+        const f = key === 'ladder.checks' ? served(q.object ?? '') : FM.now.facts.find((x) => x.key === key && !q.object);
         return f ? { ...f, key, scope: {}, asOf: '' } : { key, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' };
       }) }) as never);
       const d = put(LmMap, { X: { rungs: M.rungs, ladders: [l], toks: M.toks, flat: false }, F: null, ongate: () => {} });

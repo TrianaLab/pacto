@@ -95,7 +95,7 @@ export const SHELL_FACTS = {
   'step.checksAccepted': { served: true, scope: 'object', read: 'facts', what: 'a step\'s gates a person accepted past' },
   'step.checksPassing': { served: true, scope: 'object', read: 'facts', what: 'a step\'s gates that pass' },
   'step.tone': { served: true, scope: 'object', read: 'facts', what: 'a step\'s one tone: warn, wait, unknown or ok' },
-  'ladder.checks': { served: true, scope: 'object', read: 'facts', what: 'release checks on one ladder step (object <ladder>/<from>><to>), each gate once by name' },
+  'ladder.checks': { served: true, scope: 'object', read: 'facts', what: 'release checks on one ladder step (object <ladder>/<from>><to>), each gate once by name, each row the gate\'s record: the one list of a ladder step\'s gates' },
   'ladder.checksPlatform': { served: true, scope: 'object', read: 'facts', what: 'a ladder step\'s release checks the platform map names' },
   'ladder.checksServices': { served: true, scope: 'object', read: 'facts', what: 'a ladder step\'s release checks only the services\' Stages add' },
   'ladder.checksAfter': { served: true, scope: 'object', read: 'facts', what: 'a ladder step\'s gates that judge a release after it lands (verify, soak)' },

@@ -21,7 +21,7 @@ import { toast, toastLive, ui, openDialog, type CodeSpec } from '../../ui.svelte
 import { scopeQuery, homeScope } from './home.ts';
 import { ask, cached, forget, settle } from '../core.ts';
 import { send } from '../write.ts';
-import { refreshFacts, fact, factNow, factSaid, factMore } from '../fact.svelte.ts';
+import { refreshFacts, fact } from '../fact.svelte.ts';
 import { gateOfRow } from '../factRows.ts';
 import { envOrder, envOrderOf } from './envOrder.ts';
 import { live } from '../../../lib/live.svelte.ts';
@@ -123,8 +123,8 @@ export const outcomeTone = (o: Outcome): string => (o === 'verified' ? 'ok' : o 
 export type HEntry = { _muted?: boolean; at: string; text: string; svc: string; env: string; outcome: Outcome; by: string; auto: boolean; ref: string; digest: string; cls: string; href: string; op?: string };
 
 // stepGates (convergence round 3, item 9, RC10): the gates on one ladder step, as the server serves them (pkg/facts
-// step.gates over <ladder>/<from>><to>: the step's gates once per gate a change reads, the platform map's first, those
-// judged after release apart), the one list the map's markers, a node's ports, the ladder and environment panels and a
+// ladder.checks over <ladder>/<from>><to>, the one ladder-step key: the step's gates once per gate a change reads, the
+// platform map's first, those judged after release apart), the one list the map's markers, a node's ports, the ladder and environment panels and a
 // gate's dialog draw. RC60 (lane factunion): the answer is the fact's state, so a step still read or one Pacto cannot tell
 // is never drawn as a step with no gate (a caller that wrote `stepGates(..) ?? []` does not compile, fact.typetest.ts).
 // Nothing here picks a step's gates from another ladder.
@@ -132,7 +132,7 @@ export type StepGatesRead = { state: 'loading' } | { state: 'unknown' } | { stat
 // knownGates: the gates a draft of the platform map holds locally, known by construction
 export const knownGates = (gates: Gate[]): StepGatesRead => ({ state: 'known', gates });
 export function stepGates(ladder: string, from: string, to: string): StepGatesRead {
-  const f = fact('step.gates', { object: `${ladder}/${from}>${to}` });
+  const f = fact('ladder.checks', { object: `${ladder}/${from}>${to}` });
   return f.state === 'known' ? { state: 'known', gates: f.rows.map((r) => { const g = gateOfRow(r); return { ...g, label: gateLabel(g.type, g.rule) }; }) } : { state: f.state };
 }
 // gatesSaid: a step's gates in words, their labels; loading and unknown said as such, never as no gate
@@ -224,7 +224,7 @@ export type Placed = { env: string; cluster: string; version: string };
 // runWord: what runs in one environment, in one word set every view reads (unified audit round 1, U06, RC06): its
 // compliance as a target reports it, else whether its Stage verified it, never "unknown" beside a header that says the
 // Stage verified it, and never "verified" for a version no target reports
-// stageTone: the served stage.evaluation's tone of the Stages into that environment (pkg/facts), 'ok' once they verified it
+// stageTone: the served step.evaluation's tone of the Stages into that environment (pkg/facts), 'ok' once they verified it
 export function runWord(o: { comp: string; stageTone: string }): string {
   if (o.comp && o.comp !== 'Unknown') return complianceWord(o.comp);
   return o.stageTone === 'ok' ? 'verified by its Stage' : 'unknown';
@@ -442,7 +442,7 @@ export function withAsk(toks: Tok[], held: Held[], steps: readonly StepEvaluatio
     const ev = steps.find((s) => !!s.operation && opKey(s.namespace, s.operation) === t.key);
     const rd = ev?.gates?.find((g) => g.type === 'readiness');
     const ask: [string, string][] = [
-      ['Consumers', consumerWords(isRaise(h?.type), h ? consumersOf(h.service ?? '', h.consumers) : null).fact],
+      ['Consumers', consumerWords(isRaise(h?.type), h?.consumers).fact],
       ['Readiness', !ev ? 'Pacto has not evaluated this step yet' : rd ? `${wordOf('gate.result', rd.result, rd.result)}: ${rd.reason || rd.rule}` : 'no readiness gate on this step'],
       ['Waiting for', h ? (h.owners?.length ? `a person in ${h.owners.join(', ')}` : 'a person') : 'a person'],
     ];
@@ -659,39 +659,14 @@ export type DecisionM = {
 export type Refused = { who: string; at: string; code: string };
 
 
-// who calls the service a change moves (convergence round 4, item 12): the consumers the decision names (the server's impact
-// floor), else the fleet's callers, the served service.callers (pkg/facts, its rows and its total): nothing here counts them
-export type Callers = { names: readonly string[]; said: string };
-export async function fleetCallers(svc: string): Promise<Callers | null> {
-  const f = await factNow('service.callers', { object: svc }).catch(() => null);
-  const c = f?.state === 'known' ? { names: f.rows, said: f.total ? `${factSaid(f, 'callers')}${factMore(f, f.rows.length) ? ` (${factMore(f, f.rows.length)} not listed)` : ''}` : '' } : null;
-  callersSeen.set(svc, c);
-  return c;
-}
-// the fleet's callers of each service read so far, so every surface (the board's popover, the decision, its confirm step)
-// says a change's consumers by the one rule (cold test 11 C6: the popover said none while the dialog said 1)
-const callersSeen = new Map<string, Callers | null>();
-// consumersOf: who calls the service a change moves, ONE set (R12-04, RC10): the consumers the change names (its declared
-// impact floor) joined with the fleet's observed callers, so the decision page, its Approve and Reject dialogs and the
-// board say the same consumers; undefined while the callers are read (the surface redraws once they are)
-export function consumersOf(svc: string, named?: readonly string[] | null): Callers | null | undefined {
-  if (svc && !callersSeen.has(svc)) { callersSeen.set(svc, undefined as never); void fleetCallers(svc).then(() => lmRefresh(), () => {}); }
-  const c = svc ? callersSeen.get(svc) : null;
-  // while the callers are read the declared ones are already known: they show, and the callers join them once they land
-  return c === undefined ? (named?.length ? { names: named, said: '' } : undefined) : joinConsumers(named, c);
-}
-// joinConsumers: declared consumers joined with observed callers; null only when neither is known
-export function joinConsumers(named: readonly string[] | null | undefined, c: Callers | null): Callers | null {
-  if (!c && !named?.length) return null;
-  const names = [...new Set([...(named ?? []), ...(c?.names ?? [])])];
-  // the callers' own words ("6 callers (2 not listed)") hold only while the declared ones add no name to them
-  return { names, said: c && names.length === c.names.length ? c.said : '' };
-}
-export function consumerWords(raise: boolean, c: Callers | null | undefined): { fact: string; impact: string } {
+// who a change reaches (RC10): the ONE set the server serves on the step evaluation, the inbox and the changes in flight
+// (pkg/dashboard changeConsumers: the consumers its impact floor names joined with the services the fleet sees calling the
+// service); null when Pacto could not read who calls it. Nothing here joins, reads or counts callers.
+export type Consumers = readonly string[] | null | undefined;
+export function consumerWords(raise: boolean, c: Consumers): { fact: string; impact: string } {
   if (raise) return { fact: 'none change: this raises autonomy only', impact: '' };
-  if (c === undefined) return { fact: 'Pacto is reading who calls it', impact: 'Pacto is reading which services call it.' };
   if (!c) return { fact: 'unknown: Pacto could not read who calls it', impact: 'Pacto could not read which services call it.' };
-  return c.names.length ? { fact: c.names.join(', '), impact: `Called by ${c.said ? `${c.said}: ` : ''}${c.names.join(', ')}.` } : { fact: 'no service calls it', impact: 'No service calls it.' };
+  return c.length ? { fact: c.join(', '), impact: `Called by ${c.join(', ')}.` } : { fact: 'no service calls it', impact: 'No service calls it.' };
 }
 
 
@@ -798,19 +773,19 @@ export const remember = (h: Pending) => { held = [...held.filter((x) => x.namesp
 const parse = (id: string) => { const m = id.match(/^(approve|accept|hold|withdraw|undo):([^/]+)\/(.+)$/); return m ? { verb: m[1], ns: m[2], name: m[3] } : null; };
 
 const GATE_ST: Record<string, string> = { clear: '✓ clear', holding: '⧗ holding', unknown: '? unknown' };
-export function planOf(id: string, callers?: Callers | null): ActionPlan | null {
+export function planOf(id: string): ActionPlan | null {
   const p = parse(id); if (!p) return null;
   const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
   if (!h) return null;
   // the confirm step asks person.may of the team the decision waits on (kit/acting.ts wantOf): a plan naming none reads noowner
-  return decisionPlanOf(p, h, callers);
+  return decisionPlanOf(p, h);
 }
 // ownersSaid is the teams a change is asked of as one owner: person.may answers for any of them (pkg/facts mayOfAny)
 const ownersSaid = (o?: readonly string[] | null) => (o ?? []).map(teamKey).join(',');
-function decisionPlanOf(p: NonNullable<ReturnType<typeof parse>>, h: Pending, callers?: Callers | null): ActionPlan | null {
+function decisionPlanOf(p: NonNullable<ReturnType<typeof parse>>, h: Pending): ActionPlan | null {
   const what = `${h.service}${h.toVersion ? ' ' + h.toVersion : ''}`;
   const to = envOfHeld(h);
-  const cw = consumerWords(isRaise(h.type), callers === undefined ? consumersOf(h.service ?? '', h.consumers) : joinConsumers(h.consumers, callers));
+  const cw = consumerWords(isRaise(h.type), h.consumers);
   const facts: [string, string][] = [['Consumers', cw.fact], ...(isRaise(h.type) && h.question ? [['Evidence', h.question] as [string, string]] : []), ['Environment', to]];
   if (h.owners?.length) facts.push(['Owners', h.owners.join(', ')]);
   // a placement says whose approvals it waits for: the promoter's question, else its teams
@@ -870,7 +845,7 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   const p = parse(id);
   if (p?.verb === 'withdraw') return withdrawPlan(await read(p.ns, p.name).catch(() => null));
   const h = p && held.find((x) => x.namespace === p.ns && x.name === p.name);
-  const planned = planOf(id, h?.service ? await fleetCallers(h.service) : undefined);
+  const planned = planOf(id);
   if (!planned || !p) return planned;
   if (h && !decisionRecord({ type: h.type ?? '', svc: '', env: '' }).moves && !isRaise(h.type)) {
     const op = (await read(p.ns, p.name).catch(() => null))?.operation;

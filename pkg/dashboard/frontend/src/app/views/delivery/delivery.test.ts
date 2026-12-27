@@ -19,7 +19,7 @@ import DlvHistoryView, { PROMOTIONS, PROMOTION_ACTS } from './DlvHistoryView.sve
 import type { DeliveryEnvironments, DeliveryInbox } from '../../../lib/api.ts';
 import type { Route } from '../../router.ts';
 import { fromWire } from '../../data/fact.svelte.ts';
-// a served stage fact's rows (stage.evaluation, stage.targets) as the client holds it
+// a served stage fact's rows (step.evaluation, stage.targets) as the client holds it
 const W = (rows: string[]) => fromWire({ key: '', total: rows.length, known: true, rows, unit: '', scope: {}, asOf: '' });
 
 // a gate as the environments read serves it, with the list it is drawn in (SegmentGate.group): no block, so the services'
@@ -51,7 +51,7 @@ const ENV = {
   temporary: [{ name: 'pr-12-preview', service: 'payments-service', expires: '2026-12-01T09:00:00Z', expired: false }, { name: 'pr-9-preview', service: 'payments-service', expires: '2026-11-29T09:00:00Z', expired: true }],
   pacto: { namespace: 'pacto-system', stages: [{ environment: 'prod', service: 'pacto-dashboard', version: '5.0.0', verified: true }] },
 } as unknown as DeliveryEnvironments;
-// the Stage evaluation the server serves for payments-service in prod over ENV's rows (pkg/facts stage.evaluation and
+// the Stage evaluation the server serves for payments-service in prod over ENV's rows (pkg/facts step.evaluation and
 // stage.targets, TestStageEvaluation): eu-prod verified, staging-west unread, so the environment reads unknown, set by it
 const PAY_PROD = {
   ev: W(['found=true&tone=unknown&bad=pay%2Fpay-prod-w&frozen=false&running=&held=0']),
@@ -594,11 +594,11 @@ describe('Delivery pages', () => {
   it('draws Now in order: To decide beside the ladders live, then Moving now, gates on their steps and chips', async () => {
     // the served row is the decision's operation (namespace/name, then its service, version and environment)
     // (round 3, items 7 and 9) Moving now is the served delivery.moving and its rows; the ladders heading the served ladders;
-    // a step's gates the served step.gates
+    // a step's gates the served ladder.checks
     const gr = (type: string, state: string) => new URLSearchParams({ type, state, rule: type, platform: 'true', stages: '2', holds: '0', group: 'platform' }).toString();
     serveFacts({ 'todo.decide': { total: 1, known: true, rows: ['pay/payments-promote-2 payments-service 1.5.0 prod'], unit: 'decision' }, 'delivery.temporary': { total: 2, known: true, rows: ['preview-a', 'preview-b'], unit: 'temporary environment' },
       'delivery.moving': { total: 1, known: true, rows: ['ord/orders-promote-1'], unit: 'change' }, 'delivery.waiting': { total: 0, known: true, rows: [], unit: 'change' }, ladders: { total: 2, known: true, rows: ['dev → staging → prod', 'dev → data → prod'], unit: 'ladder' },
-      'step.gates|||||dev → staging → prod/staging>prod': { total: 2, known: true, rows: [gr('readiness', 'clear'), gr('person', 'unknown')], unit: 'gate' } });
+      'ladder.checks|||||dev → staging → prod/staging>prod': { total: 2, known: true, rows: [gr('readiness', 'clear'), gr('person', 'unknown')], unit: 'gate' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
     await settle();
     expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);
@@ -718,7 +718,8 @@ describe('Delivery pages', () => {
   });
 
   it('a finished step hands over in its figure, and After Approve says the impact in its own sentence (cold test 4 C2)', async () => {
-    const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null);
+    // who it reaches is the inbox item's served set (RC10), never the plan's floor read here
+    const D = decisionOf(OP, modelOf(ENV, INBOX), ENV, null, { item: INBOX.held![0] });
     app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
     await settle();
     expect(document.querySelector('#da-h + p')!.textContent).toBe('Approve sends in 10 s, even if you leave, with Undo until then. Called by orders-service. See in Audit log');
@@ -1047,15 +1048,15 @@ it('History asks for the action the recorder writes for a promotion', async () =
   expect(PROMOTION_ACTS).toContain(promote);
 });
 
-// (convergence round 3, item 9, RC10) a step's gates are the served step.gates rows, decoded as the server wrote them: the
+// (convergence round 3, item 9, RC10) a step's gates are the served ladder.checks rows, decoded as the server wrote them: the
 // map, a node's ports and the panels draw this one list, never a step's gates picked from another ladder or deduped here
 import { stepGates } from '../../data/delivery.ts';
 import { settle as settleFacts } from '../../data/facts.testkit.ts';
-describe('stepGates reads the served step.gates', () => {
+describe('stepGates reads the served ladder.checks', () => {
   it('decodes each row the server serves for the step, in its order; read and unknown are states, never no gate (RC60)', async () => {
     const row = (v: Record<string, string>) => new URLSearchParams(v).toString();
     const spy = serveFacts({
-      'step.gates|||||main/staging>prod': { total: 2, known: true, unit: 'gate', rows: [row({ type: 'readiness', platform: 'true', state: 'holding', rule: 'readiness of at least 70', stages: '2', holds: '1', block: 'rd', group: 'platform' }), row({ type: 'person', platform: 'false', state: 'clear', rule: 'A person approves', stages: '1', holds: '0', group: 'services' })] },
+      'ladder.checks|||||main/staging>prod': { total: 2, known: true, unit: 'gate', rows: [row({ type: 'readiness', platform: 'true', state: 'holding', rule: 'readiness of at least 70', stages: '2', holds: '1', block: 'rd', group: 'platform' }), row({ type: 'person', platform: 'false', state: 'clear', rule: 'A person approves', stages: '1', holds: '0', group: 'services' })] },
     });
     expect(stepGates('main', 'staging', 'prod')).toEqual({ state: 'loading' });
     await settleFacts();
