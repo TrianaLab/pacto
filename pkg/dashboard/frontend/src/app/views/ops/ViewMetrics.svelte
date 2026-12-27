@@ -3,7 +3,7 @@
   import { figAttrs } from '../../data/figures.ts';
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
-  import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { fact } from '../../data/facts.registry.ts';
   import { homeScope } from '../../data/shell/home.ts';
   import { WINDOW_OF, factSeconds } from '../../data/metrics.ts';
   import type { Fact } from '../../data/fact.svelte.ts';
@@ -177,7 +177,7 @@
       <Fig question="How long from publish to promotion?" answer="Dot at the median, line to the 90th percentile, in hours.">
         {#if envs.length}<div class="dl">{#each envs as e (e.environment)}{@const p50 = e.leadTime.p50Seconds!}{@const p90 = e.leadTime.p90Seconds!}<div class="dlr" data-ent="cl:{e.environment}"><span>{e.environment}</span><span class="dlt" title="{e.environment}: median {hours(p50)} h, 90th percentile {hours(p90)} h"><i class="ln2" style="left:{(p50 / emax) * 100}%;width:{((p90 - p50) / emax) * 100}%"></i><i class="dot2" style="left:{(p50 / emax) * 100}%"></i></span><span class="more">{hours(p50)} h · {hours(p90)} h</span></div>{/each}<div class="dlr ax"><span></span><span class="dlt axis"><b style="left:0">0</b><b style="left:50%">{hours(emax / 2)}{'\u00a0'}h</b><b style="left:100%">{hours(emax)}{'\u00a0'}h</b></span><span></span></div></div>{:else}<p class="empty">No promotion joined a publish record in this window, so lead time is unknown.</p>{/if}
       </Fig>
-      <Fig question="Changes stopped before they reached consumers" answer={FB?.state === 'known' ? `${fmt(FB.total)} stopped ${windowWords(w)}${FCP ? `, before they reached ${factSaid(FCP)}` : ''}; the weeks with a stop.` : FB?.state === 'loading' ? 'Reading the changes stopped…' : 'Unknown: Pacto read no gate verdict.'}>
+      <Fig question="Changes stopped before they reached consumers" answer={FB?.state === 'known' ? `The weeks with a stop ${windowWords(w)}, each opening the changes it stopped; Changes stopped above counts them.` : FB?.state === 'loading' ? 'Reading the changes stopped…' : 'Unknown: Pacto read no gate verdict.'}>
         {#if wk.some((x) => x.b)}<ol class="bars hb">{#each wk as x (x.i)}{#if x.b}<li><a href={runsHref({ window: w, week: x.i, verdict: 'blocked' })}>{labels[x.i]}</a><span class="bar"><i style="inline-size:{(x.b / Math.max(1, ...wk.map((y) => y.b))) * 100}%"></i></span><span class="v">{x.b}</span></li>{/if}{/each}</ol>{:else}<p class="empty">No change was stopped in the last {w} days.</p>{/if}
         {#if FUV?.state === 'known' && FUV.total}<p class="more" data-cant="1" {...figAttrs('metric.unverified')}>Couldn't check <FactFig f={FUV} bare />: <a href={runsHref({ window: w, verdict: 'unverified' })}>see which</a></p>{/if}
       </Fig>

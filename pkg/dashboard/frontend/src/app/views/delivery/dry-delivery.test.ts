@@ -11,7 +11,7 @@ import MapReview from '../arrives/MapReview.svelte';
 import { session } from '../../../lib/session.svelte.ts';
 import { ladderHref, targetWhy } from './delivery.ts';
 import { envHref } from '../../kit/kit.ts';
-import { gateName, GATE_WORDS, MAP_WORDS, NEW_LADDER } from '../../kit/vocab.ts';
+import { gateName, MAP_WORDS, NEW_LADDER } from '../../kit/vocab.ts';
 import { PAL_ACTIONS } from '../../palette.ts';
 import { gateLabel } from '../../data/api/delivery.ts';
 import * as drafts from '../../data/draftStore.ts';
@@ -116,7 +116,7 @@ describe('gates: one step view, every gate editable, one name per type (P5, P6, 
     expect(gateName('progressive')).toBe(gateName('waves'));
     expect(gateName('budget')).toBe(gateName('waves'));
     expect(gateName('approval')).toBe(gateName('person'));
-    expect(gateLabel('person')).toBe(GATE_WORDS.person.short);
+    expect(gateLabel('person')).toBe('approval');
     expect(src('views/arrives/BuildPath.svelte')).not.toMatch(/Who approves what|'Production gate'|GATE_N/);
     expect(src('views/delivery/GateRule.svelte')).not.toMatch(/\['progressive', 'Progressive'\]/);
     expect(src('views/delivery/ViewStage.svelte')).not.toContain('>Error budget: {S.budget}');

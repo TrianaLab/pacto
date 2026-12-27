@@ -31,7 +31,7 @@ import { localStamp, localTime, plural, decisionHref, short, complianceWord } fr
 import { actorWord } from '../../../lib/format.ts';
 import { decisionRecord, kindPlan, whoDecides } from '../flows/decisionKind.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
-import { GATE_WORDS, NOTHING_TO_UNDO, WHO_APPROVES } from '../../kit/vocab.ts';
+import { NOTHING_TO_UNDO, WHO_APPROVES } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds, draftAsked } from './drafts.ts';
 import { approvalLine } from '../approvalRule.ts';
 
@@ -153,13 +153,15 @@ export function stepGates(ladder: string, from: string, to: string): StepGatesRe
 // gatesSaid: a step's gates in words, their labels; loading and unknown said as such, never as no gate
 export const gatesSaid = (g: StepGatesRead) => (g.state === 'loading' ? '…' : g.state !== 'known' ? 'gates unknown' : g.gates.map((x) => x.label).join(', ') || 'no gate');
 
+// SHORT: each gate kind's short label, read by gateLabel alone (a gate carries its label: no page words it from its type)
+const SHORT: Record<string, string> = { check: 'check', impact: 'impact', readiness: 'readiness', person: 'approval', vuln: 'vulnerabilities', waves: 'rollout', budget: 'rollout', verify: 'verify', soak: 'soak', policy: 'policy', window: 'window', external: 'external', runtime: 'runtime' };
 // The gate's short label: the words (check, impact, readiness 70, soak 2h, person, budget, waves), from the threshold the
 // server serves (RC10, never its rule's words); the budget's minimum and the number of waves stay in the gate's dialog.
 export function gateLabel(type: string, th?: Threshold): string {
   // the minimum the Stages' contracts declare, or the range they span
   if (type === 'readiness' && th?.minScore != null) return `readiness ${th.minScore}${th.maxScore != null ? '–' + th.maxScore : ''}`;
   if (type === 'soak' && th?.window) return `soak ${th.window}`;
-  return GATE_WORDS[type]?.short ?? type;
+  return SHORT[type] ?? type;
 }
 
 const ORDER = ['unknown', 'held', 'rolling', 'current'] as const;

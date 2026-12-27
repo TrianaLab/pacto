@@ -57,15 +57,16 @@ export const CI_STEP_SAID = "add Pacto's CI step to the repository (Ask an agent
 // One entry per gate type on every surface (#600 M15l): keyed by the type a step draws, and the gate block types that draw
 // as one of them (approval as person, vulnerability as vuln, progressive as waves). short is the chip a step shows; name
 // is the gate's name in the Create a gate form, on the Build map and its list, in the gate panel, on a Stage and a service.
-export const GATE_WORDS: Record<string, { short: string; name: string }> = {
-  check: { short: 'check', name: 'Contract check' }, impact: { short: 'impact', name: 'Impact check' },
-  readiness: { short: 'readiness', name: 'Readiness minimum' }, person: { short: 'approval', name: 'Approval' },
-  vuln: { short: 'vulnerabilities', name: 'Vulnerability check' },
+// a gate kind's name; its short label is the served gate's label (data/api/delivery.ts gateLabel, the one place that words it)
+export const GATE_WORDS: Record<string, { name: string }> = {
+  check: { name: 'Contract check' }, impact: { name: 'Impact check' },
+  readiness: { name: 'Readiness minimum' }, person: { name: 'Approval' },
+  vuln: { name: 'Vulnerability check' },
   // R12-22 (RC42): one name per gate kind: the waves and the error budget are one Progressive rollout, never three names
-  waves: { short: 'rollout', name: 'Progressive rollout' }, budget: { short: 'rollout', name: 'Progressive rollout' },
-  verify: { short: 'verify', name: 'Verification' }, soak: { short: 'soak', name: 'Soak time' },
-  policy: { short: 'policy', name: 'Policy' }, window: { short: 'window', name: 'Change window' },
-  external: { short: 'external', name: 'External check' }, runtime: { short: 'runtime', name: 'Runtime match' },
+  waves: { name: 'Progressive rollout' }, budget: { name: 'Progressive rollout' },
+  verify: { name: 'Verification' }, soak: { name: 'Soak time' },
+  policy: { name: 'Policy' }, window: { name: 'Change window' },
+  external: { name: 'External check' }, runtime: { name: 'Runtime match' },
 };
 // the type a step draws for a gate block type (policy.schema.json): the same table the server's gateBlockTypes holds
 export const DRAWN_AS: Record<string, string> = { approval: 'person', vulnerability: 'vuln', vulnerabilities: 'vuln', progressive: 'waves' };

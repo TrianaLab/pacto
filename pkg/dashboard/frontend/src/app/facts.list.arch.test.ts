@@ -123,7 +123,7 @@ export function listPropsOf(src: string): Set<string> {
 const fixed = (src: string) => /^\(*\[/.test(src.trim());
 // the caption a container's body answers to: a Fold's summary, a Fig's answer
 const CAPTION = new Set(['summary', 'answer']);
-const isHeading = (x: N) => x.type === 'RegularElement' && /^h[1-6]$/.test(x.name as string);
+const isHeadingEl = (x: N) => x.type === 'RegularElement' && /^h[1-6]$/.test(x.name as string);
 const attrKey = (code: string, e: N): string => {
   const v = (e.attributes as N[]).find((a) => a.type === 'Attribute' && a.name === 'k')?.value as N | N[] | true | undefined;
   return Array.isArray(v) ? (v[0].type === 'Text' ? `'${String(v[0].data)}'` : text(code, v[0].expression as N)) : v && v !== true ? text(code, (v as N).expression as N) : '';
@@ -140,6 +140,9 @@ export function listOffences(f: string, src: string, lists: Map<string, Set<stri
   const { ast, code } = tree(f, src);
   const defs = defsOf(code, ast);
   const out: string[] = [];
+  // a heading is any element that renders as one: an h1 to h6, or a <svelte:element this={x}> whose x is only ever one
+  // (subH = place === 'card' ? 'h4' : 'h3')
+  const isHeading = (x: N) => isHeadingEl(x) || (x.type === 'SvelteElement' && ((t) => { const d = defs.get(t) ?? t, lits = [...d.matchAll(/(?:^|[?:(]\s*)'([^']*)'/g)].map((m) => m[1]); return lits.length > 0 && lits.every((l) => /^h[1-6]$/.test(l)); })(text(code, x.tag as N).trim()));
   // a fact read with a page of its rows (rows: in its scope, kit/FactList's own read) is that page; any other read is the
   // server's default page, which a list under its figure must not draw unpaged
   const factNames = new Set([...defs].filter(([, v]) => /(?<![\w$])fact\(/.test(v) && !/\brows:/.test(reads(v, defs, '', 2))).map(([k]) => k));

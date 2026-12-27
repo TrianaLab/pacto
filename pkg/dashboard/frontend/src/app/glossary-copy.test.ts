@@ -1,6 +1,7 @@
 // One glossary record (W29, RC42): a screen names each setting and action by the glossary's term (kit/vocab.ts LEXICON),
 // never by a synonym a person may search with (SYNONYMS, each an alias of its term). This walks the copy of every
 // component (its markup outside script and style, and the strings it renders), so a synonym that comes back fails here.
+import { gateLabel } from './data/api/delivery.ts';
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -55,7 +56,7 @@ itG('every marked term and every gate kind is in the Glossary (R12-22)', () => {
   exG([...names].filter((n) => !GL.some((e) => e.t.toLowerCase() === n || e.aka.includes(n)) && !GL.some((e) => n.startsWith(e.t.toLowerCase()))), 'each gate kind name has its entry').toEqual([]);
   for (const w of ['SBOM', 'Member channel', 'Progressive rollout']) exG(GL.filter((e) => e.t === w).length, w).toBe(1);
   // one name per gate kind: its chip says the same word as its name
-  for (const g of Object.values(GATE_WORDS)) if (/rollout/i.test(g.name)) exG(g.short).toBe('rollout');
+  for (const [t, g] of Object.entries(GATE_WORDS)) if (/rollout/i.test(g.name)) exG(gateLabel(t)).toBe('rollout');
 });
 
 // R14-21 (RC42): one record per concept. The Who approves levels are worded by kit/vocab.ts WHO_APPROVES alone: no other
