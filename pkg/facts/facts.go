@@ -756,10 +756,7 @@ func metricBehind(p *stats.Prepared, w stats.Window, name, env string) ([]string
 // check), "<record id> #<n>", over the blocked changes' newest gate records: the stats answer's consumersProtected count
 // and unknown, as a list. A change no impact run judged adds nothing.
 func consumerRows(p *stats.Prepared, w stats.Window, unknown bool, env string) ([]string, *float64, error) {
-	recs, err := p.Behind(stats.Query{Window: w}, "blocked", env)
-	if err != nil {
-		return nil, nil, &Error{err.Error()}
-	}
+	recs, _ := p.Behind(stats.Query{Window: w}, "blocked", env) // ponytail: Behind errs only on a metric name it does not know
 	var rows []string
 	for _, r := range recs {
 		if r.Consumers == nil {
