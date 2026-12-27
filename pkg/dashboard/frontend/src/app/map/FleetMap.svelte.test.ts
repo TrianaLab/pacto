@@ -12,6 +12,7 @@ import { focus, exitFocus, setFocus } from './focus.svelte.ts';
 import { loadFocus } from '../data/api/entity.ts';
 import { measure } from '../kit/focus.ts';
 import { api } from '../../lib/api.ts';
+import { serveFacts } from '../data/facts.testkit.ts';
 import { resetCore } from '../data/core.ts';
 import { att } from '../data/attention.svelte.ts';
 
@@ -35,6 +36,8 @@ beforeEach(() => {
   // the queue beside the map draws the attention model, read from the same attention list the map is given
   resetCore(); att.input = null; att.acted = [];
   vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [item('payments-0'), item('cart', 'warning')] } as never);
+  // the served To do the queue lists (RC02): both problems are the reader's to fix
+  serveFacts({ 'todo.fix': { total: 2, known: true, rows: ['range:payments-0', 'range:cart'], unit: 'problem' }, 'todo.decide': { total: 0, known: true, rows: [], unit: 'decision' }, 'todo.review': { total: 0, known: true, rows: [], unit: 'review' } });
 });
 afterEach(() => { done(); exitFocus(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 

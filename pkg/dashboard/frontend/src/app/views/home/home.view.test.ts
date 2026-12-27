@@ -1,5 +1,6 @@
 // Home on the server's answers (#600, phase M4): the tiles, the answer sentence and the rail read the fleet map and the
 // attention list; a figure the server cannot answer says unknown, never zero or all clear.
+import { servedAll } from '../../../test-served.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import ViewHome from './ViewHome.svelte';
@@ -19,9 +20,9 @@ import { serveFacts, settle } from '../../data/facts.testkit.ts';
 vi.mock('../../data/attention.svelte.ts', async (orig) => ({ ...(await orig<typeof import('../../data/attention.svelte.ts')>()), refreshAttention: vi.fn(async () => {}) }));
 const seed = (a: ProductAttentionList, x: HomeExtra) => {
   att.acted = [];
-  att.input = { agent: false, label: 'the payments team', findings: a.items ?? [], waits: [], drafts: [], ciGap: null,
+  att.input = servedAll({ agent: false, label: 'the payments team', findings: a.items ?? [], waits: [], drafts: [], ciGap: null,
     decisions: decisionsOf(x.inflight && { decisions: x.inflight.decisions.map((d) => ({ namespace: d.act.split(':')[1].split('/')[0], name: d.name, service: d.service, stage: 'production', type: 'delivery.pacto.trianalab.io/promote', mayDecide: d.mayDecide, question: d.why })) as never }, null),
-    known: { decide: !!x.inflight, fix: true } };
+    known: { decide: !!x.inflight, fix: true } });
 };
 
 const none: HomeExtra = { inflight: null, wins: null, externals: null, teams: [], clusters: null };

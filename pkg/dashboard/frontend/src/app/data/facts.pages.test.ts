@@ -13,6 +13,7 @@ import { mapAnswer } from '../../lib/fleetMap/testkit.ts';
 import { ownerModel, domainModel } from './api/entity.ts';
 import { serveFacts, settle, type Served } from './facts.testkit.ts';
 import golden from './testdata/facts-demo.json';
+import { teamKey } from '../../lib/team.ts';
 import demoMap from './testdata/map-demo.json';
 
 const served = golden as unknown as Served;
@@ -22,15 +23,17 @@ const scoped = (key: string, at: 'team' | 'domain') => Object.entries(served).fi
 // the demo's real fleet map groups (testdata/map-demo.json, GET /api/fleet/map by team and by domain, kept current by examples/demo
 // TestFactsGolden): no number is seeded, so a ✕ or ▲ Home draws from the map is held to the served fact of its scope
 type DemoGroup = { key: string; label: string; kind: string; services: number; attention: { errors: number; warnings: number } };
-const around = (by: 'team' | 'domain', key: string) => { const all = realGroups(by); return [all.find((g) => g.key === key)!, ...all.filter((g) => g.key !== key).slice(0, 4)].filter(Boolean); };
+const around = (by: 'team' | 'domain', key: string) => { const all = realGroups(by); return [all.find((g) => same(g.key, key))!, ...all.filter((g) => !same(g.key, key)).slice(0, 4)].filter(Boolean); };
 const realGroups = (by: 'team' | 'domain') => (demoMap as Record<string, DemoGroup[]>)[by].map((g) => ({ ...g, inferred: 0, x: 0, y: 0, r: 10, match: {}, attention: { ...g.attention, info: 0, worst: [] } }));
 let app: ReturnType<typeof mount> | null = null;
 afterEach(() => { if (app) unmount(app); app = null; document.body.innerHTML = ''; });
 // the error figure a page draws: Home's row by its data-fact span, a page header by its verdict or its ✕
-const homeRow = (key: string) => { const label = realGroups('team').concat(realGroups('domain')).find((g) => g.key === key)?.label || key; const a = document.querySelector(`#map-list li a[data-ent$=":${label}"]`) as HTMLElement | null; return a?.closest('li')?.querySelector('[data-fact="services.error"]')?.textContent?.match(/✕\s*(\d+)/)?.[1] ?? (a ? '0' : null); };
+// RC38: a team key names its team in every spelling (team:checkout-team is the group team:checkout), as the server reads it
+const same = (a: string, b: string) => a === b || (a.startsWith('team:') && b.startsWith('team:') && teamKey(a.slice(5)) === teamKey(b.slice(5)));
+const homeRow = (key: string) => { const label = realGroups('team').concat(realGroups('domain')).find((g) => same(g.key, key))?.label || key; const a = document.querySelector(`#map-list li a[data-ent$=":${label}"]`) as HTMLElement | null; return a?.closest('li')?.querySelector('[data-fact="services.error"]')?.textContent?.match(/✕\s*(\d+)/)?.[1] ?? (a ? '0' : null); };
 
 // the lists are pages of the served teams.attention and domains.attention rows (kit/FactList): page until the row is drawn
-const pagedTo = async (key: string, page: string, base: string) => { for (let p = 1; p <= 8 && !document.querySelector(`#map-list li a[data-ent$=":${realGroups('team').concat(realGroups('domain')).find((g) => g.key === key)?.label || key}"]`); p++) { location.hash = `${base}&${page}=${p}`; await settle(); } };
+const pagedTo = async (key: string, page: string, base: string) => { for (let p = 1; p <= 8 && !document.querySelector(`#map-list li a[data-ent$=":${realGroups('team').concat(realGroups('domain')).find((g) => same(g.key, key))?.label || key}"]`); p++) { location.hash = `${base}&${page}=${p}`; await settle(); } };
 describe('one key, one number on every page (R11-01)', () => {
   const teams = scoped('services.error', 'team');
   const domains = scoped('services.error', 'domain');

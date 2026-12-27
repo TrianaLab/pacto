@@ -1,7 +1,10 @@
 // Home's preview to-do (#452 Lane M item 12): a ready preview asks its requester to try it, then publish or discard it;
 // under an hour left it reminds them it ends; it opens the canvas in Preview.
 import { describe, it, expect } from 'vitest';
-import { attentionOf, canvasHref, newTodoNote, keepKnown } from './attention.svelte.ts';
+import { attentionOf as attentionOfServed, canvasHref, newTodoNote, keepKnown } from './attention.svelte.ts';
+import { servedAll, type AttRead } from '../../test-served.ts';
+// the model is handed the rows the server serves for what it read (src/test-served.ts)
+const attentionOf = (i: AttRead) => attentionOfServed(servedAll(i));
 import { previewItem, previewRow } from './previewTodo.ts';
 // the rows the To do lists and counts (the served todo.* facts count the same rows on the server: pkg/facts todoAll)
 const total = (A: { viewOnly?: boolean; known: { decide: boolean; fix: boolean }; items: { newer?: string }[] } | null | undefined): number | null => (!A ? null : A.viewOnly ? 0 : A.known.decide && A.known.fix ? A.items.filter((x) => !x.newer).length : null);
@@ -20,9 +23,11 @@ describe('preview to-do', () => {
   });
   it('keeps the preview to-dos when the delivery read misses, so the count never flips (cold test 5, C7)', () => {
     const it0 = previewItem({ name: 'preview-ab12', service: 'payments', from: 'staging', ready: true, ttlLeft: 7200 })!;
-    const prev = { ...base, previews: [it0], known: { decide: true, fix: true } };
-    expect(total(attentionOf(keepKnown(prev, { ...base, previews: [], known: { decide: false, fix: true } })))).toBe(1);
-    expect(total(attentionOf(keepKnown(prev, { ...base, previews: [], known: { decide: true, fix: true } }))), 'an answered read moves it').toBe(0);
+    const prev = servedAll({ ...base, previews: [it0], known: { decide: true, fix: true } });
+    // the read that missed served no Review rows either (null), so the last poll's stay with its previews
+    const missed = servedAll({ ...base, previews: [], known: { decide: false, fix: true } });
+    expect(total(attentionOf(keepKnown(prev, { ...missed, served: { ...missed.served, review: null } })))).toBe(1);
+    expect(total(attentionOf(keepKnown(prev, servedAll({ ...base, previews: [], known: { decide: true, fix: true } })))), 'an answered read moves it').toBe(0);
   });
   it('asks the requester of a ready preview to try it, with the way back to the service builder', () => {
     const it0 = previewItem({ name: 'preview-ab12', service: 'payments', from: 'staging', ready: true, ttlLeft: 7200 });

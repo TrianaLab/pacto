@@ -6,8 +6,11 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import TodoRail from '../kit/TodoRail.svelte';
 import HomeLead from '../views/home/HomeLead.svelte';
-import { att, attention, badge, attentionOf, deliverHref, decisionsOf, draftsOf, markActed, nextOf, partOf, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
+import { att, attention, badge, attentionOf as attentionOfServed, deliverHref, decisionsOf, draftsOf, markActed, nextOf, partOf, todoOf, teamLabel, keepKnown, type AttInput } from './attention.svelte.ts';
 import { draftHref } from './api/drafts.ts';
+import { servedAll, type AttRead } from '../../test-served.ts';
+// every case hands the model the rows the server serves for what it read (src/test-served.ts), unless it says otherwise
+const attentionOf = (i: AttRead) => attentionOfServed(servedAll(i));
 // the rows the To do lists and counts (the served todo.* facts count the same rows on the server: pkg/facts todoAll)
 const total = (A: { viewOnly?: boolean; known: { decide: boolean; fix: boolean }; items: { newer?: string }[] } | null | undefined): number | null => (!A ? null : A.viewOnly ? 0 : A.known.decide && A.known.fix ? A.items.filter((x) => !x.newer).length : null);
 
@@ -45,14 +48,14 @@ async function inputOf(w: World, person: (typeof PERSONAS)[number], teams: strin
   const { waitsOf } = await import('./attention.svelte.ts');
   const inScope = (team: string) => !teams || teams.includes(team);
   const svcTeam = new Map(w.svcs.map((s) => [s.name, s.team]));
-  return {
+  return servedAll({
     agent: person.agent, label: teams ? teamLabel(teams) : 'all teams',
     findings: w.findings.filter((f) => inScope(f.entity.owner)) as never,
     waits: waitsOf(w.blocked.filter((b) => inScope(svcTeam.get(b.service)!))),
     decisions: decisionsOf({ decisions: w.ops.filter((o) => inScope(o.team)).map((o) => ({ ...o, mayDecide: o.assignee === person.name })) as never }, { held: w.ops.filter((o) => o.assignee === person.name) as never }),
     drafts: draftsOf({ drafts: w.drafts } as never, draftHref),
     ciGap: { n: w.ci, names: [] },
-  };
+  });
 }
 // every surface's number for one input, as each draws it
 function surfaces(input: AttInput, team: AttInput) {
@@ -263,9 +266,12 @@ describe('the one attention count', () => {
   it('V03: a view-only person is counted nothing and never told a decision waits for them', () => {
     const dec = { key: 'p/a', svc: 'pay', ver: '1.9.0', env: 'prod', type: PROMOTE, title: 't', why: '', href: '#/d', acts: [['approve:p/a', 'Approve']] as [string, string][] };
     const f = { code: 'X', category: 'readiness', severity: 'error', service: 'pay', summary: 'low', entity: { key: 'service:pay', kind: 'service', label: 'pay', owner: 'payments' } };
-    const A = attentionOf({ agent: false, viewOnly: true, label: 'x', findings: [f as never], waits: [], decisions: [dec], drafts: [], ciGap: null })!;
+    // the server serves a view-only reader no decision (todo.decide) and the owners' Fix list (problems.open)
+    const read = servedAll({ agent: false, viewOnly: true, label: 'x', findings: [f as never], waits: [], decisions: [dec], drafts: [], ciGap: null });
+    const A = attentionOf({ ...read, served: { ...read.served, decide: [] } })!;
     expect(total(A)).toBe(0);
     expect(A.decide).toEqual([]);
+    expect(A.fix.map((x) => x.svc)).toEqual(['pay']);
     expect(A.viewOnly).toBe(true);
   });
 
@@ -309,12 +315,12 @@ describe('the one attention count', () => {
 describe('a read that fails keeps the last answer', () => {
   it('keeps the findings, the waiting changes and the CI gap a failed read would drop', () => {
     const f = { severity: 'error', category: 'non-compliant', summary: 's', entity: { key: 'service:a', kind: 'service', label: 'a' }, service: 'a' } as never;
-    const prev: AttInput = { agent: false, label: 't', findings: [f], waits: [], decisions: [], drafts: [], ciGap: { n: 2, names: ['x', 'y'] }, known: { decide: true, fix: true } };
-    const next: AttInput = { ...prev, findings: [], ciGap: null, known: { decide: true, fix: false } };
+    const prev: AttInput = servedAll({ agent: false, label: 't', findings: [f], waits: [], decisions: [], drafts: [], ciGap: { n: 2, names: ['x', 'y'] }, known: { decide: true, fix: true } });
+    const next: AttInput = { ...prev, findings: [], ciGap: null, known: { decide: true, fix: false }, served: { ...prev.served, fix: null } };
     const k = keepKnown(prev, next);
     expect(total(attentionOf(k))).toBe(total(attentionOf(prev)));
     expect(k.known).toEqual({ decide: true, fix: true });
-    const real: AttInput = { ...prev, findings: [], known: { decide: true, fix: true } };
+    const real: AttInput = servedAll({ ...prev, served: undefined, findings: [], known: { decide: true, fix: true } });
     expect(total(attentionOf(keepKnown(prev, real))), 'an answered read moves the count').toBe(total(attentionOf(prev))! - 1);
   });
 });

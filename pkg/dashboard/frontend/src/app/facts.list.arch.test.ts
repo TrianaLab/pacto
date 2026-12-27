@@ -134,11 +134,18 @@ export function listOffences(f: string, src: string, lists: Map<string, Set<stri
   // pageOf: whether a list iterates one page of a figure's own fact (a fact() of one of its keys read with offset and rows,
   // as FactList reads it) and the component draws that page's Pager: the rows the figure counts, paged, in a layout the
   // component keeps (a To do's keyboard order across its three lists)
-  const keyOf = (src: string) => /(?<![\w$])fact\(\s*\(*\s*'([^']+)'/.exec(src)?.[1];
+  // the key a fact() reads, as written: a literal ('todo.fix') or the one binding that names it (FIX, the reader's Fix fact)
+  const keyOf = (src: string) => {
+    const at = /(?<![\w$])fact\(/.exec(src);
+    if (!at) return undefined;
+    let depth = 0, i = at.index + at[0].length;
+    for (const start = i; i < src.length; i++) { const c = src[i]; if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) { if (!depth) return src.slice(start, i).trim(); depth--; } else if (c === ',' && !depth) return src.slice(start, i).trim(); }
+    return undefined;
+  };
   const pager = /<Pager\b/.test(code);
   const pageOf = (src: string, Xs: string[]) => {
     const r = reads(src, defs, '', 4);
-    return pager && /\boffset:/.test(r) && /\brows:/.test(r) && /\.rows\b/.test(r) && Xs.some((X) => { const k = keyOf(reads(X, defs, '')); return !!k && r.includes(`fact('${k}'`); });
+    return pager && /\boffset:/.test(r) && /\brows:/.test(r) && /\.rows\b/.test(r) && Xs.some((X) => [keyOf(reads(X, defs, '')), keyOf(defs.get(X) ?? '')].some((k) => !!k && r.includes(`fact(${k}`)));
   };
   // judge: the lists in nodes, under a figure drawing Xs
   const judge = (nodes: N[], Xs: string[], what: string) => {
@@ -239,6 +246,8 @@ describe('fact readers (RC12, RC13, RC60)', () => {
     expect(listOffences('x/ViewDomain.svelte', `<script lang="ts">const TA = $derived(fact('teams.attention'));</script><Fold title="Teams" summary={factSaid(TA)}><FactList k="teams.attention">{#snippet list(rows)}<Treemap items={rows} />{/snippet}</FactList></Fold>`, lists), 'the figure\'s own rows, paged').toEqual([]);
     // a page of the figure's own key, read with offset and rows, under its Pager (a To do's three lists)
     expect(listOffences('x/A.svelte', `<script lang="ts">const F = $derived(fact('todo.fix', sc)); const Fp = $derived(fact('todo.fix', { ...sc, offset: 0, rows: 3 })); const v = $derived(Fp.state === 'known' ? Fp.rows : []);</script><h3>Fix <FactFig f={F} /></h3><ol>{#each v as x (x)}<li>{x}</li>{/each}</ol><Pager k="p" n={3} per={3} p={1} label="x" />`)).toEqual([]);
+    expect(listOffences('x/A.svelte', `<script lang="ts">const K = $derived(k()); const F = $derived(fact(K, sc)); const Fp = $derived(fact(K, { ...sc, offset: 0, rows: 3 })); const v = $derived(Fp.state === 'known' ? Fp.rows : []);</script><h3>Fix <FactFig f={F} /></h3><ol>{#each v as x (x)}<li>{x}</li>{/each}</ol><Pager k="p" n={3} per={3} p={1} label="x" />`), 'one key binding read whole and paged').toEqual([]);
+    expect(listOffences('x/A.svelte', `<script lang="ts">const F = $derived(fact(K, sc)); const Fp = $derived(fact(J, { ...sc, offset: 0, rows: 3 })); const v = $derived(Fp.state === 'known' ? Fp.rows : []);</script><h3>Fix <FactFig f={F} /></h3><ol>{#each v as x (x)}<li>{x}</li>{/each}</ol><Pager k="p" n={3} per={3} p={1} label="x" />`), 'a page of another key binding').toHaveLength(1);
     expect(listOffences('x/A.svelte', `<script lang="ts">const FA = $derived(fact('x'));</script><h2>Ok <FactFig f={FA} /></h2><FactList k="x">{#snippet list(rows)}{#each rows as r (r)}<i>{r}</i>{/each}{/snippet}</FactList>`)).toEqual([]);
     expect(listOffences('x/A.svelte', `<script lang="ts">const FA = $derived(fact('y'));</script><h2>No <FactFig f={FA} /></h2><FactList k="x" />`), 'a FactList of another fact than the heading draws').toHaveLength(1);
     expect(listOffences('x/A.svelte', `<h2>Said {factSaid(S)}</h2>{#each m.services as v (v)}<i>{v}</i>{/each}`)).toHaveLength(1);

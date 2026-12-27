@@ -6,7 +6,10 @@ import { mount, unmount, flushSync } from 'svelte';
 import { api } from '../../lib/api.ts';
 import { settle, missingSaid, resetCore } from './core.ts';
 import { readRaw, DLV_PART } from './api/delivery.ts';
-import { attentionOf, sumSaid } from './attention.svelte.ts';
+import { attentionOf as attentionOfServed, sumSaid } from './attention.svelte.ts';
+import { servedAll, type AttRead } from '../../test-served.ts';
+// the model is handed the rows the server serves for what it read (src/test-served.ts)
+const attentionOf = (i: AttRead) => attentionOfServed(servedAll(i));
 import { coverageSaid } from './figures.ts';
 import Missing from '../kit/Missing.svelte';
 // the rows the To do lists and counts (the served todo.* facts count the same rows on the server: pkg/facts todoAll)

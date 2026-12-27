@@ -271,11 +271,11 @@ describe('myServices reads the reader\'s own team', () => {
   it('asks the team ownTeam names, and the person only with no team', async () => {
     const { myServices } = await import('./offerings.ts');
     entities.mockResolvedValue(list([{ kind: 'service', key: 'service:pay', label: 'pay' }]));
-    scopeState.teams = ['payments']; scopeState.keys = ['team:payments'];
+    scopeState.mine = [{ label: 'payments', key: 'team:payments' }];
     expect([...(await myServices())!]).toEqual(['pay']);
     expect(entities).toHaveBeenLastCalledWith(expect.objectContaining({ viewScope: 'teams', teams: ownTeam() }));
     expect(ownTeam()).toBe('team:payments');
-    scopeState.teams = []; scopeState.keys = [];
+    scopeState.mine = [];
     await myServices();
     expect(entities).toHaveBeenLastCalledWith(expect.objectContaining({ viewScope: 'me' }));
   });
