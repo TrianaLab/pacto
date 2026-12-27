@@ -38,7 +38,8 @@ const subDrafts = createSubscriber((u) => watchDrafts(u));
 export const setMapPlans = (p: readonly Plan[]) => { if (p === planned) return; planned = p; for (const b of bells) b(); };
 // goneEnvs: each environment the draft deletes, the Stages into it it retires and the placements Pacto wrote for it
 export const goneEnvs = (map: NonNullable<PlatformMap>, d: EdDraft) => map.rungs.filter((r) => !d.envs.some((e) => e.id === r.id)).map((r) => ({ r,
-  stages: Math.max(0, ...map.ladders.flatMap((l) => l.path.flatMap((x, i) => (i && x === r.id ? (l.gates[`${l.path[i - 1]}>${x}`] ?? []).map((g) => g.stages) : [])))),
+  // a gate whose Stages the server did not count leaves the number unknown, never 0 (RC60)
+  stages: ((xs) => (xs.some((x) => x == null) ? undefined : Math.max(0, ...(xs as number[]))))(map.ladders.flatMap((l) => l.path.flatMap((x, i) => (i && x === r.id ? (l.gates[`${l.path[i - 1]}>${x}`] ?? []).map((g) => g.stages) : [])))),
   places: [...new Set([slugName(r.name), ...r.envs.map((t) => slugName(`${r.name}-${t.name}`))])] }));
 // mapPlan (RC46, R11-07): THE planned change of the platform map, every surface's one list: the document's changes (or the
 // typed Code's, as last planned), each retired environment's Stages and offering, and each placement it releases. The

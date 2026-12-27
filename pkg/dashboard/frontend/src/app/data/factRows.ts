@@ -30,8 +30,10 @@ export const findingOfRow = (r: string) => {
 export const gateOfRow = (row: string) => {
   const v = new URLSearchParams(row);
   const s = (k: string) => v.get(k) ?? '';
+  // a count the row does not write (or writes as no number) is absent, unknown, never 0 (RC60)
+  const n = (k: string) => { const x = v.get(k); return x == null || x.trim() === '' || !Number.isFinite(Number(x)) ? undefined : Number(x); };
   // threshold: the gate's figures as the server's fields (pkg/facts GateThreshold, RC10), absent when it declares none
-  return { type: s('type'), state: s('state'), rule: s('rule') as unknown as RuleWords, stages: Number(s('stages')), holds: Number(s('holds')), platform: s('platform') === 'true', group: s('group'), ...(v.get('block') ? { block: s('block') } : {}),
+  return { type: s('type'), state: s('state'), rule: s('rule') as unknown as RuleWords, stages: n('stages'), holds: n('holds'), platform: s('platform') === 'true', group: s('group'), ...(v.get('block') ? { block: s('block') } : {}),
     ...(v.get('threshold') ? { threshold: JSON.parse(s('threshold')) as components['schemas']['Facts.GateThreshold'] } : {}) };
 };
 // an entity row: its key (an offering's, a golden path's, a found release's), and the name its last part gives
@@ -49,10 +51,38 @@ export const keyedRow = (r: string) => {
 // rowKeys: the first word of every row of the facts given, once all of them are known (null until then): the set a
 // drawing keeps its items to (a membership, never a list of its own)
 export const rowKeys = (...fs: Fact[]): Set<string> | null => (fs.every((f) => f.state === 'known') ? new Set(fs.flatMap((f) => (f.state === 'known' ? f.rows.map((r) => keyedRow(r).key) : []))) : null);
+// an exception row of security.exceptions (pkg/facts security): "<service>|<advisory id>"
+export const exceptionOfRow = (r: string) => {
+  const at = r.indexOf('|');
+  return { svc: at < 0 ? r : r.slice(0, at), id: at < 0 ? '' : r.slice(at + 1) };
+};
+// a draft row of drafts.pending and drafts.review: "<id> <kind> <name>"
+export const draftOfRow = (r: string) => {
+  const { key, rest } = keyedRow(r), sp = rest.indexOf(' ');
+  return { id: key, kind: sp < 0 ? rest : rest.slice(0, sp), name: sp < 0 ? '' : rest.slice(sp + 1) };
+};
+// a claim row of service.claims: "<offering>\t<phase>\t<tone>\t<word>"
+export const claimOfRow = (r: string) => {
+  const [offering = '', phase = '', tone = '', word = ''] = r.split('\t');
+  return { offering, phase, tone, word };
+};
+// a version row of service.versionStates: "<version>\t<state>\t<environments, comma-separated>"
+export const versionOfRow = (r: string) => {
+  const [v = '', state = '', envs = ''] = r.split('\t');
+  return { v, state, envs: envs ? envs.split(',') : [] };
+};
+// an accepted break row of contract.acceptedBreaks: "<consumer and provider>@<version>"
+export const breakOfRow = (r: string) => {
+  const at = r.lastIndexOf('@');
+  return at < 0 ? { who: r, version: '' } : { who: r.slice(0, at), version: r.slice(at + 1) };
+};
+// a target row (a target key, "<cluster uid>/<namespace>/<kind>/<name>"): its name and the page it opens
+export const targetOfRow = (k: string) => ({ key: k, name: keyName(k), href: `#/targets/${k.split('/').map(encodeURIComponent).join('/')}` });
 // a counted row: "<label>: <count>" (a licence and the packages that carry it)
 export const countedRow = (r: string) => {
-  const at = r.lastIndexOf(': ');
-  return at < 0 ? { id: r, n: 0 } : { id: r.slice(0, at), n: Number(r.slice(at + 2)) };
+  const at = r.lastIndexOf(': '), x = at < 0 ? '' : r.slice(at + 2).trim();
+  // a row with no count, or one that is no number, says none: unknown, never 0 (RC60)
+  return at < 0 || x === '' || !Number.isFinite(Number(x)) ? { id: at < 0 ? r : r.slice(0, at), n: undefined } : { id: r.slice(0, at), n: Number(x) };
 };
 // a validation finding row: "<severity> <code> <message>"
 export const checkedRow = (r: string) => {

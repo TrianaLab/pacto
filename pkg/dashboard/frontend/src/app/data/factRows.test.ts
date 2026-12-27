@@ -1,3 +1,4 @@
+import * as rowReaders from './factRows.ts';
 import { describe, it, expect } from 'vitest';
 import { stageOfRow, decisionOfRow, findingOfRow, gateOfRow, bundleOfRow, keyedRow, rowKeys, countedRow, checkedRow, callerOfRow } from './factRows.ts';
 
@@ -23,5 +24,23 @@ describe('fact rows', () => {
     expect(bundleOfRow('postgres')).toEqual({ offering: 'postgres', dep: 'postgres' });
     expect(gateOfRow('type=soak&platform=true&state=holding&rule=soak+2h&stages=3&holds=1&group=after&block=b')).toEqual({ type: 'soak', state: 'holding', rule: 'soak 2h', stages: 3, holds: 1, platform: true, group: 'after', block: 'b' });
     expect(gateOfRow('type=person&platform=false&state=&rule=&stages=0&holds=0&group=services')).toEqual({ type: 'person', state: '', rule: '', stages: 0, holds: 0, platform: false, group: 'services' });
+  });
+});
+
+// RC60 (lane factunion debt): every reader of this module, the ones added later included, is held to it: a number a reader
+// returns is one the row writes. A row that leaves a count out (a gate row with no holds, a counted row with no count) or
+// writes no number there reads as absent, unknown, never as 0.
+describe('no row reader invents a number (RC60)', () => {
+  const digitless = ['', 'x', 'a b c d', 'type=person&state=passed', 'stages=&holds=', 'stages=x&holds=y', 'licence: ', 'licence: many', 'svc|id', 'a via b', 'service:x CODE why'];
+  const numbers = (v: unknown): number[] => (typeof v === 'number' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(numbers) : []);
+  it('reads no number from a row that writes none', () => {
+    const readers = Object.entries(rowReaders).filter(([, f]) => typeof f === 'function' && f.length === 1) as [string, (r: string) => unknown][];
+    expect(readers.length, 'every reader of data/factRows.ts').toBeGreaterThan(8);
+    const got = readers.flatMap(([name, f]) => digitless.flatMap((r) => numbers(f(r)).map((n) => `${name}(${JSON.stringify(r)}) = ${n}`)));
+    expect(got).toEqual([]);
+  });
+  it('reads the number a row writes', () => {
+    expect(rowReaders.gateOfRow('type=person&stages=3&holds=0')).toMatchObject({ stages: 3, holds: 0 });
+    expect(rowReaders.countedRow('MIT: 12')).toEqual({ id: 'MIT', n: 12 });
   });
 });

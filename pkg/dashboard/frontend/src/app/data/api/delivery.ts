@@ -61,7 +61,7 @@ export const ruleWords = (s: string): RuleWords => s as unknown as RuleWords;
 // ruleSaid: the rule's words as text, for a sentence written out whole (an agent's evidence, a copied line); nothing reads
 // a figure out of what it returns (rule.words.arch.test.ts)
 export const ruleSaid = (r: RuleWords): string => r as unknown as string;
-export type Gate = { type: string; label: string; state: string; rule: RuleWords; stages: number; holds?: number; block?: string; platform?: boolean; measured?: number; here?: boolean; group?: string; threshold?: Threshold };
+export type Gate = { type: string; label: string; state: string; rule: RuleWords; stages?: number; holds?: number; block?: string; platform?: boolean; measured?: number; here?: boolean; group?: string; threshold?: Threshold };
 // byGroup: a step's gates in the lists the server put them in (each gate's served group), read only: nothing here
 // judges, dedupes or counts a gate
 export const byGroup = <G extends { group?: string }>(gs: readonly G[]) => {

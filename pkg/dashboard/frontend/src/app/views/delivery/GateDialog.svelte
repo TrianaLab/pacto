@@ -77,7 +77,8 @@
   // draws its own, which nobody has published yet
   const gatesOn = (l: { name: string; gates: Record<string, Gate[]> }): StepGatesRead => (DG ? knownGates(l.gates[seg] ?? []) : stepGates(l.name, from, r?.id ?? ''));
   // what one gate holds on this step, as the server counts it: the changes its step judgement fails or waits on (holds)
-  const heldOf = (x: Gate): string => (gateUnknown(x) && !x.holds ? 'unknown' : String(x.holds ?? 0));
+  // a count the server did not write is unknown, as is a gate Pacto cannot judge that holds none it can see (RC60)
+  const heldOf = (x: Gate): string => (x.holds == null || (gateUnknown(x) && !x.holds) ? 'unknown' : String(x.holds));
   const ownerOf = (x: Gate) => (x.block ? `the gate block ${x.block} on the ${MAP_WORDS.doc}` : x.state.startsWith('draft') ? `the gate block ${blockFor(full ?? {}, x.type)}, in this draft` : x.stages ? `the ${plural(x.stages, 'Stage')} into ${r?.name ?? ''}` : `the Stages into ${r?.name ?? ''}`);
   // a gate the platform map sets (a gate block, or one this draft adds) is taken off here; one only a Stage sets is the Stage's
   const mapSet = (x: Gate) => !!x.block || x.state.startsWith('draft');
