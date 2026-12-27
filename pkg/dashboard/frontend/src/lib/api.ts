@@ -120,6 +120,7 @@ export type BlockCheck = components['schemas']['BlockCheck'];
 export type BlockCheckBody = operations['block-check']['requestBody']['content']['application/json'];
 export type FieldCheckBody = operations['field-check']['requestBody']['content']['application/json'];
 export type FieldCheck = components['schemas']['FieldCheck'];
+export type VersionOrder = components['schemas']['VersionOrder'];
 type CreateServiceAcceptBody = operations['fleet-create-service-accept']['requestBody']['content']['application/json'];
 export type ProductRevisionDocument = JSON200<'fleet-revision-document'>;
 export type ProductOfferingVersions = JSON200<'fleet-versions'>;
@@ -709,6 +710,9 @@ export const api = {
   /** Judges one value by the field rule every write applies to it (a name, a reason): its refusal, or none. Writes nothing. */
   fieldCheck: (body: FieldCheckBody): Promise<FieldCheck> =>
     unwrap(client.POST('/api/field-check', { body })),
+  /** Orders versions by semver precedence, newest first; what is not semver is left out. Writes nothing. */
+  versionOrder: (versions: string[]): Promise<VersionOrder> =>
+    unwrap(client.POST('/api/versions/order', { body: { versions } })),
   /** Plans a change to any block through the kernel: the exact declarations it would publish. It writes nothing. */
   blockPlan: (body: BlockChangeBody): Promise<BlockPlan> =>
     unwrap(client.POST('/api/block/plan', { body })),

@@ -2,6 +2,7 @@
 // (PostgreSQL, a bucket, a volume), read from the service's newest published revision, with its backups as the fleet reads them
 // (GET /api/fleet/backups: the policy attached to it, what its offering can restore, its runs and the range you can
 // return to). Nothing is seeded: what the API does not answer stays absent, and the page says so.
+import { newestFirst } from '../versions.ts';
 import { api } from '../../../lib/api.ts';
 import { runOk, runArrives } from '../builder/states.ts';
 import { cached } from '../core.ts';
@@ -75,13 +76,13 @@ export async function effectsOf(service: string, to?: string, from?: string, env
 // previous version: what it creates or removes there, every published version in between that ships with it, and the
 // waiting decision it replaced. runs: the version the target runs now, '' when unread.
 export type ChangeSummary = { effects: string[]; carries: string[]; supersedes: string[]; runs: string };
-const semv = (v: string) => (v.match(/^v?(\d+)\.(\d+)\.(\d+)/)?.slice(1).map(Number) ?? null);
-const vcmp = (a: number[], b: number[]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-// the published versions strictly between the one a target runs and the one promoted, oldest first
-export function carriedBetween(versions: readonly string[], runs: string, to: string): string[] {
-  const r = semv(runs), t = semv(to);
-  if (!r || !t) return [];
-  return [...new Set(versions)].filter((v) => { const x = semv(v); return !!x && vcmp(x, r) > 0 && vcmp(x, t) < 0; }).sort((a, b) => vcmp(semv(a)!, semv(b)!));
+// the published versions strictly between the one a target runs and the one promoted, oldest first, in the server's semver
+// order (order: newestFirst's answer, data/versions.ts; R15-fields: never a comparison made here); [] when either end is
+// outside it
+export function carriedBetween(order: readonly string[], versions: readonly string[], runs: string, to: string): string[] {
+  const r = order.indexOf(runs), t = order.indexOf(to);
+  if (r < 0 || t < 0) return [];
+  return order.slice(t + 1, r).filter((v) => versions.includes(v)).reverse();
 }
 export async function changeSummary(service: string, o: { to?: string; toVersion?: string; from?: string; fromVersion?: string; env: string; superseded?: readonly string[] }): Promise<ChangeSummary> {
   const h = await historyOf(service).catch(() => null);
@@ -89,9 +90,10 @@ export async function changeSummary(service: string, o: { to?: string; toVersion
   const runs = o.fromVersion || running?.version || '';
   const versions = (h?.groups ?? []).flatMap((g) => (g.steps ?? []).flatMap((s) => [s.version, s.through].filter((v): v is string => !!v)));
   const effects = await effectsOf(service, o.to, o.from, o.env, running?.key ?? '');
-  const carries = carriedBetween([...versions, ...(o.superseded ?? [])], runs, o.toVersion ?? '');
+  const all = [...versions, ...(o.superseded ?? [])], order = await newestFirst([...all, runs, o.toVersion ?? '']).catch(() => [] as string[]);
+  const carries = carriedBetween(order, all, runs, o.toVersion ?? '');
   // a superseded decision counts once it is newer than what runs there (an old one replaced long ago is history)
-  return { effects, carries, supersedes: runs ? carriedBetween(o.superseded ?? [], runs, o.toVersion ?? '') : [], runs };
+  return { effects, carries, supersedes: runs ? carriedBetween(order, o.superseded ?? [], runs, o.toVersion ?? '') : [], runs };
 }
 // the versions a delivery ships beside the one promoted, in words; Review says it before the publish too
 export const carriesLine = (env: string, runs: string, carries: readonly string[]) => `Also ships ${andList([...carries])}: ${env} runs ${runs}, so ${carries.length === 1 ? 'its changes come' : 'their changes come'} too`;

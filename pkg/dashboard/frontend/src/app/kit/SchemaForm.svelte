@@ -231,8 +231,11 @@
     at?: string;
     // the refusals a plan answered, for a form that runs no check of its own (check null)
     given?: readonly { code: string; path?: string; message: string }[] | null;
+    // checked: hands the page every answer of this form's check, so what the page says about the values (the builder's
+    // Fill in …: the server's ParameterRequired, R15-fields) is the same answer the fields show, never a rule of its own
+    checked?: (refusals: readonly Refusal[]) => void;
   };
-  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after, eager = false, quiet = false, proposed = false, published, at: atPath, given = null, addable, adddep }: Props = $props();
+  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after, eager = false, quiet = false, proposed = false, published, at: atPath, given = null, addable, adddep, checked }: Props = $props();
   const changedFrom = (k: string) => (published && k in published && String(vals[k] ?? '') !== published[k] ? published[k] : null);
   const helpWith = (k: string, h: string) => { const was = changedFrom(k); return was == null ? h : `Changed from ${was === '' ? 'no value' : valueWords(was)}. ${h}`; };
   const ADD = ':add'; // the "Add a <kind>" option's value: a colon is never in a block name
@@ -277,6 +280,7 @@
     return plan && (() => plan().then((r) => { judged = flat(values); return r; }));
   }, (p0) => { const p = p0.replace(/\[\d+\]$/, ''); return keys.has(p) ? p.slice(prefix.length) : belongs(p) ? '' : `\u0000${p}`; });
   const failed = $derived(check ? fc.failed : '');
+  $effect(() => { const r = fc.refusals; if (r && checked) untrack(() => checked(r as Refusal[])); });
   // a refusal at one of this form's fields shows there, while its value is the one it judged; one at none of them shows
   // above the fields, in the form of the values set once (an environment's form shows only its own)
   const fresh = (k: string) => (judged[k] ?? '') === String(vals[k] ?? '').trim();

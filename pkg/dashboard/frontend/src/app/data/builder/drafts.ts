@@ -14,6 +14,7 @@ import { session } from '../../../lib/session.svelte.ts';
 import { api, isRevisionDetail, type BlockDraftList } from '../../../lib/api.ts';
 import type { Fact } from '../factRegistry.ts';
 import { hrefFor } from '../../router.ts';
+import { newestFirst, newerIn } from '../versions.ts';
 
 export { draftTitle, draftCredit, draftChanges, draftHref, readDrafts, isFiled, draftOwner };
 export type PendingDraft = NonNullable<BlockDraftList['drafts']>[number];
@@ -96,20 +97,24 @@ export const pendingNames = (l: BlockDraftList | null, kind: string): string[] =
 // without a reference all read the same server record. signers: empty when the server names nobody (an unsigned bundle,
 // or a revision it could not read).
 declare const SERVED: unique symbol;
-export type Served = { readonly version: string; readonly signers: readonly string[]; readonly [SERVED]: true };
-export async function publishedVersion(service: string, version: string): Promise<Served> {
+// newer: whether version is newer than the draft's base (base) in the server's semver order (data/versions.ts), null when
+// no base was given or the server cannot order them (one is not semver)
+export type Served = { readonly version: string; readonly signers: readonly string[]; readonly newer: boolean | null; readonly [SERVED]: true };
+export async function publishedVersion(service: string, version: string, base = ''): Promise<Served> {
   const r = version ? await resolve('service', service).catch(() => null) : null;
   const key = r && 'key' in r ? r.key : '';
   const hist = key ? await cached(`hist:${key}:${version}`, () => api.fleetHistory({ service: key, jump: version })).catch(() => null) : null;
   const rev = hist?.jumped?.version === version ? hist.jumped.key : '';
   const d = rev ? await detail('revision', rev).catch(() => null) : null;
   const signers = d && isRevisionDetail(d) ? (d.revision.provenance?.bundle?.signers ?? []).map((x) => x.subject) : [];
-  return { version, signers } as unknown as Served;
+  const newer = base && version ? newerIn(await newestFirst([version, base]).catch(() => []), version, base) : null;
+  return { version, signers, newer } as unknown as Served;
 }
 // staleBase (R14-08, RC46): the one answer of a builder whose draft (its record: the base revision it was made on) now
 // reads served as the newest published version, for the person signed in, by the identity their signature names (the
 // session's signsAs, which the server derives from their login). same: nothing moved (or the draft names no base yet,
-// which it takes silently); behind: the read is not newer than the draft's base, a read taken before the person's own
+// which it takes silently); behind: the server's semver order puts the read no newer than the draft's base (served.newer,
+// R15-fields: never a comparison made here), a read taken before the person's own
 // publish landed: the draft keeps its base, nothing re-bases and nothing is said; own: the person is among the version's
 // verified signers: re-based without a word; other: the server names someone else: re-based, and said; unknown: the
 // server names nobody: re-based, and said in words that claim no one.
@@ -118,7 +123,7 @@ const bare = (v: string) => v.replace(/^v/, '');
 export function staleBase(draft: { rev?: string }, served: Served, signsAs: string): StaleBase {
   const from = draft.rev, to = served.version;
   if (!from || !to || bare(from) === bare(to)) return 'same';
-  if (bare(to).localeCompare(bare(from), undefined, { numeric: true }) <= 0) return 'behind';
+  if (served.newer === false) return 'behind';
   if (!served.signers.length) return 'unknown';
   return !!signsAs && served.signers.includes(signsAs) ? 'own' : 'other';
 }

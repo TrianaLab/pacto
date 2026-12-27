@@ -1,7 +1,7 @@
 // The verdict detector (R15-forms, RC05), test-only: shared by kit/fields.arch.test.ts (no form judges a field itself) and
 // kit/fieldCheck.parity.test.ts (every editable form it finds shows the server's verdict). It reads the TypeScript program
 // of every module and component script, never a name.
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { parse } from 'svelte/compiler';
 import ts from 'typescript';
@@ -26,7 +26,7 @@ const RUNE_TYPES = 'declare function $state<T>(v?: T): T; declare namespace $sta
 export type Hit = { at: string; what: string; from: string };
 // a virtual program: each module as itself, each component as <path>.svelte.ts holding its scripts and its aria-invalid
 // expressions (so an import of ./X.svelte resolves to it, and the checker resolves the template's names)
-export function verdictHits(files: { path: string; src: string }[]): { hits: Hit[]; sites: number; unproven: Hit[]; forms: string[]; regions: { at: string; what: string; bound: boolean }[] } {
+export function verdictHits(files: { path: string; src: string }[]): { hits: Hit[]; sites: number; unproven: Hit[]; forms: string[]; regions: { at: string; what: string; bound: boolean }[]; findings: Hit[] } {
   const virt = new Map<string, string>();
   const aria = new Map<string, { start: number; end: number }[]>();
   const useForm = new Map<string, { start: number; end: number }[]>();
@@ -216,6 +216,43 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
     };
     go(root);
   };
+  // ── a finding built on the client (R15-fields, third adversarial review): every finding, check and refusal of a draft
+  // edit a person reads is the server's, so none is made here. Known by shape and by type, never by a name:
+  // - an object literal with a code that is a server's code word (it starts with a capital: a refusal or finding catalog
+  //   code, never a step's lowercase key) and the words a person reads of it (text): a Review finding, a prerequisite, a
+  //   backup finding;
+  // - a [code, words] pair: a code word and its words (the draft editor's EdErr);
+  // - a cast to the served Finding (data/served.ts) anywhere but data/served.ts, and a Finding made by fromServer from an
+  //   object literal: both make the server's brand out of the client's words.
+  const CODE_WORD = /^[A-Z][A-Za-z0-9_]+$/;
+  // the refusal catalog's codes (pkg/refusal, pinned append-only in its testdata/codes.txt)
+  const CATALOG = new Set(readFileSync(join(SRCDIR, '..', '..', '..', 'refusal', 'testdata', 'codes.txt'), 'utf8').split('\n').filter(Boolean));
+  const codeLit = (e?: ts.Expression) => !!e && (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) && CODE_WORD.test(e.text);
+  // words a person reads: a sentence (it holds a space) or one composed here, never a second code (a list of two codes)
+  const wordsLit = (e?: ts.Expression) => !!e && ((ts.isStringLiteralLike(e) && /\s/.test(e.text)) || ts.isTemplateExpression(e));
+  const findingLit = (n: ts.Node): boolean => {
+    if (ts.isObjectLiteralExpression(n)) {
+      const prop = (k: string) => n.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === k);
+      return codeLit(prop('code')?.initializer) && !!(prop('text') ?? n.properties.find((p) => ts.isShorthandPropertyAssignment(p) && p.name.text === 'text'));
+    }
+    // a pair is a refusal when its code is one the refusal catalog holds, or its type names the slot code (EdErr's)
+    const labelled = () => { const t = checker.getContextualType(n as ts.Expression); const tt = t && checker.isTupleType(t) ? ((t as ts.TypeReference).target as ts.TupleType) : undefined; const d = tt?.labeledElementDeclarations?.[0]; return !!d && ts.isNamedTupleMember(d) && d.name.text === 'code'; };
+    return ts.isArrayLiteralExpression(n) && n.elements.length === 2 && codeLit(n.elements[0]) && wordsLit(n.elements[1]) && (CATALOG.has((n.elements[0] as ts.StringLiteral).text) || labelled());
+  };
+  const isServedFinding = (t: ts.Type): boolean => (t.isUnion() ? t.types.some(isServedFinding) : !!(t.aliasSymbol ?? t.getSymbol())?.declarations?.some((d) => d.getSourceFile().fileName.endsWith('data/served.ts') && ts.isTypeAliasDeclaration(d) && d.name.text === 'Finding'))
+    || (checker.isArrayType(t) && (checker.getTypeArguments(t as ts.TypeReference) ?? []).some(isServedFinding));
+  const findings = new Map<string, Hit>();
+  const found = (n: ts.Node, what: string) => { const at = where(n); if (!findings.has(at)) findings.set(at, { at, what: `${what}: ${n.getText().slice(0, 90)}`, from: at }); };
+  for (const sf of program.getSourceFiles().filter(ours)) {
+    if (sf.fileName.endsWith('data/served.ts')) continue;
+    const v = (n: ts.Node) => {
+      if (findingLit(n)) found(n, 'a finding built here');
+      if ((ts.isAsExpression(n) || ts.isTypeAssertionExpression(n)) && isServedFinding(checker.getTypeFromTypeNode(n.type))) found(n, 'a cast to the served Finding');
+      if (ts.isCallExpression(n) && declIn(n, 'data/served.ts', 'fromServer') && n.arguments[0] && ts.isObjectLiteralExpression(ts.skipOuterExpressions(n.arguments[0]))) found(n, 'a Finding made of words written here');
+      ts.forEachChild(n, v);
+    };
+    v(sf);
+  }
   let sites = 0;
   const site = (n: ts.Node) => { sites++; follow(n, where(n)); };
   for (const sf of program.getSourceFiles().filter(ours)) {
@@ -539,7 +576,10 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
     v(sf);
   }
   const isApi = (e: ts.Expression) => ts.isPropertyAccessExpression(e) && !!symOf(e.expression)?.declarations?.some((d) => d.getSourceFile().fileName.endsWith('lib/api.ts'));
-  const rootCall = (c: ts.CallExpression) => declIn(c, 'data/write.ts', 'write') || declIn(c, 'data/write.ts', 'send') || isPlanSource(c) || (isApi(c.expression) && ops.has((c.expression as ts.PropertyAccessExpression).name.text));
+  // (R15-fields) a draft edit is a write too: what a person types into a draft (data/draftStore.ts save, replace) is planned
+  // and published from there, so a field whose input reaches one states its invalidity from the one validator, inside a
+  // use:form or not
+  const rootCall = (c: ts.CallExpression) => declIn(c, 'data/write.ts', 'write') || declIn(c, 'data/write.ts', 'send') || declIn(c, 'data/draftStore.ts', 'save') || declIn(c, 'data/draftStore.ts', 'replace') || isPlanSource(c) || (isApi(c.expression) && ops.has((c.expression as ts.PropertyAccessExpression).name.text));
   // the app's functions that call a write or a plan, to a fixed point
   const fnOf = (n: ts.Node): ts.Node | undefined => { for (let p = n.parent; p; p = p.parent) if (ts.isFunctionLike(p)) return p.parent && ts.isVariableDeclaration(p.parent) ? p.parent : p; return undefined; };
   const writers = new Set<ts.Node>();
@@ -589,7 +629,7 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
     };
     v(sf);
   }
-  return { hits: [...hits.values()], sites, unproven: [...unproven.values()], forms: [...formFiles].sort(), regions };
+  return { hits: [...hits.values()], sites, unproven: [...unproven.values()], forms: [...formFiles].sort(), regions, findings: [...findings.values()] };
 }
 
 // every module and component of the app, never a test, a test kit or a declaration

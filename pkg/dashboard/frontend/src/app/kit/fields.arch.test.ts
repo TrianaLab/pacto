@@ -92,6 +92,48 @@ it('no form computes a verdict of its own: no regex, range or length decides a f
   expect(hits.map((h) => `${h.at} ${h.what} (verdict at ${h.from})`), 'a field is judged by the server rule (FieldCheck shows its answer): delete the client copy').toEqual([]);
 }, 120_000);
 
+// R15-fields (third adversarial review): every finding, check and draft-edit refusal a person reads is computed by the
+// server and served identically to the UI, the CLI and MCP; the verdict takes only a served Finding (data/served.ts, its
+// type enforced by kit/readiness.typetest.ts). No module builds one: no object literal with a server code word and its
+// words (text), no [code, words] pair, no cast to Finding and no fromServer of words written here.
+it('no finding, check or refusal a person reads is built on the client (R15-fields)', () => {
+  const { findings } = verdictHits(allSrc(SRCDIR).map((p) => ({ path: p, src: readFileSync(p, 'utf8') })));
+  expect(findings.map((h) => `${h.at} ${h.what}`), 'serve the finding from the server (a plan note, a served record, a field-check refusal) and read it through data/served.ts fromServer').toEqual([]);
+}, 120_000);
+
+it('the client-finding detector reads shapes and types, never names (R15-fields)', () => {
+  const at = (src: string, more: { path: string; src: string }[] = []) => verdictHits([...more, { path: join(SRCDIR, 'app', 'views', 'probe.ts'), src }]).findings.map((h) => h.what.split(':')[0]);
+  const served = { path: join(SRCDIR, 'app', 'data', 'served.ts'), src: readFileSync(join(SRCDIR, 'app', 'data', 'served.ts'), 'utf8') };
+  expect(at("export const f = (v: string) => (/x/.test(v) ? [{ code: 'VersionOutOfRange', text: `${v} is outside` }] : []);")).toEqual(['a finding built here']);
+  expect(at("export const e = (v: string) => (v ? null : ['NameTaken', `${v} is taken`]);")).toEqual(['a finding built here']);
+  expect(at("import type { Finding } from '../data/served.ts'; export const c = { code: 'X' } as unknown as Finding;", [served])).toEqual(['a cast to the served Finding']);
+  expect(at("import { fromServer } from '../data/served.ts'; export const c = fromServer({ code: 'NoBackup', message: 'm' });", [served])).toEqual(['a Finding made of words written here']);
+  // what is no finding: a step after publishing (a lowercase key), a served note read through fromServer, a refusal's words
+  expect(at("import { fromServer } from '../data/served.ts'; export const s = { code: 'deliver', text: 'Deliver it.' }; export const ok = (n: { code: string; message: string }) => fromServer(n);", [served])).toEqual([]);
+}, 120_000);
+
+// R15-fields (item 3): a form told it is quiet hides the server's ParameterRequired at its fields because the page says
+// the missing values itself (the builder's Fill in …). The page says them from that same answer (SchemaForm checked, the
+// server's check of the values), so no page hides the server's refusal while it says a list of its own (the builder read
+// the offering's required marks, with a gateway exemption written here).
+it('a page that quiets a form says the missing values from the form\'s own server answer (R15-fields)', () => {
+  const bad: string[] = [];
+  let quiet = 0;
+  for (const f of files) {
+    const ast = parse(f.src, { modern: true }) as unknown as { fragment: Node };
+    const visit = (n: unknown) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(visit); return; }
+      const node = n as Node;
+      if (node.type === 'Component' && node.name === 'SchemaForm' && attr(node, 'quiet')) { quiet++; if (!attr(node, 'checked')) bad.push(`${f.rel}:${line(f.src, node.start)}`); }
+      for (const k of Object.keys(node)) if (k !== 'parent' && k !== 'metadata') visit(node[k]);
+    };
+    visit(ast.fragment);
+  }
+  expect(quiet, 'the detector sees the quiet forms').toBeGreaterThan(0);
+  expect(bad, 'hand the quiet SchemaForm checked={…} and say the missing values from its answer').toEqual([]);
+});
+
 it('every field verdict is proven to come from the one validator: a FieldCheck, a plan or field-check refusal, or required() (R15-forms)', () => {
   const { unproven, forms } = verdictHits(allSrc(SRCDIR).map((p) => ({ path: p, src: readFileSync(p, 'utf8') })));
   expect(forms.length, 'the detector sees the editable forms').toBeGreaterThan(8);

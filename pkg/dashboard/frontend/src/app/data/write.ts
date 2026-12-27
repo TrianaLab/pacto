@@ -256,7 +256,7 @@ export const WRITE = {
   },
 } satisfies { [K in keyof Api]?: Spec<K> };
 // every POST of lib/api.ts that writes nothing: it plans, checks, projects or re-reads (write.test.ts holds the list whole)
-export const READ_ONLY = ['fleetImpactByIdentity', 'fleetAccept', 'fleetDeclare', 'blockCheck', 'fieldCheck', 'blockPlan', 'blockDraftPlan', 'blockDraftAskPlan', 'fleetCreateService', 'auditVerify', 'deliveryPlan', 'signInWithToken', 'signOut'] as const;
+export const READ_ONLY = ['fleetImpactByIdentity', 'fleetAccept', 'fleetDeclare', 'blockCheck', 'fieldCheck', 'versionOrder', 'blockPlan', 'blockDraftPlan', 'blockDraftAskPlan', 'fleetCreateService', 'auditVerify', 'deliveryPlan', 'signInWithToken', 'signOut'] as const;
 export type WriteOp = keyof typeof WRITE;
 
 // ── the pending registry ──

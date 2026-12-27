@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
 import RULES from '../../../lib/generated/field-rules.json';
-import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import { hostError } from '../../data/prereq.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
@@ -464,23 +464,6 @@ describe('the canvas model (#452 Lane M)', () => {
     const x = changesOf(c, [], {});
     expect(x.now.some((ch) => ch.name === 'shop'), 'it waits for the new service').toBe(false);
     expect(x.later.map((ch) => ch.name)).toEqual(['shop']);
-  });
-
-  it('B1/B6: a draft block with an empty required field blocks the review and names the fields; a route through a gateway takes the gateway\'s', () => {
-    const cert = off('certificate', 'certificate', { tune: [{ k: 'host', kind: 'any', p: { required: true } as never }, { k: 'issuer', kind: 'any', p: { required: true } as never }, { k: 'durationDays', kind: 'range', def: '90' }] });
-    const route = off('http-route', 'route', { tune: [{ k: 'host', kind: 'any', def: 'x.example.com', p: { required: true } as never }, { k: 'tls.certificate', kind: 'any', p: { required: true } as never }, { k: 'gateway', kind: 'any' }] });
-    const c = empty();
-    const n = addNode(c, { kind: 'offering', name: 'tls', offering: 'certificate', values: {} });
-    expect(missingOf(c, [cert])).toEqual([{ node: n, keys: ['host', 'issuer'] }]);
-    n.values = { host: 'pay.example.com', issuer: 'letsencrypt' };
-    expect(missingOf(c, [cert])).toEqual([]);
-    const r = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: {} });
-    expect(missingOf(c, [route]).map((x) => x.keys)).toEqual([['tls.certificate']]);
-    r.values = { gateway: 'edge-gateway' };
-    expect(missingOf(c, [route]), 'the shared gateway serves the certificate').toEqual([]);
-    // a published block that was not changed is never judged here
-    addNode(c, { kind: 'offering', name: 'old', offering: 'certificate', pub: true });
-    expect(missingOf(c, [cert, route])).toEqual([]);
   });
 
   it('C1, cold test 11 C17: one person action is one item in Your changes; a claim says the environments it reaches', () => {
@@ -1280,7 +1263,7 @@ describe('RC46 draft keyed to its base revision (V02)', () => {
     expect(rebase(c, 'pay', '1.0.0', {}), 'the first read only records the base').toBe(false);
     expect(c.rev).toBe('1.0.0');
     n.domain = 'billing';
-    expect(rebase(c, 'pay', '1.1.0', { owner: 'team-b', domain: 'checkout', ports: [{ name: 'api', port: 8080, protocol: 'http' }] })).toBe(true);
+    expect(rebase(c, 'pay', '1.1.0', { owner: 'team-b', domain: 'checkout', ports: [{ name: 'api', port: 8080, protocol: 'http' }] }, true)).toBe(true);
     expect(n.owner, 'unchanged: follows the newest').toBe('team-b');
     expect(n.domain, 'changed by the person: stays theirs').toBe('billing');
     // a golden path's draft drew no interface: the published api is followed, never "stops offering api"
@@ -1291,15 +1274,16 @@ describe('RC46 draft keyed to its base revision (V02)', () => {
     expect(rebase(c, 'pay', '1.2.0-preview.fd4f3b10.discarded', {})).toBe(false);
     expect(c.rev).toBe('1.1.0');
   });
-  // R14-08 (RC46) class property: after the person's own publish moves the base to v, no read of any older version (a
-  // snapshot taken before it landed) re-bases the draft or says "published since this draft started"
+  // R14-08 (RC46) class property: after the person's own publish moves the base to v, no read the server orders no newer (a
+  // snapshot taken before it landed) re-bases the draft or says "published since this draft started". The order is the
+  // server's (R15-fields: Served.newer), handed in; rebase compares no versions itself
   it('never moves a base backwards: every stale read after your own publish keeps the base and says nothing', () => {
     const vs = ['1.4.0', '1.5.0', '1.5.1', '1.6.0', '1.8.0', '1.9.0', '1.10.0', '2.0.0'];
     for (let i = 0; i < vs.length; i++) for (let j = 0; j < vs.length; j++) {
       const c = loadCanvas('dev', 'pay', 'a');
       svc(c, 'pay', { pub: true, owner: 'team-a', base: { owner: 'team-a' } });
       c.rev = vs[i]; // the base after the person's own publish
-      const moved = rebase(c, 'pay', vs[j], {});
+      const moved = rebase(c, 'pay', vs[j], {}, i === j ? null : j > i);
       expect(moved, `${vs[i]} then a read of ${vs[j]}`).toBe(j > i);
       expect(c.rev).toBe(vs[Math.max(i, j)]);
     }

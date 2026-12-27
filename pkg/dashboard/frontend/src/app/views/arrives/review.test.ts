@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { inRange, versionChecks, afterPublish, deliverOf, defaultsIn, nextSteps, backupChecks } from './review.ts';
-import { changeItemsOf, missingOf, attachDefaults, attachesTo, type Canvas } from './canvas.ts';
+import { changeItemsOf, attachDefaults, attachesTo, type Canvas } from './canvas.ts';
 import type { Off } from '../../data/api/offerings.ts';
 
 const pg = { n: 'postgresql', v: '17.2.0', fam: 'database', tune: [{ k: 'version', kind: 'enum', vals: ['16', '17', '18'], def: '17', p: { path: 'version', required: true } }, { k: 'class', kind: 'enum', vals: ['small', 'medium'], p: { path: 'class', required: true } }] } as unknown as Off;
@@ -35,14 +35,6 @@ describe('versions against the ranges a service accepts (r5 C19)', () => {
     c.nodes[1].pub = true;
     c.nodes[1].values = { version: '17' };
     expect(versionChecks(c, [pg], { postgresql: '^16.0.0' }, 'fee'), 'a published block this change leaves alone is not checked again').toEqual([]);
-  });
-});
-
-describe('an existing block says what it lacks as it opens (r5 C17)', () => {
-  it('a published block this change does not write is still read for its empty required values', () => {
-    const c: Canvas = { env: 'test', nodes: [{ id: 'p', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true, values: {} }], edges: [] };
-    expect(missingOf(c, [pg]), 'not written: no finding').toEqual([]);
-    expect(missingOf(c, [pg], true).map((x) => x.keys)).toEqual([['class']]);
   });
 });
 

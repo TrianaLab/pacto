@@ -574,18 +574,6 @@ export function defaultsOf(o: Pick<Off, 'tune'>): Record<string, string> {
     return v == null ? [] : [[t.k, String(v)]];
   }));
 }
-// The required values a block written by this publish leaves empty: the review blocks on them, so no review says OK
-// while a field is empty. A route through a shared gateway takes the gateway's certificate, login and DNS.
-// all: every block, published ones this publish does not write included (the panel says what one lacks as it opens)
-export function missingOf(c: Canvas, offs: readonly Off[], all = false): { node: CNode; keys: string[] }[] {
-  return c.nodes.flatMap((n) => {
-    if (n.kind !== 'offering' || n.tmpl || (n.pub && !n.changed && !all)) return [];
-    const o = offs.find((x) => x.n === n.offering);
-    const viaGw = o?.fam === 'route' && !!n.values?.gateway;
-    const keys = (o?.tune ?? []).filter((t) => t.p?.required && !t.p.sensitive && !(viaGw && /^(tls|auth|dns)\./.test(t.k)) && !String(n.values?.[t.k] ?? t.def ?? '').trim()).map((t) => t.k);
-    return keys.length ? [{ node: n, keys }] : [];
-  });
-}
 // whether a block runs today, in plain words: only a published block a target runs does
 // undelivered: the version its service published and has not delivered yet, whose blocks run nowhere though the service does
 export function runWords(o: { pub: boolean; running: boolean; claimed?: boolean; undelivered?: string }): string {
@@ -746,21 +734,14 @@ export function draftMoved(c: Canvas, seq: string): string {
 // since it started): every service field the person did not change follows the newest version; what they changed stays
 // theirs and plans against the newest. Answers whether it moved. A preview's prerelease (<version>-preview.<id>, its
 // .discarded mark) runs the draft's own changes for nobody else: it is no newer version to re-base on.
-// newerRev: whether published version a is newer than b (semver, a leading v ignored; a version that is not semver is
-// newer only when it differs, so a draft never pins to a base it cannot order)
-export function newerRev(a: string, b: string): boolean {
-  const p = (v: string) => /^v?(\d+)\.(\d+)\.(\d+)/.exec(v)?.slice(1).map(Number);
-  const x = p(a), y = p(b);
-  if (!x || !y) return a !== b;
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
-  return false;
-}
-export function rebase(c: Canvas, svc: string, rev: string, now: { owner?: string; domain?: string; ports?: Port[] }): boolean {
+// newer: whether rev is newer than the draft's base in the server's semver order (data/builder/drafts.ts Served.newer;
+// null when the server cannot order them, so a draft never pins to a base it cannot order)
+export function rebase(c: Canvas, svc: string, rev: string, now: { owner?: string; domain?: string; ports?: Port[] }, newer: boolean | null = null): boolean {
   const n = c.nodes.find((x) => x.kind === 'service' && x.name === svc);
   if (!rev || c.rev === rev || rev.includes('-preview.')) return false;
   // R14-08 (RC46): a base only moves forward. A read that still answers an older version (a fleet snapshot taken before
   // the person's own publish landed) is no publish since the draft started: the draft keeps the newer base it holds
-  if (c.rev && !newerRev(rev, c.rev)) return false;
+  if (c.rev && newer === false) return false;
   const moved = !!c.rev;
   c.rev = rev;
   if (!n?.base) return moved;
