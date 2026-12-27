@@ -448,7 +448,7 @@
           window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: n, type: o[0] } }));
           // who asked never decides it (OwnChange): it waits in the To decide of someone else in the team asked
           const asked = teamsOf(r.operation?.status?.plan?.floor?.owners);
-          toast(`${what(o)} in ${where} ${ph === 'Held' ? `waits until ${approvalLine(asked, { agent })}` : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'is running' : 'is requested'}. Open its record.`, { href: ph === 'Held' ? decisionHref(r.operation?.metadata?.namespace ?? ns, n) : objectAuditHref(svc, { env: at || env }), ms: 8000 }); // R10-09: an operation that runs is read in the Audit log, by its object and environment
+          toast(`${what(o)} in ${where} ${ph === 'Held' ? `waits until ${approvalLine(asked, { agent })}` : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'is running' : 'is requested'}. ${ph === 'Held' ? 'Open its decision' : 'See its events in the Audit log'}.`, { href: ph === 'Held' ? decisionHref(r.operation?.metadata?.namespace ?? ns, n) : objectAuditHref(svc, { env: at || env }), ms: 8000 }); // R10-09: an operation that runs is read in the Audit log, by its object and environment
         },
         // R8-15 (RC51): a request the same as one still waiting links to it, never a dead end
         fail: (e) => { const href = (e as { href?: string }).href; toast(`Not proposed: ${whyText(e)}`, href ? { href, ms: 10_000 } : 6000); },

@@ -407,7 +407,7 @@ describe('the Operations row follows the Stage', () => {
     document.querySelector<HTMLButtonElement>('[role=dialog] .actions .btn.primary')!.click();
     await settle();
     await windowEnds(propose);
-    expect(ui.toast).toBe('Restart of payments in prod waits until a person other than you approves. Open its record.');
+    expect(ui.toast).toBe('Restart of payments in prod waits until a person other than you approves. Open its decision.');
     expect(ui.tx.href).toBe('#/delivery/decisions/payments/op-9');
   });
   it('Freeze stays off with an empty Reason, the reason beside the field, and turns on once typed', async () => {

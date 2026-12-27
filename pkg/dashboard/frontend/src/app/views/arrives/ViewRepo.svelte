@@ -36,7 +36,7 @@
     center: { label: name, sub: `${callerWord(f.caller)} · ${pw}`, tone: toneOf('ciPlan.state', plan) === 'err' ? 'err' : is('repo.caller', f.caller, 'norun') ? 'warn' : 'accent' },
     lt: 'Owned by', rt: 'Publishes',
     left: (r.owners ?? []).map((o) => ({ label: o.label, sub: 'team', tone: 'none', ent: teamOwnerKey(o.label), href: detailHref('team', o.label), edge: { label: 'owns' } })),
-    right: (r.services ?? []).map((s) => ({ label: s.label, sub: s.version ? `contract ${s.version}` : 'service', tone: complianceTone(s.status), ent: 'svc:' + s.label, href: detailHref('svc', s.label), edge: { label: 'publishes' } })),
+    right: (r.services ?? []).map((s) => ({ label: s.label, sub: s.version ? `contract ${s.version}` : 'service', tone: complianceTone(s.status), ent: 'svc:' + s.label, href: detailHref('svc', s.key), edge: { label: 'publishes' } })),
   } : null);
   const ap = $derived(promptOf({ kind: 'repository', name: key, goal: f?.caller === 'old' ? `Move the Pacto CI step in ${key} to trianalab/pacto@v5` : f?.caller === 'workflow' ? `Find the services whose contract comes from ${key}` : `Add the Pacto CI step to ${key}`,
     ev: f ? [`${key}: ${callerWord(f.caller)}`] : [], codes: [], cmd: 'pacto ci init', mcp: 'pacto_fleet_search, pacto_check', scope: 'read-only',

@@ -79,7 +79,7 @@
   ]);
   // RC12: the services drawn as created are a page of the served golden.services rows the answer counts (kit/FactList),
   // each dressed by the page's read of it
-  const rightOf = (rows: readonly FactRow[]): FocusNode[] => rows.map(svcKeyOfRow).map(({ name }) => kids.find((v) => v.label === name) ?? ({ label: name, status: 'Unknown' } as (typeof kids)[number])).map((v) => ({ label: v.label, sub: complianceWord(v.status), tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', v.label), edge: { label: 'created from it' } }));
+  const rightOf = (rows: readonly FactRow[]): FocusNode[] => rows.map(svcKeyOfRow).map(({ name }) => ({ name, v: kids.find((v) => v.label === name) ?? ({ label: name, status: 'Unknown' } as (typeof kids)[number]) })).map(({ name, v }) => ({ label: v.label, sub: complianceWord(v.status), tone: complianceTone(v.status), ent: 'svc:' + v.label, href: detailHref('svc', name), edge: { label: 'created from it' } }));
   const answer = $derived(`Created from it: ${factSaid(GS)}.${gaps.length ? ` Its gaps travel with them: the requirements the template leaves unresolved.` : ''}`);
   const ap = $derived(t?.instantiate ? promptOf({ kind: 'new service', name: 'my-service', goal: `Start a new service from the golden path ${name} ${ver}`, cmd: t.instantiate.cli, mcp: t.instantiate.mcp, ev: [t.instantiate.cli], steps: ['Ask for the service name and owning team.', 'Run pacto init with the golden path reference.', 'Push to a new repository; CI publishes the first contract.'] }) : null);
 </script>
