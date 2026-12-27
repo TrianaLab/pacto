@@ -4,7 +4,8 @@ import type { BlockChangeBody, BlockPlan, BlockPublished } from '../../lib/api.t
 import { publishedSaid } from '../kit/vocab.ts';
 import { toYaml } from './flows/yaml.ts';
 import { teamSaid } from './api/identity.ts';
-import { readiness, type Check, type Readiness } from '../kit/readiness.ts';
+import { readiness, type Readiness, type Step } from '../kit/readiness.ts';
+import { fromServer, type Finding, type Said } from './served.ts';
 import { wordOf } from './states.ts';
 
 // madeKind (R5-02, RC08): the kind of object a change makes. The kernel plans a new service from a golden path as kind
@@ -96,15 +97,17 @@ export const waitsFor = (who: string) => `waits for ${teamWords(who)}`;
 
 // R13-14 (RC64), the one Review verdict every flow's review says (kit/ChangeFlow for the builder, the offer and golden path
 // wizards, a golden path's publish drawer, Connect, a declaration; the offer wizard's Checks rail reads unreadOf). It reads
-// the whole plan: the findings, and the plan's advisory notes, where a proof Pacto could not read is conformance unknown, a
-// warning, never "found no problem"; and the viewer's outcome: a change that goes to the owning team for review (sends) is
-// ready to send for review, never ready to publish. verdict.property.test.ts drives every flow, role and note.
-export const UNREAD_NOTE = /could not be read|cannot be read|could not be verified|cannot be verified/i;
-export const unreadOf = (notes: readonly string[]): string[] => notes.filter((n) => UNREAD_NOTE.test(n));
+// the whole plan: the findings the host was served, and every plan note the server marks a warning (R15-fields: its
+// served flag, pkg/refusal WarningNote; a proof Pacto could not read is the server's ConformanceUnknown, never a match of
+// the note's words), so nothing the plan warns of reads "found no problem"; and the viewer's outcome: a change that goes to
+// the owning team for review (sends) is ready to send for review, never ready to publish. verdict.property.test.ts drives
+// every flow, role and note.
+export type PlanNote = Said & { warning?: boolean };
 export const CONFORMANCE_UNKNOWN = 'ConformanceUnknown';
-export function verdictOf(o: { checks: readonly Check[]; notes?: readonly string[]; sends?: boolean; refused?: boolean }): Readiness {
-  const unread: Check[] = unreadOf(o.notes ?? []).map((n) => ({ code: CONFORMANCE_UNKNOWN, text: `Conformance unknown: ${n.replace(/\.$/, '')}. Pacto cannot say it conforms until it reads them.` }));
-  const r = readiness([...o.checks, ...unread], !!o.refused);
+// the notes a plan could not prove, as the server coded them (the offer wizard's Checks rail)
+export const unreadOf = (notes: readonly PlanNote[]): PlanNote[] => notes.filter((n) => n.code === CONFORMANCE_UNKNOWN);
+export function verdictOf(o: { findings?: readonly Finding[]; planNotes?: readonly PlanNote[]; next?: readonly Step[]; sends?: boolean; refused?: boolean }): Readiness {
+  const r = readiness([...(o.findings ?? []), ...(o.planNotes ?? []).filter((n) => n.warning).map((n) => fromServer(n))], !!o.refused, o.next ?? []);
   if (!o.sends) return r;
   return { ...r, text: wordOf('readiness.sends', r.state) };
 }

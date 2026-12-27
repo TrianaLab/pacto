@@ -249,7 +249,7 @@ func TestCodesOf(t *testing.T) {
 	}
 	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked, SecretValueUnchecked, AvailabilityUnchecked, LimitsUnchecked, ConnectionOutputsUndeclared,
 		WavesMismatch, ExtensionNotPortable, AdapterPartialCoverage, ExtensionNotApplied, OfferingNotPortable, CompositesUnchecked, StageUnread, StageHandWritten, PlacementHandWritten, RouteServesNoEnvironment, VersionOutOfRange, PlannedOnCheckout, DataKept, CertificateNeverServed, StateStillStateless, HostNeedsDnsRecord, GatewayNotRunning, WorkloadNeedsTls, GatewayCertMissing, NoBackup,
-		CertificateUnattached, AccountExcluded, AccountsUnchecked, AdaptersMustFollow, DraftMoved}) {
+		CertificateUnattached, AccountExcluded, AccountsUnchecked, AdaptersMustFollow, DraftMoved, ConformanceUnknown}) {
 		t.Fatalf("info %v", got)
 	}
 }
@@ -459,6 +459,17 @@ func TestWarns(t *testing.T) {
 	for c, want := range map[Code]bool{NameInvalid: true, CertificateNeverServed: true, AllowedListUnchecked: false, Code("NotInTheCatalog"): true} {
 		if Warns(c) != want {
 			t.Errorf("Warns(%s) = %v", c, !want)
+		}
+	}
+}
+
+// TestWarningNote: only an info note marked Warning is a warning finding;
+// a refusal code, an info note that only says what was not checked and a
+// code the catalog lacks are none (R15-fields: the served note's flag).
+func TestWarningNote(t *testing.T) {
+	for c, want := range map[Code]bool{ConformanceUnknown: true, CertificateNeverServed: true, NameInvalid: false, AllowedListUnchecked: false, Code("NotInTheCatalog"): false} {
+		if WarningNote(c) != want {
+			t.Errorf("WarningNote(%s) = %v", c, !want)
 		}
 	}
 }

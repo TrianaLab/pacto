@@ -188,9 +188,10 @@ const noProofReader = "this Pacto reads no conformance proofs"
 // proofsAt is D13: the offering plan refuses to bind the adapter ref, at
 // the binding path at, while no proof a trusted attester signed proves it
 // against the interface core the offering pins, as the static leg rep
-// found it now (AdapterNotConformant). Proofs not read, or one that holds
-// only because its publisher attests it and a person is to sign the
-// binding, are a note that leaves the plan to a person.
+// found it now (AdapterNotConformant). Proofs not read are the note
+// ConformanceUnknown, and a proof that holds only because its publisher
+// attests it is an AdapterNotConformant note: both leave the plan to a
+// person.
 func (k *Kernel) proofsAt(ctx context.Context, rep adapterkit.Report, ref, at string) (*refusal.Refusal, *Note) {
 	p := adapterkit.Proofs{Ref: ref, Err: noProofReader}
 	if k.o.AdapterProofs != nil {
@@ -213,7 +214,7 @@ func (k *Kernel) proofsAt(ctx context.Context, rep adapterkit.Report, ref, at st
 			// an agent's server reads the trust list only when started with it (unified audit R4-38)
 			unknown += "; an MCP server reads it only when started as pacto mcp --trust-file <file>"
 		}
-		return nil, &Note{Code: refusal.AdapterNotConformant, Path: at, Next: next, Message: ref + ": " + unknown}
+		return nil, &Note{Code: refusal.ConformanceUnknown, Path: at, Next: next, Message: ref + ": " + unknown}
 	}
 	if self, _, _ := p.Judge(rep, false); held && !self {
 		return nil, &Note{Code: refusal.AdapterNotConformant, Path: at, Next: next,

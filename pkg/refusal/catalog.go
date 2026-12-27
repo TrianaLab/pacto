@@ -559,6 +559,11 @@ const (
 	// discarded since this one opened it (unified audit V02, a dashboard
 	// check).
 	DraftMoved Code = "DraftMoved"
+	// ConformanceUnknown: the conformance proofs of the adapter a change
+	// binds could not be read or verified, so whether it conforms is
+	// unknown (R15-fields: the server's code, never a client match of the
+	// note's words).
+	ConformanceUnknown Code = "ConformanceUnknown"
 )
 
 // EnvironmentDeclareCLI and EnvironmentDeclareMCP are how a service
@@ -979,6 +984,7 @@ var catalog = []Entry{
 	{Code: AccountsUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the accounts the offering's producers run as in its current environments and read none, so whether allowedAccounts leaves one out is unknown", Next: "check the accounts with the platform team before publishing, or read each producer's identity with pacto block get producer/<name> --detail install --registry " + RegistryPlaceholder + "", MCP: "pacto_block_get", Sentence: "Pacto could not read which cloud accounts your environments use, so it cannot tell whether this restriction leaves one out. Check the accounts with the platform team before publishing"},
 	{Code: AdaptersMustFollow, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the adapters that implement the interface, and a change of its core needs each of them to follow before an offering binds the new version", Next: "plan each adapter the note names against the new interface version, then bind it", MCP: "pacto_block_plan", Sentence: "Changing the interface means every adapter that implements it must be updated before offerings use the new version"},
 	{Code: DraftMoved, Family: FamilyInfo, Meaning: "Pacto checked that the draft this tab keeps is still the newest copy, and another tab or window changed, published or discarded it since this one opened it", Next: "reload the page to continue from the newest copy of the draft", MCP: replan},
+	{Code: ConformanceUnknown, Family: FamilyInfo, Warning: true, Meaning: "Pacto checked the conformance proofs of the adapter the change binds and could not read or verify them, so whether the adapter conforms is unknown", Next: "run pacto block test adapter/<name> with the trust list that reads its proofs (pacto block plan --trust-file, pacto mcp --trust-file), or a person on the platform team approves the binding", MCP: "pacto_block_test", Person: true, Sentence: "Conformance unknown: Pacto could not read or verify the adapter's conformance proofs, so it cannot say the adapter conforms until it reads them"},
 }
 
 // A parameter refusal a caller fixes itself is answered, on every surface

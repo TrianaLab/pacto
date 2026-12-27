@@ -54,6 +54,10 @@ type Note struct {
 	// words, short block names, what it means and what to do, with no
 	// command (refusal.PersonSentence, unified audit R18-11).
 	Person string `json:"person,omitempty"`
+	// Warning marks a note every verdict reads as a warning
+	// (refusal.WarningNote): set on every rendered note (Redacted), so
+	// the dashboard, the CLI and MCP read the same flag (R15-fields).
+	Warning bool `json:"warning,omitempty"`
 }
 
 // ForMCP is the notes as an MCP answer names them: a note with an MCP

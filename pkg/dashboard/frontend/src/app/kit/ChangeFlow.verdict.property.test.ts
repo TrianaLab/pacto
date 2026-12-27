@@ -13,16 +13,21 @@ import ChangeFlow from './ChangeFlow.svelte';
 import { createBlockFlow } from '../data/blockFlow.svelte.ts';
 import { api } from '../../lib/api.ts';
 import { resetPending } from '../data/write.ts';
-import type { Check } from './readiness.ts';
+import type { Finding, Step } from './readiness.ts';
+import { fromServer } from '../data/served.ts';
+import type { PlanNote } from '../data/changeFlow.ts';
 
-const PROOF = 'oci://reg.io/acme/adapters/postgresql/aws-rds:1.1.0: its conformance proofs could not be read: unauthorized';
-const PLANS: [string, { checks: Check[]; notes: string[]; refused?: boolean }][] = [
-  ['clean', { checks: [], notes: [] }],
-  ['advisory note', { checks: [], notes: ['Pacto keeps the golden path contract only.'] }],
-  ['unread proof', { checks: [], notes: [PROOF] }],
-  ['warning', { checks: [{ code: 'NoBackup', text: 'db keeps no backup in prod.' }], notes: [] }],
-  ['refused and unread proof', { checks: [], notes: [PROOF], refused: true }],
-  ['next step only', { checks: [{ code: 'deliver', next: true, text: 'Follow pay 1.2.0 on its page.' }], notes: [] }],
+// R15-fields: the server codes an unread proof (ConformanceUnknown, marked a warning); the words are never matched
+const PROOF: PlanNote = { code: CONFORMANCE_UNKNOWN, message: 'oci://reg.io/acme/adapters/postgresql/aws-rds:1.1.0: its conformance proofs could not be read: unauthorized', person: 'Conformance unknown: Pacto could not read the proofs of aws-rds 1.1.0.', warning: true };
+// an advisory note that happens to say "could not be read" is no finding: the server did not mark it
+const ADVISORY: PlanNote = { code: 'AvailabilityUnchecked', message: 'the platform map could not be read' };
+const PLANS: [string, { findings: Finding[]; planNotes: PlanNote[]; next?: Step[]; refused?: boolean }][] = [
+  ['clean', { findings: [], planNotes: [] }],
+  ['advisory note', { findings: [], planNotes: [ADVISORY] }],
+  ['unread proof', { findings: [], planNotes: [PROOF] }],
+  ['warning', { findings: [fromServer({ code: 'NoBackup', message: 'db keeps no backup in prod.' })], planNotes: [] }],
+  ['refused and unread proof', { findings: [], planNotes: [PROOF], refused: true }],
+  ['next step only', { findings: [], planNotes: [], next: [{ code: 'deliver', text: 'Follow pay 1.2.0 on its page.' }] }],
 ];
 const FLOWS = ['builder', 'offer', 'golden-path', 'connect', 'declare'];
 const ROLES: [string, boolean][] = [['publishes', false], ['sends for review', true]];
@@ -31,15 +36,16 @@ describe('R13-14: one verdict for every flow, role and plan (RC64)', () => {
   for (const f of FLOWS) for (const [role, sends] of ROLES) for (const [plan, p] of PLANS) it(`${f}, ${role}, ${plan}`, () => {
     const v = verdictOf({ ...p, sends });
     expect(typeof v.text).toBe('string');
-    const unread = p.notes.some((n) => n.includes('could not be read'));
+    const unread = p.planNotes.some((n) => n.code === CONFORMANCE_UNKNOWN);
     if (unread) {
       expect(v.state, 'an unread proof is never ok').not.toBe('ok');
       expect(v.findings.some((x) => x.code === CONFORMANCE_UNKNOWN && /Conformance unknown/.test(x.text))).toBe(true);
     }
+    if (plan === 'advisory note') expect(v.state, 'a note the server does not mark is no finding').toBe('ok');
     if (v.state !== 'ok') expect(v.text).not.toMatch(/found no problem/);
     if (sends) { expect(v.text).toMatch(/send it for review|send for review/); expect(v.text).not.toMatch(/publish/i); }
     else expect(v.text).not.toMatch(/review/);
-    expect(v.next.every((x) => x.next), 'a next step never lowers the verdict').toBe(true);
+    expect(v.findings.some((x) => x.code === 'deliver'), 'a next step never lowers the verdict').toBe(false);
   });
 });
 
@@ -50,7 +56,7 @@ const edit = createRawSnippet(() => ({ render: () => '<p>form</p>' }));
 
 describe('R13-14: ChangeFlow reads every plan note into its one verdict', () => {
   it('a plan whose conformance proofs could not be read is never "Ready to publish" or "found no problem"', async () => {
-    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', name: 'rds-postgres', declarations: 'x: 1\n', intentDigest: 'sha256:o', notes: [{ message: PROOF }] } as never);
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'offering', name: 'rds-postgres', declarations: 'x: 1\n', intentDigest: 'sha256:o', notes: [PROOF] } as never);
     const flow = createBlockFlow(() => [{ kind: 'offering', name: 'rds-postgres', edit: { 'service.owner.team': 'platform' } }]);
     const d = document.createElement('div'); document.body.append(d);
     apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'offering', name: 'rds-postgres', home: '#/offerings/rds-postgres', edit, sentences: [{ text: 'Offers rds-postgres 0.1.0' }] } }));

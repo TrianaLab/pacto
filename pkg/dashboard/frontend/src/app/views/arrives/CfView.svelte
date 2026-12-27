@@ -312,7 +312,7 @@
   const jump = (st: number, f: string) => { setSheet(false); if (st !== at) location.hash = cfHref(k, st); queueMicrotask(() => document.querySelector<HTMLElement>(`[aria-describedby="cf-e-${f}"], [data-cftab][aria-selected="true"]`)?.focus()); };
   // R13-14 (RC64): the rail reads the plan's notes through the one verdict's rule (data/changeFlow unreadOf): a proof Pacto
   // could not read leaves conformance unknown, so the rail never says every check passes over it
-  const unread = $derived(unreadOf(flow.plans.flatMap((p) => (p.plan?.notes ?? []).map((x) => x.message ?? ''))));
+  const unread = $derived(unreadOf(flow.plans.flatMap((p) => p.plan?.notes ?? [])));
   const checksLine = (cs: readonly unknown[], waiting: readonly unknown[]) => `${waiting.length ? 'The other checks pass' : unread.length ? 'The other checks pass; conformance is unknown: its proofs could not be read' : cs.length ? 'Every check passes' : 'Pacto runs no check yet'}${waiting.length ? `; ${waiting.length === 1 ? 'one check waits' : 'some checks wait'} for your choices` : ''}`;
 </script>
 

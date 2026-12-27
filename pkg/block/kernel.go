@@ -1027,7 +1027,7 @@ func (k *Kernel) boundAdapters(ctx context.Context, p *Plan, b producer.Binding,
 			continue // a binding the change leaves as it is was judged when it was published (cold test r14 C15)
 		}
 		p.Notes = append(p.Notes, n)
-		if n.Code == refusal.AdapterNotConformant { // a conformance Pacto could not prove: a person decides
+		if n.Code == refusal.AdapterNotConformant || n.Code == refusal.ConformanceUnknown { // a conformance Pacto could not prove: a person decides
 			p.NeedsPerson = append(p.NeedsPerson, n.Code)
 		}
 	}

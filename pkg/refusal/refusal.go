@@ -106,6 +106,15 @@ func Warns(c Code) bool {
 	return !ok || e.Family != FamilyInfo || e.Warning
 }
 
+// WarningNote reports whether a note of code c is a finding a person reads
+// as a warning: an info note marked Warning (a change that will not work as
+// meant, or a conformance Pacto could not prove). Every surface's verdict
+// reads it from the served note, never from the note's words (R15-fields).
+func WarningNote(c Code) bool {
+	e, ok := Lookup(c)
+	return ok && e.Family == FamilyInfo && e.Warning
+}
+
 // Refusal is the one shape of a refusal on every surface: its code, the
 // subject it refused, the input it is about (Path), what happened, the
 // closest valid value when the caller may see one, the next CLI step and the

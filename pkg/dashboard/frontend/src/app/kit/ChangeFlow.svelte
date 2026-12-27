@@ -15,7 +15,7 @@
   import type { Snippet } from 'svelte';
   import { andList, plural, offWhy } from './kit.ts';
   import { objectAuditHref } from '../data/ax/events.ts';
-  import type { Check as Finding } from './readiness.ts';
+  import type { Finding, Step } from './readiness.ts';
   import Act from './Act.svelte';
   import { lineDiff } from './lineDiff.ts';
   import { isChanging, type createBlockFlow } from '../data/blockFlow.svelte.ts';
@@ -52,9 +52,10 @@
   // each a warning: what stops the publish is the plan's refusal alone (flow.errs), never a finding the page makes
   // next: a step that only happens after publishing, listed under Next step and never lowering the verdict (readiness.ts)
   export type Check = Finding;
+  // then: the steps after publishing the host names (data/served Step: a next step, never a finding; it never lowers the verdict)
   // gateways: the shared gateways the change routes through, each with its owner: Who publishes says why their team need not sign
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string };
-  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], blocked = '', notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '' }: Props = $props();
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; then?: Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string };
+  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], then = [], blocked = '', notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '' }: Props = $props();
   // R10 R9-05 (RC02): the team that owns what the change edits (the kind's owner when the page names none): a view-only
   // person reads who can publish it and the ask (kit/Act, WhoCan) beside the disabled Review, never only 'ask them'
   // the host's owner, else the team the flow's planned changes name, else the kind's owner
@@ -88,10 +89,10 @@
   const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
   const planNotes = $derived([...new Set(plans.flatMap((p) => (p.notes ?? []).map((x) => x.message)).filter(Boolean))]);
   // the one verdict (readiness.ts): the worst finding sets it, each finding once, a next step listed apart
-  // R13-14 (RC64): the one verdict (data/changeFlow verdictOf) over the findings, every plan note (a proof Pacto could not read
-  // is conformance unknown) and the viewer's outcome (a change sent to the owning team is ready to send for review)
+  // R13-14 (RC64): the one verdict (data/changeFlow verdictOf) over the served findings, every plan note the server marks a
+  // warning (R15-fields: its flag, never its words) and the viewer's outcome (a change sent to the owning team is ready to send for review)
   // a stop is only ever the plan's refusal (flow.errs): no finding the page makes can stop the publish (R15-fields)
-  const ready = $derived(verdictOf({ checks, notes: [...notes, ...planNotes], sends: !!flow.proposeTo || !!flow.verb, refused: flow.errs.some((r) => r.code !== 'Reading') }));
+  const ready = $derived(verdictOf({ findings: checks, planNotes: plans.flatMap((p) => p.notes ?? []), next: then, sends: !!flow.proposeTo || !!flow.verb, refused: flow.errs.some((r) => r.code !== 'Reading') }));
   // minor 6 (cold test 11): every review has the same sections, Next step included: the steps the checks name, else the
   // next step once it is published (after), else that Pacto names none
   // W16 RC50: the step after a publish is projected from the planned change: a service's new version is delivered next
@@ -101,7 +102,7 @@
   // R6-01 (RC02): a change that goes to the owning team as a draft (or is saved as a draft a person accepts) is not done
   // once sent: its next step is their review, never "once published, the change is done"
   const waits = $derived(flow.proposeTo ? { code: 'review', text: `Team ${flow.proposeTo} reviews it in their Review: nothing changes until they publish it.`, href: draftHref({ kind, name }), act: 'See where it waits' } : flow.verb ? { code: 'review', text: 'A person who may sign accepts the draft: nothing changes until they do.' } : null);
-  const nextSteps = $derived<Finding[]>(ready.next.length ? ready.next : waits ? [waits] : after ? [{ code: 'after', text: after.text, href: after.href, act: after.act }] : delivered ? [delivered] : [{ code: 'none', text: 'Pacto names no step after this one: once published, the change is done.' }]);
+  const nextSteps = $derived<Step[]>(ready.next.length ? ready.next : waits ? [waits] : after ? [{ code: 'after', text: after.text, href: after.href, act: after.act }] : delivered ? [delivered] : [{ code: 'none', text: 'Pacto names no step after this one: once published, the change is done.' }]);
   const stops = $derived(isBlocked(ready));
   let useFrom = $state(false);
   // two identical options are no choice (cold test 6, M11): the change as planned now publishes, and the preview keeps

@@ -2777,6 +2777,7 @@ export interface components {
             next?: string;
             path?: string;
             person?: string;
+            warning?: boolean;
         };
         "Block.PlatformMap": {
             assignments?: components["schemas"]["Block.MapAssignment"][] | null;

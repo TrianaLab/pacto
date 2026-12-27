@@ -170,7 +170,7 @@ func TestOfferingPlanRerunsStaticLeg(t *testing.T) {
 	if got := refusalsAt(refused); !slices.Equal(got, []string{"AdapterOutputMissing@adapter"}) {
 		t.Fatal(got)
 	}
-	if len(notes) != 2 || notes[0].Code != refusal.AdapterPartialCoverage || notes[0].Path != "adapter" || notes[1].Code != refusal.AdapterNotConformant {
+	if len(notes) != 2 || notes[0].Code != refusal.AdapterPartialCoverage || notes[0].Path != "adapter" || notes[1].Code != refusal.ConformanceUnknown {
 		t.Fatalf("the partial coverage, then the proofs this kernel reads none of: %+v", notes)
 	}
 }
@@ -219,7 +219,13 @@ func TestOfferingPlanNeedsAdapterProof(t *testing.T) {
 			}
 			refused, notes := NewKernel(o).adaptersOf(t.Context(), implementingFiles(t, producers), b, []string{"staging"})
 			gotRefused := slices.Equal(refusalsAt(refused), []string{"AdapterNotConformant@adapter"})
-			gotPerson := slices.ContainsFunc(notes, func(n Note) bool { return n.Code == refusal.AdapterNotConformant })
+			gotPerson := slices.ContainsFunc(notes, func(n Note) bool {
+				return n.Code == refusal.AdapterNotConformant || n.Code == refusal.ConformanceUnknown
+			})
+			// proofs not read are the server's ConformanceUnknown, never a refusal code read from the note's words (R15-fields)
+			if unread := tc.proofs == nil || tc.proofs.Err != ""; unread != slices.ContainsFunc(notes, func(n Note) bool { return n.Code == refusal.ConformanceUnknown }) {
+				t.Fatalf("unread %v, notes %+v", unread, notes)
+			}
 			if gotRefused != tc.refused || gotPerson != tc.person || !tc.refused && len(refused) > 0 {
 				t.Fatalf("refused %v, notes %+v", refused, notes)
 			}
@@ -244,7 +250,7 @@ func TestProducersOfImplementing(t *testing.T) {
 	if refused := k.producersOf(t.Context(), p); len(refused) != 0 {
 		t.Fatal(refusalsAt(refused))
 	}
-	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.AdapterNotConformant || p.Notes[0].Path != "adapter" || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.AdapterNotConformant}) {
+	if len(p.Notes) != 1 || p.Notes[0].Code != refusal.ConformanceUnknown || p.Notes[0].Path != "adapter" || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.ConformanceUnknown}) {
 		t.Fatalf("notes %+v, person %v", p.Notes, p.NeedsPerson)
 	}
 	// A change that leaves the binding as it is (it sets allowedAccounts
