@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -269,15 +270,28 @@ func TestEntitiesConsumesFilter(t *testing.T) {
 		t.Error("EntityKeys takes a bad slug")
 	}
 	// a fact per offering card (offering.consumers) narrows one population a query builds once, never a whole population
-	// per offering: build-catalog read 100 of them at x100, each rebuilding the fleet's population (~70 ms in the tab)
+	// per offering (build-catalog read 100 of them at x100, each rebuilding the fleet's population), and facts that share a
+	// filter (offerings.requestable, .unavailable, .all) compute it once: the same rows, from the query's memo
 	big := revs
 	for i := range 300 {
 		big = append(big, ociRev("ghcr.io/acme", svc24(fmt.Sprintf("s%03d", i), "1.0.0", ""), nil))
 	}
 	bq := buildDomainSnap(t, "oci", &Collection{Revisions: big})
-	full := testing.AllocsPerRun(5, func() { _, _, _, _ = bq.entityPopulation(&EntityFilter{Consumes: "db"}) })
-	if per := testing.AllocsPerRun(5, func() { _, _ = bq.EntityKeys(EntityFilter{Consumes: "db"}) }); per*4 > full {
-		t.Errorf("a per-offering read allocates %v, want a fraction of the population's %v", per, full)
+	for _, o := range []string{"db", "cache"} {
+		if _, err := bq.EntityKeys(EntityFilter{Consumes: o}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := 0
+	bq.facts.Range(func(k, _ any) bool { n += b2i(strings.HasPrefix(k.(string), "fleet.entityPopulation:")); return true })
+	if n != 1 {
+		t.Errorf("two offerings' consumers built %d populations, want the one they narrow", n)
+	}
+	cons := EntityFilter{Kinds: []EntityKind{KindService}}
+	a, _ := bq.entityKeyRows(cons)
+	b, _ := bq.entityKeyRows(cons)
+	if len(a) == 0 || &a[0] != &b[0] {
+		t.Error("a filter read again built its population again")
 	}
 	var iq *InvalidQueryError
 	if _, err := q.Entities(EntityFilter{Consumes: "Not A Slug"}); !errors.As(err, &iq) || iq.Field != "consumes" {

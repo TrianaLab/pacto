@@ -166,22 +166,25 @@ func (q *Query) InferredAccepted() func(k string) bool {
 	}
 }
 
-// entityKeyRows is entityPopulation's rows for f. A per-offering filter (Consumes, a fact per offering card) keeps the
+// entityKeyRows is entityPopulation's rows for f, memoized per filter and query. A per-offering filter (Consumes, a fact per offering card) keeps the
 // rows of the same filter without it that consume the offering: that population is sorted and filtered once per query
 // (Memo) and each offering only narrows it, so N offerings cost one population instead of N (build-catalog at x100 read
-// offering.consumers for each of its 100 offerings, ~70 ms each). A phase or consumable filter takes the full path.
+// offering.consumers for each of its 100 offerings, ~70 ms each). A phase or consumable filter is its own population.
 func (q *Query) entityKeyRows(f EntityFilter) ([]EntityRef, error) {
-	if f.Consumes == "" || f.Phase != "" || f.Consumable {
-		rows, _, _, err := q.entityPopulation(&f)
-		return rows, err
-	}
 	if err := validateEntityFilter(f); err != nil {
 		return nil, err
 	}
+	// one population per filter per query: facts that share a filter (offerings.requestable, .unavailable and .all each read
+	// the consumable offerings, ~130 ms native at x100) compute it once; f is valid, so its population never errors
+	pop := func(f EntityFilter) []EntityRef {
+		return q.Memo(fmt.Sprintf("fleet.entityPopulation:%#v", f), func() any { r, _, _, _ := q.entityPopulation(&f); return r }).([]EntityRef)
+	}
+	if f.Consumes == "" || f.Phase != "" || f.Consumable {
+		return pop(f), nil
+	}
 	base := f
 	base.Consumes = ""
-	// base is valid once f is (it only drops Consumes), so its population never errors
-	rows := q.Memo(fmt.Sprintf("fleet.entityPopulation:%#v", base), func() any { r, _, _, _ := q.entityPopulation(&base); return r }).([]EntityRef)
+	rows := pop(base)
 	consumers := q.offeringConsumers(f.Consumes)
 	var out []EntityRef
 	for _, r := range rows {
