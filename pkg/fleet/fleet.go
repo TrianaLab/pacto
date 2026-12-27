@@ -869,6 +869,13 @@ type Limitation struct {
 	Code    string `json:"code"`
 	Source  string `json:"source,omitempty"`
 	Message string `json:"message"`
+	// Service is the service whose revision the limitation names, so a
+	// page about one service keeps its own and leaves another's out from
+	// this field, never from the message (R15-fields).
+	Service ServiceKey `json:"service,omitempty" doc:"The service whose revision the limitation names, when it names one: a page about another service leaves it out"`
+	// Namespace is the namespace an unreadable-namespace limitation names
+	// (R15-fields): every reader reads it here, never from the message.
+	Namespace string `json:"namespace,omitempty" doc:"K8S_NAMESPACE_UNREADABLE: the namespace the source could not read"`
 }
 
 // SourceError is a sanitized source failure. It never carries secrets, tokens,

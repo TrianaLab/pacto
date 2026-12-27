@@ -419,8 +419,8 @@ func checkInterfaceRefs(res *ValidationResult, path string, c *contract.Contract
 		if len(fit) > 0 {
 			next = "name one of " + strings.Join(fit, ", ")
 		}
-		res.AddError(path, string(refusal.RoutePortNotAnInterface), "configuration "+cfg.Name+": "+k+": "+name+
-			" is none of the service's interfaces with a port a "+r.Offering.Service.Offering+" sends to. Next: "+next)
+		res.addFieldError(path, string(refusal.RoutePortNotAnInterface), "configuration "+cfg.Name+": "+k+": "+name+
+			" is none of the service's interfaces with a port a "+r.Offering.Service.Offering+" sends to. Next: "+next, k)
 	}
 }
 

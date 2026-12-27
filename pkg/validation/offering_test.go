@@ -142,7 +142,7 @@ func TestContractTierInBaseValuesAppliesEverywhere(t *testing.T) {
 func TestBaseValuesOnOfferingGetParameterCode(t *testing.T) {
 	c, fsys := offeringConsumer(map[string]any{"class": "small", "storageGB": 5}, "{}\n", "{}\n")
 	_, refs := runOffering(t, c, fsys, pg())
-	if codes(refs) != string(finding.CodeParameterOutOfRange) || refs.Errors[0].Path != "configurations[0].values" ||
+	if codes(refs) != string(finding.CodeParameterOutOfRange) || refs.Errors[0].Path != "configurations[0].values" || refs.Errors[0].Field != "storageGB" ||
 		!strings.HasPrefix(refs.Errors[0].Message, "configuration database: storageGB is outside the parameters") {
 		t.Fatalf("got %+v", refs.Errors)
 	}

@@ -164,12 +164,12 @@
   export const rawOf = (r: Refusal, label: (k: string) => string) => (/matching \^|platform\.allowed\./.test(r.message) && plainRefusal(r, label) !== r.message ? r.message : '');
   // a refusal in plain words: its code stays on the element (data-code) for tools, never in the text a person reads
   export function plainRefusal(r: Refusal, label: (k: string) => string): string {
-    const keys = [...new Set([...r.message.matchAll(/\b([a-z][a-z0-9]*[A-Z][A-Za-z0-9]*)\b/g)].map((m) => m[1]))];
     // cold test 15 B1: a pattern reads as its shape in words and a chart key as the list it names; the raw text stays
     // behind Code (rawOf)
     const msg = r.message.replace(/matching (\^\S*\$)/g, (_, re: string) => `that is ${ruleOf(re) || 'in the form the offering sets'}`)
       .replace(/platform\.allowed\.([A-Za-z]+)/g, (_, k: string) => `the installation's allowed ${inSentence(labelOf(k))}`);
-    return plainKeys(msg, label, keys).replace(/a value of type integer/g, 'a whole number').replace(/a value of type number/g, 'a number').replace(/\bat least 1 items\b/g, 'at least 1 item').replace(/>= ?/g, 'at least ').replace(/<= ?/g, 'at most ').replace(/([^.!?])$/, '$1.');
+    // a key in camel case reads as its label, rewritten in place (nothing is taken out of the words, R15-fields)
+    return plainKeys(msg, label).replace(/(?<![\w.-])[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*(?![\w-])/g, (k) => inSentence(label(k))).replace(/a value of type integer/g, 'a whole number').replace(/a value of type number/g, 'a number').replace(/\bat least 1 items\b/g, 'at least 1 item').replace(/>= ?/g, 'at least ').replace(/<= ?/g, 'at most ').replace(/([^.!?])$/, '$1.');
   }
   // A field's one line of help (cold test C4): the schema's description with field names in words and without its own
   // "set once" (the tier says that once), what it allows, then the tier; a field the schema leaves undescribed gets a

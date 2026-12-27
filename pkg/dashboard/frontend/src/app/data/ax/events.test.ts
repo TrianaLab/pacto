@@ -60,7 +60,8 @@ describe('a per-object section lists its own object only (R6-16, RC33)', () => {
     expect(scopeChip(subjectOf('service/payments-api'), 'payments-api')).toBe('payments-api');
   });
   it("a Changes tab's evidence is its own service's", () => {
-    const items = [{ code: 'EXTERNAL_CATALOG_MISMATCH', message: 'newsletter-service@sha256:abc does not match the catalog' }, { code: 'X', message: 'payments-api@sha256:def is unsigned' }, { code: 'Y', message: 'a source did not answer' }];
+    // R15-fields: the service a limitation names is its served field, never read out of the message
+    const items = [{ code: 'EXTERNAL_CATALOG_MISMATCH', message: 'newsletter-service@sha256:abc does not match the catalog', service: 'newsletter-service' }, { code: 'X', message: 'payments-api@sha256:def is unsigned', service: 'payments-api' }, { code: 'Y', message: 'a source did not answer' }];
     expect(evidenceAbout('payments-api', items).map((x) => x.code)).toEqual(['X', 'Y']);
   });
 });

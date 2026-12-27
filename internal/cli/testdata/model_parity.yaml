@@ -196,6 +196,7 @@ enums:
 # distinct: surface enums that share values with a model enum but name
 # another concept, each with why.
 distinct:
+  "api Refusal.Person.page": "the dashboard place a refusal's next step leads to (connect, settings, catalog, ...): a page of the dashboard, never a block kind a plan takes"
   "api Fleet.PreviewBox.kind": "what a preview's box draws (service, offering): a service it runs or an offering one consumes, the canvas's two box shapes, never a block kind a plan takes"
   "api Fleet.PendingOperation.type": "which of a data box's own operations waits (restore, backup): the two operation types a data box lists as pending on its page, never the whole operation type list"
   "api Delivery.EnvironmentApplied.action": "what an applied environment record did to the environment (create, update, delete), never the action a block change takes"

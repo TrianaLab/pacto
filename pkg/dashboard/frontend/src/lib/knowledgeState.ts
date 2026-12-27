@@ -164,13 +164,12 @@ interface WatchedScope {
 }
 
 interface ScopedSourceLike { id?: string; status?: string; kind?: string; namespaces?: string[] | null; namespacesTotal?: number }
-interface LimitationLike { code?: string; source?: string; message?: string }
+interface LimitationLike { code?: string; source?: string; message?: string; namespace?: string }
 
-/** The namespace a K8S_NAMESPACE_UNREADABLE limitation names, or ''.
- *  ponytail: read back from the backend's prose ("could not read namespace <ns>: ..."). */
+/** The namespace a K8S_NAMESPACE_UNREADABLE limitation names, its served field (pkg/fleet Limitation.namespace,
+ *  R15-fields), or ''. */
 function unreadableNamespace(l: LimitationLike | null | undefined): string {
-  if (l?.code !== 'K8S_NAMESPACE_UNREADABLE') return '';
-  return /could not read namespace ([^:]+):/.exec(l.message ?? '')?.[1] ?? '';
+  return l?.code === 'K8S_NAMESPACE_UNREADABLE' ? l.namespace ?? '' : '';
 }
 
 /**

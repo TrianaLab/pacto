@@ -125,8 +125,13 @@ type Refusal struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`
 	Closest string `json:"closest,omitempty"`
-	CLI     string `json:"cli"`
-	MCP     string `json:"mcp,omitempty"`
+	// Configuration and Field are the configuration of the contract the
+	// refusal is about, by name, and the key inside its values, so a page
+	// opens that block and field from them, never from Message (R15-fields).
+	Configuration string `json:"configuration,omitempty"`
+	Field         string `json:"field,omitempty"`
+	CLI           string `json:"cli"`
+	MCP           string `json:"mcp,omitempty"`
 	// Agent is the step an agent takes where CLI is a person's
 	// (AgentStep): "" when CLI is safe for an agent as written. Every
 	// setter of CLI keeps it (unified audit R6-17).
