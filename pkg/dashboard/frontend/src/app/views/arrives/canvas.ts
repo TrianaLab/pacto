@@ -1167,17 +1167,16 @@ export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unkno
 // cold test 13 C4, the one DNS sentence for a certificate's host, read where the host is suggested and where the connection
 // shows it: Pacto creates no record, so TLS to it fails until someone adds one, and who does
 export const dnsWords = (host: string, target: string) => `Pacto creates no DNS record for ${host}: until your platform team adds one that points it at ${target}, the app cannot reach ${target} by that name and TLS fails. Ask them before you deliver.`;
-// cold test 15 B1 and R15-fields: a suggestion judges no host: the target's own host, else, for an issuer the issuer hint
-// reads as trusted only inside the platform (issuerHint), the name the app reaches the target by inside the cluster, else
-// the target under the service under the first allowed domain the installation names outright (an entry with a wildcard
-// names no host). The plan judges it by the server's one host rule (pkg/validation HostAllowedFor: a refusal at the field),
-// and answers the name inside the cluster that needs no DNS record as the HostNeedsDnsRecord prerequisite's use, which the
-// certificate panel offers.
-export function hostSuggest(c: Canvas, target: CNode, scope: string, domains: readonly string[], issuer = ''): string {
-  const own = Object.entries(target.values ?? {}).find(([k, v]) => /(^|\.)host$/.test(k) && v)?.[1];
-  const d = domains.find((x) => !x.includes('*'));
-  const outside = d ? (target.kind === 'service' ? `${target.name}.${d}` : `${target.name}.${scope}.${d}`) : '';
-  return own || (INTERNAL.test(issuer) ? target.name : '') || outside;
+// cold test 15 B1 and R15-fields: a suggestion judges no host: the target's own host as drawn, else the host the server
+// suggests for a certificate on it (GET /api/block/host-suggestion, pkg/prereq CertHost), asked with q; key tells two asks
+// apart. The plan judges it by the server's one host rule (pkg/validation HostAllowedFor: a refusal at the field), and
+// answers the name inside the cluster that needs no DNS record as the HostNeedsDnsRecord prerequisite's use, which the
+// certificate panel offers. The same answer picks the issuer a certificate is given and says each allowed issuer in words
+// (cold test 3 C4, pkg/prereq DefaultIssuer and IssuersOf): issuers, as the offering's input schema lists them; inCluster,
+// the target is a block the app reaches inside the cluster. No target: no host, the issuers alone.
+export function certHostAsk(target: CNode | undefined, scope: string, domains: readonly string[], issuer = '', issuers: readonly string[] = [], inCluster = false) {
+  const q = { target: target?.name ?? '', service: scope, onService: target?.kind === 'service', issuer, domains: [...domains], issuers: [...issuers], inCluster };
+  return { own: Object.entries(target?.values ?? {}).find(([k, v]) => /(^|\.)host$/.test(k) && v)?.[1] ?? '', q, key: JSON.stringify(q) };
 }
 // C5: the connections the drawing draws: a claim on a block that goes on another (a certificate on the database) is
 // drawn as that attachment only, so it never reads as something the service calls or uses
@@ -1322,14 +1321,6 @@ export function routeWords(name: string, v: Record<string, unknown>, gw?: { owne
   return g ? `${at} through ${g}.${note ? ` ${note}.` : ''}` : `${at}.`;
 }
 
-// A certificate's issuer, said and picked from its name (cold test 3 C4): an internal issuer for a block the app reaches
-// inside the cluster, a public one for a host people open, the only one when the installation allows one.
-// ponytail: the installation's allowed list names issuers without a description, so the hint reads the name; give each
-// allowed issuer a description in the installation list when a name says nothing.
-const INTERNAL = /internal|private|cluster/i, PUBLIC = /public|letsencrypt|acme/i;
-export const issuerHint = (name: string) => INTERNAL.test(name) ? 'trusted only inside the platform: for connections between blocks in the cluster, such as an app to its database'
-  : PUBLIC.test(name) ? 'trusted by browsers and outside clients: for a host people open from the internet' : 'an issuer your platform team allows: ask it which one fits';
-export const defaultIssuer = (issuers: readonly string[], inCluster: boolean) => (issuers.length === 1 ? issuers[0] : issuers.find((i) => (inCluster ? INTERNAL : PUBLIC).test(i)) ?? '');
 
 // What the builder's details panel shows for the service it edits (cold test 3 lane J): pick with none, here while it is
 // drawn, reading until its read answers, unknown for a name Pacto never had, and gone once a service it had disappears

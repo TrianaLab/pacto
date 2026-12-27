@@ -3,7 +3,9 @@
 // service change and GET /api/fleet/prerequisites; the plan's notes). So are the values those findings stand on: the
 // variables a certificate gives the app and the example of each key (pkg/prereq TLSOf and Example on GET
 // /api/block/connection), where a service answers through a gateway (pkg/prereq AddressesOf on GET /api/fleet/gateway-fit)
-// and whether a route's address answers, with its words (pkg/prereq RoutesOf on GET /api/fleet/prerequisites).
+// and whether a route's address answers, with its words (pkg/prereq RoutesOf on GET /api/fleet/prerequisites), a gateway's
+// certificates and base domains (pkg/prereq GatewayOf on GET /api/fleet/gateway-fit), the host a certificate suggests (pkg/prereq
+// CertHost on GET /api/block/host-suggestion) and each finding's environments, served as a list (Finding.envs).
 // The builder and the service page computed each on the client (data/prereq.ts tlsPrefix, tlsVars, portOf, hostFor,
 // hostsByRule, routeSaid, waitsOn and answersIn; ConnectionEnv's example), so a person read values no server stood behind
 // and the CLI and MCP never saw. These rules find that work by its role, never by a name: a finding built as an object
@@ -48,7 +50,9 @@ const NAME_PIECE = /^(?:_?[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+_?|_[A-Z][A-Z0-9]*|[A-Z][
 // a TLS connection string or mount built here
 const TLS_TEXT = /sslmode=|sslrootcert=|rediss:\/\/|\/etc\/tls\//;
 // a route's answer, in words
-const ANSWER_WORDS = /route configured|address does not answer|does not answer yet/;
+const ANSWER_WORDS = /route configured|address does not answer|does not answer yet|trusted only inside the platform:|trusted by browsers and outside clients/;
+// an issuer's kind read from its name (validation.InternalIssuer)
+const ISSUER_KIND = /internal\|private|private\|cluster|letsencrypt|public\|/;
 // an environment or a base domain, as a host part
 const HOST_PART = /^(env|environment|envName|base|baseDomain|domain)$/i;
 // a data offering family named by its offering's name
@@ -66,6 +70,14 @@ const chainHasSnake = (e: ts.Expression): boolean => {
   }
 };
 
+// fromDomain: an identifier a declaration in its file reads from a domain (const d = domains.find(...))
+const fromDomain = (e: ts.Expression): boolean => {
+  if (!ts.isIdentifier(e)) return false;
+  let found = false;
+  const look = (n: ts.Node): void => { if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === e.text && n.initializer && /domain/i.test(n.initializer.getText())) found = true; else ts.forEachChild(n, look); };
+  look(e.getSourceFile());
+  return found;
+};
 // derived: every value a prerequisite stands on, computed here, by its role
 function derived(sf: ts.SourceFile): string[] {
   const out: string[] = [];
@@ -74,7 +86,7 @@ function derived(sf: ts.SourceFile): string[] {
     if (ts.isTemplateExpression(n)) {
       const lits = [n.head.text, ...n.templateSpans.map((s) => s.literal.text)];
       if (lits.some((l) => NAME_PIECE.test(l))) at('env-name', n);
-      if (n.templateSpans.length >= 2 && lits[0] === '' && lits.at(-1) === '' && lits.slice(1, -1).every((l) => l === '.') && n.templateSpans.some((s) => HOST_PART.test(lastName(s.expression)))) at('host', n);
+      if (n.templateSpans.length >= 2 && lits[0] === '' && lits.at(-1) === '' && lits.slice(1, -1).every((l) => l === '.') && n.templateSpans.some((s) => HOST_PART.test(lastName(s.expression)) || fromDomain(s.expression))) at('host', n);
     }
     if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken && [n.left, n.right].some((x) => ts.isStringLiteral(x) && NAME_PIECE.test(x.text))) at('env-name', n);
     if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'toUpperCase' && chainHasSnake(n.expression.expression)) at('env-name', n);
@@ -85,6 +97,18 @@ function derived(sf: ts.SourceFile): string[] {
     }
     if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'includes' && /\.split\(\s*['"]\.['"]\s*\)$/.test(n.expression.expression.getText(sf))) at('host', n);
     if (ts.isRegularExpressionLiteral(n) && FAMILY.test(n.text.slice(1, n.text.lastIndexOf('/')))) at('offering-family', n);
+    // a base domain read from a wildcard host ('*.apps.io' to 'apps.io'), the gateway's read (pkg/prereq GatewayOf)
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'startsWith' && n.arguments[0] && ts.isStringLiteralLike(n.arguments[0]) && n.arguments[0].text === '*.') at('base-domain', n);
+    if (ts.isRegularExpressionLiteral(n) && n.text.includes('\\*\\.')) at('base-domain', n);
+    // a wildcard host recognised here: the server serves each address with wildcards left out
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'startsWith' && n.arguments[0] && ts.isStringLiteralLike(n.arguments[0]) && n.arguments[0].text === '*' && lastName(n.expression.expression) === 'host') at('wildcard', n);
+    // a certificate recognised by its values (a host and an issuer): the server says which blocks are (CertificatesOf)
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && [lastName(n.left), lastName(n.right)].sort().join() === 'host,issuer') at('certificate', n);
+    // hosts read from a revision's placement differences: the server reads its values files (RoutesOf)
+    if (ts.isPropertyAccessExpression(n) && n.name.text === 'differences' && lastName(n.expression) === 'placement') at('differences', n);
+    if (ts.isRegularExpressionLiteral(n) && ISSUER_KIND.test(n.text)) at('issuer-kind', n);
+    // a finding's environments split here: the server serves them as a list (Finding.envs)
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'split' && ts.isPropertyAccessExpression(n.expression.expression) && n.expression.expression.name.text === 'env') at('env-list', n);
     if (ts.isArrayLiteralExpression(n) && n.elements.length === 2 && n.elements.some((e) => ts.isRegularExpressionLiteral(e) && FAMILY.test(e.text.slice(1, e.text.lastIndexOf('/')))) && n.elements.some((e) => (ts.isStringLiteral(e) || ts.isNumericLiteral(e)) && /^\d{4,5}$/.test(e.text))) at('port-table', n);
     // a block's finding read per environment: the function that compares a finding's block also splits its environments
     if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken && ts.isPropertyAccessExpression(n.left) && n.left.name.text === 'block') {
@@ -106,7 +130,7 @@ it('no module under src/app builds a finding the server answers', { timeout: 600
 
 it('no module under src/app computes a value a prerequisite stands on', () => {
   const found = files().flatMap(({ sf }) => derived(sf));
-  expect(found, 'a prerequisite value computed on the client: read the served one (GET /api/block/connection tls and keys[].example, GET /api/fleet/gateway-fit addresses, GET /api/fleet/prerequisites routes)').toEqual([]);
+  expect(found, 'a prerequisite value computed on the client: read the served one (GET /api/block/connection tls and keys[].example, GET /api/fleet/gateway-fit addresses, certs and domains, GET /api/block/host-suggestion, GET /api/fleet/prerequisites routes and every finding envs list and certificates, GET /api/block/host-suggestion issuer and issuers)').toEqual([]);
 });
 
 // the probe: data/prereq.ts and ConnectionEnv.svelte before R15-fields (80988d04aa), quoted, fire every role
@@ -142,4 +166,28 @@ const sugg = (p: string, k: string) => p + '_' + k;`;
   const ch = derived(parsed('app/views/arrives/ConnectionEnv.svelte', ce));
   expect(ch.filter((h) => h.startsWith('offering-family '))).toHaveLength(1);
   expect(ch.filter((h) => h.startsWith('env-name '))).toHaveLength(1);
+  // canvas hostSuggest, databox domainsFrom and the service page's per-environment to-dos before R15-fields (604239f661)
+  const more = `
+export function hostSuggest(c: Canvas, target: CNode, scope: string, domains: readonly string[], issuer = ''): string {
+  const d = domains.find((x) => !x.includes('*'));
+  const outside = d ? (target.kind === 'service' ? \`\${target.name}.\${d}\` : \`\${target.name}.\${scope}.\${d}\`) : '';
+}
+const WILD = /"host(?:name)?":"\\*\\.([^"]+)"/;
+const once = Object.fromEntries(cfgs.map((x) => [x.name, Object.entries(x.values).find(([k, v]) => /host(name)?$/i.test(k) && v.startsWith('*.'))?.[1].slice(2) ?? '']));
+const todos = (e: string) => openSaid(prereqs.filter((p) => !p.env || p.env.split(',').includes(e)));`;
+  const mh = derived(parsed('app/views/arrives/canvas.ts', more));
+  expect(mh.filter((h) => h.startsWith('host ')), 'both certificate host templates').toHaveLength(2);
+  expect(mh.filter((h) => h.startsWith('base-domain ')), 'the wildcard regex and the wildcard read').toHaveLength(2);
+  expect(mh.filter((h) => h.startsWith('env-list ')), 'the per-environment split').toHaveLength(1);
+  // databox waitingIn and routeHosts, the service page's certificates and wildcard and canvas issuerHint and defaultIssuer
+  // before R15-fields (24c3039e72)
+  const last = `
+const certs = (boxes ?? []).filter((b) => b.values.host && b.values.issuer).flatMap((b) => b);
+const diffsOf = (d: unknown): Diff[] => (d as { service?: { placement?: { differences?: Diff[] } } } | null)?.service?.placement?.differences ?? [];
+const host = x.byEnv[r.env] || (x.host.startsWith('*') ? '' : x.host);
+const INTERNAL = /internal|private|cluster/i, PUBLIC = /public|letsencrypt|acme/i;
+export const issuerHint = (name: string) => INTERNAL.test(name) ? 'trusted only inside the platform: for connections between blocks in the cluster, such as an app to its database'
+  : PUBLIC.test(name) ? 'trusted by browsers and outside clients: for a host people open from the internet' : 'an issuer your platform team allows: ask it which one fits';`;
+  const lh = derived(parsed('app/data/api/databox.ts', last));
+  for (const [role, n] of [['certificate', 1], ['differences', 1], ['wildcard', 1], ['issuer-kind', 2], ['answer-words', 2]] as const) expect(lh.filter((h) => h.startsWith(role + ' ')), role).toHaveLength(n);
 });

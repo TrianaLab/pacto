@@ -35,3 +35,46 @@ func TestSharedFit(t *testing.T) {
 		}
 	}
 }
+
+// TestCertHost (cold test 15 B1, R15-fields): the certificate host the
+// builder suggests is the server's: the in-cluster name for an internal
+// issuer, else the host rule under the first domain named outright.
+func TestCertHost(t *testing.T) {
+	ds := []string{"*.apps.io", "apps.io"}
+	for _, c := range []struct {
+		target, issuer string
+		onService      bool
+		domains        []string
+		want           string
+	}{
+		{"postgresql", "internal-ca", false, ds, "postgresql"},
+		{"postgresql", "letsencrypt", false, ds, "postgresql.pay.apps.io"},
+		{"pay", "letsencrypt", true, ds, "pay.apps.io"},
+		{"postgresql", "letsencrypt", false, []string{"pay.apps.io"}, "postgresql.pay.apps.io"},
+		{"postgresql", "", false, []string{"*.apps.io"}, ""},
+		{"postgresql", "", false, nil, ""},
+		{"", "internal-ca", false, ds, ""},
+	} {
+		if got := CertHost(c.target, "pay", c.onService, c.issuer, c.domains); got != c.want {
+			t.Errorf("CertHost(%q, %q, %v, %v) = %q, want %q", c.target, c.issuer, c.onService, c.domains, got, c.want)
+		}
+	}
+}
+
+// TestIssuers (cold test 3 C4, R15-fields): an issuer's kind, its words and
+// the one a certificate is given are the server's.
+func TestIssuers(t *testing.T) {
+	got := IssuersOf([]string{"internal-ca", "letsencrypt", "corp"})
+	if len(got) != 3 || !got[0].Internal || got[1].Internal || got[0].Hint == got[1].Hint || got[2].Hint != "an issuer your platform team allows: ask it which one fits" {
+		t.Fatalf("%+v", got)
+	}
+	for _, c := range []struct {
+		names     []string
+		inCluster bool
+		want      string
+	}{{[]string{"corp"}, true, "corp"}, {[]string{"letsencrypt", "internal-ca"}, true, "internal-ca"}, {[]string{"letsencrypt", "internal-ca"}, false, "letsencrypt"}, {[]string{"a", "b"}, false, ""}, {nil, true, ""}} {
+		if got := DefaultIssuer(c.names, c.inCluster); got != c.want {
+			t.Errorf("DefaultIssuer(%v, %v) = %q", c.names, c.inCluster, got)
+		}
+	}
+}

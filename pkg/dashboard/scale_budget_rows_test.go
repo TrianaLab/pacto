@@ -168,6 +168,7 @@ var notPageReads = map[string]string{
 	"fleet-backups":              "one data box of one service's newest revision: its policy and at most 20 runs, no fleet volume",
 	"refusal-words":              "the refusal catalog's fixed words, never sized by the fleet",
 	"field-rules":                "constant bounds and source-field labels, never sized by the fleet",
+	"block-host-suggestion":      "one host from the request's own values, never sized by the fleet",
 	"fleet-gateway-fit":          "one gateway's newest revision against one service's addresses, never sized by services",
 	"fleet-prerequisites":        "one revision of one service: its configurations and the gateways its routes name, never sized by services",
 	"block-drafts":               "one cursor page of the pending agent drafts in the drafts repository, sized by drafts, never by services",

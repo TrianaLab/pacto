@@ -25,15 +25,16 @@ func (s *Server) registerPrerequisitesOperation(api huma.API) {
 	}, fleetGet(s, s.fleetPrerequisites))
 	huma.Register(api, huma.Operation{
 		OperationID: "fleet-gateway-fit", Method: http.MethodGet, Path: "/api/fleet/gateway-fit",
-		Summary: "Whether a shared gateway is offered to a service", Tags: []string{"Fleet"},
-		Description: "Whether a shared gateway is offered to a service that runs in the given environments: why not, in words, or empty when it is. " +
+		Summary: "What is read of a shared gateway, and whether it is offered to a service", Tags: []string{"Fleet"},
+		Description: "What Pacto read of a shared gateway (pkg/prereq GatewayOf): the hosts its certificates cover and its base domain in each given environment. " +
+			"With a service: whether the gateway is offered to it in those environments, why not in words or empty when it is, and where it would answer through it. " +
 			"A gateway is offered once its certificates cover every address the service would answer at through it, under its base domain in each " +
 			"environment both run in; one whose revision Pacto could not read is not offered yet (pkg/prereq SharedFit).",
 	}, fleetGet(s, s.fleetGatewayFit))
 }
 
 type fleetGatewayFitInput struct {
-	Service      string   `query:"service" required:"true" doc:"The service the gateway would route to, by name (a new service's too)"`
+	Service      string   `query:"service" doc:"The service the gateway would route to, by name (a new service's too); without it, only what is read of the gateway"`
 	Gateway      string   `query:"gateway" required:"true" doc:"The shared gateway service, by name"`
 	Environments []string `query:"environments" doc:"Where the service runs, comma-separated"`
 }

@@ -100,7 +100,7 @@ func TestRoutePrerequisites(t *testing.T) {
 		t.Errorf("dns: %+v", dns)
 	}
 	nr := byCode(got, refusal.GatewayNotRunning)
-	if len(nr) != 1 || nr[0].Env != "test" || nr[0].Request != "Please start edge in test: bookings' address https://bookings.test.acme.io/ answers there only once edge runs there." ||
+	if len(nr) != 1 || !slices.Equal(nr[0].Envs, []string{"test"}) || nr[0].Request != "Please start edge in test: bookings' address https://bookings.test.acme.io/ answers there only once edge runs there." ||
 		!strings.HasSuffix(nr[0].Text, "edge is delivered to test, but no target reports it running there yet.") {
 		t.Errorf("not running: %+v", nr)
 	}
@@ -151,6 +151,9 @@ func TestGatewayOf(t *testing.T) {
 		t.Errorf("%+v", g)
 	}
 	// files that do not read leave each environment its own values
+	if got := CertificatesOf(c); !slices.Equal(got, []string{"edge-tls"}) {
+		t.Errorf("certificates: %v", got)
+	}
 	if g := GatewayOf(c, fstest.MapFS{}, []string{"prod"}); g.Domains["prod"] != "test.acme.io" {
 		t.Errorf("unread: %+v", g)
 	}

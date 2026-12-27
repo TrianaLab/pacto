@@ -53,6 +53,11 @@ export const FACT: Fact = { id: 'builder-catalog', kind: 'count', selector: 'dat
 // absent while it is read). A gateway whose answer is still read is not offered: unknown never reads as fits.
 // gatewayFit: the server's answer for one shared gateway and the service it would route to ('' offered, else why not)
 export const gatewayFit = (svc: string, gateway: string, envs: readonly string[]): Promise<string> => api.fleetGatewayFit(svc, gateway, envs).then((r) => r.why ?? '');
+// certHost (cold test 15 B1 and 3 C4, R15-fields): what the server suggests for a certificate: its host (pkg/prereq
+// CertHost, '' none), the issuer it is given when none is picked and each allowed issuer in words; none of it when unread
+export type CertAnswer = { host: string; issuer: string; issuers: { name: string; internal: boolean; hint: string }[] };
+export const certHost = (q: Parameters<typeof api.blockHostSuggestion>[0]): Promise<CertAnswer> =>
+  api.blockHostSuggestion(q).then((r) => ({ host: r.host ?? '', issuer: r.issuer ?? '', issuers: r.issuers ?? [] }), () => ({ host: '', issuer: '', issuers: [] }));
 // gatewayAddresses (R15-fields): where the service answers through the gateway in each environment, by the server's host
 // rule on the same answer (pkg/prereq AddressesOf), and its one address when the host is set once in the contract
 export const gatewayAddresses = (svc: string, gateway: string, envs: readonly string[]): Promise<{ addresses: { env: string; host: string }[]; address?: string }> =>

@@ -304,6 +304,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/block/host-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest a certificate's host
+         * @description The host a certificate on a block suggests (pkg/prereq CertHost): for an issuer trusted only inside the platform, the name the app reaches the block by inside the cluster; else the block under the first allowed domain named outright, under the service by the host rule, or alone when the certificate is on the service itself. Empty when neither holds. The plan judges the host it is given by the one host rule. Writes nothing.
+         */
+        get: operations["block-host-suggestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/list": {
         parameters: {
             query?: never;
@@ -1416,8 +1436,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Whether a shared gateway is offered to a service
-         * @description Whether a shared gateway is offered to a service that runs in the given environments: why not, in words, or empty when it is. A gateway is offered once its certificates cover every address the service would answer at through it, under its base domain in each environment both run in; one whose revision Pacto could not read is not offered yet (pkg/prereq SharedFit).
+         * What is read of a shared gateway, and whether it is offered to a service
+         * @description What Pacto read of a shared gateway (pkg/prereq GatewayOf): the hosts its certificates cover and its base domain in each given environment. With a service: whether the gateway is offered to it in those environments, why not in words or empty when it is, and where it would answer through it. A gateway is offered once its certificates cover every address the service would answer at through it, under its base domain in each environment both run in; one whose revision Pacto could not read is not offered yet (pkg/prereq SharedFit).
          */
         get: operations["fleet-gateway-fit"];
         put?: never;
@@ -8545,7 +8565,15 @@ export interface components {
             address?: string;
             /** @description Where the service would answer through the gateway in each environment, by the host rule under its base domain there; empty hosts while its base domains are unread (R15-fields) */
             addresses: components["schemas"]["Prereq.Address"][];
+            /** @description With read: the hosts its certificates cover (a configuration that sets both a host and an issuer) */
+            certs?: string[] | null;
+            /** @description With read: its base domain in each environment asked, the part under *. of a wildcard host it serves there; empty where it serves none (R15-fields) */
+            domains?: {
+                [key: string]: string;
+            };
             gateway: string;
+            /** @description Pacto read the gateway's newest revision, so certs and domains say what it has; false: both are unknown, never none */
+            read: boolean;
             why: string;
         };
         "Fleet.GraphNode": {
@@ -10344,6 +10372,8 @@ export interface components {
             version: string;
         };
         "Fleet.PrerequisitesView": {
+            /** @description The configurations that are certificates (their values set both a host and an issuer), by name (R15-fields) */
+            certificates: string[];
             environments: string[] | null;
             findings: components["schemas"]["Prereq.Finding"][] | null;
             revision: string;
@@ -11874,6 +11904,14 @@ export interface components {
                 [key: string]: string;
             };
         };
+        HostSuggestion: {
+            /** @description The suggested host, signed by the issuer given or else the one picked; empty when Pacto suggests none */
+            host: string;
+            /** @description The issuer a certificate is given when none is picked (pkg/prereq DefaultIssuer); empty when none fits */
+            issuer: string;
+            /** @description Each allowed issuer: whether it signs certificates trusted only inside the platform, and what it is for */
+            issuers: components["schemas"]["Prereq.Issuer"][];
+        };
         "Impact.Acceptance": {
             /** @description The break the record accepts, for a break acceptance */
             break?: components["schemas"]["Impact.BreakRef"];
@@ -13022,8 +13060,8 @@ export interface components {
             block: string;
             /** @enum {string} */
             code: "HostNeedsDnsRecord" | "GatewayNotRunning" | "WorkloadNeedsTls" | "GatewayCertMissing";
-            /** @description The environments it holds in, comma-separated; absent for every one */
-            env?: string;
+            /** @description The environments it holds in; absent for every one */
+            envs?: string[] | null;
             fix: string;
             host?: string;
             id: string;
@@ -13036,6 +13074,13 @@ export interface components {
             text: string;
             use?: components["schemas"]["Prereq.Use"];
             who: string;
+        };
+        "Prereq.Issuer": {
+            /** @description What it is for, in a person's words */
+            hint: string;
+            /** @description It signs certificates trusted only inside the platform */
+            internal: boolean;
+            name: string;
         };
         "Prereq.Route": {
             addresses: components["schemas"]["Prereq.RouteAddress"][];
@@ -17157,6 +17202,50 @@ export interface operations {
             };
         };
     };
+    "block-host-suggestion": {
+        parameters: {
+            query?: {
+                /** @description The block the certificate goes on, by name: the service itself with onService; with none, no host is suggested */
+                target?: string;
+                /** @description The service the block belongs to */
+                service?: string;
+                /** @description The certificate goes on the service itself */
+                onService?: boolean;
+                /** @description The issuer that signs the certificate */
+                issuer?: string;
+                /** @description The domains the installation allows hosts under, as the certificate offering's input schema lists them (comma-separated) */
+                domains?: string[] | null;
+                /** @description The issuers the installation allows, as the certificate offering's input schema lists them (comma-separated) */
+                issuers?: string[] | null;
+                /** @description The block is one the app reaches inside the cluster, so an internal issuer is picked */
+                inCluster?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostSuggestion"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
     "block-list": {
         parameters: {
             query?: {
@@ -20486,8 +20575,8 @@ export interface operations {
     "fleet-gateway-fit": {
         parameters: {
             query: {
-                /** @description The service the gateway would route to, by name (a new service's too) */
-                service: string;
+                /** @description The service the gateway would route to, by name (a new service's too); without it, only what is read of the gateway */
+                service?: string;
                 /** @description The shared gateway service, by name */
                 gateway: string;
                 /** @description Where the service runs, comma-separated */
