@@ -27,8 +27,11 @@ func TestBlockSignerNamesAPersonOnlyForALogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	trusted := func(kinds ...block.Kind) block.Facts {
-		return block.Facts{Trust: &block.Trust{Publishers: []block.Publisher{{Key: string(pub), Kinds: kinds}}}}
+		return block.Facts{Read: true, TrustInstalled: true, Trust: &block.Trust{Publishers: []block.Publisher{{Key: string(pub), Kinds: kinds}}}}
 	}
+	// what --trust-file gives (trustFacts): the same list, supplied by the caller
+	callerFile := trusted(block.KindOffering)
+	callerFile.TrustInstalled = false
 	for name, tc := range map[string]struct {
 		bc   BlockCaller
 		want block.Signer
@@ -42,7 +45,9 @@ func TestBlockSignerNamesAPersonOnlyForALogin(t *testing.T) {
 		"pacto push":                         {BlockCaller{Bundle: &BundleWrite{Push: &PushOptions{}}, Declare: DeclareRequest{Signing: declareSigning{Key: key}}}, block.SignerRelease},
 		"a key trusted to publish offerings": {BlockCaller{Facts: trusted(block.KindOffering), Declare: DeclareRequest{Signing: declareSigning{Key: key}}}, block.SignerRelease},
 		"a key trusted for sources only":     {BlockCaller{Facts: trusted(block.KindSource), Declare: DeclareRequest{Signing: declareSigning{Key: key}}}, block.SignerKey},
-		"the starter import":                 {BlockCaller{StarterImport: true, Declare: DeclareRequest{Signing: declareSigning{Key: key}}}, block.SignerRelease},
+		// sec-c SEC-C3-AGENT-01: an agent's key that only its own --trust-file lists is drafted
+		"a key only a caller's trust file lists": {BlockCaller{Facts: callerFile, Declare: DeclareRequest{Signing: declareSigning{Key: key}}}, block.SignerKey},
+		"the starter import":                     {BlockCaller{StarterImport: true, Declare: DeclareRequest{Signing: declareSigning{Key: key}}}, block.SignerRelease},
 	} {
 		if got := blockSigner(WithBlockCaller(t.Context(), tc.bc), block.KindOffering); got != tc.want {
 			t.Errorf("%s: %s, want %s", name, got, tc.want)

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/oci"
@@ -20,7 +21,8 @@ import (
 // TestBlockSourceApplierOverlapCLI (E79, conformance row "applier
 // overlap"): the commands the kind scenario scenarios/idp-share-blocks.yaml (step overlap) runs.
 // An agent publishes an Argo CD source over namespace payments with its
-// own key, reading sources.allowedHosts from --trust-file; a Flux source
+// own key, which the installation's advertisement (--detected) trusts for
+// sources, reading sources.allowedHosts there; a Flux source
 // over the same namespace is refused ApplierOverlap naming both, with no
 // intent.
 func TestBlockSourceApplierOverlapCLI(t *testing.T) {
@@ -48,8 +50,24 @@ func TestBlockSourceApplierOverlapCLI(t *testing.T) {
 		return out.String(), err
 	}
 	reg := w.host + "/acme"
+	argo := `{"type":"argocd","url":"https://argo.acme.io","project":"payments","cluster":"eu-prod","namespace":"payments"}`
+	// sec-c SEC-C3-AGENT-01: a trust file the caller writes judges the
+	// change but never raises its key to a release signer: the publish
+	// only drafts, for a person it must name.
 	if out, err := run("block", "publish", "source/argo-prod", "--registry", reg, "--trust-file", trust, "--sign-key", key, "--rekor-url", "",
-		"--values-json", `{"type":"argocd","url":"https://argo.acme.io","project":"payments","cluster":"eu-prod","namespace":"payments"}`, "-o", "json"); err != nil {
+		"--values-json", argo, "-o", "json"); err == nil || !strings.Contains(err.Error(), "on_behalf_of") {
+		t.Fatalf("a key only the caller's trust file lists published argo-prod: %v\n%s", err, out)
+	}
+	// The installation's own advertisement (--detected) trusts the key.
+	detected := filepath.Join(dir, "detected.json")
+	det, _ := json.Marshal(map[string]any{"schemaVersion": "1", "asOf": time.Now().UTC().Format(time.RFC3339), "installation": map[string]any{"registry": "",
+		"blocks": map[string]any{"publishers": []any{map[string]any{"key": string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spki})), "kinds": []string{"source"}}},
+			"sources": map[string]any{"allowedHosts": []string{"argo.acme.io"}}}}})
+	if os.WriteFile(detected, det, 0o600) != nil {
+		t.Fatal("writing the detection file")
+	}
+	if out, err := run("block", "publish", "source/argo-prod", "--registry", reg, "--detected", detected, "--sign-key", key, "--rekor-url", "",
+		"--values-json", argo, "-o", "json"); err != nil {
 		t.Fatalf("publish argo-prod: %v\n%s", err, out)
 	}
 	out, _ := run("block", "plan", "source/flux-prod", "--registry", reg, "--trust-file", trust,

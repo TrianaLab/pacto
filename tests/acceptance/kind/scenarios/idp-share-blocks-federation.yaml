@@ -426,13 +426,17 @@ steps:
           check:
             run: [curl, -s, -o, /dev/null, --max-time, "5", --cacert, "${KEYS}/fed-ca.crt", "https://localhost:${LOCAL_FRONT_PORT}/"]
             because: tlsfront answers on https://localhost:${LOCAL_FRONT_PORT}
-      # The parent trusts fed.key to publish sources (blocks.publishers), the
-      # organization's publishing identity: any other key names no person
-      # and only drafts (unified audit R12-13).
-      - run: [jq, -n, --rawfile, k, "${KEYS}/fed.pub", '{sources: {allowedHosts: ["localhost"]}, publishers: [{key: $$k, kinds: ["source"]}]}']
-        save: TRUST_SOURCES
-      - write: {path: "${WORK}/trust-sources.yaml", content: "${TRUST_SOURCES}"}
-      - pacto: [block, publish, source/fed-child, --registry, "${REG_HOST}/acme", --trust-file, "${WORK}/trust-sources.yaml", --sign-key, "${KEYS}/fed.key",
+      # The parent's installation advertises fed.key as a publisher of
+      # sources (blocks.publishers, read from a detection file as an operator
+      # advertises it), the organization's publishing identity: any other
+      # key names no person and only drafts (unified audit R12-13), and a
+      # trust file the caller writes never raises a key (sec-c
+      # SEC-C3-AGENT-01).
+      - run: [jq, -n, --rawfile, k, "${KEYS}/fed.pub",
+          '{schemaVersion: "1", asOf: (now | todate), installation: {registry: "", blocks: {publishers: [{key: $$k, kinds: ["source"]}], sources: {allowedHosts: ["localhost"]}}}}']
+        save: SOURCES_DETECTED
+      - write: {path: "${WORK}/sources-detected.json", content: "${SOURCES_DETECTED}"}
+      - pacto: [block, publish, source/fed-child, --registry, "${REG_HOST}/acme", --detected, "${WORK}/sources-detected.json", --sign-key, "${KEYS}/fed.key",
           --rekor-url=, -o, json, --values-json, '{"type":"pacto-installation","url":"https://localhost:${LOCAL_FRONT_PORT}","token":{"secretKeyRef":{"name":"fed-child-token","key":"token"}}}']
         because: the parent publishes the pacto-installation source fed-child
       # The parent reads a source only when its installation trusts who

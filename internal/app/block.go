@@ -58,9 +58,9 @@ func (s *Service) BlockKernel() *block.Kernel {
 // classified human is a person; a key, an ambient token or no signer names
 // none, so block.Decide drafts it whatever the flags. pacto push and pacto
 // publish of the folder's own bundle, the installation's starter import
-// and a key the installation trusts as a publisher of kind
-// (blocks.publishers) are the organization's own publishing identity
-// (block.SignerRelease).
+// and a key the installation itself advertises as a publisher of kind
+// (blocks.publishers, never a caller's --trust-file) are the
+// organization's own publishing identity (block.SignerRelease).
 func (s *Service) blockSigner(ctx context.Context, kind block.Kind) block.Signer {
 	if k := blockSigner(ctx, kind); k != block.SignerKey && k != block.SignerToken || !s.sys.keyIsPerson {
 		return k
@@ -82,7 +82,7 @@ func blockSigner(ctx context.Context, kind block.Kind) block.Signer {
 	switch {
 	case err == nil && c.MayDeclare:
 		return block.SignerPerson
-	case err == nil && c.Source == signerKey && trustedPublisherKey(bc.Facts.Trust, o.Key, kind):
+	case err == nil && c.Source == signerKey && bc.Facts.TrustInstalled && trustedPublisherKey(bc.Facts.Trust, o.Key, kind):
 		return block.SignerRelease
 	case err == nil && c.Source == signerAmbient:
 		return block.SignerToken
@@ -222,7 +222,7 @@ func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) bloc
 	}
 	f := block.Facts{FQDNEgress: d.FQDNEgress, Allowed: d.Allowed}
 	if d.Trust != nil {
-		f.Read, f.Trust = true, d.Trust
+		f.Read, f.Trust, f.TrustInstalled = true, d.Trust, true
 	}
 	return f
 }

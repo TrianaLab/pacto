@@ -18,7 +18,7 @@ func TestFactsTrustFromAdvertisement(t *testing.T) {
 	if f := InstallationFacts(&fleet.InstallationDeclared{Trust: listed}, ok); !f.Read || f.Trust != listed {
 		t.Errorf("advertised: %+v", f)
 	}
-	if f := InstallationFacts(&fleet.InstallationDeclared{Trust: &block.Trust{}}, ok); !f.Read || f.Trust == nil || len(f.Trust.Publishers) != 0 {
+	if f := InstallationFacts(&fleet.InstallationDeclared{Trust: &block.Trust{}}, ok); !f.Read || !f.TrustInstalled || f.Trust == nil || len(f.Trust.Publishers) != 0 {
 		t.Errorf("empty: %+v", f)
 	}
 	for name, c := range map[string]struct {

@@ -269,6 +269,12 @@ type Facts struct {
 	// Trust is whose signatures are accepted; nil when no trust policy was
 	// read, which leaves every signature unknown.
 	Trust *Trust
+	// TrustInstalled is whether Trust is the installation's own
+	// advertisement (the chart's blocks values, read from the cluster or
+	// the installation --detected names), never a list a caller supplies
+	// (--trust-file): only the installation's raises a key it lists to the
+	// organization's release signer (sec-c SEC-C3-AGENT-01).
+	TrustInstalled bool
 	// Producers is the packages installed on each member, by member name;
 	// nil when unread, which leaves whether a producer is installed unknown.
 	Producers map[string][]InstalledProducer
