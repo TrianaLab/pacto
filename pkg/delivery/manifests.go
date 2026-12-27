@@ -1076,7 +1076,7 @@ func manifestsGate(ctx context.Context, in PlanInput, p *Plan, pub Verdict) (Man
 		what := "what " + short(p.To) + " applies: " + v.Citation["unread"]
 		if pub.Result == Unknown {
 			p.Floor = Floor{Human: true, Decision: AcceptUnknown}
-			p.Question = "Pacto cannot tell whether pacto publish published " + short(p.To) + ": " + pub.Message + "; and " + what + ". Accept the unknown?"
+			p.Question = "Pacto cannot tell whether pacto publish published " + RevisionWord(p) + ": " + pub.Message + "; and " + what + ". Accept the unknown?"
 			return ins, false, ""
 		}
 		return ins, true, what

@@ -844,7 +844,7 @@ func (k *Kernel) adaptersFollow(ctx context.Context, p *Plan) {
 		Command: "pacto block plan adapter/" + first + " --set implements=" + publishes + " --registry " + registry,
 		Message: "the core of " + p.Name + " changes, so the adapters that implement it must follow before an offering binds the new version: " + strings.Join(names, ", ") +
 			". Publish this interface plan first: the command then plans the adapter with implements pinned to the digest the registry holds for " + publishes +
-			" (unified audit R14-34), the one resolver pacto block plan and pacto block test read"})
+			", the one resolver pacto block plan and pacto block test read"})
 }
 
 // implementers are the adapters registry lists that implement the

@@ -42,6 +42,8 @@ it('every exception still offends (the list only shrinks)', () => {
 // that never asked refusalSaid) still reads in words: the render-time humanizer (kit/post.ts over humanText) drops the
 // code head of every code in the refusal catalog, and a team reference or a pod-spec reads as words
 import { humanText } from './kit/human.ts';
+import { RAW_FORMS } from './kit/rawforms.ts';
+import { humanizeText } from './kit/post.ts';
 const catalog = [...readFileSync(join(APP, '..', '..', '..', '..', '..', 'docs', 'refusal-reference.md'), 'utf8').matchAll(/^\| `([A-Za-z0-9_]+)` \|/gm)].map((m) => m[1]);
 it('every catalog code at the head of a sentence reads in words (R8-26)', () => {
   expect(catalog.length).toBeGreaterThan(100);
@@ -54,33 +56,17 @@ it('every catalog code at the head of a sentence reads in words (R8-26)', () => 
   expect(humanText('so it stays unclaimed')).toBe('so it stays without an owner');
 });
 
-// R12-21 (RC22): the raw forms round 12 met in visible text each read in words through the one humanizer
-it('percent-encoding, API paths, media types, Go durations and gate ids read in words (R12-21)', () => {
-  const RAW_FORM = [/%[0-9A-Fa-f]{2}/, /(^|\s)\/api\//, /application\/vnd\./, /\b\d+h\d*m?\b/, /\bsha256:[0-9a-f]{20,}/];
-  const samples = ['Waiting on gate%3Avuln%2Fprod', 'Read /api/fleet/services/payments', 'stored as application/vnd.pacto.bundle.v1+tar', 'scans no older than 168h', `Approve sha256:${'a'.repeat(64)}?`];
-  for (const x of samples) { const h = humanText(x); expect(RAW_FORM.filter((re) => re.test(h)), `${x} -> ${h}`).toEqual([]); }
-});
-
 // R13-07 (RC22) property: every string the demo serves (the facts, steps and map fixtures the routes read) reads in words
 // through the one humanizer: no query string, full digest, Kubernetes principal, generated freeze name, UPPER_SNAKE enum,
 // prefixed identity or doubled label survives it. No allow list: a new served form that the humanizer cannot read fails here.
-const RAW_FORMS: [string, RegExp][] = [
-  ['query string', /(?<![\w/?#=&%.-])[a-z][\w.]*=[^\s&,;]*&[a-z][\w.]*=/],
-  ['full digest', /\bsha256:[0-9a-f]{20,}/],
-  ['k8s principal', /\bsystem:serviceaccount:/],
-  ['prefixed identity', /\b(?:oidc|email|user):[^\s]/],
-  ['freeze object name', /\b[a-z][\w-]*-(?:freeze|pause)-[0-9a-f]+:\s/],
-  ['UPPER_SNAKE enum', /\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+)+\b/],
-  ['doubled label', /\b([A-Za-z][a-z]{2,}(?: [a-z]+)?) \1\b/],
-  ['percent-encoding', /%[0-9A-Fa-f]{2}/],
-];
+// the forms are the one list (kit/rawforms.ts), the post-processor's trigger and the browser detectors' too
 const served = (v: unknown, out: string[]) => { if (typeof v === 'string') { if (/\s/.test(v) || /[=&]/.test(v)) out.push(v); } else if (v && typeof v === 'object') for (const x of Object.values(v)) served(x, out); };
 it('every served string reads with no raw form after the humanizer (R13-07)', () => {
   const dir = join(APP, 'data', 'testdata');
   const strs: string[] = [];
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.json'))) served(JSON.parse(readFileSync(join(dir, f), 'utf8')), strs);
   expect(strs.length).toBeGreaterThan(500);
-  const bad = [...new Set(strs)].flatMap((s) => { const h = humanText(s); return RAW_FORMS.filter(([, re]) => re.test(h)).map(([n]) => `${n}: ${h.slice(0, 160)}`); });
+  const bad = [...new Set(strs)].flatMap((s) => { const h = humanText(s); return RAW_FORMS.filter(({ re }) => re.test(h)).map(({ name }) => `${name}: ${h.slice(0, 160)}`); });
   expect(bad.slice(0, 40)).toEqual([]);
 });
 it('the round-13 raw forms read as names (R13-07)', () => {
@@ -95,13 +81,57 @@ it('a decision whose version is a digest names the service (R13-07)', () => {
   expect(decLabel({ svc: 'pay-agent', ver: '1.0.0', env: 'prod' })).toBe('Approve 1.0.0 into prod');
 });
 
-// R14-15 (RC22): the round-14 raw forms read in words through the one humanizer: field paths, contract keys, CI signers,
-// service-account subjects, API paths, gate keys and digests never reach visible text
-it('the round-14 raw forms read in words (R14-15)', () => {
-  const RAW14: [string, RegExp][] = [['field path', /\w\[name=/], ['contract key', /\bowner\.team\b/], ['CI signer', /\brepo:[^\s]+:ref:/], ['k8s principal', /system:serviceaccount:/], ['API path', /(^|\s)\/api\//], ['gate key', /\bgates? (?:vuln|person|waves|soak)\b|\b(?:vuln|person|waves|soak) gate\b/], ['full digest', /sha256:[0-9a-f]{20,}/]];
-  const samples = ['Pacto changes interfaces[name=http].type to grpc', 'Set owner.team first', 'Signed by repo:acme/payments:ref:refs/heads/main', 'Run as system:serviceaccount:agents:pay-agent', 'Read from /api/delivery/environments', 'Waiting on gate vuln and the soak gate', `Approve sha256:${'b'.repeat(64)}`];
-  for (const x of samples) { const h = humanText(x); expect(RAW14.filter(([, re]) => re.test(h)).map(([n]) => n), `${x} -> ${h}`).toEqual([]); }
+// R14-15, R16-14 (RC22): every raw form of the one list reads in words through the one humanizer, and the render-time
+// post-processor reaches it: its trigger is that list, so a form humanText words is never left unread by a trigger that
+// forgot it (round 16 found an API path and an indexed field path on the page, worded by humanText, never triggered)
+it('every raw form reads in words, and the post-processor runs on it (R14-15, R16-14)', () => {
+  expect(RAW_FORMS.length).toBeGreaterThan(20);
+  for (const f of RAW_FORMS) {
+    expect(f.re.test(f.sample), `${f.name}: its sample holds it`).toBe(true);
+    const h = humanText(f.sample);
+    expect(RAW_FORMS.filter(({ re }) => re.test(h)).map(({ name }) => name), `${f.sample} -> ${h}`).toEqual([]);
+    const p = document.createElement('p'); p.textContent = f.sample; document.body.append(p); humanizeText(p);
+    expect(RAW_FORMS.filter(({ re }) => re.test(p.textContent ?? '')).map(({ name }) => name), `the page: ${f.sample} -> ${p.textContent}`).toEqual([]); p.remove();
+  }
   expect(humanText('Pacto changes interfaces[name=http].type to grpc')).toBe('Pacto changes the type of interface http to grpc');
   expect(humanText('Signed by repo:acme/payments:ref:refs/heads/main')).toBe('Signed by acme/payments (main)');
   expect(humanText('Open acme.io and plan-1.json')).toBe('Open acme.io and plan-1.json');
+});
+
+it('the round-16 raw forms read as words (R16-14)', () => {
+  expect(humanText('The failing verdict: no-record-store: the recorder is not writing')).toBe('The failing verdict: the recorder is not writing');
+  expect(humanText('not valid at configurations[2].values')).toBe('not valid at the values of configuration 3');
+  expect(humanText('reason: expected length >= 1')).toBe('reason: cannot be empty');
+  expect(humanText('Called by receipts and shop/Deployment/legacy-billing')).toBe('Called by receipts and legacy-billing (deployment in shop)');
+  expect(humanText('the one resolver (unified audit R14-34) both read')).toBe('the one resolver both read');
+  expect(humanText('Adapter fields go under extensions.<adapterKey>')).toBe('Adapter fields go under extensions (one entry per adapter)');
+  expect(humanText('a delivery.pacto.trianalab.io/rollback ended')).toBe('a rollback ended');
+  expect(humanText('a cluster-7f1a-4c55-9d1e-2b8a4e6f0a11/shop/Deployment/legacy-billing calls fraud-service')).toBe('a legacy-billing (deployment in shop) calls fraud-service');
+  expect(humanText('trianalab/postgresql (publish.yml)')).toBe('trianalab/postgresql (publish.yml)');
+});
+
+// R16-14 (RC22): no text a component draws names an internal ticket. This reads every component's markup text and every
+// string of its script and of every module (the TypeScript and Svelte parsers, so a ticket id inside a sentence or a
+// template is read and a comment is not); the Go side holds the same rule (tests/architecture TestNoTicketIDInProductStrings)
+import ts from 'typescript';
+const TICKET = RAW_FORMS.find((f) => f.name === 'ticket id')!.re;
+const srcFiles = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === 'generated' || f === 'testdata' ? [] : srcFiles(p)) : /\.(svelte|ts)$/.test(f) && f !== 'rawforms.ts' && !/\.test\.ts$|\.d\.ts$/.test(f) ? [p] : []; });
+const tsStrings = (code: string, out: string[]) => { const walk = (n: ts.Node) => { if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) out.push((n as ts.LiteralLikeNode).text); ts.forEachChild(n, walk); }; walk(ts.createSourceFile('x.ts', code, ts.ScriptTarget.Latest, true)); };
+const svelteText = (n: unknown, src: string, out: string[]) => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { for (const x of n) svelteText(x, src, out); return; } const node = n as N; if (node.type === 'Text') out.push(String(node.data ?? '')); if (node.type === 'Literal' && typeof node.value === 'string') out.push(node.value as string); if (node.type === 'TemplateElement') out.push(String((node.value as { cooked?: string })?.cooked ?? '')); if (node.type === 'Comment') return; for (const [k, v] of Object.entries(node)) if (k !== 'parent' && v && typeof v === 'object') svelteText(v, src, out); };
+it('no component or module draws an internal ticket id (R16-14)', () => {
+  const bad = srcFiles(join(APP, '..')).flatMap((f) => {
+    const s = readFileSync(f, 'utf8'); const out: string[] = [];
+    if (f.endsWith('.svelte')) { const ast = parse(s, { modern: true }); svelteText(ast.fragment, s, out); for (const sc of [ast.instance, ast.module]) if (sc) { const c = sc.content as unknown as { start: number; end: number }; tsStrings(s.slice(c.start, c.end), out); }; } else tsStrings(s, out);
+    return out.filter((x) => TICKET.test(x)).map((x) => `${relative(APP, f)}: ${x.slice(0, 120)}`);
+  });
+  expect(bad).toEqual([]);
+}, 120_000);
+
+// the browser detectors read the same list: vqa-detect.js (injected into every route the crawlers open) holds a copy of
+// RAW_FORMS, regenerated from it, never a list of its own
+it('vqa-detect.js scans every route for the one list of raw forms (R16-14)', () => {
+  const det = readFileSync(join(APP, '..', '..', 'e2e-functional', 'vqa-detect.js'), 'utf8');
+  const m = det.match(/^window\.__rawForms = (\[.*\])\.map\(/m);
+  expect(m, 'vqa-detect.js sets window.__rawForms').toBeTruthy();
+  expect(JSON.parse(m![1]), 'vqa-detect.js window.__rawForms drifted from kit/rawforms.ts: copy RAW_FORMS in').toEqual(RAW_FORMS.map((x) => [x.name, x.re.source]));
 });

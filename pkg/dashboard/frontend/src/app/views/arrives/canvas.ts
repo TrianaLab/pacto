@@ -863,8 +863,9 @@ export function objectOf(c: Pick<BlockChangeBody, 'kind' | 'name' | 'start'>): {
 const fileOf = (c: BlockChangeBody, i: number) => `${String(i + 1).padStart(2, '0')}-${objectOf(c).kind}-${c.name ?? 'block'}.yaml`;
 // a change's CLI and agent call, each under a line that names what it makes in service terms (R5-02): the call itself is the
 // one the kernel takes, so it runs as written
-// R14-14 (RC96): the kernel's kind golden-path names how the service starts, so the line says it creates a service, never a golden path
-const makesLine = (c: BlockChangeBody, i: number) => (objectOf(c).origin ? `# plan ${i + 1}: kind ${c.kind} creates a new ${objectOf(c).said}, not a golden path\n` : '');
+// R14-14 (RC96): the kernel's kind golden-path names how the service starts, so the line says the service it creates and
+// nothing else (R16-14: never 'kind golden-path ... not a golden path', which reads as a contradiction)
+const makesLine = (c: BlockChangeBody, i: number) => (objectOf(c).origin ? `# plan ${i + 1} creates the ${objectOf(c).said}\n` : '');
 export function codeOf(name: string, cs: readonly BlockChangeBody[], made: readonly { name: string; kind: string; text: string }[] = []): { title: string; ref: string; cmd: string; mcp: string; files: { name: string; kind: string; text: string }[] } {
   // audit r3 W18: what a golden path generates comes first, and its change is named as the service it creates
   const files = [...made, ...cs.map((c, i) => ({ name: fileOf(c, i), kind: objectOf(c).origin ? `creates ${objectOf(c).said}` : `${c.kind} change`, text: toYaml(c) }))];

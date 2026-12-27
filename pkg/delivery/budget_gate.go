@@ -23,7 +23,7 @@ func errorBudgetGate(ctx context.Context, in PlanInput, p *Plan) {
 	p.Verdicts, p.ErrorBudget = append(p.Verdicts, v), b
 	switch v.Citation["code"] {
 	case string(refusal.ErrorBudgetLow):
-		holdFor(p, Approve, GateErrorBudget+": "+v.Message, GateErrorBudget+": "+v.Message+". Approve "+short(p.To)+"?")
+		holdFor(p, Approve, GateErrorBudget+": "+v.Message, GateErrorBudget+": "+v.Message+". Approve "+RevisionWord(p)+"?")
 	case string(refusal.ErrorBudgetUnknown):
 		holdFor(p, AcceptUnknown, GateErrorBudget+" is unknown: "+v.Message, GateErrorBudget+" is unknown: "+v.Message+". Accept the unknown?")
 	}

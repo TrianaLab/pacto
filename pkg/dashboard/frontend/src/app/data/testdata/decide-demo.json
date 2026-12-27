@@ -34,13 +34,14 @@
      "fromVersion": "3.1.0",
      "toVersion": "3.2.0",
      "phase": "Held",
-     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve 3.2.0? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "approve",
      "consumers": [
       "shipping-rates"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T03:00:22Z"
+     "since": "2026-12-27T10:54:29Z"
     },
     {
      "namespace": "prod-eu",
@@ -51,14 +52,15 @@
      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
      "toVersion": "1.0.0",
      "phase": "Held",
-     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve 1.0.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
      ],
      "consumers": [],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T12:41:22Z"
+     "since": "2026-12-27T20:35:29Z"
     },
     {
      "namespace": "prod",
@@ -80,8 +82,9 @@
       "class": "ci",
       "classifiedBy": "default:the certificate attests a source repository"
      },
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:37:22Z"
+     "since": "2026-12-27T21:31:29Z"
     },
     {
      "namespace": "prod",
@@ -94,7 +97,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 1.8.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -102,8 +105,9 @@
      "consumers": [
       "payments-router"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:18:22Z"
+     "since": "2026-12-27T21:12:29Z"
     },
     {
      "namespace": "prod",
@@ -114,7 +118,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -129,8 +133,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z"
+     "since": "2026-12-27T22:47:29Z"
     },
     {
      "namespace": "test",
@@ -146,8 +151,9 @@
       "invoices",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T15:15:22Z"
+     "since": "2026-12-27T23:09:29Z"
     }
    ],
    "inflight": [
@@ -165,8 +171,9 @@
       "invoices",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T15:15:22Z",
+     "since": "2026-12-27T23:09:29Z",
      "mayDecide": true
     },
     {
@@ -177,7 +184,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -192,8 +199,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z",
+     "since": "2026-12-27T22:47:29Z",
      "mayDecide": true
     },
     {
@@ -216,8 +224,9 @@
       "class": "ci",
       "classifiedBy": "default:the certificate attests a source repository"
      },
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:37:22Z",
+     "since": "2026-12-27T21:31:29Z",
      "mayDecide": true
     }
    ],
@@ -257,13 +266,14 @@
      "fromVersion": "3.1.0",
      "toVersion": "3.2.0",
      "phase": "Held",
-     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve 3.2.0? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "approve",
      "consumers": [
       "shipping-rates"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T03:00:22Z"
+     "since": "2026-12-27T10:54:29Z"
     },
     {
      "namespace": "prod-eu",
@@ -274,14 +284,15 @@
      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
      "toVersion": "1.0.0",
      "phase": "Held",
-     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve 1.0.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
      ],
      "consumers": [],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T12:41:22Z"
+     "since": "2026-12-27T20:35:29Z"
     },
     {
      "namespace": "prod",
@@ -303,8 +314,9 @@
       "class": "ci",
       "classifiedBy": "default:the certificate attests a source repository"
      },
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:37:22Z"
+     "since": "2026-12-27T21:31:29Z"
     },
     {
      "namespace": "prod",
@@ -317,7 +329,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 1.8.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -325,8 +337,9 @@
      "consumers": [
       "payments-router"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:18:22Z"
+     "since": "2026-12-27T21:12:29Z"
     },
     {
      "namespace": "prod",
@@ -337,7 +350,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -352,8 +365,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z"
+     "since": "2026-12-27T22:47:29Z"
     },
     {
      "namespace": "test",
@@ -369,8 +383,9 @@
       "invoices",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T15:15:22Z"
+     "since": "2026-12-27T23:09:29Z"
     }
    ],
    "inflight": [
@@ -382,7 +397,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -397,8 +412,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z",
+     "since": "2026-12-27T22:47:29Z",
      "mayDecide": true
     },
     {
@@ -410,7 +426,7 @@
      "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
      "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 1.8.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -418,8 +434,9 @@
      "consumers": [
       "payments-router"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:18:22Z",
+     "since": "2026-12-27T21:12:29Z",
      "mayDecide": true
     },
     {
@@ -430,14 +447,15 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
      "phase": "Held",
-     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve 1.0.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
      ],
      "consumers": [],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T12:41:22Z",
+     "since": "2026-12-27T20:35:29Z",
      "mayDecide": true
     }
    ],
@@ -479,13 +497,14 @@
      "fromVersion": "3.1.0",
      "toVersion": "3.2.0",
      "phase": "Held",
-     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve 3.2.0? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "approve",
      "consumers": [
       "shipping-rates"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T03:00:22Z"
+     "since": "2026-12-27T10:54:29Z"
     },
     {
      "namespace": "prod-eu",
@@ -496,14 +515,15 @@
      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
      "toVersion": "1.0.0",
      "phase": "Held",
-     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve 1.0.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
      ],
      "consumers": [],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T12:41:22Z"
+     "since": "2026-12-27T20:35:29Z"
     },
     {
      "namespace": "prod",
@@ -525,8 +545,9 @@
       "class": "ci",
       "classifiedBy": "default:the certificate attests a source repository"
      },
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:37:22Z"
+     "since": "2026-12-27T21:31:29Z"
     },
     {
      "namespace": "prod",
@@ -539,7 +560,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 1.8.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -547,8 +568,9 @@
      "consumers": [
       "payments-router"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:18:22Z"
+     "since": "2026-12-27T21:12:29Z"
     },
     {
      "namespace": "prod",
@@ -559,7 +581,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -574,8 +596,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z"
+     "since": "2026-12-27T22:47:29Z"
     },
     {
      "namespace": "test",
@@ -591,8 +614,9 @@
       "invoices",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T15:15:22Z"
+     "since": "2026-12-27T23:09:29Z"
     }
    ],
    "inflight": [
@@ -610,8 +634,9 @@
       "invoices",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T15:15:22Z",
+     "since": "2026-12-27T23:09:29Z",
      "mayDecide": true
     },
     {
@@ -622,7 +647,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -637,8 +662,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z",
+     "since": "2026-12-27T22:47:29Z",
      "mayDecide": true
     },
     {
@@ -661,8 +687,9 @@
       "class": "ci",
       "classifiedBy": "default:the certificate attests a source repository"
      },
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:37:22Z",
+     "since": "2026-12-27T21:31:29Z",
      "mayDecide": true
     }
    ],
@@ -702,13 +729,14 @@
      "fromVersion": "3.1.0",
      "toVersion": "3.2.0",
      "phase": "Held",
-     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve 3.2.0? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "approve",
      "consumers": [
       "shipping-rates"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T03:00:22Z"
+     "since": "2026-12-27T10:54:29Z"
     },
     {
      "namespace": "prod-eu",
@@ -719,14 +747,15 @@
      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
      "toVersion": "1.0.0",
      "phase": "Held",
-     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve 1.0.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
      ],
      "consumers": [],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T12:41:22Z"
+     "since": "2026-12-27T20:35:29Z"
     },
     {
      "namespace": "prod",
@@ -748,8 +777,9 @@
       "class": "ci",
       "classifiedBy": "default:the certificate attests a source repository"
      },
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:37:22Z"
+     "since": "2026-12-27T21:31:29Z"
     },
     {
      "namespace": "prod",
@@ -762,7 +792,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 1.8.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -770,8 +800,9 @@
      "consumers": [
       "payments-router"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:18:22Z"
+     "since": "2026-12-27T21:12:29Z"
     },
     {
      "namespace": "prod",
@@ -782,7 +813,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -797,8 +828,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z"
+     "since": "2026-12-27T22:47:29Z"
     },
     {
      "namespace": "test",
@@ -814,8 +846,9 @@
       "invoices",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T15:15:22Z"
+     "since": "2026-12-27T23:09:29Z"
     }
    ],
    "inflight": [
@@ -827,7 +860,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -842,8 +875,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z",
+     "since": "2026-12-27T22:47:29Z",
      "mayDecide": true
     },
     {
@@ -855,7 +889,7 @@
      "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
      "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 1.8.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -863,8 +897,9 @@
      "consumers": [
       "payments-router"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:18:22Z",
+     "since": "2026-12-27T21:12:29Z",
      "mayDecide": true
     },
     {
@@ -875,14 +910,15 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
      "phase": "Held",
-     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve 1.0.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
      ],
      "consumers": [],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T12:41:22Z",
+     "since": "2026-12-27T20:35:29Z",
      "mayDecide": true
     }
    ],
@@ -924,13 +960,14 @@
      "fromVersion": "3.1.0",
      "toVersion": "3.2.0",
      "phase": "Held",
-     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve 3.2.0? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "approve",
      "consumers": [
       "shipping-rates"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T03:00:22Z"
+     "since": "2026-12-27T10:54:29Z"
     },
     {
      "namespace": "prod-eu",
@@ -941,14 +978,15 @@
      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
      "toVersion": "1.0.0",
      "phase": "Held",
-     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve 1.0.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
      ],
      "consumers": [],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T12:41:22Z"
+     "since": "2026-12-27T20:35:29Z"
     },
     {
      "namespace": "prod",
@@ -970,8 +1008,9 @@
       "class": "ci",
       "classifiedBy": "default:the certificate attests a source repository"
      },
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:37:22Z"
+     "since": "2026-12-27T21:31:29Z"
     },
     {
      "namespace": "prod",
@@ -984,7 +1023,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 1.8.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -992,8 +1031,9 @@
      "consumers": [
       "payments-router"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:18:22Z"
+     "since": "2026-12-27T21:12:29Z"
     },
     {
      "namespace": "prod",
@@ -1004,7 +1044,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1019,8 +1059,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z"
+     "since": "2026-12-27T22:47:29Z"
     },
     {
      "namespace": "test",
@@ -1036,8 +1077,9 @@
       "invoices",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T15:15:22Z"
+     "since": "2026-12-27T23:09:29Z"
     }
    ],
    "inflight": [
@@ -1055,8 +1097,9 @@
       "invoices",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T15:15:22Z",
+     "since": "2026-12-27T23:09:29Z",
      "mayDecide": true
     },
     {
@@ -1067,7 +1110,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1082,8 +1125,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z",
+     "since": "2026-12-27T22:47:29Z",
      "mayDecide": true
     },
     {
@@ -1106,8 +1150,9 @@
       "class": "ci",
       "classifiedBy": "default:the certificate attests a source repository"
      },
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:37:22Z",
+     "since": "2026-12-27T21:31:29Z",
      "mayDecide": true
     }
    ],
@@ -1147,13 +1192,14 @@
      "fromVersion": "3.1.0",
      "toVersion": "3.2.0",
      "phase": "Held",
-     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve 3.2.0? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "approve",
      "consumers": [
       "shipping-rates"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T03:00:22Z"
+     "since": "2026-12-27T10:54:29Z"
     },
     {
      "namespace": "prod-eu",
@@ -1164,14 +1210,15 @@
      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
      "toVersion": "1.0.0",
      "phase": "Held",
-     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve 1.0.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
      ],
      "consumers": [],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T12:41:22Z"
+     "since": "2026-12-27T20:35:29Z"
     },
     {
      "namespace": "prod",
@@ -1193,8 +1240,9 @@
       "class": "ci",
       "classifiedBy": "default:the certificate attests a source repository"
      },
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:37:22Z"
+     "since": "2026-12-27T21:31:29Z"
     },
     {
      "namespace": "prod",
@@ -1207,7 +1255,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 1.8.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1215,8 +1263,9 @@
      "consumers": [
       "payments-router"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:18:22Z"
+     "since": "2026-12-27T21:12:29Z"
     },
     {
      "namespace": "prod",
@@ -1227,7 +1276,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1242,8 +1291,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z"
+     "since": "2026-12-27T22:47:29Z"
     },
     {
      "namespace": "test",
@@ -1259,8 +1309,9 @@
       "invoices",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T15:15:22Z"
+     "since": "2026-12-27T23:09:29Z"
     }
    ],
    "inflight": [
@@ -1272,7 +1323,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1287,8 +1338,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z",
+     "since": "2026-12-27T22:47:29Z",
      "mayDecide": true
     },
     {
@@ -1300,7 +1352,7 @@
      "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
      "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 1.8.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1308,8 +1360,9 @@
      "consumers": [
       "payments-router"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:18:22Z",
+     "since": "2026-12-27T21:12:29Z",
      "mayDecide": true
     },
     {
@@ -1320,14 +1373,15 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
      "phase": "Held",
-     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve 1.0.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
      ],
      "consumers": [],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T12:41:22Z",
+     "since": "2026-12-27T20:35:29Z",
      "mayDecide": true
     }
    ],
@@ -1369,13 +1423,14 @@
      "fromVersion": "3.1.0",
      "toVersion": "3.2.0",
      "phase": "Held",
-     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve 3.2.0? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "approve",
      "consumers": [
       "shipping-rates"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T03:00:22Z"
+     "since": "2026-12-27T10:54:29Z"
     },
     {
      "namespace": "prod-eu",
@@ -1386,14 +1441,15 @@
      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
      "toVersion": "1.0.0",
      "phase": "Held",
-     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve 1.0.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
      ],
      "consumers": [],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T12:41:22Z"
+     "since": "2026-12-27T20:35:29Z"
     },
     {
      "namespace": "prod",
@@ -1415,8 +1471,9 @@
       "class": "ci",
       "classifiedBy": "default:the certificate attests a source repository"
      },
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:37:22Z"
+     "since": "2026-12-27T21:31:29Z"
     },
     {
      "namespace": "prod",
@@ -1429,7 +1486,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 1.8.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1437,8 +1494,9 @@
      "consumers": [
       "payments-router"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:18:22Z"
+     "since": "2026-12-27T21:12:29Z"
     },
     {
      "namespace": "prod",
@@ -1449,7 +1507,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1464,8 +1522,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z"
+     "since": "2026-12-27T22:47:29Z"
     },
     {
      "namespace": "test",
@@ -1481,8 +1540,9 @@
       "invoices",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T15:15:22Z"
+     "since": "2026-12-27T23:09:29Z"
     }
    ],
    "inflight": [
@@ -1500,8 +1560,9 @@
       "invoices",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T15:15:22Z",
+     "since": "2026-12-27T23:09:29Z",
      "mayDecide": true
     },
     {
@@ -1512,7 +1573,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1527,8 +1588,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z",
+     "since": "2026-12-27T22:47:29Z",
      "mayDecide": true
     },
     {
@@ -1551,8 +1613,9 @@
       "class": "ci",
       "classifiedBy": "default:the certificate attests a source repository"
      },
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:37:22Z",
+     "since": "2026-12-27T21:31:29Z",
      "mayDecide": true
     }
    ],
@@ -1592,13 +1655,14 @@
      "fromVersion": "3.1.0",
      "toVersion": "3.2.0",
      "phase": "Held",
-     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve sha256:93b2fbed75ea…? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve 3.2.0? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "approve",
      "consumers": [
       "shipping-rates"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T03:00:22Z"
+     "since": "2026-12-27T10:54:29Z"
     },
     {
      "namespace": "prod-eu",
@@ -1609,14 +1673,15 @@
      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
      "toVersion": "1.0.0",
      "phase": "Held",
-     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve 1.0.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
      ],
      "consumers": [],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T12:41:22Z"
+     "since": "2026-12-27T20:35:29Z"
     },
     {
      "namespace": "prod",
@@ -1638,8 +1703,9 @@
       "class": "ci",
       "classifiedBy": "default:the certificate attests a source repository"
      },
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:37:22Z"
+     "since": "2026-12-27T21:31:29Z"
     },
     {
      "namespace": "prod",
@@ -1652,7 +1718,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 1.8.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1660,8 +1726,9 @@
      "consumers": [
       "payments-router"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:18:22Z"
+     "since": "2026-12-27T21:12:29Z"
     },
     {
      "namespace": "prod",
@@ -1672,7 +1739,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1687,8 +1754,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z"
+     "since": "2026-12-27T22:47:29Z"
     },
     {
      "namespace": "test",
@@ -1704,8 +1772,9 @@
       "invoices",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T15:15:22Z"
+     "since": "2026-12-27T23:09:29Z"
     }
    ],
    "inflight": [
@@ -1717,7 +1786,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:cef8df7338ff…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 2.2.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1732,8 +1801,9 @@
       "receipts",
       "shop/Deployment/legacy-billing"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T14:53:22Z",
+     "since": "2026-12-27T22:47:29Z",
      "mayDecide": true
     },
     {
@@ -1745,7 +1815,7 @@
      "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
      "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
      "phase": "Held",
-     "question": "This Stage asks a person to approve every promote. Approve sha256:f42680967ff6…? Asked of: payments",
+     "question": "This Stage asks a person to approve every promote. Approve 1.8.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
@@ -1753,8 +1823,9 @@
      "consumers": [
       "payments-router"
      ],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T13:18:22Z",
+     "since": "2026-12-27T21:12:29Z",
      "mayDecide": true
     },
     {
@@ -1765,14 +1836,15 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
      "phase": "Held",
-     "question": "This Stage advises: a person approves every promote a person did not raise. Approve sha256:d8a60e8eb8e0…? Asked of: payments",
+     "question": "This Stage advises: a person approves every promote a person did not raise. Approve 1.0.0? Asked of: payments",
      "decision": "approve",
      "owners": [
       "payments"
      ],
      "consumers": [],
+     "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T12:41:22Z",
+     "since": "2026-12-27T20:35:29Z",
      "mayDecide": true
     }
    ],

@@ -360,7 +360,7 @@ func planByType(ctx context.Context, in PlanInput, p *Plan) {
 		promoteGates(ctx, in, p)
 		if in.Stage.Approval.Always && !p.Floor.Human {
 			p.Floor = Floor{Human: true, Decision: Approve}
-			p.Question = "This Stage asks a person to approve every promote. Approve " + short(p.To) + "?"
+			p.Question = "This Stage asks a person to approve every promote. Approve " + RevisionWord(p) + "?"
 		}
 		levelPromote(in, p)
 		wavesGate(in, p)
@@ -638,7 +638,7 @@ func holdForRecords(in PlanInput, p *Plan) {
 		return
 	}
 	p.Floor.Human, p.Floor.Decision = true, Approve
-	p.Question = "This Stage requires records, and " + why + ". Approve the " + in.Spec.Type + " to " + short(p.To) + " without a record yet?"
+	p.Question = "This Stage requires records, and " + why + ". Approve the " + path.Base(in.Spec.Type) + " to " + RevisionWord(p) + " without a record yet?"
 }
 
 // ConditionRecordStoreReady is the recorder's Stage condition.
@@ -815,7 +815,7 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 			return
 		}
 		p.Floor = Floor{Human: true, Decision: AcceptUnknown}
-		p.Question = "Pacto cannot tell whether pacto publish published " + short(p.To) + ": " + pub.Message + ". Accept the unknown?"
+		p.Question = "Pacto cannot tell whether pacto publish published " + RevisionWord(p) + ": " + pub.Message + ". Accept the unknown?"
 		return
 	}
 	ownCause(ctx, in, p, func(ctx context.Context, in PlanInput, p *Plan) { p.Verdicts = append(p.Verdicts, diffGate(ctx, in)) })
@@ -829,7 +829,7 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 				return
 			}
 			p.Floor = Floor{Human: true, Decision: AcceptUnknown}
-			p.Question = "Pacto cannot see enough to judge " + short(p.To) + ": " + diffV.Message + ". Accept the unknown?"
+			p.Question = "Pacto cannot see enough to judge " + RevisionWord(p) + ": " + diffV.Message + ". Accept the unknown?"
 		}
 		return
 	}
@@ -1144,7 +1144,7 @@ func ownerGate(in PlanInput, p *Plan) {
 	if p.Floor.Human {
 		p.Question = msg + ". " + p.Question
 	} else {
-		p.Question = msg + ". Approve " + short(p.To) + "?"
+		p.Question = msg + ". Approve " + RevisionWord(p) + "?"
 	}
 	p.Floor.Human, p.Floor.Decision = true, Approve
 	askServiceTeam(in, p)
@@ -1211,7 +1211,7 @@ func suitesGate(in PlanInput, p *Plan) {
 		return
 	}
 	p.Floor = Floor{Human: true, Decision: AcceptUnknown}
-	p.Question = "Pacto cannot verify " + short(p.To) + ": " + msg + ". Accept the unknown?"
+	p.Question = "Pacto cannot verify " + RevisionWord(p) + ": " + msg + ". Accept the unknown?"
 }
 
 // publishedGate admits only a version pacto publish published. From a
@@ -1766,6 +1766,11 @@ func countText(n, noun string) string {
 }
 
 // short trims a digest for messages.
+// RevisionWord names p's revision in a person's question: the version its
+// contract declares, never the digest (unified audit RC22: a digest stays
+// behind Code); "this revision" when no contract names one.
+func RevisionWord(p *Plan) string { return cmp.Or(p.ToVersion, "this revision") }
+
 func short(d string) string {
 	if d == "" {
 		return "(none)"
