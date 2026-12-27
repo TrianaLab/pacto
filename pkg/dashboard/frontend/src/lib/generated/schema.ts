@@ -5341,6 +5341,7 @@ export interface components {
             predicted: string;
             provision?: components["schemas"]["Delivery.ProvisionPlan"];
             question?: string;
+            refusals?: components["schemas"]["Refusal.Refusal"][] | null;
             source?: components["schemas"]["Delivery.SourceSwitch"];
             to?: string;
             toVersion?: string;

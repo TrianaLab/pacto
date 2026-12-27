@@ -163,3 +163,29 @@ func TestAnswerPlanWordsTheCitedCodes(t *testing.T) {
 		t.Fatalf("a verdict that cites no code gains none: %v", a.Verdicts[1])
 	}
 }
+
+// TestPlanRefusals (R15-fields): a refused plan's conflicts and failed
+// verdicts are served as refusals with a catalog code and the parameter each
+// names, so no surface makes a code of its own; a plan not refused has none.
+func TestPlanRefusalsServed(t *testing.T) {
+	if PlanRefusals(Plan{Predicted: PredictProceeds, Conflicts: []string{"PointerMoved: x"}}) != nil {
+		t.Fatal("a plan that is not refused has no refusals")
+	}
+	p := Plan{Predicted: PredictRejected,
+		Conflicts: []string{"PointerMoved: from is \"a\" but the Stage runs \"b\"", "replicas must be between 0 and 10, not 15", "DraftMoved: an info code", "ChangeWindowClosed: weekend",
+			"Pacto cannot tell the revision running in prod yet: reading"},
+		Verdicts: []Verdict{{Result: Fail, Message: "reason: say why", Citation: map[string]string{"code": "GateFailed,ScanTooOld"}}, {Result: Fail, Message: "the scan failed"},
+			{Result: Pass, Message: "fine"}, {Result: Fail}}}
+	var got []string
+	for _, r := range PlanRefusals(p) {
+		got = append(got, string(r.Code)+"@"+r.Path+"|"+r.Message)
+	}
+	want := []string{"PointerMoved@|from is \"a\" but the Stage runs \"b\"", "ArgumentInvalid@replicas|replicas must be between 0 and 10, not 15", "Unplannable@|an info code",
+		"Unplannable@|weekend", "Unplannable@|Pacto cannot tell the revision running in prod yet: reading", "GateFailed@reason|reason: say why", "Unplannable@|the scan failed"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%q", got)
+	}
+	if a := AnswerPlan(p, ClassHuman, StageSpec{}); len(a.Refusals) != len(want) {
+		t.Fatalf("%+v", a.Refusals)
+	}
+}

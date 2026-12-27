@@ -18,6 +18,10 @@ type PlanAnswer struct {
 	Next []string `json:"next,omitempty"`
 	// Members is the plan over a hub's members, only for a member request.
 	Members *MemberPlan `json:"members,omitempty"`
+	// Refusals is, on a refused plan, each conflict and failed verdict as a
+	// refusal with its catalog code and the parameter it is about: the one
+	// reading every surface shows (R15-fields).
+	Refusals []refusal.Refusal `json:"refusals,omitempty"`
 }
 
 // MarshalJSON writes a member request's answer as its members alone: the
@@ -36,7 +40,52 @@ func (a PlanAnswer) MarshalJSON() ([]byte, error) {
 // AnswerPlan is p with what it means for a caller of class on stage.
 func AnswerPlan(p Plan, class ActorClass, stage StageSpec) PlanAnswer {
 	wordCodes(p.Verdicts)
-	return PlanAnswer{Plan: p, Next: PlanNext(p, class, stage)}
+	return PlanAnswer{Plan: p, Next: PlanNext(p, class, stage), Refusals: PlanRefusals(p)}
+}
+
+// planParams are the request parameters a plan's conflict or verdict names
+// first when it is about one ("replicas must be between 0 and 10").
+var planParams = []string{"replicas", "expiresAt", "reason", "minutes", "role", "pointInTime", "snapshot", "onBehalfOf"}
+
+// PlanRefusals is each conflict and failed verdict of a refused plan as a
+// refusal: the code a conflict starts with ("PointerMoved: ...") or its
+// verdict cites, else ArgumentInvalid when it names a parameter and
+// Unplannable when it names none; its path the parameter it names first.
+// A plan that is not refused has none.
+func PlanRefusals(p Plan) []refusal.Refusal {
+	if p.Predicted != PredictRejected {
+		return nil
+	}
+	var out []refusal.Refusal
+	add := func(code, message string) {
+		param := strings.FieldsFunc(message, func(r rune) bool { return r == ' ' || r == ',' || r == ':' })
+		path := ""
+		if len(param) > 0 && slices.Contains(planParams, param[0]) {
+			path = param[0]
+		}
+		c, ok := refusal.Parse(code)
+		if e, _ := refusal.Lookup(c); !ok || e.Family == refusal.FamilyInfo {
+			c = refusal.Unplannable
+			if path != "" {
+				c = refusal.ArgumentInvalid
+			}
+		}
+		out = append(out, *refusal.New(c, path, message))
+	}
+	for _, c := range p.Conflicts {
+		if code, message, ok := strings.Cut(c, ": "); ok && !strings.Contains(code, " ") {
+			add(code, message)
+		} else {
+			add("", c)
+		}
+	}
+	for _, v := range p.Verdicts {
+		if v.Result == Fail && v.Message != "" {
+			code, _, _ := strings.Cut(v.Citation["code"], ",")
+			add(code, v.Message)
+		}
+	}
+	return out
 }
 
 // wordCodes sets on every verdict that cites codes the refusal catalog's

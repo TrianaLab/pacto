@@ -61,10 +61,9 @@ export const FACT: Fact = { id: 'permission.op', kind: 'permission', selector: '
 // other the dialog's own.
 import type { FieldRefusal } from '../kit/fieldCheck.svelte.ts';
 const PARAM_FIELD: Record<string, string> = { replicas: 'replicas', expiresAt: 'expires', reason: 'reason', minutes: 'dur', role: 'role', pointInTime: 'pitr', snapshot: 'snap', onBehalfOf: 'behalf' };
-// a refusal names the parameter it judges first (pkg/delivery: replicas must be..., reason: say why..., pointInTime ... is
-// no moment...), the field it shows at
-const fieldOf = (message: string) => PARAM_FIELD[message.split(/[\s,:]/)[0]] ?? '';
-export const conflictOf = (c: string): FieldRefusal => { const [code, ...rest] = c.split(': '), message = rest.join(': ') || c; return { code: rest.length ? code : 'Rejected', path: fieldOf(message), message }; };
-// R15-forms: the plan's refusals before any gate (conflicts) and the gates it fails (a restore's moment outside what the
-// box can return to): the one verdict on the dialog's fields
-export const conflictsAt = (p: { predicted?: string; conflicts?: string[] | null; verdicts?: { result?: string; message?: string; citation?: Record<string, string> | null }[] | null }): FieldRefusal[] => (p.predicted !== 'Rejected' ? [] : [...(p.conflicts ?? []).map(conflictOf), ...(p.verdicts ?? []).filter((x) => x.result === 'Fail' && x.message).map((x) => ({ code: x.citation?.code ?? 'Rejected', path: fieldOf(x.message!), message: x.message! }))]);
+// R15-fields: a refused plan serves each conflict and failed gate as a refusal (pkg/delivery PlanRefusals: its catalog code
+// and the parameter it names, path), the one reading the CLI and MCP get too; the dialog maps that parameter to its field
+type Served = { code: string; path?: string; message: string };
+export const conflictsAt = (p: { refusals?: Served[] | null }): FieldRefusal[] => (p.refusals ?? []).map((r) => ({ code: r.code, path: PARAM_FIELD[r.path ?? ''] ?? '', message: r.message }));
+// the conflicts no field shows, which the plan's callout says: every one but those a served refusal puts at a field
+export const looseConflicts = (p: { conflicts?: string[] | null; refusals?: Served[] | null }): string[] => (p.conflicts ?? []).filter((c) => !(p.refusals ?? []).some((r) => PARAM_FIELD[r.path ?? ''] && c.endsWith(r.message)));
