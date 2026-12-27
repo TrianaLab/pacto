@@ -50,4 +50,4 @@
     {#if many(kindOpts, 'type')}<Lbx id="af-type" key="type" label="Object" multi ph="Find an object type" groups={[['', kindOpts]]} />{/if}
     {#if many(actOpts, 'act')}<Lbx id="af-act" key="act" label="Action" multi ph="Find an action" groups={[['', actOpts]]} />{/if}
     {#if many(objOpts, 'obj')}<Lbx id="af-obj" key="obj" label="Service or block" multi ph="Find a service or block" groups={[['', objOpts]]} />{/if}
-  </div>{@render extra?.()}</details></div><LbxChips items={[['actor', 'who', identity], ['env', 'where'], ['reg', 'registry'], ['sig', 'signature'], ['type', 'object', kindWord], ['act', 'action', actWord], ['obj', 'service or block']]} />
+  </div>{@render extra?.()}</details></div><LbxChips items={[['actor', 'who', identity], ['env', 'where'], ['reg', 'registry'], ['sig', 'signature'], ['type', 'object', kindWord], ['act', 'action', actWord], ['did', 'who'], ['obj', 'service or block']]} />

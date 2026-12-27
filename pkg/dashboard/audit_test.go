@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -108,7 +110,7 @@ func TestAuditFiltersPagesAndCounts(t *testing.T) {
 	if p.Total != 2 || len(p.Buckets) == 0 {
 		t.Fatalf("time page = %+v", p)
 	}
-	for _, q := range []string{"?since=yesterday", "?until=never", "?cursor=!!"} {
+	for _, q := range []string{"?since=yesterday", "?until=never", "?cursor=!!", "?did=waved"} {
 		if code, _ := fetch(t, statsServer(t, opts), "/api/audit"+q); code != http.StatusUnprocessableEntity {
 			t.Fatalf("%s = %d, want 422", q, code)
 		}
@@ -311,5 +313,23 @@ func TestAuditKnownNeedsARegistryRead(t *testing.T) {
 		if got := auditKnown(regs, strings.Fields(named)); got != want {
 			t.Errorf("named %q: known %v, want %v", named, got, want)
 		}
+	}
+}
+
+// TestAuditDidServesEveryVerb (RC33): the did filter's values are the verbs
+// the Audit log answers (auditlog.Verbs), each one, so the client's question
+// is typed from them and never keeps a table of action ids; the facts read of
+// a figure refuses an unknown verb as the page does.
+func TestAuditDidServesEveryVerb(t *testing.T) {
+	f, _ := reflect.TypeFor[AuditFilterParams]().FieldByName("Did")
+	if got, want := strings.Split(f.Tag.Get("enum"), ","), slices.Sorted(maps.Keys(auditlog.Verbs)); !slices.Equal(got, want) {
+		t.Fatalf("did enum %v, want the verbs %v", got, want)
+	}
+	in, err := auditParams("did=approved,froze")
+	if err != nil || !slices.Equal(in.Did, []string{"approved", "froze"}) {
+		t.Fatalf("auditParams did = %v, %v", in.Did, err)
+	}
+	if _, err := (AuditFilterParams{Did: []string{"waved"}}).filter(); err == nil {
+		t.Fatal("an unknown verb filters")
 	}
 }

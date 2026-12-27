@@ -81,7 +81,7 @@
   const cur = (k: string) => (current !== k ? undefined : atRoot ? 'page' : 'true');
 
   // Theme (ui.svelte.ts themeOf, flow audit M1): the person's choice, else the system's setting, followed live until
-  // they pick; public/theme.js applied the same rule before first paint.
+  // they pick; public/host.js applied the same rule before first paint.
   const os = matchMedia?.('(prefers-color-scheme: dark)');
   let theme = $state(themeOf(localStorage.getItem(THEME_KEY), bootParam('theme'), document.documentElement.dataset.theme === 'dark'));
   $effect(() => setTheme(theme));

@@ -7,7 +7,7 @@
 // Not counted: changes moving normally, Can't tell findings, frozen Stages (a delivery state Delivery shows), other teams'
 // items. Scope is the Showing team plus what waits for the signed-in person by name (their delivery inbox). Agents get no
 // count. The total appears on the Home badge, the Home headline and the team page; every other number is a part of it.
-import { actorWord } from '../../lib/format.ts';
+import { actorWord, samePerson } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
 import { refreshFacts, factNow, type FactRow } from './fact.svelte.ts';
@@ -210,7 +210,7 @@ export function attentionOf(i: AttInput): Attention | null {
   // published in this tab), a replaced one last; between them a change only a person holds back before one a gate keeps,
   // nearest to production first, and within each the newest first (cold test 13 C8: from the server's data, never the tab's)
   const mine = i.mine ?? new Set<string>();
-  const own = (x: AttItem) => mine.has(`${x.svc}@${x.ver}`) || (!!i.me && !!x.by && x.by.toLowerCase() === i.me.toLowerCase());
+  const own = (x: AttItem) => mine.has(`${x.svc}@${x.ver}`) || samePerson(x.by, i.me);
   const rank = (x: AttItem) => (own(x) ? 0 : 100) + (x.newer ? 50 : 0) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (/prod/.test(x.env ?? '') ? 0 : 1);
   const decide = items.filter((x) => x.group === 'decide').sort((a, b) => rank(a) - rank(b) || (b.since ?? '').localeCompare(a.since ?? '')), review = items.filter((x) => x.group === 'review');
   const fix = items.filter((x) => x.group === 'fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));

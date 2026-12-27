@@ -8,6 +8,7 @@
 import { onWritten, type WriteOp } from './write.ts';
 import { fixture } from './bootParam.ts';
 import { plain } from './plain.ts';
+import { samePerson } from '../../lib/format.ts';
 
 // target: the object a publish of the draft writes (the platform map is ladder/platform-map), which onWritten matches
 export type Target = { kind: string; name: string };
@@ -248,7 +249,7 @@ const byOf = (v: unknown) => String((v as { by?: unknown } | null)?.by ?? '');
 function twinOf(kind: string, name: string, target: Target, source: string | undefined, value: unknown): DraftRec<unknown> | null {
   if (!target.name) return null;
   const id = identityOf({ target, source }), by = byOf(value);
-  return all().find((r) => r.kind === kind && r.name !== name && identityOf(r) === id && byOf(r.value) === by) ?? null;
+  return all().find((r) => r.kind === kind && r.name !== name && identityOf(r) === id && (by ? samePerson(byOf(r.value), by) : !byOf(r.value))) ?? null;
 }
 export const mine = (r: Pick<DraftRec<unknown>, 'target'>, obj: Target) => r.target.kind === obj.kind && r.target.name === obj.name;
 onWritten((op, obj, res) => heard(op, obj, String((res as { id?: string } | null)?.id ?? '')));

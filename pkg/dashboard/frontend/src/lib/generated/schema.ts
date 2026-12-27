@@ -16258,6 +16258,8 @@ export interface operations {
                 verdict?: string[] | null;
                 /** @description Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one */
                 environment?: string[] | null;
+                /** @description Verbs, comma-separated: the events a person asks about as who did them (who approved), each verb the actions its writers record (auditlog.Verbs) */
+                did?: ("approved" | "deleted" | "deployed" | "froze" | "promoted" | "published" | "rejected" | "signed" | "unfroze")[] | null;
                 /** @description RFC 3339 time, inclusive */
                 since?: string;
                 /** @description RFC 3339 time, exclusive */
@@ -16327,6 +16329,8 @@ export interface operations {
                 verdict?: string[] | null;
                 /** @description Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one */
                 environment?: string[] | null;
+                /** @description Verbs, comma-separated: the events a person asks about as who did them (who approved), each verb the actions its writers record (auditlog.Verbs) */
+                did?: ("approved" | "deleted" | "deployed" | "froze" | "promoted" | "published" | "rejected" | "signed" | "unfroze")[] | null;
                 /** @description RFC 3339 time, inclusive */
                 since?: string;
                 /** @description RFC 3339 time, exclusive */

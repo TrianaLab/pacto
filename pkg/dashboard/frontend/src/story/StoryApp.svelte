@@ -4,7 +4,8 @@
   // holds no story code. The engine (engine.ts) owns every rule; this file wires it
   // to the page: the timer, the keys, the world steps, the URL and focus.
   import { onMount, tick } from 'svelte';
-  import { STORAGE_KEY, createStory, parseDeepLink, progress, resume, type State, type StoryStorage } from './engine.ts';
+  import { bootParam } from '../app/data/bootParam.ts';
+  import { STORAGE_KEY, createStory, progress, resume, type State, type StoryStorage } from './engine.ts';
   import { storyKey } from './keys.ts';
   import type { Frame, Story, StoryChanges } from './frames.types.ts';
   import { prefersReducedMotion } from '../lib/motion.ts';
@@ -76,7 +77,9 @@
   // so the reader can act in it and still reach Next
   let raised = $state(false);
   const FIRST_READY = 'pacto:frame1-ready';
-  const link = parseDeepLink(location.search);
+  // ?story names one of the demos (none: the first, the long tour); ?frame a frame of it, read as every host switch is
+  // (public/host.js through bootParam: the query, else the hash's query), as boot.js decides story mode
+  const link = { story: bootParam('story'), frame: bootParam('frame') };
   // The demo and the frame the page opens on: its link's, else the one this tab was at, else the first demo's opening.
   function opening() {
     const saved = link.frame || link.story ? null : resume(storage);

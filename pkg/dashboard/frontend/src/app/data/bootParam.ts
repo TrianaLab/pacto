@@ -1,11 +1,11 @@
-// bootParam reads a boot switch (live, as, theme) from the address's query or, when a person put it after the hash
-// (#/?live=0), from the hash's query: both forms open the same dashboard (unified audit round 1, U01). The browser
-// demo's boot.js reads its own switches the same way (bootParam there); bootParam.test.ts keeps the two in step.
-export function bootParam(name: string, loc: { search: string; hash: string } = location): string | null {
-  const q = new URLSearchParams(loc.search);
-  if (q.has(name)) return q.get(name);
-  const i = loc.hash.indexOf('?');
-  return i < 0 ? null : new URLSearchParams(loc.hash.slice(i + 1)).get(name);
+// bootParam reads a boot switch (live, as, theme) through the one reader of the host switches, public/host.js
+// (__pactoHostParam: the address's query, else the hash's query, so #/?live=0 opens the same dashboard as ?live=0, U01).
+// The page loads that file before its own module, as the browser demo's boot.js does: neither parses the address itself.
+type HostReader = (name: string, loc?: { search: string; hash: string }) => string | null;
+export function bootParam(name: string, loc?: { search: string; hash: string }): string | null {
+  const read = (globalThis as { __pactoHostParam?: HostReader }).__pactoHostParam;
+  if (!read) throw new Error('public/host.js is not on the page: it reads the host switches before the dashboard starts');
+  return read(name, loc);
 }
 
 // fixture (RC23): the fleet this tab runs, as the browser demo's boot.js parsed it from the address (window.__pactoFixture,

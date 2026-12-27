@@ -13,10 +13,10 @@
   import { untrack } from 'svelte';
   import { withQ, pathOf } from './kit.ts';
   let { pk = '', href = '', sm = true, title }: { pk?: string; href?: string; sm?: boolean; title?: string } = $props();
-  const me = Symbol('why');
+  const token = Symbol('why');
   const subject = $derived(pk || href);
-  $effect(() => { const s = subject; if (!s) return; untrack(() => { if (!shown.has(s)) shown.set(s, me); }); return () => untrack(() => { if (shown.get(s) === me) shown.delete(s); }); });
-  const mine = $derived(!subject || !shown.has(subject) || shown.get(subject) === me);
+  $effect(() => { const s = subject; if (!s) return; untrack(() => { if (!shown.has(s)) shown.set(s, token); }); return () => untrack(() => { if (shown.get(s) === token) shown.delete(s); }); });
+  const mine = $derived(!subject || !shown.has(subject) || shown.get(subject) === token);
 </script>
 
 {#if mine}<a class="btn" class:sm href={href || withQ(pathOf(), { drill: pk, dp: '', df: '' })} {title} data-why>Why?</a>{/if}

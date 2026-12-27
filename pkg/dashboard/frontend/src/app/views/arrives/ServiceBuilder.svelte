@@ -25,7 +25,7 @@
   import { publishedRefs, stepPublished, stepFailed, boxTone, phaseDone, runArrived, backupKept, previewReady, resMark, openSlots } from '../../data/builder/states.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { rowKeys, rowText, versionOfRow } from '../../data/factRows.ts';
-  import { readPending, staleBase, publishedVersion } from '../../data/builder/drafts.ts';
+  import { readPending, staleBase, publishedVersion, publisherOf } from '../../data/builder/drafts.ts';
   import { identity } from '../../kit/human.ts';
   import { waitingOfferings, sharedOffered } from '../../data/builder/catalog.ts';
   import { VIEW_ONLY_WHY } from '../../data/changeFlow.ts';
@@ -262,8 +262,9 @@
       if (c.scope !== m.name) return;
       const sb = staleBase(c, served, session.data?.signsAs ?? '');
       if (sb === 'behind' || !rebase(c, m.name, served.version, { owner: m.team || undefined, domain: m.domain || undefined })) return;
-      if (sb === 'other') say(`${m.name} ${served.version} was published by ${identity(served.signers[0])} since this draft started: your changes now apply to ${served.version}.`);
+      if (sb === 'other') say(`${m.name} ${served.version} was published by ${identity(publisherOf(served))} since this draft started: your changes now apply to ${served.version}.`);
       else if (sb === 'unknown') say(`${m.name} ${served.version} was published since this draft started: your changes now apply to ${served.version}.`);
+      else if (sb === 'unread') say(`${m.name} ${served.version} was published since this draft started, and Pacto could not read who published it: your changes now apply to ${served.version}.`);
       keep();
     });
     // its interfaces, so a gateway can route one; and which neighbours are gateways. A service just published from a golden
@@ -467,7 +468,7 @@
   let pubPre = $state<Prereq[]>([]);
   $effect(() => { const s = scope, envs = [...runsIn]; let on = true; void live.tick; untrack(() => { pubPre = []; if (s) void prereqsFor(s, { envs, delivered: true }).then((x) => { if (on) pubPre = x; }, () => {}); }); return () => { on = false; }; });
   const resolved = $derived(resolvedBy(pubPre, prereqs));
-  const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment')), ...resolved]), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...backupChecks(c, offs, runsIn, scope && model ? scope : ''), ...secretChecks(c, offs, scope, me?.id, (id) => { sel = id; flow.reset(); }), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, me: me?.id, runsAs: model ? '' : adopting }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it with Discard in its row once you are done trying the change.` }] : [])]);
+  const checks = $derived.by(() => [...routeChecks, ...addrChecks, ...prereqChecks([...prereqs.filter((p) => p.code !== 'GatewayNotRunning' || !routeChecks.some((r) => r.code === 'RouteServesNoEnvironment')), ...resolved]), ...requiredChecks(c, offs), ...referenceChecks(c, offs), ...backupChecks(c, offs, runsIn, scope && model ? scope : ''), ...secretChecks(c, offs, scope, me?.id, (id) => { sel = id; flow.reset(); }), ...versionChecks(c, offs, accepts, scope), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, svcId: me?.id, runsAs: model ? '' : adopting }), ...(pv ? [{ code: 'preview-open', next: true, text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it with Discard in its row once you are done trying the change.` }] : [])]);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
   const gateways = $derived([...new Set(routeGws)].flatMap((g) => (gwFacts[g]?.owner && !sameTeam(gwFacts[g].owner, model?.team) ? [{ name: g, owner: gwFacts[g].owner }] : [])));
   // the services that call it: the served set (RC10, ServiceModel callers), never one the builder joins itself

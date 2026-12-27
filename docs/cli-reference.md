@@ -2921,6 +2921,7 @@ pacto fleet audit [flags]
       --action strings       keep only these action values, comma-separated or repeated
       --actor strings        keep only these actor values, comma-separated or repeated
       --cursor string        the next cursor of the previous page
+      --did strings          keep only the events a person asks about as who did them (approved, deleted, deployed, froze, promoted, published, rejected, signed, unfroze), comma-separated or repeated
       --env strings          keep only the events about these environments (a Stage decision into one), comma-separated or repeated
       --format string        write every event the filters select, past every page, as ndjson or csv
   -h, --help[=true|false]    help for audit

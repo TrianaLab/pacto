@@ -11,7 +11,7 @@ import { PARAMS } from './router.ts';
 const SRC = join(__dirname, '..');
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === 'generated' ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
 // the readers of the host's keys: the boot switches themselves, nothing else
-const HOST_READERS = new Set(['app/data/frame.svelte.ts', 'app/data/live.svelte.ts', 'app/Frame.svelte', 'app/data/bootParam.ts', 'app/data/urlParams.ts', 'story/engine.ts']);
+const HOST_READERS = new Set(['app/data/frame.svelte.ts', 'app/data/live.svelte.ts', 'app/Frame.svelte', 'app/data/bootParam.ts', 'app/data/urlParams.ts', 'story/StoryApp.svelte']);
 const keys = HOST_KEYS.join('|');
 const READ = new RegExp(`\\.(?:get|has|getAll)\\('(${keys})'\\)|bootParam\\('(${keys})'\\)`, 'g');
 const FIELD = new RegExp(`data-f="(${keys})"`, 'g');

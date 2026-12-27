@@ -152,6 +152,7 @@ func newFleetAuditCommand(v *viper.Viper) *cobra.Command {
 		fl.StringSlice(n, nil, "keep only these "+n+" values, comma-separated or repeated")
 	}
 	fl.StringSlice("env", nil, "keep only the events about these environments (a Stage decision into one), comma-separated or repeated")
+	fl.StringSlice("did", nil, "keep only the events a person asks about as who did them ("+auditlog.VerbNames()+"), comma-separated or repeated")
 	fl.String("since", "", "start of the range, inclusive: days (7d), a duration (12h), a date or an RFC 3339 time; empty reads everything")
 	fl.String("until", "", "end of the range, exclusive, in the same forms; empty is now")
 	fl.String("match", "", "keep the events whose digest, or name@version, contains this")
@@ -166,7 +167,10 @@ func newFleetAuditCommand(v *viper.Viper) *cobra.Command {
 func auditFilterFlags(cmd *cobra.Command, now time.Time) (auditlog.Filter, error) {
 	list := func(n string) []string { l, _ := cmd.Flags().GetStringSlice(n); return l }
 	f := auditlog.Filter{Registries: list("registry"), Repositories: list("repository"), Kinds: list("kind"), Actions: list("action"),
-		Actors: list("actor"), Objects: list("object"), Verdicts: list("verdict"), Environments: list("env")}
+		Actors: list("actor"), Objects: list("object"), Verdicts: list("verdict"), Environments: list("env"), Verbs: list("did")}
+	if err := auditlog.CheckVerbs(f.Verbs); err != nil {
+		return f, err
+	}
 	f.Match, _ = cmd.Flags().GetString("match")
 	f.Limit, _ = cmd.Flags().GetInt("limit")
 	f.Cursor, _ = cmd.Flags().GetString("cursor")

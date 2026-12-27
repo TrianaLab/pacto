@@ -62,11 +62,11 @@ export const agree = (n: number | null | undefined, one: string, many: string): 
 // guessed from it (alice@northwind.example and alice@example.com are two people). The issuer prefix (oidc:) is no word.
 // A host's own people directory (__pactoPeople) names the people it lists.
 export const personName = (id: string): string => {
-  const bare = id.replace(/^oidc:/, ''), low = bare.toLowerCase(), d = session.data, me = (d?.user ?? '').replace(/^oidc:/, '').toLowerCase();
-  if (d?.name && me && me === low) return d.name;
+  const bare = id.replace(/^oidc:/, ''), d = session.data;
+  if (d?.name && samePerson(d.user, id)) return d.name;
   // a host that signs people in itself publishes its people directory ([id, name, who, email, teams], the demo's Switch person)
   const dir = (globalThis as unknown as { __pactoPeople?: [string, string, string, string?][] }).__pactoPeople ?? [];
-  return dir.find(([pid, , , email]) => pid.toLowerCase() === low || email?.toLowerCase() === low)?.[1] ?? bare;
+  return dir.find(([pid, , , email]) => samePerson(pid, id) || samePerson(email, id))?.[1] ?? bare;
 };
 // an identity's prefix is no part of its name (unified audit round 1, U24): oidc:<email> reads the person's name or email
 // and agent:refunds-agent reads refunds-agent (agent)
@@ -108,3 +108,13 @@ export function joinParts(parts: readonly (string | null | undefined | false)[] 
 }
 // clip: a label cut to n characters for a narrow cell, its last two given to an ellipsis (the whole stays in its title)
 export const clip = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 2) + '…' : s);
+
+// samePerson (RC46): the one identity comparison: two names of one person, whatever their case and whether the login
+// prefix (oidc:) is written; an empty name is nobody. Who a draft is by, who signed a version and whose name reads "you"
+// all ask it, so no two answers tell one person apart differently (drafts.identity.property.test.ts); any other comparison
+// of a person's name is refused (samePerson.arch.test.ts).
+const personKey = (id: string): string => id.trim().replace(/^oidc:/i, '').toLowerCase();
+export const samePerson = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && !!personKey(a) && personKey(a) === personKey(b);
+// keptFor: a draft kept in this browser is the person's when it names them, or names nobody (kept before drafts named
+// their person: whoever opens it takes it)
+export const keptFor = (by: string | null | undefined, me: string): boolean => !by || samePerson(by, me);

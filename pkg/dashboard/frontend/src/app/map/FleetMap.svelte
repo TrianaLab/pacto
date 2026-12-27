@@ -101,8 +101,8 @@
   }
 
   // this view owns the focus from now on; a focus another page left (a service page's) is not this page's
-  const me = {};
-  untrack(() => { focus.owner = me; if (!svc) exitFocus(); });
+  const self = {};
+  untrack(() => { focus.owner = self; if (!svc) exitFocus(); });
   // the focus: ?focus=<service> on arrival, the service page's own service, Escape or the crumb back to the whole fleet
   // the context bar's service (?ctx=svc:<name>) is a focus too: what is related to it is its neighbourhood
   $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
@@ -394,7 +394,7 @@
   };
   // entering full screen brings the drawing to the top of the window
   $effect(() => { if (fs) requestAnimationFrame(() => wrap?.scrollIntoView?.({ block: 'start' })); });
-  onDestroy(() => { if (focus.owner === me) { exitFocus(); focus.store = null; focus.owner = null; } if (areaHooks.bench === bench) delete areaHooks.bench; if (areaHooks.nodeAt === (nodeAt as never)) delete areaHooks.nodeAt; ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
+  onDestroy(() => { if (focus.owner === self) { exitFocus(); focus.store = null; focus.owner = null; } if (areaHooks.bench === bench) delete areaHooks.bench; if (areaHooks.nodeAt === (nodeAt as never)) delete areaHooks.nodeAt; ro?.disconnect(); cancelAnimationFrame(raf); store.onChange = () => {}; });
   const GROUPS = [['domain', 'Domain'], ['team', 'Team'], ['env', 'Environment']] as const;
   // Table view (#600 M16 phase 5): the drawing as a searchable, paged table, behind its toggle (?table=1); a focused
   // service lists its neighbourhood

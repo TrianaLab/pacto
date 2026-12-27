@@ -94,7 +94,9 @@ describe('palette answers (#600 M16 phase 3)', () => {
   });
   it('answers who changed prod with the Audit log filtered to prod', () => {
     expect(auditAnswer('who changed prod')).toMatchObject({ t: 'Audit log: who changed, in prod', h: '#/audit?env=prod' });
-    expect(auditAnswer('Who approved payments-service yesterday?')?.h).toBe('#/audit?range=yesterday&obj=payments-service&act=approved%2Capprove');
+    expect(auditAnswer('Who approved payments-service yesterday?')?.h).toBe('#/audit?range=yesterday&obj=payments-service&did=approved');
+    // RC33: the subject is one object, exactly, never a list of its words
+    expect(auditAnswer('who changed payments api')).toMatchObject({ t: 'Audit log: who changed, about payments-api', h: '#/audit?obj=payments-api' });
     expect(auditAnswer('who changed prod yesterday')).toMatchObject({ t: 'Audit log: who changed, in prod, yesterday', h: '#/audit?env=prod&range=yesterday' });
     expect(auditAnswer('payments')).toBeNull();
     expect(paletteGroups('who changed prod', PAL_ACTIONS, [], () => []).groups[0].list[0].h).toBe('#/audit?env=prod');
@@ -316,7 +318,8 @@ describe('R6-21: the palette opens the thing asked for', () => {
     expect(all[0].h).toBe('#/externals/stripe');
   });
   it('who approved opens the approvals, never the whole log', () => {
-    expect(auditAnswer('who approved')?.h).toBe('#/audit?act=approved%2Capprove');
+    expect(auditAnswer('who approved')?.h).toBe('#/audit?did=approved');
+    expect(auditAnswer('who froze prod')?.h).toBe('#/audit?env=prod&did=froze');
     expect(auditAnswer('who changed prod')?.h).toBe('#/audit?env=prod');
   });
   it('freeze words open Freeze, never Go to Delivery first', () => {
