@@ -149,6 +149,7 @@ describe('home data: the palette index', () => {
     const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders', owner: 'shop' }, { key: 'owner:shop', kind: 'owner', label: 'shop', href: '/fleet/owners/shop' }] } as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [{ service: 'orders', environment: 'production', namespace: 'shop', stage: 'orders', cluster: 'eu', version: '1.2.0' }, { service: 'billing', environment: 'production', namespace: 'shop', stage: 'billing' }] } as never);
     vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'facts').mockRejectedValue(new Error('404')); // the advisories, unread
     vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('404')); // orders' data stores, unread
     // the Stage's freeze is the server step's (stageStateOf): not frozen, so Freeze is offered
     vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [{ service: 'orders', environment: 'production', namespace: 'shop', stage: 'orders', cluster: 'eu', frozen: false, paused: false }] } as never);
@@ -167,6 +168,7 @@ describe('home data: the palette index', () => {
     vi.spyOn(api, 'fleetEntities').mockReturnValueOnce(new Promise((r) => { answer = r; }) as never).mockRejectedValueOnce(new Error('503'));
     vi.spyOn(api, 'deliveryEnvironments').mockRejectedValue(new Error('404'));
     vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'facts').mockRejectedValue(new Error('404')); // the advisories, unread
     installPalette(200);
     palette.query('orders');
     expect(palette.pending, 'loading from the first keystroke').toBe(true);
@@ -190,6 +192,7 @@ describe('home data: the palette on a removed service\'s old page (cold test 4, 
     vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('404'));
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
     vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'facts').mockRejectedValue(new Error('404')); // the advisories, unread
     const cmds = async (hash: string) => { location.hash = hash; installPalette(10); palette.query('database'); await vi.advanceTimersByTimeAsync(50); return palette.items.filter((x) => x.k === 'Action' && / (orders|gone-svc)$/.test(x.t)).map((x) => x.t); };
     expect(await cmds('#/services/orders')).toContain('Add a database to orders');
     expect(await cmds('#/services/gone-svc'), 'a removed service offers no Change, Deliver or Add a database').toEqual([]);
@@ -211,6 +214,7 @@ describe('home data: the palette\'s backup commands (cold test 2, B4)', () => {
     vi.spyOn(api, 'fleetBackups').mockResolvedValue({ policy: { configuration: 'nightly' }, restore: ['snapshot', 'pointInTime'], runs: [] } as never);
     vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [] } as never);
     vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('404'));
+    vi.spyOn(api, 'facts').mockRejectedValue(new Error('404')); // the advisories, unread
     // the offering's users are served (pkg/facts offering.consumers)
     vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: key === 'offering.consumers' ? 1 : 0, known: true, rows: key === 'offering.consumers' ? ['subscriptions'] : [], unit: 'service', scope: {}, asOf: '' })) }) as never);
   };
@@ -277,16 +281,17 @@ describe('home data: the palette\'s Stage entries (#600 M15h)', () => {
 
 describe('home data: the palette finds an advisory by id or package (#600 M15l)', () => {
   beforeEach(() => { vi.restoreAllMocks(); resetCore(); });
-  const sec = { total: 2, critical: 1, services: 3, unknown: 0, carriers: [], exceptions: [], advisories: [{ id: 'CVE-2026-48213', package: 'jsonkit', severity: 'critical', services: 2, production: 1, productionKnown: true }, { id: 'GHSA-abcd-1234-wxyz', package: 'yamlite', severity: 'high', services: 1, production: 0, productionKnown: true }] };
-  it('matches the open advisories by id and by package, and opens the page of a typed id the overview does not name', async () => {
-    vi.spyOn(api, 'fleetOverview').mockResolvedValue({ security: sec } as never);
+  // the palette reads every served security.advisories row (pkg/facts advisoryRows), never the overview's first 100
+  const rows = [new URLSearchParams({ id: 'CVE-2026-48213', package: 'jsonkit', severity: 'critical', services: '2' }).toString(), new URLSearchParams({ id: 'GHSA-abcd-1234-wxyz', package: 'yamlite', severity: 'high', services: '1' }).toString()];
+  it('matches the open advisories by id and by package, and opens the page of a typed id no row names', async () => {
+    vi.spyOn(api, 'facts').mockResolvedValue({ facts: [{ key: 'security.advisories', total: 2, known: true, rows, unit: 'advisory', scope: {}, asOf: '' }] } as never);
     expect((await advisoryItems('cve')).map((x) => [x.k, x.t, x.s, x.h])).toEqual([['Advisory', 'CVE-2026-48213', 'jsonkit · critical', '#/vulnerabilities/CVE-2026-48213']]);
     expect((await advisoryItems('yamlite')).map((x) => x.t)).toEqual(['GHSA-abcd-1234-wxyz']);
     expect((await advisoryItems('cve-2099-00001')).map((x) => [x.t, x.h])).toEqual([['CVE-2099-00001', '#/vulnerabilities/CVE-2099-00001']]);
     expect((await advisoryItems('CVE-2026-48213')).map((x) => x.t)).toEqual(['CVE-2026-48213']);
   });
-  it('still opens a typed id when the overview cannot be read', async () => {
-    vi.spyOn(api, 'fleetOverview').mockRejectedValue(new Error('down'));
+  it('still opens a typed id when the advisories cannot be read', async () => {
+    vi.spyOn(api, 'facts').mockRejectedValue(new Error('down'));
     expect((await advisoryItems('ghsa-ABCD-1234-wxyz')).map((x) => x.t)).toEqual(['GHSA-abcd-1234-wxyz']);
     expect(await advisoryItems('jsonkit')).toEqual([]);
   });

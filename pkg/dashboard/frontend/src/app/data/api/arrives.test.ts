@@ -381,10 +381,10 @@ describe('the arrives-with routes (M10)', () => {
     expect(b.querySelector('#set-agents')!.textContent).toContain('No agent access is published');
     unmount(app);
     // Safety rules: the emergency access rule only; its requests and open grants live on a Stage (More > Emergency access)
-    // the accepted risks listed are the served security.exceptions rows (RC12); the settings read dresses each
+    // the accepted risks listed are the served security.exceptions rows (RC12), each carrying its signer and expiry
     const { serveFacts: serveRisks, settle: settleRisks } = await import('../facts.testkit.ts');
-    serveRisks({ 'security.exceptions': { total: 1, known: true, rows: ['payments-service|CVE-1'], unit: 'exception' } });
-    app = tab('safety', { risks: [{ id: 'CVE-1', service: 'payments-service', version: '2.2.0', signer: 'alice@acme.io', expires: '2026-12-30T00:00:00Z', reason: 'no fix yet' }] }); flushSync();
+    serveRisks({ 'security.exceptions': { total: 1, known: true, rows: ['service=payments-service&id=CVE-1&version=2.2.0&signer=alice%40acme.io&expires=2026-12-30T00%3A00%3A00Z&reason=no+fix+yet'], unit: 'exception' } });
+    app = tab('safety'); flushSync();
     await settleRisks();
     expect(b.querySelector('[data-skey="delivery.breakGlass.enabled"]')).not.toBeNull();
     expect(b.querySelector('#breakglass')!.textContent).toContain('requested on a Stage');

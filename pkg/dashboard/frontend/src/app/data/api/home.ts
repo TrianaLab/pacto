@@ -10,7 +10,8 @@ import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
-import type { FactScope } from '../fact.svelte.ts';
+import { factNow, type FactScope } from '../fact.svelte.ts';
+import { advisoryOfRow } from '../factRows.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
@@ -96,8 +97,11 @@ export type HomeExtra = {
   done?: { t: string; at: string }[] | null;
   // the child installations this one reads (fleet-status), each with its domains; null when the read fails
   installations?: { name: string; ok: boolean; total: number; asOf: string; doms: [string, number][] }[] | null;
-  // the open advisories the running revisions carry (the overview's security section); null when no source reads evidence
-  sec?: NonNullable<ProductOverview['security']> | null;
+  // what the running revisions carry (the overview's security section); null when no source reads evidence. RC12 (lane
+  // factunion debt 2): its lists are capped (the first 100 advisories and exceptions, 500 carriers), so a page never lists,
+  // dresses or draws from them: the served security.advisories, .exceptions and .carriers rows are the lists, each row
+  // carrying what it draws (pkg/facts advisoryRows, exceptionRows). The type is the guard: a read of them does not compile
+  sec?: Omit<NonNullable<ProductOverview['security']>, 'advisories' | 'exceptions' | 'carriers'> | null;
 };
 
 // readBlocks counts what Build draws (RenderOvLead reads it after the page draws, so Home never waits on it): environments, ladders and gates from Build's map read; offerings and golden paths
@@ -346,14 +350,14 @@ export async function stageItems(text: string): Promise<PaletteItem[]> {
     .map((r): PaletteItem => ({ k: 'Stage', t: `Stage ${r.service} ${r.environment}`, of: r.service, s: `${r.service} as it runs in ${r.environment}${r.version || r.cluster ? `: ${[r.version, r.cluster].filter(Boolean).join(' on ')}` : ''}`, h: hrefFor(`/stages/${encodeURIComponent(r.service)}/${encodeURIComponent(r.environment)}`) }))
     .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || 'stage'.startsWith(w))).slice(0, 20);
 }
-// The advisories whose id or package matches what was typed, each opening its page (#600 M15l): the open ones the
-// overview names (cached per snapshot), and a typed CVE or GHSA id the overview does not name still opens its page, which
-// says who it affects or that no signed SBOM carries it.
+// The advisories whose id or package matches what was typed, each opening its page (#600 M15l): every open one, the served
+// security.advisories rows whole (each with its package and severity, never the overview's first 100), and a typed CVE or
+// GHSA id no row names still opens its page, which says who it affects or that no signed SBOM carries it.
 export async function advisoryItems(text: string): Promise<PaletteItem[]> {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  const ov = await cached('home:overview', () => api.fleetOverview()).catch(() => null);
+  const F = await cached('home:advisories', () => factNow('security.advisories', { rows: -1 })).catch(() => null);
   const href = (id: string) => '#/vulnerabilities/' + encodeURIComponent(id);
-  const hits = (ov?.security?.advisories ?? []).map((a): PaletteItem => ({ k: 'Advisory', t: a.id, s: [a.package, a.severity].filter(Boolean).join(' · '), h: href(a.id) }))
+  const hits = (F?.state === 'known' ? F.rows.map(advisoryOfRow) : []).map((a): PaletteItem => ({ k: 'Advisory', t: a.id, s: [a.package, a.severity].filter(Boolean).join(' · '), h: href(a.id) }))
     .filter((x) => words.every((w) => x.t.toLowerCase().includes(w) || (x.s ?? '').toLowerCase().includes(w))).slice(0, 20);
   const t = text.trim();
   const typed = /^cve-\d{4}-\d{4,}$/i.test(t) ? t.toUpperCase() : /^ghsa(-[0-9a-z]{4}){3}$/i.test(t) ? 'GHSA' + t.slice(4).toLowerCase() : '';

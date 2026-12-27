@@ -23,7 +23,7 @@
   import { areaHooks } from '../hooks.ts';
   import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope, problemsOf, itemPk, readAttention } from '../data/shell/home.ts';
   import type { ServiceModel } from '../data/shell/entity.ts';
-  import { callersOf } from '../data/factRows.ts';
+  import { callersOf, rowText } from '../data/factRows.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
   import { onTheme } from '../../lib/theme.ts';
   import { agree } from '../../lib/format.ts';
@@ -44,13 +44,11 @@
   // the page shows between the controls and the drawing (Home's mode bar and summary). store: the shared fleet store (a
   // test passes its own)
   // queue: false on a page that counts its own to do (a team page, #600 M16 phase 11): the drawing without the list beside it
-  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: ({ t: string; at: string }[] & { total?: number }) | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; carriers?: string[] | null; head?: Snippet; rail?: Snippet; queue?: boolean; canGaps?: boolean };
+  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: ({ t: string; at: string }[] & { total?: number }) | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; head?: Snippet; rail?: Snippet; queue?: boolean; canGaps?: boolean };
   // revision: the contract-revision page's revision of svc (#600 M15r): the focus on svc draws that revision, its state and the
   // targets that run it, so the revision page uses this one view instead of a neighbourhood of its own
   type Rev = { ver: string; state: St; targets: ServiceModel['targets']; note?: string };
-  let { store = fleetStore, scope = {}, items = null, done = null, fs = false, svc = null, revision = null, gaps = null, carriers = null, head, rail, queue = true, canGaps = false }: Props = $props();
-  // carriers: the services carrying an open advisory (Home's overview), which the Security lens draws red (U37); null unread
-  const carrierSet = $derived(carriers ? new Set(carriers) : null);
+  let { store = fleetStore, scope = {}, items = null, done = null, fs = false, svc = null, revision = null, gaps = null, head, rail, queue = true, canGaps = false }: Props = $props();
 
   const p = $derived(q());
   const group = $derived(groupOf(p));
@@ -61,6 +59,10 @@
   const sec = $derived(p.get('lens') === 'security');
   // the security lens's figure: the served fact of the address's scope, never the drawn set's size
   const carriersF = $derived(sec ? fact('security.carriers', homeScope()) : null);
+  // the services the Security lens draws red (U37): every served security.carriers row of the scope (rows -1), never the
+  // overview's first 500; null until known, so an unread set draws no service as clean
+  const carrierRows = $derived(sec ? fact('security.carriers', { ...homeScope(), rows: -1 }) : null);
+  const carrierSet = $derived(carrierRows?.state === 'known' ? new Set(carrierRows.rows.map(rowText)) : null);
   const inf = $derived(p.get('inf') !== '0');
   // a team or domain picked in the find box (?domain=<name>, ?team=<name>) zooms the map into its group
   const pick = $derived(group === 'env' ? '' : p.get(group) ?? '');

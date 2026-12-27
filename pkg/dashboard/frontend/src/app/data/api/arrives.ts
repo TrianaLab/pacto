@@ -1050,8 +1050,9 @@ export async function readRegistryPage(r: Route) {
   const [events, refs, runs, catalogs] = await Promise.all([cur ? readRepo(cur) : null, ver ? readVersionRefs(ver) : null, readRuns(), soft(cached('arr:catalogs', async () => ((await api.blockList({ kind: 'catalog' }))?.blocks ?? []).map((x) => x.name)))]);
   return { registry, repos, cur: cur ?? null, events, ver, refs, runs, cat, catalogs: catalogs ?? [] };
 }
-// Settings > Safety rules lists the accepted risks: the signed, unexpired exceptions on the running revisions (fleet-overview)
-export async function readSettingsPage() { const [inst, audit, clusters, gates, decl, risks] = await Promise.all([readInstallation(), readSettingsAudit(), readClusterNames(), readVGates(), readSettingsDecl(), api.fleetOverview().then((o) => o.security?.exceptions ?? [], () => null)]); return { inst, audit, clusters, gates, decl, risks }; }
+// Settings: Safety rules lists the accepted risks as the served security.exceptions rows (each with its signer and expiry), no
+// read of its own
+export async function readSettingsPage() { const [inst, audit, clusters, gates, decl] = await Promise.all([readInstallation(), readSettingsAudit(), readClusterNames(), readVGates(), readSettingsDecl()]); return { inst, audit, clusters, gates, decl }; }
 // audSection of the advisory: the Audit log about the services that carry it; #/vulnerabilities alone redirects
 export async function readVulnPage(r: Route) {
   const id = r.seg[1] ?? '';
