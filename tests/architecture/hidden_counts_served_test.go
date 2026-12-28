@@ -1,6 +1,7 @@
 package architecture
 
 import (
+	"cmp"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -21,8 +22,8 @@ var hidesWords = regexp.MustCompile(`(?i)hidden|may not (see|read|list)|cannot (
 
 var intKinds = map[string]bool{"int": true, "int8": true, "int16": true, "int32": true, "int64": true, "uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true}
 
-// TestHiddenCountsAlwaysServed (RC10 debt 2): every count of what the viewer's permissions hide, in every record any
-// package serves (every Go file of the repository, both modules), is on the wire on every surface that carries it, 0
+// TestHiddenCountsAlwaysServed (RC10 debt 2, debt 3): every count of what the viewer's permissions hide, in every record
+// any package serves, named or an inline struct (a huma output body, an MCP answer), (every Go file of the repository, both modules), is on the wire on every surface that carries it, 0
 // included: left out at 0, a page that reads it cannot tell "none hidden" from a surface that never counted
 // (r.hiddenDependencies ?? 0). A count only some surfaces compute is a pointer (*int): set, 0 included, where it is
 // counted and absent where it is not, so absence says "not counted" and never reads as none. An integer count with
@@ -46,15 +47,20 @@ func TestHiddenCountsAlwaysServed(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		// every struct type, named or inline (a huma output body, an MCP answer declared in place): its record's name is
+		// the type's when it has one, else none, and the field still says what it counts
+		names := map[*ast.StructType]string{}
 		ast.Inspect(file, func(n ast.Node) bool {
-			ts, ok := n.(*ast.TypeSpec)
+			if ts, ok := n.(*ast.TypeSpec); ok {
+				if st, ok := ts.Type.(*ast.StructType); ok {
+					names[st] = ts.Name.Name
+				}
+			}
+			st, ok := n.(*ast.StructType)
 			if !ok {
 				return true
 			}
-			st, ok := ts.Type.(*ast.StructType)
-			if !ok {
-				return true
-			}
+			record := names[st]
 			for _, fld := range st.Fields.List {
 				id, ok := fld.Type.(*ast.Ident)
 				if !ok || !intKinds[id.Name] || fld.Tag == nil {
@@ -65,10 +71,10 @@ func TestHiddenCountsAlwaysServed(t *testing.T) {
 				if !strings.Contains(opts, "omitempty") {
 					continue
 				}
-				said := name + " " + ts.Name.Name + " " + reflect.StructTag(tag).Get("doc") + " " + fld.Comment.Text()
+				said := name + " " + record + " " + reflect.StructTag(tag).Get("doc") + " " + fld.Comment.Text()
 				if hidesWords.MatchString(said) {
 					rel, _ := filepath.Rel(root, p)
-					bad = append(bad, rel+":"+strconv.Itoa(fset.Position(fld.Pos()).Line)+" "+ts.Name.Name+"."+name)
+					bad = append(bad, rel+":"+strconv.Itoa(fset.Position(fld.Pos()).Line)+" "+cmp.Or(record, "struct")+"."+name)
 				}
 			}
 			return true

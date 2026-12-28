@@ -2,7 +2,6 @@ package delivery
 
 import (
 	"context"
-	"slices"
 
 	"gopkg.in/yaml.v3"
 	"k8s.io/apimachinery/pkg/types"
@@ -37,12 +36,8 @@ func (r *EnvironmentReconciler) declaredGates(ctx context.Context, stage *dv1.St
 		return []delivery.DeclaredGate{{Name: gatePlatformMap, Unread: "the contract cannot be read, so the ladder it follows is unknown"}}
 	}
 	l, _ := pm.LadderOf(block.LadderSubjectOf(c.Service))
-	i := slices.Index(l.Path, stage.Spec.Environment)
-	if i <= 0 {
-		return nil
-	}
 	var out []delivery.DeclaredGate
-	for _, name := range l.Gates[l.Path[i-1]+">"+l.Path[i]] {
+	for _, name := range l.GatesInto(stage.Spec.Environment) {
 		out = append(out, r.gateBlock(ctx, name))
 	}
 	return out

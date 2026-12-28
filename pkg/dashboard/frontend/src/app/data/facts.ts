@@ -106,8 +106,8 @@ export const liveChannel = (status?: string) => is('source.status', status, 'ava
 // state, never a ternary in the view.
 // signatureTone: a signature verdict as its tone
 export const signatureTone = (status?: string) => toneOf('signature.status', status);
-// envCheckWord: an environment's values check as its word
-export const envCheckWord = (status: string, findings: number) => (is('envValues.status', status, 'findings') ? plural(findings, 'finding') : wordOf('envValues.status', status));
+// envCheck: an environment's values check (EnvironmentResult.status) as its word and tone, from its one States key
+export const envCheck = (status: string, findings: number) => ({ word: is('environment.status', status, 'findings') ? plural(findings, 'finding') : wordOf('environment.status', status), tone: toneOf('environment.status', status) });
 // acceptanceTone: an acceptance record counts when verified or counted; an accepted break only when counted
 export const acceptanceTone = (state: string, breakOnly = false) => toneOf(breakOnly ? 'acceptedBreak.state' : 'acceptance.state', state);
 // checkStage: a validation stage's word and tone

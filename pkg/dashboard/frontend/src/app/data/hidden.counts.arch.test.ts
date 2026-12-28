@@ -7,14 +7,16 @@
 import { it, expect } from 'vitest';
 import ts from 'typescript';
 import OPENAPI from '../../lib/generated/openapi.json' with { type: 'json' };
-import { sources, lineOf, unwrap } from '../arch.testkit.ts';
+import { sources, lineOf, unwrap, parsed } from '../arch.testkit.ts';
 
 // the same role words the Go guard reads (tests/architecture hidden_counts_served_test.go hidesWords)
 const HIDES = /hidden|may not (see|read|list)|cannot (see|read|list)|permissions? hides?\b/i;
 type Prop = { type?: string | string[]; description?: string; $ref?: string; allOf?: { $ref?: string }[] };
 const SCHEMAS = (OPENAPI as { components: { schemas: Record<string, { properties?: Record<string, Prop> }> } }).components.schemas;
 const ints = (rec: string) => Object.entries(SCHEMAS[rec]?.properties ?? {}).filter(([, v]) => [v.type].flat().includes('integer'));
-const role = (rec: string, p: string, v: Prop) => HIDES.test(`${p} ${rec} ${v.description ?? ''}`);
+// a count the server nulls when some of what it counts are hidden ("null when ... some are hidden from this caller") is a
+// count of what the viewer sees, never one of what they may not
+const role = (rec: string, p: string, v: Prop) => HIDES.test(`${p} ${rec}`) || (HIDES.test(v.description ?? '') && !/\bnull when\b[^.;]*\bhidden\b/i.test(v.description ?? ''));
 // HIDDEN: a property name that is a hidden count wherever the API serves an integer of that name (hidden, hiddenClusters)
 const named = new Map<string, boolean>();
 for (const rec of Object.keys(SCHEMAS)) for (const [p, v] of ints(rec)) named.set(p, (named.get(p) ?? true) && role(rec, p, v));
@@ -48,17 +50,55 @@ it('the served hidden counts are known', () => {
   expect(WITHIN.get('hidden')?.has('otherClusters')).toBe(true);
 });
 
-it('no client reads an absent hidden count as 0', { timeout: 120000 }, () => {
-  const offenders: string[] = [];
-  for (const { sf } of sources()) {
+const isZero = (e: ts.Expression) => { const u = unwrap(e); return ts.isNumericLiteral(u) && u.text === '0'; };
+const keyText = (n: ts.PropertyName) => (ts.isIdentifier(n) || ts.isStringLiteral(n) ? n.text : null);
+// modelKeys (RC10 debt 3): the fields of the client's own models that hold a served hidden count, by what the code does:
+// every object literal property set from one (hiddenDeps: r.hiddenDependencies). A field named so in one model holds the
+// same role in every model that names it
+export function modelKeys(sfs: readonly ts.SourceFile[]): Set<string> {
+  const out = new Set<string>();
+  for (const sf of sfs) {
     const visit = (n: ts.Node): void => {
-      if (ts.isBinaryExpression(n) && (n.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || n.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
-        const r = unwrap(n.right);
-        if (hiddenCount(n.left) && ts.isNumericLiteral(r) && r.text === '0') offenders.push(lineOf(sf, n));
-      }
+      if (ts.isPropertyAssignment(n) && hiddenCount(n.initializer)) { const k = keyText(n.name); if (k) out.add(k); }
       ts.forEachChild(n, visit);
     };
     visit(sf);
   }
-  expect(offenders).toEqual([]);
+  return out;
+}
+// zeroHidden: every place sf reads an absent hidden count as 0 (r.breaks?.hidden ?? 0), and, outside a test (a fixture
+// is a served answer), every field that holds a served hidden count somewhere (modelKeys) written as a literal 0 into a
+// model (hiddenDeps: 0): a model built where nothing counted says none hidden. Nothing counted is null.
+export function zeroHidden(sf: ts.SourceFile, model: Set<string>, test = /\.test\.ts$/.test(sf.fileName)): string[] {
+  const out: string[] = [];
+  const visit = (n: ts.Node): void => {
+    if (ts.isBinaryExpression(n) && (n.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken || n.operatorToken.kind === ts.SyntaxKind.BarBarToken)) {
+      if (hiddenCount(n.left) && isZero(n.right)) out.push(lineOf(sf, n));
+    }
+    if (!test && ts.isPropertyAssignment(n) && isZero(n.initializer)) {
+      const k = keyText(n.name);
+      if (k && model.has(k)) out.push(lineOf(sf, n));
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return out;
+}
+
+it('no client reads an absent hidden count as 0, nor writes one as 0 where nothing counted it', { timeout: 120000 }, () => {
+  const all = sources().map(({ sf }) => sf);
+  const model = modelKeys(all);
+  expect(model.has('hiddenDeps'), 'the contract model holds the served hiddenDependencies').toBe(true);
+  expect(all.flatMap((sf) => zeroHidden(sf, model))).toEqual([]);
+});
+
+it('the hidden-count rule sees a literal 0 written into a model, by the role of its field', () => {
+  const model = modelKeys([parsed('m.ts', 'const m = { hiddenDeps: r.hiddenDependencies, hidden: x.hidden };')]);
+  expect(zeroHidden(parsed('offline.ts', 'const m = { hiddenDeps: 0, hiddenConsumers: null };'), model)).toHaveLength(1);
+  expect(zeroHidden(parsed('x.ts', 'const a = { hidden: 0 }; const b = r.hidden ?? 0;'), model)).toHaveLength(2);
+  // a field no served hidden count is ever set into is no hidden count, whatever the API calls its own (live.pending)
+  expect(zeroHidden(parsed('x.ts', 'const live = { pending: 0 };'), model)).toEqual([]);
+  // a test's fixture is a served answer
+  expect(zeroHidden(parsed('fixture.ts', 'const served = { hidden: 0 };'), model, true)).toEqual([]);
+  expect(zeroHidden(parsed('x.ts', 'const m = { hiddenDeps: null, deps: 0 };'), model)).toEqual([]);
 });

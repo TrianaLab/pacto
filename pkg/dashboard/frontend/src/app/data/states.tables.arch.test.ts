@@ -138,9 +138,34 @@ const vocabulary = (words: string[], tones: number) => tones >= 1 && words.some(
 // (offerings' sigOf said 'signed' for a verdict States words 'signature verified'), however its value is named: the
 // words belong in States (a word-only key when the reader needs other words), read through wordOf
 const SAID = Object.entries(STATES as Record<string, Record<string, { word?: string }>>).map(([f, m]) => [f, new Set(Object.entries(m).filter(([k, v]) => k && k !== '*' && v.word).map(([k]) => k))] as const);
-const wordTable = (words: string[], answers: (string | null)[]) =>
-  answers.length >= 2 && answers.every((a) => a !== null && !/^[a-z]+(\.[a-zA-Z]+)+$/.test(a)) && new Set(answers).size >= 2 &&
-  SAID.some(([, ws]) => new Set(words.filter((w) => ws.has(w) && !TONES.has(w))).size >= 2);
+// RC06 debt 3: keyed by what the branch does, never only by how many values it compares. A chain that answers words on
+// comparisons to two or more values one States key words is that key's words written again (offerings' sigOf), however its
+// value is named; and one comparison of a served field (the compared value's name is a segment of the key) whose answers
+// say a value of that key, as itself or as a word of a sentence (f.provenance === 'attested' ? 'attested by a signed
+// report' : 'inferred from what Pacto read'), re-judges the field on the client: its else branch names a value the field
+// may not hold (an unknown provenance reads inferred). Both read the words through wordOf.
+const wordTable = (words: string[], pairs: (readonly [string, string])[], answers: (string | null)[]) => {
+  if (answers.length < 2 || !answers.every((a) => a !== null && !/^[a-z]+(\.[a-zA-Z]+)+$/.test(a)) || new Set(answers).size < 2) return false;
+  if (SAID.some(([, ws]) => new Set(words.filter((w) => ws.has(w) && !TONES.has(w))).size >= 2)) return true;
+  const says = (a: string, ws: Set<string>) => [...ws].some((v) => !TONES.has(v) && new RegExp(`(?:^|[^\\w-])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^\\w-])`, 'i').test(a));
+  // reader words: an answer a person reads (a sentence, a capitalised word), never an identifier the code passes on
+  const read = answers.filter((a) => /^[A-Z]|\s/.test(a!));
+  return SAID.some(([k, ws]) => pairs.some(([name, w]) => k.split('.').includes(name) && ws.has(w) && !TONES.has(w)) && read.some((a) => says(a!, ws)));
+};
+// pairsIn: each value a condition compares to a string literal, by the compared value's name (f.provenance: provenance),
+// with the literal; a value with no name (a call) pairs nothing
+const nameOfValue = (e: ts.Expression): string => { const u = unwrap(e); return ts.isIdentifier(u) ? u.text : ts.isPropertyAccessExpression(u) ? u.name.text : ''; };
+const pairsIn = (c: ts.Node): (readonly [string, string])[] => {
+  const out: (readonly [string, string])[] = [];
+  const v = (x: ts.Node) => {
+    if (ts.isBinaryExpression(x) && EQ.has(x.operatorToken.kind)) for (const [a, b] of [[x.left, x.right], [x.right, x.left]] as const) { const l = litOf(b); const n = nameOfValue(a); if (l !== null && n) out.push([n, l]); }
+    if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && x.expression.name.text === 'includes' && ts.isArrayLiteralExpression(x.expression.expression) && x.arguments[0])
+      for (const e of x.expression.expression.elements) { const l = litOf(e); const n = nameOfValue(x.arguments[0]); if (l !== null && n) out.push([n, l]); }
+    ts.forEachChild(x, v);
+  };
+  v(c);
+  return out;
+};
 
 export function branchOffenders(sf: ts.SourceFile): string[] {
   const bad: string[] = [];
@@ -151,11 +176,11 @@ export function branchOffenders(sf: ts.SourceFile): string[] {
       const walk = (c: ts.Expression) => { const u = unwrap(c); if (ts.isConditionalExpression(u)) { conds.push(u.condition); walk(u.whenTrue); walk(u.whenFalse); } else leaves.push(u); };
       walk(n);
       if (vocabulary(conds.flatMap(wordsIn), leaves.filter((l) => toneLit(l)).length)) bad.push(`${lineOf(sf, n)} (a ternary that tones state words)`);
-      else if (wordTable(conds.flatMap(wordsIn), leaves.map(litOf))) bad.push(`${lineOf(sf, n)} (a ternary that words state words)`);
+      else if (wordTable(conds.flatMap(wordsIn), conds.flatMap(pairsIn), leaves.map(litOf))) bad.push(`${lineOf(sf, n)} (a ternary that words state words)`);
     }
     // an if chain or a switch in one function body: each branch that returns a tone, and the words its condition compares
     if (ts.isFunctionLike(n) && 'body' in n && n.body && ts.isBlock(n.body)) {
-      const words: string[] = [], answers: (string | null)[] = [], said: string[] = [];
+      const words: string[] = [], answers: (string | null)[] = [], said: string[] = [], pairs: (readonly [string, string])[] = [];
       let tones = 0;
       const returned = (st: ts.Statement | undefined): ts.Expression | undefined => {
         if (st && ts.isReturnStatement(st)) return st.expression;
@@ -168,12 +193,19 @@ export function branchOffenders(sf: ts.SourceFile): string[] {
         if (ts.isCaseClause(x) && litOf(x.expression) !== null && toneLit(x.statements.map(returned).find(Boolean))) { tones++; words.push(litOf(x.expression)!); }
         // every branch that returns on a comparison, and the words it compares (a word table needs every answer a word)
         const r = ts.isIfStatement(x) ? returned(x.thenStatement) : ts.isCaseClause(x) ? x.statements.map(returned).find(Boolean) : undefined;
-        if (r) { answers.push(litOf(r)); said.push(...(ts.isIfStatement(x) ? wordsIn(x.expression) : litOf((x as ts.CaseClause).expression) !== null ? [litOf((x as ts.CaseClause).expression)!] : [])); }
+        if (r) {
+          answers.push(litOf(r));
+          if (ts.isIfStatement(x)) { said.push(...wordsIn(x.expression)); pairs.push(...pairsIn(x.expression)); } else {
+            const l = litOf((x as ts.CaseClause).expression), sw = x.parent.parent, nm = ts.isSwitchStatement(sw) ? nameOfValue(sw.expression) : '';
+            if (l !== null) said.push(l);
+            if (l !== null && nm) pairs.push([nm, l]);
+          }
+        }
         ts.forEachChild(x, own);
       };
       ts.forEachChild(n.body, own);
       if (vocabulary(words, tones)) bad.push(`${lineOf(sf, n)} (an if chain or switch that tones state words)`);
-      else if (wordTable(said, answers)) bad.push(`${lineOf(sf, n)} (an if chain or switch that words state words)`);
+      else if (wordTable(said, pairs, answers)) bad.push(`${lineOf(sf, n)} (an if chain or switch that words state words)`);
     }
     ts.forEachChild(n, visit);
   };
@@ -189,8 +221,10 @@ it('no table of state words outside the server\'s States: every word, tone, glyp
   expect(bad, 'read the served meaning through data/states.ts (wordOf, toneOf, rankOf, glyphOf, toneColor); a meaning it lacks is added to pkg/facts States').toEqual([]);
 });
 
-// duplicateKeys (RC06 debt 2, debt 3): two States keys that tone one served field. Two keys that share two or more words
-// are of one field when a served enum holds every word of both (the smallest such enum is the field). One field, one
+// duplicateKeys (RC06 debt 2, debt 3): two States keys that tone one served field. Each key is of the field it serves:
+// the smallest served enums that hold every word it words (its own words, never the words of another key beside it).
+// Two keys of one field fail; two keys that only share words are of two fields (a contract check's validation stage,
+// pass/fail/skip, and an environment's values check, pass/fail/unverified/skip), and stay two keys. One field, one
 // meaning: two keys that both give its values a tone are two vocabularies of one state even when every tone agrees
 // (impact.gate toned the CI plan's verdict as ciPlan.state did, beside words of its own). A second wording a reader needs
 // is a word-only key; the tone stays on the one key.
@@ -199,12 +233,13 @@ export function duplicateKeys(states: Record<string, Record<string, { tone?: str
   const tone = (k: string, v: string) => (v in states[k] ? states[k][v] : states[k]['*'])?.tone ?? '';
   // a key keyed by tones that gives each its own tone (tone.tri: err reads err) words a tone and tones no field
   const toned = Object.keys(states).filter((k) => words(k).length && words(k).some((w) => tone(k, w) && tone(k, w) !== w));
-  // fieldsOf: the smallest served enums that hold every word of both keys
-  const fieldsOf = (ws: string[]) => { const holds = enums.filter(([, e]) => ws.every((w) => e.has(w))); const min = Math.min(...holds.map(([, e]) => e.size)); return holds.filter(([, e]) => e.size === min); };
+  // fieldsOf: the smallest served enums that hold every word of one key
+  const fieldsOf = (ws: string[]) => { const holds = enums.filter(([, e]) => ws.every((w) => e.has(w))); const min = Math.min(...holds.map(([, e]) => e.size)); return holds.filter(([, e]) => e.size === min).map(([at]) => at); };
+  const of = new Map(toned.map((k) => [k, fieldsOf(words(k))]));
   const bad: string[] = [];
   for (const [i, a] of toned.entries()) for (const b of toned.slice(i + 1)) {
     if (words(a).filter((w) => states[b][w]).length < 2) continue;
-    for (const [at] of fieldsOf([...words(a), ...words(b)])) bad.push(`${a} and ${b} both tone ${at}`);
+    for (const at of of.get(a)!) if (of.get(b)!.includes(at)) bad.push(`${a} and ${b} both tone ${at}`);
   }
   return [...new Set(bad)];
 }
@@ -219,6 +254,11 @@ it('the duplicate-key rule sees two keys that tone one field', () => {
   expect(duplicateKeys({ 'a.state': { clear: { tone: 'ok' }, blocked: { tone: 'err' } }, 'a.said': { clear: {}, blocked: {} } }, en)).toEqual([]);
   // RC06 debt 3: two keys that tone one field the same way are still two vocabularies of it (the pre-fix impact.gate)
   expect(duplicateKeys({ 'a.state': { clear: { tone: 'ok' }, blocked: { tone: 'err' } }, 'a.gate': { clear: { tone: 'ok' }, blocked: { tone: 'err' } } }, en)).toHaveLength(1);
+  // root-cause debt 3: two keys that share words but serve two fields are two keys (the deleted envCheck.status beside
+  // checkStage.status), each of the field its own words fit, never merged into one
+  const two = [['API field ValidationStage.status', new Set(['pass', 'fail', 'skip'])], ['API field EnvironmentResult.status', new Set(['pass', 'fail', 'unverified', 'skip'])]] as const;
+  expect(duplicateKeys({ 'checkStage.status': { pass: { tone: 'ok' }, fail: { tone: 'err' }, skip: { tone: 'unknown' } }, 'environment.status': { pass: { tone: 'ok' }, fail: { tone: 'err' }, unverified: { tone: 'warn' }, skip: { tone: 'unknown' } } }, two)).toEqual([]);
+  expect(duplicateKeys({ 'checkStage.status': { pass: { tone: 'ok' }, fail: { tone: 'err' }, skip: { tone: 'unknown' } }, 'stage.check': { pass: { tone: 'ok' }, fail: { tone: 'err' } } }, two)).toHaveLength(1);
 });
 
 it('the rule sees a table of state words however it is named, reached or written', () => {
@@ -266,6 +306,13 @@ it('the rule sees a state vocabulary written as a ternary, an if chain or a swit
   expect(hits("export const sigOf = (s?: string) => (s === 'verified' ? 'signed' : s === 'unsigned' ? 'unsigned' : 'signature Unknown');")).toBe(1);
   expect(hits("const t = (r) => (r === 'Pass' ? 'OK' : r === 'Fail' ? 'Problem' : \"Can't tell\");")).toBe(1);
   expect(hits("function w(s) { switch (s) { case 'verified': return 'signed'; case 'unsigned': return 'unsigned'; default: return 'unknown'; } }")).toBe(1);
+  // root-cause debt 3: one comparison of a served field whose answers say a value of its key (the pre-fix ViewRepo), and a
+  // sentence chosen by a value that names none of the field's values is no wording of it
+  expect(hits("const p = f.provenance === 'attested' ? 'attested by a signed report' : 'inferred from what Pacto read';")).toBe(1);
+  expect(hits("const m = f.kind === 'interface' ? 'Interface' : 'Adapter';")).toBe(1);
+  // an identifier chosen by a value (a route's group) is no reader word
+  expect(hits("const g = h.kind === 'domain' ? 'domain' : 'team';")).toBe(0);
+  expect(hits("const g = goal === 'golden-path' ? 'in your portals' : 'in your clusters';")).toBe(0);
   // fact keys answered per state are no words
   expect(hits("const k = d === 'optional' ? 'contract.dependenciesOptional' : d === 'unresolved' ? 'contract.dependencies' : 'contract.dependencies';")).toBe(0);
 });

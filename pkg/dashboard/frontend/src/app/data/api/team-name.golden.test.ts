@@ -4,7 +4,7 @@ import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { teamKey } from './identity.ts';
-import { externalVendor, sameOwner, sameTeam, teamOwnerKey } from '../../../lib/team.ts';
+import { externalVendor, ownerKind, sameOwner, sameTeam, teamOwnerKey, uniqueOwners, uniqueTeams } from '../../../lib/team.ts';
 
 const { cases, vendors } = JSON.parse(readFileSync(join(__dirname, '../../../../../../contract/testdata/team-names.json'), 'utf8')) as { cases: [string, string][]; vendors: [string, string][] };
 
@@ -38,4 +38,13 @@ it('externalVendor is contract.ExternalVendorID on every case', () => {
 it('sameOwner reads every team case as its one owner key', () => {
   for (const [in_, want] of cases) if (want) expect(sameOwner(teamOwnerKey(in_), teamOwnerKey(want)), in_).toBe(true);
   expect([sameOwner('team:payments-team', 'team:Team Payments'), sameOwner('dri:alice', 'dri:alice'), sameOwner('dri:alice', 'team:alice'), sameOwner('team:payments', 'team:checkout'), sameOwner('', ''), sameOwner('payments', 'payments')]).toEqual([true, true, false, false, false, true]);
+});
+
+// RC38 debt 3: a list of owners or teams names each once in its first spelling, by the same comparison; an owner key's kind
+// is read by the one module, never cut on its colon
+it('uniqueOwners, uniqueTeams and ownerKind read owners the one way', () => {
+  for (const [in_, want] of cases) if (want) expect(uniqueOwners([teamOwnerKey(want), teamOwnerKey(in_)]), in_).toEqual([teamOwnerKey(want)]);
+  expect(uniqueOwners(['team:payments', 'team:payments-team', 'dri:alice', 'team:alice'])).toEqual(['team:payments', 'dri:alice', 'team:alice']);
+  expect(uniqueTeams(['payments', 'payments-team', 'team/payments', 'checkout'])).toEqual(['payments', 'checkout']);
+  expect([ownerKind('team:payments'), ownerKind('dri:alice'), ownerKind('payments')]).toEqual(['team', 'dri', '']);
 });

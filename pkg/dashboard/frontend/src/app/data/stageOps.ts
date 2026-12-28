@@ -4,17 +4,19 @@
 // The one Stage operation list (unified audit round 2, V13, RC11).
 // The DAY2 operations, in its order. type is the delivery operation Pacto plans and proposes for it on the
 // service's Stage (pkg/delivery day-2 types). what is the dialog's subtitle, a whole sentence (cold test 15 M5).
+// label is what a person asks for, the server's (auditlog Actions Ask, else Noun: data/actions.ts actionAsk), never a word
+// kept here.
 export const DAY2: [id: string, label: string, what: string, type: string][] = [
-  ['promote', 'Promote', 'It ships the candidate Pacto found for this environment; the plan names who it would break and who is asked', 'delivery.pacto.trianalab.io/promote'],
-  ['restart', 'Restart', 'It rolls the pods one at a time and changes no configuration', 'delivery.pacto.trianalab.io/restart'],
-  ['scale-override', 'Scale', 'It sets a temporary replica count that reverts on its own', 'delivery.pacto.trianalab.io/scale-override'],
-  ['rotate-secret', 'Rotate secret', 'It sets a new value through the secrets store, and consumers can restart', 'delivery.pacto.trianalab.io/rotate-secret'],
-  ['pause', 'Freeze', "This service's promotions into this environment wait until it is unfrozen; other services keep moving", 'delivery.pacto.trianalab.io/freeze'],
-  ['resume', 'Unfreeze', "This service's promotions into this environment continue", 'delivery.pacto.trianalab.io/unfreeze'],
-  ['rollback', 'Roll back', 'It goes back to the version that ran before', 'delivery.pacto.trianalab.io/rollback'],
-  ['restore', 'Restore', 'It brings the data back from a backup or from a moment it can return to', 'delivery.pacto.trianalab.io/restore'],
-  ['backup', 'Back up now', 'It takes a backup of the database now, outside its schedule', 'delivery.pacto.trianalab.io/backup'],
-  ['break-glass', 'Emergency access', "It grants time-boxed elevated access with a reason, a person's approval and an automatic revoke", 'delivery.pacto.trianalab.io/break-glass'],
+  ['promote', actionAsk('promote'), 'It ships the candidate Pacto found for this environment; the plan names who it would break and who is asked', 'delivery.pacto.trianalab.io/promote'],
+  ['restart', actionAsk('restart'), 'It rolls the pods one at a time and changes no configuration', 'delivery.pacto.trianalab.io/restart'],
+  ['scale-override', actionAsk('scale-override'), 'It sets a temporary replica count that reverts on its own', 'delivery.pacto.trianalab.io/scale-override'],
+  ['rotate-secret', actionAsk('rotate-secret'), 'It sets a new value through the secrets store, and consumers can restart', 'delivery.pacto.trianalab.io/rotate-secret'],
+  ['pause', actionAsk('pause'), "This service's promotions into this environment wait until it is unfrozen; other services keep moving", 'delivery.pacto.trianalab.io/freeze'],
+  ['resume', actionAsk('resume'), "This service's promotions into this environment continue", 'delivery.pacto.trianalab.io/unfreeze'],
+  ['rollback', actionAsk('rollback'), 'It goes back to the version that ran before', 'delivery.pacto.trianalab.io/rollback'],
+  ['restore', actionAsk('restore'), 'It brings the data back from a backup or from a moment it can return to', 'delivery.pacto.trianalab.io/restore'],
+  ['backup', actionAsk('backup'), 'It takes a backup of the database now, outside its schedule', 'delivery.pacto.trianalab.io/backup'],
+  ['break-glass', actionAsk('break-glass'), "It grants time-boxed elevated access with a reason, a person's approval and an automatic revoke", 'delivery.pacto.trianalab.io/break-glass'],
 ];
 // the operations on one data box (#452 Lane M item 9): opened from that box's page only (?op=restore&configuration=),
 // never listed on a Stage, so a service with no backup policy shows neither
@@ -54,6 +56,7 @@ export const opApplies = (id: string, s: StageState | null | undefined, o: { bgM
 
 // the registered fact (factRegistry.ts): who may run each Stage operation (canAct over OP_VERB, kit/acting.ts)
 import type { Fact } from './factRegistry.ts';
+import { actionAsk } from './actions.ts';
 export const FACT: Fact = { id: 'permission.op', kind: 'permission', selector: 'kit/acting.ts#canAct', read: '', surfaces: ['data-op', 'data-op-open', 'data-st-unfreeze', 'data-op-denied'] };
 
 // The day-2 dialog's field verdicts (R15-09, R15-forms): the delivery plan is the one validator. A refusal that names a

@@ -24,6 +24,12 @@ export const isTeamKey = (k: string): boolean => k.startsWith('team:');
 export const isOwnerKey = (k: string): boolean => isTeamKey(k) || k.startsWith('dri:');
 // ownerName: the name an owner key names (team:payments-team reads payments, dri:alice reads alice)
 export const ownerName = (k: string): string => (k.startsWith('dri:') ? k.slice(4) : teamKey(k));
+// ownerKind: the kind an owner key names, team or dri; '' for a reference that is no owner key
+export const ownerKind = (k: string): '' | 'team' | 'dri' => (isTeamKey(k) ? 'team' : k.startsWith('dri:') ? 'dri' : '');
+// uniqueOwners, uniqueTeams: a list of owners (or teams) with each named once, by sameOwner (or sameTeam), in its first
+// spelling: team:payments and team:payments-team are one owner, never two rows
+export const uniqueOwners = (l: readonly string[]): string[] => l.filter((o, i) => l.findIndex((x) => sameOwner(x, o)) === i);
+export const uniqueTeams = (l: readonly string[]): string[] => l.filter((t, i) => l.findIndex((x) => sameTeam(x, t) || x === t) === i);
 // teamSaid: a team in words, one way (team payments)
 export const teamSaid = (t: string): string => (teamKey(t) ? `team ${teamKey(t)}` : '');
 // externalVendor: the external system an owner team names as its vendor (external/stripe, team:external/stripe read stripe), ''

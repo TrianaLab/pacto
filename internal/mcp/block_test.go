@@ -1035,7 +1035,7 @@ func TestViewedCatalogsRestrictByCatalog(t *testing.T) {
 	blocks, _ := page["blocks"].([]any)
 	lim, _ := page["limitations"].([]any)
 	if len(blocks) != 1 || blocks[0].(map[string]any)["catalog"] != "seen" || blocks[0].(map[string]any)["trust"] != block.TrustTrusted ||
-		len(lim) != 1 || !strings.Contains(lim[0].(string), "catalog other") || page["asOf"] == nil || page["hidden"] != nil {
+		len(lim) != 1 || !strings.Contains(lim[0].(string), "catalog other") || page["asOf"] == nil || page["hidden"] != float64(0) {
 		t.Fatalf("%v", page)
 	}
 }

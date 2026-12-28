@@ -173,6 +173,10 @@ func TestBlockThresholdIsTheBlocksFields(t *testing.T) {
 	if th := blockThreshold(GateTypePerson, map[string]any{"approvers": []any{"team:a"}}); th == nil || len(th.Approvers) != 1 || th.Approvers[0] != "team:a" {
 		t.Errorf("an approval block's approvers = %+v", th)
 	}
+	// a vulnerability block's tuning is the one its promote judges by (delivery.VulnerabilityGateOf)
+	if th := blockThreshold(GateTypeVuln, map[string]any{"type": "vulnerability", "minSeverity": "high", "maxScanAge": "24h"}); th == nil || th.Severity != "high" || th.MaxScanAge != "24h" {
+		t.Errorf("a vulnerability block's tuning = %+v", th)
+	}
 	if blockThreshold(GateTypePerson, map[string]any{}) != nil || blockThreshold(GateTypeImpact, map[string]any{"x": 1}) != nil || blockThreshold(GateTypeWaves, nil) != nil {
 		t.Error("a block that sets nothing, of another type, or not read, sets no threshold")
 	}

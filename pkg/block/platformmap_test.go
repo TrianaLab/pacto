@@ -329,3 +329,17 @@ func TestPlatformMapWithSetTouchesOnlyItsKey(t *testing.T) {
 		}
 	}
 }
+
+// TestGatesInto: the gate blocks the step into a station lists; the first
+// station and one off the path have no step into them.
+func TestGatesInto(t *testing.T) {
+	l := MapLadder{Path: []string{"dev", "staging", "prod"}, Gates: map[string][]string{"staging>prod": {"cves"}}}
+	if got := l.GatesInto("prod"); !slices.Equal(got, []string{"cves"}) {
+		t.Errorf("into prod: %v", got)
+	}
+	for _, env := range []string{"dev", "qa", "staging"} {
+		if got := l.GatesInto(env); got != nil {
+			t.Errorf("into %s: %v", env, got)
+		}
+	}
+}

@@ -2,7 +2,7 @@
 // ladder with its one checks question, the check kinds a step can take (each one it cannot take named with the reason), a
 // check's effective value, the approvers an approval check starts from and who follows each ladder (the default ladder
 // plus its exceptions). Every edit goes into the shared ladder draft that the sticky bar's Review and publish plans.
-import { isTeamKey, teamSaid } from '../../../lib/team.ts';
+import { isTeamKey, ownerName, teamSaid } from '../../../lib/team.ts';
 import { edGraph, edLadderPath, edDropGate, blockFor, slugName, type EdDraft, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
 import { gateName, drawnAs } from '../../kit/vocab.ts';
 import type { Gate } from './delivery.ts';
@@ -170,5 +170,5 @@ export async function declareSeed(adopt: string, name = ''): Promise<DeclareSeed
   const [d, plan] = await Promise.all([detail('service', key).catch(() => null), api.fleetDeclare({ serviceKey: key }).then((x) => x.plan ?? null, () => null)]);
   const deps = (d as { service?: { deployments?: { items?: { environment?: string }[] } } } | null)?.service?.deployments?.items ?? [];
   const own = plan?.fields?.find((f) => f.field === 'service.owner')?.value ?? '';
-  return { name: nm, workload, owner: own.includes(':') ? own.split(/:(.*)/s)[1] : own, deps: (plan?.ranges ?? []).map((x) => x.dependency), observed: [...new Set(deps.map((t) => envName(t.environment ?? '')).filter(Boolean))], clusters: [...new Set([k[0], plan?.cluster].filter((x): x is string => !!x))] };
+  return { name: nm, workload, owner: ownerName(own), deps: (plan?.ranges ?? []).map((x) => x.dependency), observed: [...new Set(deps.map((t) => envName(t.environment ?? '')).filter(Boolean))], clusters: [...new Set([k[0], plan?.cluster].filter((x): x is string => !!x))] };
 }

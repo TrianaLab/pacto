@@ -8,6 +8,9 @@
   "adopt": {
     "words": "adopted"
   },
+  "approval": {
+    "words": "recorded a decision on"
+  },
   "approve": {
     "words": "approved"
   },
@@ -38,6 +41,7 @@
   "backup": {
     "words": "backed up",
     "noun": "Backup",
+    "ask": "Back up now",
     "is": [
       "operation"
     ]
@@ -68,11 +72,29 @@
       "operation"
     ]
   },
+  "groupMapping": {
+    "words": "mapped the groups of"
+  },
   "held": {
     "words": "waiting"
   },
   "imported": {
     "words": "imported"
+  },
+  "intent": {
+    "words": "recorded the intent to change"
+  },
+  "join": {
+    "words": "joined"
+  },
+  "ladder": {
+    "words": "recorded the ladder of"
+  },
+  "outcome": {
+    "words": "recorded the outcome of"
+  },
+  "outsidePlan": {
+    "words": "changed outside a plan"
   },
   "outsidePlanApplied": {
     "words": "changed",
@@ -108,9 +130,13 @@
       "operation"
     ]
   },
+  "pin": {
+    "words": "pinned the signer of"
+  },
   "promote": {
     "words": "promoted",
-    "noun": "Promotion"
+    "noun": "Promotion",
+    "ask": "Promote"
   },
   "promoted": {
     "words": "promoted"
@@ -121,8 +147,20 @@
   "provision": {
     "words": "provisioned"
   },
+  "provisionIntent": {
+    "words": "asked to provision"
+  },
+  "provisionRefusal": {
+    "words": "refused to provision"
+  },
+  "publishRefusal": {
+    "words": "refused a publish of"
+  },
   "published": {
     "words": "published"
+  },
+  "refusal": {
+    "words": "refused an apply to"
   },
   "refused": {
     "words": "refused"
@@ -144,6 +182,9 @@
   },
   "removed": {
     "words": "removed"
+  },
+  "request": {
+    "words": "asked for a change to"
   },
   "requested": {
     "words": "requested"
@@ -179,6 +220,7 @@
   "rotate-secret": {
     "words": "rotated the secret of",
     "noun": "Secret rotation",
+    "ask": "Rotate secret",
     "is": [
       "operation"
     ]

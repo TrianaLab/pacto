@@ -6417,7 +6417,7 @@ export interface components {
              * Format: int64
              * @description How many such environments are hidden from the caller: those in a namespace they cannot list or, with unplacedUnreadable, every environment not placed across the installation
              */
-            unplacedHidden?: number;
+            unplacedHidden: number;
             /** @description The caller may not read the placement rows: unplacedHidden then counts every environment not placed across the installation, which no filter narrows, since the count names no service */
             unplacedUnreadable?: boolean;
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
@@ -6743,7 +6743,7 @@ export interface components {
             /** @description The exception that covers the finding when coveredBy is exception */
             exception?: components["schemas"]["Fleet.AffectedException"];
             fixedIn?: string;
-            /** @description What pacto.vulnerabilities says of the revision on each Stage of its service that declares gates.vulnerabilities, once per environment: the verdict a promote there gets now */
+            /** @description What pacto.vulnerabilities says of the revision on each Stage of its service that runs it (its gates.vulnerabilities, or a vulnerability gate block on the platform map's step into it), once per environment: the verdict a promote there gets now, the worst when both run */
             gates?: components["schemas"]["Fleet.AffectedGate"][] | null;
             /** Format: date-time */
             lastScan?: string;

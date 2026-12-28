@@ -854,7 +854,7 @@ type environmentsOutput struct {
 		Promotion *PromotionGraph `json:"promotion,omitempty" doc:"With service: that service's promotion graph, from its Stages' declared upstreams"`
 		// Unplaced is over every page: one collapsed list under the board.
 		Unplaced       []UnplacedRow `json:"unplaced,omitempty" doc:"The environments of services Pacto delivers that have no Stage, over every page, after q, service, domain, environment, except and tier (state keeps none); absent when there is none or the promoter publishes no installation ladder"`
-		UnplacedHidden int           `json:"unplacedHidden,omitempty" doc:"How many such environments are hidden from the caller: those in a namespace they cannot list or, with unplacedUnreadable, every environment not placed across the installation"`
+		UnplacedHidden int           `json:"unplacedHidden" doc:"How many such environments are hidden from the caller: those in a namespace they cannot list or, with unplacedUnreadable, every environment not placed across the installation"`
 		// UnplacedUnreadable marks the hidden count installation-wide.
 		UnplacedUnreadable bool `json:"unplacedUnreadable,omitempty" doc:"The caller may not read the placement rows: unplacedHidden then counts every environment not placed across the installation, which no filter narrows, since the count names no service"`
 		// PromotionOwnedBy is the installation's, from the promoter's view.

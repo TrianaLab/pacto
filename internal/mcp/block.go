@@ -630,7 +630,7 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		Pinned      bool        `json:"pinned"`
 		// Hidden counts the blocks of this page the caller's view hides,
 		// never naming them; HiddenReason says why.
-		Hidden       int    `json:"hidden,omitempty"`
+		Hidden       int    `json:"hidden"`
 		HiddenReason string `json:"hiddenReason,omitempty"`
 		// PlannableKinds, on a first page, are the kinds pacto_block_plan
 		// plans here, each with its purpose.

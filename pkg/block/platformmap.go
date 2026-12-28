@@ -56,6 +56,17 @@ type MapLadder struct {
 	Gates map[string][]string `json:"gates,omitempty"`
 }
 
+// GatesInto is the gate blocks the step into env lists: the step from the
+// station before env on l's path. A station first on the path, or off it,
+// has no step into it, so none.
+func (l MapLadder) GatesInto(env string) []string {
+	i := slices.Index(l.Path, env)
+	if i <= 0 {
+		return nil
+	}
+	return l.Gates[l.Path[i-1]+">"+env]
+}
+
 // MapAssignment is one rule of which services follow a ladder: it names
 // the ladder and one rule kind, the golden path a service was created
 // from (Origin), its domain, its team, a label key=value it carries, or

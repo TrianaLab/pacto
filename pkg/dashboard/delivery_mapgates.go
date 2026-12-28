@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 )
 
@@ -154,11 +155,16 @@ func blockRule(t string, v map[string]any) string {
 
 // blockThreshold is what a gate block's values set, as fields (RC10): a
 // progressive block's waves, sizes, wait and error budget, an approval
-// block's approvers, the figures blockRule says; nil for any other block, or
-// one that was not read.
+// block's approvers, a vulnerability block's minSeverity and maxScanAge
+// (the tuning its promote judges by), the figures blockRule says; nil for
+// any other block, or one that was not read.
 func blockThreshold(t string, v map[string]any) *facts.GateThreshold {
 	if v == nil {
 		return nil
+	}
+	if t == GateTypeVuln {
+		g := delivery.VulnerabilityGateOf(v)
+		return &facts.GateThreshold{Severity: g.MinSeverity, MaxScanAge: g.MaxScanAge}
 	}
 	if t == GateTypePerson {
 		who, _ := v["approvers"].([]any)
