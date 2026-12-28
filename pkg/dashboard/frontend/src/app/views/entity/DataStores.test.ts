@@ -58,7 +58,7 @@ describe('DataStores', () => {
     const t = document.createElement('div'); document.body.append(t);
     const a = mount(DataStores, { target: t, props: { svc: 'pw', given: null } }); apps.push(a);
     flushSync();
-    expect(t.querySelector('[role=status]')!.textContent).toBe('Reading what pw stores…');
+    expect(t.querySelector('[role=status]')!.textContent).toContain('Reading what pw stores…');
     unmount(a); apps.pop();
     apps.push(mount(DataStores, { target: t, props: { svc: 'pw', given: 'unread' } }));
     flushSync();

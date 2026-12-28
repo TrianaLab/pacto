@@ -1675,7 +1675,7 @@
 {:else}
 <!-- minor 7 (cold test 11): until the catalog and the service are read the controls take no click and look it, with a
      spinner, so no click lands on a control that cannot act yet -->
-{#if !read}<p class="more cb-reading" role="status" data-cb-reading><span class="spin" aria-hidden="true">◌</span> Reading {scope || 'the catalog'}: the controls work once it is read.</p>{/if}
+{#if !read}<Waiting say="Reading {scope || 'the catalog'}: the controls work once it is read." data-cb-reading="" />{/if}
 <!-- cold test 16 C15: with nothing picked, the start choices take the main area, never a column beside an empty drawing -->
 <div class="cb-app" class:np={!palOpen || !(me || scope)} class:ns={!sideOpen} class:cb-picking={!me && !scope && !through && sideOpen} class:cb-wait={!read} aria-busy={read ? undefined : 'true'}>
   <!-- the palette holds its column while the service is read, so the drawing never moves when it lands -->
@@ -1759,7 +1759,7 @@
       <!-- R4-03 (RC46): a service with an open draft in this browser says so where it is picked -->
       <datalist id="cb-svcs">{#each pickable as n (n)}{@const wd = waitingDraft(n, session.data?.user ?? '')}<option value={n} data-cb-hasdraft={wd ? '1' : undefined}>{[owners[n] ? `owned by ${owners[n]}` : '', wd ? `your draft: ${plural(wd.changes, 'change')}` : ''].filter(Boolean).join(' · ')}</option>{/each}</datalist>
       {#snippet starts()}<!-- the starts wait for the catalog and the teams' domains, which a new service starts with -->
-      {#if !read}<p class="more" role="status" data-cb-startwait>Reading the golden paths and your team's domain…</p>{:else}
+      {#if !read}<Waiting say="Reading the golden paths and your team's domain…" data-cb-startwait="" />{:else}
       {#if startWhy}<p class="more" id="cb-startwhy" data-cb-startwhy>{startWhy}</p>{/if}
       {@const gps = (cat?.golden ?? []).filter((g) => g.prov === 'declared')}
       <ul class="cb-startl">{#each gps as g (g.key)}<li><button type="button" class="cb-pi" data-cb-start="golden-path" data-cb-gp={g.n} disabled={!!gpBusy || !!startWhy} aria-describedby={startWhy ? 'cb-startwhy' : undefined} aria-busy={gpBusy === g.n ? 'true' : undefined} onclick={() => void startFrom(g)}><b>From the golden path {g.n}</b><span class="more">{g.summary || GP_IS}</span></button></li>{:else}<li><a class="cb-pi" data-cb-start="golden-path" href="#/offerings"><b>{START_DOORS[0][1]}</b><span class="more">Your platform team has not published one yet: Offerings lists them once it does.</span></a></li>{/each}

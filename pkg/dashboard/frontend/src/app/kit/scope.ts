@@ -27,16 +27,19 @@ const SHOW_PAGES = ['', 'delivery', 'metrics', 'audit', 'me'];
 // '' with none
 export const ownTeam = () => (scope.teams.length ? ownerKey(scope.teams[0]) : '');
 export const LENS_SHOW = new Set(['both', 'expected', 'observed']);
-export const showParam = () => { void nav.hash; const v = new URLSearchParams(location.hash.split('?')[1] || '').get('show') || ''; return LENS_SHOW.has(v) ? '' : v; };
+// hereHash: the address a reader judges, the window's own while there is one; a figure drawn after its window is gone
+// (a test's teardown) reads the last address nav saw, never a missing global
+const hereHash = () => globalThis.location?.hash ?? nav.hash;
+export const showParam = () => { void nav.hash; const v = new URLSearchParams(hereHash().split('?')[1] || '').get('show') || ''; return LENS_SHOW.has(v) ? '' : v; };
 // the page at the address scopes by Showing (Home, Delivery, Metrics, Me)
 const pageOf = (hash: string) => hash.split('?')[0].replace(/^#\/?/, '').split('/')[0] || '';
-export const onShowPage = () => { void nav.hash; return SHOW_PAGES.includes(pageOf(location.hash)); };
+export const onShowPage = () => { void nav.hash; return SHOW_PAGES.includes(pageOf(hereHash())); };
 export const SCOPE = {
   get: (): 'fleet' | 'team' | 'me' => {
     if (!onShowPage()) return 'fleet';
     // R16 (rule 6): a fleet lens (its objects belong to no team) looks across everything, as its banner says (lensScope), so
     // the page's figures are the fleet's whatever ?show= still names
-    if (pageOf(location.hash) === '' && FLEET_LENSES.has(lensOf(new URLSearchParams(location.hash.split('?')[1] || '')))) return 'fleet';
+    if (pageOf(hereHash()) === '' && FLEET_LENSES.has(lensOf(new URLSearchParams(hereHash().split('?')[1] || '')))) return 'fleet';
     const sh = showParam(); if (sh === 'all' || sh.split(',').every((v) => v.startsWith('inst:'))) return 'fleet'; if (sh && !sameTeam(sh, scope.teams[0])) return 'team'; /* R5-18: ?show=<your team> is the default scope */
     return scope.teams.length ? 'me' : 'fleet';
   },

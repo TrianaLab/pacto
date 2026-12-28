@@ -3,7 +3,6 @@ package dashboard
 import (
 	"context"
 	"slices"
-	"sync"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/facts"
@@ -15,27 +14,26 @@ import (
 // ONE set the step evaluation, the inbox and the changes in flight serve, so
 // no surface joins declared and observed consumers itself. nil means Pacto
 // could not read who calls the service (no fleet, or an unknown service): an
-// unread set is never said as none. Memoized per service over one request.
+// unread set is never said as none. Memoized per service over one snapshot (fleet.Query.Memo).
 func (s *Server) changeConsumers(ctx context.Context) func(service string, floor []string) []string {
 	q, _ := s.fleetQueryIf(ctx)
-	var mu sync.Mutex
-	seen := map[string][]string{}
 	callers := func(service string) ([]string, bool) {
-		mu.Lock()
-		defer mu.Unlock()
-		if c, ok := seen[service]; ok {
-			return c, c != nil
+		if q == nil || service == "" {
+			return nil, false
 		}
-		var c []string
-		if q != nil && service != "" {
-			if cs, err := facts.Callers(q, service); err == nil {
-				c = []string{}
-				for _, x := range cs {
-					c = append(c, x.Name)
-				}
+		// facts.Callers reads the snapshot only, so the query's memo is its whole key: every request on one snapshot
+		// reads it once, never once per blocked step a facts answer evaluates
+		c, _ := q.Memo("dashboard.changeConsumers\x00"+service, func() any {
+			cs, err := facts.Callers(q, service)
+			if err != nil {
+				return []string(nil)
 			}
-		}
-		seen[service] = c
+			c := []string{}
+			for _, x := range cs {
+				c = append(c, x.Name)
+			}
+			return c
+		}).([]string)
 		return c, c != nil
 	}
 	return func(service string, floor []string) []string {
