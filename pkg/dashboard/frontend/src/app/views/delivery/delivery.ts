@@ -17,8 +17,9 @@ export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolea
 export const envMark = (st: string) => markOf('target.mark', st);
 export const tokMark = (st: string) => markOf('token.mark', st);
 // a screen with no hover (touch) is never told to hover (R9-39): it selects for details
+// R11-36: a hover-capable coarse pointer (a stylus or a TV remote) selects too
 // R10-36: read when the line is drawn, and only a screen that can hover is told to (an unknown screen selects)
-export const pv0 = () => (typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches
+export const pv0 = () => (typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches
   ? 'Hover a chip, gate or environment for a preview; select it for details.'
   : 'Select a chip, gate or environment for its details.');
 
