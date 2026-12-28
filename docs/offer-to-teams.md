@@ -63,7 +63,8 @@ An offering has four starts, each planned the same way:
 - **Your own files.** `--start scratch` next to your XRD and Compositions.
 
 In the dashboard
-:   **Build** > **The catalog** > **Offer to teams**
+:   **Build** > **The catalog** > **Offer to teams**, in four steps: **What**,
+    **Choices**, **Where and who** and **Review and publish**
 
 In the CLI
 :   `pacto block plan offering/<name>`, then `pacto block publish`
@@ -75,7 +76,9 @@ An offering can also be made of another one: every route that names the
 same `gateway` service attaches to that one shared Gateway
 ([Share a gateway](contract-reference/index.md#share-a-gateway)). An
 offering can name other configurations it needs and serve other services,
-as the starter LGTM stack does: see [Compose blocks](compose-blocks.md). Its
+as the starter LGTM stack does: see [Compose blocks](compose-blocks.md).
+**Combine blocks into one offering** on **Build** turns blocks a service
+already uses into one offering. Its
 availability, deprecation and successor are in
 [Offering availability and lifecycle](contract-reference/index.md#offering-availability).
 

@@ -2443,7 +2443,7 @@ contract's versions (`stripe-api` for `stripe`), migrated to the current
 owner takes a default approver of the [owner policy](integrations/kubernetes/access-and-security.md#the-owner-rule). An
 agent's `pacto_block_publish` with start `external: {identity: stripe}`
 writes a `draft-<n>` a person accepts with `--from-draft`. The External
-page offers **Claim** in its Owner line.
+page offers **Take ownership** in its Owner line.
 
 ### After a claim
 

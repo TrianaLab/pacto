@@ -212,7 +212,7 @@ Each fact says how Pacto knows it:
 
 Home draws every service on one map, with its problems on it, whether the
 fleet has 40 services or 10000. Beside the map, one to-do rail lists what
-needs you in three groups: **Decide** (promotions waiting for a person),
+needs you in three groups: **To decide** (promotions waiting for a person),
 **Fix** (problems, each saying whether it keeps a release waiting) and
 **Review** (agent drafts, sign-offs and offering requests). The sidebar's one
 count, on **Home**, is the sum of the three. A service, team or Stage page

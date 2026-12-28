@@ -199,6 +199,21 @@ stack's signed report on the hub. The cluster downloads the hub's reports
 and verifies each signature itself; see
 [Fill parts from the hub's evidence](integrations/kubernetes/delivery-setup.md#hub-evidence-for-fills).
 
+## Combine blocks in the dashboard { #combine-blocks }
+
+**Build** > **The catalog** > **Combine blocks into one offering** makes one
+block teams request from blocks a service already uses:
+
+1. Open the service in the builder.
+2. Shift-click two or more of the blocks it uses.
+3. Choose **Combine into one offering**. **Offer to teams** opens at **From
+   blocks you combined**.
+
+What one block uses of another stays as you drew it. The values you set
+become the defaults teams start from, and the fields you left open are what
+teams fill when they request it. **Review and publish** plans it like any
+other block.
+
 ## Next
 
 Offer the stack, or a block you compose yourself, to every team:
