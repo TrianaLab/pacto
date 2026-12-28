@@ -112,7 +112,9 @@ export const COLLECT = () => {
   const stateWords = [...document.querySelectorAll('[data-state-of]')].filter(vis).map((x) => ({ obj: x.dataset.stateOf, word: x.dataset.stateWord || T(x).slice(0, 60), where: head(x) }));
   // rule 7 (R17-21): a lens banner states its count (a figure of a served fact) in every mode
   const lenses = [...document.querySelectorAll('[data-lens]')].filter(vis).map((x) => ({ lens: x.dataset.lens, fig: [...x.querySelectorAll('[data-fact]')].some(vis), text: T(x).slice(0, 100) }));
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, stateWords, lenses, toasts: [...(window.__fdToasts || [])] };
+  // rule 7: the groups a canvas draws, in its own words (data-groups: key, count shown, the served whole population, the words)
+  const canvasGroups = [...document.querySelectorAll('canvas[data-groups]')].filter((c) => !c.closest('[hidden]')).flatMap((c) => { try { return JSON.parse(c.dataset.groups || '[]'); } catch { return []; } });
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, stateWords, lenses, canvasGroups, toasts: [...(window.__fdToasts || [])] };
 };
 
 // SERVED: the served answers for the facts the page drew, read through the page's own fetch (so a fixture that empties or
@@ -236,6 +238,12 @@ export function judge(pages, ctx = {}) {
       if (show === 'all') { if (o.team) add(6, route, f.key, `draws a team figure (${o.team}) on a page that shows every team`, `${f.comp} "${f.where}"`); continue; }
       if (o.team && !sameOwner(o.team, show)) { add(6, route, f.key, `draws the figure over ${o.team}, the page shows ${show}`, `${f.comp} "${f.where}"`); continue; }
       if (!o.team) { const s = served[f.key + '|' + JSON.stringify({ team: show })]; if (s?.noTeam) continue; add(6, route, f.key, `draws the unscoped figure ${f.n ?? f.text} on a page that shows ${show}${s?.known ? ` (the fact over ${show} is ${s.total})` : ''}`, `${f.comp} "${f.where}"`); }
+    }
+    // 7 (R17-01): a canvas group that shows part of its served population says it ("29 of 32 services shown"), and never more
+    for (const g of obs.canvasGroups || []) {
+      if (g.of == null) continue;
+      if (g.n > g.of) add(7, route, 'group:' + g.key, `draws ${g.n}, more than its whole ${g.of}`, 'canvas');
+      else if (g.n < g.of && !/\bof\b/.test(g.said || '')) add(7, route, 'group:' + g.key, `draws "${g.said}" for ${g.n} of ${g.of}, without saying it shows part`, 'canvas');
     }
     // 7 (R17-21): a lens banner states its count from a served fact, whatever the mode
     for (const l of obs.lenses || []) if (!l.fig) add(7, route, 'lens:' + l.lens, `the ${l.lens} lens banner states no count ("${l.text}")`, 'banner');
