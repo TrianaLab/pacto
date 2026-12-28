@@ -132,7 +132,7 @@ describe('the one attention count', () => {
     });
   }
 
-  // W12 RC12: the drawn sum is never false, for a person who may act and for a view-only one (Val: "Decide 0 + Fix 46 +
+  // W12 RC12: the drawn sum is never false, for a person who may act and for a view-only one (Val: "To decide 0 + Fix 46 +
   // Review 0 = 0"); every "a + b + c = n" the rail draws holds
   it('never draws a false sum, view-only included', async () => {
     for (let seed = 1; seed <= 15; seed++) for (const viewOnly of [false, true]) {

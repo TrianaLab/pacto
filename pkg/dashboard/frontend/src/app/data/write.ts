@@ -161,7 +161,9 @@ export const WRITE = {
     // an exception reads back from the advisory's own list (Exceptions in force, the gate): never from the block list
     // a removal reads back once the block list no longer serves what it removed; a nameless block (the settings) by the
     // repository its reference names. No branch answers true without a read (P1).
-    readBack: async ([b], r) => r.draft || (excOf(b) && b.name ? excServed(b.name, excOf(b)!) : gone(b) && b.name ? untilGone(b.kind, b.name, (b as { version?: string }).version ?? '') : untilServed(b.kind, b.name || refObj(r.ref).name, r.ref)),
+    // R17-12 (RC101): an offering offered from what Pacto found (the wizard's inferred start) is declared as the service record
+    // it was found as, so it reads back as that record's published revision, as a declaration does (declServed)
+    readBack: async ([b], r) => r.draft || (excOf(b) && b.name ? excServed(b.name, excOf(b)!) : gone(b) && b.name ? untilGone(b.kind, b.name, (b as { version?: string }).version ?? '') : b.kind === 'offering' && (b as { start?: { inferred?: string } }).start?.inferred ? untilServed('service', b.name || refObj(r.ref).name, r.ref) : untilServed(b.kind, b.name || refObj(r.ref).name, r.ref)),
     pending: ([b], r) => (r.draft ? { who: ownerOf(b.kind, (b as { owner?: string }).owner) || 'the owning team', ref: r.ref } : null),
   },
   blockPublishSet: {

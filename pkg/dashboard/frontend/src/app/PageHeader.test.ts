@@ -120,7 +120,7 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
     app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0'), owner: 'platform' } });
     flushSync();
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Two services use it.');
-    expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
+    expect(lines()).toEqual(['Owned by team platform. Only they change it.']);
     expect(document.querySelector('[data-ask]')?.textContent).toBe('Ask to retire or delete');
     expect(document.querySelector('[data-del]')).toBeNull();
   });
@@ -155,7 +155,7 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
     session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
     app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0') } });
     flushSync();
-    expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
+    expect(lines()).toEqual(['Owned by team platform. Only they change it.']);
   });
 });
 
@@ -202,7 +202,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('.ph-more [data-del-ask]')).not.toBeNull());
     expect(document.querySelector('[data-del]')).toBeNull();
-    expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
+    expect(lines()).toEqual(['Owned by team platform. Only they change it.']);
     expect(document.querySelector('.ph-line [data-ask]')).toBeNull();
     expect(document.querySelector('.ph-more [data-del-ask]')?.textContent).toMatch(/^Ask to /);
   });
@@ -212,7 +212,7 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     app = mount(PageHeader, { target: document.body, props: { title: 'flux', dels: gpDel('go-http', [], { state: 'loading', key: 'golden.services' }, '1.2.0') } });
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('.ph-more [data-del-ask]')).not.toBeNull());
-    expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
+    expect(lines()).toEqual(['Owned by team platform. Only they change it.']);
     expect(document.querySelector('.ph-line [data-ask]')).toBeNull();
   });
 

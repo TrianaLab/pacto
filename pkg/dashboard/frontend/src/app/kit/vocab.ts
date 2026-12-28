@@ -112,7 +112,11 @@ export const LEXICON = {
   waiting: ['waiting', 'A delivery state only: a version stopped at a gate until it passes or a person decides.'],
   ladder: ['ladder', 'The order of environments a version moves through, such as test then prod.'],
   step: ['Step', 'One environment on a ladder.'],
-  gate: ['gate', 'A check a version passes before it enters the next environment.'],
+  gate: ['gate', 'What a version passes before it enters the next environment. A step counts its gates; a check is only what a gate or a validation runs.'],
+  // R17-18 (RC42): the decisions waiting for you are To decide on every surface, the group's one name
+  toDecide: ['To decide', 'The decisions waiting for you: approve or reject each on its own page.'],
+  // R17-18 (RC42): an environment is said by its declared name (prod); production is the tier an environment declares
+  tier: ['production tier', 'The tier an environment declares (prod, staging, dev). An environment is always said by its own name, such as prod.'],
   stage: ['Stage', 'One service in one environment, such as payments-service in prod.'],
   approve: ['Approve', 'Let a waiting version move on, signed with your name.'],
   reject: ['Reject', 'Stop a waiting version, signed with your name.'],
@@ -213,6 +217,9 @@ export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
   ['take-ownership', /\bunclaimed\b|\bclaim the external\b|\bClaim them\b|\bclaim it for your team\b/i],
   // R17-18 (RC42): what belongs to no domain is No domain, and a domain is never a 'domain group'
   ['domain', /\bdomain groups?\b/i],
+  // R17-18 (RC42): a step's count names its gates (never 'N checks'), and the decisions waiting for you are To decide
+  ['gates', /\b\d+ checks?(?:: | pass(?:es)?\b)/],
+  ['to-decide', /(?<!To )\bDecide \d/],
   // R10-24 (RC42): the person's own requests are Your requests, the way every other surface addresses the reader
   ['your-requests', /\bMy requests\b/],
 ];

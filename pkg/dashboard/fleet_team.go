@@ -238,7 +238,7 @@ func (m memberSet) add(identity, source string, asOf time.Time) *TeamMember {
 func (m memberSet) contract(o contract.Owner, asOf time.Time) {
 	m.add(o.DRI, memberContractDRI, asOf)
 	for _, c := range o.Contacts {
-		if local, _, _ := strings.Cut(c.Value, "@"); c.Type == "email" && !strings.EqualFold(local, contract.TeamName(o.Team)) {
+		if local, _, _ := strings.Cut(c.Value, "@"); c.Type == "email" && !contract.SameTeam(local, o.Team) {
 			m.add(c.Value, memberContractContact, asOf)
 		}
 	}

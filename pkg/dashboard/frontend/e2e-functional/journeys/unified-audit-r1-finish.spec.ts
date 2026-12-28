@@ -2,7 +2,7 @@
 // that fixes its class (docs/superpowers/plans/2026-12-21-unified-audit-round-1.md).
 import fs from 'fs';
 import * as yaml from 'js-yaml';
-import { test, expect, open, view, api } from './lib';
+import { test, expect, open, view, api, settled } from './lib';
 import { teamOwnerKey } from '../../src/lib/team.ts';
 
 test.describe('UC-AUDIT', () => {
@@ -295,40 +295,32 @@ test.describe('UC-SECURITY-LENS', () => {
 });
 
 test.describe('UC-OFFER-ACCEPT', () => {
-  // U42: a found offering (a Crossplane XRD) is listed in one place, The catalog's Bring in what you already run, and
-  // accepted on one path, its Build page's drawer; the create flow's old Accept address lands there with its query kept
-  test('[UC-OFFER-ACCEPT] edge: U42 a found XRD is brought in from The catalog and accepted on its Build page alone', async ({ page }) => {
-    await open(page, '#/build/catalog');
-    await expect(view(page).locator('[data-bk-accept="s3-bucket"]')).toHaveAttribute('href', '#/build/offer/s3-bucket?accept=1');
-    await open(page, '#/build/new?goal=offer&step=1');
-    await expect(view(page).locator('[data-cf-bringin] a')).toHaveAttribute('href', '#/build/catalog?open=bring-in');
-    await expect(view(page).locator('[data-cfpick="found|s3-bucket"]'), 'never listed a second time').toHaveCount(0);
-    await open(page, '#/build/new?goal=offer&step=1&use=s3-bucket&from=palette', { as: 'pat' }); // team platform offers it (flow audit C1)
-    await expect(page, 'the old Accept address, its query kept').toHaveURL(/#\/build\/offer\/s3-bucket\?accept=1&from=palette$/);
-    await expect(page.getByRole('dialog'), 'the one Declare drawer opens').toBeVisible({ timeout: 10_000 });
+  // R17-12 (RC101): a found offering (a Crossplane XRD) is offered in one flow, the offer wizard with it picked; The
+  // catalog's Offer it and the old ?accept=1 address land there (journeys/offer-accept-wizard.spec.ts walks it)
+  test('[UC-OFFER-ACCEPT] edge: U42 a found XRD is offered from The catalog through the offer wizard alone', async ({ page }) => {
+    await open(page, '#/build/catalog?open=bring-in');
+    await expect(view(page).locator('[data-bk-accept="sqs-queue"]')).toHaveAttribute('href', '#/build/new?goal=offer&step=1&use=found%3Asqs-queue');
+    await open(page, '#/build/new?goal=offer&step=1&use=sqs-queue&from=palette', { as: 'pat' }); // team platform offers it (flow audit C1)
+    await expect(page, 'the address stays the wizard').toHaveURL(/#\/build\/new\?goal=offer&step=1&use=sqs-queue&from=palette$/);
+    await expect(page.getByRole('dialog'), 'no drawer of its own').toHaveCount(0);
   });
 });
 
 test.describe('UC-OFFER-ACCEPT', () => {
-  // maintainer finding (the U04 class): the Declare dialog's owner is the one entity picker, fed from the fleet: it lists the
-  // teams, starts at your team, refuses one that does not exist, and the version reads semver before anything is planned
-  test('[UC-OFFER-ACCEPT] edge: the Declare owner is picked from the teams Pacto reads and the version reads semver', async ({ page }) => {
+  // maintainer finding (the U04 class): the owner is the one entity picker, fed from the fleet: it refuses a team that does
+  // not exist, and the version reads semver before anything is planned (R17-12: in the offer wizard's steps)
+  test('[UC-OFFER-ACCEPT] edge: the owner is picked from the teams Pacto reads and the version reads semver', async ({ page }) => {
     await open(page, '#/build/offer/gcs-bucket?accept=1', { as: 'pat' });
-    const d = page.getByRole('dialog');
-    const owner = d.locator('[data-declf="owner"]');
+    await expect(page).toHaveURL(/use=found%3Agcs-bucket/, { timeout: 15_000 });
+    await view(page).locator('[data-cfnext="1"]').click(); await settled(page);
+    const ver = view(page).locator('[data-cff="version"]');
+    await ver.fill('v1'); await ver.blur();
+    await expect(view(page).locator('[data-cfnext="2"]'), 'a version that is not semver waits').toBeDisabled();
+    await ver.fill('1.0.0'); await ver.blur();
+    await view(page).locator('[data-cfnext="2"]').click(); await settled(page);
+    const owner = view(page).locator('[data-cff="owner"]');
     await expect(owner, 'the one picker').toHaveAttribute('data-entity-pick', 'team');
-    await expect(owner, 'your own team first').not.toHaveValue('');
-    const teams = await d.locator('[data-entity-fld="team"] + datalist option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
-    expect(teams.length, 'it lists the teams').toBeGreaterThan(1);
-    // a field says it is invalid once it is left (round 3 W15, use:form), never while it is typed
-    await owner.fill('no-such-team-e2e');
-    await owner.blur();
-    await expect(d.locator('[data-code="ArgumentInvalid"]')).toContainText('No team is called no-such-team-e2e');
-    await expect(d.locator('[data-cf-review]'), 'nothing is planned for a team that does not exist').toBeDisabled();
-    await owner.fill(teams[0]);
-    await d.locator('[data-declf="version"]').fill('v1');
-    await expect(d.locator('[data-cf-review]'), 'a version that is not semver waits').toBeDisabled();
-    await d.locator('[data-declf="version"]').fill('1.0.0');
-    await expect(d.locator('[data-cf-review]')).toBeEnabled();
+    await owner.fill('no-such-team-e2e'); await owner.blur();
+    await expect(view(page).locator('[data-code="ArgumentInvalid"]')).toContainText('No team is called no-such-team-e2e');
   });
 });

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
 import type { Locator } from '@playwright/test';
-import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx, signInAgain, publishes } from './lib';
+import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx, signInAgain, publishes, offerFound } from './lib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROUTES = ['route-map.yaml', 'extra-routes.yaml'].flatMap((f) => (yaml.load(fs.readFileSync(path.join(HERE, '..', f), 'utf8')) as { routes: { id: string; dashboard: string }[] }).routes);
@@ -115,14 +115,10 @@ test.describe('UC-OFFER-REQUEST', () => {
 
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: review an inferred offering and see the plan before signing', async ({ page }) => {
-    await open(page, `#/build/offer/${INFERRED}?accept=1`, { as: 'pat' }); // team platform offers it (flow audit C1)
-    await expect(title(page)).toContainText(INFERRED);
-    // the one Declare dialog opens with the proposed fields; Plan it shows the server's plan before anything signs
-    const d = page.getByRole('dialog');
-    await expect(d).toContainText(`Offer ${INFERRED}`);
-    await d.locator('[data-cf-review]').click();
-    await expect(d.locator('[data-cf-publish]').or(d.locator('[role=alert]')).first()).toBeVisible({ timeout: 8000 });
-    await expect(d, 'the plan says what publishing writes').toContainText(/What will happen|[A-Z][a-z]+[A-Z]/);
+    // R17-12 (RC101): the offer wizard with it picked, its four steps; the Review and publish shows the plan before signing
+    const pub = await offerFound(page, INFERRED, { as: 'pat' }); // team platform offers it (flow audit C1)
+    await expect(pub.or(view(page).locator('[role=alert]')).first()).toBeVisible({ timeout: 15_000 });
+    await expect(view(page), 'the plan says what publishing writes').toContainText(/What changes|Before you publish/);
   });
   test('[UC-OFFER-ACCEPT] edge: accepting an unknown service or executing without the planned intent is refused with a code', async ({ page }) => {
     await open(page, '#/offerings');

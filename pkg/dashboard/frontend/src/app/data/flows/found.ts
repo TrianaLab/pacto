@@ -7,7 +7,7 @@ export type FoundKind = 'cluster' | 'source' | 'offering' | 'golden path' | 'ext
 export const FOUND_VERB: Record<FoundKind, string> = { cluster: 'Join', source: 'Connect', offering: 'Offer it', 'golden path': 'Save as a golden path' /* R12-30: a portal's template starts services, never offered as an offering */, 'external system': 'Take ownership' };
 export function foundHome(kind: FoundKind, name: string): string {
   const n = encodeURIComponent(name);
-  return kind === 'cluster' ? `#/sources/add-cluster?cl=${n}` : kind === 'source' ? `#/sources/connect?kind=${n}&step=2` : kind === 'offering' ? `#/build/offer/${n}?accept=1` : kind === 'golden path' ? `#/build/new?goal=golden-path&step=1&use=${n}` : detailHref('ext', name);
+  return kind === 'cluster' ? `#/sources/add-cluster?cl=${n}` : kind === 'source' ? `#/sources/connect?kind=${n}&step=2` : kind === 'offering' ? `#/build/new?goal=offer&step=1&use=${encodeURIComponent('found:' + name)}` : kind === 'golden path' ? `#/build/new?goal=golden-path&step=1&use=${n}` : detailHref('ext', name);
 }
 
 // R8-20 (RC37): what Pacto found is listed once. The create flow's Found lists the releases that run; every other offering

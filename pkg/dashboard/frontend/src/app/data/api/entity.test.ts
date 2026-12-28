@@ -275,7 +275,7 @@ describe('the entity pages', () => {
     await settle();
     // plain words on the service page (cold test 2, M14): the order a version moves in, and how many checks pass
     expect(text('#s-lad')).toBe('Where it runs 2 environments, in the order a new version moves through them');
-    expect(text('.lad-gate')).toBe('✓ 7 checks pass');
+    expect(text('.lad-gate')).toBe('✓ 7 gates pass');
     expect(document.querySelector('.lad-gate')!.getAttribute('title')).toBe('Gates before prod: 6 platform gates + 1 added by services. a: OK; b: OK; c: OK; d: OK; e: OK; f: OK; g: OK');
     spy.mockReturnValue({ ladder: '', from: 'targets', why: '', rows } as never);
     unmount(app); app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });

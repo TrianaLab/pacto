@@ -81,7 +81,6 @@
   // an old Accept address (the create flow with ?use=<a found offering>) lands on that accept path, its other query kept
   // (once: the address it leaves is read as it was, never the one it lands on)
   let sentOn = false;
-  $effect(() => { if (sentOn || k !== 'offer' || !use || !foundOffers.some((o) => o.n === use)) return; sentOn = true; const q2 = untrack(() => new URLSearchParams(q())); for (const x of ['goal', 'step', 'use', 'accept']) q2.delete(x); location.replace(offerAcceptHref(use) + (q2.size ? '&' + q2 : '')); });
   // No, build it here: the kinds a producer such as Crossplane defines (its XRDs), the found offerings a cluster can create
   const creatable = $derived(foundOffers.filter((o) => o.xrd));
   const starters = $derived(cfStarters(k));
@@ -327,7 +326,7 @@
 </script>
 
 {#snippet scard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}>{#if it.src === 'starter' && held[it.id]}<!-- only a starter is held: an interface of the same name builds a new offering --><a class="cf-card-b" data-cfheld={it.id} href={heldHref(it.id)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">Already in your catalog: open it, and Edit changes it there.</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></a>{:else}<button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" disabled={it.src === 'starter' && held[it.id] === null} aria-busy={it.src === 'starter' && held[it.id] === null ? 'true' : undefined} onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.src === 'starter' && held[it.id] === null ? 'Checking whether your catalog has it…' : it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{/if}</li>{/snippet}
-{#snippet fcard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}>{#if it.href}<!-- R13-32: a found kind whose one flow is its own page (an XRD's accept) opens it --><a class="cf-card-b" data-cffound-href={it.id} href={it.href}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></a>{:else}<button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button>{/if}</li>{/snippet}
+{#snippet fcard(it: CfPick)}<li class="cf-card" class:on={d.pick?.id === it.id && d.pick?.src === it.src}><!-- R17-12 (RC101): every found kind is picked here and walks the same four steps (an XRD too) --><button type="button" class="cf-card-b" data-cfpick="{it.src}|{it.id}" onclick={() => pick(it)}><b class="cf-card-t">{it.title}</b><span class="cf-card-s">{it.says}</span><span class="cf-card-m" title={it.tag}>{it.tag}</span></button></li>{/snippet}
 {#snippet step4()}
   <!-- R5-04 (RC50): step 4 is the one Review and publish (ChangeFlow): the planned change's sentences, what changes, Before
        you publish, Who publishes and the change as YAML, then a fresh sign-in and the result named from the planned change.

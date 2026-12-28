@@ -335,7 +335,7 @@ describe('the arrives-with routes (M10)', () => {
       if (who) expect(document.body.querySelector('[data-agedit]'), 'Edit drafts the change').not.toBeNull();
       else expect(document.body.querySelector('[data-agedit], [data-agpropose]'), 'no Edit').toBeNull();
       // one permission sentence: view only, or for a person outside team platform that their changes go to it (cold test 12 C19)
-      expect(document.body.textContent!.match(/view only|your changes go to them/gi) ?? [], 'one permission sentence').toHaveLength(1);
+      expect(document.body.textContent!.match(/view only|Only they change it/gi) ?? [], 'one permission sentence').toHaveLength(1);
       unmount(app); document.body.innerHTML = '';
     }
     session.data = null;
@@ -563,7 +563,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(rows).not.toContain('postgresql');
     expect(document.body.querySelector('[data-bk-starter="cache"] a.btn')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=cache');
     // a found XRD is accepted one way only (flow audit C2, D16; U42): its Build page's drawer, behind The catalog door
-    expect(document.body.querySelector('[data-bk-accept="xbucket"]')?.getAttribute('href')).toBe('#/build/offer/xbucket?accept=1');
+    expect(document.body.querySelector('[data-bk-accept="xbucket"]')?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=found%3Axbucket');
     unmount(app);
     (sessionStorage.clear(), localStorage.clear());
     const cf = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=cache'), cat: CAT, releases: [], teams: [] } });
@@ -646,10 +646,10 @@ describe('the arrives-with routes (M10)', () => {
   });
 
   it('lists what Pacto found as the start the kernel plans, and parses running releases', () => {
-    // R13-32 (RC37): a found offering (an XRD) is listed in the Found tab too, its card opening its one accept flow on its
-    // Build page (U42: one accept path), never planned from the wizard
-    expect(cfFound('offer', CAT as never).every((p) => p.href === cfAcceptHref('offer', p.id))).toBe(true);
-    expect(cfAcceptHref('offer', 'xbucket')).toBe('#/build/offer/xbucket?accept=1');
+    // R17-12 (RC101): a found offering (an XRD) is picked in the offer wizard itself, the one flow (environments included),
+    // planned from its inferred record, never a link away to a drawer of its own
+    expect(cfFound('offer', CAT as never).every((p) => !('href' in p))).toBe(true);
+    expect(cfAcceptHref('offer', 'xbucket')).toBe('#/build/new?goal=offer&step=1&use=found%3Axbucket');
     expect(cfAcceptHref('golden-path', 'springboot')).toBe('#/build/new?goal=golden-path&step=1&use=springboot');
     expect(cfFound('golden-path', CAT as never)).toMatchObject([{ id: 'springboot', start: { inferred: 'default/springboot' } }]);
     expect(cfFound('offer', null)).toEqual([]);
@@ -662,9 +662,11 @@ describe('the arrives-with routes (M10)', () => {
       { label: 'k8s:x/shop/Deployment/lone', scope: 'shop', secondary: 'Deployment' },
     ], () => 'hub');
     expect(rel.map((r) => [r.name, r.kind, r.found])).toEqual([['redis', 'helm', true], ['reports-api', 'objects', true], ['exporter', 'helm', false], ['shop', 'objects', false], ['lone', 'objects', false]]);
-    expect(cfFound('offer', CAT as never, rel).filter((x) => !x.href).map((x) => [x.title, x.says, x.tag, x.start])).toEqual([
+    expect(cfFound('offer', CAT as never, rel).map((x) => [x.title, x.says, x.tag, x.start])).toEqual([
       ['redis', 'Helm release redis in cache-ns', 'running', { wrap: { kind: 'helm', name: 'redis', namespace: 'cache-ns' } }],
-      ['reports-api', 'Kubernetes objects reports-api in reports', 'running', { wrap: { kind: 'objects', name: 'reports-api', namespace: 'reports' } }]]);
+      ['reports-api', 'Kubernetes objects reports-api in reports', 'running', { wrap: { kind: 'objects', name: 'reports-api', namespace: 'reports' } }],
+      // R17-12: a found XRD is planned from its inferred record in the same wizard
+      ['xbucket', 'a kind a producer such as Crossplane defines, not offered yet', 'XRD', { inferred: 'ghcr.io/acme/xbucket@sha256:aa' }]]);
   });
   it('keys every Found card apart: several XRDs (each starts from {}) and one release read on two clusters (each_key_duplicate)', () => {
     const cat = { ...(CAT as object), offerings: [{ n: 'xbucket', key: 'xrd:a', prov: 'inferred', xrd: true }, { n: 'xqueue', key: 'xrd:b', prov: 'inferred', xrd: true }] };
@@ -840,7 +842,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(cfStarters('golden-path')).toEqual([]);
     expect(cfTabs('offer')).toEqual(['found', 'starter', 'iface', 'own']);
     for (const g of ['offer', 'golden-path']) for (const t of cfTabs(g)) {
-      const picks = t === 'found' ? cfFound(g, CAT as never).filter((p) => !p.href) /* a card that opens its own flow plans nothing here */ : t === 'starter' ? cfStarters(g) : t === 'own' ? [g === 'offer' ? cfChartPick('bitnami/redis:19.0.1') as never : cfOwnPick('default/springboot')] : [];
+      const picks = t === 'found' ? cfFound(g, CAT as never) /* R17-12: every found card plans here, an XRD too */ : t === 'starter' ? cfStarters(g) : t === 'own' ? [g === 'offer' ? cfChartPick('bitnami/redis:19.0.1') as never : cfOwnPick('default/springboot')] : [];
       for (const p of picks) expect(starts[g === 'offer' ? 'offering' : 'golden-path'], `${g} ${t}`).toContain(Object.keys((cfChange({ ...cfNew(g), name: 'x', pick: p }) as { start?: object }).start ?? {})[0]);
     }
     expect([cfStepOf('start'), cfStepOf('start.inferred'), cfStepOf(''), cfStepOf('version'), cfStepOf('owner'), cfStepOf('adapters.prod.ref'), cfStepOf('somewhere.else')].map((x) => x.step)).toEqual([1, 1, 1, 2, 3, 3, 4]);
@@ -870,14 +872,14 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
-  it('sends a found offering\'s old Accept address to its one accept path, and refuses a name already declared (#600 M15l D1, D2, D14; U42)', async () => {
+  it('keeps a found offering\'s Accept in the offer wizard, and refuses a name already declared (#600 M15l D1, D2, D14; U42)', async () => {
     cfSave({ ...cfNew('offer'), name: 'cache', pick: cfStarters('offer').find((x) => x.id === 'cache'), tab: 'starter' } as never);
     ui.dialog = null;
     location.hash = '#/build/new?goal=offer&step=1&use=xbucket&from=palette';
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=offer&step=1&use=xbucket&from=palette'), cat: CAT, releases: [], teams: [] } });
     flushSync();
-    // the old Accept address of a found offering lands on its one accept path, its other query kept (U42)
-    await vi.waitFor(() => expect(location.hash).toBe('#/build/offer/xbucket?accept=1&from=palette'));
+    // R17-12 (RC101): accepting a found offering is the offer wizard itself: the address stays and the found offering is picked
+    await vi.waitFor(() => expect(location.hash).toBe('#/build/new?goal=offer&step=1&use=xbucket&from=palette'));
     expect(ui.dialog).toBeNull();
     // one path to review: nothing publishes with defaults past the version and owner steps
     expect(document.body.querySelector('[data-cfquick]')).toBeNull();

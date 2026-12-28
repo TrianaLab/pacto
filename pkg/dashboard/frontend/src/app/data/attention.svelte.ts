@@ -263,9 +263,9 @@ export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Rec
   const d = v['todo.decide'], f = says('todo.fix', v['todo.fix']), r = v['todo.review'], n = v['todo.view'];
   // RC02: a view-only reader's Fix is the served problems.open (fixKey), the list their rail draws under it
   if (M.viewOnly) return `${says('problems.open', v['problems.open'])} for their owners to fix: you have view-only access, so nothing waits for you`;
-  if (n === undefined) return `Decide ${w(d)} + ${f} + Review ${w(r)} = … for ${M.label}`;
-  if (n === null) return `Decide ${w(d)} + ${f} + Review ${w(r)}: the total for ${M.label} is unknown`;
-  return `Decide ${w(d)} + ${f} + Review ${w(r)} = ${of && of.own != null && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
+  if (n === undefined) return `To decide ${w(d)} + ${f} + Review ${w(r)} = … for ${M.label}`;
+  if (n === null) return `To decide ${w(d)} + ${f} + Review ${w(r)}: the total for ${M.label} is unknown`;
+  return `To decide ${w(d)} + ${f} + Review ${w(r)} = ${of && of.own != null && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
 }
 // the order To decide reads in, stated beside it (W12): the rank attentionOf sorts by, in words
 // inDecideOrder: the served To decide rows in the model's DECIDE_ORDER, as Fix reads its order: the set and its count stay the

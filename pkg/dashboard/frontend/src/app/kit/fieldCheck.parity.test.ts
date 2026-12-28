@@ -268,16 +268,17 @@ const frame = () => apps.push(mount(Frame, { target: host(), props: { version: '
 const inDialog = <T extends Element>(sel: string) => document.querySelector<T>(`[role=dialog] ${sel}`)!;
 const disabled = (b: Element | null) => !!b && ((b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true');
 
-// an inferred offering's acceptance: its version, by the server's version rule
+// an outside system's claim: its owner team, by the server's entity rule (R17-12: a found offering is offered in the offer
+// wizard, so the declaration drawer keeps no version field)
 async function declare(c: Case, answer: Case | null): Promise<Seen> {
   ruled(answer);
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
   frame();
-  apps.push(mount(Declare, { target: host(), props: { serviceKey: 'offering:s3', name: 's3', kind: 'offering', auto: true } }));
+  apps.push(mount(Declare, { target: host(), props: { serviceKey: 'service:stripe', name: 'stripe', kind: 'external system', auto: true } }));
   await checked();
-  const f = inDialog<HTMLInputElement>('[data-declf="version"]');
-  typeIn(f, String(c.input.version)); await checked();
-  return { said: shownText(inDialog('#decl-ver-e')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(inDialog('[data-cf-review]')) };
+  const f = inDialog<HTMLInputElement>('[data-declf="owner"]');
+  typeIn(f, String(c.input.owner)); f.dispatchEvent(new Event('blur')); await checked();
+  return { said: shownText(inDialog('.ferr')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(inDialog('[data-cf-review]')) };
 }
 
 // a field that names an entity, by the server's entity rule

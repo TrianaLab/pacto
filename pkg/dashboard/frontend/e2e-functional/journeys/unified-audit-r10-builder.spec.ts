@@ -2,7 +2,7 @@
 // person takes. RC75 drafts and plans are plain data (R9-06), RC03 one pending read (R9-09), RC46 drafts keyed to their
 // source and one pending count (R9-10), RC73 Review names what the platform map write changes (R8-07), RC25 builder doors
 // (R9-13), RC67 the golden path's steps read what it collects (R9-25).
-import { test, expect, open, view, publishes } from './lib';
+import { test, expect, open, view, publishes, offerFound } from './lib';
 
 test.describe('unified audit round 9: builder drafts, pending and doors', () => {
   test('[UC-BUILD-WRITE] edge: R9-06 Advanced loads its blocks and its code, never an endless Loading', async ({ page }) => {
@@ -33,11 +33,11 @@ test.describe('unified audit round 9: builder drafts, pending and doors', () => 
   });
 
   test('[UC-OFFER-ACCEPT] edge: R9-09 an offering sent for review is pending on its page, on Build and in the catalog, and is never offered again', async ({ page }) => {
-    await open(page, '#/build/offer/rds-postgres?accept=1');
-    const dlg = page.locator('[role=dialog]:visible').last();
-    await dlg.getByRole('button', { name: 'Review and publish' }).click({ timeout: 30_000 });
-    await publishes(page, dlg.getByRole('button', { name: /^Send to team platform for review/ }));
-    await expect(dlg).toContainText('Proposed', { timeout: 30_000 });
+    // R17-12 (RC101): offered through the offer wizard with it picked, the one flow
+    const pub = await offerFound(page, 'rds-postgres', { owner: 'platform' });
+    await expect(pub).toHaveText(/^Send to team platform for review/, { timeout: 30_000 });
+    await publishes(page, pub);
+    await expect(view(page)).toContainText('Proposed', { timeout: 30_000 });
     await open(page, '#/build/offer/rds-postgres');
     await expect(view(page).locator('[data-offer-waiting="rds-postgres"]')).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-draft-filed]')).toHaveCount(1);

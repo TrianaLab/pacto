@@ -574,8 +574,9 @@ routes:
     actions:
       - Copy reference
       - '{ } Code'
+  # R17-12 (RC101): a found offering's page offers it through the offer wizard (Offer it), the one flow
   - id: offering-accept
-    dashboard: '#/build/offer/s3-bucket?accept=1'
+    dashboard: '#/build/offer/s3-bucket'
     landmarks:
       - id: title
         heading: h1

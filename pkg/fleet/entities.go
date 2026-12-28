@@ -1088,12 +1088,12 @@ func (q *Query) serviceListRef(s *ServiceRecord, created OriginCount) EntityRef 
 // it exposes tools (an mcp interface), an http service when it serves an
 // openapi or grpc interface, and a worker otherwise.
 func skeletonOf(ifaces []contract.Interface) string {
+	if (&contract.Contract{Interfaces: ifaces}).IsAgent() { // the one agent rule (contract.IsAgent)
+		return "agent"
+	}
 	shape := "worker"
 	for _, i := range ifaces {
-		switch i.Type {
-		case contract.InterfaceTypeMCP:
-			return "agent"
-		case contract.InterfaceTypeOpenAPI, contract.InterfaceTypeGRPC:
+		if i.Type == contract.InterfaceTypeOpenAPI || i.Type == contract.InterfaceTypeGRPC {
 			shape = "http"
 		}
 	}

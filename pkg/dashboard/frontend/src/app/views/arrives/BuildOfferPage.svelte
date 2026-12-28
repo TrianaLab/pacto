@@ -11,7 +11,8 @@
   import ImplEdit from './ImplEdit.svelte';
   import AvailEdit from './AvailEdit.svelte';
   import Fold from '../../kit/Fold.svelte';
-  import Declare from '../../kit/Declare.svelte';
+  import Act from '../../kit/Act.svelte';
+  import { offerAcceptHref } from '../../data/api/arrives.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import OwnerEdit from '../entity/OwnerEdit.svelte';
   import { offeringDelItems } from '../../kit/del.ts';
@@ -27,6 +28,8 @@
   let { page, name, route, map = null, mine = null }: { page: OfferingPage | null; name: string; route: Route; map?: PlatformMap; mine?: Set<string> | null } = $props();
   const o = $derived(page ? withFacts(page.o, page.facts) : undefined);
   const inferred = $derived(o?.prov === 'inferred');
+  // the old Offer it address (?accept=1) lands on the one flow, the offer wizard with the found offering picked
+  $effect(() => { if (inferred && route.query.get('accept') === '1') location.replace(offerAcceptHref(name)); });
   const users = $derived([...new Set((page?.d?.offering?.consumers.items ?? []).map((c) => c.consumer.label))]);
   const envs = $derived(page?.d?.offering?.availability.byEnvironment ?? []);
   const dels = $derived(o && !inferred ? offeringDelItems(o.n, o.v, users) : []);
@@ -40,7 +43,7 @@
 </script>
 
 <!-- Offer it is the one accept path of a found offering (U42), for every person: off team platform it saves a draft they sign -->
-{#snippet primary()}{#if o && inferred}{#if waits}<p class="more" data-offer-waiting={name}>Proposed, not published: it {waits}. <a href="#pd-h-offering">See it in {W.pendingDrafts}</a></p>{:else}<Declare serviceKey={o.key} {name} kind="offering" primary auto={route.query.get('accept') === '1'} />{/if}{/if}{/snippet}
+{#snippet primary()}{#if o && inferred}{#if waits}<p class="more" data-offer-waiting={name}>Proposed, not published: it {waits}. <a href="#pd-h-offering">See it in {W.pendingDrafts}</a></p>{:else}<!-- R17-12 (RC101): offering a found offering is the offer wizard, the found offering picked, its environments step included: one flow, never a drawer of its own --><Act action={{ ref: objRef('offering', name), verb: 'declare', what: name }} class="btn primary" href={offerAcceptHref(name)} data-offer-accept={name}>Offer it</Act>{/if}{/if}{/snippet}
 {#snippet more()}{#if o && !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={owner} contacts={page?.owner?.contacts} truncated={page?.owner?.contactsTruncated} menu />{/if}{/snippet}
 {#snippet drafts()}<PendingDrafts kind="offering" {name} />{/snippet}
 {#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string, lv: number)}<ImplEdit impl={i} {lv} {name} bind={route.query.get('bind')} {asks} {owner} users={o && page?.d?.offering ? o.consumers : null} envs={envs.map((e) => e.environment)} />{/snippet}

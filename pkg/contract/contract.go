@@ -319,6 +319,21 @@ const (
 // SchemaOf is the clean bundle path of the schema of c's configuration
 // named name, "" when it has none: the one lookup of an interface's core
 // and an adapter's extensions.
+// IsAgent reports whether c describes an AI agent: the contract's own definition, the one pacto_schema documents ("An AI
+// agent is a service ... The tools it exposes are an interface of type mcp"). Every place that recognises an agent service
+// (a golden path's skeleton, the agents' autonomy, the Settings > Agents list) asks this one rule (R17-12).
+func (c *Contract) IsAgent() bool {
+	if c == nil {
+		return false
+	}
+	for _, i := range c.Interfaces {
+		if i.Type == InterfaceTypeMCP {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *Contract) SchemaOf(name string) string {
 	for _, cfg := range c.Configurations {
 		if cfg.Name == name && cfg.Schema != "" {
