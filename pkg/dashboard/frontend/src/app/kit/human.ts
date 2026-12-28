@@ -109,7 +109,7 @@ const CODE_HEAD = /(^|[.;]\s+)([A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+):\s+(\S)/g;
 // R12-21 (RC22): a percent-encoded word reads decoded ('gate%3Avuln' is gate:vuln, which then reads as the gate) and an API
 // path reads as Pacto's API, never an API path such as the fleet services path in a sentence
 // (built from its parts: this is a pattern over text a person reads, never a backend address the page calls)
-const API_PATH = new RegExp(String.raw`(^|[\s(])\/` + 'ap' + String.raw`i\/[\w./{}-]+`, 'g');
+const API_PATH = new RegExp(String.raw`(^|[\s("'])\/` + 'ap' + String.raw`i\/[\w./{}-]+`, 'g');
 const decodePct = (t: string) => { try { return decodeURIComponent(t); } catch { return t; } };
 // R13-07 (RC22): a typed row the server encodes as a query string (block=check&group=platform&type=check) reads as what it
 // names: a gate row as the gate's name, any other row as its name or its values, never the encoded form
@@ -135,12 +135,36 @@ const DOUBLED = /\b([A-Za-z][a-z]+(?: [a-z]+)?) \1\b/g;
 const SING: Record<string, string> = { interfaces: 'interface', dependencies: 'dependency', configurations: 'configuration', policies: 'policy', environments: 'environment', gates: 'gate', stages: 'Stage' };
 const FIELD_PATH = /\b(interfaces|dependencies|configurations|policies|environments|gates|stages)\[name=([^\]]+)\](?:\.([a-zA-Z][\w.]*))?/g;
 const fieldPathWords = (_: string, coll: string, name: string, f?: string) => (f ? `the ${lower(f.split('.').pop()!)} of ${SING[coll]} ${name}` : `${SING[coll]} ${name}`);
-const CONTRACT_KEY = /(?<![\w./:@-])(?:service|owner|runtime|metadata|publish|workload|scaling)\.([a-z][a-zA-Z]*)(?![\w./-])/g;
+const CONTRACT_KEY = /(?<![\w./:@-])(?:service|owner|runtime|metadata|publish|workload|scaling)\.(?!(?:ya?ml|json|md|txt)\b)([a-z][a-zA-Z]*)(?![\w./-])/g; // a file name (publish.yml) stays
 const CI_ID = /\brepo:([^:\s]+):ref:(?:refs\/(?:heads|tags)\/)?([^\s,;)]+)/g;
 const GATE_KEY = /\bgates? (vuln|person|waves|soak)\b|\b(vuln|person|waves|soak) gate\b/g;
-export const fieldWords = (s: string): string => s.replace(FIELD_PATH, fieldPathWords).replace(CI_ID, '$1 ($2)').replace(CONTRACT_KEY, (m) => lower(m.replace('.', ' ')))
+// R16-14 (RC22): an indexed path (configurations[2].values) reads as what it names: 'the values of configuration 3'
+const INDEX_PATH = /\b(interfaces|dependencies|configurations|policies|environments|gates|stages)\[(\d+)\](?:\.([a-zA-Z][\w.]*))?/g;
+const indexPathWords = (_: string, coll: string, i: string, f?: string) => `${f ? `the ${lower(f.split('.').pop()!)} of ` : ''}${SING[coll]} ${+i + 1}`;
+export const fieldWords = (s: string): string => s.replace(FIELD_PATH, fieldPathWords).replace(INDEX_PATH, indexPathWords).replace(CI_ID, '$1 ($2)').replace(CONTRACT_KEY, (m) => lower(m.replace('.', ' ')))
   .replace(GATE_KEY, (m, k1: string, k2: string) => GATE_NAMES[gateGroup(k1 ?? k2)] ?? m);
-export const humanText = (s: string): string => localClock(digest(actorWord(fieldWords(s)
+// R16-14 (RC22): the round-16 raw forms (kit/rawforms.ts) read in words. An internal ticket id is dropped; a blocker's
+// kind ahead of its words (no-record-store: ...) is dropped for the words; an operation's type key reads as its last word;
+// a workload key (shop/Deployment/legacy-billing) as the workload and its namespace; a validator's message (expected
+// length >= 1) as what the field needs; a key placeholder (extensions.<adapterKey>) as one entry per that thing; and a
+// pacto command in a sentence is Ask an agent's (the Code view and Ask an agent hold it), never page copy.
+const TICKET = /\s*\((?:unified audit|cold test)[^)]*\)|\s*\b(?:unified audit|cold test) [\w-]+(?:,? [A-Z]+\d[\w-]*)*|\s*\(R\d{1,2}-\d{1,3}(?:, ?RC\d{1,3})?\)|\s*\(RC\d{1,3}\)/g;
+const BLOCKER_HEAD = /((?:^|[:.;(]\s*))(?:no|needs|missing|undeclared|unlabelled)-[a-z]+(?:-[a-z]+)*:\s+/g;
+const TYPE_KEY = /\b[a-z]+\.pacto\.trianalab\.io\/([a-z][\w-]*)/g;
+const WORKLOAD_KEY = /\b(?:[a-z0-9-]+\/)?([a-z0-9-]+)\/(Deployment|StatefulSet|DaemonSet|CronJob|Job|Pod|ReplicaSet)\/([a-z0-9][a-z0-9.-]*[a-z0-9]|[a-z0-9])/g;
+const SCHEMA_MSG: [RegExp, string | ((...m: string[]) => string)][] = [
+  [/\bexpected length >= 1\b/g, 'cannot be empty'], [/\bexpected length >= (\d+)/g, (_, n) => `needs at least ${n} characters`], [/\bexpected length <= (\d+)/g, (_, n) => `takes at most ${n} characters`],
+  [/\bexpected required property (\S+) to be present/g, (_, k) => `${lower(k)} is required`], [/\bexpected (number|integer) ([<>]=?) (\S+)/g, (_, _t, op, n) => `must be ${op.startsWith('>') ? 'at least' : 'at most'} ${n}`],
+  [/\bexpected (string|array|object|boolean|integer|number|value)\b(?: but got \w+)?/g, (_, t) => `must be ${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t === 'value' ? 'valid value' : t}`],
+];
+const schemaWords = (s: string) => SCHEMA_MSG.reduce((t, [re, w]) => t.replace(re, w as never), s);
+const KEY_PLACEHOLDER = /\.<([a-z][A-Za-z]*?)(?:Key|Name|Id)?>/g;
+const CLI_IN_PROSE = /,? (?:and |then )?run `?pacto [a-z][^.;`)\n]*`?|(?<![\w/.-])`?pacto (?:block|cluster|ci|delivery|fleet|publish|init|validate|login) [a-z][^.;,`)\n]*`?/g;
+const roundSixteen = (s: string) => schemaWords(s.replace(TICKET, '').replace(BLOCKER_HEAD, '$1').replace(TYPE_KEY, (_, t: string) => lower(t))
+  .replace(WORKLOAD_KEY, (_, ns: string, k: string, n: string) => `${n} (${lower(k)} in ${ns})`)
+  .replace(KEY_PLACEHOLDER, (_, k: string) => ` (one entry per ${lower(k)})`)
+  .replace(/ ?\(`?pacto [a-z][^)`]*`?\)/g, '').replace(CLI_IN_PROSE, (m) => (/^,? (?:and |then )?run /.test(m) ? ' (Ask an agent has the command)' : 'the command under Ask an agent')).replace(/\bapiserver\b/gi, 'API server'));
+export const humanText = (s: string): string => localClock(digest(actorWord(fieldWords(roundSixteen(s))
   .replace(QUERY_ROW, (r) => rowWord(r))
   .replace(FREEZE_NAME, freezeWords)
   .replace(DOUBLED, '$1')
