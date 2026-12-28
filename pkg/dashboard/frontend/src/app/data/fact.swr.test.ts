@@ -73,6 +73,24 @@ describe('facts client: stale-while-revalidate (R12-01, RC85)', () => {
     expect(parts.map((k) => knownTotal(fact(k)))).toEqual([2, 2]);
   });
 
+  it('a figure and its list\'s page are one answer: the older one is asked again when the newer lands with another total (R16)', async () => {
+    // the demo's clock moves delivery.moving between the Home read and the Delivery list's page ("Moving now 3" over 6 rows)
+    let total = 3;
+    const asked: string[] = [];
+    vi.spyOn(api, 'facts').mockImplementation(async (q) => { asked.push(`${q.keys}@${(q as { rows?: number }).rows ?? ''}`); return { facts: [{ key: String(q.keys), total, known: true, rows: [], unit: 'change', scope: {}, asOf: '' }] } as never; });
+    expect(knownTotal(await factNow('delivery.moving'))).toBe(3);
+    total = 4;
+    expect(knownTotal(await factNow('delivery.moving', { offset: 0, rows: 24 }))).toBe(4);
+    await tick();
+    expect(knownTotal(fact('delivery.moving')), 'the heading reads the list\'s moment').toBe(4);
+    // one round: the heading asked again chases nothing further, even while the clock keeps moving
+    total = 5; asked.length = 0;
+    await tick();
+    expect(asked).toEqual([]);
+    // an older answer landing never asks a newer one again
+    expect(knownTotal(fact('delivery.moving', { offset: 0, rows: 24 }))).toBe(4);
+  });
+
   it('only resetCore empties the store', async () => {
     vi.spyOn(api, 'facts').mockImplementation(async ({ keys }) => ({ facts: [{ key: String(keys), total: 1, known: true, rows: [], unit: 'x', scope: {}, asOf: '' }] }) as never);
     await factNow('todo.view', ALL);

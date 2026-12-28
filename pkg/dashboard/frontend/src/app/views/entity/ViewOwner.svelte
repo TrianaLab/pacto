@@ -7,6 +7,7 @@
   import { stageOfRow, decisionOfRow, findingOfRow, svcKeyOfRow } from '../../data/factRows.ts';
   import Calm from '../../kit/Calm.svelte';
   import { figAttrs } from '../../data/figures.ts';
+  import { serviceMarks } from '../../data/facts.ts';
   // viewOwner (#600 M16 phase 11): the team page is its members, one contact line, its to do rail (the attention
   // model with this team as the scope, the number Home shows for it) beside the 2D drawing of what it runs; who relies on
   // it, its folds and its Audit log sit under More details; every service it owns is on the page.
@@ -67,10 +68,12 @@
   // the heading counts the very answer the list pages: under a filter, what the filter keeps
   const LS = $derived(fact(LK, listAt));
   const byName = $derived(new Map(m.services.map((v) => [v.name, v])));
+  // each row's status is the service's one status over the team (data/facts serviceMarks), the rule the header's ✕ ▲ count by
+  const marks = $derived(serviceMarks({ team: tk }));
   const per = 24;
   // one page of the answer's rows, grouped: a row the page's models do not hold is drawn by its name (Domain not declared)
   const groupsOf = (rows: readonly FactRow[]) => {
-    const list = rows.map(svcKeyOfRow).map(({ name }) => byName.get(name) ?? { name, state: 'unknown', domain: '' } as (typeof m.services)[number]);
+    const list = rows.map(svcKeyOfRow).map(({ name }) => byName.get(name) ?? { name, state: 'unknown', domain: '' } as (typeof m.services)[number]).map((v) => ({ ...v, state: marks ? marks(v.name, v.state) : 'unknown' }));
     const s = list.slice().sort((a, b) => (grp === 'state' ? ORDER.indexOf(a.state as never) - ORDER.indexOf(b.state as never) : a.domain.localeCompare(b.domain)));
     const g = new Map<string, typeof list>(); for (const v of s) { const k = grp === 'state' ? toneWord(v.state) : v.domain || 'Domain not declared'; (g.get(k) || g.set(k, []).get(k)!).push(v); } return [...g];
   };

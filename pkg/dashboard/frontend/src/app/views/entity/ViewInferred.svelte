@@ -20,7 +20,8 @@ import { seenTone } from '../../data/facts.ts';
   import SecSection from './SecSection.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import type { DelItem } from '../../kit/del.ts';
-  import { mayWithdraw, objRef, door } from '../../kit/acting.ts';
+  import { mayWithdraw, objRef, door, writeDoor } from '../../kit/acting.ts';
+  import Act from '../../kit/Act.svelte';
   import { detailHref, q } from '../../kit/kit.ts';
   import Declare, { withdrawDraft, type DraftRef } from '../../kit/Declare.svelte';
   import { ApiError } from '../../data/shell/session.ts';
@@ -86,7 +87,7 @@ import { seenTone } from '../../data/facts.ts';
   {:else}<LoadError f={{ kind: 'failed', text: `Pacto has no declaration plan for ${m.name}: the plan reads the running workload, which did not answer.`, act: 'Try again' }} retry={() => location.reload()} />{/if}
 </Fold>{/if}
 <Fold title="Drafts" summary={draftsSum} open={!!q().get('drafts')}>
-  {#if m.declare?.drafts?.length}<div class="cards">{#each m.declare.drafts as d (d.tag)}<div class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}</h3><p>{[d.asker.subject || d.onBehalfOf || 'an unnamed proposer', d.requested?.length ? d.requested.join(', ') : 'no range requested', ...(d.signed ? [] : ['asserted by the proposer, unsigned'])].join(' · ')}</p><div class="actions"><button class="btn" type="button" aria-pressed={loaded?.tag === d.tag} onclick={() => acceptDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Accept</button><button class="btn" type="button" data-draftedit={d.tag} aria-pressed={editing?.tag === d.tag} onclick={() => editDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Edit</button></div></div>{/each}</div>
+  {#if m.declare?.drafts?.length}<div class="cards">{#each m.declare.drafts as d (d.tag)}<div class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}</h3><p>{[d.asker.subject || d.onBehalfOf || 'an unnamed proposer', d.requested?.length ? d.requested.join(', ') : 'no range requested', ...(d.signed ? [] : ['asserted by the proposer, unsigned'])].join(' · ')}</p><div class="actions"><Act action={writeDoor({ ref, verb: 'publish', what: `${d.tag} of ${m.name}` })} class="btn" type="button" aria-pressed={loaded?.tag === d.tag} why={d.digest ? '' : 'Pacto has not read this draft\'s digest, so it cannot open it.'} onclick={() => acceptDraft({ tag: d.tag, digest: d.digest ?? '' })}>Accept</Act><button class="btn" type="button" data-draftedit={d.tag} aria-pressed={editing?.tag === d.tag} onclick={() => editDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Edit</button></div></div>{/each}</div>
   {:else}<Calm>{m.declare?.noDraft || 'No draft waits for this service.'}</Calm>{/if}
 </Fold>
 <SecSection name={m.name} sbom={null} inferred />
