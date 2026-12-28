@@ -10,7 +10,7 @@ export const MARKS = {
   stopped: { glyph: '▲', says: 'stopped: something keeps it from moving' },
   auto: { glyph: '⏩', says: 'goes on without waiting for a person' },
   runs: { glyph: '●', says: 'the environment runs this version' },
-  unknown: { glyph: '○', says: 'unknown: Pacto cannot tell what runs there' },
+  unknown: { glyph: '○', says: 'a target that reports no state yet' },
   connect: { glyph: '○', says: 'drag from this ring to connect it to another block' },
 } as const satisfies Record<string, Mark>;
 export type MarkKey = keyof typeof MARKS;

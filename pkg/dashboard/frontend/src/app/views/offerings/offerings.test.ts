@@ -92,7 +92,7 @@ describe('the catalog pages', () => {
     expect(cards.every((c) => c.firstElementChild?.classList.contains('ocard-fig'))).toBe(true);
     // a card names its category only (flow audit C15: no unexplained family chip such as "key value")
     expect(cards[0].querySelector('[data-cat]')?.textContent).toBe('database');
-    expect(cards.map((c) => c.querySelector('[data-avail]')?.textContent ?? null)).toEqual(['Works in test · prod', 'Where it works is unknown', null]);
+    expect(cards.map((c) => c.querySelector('[data-avail]')?.textContent ?? null)).toEqual(['Works in test · prod', 'Pacto sees it working in no environment yet', null]);
     // what you can choose is folded on the card
     expect(cards[0].querySelector('details.ocard-ch > summary')?.textContent).toBe('What you can choose');
     expect(cards[0].querySelector('details.ocard-ch .shape')).not.toBeNull();

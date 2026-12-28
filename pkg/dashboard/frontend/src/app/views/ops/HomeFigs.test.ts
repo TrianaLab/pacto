@@ -5,7 +5,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import HomeFigs from './HomeFigs.svelte';
-import { FIG, HOME_FIGS, breakdown, figSection } from '../../kit/homeFigs.ts';
+import { FIG, HOME_FIGS, breakdown, figSection, figMatch, figComplete } from '../../kit/homeFigs.ts';
 import { serveFacts, settle } from '../../data/facts.testkit.ts';
 
 const counts = (matched: number, expectedOnly = 0) => ({ matched, expectedOnly, observedOnly: 0, insufficient: 0 });
@@ -38,6 +38,13 @@ describe('HomeFigs', () => {
     await settle();
     for (const id of HOME_FIGS) expect(FIG[id](null).value).toBe('Unknown');
     expect(breakdown('complete', 'team', by.team as never).map((r) => r.text)).toEqual(['70%', '50%']);
+  });
+
+  it('says a share of nothing as none yet, never unknown: the answer is known (settled means known)', async () => {
+    serveFacts({ match: { known: true, total: 0, rows: [], unit: 'percent' }, complete: { known: true, total: 0, rows: [], unit: 'percent' } });
+    void figMatch(); void figComplete();
+    await settle();
+    for (const f of [figMatch(), figComplete()]) { expect(f.value).toBe('None yet'); expect(f.label).not.toMatch(/unknown|could not read/i); }
   });
 
   it('is where every Home figure drills to', () => {

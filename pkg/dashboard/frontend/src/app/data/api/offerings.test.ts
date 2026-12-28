@@ -124,6 +124,7 @@ describe('the catalog read', () => {
     expect(worksIn({ bound: { every: false, envs: ['test', 'prod'], failing: ['test'] } })).toBe('prod; test failed its conformance test, and whether resources still run there is unknown');
     expect(worksIn({ envs: [], bound: { every: false, envs: ['test', 'prod'], failing: ['test'] } })).toBe('prod; test failed its conformance test');
     expect(worksInText({}), 'nothing read is unknown, never none').toBe('Where it works is unknown');
+    expect(worksInText({ envs: [], envsPartial: true }), 'read and empty is what Pacto sees, never unknown').toBe('Pacto sees it working in no environment yet');
   });
 
   it('pages only the offerings you can request, every consumable row read once, so the count and the pager agree', async () => {

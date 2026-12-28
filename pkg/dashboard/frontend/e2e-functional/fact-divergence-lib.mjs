@@ -125,7 +125,8 @@ export const showOf = (route) => { const q = new URLSearchParams((route.split('?
 const NOT_SETTLED = /could not read|couldn.t read|cannot tell|still reading|Reading unknown|unknown (?:of|match|declared|\()|:\s*unknown\b|\bis unknown\b|\bare unknown\b/i;
 // a notice that names the read that failed and why (a registry that did not answer, a partial answer, clusters not read):
 // the demo fleet fails those reads on purpose, so saying so is the true state, never a placeholder
-const NAMED_FAILURE = /did not answer|\bpartial\b|\bnot read: |could not read every (source|repository)/i;
+// (a fleet limitation names the source it could not read: "could not read the Pacto targets ... from source scale-fleet")
+const NAMED_FAILURE = /did not answer|\bpartial\b|\bnot read: |could not read every (source|repository)|could not read .{0,80}\bfrom source \S+/i;
 // a figure drawn as a duration or a share: its words are not its count
 const MEASURE = /\d\s*(%|ms|s|m|h|d|w|min|hours?|days?|weeks?)\b/;
 // rows that tell what happened (History, the published versions, the Audit log): an event's or a signature's mark is the event's, never the object's status

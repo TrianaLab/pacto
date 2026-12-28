@@ -45,7 +45,8 @@
   const regs = $derived(registry?.registries ?? []);
   const isCur = (k: string) => cur?.k === k;
   const reg = $derived(regs.find(registryRead)?.registry ?? regs[0]?.registry ?? '');
-  const n = $derived(registry ? `registry ${reg || 'unknown'}` : 'registry unknown');
+  // a read registry list with no registry in it is none yet (settled means known); unknown only while unread
+  const n = $derived(registry ? (reg ? `registry ${reg}` : 'no registry yet') : 'registry unknown');
   const href = (k: string) => '#/build/registry?' + new URLSearchParams({ repo: k }).toString();
   const verHref = (k: string, digest: string) => '#/build/registry?' + new URLSearchParams({ repo: k, ver: digest }).toString();
   // the version the drawer opens: the artifact with that digest, from the track or from its own events

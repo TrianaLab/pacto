@@ -127,7 +127,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // cold test 16 C3: put there by the person who approved the change that put it there, else by who proposed it; while this
   // change still moves, what runs is not settled, so the fact says it arrives (the page's line leaves it out)
   const blamedBy = (() => { const c = blame?.change; const ap = [...new Set((c?.approvals ?? []).filter((a) => a.decision === 'approve').map((a) => actorWord(a.by)))].join(', '); return ap ? `approved by ${ap}` : c?.actor ? `put there by ${actorWord(c.actor)}` : ''; })();
-  if (blame) facts.push(['Running now', st === 'moving' ? `${ver || 'this version'} is arriving, ${approver ? `approved by ${approver}` : 'not verified yet'}` : `${row?.version || A.versions?.[blame.digest] || short(blame.digest) || 'unknown'}${blamedBy ? ', ' + blamedBy : ''}`]);
+  if (blame) facts.push(['Running now', st === 'moving' ? `${ver || 'this version'} is arriving, ${approver ? `approved by ${approver}` : 'not verified yet'}` : `${row?.version || A.versions?.[blame.digest] || short(blame.digest) || (blame.completeness === 'partial' ? "unknown (Pacto's read of this Stage is partial)" : 'nothing yet')}${blamedBy ? ', ' + blamedBy : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
   // R5-22/R5-31: why you may not decide is said once, in words (whyYou below), never again as a fact holding its code
   if (waiting) facts.push(rec.subject ? decisionSigner(signerOf(more.caller ?? null)) : signerOf(more.caller ?? null));

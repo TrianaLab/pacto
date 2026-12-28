@@ -44,7 +44,7 @@ import { costSourceRead } from '../../data/facts.ts';
 <!-- R5-13 (RC60): a read that failed says so with Try again; it never claims Pacto reads no OpenCost source -->
 {#if cost === null}<LoadError f={failureOf(new Error('Pacto could not read the cost, so who spends what is unknown'))} retry={() => window.dispatchEvent(new CustomEvent('pacto:refresh', { detail: { host: true } }))} data-cost-failed="1" />
 {:else if !(cost.sources ?? []).length}
-  <Empty title="Cost is unknown" why="This Pacto reads no OpenCost source, so it shows no cost figure, never 0. Connect OpenCost as a data source and this lens shows who spends what, in the currency each source reports." act={{ label: 'Connect a data source', href: '#/sources/connect?step=1' }} />
+  <Empty title="No cost source" why="This Pacto reads no OpenCost source, so it shows no cost figure, never 0. Connect OpenCost as a data source and this lens shows who spends what, in the currency each source reports." act={{ label: 'Connect a data source', href: '#/sources/connect?step=1' }} />
 {:else if !curs.length}
   <!-- the sources answered and report no spend for the teams shown: none read, which is not unknown -->
   <Empty title="No spend reported for" name={own.join(', ') || 'what you show'} why="The OpenCost sources Pacto reads ({(cost.sources ?? []).map((s) => s.id.replace(/^opencost:/, '')).join(' and ')}) report no spend for {own.join(', ') || 'it'} over the last {win}." act={{ label: 'Show everything', href: withQ(pathOf(), { show: 'all' }) }} />
@@ -63,7 +63,7 @@ import { costSourceRead } from '../../data/facts.ts';
         <ol class="bars hb cost-bars">{#each g.top as r (r.key)}<li><span class="t1"><bdi>{label(r.key, r.unknown)}</bdi></span><span class="hb-b"><span style="inline-size:{Math.max(2, (r.x / g.mx) * 100)}%"></span></span><span class="r">{money(r.x, g.cur)} <span class="visually-hidden">from OpenCost on {g.src} · as of {asOf}</span></span></li>{/each}</ol>
       </Fig>
       <Fig question="Is spending in {g.cur} going up?" answer="Each OpenCost source reports one window of spend.">
-        <Empty title="Spending over time is unknown" why="OpenCost on {g.src} reports the last {win} as one figure." act={{ label: 'See its data source', href: '#/sources' }} />
+        <Empty title="No spending over time" why="OpenCost on {g.src} reports the last {win} as one figure, with no figure per day or week." act={{ label: 'See its data source', href: '#/sources' }} />
       </Fig>
     </div>
   {/each}

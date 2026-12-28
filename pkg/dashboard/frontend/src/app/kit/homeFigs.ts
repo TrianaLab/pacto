@@ -35,13 +35,16 @@ export function figServices(_map?: unknown): Fig {
 export function figMatch(_map?: unknown): Fig {
   const F = fact('match', homeScope());
   if (F.state === 'loading') return { value: '…', label: 'match: reading' };
-  return F.state === 'known' && F.value != null ? { value: `${F.value}%`, label: 'of what Pacto can observe matches its contract' } : { value: 'Unknown', label: 'match: Pacto observes nothing it can match yet' };
+  // a share of nothing is no share: known and empty says so (settled means known), unknown only when the read failed
+  if (F.state !== 'known') return { value: 'Unknown', label: 'match: Pacto could not read it' };
+  return F.value != null ? { value: `${F.value}%`, label: 'of what Pacto can observe matches its contract' } : { value: 'None yet', label: 'match: Pacto observes nothing it can match yet' };
 }
 
 export function figComplete(_map?: unknown): Fig {
   const F = fact('complete', homeScope());
   if (F.state === 'loading') return { value: '…', label: 'completeness: reading' };
-  return F.state === 'known' && F.value != null ? { value: `${F.value}%`, label: 'of judged services fully described' } : { value: 'Unknown', label: 'completeness: Pacto judges no contract yet' };
+  if (F.state !== 'known') return { value: 'Unknown', label: 'completeness: Pacto could not read it' };
+  return F.value != null ? { value: `${F.value}%`, label: 'of judged services fully described' } : { value: 'None yet', label: 'completeness: Pacto judges no contract yet' };
 }
 
 export const FIG: Record<HomeFig, (m: FleetMapAnswer | null | undefined) => Fig> = { services: figServices, match: figMatch, complete: figComplete };
