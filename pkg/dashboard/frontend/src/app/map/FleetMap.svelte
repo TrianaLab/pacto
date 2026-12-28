@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Waiting from '../kit/Waiting.svelte';
   import { toneWord, glyphOf, wordOf } from '../data/states.ts';
   import { fact, factSaid } from '../data/facts.registry.ts';
   import { homeScope } from '../data/shell/home.ts';
@@ -463,7 +464,7 @@
     {/if}
     {#if S}<IsoStage cls="iso-fleet by-state" label="Neighbourhood of {S.name}" up={svc ? 'Home' : rootLabel} crumb={crumb3} onUp={up} {build}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
     {:else if !answer && store.error}<!-- R4-26 (RC24): a failed read is the one LoadError, its cause and Try again -->
-    <div class="empty" role="alert"><b>Pacto could not read the fleet.</b> <LoadError f={failureOf(store.error)} /></div>{:else if !answer}<p class="empty" role="status" aria-busy="true">Reading the fleet…</p>{/if}
+    <div class="empty" role="alert"><b>Pacto could not read the fleet.</b> <LoadError f={failureOf(store.error)} /></div>{:else if !answer}<Waiting say="Reading the fleet…" />{/if}
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive || (S || svc ? '' : `${LEVEL_NAMES[lv]} level${zoomSaid ? ', ' + zoomSaid : ''}`)}</div>
   </div>
   </div>

@@ -55,13 +55,12 @@ describe('Waiting (U01: every load has a time bound)', () => {
     (window as W).__pactoFixture = { id: 'scale=1000&state=large', scale: '1000', usual: '?live=0' };
     expect(usualHref()).toBe('/index.html?live=0#/services/a?tab=b');
   });
-  // the class check: no page or kit part draws a loading line of its own; it draws Waiting. RATCHET lists the files of the
-  // other fix lanes (unified audit round 1) still drawing their own; it may only shrink.
-  const RATCHET = ['map/FleetMap.svelte', 'map/FleetTable.svelte', 'views/arrives/ServiceBuilder.svelte', 'views/entity/DataStores.svelte', 'views/entity/ViewService.svelte'];
+  // the class check: no page or kit part draws a loading line of its own (a status line that reads, or a spinner of its
+  // own); it draws Waiting, the one loading state the behavioural detector waits on (data-waiting)
   it('is the one loading line of the app', () => {
     const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : f.endsWith('.svelte') && f !== 'Waiting.svelte' ? [p] : []; });
-    const bad = walk(join(__dirname, '..')).filter((p) => /role="status"[^>]*>\s*(<span[^>]*spin[^>]*>[^<]*<\/span>\s*)?(Loading|Starting|Reading)[^<]*…/.test(readFileSync(p, 'utf8')));
-    expect(bad.map((p) => p.slice(join(__dirname, '..').length + 1)).filter((p) => !RATCHET.includes(p))).toEqual([]);
+    const bad = walk(join(__dirname, '..')).filter((p) => /role="status"[^>]*>\s*(<span[^>]*spin[^>]*>[^<]*<\/span>\s*)?(Loading|Starting|Reading)\b|class="spin"/.test(readFileSync(p, 'utf8')));
+    expect(bad.map((p) => p.slice(join(__dirname, '..').length + 1))).toEqual([]);
   }, 30_000);
 });
 
