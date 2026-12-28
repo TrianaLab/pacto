@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -159,8 +160,14 @@ func rpcBody(method, params string) string {
 		one := 1
 		req.ID = &one
 	}
-	b, _ := json.Marshal(req)
-	return string(b)
+	// HTML characters stay as they are: Marshal escapes them, inside a RawMessage too
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(req) != nil {
+		return "" // params that are no JSON encode nothing
+	}
+	return strings.TrimSuffix(buf.String(), "\n")
 }
 
 func (r *Runner) mcpPost(ctx context.Context, url string, header map[string]string, body string) (*http.Response, []byte, error) {
