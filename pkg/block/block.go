@@ -194,7 +194,7 @@ type Output struct {
 // required unless Optional. Observed is the detection that observed a
 // producer Pacto never installs.
 type Requirement struct {
-	Kind      string `json:"kind" doc:"dependency, external, a provider configuration, producer, or a block kind for a slot"`
+	Kind      string `json:"kind" doc:"dependency, external, a provider configuration, producer or a block kind for a slot"`
 	Name      string `json:"name" doc:"The name of what it needs"`
 	Ref       string `json:"ref,omitempty" doc:"The OCI reference of a required block, or the block that fills a slot"`
 	Readiness string `json:"readiness,omitempty" doc:"The claim that checks an external requirement once it is set up"`
