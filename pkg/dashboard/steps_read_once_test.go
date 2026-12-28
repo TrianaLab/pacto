@@ -62,3 +62,39 @@ func TestStepsReadOnceAnswer(t *testing.T) {
 		t.Error("the sample cluster evaluates no step of payments: the test holds nothing")
 	}
 }
+
+// TestFactsBlockedReadOnce: the Fix order (todo.fix, keepsFirst) reads the steps a release waits on as GET
+// /api/delivery/steps?blocked=true answers them, once per facts answer, and never one service's steps: evaluating every
+// service with a problem on each of a page's facts answers allocated the x1000 Audit route past its budget.
+func TestFactsBlockedReadOnce(t *testing.T) {
+	f := sampleCluster("acme:team-checkout")
+	s := NewServer(Options{UI: testUI(), MiraURL: "http://mira", DeliveryInstalled: func(context.Context) (bool, error) { return true, nil },
+		Delivery: func(*http.Request) (DeliveryAPI, error) { return f, nil }})
+	r := httptest.NewRequest(http.MethodGet, "/api/facts", nil)
+	ctx := context.WithValue(r.Context(), requestKey{}, r)
+	served, err := s.deliverySteps(ctx, &stepsInput{Blocked: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := factStepsRead
+	defer func() { factStepsRead = g }()
+	var reads []stepsInput
+	factStepsRead = func(s *Server, ctx context.Context, in *stepsInput) (*stepsOutput, error) {
+		reads = append(reads, *in)
+		return g(s, ctx, in)
+	}
+	l := &facts.Live{}
+	s.liveDelivery(ctx, nil, l)
+	for range 2 {
+		got, err := l.Blocked()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != len(served.Body.Steps) {
+			t.Errorf("the facts read %d blocked steps, GET /api/delivery/steps?blocked=true %d", len(got), len(served.Body.Steps))
+		}
+	}
+	if len(reads) != 1 || !reads[0].Blocked || reads[0].Service != "" {
+		t.Errorf("one answer read the steps %+v, not the blocked read once", reads)
+	}
+}
