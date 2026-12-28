@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -188,7 +189,15 @@ func (c *Client) doWithAuth(ctx context.Context, res authn.Resource, ref string,
 // parseRef parses an OCI reference string. When
 // the ref's registry host is marked insecure, name.Insecure is applied for that
 // parse only, so that host is reached over plain HTTP without affecting others.
+//
+// A reference that names no registry host is refused: go-containerregistry
+// would read it from Docker Hub, so a repository path built from an empty
+// registry (".", "pacto-sources") reached a registry no caller named, and
+// with no route out every such read hung until its retries ran out.
 func (c *Client) parseRef(ref string) (name.Reference, error) {
+	if !namesRegistry(ref) {
+		return nil, &InvalidRefError{Ref: ref, Err: errNoRegistry}
+	}
 	r, err := name.ParseReference(ref)
 	if err != nil {
 		return nil, &InvalidRefError{Ref: ref, Err: err}
@@ -199,6 +208,16 @@ func (c *Client) parseRef(ref string) (name.Reference, error) {
 		}
 	}
 	return r, nil
+}
+
+// errNoRegistry is why a reference that names no registry host is refused.
+var errNoRegistry = errors.New("the reference names no registry host (such as registry.example.com/team/service)")
+
+// namesRegistry says ref's first path segment is a registry host, by
+// go-containerregistry's own rule: it holds a "." or a ":", or is localhost.
+func namesRegistry(ref string) bool {
+	host, _, found := strings.Cut(ref, "/")
+	return found && (strings.ContainsAny(host, ".:") || host == "localhost")
 }
 
 // Do parses ref with the client's plain-HTTP hosts and runs op against it under
