@@ -308,7 +308,7 @@ export function judge(pages, ctx = {}) {
     }
     for (const c of obs.struck || []) add(7, route, 'chip', `the filter chip "${c}" is struck through though it is only not picked`, 'chips');
     // 7 (R17-21): every service with a problem keeps its mark under no mode, the Problems mode and a blast
-    for (const m of obs.canvasMarks || []) if (['', 'problems', 'blast'].includes(m.mode) && m.marked < m.problems) add(7, route, 'marks', `the map marks ${m.marked} of ${m.problems} services with a problem${m.mode ? ` under ${m.mode}` : ''}`, 'canvas');
+    for (const m of obs.canvasMarks || []) if (['', 'problems', 'blast'].includes(m.mode) && (m.unmarked || []).length) add(7, route, 'marks', `the map leaves ${m.unmarked.length} services with a problem unmarked${m.mode ? ` under ${m.mode}` : ''} (${m.unmarked.slice(0, 3).join(', ')})`, 'canvas');
     // 7 (R17-03): the step's sentence and its gate list agree on whether a person decides
     if (obs.decides?.none && obs.decides?.waits) add(7, route, 'step.evaluation', 'says no person decides the change while a gate waits for a person', 'page');
     // 7 (R17-21): a lens banner states its count from a served fact, whatever the mode
