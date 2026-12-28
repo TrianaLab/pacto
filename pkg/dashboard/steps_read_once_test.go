@@ -49,7 +49,9 @@ func TestStepsReadOnceAnswer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.EqualFunc(steps, alone[svc], func(a, b facts.Step) bool { return a.Environment == b.Environment && a.State == b.State && len(a.Gates) == len(b.Gates) }) {
+		if !slices.EqualFunc(steps, alone[svc], func(a, b facts.Step) bool {
+			return a.Environment == b.Environment && a.State == b.State && len(a.Gates) == len(b.Gates)
+		}) {
 			t.Errorf("%s: the shared read evaluates %+v, the service's own read %+v", svc, steps, alone[svc])
 		}
 	}
