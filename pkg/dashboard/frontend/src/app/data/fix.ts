@@ -64,10 +64,13 @@ function fixLabel(it: Pick<AttRaw, 'category' | 'provider' | 'caller' | 'field'>
   return `Edit the contract of ${svc}`;
 }
 export type NextStep = { href: string; label: string; flow: 'editor' | 'builder' | 'clusters' | 'stage' | 'service' | 'drill' | 'claim' };
-function nextStepOf0(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' | 'entity' | 'service' | 'label' | 'provider' | 'code' | 'fixKey'> & { owner?: string; caller?: AttRaw['caller'] }, here = ''): NextStep {
+function nextStepOf0(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' | 'entity' | 'service' | 'label' | 'provider' | 'code' | 'fixKey' | 'check'> & { owner?: string; caller?: AttRaw['caller'] }, here = ''): NextStep {
   const svc = svcOf(it as AttRaw) || it.entity?.label || it.label || '';
   const e = encodeURIComponent(svc), v = it.nextAction?.verb;
   const svcPage = `#/services/${e}`;
+  // R17-09 (RC21): a readiness check's evidence is a claim of the contract the repository publishes through pacto ci: the
+  // step lands on that claim on the contract page, never on the editor opened on the service with nothing of it in view
+  if (it.category === 'readiness' && it.check) return { href: hrefFor(`/services/${e}/contract`, { focus: it.check }), label: `Add evidence for the ${it.check} check in the contract of ${svc}, then run pacto ci`, flow: 'service' };
   if (v === 'edit-contract' || v === 'accept') return { href: fixHref(svc, v === 'edit-contract' ? it.field ?? '' : '', aboutOf(it), it.entity?.environment ?? ''), label: fixLabel(it, svc), flow: 'editor' };
   // R8-12 (RC21): an external system nobody owns is claimed on its own page (Take ownership, opened by ?accept=1), the
   // page's own control, never a declare of a service or a CLI line with <team> to fill in

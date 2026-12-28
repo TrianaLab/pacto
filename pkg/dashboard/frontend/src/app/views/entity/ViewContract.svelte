@@ -99,6 +99,9 @@ import { signatureTone, envCheck, acceptanceTone, checkStage } from '../../data/
   const steps = $derived((m.history?.groups ?? []).flatMap((g) => g.steps ?? []));
   // a held revision breaks what its targets run and nothing runs it: the history says so, with why in the tooltip
   const held = $derived(steps.find((h) => h.version === m.version && h.class === 'held'));
+  // R17-09 (RC21): ?focus=<readiness check> opens the readiness section on that claim and focuses it
+  const rdFocus = $derived(m.readiness?.checks.some((c) => c.id === p.get('focus')) ? p.get('focus')! : '');
+  $effect(() => { const f = rdFocus; if (!f) return; requestAnimationFrame(() => { const el = document.getElementById(`c-rd-${f}`); el?.closest('details')?.setAttribute('open', ''); el?.focus({ preventScroll: false }); }); });
   const SEC: Record<string, string> = { readiness: 'c-readiness', interfaces: 'c-ifaces', dependencies: 'c-deps', configuration: 'c-config' };
   const secName = (k: string) => (k === 'runtime' ? 'workload' : k);
   const sigTone = $derived(signatureTone(m.prov.sig?.status));
@@ -181,6 +184,8 @@ import { signatureTone, envCheck, acceptanceTone, checkStage } from '../../data/
   </Fold>
   <Fold id="c-readiness" title="Readiness" summary={m.readiness ? `score ${m.readiness.score} of min ${m.readiness.minScore} · ${m.readiness.score >= m.readiness.minScore ? 'passing' : 'below minimum'}` : 'not declared'}>
     {#if m.readiness}{@const R = m.readiness}<div class="rbar"><div class="meter" role="img" aria-label="Score {R.score} against minimum {R.minScore}"><i class={R.score >= R.minScore ? '' : 'low'} style="inline-size:{R.score}%"></i><b style="left:{R.minScore}%" data-l="min {R.minScore}"></b></div><span><Sw status={R.score >= R.minScore ? 'ok' : 'err'} word={R.score >= R.minScore ? 'passing' : 'below minimum'} /> score <b>{R.score}</b> of 100 · min {R.minScore} · {#if R.expired}<span class="g g-warn">▲</span> expired {R.expires}{:else}expires {R.expires}{/if}</span>{#if R.score < R.minScore || R.expired}<AgentPrompt spec={promptOf(readinessSpec({ name: m.name, team: m.team }, R))} />{/if}</div>
+    <!-- R17-09 (RC21): each claim of the assessment, so a next step about one check (?focus=runbook) lands on it -->
+    {#if R.checks.length}<ul class="rows" aria-label="Readiness claims">{#each R.checks as c (c.id)}<li id="c-rd-{c.id}" tabindex="-1" data-rd-check={c.id} aria-current={rdFocus === c.id ? 'true' : undefined}><span class="t1">{c.id}</span><span class="more">{c.description}</span><span class="r"><Sw status={c.status === 'done' ? 'ok' : c.status === 'partial' ? 'warn' : 'err'} word={c.status === 'done' ? 'evidence given' : c.status === 'partial' ? 'partial evidence' : 'no evidence yet'} /></span>{#if c.evidence}<span class="s mono">{c.evidence}</span>{/if}</li>{/each}</ul>{/if}
     {:else}<p><Sw status="warn" word="not declared" /> <a href={withQ(pathOf(), { drill: 'gap:' + m.name })}>See what it blocks</a> <AgentPrompt spec={promptOf(readinessSpec({ name: m.name, team: m.team }, null))} /></p>{/if}
   </Fold>
   <Fold id="c-runtime" title="Workload, state and capabilities" summary="{m.workload || 'no workload'} declared · {m.observed.join(', ') || 'no target'} observed · state {m.state?.type ?? 'not declared'}">
