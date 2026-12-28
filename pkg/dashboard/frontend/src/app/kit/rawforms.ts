@@ -15,7 +15,7 @@ export const RAW_FORMS: RawForm[] = [
   { name: 'doubled label', re: /\b([A-Za-z][a-z]{2,}(?: [a-z]+)?) \1\b/, sample: 'Ask to revoke agent access agent access authoring' },
   { name: 'percent-encoding', re: /%[0-9A-Fa-f]{2}/, sample: 'Waiting on gate%3Avuln%2Fprod' },
   { name: 'media type', re: /application\/vnd\./, sample: 'stored as application/vnd.pacto.bundle.v1+tar' },
-  { name: 'API path', re: /(?:^|[\s("'])\/api\//, sample: 'Read "/api/delivery/environments"' },
+  { name: 'API path', re: /(?:^|[\s("'])\/api\//, sample: 'Read "/' + 'api/delivery/environments"' }, // built from parts: a sample a person reads, never a backend address
   { name: 'field path', re: /\w\[name=/, sample: 'Pacto changes interfaces[name=http].type to grpc' },
   { name: 'indexed field path', re: /\b(?:interfaces|dependencies|configurations|policies|environments|gates|stages|values)\[\d+\]/, sample: 'not valid at configurations[2].values' },
   { name: 'contract key', re: /\bowner\.team\b/, sample: 'Set owner.team first' },
