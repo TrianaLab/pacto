@@ -167,7 +167,7 @@ func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader,
 	}
 	v := &BackupsView{Service: s.Name, Configuration: bq.Configuration, Restore: []string{}, Runs: []BackupRun{}}
 	v.Policy = q.backupPolicy(rev, bq.Configuration)
-	box, ok := q.configurationSchema(rev, bq.Configuration)
+	box, _, ok := q.configurationSchema(rev, bq.Configuration)
 	if !ok {
 		v.Unread = "Pacto cannot read the offering schema of configuration " + bq.Configuration + ", so it cannot tell what it restores"
 		return v, nil
@@ -295,15 +295,16 @@ func (q *Query) family(rev *ContractRevision) string {
 }
 
 // configurationSchema is the offering schema configuration name of rev
-// selects, parsed; false when it cannot be read.
-func (q *Query) configurationSchema(rev *ContractRevision, name string) (map[string]any, bool) {
+// selects, parsed, and the offering revision it is of; false when it cannot
+// be read.
+func (q *Query) configurationSchema(rev *ContractRevision, name string) (map[string]any, *ContractRevision, bool) {
 	to, path := q.claimed(rev, name)
 	if to == nil {
-		return nil, false
+		return nil, nil, false
 	}
 	data, why := readBundleFile(to, path, maxSchemaBytes)
 	doc, err := schemax.Parse(data, path)
-	return doc, why == "" && err == nil
+	return doc, to, why == "" && err == nil
 }
 
 // ConfigurationOffering is the offering schema configuration name of key's
@@ -317,13 +318,8 @@ func (q *Query) ConfigurationOffering(key ServiceKey, digest, name string) (map[
 			!slices.ContainsFunc(rev.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == name }) {
 			continue
 		}
-		to, path := q.claimed(rev, name)
-		if to == nil {
-			return nil, "", false
-		}
-		data, why := readBundleFile(to, path, maxSchemaBytes)
-		doc, err := schemax.Parse(data, path)
-		if why != "" || err != nil {
+		doc, to, ok := q.configurationSchema(rev, name)
+		if !ok {
 			return nil, "", false
 		}
 		return doc, q.family(to), true

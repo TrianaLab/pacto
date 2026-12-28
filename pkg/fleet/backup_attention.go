@@ -22,11 +22,10 @@ const ObjectFamily = prereq.ObjectFamily
 // attention item both read it, so the data page, the Data section, the
 // approve dialog and the Fix list name the same boxes.
 func (q *Query) keepsNoBackup(rev *ContractRevision, box string) bool {
-	sch, ok := q.configurationSchema(rev, box)
+	sch, to, ok := q.configurationSchema(rev, box)
 	if !ok {
 		return false
 	}
-	to, _ := q.claimed(rev, box)
 	cfgs := rev.Contract.Configurations
 	var named []string
 	for _, name := range prereq.ValueStrings(cfgs[slices.IndexFunc(cfgs, func(c contract.Configuration) bool { return c.Name == box })].Values) {
