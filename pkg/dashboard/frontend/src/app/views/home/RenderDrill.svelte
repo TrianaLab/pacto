@@ -61,8 +61,6 @@
   const busy = $derived(ownL.loading || findsR.loading || (!!own && findsR.value === undefined && findsR.error === undefined));
   // a negative claim waits for the reads (flow audit B3): "no open finding" once showed over a known failing check
   const reading = $derived(busy || (!!key && !ent0 && !!svc0 && ownL.value === undefined && ownL.error === undefined));
-  // the drill reads beside its findings (who calls it, its Stages, the fleet's domains): any on its way keeps it busy
-  const dbusy = $derived(busy || nbR.loading || stR.loading || domsR.loading);
   // R10-05 (RC21): the one finding set of the drill's subject (data/shell/drill.ts drillSet), whichever door opened it: the
   // page's own list never stands in for the subject's read, so Home and the service page explain one finding alike
   const M = $derived(drillSet(key, own, fleet));
@@ -124,7 +122,9 @@
     if (!M) return null;
     const items = runtime ? M.items : distinctFindings(M.items).map((x) => x.it), rows = drillRows(items, finds, runtime);
     return { rows, said: drillSaid(tally, rows, runtime) };
-  });
+  });  // the drill reads beside its findings (who calls it, its Stages, the fleet's domains): any on its way keeps it busy
+  const dbusy = $derived(busy || nbR.loading || stR.loading || domsR.loading);
+
   const sel = $derived(M?.items.length ? M.items[runtime ? 0 : Math.min(df, M.items.length - 1)] : null);
   // a runtime drill's selected check is the cause the card explains
   const selFind = $derived(runtime ? finds[Math.min(df, finds.length - 1)] : undefined);
