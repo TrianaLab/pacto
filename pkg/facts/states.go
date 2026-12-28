@@ -205,6 +205,8 @@ var States = map[string]map[string]Meaning{
 	"impact.completeness":  {"partial": m("", "Partial answer: a consumer Pacto cannot see is unknown.")},
 	"history.completeness": {"partial": m("", "Pacto holds only some revisions, so a change it does not list is unknown.")},
 	"history.chip":         {"partial": m("", "partial")},
+	// what runs on a Stage when its blame read (DeliveryBlame.completeness) is partial and names no digest: a decision's Running now
+	"blame.completeness": {"partial": m("", "unknown (Pacto's read of this Stage is partial)")},
 	// a validation stage of a contract check (ValidationStage.status)
 	"checkStage.status": {"pass": m("ok", "passed"), "skip": m("unknown", "skipped"), "fail": m("err", "failed"), "*": m("err", "failed"), "": m("err", "failed")},
 	// a compared change's classification as its chip's tone

@@ -371,6 +371,11 @@
       ]
     }
   },
+  "blame.completeness": {
+    "partial": {
+      "word": "unknown (Pacto's read of this Stage is partial)"
+    }
+  },
   "builderBlock.glyph": {
     "draft": {
       "is": [
