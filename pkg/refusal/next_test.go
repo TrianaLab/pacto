@@ -1,6 +1,10 @@
 package refusal
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -60,12 +64,16 @@ func TestOwnerNextIsOneRuleOnBothSurfaces(t *testing.T) {
 	if !strings.Contains(e.Next, FieldOwnersRule) || !strings.Contains(e.MCP, FieldOwnersRule) || !strings.HasPrefix(e.MCP, "pacto_") {
 		t.Fatalf("%+v", e)
 	}
-	cli, mcp := OwnerNext("platform", "postgresql", "instances")
+	cli, mcp := OwnerNext("platform", "postgresql", "", "instances")
 	if !strings.Contains(cli, "pacto block plan offering/postgresql --set 'adapterValues.instances=<value>'") ||
 		!strings.HasPrefix(mcp, `pacto_block_plan {"kind":"offering","name":"postgresql","edit":{"adapterValues.instances":"<value>"}`) {
 		t.Fatalf("%q %q", cli, mcp)
 	}
-	if cli, mcp := OwnerNext("consumer", "", "size"); !strings.Contains(cli, "values.extensions") || !strings.HasPrefix(mcp, "pacto_block_plan") {
+	if cli, mcp := OwnerNext("consumer", "", "", "size"); !strings.Contains(cli, "values.extensions.<adapter>.size") || !strings.HasPrefix(mcp, "pacto_block_plan") {
+		t.Fatalf("%q %q", cli, mcp)
+	}
+	// R11-34: the adapter known, the path is the field's own
+	if cli, mcp := OwnerNext("consumer", "", "awsRds", "size"); !strings.Contains(cli, "values.extensions.awsRds.size") || !strings.Contains(mcp, "values.extensions.awsRds.size") || strings.Contains(cli+mcp, "<adapter>") {
 		t.Fatalf("%q %q", cli, mcp)
 	}
 }
@@ -94,5 +102,56 @@ func TestFlagValue(t *testing.T) {
 func TestFlagValueReadsOnlyACommand(t *testing.T) {
 	if got := New(BundleRepoMismatch, "--registry", "x").WithCLI("pass --registry the registry the bundle names").FlagValue("registry"); got != "" {
 		t.Fatal(got)
+	}
+}
+
+// TestForCommandKeepsARunnableNext (unified audit R11-32, RC18): a check
+// that named its own runnable next step (a whole-document plan's schema
+// read) keeps it, never the generic --values '<ask the person>'; a generic
+// values next names --values-json, since --values reads a file; and a
+// caller who passed --values is answered as it is.
+func TestForCommandKeepsARunnableNext(t *testing.T) {
+	takes := func(string) bool { return true }
+	argv := []string{"block", "plan", "policy/newgate", "--registry", "r/acme"}
+	own := "pacto block get policy --detail schema --registry r/acme"
+	if r := New(ArgumentInvalid, "values", "x").WithCLI(own).ForCommand(argv, takes); r.CLI != own {
+		t.Errorf("a runnable next was replaced: %q", r.CLI)
+	}
+	r := New(ArgumentInvalid, "values", "x").ForCommand(argv, takes)
+	if !strings.Contains(r.CLI, "--values-json") || strings.Contains(r.CLI, "--values ") {
+		t.Errorf("generic values next: %q", r.CLI)
+	}
+	if r := New(ArgumentInvalid, "values", "x").ForCommand(append(argv, "--values", "f.yaml"), takes); strings.Contains(r.CLI, "--values-json") {
+		t.Errorf("the caller passed --values: %q", r.CLI)
+	}
+}
+
+// TestParameterHintIsOneRecord (unified audit R11-32, RC18): every source
+// that names where an offering's parameters are listed names ParamsHint,
+// the block's input schema; no source names pacto fleet get for it, which
+// is ambiguous where an interface shares the name and lists none.
+func TestParameterHintIsOneRecord(t *testing.T) {
+	root := "../.."
+	bad := regexp.MustCompile(`fleet get[^\n]{0,60}lists the parameters`)
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if p != root && (d.Name() == "node_modules" || d.Name() == "testdata" || strings.HasPrefix(d.Name(), ".")) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return nil
+		}
+		if b, _ := os.ReadFile(p); bad.Match(b) {
+			t.Errorf("%s names pacto fleet get for an offering's parameters: use refusal.ParamsHint", p)
+		}
+		return nil
+	})
+	if h := ParamsHint("oci://reg.io/acme/postgresql:16"); h != "; pacto block get oci://reg.io/acme/postgresql:16 --detail input_schema lists the parameters" {
+		t.Error(h)
 	}
 }

@@ -213,7 +213,7 @@ func (p demoDocumentPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 		return block.Plan{Name: c.Name, IntentDigest: digestOf("removed " + string(p.kind) + "/" + c.Name), Detail: demoDocDetail{Changed: []string{}}}, nil
 	}
 	if c.Edit == nil || c.Edit.Values == nil {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", "a "+string(p.kind)+" plan takes its whole document as values, nothing else")
+		return block.Plan{}, block.DocumentRefused(refusal.ArgumentInvalid, "values", p.kind, c.Registry, block.A(p.kind)+" plan takes its whole document as values, nothing else")
 	}
 	doc := block.DocumentOf(p.kind)
 	changed := block.ChangedKeys(p.was(c.Name), c.Edit.Values)

@@ -1,6 +1,7 @@
 package refusal
 
 import (
+	"cmp"
 	"encoding/json"
 	"strings"
 )
@@ -15,10 +16,11 @@ const FieldOwnersRule = "Each level sets what it owns: an adapter field marked x
 
 // OwnerNext is the next step of an ExtensionOwnerMismatch at field, a
 // field owned by owner ("platform" or "consumer") that the other one set,
-// on the offering offering ("" when unknown), as a CLI command and an MCP
-// call: the platform's field moves to the offering's adapterValues, the
-// consumer's to each service's values.extensions.
-func OwnerNext(owner, offering, field string) (cli, mcp string) {
+// on the offering offering of the adapter keyed adapter ("" when unknown),
+// as a CLI command and an MCP call: the platform's field moves to the
+// offering's adapterValues, the consumer's to each service's
+// values.extensions.<adapter>.<field>, named (unified audit R11-34).
+func OwnerNext(owner, offering, adapter, field string) (cli, mcp string) {
 	name := offering
 	if name == "" {
 		name = "<offering>"
@@ -34,8 +36,9 @@ func OwnerNext(owner, offering, field string) (cli, mcp string) {
 				" --set 'adapterValues." + field + "=<value>' --registry " + RegistryPlaceholder,
 			call + ", planned by the offering's owner, after removing " + field + " from values.extensions"
 	}
-	return "remove adapterValues." + field + " from the offering's binding (plan it again without it): each service sets " + field + " in its values.extensions.<adapter>",
-		"pacto_block_plan with the same offering edit without adapterValues." + field + ": each service sets " + field + " in its values.extensions.<adapter>"
+	at := "values.extensions." + cmp.Or(adapter, "<adapter>") + "." + field
+	return "remove adapterValues." + field + " from the offering's binding (plan it again without it): each service sets it in " + at,
+		"pacto_block_plan with the same offering edit without adapterValues." + field + ": each service sets it in " + at
 }
 
 // MCPCall is an MCP call as an agent types it: the tool, then its
@@ -48,4 +51,19 @@ func MCPCall(tool string, args any) string {
 	e.SetEscapeHTML(false)
 	_ = e.Encode(args) // plain structs of strings always encode
 	return tool + " " + strings.TrimSuffix(b.String(), "\n")
+}
+
+// InputSchemaCommand is the one command that reads the parameters of the
+// block ref (an oci:// reference, or kind/name with --registry): every
+// refusal about a value names it, never a fleet read that does not list an
+// offering's parameters (unified audit R14-30, RC18).
+func InputSchemaCommand(ref string) string {
+	return "pacto block get " + ShellQuote(ref) + " --detail input_schema"
+}
+
+// ParamsHint is the one hint a parameter refusal appends to its next step
+// to read the offering's parameters, from the configuration's ref: the CLI
+// check and the offering check name the same command (unified audit R11-32).
+func ParamsHint(ref string) string {
+	return "; " + InputSchemaCommand(ref) + " lists the parameters"
 }

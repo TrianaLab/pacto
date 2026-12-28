@@ -118,7 +118,7 @@ func defaultDeps() deps {
 		readPassword:        term.ReadPassword,
 		buildStaticExport:   doc.BuildStaticExport,
 		newCollector:        ebpf.New,
-		newDynamic:          k8sclient.NewDynamic,
+		newDynamic:          kubeconfigDynamic,
 		clusterConfig:       k8sclient.Config,
 		contextConfig:       k8sclient.ConfigFor,
 		inCluster:           rest.InClusterConfig,

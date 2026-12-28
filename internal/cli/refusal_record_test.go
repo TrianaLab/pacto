@@ -115,3 +115,21 @@ func TestUnreachableRegistryNextKeepsCallerFlags(t *testing.T) {
 		t.Fatalf("%v %+v", err, r)
 	}
 }
+
+// TestRefusedNextStepsRunAsWritten (unified audit R11-32, RC18): a delivery
+// command with no cluster in the kubeconfig is ClusterUnreachable with the
+// step that points the kubeconfig at the hub, never client-go's bare
+// KUBERNETES_MASTER error.
+func TestRefusedNextStepsRunAsWritten(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("KUBECONFIG", t.TempDir()+"/none")
+	root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{Version: "test"})
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	argv := []string{"delivery", "propose", "--stage", "s", "--intent-digest", "sha256:" + strings.Repeat("0", 64)}
+	r, ok := refusal.As(cli.Execute(context.Background(), root, argv))
+	if !ok || r.Code != refusal.ClusterUnreachable || r.CLI != cli.ClusterContextNext || strings.Contains(r.CLI, "KUBERNETES_MASTER") {
+		t.Errorf("kubeconfig: %+v (%s)", r, out.String())
+	}
+}

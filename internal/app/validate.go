@@ -360,7 +360,7 @@ func blockError(r refusal.Refusal, cfgName, ref string, o contract.Service, file
 		next = "set it once in configurations[" + cfgName + "].values, or ask " + cmp.Or(o.Owner.DisplayString(), "the offering owner") + " to mark it " + schemax.TierKeyword + ": " + schemax.TierTunable
 	case refusal.ParameterOutOfRange, refusal.ParameterNotDeclared, refusal.ClassNotOffered, refusal.ParameterRequired:
 		// R14-30 (RC18): the command that reads the offering's parameters, the one block read of every kind
-		next += "; " + block.InputSchemaCommand(ref) + " lists the parameters"
+		next += refusal.ParamsHint(ref)
 	}
 	msg += ". Next: " + next
 	if !inEnv {

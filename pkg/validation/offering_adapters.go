@@ -136,7 +136,7 @@ func classDomain(a OfferingAdapters, env, prefix string, values map[string]any) 
 func consumerExtension(ext map[string]any, at string, set map[string]any, refs ConfigRefs) []OfferingValueRefusal {
 	var out []OfferingValueRefusal
 	mine := map[string]any{}
-	for _, r := range ExtensionOwnerFindings(ext, set, schemax.OwnerConsumer, at) {
+	for _, r := range ExtensionOwnerFindings(ext, set, schemax.OwnerConsumer, at, "") {
 		out = append(out, OfferingValueRefusal{Code: finding.Code(r.Code), Field: r.Path, Message: r.Message})
 	}
 	for k, v := range set {
@@ -177,7 +177,7 @@ func BindingValueFindings(a OfferingAdapters, envs []string) []refusal.Refusal {
 				}
 			}
 			for _, name := range slices.Sorted(maps.Keys(mine)) {
-				out = append(out, ownerAt(ad.Ext, name, mine[name], at)...)
+				out = append(out, ownerAt(ad, name, mine[name], at)...)
 			}
 			out = append(out, rebase(BlockFindings(ownedView(ad.Ext, schemax.OwnerPlatform), platformOnly(ad.Ext, mine), nil, nil, nil), at)...)
 		}
@@ -241,13 +241,14 @@ func (a OfferingAdapters) adaptersIn(env string) []OfferingAdapter {
 }
 
 // ownerAt refuses a binding value set on a consumer-owned field, naming
-// the fields the offering does set (platformFieldsSaid).
-func ownerAt(ext map[string]any, name string, v any, at func(string) string) []OfferingValueRefusal {
+// the fields the offering does set (platformFieldsSaid) and where each
+// service sets it: values.extensions.<ad's key>.<name>.
+func ownerAt(ad OfferingAdapter, name string, v any, at func(string) string) []OfferingValueRefusal {
 	field := at(name)
 	prefix := strings.TrimSuffix(field, "."+name)
 	var out []OfferingValueRefusal
-	for _, r := range ExtensionOwnerFindings(ext, map[string]any{name: v}, schemax.OwnerPlatform, prefix) {
-		out = append(out, OfferingValueRefusal{Code: finding.Code(r.Code), Field: r.Path, Message: r.Message + "; " + platformFieldsSaid([]OfferingAdapter{{Ext: ext}})})
+	for _, r := range ExtensionOwnerFindings(ad.Ext, map[string]any{name: v}, schemax.OwnerPlatform, prefix, ad.Key) {
+		out = append(out, OfferingValueRefusal{Code: finding.Code(r.Code), Field: r.Path, Message: r.Message + "; " + platformFieldsSaid([]OfferingAdapter{ad})})
 	}
 	return out
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -46,6 +47,12 @@ func TestDemoDocumentPlanner(t *testing.T) {
 	}
 	if d := p.Detail.(demoDocDetail); len(d.Changed) == 0 || d.Changed[0] == "" {
 		t.Fatalf("changed keys = %+v", d)
+	}
+	// R11-32: a plan without its document names the schema read, then --values-json, as the installation's planner does
+	if _, err := k.PlanChange(context.Background(), block.Change{Kind: block.KindSettings}); err == nil {
+		t.Fatal("a settings plan without its document")
+	} else if r, _ := refusal.As(err); !strings.HasPrefix(r.CLI, "pacto block get settings --detail schema") || !strings.Contains(r.Message, "--values-json") {
+		t.Fatalf("no document: %+v", r)
 	}
 	was := demoDocumentPlanner{kind: block.KindSettings}.was("")
 	was["replicaCount"] = float64(3)

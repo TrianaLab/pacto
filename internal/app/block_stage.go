@@ -48,7 +48,8 @@ func (p stagePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, err
 	}
 	if e := c.Edit; e != nil && e.Values == nil && len(e.Set) > 0 {
 		if was == nil {
-			return block.Plan{}, refusal.New(refusal.NotFound, "name", "no Stage "+c.Name+" is published under the registry to set a gate on: pass the whole Stage as values")
+			// a new Stage is planned whole: the schema read, then --values-json (unified audit R11-32)
+			return block.Plan{}, block.DocumentRefused(refusal.NotFound, "name", block.KindStage, c.Registry, "no Stage "+c.Name+" is published under the registry to set a gate on")
 		}
 		edit := *e
 		edit.Values, edit.Set = withSet(was, e.Set), nil
