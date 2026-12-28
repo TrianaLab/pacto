@@ -308,3 +308,29 @@ func text(v any) string {
 	}
 	return fmt.Sprint(v)
 }
+
+// Destroyed is one data store a removal deletes: the configuration that
+// claims it and the stateful offering it claims.
+type Destroyed struct {
+	Configuration string `json:"configuration"`
+	Offering      string `json:"offering"`
+}
+
+// destroys are the data stores removing the service p plans deletes (R17-08,
+// RC64): each configuration of its published head whose offering keeps
+// state, in contract order; none when the head does not read.
+func (k *Kernel) destroys(ctx context.Context, p Plan) []Destroyed {
+	c, fsys := k.headBundle(ctx, p)
+	if c == nil {
+		return nil
+	}
+	refs, _ := validation.ResolveConfigRefs(ctx, c, fsys, validation.ConfigRefOptions{Resolver: kernelBundles{k}})
+	var out []Destroyed
+	for _, cfg := range c.Configurations {
+		r, ok := refs[cfg.Name]
+		if o := claimedOf(r); ok && r.Err == nil && o != nil && o.State != nil && o.State.Type == contract.StateStateful {
+			out = append(out, Destroyed{Configuration: cfg.Name, Offering: o.Service.Name})
+		}
+	}
+	return out
+}

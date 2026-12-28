@@ -88,6 +88,7 @@
   // said in What changes in place of 'No other service is affected' (R6-12: the gate's scope reaches the review)
   // keep: where Keep editing goes when the form is a page step of its own (a wizard's Choices), so the review has one way back
   const plans = $derived(flow.plans.map((p) => p.plan).filter((p) => !!p));
+  const destroys = $derived(plans.flatMap((p) => p!.destroys ?? []));
   // the plan's notes a person reads as lines; one the server marks a warning is a finding of the verdict instead, listed once
   const planNotes = $derived([...new Set(plans.flatMap((p) => (p.notes ?? []).filter((x) => !x.warning).map((x) => x.message)).filter(Boolean))]);
   // the one verdict (readiness.ts): the worst finding sets it, each finding once, a next step listed apart
@@ -164,6 +165,9 @@
   {#if !n}<Empty title={EMPTY.publish.title} why={EMPTY.publish.why} act={keep || home ? { label: 'Back to the change', href: keep || home } : null} data-cf-empty="1" />{:else}
   <ol class="rows cf-sents" aria-label="The change" data-cf-objects={n}>{#each objs as g (g[0].i)}<li data-cf-obj>{#each g as { s, i }, j (i)}<span class={j ? 's' : 't1'}>{s.text}</span>{#if s.remove}<button type="button" class="btn sm" data-cf-remove={i} onclick={() => drop(s)}>Remove from draft</button>{/if}{/each}</li>{/each}</ol>
   <h4 class="h4">What changes</h4>
+  <!-- R17-08 (RC64): what a removal deletes, from the plan alone (plan.destroys: each data store the service's published
+       head claims from a stateful offering), said first and as a warning -->
+  {#if destroys.length}<p class="callout warn" data-cf-destroys>Removing it deletes {andList(destroys.map((d) => `the ${d.offering} data of ${d.configuration}`))}: the data in {destroys.length === 1 ? 'it is' : 'them is'} gone once the removal is published.</p>{/if}
   {#if version}<p class="cf-version" data-cf-version>{#each version.split('\n').filter(Boolean) as l, i (i)}{#if i}{' '}<br>{/if}{l}{/each}</p>{/if}{#each [...notes, ...planNotes] as x (x)}<p class="more" data-cf-note>{x}</p>{/each}{#if changedKeys.length}<p class="more" data-cfchanged="1">Changes {changedKeys.join(', ')}</p>{/if}
   <p data-cf-impact>{impactSaid({ planning: flow.busy && !plans.length, reached: reached.length ? reachedSaid : [], callers, name, holds, grade: grade ?? '' })}{#if replaces.length && plans.length}{' '}<span data-cf-replaces>Publishing replaces the decision waiting on {andList(replaces.map((x) => `${x.ver} to ${x.env}`))}: it stays listed as replaced, with no Approve.</span>{/if}</p>
   <h4 class="h4">Before you {commit ? 'commit' : 'publish'}</h4>

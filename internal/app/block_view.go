@@ -28,9 +28,11 @@ type BlockPlanDoc struct {
 	Prerequisites []prereq.Finding `json:"prerequisites,omitempty"`
 	// Resolves are the published head's prerequisites this plan no longer
 	// has: what the change resolves.
-	Resolves     []prereq.Finding `json:"resolves,omitempty"`
-	Impact       []block.Affected `json:"impact,omitempty"`
-	IntentDigest string           `json:"intentDigest,omitempty"`
+	Resolves []prereq.Finding `json:"resolves,omitempty"`
+	// Destroys are the data stores a removal of a service deletes.
+	Destroys     []block.Destroyed `json:"destroys,omitempty"`
+	Impact       []block.Affected  `json:"impact,omitempty"`
+	IntentDigest string            `json:"intentDigest,omitempty"`
 	// Covers are the revisions a vulnerability exception's record covers.
 	Covers []string `json:"covers,omitempty"`
 	// Render is the objects the draft writes at its defaults, every secret
@@ -132,7 +134,7 @@ func codeStrings(codes []refusal.Code) []string {
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	p = ShownPlan(p)
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, Prerequisites: p.Prerequisites, Resolves: p.Resolves, Impact: p.Impact, IntentDigest: p.IntentDigest, Covers: p.Covers, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
+		Notes: p.Notes, Prerequisites: p.Prerequisites, Resolves: p.Resolves, Destroys: p.Destroys, Impact: p.Impact, IntentDigest: p.IntentDigest, Covers: p.Covers, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
 		Next: BlockPlanNext(p)}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment

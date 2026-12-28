@@ -305,3 +305,25 @@ func TestPlanResolves(t *testing.T) {
 		}
 	}
 }
+
+// TestRetireDestroys (R17-08, RC64): a removal of a service names the data stores it deletes, from its published head:
+// each configuration that claims a stateful offering (postgresql), never a stateless one (queue); a service with no
+// published head deletes nothing Pacto can name.
+func TestRetireDestroys(t *testing.T) {
+	reg := reviewRegistry()
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: reviewService("")}}, Registry: reg})
+	retire := Change{Kind: KindService, Name: "orders", Registry: "reg.io/acme", Action: ActionRetire, Version: "1.0.0"}
+	if got := k.destroys(t.Context(), Plan{Kind: KindService, Name: "orders", Change: retire}); got != nil {
+		t.Errorf("no head: %+v", got)
+	}
+	reg.add(Block{Ref: Ref{Repo: "reg.io/acme/orders", Digest: "sha256:orders-head"}, Kind: KindService, Name: "orders",
+		Files: map[string][]byte{"pacto.yaml": []byte(reviewService("", "{name: db, ref: \""+pgRef+"\", configuration: provisioning}", "{name: jobs, ref: \"oci://reg.io/acme/queue:1.0.0@sha256:q\", configuration: provisioning}"))}})
+	got := k.destroys(t.Context(), Plan{Kind: KindService, Name: "orders", Change: retire})
+	if len(got) != 1 || got[0] != (Destroyed{Configuration: "db", Offering: "postgresql"}) {
+		t.Errorf("destroys = %+v", got)
+	}
+	p, err := k.PlanChange(t.Context(), retire)
+	if len(p.Destroys) != 1 {
+		t.Errorf("the retire plan carries what it deletes: %+v (%v)", p.Destroys, err)
+	}
+}

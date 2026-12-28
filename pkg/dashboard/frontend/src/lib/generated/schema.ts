@@ -2774,6 +2774,10 @@ export interface components {
             /** @description What was not read, when completeness is partial */
             partial?: string;
         };
+        "Block.Destroyed": {
+            configuration: string;
+            offering: string;
+        };
         "Block.EnvLimits": {
             defaultDeny?: boolean;
             ingressClassName?: string;
@@ -3315,6 +3319,8 @@ export interface components {
             covers?: string[] | null;
             /** @description The exact declarations the change would publish */
             declarations?: string;
+            /** @description For a removal of a service: each data store it deletes, the configuration of its published head that claims a stateful offering, with the offering */
+            destroys?: components["schemas"]["Block.Destroyed"][] | null;
             /** @description The draft's other files, by path */
             files?: {
                 [key: string]: string;
@@ -6047,6 +6053,8 @@ export interface components {
             covers?: string[] | null;
             /** @description The exact declarations the change would publish */
             declarations?: string;
+            /** @description For a removal of a service: each data store it deletes, the configuration of its published head that claims a stateful offering, with the offering */
+            destroys?: components["schemas"]["Block.Destroyed"][] | null;
             /** @description Kept for compatibility; read message */
             detail: string;
             /** @description On PlanStale: the field that alone explains the difference (reason, on-behalf-of person, both or cause); empty when something else moved */
