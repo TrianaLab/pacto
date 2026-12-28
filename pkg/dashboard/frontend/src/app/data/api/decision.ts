@@ -160,6 +160,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // summary to nothing); the environment is envOfHeld's
   if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, fromVersion: (plan?.from && A.versions?.[plan.from]) || undefined, to: plan?.to || op.spec.params?.to, from: plan?.from || op.spec.params?.from, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type });
   const acts: [string, string][] = [];
+  // home: decide (R17-12: Approve and Reject are offered on the decision page only; every other place links here)
   if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
   // R11-16 (RC02): Reject is offered with the decision it answers, never alone to a person who may not approve or accept it

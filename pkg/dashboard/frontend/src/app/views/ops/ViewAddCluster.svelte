@@ -14,6 +14,7 @@
   import { withQ, pathOf, detailHref, plural } from '../../kit/kit.ts';
   import { copyText } from '../../ui.svelte.ts';
   import Act from '../../kit/Act.svelte';
+  // home: approve-pending-member (R7-16, R17-12: a pending member is approved where it joins; its cluster page links here)
   import MemberActs from './MemberActs.svelte';
   import { joinDoor } from './ops.ts';
   import { validation, shellArg, shown, form } from '../../kit/validation.ts';

@@ -11,24 +11,33 @@ const APP = join(__dirname, '..');
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.(ts|svelte)$/.test(f) && !/\.(test|typetest)\.ts$/.test(f) ? [p] : []; });
 // a module's code without its comments: a comment that names an action offers nothing
 const code = (s: string) => s.replace(/<!--[^]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '');
-const SRC = walk(APP).map((f) => [relative(APP, f), code(readFileSync(f, 'utf8'))] as const);
+const RAW = new Map(walk(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const));
+const SRC = [...RAW].map(([f, s]) => [f, code(s)] as const);
 
-// action: what the person does; offers: the code that offers it (a control, never a link); home: the one module that may
-export const HOMES: { action: string; offers: RegExp; home: string[] }[] = [
-  // OwnerEdit with no kind is a service record's: a service on its page, an outside system (its own object) on its own
-  { action: 'change the owner of a service', offers: /<OwnerEdit\b(?![^>]*(?:\bkind=|{kind}))|<OwnerEdit\b[^>]*kind="service"/, home: ['views/entity/ViewService.svelte', 'views/entity/ViewExternal.svelte'] },
-  { action: 'remove or retire a service', offers: /svcDelItems\(/, home: ['views/entity/ViewService.svelte', 'kit/del.ts'] },
+// id: the action; action: what the person does; offers: the code that offers it (a control, never a link); homes: how many
+// modules may offer it. A home says so in its own code (a comment "home: <id>" beside the control), so the registry names no
+// file: a module that offers a registered action without that declaration, or more homes than the action has, fails.
+export const HOMES: { id: string; action: string; offers: RegExp; homes: number }[] = [
+  // OwnerEdit with no kind is a service record's: a service on its page, and an outside system (its own object) on its own
+  { id: 'change-owner', action: 'change the owner of a service', offers: /<OwnerEdit\b(?![^>]*(?:\bkind=|{kind}))|<OwnerEdit\b[^>]*kind="service"/, homes: 2 },
+  { id: 'remove-service', action: 'remove or retire a service', offers: /(?<!function )svcDelItems\(/, homes: 1 },
   // a pending member is approved where it joins (its lifecycle drawn there); the cluster page links there (R7-16) and
   // offers only a joined member's own acts
-  { action: 'approve a pending member cluster', offers: /<MemberActs\b(?![^>]*pending=\{false\})/, home: ['views/ops/ViewAddCluster.svelte'] },
-  { action: 'approve a joined member cluster again', offers: /<MemberActs\b[^>]*pending=\{false\}/, home: ['views/entity/ViewCluster.svelte'] },
-  { action: 'approve or reject a decision', offers: /\[`(?:approve|hold):\$\{/, home: ['data/api/decision.ts', 'data/attention.svelte.ts'] },
+  { id: 'approve-pending-member', action: 'approve a pending member cluster', offers: /<MemberActs\b(?![^>]*pending=\{false\})/, homes: 1 },
+  { id: 'approve-joined-member', action: 'approve a joined member cluster again', offers: /<MemberActs\b[^>]*pending=\{false\}/, homes: 1 },
+  // the decision page's model mints Approve and Reject; the To do's model mints them for its agent prompt only
+  { id: 'decide', action: 'approve or reject a decision', offers: /\[`(?:approve|hold):\$\{/, homes: 2 },
 ];
+const declares = (s: string, id: string) => new RegExp(`home: ${id}\\b`).test(s);
 
-it('every registered action is offered from its one home; every other place links there', () => {
+it('every registered action is offered from its home; every other place links there', () => {
   const bad: string[] = [];
-  for (const h of HOMES) for (const [f, s] of SRC) if (h.offers.test(s) && !h.home.includes(f)) bad.push(`${f} offers "${h.action}", whose home is ${h.home.join(', ')}: link there instead`);
+  for (const h of HOMES) {
+    const at = SRC.filter(([, s]) => h.offers.test(s));
+    for (const [f, s] of at) if (!declares(RAW.get(f)!, h.id)) bad.push(`${f} offers "${h.action}" and is not its home: link to its home instead`);
+    const homes = SRC.filter(([f]) => declares(RAW.get(f)!, h.id));
+    if (homes.length > h.homes) bad.push(`"${h.action}" has ${homes.length} homes (${homes.map(([f]) => f).join(', ')}), at most ${h.homes}`);
+    if (!at.length) bad.push(`"${h.action}" is offered nowhere: its registry entry is stale`);
+  }
   expect(bad).toEqual([]);
-  // every home still offers it: a registry entry whose action moved names a home that offers nothing
-  for (const h of HOMES) expect(SRC.some(([f, s]) => h.home.includes(f) && h.offers.test(s)), h.action).toBe(true);
 });

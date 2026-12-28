@@ -15,6 +15,7 @@
   import St from '../../kit/St.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import Metrics from '../../kit/Metrics.svelte';
+  // home: approve-joined-member (a joined member's re-approval and removal are offered on its cluster page)
   import MemberActs from '../ops/MemberActs.svelte';
   import Act from '../../kit/Act.svelte';
   import { objRef } from '../../kit/acting.ts';
