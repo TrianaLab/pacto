@@ -345,7 +345,8 @@ func claimReason(rec *ExternalRecord, incomplete bool) Reason {
 }
 
 // aliasServices are the services that stand for rec: the contracts named by
-// its identity or a catalog alias (stripe-api is Stripe; never an offering,
+// the identity or an alias of the catalog entry that classifies it
+// (stripe-api is Stripe; never an offering,
 // interface or golden path of the platform's own), its vendor's
 // contract (any revision whose owner is external/<identity>, so an older
 // revision still resolves to it) and the contract that claims it, each with
@@ -370,6 +371,12 @@ func standsFor(rec *ExternalRecord, s *ServiceRecord) string {
 		return externalcatalog.MatchIdentity
 	case s.Offering != "" || s.Canonical != "" || s.Template:
 		return "" // the platform's own offering, interface or golden path is never an outside system, whatever its name
+	case rec.Catalog == nil:
+		// An unclassified identity is only a name a consumer's dependency
+		// declares, which any producer picks: it never marks a service of
+		// that name as the outside system (sec-c SEC-C3-SUPPLY-01). The
+		// service claims it or its vendor publishes it, as above.
+		return ""
 	case s.Name == string(rec.Key):
 		return externalcatalog.MatchIdentity
 	case slices.Contains(rec.Aliases, s.Name):

@@ -73,7 +73,13 @@ every import waits for a person. The chart
 renders both lists into the ConfigMap `<release>-blocks`, at most 32
 publishers and 16 catalogs; the
 [Helm reference](integrations/kubernetes/helm-reference.md) list each
-field. Without a cluster, `--trust-file <file>` reads the same shape.
+field. Without a cluster, `--trust-file <file>` reads the same shape to judge
+imports, catalogs and sources. Only the lists Pacto reads from the cluster
+(`--detected k8s:<namespace>/<name>`) make a key they list the
+organization's publishing identity, as does the release identity of a
+`pacto push` or `pacto publish`. A file on your machine, a trust file or a
+detection file, never does: a key that only a file lists drafts its
+publish for a person.
 
 A catalog is a list, never an authority. Pacto verifies each catalog against
 its own `identity` and `issuer`, then judges every entry by

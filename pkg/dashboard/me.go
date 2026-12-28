@@ -76,7 +76,7 @@ func (s *Server) whoIsLooking(ctx context.Context, q *fleet.Query) (*MeAnswer, *
 }
 
 // self is who is looking, once (RC38): the identity, the teams with why (/api/me), the caller every permission is
-// decided for (facts.Caller: its teams are exactly the answer's team labels) and the person "me" narrows to.
+// decided for (facts.Caller: its teams are the answer's teams with a verified why) and the person "me" narrows to.
 type self struct {
 	answer *MeAnswer
 	caller *facts.Caller // nil while nobody is signed in on a shared dashboard
@@ -112,7 +112,10 @@ func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
 	for _, k := range slices.Sorted(maps.Keys(why)) {
 		slices.Sort(why[k])
 		t, isTeam := meTeamOf(k, why[k], asOf)
-		if isTeam && out.caller != nil {
+		// Only verified membership decides a permission: a session group or an owner-policy signer rule. A
+		// contract naming the person DRI or contact is unverified metadata its author writes, so it labels the
+		// team on /api/me and scopes views, never grants its change rights (sec-c SEC-C3-AGENT-03).
+		if isTeam && out.caller != nil && slices.ContainsFunc(why[k], verifiedWhy) {
 			out.caller.Teams = append(out.caller.Teams, k)
 		}
 		me.Teams = append(me.Teams, t)
@@ -185,6 +188,10 @@ func meTeamOf(k string, why []string, asOf time.Time) (MeTeam, bool) {
 	}
 	return MeTeam{OwnerKey: k, Label: label, Why: why, Provenance: prov, AsOf: asOf}, isTeam
 }
+
+// verifiedWhy is whether w is a membership reason a permission reads: one the identity provider or the owner policy
+// verified, never one a contract declares.
+func verifiedWhy(w string) bool { return w == fleet.WhySessionGroup || w == fleet.WhyOwnerPolicy }
 
 // ownerPolicyTeams are the teams whose owner-policy signer rules match the
 // caller's ID token, or the limitation saying why none could be read.

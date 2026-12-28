@@ -8,6 +8,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -391,5 +392,43 @@ func TestContractHostRefusal(t *testing.T) {
 	if ContractHostRefusal(claim, bare, fstest.MapFS{}, refs) != nil || ContractHostRefusal(claim, ct, unread, in.To.ConfigRefs) != nil ||
 		ContractHostRefusal(HostClaim{Service: "invoices"}, bare, fstest.MapFS{}, in.To.ConfigRefs) != nil {
 		t.Fatal("an unresolved configuration, an unreadable file or no graph refuses")
+	}
+}
+
+// TestGateRefusesHostHeldByAnotherRouteOffering (sec-c SEC-C3-SUPPLY-02): a
+// host another service's grpc-route serves on the Stage's cluster is held
+// for an http-route request too: both offerings are of the route family, so
+// one gateway serves both, and the holder's own schema names the host at its
+// own field. A holder of another family (a certificate) holds nothing here.
+func TestGateRefusesHostHeldByAnotherRouteOffering(t *testing.T) {
+	const cg = "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+	grpcSchema := `{"type":"object","properties":{"hostname":{"type":"string","x-pacto-allowed":"domains"}}}`
+	for family, held := range map[string]bool{"route": true, "certificate": false} {
+		off := bundle("grpc-route", "1.0.0")
+		off.Contract.Service.Offering = "grpc-route"
+		off.Contract.Interface = &contract.CanonicalInterface{Family: family}
+		off.Contract.Configurations = []contract.Configuration{{Name: "grpc", Schema: "configuration/schema.json"}}
+		off.FS = fstest.MapFS{"configuration/schema.json": {Data: []byte(grpcSchema)}}
+		b := bundle("billing", "1.0.0")
+		b.Contract.PactoVersion = "2.6"
+		b.Contract.Configurations = []contract.Configuration{{Name: "grpc", Ref: "oci://reg.example/offerings/grpc-route@" + cg, Values: map[string]any{"hostname": "invoices.apps.acme.io"}}}
+		b.FS = fstest.MapFS{}
+		snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }},
+			fleet.NewMemorySource("test", "memory", &fleet.Collection{Revisions: []fleet.RawRevision{{Bundle: b, Digest: c1},
+				{Bundle: off, Digest: cg, ResolvedRef: "oci://reg.example/offerings/grpc-route@" + cg}}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in := exposureIn(map[string]any{"host": "invoices.apps.acme.io"}, acmeLists)
+		r := in.To.ConfigRefs["route"]
+		r.Interface = &adapterkit.Bundle{Contract: &contract.Contract{Interface: &contract.CanonicalInterface{Family: "route"}}}
+		in.To.ConfigRefs["route"] = r
+		holder(&in, nil)
+		in.Snapshot.Revisions = snap.Revisions
+		in.Snapshot.Provisioning[0].Provider, in.Snapshot.Provisioning[0].Name = "grpc-route", "grpc"
+		v := parametersOf(t, in)
+		if got := v.Result == Fail && v.Citation["code"] == string(refusal.HostNotAllowed) && strings.Contains(v.Message, "is held by billing in staging"); got != held || !held && v.Result != Pass {
+			t.Errorf("a %s holder: held %v, got %+v", family, held, v)
+		}
 	}
 }

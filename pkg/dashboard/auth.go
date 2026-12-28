@@ -148,8 +148,10 @@ func (s *Server) session(ctx context.Context, _ *struct{}) (*sessionOutput, erro
 	out.Body.SignedIn, out.Body.CSRF, out.Body.Name, out.Body.Method = st.SignedIn, st.CSRF, st.Name, st.Method
 	out.Body.User, out.Body.Groups, out.Body.AuthTime, out.Body.SignsAs = st.User, st.Groups, st.AuthTime, st.SignsAs()
 	out.Body.KindOwners = kindOwners()
-	q, _ := s.fleetQueryIf(ctx)
-	if c := s.personSelf(ctx, q).caller; c != nil {
+	// The caller's teams are verified memberships only (groups and the owner policy), which the fleet never adds, so
+	// the session, served before sign-in, reads no fleet and runs no access review for an anonymous caller (sec-c
+	// SEC-C3-WEB-02).
+	if c := s.personSelf(ctx, nil).caller; c != nil {
 		out.Body.Self = SessionSelf{Agent: c.Agent}
 		for _, k := range c.Teams {
 			out.Body.Self.Teams = append(out.Body.Self.Teams, contract.TeamName(k))

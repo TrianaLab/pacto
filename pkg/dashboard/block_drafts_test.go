@@ -14,7 +14,9 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -643,5 +645,46 @@ func TestDraftMovedNote(t *testing.T) {
 		if n := s.draftMoved(t.Context(), c.base, c.p); n != nil {
 			t.Errorf("%q %+v: %+v", c.base, c.p, n)
 		}
+	}
+}
+
+// TestContractNamedPersonIsNoTeamMember (sec-c SEC-C3-AGENT-03,
+// SEC-C3-MEMBER-01): a contract naming a person DRI or email contact of a
+// team is metadata its author writes, so mallory, on team orders, who
+// publishes her own service evil naming team-payments with herself as DRI
+// (and is a payments contact elsewhere), gets no payments right: withdrawing
+// a payments draft answers 403 and person.may answers not allowed, while
+// /api/me still lists team payments with that why.
+func TestContractNamedPersonIsNoTeamMember(t *testing.T) {
+	b := func(name string, o contract.Owner) *contract.Bundle {
+		return &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: name, Version: "1.0.0", Owner: o}}}
+	}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("local", "local", &fleet.Collection{
+		Revisions: []fleet.RawRevision{{Bundle: b("payments", contract.Owner{Team: "team-payments"})},
+			{Bundle: b("evil", contract.Owner{Team: "team-payments", DRI: "mallory"})},
+			{Bundle: b("billing", contract.Owner{Team: "team-billing", Contacts: []contract.OwnerContact{{Type: "email", Value: "mallory@example.com"}}})}},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	st := &askDrafts{fakeDrafts: fakeDrafts{pending: []blockdraft.Draft{draftOn("1", "payments"), draftOn("2", "billing")}, closed: map[string]blockdraft.Closed{}}}
+	base := serveOptions(t, Options{Fleet: fleetOf(q), Auth: viewerAuth(false, AuthState{SignedIn: true, User: "mallory", Email: "mallory@example.com", Groups: []string{"orders"}}), Drafts: st,
+		Blocks: block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: askPlanner{}}})})
+	var me MeAnswer
+	getJSON(t, base+"/api/me", http.StatusOK, &me)
+	var why []string
+	for _, tm := range me.Teams {
+		why = append(why, tm.Label+":"+strings.Join(tm.Why, "+"))
+	}
+	expect(t, slices.Contains(why, "payments:"+fleet.WhyContractDRI) && slices.Contains(why, "billing:"+fleet.WhyContractContact), "/api/me teams %v", why)
+	for _, id := range []string{"1", "2"} {
+		postJSON(t, base+"/api/block/drafts/withdraw", BlockDraftWithdrawInput{ID: id}, http.StatusForbidden, nil)
+	}
+	expect(t, len(st.closed) == 0, "a contract-named person withdrew a team's draft: %+v", st.closed)
+	for _, team := range []string{"payments", "billing"} {
+		var a facts.Answer
+		getJSON(t, base+"/api/facts?keys=person.may&object="+team+"|remove", http.StatusOK, &a)
+		expect(t, len(a.Facts) == 1 && len(a.Facts[0].Rows) == 1 && strings.Contains(a.Facts[0].Rows[0], "allowed=false"), "person.may %s = %+v", team, a.Facts)
 	}
 }

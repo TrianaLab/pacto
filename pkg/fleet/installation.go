@@ -92,6 +92,10 @@ type InstallationDeclared struct {
 	// policies (the Cilium network policy API served), so a default-deny
 	// environment reaches an external dependency with no cidrs through it.
 	FQDNEgress bool
+	// FromCluster is whether the detection was read from the cluster (a
+	// k8s: detection), never a file on the caller's machine: only then does
+	// Trust raise a key it lists to the release signer (sec-c SEC-C3-AGENT-04).
+	FromCluster bool
 }
 
 // InstallationScanMaxAge is the scan age the installation cfg reads

@@ -252,3 +252,16 @@ func TestDetectionCopiesProviderConfigs(t *testing.T) {
 		t.Errorf("nothing read = %+v", col.ProviderConfigs)
 	}
 }
+
+// TestDetectionFromCluster (sec-c SEC-C3-AGENT-04): only a Result read from
+// the operator's ConfigMap is the cluster's; a file's never is, whatever it
+// holds.
+func TestDetectionFromCluster(t *testing.T) {
+	data := detectionJSON(t, detectionNow, detect.Complete)
+	if res, _ := k8sDetection(detectionConfigMap(data, true, detect.FieldManager)).Read(t.Context()); !res.FromCluster {
+		t.Error("the operator's ConfigMap read is not the cluster's")
+	}
+	if res, st := NewDetectionFileSource("detection", writeDetection(t, data), clockAt(detectionNow)).Read(t.Context()); res.FromCluster || st.Status != fleet.SourceAvailable {
+		t.Errorf("a detection file read as the cluster's: %+v", st)
+	}
+}

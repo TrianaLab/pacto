@@ -857,6 +857,18 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: BlockPublisherNotTrusted
+  - name: caller file raises no release signer
+    kinds: [source, offering]
+    fixture: ""
+    input: "pacto block publish signed with an agent's key (--sign-key) that only a file on the caller's machine lists in blocks.publishers, --trust-file or a detection file --detected names, and no --on-behalf-of: the key names no person, so the publish is a draft that must name one (ArgumentInvalid at on_behalf_of), never a published Ref; the same advertisement read from the cluster (--detected k8s:<ns>/<name>) publishes (sec-c SEC-C3-AGENT-01, SEC-C3-AGENT-04: TestBlockSourceApplierOverlapCLI, TestBlockSignerRaisesOnlyTheClusterAdvertisement)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    publish: ArgumentInvalid
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: golden path upgrade conflict
     kinds: [golden-path]
     fixture: ""

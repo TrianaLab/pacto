@@ -3,6 +3,7 @@ package facts_test
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
@@ -65,5 +66,30 @@ func auditUnknownAndRefused(t *testing.T, in facts.Input, get func(k, obj string
 	}
 	if !facts.ReadsLive("audit.events") || !facts.ReadsLive("audit.events.ok") {
 		t.Error("the Audit log's figures read Live")
+	}
+}
+
+// TestManyBoundsTheAuditLog (sec-c SEC-C3-WEB-01): a fact read is no
+// unbounded read of the Audit log. rows -1 lists at most MaxRows events,
+// with Total counting them all and More set, and a key asked twice (256
+// copies of audit.events) is refused before any read, so one request cannot
+// multiply the answer.
+func TestManyBoundsTheAuditLog(t *testing.T) {
+	in, _, _ := everyKeyFleet(t)
+	reads := 0
+	events := make([]facts.AuditEvent, facts.MaxRows+5000)
+	for i := range events {
+		events[i] = facts.AuditEvent{ID: "r/a@" + strconv.Itoa(i), Group: "pub"}
+	}
+	in.Live.AuditEvents = func(string) ([]facts.AuditEvent, bool, error) { reads++; return events, true, nil }
+	for _, rows := range []int{-1, facts.MaxRows + 1} {
+		out, err := facts.Many(in, []string{"audit.events"}, facts.Scope{}, 0, rows)
+		if err != nil || len(out) != 1 || len(out[0].Rows) != facts.MaxRows || out[0].Total != len(events) || !out[0].More {
+			t.Fatalf("rows %d: %d rows of %d, more %v, %v", rows, len(out[0].Rows), out[0].Total, out[0].More, err)
+		}
+	}
+	reads = 0
+	if out, err := facts.Many(in, slices.Repeat([]string{"audit.events"}, facts.MaxKeys), facts.Scope{}, 0, -1); err == nil || out != nil || reads > 1 {
+		t.Fatalf("256 copies of audit.events answered %d facts over %d reads: %v", len(out), reads, err)
 	}
 }
