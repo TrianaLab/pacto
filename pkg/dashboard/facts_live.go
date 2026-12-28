@@ -43,6 +43,7 @@ var (
 // opens are one answer. A reader this dashboard has no source for stays nil:
 // its facts answer unknown.
 func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
+	ctx = withListsMemo(ctx) // one listing of the delivery lists for every reader below
 	l := &facts.Live{}
 	me := s.personSelf(ctx, q)
 	l.Caller = me.caller

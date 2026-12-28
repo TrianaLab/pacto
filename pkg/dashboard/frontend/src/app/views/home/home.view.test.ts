@@ -107,7 +107,7 @@ describe('Home', () => {
   it('fills the tiles, the answer and the rail from the server', async () => {
     const svc = (total: number) => ({ total, known: true, rows: [], unit: 'service' });
     // services is the declared and inferred services in scope (RC12), the outside systems their own figure
-    serveFacts({ services: svc(12), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3), match: { total: 0, known: true, rows: [], unit: 'percent', value: 87 }, complete: { total: 0, known: true, rows: [], unit: 'percent', value: 40 } });
+    serveFacts({ services: svc(12), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3), 'services.error': svc(1), 'services.warning': svc(2), match: { total: 0, known: true, rows: [], unit: 'percent', value: 87 }, complete: { total: 0, known: true, rows: [], unit: 'percent', value: 40 } });
     const items = [{ fixKey: 'checks:orders:runtime', severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
     await settle();
@@ -123,7 +123,7 @@ describe('Home', () => {
     const svcs = new URLSearchParams(document.querySelector('#tiles .kf-r a.kf-f')!.getAttribute('href')!.split('?')[1]);
     expect([svcs.get('from'), svcs.get('fl')]).toEqual(['#/', 'Home']);
     expect(document.querySelector('#tiles .tile, #att-row'), 'no Problems figure: the to do list and the answer already count them').toBeNull();
-    expect(document.querySelector('#answer')?.textContent).toMatch(/^1 error and 2 warnings are open/);
+    expect(document.querySelector('#answer')?.textContent).toMatch(/^1 service has an error and 2 services a warning/);
     // the problems beside the drawing
     expect(document.querySelector('#me-queue .mq-t b')?.textContent).toBe('orders');
   });

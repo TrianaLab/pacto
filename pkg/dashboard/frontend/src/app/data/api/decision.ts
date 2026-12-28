@@ -310,7 +310,9 @@ const targetRows = (f: Served) => (f?.state === 'known' ? f.rows : null)?.map((r
 export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHistory | null, more: { life?: DeliveryLifecycle | null; progress?: DeliveryProgress | null; status?: Resolved | null; ev?: Served; tg?: Served } = {}): StageM {
   const rows = (env.environments ?? []).filter((r) => r.service === svc && r.environment === envName);
   const ev = evalOf(more.ev);
-  const running = ev?.running ?? '';
+  // what runs here: the step's own versions, else the served status record's (status.perEnv version=, the one read
+  // service.versionStates names), so the header never says "a version Pacto cannot name" beside a ladder naming it (R17-02)
+  const running = ev?.running || more.status?.running || '';
   const targets = targetRows(more.tg)?.map((r): StageTarget => {
     const i = LEVELS.indexOf(r.level ?? '');
     return { label: `${r.cluster || r.ns} · ${r.stage}`, sub: r.why || (more.status ? statusSaid(more.status, r.version || '') : `${r.version || 'a version Pacto cannot name'}: its status is still read`), tone: r.tone, ns: r.ns, stage: r.stage, level: i >= 0 ? r.level : '' };

@@ -381,7 +381,7 @@ func TestDecideFailNamesIDs(t *testing.T) {
 
 func TestDecideExceptionCovers(t *testing.T) {
 	e := one(gateImage(cve1))
-	if d := Decide(e, SeverityHigh, opts, []Exception{{ID: "CVE-2026-0001", Until: now.Add(24 * time.Hour), Signer: "alice"}}); d.Result != ResultPass {
+	if d := Decide(e, SeverityHigh, opts, []Exception{{ID: "CVE-2026-0001", Until: now.Add(24 * time.Hour), Signer: "alice"}}); d.Result != ResultPass || !strings.HasPrefix(d.Message, "passes by exception: ") || !strings.Contains(d.Message, "CVE-2026-0001") {
 		t.Errorf("signed exception = %+v", d)
 	}
 	if d := Decide(e, SeverityHigh, opts, []Exception{{ID: "CVE-2026-0001", Until: now.Add(24 * time.Hour)}}); d.Result != ResultFail {

@@ -1,0 +1,237 @@
+[
+ {
+  "id": "todo.view=sum",
+  "kind": "sum",
+  "key": "todo.view",
+  "parts": [
+   "todo.decide",
+   "todo.fix",
+   "todo.review"
+  ],
+  "on": "view",
+  "says": "the To do is its Decide, Fix and Review"
+ },
+ {
+  "id": "todo.own=sum",
+  "kind": "sum",
+  "key": "todo.own",
+  "parts": [
+   "todo.own.decide",
+   "todo.own.fix",
+   "todo.own.review"
+  ],
+  "on": "person",
+  "says": "your To do is its Decide, Fix and Review"
+ },
+ {
+  "id": "services=sum",
+  "kind": "sum",
+  "key": "services",
+  "parts": [
+   "services.declared",
+   "services.inferred"
+  ],
+  "on": "view",
+  "says": "the services are the declared and the inferred ones"
+ },
+ {
+  "id": "services.problem=sum",
+  "kind": "sum",
+  "key": "services.problem",
+  "parts": [
+   "services.error",
+   "services.warning"
+  ],
+  "on": "view",
+  "says": "a service with a problem has an error or a warning at worst, never both"
+ },
+ {
+  "id": "offerings.declared=sum",
+  "kind": "sum",
+  "key": "offerings.declared",
+  "parts": [
+   "offerings.requestable",
+   "offerings.unavailable"
+  ],
+  "on": "person",
+  "says": "the declared offerings are the ones you can add and the ones you cannot"
+ },
+ {
+  "id": "offerings.notAvailable=sum",
+  "kind": "sum",
+  "key": "offerings.notAvailable",
+  "parts": [
+   "offerings.unavailable",
+   "offerings.found"
+  ],
+  "on": "person",
+  "says": "Not available to you is the declared ones you cannot add and what Pacto found running"
+ },
+ {
+  "id": "offerings.all=sum",
+  "kind": "sum",
+  "key": "offerings.all",
+  "parts": [
+   "offerings.requestable",
+   "offerings.notAvailable"
+  ],
+  "on": "person",
+  "says": "the catalog is what you can add and what you cannot"
+ },
+ {
+  "id": "audit.events=sum",
+  "kind": "sum",
+  "key": "audit.events",
+  "parts": [
+   "audit.events.pub",
+   "audit.events.ok",
+   "audit.events.warn",
+   "audit.events.err",
+   "audit.events.neutral"
+  ],
+  "on": "audit",
+  "says": "the Audit log's legend adds up to its heading"
+ },
+ {
+  "id": "cve.affected=sum",
+  "kind": "sum",
+  "key": "cve.affected",
+  "parts": [
+   "cve.production",
+   "cve.runningElsewhere",
+   "cve.idle"
+  ],
+  "on": "advisory",
+  "says": "the services an advisory affects run in production, run elsewhere or run nowhere"
+ },
+ {
+  "id": "todo.fix\u003cproblems.open",
+  "kind": "subset",
+  "key": "problems.open",
+  "parts": [
+   "todo.fix"
+  ],
+  "on": "view",
+  "says": "every problem you are asked to fix is an open problem"
+ },
+ {
+  "id": "todo.own\u003ctodo.view",
+  "kind": "subset",
+  "key": "todo.view",
+  "parts": [
+   "todo.own"
+  ],
+  "on": "person",
+  "says": "your own To do is part of the To do of every team"
+ },
+ {
+  "id": "metric.leadTime\u003cmetric.promotions",
+  "kind": "share",
+  "key": "metric.promotions",
+  "parts": [
+   "metric.leadTime"
+  ],
+  "on": "view",
+  "says": "the lead time is taken over the promotions that measured one, said as a share of all of them"
+ },
+ {
+  "id": "problems.open=\u003etodo.fix",
+  "kind": "reason",
+  "key": "problems.open",
+  "parts": [
+   "todo.fix"
+  ],
+  "on": "view",
+  "says": "a problem in Problems is a To do of its reader, or one its owners fix, said with who they are"
+ },
+ {
+  "id": "service.versionStates=\u003estatus.perEnv",
+  "kind": "names",
+  "key": "service.versionStates",
+  "parts": [
+   "status.perEnv"
+  ],
+  "on": "service",
+  "says": "the version a service runs in an environment is the one its status there names"
+ },
+ {
+  "id": "environment.attention=\u003eopens",
+  "kind": "opens",
+  "key": "environment.attention",
+  "parts": [
+   "delivery.stages"
+  ],
+  "on": "environment",
+  "says": "the Stages to look at in an environment are Stages there, and a link to every one of them"
+ },
+ {
+  "id": "findings.open~preview",
+  "kind": "unmoved",
+  "key": "findings.open",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "view",
+  "says": "a preview never changes the open findings of what runs live"
+ },
+ {
+  "id": "problems.open~preview",
+  "kind": "unmoved",
+  "key": "problems.open",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "view",
+  "says": "a preview never changes the open problems of what runs live"
+ },
+ {
+  "id": "services.problem~preview",
+  "kind": "unmoved",
+  "key": "services.problem",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "view",
+  "says": "a preview never changes which live services have a problem"
+ },
+ {
+  "id": "todo.fix~preview",
+  "kind": "unmoved",
+  "key": "todo.fix",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "view",
+  "says": "a preview never adds a live problem to fix"
+ },
+ {
+  "id": "status.perEnv~preview",
+  "kind": "unmoved",
+  "key": "status.perEnv",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "service",
+  "says": "a preview never changes the status of a live environment"
+ },
+ {
+  "id": "service.versionStates~preview",
+  "kind": "unmoved",
+  "key": "service.versionStates",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "service",
+  "says": "a preview never changes what runs in a live environment"
+ },
+ {
+  "id": "service.claims=oneword",
+  "kind": "oneword",
+  "key": "service.claims",
+  "parts": [
+   "service.claims"
+  ],
+  "on": "service",
+  "says": "a request reads one state word on the Requests list, its page and its service's page"
+ }
+]

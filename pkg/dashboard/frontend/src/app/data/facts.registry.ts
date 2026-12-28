@@ -62,6 +62,7 @@ export const REGISTRY = {
   'services': { served: true, scope: 'view', order: 0, read: 'facts', what: 'services in scope, declared and inferred: a team\'s, a domain\'s, a cluster\'s and an environment\'s services in their scope (object: a search, part of a name; the Show filter of a list is the key it lists, services, services.problem or services.inferred)', parts: ['services.declared', 'services.inferred'] },
   'services.declared': { served: true, scope: 'view', order: 1, read: 'facts', what: 'services with a contract' },
   'services.inferred': { served: true, scope: 'view', order: 2, read: 'facts', what: 'services Pacto found running with no contract (object: a search, part of a name)' },
+  'services.unowned': { served: true, scope: 'fleet', read: 'facts', what: 'services no revision declares an owner of (the No owner lens)' },
   'services.external': { served: true, scope: 'view', order: 3, read: 'facts', what: 'outside systems the services call' },
   // a service counts once at its worst open finding (the map's node mark), so a header, a filter and a plate agree
   'services.error': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is an error' },
@@ -102,6 +103,7 @@ export const REGISTRY = {
   // ── security ──
   'cve.consumers': { served: true, scope: 'object', read: 'facts', what: 'services that consume an affected revision (every one drawn)' },
   'cve.missingSbom': { served: true, scope: 'object', read: 'facts', what: 'services an advisory cannot be judged on for want of an SBOM, each once' },
+  'security.unknown': { served: true, scope: 'view', read: 'facts', what: 'running services whose revision reads unknown (no SBOM or no fresh scan), never clean' },
   'sbom.missing': { served: true, scope: 'view', read: 'facts', what: 'services with no SBOM, whose exposure is unknown' },
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.registries': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log reads' },
@@ -180,10 +182,8 @@ export const REGISTRY = {
   // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
   ...BUILDER_FACTS,
 } as const satisfies Record<string, FactDef>;
-// R16: the relations between keys, declared here once: a sum is its parts over one scope (parts). The behavioural detector
-// (e2e-functional/fact-divergence.mjs) reads them through __pactoFactsSums and holds every page that draws a sum and all its
-// parts over one scope to sum == parts, so two keys that must agree are compared without a list of their own there
-(globalThis as { __pactoFactsSums?: () => [string, readonly string[]][] }).__pactoFactsSums = () => Object.entries(REGISTRY as Record<string, FactDef>).filter(([, d]) => d.parts).map(([k, d]) => [k, d.parts!]);
+// R17 rule 7: the relations between keys are the server's (pkg/facts Relations, testdata/facts-relations.json); a sum's parts
+// here are held to its declaration there (facts.registry.test.ts), and the behavioural detector reads that list itself
 export type FactKey = keyof typeof REGISTRY;
 export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 

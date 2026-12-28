@@ -216,6 +216,15 @@ func checkStepWaiting(t *testing.T, l *Live, in Input, boom error, stages []Stag
 	if rows, known, err := stepWaiting(in, Scope{Object: "main/staging>prod"}); err != nil || !known || len(rows) != 1 {
 		t.Errorf("waiting = %v %v %v", rows, known, err)
 	}
+	// under a Showing, the services that scope holds (R17-01): a read of them that fails is no answer
+	ek := entityKeys
+	entityKeys = func(*fleet.Query, fleet.EntityFilter) ([]string, error) { return nil, boom }
+	inQ := in
+	inQ.Q = fleet.NewQuery(&fleet.FleetSnapshot{})
+	if _, _, err := stepWaiting(inQ, Scope{Object: "main/staging>prod", Team: "team:x"}); err == nil {
+		t.Error("a Showing whose services could not be read is no answer")
+	}
+	entityKeys = ek
 	l.Decisions = func() ([]Decision, error) { return nil, boom }
 	if _, known, _ := stepWaiting(in, Scope{Object: "main/staging>prod"}); known {
 		t.Error("failing decisions are no answer")

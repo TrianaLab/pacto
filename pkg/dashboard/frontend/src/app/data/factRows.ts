@@ -142,11 +142,12 @@ export const callerOfRow = (r: Row): Caller => {
   return { name: v.get('name') ?? '', how: route ? `route ${route}` : '', state: inferred ? 'inferred' : toneOf('compliance.status', v.get('status')), inferred,
     ...(v.get('recon') ? { recon: v.get('recon') as Caller['recon'] } : {}), ...(v.get('domain') ? { domain: v.get('domain')! } : {}), ...(v.get('compatibility') ? { compatibility: v.get('compatibility')! } : {}) };
 };
-// a status row of status.perEnv: "<env>: published=OK delivered=Problem observed=Unknown conformant=OK" (data/status.ts words it)
+// a status row of status.perEnv: "<env>: published=OK delivered=Problem observed=Unknown conformant=OK version=1.2.0" (data/status.ts
+// words it); version: what runs there, newest first, the one read service.versionStates names (R17-02, rule 7), '' when none
 export function resolvedOf(row0: Row): Resolved {
   const [env, rest = ''] = txt(row0).split(': ');
   const part = (k: string): Tri => wordOf('status.part', new RegExp(`\\b${k}=(\\w+)`).exec(rest)?.[1], "Can't tell") as Tri;
-  return { env, published: part('published'), approved: part('approved'), delivered: part('delivered'), observed: part('observed'), conformant: part('conformant') };
+  return { env, published: part('published'), approved: part('approved'), delivered: part('delivered'), observed: part('observed'), conformant: part('conformant'), running: (/\bversion=(\S+)/.exec(rest)?.[1] ?? '').split(',').join(', ') };
 }
 // a preview row of todo.review: "preview:<environment> <ready> <seconds left> <service> <from>"; null for a row of anything
 // else. Seconds left the row does not write (or writes as no number) are unknown, never 0, which reads as expired now

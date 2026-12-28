@@ -96,3 +96,19 @@ describe('facts: a key a team narrows takes the page scope (rule 6)', () => {
     expect(Object.entries(SRC3).filter(([, s]) => /as PageScope\b/.test(s)).map(([f]) => f)).toEqual([]);
   });
 });
+
+// R17 rule 7 (related facts agree): the relations between keys are declared once, on the server (pkg/facts Relations,
+// data/testdata/facts-relations.json, written by examples/demo TestRelationsGolden). A sum the client registers is exactly
+// one the server declares: the To do rail's Decide + Fix + Review, the services' declared + inferred and every other sum a
+// surface draws with its parts, so the client never keeps a sum the server does not hold (nor drops one it does).
+import relations from './testdata/facts-relations.json' with { type: 'json' };
+describe('facts: a sum is the server\'s relation (rule 7)', () => {
+  const sums = new Map((relations as { kind: string; key: string; parts: string[] }[]).filter((r) => r.kind === 'sum').map((r) => [r.key, r.parts]));
+  const reg = REGISTRY as Record<string, { parts?: readonly string[] }>;
+  it('every sum the client registers is the server\'s, part for part', () => {
+    expect(Object.keys(reg).filter((k) => reg[k].parts).map((k) => [k, reg[k].parts]).filter(([k, p]) => JSON.stringify(sums.get(k as string)) !== JSON.stringify(p))).toEqual([]);
+  });
+  it('every server sum over keys the client registers is registered with its parts', () => {
+    expect([...sums.keys()].filter((k) => k in reg && !reg[k].parts)).toEqual([]);
+  });
+});
