@@ -378,34 +378,19 @@ describe('the catalog pages', () => {
     expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Delete offering postgresql' });
   });
 
-  it('accepts an inferred offering through the server: the plan, then a draft where the host has no signing login; a refusal shows its code', async () => {
+  // R17-12 (RC101): a found offering is offered through the offer wizard (the one flow, its environments step included):
+  // its page offers it under its one verb as a way into the wizard with it picked, and its old ?accept=1 address lands there
+  it('offers an inferred offering through the offer wizard, under its one verb, and its old address lands there', async () => {
     const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
-    declare.mockResolvedValue({ plan: { intentDigest: 'sha256:i' }, signing: { mode: 'none' }, write: { available: true } });
-    declareAccept.mockResolvedValue({ draft: true, tag: 'draft-1' });
-    show('#/build/offer/xbucket?accept=1', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
-    // the one Declare dialog (M15l services P3) opens from a shared ?accept=1 address, drawn in the Frame
-    const fr = document.createElement('div'); document.body.append(fr);
-    const frame = mount(Frame, { target: fr, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } });
+    show('#/build/offer/xbucket', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
     await settle();
-    expect(document.querySelector('.ph-actions [data-declare]')?.textContent, 'R7-16: a found offering is brought in under its one verb').toBe('Offer it');
-    expect(document.querySelector('.ph-actions .code-btn')).not.toBeNull();
-    expect(document.querySelector('.cost-sec')).toBeNull();
-    const dq = <T extends Element>(x: string) => document.querySelector<T>(`[role=dialog] ${x}`);
-    dq<HTMLButtonElement>('[data-cf-review]')!.click();
-    await settle();
-    expect(declare).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined } });
-    dq<HTMLButtonElement>('[data-cf-publish]')!.click();
-    await settle();
-    expect(declareAccept).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined }, intentDigest: 'sha256:i', mode: 'draft' });
-    await vi.waitFor(() => expect(dq('[data-cf-result]')?.textContent).toContain('draft-1'));
+    const go = document.querySelector('.ph-actions [data-offer-accept]');
+    expect(go?.textContent, 'R7-16: a found offering is brought in under its one verb').toBe('Offer it');
+    expect(go?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=found%3Axbucket');
+    expect(document.querySelector('[role=dialog]'), 'no drawer of its own').toBeNull();
     unmount(app!); app = undefined;
-    declare.mockResolvedValue({ refusal: { code: 'OwnerRequired', message: 'set the owner' }, signing: { mode: 'none' }, write: { available: true } });
     show('#/build/offer/xbucket?accept=1', { page: page(inf, null) });
-    await settle();
-    dq<HTMLButtonElement>('[data-cf-review]')!.click();
-    await settle();
-    expect(dq('[data-code="OwnerRequired"]')).not.toBeNull();
-    unmount(frame);
+    await vi.waitFor(() => expect(location.hash).toBe('#/build/new?goal=offer&step=1&use=found%3Axbucket'));
   });
 
   it('names the starter catalog as the publisher of a starter offering, and the platform\'s own of the same name replaces it (13b-2)', () => {

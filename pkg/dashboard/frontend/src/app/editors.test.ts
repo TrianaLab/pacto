@@ -140,7 +140,9 @@ describe('Build builds, Offerings consumes', () => {
   });
   it('reaches each kind\'s editor from Build: the offering\'s and the golden path\'s Build pages carry them', () => {
     const offer = [...closure('views/arrives/BuildOfferPage.svelte')], gp = [...closure('views/arrives/BuildGoldenPage.svelte')];
-    for (const c of ['views/arrives/ImplEdit.svelte', 'views/arrives/CanonEdit.svelte', 'views/arrives/AvailEdit.svelte', 'views/entity/OwnerEdit.svelte', 'kit/Declare.svelte']) expect(offer, c).toContain(c);
+    for (const c of ['views/arrives/ImplEdit.svelte', 'views/arrives/CanonEdit.svelte', 'views/arrives/AvailEdit.svelte', 'views/entity/OwnerEdit.svelte']) expect(offer, c).toContain(c);
+    // R17-12 (RC101): a found offering is offered in the offer wizard (the one flow), never a Declare drawer of its own
+    expect(offer, 'kit/Declare.svelte').not.toContain('kit/Declare.svelte');
     for (const c of ['views/arrives/Bundled.svelte', 'views/entity/OwnerEdit.svelte']) expect(gp, c).toContain(c);
   });
 });
