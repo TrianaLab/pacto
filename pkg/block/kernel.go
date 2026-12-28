@@ -254,7 +254,11 @@ type Plan struct {
 	// not make (pkg/prereq), each with every field a person reads; each is
 	// a note too.
 	Prerequisites []prereq.Finding
-	IntentDigest  string
+	// Resolves are the published head's prerequisites, by the same rule
+	// over the same environments, that this plan no longer has: what the
+	// change resolves, the one source of every "resolved by this change".
+	Resolves     []prereq.Finding
+	IntentDigest string
 	// BaseDigest is the head digest of the block's repository at plan time
 	// ("" for a new block); IntentDigest binds it, and publish compares it.
 	BaseDigest string

@@ -32,12 +32,29 @@ func (k *Kernel) prerequisites(ctx context.Context, p *Plan, gw gatewayRead) {
 	}
 	c, fsys := declaredContract(*p), planFS(*p)
 	svc := serviceName(*p, c)
-	for _, f := range prereq.Of(c, fsys, prereq.Input{Service: svc, Owner: c.Service.Owner.Team, Environments: gw.envs, Gateways: gw.read}) {
-		if f.Code == refusal.GatewayNotRunning && gw.apart[f.Block] {
-			continue
+	of := func(c *contract.Contract, fsys fstest.MapFS, gw gatewayRead) []prereq.Finding {
+		var out []prereq.Finding
+		for _, f := range prereq.Of(c, fsys, prereq.Input{Service: svc, Owner: c.Service.Owner.Team, Environments: gw.envs, Gateways: gw.read}) {
+			if f.Code != refusal.GatewayNotRunning || !gw.apart[f.Block] {
+				out = append(out, f)
+			}
 		}
+		return out
+	}
+	for _, f := range of(c, fsys, gw) {
 		p.Prerequisites = append(p.Prerequisites, f)
 		p.Notes = append(p.Notes, Note{Code: f.Code, Path: "configurations." + f.Block, Message: f.Text, Next: f.Fix})
+	}
+	// R17-08 (RC64): what the change resolves is the plan's own answer: the published head's findings, by the same rule
+	// over the same environments (the gateways its own routes name, read the same way), that the planned revision no longer
+	// has. A finding the plan still has is never resolved by it
+	if hc, hfs := k.headBundle(ctx, *p); hc != nil {
+		hp := Plan{Kind: p.Kind, Name: p.Name, Change: p.Change, Declarations: hfs[contractFile].Data}
+		for _, f := range of(hc, hfs, k.gateways(ctx, hp)) {
+			if !slices.ContainsFunc(p.Prerequisites, func(x prereq.Finding) bool { return x.ID == f.ID }) {
+				p.Resolves = append(p.Resolves, f)
+			}
+		}
 	}
 	p.Notes = append(p.Notes, k.reviewNotes(ctx, *p, c, fsys, svc, gw.envs)...)
 }
@@ -120,19 +137,26 @@ func newDataBlockNotes(c *contract.Contract, cfg contract.Configuration, refs va
 // headContract is the contract published at the head of p's repository,
 // nil for a new block or one that does not read.
 func (k *Kernel) headContract(ctx context.Context, p Plan) *contract.Contract {
+	c, _ := k.headBundle(ctx, p)
+	return c
+}
+
+// headBundle is the contract and files of the published head of the block
+// p plans; nil when there is none or it does not read.
+func (k *Kernel) headBundle(ctx context.Context, p Plan) (*contract.Contract, fstest.MapFS) {
 	head, r := k.head(ctx, p.Change)
 	if r != nil || head == "" {
-		return nil
+		return nil, nil
 	}
 	b, r := k.resolve(ctx, Ref{Repo: k.repoOf(ctx, p.Change), Digest: head})
 	if r != nil {
-		return nil
+		return nil, nil
 	}
 	c, err := contract.Parse(bytes.NewReader(b.Files[contractFile]))
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	return c
+	return c, filesFS(b.Files)
 }
 
 // configurationOf is c's configuration name; false when c (nil: none) has

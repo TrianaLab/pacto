@@ -391,7 +391,9 @@ export function followsWords(m: PlatformMap): string | null {
   if (!def) return 'No order of environments is set for every new service: it follows the one its team, domain or label has, and none otherwise.';
   const l = m.ladders.find((x) => x.id === def || x.name === def);
   const envs = (l?.path ?? []).map((id) => m.rungs.find((r) => r.id === id)?.name ?? id);
-  return `After you publish, its versions move through ${envs.length ? envs.join(', then ') : `the environments in the order named ${def}`}.${other ? ' A team, domain or label can have an order of its own.' : ''}`;
+  // R17-08 (RC64): the same delivery the Review says (attention.svelte.ts deliverWords): publishing a new service delivers
+  // nothing; once its owner chooses where it runs, its versions follow this order
+  return `Publishing delivers nothing: once you choose where it runs, its versions move through ${envs.length ? envs.join(', then ') : `the environments in the order named ${def}`}.${other ? ' A team, domain or label can have an order of its own.' : ''}`;
 }
 // The published gate blocks a ladder step names, by block name, as the gate type the Stages draw them as (a progressive
 // block is drawn as waves, a vulnerability block as vuln, an approval as person): a step that names a block opens its gate

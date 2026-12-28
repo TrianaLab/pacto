@@ -71,7 +71,7 @@
   import LogView from '../../kit/LogView.svelte';
   import { attention, nextOf } from '../../data/attention.svelte.ts';
   import { nextSteps, deliverOf } from './review.ts';
-  import { prereqOf, resolvedBy, askTeam, type Prereq } from '../../data/prereq.ts';
+  import { prereqOf, askTeam, type Prereq } from '../../data/prereq.ts';
   import { fromServer, type Act as Action, type Said } from '../../data/served.ts';
   import type { Step } from '../../kit/readiness.ts';
   import { newestFirst, acceptsOf } from '../../data/versions.ts';
@@ -506,7 +506,9 @@
   $effect(() => { const s = scope; let on = true; void live.tick; untrack(() => { pubPre = []; if (s) void prereqsFor(s, { envs: [], delivered: true }).then((x) => { if (on) pubPre = x; }, () => {}); }); return () => { on = false; }; });
   // the service's own plan answers its prerequisites; until it does (no plan yet, or a refusal), nothing is resolved
   const svcPlanned = $derived(planned.some((p) => p.kind === 'service'));
-  const resolved = $derived(svcPlanned ? resolvedBy(pubPre, prereqs) : []);
+  // R17-08 (RC64): what this change resolves is the plan's own answer (plan.resolves: the published head's findings, by the
+  // same rule over the environments the plan judged, that the planned revision no longer has), never a diff of two reads
+  const resolved = $derived(planned.flatMap((p) => p.resolves ?? []).map((f) => ({ ...prereqOf(f), state: 'resolved' as const })));
   // what a selected block needs: the plan's answer once the change is planned, else the published version's
   const blockPre = $derived(svcPlanned ? prereqs : pubPre);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)

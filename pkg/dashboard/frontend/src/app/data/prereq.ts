@@ -9,7 +9,7 @@ import { copyRaw, toast } from '../ui.svelte.ts';
 // A prerequisite as the server answers it (pkg/prereq Finding, components['schemas']['Prereq.Finding']): its code, words,
 // owning team (teamKind: the page that reaches them), the request to send, the environments it holds in (envs, served as a
 // list: none for every one) and its stable id (code:block:env:host), with,
-// client-side, its state (open while the blocks need it, resolved once a draft no longer does, resolvedBy) and the page of
+// client-side, its state (open while the blocks need it, resolved once the plan says the change resolves it, plan.resolves) and the page of
 // the team that owns the next step
 export type Served = { id: string; code: string; block: string; envs?: string[] | null; host?: string; text: string; fix: string; solved: string; short: string; team: string; teamKind: string; who: string; action: string; request: string; use?: { block: string; host: string } };
 export type Prereq = Served & { state: 'open' | 'resolved'; href: string };
@@ -21,9 +21,6 @@ export const prereqSaid = (x: Pick<Prereq, 'state'>) => (x.state === 'open' ? { 
 // code so a reader sees a name to type, never a code to decode
 export const envParts = (t: string) => t.split(/\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)\b/);
 
-// the findings of before that after no longer has, resolved: what a draft fixes, said beside what stays open
-export const resolvedBy = (before: readonly Prereq[], after: readonly Prereq[]): Prereq[] =>
-  before.filter((p) => !after.some((q) => q.id === p.id)).map((p) => ({ ...p, state: 'resolved' as const }));
 // what a result line carries: the open to-dos by name ('open to-dos: DNS record, certificate'), '' with none; named, never
 // counted (convergence round 2, item 17)
 // openPrereq: a prerequisite still open (the to-do lists and the counts read it here)

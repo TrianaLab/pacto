@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { prereqOf, prereqSaid, resolvedBy, openSaid, envParts, askTeam, type Served } from './prereq.ts';
+import { prereqOf, prereqSaid, openSaid, envParts, askTeam, type Served } from './prereq.ts';
 import { readPrereqs, type ServedRoute } from './api/databox.ts';
 import { api } from '../../lib/api.ts';
 import { ui } from '../ui.svelte.ts';
@@ -20,9 +20,9 @@ describe('a served prerequisite (R15-fields)', () => {
     expect(prereqSaid(before[0])).toEqual({ open: true, tone: 'warn', word: 'Open' });
     expect(prereqSaid({ state: 'resolved' }).word).toBe('Resolved');
   });
-  it('a draft that drops a finding resolves it, by the served id; the count says only what stays open', () => {
+  it('a finding the plan resolves (served plan.resolves) is resolved; the count says only what stays open', () => {
     const after = before.slice(1);
-    const res = resolvedBy(before, after);
+    const res = before.slice(0, 1).map((p) => ({ ...p, state: 'resolved' as const }));
     expect(res.map((p) => [p.code, p.state])).toEqual([['GatewayCertMissing', 'resolved']]);
     expect(openSaid([...after, ...res])).toBe('open to-dos: edge-gateway not running in test and prod yet, no DNS record for db.example.io yet');
     expect(openSaid([after[0]])).toBe('open to-do: edge-gateway not running in test and prod yet');

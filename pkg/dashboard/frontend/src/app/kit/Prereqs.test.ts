@@ -3,7 +3,7 @@
 import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import Prereqs from './Prereqs.svelte';
-import { prereqOf, resolvedBy } from '../data/prereq.ts';
+import { prereqOf } from '../data/prereq.ts';
 
 let app: ReturnType<typeof mount> | null = null;
 afterEach(() => { if (app) unmount(app); app = null; document.body.innerHTML = ''; });
@@ -29,7 +29,7 @@ it('draws the open finding with its team, its request and the fix Pacto can make
 });
 
 it('a resolved finding draws no action', () => {
-  app = mount(Prereqs, { target: document.body, props: { ps: resolvedBy(ps, []) } }); flushSync();
+  app = mount(Prereqs, { target: document.body, props: { ps: ps.map((p) => ({ ...p, state: 'resolved' as const })) } }); flushSync();
   expect(document.querySelector('[data-prereq-state]')?.getAttribute('data-prereq-state')).toBe('resolved');
   expect(document.querySelector('[data-prereq-request]')).toBeNull();
 });

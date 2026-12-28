@@ -3355,6 +3355,8 @@ export interface components {
             render?: {
                 [key: string]: unknown;
             }[] | null;
+            /** @description For a service: the published head's prerequisites, by the same rule over the same environments, that this plan no longer has: what the change resolves */
+            resolves?: components["schemas"]["Prereq.Finding"][] | null;
             /** @description For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against */
             scopes?: components["schemas"]["Block.SourceScopes"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
@@ -6095,6 +6097,8 @@ export interface components {
             render?: {
                 [key: string]: unknown;
             }[] | null;
+            /** @description For a service: the published head's prerequisites, by the same rule over the same environments, that this plan no longer has: what the change resolves */
+            resolves?: components["schemas"]["Prereq.Finding"][] | null;
             /** @description For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against */
             scopes?: components["schemas"]["Block.SourceScopes"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
