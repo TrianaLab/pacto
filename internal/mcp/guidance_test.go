@@ -55,7 +55,7 @@ func TestCapabilitiesSayWritesInOneSentence(t *testing.T) {
 	// writes is false beside registry null (unified audit R6-38)
 	caps := capabilitiesOf(t, Authoring{}, defaultModes())
 	got, _ := caps["writesSummary"].(string)
-	for _, want := range []string{"You may write nothing", "you may not propose or cancel delivery operations", "no registry"} {
+	for _, want := range []string{"You may write block drafts a person accepts, once a call names the registry", "you may not propose or cancel delivery operations", "no registry"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("writesSummary lacks %q: %s", want, got)
 		}

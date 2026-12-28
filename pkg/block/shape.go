@@ -2,7 +2,6 @@ package block
 
 import (
 	"cmp"
-	"encoding/json"
 	"maps"
 	"regexp"
 	"slices"
@@ -32,11 +31,34 @@ func shapeOf(spec KindSpec, c Change) *refusal.Refusal {
 		if key == previewEnvironmentsKey && c.Preview != "" {
 			continue // a preview's own environment is preview metadata, on every start a preview runs (cold test r13 B4)
 		}
+		if len(spec.EditPaths) == 0 {
+			return asValues(refusal.New(refusal.ArgumentInvalid, "edit."+key, editPathsWhy(spec)), c)
+		}
 		if !slices.ContainsFunc(spec.EditPaths, func(p string) bool { return pathMatches(p, key) }) {
 			return withoutKey(refusal.New(refusal.ArgumentInvalid, "edit."+key, editPathsWhy(spec)), spec, c, key)
 		}
 	}
 	return nil
+}
+
+// asValues is r, the refusal of a set path on a kind whose change is its
+// whole document (no edit paths), with its next step the caller's own call
+// with every --set moved into the document --values-json carries, each at
+// its dotted path (unified audit R16-13, RC18): one step to the form the
+// kind takes, never one dropped --set per round trip.
+func asValues(r *refusal.Refusal, c Change) *refusal.Refusal {
+	e := *c.Edit
+	e.Values = maps.Clone(e.Values)
+	if e.Values == nil {
+		e.Values = map[string]any{}
+	}
+	for _, key := range slices.Sorted(maps.Keys(e.Set)) {
+		setDotted(e.Values, key, e.Set[key])
+	}
+	e.Set = nil
+	c.Edit = &e
+	call := CallOf(c, nil)
+	return r.Corrects(call.CLI, call.MCP)
 }
 
 // withoutKey is r, the refusal of key, a set path the kind does not list,
@@ -105,16 +127,17 @@ func elsewhere(r *refusal.Refusal, c Change, key string, value any) *refusal.Ref
 			return r.Corrects(call.CLI, call.MCP)
 		}
 	}
-	ref := string(c.Kind) + "/" + cmp.Or(c.Name, "<name>")
-	mcp, _ := json.Marshal(map[string]string{"ref": ref, "detail": "schema", "registry": registry})
-	return r.Corrects("pacto block get "+shellQuote(ref)+" --detail schema --registry "+registry,
-		"pacto_block_get "+strings.NewReplacer(`\u003c`, "<", `\u003e`, ">").Replace(string(mcp)))
+	// the kind's schema, which lists every field it takes and reads for a
+	// block not yet published too: never kind/name, NotFound until the
+	// first publish (unified audit R16-13)
+	cli, mcp := SchemaRead(c.Kind, registry)
+	return r.Corrects(cli, mcp)
 }
 
 // editPathsWhy names the paths a kind's change sets, or that it sets none.
 func editPathsWhy(spec KindSpec) string {
 	if len(spec.EditPaths) == 0 {
-		return A(spec.Kind) + " block takes no edit paths: set its values instead"
+		return A(spec.Kind) + " block takes its whole document as values, not edit paths: the next step plans every field you set as one values document"
 	}
 	why := A(spec.Kind) + " change sets only " + strings.Join(spec.EditPaths, ", ")
 	if spec.Kind == KindLadder {

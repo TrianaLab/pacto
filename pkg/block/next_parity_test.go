@@ -32,8 +32,8 @@ func TestEveryCorrectedNextIsOneTypedCall(t *testing.T) {
 				p := Plan{Refusals: []refusal.Refusal{*refusal.New(code, path, "securityGroups").WithType(typ)}}
 				corrected(c, &p, nil)
 				got := p.Refusals[0]
-				if !got.Corrected {
-					continue
+				if want, _ := SchemaRead(c.Kind, c.Registry); !got.Corrected || got.CLI == want {
+					continue // a correction that sets nothing new reads the kind's fields (R16-13)
 				}
 				checked++
 				cli, mcp := cliArgs(t, got.CLI), mcpArgs(t, got.MCP)
@@ -138,4 +138,27 @@ func shellWords(s string) []string {
 		out = append(out, w.String())
 	}
 	return out
+}
+
+// TestAValueTheCheckRefusedIsCorrected (unified audit R16-13): a value of
+// a document the check refused ArgumentInvalid with the catalog's words is
+// the caller's call with it set, and a correction that sets nothing the
+// call does not hold is never the refused call again: it reads the kind's
+// fields.
+func TestAValueTheCheckRefusedIsCorrected(t *testing.T) {
+	e, _ := refusal.Lookup(refusal.ArgumentInvalid)
+	c := Change{Kind: KindSource, Name: "s", Registry: "reg.io/acme", Edit: &Edit{Values: map[string]any{}}}
+	p := Plan{Refusals: []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "values.type", "no source type")}}
+	p.Refusals[0].CLI = e.Next
+	corrected(c, &p, nil)
+	if got := p.Refusals[0].CLI; got != `pacto block plan source/s --values-json '{"type":"<value>"}' --registry reg.io/acme` {
+		t.Errorf("corrected: %s", got)
+	}
+	c.Edit.Values = map[string]any{"type": ValuePlaceholder}
+	p = Plan{Refusals: []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "values.type", "no source type")}}
+	p.Refusals[0].CLI = e.Next
+	corrected(c, &p, nil)
+	if want, _ := SchemaRead(KindSource, "reg.io/acme"); p.Refusals[0].CLI != want {
+		t.Errorf("the refused call again: %s", p.Refusals[0].CLI)
+	}
 }

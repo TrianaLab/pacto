@@ -228,7 +228,7 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
     pacto block plan golden-path/&lt;name&gt; --start inferred:&lt;template&gt; --backstage-url &lt;url&gt; --registry &lt;registry&gt;
 
   Offer infrastructure to teams as an offering (level 2, offering):
-    pacto block plan offering/&lt;name&gt; --implements <interface ref> --set adapter=<adapter ref> --registry &lt;registry&gt;
+    pacto block plan offering/&lt;name&gt; --implements <interface ref> --set adapter=<adapter ref> --owner &lt;team&gt; --registry &lt;registry&gt;
 
   Set an offering's platform values (level 2, offering):
     pacto block plan offering/&lt;name&gt; --set adapterValues.<platform field>=&lt;value&gt; --set adapters.&lt;env&gt;.values.<platform field>=&lt;value&gt; --registry &lt;registry&gt;

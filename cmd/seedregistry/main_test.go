@@ -96,6 +96,7 @@ func checkUsage(t *testing.T, usage string) {
 	checkTasksAgreeOnMCP(t, m[1], cs, ran)
 	checkNextStepsRun(t, m[1], cs)
 	checkRefusalNextsRun(t, m[1])
+	checkEveryNextConverges(t, m[1], cs)
 	checkEveryKindSchemaReads(t, cs, m[1])
 	checkPlanAndTestShareTheResolver(t, m[1])
 	checkOneDraftPerIntent(t, m[1], agentKey[1], cs)

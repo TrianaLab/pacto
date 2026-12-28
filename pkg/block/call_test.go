@@ -28,6 +28,14 @@ func TestCorrectedNextIsTheCallersOwnCall(t *testing.T) {
 			}
 			continue
 		}
+		if code == refusal.SchemaFileMissing {
+			// the package lacks the schema, so no value fixes it: the next
+			// step reads what the block takes (unified audit R16-13)
+			if got.CLI != "pacto block get ladder/main --detail input_schema" {
+				t.Errorf("%s: %+v", code, got)
+			}
+			continue
+		}
 		if code == refusal.ParameterSensitive {
 			// a literal on a sensitive field reads a Secret reference the
 			// person names, never the literal nor <redacted> (R12-34)

@@ -102,3 +102,55 @@ func (r *Refusal) FlagValue(flag string) string {
 	}
 	return ""
 }
+
+// ShellWords splits a command line as a POSIX shell does for the lines
+// block.CallOf, the task index and the help print, the inverse of ShellQuote: fields apart by blanks, a
+// single-quoted run kept whole, a backslash at a line's end joining lines.
+// A next step is read back through it to carry the caller's flags.
+func ShellWords(s string) []string {
+	var out []string
+	var b strings.Builder
+	in, quoted, escaped := false, false, false
+	for _, r := range strings.ReplaceAll(s, "\\\n", " ") {
+		switch {
+		case escaped:
+			b.WriteRune(r)
+			escaped = false
+		case r == '\\' && !quoted:
+			escaped, in = true, true
+		case r == '\'':
+			quoted, in = !quoted, true
+		case !quoted && (r == ' ' || r == '\n'):
+			if in {
+				out, in = append(out, b.String()), false
+				b.Reset()
+			}
+		default:
+			b.WriteRune(r)
+			in = true
+		}
+	}
+	if in {
+		out = append(out, b.String())
+	}
+	return out
+}
+
+// ForBlock is r with the placeholders of its next steps that stand for the
+// block the caller's call named filled (unified audit R16-13, RC18): <ref>
+// is ref (kind/name or an oci:// reference) and <kind> (<service> on a
+// service) its name, on the CLI and over MCP alike. "" keeps r as it is.
+// r is changed in place and returned.
+func (r *Refusal) ForBlock(ref string) *Refusal {
+	if ref == "" {
+		return r
+	}
+	repl := []string{"<ref>", ref}
+	if kind, name, ok := strings.Cut(ref, "/"); ok && !strings.Contains(kind, ":") && name != "" && !strings.Contains(name, "/") {
+		repl = append(repl, kind+"/<"+kind+">", kind+"/"+name, kind+"/<name>", kind+"/"+name, "<"+kind+">", name)
+	}
+	rep := strings.NewReplacer(repl...)
+	r.CLI, r.MCP = rep.Replace(r.CLI), rep.Replace(r.MCP)
+	r.Agent = AgentStep(r.CLI)
+	return r
+}

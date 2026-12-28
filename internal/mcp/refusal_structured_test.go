@@ -431,8 +431,10 @@ func TestAuditedCodesPlainErrors(t *testing.T) {
 	res, _, _ = audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		return nil, nil, given
 	})(context.Background(), rawReq(`{}`), nil)
-	// It names this tool where the catalog says "the same tool".
-	if r := structuredRefusal(t, res); r.MCP != "pacto_fleet_get with a valid argument" || r.Code != given.Code || r.Path != given.Path ||
+	// It is this tool, called again, where the catalog says "the same tool
+	// with a valid argument" and the call holds no argument to drop: never
+	// prose after the call (unified audit R16-13).
+	if r := structuredRefusal(t, res); r.MCP != "pacto_fleet_get" || r.Code != given.Code || r.Path != given.Path ||
 		given.MCP != "the same tool with a valid argument" {
 		t.Fatalf("%+v", r)
 	}
@@ -501,7 +503,7 @@ func TestCallFailedSaysWhatFailed(t *testing.T) {
 		t.Fatalf("%+v %s", r, e.Meaning)
 	}
 	// A read wrote nothing: its next step is the read itself, never a plan.
-	if r.MCP != "pacto_fleet_get again: it only reads, so it wrote nothing" || strings.Contains(e.MCP, "pacto_block_plan") {
+	if r.MCP != "pacto_fleet_get" || strings.Contains(e.MCP, "pacto_block_plan") {
 		t.Fatalf("a read's next step: %q, catalog %q", r.MCP, e.MCP)
 	}
 }
