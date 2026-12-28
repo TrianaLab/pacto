@@ -3148,6 +3148,8 @@ export interface components {
             inputSchema?: {
                 [key: string]: unknown;
             };
+            /** @description With detail input_schema: the fields of the input schema that name another block (a need or a use), so no reader reads the schema's keywords */
+            inputSlots?: components["schemas"]["Schemax.Slot"][] | null;
             /** @description With detail install, for a producer: per member, whether it holds it, what installing it takes and its cloud identity, never a credential */
             install?: components["schemas"]["Block.InstallDetail"];
             /** @description The block's kind, such as service, offering or golden-path */
@@ -15509,6 +15511,29 @@ export interface components {
             required?: boolean;
             type: string;
             value: string;
+        };
+        "Schemax.Slot": {
+            /** @description The adapter key, when read from an adapter's extensions schema */
+            adapter?: string;
+            /** @description The field's description in its schema */
+            description?: string;
+            /** @description A use: each sibling field the planner fills, with the status path of the used configuration's report it reads */
+            fills?: {
+                [key: string]: string;
+            };
+            /**
+             * @description need: the value names another configuration of the same service; use: the value names another service by what it serves
+             * @enum {string}
+             */
+            kind: "need" | "use";
+            /** @description A need: the offering the named configuration provides */
+            offering?: string;
+            /** @description The field's dotted path in the schema, such as storage or ui.route */
+            path: string;
+            /** @description The parent object requires the field */
+            required?: boolean;
+            /** @description A use: the name the named service serves */
+            serves?: string;
         };
         SegmentGate: {
             /** @description The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set */

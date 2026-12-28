@@ -35,7 +35,7 @@
   import IfaceFields from './IfaceFields.svelte';
   import { adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, choiceWord, confWords, type AdapterChoice, type Binding, type Implementation } from '../../data/builder/reads.ts';
   import PlanFields from '../../kit/PlanFields.svelte';
-  import SchemaForm, { flat, valuesOf, labelOf, leaves, type JsonSchema } from '../../kit/SchemaForm.svelte';
+  import SchemaForm, { flat, valuesOf, labelOf, leaves, type FormSlot, type JsonSchema } from '../../kit/SchemaForm.svelte';
   import { validation, required } from '../../kit/validation.ts';
   import { refusalsAt } from '../../kit/fieldCheck.svelte.ts';
   import { planFields, filled, unfielded } from '../../kit/planFields.ts';
@@ -74,6 +74,8 @@
   let extra = $state<Record<string, string>>({});
   // the picked adapter's form: its platform fields, read from its input schema; null while none is picked or read
   let schema = $state<JsonSchema | null>(null);
+  // the fields of the adapter's input schema that name another block, as the server serves them (inputSlots)
+  let slots = $state<FormSlot[]>([]);
   let schemaWhy = $state('');
   let vals = $state<Record<string, string>>({});
   const cur = $derived(impl.adapters.find((b) => (b.environment ?? '') === env && !b.class));
@@ -160,7 +162,7 @@
       if (my !== seq) return;
       const s = platformFields(d.inputSchema as never) as JsonSchema, keys = Object.keys(s.properties ?? {});
       const from = untrack(() => flat(Object.fromEntries([...Object.entries(cur?.values ?? {}), ...keys.filter((k) => drafted(at + k) != null).map((k) => [k, drafted(at + k)] as const)].filter(([k]) => keys.includes(k)))));
-      schema = s; schemaWhy = ''; vals = from;
+      schema = s; slots = d.inputSlots ?? []; schemaWhy = ''; vals = from;
     }, (e: unknown) => { if (my === seq) { schema = null; schemaWhy = refusalOf(e).message; } });
   });
   $effect(() => { const e = bind; if (e) untrack(() => { const v = e === 'default' ? '' : e; open(v, impl.adapters.find((b) => (b.environment ?? '') === v)); }); });
@@ -193,7 +195,7 @@
     <details class="md"><summary>Use an adapter reference</summary><label class="fld"><span>Adapter reference</span><input data-bind-ref={env || 'default'} bind:value={ref} oninput={reset} aria-invalid={check.invalid('adapter')} placeholder="oci://registry/adapter:1.0.0@sha256:…" autocomplete="off" spellcheck="false"></label></details>
     {#if env && !ref.trim()}<p class="more" data-bind-default>{env} drops its own adapter and uses the default one. The plan removes the values only its own adapter took and lists them.</p>{/if}
     {#if schemaWhy}<p class="more" role="status" data-bind-schema="unread">Pacto could not read this adapter's fields ({schemaWhy}); plan it to see what it needs.</p>{/if}{/if}{/if}
-  {#snippet values()}{#if form && Object.keys(form.properties ?? {}).length}<SchemaForm schema={form} bind:vals eager={mode === 'adapter'} check={null} unchecked="" at={mode === 'accounts' ? '' : at} {given} name={(k) => 'b.' + k} onset={() => flow.reset()} />
+  {#snippet values()}{#if form && Object.keys(form.properties ?? {}).length}<SchemaForm schema={form} slots={mode === 'accounts' ? [] : slots} bind:vals eager={mode === 'adapter'} check={null} unchecked="" at={mode === 'accounts' ? '' : at} {given} name={(k) => 'b.' + k} onset={() => flow.reset()} />
   {:else if mode === 'adapter' && schema}<p class="more" data-bind-nofields>This adapter takes no platform values.</p>{/if}
   <PlanFields {fields} bind:values={extra} onchange={() => flow.reset()} />
   {#each loose as r, i (i)}<RefusalNote {r} />{/each}{/snippet}

@@ -4,9 +4,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -21,67 +21,72 @@ var slotKeywords = map[string]string{
 	"FillsKeyword":      "x-pacto-fills",
 }
 
-// slotReaderAllowlist are the files outside pkg/schemax that may name a
-// slot keyword, each with its reason.
-var slotReaderAllowlist = map[string]string{
-	"pkg/validation/offering_values.go": "the keyword list a value check skips: it names the keyword to ignore it, never to read a slot",
-}
-
-// TestSlotKeywordsReadOnlyInSchemax: no non-test Go file of the root module
-// or of integrations/kubernetes outside pkg/schemax names a slot keyword,
-// as a string literal or as the schemax constant. Every reader of needs and
-// uses goes through schemax.Slots, so a block a user makes gets the same
-// behaviour as a starter block.
+// TestSlotKeywordsReadOnlyInSchemax: no non-test Go file the repository
+// tracks outside pkg/schemax names a slot keyword, as a string literal or as
+// the schemax constant, and no non-test dashboard source file names one at
+// all. Every reader of needs and uses goes through schemax.Slots, served
+// beside each schema a page draws, so a block a user makes gets the same
+// behaviour as a starter block on every surface.
 func TestSlotKeywordsReadOnlyInSchemax(t *testing.T) {
 	root := repoRoot(t)
-	scanned := 0
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(root, p)
-		rel = filepath.ToSlash(rel)
-		if d.IsDir() {
-			if rel != "." && (strings.HasPrefix(d.Name(), ".") || slices.Contains([]string{"node_modules", "vendor", "testdata", "bin"}, d.Name()) ||
-				rel == "pkg/schemax" || rel != "integrations/kubernetes" && hasGoMod(p)) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") || slotReaderAllowlist[rel] != "" {
-			return nil
-		}
-		scanned++
-		file, perr := parser.ParseFile(token.NewFileSet(), p, nil, 0)
-		if perr != nil {
-			t.Errorf("parse %s: %v", rel, perr)
-			return nil
-		}
-		ast.Inspect(file, func(n ast.Node) bool {
-			switch node := n.(type) {
-			case *ast.BasicLit:
-				if v, uerr := stringLitValue(node.Value); node.Kind == token.STRING && uerr == nil && slices.Contains(slices.Collect(maps.Values(slotKeywords)), v) {
-					t.Errorf("%s names %q: read needs and uses through schemax.Slots", rel, v)
-				}
-			case *ast.SelectorExpr:
-				if x, ok := node.X.(*ast.Ident); ok && x.Name == "schemax" && slotKeywords[node.Sel.Name] != "" {
-					t.Errorf("%s names schemax.%s: read needs and uses through schemax.Slots", rel, node.Sel.Name)
-				}
-			}
-			return true
-		})
-		return nil
-	})
+	out, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("git ls-files: %v", err)
 	}
-	if scanned < 500 {
-		t.Fatalf("scanned only %d files; the walk is broken", scanned)
+	keywords := slices.Sorted(maps.Values(slotKeywords))
+	goFiles, uiFiles := 0, 0
+	for _, rel := range nulFields(out) {
+		switch {
+		case strings.HasSuffix(rel, ".go") && !strings.HasSuffix(rel, "_test.go") && !strings.HasPrefix(rel, "pkg/schemax/"):
+			goFiles++
+			for _, hit := range slotKeywordsInGo(t, root, rel, keywords) {
+				t.Errorf("%s names %s: read needs and uses through schemax.Slots", rel, hit)
+			}
+		case uiSource(rel):
+			uiFiles++
+			raw, rerr := os.ReadFile(filepath.Join(root, rel)) //nolint:gosec // a tracked file under the repository root
+			if rerr != nil {
+				t.Fatal(rerr)
+			}
+			for _, kw := range keywords {
+				if strings.Contains(string(raw), kw) {
+					t.Errorf("%s names %q: read the served slots (inputSlots, a parameter's dependency or service), never the keyword", rel, kw)
+				}
+			}
+		}
+	}
+	if goFiles < 500 || uiFiles < 100 {
+		t.Fatalf("scanned only %d Go and %d dashboard files; the walk is broken", goFiles, uiFiles)
 	}
 }
 
-// hasGoMod reports whether dir holds a go.mod: another module's root.
-func hasGoMod(dir string) bool {
-	_, err := os.Stat(filepath.Join(dir, "go.mod"))
-	return err == nil
+// uiSource reports whether rel is a non-test dashboard source file.
+func uiSource(rel string) bool {
+	return strings.HasPrefix(rel, "pkg/dashboard/frontend/src/") && !strings.Contains(rel, ".test.") &&
+		slices.Contains([]string{".ts", ".svelte", ".js"}, filepath.Ext(rel))
+}
+
+// slotKeywordsInGo are the slot keywords the Go file rel names, as string
+// literals or schemax constants.
+func slotKeywordsInGo(t *testing.T, root, rel string, keywords []string) []string {
+	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, rel), nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Errorf("parse %s: %v", rel, err)
+		return nil
+	}
+	var hits []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.BasicLit:
+			if v, uerr := stringLitValue(node.Value); node.Kind == token.STRING && uerr == nil && slices.Contains(keywords, v) {
+				hits = append(hits, `"`+v+`"`)
+			}
+		case *ast.SelectorExpr:
+			if x, ok := node.X.(*ast.Ident); ok && x.Name == "schemax" && slotKeywords[node.Sel.Name] != "" {
+				hits = append(hits, "schemax."+node.Sel.Name)
+			}
+		}
+		return true
+	})
+	return hits
 }

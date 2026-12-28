@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/wrapgen"
 )
 
@@ -233,6 +234,8 @@ type BlockView struct {
 	// InputSchema is the JSON Schema of the values a consumer gives the
 	// block, with every sensitive value a Secret reference.
 	InputSchema json.RawMessage `json:"inputSchema,omitempty" doc:"The JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
+	// InputSlots are the fields of InputSchema that name another block.
+	InputSlots []schemax.Slot `json:"inputSlots,omitempty" doc:"The fields of the input schema that name another block (a need or a use), so no reader reads the schema's keywords"`
 	// Needs and Serves are, on a get's summary, the needs of the block's
 	// schema and the names its interface serves (block.Kernel.NeedsAndServes).
 	Needs  []block.Need              `json:"needs,omitempty" doc:"The offerings its configuration schema needs another block to provide, each at the field it is set"`
@@ -265,6 +268,9 @@ func BlockDetail(b block.Block, setup []string) BlockView {
 	v.Params, v.Setup = b.Params, setup
 	if len(b.Params) > 0 {
 		v.InputSchema = block.InputSchema(b)
+		var doc map[string]any
+		_ = json.Unmarshal(v.InputSchema, &doc) // InputSchema is a JSON object
+		v.InputSlots = schemax.Slots(doc)
 	}
 	return v
 }

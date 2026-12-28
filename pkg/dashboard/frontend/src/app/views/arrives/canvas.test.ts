@@ -512,12 +512,11 @@ describe('the canvas model (#452 Lane M)', () => {
     const tune = [{ k: 'auth.policy', kind: 'any' as const, p: { configuration: 'r', path: 'auth.policy', tier: 'contract' as const, dependency: 'oidc-auth' } }, { k: 'host', kind: 'any' as const }];
     const s = () => ({ type: 'object', properties: { host: { type: 'string' }, auth: { type: 'object', properties: { policy: { type: 'string' } } } } });
     const got = withDependencies(s(), tune, (d) => (d === 'oidc-auth' ? ['login'] : []));
-    expect(got.properties!.auth.properties!.policy).toMatchObject({ enum: ['login'], 'x-pacto-dependency': 'oidc-auth' });
+    expect(got.properties!.auth.properties!.policy).toEqual({ type: 'string', enum: ['login'] });
     expect(got.properties!.host.enum).toBeUndefined();
-    // none exists yet: no choices, the field still names what it needs (the form offers to add one)
+    // none exists yet: no choices and no keyword written (the served slot names what it needs, and the form offers to add one)
     const none = withDependencies(s(), tune, () => []).properties!.auth.properties!.policy;
-    expect(none.enum).toBeUndefined();
-    expect(none['x-pacto-dependency']).toBe('oidc-auth');
+    expect(none).toEqual({ type: 'string' });
   });
 
   it('B3/C5: reads the version a plan publishes; C2: fills in the Secret name', () => {
@@ -1414,10 +1413,14 @@ describe('callRange: a service the builder adds to call declares the versions it
 });
 
 import { noBackupField } from './canvas.ts';
-// R11-06 (RC64): Back up this database is a database's one backup form: its x-pacto-dependency: backup field leaves the form
-it('a database\'s form drops the field naming its backup, and from required (R11-06)', () => {
-  const sc = { properties: { size: { type: 'string' }, backup: { type: 'string', 'x-pacto-dependency': 'backup' } }, required: ['size', 'backup'] };
-  expect(noBackupField(sc)).toEqual({ properties: { size: { type: 'string' } }, required: ['size'] });
+// R11-06 (RC64): Back up this database is a database's one backup form: the field its attach pair lands on (AttachPair.input)
+// leaves the form, whatever the field or the backup offering is called (a block a person makes behaves like a starter one)
+it('a database\'s form drops the field the backup attachment lands on, and from required (R11-06)', () => {
+  const sc = { properties: { size: { type: 'string' }, keeper: { type: 'string' } }, required: ['size', 'keeper'] };
+  expect(noBackupField(sc, 'keeper')).toEqual({ properties: { size: { type: 'string' } }, required: ['size'] });
+  const nested = { properties: { size: { type: 'string' }, ops: { properties: { keeper: { type: 'string' }, w: { type: 'string' } }, required: ['keeper'] } } };
+  expect(noBackupField(nested, 'ops.keeper')).toEqual({ properties: { size: { type: 'string' }, ops: { properties: { w: { type: 'string' } }, required: [] } } });
   const none = { properties: { size: { type: 'string' } } };
-  expect(noBackupField(none)).toBe(none);
+  expect(noBackupField(none, 'keeper')).toBe(none);
+  expect(noBackupField(none, 'keeper.x')).toBe(none);
 });

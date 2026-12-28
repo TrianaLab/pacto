@@ -248,12 +248,12 @@ describe('the request steps', () => {
   });
 });
 
-describe('a use field in a form', () => {
-  it('carries the name the service it names must serve, so the form offers those services', async () => {
-    const { inputSchemaOf } = await import('./offerings.ts');
-    const s = inputSchemaOf([{ k: 'backend', kind: 'any', p: { configuration: 'provisioning', path: 'backend', tier: 'contract', service: 'otlp' } as never }, { k: 'plain', kind: 'any' }]);
-    expect(s.properties!.backend['x-pacto-service']).toBe('otlp');
-    expect(s.properties!.plain['x-pacto-service']).toBeUndefined();
+describe('a use or need field in a form', () => {
+  it('is a served slot: the name a use\'s service must serve, the offering a need names, never a schema keyword', async () => {
+    const { slotsOf } = await import('./offerings.ts');
+    const p = (x: object) => ({ configuration: 'provisioning', path: 'x', tier: 'contract', ...x }) as never;
+    expect(slotsOf([{ k: 'backend', kind: 'any', p: p({ service: 'otlp' }) }, { k: 'bucket', kind: 'any', p: p({ dependency: 'bucket' }) }, { k: 'plain', kind: 'any' }]))
+      .toEqual([{ path: 'backend', kind: 'use', serves: 'otlp' }, { path: 'bucket', kind: 'need', offering: 'bucket' }]);
   });
 });
 
