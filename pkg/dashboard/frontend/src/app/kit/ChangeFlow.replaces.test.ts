@@ -26,3 +26,24 @@ it('names the waiting decision a publish replaces, once, and only its own servic
   d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
   expect(d.querySelector('[data-cf-replaces]')!.textContent).toBe('Publishing replaces the decision waiting on 1.8.0 to prod: it stays listed as replaced, with no Approve.');
 });
+
+// R17-08 (RC64): a removal's Review says the data it deletes, from the plan alone (plan.destroys), and says nothing of it
+// when the plan names none
+it('a removal says the data stores it deletes, from plan.destroys only', async () => {
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'subscriptions', declarations: 'x: 1\n', intentDigest: 'sha256:r', destroys: [{ configuration: 'database', offering: 'postgresql' }, { configuration: 'reports', offering: 'postgresql' }] } as never);
+  const flow = createBlockFlow(() => [{ kind: 'service', name: 'subscriptions', action: 'retire', version: '1.0.0' }]);
+  const d = document.createElement('div'); document.body.append(d);
+  apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'subscriptions', home: '#/services/subscriptions', edit: createRawSnippet(() => ({ render: () => '<p>form</p>' })), sentences: [{ text: 'Retire 1.0.0' }] } }));
+  flushSync();
+  d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+  expect(d.querySelector('[data-cf-destroys]')!.textContent).toBe('Removing it deletes the postgresql data of database and the postgresql data of reports: the data in them is gone once the removal is published.');
+});
+it('a change whose plan names no data store says nothing it deletes', async () => {
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+  const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.summary': 's' } }]);
+  const d = document.createElement('div'); document.body.append(d);
+  apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit: createRawSnippet(() => ({ render: () => '<p>form</p>' })), sentences: [{ text: 'Summary: s' }] } }));
+  flushSync();
+  d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+  expect(d.querySelector('[data-cf-destroys]')).toBeNull();
+});
