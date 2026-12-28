@@ -32,15 +32,14 @@ export function figServices(_map?: unknown): Fig {
 
 // figMatch, figComplete: the served match and complete (pkg/facts, a percent of the fleet map's tallies over the Showing's
 // teams), never a share the client works out from the map's counts
-const homeTeam = () => { const sc = homeScope(); return sc.team ? { team: sc.team } : {}; };
 export function figMatch(_map?: unknown): Fig {
-  const F = fact('match', homeTeam());
+  const F = fact('match', homeScope());
   if (F.state === 'loading') return { value: '…', label: 'match: reading' };
   return F.state === 'known' && F.value != null ? { value: `${F.value}%`, label: 'of what Pacto can observe matches its contract' } : { value: 'Unknown', label: 'match: Pacto observes nothing it can match yet' };
 }
 
 export function figComplete(_map?: unknown): Fig {
-  const F = fact('complete', homeTeam());
+  const F = fact('complete', homeScope());
   if (F.state === 'loading') return { value: '…', label: 'completeness: reading' };
   return F.state === 'known' && F.value != null ? { value: `${F.value}%`, label: 'of judged services fully described' } : { value: 'Unknown', label: 'completeness: Pacto judges no contract yet' };
 }

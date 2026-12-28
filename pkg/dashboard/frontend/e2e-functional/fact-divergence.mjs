@@ -34,8 +34,9 @@ export const COMBOS = [
   { name: 'slow-read', q: 'state=loading&delay=2500&statepath=' + encodeURIComponent('^/api/facts'), as: 'alice', slow: true },
   { name: 'failed-read', q: 'state=error&statepath=' + encodeURIComponent('^/api/(fleet|attention)'), as: 'alice', failed: true },
 ];
-// the Showing and lens addresses the round 16 audit filtered by (R16-01: Delivery and Home under a team, every lens)
-const SCOPED = ['#/?show=payments', '#/?show=all', '#/?show=all&lens=security', '#/?show=payments&lens=security', '#/?show=all&lens=problems', '#/delivery?show=media-team', '#/delivery?show=payments', '#/sources?lens=touched', '#/audit?show=payments', '#/offerings?show=payments'];
+// the Showing and lens addresses the round 16 audit filtered by (R16-01: Delivery and Home under a team, every lens), and a
+// team address under a lens that looks across everything (No owner)
+const SCOPED = ['#/?show=payments', '#/?show=all', '#/?show=all&lens=security', '#/?show=payments&lens=security', '#/?show=all&lens=problems', '#/delivery?show=media-team', '#/delivery?show=payments', '#/sources?lens=touched', '#/?show=payments&lens=unowned', '#/audit?show=payments', '#/offerings?show=payments'];
 const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number);
 const pick = process.env.COMBOS ? process.env.COMBOS.split(',') : null;
 const combos = COMBOS.filter((c, i) => (pick ? pick.includes(c.name) : i % SN === SH));

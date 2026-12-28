@@ -165,7 +165,19 @@ func TestFactsGolden(t *testing.T) {
 	golden(t, factsGoldenPath, table)
 	// every key the Go registry answers: the client's registry test holds each served key to one of these
 	golden(t, factsKeysPath, facts.Keys())
+	// every key a team narrows (Def.Scopes holds team): the client's registry test holds these, and only these, to scope
+	// 'view', whose reads take the page's Showing (rule 6, data/fact.svelte.ts ScopeArg)
+	var team []string
+	for _, k := range facts.Keys() {
+		if d, _ := facts.Lookup(k); slices.Contains(d.Scopes, "team") {
+			team = append(team, k)
+		}
+	}
+	golden(t, factsTeamKeysPath, team)
 }
+
+// factsTeamKeysPath is every key pkg/facts narrows by a team.
+const factsTeamKeysPath = "../../pkg/dashboard/frontend/src/app/data/testdata/facts-team-keys.json"
 
 // factsKeysPath is every key pkg/facts answers, as the client's served keys must name them.
 const factsKeysPath = "../../pkg/dashboard/frontend/src/app/data/testdata/facts-keys.json"

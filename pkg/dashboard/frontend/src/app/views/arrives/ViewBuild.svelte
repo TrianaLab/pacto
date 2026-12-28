@@ -1,5 +1,6 @@
 <script lang="ts">
   import { objRef } from '../../kit/acting.ts';
+  import { EVERY_TEAM, homeScope } from '../../data/shell/home.ts';
   import { sameTeam } from '../../../lib/team.ts';
   import FactFig from '../../kit/FactFig.svelte';
   // #/build, the Build home: three doors into one builder (maintainer, 2026-12-17). A service (level 1: new or existing,
@@ -45,7 +46,7 @@
   const found = $derived(FF.state === 'known' ? FF.total : null);
   const FD = $derived(fact('offerings.declared', {}));
   // the platform map's environments, ladders and gates: the served facts (pkg/facts), as Build > Advanced and the ladder list read them
-  const FE = $derived(fact('platform.environments', {})), FL = $derived(fact('ladders', {})), FG = $derived(fact('platform.gates', {}));
+  const FE = $derived(fact('platform.environments', {})), FL = $derived(fact('ladders', homeScope())), FG = $derived(fact('platform.gates', {}));
   // the steps are judged once every figure is known: one read or unknown leaves the step unknown (null), never not done
   const fig = $derived(FE.state === 'known' && FL.state === 'known' && FG.state === 'known' ? { envs: FE, ladders: FL, gates: FG } : null);
   const steps = $derived<[string, boolean | null, string][]>([
@@ -57,7 +58,7 @@
   ]);
   // each door's live count: unknown when its read failed, never a guessed zero
   const counts = $derived<Record<string, string>>({
-    service: serviceWords(fact('services.declared'), actor().teams.length ? fact('services.declared', { team: actor().teams.map(ownerKey).join(',') }) : null),
+    service: serviceWords(fact('services.declared', EVERY_TEAM), actor().teams.length ? fact('services.declared', { team: actor().teams.map(ownerKey).join(',') }) : null),
     platform: fig ? `${factSaid(fig.envs)} · ${factSaid(fig.ladders)}` : `environments ${unk}`,
     catalog: cat ? `${factSaid(FD)} declared · ${plural(cat.gpTotal, 'golden path')}${found ? ` · ${found} not offered yet` : ''}` : `offerings ${unk}`,
   });

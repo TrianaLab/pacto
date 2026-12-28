@@ -10,6 +10,7 @@ import { nav, toast } from '../ui.svelte.ts';
 import { scope, afterTeams, runPending } from './scopeState.svelte.ts';
 import { teamRef } from './acting.ts';
 import { isOwnerKey, sameTeam } from '../../lib/team.ts';
+import { EVERY_TEAM, type PageScope, type ViewScope } from '../data/fact.svelte.ts';
 export { scope };
 // ownerKey is the owner key a team label in ?show= names: one of the reader's own is the key /api/me paired it with (a
 // DRI's dri: included), a label that is already a key stays as it is, and any other team is named through the one team
@@ -32,6 +33,9 @@ export const onShowPage = () => { void nav.hash; return SHOW_PAGES.includes(page
 export const SCOPE = {
   get: (): 'fleet' | 'team' | 'me' => {
     if (!onShowPage()) return 'fleet';
+    // R16 (rule 6): a fleet lens (its objects belong to no team) looks across everything, as its banner says (lensScope), so
+    // the page's figures are the fleet's whatever ?show= still names
+    if (pageOf(location.hash) === '' && FLEET_LENSES.has(lensOf(new URLSearchParams(location.hash.split('?')[1] || '')))) return 'fleet';
     const sh = showParam(); if (sh === 'all' || sh.split(',').every((v) => v.startsWith('inst:'))) return 'fleet'; if (sh && !sameTeam(sh, scope.teams[0])) return 'team'; /* R5-18: ?show=<your team> is the default scope */
     return scope.teams.length ? 'me' : 'fleet';
   },
@@ -43,6 +47,27 @@ export function showCur() { const sh = showParam(); const mine = scope.teams; co
 // the teams Showing names, as its label says: the teams picked, else your team, else none (everything)
 export const showTeams = () => { const sh = showParam(); return sh === 'all' ? [] : sh ? sh.split(',').filter((v) => v && !v.startsWith('inst:')) : scope.teams.slice(0, 1); };
 export const scopeLabel = () => { const s = SCOPE.get(); return s === 'fleet' ? 'Showing everything' : s === 'me' ? `Showing ${meTeams()[0] || 'your team'}` : `Showing ${showCur()}`; };
+
+// The scope a read asks for, always as owner keys: the reader's team (the "me" is the first of their teams, not
+// the API's me, which keeps only the services naming the person), the teams they chose, or everything (fleet).
+export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string } {
+  const s = SCOPE.get();
+  if (s === 'fleet') return {};
+  if (s === 'me') return { scope: 'teams', teams: ownTeam() };
+  const teams = showParam().split(',').filter((t) => t && !t.startsWith('inst:'));
+  return teams.length ? { scope: 'teams', teams: teams.map(ownerKey).join(',') } : scope.teams.length ? { scope: 'teams' } : {};
+}
+
+// homeScope: the address's Showing as a fact's scope (data/fact.svelte.ts), the same teams scopeQuery reads
+// (RC32, rule 6) the one mint of a PageScope: every view fact takes it (data/fact.svelte.ts ScopeArg)
+export const homeScope = (): PageScope => factScopeOf(scopeQuery());
+// factScopeOf: a scope query (scopeQuery, attScope) as a fact's scope
+export function factScopeOf(q: ReturnType<typeof scopeQuery>): PageScope {
+  return (q.teams ? { team: q.teams } : q.scope === 'teams' ? { team: scope.teams.map(ownerKey).join(',') } : {}) as PageScope;
+}
+export { EVERY_TEAM };
+// ownFactScope: the reader's own teams as a fact's scope, whatever the page shows (the To do badge), every team with none
+export const ownFactScope = (): ViewScope => (scope.teams.length ? { team: scope.teams.map(ownerKey).join(',') } : EVERY_TEAM);
 
 // Home's layout choice (?group=) as the reader last left it, so a way back to Home (the breadcrumb, scoped('#/')) lands
 // on the same grouping. ponytail: one module variable, no storage; a reload starts from the default grouping.

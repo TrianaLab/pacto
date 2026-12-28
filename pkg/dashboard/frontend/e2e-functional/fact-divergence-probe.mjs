@@ -33,6 +33,10 @@ const CASES = [
   [5, 'a view-only person is offered a write outside the permission path', [{ route: '#/offerings', html: '<button class="btn">Add to a service</button>' }], { viewOnly: true }, true],
   [5, 'a person who may change things sees a write outside the permission path', [{ route: '#/offerings', html: '<button class="btn">Add to a service</button>' }], {}, false],
   [6, 'a page showing one team draws a fleet figure', [{ route: '#/delivery?show=media-team', html: `<p>${fig('delivery.passed', 18)}</p>`, served: { 'delivery.passed|{}': known(18), 'delivery.passed|{"team":"team:media"}': known(0) } }], {}, true],
+  [6, 'a team address under a fleet lens draws a team figure', [{ route: '#/?show=payments&lens=unowned', html: `<p>${fig('services', 4, '{"team":"team:payments"}')}</p>`, served: { 'services|{"team":"team:payments"}': known(4) } }], {}, true],
+  [6, 'a team address under a fleet lens draws the fleet\'s figure', [{ route: '#/?show=payments&lens=unowned', html: `<p>${fig('services', 40)}</p>`, served: { 'services|{}': known(40) } }], {}, false],
+  [6, 'a team address under a team lens draws a fleet figure', [{ route: '#/?show=payments&lens=security', html: `<p>${fig('security.advisories', 9)}</p>`, served: { 'security.advisories|{}': known(9), 'security.advisories|{"team":"team:payments"}': known(2) } }], {}, true],
+  [6, 'a page showing one team draws a figure the server takes no team for', [{ route: '#/audit?show=payments', html: `<p>${fig('audit.registries', 4)}</p>`, served: { 'audit.registries|{}': known(4), 'audit.registries|{"team":"team:payments"}': { known: false, failed: true, noTeam: true } } }], {}, false],
   [6, 'a page showing one team draws that team\'s figure', [{ route: '#/delivery?show=media-team', html: `<p>${fig('delivery.passed', 0, '{"team":"team:media"}')}</p>`, served: { 'delivery.passed|{"team":"team:media"}': known(0) } }], {}, false],
 ];
 

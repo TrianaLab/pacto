@@ -2,6 +2,7 @@
   // The ported dashboard (#600): the frame with the page for the address, fed by the data layer. Home (with its full-screen
   // map, ?full=1) draws in the overview section, every other page in the app section.
   import Frame from './Frame.svelte';
+  import { ownFactScope } from './data/shell/home.ts';
   import RenderView from './RenderView.svelte';
   import { nav } from './ui.svelte.ts';
   import { route, DRILL, movedTo, pathOf, noteVisit } from './router.ts';
@@ -9,7 +10,6 @@
   import { frame, sharedMode } from './data/frame.svelte.ts';
   import { badge, refreshAttention, att } from './data/attention.svelte.ts';
   import { fact } from './data/fact.svelte.ts';
-  import { scope, ownerKey } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
   // the sign-in screen draws only on a shared dashboard before sign-in: its chunk stays out of the first load's budget
   const SIGN_IN = () => import('./SignIn.svelte');
@@ -38,7 +38,7 @@
   const overview = $derived(res.kind === 'area' && !res.route.seg.length);
   // the badge: the served To do of the reader's own teams (pkg/facts todo.view), the number Home's rail sums for them;
   // unknown (null) when a part could not be read, never the count of what answered
-  const ownTodo = $derived(fact('todo.view', scope.teams.length ? { team: scope.teams.map(ownerKey).join(',') } : {}));
+  const ownTodo = $derived(fact('todo.view', ownFactScope()));
   // a problem mark opens the drill over any page; Home draws its own with the fleet's findings
   const drill = $derived(!overview && !!new URLSearchParams(nav.hash.split('?')[1] || '').get('drill'));
 </script>

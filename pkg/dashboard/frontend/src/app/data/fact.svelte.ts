@@ -14,6 +14,7 @@ import { api, type FactsAnswer } from '../../lib/api.ts';
 import { onClear } from './core.ts';
 import { plural } from '../../lib/format.ts';
 import { untrack } from 'svelte';
+import type { REGISTRY } from './facts.registry.ts';
 
 // RC13 RC60 (lane factunion): a fact is a discriminated union. Loading and unknown carry no total and no rows, so a reader
 // that would draw either as 0 (`f?.total ?? 0`, `f.known ? f.total : 0`) does not compile (fact.typetest.ts): it narrows
@@ -39,6 +40,23 @@ export const fromWire = (w: Wire, failed = false): FactAnswered => {
 // object fact is about (a team's owner key, a domain, a cluster) and a metric's window
 // offset and rows: one page of the answer's rows (kit/FactList), the total still counting them all
 export type FactScope = { team?: string; domain?: string; env?: string; cluster?: string; object?: string; service?: string; configuration?: string; window?: FactWindow; offset?: number; rows?: number };
+// RC32 (unified audit round 16, rule 6 scope is honoured): a fact whose population a page's Showing narrows (registry scope
+// 'view') takes the page scope as a required input, so a read that omits it does not compile. PageScope is the page's Showing
+// (data/api/home.ts homeScope(), the one page scope store's answer; every team on a page that does not scope) and may be
+// narrowed further ({ ...homeScope(), env }); a read about one team, domain, cluster or service names it instead (an entity page).
+// Nothing but kit/scope.ts factScopeOf() and EVERY_TEAM mint a PageScope (facts.registry.test.ts).
+declare const SHOWN: unique symbol;
+export type PageScope = FactScope & { readonly [SHOWN]: 'the page scope: data/api/home.ts homeScope()' };
+export type ViewScope = PageScope | (FactScope & ({ team: string } | { domain: string } | { cluster: string } | { service: string }));
+type ViewKey = { [K in keyof typeof REGISTRY]: (typeof REGISTRY)[K]['scope'] extends 'view' ? K : never }[keyof typeof REGISTRY];
+// ScopeArg: the scope argument a read of keys K takes: required and the page's when any of them is a view key (a key the
+// compiler cannot see, a string, is checked where it is named: kit/FactList, factsSettled's callers)
+export type ScopeArg<K extends string> = [Extract<K, ViewKey>] extends [never] ? [scope?: FactScope] : [scope: ViewScope];
+// AtOf: the same rule as a component's at prop (kit/FactList: a list of a view fact's rows is the page's rows)
+export type AtOf<K extends string> = [Extract<K, ViewKey>] extends [never] ? { at?: FactScope } : { at: ViewScope };
+// EVERY_TEAM: a view fact read over every team on purpose, whatever the page shows (a proposal built from every team's
+// Stages, a fleet object's metric); kit/scope.ts re-exports it beside the page scope
+export const EVERY_TEAM = {} as PageScope;
 // a metric's window, or its n-th bucket (<window>/<n>, oldest first: a day of 7d, else a week; pkg/facts metricWindow)
 type Win = '1d' | '7d' | '30d' | '90d' | 'month';
 export type FactWindow = Win | `${Win}/${number}`;
@@ -81,7 +99,7 @@ const clears = $state({ epoch: 0 });
 // untracked: a clear an effect asks for (a publish that forgets the cache) never makes that effect read the store it refreshes.
 // soft (every snapshot change and write): every answer goes stale and is asked again when read; hard (resetCore): emptied
 // ponytail: the store keeps one answer per key and scope ever read, no eviction; bounded by the keys and scopes the pages ask
-onClear((hard) => untrack(() => { gen++; asked.clear(); fresh.clear(); queue = new Map(); queueMicrotask(() => { for (const w of waiting.values()) fact(w.key, w.scope); }); if (hard) for (const k of Object.keys(store)) delete store[k]; clears.epoch++; }));
+onClear((hard) => untrack(() => { gen++; asked.clear(); fresh.clear(); queue = new Map(); queueMicrotask(() => { for (const w of waiting.values()) read(w.key, w.scope); }); if (hard) for (const k of Object.keys(store)) delete store[k]; clears.epoch++; }));
 
 // dropFacts: a test serving a new server (facts.testkit serveFacts) empties the answers of the old one, so a key it
 // leaves unknown reads unknown rather than the last server's known value (the app never calls it: it keeps its answers)
@@ -104,7 +122,11 @@ let inflight = 0;
   (g.__pactoFactsHooks ??= new Set()).add({ busy: () => inflight > 0 || queue.size > 0, answers: () => Object.values(store).map((f) => ({ key: f.key, scope: f.scope ?? {}, state: f.state, total: f.state === 'known' ? f.total : undefined, rows: f.state === 'known' ? f.rows.slice(0, 1) : undefined })) });
   g.__pactoFactsBusy = () => [...g.__pactoFactsHooks!].some((h) => h.busy());
   g.__pactoFactsAnswers = () => [...g.__pactoFactsHooks!].flatMap((h) => h.answers()); }
-const failed = (k: string): FactUnknown => ({ key: k, state: 'unknown', failed: true, unit: '', scope: {}, asOf: '' });
+// asked: the scope a read was asked over, without its page (offset and rows), which an unknown answer names as its own: a
+// figure Pacto cannot tell over a team is that team's unknown, never an unscoped one (rule 6 reads data-fact-at)
+const askedOver = (s: FactScope): Wire['scope'] => { const { offset: _o, rows: _r, ...rest } = s; return rest as Wire['scope']; };
+const failed = (k: string, s: FactScope): FactUnknown => ({ key: k, state: 'unknown', failed: true, unit: '', scope: askedOver(s), asOf: '' });
+const answered = (f: Wire, s: FactScope): FactAnswered => fromWire({ ...f, scope: Object.values(f.scope ?? {}).some(Boolean) ? f.scope : askedOver(s) });
 // ask reads ks in one request. A refused batch (one key that takes no field of this scope answers 422 for all of them)
 // is asked again key by key, so one key's refusal leaves only that key unknown, never every figure it was batched with
 function ask(ks: string[], scope: FactScope, g: number) {
@@ -112,14 +134,15 @@ function ask(ks: string[], scope: FactScope, g: number) {
   // a read that throws (a test's mock that lacks it) is a failed read: unknown, never 0
   Promise.resolve().then(() => api.facts({ keys: ks.join(','), ...scope })).finally(() => { inflight--; }).then(
     // a key the answer leaves out is unknown, never left waiting (a reader that awaits it settles)
-    (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), fromWire(f)); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), failed(k)); },
-    () => { if (g !== gen) return; if (ks.length > 1) for (const k of ks) ask([k], scope, g); else land(idOf(ks[0], scope), failed(ks[0])); },
+    (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), answered(f, scope)); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), failed(k, scope)); },
+    () => { if (g !== gen) return; if (ks.length > 1) for (const k of ks) ask([k], scope, g); else land(idOf(ks[0], scope), failed(ks[0], scope)); },
   );
 }
 
 // fact: key's figure in scope, with the server's default page of the rows it counts (more says a drill has more to page;
 // total counts every one). It takes no rows argument: one key and scope is one answer on every surface.
-export function fact(key: string, scope: FactScope = {}): Fact {
+export function fact<K extends string>(key: K, ...[scope = {}]: ScopeArg<K>): Fact { return read(key, scope); }
+function read(key: string, scope: FactScope): Fact {
   void clears.epoch;
   const id = idOf(key, scope);
   const f = store[id];
@@ -140,22 +163,22 @@ export function fact(key: string, scope: FactScope = {}): Fact {
 // A key another surface keeps fresh (the badge's To do) and keys read again only when their page comes back would otherwise
 // draw a total and parts of two moments: when one of them is not fresh and none is on its way, every one is asked again in
 // one request, and the answer is not settled until it lands
-export function factsSettled(keys: readonly string[], scope: FactScope = {}): boolean {
+export function factsSettled<K extends string>(keys: readonly K[], ...[scope = {}]: ScopeArg<K>): boolean {
   void clears.epoch;
   const ids = keys.map((k) => idOf(k, scope));
   for (const id of ids) void store[id];
   if (ids.every((id) => store[id] && fresh.has(id))) return true;
   if (!ids.some((id) => asked.has(id) && !fresh.has(id))) for (const id of ids) { asked.delete(id); fresh.delete(id); }
-  for (const k of keys) fact(k, scope);
+  for (const k of keys) read(k, scope);
   return false;
 }
 
 // factNow: fact(key, scope) for a reader that awaits it (a section's tiles, a page's loader): the same store, the same
 // request batch and the same snapshot cache, settled when the answer lands
-export function factNow(key: string, scope: FactScope = {}): Promise<FactAnswered> {
+export function factNow<K extends string>(key: K, ...[scope = {}]: ScopeArg<K>): Promise<FactAnswered> {
   const id = idOf(key, scope);
   // an awaiting reader (a loader that decides once) waits for the answer of this generation, never a stale one
-  const f = untrack(() => fact(key, scope));
+  const f = untrack(() => read(key, scope));
   if (f.state !== 'loading' && fresh.has(id)) return Promise.resolve(f);
   return new Promise((ok) => { const w = waiting.get(id) ?? { key, scope, ws: [] }; w.ws.push(ok); waiting.set(id, w); });
 }
@@ -167,7 +190,7 @@ export function refreshFacts(prefix: string) {
     if (!id.startsWith(prefix)) continue;
     asked.delete(id);
     fresh.delete(id);
-    fact(id.slice(0, id.indexOf('|')), scopeOfId(id));
+    read(id.slice(0, id.indexOf('|')), scopeOfId(id));
   }
 }
 

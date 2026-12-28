@@ -1,5 +1,6 @@
 <script lang="ts">
   import { figAttrs } from '../../data/figures.ts';
+  import { EVERY_TEAM } from '../../data/shell/home.ts';
   import { fact } from '../../data/fact.svelte.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { suggest, suggestNow, remember, type Suggestion, type Svc } from '../../data/ax/reads.ts';
@@ -20,7 +21,7 @@
   let q = $state<string | null>(null);
   const sug = latest(() => (q === null ? null : suggest(q).catch(() => suggestNow(pool, q ?? '') ?? [])));
   // the fleet's declared services, as the server counts them (pkg/facts services.declared)
-  const SD = $derived(fact('services.declared'));
+  const SD = $derived(fact('services.declared', EVERY_TEAM));
   const L = $derived(q === null ? list : (sug.loading && suggestNow(pool, q)) || sug.value || list);
   $effect(() => { void L; sel = 0; });
   const onInput = () => { q = input.value; };

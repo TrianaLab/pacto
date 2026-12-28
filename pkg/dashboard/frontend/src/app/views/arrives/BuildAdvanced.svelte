@@ -3,6 +3,7 @@
   // declarations to edit as code, checked as you type through POST /api/block/plan; and the same work for an agent.
   // Typed code is the draft's own text until the next form edit, and the unsaved changes bar publishes it.
   import { fieldResult } from '../../kit/fieldCheck.svelte.ts';
+  import { homeScope } from '../../data/shell/home.ts';
   import { untrack } from 'svelte';
   import { figAttrs } from '../../data/figures.ts';
   import PagedList from '../../kit/PagedList.svelte';
@@ -37,7 +38,7 @@
   let waits = $state(new Map<string, string>());
   void readPending().then((l) => (waits = waitingOfferings(l)));
   // the platform map's ladders and environments: the served facts (pkg/facts ladders, platform.environments)
-  const FL = $derived(fact('ladders', {}));
+  const FL = $derived(fact('ladders', homeScope()));
   const FE = $derived(fact('platform.environments', {}));
   const blocks = $derived<Blk[]>(map ? [
     { n: 'Path to production', gt: 'Environments and ladders', gives: FL.state !== 'known' ? `${factSaid(FL)} ladders over ${factSaid(FE)}` : FL.total ? `${factSaid(FL)} over ${factSaid(FE)}` : 'a path with no ladder yet', h: '#/build/path' }, // R6-40: the rows below name each environment; this row names each ladder once, never every ladder's steps again

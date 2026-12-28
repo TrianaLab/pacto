@@ -3,7 +3,7 @@
  * each `@ts-expect-error` asserts that a reader which would draw a fact still read, or one Pacto cannot tell, as a number
  * does NOT compile; if one ever compiled again, the unused directive would itself fail lint. It runs no code.
  */
-import { fact, factNow, factSaid, factMore, type Fact, type FactKnown } from './fact.svelte.ts';
+import { fact, factNow, factSaid, factMore, factsSettled, type Fact, type FactKnown } from './fact.svelte.ts';
 import { claimOfRow } from './factRows.ts';
 
 declare const f: Fact;
@@ -94,3 +94,19 @@ export const offLadder = served.gates;
 // the platform map a person edits holds its own (the builder, an open draft)
 declare const edited: import('./api/delivery.ts').MapLadder;
 export const ofDocument = edited.gates;
+
+// R16 rule 6 (scope is honoured, RC32): a key a Showing narrows (registry scope 'view') takes the page scope; a read that
+// omits it, or hands it an empty or environment-only scope, draws every team's figure under a team and does not compile
+declare const page: import('./fact.svelte.ts').PageScope;
+// @ts-expect-error the services in scope need the page's Showing
+export const unscoped = fact('services.external');
+// @ts-expect-error an empty scope is every team's, which only EVERY_TEAM says on purpose
+export const emptied = fact('delivery.temporary', {});
+// @ts-expect-error an environment narrows the page's Showing, it does not replace it
+export const envOnly = fact('delivery.stages', { env: 'prod' });
+// @ts-expect-error factsSettled holds a sum and its parts to the page scope when any of them is a view key
+export const settledNone = factsSettled(['todo.decide', 'todo.fix']);
+// the reads that compile: the page scope, narrowed further, or one team, domain, cluster or service named
+export const paged = [fact('ladders', page), fact('delivery.stages', { ...page, env: 'prod' }), fact('services', { team: 'team:payments' }), fact('todo.view', { service: 'card-tokens' })];
+// a key no Showing narrows takes any scope, or none
+export const fleetWide = fact('platform.environments');

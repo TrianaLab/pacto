@@ -30,7 +30,7 @@ import { possessive } from '../kit/words.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
 import { viewOnlyNow } from './flows/perm.ts';
 import { prodEnv } from './states.ts';
-import { scope, ownerKey } from '../kit/scope.ts';
+import { scope, ownerKey, factScopeOf, EVERY_TEAM } from '../kit/scope.ts';
 import { teamSaid } from './api/identity.ts';
 import { sameTeam } from '../../lib/team.ts';
 
@@ -398,7 +398,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   // team's page never lists their decisions
   const team = sq.scope === 'teams' && !service ? sq.teams ?? '' : '';
   const own = !team || scope.teams.some((t) => sameTeam(ownerKey(t), team));
-  const factScope = service ? { service } : sq.teams ? { team: sq.teams } : sq.scope === 'teams' ? { team: scope.teams.map(ownerKey).join(',') } : {};
+  const factScope = service ? { service } : factScopeOf(sq);
   // RC02: each part's served rows are what the model lists (membership), read whole up to the attention list's own limit
   const part = (key: string) => soft(factNow(key, { ...factScope, rows: TODO_READ })).then((f) => (f?.state === 'known' ? f.rows : null));
   const [caller, att, raw, drafts, gap, held, dec, viewOnly, rev, sDecide, sFix] = await Promise.all([
@@ -413,7 +413,7 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     // (convergence round 4, item 10) the served decisions waiting over every decision the reader sees (a decision in their
     // inbox on another team's service included): which decisions count, the ones a newer version replaces left out. The
     // fleet's decisions.waiting, never the reader's To decide, which lists only what they may decide (RC02)
-    soft(factNow('decisions.waiting', {})),
+    soft(factNow('decisions.waiting', EVERY_TEAM)),
     viewOnlyNow(),
     // the served Review (pkg/facts todo.review) of the same scope: its rows are what Review lists, the previews that ask
     // something of the reader among them, never a client list of the temporary environments

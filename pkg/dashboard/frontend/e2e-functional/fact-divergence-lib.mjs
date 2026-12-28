@@ -11,7 +11,11 @@
 //   5 one answer per person      every control the one permission path draws (data-may-ask) is offered exactly when the served
 //                                person.may allows it, a known owner never reads as unknown to the gate, every To do figure
 //                                is the served todo.* fact, and no read says "a change nobody on this page made"
-//   6 scope is honoured          a page filtered by Showing draws its figures over that team, each the fact read with it
+//   6 scope is honoured          a page filtered by Showing draws its figures over that team, each the fact read with it;
+//                                a Home lens whose objects belong to no team (found running, no owner, not described)
+//                                looks across everything, as its banner says, so its page draws no team's figure. A fact
+//                                the server takes no team for (pkg/facts Def.Scopes: the Audit log's registries, the
+//                                reader's offerings) is the same under every team: drawing it is no breach
 // A violation is { a, route, key, seen, where }; the walk adds fixture and persona.
 
 // ---- in the page ----
@@ -83,7 +87,8 @@ export const SERVED = async (qs) => {
   const out = {};
   await Promise.all(qs.map(async ([key, at]) => {
     const sc = at ? JSON.parse(at) : {}; const u = new URLSearchParams({ keys: key, ...Object.fromEntries(Object.entries(sc).filter(([, v]) => v !== '' && v != null)) });
-    try { const r = await fetch('/api/facts?' + u); const j = await r.json(); const f = (j.facts || []).find((x) => x.key === key); out[key + '|' + at] = f ? { known: !!f.known, total: f.total, rows: f.rows || [] } : { known: false, failed: true }; } catch { out[key + '|' + at] = { known: false, failed: true }; }
+    // noTeam: the server refuses a team for this key (pkg/facts checkScope: "this fact takes no team scope")
+    try { const r = await fetch('/api/facts?' + u); const j = await r.json(); const f = (j.facts || []).find((x) => x.key === key); out[key + '|' + at] = f ? { known: !!f.known, total: f.total, rows: f.rows || [] } : { known: false, failed: true, ...(/takes no team scope/.test(JSON.stringify(j)) ? { noTeam: true } : {}) }; } catch { out[key + '|' + at] = { known: false, failed: true }; }
   }));
   return out;
 };
@@ -98,8 +103,10 @@ const norm = (at) => { if (!at) return ''; try { const o = JSON.parse(at); retur
 // scopeOf: one fact's scope id: the scope the server took it over, else the object it names, else the route it is on (a
 // figure with no scope of its own is compared only with the figures of its own page)
 export const scopeOf = (f, route) => (f.at ? 'at:' + norm(f.at) : /[^|,\s]/.test(f.of || '') ? 'of:' + f.of : 'route:' + route);
-// showOf: the team a route's Showing names ('' for none, 'all' for everyone)
-export const showOf = (route) => { const q = new URLSearchParams((route.split('?')[1] || '')); const s = q.get('show') || ''; return s === 'all' || s === 'fleet' ? 'all' : s ? s.split(',').filter((t) => !t.startsWith('inst:')).map((t) => 'team:' + t.trim().toLowerCase().replace(/^(?:team[-/:\s]+)+/, '').replace(/(?:[-/\s]+team)+$/, '')).join(',') : ''; };
+// showOf: the team a route's Showing names ('' for none, 'all' for everyone); a Home lens whose objects belong to no team
+// (kit/scope.ts FLEET_LENSES) shows everyone whatever ?show= names
+const FLEET_LENS = new Set(['inferred', 'unowned', 'linked']);
+export const showOf = (route) => { const q = new URLSearchParams((route.split('?')[1] || '')); const s = q.get('show') || ''; return s === 'all' || s === 'fleet' || (/^#\/?(\?|$)/.test(route) && FLEET_LENS.has(q.get('lens') || '')) ? 'all' : s ? s.split(',').filter((t) => !t.startsWith('inst:')).map((t) => 'team:' + t.trim().toLowerCase().replace(/^(?:team[-/:\s]+)+/, '').replace(/(?:[-/\s]+team)+$/, '')).join(',') : ''; };
 // a phrase that says a read failed or is still on its way (rule 3); in an empty fixture any unknown is one
 const NOT_SETTLED = /could not read|couldn.t read|cannot tell|still reading|Reading unknown|unknown (?:of|match|declared|\()|:\s*unknown\b|\bis unknown\b|\bare unknown\b/i;
 // a notice that names the read that failed and why (a registry that did not answer, a partial answer, clusters not read):
@@ -184,7 +191,7 @@ export function judge(pages, ctx = {}) {
       if (PERSONAL.test(f.key) || !f.at) continue; const o = JSON.parse(norm(f.at) || '{}'); if (OBJECTISH.some((k) => o[k])) continue;
       if (show === 'all') { if (o.team) add(6, route, f.key, `draws a team figure (${o.team}) on a page that shows every team`, `${f.comp} "${f.where}"`); continue; }
       if (o.team && o.team !== show) { add(6, route, f.key, `draws the figure over ${o.team}, the page shows ${show}`, `${f.comp} "${f.where}"`); continue; }
-      if (!o.team) { const s = served[f.key + '|' + JSON.stringify({ team: show })]; add(6, route, f.key, `draws the unscoped figure ${f.n ?? f.text} on a page that shows ${show}${s?.known ? ` (the fact over ${show} is ${s.total})` : ''}`, `${f.comp} "${f.where}"`); }
+      if (!o.team) { const s = served[f.key + '|' + JSON.stringify({ team: show })]; if (s?.noTeam) continue; add(6, route, f.key, `draws the unscoped figure ${f.n ?? f.text} on a page that shows ${show}${s?.known ? ` (the fact over ${show} is ${s.total})` : ''}`, `${f.comp} "${f.where}"`); }
     }
   }
   // two pages that each draw the answer they read, read at two moments of the demo's clock, moved with time: never a

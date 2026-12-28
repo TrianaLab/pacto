@@ -6,7 +6,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../../lib/api.ts';
 import { forget, resetCore } from './core.ts';
-import { fact, factNow, factsSettled, refreshFacts, type Fact } from './fact.svelte.ts';
+import { fact, factNow, factsSettled, refreshFacts, type Fact, type PageScope } from './fact.svelte.ts';
+// every team: a test reads the fleet's answer (data/api/home.ts EVERY_TEAM, without the scope store)
+const ALL = {} as PageScope;
 // the total of a known answer, undefined otherwise (a test's probe)
 const knownTotal = (f: Fact) => (f.state === 'known' ? f.total : undefined);
 import { forceTick } from './live.svelte.ts';
@@ -46,11 +48,11 @@ describe('facts client: stale-while-revalidate (R12-01, RC85)', () => {
   it('an awaiting reader waits for the answer of the new generation, never a stale one', async () => {
     let total = 1;
     vi.spyOn(api, 'facts').mockImplementation(async ({ keys }) => ({ facts: [{ key: String(keys), total, known: true, rows: [], unit: 'x', scope: {}, asOf: '' }] }) as never);
-    expect(knownTotal(await factNow('todo.view'))).toBe(1);
+    expect(knownTotal(await factNow('todo.view', ALL))).toBe(1);
     total = 2;
     forget();
-    expect(knownTotal(fact('todo.view'))).toBe(1);
-    expect(knownTotal(await factNow('todo.view'))).toBe(2);
+    expect(knownTotal(fact('todo.view', ALL))).toBe(1);
+    expect(knownTotal(await factNow('todo.view', ALL))).toBe(2);
   });
 
   it('a sum and its parts are drawn from one answer: a part fresh from another read is asked again with the rest (factsSettled)', async () => {
@@ -62,7 +64,7 @@ describe('facts client: stale-while-revalidate (R12-01, RC85)', () => {
     expect(factsSettled(parts)).toBe(true);
     // a write: every answer goes stale; the badge alone reads its total again before the page comes back
     total = 2; forget();
-    await factNow('todo.view');
+    await factNow('todo.view', ALL);
     asked.length = 0;
     expect(factsSettled(parts), 'a total fresh beside a stale part is not settled').toBe(false);
     await tick();
@@ -73,9 +75,9 @@ describe('facts client: stale-while-revalidate (R12-01, RC85)', () => {
 
   it('only resetCore empties the store', async () => {
     vi.spyOn(api, 'facts').mockImplementation(async ({ keys }) => ({ facts: [{ key: String(keys), total: 1, known: true, rows: [], unit: 'x', scope: {}, asOf: '' }] }) as never);
-    await factNow('todo.view');
+    await factNow('todo.view', ALL);
     resetCore();
-    expect(fact('todo.view').state).toBe('loading');
+    expect(fact('todo.view', ALL).state).toBe('loading');
   });
 });
 

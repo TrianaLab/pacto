@@ -77,3 +77,22 @@ describe('facts: one registry fact per figure (R10 S0, R11-01, round 13)', () =>
     if (def(k).served) for (const p of def(k).parts!) expect(def(p).served, `${k} is served, its part ${p} too`).toBe(true);
   });
 });
+
+// R16 rule 6 (scope is honoured, RC32): a key is scope 'view' exactly when pkg/facts narrows it by a team
+// (data/testdata/facts-team-keys.json, written by examples/demo TestFactsGolden from Def.Scopes), so every read of a key
+// a Showing can narrow takes the page scope (data/fact.svelte.ts ScopeArg: a read that omits it does not compile). Ladders
+// and the temporary environments read as 'fleet' while the server took a team, so Delivery drew the fleet's under a team.
+import teamKeys from './testdata/facts-team-keys.json' with { type: 'json' };
+describe('facts: a key a team narrows takes the page scope (rule 6)', () => {
+  const team = new Set(teamKeys as string[]);
+  const keys = Object.keys(REGISTRY) as (keyof typeof REGISTRY)[];
+  it('scope view is exactly the served keys pkg/facts narrows by a team', () => {
+    expect(keys.filter((k) => (REGISTRY[k].scope === 'view') !== team.has(k)).map((k) => `${k}: ${REGISTRY[k].scope}${team.has(k) ? ', takes a team' : ', takes no team'}`)).toEqual([]);
+  });
+  // only the page scope store mints a PageScope (kit/scope.ts factScopeOf; EVERY_TEAM in data/fact.svelte.ts): a cast elsewhere would
+  // let a read claim the page's scope without reading it
+  const SRC3 = import.meta.glob(['../**/*.svelte', '../**/*.ts', '!../**/*.test.ts', '!../**/*.typetest.ts', '!../kit/scope.ts', '!./fact.svelte.ts'] as never, { query: '?raw', import: 'default', eager: true } as never) as Record<string, string>;
+  it('nothing but the scope store mints a PageScope', () => {
+    expect(Object.entries(SRC3).filter(([, s]) => /as PageScope\b/.test(s)).map(([f]) => f)).toEqual([]);
+  });
+});

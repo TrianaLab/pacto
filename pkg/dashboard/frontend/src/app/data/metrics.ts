@@ -4,7 +4,7 @@
 // section (kit/Metrics) name a metric only through here, so "Time to prod" and "lead time" can never name one figure
 // twice. The server's MetricNames (pkg/runrecord/stats) is the same list; its TestEveryMetricTileEqualsItsDrill holds every
 // metric x window x scope to tile == drill length, and metrics.test.ts holds this list to the server's.
-import { factNow, type Fact, type FactScope as FactAt } from './fact.svelte.ts';
+import { factNow, EVERY_TEAM, type Fact, type FactScope as FactAt } from './fact.svelte.ts';
 import { metricFact } from './facts.registry.ts';
 import { fmt, plural } from '../kit/kit.ts';
 import { gateWords } from './verdict.ts';
@@ -110,7 +110,8 @@ export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promis
   // (configuration, R11-02: the box's own backup runs), or its team, domain or cluster, and the window (month included),
   // read through the facts client (fact.svelte.ts); a read that fails or does not know is null, Unknown, never 0
   const sc = Object.fromEntries(Object.entries({ service: o.service, env: o.kind === 'data' ? '' : o.env, configuration: o.kind === 'data' ? o.box : '', team: o.team, domain: o.domain, cluster: o.cluster }).filter(([, v]) => v));
-  const x = await factNow(key, { ...sc, window: window as FactAt['window'] });
+  // an object's metric names its own scope (none: the fleet object, every team)
+  const x = await factNow(key, { ...EVERY_TEAM, ...sc, window: window as FactAt['window'] });
   if (x.state !== 'known') return null;
   return METRIC[m].duration ? factSeconds(x) : x.total;
 }

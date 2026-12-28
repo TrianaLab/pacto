@@ -5,7 +5,8 @@
   import { ownerKey } from '../../kit/scope.ts';
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
-  import { fact, type FactAt, factSaid } from '../../data/facts.registry.ts';
+  import { fact, factSaid } from '../../data/facts.registry.ts';
+  import type { ViewScope as FactAt } from '../../data/fact.svelte.ts';
   import { figAttrs } from '../../data/figures.ts';
   import Term from '../../kit/Term.svelte';
   import { envHref } from '../../kit/kit.ts';
@@ -40,7 +41,8 @@
   const K: Record<string, string> = { domain: 'dom', team: 'team', env: 'stage' };
   // R11-01 (RC12): a row's ✕ and ▲ are the served facts services.error and services.warning of its team, domain or
   // environment (pkg/facts), the numbers its own page shows, never the map group's attention item tally
-  const scopeOf = (key: string): FactAt => (group === 'team' ? { team: key } : group === 'env' ? { env: key } : { domain: key });
+  // a group's figure is the page's Showing narrowed to the group (a team row is that team's)
+  const scopeOf = (key: string): FactAt => (group === 'team' ? { team: key } : group === 'env' ? { ...homeScope(), env: key } : { ...homeScope(), domain: key });
   const nm = (g: (typeof all)[number]) => g.label || g.key;
   const worst = (g: (typeof all)[number]) => g.attention.worst?.[0] ? `${attentionCategoryLabel(g.attention.worst[0].category)} ${fmt(g.attention.worst[0].count)}` : '';
   // keyed by the ribbon's place: two groups can share a label (and a pair of labels two ribbons), never a ribbon its place

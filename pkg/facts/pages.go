@@ -17,7 +17,7 @@ func init() {
 	obj := []string{sObject}
 	defs["domain.calledBy"] = Def{Unit: "domain", Scopes: obj, rows: count(domainLinks(true))}
 	defs["domain.calls"] = Def{Unit: "domain", Scopes: obj, rows: count(domainLinks(false))}
-	defs["delivery.temporary"] = Def{Unit: "temporary environment", Scopes: nil, rows: count(temporaryEnvironments)}
+	defs["delivery.temporary"] = Def{Unit: "temporary environment", Scopes: tempScopes, rows: count(temporaryEnvironments)}
 	defs["service.versions"] = Def{Unit: "version", Scopes: obj, rows: count(serviceVersions)}
 }
 
@@ -38,14 +38,32 @@ func domainLinks(callers bool) func(*fleet.Query, Scope) ([]string, error) {
 	}
 }
 
-// temporaryEnvironments is every temporary environment the fleet runs, by name.
-func temporaryEnvironments(q *fleet.Query, _ Scope) ([]string, error) {
+// tempScopes: a temporary environment belongs to the service that declares it, so a team's or a domain's are its services'
+// (Delivery's Temporary under a Showing team counts that team's, never the fleet's)
+var tempScopes = []string{sTeam, sDomain}
+
+// temporaryIn is the temporary environments of the services in s (every one with no scope), soonest to expire first.
+func temporaryIn(q *fleet.Query, s Scope) ([]fleet.TemporaryEnvironment, error) {
+	names, err := stageServices(q, s)
+	if err != nil {
+		return nil, err
+	}
+	all := q.TemporaryEnvironments(q.AsOf())
+	if names == nil {
+		return all, nil
+	}
+	return slices.DeleteFunc(all, func(e fleet.TemporaryEnvironment) bool { return !names[e.Service] }), nil
+}
+
+// temporaryEnvironments is every temporary environment the services in s run, by name.
+func temporaryEnvironments(q *fleet.Query, s Scope) ([]string, error) {
+	tmp, err := temporaryIn(q, s)
 	var rows []string
-	for _, e := range q.TemporaryEnvironments(q.AsOf()) {
+	for _, e := range tmp {
 		rows = append(rows, e.Name)
 	}
 	slices.Sort(rows)
-	return slices.Compact(rows), nil
+	return slices.Compact(rows), err
 }
 
 // serviceVersions is the versions of a service's revisions, newest first,
