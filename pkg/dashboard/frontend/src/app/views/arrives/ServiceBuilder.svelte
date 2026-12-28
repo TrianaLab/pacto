@@ -657,7 +657,9 @@
   $effect(() => { if (st !== 'gone') return; const s = scope; untrack(() => { sel = ''; say(`${s} was deleted. Pick a service, or start a new one.`); if (!embedded && svc === s) location.hash = builderHref({ env }); scope = ''; }); });
   // ?focus=<name> (a data box's Add a backup) opens with that block selected
   // (once the block is drawn: a published block arrives with the service's revision, after the address is read)
-  $effect(() => { const f = qp.get('focus'); const n = f ? c.nodes.find((x) => x.name === f) : undefined; if (!n || focused.has(f!)) return; untrack(() => { focused.add(f!); sel = n.id; }); });
+  // R17-09 (RC21): an interface the service declares is a field of its own block, not a block: ?focus=<interface> opens
+  // the service with that interface's protocol (its type) focused, the field the finding is about
+  $effect(() => { const f = qp.get('focus'); const node0 = f ? c.nodes.find((x) => x.name === f) : undefined; const ifi = !node0 && f && me ? (me.ports ?? []).findIndex((x) => x.name === f) : -1; const n = node0 ?? (ifi >= 0 ? me : undefined); if (!n || focused.has(f!)) return; untrack(() => { focused.add(f!); sel = n.id; if (ifi >= 0) void focusField(() => document.querySelector<HTMLElement>(`.cb-ports li:nth-child(${ifi + 2}) select[aria-label="Protocol"]`), 100); }); });
   // Fix on an invalid contract opens the block its first error is about with that field selected (cold test 11 B2): the
   // field's input in the block's form, or its public address
   $effect(() => { const k = qp.get('field'), f = qp.get('focus'); if (!k || !f || !sel || once.has(`field:${f}.${k}`)) return; untrack(() => { once.add(`field:${f}.${k}`); void focusField(() => { const side = document.querySelector('.cb-side'); return side?.querySelector<HTMLElement>(`[name="p.${CSS.escape(k)}"]`) ?? (k === 'host' ? side?.querySelector<HTMLElement>('[data-cb-addr] input') : null); }, 100); }); }); /* a deep link waits up to 10 s for the field: a block's form draws once its offering's entries are read, later on a busy host */

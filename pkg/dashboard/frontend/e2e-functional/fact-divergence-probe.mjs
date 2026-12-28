@@ -42,6 +42,13 @@ const CASES = [
   [6, 'a team address under a team lens draws a fleet figure', [{ route: '#/?show=payments&lens=security', html: `<p>${fig('security.advisories', 9)}</p>`, served: { 'security.advisories|{}': known(9), 'security.advisories|{"team":"team:payments"}': known(2) } }], {}, true],
   [6, 'a page showing one team draws a figure the server takes no team for', [{ route: '#/audit?show=payments', html: `<p>${fig('audit.registries', 4)}</p>`, served: { 'audit.registries|{}': known(4), 'audit.registries|{"team":"team:payments"}': { known: false, failed: true, noTeam: true } } }], {}, false],
   [6, 'a page showing one team draws that team\'s figure', [{ route: '#/delivery?show=media-team', html: `<p>${fig('delivery.passed', 0, '{"team":"team:media"}')}</p>`, served: { 'delivery.passed|{"team":"team:media"}': known(0) } }], {}, false],
+  [7, 'a page nobody typed in shows a field error', [{ route: '#/sources/connect?kind=cloud&step=2', html: '<div class="form"><label>Account<input aria-invalid="true" aria-label="Cloud account"></label></div><a class="btn" aria-disabled="true">Review</a><span class="more" data-act-why>Fix this before you continue: Cloud account is required: give aws:, gcp: or azure:</span>' }], {}, true],
+  [7, 'a page nobody typed in says a check could not run', [{ route: '#/vulnerabilities/x?do=exception', html: '<span class="more" data-act-why>Pacto could not check these values (Pacto refused the request at accept vulnerability.reason: cannot be empty), so they cannot be used yet.</span>' }], {}, true],
+  [7, 'a page nobody typed in says the next step to take', [{ route: '#/sources/connect?kind=cloud&step=2', html: '<div class="form"><label>Account<input aria-label="Cloud account"></label><p class="ferr" hidden></p></div><span class="more" data-act-why>Fill in the cloud account to continue.</span>' }], {}, false],
+  [7, 'a background refresh unmounts an open drawer', [{ route: '#/sources/connect?kind=argocd&step=3', html: '<p>x</p>', refreshLost: ['drawer "Review and publish"'] }], {}, true],
+  [7, 'a next step lands on a page that focuses nothing of what it names', [{ route: '#/services/orders-service?edit=1&focus=http', html: '', landing: { drawn: true, notFound: false, unknown: '', focused: false, acts: [], text: 'Serve the protocol the http interface declares', from: '#/ drill', focus: 'http' } }], {}, true],
+  [7, 'a next step to do something lands where every control is refused', [{ route: '#/build/path', html: '', landing: { drawn: true, notFound: false, unknown: '', focused: true, acts: [{ label: 'Add an environment', enabled: false, ask: true }], text: 'Next: Choose where new-svc runs', from: '#/services/new-svc', focus: '' } }], {}, true],
+  [7, 'a next step lands focused where the reader can act', [{ route: '#/services/orders-service?edit=1&focus=http', html: '', landing: { drawn: true, notFound: false, unknown: '', focused: true, acts: [{ label: 'Review and publish', enabled: true, ask: true }], text: 'Serve the protocol the http interface declares', from: '#/ drill', focus: 'http' } }], {}, false],
 ];
 
 const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];
@@ -50,7 +57,7 @@ for (const [rule, name, pages, ctx, fires] of CASES) {
   for (const x of pages) {
     await pg.setContent(`<div id="app">${x.html}</div>`);
     await pg.evaluate((said) => { window.__pactoFactsSaid = () => said; }, x.said || []);
-    const obs = await pg.evaluate(COLLECT); obs.toasts = x.toasts || []; obs.sums = x.sums || [];
+    const obs = await pg.evaluate(COLLECT); obs.toasts = x.toasts || []; obs.sums = x.sums || []; obs.refreshLost = x.refreshLost || []; if (x.landing) obs.landing = x.landing;
     // every served read judge needs is in the case (a probe that forgot one would pass for the wrong reason)
     const served = x.served || {}; for (const [k, at] of queries(obs, x.route)) if (!(k + '|' + at in served)) served[k + '|' + at] = { known: true, total: obs.figs.find((f) => f.key === k)?.n ?? 0, rows: [] };
     read.push({ route: x.route, obs, served });

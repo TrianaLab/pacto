@@ -2,6 +2,7 @@
 // each scripted approve and publish. The Home badge, the Home headline, Decide + Fix + Review and the team page count are
 // one number; Delivery's and the service page's items are parts of Home's; an acted item leaves every surface in the same
 // render; a newer version replaces an older waiting decision; agents get no count.
+import { session } from '../../lib/session.svelte.ts';
 import { asRows } from './facts.testkit.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
@@ -278,12 +279,19 @@ describe('the one attention count', () => {
 
   it('cold test 14 C13: a service that runs nowhere gets choosing where as its next step, never a delivery to production', () => {
     const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null })!;
+    // R17-09 (RC21): the step lands at the reader's level: anyone but team platform is told who places it and reaches them
     const n = nextOf(A, 'new-svc', '0.1.0', [])!;
-    expect(n.act).toBe('Choose where new-svc runs');
-    expect(n.text).toBe('Next: choose where new-svc runs. It runs nowhere until you do, and each place you choose waits for an approval.');
+    expect(n.act).toBe('Ask team platform to place new-svc');
+    expect(n.text).toBe('Next: team platform places new-svc on the Path to production. It runs nowhere until they do; ask them through their page.');
+    expect(n.href).toBe('#/teams/platform');
     // cold test 17 M4: Review says "Publishing does not deliver it" once; the next step never repeats it
     expect(n.text).not.toContain('Publishing does not deliver');
+    // a person on team platform places it on their own Path to production
+    const was = session.data;
+    session.data = { ...(was ?? {}), self: { ...(was?.self ?? {}), teams: ['platform'] } } as typeof session.data;
     expect(nextOf(A, 'new-svc', '', [])!.href, 'with no version too: a reload keeps it').toBe('#/build/path');
+    expect(nextOf(A, 'new-svc', '', [])!.act).toBe('Place new-svc on the Path to production');
+    session.data = was;
     expect(nextOf(A, 'pay', '', ['test']), 'it runs somewhere and nothing waits').toBeNull();
   });
 
