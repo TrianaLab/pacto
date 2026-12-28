@@ -607,8 +607,8 @@ func (k *Kernel) served(ctx context.Context, registry string, u UseValue, serves
 	for i, f := range found {
 		names[i] = f.cfg.Name
 	}
-	return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("%s has %d configurations that serve %s (%s): write %s/<configuration>",
-		u.Service, len(found), serves, listed(names), u.Service))
+	return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("%s has %s that serve %s (%s): write %s/<configuration>",
+		u.Service, words.Count(len(found), "configuration", "configurations"), serves, listed(names), u.Service))
 }
 
 // recordedDomain is the business domain the consumer published at repo

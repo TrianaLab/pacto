@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -23,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // fleetInstructions describe the read-only fleet query tools and how they differ
@@ -498,7 +498,7 @@ func fleetGetTool() *mcpsdk.Tool {
 			"'replaces' lists the inferred services this service replaced when a Pacto target took over their workload or a " +
 			"person's accepted declaration named them ('link'); " +
 			"asked for by such an old key, the answer is the declared service with 'replacedFrom'. " +
-			"'consumers': its first " + strconv.Itoa(maxConsumers) + " users. " +
+			"'consumers': its first " + words.Count(maxConsumers, "user", "users") + ". " +
 			"A contributed service is inferred: a producer's record, never a contract; its 'contribution' names the producer, " +
 			"the record read, its 'asOf' and whether it is 'stale', and it never clears a gate. A target's 'reportedBy' names the " +
 			"producer that reported it through an Evidence Server. " + fleetProvenanceNote + " Read-only.",

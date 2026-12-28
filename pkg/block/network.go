@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // AnnotationFrom names, on every object a plan renders, the canvas node or
@@ -540,7 +541,7 @@ func sendsTo(v, serves string, read ReadFile, service ReadService, hops int) (Se
 		case s.Route == "":
 			return Send{Service: u.Service, Port: s.Port}, nil
 		case hops == 0:
-			return Send{}, fmt.Errorf("%s routes %s through more than %d routes", u.Service, serves, maxRouteHops)
+			return Send{}, fmt.Errorf("%s routes %s through more than %s", u.Service, serves, words.Count(maxRouteHops, "route", "routes"))
 		}
 		name, _ := valueAt(cfg.Values, strings.Split(s.Route, "."))
 		i := slices.IndexFunc(c.Configurations, func(r contract.Configuration) bool { return r.Name == name })

@@ -393,7 +393,7 @@ func (c ProducedCluster) Validate() error {
 		return fmt.Errorf("cluster.kubeconfigSecret %q must be namespace/name", c.KubeconfigSecret)
 	}
 	if c.IssuerCA != "" && (len(c.IssuerCA) > MaxIssuerCABytes || !pemCertificates(c.IssuerCA)) {
-		return fmt.Errorf("cluster.issuerCA must be PEM certificates of at most %d bytes", MaxIssuerCABytes)
+		return fmt.Errorf("cluster.issuerCA must be PEM certificates of at most %s", words.Count(MaxIssuerCABytes, "byte", "bytes"))
 	}
 	return nil
 }
@@ -576,7 +576,7 @@ func validProvisionStatus(status map[string]string) error {
 		case !mismatchPath.MatchString(k):
 			return fmt.Errorf("status path %q must be a dot path of at most 253 bytes", k)
 		case !ValidStatusValue(v):
-			return fmt.Errorf("status %s must be printable text of at most %d bytes with no URL credentials", k, MaxProvisionStatusBytes)
+			return fmt.Errorf("status %s must be printable text of at most %s with no URL credentials", k, words.Count(MaxProvisionStatusBytes, "byte", "bytes"))
 		}
 	}
 	return nil
