@@ -1410,3 +1410,12 @@ describe('callRange: a service the builder adds to call declares the versions it
     expect(callRange('oci://localhost:5000/acme/ledger:edge', accepts), 'no range of its own').toEqual({});
   });
 });
+
+import { noBackupField } from './canvas.ts';
+// R11-06 (RC64): Back up this database is a database's one backup form: its x-pacto-dependency: backup field leaves the form
+it('a database\'s form drops the field naming its backup, and from required (R11-06)', () => {
+  const sc = { properties: { size: { type: 'string' }, backup: { type: 'string', 'x-pacto-dependency': 'backup' } }, required: ['size', 'backup'] };
+  expect(noBackupField(sc)).toEqual({ properties: { size: { type: 'string' } }, required: ['size'] });
+  const none = { properties: { size: { type: 'string' } } };
+  expect(noBackupField(none)).toBe(none);
+});
