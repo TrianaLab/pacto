@@ -35,3 +35,22 @@ func TestFieldChanges(t *testing.T) {
 		t.Fatalf("same prose = %+v", got)
 	}
 }
+
+// TestFieldsSaid (R16-14, RC22): the fields only a person changes read by
+// their labels in a sentence, never as keys (only a person changes
+// timezone, type).
+func TestFieldsSaid(t *testing.T) {
+	for _, c := range []struct {
+		keys []string
+		want string
+	}{
+		{nil, ""},
+		{[]string{"timezone"}, "the timezone"},
+		{[]string{"timezone", "type"}, "the timezone and the type"},
+		{[]string{"approval.minApprovers", "log_level", "dry-run", "a.minApprovers"}, "the min approvers, the log level and the dry run"},
+	} {
+		if got := FieldsSaid(c.keys); got != c.want {
+			t.Errorf("FieldsSaid(%q) = %q, want %q", c.keys, got, c.want)
+		}
+	}
+}

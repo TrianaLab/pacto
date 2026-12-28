@@ -722,7 +722,7 @@ func withPersonNotes(needsPerson []refusal.Code, notes []Note, detail any) []Not
 		e, _ := refusal.Lookup(code)
 		n := Note{Code: code, Message: e.Meaning, Next: e.Next}
 		if len(doc.NeedsPerson) > 0 {
-			n.Path, n.Message = doc.NeedsPerson[0], "only a person changes "+strings.Join(doc.NeedsPerson, ", ")
+			n.Path, n.Message = doc.NeedsPerson[0], "only a person changes "+FieldsSaid(doc.NeedsPerson)
 		}
 		notes = append(notes, n)
 	}
