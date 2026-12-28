@@ -138,6 +138,27 @@ it('no component or module draws an internal ticket id (R16-14)', () => {
   expect(bad).toEqual([]);
 }, 120_000);
 
+// R16-14 follow-up (RC22): no component or module says a state twice ("Unknown: unknown: several environments"): no string
+// doubles a state word, and no template puts a state word ahead of a constant that opens with it again (`Unknown: ${POOL}`
+// over POOL = 'unknown: ...'); the page's words say why it is unknown, once
+const DOUBLED = RAW_FORMS.find((f) => f.name === 'doubled state word')!.re;
+const STATE = /\b(unknown|known|loading|unavailable|pending|stale|held)\W*$/i;
+const composedTwice = (code: string, out: string[]) => {
+  const src = ts.createSourceFile('x.ts', code, ts.ScriptTarget.Latest, true); const consts = new Map<string, string>();
+  const collect = (n: ts.Node) => { if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isStringLiteralLike(n.initializer)) consts.set(n.name.text, n.initializer.text); ts.forEachChild(n, collect); };
+  collect(src);
+  const walk = (n: ts.Node) => { if (ts.isTemplateExpression(n)) { let before = n.head.text; for (const sp of n.templateSpans) { const m = before.match(STATE); const v = ts.isIdentifier(sp.expression) ? consts.get(sp.expression.text) : undefined; if (m && v && new RegExp(`^${m[1]}\\b`, 'i').test(v)) out.push(`${before}${v}`); before = sp.literal.text; } } ts.forEachChild(n, walk); };
+  walk(src);
+};
+it('no component or module says a state word twice (R16-14)', () => {
+  const bad = srcFiles(join(APP, '..')).flatMap((f) => {
+    const s = readFileSync(f, 'utf8'); const out: string[] = []; const composed: string[] = [];
+    if (f.endsWith('.svelte')) { const ast = parse(s, { modern: true }); svelteText(ast.fragment, s, out); for (const sc of [ast.instance, ast.module]) if (sc) { const c = sc.content as unknown as { start: number; end: number }; tsStrings(s.slice(c.start, c.end), out); composedTwice(s.slice(c.start, c.end), composed); }; } else { tsStrings(s, out); composedTwice(s, composed); }
+    return [...out.filter((x) => DOUBLED.test(x)), ...composed].map((x) => `${relative(APP, f)}: ${x.slice(0, 120)}`);
+  });
+  expect(bad).toEqual([]);
+}, 120_000);
+
 // the browser detectors read the same list: vqa-detect.js (injected into every route the crawlers open) holds a copy of
 // RAW_FORMS, regenerated from it, never a list of its own
 it('vqa-detect.js scans every route for the one list of raw forms (R16-14)', () => {

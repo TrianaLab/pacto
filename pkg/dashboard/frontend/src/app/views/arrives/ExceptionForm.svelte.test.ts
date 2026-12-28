@@ -78,3 +78,22 @@ it('R6-19: a reason the check refuses keeps Review off and says so at the field'
   reason.value = 'not reachable from the API'; reason.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); await checked();
   expect(rev().disabled).toBe(false);
 });
+
+// R16-14 (RC22, RC05): before a reason is typed, the form says in words that it needs one (the action's reason), and no
+// validator message (expected length >= 1) nor a body key (acceptVulnerability.reason) reads anywhere: the check runs
+// once there is a reason, and a refusal at the body key shows at the reason field
+it('R16-14: an empty reason asks for one in words before typing, and a body-key refusal shows at the reason field', async () => {
+  const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: '', refusals: [{ code: 'ArgumentInvalid', path: 'acceptVulnerability.reason', message: 'expected length >= 1' }] } as never);
+  app = mount(ExceptionForm, { target: document.body, props: { id: 'CVE-1', items: [item('pay')], asOf: '2026-12-01T00:00:00Z' } });
+  flushSync(); await checked();
+  const rev = () => document.querySelector<HTMLButtonElement>('[data-cf-review]')!;
+  expect(rev().disabled).toBe(true);
+  expect(document.getElementById(rev().getAttribute('aria-describedby')!)!.textContent).toBe('Give the reason it is accepted.');
+  expect(document.body.textContent).not.toMatch(/expected length|acceptVulnerability|accept vulnerability\./);
+  expect(plan).not.toHaveBeenCalled();
+  const reason = document.querySelector<HTMLTextAreaElement>('[data-excreason]')!;
+  reason.value = 'x'; reason.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); await checked();
+  expect(plan).toHaveBeenCalled();
+  expect(document.querySelector('#exc-reason-e')!.textContent).toBe('expected length >= 1');
+  expect(rev().disabled).toBe(true);
+});
