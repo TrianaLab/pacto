@@ -98,3 +98,10 @@ it('R16-09: the review and the result name the revisions the plan covers', async
   document.querySelector<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
   expect(document.querySelector('[data-cf-result]')!.textContent).toContain('on pay (revisions 1.1.0, 1.2.0)');
 });
+
+// R11-36: the date's hint says how it is written and what the date does
+it('the expiry hint gives the date\'s form and says the production gate refuses the service again after that day', () => {
+  app = mount(ExceptionForm, { target: document.body, props: { id: 'CVE-1', items: [item('pay')], asOf: '2026-12-01T00:00:00Z' } });
+  flushSync();
+  expect(document.querySelector('[data-exc-iso]')!.textContent).toMatch(/^A date from 2026-12-02.*, written year-month-day \(2026-12-15\)\. After that day the production gate refuses pay again\.$/);
+});
