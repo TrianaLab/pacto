@@ -44,7 +44,7 @@ func init() {
 	// (claimable), never noowner. One row, query-encoded: allowed (true or
 	// false), ask (draft, access-request, contact or ""), who (the team that may act) and why (change, view, propose,
 	// agent, noowner, request): the reason a page words.
-	defs["person.may"] = Def{Unit: "answer", Scopes: []string{sObject}, AnyObject: true, rows: live(personMay)}
+	defs["person.may"] = Def{Unit: "answer", Scopes: []string{sObject}, AnyObject: true, rows: live(personMay), person: true}
 	liveKeys["person.may"] = true
 }
 

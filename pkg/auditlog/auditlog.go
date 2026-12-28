@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/identity"
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 )
@@ -514,6 +515,9 @@ func (f Filter) sets() [nFilters]map[string]bool {
 		if len(l) > 0 {
 			out[i] = map[string]bool{}
 			for _, v := range l {
+				if i == fActor {
+					v = identity.Of(v).ID // a Who filter written in any spelling selects its identity
+				}
 				out[i][v] = true
 			}
 		}
@@ -569,7 +573,9 @@ func (f Filter) matches(e *ociindex.Entry) bool {
 
 // facetValues are e's values in the order of the facet fields.
 func facetValues(e *ociindex.Entry) [fTime]string {
-	return [fTime]string{e.Registry, e.Kind, e.Action, e.Actor, e.Object, cmp.Or(e.Verdict, VerdictUnknown)}
+	// R17-20 (RC38): who did it is counted and filtered by the one identity record, so one person, agent or CI identity
+	// is one Who row whatever spelling its events carry (oidc:alice@example.com, an agent on behalf of a person)
+	return [fTime]string{e.Registry, e.Kind, e.Action, identity.Of(e.Actor).ID, e.Object, cmp.Or(e.Verdict, VerdictUnknown)}
 }
 
 // keep inserts e into top, newest first, holding at most n.

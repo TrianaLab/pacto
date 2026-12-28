@@ -375,6 +375,7 @@ export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null
     const k = decisionKey(d.namespace, d.name); if (all.has(k)) return;
     const env = envOf(d.namespace, d.stage) || d.namespace;
     all.set(k, { key: k, svc: d.service ?? '', ver: verOf(d), env, prod: prodOf(env), type: d.type ?? '', title: waitingTitle(d, env), why: waitWhy(d), href: decisionHref(d.namespace, d.name),
+      // home: decide (the To do's decision acts feed its agent prompt; its row's button opens the decision page)
       acts: may ? [[`approve:${k}`, 'Approve'], [`hold:${k}`, 'Reject']] : [], by: d.actor ?? '', since: d.since ?? '',
       ...(d.to ? { move: { namespace: d.namespace, name: d.name, service: d.service, stage: d.stage, to: d.to, from: d.from, toVersion: d.toVersion, fromVersion: d.fromVersion } } : {}) });
   };

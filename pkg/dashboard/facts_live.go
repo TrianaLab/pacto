@@ -35,6 +35,8 @@ var (
 	// factInbox and factDrafts are the inbox and drafts reads the waiting changes make (a test pages or fails them).
 	factInbox  = (*Server).deliveryInbox
 	factDrafts = (*Server).blockDrafts
+	// factAutonomy is the autonomy read agents.autonomy makes, one service at a time (a test fails it).
+	factAutonomy = (*Server).deliveryAutonomy
 )
 
 // factsLive is what GET /api/facts reads beyond the snapshot, for the
@@ -142,6 +144,7 @@ func (s *Server) liveDelivery(ctx context.Context, q *fleet.Query, l *facts.Live
 	l.VerifiedToday = memoBy(func(env string) ([]string, error) { return s.factVerifiedToday(ctx, env) })
 	l.Approvals = func() ([]facts.Approval, error) { d, err := read(); return d.approvals, err }
 	l.Offers = memoBy(func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) })
+	l.Autonomy = memoBy(func(service string) ([]facts.StageLevel, error) { return s.factAutonomyOf(ctx, service) })
 	l.Steps = s.factSteps(ctx)
 	l.Blocked = sync.OnceValues(func() ([]facts.Step, error) { return factStepsOf(s, ctx, &stepsInput{Blocked: true}) })
 	l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
@@ -719,4 +722,18 @@ func (s *Server) factPortability(ctx context.Context, q *fleet.Query) func(strin
 		r, err := read(object)
 		return r.rebinds, r.lines, err
 	}
+}
+
+// factAutonomyOf is one service's Stages with their autonomy level, as GET /api/delivery/autonomy?service= lists them
+// (agents.autonomy: Settings > Agents lists every agent's levels).
+func (s *Server) factAutonomyOf(ctx context.Context, service string) ([]facts.StageLevel, error) {
+	out, err := factAutonomy(s, ctx, &autonomyInput{PageQuery: PageQuery{Limit: 200}, Service: service})
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]facts.StageLevel, 0, len(out.Body.Stages))
+	for _, st := range out.Body.Stages {
+		rows = append(rows, facts.StageLevel{Environment: st.Environment, Level: st.Level})
+	}
+	return rows, nil
 }

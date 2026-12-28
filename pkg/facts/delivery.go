@@ -23,7 +23,8 @@ func init() {
 		// failed change whose Stage stays frozen, a Stage a pause, a failure, a freeze or an auto-hold holds, a production
 		// candidate a plan refuses now and what the caller asked for that somebody else decides; one row per change, by the
 		// key the list draws it under
-		"delivery.waiting": {Unit: "change", Scopes: team, rows: live(waitingChanges)},
+		// person: its rows include what the caller asked for that somebody else decides and the caller's own drafts
+		"delivery.waiting": {Unit: "change", Scopes: team, rows: live(waitingChanges), person: true},
 		// the changes on their way and not waiting for a person: planned, applying or verifying (Delivery Now's Moving now),
 		// the very list the environments answer's moving holds (pkg/dashboard allMovingChanges), by operation
 		"delivery.moving": {Unit: "change", Scopes: team, rows: live(movingChanges)},

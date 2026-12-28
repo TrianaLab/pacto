@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -398,5 +399,15 @@ func TestTeamMemberHandleAndEmailAreOnePerson(t *testing.T) {
 	}
 	if jw.Email != "james.wilson@acme.com" || jw.Role != "dri" || jw.Provenance != "declared" || len(jw.Sources) != 2 || !jw.AsOf.Equal(at.Add(time.Hour)) {
 		t.Fatalf("merged member = %+v", jw)
+	}
+}
+
+// TestTeamMailboxIsNoMember (R17-20, RC38): an email contact named after the team itself is the team's mailbox, listed
+// under Contacts and never counted a member; a person's email contact stays a member.
+func TestTeamMailboxIsNoMember(t *testing.T) {
+	m := memberSet{}
+	m.contract(contract.Owner{Team: "payments", DRI: "james.wilson", Contacts: []contract.OwnerContact{{Type: "email", Value: "Payments@acme.com"}, {Type: "email", Value: "bob@acme.com"}}}, time.Now())
+	if _, ok := m["payments@acme.com"]; ok || m["bob@acme.com"] == nil || m["james.wilson"] == nil {
+		t.Fatalf("members = %v, want james.wilson and bob@acme.com, never the mailbox payments@acme.com", slices.Collect(maps.Keys(m)))
 	}
 }

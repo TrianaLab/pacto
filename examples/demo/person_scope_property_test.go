@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -277,5 +278,92 @@ func teamSpellingsAgree(t *testing.T, name string, in facts.Input, me dashboard.
 				t.Errorf("%s: %s over team %s reads %q, over %s %q (%v %v)", name, key, tm.Label, a.Rows, tm.OwnerKey, b.Rows, err, err2)
 			}
 		}
+	}
+}
+
+// TestFleetFactsIgnoreTheViewer (R17-04, RC02, property): a fleet fact never reads the viewer. Over every key the registry
+// answers, every scope a page reads it over, the demo fleet and its scale fixture, every persona (view-only Val, agents and
+// every team's people) and each one's view-only twin read the same rows, unless the key is registered person-scoped
+// (facts.Def.PersonScoped: its rows ask an act of their reader, or are registered as the reader's own). Alice read "3
+// decisions wait at a gate" and Val "0" on one Everything view because a fleet heading drew a person-scoped key; the
+// client registry's person flag is the addressed relations (facts-relations.json), and the divergence detector's rule 7 holds every
+// figure of a person-scoped key to a sentence addressed to its reader.
+func TestFleetFactsIgnoreTheViewer(t *testing.T) {
+	for _, fx := range []struct {
+		name string
+		sc   demoScale
+	}{{"demo", nil}, {"scale", demoScale{"services": 120, "ladders": 4, "envs": 6}}} {
+		t.Run(fx.name, func(t *testing.T) {
+			was := scale
+			t.Cleanup(func() { scale = was })
+			scale = fx.sc
+			now := demoNow()
+			srv, _, w := reachDemoWith(t, func(o *dashboard.Options, w *storyWorld) {
+				w.delivery.wire(o)
+				o.Now = func() time.Time { return now }
+			})
+			q := w.fold.cur.Load()
+			names := slices.Sorted(maps.Keys(personas))
+			addViewOnlyTwins(t, names)
+			names = slices.Sorted(maps.Keys(personas))
+			read := func(name string) facts.Input {
+				if err := w.delivery.SetPersona(name, false); err != nil {
+					t.Fatal(err)
+				}
+				return facts.Input{Q: q, Live: srv.FactsLive(context.Background(), q)}
+			}
+			first := read(names[0])
+			type answer struct {
+				who  string
+				rows []string
+			}
+			seen := map[string]answer{}
+			held := 0
+			for _, name := range names {
+				in := read(name)
+				for _, key := range facts.Keys() {
+					d, _ := facts.Lookup(key)
+					if d.PersonScoped() {
+						continue
+					}
+					for _, s := range readScopes(t, first, d) {
+						f, ok := compute(t, in, key, s)
+						if !ok {
+							continue
+						}
+						k := fmt.Sprintf("%s %+v", key, s)
+						a, was := seen[k]
+						if !was {
+							seen[k] = answer{name, f.Rows}
+							continue
+						}
+						held++
+						if !slices.Equal(a.rows, f.Rows) {
+							t.Errorf("%s (%+v) reads %d rows for %s and %d for %s: a fleet fact never reads its viewer, or it is registered person-scoped", key, s, len(a.rows), a.who, len(f.Rows), name)
+						}
+					}
+				}
+			}
+			if held == 0 {
+				t.Fatal("no fleet fact was read by two personas: the property held over nothing")
+			}
+		})
+	}
+}
+
+// TestAgentsAutonomyListsPayAgent (R17-12): Settings > Agents, the one home of how far an agent goes on its own, lists the
+// demo's agent pay-agent with the level of each of its Stages (the old Delivery autonomy tab landed on a list without it).
+func TestAgentsAutonomyListsPayAgent(t *testing.T) {
+	srv, _, w := reachDemoWith(t, func(o *dashboard.Options, w *storyWorld) { w.delivery.wire(o) })
+	q := w.fold.cur.Load()
+	f, err := facts.Compute(facts.Input{Q: q, Live: srv.FactsLive(context.Background(), q)}, "agents.autonomy", facts.Scope{})
+	if err != nil || !f.Known {
+		t.Fatalf("agents.autonomy: %+v %v", f, err)
+	}
+	if !slices.ContainsFunc(f.Rows, func(r string) bool {
+		p := strings.Split(r, "\t")
+		return p[0] == "pay-agent" && p[1] != "" && p[2] != ""
+	}) {
+		t.Errorf("agents.autonomy lists no Stage level of pay-agent: %q", f.Rows)
 	}
 }

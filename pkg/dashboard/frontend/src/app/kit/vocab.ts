@@ -216,7 +216,10 @@ export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
   // an offering, so an external system is never Unclaimed or claimed
   // R8-27 (RC42): the temporary environment has one name (TRY_WORD), never 'your preview'
   ['temporary-environment', /\byour previews?\b/i],
-  ['take-ownership', /\bunclaimed\b|\bclaim the external\b/i],
+  // R17-18 (RC42): owning what nobody owns is Take ownership on every surface, never 'Claim them' or 'claim it for your team'
+  ['take-ownership', /\bunclaimed\b|\bclaim the external\b|\bClaim them\b|\bclaim it for your team\b/i],
+  // R17-18 (RC42): what belongs to no domain is No domain, and a domain is never a 'domain group'
+  ['domain', /\bdomain groups?\b/i],
   // R10-24 (RC42): the person's own requests are Your requests, the way every other surface addresses the reader
   ['your-requests', /\bMy requests\b/],
 ];

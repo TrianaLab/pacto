@@ -726,6 +726,9 @@ func ownerLabelOf(key string) string {
 	label := key
 	if k, err := contract.ParseOwnerKey(key); err == nil {
 		label = k.Value
+		if k.Kind == contract.OwnerKindTeam {
+			label = contract.TeamName(k.Value) // R17-20 (RC38): a team reads one name everywhere (commerce-team is team commerce)
+		}
 	}
 	return label
 }

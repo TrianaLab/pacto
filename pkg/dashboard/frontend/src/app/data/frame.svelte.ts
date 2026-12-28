@@ -33,7 +33,8 @@ export const frame = $state<{
 // The person the dashboard reads as: the ID token's email, else the API server's username. Nobody signed in: no one.
 export function userOf(s: Session | null, me: MeAnswer | null): { email: string; name: string } | null {
   if (!s?.signedIn) return null;
-  const email = me?.identity?.email || s.user || '';
+  // R17-20 (RC38): the login the identity record names (me.identity), never the display name a session may carry as its user
+  const email = me?.identity?.email || me?.identity?.login || s.user || '';
   if (!email) return null;
   return { email, name: s.name || email };
 }

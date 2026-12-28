@@ -213,3 +213,7 @@ export const observedOfRow = (r: Row) => {
 // callersOf: the callers a caller fact serves (the page of rows its answer holds, as rowKeys reads one); null while it is read
 // or when Pacto cannot tell (never no caller)
 export const callersOf = (f: Fact | null | undefined): Caller[] | null => (f?.state === 'known' ? f.rows.map(callerOfRow) : null);
+
+// agentAutonomyOfRow: one agents.autonomy row (pkg/facts agentsAutonomy: "<agent>\t<environment>\t<level>", the environment
+// and level empty for an agent with no Stage yet)
+export const agentAutonomyOfRow = (r: FactRow): { agent: string; env: string; level: string } => { const [agent = '', env = '', level = ''] = rowText(r).split('\t'); return { agent, env, level }; };

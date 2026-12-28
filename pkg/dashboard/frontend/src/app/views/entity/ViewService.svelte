@@ -58,6 +58,8 @@ import { sourceTone } from '../../data/facts.ts';
   import AuditSection from '../../kit/AuditSection.svelte';
   import Metrics from '../../kit/Metrics.svelte';
   import SecSection from './SecSection.svelte';
+  // home: remove-service (R17-12: a service's removal is offered here only; the builder links here)
+  // home: change-owner (R17-12: a service's owner editor is offered here only; the builder and the contract page link here)
   import { svcDelItems } from '../../kit/del.ts';
   import OwnerEdit from './OwnerEdit.svelte';
   import ContactLinks from '../../kit/ContactLinks.svelte';

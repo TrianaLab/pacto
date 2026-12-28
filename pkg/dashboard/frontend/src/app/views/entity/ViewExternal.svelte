@@ -1,4 +1,5 @@
 <script lang="ts">
+  // home: change-owner (an outside system is its own object, and its owner editor is offered on its own page)
   import { is, toneOf, toneWord } from '../../data/states.ts';
   // viewExternal: who depends on an outside system and how Pacto sees it. An external nobody owns routes
   // changes to no reviewer; Take ownership opens Declare with the owner team to plan, then sign or save a draft.

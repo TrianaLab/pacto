@@ -97,6 +97,19 @@ describe('facts: a key a team narrows takes the page scope (rule 6)', () => {
   });
 });
 
+// R17-04 (RC02): a fleet fact never reads its viewer. A key is person (its answer depends on who reads it) exactly when
+// pkg/facts declares its addressed relation (Def.PersonScoped, one addressed relation per person-scoped key in
+// testdata/facts-relations.json; TestFleetFactsIgnoreTheViewer holds every other key to one answer for every persona), so a
+// page that draws a person key as the fleet's (Home's "3 decisions wait at a gate" from todo.decide) is found by rule 7.
+import rels from './testdata/facts-relations.json' with { type: 'json' };
+describe('facts: the person flag is the server\'s person-scoped keys', () => {
+  it('person is exactly the keys pkg/facts declares addressed', () => {
+    const person = new Set((rels as { kind: string; key: string }[]).filter((r) => r.kind === 'addressed').map((r) => r.key));
+    const all = Object.entries(REGISTRY) as [string, { person?: true }][];
+    expect(all.filter(([k, d]) => !!d.person !== person.has(k)).map(([k, d]) => `${k}: ${d.person ? 'person' : 'fleet'}, the server says ${person.has(k) ? 'person' : 'fleet'}`)).toEqual([]);
+  });
+});
+
 // R17 rule 7 (related facts agree): the relations between keys are declared once, on the server (pkg/facts Relations,
 // data/testdata/facts-relations.json, written by examples/demo TestRelationsGolden). A sum the client registers is exactly
 // one the server declares: the To do rail's Decide + Fix + Review, the services' declared + inferred and every other sum a

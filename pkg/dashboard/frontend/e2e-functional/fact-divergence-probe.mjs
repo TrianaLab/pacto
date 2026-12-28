@@ -16,8 +16,8 @@ const CASES = [
   [1, 'one fact reads one number everywhere and its served one', [{ route: '#/', html: `<p>${fig('services.error', 9)}</p>`, served: { 'services.error|{}': known(9) } }, { route: '#/x', html: `<p>${fig('services.error', 9)}</p>`, served: { 'services.error|{}': known(9) } }], {}, false],
   [1, 'two pages each draw the answer they read at two moments', [{ route: '#/', html: `<p>${fig('delivery.moving', 3)}</p>`, served: { 'delivery.moving|{}': known(3) } }, { route: '#/delivery', html: `<p>${fig('delivery.moving', 4)}</p>`, served: { 'delivery.moving|{}': known(4) } }], {}, false],
   [1, 'two surfaces of one page draw one fact two ways', [{ route: '#/', html: `<p>${fig('services.error', 8)}</p><ul><li>${fig('services.error', 9)}</li></ul>`, served: { 'services.error|{}': known(9) } }], {}, true],
-  [7, 'a sum the registry declares differs from its parts on one page', [{ route: '#/', html: `<p>${fig('todo.view', 18)} ${fig('todo.decide', 3)} ${fig('todo.fix', 14)} ${fig('todo.review', 0)}</p>` }], {}, true],
-  [7, 'a sum the registry declares equals its parts', [{ route: '#/', html: `<p>${fig('todo.view', 18)} ${fig('todo.decide', 3)} ${fig('todo.fix', 15)} ${fig('todo.review', 0)}</p>` }], {}, false],
+  [7, 'a sum the registry declares differs from its parts on one page', [{ route: '#/', html: `<section><h2>To do</h2><p>${fig('todo.view', 18)} ${fig('todo.decide', 3)} ${fig('todo.fix', 14)} ${fig('todo.review', 0)}</p></section>` }], {}, true],
+  [7, 'a sum the registry declares equals its parts', [{ route: '#/', html: `<section><h2>To do</h2><p>${fig('todo.view', 18)} ${fig('todo.decide', 3)} ${fig('todo.fix', 15)} ${fig('todo.review', 0)}</p></section>` }], {}, false],
   [7, 'a legend draws a headline and two of its parts, leaving one out', [{ route: '#/vulnerabilities/CVE-1', html: `<p>${fig('cve.affected', 3, '{"object":"CVE-1"}')}</p><p>${fig('cve.production', 1, '{"object":"CVE-1"}')} ${fig('cve.idle', 0, '{"object":"CVE-1"}')}</p>` }], {}, true],
   [7, 'a legend draws a headline and every part, adding up', [{ route: '#/vulnerabilities/CVE-1', html: `<p>${fig('cve.affected', 3, '{"object":"CVE-1"}')}</p><p>${fig('cve.production', 1, '{"object":"CVE-1"}')} ${fig('cve.runningElsewhere', 2, '{"object":"CVE-1"}')} ${fig('cve.idle', 0, '{"object":"CVE-1"}')}</p>` }], {}, false],
   [7, 'a subset draws more than its whole', [{ route: '#/', html: `<p>${fig('todo.fix', 16)}</p><p>${fig('problems.open', 15)}</p>` }], {}, true],
@@ -69,6 +69,13 @@ const CASES = [
   [7, 'a page says one restriction twice', [{ route: '#/stages/orders-service/prod', html: '<p>Only team commerce can operate orders-service. Ask Carol or open the team.</p><section><p>Only team commerce can operate orders-service. Ask Carol or open the team.</p></section>' }], {}, true],
   [7, 'a page offers one action twice to one place', [{ route: '#/vulnerabilities/x', html: '<a class="btn" href="#/x?do=plan">Plan the upgrade</a><div><a class="btn" href="#/x?do=plan">Plan the upgrade</a></div>' }], {}, true],
   [7, 'a list repeats a sentence on its rows', [{ route: '#/delivery/published', html: '<ul><li><p>Publishing does not deliver it: each environment takes it as its level says.</p></li><li><p>Publishing does not deliver it: each environment takes it as its level says.</p></li></ul>' }], {}, false],
+  // rule 5, one identity (R17-20): one team drawn in two spellings on one page, and in its one name everywhere
+  [5, 'one team drawn as commerce-team and commerce', [{ route: '#/teams/payments', html: '<ul><li><a href="#/teams/commerce-team">commerce-team</a></li><li><a href="#/teams/commerce">commerce</a></li><li><a href="#/teams/commerce?tab=all">All</a></li></ul>' }], {}, true],
+  [5, 'one team drawn in its one name', [{ route: '#/teams/payments', html: '<ul><li><a href="#/teams/commerce" data-ent="team:commerce">commerce</a></li><li><a href="#/teams/commerce">team commerce</a></li></ul>' }], {}, false],
+  // rule 7, person lane (R17-04): a person-scoped figure on a fleet card, and the same figure addressed to its reader
+  [7, 'a person-scoped figure drawn as the fleet\'s', [{ route: '#/', html: `<article class="card"><h3>Breaking-change impact</h3><p>${fig('todo.decide', 3)} wait at a gate.</p></article>` }], {}, true],
+  [7, 'a person-scoped figure addressed to its reader', [{ route: '#/', html: `<article class="card"><h3>Delivery</h3><p>${fig('todo.own.decide', 3)} for you</p></article>` }], {}, false],
+  [7, 'a fleet figure on a fleet card', [{ route: '#/', html: `<article class="card"><h3>Breaking-change impact</h3><p>${fig('decisions.waiting', 3)} wait at a gate.</p></article>` }], {}, false],
 ];
 
 const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];

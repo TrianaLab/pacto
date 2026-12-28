@@ -124,8 +124,30 @@ func TestRelationHold(t *testing.T) {
 	if _, err := sum.Hold(in, Scope{}); err == nil {
 		t.Error("a read that failed is no agreement")
 	}
-	if got := Relations(); len(got) != len(relations) || &got[0] == &relations[0] {
+	if got := Relations(); len(got) != len(relations)+len(addressed()) || &got[0] == &relations[0] {
 		t.Error("Relations is a copy of every relation")
+	}
+	known, fail = true, nil
+	// addressed (R17-04): a person-scoped key's rows are rows of the fleet's figure; a key nobody registered person-scoped
+	// is never drawn as the reader's own; with no fleet figure there is nothing more to hold
+	own := Relation{ID: "a", Kind: RelAddressed, Key: "t.asks", Parts: []string{"t.whole"}}
+	if bad := hold(own, in, Scope{}); len(bad) != 0 {
+		t.Errorf("the caller's own rows are the fleet's: %v", bad)
+	}
+	own.Parts = []string{"t.p3"}
+	if bad := hold(own, in, Scope{}); len(bad) != 1 || !strings.Contains(bad[0], `t.asks row "a" is no row of t.p3`) {
+		t.Errorf("a row of the caller's own that the fleet's figure lacks: %v", bad)
+	}
+	if bad := hold(Relation{ID: "a2", Kind: RelAddressed, Key: "t.asks", Parts: []string{}}, in, Scope{}); len(bad) != 0 {
+		t.Errorf("no fleet figure: %v", bad)
+	}
+	if bad := hold(Relation{ID: "a3", Kind: RelAddressed, Key: "t.whole", Parts: []string{}}, in, Scope{}); len(bad) != 1 || !strings.Contains(bad[0], "no person-scoped fact") {
+		t.Errorf("a fleet fact drawn as the reader's own: %v", bad)
+	}
+	for _, r := range addressed() {
+		if d, _ := Lookup(r.Key); !d.PersonScoped() || (fleetOf[r.Key] != "") != (len(r.Parts) == 1) {
+			t.Errorf("addressed %+v", r)
+		}
 	}
 }
 

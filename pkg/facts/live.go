@@ -81,6 +81,8 @@ type Live struct {
 	// Box is one data box's backups view in one environment ("" the one it runs in), as GET /api/fleet/backups answers it:
 	// its runs, newest first, and the operations asked on it and not done (databox.* count them).
 	Box func(service, configuration, environment string) (*fleet.BackupsView, error)
+	// Autonomy is one service's Stages with their autonomy level, as GET /api/delivery/autonomy?service= lists them.
+	Autonomy func(service string) ([]StageLevel, error)
 	// Caller is who reads, as the session answers them (nil: not identified yet, every permission unknown).
 	Caller *Caller
 	// Portability is what one contract change does to consumer portability (object: <service key>|<from revision
@@ -177,7 +179,7 @@ func init() {
 		"settings.gated": {Unit: "environment", Scopes: nil, rows: live(gatedEnvironments)},
 		// RC02: what the caller may do on one Stage (object: <service>/<environment>), and what is refused and why
 		"person.actions": {Unit: "action", Scopes: obj, asks: offers(true)},
-		"person.refused": {Unit: "action", Scopes: obj, rows: asking(offers(false))},
+		"person.refused": {Unit: "action", Scopes: obj, rows: asking(offers(false)), person: true},
 		// RC46: the pending drafts the caller sees, and those they may publish
 		// object, when named, keeps one object's drafts (<kind>/<name>), the kinds it lists (offering,golden-path) or
 		// every kind but those (!service,settings: Build's, with every nameless draft): Offerings' and Build's
@@ -768,10 +770,10 @@ func agentIdentities(in Input, s Scope) ([]string, bool, error) {
 // ReadsLive reports whether key reads Live (the caller's delivery, drafts,
 // blocks or Audit log): its answer depends on the reader, not the snapshot
 // alone, so a surface with no Live reader answers it unknown. A fact whose
-// rows ask an act reads its caller (Live.Caller), so it reads Live by
+// rows ask an act, or registered as its reader's own (Def.PersonScoped), reads its caller (Live.Caller), so it reads Live by
 // construction: no list to keep it on (todo.fix was left off one, and every
 // surface that asked for it alone answered it unknown).
-func ReadsLive(key string) bool { return liveKeys[key] || defs[key].asks != nil }
+func ReadsLive(key string) bool { return liveKeys[key] || defs[key].PersonScoped() }
 
 // registries is the registries the Audit log reads (read: only those every repository of which it read), by name.
 func registries(keep func(state string) bool) func(Input, Scope) ([]string, bool, error) {

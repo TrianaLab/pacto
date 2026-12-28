@@ -30,9 +30,12 @@
 //                                values and no failed check), refresh (N background refreshes leave every open form and
 //                                drawer mounted) and landing (every next step lands on a page that draws, uses every
 //                                setting its address carries, focuses what it names and lets the reader act, at their level)
+//                                and a figure of a key registered person-scoped (addressed: pkg/facts Def.PersonScoped,
+//                                a fleet fact never reads its viewer) stands in words addressed to its reader (you, your,
+//                                To do), never as the fleet's ("3 decisions wait at a gate" from todo.decide)
 // A violation is { a, route, key, seen, where }; the walk adds fixture and persona.
 import fs from 'fs';
-import { sameOwner, teamOwnerKey } from '../src/lib/team.ts';
+import { sameOwner, sameTeam, teamOwnerKey } from '../src/lib/team.ts';
 // the relations the server declares, written by examples/demo TestRelationsGolden: rule 7 holds every page to each
 export const RELATIONS = JSON.parse(fs.readFileSync(new URL('../src/app/data/testdata/facts-relations.json', import.meta.url), 'utf8'));
 
@@ -47,6 +50,10 @@ export const COLLECT = () => {
   // the component a figure is drawn in: the place the audit names it by
   const comp = (x) => x.closest('#side, nav[aria-label], .badge, .nb') ? 'badge' : x.closest('svg, canvas, .disc, .bub, .bubs') ? 'circle' : x.closest('h1, h2, h3, h4, summary, .h4, legend') ? 'heading' : x.closest('aside, .rail, [class*=rail]') ? 'rail' : x.closest('.tabs') ? 'tab' : x.closest('li, tr, [role=row]') ? 'list' : x.closest('.plate, .card, .tile, .ph') ? 'plate' : x.closest('.lens, .modebar, [role=status]') ? 'banner' : 'text';
   const root = document.querySelector('main') || document.querySelector('#app') || document.body;
+  // said (rule 7): the sentence a figure stands in and the visible heading of every section around it, read whole (a
+  // visually hidden landmark heading, "What the contracts give you", addresses nobody on the screen)
+  const said = (x) => { const hs = []; for (let s = x.parentElement?.closest('section, article, aside, .card, details, [role=region]'); s; s = s.parentElement?.closest('section, article, aside, .card, details, [role=region]')) { const h = [...s.querySelectorAll(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > summary, :scope > .h4, :scope > header h1, :scope > header h2, :scope > header h3, :scope > div > h2, :scope > div > h3')].find(vis); if (h) hs.push(T(h).slice(0, 60)); }
+    return { sent: T(x.closest('p, li, h1, h2, h3, h4, summary, td, dd, label, [role=status]') || x).slice(0, 160), sec: hs.join(' / ') }; };
   const figs = [];
   for (const e of document.querySelectorAll('[data-fact]')) {
     if (!vis(e) || e.querySelector('[data-fact]')) continue; // a wrapper names the figure inside it
@@ -54,7 +61,7 @@ export const COLLECT = () => {
     if (e.tagName === 'CANVAS') continue; // the map's canvas carries its fact for its label only
     const n = loading || unknown ? null : e.dataset.factValue != null && e.dataset.factValue !== '' && num(t) == null ? Number(e.dataset.factValue) : num(t);
     const blk = T(e.closest('p, li, h1, h2, h3, h4, summary, td, .tile, .card, .lg, [role=status], div') || e.parentElement).slice(0, 200);
-    figs.push({ key: e.dataset.fact, at: e.dataset.factAt || '', of: e.dataset.factOf || '', val: e.dataset.factValue ?? '', text: t.slice(0, 50), n, unknown, loading, comp: comp(e), where: head(e), blk, link: !!e.closest('a[href]') });
+    figs.push({ key: e.dataset.fact, at: e.dataset.factAt || '', of: e.dataset.factOf || '', val: e.dataset.factValue ?? '', text: t.slice(0, 50), n, unknown, loading, comp: comp(e), where: head(e), blk, link: !!e.closest('a[href]'), ...said(e) });
   }
   // a fact said in words (data/fact.svelte.ts factSaid notes each one, __pactoFactsSaid): every visible text outside a figure
   // that holds those words is that fact over its scope, held like any figure
@@ -65,7 +72,7 @@ export const COLLECT = () => {
     const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); const got = new Set();
     for (const sd of saidAll) { const re = new RegExp('(^|[^\\d.,])' + esc(sd.text) + '(?!\\w)');
       for (const [t, el] of texts) { if (!re.test(t)) continue; const k = sd.key + '|' + JSON.stringify(sd.scope) + '|' + comp(el) + '|' + head(el); if (got.has(k)) continue; got.add(k);
-        figs.push({ key: sd.key, at: JSON.stringify(sd.scope || {}), of: '', val: String(sd.total), text: t.slice(0, 50), n: sd.total, unknown: false, loading: false, comp: comp(el), where: head(el), said: true }); } }
+        figs.push({ key: sd.key, at: JSON.stringify(sd.scope || {}), of: '', val: String(sd.total), text: t.slice(0, 50), n: sd.total, unknown: false, loading: false, comp: comp(el), where: head(el), said: true, ...said(el) }); } }
   }
   // lists a figure heads: a heading holding one figure, then the rows up to the next heading
   const lists = [];
@@ -137,7 +144,9 @@ export const COLLECT = () => {
     const k = ((b.getAttribute('aria-label') || T(b)) + '|' + (b.getAttribute('href') || b.dataset.mayAsk || '')).toLowerCase(); if (!T(b)) continue;
     if (seenA.has(k)) { if (seenA.get(k) === 1) repeats.push({ kind: 'action', text: (b.getAttribute('aria-label') || T(b)).slice(0, 80), where: head(b) }); seenA.set(k, 2); } else seenA.set(k, 1);
   }
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, stateWords, lenses, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
+  // identities (R17-20, RC38): every team a page names, as its link or entity names it, with the words it is drawn with
+  const idents = [...root.querySelectorAll('a[href^="#/teams/"], [data-ent^="team:"]')].filter(vis).map((a) => ({ raw: a.dataset.ent?.slice(5) || decodeURIComponent((a.getAttribute('href') || '').slice(8).split(/[?#/]/)[0]), text: T(a).slice(0, 60), where: head(a) }));
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, stateWords, lenses, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
 };
 
 // LANDED: what a next step's page offers once it settled (rule 7 landing), read in the page. focus: the focus the address
@@ -169,6 +178,8 @@ export const ANSWERS = () => (window.__pactoFactsAnswers ? window.__pactoFactsAn
 
 // ---- in node ----
 const PERSONAL = /^(person\.|todo\.own|object\.owner)/; // the reader's own, whatever the page shows
+// rule 7 (addressed): the words that address a figure's reader
+const ADDRESSED = /\b(you|your|yours|yourself)\b|\bTo do\b|\bTo decide\b/i;
 const OBJECTISH = ['object', 'service', 'env', 'cluster', 'configuration', 'domain'];
 const norm = (at) => { if (!at) return ''; try { const o = JSON.parse(at); return JSON.stringify(Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== '' && v != null && k !== 'offset' && k !== 'rows').sort())); } catch { return at; } };
 // scopeOf: one fact's scope id: the scope the server took it over, else the object it names, else the route it is on (a
@@ -265,6 +276,11 @@ export function judge(pages, ctx = {}) {
     }
     if (ctx.viewOnly) for (const w of obs.writes || []) add(5, route, 'person.may', `"${w.label}" is offered to a view-only person, outside the one permission path`, `"${w.where}"`);
     for (const t of obs.toasts) if (/nobody on this page made/i.test(t)) add(5, route, 'todo.view', `toast "${t.slice(0, 120)}" while nobody changed anything`, 'toast');
+    // 5 (one identity, R17-20, RC38): one team reads one name on a page: two spellings of one team (commerce-team and
+    // commerce, the one name teamKey reads) drawn on one page are two identities for one team
+    // (the words a person reads: a team link's own text when it is a spelling of that team, never a tab's or a filter's)
+    { const seen = new Map(); for (const i of obs.idents || []) { const k = teamOwnerKey(i.raw); if (/\s/.test(i.text) || !sameTeam(i.text, i.raw)) continue; (seen.get(k) || seen.set(k, new Set()).get(k)).add(i.text); }
+      for (const [k, ws] of seen) if (ws.size > 1) add(5, route, k, `one team drawn as ${[...ws].map((w) => `"${w}"`).join(' and ')}`, 'page'); }
     // 6: scope is honoured
     const show = showOf(route);
     if (show) for (const f of obs.figs) {
@@ -327,6 +343,8 @@ function related(obs, route, served, add, rels) {
       if (f.n > w.n) add(7, route, f.key, `draws ${f.n}, more than its whole ${r.key} ${w.n} over ${norm(f.at) || 'no scope'} (${r.says})`, `${f.comp} "${f.where}"`);
       else if (r.kind === 'share' && f.n !== w.n && !new RegExp(`\\bof ${w.n.toLocaleString('en-US')}\\b|\\bof ${w.n}\\b`).test(f.blk || '')) add(7, route, f.key, `draws ${f.n} beside ${r.key} ${w.n} without saying it is ${f.n} of ${w.n} ("${(f.blk || '').slice(0, 80)}", ${r.says})`, `${f.comp} "${f.where}"`);
     }
+    // addressed: a figure of a person-scoped key stands in a sentence, or under a heading, addressed to its reader
+    if (r.kind === 'addressed') for (const f of obs.figs) if (f.key === r.key && !ADDRESSED.test(`${f.sent ?? f.blk ?? ''} | ${f.where} | ${f.sec ?? ''}`)) add(7, route, f.key, `draws the reader's own ${f.key} (${f.n ?? f.text}) in words addressed to nobody: "${(f.sent || f.text).slice(0, 90)}" (${r.says})`, `${f.comp} "${f.where}"`);
     if (r.kind === 'opens') for (const f of obs.figs) if (f.key === r.key && f.n && !f.link) add(7, route, r.key, `draws ${f.n} ("${(f.blk || '').slice(0, 60)}") with no way to open them (${r.says})`, `${f.comp} "${f.where}"`);
     if (r.kind === 'reason') for (const x of obs.nones || []) {
       if (!r.parts.includes(x.key) || x.reason) continue; const s = served[r.key + '|' + norm(x.at)];

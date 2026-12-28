@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { W } from '../../kit/words.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { fact } from '../../data/fact.svelte.ts';
   import FactFig from '../../kit/FactFig.svelte';
@@ -19,7 +20,7 @@
   const FDe = $derived(fact('services.declared', sc)), FIn = $derived(fact('services.inferred', sc)), FHe = $derived(fact('findings.health', sc));
   const FUn = $derived(fact('findings.unowned', sc)), FOr = $derived(fact('findings.outOfRange', sc));
   // what waits at a gate, what waits for you and what moves: the served To do and Delivery facts, never the in-flight read's counts
-  const FDc = $derived(fact('todo.decide', sc)), FMy = $derived(fact('todo.own.decide')), FMv = $derived(fact('delivery.moving', sc));
+  const FDc = $derived(fact('decisions.waiting', sc)), FMy = $derived(fact('todo.own.decide')), FMv = $derived(fact('delivery.moving', sc));
   const inf = $derived(extra.inflight);
   const decs = $derived((inf?.decisions ?? []).filter((d) => d.mayDecide));
   // the "contract <name> · Compare revisions" and "<external> · Impact of a change": the first service with a
@@ -38,7 +39,7 @@
     <h2 id="pillars-h" class="visually-hidden">What the contracts give you</h2>
     <div class="grid pillars">
       <article class="card pillar"><h3>Organizational and operational context</h3><p class="big"><b><FactFig f={FDe} /></b> with a contract.</p>
-        <ul class="rows"><li><span class="t1"><FactFig f={FIn} /> Pacto inferred</span><span class="r"><a href={lensHref('inferred')}>Declare them</a></span></li><li><span class="t1"><FactFig f={FUn} /> of no owner</span><span class="r"><a href={lensHref('unowned', { group: 'team' })}>Claim them</a></span></li></ul></article>
+        <ul class="rows"><li><span class="t1"><FactFig f={FIn} /> Pacto inferred</span><span class="r"><a href={lensHref('inferred')}>Declare them</a></span></li><li><span class="t1"><FactFig f={FUn} /> of no owner</span><span class="r"><a href={lensHref('unowned', { group: 'team' })}>{W.takeOwnership}</a></span></li></ul></article>
       <article class="card pillar"><h3>Breaking-change impact</h3>{#if FDc.state !== 'known' && FDc.state !== 'loading'}<p class="big">Pacto reads no delivery engine here, so what waits at the gate is unknown.</p>{:else}<p class="big"><b><FactFig f={FDc} /></b> wait at a gate.</p>{/if}
         <ul class="rows"><li><span class="t1"><FactFig f={FOr} /> out of range</span><span class="r"><a href={lensHref('problems')}>See them</a></span></li><li><span class="t1">A change you plan</span><span class="r"><Act action={ownWant('request', 'a change')} href={builderHref()} title="Plan the change in the builder: its review says who it breaks">Who breaks</Act></span></li>{#if oor}<li><span class="t1">contract {oor}</span><span class="r"><a href="#/services/{encodeURIComponent(oor)}/changes">Compare revisions</a></span></li>{/if}{#if ext}<li><span class="t1">{ext.label}</span><span class="r"><a href={ext.href + '/changes'}>Impact of a change</a></span></li>{/if}</ul></article>
       <article class="card pillar"><h3>Delivery and platform</h3>{#if FMy.state !== 'known' && FMy.state !== 'loading'}<p class="big">The decisions are unknown.</p>{:else}<p class="big"><b><FactFig f={FMy} /></b> for you · <b><FactFig f={FMv} /></b> moving</p>{/if}

@@ -598,12 +598,13 @@ describe('the entity pages', () => {
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
 
-  it("person: a team's tone is its one worst problem, read as a fact and never as a page of problems", async () => {
+  // R17-20 (RC38): a person page draws its teams with no team's problem mark, so loading it reads no problems
+  it('person: loading a person reads no team problems', async () => {
     vi.spyOn(api, 'fleetPerson').mockResolvedValue({ meta, identity: 'ana', teams: [{ label: 'payments', ownerKey: 'team:payments', role: 'dri', provenance: 'declared', sources: [] }], decisions: [], total: 0 } as never);
-    const att = vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [{ fixKey: 'checks:fraud-service:drift', severity: 'error', category: 'drift', service: 'fraud-service', reason: 'drifted' }], total: 53, truncated: true } as never);
-    const r = (await loadPerson('ana-tone')) as { model: { probs: Record<string, { sev: string }> } };
-    expect(att).toHaveBeenCalledWith({ ownerKey: 'team:payments', limit: 1 });
-    expect(r.model.probs['team:payments'].sev).toBe('err');
+    const att = vi.spyOn(api, 'fleetAttention');
+    const r = (await loadPerson('ana-tone')) as { model: Record<string, unknown> };
+    expect(att).not.toHaveBeenCalled();
+    expect('probs' in r.model).toBe(false);
     vi.restoreAllMocks();
   });
 

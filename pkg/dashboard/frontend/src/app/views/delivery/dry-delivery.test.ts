@@ -158,7 +158,8 @@ describe('every action where users look for it (P8, P11, P13, P14, P15, P16, P17
     for (const f of ['views/entity/ViewCluster.svelte', 'views/ops/SrcHub.svelte']) expect(src(f), f).not.toMatch(/approveCommand|removeCommand|fleetClusterApprove|memberDel\(/);
     expect(src('views/ops/ViewAddCluster.svelte')).not.toMatch(/memberDel\(|approve: name/);
     const acts = src('views/ops/MemberActs.svelte');
-    expect(acts).toMatch(/send\('fleetClusterApprove', /); expect(acts).toContain('approveCommand('); expect(acts).toContain('memberDel(');
+    // R17-12 (RC101): the approval is the one Review and publish, its signature the sign flow's (fresh sign-in, then the write)
+    expect(acts).toMatch(/<ChangeFlow /); expect(acts).toMatch(/createSignFlow\(\{[^]*op: 'fleetClusterApprove'/); expect(acts).toContain('approveCommand('); expect(acts).toContain('memberDel(');
   });
 
   it('P14: Follows the ladder opens that ladder', () => {

@@ -32,7 +32,7 @@
   import { signOut as endSession } from './data/shell/session.ts';
   import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
   import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
-  import { wantOf, may, canAct, ownWant, MINE, viewOnlyFor } from './kit/acting.ts';
+  import { confirmWant, may, canAct, ownWant, MINE, viewOnlyFor } from './kit/acting.ts';
   import { doorHref } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
 
@@ -370,7 +370,7 @@
     {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>
       <!-- maintainer finding 2026-12-24: one section per job, each under its label and a divider (kit.css .m-sec); a row is
            a name over one short line that never wraps into the next row (the full line is the row's title) -->
-      {#if user}<div class="m-sec" role="group" aria-labelledby="um-me"><p class="m-h" id="um-me">Your profile</p><a role="menuitem" href={personHref(user.email)} onclick={() => (menuOpen = false)}><span class="m-t"><b>{user.name || user.email}</b>{' '}<span class="m-sub">{user.email}</span></span></a></div>{/if}
+      {#if user}<div class="m-sec" role="group" aria-labelledby="um-me"><p class="m-h" id="um-me">Your profile</p><a role="menuitem" href={personHref(user.email)} onclick={() => (menuOpen = false)}><span class="m-t"><b>{user.name || user.email}</b>{#if user.name && user.email !== user.name}{' '}<!-- R17-20 (RC38): the login stays the login (data-raw: the page's humanizer would say it as the name again) --><span class="m-sub" data-raw>{user.email}</span>{/if}</span></a></div>{/if}
       {#if people().length}<div class="m-sec" role="group" aria-labelledby="um-sw"><p class="m-h" id="um-sw">Switch person</p>{#each people() as [id, name, who] (id)}<button type="button" role="menuitem" data-person={id} aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => setPerson(id)}><span class="um-check" aria-hidden="true">{id === actingAs() ? '✓' : ''}</span><span class="m-t">{name}{' '}<span class="m-sub um-role">{who}</span></span></button>{/each}</div>
       {:else if booting()}<div class="m-sec" role="group" aria-labelledby="um-sw"><p class="m-h" id="um-sw">Switch person</p><p class="more um-wait" role="status">The people appear once Pacto has started in your browser.</p></div>
       {:else if user && sharedMode(session.data) && hostSignsIn()}<div class="m-sec" role="group" aria-labelledby="um-sw"><p class="m-h" id="um-sw">Switch person</p><button type="button" role="menuitem" onclick={() => { menuOpen = false; signIn(location.hash); }}>Switch person</button></div>{/if}
@@ -422,7 +422,7 @@
   {:else if d.kind === 'agents'}<Chunk load={LAZY.agents}>{#snippet children(M)}<M.default tools={d.tools} page={d.page} />{/snippet}</Chunk>
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
   {:else if d.kind === 'code'}<Chunk load={LAZY.code}>{#snippet children(M)}<M.default code={d.code} file={d.file ?? 0} />{/snippet}</Chunk>
-  {:else if d.kind === 'act'}<Chunk load={LAZY.act}>{#snippet children(M)}<M.default id={d.id} plan={d.plan} action={wantOf(d.id, d.plan)} />{/snippet}</Chunk>
+  {:else if d.kind === 'act'}<Chunk load={LAZY.act}>{#snippet children(M)}<M.default id={d.id} plan={d.plan} action={confirmWant(d.id, d.plan, d.ref, { phase: d.phase, by: d.by })} />{/snippet}</Chunk>
   {:else if d.kind === 'signin'}<Chunk load={LAZY.signin}>{#snippet children(M)}<M.default req={d.req} under={d.under} />{/snippet}</Chunk>
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
 {/if}{#if ui.signin}{@const s = ui.signin}<Chunk load={LAZY.signin}>{#snippet children(M)}<M.default req={s.req} under={null} host={s.host} />{/snippet}</Chunk>{/if}</div><div id="search">{#if ui.palette}<Chunk load={Palette}>{#snippet pending()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><Waiting say="Loading search…" /></div>{/snippet}{#snippet children(P)}<P.default />{/snippet}</Chunk>{/if}</div>

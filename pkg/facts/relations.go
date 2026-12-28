@@ -36,6 +36,11 @@ import (
 //   - oneword  each object Key's rows name has one state word, so every page that draws a state for it (the Requests list,
 //     the request page, the service's data) draws that one word; the detector holds every page's data-state-of words
 //     across pages to one per object
+//   - addressed  Key is registered person-scoped (Def.PersonScoped: its answer depends on who reads it), so a page draws
+//     its figure only in words addressed to its reader (you, your, To do), never as the fleet's; with Parts, every row of
+//     Key is a row of Parts[0], the fleet's figure a fleet card draws instead (todo.decide is part of decisions.waiting).
+//     Every other fact never reads its viewer (examples/demo TestFleetFactsIgnoreTheViewer). One per person-scoped key,
+//     made from the registry itself (R17-04: "3 decisions wait at a gate" for Alice and 0 for Val on one Everything view)
 //   - names    every environment service.versionStates names a running version in is one status.perEnv's record of
 //     names that version in: no surface says "a version Pacto cannot name" for a version the ladder names
 //
@@ -68,14 +73,15 @@ type Relation struct {
 
 // The relation kinds.
 const (
-	RelSum     = "sum"
-	RelSubset  = "subset"
-	RelShare   = "share"
-	RelReason  = "reason"
-	RelNames   = "names"
-	RelOpens   = "opens"
-	RelUnmoved = "unmoved"
-	RelOneWord = "oneword"
+	RelSum       = "sum"
+	RelSubset    = "subset"
+	RelShare     = "share"
+	RelReason    = "reason"
+	RelNames     = "names"
+	RelOpens     = "opens"
+	RelUnmoved   = "unmoved"
+	RelOneWord   = "oneword"
+	RelAddressed = "addressed"
 
 	RelSentDraft      = "sent-draft"
 	RelPristine       = "pristine"
@@ -99,7 +105,29 @@ const guardFacts = "examples/demo.TestRelatedFactsAgree"
 const (
 	guardPreview = "examples/demo.TestPreviewNeverMovesLiveFacts"
 	guardOneWord = "pkg/facts.TestRelationHold"
+	// guardAddressed: no fleet fact reads its viewer, so every viewer-dependent figure is a person-scoped key's
+	guardAddressed = "examples/demo.TestFleetFactsIgnoreTheViewer"
 )
+
+// fleetOf is the fleet's figure a person-scoped key is part of, where one is: what a fleet card draws in its place.
+var fleetOf = map[string]string{"todo.decide": "decisions.waiting", "todo.own.decide": "decisions.waiting", "todo.fix": "problems.open", "todo.own.fix": "problems.open"}
+
+// addressed is one addressed relation per person-scoped key, in key order.
+func addressed() []Relation {
+	var out []Relation
+	for _, k := range Keys() {
+		if !defs[k].PersonScoped() {
+			continue
+		}
+		r := Relation{ID: k + "=>addressed", Kind: RelAddressed, Key: k, Parts: []string{}, On: "person", Says: "your own figure is said to you, never drawn as the fleet's",
+			Guard: guardAddressed, Check: RelAddressed}
+		if f, ok := fleetOf[k]; ok {
+			r.Parts = []string{f}
+		}
+		out = append(out, r)
+	}
+	return out
+}
 
 var relations = []Relation{
 	{ID: "todo.view=sum", Kind: RelSum, Key: "todo.view", Parts: []string{"todo.decide", "todo.fix", "todo.review"}, On: "view", Says: "the To do is its Decide, Fix and Review", Guard: guardFacts, Check: RelSum},
@@ -147,7 +175,7 @@ var relations = []Relation{
 
 // Relations is every declared relation, in declaration order.
 func Relations() []Relation {
-	return slices.Clone(relations)
+	return append(slices.Clone(relations), addressed()...)
 }
 
 // Hold is every way r fails over in at s, each a sentence; none when it
@@ -191,9 +219,15 @@ func (r Relation) Hold(in Input, s Scope) ([]string, error) {
 		if n != whole.Total {
 			return []string{fmt.Sprintf("%s: %s is %d, its parts add up to %d", at, r.Key, whole.Total, n)}, nil
 		}
-	case RelSubset, RelShare, RelOpens:
+	case RelSubset, RelShare, RelOpens, RelAddressed:
+		if r.Kind == RelAddressed && !defs[r.Key].PersonScoped() {
+			return []string{fmt.Sprintf("%s: %s is drawn as the reader's own, and no person-scoped fact", at, r.Key)}, nil
+		}
+		if len(r.Parts) == 0 {
+			return nil, nil
+		}
 		sub, sup := r.Parts[0], r.Key
-		if r.Kind == RelOpens {
+		if r.Kind == RelOpens || r.Kind == RelAddressed {
 			sub, sup = sup, sub
 		}
 		var out []string

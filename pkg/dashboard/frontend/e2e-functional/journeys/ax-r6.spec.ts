@@ -8,7 +8,7 @@ test.describe('UC-METRICS', () => {
     await open(page, '#/services/payments-service?tab=history');
     const sec = view(page).locator('section.met-mini').first();
     await expect(sec).toBeVisible({ timeout: 20_000 });
-    await expect(sec.locator('[data-metrics-chips] .fchip').first()).toHaveText('last 90 days');
+    await expect(sec.locator('[data-metrics-chips] .tag').first()).toHaveText('last 90 days');
     await expect(sec.locator('[data-metrics-chips]')).toContainText('payments-service');
     const prom = sec.locator('a[data-metric="promotions"]');
     await expect(prom).toContainText('deploy frequency', { timeout: 20_000 });

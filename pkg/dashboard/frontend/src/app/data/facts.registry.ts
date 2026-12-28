@@ -30,7 +30,9 @@ import { BUILDER_FACTS } from './builder/facts.ts';
 export type FactScope = 'person' | 'view' | 'fleet' | 'object';
 // says: the words a figure of the key counts by, one and many, where the server's unit names a thing several keys count
 // (data/facts.says.ts, a leaf the facts client reads at load): every figure and sentence of the key says them
-export type FactDef = { scope: FactScope; order?: number; what: string; read: string; parts?: readonly string[]; served: true; says?: readonly [one: string, many: string] };
+// person (R17-04, RC02): the answer depends on who reads it (pkg/facts Def.PersonScoped: its addressed relation in testdata/facts-relations.json):
+// a figure of it is the reader's own and is drawn only in a sentence addressed to them; every other key is the fleet's
+export type FactDef = { scope: FactScope; order?: number; what: string; read: string; parts?: readonly string[]; served: true; person?: true; says?: readonly [one: string, many: string] };
 
 // The registry. read names the server operation (GET path) the fact is computed from; the same path serves the CLI and MCP
 // for the fleet facts. A fact with parts is their sum, served whole by pkg/facts (todo.own, todo.view) and read with fact().
@@ -46,14 +48,14 @@ export const REGISTRY = {
   'sources.down': { served: true, scope: 'fleet', read: 'facts', what: 'data sources that did not answer in full, by name (sources.fleet less sources.connected)' },
   'source.namespaces': { served: true, scope: 'object', read: 'facts', what: 'namespaces one data source read that the reader may see, every one' },
   // ── the reader's own to-dos (the Home badge), and the to-dos a page lists ──
-  'todo.own': { served: true, scope: 'person', order: 0, read: 'facts', what: 'everything that waits for you', parts: ['todo.own.decide', 'todo.own.fix', 'todo.own.review'] },
-  'todo.own.decide': { served: true, scope: 'person', order: 1, read: 'facts', what: 'decisions that wait for you' },
-  'todo.own.fix': { served: true, scope: 'person', order: 2, read: 'facts', what: 'problems your teams fix' },
-  'todo.own.review': { served: true, scope: 'person', order: 3, read: 'facts', what: 'drafts and sign-offs you review' },
-  'todo.view': { served: true, scope: 'view', order: 0, read: 'facts', what: 'the to-dos this page lists', parts: ['todo.decide', 'todo.fix', 'todo.review'] },
-  'todo.decide': { served: true, scope: 'view', order: 1, read: 'facts', what: 'decisions waiting for you' },
-  'todo.fix': { served: true, scope: 'view', order: 2, read: 'facts', what: 'problems to fix', says: SAYS['todo.fix'] },
-  'todo.review': { served: true, scope: 'view', order: 3, read: 'facts', what: 'drafts and sign-offs to review' },
+  'todo.own': { served: true, person: true, scope: 'person', order: 0, read: 'facts', what: 'everything that waits for you', parts: ['todo.own.decide', 'todo.own.fix', 'todo.own.review'] },
+  'todo.own.decide': { served: true, person: true, scope: 'person', order: 1, read: 'facts', what: 'decisions that wait for you' },
+  'todo.own.fix': { served: true, person: true, scope: 'person', order: 2, read: 'facts', what: 'problems your teams fix' },
+  'todo.own.review': { served: true, person: true, scope: 'person', order: 3, read: 'facts', what: 'drafts and sign-offs you review' },
+  'todo.view': { served: true, person: true, scope: 'view', order: 0, read: 'facts', what: 'the to-dos this page lists', parts: ['todo.decide', 'todo.fix', 'todo.review'] },
+  'todo.decide': { served: true, person: true, scope: 'view', order: 1, read: 'facts', what: 'decisions waiting for you' },
+  'todo.fix': { served: true, person: true, scope: 'view', order: 2, read: 'facts', what: 'problems to fix', says: SAYS['todo.fix'] },
+  'todo.review': { served: true, person: true, scope: 'view', order: 3, read: 'facts', what: 'drafts and sign-offs to review' },
   // a To do step's reach: the repositories a CI step goes in, in the page's scope (R9-01: never the whole fleet's)
   'repositories.inScope': { served: true, scope: 'view', read: 'facts', what: 'repositories the services in scope are built from' },
   'todo.repositories': { served: true, scope: 'view', read: 'facts', what: 'repositories in scope with no CI connected: the To do\'s CI step' },
@@ -90,7 +92,7 @@ export const REGISTRY = {
   'delivery.temporary': { served: true, scope: 'view', read: 'facts', what: 'temporary environments the Stages run in (the side node and the temporary panel alike)' },
   'delivery.envChanges': { served: true, scope: 'view', read: 'facts', what: 'version changes on their way into one environment' },
   'environment.verifiedToday': { served: true, scope: 'object', read: 'facts', what: 'promotions verified into one environment since the start of today (the live map\'s station)' },
-  'delivery.waiting': { served: true, scope: 'view', read: 'facts', what: 'changes stopped on their way: a failed change, a Stage a pause, failure, freeze or auto-hold holds, a candidate a plan refuses, what you asked for that somebody else decides (Delivery Now\'s Waiting heading and its rows)' },
+  'delivery.waiting': { served: true, person: true, scope: 'view', read: 'facts', what: 'changes stopped on their way: a failed change, a Stage a pause, failure, freeze or auto-hold holds, a candidate a plan refuses, what you asked for that somebody else decides (Delivery Now\'s Waiting heading and its rows)' },
   'delivery.moving': { served: true, scope: 'view', read: 'facts', what: 'changes on their way and not waiting for a person: planned, applying or verifying (Delivery Now\'s Moving now heading and its rows)' },
   'delivery.candidates': { served: true, scope: 'view', read: 'facts', what: 'production Stages with a newer candidate and nothing holding them' },
   'platform.environments': { served: true, scope: 'fleet', read: 'facts', what: 'environments the platform map declares' },
@@ -139,15 +141,15 @@ export const REGISTRY = {
   'starter.groups': { served: true, scope: 'fleet', read: 'facts', what: 'groups of the starter catalog that hold an offering' },
   'stages.paused': { served: true, scope: 'view', read: 'facts', what: 'Stages whose promoter is paused' },
   'stages.frozen': { served: true, scope: 'view', read: 'facts', what: 'Stages that are frozen' },
-  'stages.waiting': { served: true, scope: 'view', read: 'facts', what: 'Stages with a change waiting for you' },
+  'stages.waiting': { served: true, person: true, scope: 'view', read: 'facts', what: 'Stages with a change waiting for you' },
   // RC02: the decisions waiting for a person, whoever they wait for (the fleet's, never the reader's To do)
   'decisions.waiting': { served: true, scope: 'view', read: 'facts', what: 'decisions waiting for a person' },
   // RC02: the problems in scope their owners fix, whoever reads them (never the reader's To do): a view-only person's Fix list
   'problems.open': { served: true, scope: 'view', read: 'facts', what: 'problems their owners fix', says: SAYS['problems.open'] },
   'status.perEnv': { served: true, scope: 'object', read: 'facts', what: 'one resolved status per environment of one service ("prod: NonCompliant")' },
-  'person.actions': { served: true, scope: 'object', read: 'facts', what: 'what the caller may ask for on one Stage (<service>/<environment>)' },
-  'person.refused': { served: true, scope: 'object', read: 'facts', what: 'what the caller may not ask for on one Stage, each with why' },
-  'drafts.review': { served: true, scope: 'person', read: 'facts', what: 'pending drafts the caller may publish' },
+  'person.actions': { served: true, person: true, scope: 'object', read: 'facts', what: 'what the caller may ask for on one Stage (<service>/<environment>)' },
+  'person.refused': { served: true, person: true, scope: 'object', read: 'facts', what: 'what the caller may not ask for on one Stage, each with why' },
+  'drafts.review': { served: true, person: true, scope: 'person', read: 'facts', what: 'pending drafts the caller may publish' },
   'domain.calledBy': { served: true, scope: 'object', read: 'facts', what: 'domains whose services call one domain\'s' },
   'domain.calls': { served: true, scope: 'object', read: 'facts', what: 'domains one domain\'s services call' },
   'service.versions': { served: true, scope: 'object', read: 'facts', what: 'versions of a service\'s revisions, newest first (its Overview and Changes alike)' },

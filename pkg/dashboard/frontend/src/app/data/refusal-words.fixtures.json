@@ -104,7 +104,7 @@
     {
       "code": "HostHeld",
       "cause": "Another service or environment already serves this host on the same cluster.",
-      "step": "Use another host, or ask the team that holds it to release it"
+      "step": "Use another host, or release it where it is served now: the message names that service and environment, your own included"
     },
     {
       "code": "AgentsMayNotApprove",
