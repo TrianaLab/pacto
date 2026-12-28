@@ -115,9 +115,14 @@ test.describe('UC-CONTRACT', () => {
     await open(page, '#/services/payments-service/contract');
     await unfold(page);
     const t = between(await text(page), '\nDependencies\n', 'Configuration and policies');
-    const total = +(t.match(/^(\d+) dependenc/)?.[1] ?? NaN); // the served contract.dependencies, in its unit
+    // the fold's summary says what it holds in words (RC12: a count stands with the list it pages), so the total is the
+    // served contract.dependencies list itself, every row on its one page
+    const deps = view(page).locator('#c-deps [data-fact-list] > li');
+    await expect(deps.first()).toBeVisible();
+    await expect(view(page).locator('#c-deps .pager'), 'one page holds every dependency').toHaveCount(0);
+    const total = await deps.count();
     const counts = ['in range', 'out of range', 'unknown', 'unresolved'].map((k) => +(t.match(new RegExp(`${k}\\n(\\d+)`))?.[1] ?? NaN));
-    expect(total, 'the fold names its dependency count').toBeGreaterThan(0);
+    expect(total, 'the contract lists its dependencies').toBeGreaterThan(0);
     expect(counts.reduce((a, b) => a + b, 0), `in range + out of range + unknown + unresolved (${counts.join(' + ')})`).toBe(total);
   });
   test('[UC-CONTRACT] edge: the contract page and the service page agree on what is observed (contracts-31)', async ({ page }) => {
@@ -257,17 +262,17 @@ test.describe('UC-BUILD-WRITE', () => {
     await expect(view(page), 'step 4 has What Pacto writes').toContainText('What Pacto writes', { timeout: 1000 });
   });
   test('[UC-BUILD-WRITE] happy: an offering walked to Publish ends published by digest; the owner hint holds (build-24)', async ({ page }) => {
-    // the Owner hint says a block published for the first time needs an owner: postgres-legacy is new, so an empty owner is
-    // refused at the Owner field with the kernel's OwnerRequired before Review, never by Review and publish
+    // the owner a block published for the first time needs is the plan's to know (R15-forms: only the server judges it):
+    // postgres-legacy is new, so an empty owner is the plan's OwnerRequired on Review, in words, at the Owner field of step 3
     await offerTo(page, 3);
-    // the owner check rests on whether the name is declared: wait for that answer, never race it
     await expect(view(page).locator('.cf-form'), 'Pacto answered that postgres-legacy is not declared yet').toHaveAttribute('data-cfdeclared', 'false');
     await view(page).getByLabel(/^Owner/).fill(''); await page.keyboard.press('Escape');
-    // Continue waits, disabled with its reason, until the step passes (path coverage, root cause 2)
-    await expect(view(page).locator('[data-cfnext]').filter({ visible: true }).first(), 'Continue waits for an owner').toBeDisabled();
-    await expect(page, 'an empty owner on a first publish stays on Where and who').toHaveURL(/step=3/);
-    // the reason is said in words beside the waiting Continue, never as the code (flow audit B6)
-    { const go = view(page).locator('[data-cfnext]').filter({ visible: true }).first(); await expect(page.locator(`#${await go.getAttribute('aria-describedby')}`), 'Continue says why it waits').toContainText('name the team that owns it'); }
+    await view(page).locator('[data-cfnext]').filter({ visible: true }).first().click();
+    await expect(page, 'Review is reached').toHaveURL(/step=4/);
+    const refused = view(page).locator('[data-cfplanerr="owner"]');
+    await expect(refused, 'the plan refuses the empty owner of a first publish, in words').toContainText('name the team that owns');
+    await expect(refused.locator('[data-code]'), "its code is the kernel's").toHaveAttribute('data-code', 'OwnerRequired');
+    await expect(refused.getByRole('link', { name: 'Go to step 3' }), 'one click back to the Owner field').toBeVisible();
     // the demo plans what Pacto found running: s3-bucket, declared from its card in the one Declare dialog, ends by digest
     // its one accept path, its Build page behind The catalog door (U42): the drawer opens at once
     await open(page, '#/build/offer/s3-bucket?accept=1', { as: 'pat' }); // team platform declares an offering (R6-12)
