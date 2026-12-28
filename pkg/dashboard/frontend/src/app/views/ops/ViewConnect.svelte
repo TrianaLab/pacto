@@ -111,6 +111,10 @@
   const first = $derived((fc.refusals ?? [])[0]);
   const bad = $derived(v && !v.ok ? { code: first?.code ?? '', msg: v.why, field: v.reasons[0].field } : null);
   const codeOf = (f: string) => fc.at(f)[0]?.code;
+  // R17-07 (RC05): before the person typed in or left the field, an empty required field is the next step to take, never
+  // an error: "Fill in the endpoint to continue"; what the check refuses about a value they gave reads as the fix
+  const labelOf = (f: string) => { if (!doc) return f; const l = f === 'ep' ? srcLabel(doc.type, doc.ep === 'account' ? 'account' : doc.ep) : f === 'name' ? 'Name' : srcLabel(doc.type, doc.f.find(([x]) => x === f)?.[2] ?? f); return /^[A-Z][a-z]/.test(l) ? l[0].toLowerCase() + l.slice(1) : l; };
+  const stop = $derived(!bad ? '' : bad.code === 'ParameterRequired' && !left[bad.field] ? `Fill in the ${labelOf(bad.field)} to continue.` : `Fix this before you continue: ${bad.msg}`);
   // checking: the source check has not answered yet. A re-check keeps its last answer drawn (R17-11, RC106): the Review
   // drawer and its sign-in stay open while it runs, and a refusal it lands moves the step back as it did
   const checking = $derived(!fc.answered);
@@ -201,10 +205,10 @@
   }
 </script>
 
-{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act action={writeDoor({ owner: PLATFORM, verb: 'publish', what: `source ${name}` })} class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={bad ? `Fix this before you continue: ${bad.msg}` : ''}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
+{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act action={writeDoor({ owner: PLATFORM, verb: 'publish', what: `source ${name}` })} class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={stop}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
 
 <Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><PageHeader title={p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`} focusable {code} purpose="A system Pacto reads, never writes, to see what runs and who owns it." />
-<ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{#if i + 1 > step && (!k || bad)}<span aria-disabled="true" title={!k ? 'Pick a kind first' : `Fix this before you continue: ${bad?.msg}`}><span class="pn">{i + 1}</span>{l}</span>{:else}<a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a>{/if}</li>{/each}</ol>
+<ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{#if i + 1 > step && (!k || bad)}<span aria-disabled="true" title={!k ? 'Pick a kind first' : stop}><span class="pn">{i + 1}</span>{l}</span>{:else}<a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a>{/if}</li>{/each}</ol>
 {#if done && k}
   {@const to = p.get('to')}{@const ref = p.get('ref') || ''}{@const at = scopeOf(values)}
   <section class="peak" role="status" data-cf-result={to ? 'Proposed' : p.get('draft') ? 'Needs a second signature' : 'Published'}><h2><span class="g g-ok" aria-hidden="true">✓</span> {to ? `Source ${name} waits in team ${possessive(to)} Review` : p.get('draft') ? `Source ${name} waits for a person to accept it` : `Source ${name} is connected`}</h2>

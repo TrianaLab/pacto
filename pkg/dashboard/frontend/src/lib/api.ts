@@ -503,6 +503,13 @@ function errorCandidates(error: unknown): { key: string; label: string }[] {
     .map((e) => ({ key: e.value as string, label: e.message ?? '' }));
 }
 
+// schemaField: the field a request the server's schema refused names (body. dropped), '' for any other error
+function schemaField(error: unknown): string {
+  const e = (error && typeof error === 'object' ? error : {}) as { detail?: string; errors?: { location?: string }[] };
+  const f = e.detail === 'validation failed' ? e.errors?.find((x) => x?.location && x.location !== 'candidates') : undefined;
+  return f ? f.location!.replace(/^body\./, '') : '';
+}
+
 function errorMessage(error: unknown, response: Response): string {
   if (error && typeof error === 'object') {
     const e = error as { detail?: string; title?: string; errors?: { location?: string; message?: string }[] };
@@ -524,6 +531,10 @@ async function unwrap<T>(p: Promise<FetchResult<T>>): Promise<T> {
     const err = new ApiError(response.status, errorMessage(error, response), code, plan, differs);
     err.candidates = errorCandidates(error);
     Object.assign(err, errorRefusal(error));
+    // R17-07 (RC05): a value the request schema refused is a refusal at its field (ArgumentInvalid, the path it names), so
+    // a form shows it at that field once the person typed there, never as a check that could not run
+    const sf = schemaField(error);
+    if (sf && !err.code) Object.assign(err, { code: 'ArgumentInvalid', path: err.path || sf });
     const impact = (error as { impact?: unknown } | null)?.impact;
     // each use a refused removal counts, as the plan's impact names it ({service, why})
     if (Array.isArray(impact)) err.impact = impact.flatMap((x) => (typeof (x as { service?: unknown } | null)?.service === 'string' ? [(x as { service: string }).service] : []));
