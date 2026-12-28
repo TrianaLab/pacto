@@ -128,6 +128,7 @@ func memoBy[K comparable, V any](f func(K) (V, error)) func(K) (V, error) {
 
 // liveDelivery fills the delivery readers of l, for a dashboard that serves delivery (factsLive).
 func (s *Server) liveDelivery(ctx context.Context, q *fleet.Query, l *facts.Live) {
+	ctx = withStepsRead(ctx) // every step this answer evaluates reads the Stages and changes once (stepsRead)
 	read := sync.OnceValues(func() (deliveryFacts, error) { return s.factDelivery(ctx) })
 	l.Stages = func() ([]facts.Stage, error) { d, err := read(); return d.stages, err }
 	l.Decisions = func() ([]facts.Decision, error) { d, err := read(); return d.decisions, err }

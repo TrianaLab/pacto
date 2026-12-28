@@ -16,6 +16,7 @@
 </script>
 
 <script lang="ts">
+  import Waiting from '../../kit/Waiting.svelte';
   import { drillRows, fact } from '../../data/facts.registry.ts';
   import { teamHref, teamKey } from '../../data/shell/identity.ts';
   import { human } from '../../kit/human.ts';
@@ -121,7 +122,9 @@
     if (!M) return null;
     const items = runtime ? M.items : distinctFindings(M.items).map((x) => x.it), rows = drillRows(items, finds, runtime);
     return { rows, said: drillSaid(tally, rows, runtime) };
-  });
+  });  // the drill reads beside its findings (who calls it, its Stages, the fleet's domains): any on its way keeps it busy
+  const dbusy = $derived(busy || nbR.loading || stR.loading || domsR.loading);
+
   const sel = $derived(M?.items.length ? M.items[runtime ? 0 : Math.min(df, M.items.length - 1)] : null);
   // a runtime drill's selected check is the cause the card explains
   const selFind = $derived(runtime ? finds[Math.min(df, finds.length - 1)] : undefined);
@@ -156,16 +159,17 @@
 </script>
 
 <svelte:window onkeydown={esc} />
-<div id="drill-root" use:onBody inert={ui.dialog != null}>{#if key}<div class="drill-scrim" aria-hidden="true"></div><div class="drill" class:full role="dialog" aria-modal="true" aria-label="Drill: {title}" aria-busy={busy || nbR.loading || stR.loading || domsR.loading ? 'true' : undefined}>
+<div id="drill-root" use:onBody inert={ui.dialog != null}>{#if key}<div class="drill-scrim" aria-hidden="true"></div><div class="drill" class:full role="dialog" aria-modal="true" aria-label="Drill: {title}" aria-busy={dbusy ? 'true' : undefined}>
    <div class="drill-head"><nav class="dcrumb" aria-label="Drill path">{#each dp as id, i (id)}{#if i}<span class="sep" aria-hidden="true">›</span>{/if}{#if i === dp.length - 1}<span aria-current="page">{crumbOf(id)}</span>{:else}<a href={dpHref(dp.slice(0, i + 1))}>{crumbOf(id)}</a>{/if}{/each}</nav>
     <span class="dact">{#if M}<a class="btn {LEVELS[cur].dir === 'out' ? '' : 'on'}" href={dpHref(hub.concat('finding'))} title="The contract field, change, evidence or cluster it comes from">The cause</a><a class="btn {LEVELS[cur].dir === 'out' ? 'on' : ''}" href={dpHref(hub.concat('reach'))} title="Consumers, Stages, environments and owners it reaches">Show impact</a>{/if}
     <span class="zbtn"><a class="btn" href={dp.length > 1 ? dpHref(dp.slice(0, -1)) : close} aria-label="Step back">−</a><a class="btn" href={dpHref(zin)} aria-label="Zoom in">+</a></span>
     <button type="button" class="btn drill-fs" aria-pressed={full} onclick={() => (full = !full)}>Full screen</button>
     <a class="icon-btn" href={close} aria-label="Close the drill">✕</a></span></div>
    <div class="drill-body"><div class="dstage"><h2 class="dq" tabindex="-1" bind:this={h2}>{title}</h2>
+    <!-- a read still on its way draws through the one loading state (kit/Waiting), naming what it reads -->{#if M && dbusy}<Waiting say={reading ? `Reading the findings of ${M.svc}…` : `Reading what is around ${M.svc}…`} />{/if}
     {#if !M}<p class="lede">The drill key {key} names no service and dimension Pacto knows. <a href={close}>Close the drill</a>.</p>
-    {:else if cur === 'finding'}<p class="lede">{M.items.length ? `${fig!.said}, each with its cause, its evidence and the next step.` : reading ? `Reading the findings of ${M.svc}…` : `Pacto reads no open finding here${partial ? '; a source that does not answer stays unknown' : ''}.`}</p>{#if M.items.length}<div class="dcauses">{#if runtime}{#each finds as f, i (i)}<DrillCause it={M.items[0]} {owner} find={f} edges={nb?.edges ?? []} {callers} {nbErr} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} kind={M.ent?.kind} />{/each}{:else}{#each M.items as it, i (i)}<DrillCause {it} {owner} checks={finds} edges={nb?.edges ?? []} {callers} {nbErr} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} kind={M.ent?.kind} />{/each}{/if}</div>{/if}
-    {:else if cur === 'svc'}<p class="lede">{runtime ? `${fig!.said}.${finds.length > 1 ? ' The first one\'s cause is open; select another check to open its own.' : ''}` : M.items.length ? `${fig!.said}.${M.items.length > 1 ? ' The worst one\'s cause is open; select another to open its own.' : ''}` : reading ? `Reading the findings of ${M.svc}…` : `Pacto reads no open finding${partial ? '; a source that does not answer stays unknown' : ''}.`}{#if nbErr}{' '}Pacto could not read who calls it, so its callers are unknown.{/if}</p>
+    {:else if cur === 'finding'}<p class="lede">{M.items.length ? `${fig!.said}, each with its cause, its evidence and the next step.` : reading ? '' : `Pacto reads no open finding here${partial ? '; a source that does not answer stays unknown' : ''}.`}</p>{#if M.items.length}<div class="dcauses">{#if runtime}{#each finds as f, i (i)}<DrillCause it={M.items[0]} {owner} find={f} edges={nb?.edges ?? []} {callers} {nbErr} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} kind={M.ent?.kind} />{/each}{:else}{#each M.items as it, i (i)}<DrillCause {it} {owner} checks={finds} edges={nb?.edges ?? []} {callers} {nbErr} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} kind={M.ent?.kind} />{/each}{/if}</div>{/if}
+    {:else if cur === 'svc'}<p class="lede">{runtime ? `${fig!.said}.${finds.length > 1 ? ' The first one\'s cause is open; select another check to open its own.' : ''}` : M.items.length ? `${fig!.said}.${M.items.length > 1 ? ' The worst one\'s cause is open; select another to open its own.' : ''}` : reading ? '' : `Pacto reads no open finding${partial ? '; a source that does not answer stays unknown' : ''}.`}{#if nbErr}{' '}Pacto could not read who calls it, so its callers are unknown.{/if}</p>
      <div class="dgrid"><div class="dfig">{#if spec}<Focus {spec} {dp} fit />{/if}{#if ev}<Focus spec={ev} fit />{/if}</div>{#if sel}<DrillCause it={sel} {owner} checks={finds} edges={nb?.edges ?? []} {callers} nbErr={callersErr} find={selFind} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} kind={M.ent?.kind} drawEvidence={false} />{/if}</div>
     {:else}<p class="lede">{#if cur === 'reach'}{`${factSaid(fact('service.callers', { object: M.svc }))} ${agree(((f) => (f.state === 'known' ? f.total : null))(fact('service.callers', { object: M.svc })), 'calls', 'call')} ${M.svc}${nb?.truncated ? ' (more than shown)' : ''}${stErr ? '; its Stages are unknown' : stages?.length ? `; ${factSaid(fact('service.stages', { object: M.svc }))} ${agree(((f) => (f.state === 'known' ? f.total : null))(fact('service.stages', { object: M.svc })), 'delivers', 'deliver')} it` : stages ? '; Pacto sees no Stage of it' : ''}.`}{:else}{domHi ? `The problem sits in the ${doms?.find((d) => d.key === domHi)?.name ?? domHi} domain. Each disc is a domain sized by its services; ✕ counts its services in error.` : 'Select the service to zoom in.'}{/if}{#if nbErr}{' '}Pacto could not read who calls it, so its callers are unknown.{/if}</p>{#if cur === 'fleet' && doms?.length}<div class="bubs">{#each doms as b (b.key)}{@const hi = b.key === domHi}{#snippet inner()}<span class="disc" style="--s:{(40 + Math.sqrt(b.n / bubMax) * 70).toFixed(0)}px">{compact(b.n)}</span><span class="cn">{b.name}</span>{@const E = fact('services.error', { domain: b.key })}{#if E.state === 'known' && E.total}<span class="pill e" {...factAttrs(E)}>✕ {fmt(E.total)}</span>{/if}{#if hi}<span class="here">the problem is here</span>{/if}{/snippet}{#if hi}<a class="bub hi" href={dpHref(dp.concat('svc'))}>{@render inner()}</a>{:else}<span class="bub">{@render inner()}</span>{/if}{/each}</div>{/if}{#if spec && !(cur === 'fleet' && doms?.length)}<Focus {spec} {dp} fit />{/if}{/if}
     <p class="more dhint">Select a finding to open its cause. + and − move one level; Escape steps back one level to where you opened it, then closes.</p></div></div></div>{/if}</div>
