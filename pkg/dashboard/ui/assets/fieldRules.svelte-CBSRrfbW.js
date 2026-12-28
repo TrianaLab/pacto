@@ -1,1 +1,0 @@
-import{Vl as e,ou as t,rf as n,tf as r,zd as i}from"./index-Tv_FygyR.js";var a=n(null),o=null,s=()=>{if(!o){let e=t.fieldRules().then(t=>{o===e&&r(a,t,!0)},()=>{o===e&&(o=null)});o=e}return i(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;e(e=>{e&&(r(a,null),o=null)});export{c as n,s as t};

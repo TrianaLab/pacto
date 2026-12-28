@@ -1,0 +1,1 @@
+import{Fl as e,Is as t,Ll as n,_s as r,yl as i}from"./index-BWOWY10a.js";var a=n(null),o=null,s=()=>{if(!o){let n=t.fieldRules().then(t=>{o===n&&e(a,t,!0)},()=>{o===n&&(o=null)});o=n}return i(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;r(t=>{t&&(e(a,null),o=null)});export{c as n,s as t};
