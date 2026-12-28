@@ -27,6 +27,9 @@ describe('one glossary record (H4, RC42)', () => {
     expect(TERMS.filter[0]).toBe('Lens');
     // R10-24: the round 10 testers met these with no explanation
     for (const k of ['applier', 'promoter', 'platformMap', 'adapter', 'conformance', 'emergencyAccess']) expect(TERMS[k]?.[1], k).toBeTruthy();
+    // R11-22: the round 11 testers met these with no explanation
+    for (const k of ['managed', 'hub', 'temporary']) expect(TERMS[k]?.[1], k).toBeTruthy();
+    for (const s of ['managed by pacto', 'hub', 'hub cluster']) expect(glossaryEntry(s), s).toBeTruthy();
   });
 });
 

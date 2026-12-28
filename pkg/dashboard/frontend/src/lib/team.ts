@@ -32,6 +32,8 @@ export const uniqueOwners = (l: readonly string[]): string[] => l.filter((o, i) 
 export const uniqueTeams = (l: readonly string[]): string[] => l.filter((t, i) => l.findIndex((x) => sameTeam(x, t) || x === t) === i);
 // teamSaid: a team in words, one way (team payments)
 export const teamSaid = (t: string): string => (teamKey(t) ? `team ${teamKey(t)}` : '');
+// teamsSaid (R11-18, RC38): several teams said once, each under its one key (team payments or orders); '' for none
+export const teamsSaid = (ts: readonly string[], sep = ', '): string => { const ks = [...new Set(ts.map(teamKey).filter(Boolean))]; return ks.length ? `team ${ks.join(sep)}` : ''; };
 // externalVendor: the external system an owner team names as its vendor (external/stripe, team:external/stripe read stripe), ''
 // for a team (pkg/contract ExternalVendorID)
 export const externalVendor = (t: string): string => { const n = teamKey(t); return n.startsWith('external/') ? n.slice(9) : ''; };

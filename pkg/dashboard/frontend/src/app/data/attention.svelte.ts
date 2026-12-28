@@ -31,7 +31,7 @@ import { PLATFORM } from '../../lib/session.svelte.ts';
 import { viewOnlyNow } from './flows/perm.ts';
 import { prodEnv } from './states.ts';
 import { scope, ownerKey, factScopeOf, EVERY_TEAM } from '../kit/scope.ts';
-import { teamSaid } from './api/identity.ts';
+import { teamSaid, teamsSaid } from './api/identity.ts';
 import { sameTeam } from '../../lib/team.ts';
 import { saysOf } from './facts.says.ts';
 
@@ -348,7 +348,7 @@ const waitingTitle = (d: Pick<Held, 'service' | 'toVersion' | 'type'>, env: stri
 export function waitWhy(d: Pick<Held, 'question' | 'reason' | 'owners' | 'toVersion'>): string {
   const q = d.question || d.reason || '';
   if (GATE_ID.test(q)) return questionWords(q, verOf(d)).replace(/\.? Approve [^?]*\?$/, '');
-  const who = d.owners?.length ? ` Asked of team ${d.owners.join(', ')}.` : '';
+  const who = d.owners?.length ? ` Asked of ${teamsSaid(d.owners)}.` : '';
   return `Waiting for a person${/did not raise|\bagent\b/i.test(q) ? ': an agent raised it' : ''}.${who}`;
 }
 

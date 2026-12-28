@@ -165,6 +165,9 @@ export const LEXICON = {
   notEvaluated: ['Not evaluated', 'Nothing runs yet for Pacto to check, so there is no verdict. It never counts as OK.'],
   contractBump: ['contract bump', 'A new version of a contract, published when what it declares changes.'],
   teamMember: ['member', 'A person in a team: who may approve, own and act for that team.'],
+  // R11-22 (RC42): the round 11 words with no explanation
+  managed: ['managed', 'Created and kept by Pacto: a change to it goes through a plan and a person, never an edit in the cluster.'],
+  hub: ['hub cluster', 'The cluster where Pacto runs and decides; it delivers to its member clusters.'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
@@ -181,6 +184,7 @@ export const ALIASES: Record<string, keyof typeof LEXICON> = {
   // its one name's entry through GLOSS_AKA (kit.ts)
   conformance: 'compliance', me: 'showing', 'my teams': 'showing', fleet: 'showing', everything: 'showing', scope: 'showing',
   temporary: 'temporary', preview: 'temporary', 'team member': 'teamMember',
+  'managed by pacto': 'managed',
 };
 // R13-19: the scope control's words (Home's Showing listbox, kit/scope.ts), which the glossary's Showing entry says
 export const SCOPE_WORDS = { label: 'Showing', all: 'Everything' } as const;

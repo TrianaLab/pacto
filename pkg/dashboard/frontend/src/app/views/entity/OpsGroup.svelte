@@ -59,7 +59,7 @@
   import { cached, forget } from '../../data/core.ts';
   import { readOnce, isServiceDetail, type DeliveryPlan, type Day2Facts } from '../../data/delivery.ts';
   import { resolve, detail } from '../../data/delivery.ts';
-  import { canAct, type May } from '../../data/facts.ts';
+  import { canAct, teamsSaid, type May } from '../../data/facts.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { live } from '../../../lib/live.svelte.ts';
   import { readCaller } from '../../data/delivery.ts';
@@ -238,7 +238,7 @@
   // through the same approval rule the Approvers list draws (approversOf), so the list and the button never disagree
   let approvers = $state<unknown[] | null>(null);
   $effect(() => { const t = teams, m = me; approvers = null; if (!t.length) return; let live = true; void approversOf(t, m).then((p) => { if (live) approvers = p; }, () => {}); return () => { live = false; }; });
-  const nobody = (o: Op) => asks(o) && level !== 'observe' && approvers !== null && approvers.length === 0 ? `Pacto reads no one else${teams.length ? ` in team ${teams.join(' or ')}` : ''} who can approve it, so it would wait for ever.` : '';
+  const nobody = (o: Op) => asks(o) && level !== 'observe' && approvers !== null && approvers.length === 0 ? `Pacto reads no one else${teams.length ? ` in ${teamsSaid(teams, ' or ')}` : ''} who can approve it, so it would wait for ever.` : '';
   const policy = (o: Op) => (asks(o) ? approvalLine(teams, { agent }) : ap ? 'nobody else approves; it runs once sent' : apWhy || (level === 'observe' ? 'Pacto shows who approves once it plans the operation' : 'Pacto is reading who must approve'));
   const spec = (o: Op) => promptOf({
     kind: 'operation', name: `${o[0]} ${svc} in ${env}`, goal: `${o[1]} ${svc} in ${env} through Pacto`, ev: [`delivery operation ${o[3]}`, policy(o)], codes: [],

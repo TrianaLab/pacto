@@ -2,7 +2,7 @@
 // The operation dialog, its toast, the decision page and its confirm dialog all say who approves through approvalLine, and
 // list who can through approversOf. The rule: a person in one of the teams asked approves, never the person who asked
 // (OwnChange) and, for an agent's request, never the agent or the person it acts for.
-import { sameTeam, teamOwnerKey } from '../../lib/team.ts';
+import { sameTeam, teamOwnerKey, teamsSaid } from '../../lib/team.ts';
 import { possessive } from '../kit/words.ts';
 import { api } from '../../lib/api.ts';
 import { cached } from './core.ts';
@@ -15,7 +15,7 @@ export const teamsOf = (owners?: readonly string[] | null): string[] => [...(own
 // the reader is not the one who asked ('you' by default). Pacto itself (the promoter) excludes nobody, so a request it
 // made reads '… approves' with no 'other than' (cold test r11 lane agent)
 export function approvalLine(teams: readonly string[], o: { agent?: boolean; asker?: string } = {}): string {
-  const who = teams.length ? `someone in team ${teams.join(' or ')}` : 'a person';
+  const who = teams.length ? `someone in ${teamsSaid(teams, ' or ')}` : 'a person';
   if (!o.agent && o.asker === 'Pacto') return `${who} approves`;
   return `${who} other than ${o.agent ? 'the agent and the person it acts for' : o.asker || 'you'} approves`;
 }
