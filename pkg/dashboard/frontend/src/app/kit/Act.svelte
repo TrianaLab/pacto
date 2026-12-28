@@ -55,7 +55,7 @@
   let said = $state('');
   $effect(() => { const w = why; said = ''; if (!w || (whyShared && there)) return; let on = true; const look = () => { if (!on || said) return; const first = (t: string) => t.replace(/\s+/g, ' ').trim().split(/(?<=[.:;])\s/)[0].toLowerCase(); const mine = first(w);
     // only a sentence said before this control's own: of two controls with one reason, the first says it, the second points
-    const me = document.getElementById(whyId || own); if (mine.length < 30 || !me) return; const el = [...document.querySelectorAll<HTMLElement>('main p, main [data-act-why], aside p, aside [data-act-why]')].find((x) => x !== me && !!(x.compareDocumentPosition(me) & Node.DOCUMENT_POSITION_FOLLOWING) && x.checkVisibility?.() !== false && first(x.textContent ?? '') === mine);
+    const mySpan = document.getElementById(whyId || own); if (mine.length < 30 || !mySpan) return; const el = [...document.querySelectorAll<HTMLElement>('main p, main [data-act-why], aside p, aside [data-act-why]')].find((x) => x !== mySpan && !!(x.compareDocumentPosition(mySpan) & Node.DOCUMENT_POSITION_FOLLOWING) && x.checkVisibility?.() !== false && first(x.textContent ?? '') === mine);
     if (el) { if (!el.id) el.id = `${own}-said`; said = el.id; } };
     // the sentence it repeats may draw after this control (a section whose read lands later): looked for again a moment on
     queueMicrotask(look); const ts = [400, 1500].map((ms) => setTimeout(look, ms)); return () => { on = false; ts.forEach(clearTimeout); }; });
