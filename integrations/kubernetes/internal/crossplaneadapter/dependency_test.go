@@ -16,9 +16,11 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
-// routeDoc names a certificate configuration at the top and inside tls.
+// routeDoc names a certificate configuration at the top and inside tls,
+// and uses a gateway service, which no rendered configuration replaces.
 const routeDoc = `{"type":"object","properties":{
   "host":{"type":"string"},
+  "gateway":{"type":"string","x-pacto-service":"gateway"},
   "certificate":{"type":"string","x-pacto-dependency":"certificate"},
   "tls":{"type":"object","properties":{"certificate":{"type":"string","x-pacto-dependency":"certificate"}}}}}`
 
@@ -30,9 +32,9 @@ func decodeDoc(t *testing.T, s string) map[string]any {
 }
 
 func TestResolveDependencyRefs(t *testing.T) {
-	in := map[string]any{"host": "tls", "certificate": "tls", "tls": map[string]any{"certificate": "edge"}}
+	in := map[string]any{"host": "tls", "gateway": "edge-gw", "certificate": "tls", "tls": map[string]any{"certificate": "edge"}}
 	got, err := resolveDependencyRefs(in, decodeDoc(t, routeDoc), "staging", func(c string) (string, bool) { return "invoices-" + c + "-staging", true })
-	if err != nil || got["host"] != "tls" || got["certificate"] != "invoices-tls-staging" ||
+	if err != nil || got["host"] != "tls" || got["gateway"] != "edge-gw" || got["certificate"] != "invoices-tls-staging" ||
 		got["tls"].(map[string]any)["certificate"] != "invoices-edge-staging" {
 		t.Fatalf("got %+v %v", got, err)
 	}

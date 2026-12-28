@@ -365,7 +365,11 @@ pacto block drafts [flags]
 
 ### `pacto block get`
 
-Reads one published block. --detail schema explains its fields instead, from
+Reads one published block: its kind, parameters, outputs, requirements and
+setup steps, the needs of its schema (each sibling configuration it needs, by
+path and offering) and what its interface serves (each name with its protocol,
+port, the need that routes it and the path of its allow list). --detail schema
+explains its fields instead, from
 its kind's schema at the block's exact version: each field's type, enum,
 bounds, default, description, deprecation, whether it is required, the field
 a parameter binds to and the reference page its schema source declares
@@ -484,6 +488,11 @@ declarations it would publish, the codes that need a person and the intent
 digest pacto block publish binds to. The kind is service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, interface, adapter or stage;
 the name is the block's.
 
+A service plan also names the parts of each head (the configurations a head
+needs, folded under it) and each required need a configuration leaves empty,
+with the call that fills it: the configuration to add (name=ref) and the
+value to set (configuration.path=name).
+
 A producer (level 5, producer) takes its spec fields as values (type, package
 pinned by digest, dependencies, install, identity, hosted), the fields pacto
 block get producer --detail input_schema lists, and resolves each member it
@@ -555,26 +564,25 @@ backupBucket and backupRetentionDays are no second backup: they keep the
 write-ahead log a point-in-time restore needs. Each attachable goes on the
 block it protects, named by target: a certificate on a route, edit.attach
 [{attachable: tls, target: web}], serves the route's host over TLS (it sets
-web's tls.certificate), unless a shared gateway serves the route, with its
-own certificate (the plan warns CERTIFICATE_NEVER_SERVED); a certificate on
-the service itself, edit.attach [{attachable: tls, target: ""}], hands the
-app the certificate's Secret to serve TLS on its own; a backup on a
-database, edit.attach [{attachable: nightly, target: db}]. A target that
-does not take the attachable is refused AttachmentNotAccepted, naming the
-targets that do. A route's gateway value names the service that owns the
-shared gateway (edge-gateway), never a Gateway resource: the plan pins that
-service at its newest digest and lists it in impact, so routing through it
-declares no dependency (add_dependencies is for calling a service). A
-route's visibility is public or internal; there is no private. A public
-route through a shared gateway serves the gateway's certificate, so it needs
-none of its own: a gateway that serves none is refused
-PublicRouteWithoutTLS, and its owner attaches one to the gateway, not to the
-route; a public route with no gateway takes a certificate on the route,
-edit.attach [{attachable: tls, target: web}]; an internal route is reached
-inside the cluster only and takes no certificate. An installation that
-imported the starter catalog offers agent-sandbox, backup, bucket, cache,
-certificate, dns-record, gateway, grpc-route, http-route, model,
-observability, oidc-auth, pacto, postgresql, queue, secrets-store and
+web's tls.certificate), also through a shared gateway, which gives the host
+a listener of its own; a certificate on the service itself, edit.attach
+[{attachable: tls, target: ""}], hands the app the certificate's Secret to
+serve TLS on its own; a backup on a database, edit.attach [{attachable:
+nightly, target: db}]. A target that does not take the attachable is refused
+AttachmentNotAccepted, naming the targets that do. A route's gateway value
+names the service that owns the shared gateway (edge-gateway), never a
+Gateway resource: the plan pins that service at its newest digest and lists
+it in impact, so routing through it declares no dependency (add_dependencies
+is for calling a service). A route's visibility is public or internal; there
+is no private. A public route through a shared gateway serves the gateway's
+certificate, so it needs none of its own: a gateway that serves none is
+refused PublicRouteWithoutTLS, and its owner attaches one to the gateway,
+not to the route; a public route with no gateway takes a certificate on the
+route, edit.attach [{attachable: tls, target: web}]; an internal route is
+reached inside the cluster only and takes no certificate. An installation
+that imported the starter catalog offers agent-sandbox, backup, bucket,
+cache, certificate, dns-record, gateway, grpc-route, http-route, lgtm,
+model, observability, oidc-auth, pacto, postgresql, queue, secrets-store and
 vcluster. Read an offering's parameters, their enums and defaults with pacto
 block get &lt;ref&gt; --detail input_schema; a value with no default and no enum,
 such as a backup's storageLocation or a certificate's issuer, is the
@@ -2569,6 +2577,7 @@ pacto evidence provisioned [flags]
       --phase string                       provisioning phase: Requested, Provisioning, Ready, Failed or Deleting
       --provider string                    provider slug (lowercase letters, digits and hyphens)
       --reason string                      why the resource is not Ready, in the provider's words (at most 256 printable bytes, never a URL with credentials)
+      --status stringToString              status value at a path the offering's interface declares in outputs.status, as path=value (at most 16 values of 512 bytes, never a URL with credentials); a use's x-pacto-fills reads it (default [])
       --subject string                     EvidenceSet subject (defaults to <repository>/<environment or default>/<kind>/<name>)
       --usage-not-reported[=true|false]    state that this adapter reports no usage for the resource, so readers tell it apart from a gap
 ```

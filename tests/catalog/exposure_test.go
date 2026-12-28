@@ -648,3 +648,29 @@ func compositionCase(c allowedCase) (renderCase, string) {
 	}
 	return renderCase{pkg: "http-route", composition: "gateway", xr: routeXR(c.Value, "internal"), required: required}, "HTTPRoute"
 }
+
+// TestOIDCClaimsReadTheJWKSThroughTheTrustedBackend: with a provider behind
+// a private CA, the ID token's JWKS is fetched through the same Backend
+// that trusts that CA, as the sign-in is; without it Envoy cannot verify
+// the token and every claims check answers 401. The sign-in asks for each
+// claim as a scope, which a provider such as Dex needs to put it in the
+// ID token.
+func TestOIDCClaimsReadTheJWKSThroughTheTrustedBackend(t *testing.T) {
+	for _, p := range []string{"adapters/oidc-auth/envoy-gateway/crossplane/composition-oidc-auth-envoy-gateway.yaml", "crossplane/oidc-auth/composition-oidc.yaml"} {
+		raw, err := os.ReadFile(filepath.Join(tree, p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), `                    remoteJWKS:
+                      uri: {{ $idp.jwksURI | quote }}
+                      {{- if $ca }}`) {
+			t.Errorf("%s: remoteJWKS does not go through the trusted Backend", p)
+		}
+		if !strings.Contains(string(raw), `{{- range $spec.claims }}{{ $scopes = append $scopes (toString .name) }}{{ end }}`) {
+			t.Errorf("%s: the sign-in does not ask for the claims as scopes", p)
+		}
+		if !strings.Contains(string(raw), `{{- range $type := list "String" "StringArray" }}`) {
+			t.Errorf("%s: a list claim such as groups never matches", p)
+		}
+	}
+}

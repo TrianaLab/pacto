@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -45,12 +46,22 @@ func (s *Service) writeBundle(ctx context.Context, w BundleWrite, sn *BlockSeen)
 	caller.Bundle, caller.Seen = &w, sn
 	ctx = WithBlockCaller(ctx, caller)
 	k := s.BlockKernel()
-	p, err := k.PlanChange(ctx, block.Change{Kind: block.KindService})
+	p, err := k.PlanChange(ctx, block.Change{Kind: block.KindService, Registry: bundleRegistry(w)})
 	if err != nil || w.Publish != nil && w.Publish.Plan {
 		return err
 	}
 	_, err = k.Publish(ctx, p, block.Approval{})
 	return err
+}
+
+// bundleRegistry is the registry path w writes the service under, where
+// the services its uses name live: the push reference's domain, else the
+// publish registry; "" leaves it to the change.
+func bundleRegistry(w BundleWrite) string {
+	if w.Push != nil {
+		return contract.OCIDomain(w.Push.Ref)
+	}
+	return strings.TrimSuffix(contract.TrimOCIScheme(w.Publish.Registry), "/")
 }
 
 // planBundle plans w: its intent names the folder's contract and every

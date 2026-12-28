@@ -83,6 +83,12 @@ var components = []operatorComponent{
 			w.rec.EvidenceURL = w.evidenceURL
 			return err
 		}},
+	// The member issuers a stack's ingest validates collector tokens against, read from the provisioning reports
+	// the Evidence Server serves.
+	{"idp members", nil, func(w *wiring) error {
+		addIdpMembers(w.mgr, w.o, w.namespace, w.ident.ID, w.evidenceURL)
+		return nil
+	}},
 	// Detection is built before the publishers, so the inferred publisher reads its last Result in process.
 	{"publishers", nil, func(w *wiring) (err error) {
 		w.detector = newDetector(w.mgr, w.o, w.namespace, w.ident)

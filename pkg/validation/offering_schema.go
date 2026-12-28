@@ -75,8 +75,9 @@ func validateOfferingBounds(fsys fs.FS, path, field string, result *ValidationRe
 // space (OfferingSchemaOpen) and every default inside its own node
 // (DefaultOutOfRange). It judges the core of a canonical interface
 // (InterfaceInvalid) and an adapter's extensions schema (see
-// [ExtensionSchemaFindings]) too, and refuses x-pacto-owner in a contract
-// older than 2.6 (NEEDS_PACTO_2_6). pacto check runs it; it is no rule of a published
+// [ExtensionSchemaFindings]) too, refuses x-pacto-owner in a contract
+// older than 2.6 (NEEDS_PACTO_2_6) and an offering's configurations with a
+// ref (OfferingClaimsDirectly). pacto check runs it; it is no rule of a published
 // revision's validity, so the fleet keeps an open offering a provider and
 // acceptance names it open. A schema past the size bounds is the
 // cross-field stage's (SchemaTooLarge) and is not judged again.
@@ -111,6 +112,9 @@ func OfferingSchemaRules(c *contract.Contract, fsys fs.FS) ValidationResult {
 				addOfferingFinding(add, field, refusal.OfferingSchemaOpen, "the target list of the parameter schema "+cfg.Schema+" is open: "+err.Error())
 			}
 		}
+	}
+	for _, r := range OfferingClaimRefusals(c) {
+		result.AddError(r.Path, string(r.Code), r.Message+". Next: "+r.CLI)
 	}
 	clusterInterfaceFindings(c, fsys, &result)
 	return result

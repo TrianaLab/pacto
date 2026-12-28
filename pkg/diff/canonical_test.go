@@ -1,6 +1,7 @@
 package diff
 
 import (
+	"slices"
 	"testing"
 	"testing/fstest"
 
@@ -71,6 +72,28 @@ func TestDiffCanonicalOutputsConditionsAndCreates(t *testing.T) {
 				t.Errorf("got %v at %v, want %v", got, at, tc.want)
 			}
 		})
+	}
+}
+
+func TestDiffServesRemovedIsBreaking(t *testing.T) {
+	old, next := canonicalInterface(), canonicalInterface()
+	old.Interface.Serves = []contract.InterfaceServe{{Name: "otlp", Protocol: "grpc", Port: 4317}, {Name: "ui", Protocol: "http", Port: 3000}}
+	next.Interface.Serves = []contract.InterfaceServe{{Name: "ui", Protocol: "http", Port: 3000}}
+	changes := diffCanonical(old, next)
+	if len(changes) != 1 || changes[0].Path != "interface.serves[otlp]" || changes[0].Classification != Breaking {
+		t.Fatalf("got %+v", changes)
+	}
+	for name, tc := range map[string]struct {
+		serves []contract.InterfaceServe
+		want   Classification
+	}{
+		"added":      {append(slices.Clone(old.Interface.Serves), contract.InterfaceServe{Name: "metrics", Protocol: "http", Port: 9090}), NonBreaking},
+		"port moved": {[]contract.InterfaceServe{{Name: "otlp", Protocol: "grpc", Port: 4318}, old.Interface.Serves[1]}, PotentialBreaking},
+	} {
+		next.Interface.Serves = tc.serves
+		if got, at := worstChange(diffCanonical(old, next)); got != tc.want {
+			t.Errorf("%s: got %v at %v", name, got, at)
+		}
 	}
 }
 

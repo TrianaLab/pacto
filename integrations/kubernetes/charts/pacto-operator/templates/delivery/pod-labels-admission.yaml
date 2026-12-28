@@ -1,0 +1,78 @@
+{{- /*
+Who sets the labels a Pacto NetworkPolicy peer selects (SEC-C2-SUPPLY-02):
+pacto.trianalab.io/service and every to.pacto.trianalab.io/<provider>-<interface>.
+Where an environment denies by default, a provider admits the pods carrying
+them, so whoever sets them on a pod reaches the provider. Pacto's own
+placement sets them: the HelmRelease or Kustomization Pacto creates for a
+service applies its workloads as <service>-deployer in the service's
+namespace, and the workload controllers copy the pod template onto the pods.
+
+So this policy admits a workload (Deployment, StatefulSet, DaemonSet,
+ReplicaSet, Job, CronJob) whose pod template carries them only from the
+deployer of the very service its pacto.trianalab.io/service label names, in
+its own namespace, or from the workload controller that creates that kind
+(a Deployment's ReplicaSet, a CronJob's Job); and a Pod carrying them only
+from the controllers that create pods, with a controller owner reference. An
+update that keeps those labels as they were (a scale, a controller's
+annotation, a finalizer) is not checked, so a person or a workload cannot add
+them to a pod or a template of its own. The break-glass groups are exempt.
+*/}}
+{{- if and (include "pacto-operator.deliveryEnabled" .) (include "pacto-operator.delivery.createAppliers" .) }}
+{{- $name := printf "%s-pod-labels" (include "pacto-operator.delivery.fullname" .) }}
+{{- $breakGlass := include "pacto-operator.delivery.celList" .Values.delivery.identities.breakGlassGroups }}
+{{- $kcm := "system:serviceaccount:kube-system:" }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+      - apiGroups: [apps]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets, replicasets]
+      - apiGroups: [batch]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE]
+        resources: [jobs, cronjobs]
+  matchConditions:
+    - name: not-break-glass
+      expression: "!request.userInfo.groups.exists(g, g in {{ $breakGlass }})"
+  variables:
+    - name: labelsOf
+      expression: >-
+        [object, oldObject].map(o, o == null ? {} :
+        request.resource.resource == 'pods' ? o.metadata.?labels.orValue({}) :
+        request.resource.resource == 'cronjobs' ? o.spec.jobTemplate.spec.template.?metadata.?labels.orValue({}) :
+        o.spec.template.?metadata.?labels.orValue({}))
+    - name: peer
+      expression: >-
+        variables.labelsOf[0].filter(k, k == 'pacto.trianalab.io/service' || k.startsWith('to.pacto.trianalab.io/'))
+    - name: kept
+      expression: >-
+        request.operation == 'UPDATE' &&
+        variables.peer.all(k, k in variables.labelsOf[1] && variables.labelsOf[1][k] == variables.labelsOf[0][k]) &&
+        variables.labelsOf[1].all(k, !(k == 'pacto.trianalab.io/service' || k.startsWith('to.pacto.trianalab.io/')) || k in variables.labelsOf[0])
+  validations:
+    - expression: >-
+        size(variables.peer) == 0 || variables.kept ||
+        (request.resource.resource == 'pods' ?
+          request.userInfo.username in ['{{ $kcm }}replicaset-controller', '{{ $kcm }}statefulset-controller', '{{ $kcm }}daemon-set-controller', '{{ $kcm }}job-controller', 'system:kube-controller-manager'] &&
+          object.metadata.?ownerReferences.orValue([]).exists(r, r.?controller.orValue(false)) :
+        request.resource.resource == 'replicasets' && request.userInfo.username in ['{{ $kcm }}deployment-controller', 'system:kube-controller-manager'] ||
+        request.resource.resource == 'jobs' && request.userInfo.username in ['{{ $kcm }}cronjob-controller', 'system:kube-controller-manager'] ||
+        'pacto.trianalab.io/service' in variables.labelsOf[0] &&
+          request.userInfo.username == 'system:serviceaccount:' + request.namespace + ':' + variables.labelsOf[0]['pacto.trianalab.io/service'] + '-deployer')
+      message: {{ include "pacto-operator.refusal.WrittenByPacto" "only Pacto's placement of a service sets pacto.trianalab.io/service or a to.pacto.trianalab.io/ label on a pod or a pod template: the service's deployer account in its namespace, and the controllers that make its pods" | quote }}
+      reason: Forbidden
+---
+{{ include "pacto-operator.delivery.vapBinding" (list . "pod-labels") }}
+{{- end }}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -50,6 +51,13 @@ type BlockPlanDoc struct {
 	Environment *EnvironmentPlan `json:"environment,omitempty"`
 	// Detail is the planner's own plan, such as an adoption's.
 	Detail any `json:"detail,omitempty"`
+	// RemoveParts proposes the parts only a dropped head used: plan again
+	// without them to remove them.
+	RemoveParts *block.PartRemoval `json:"removeParts,omitempty"`
+	// Parts are a service's parts by head; Slots the required needs left
+	// unset, each with the call that fills it.
+	Parts map[string][]string `json:"parts,omitempty"`
+	Slots []block.EmptySlot   `json:"slots,omitempty"`
 	// Next is what follows a plan that holds an intent digest and needs
 	// no person (BlockPlanNext).
 	Next []BlockPlanStep `json:"next,omitempty"`
@@ -130,7 +138,7 @@ func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	p = ShownPlan(p)
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
 		Notes: p.Notes, Prerequisites: p.Prerequisites, Impact: p.Impact, IntentDigest: p.IntentDigest, Covers: p.Covers, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
-		Next: BlockPlanNext(p)}
+		RemoveParts: p.RemoveParts, Parts: p.Parts, Slots: p.Slots, Next: BlockPlanNext(p)}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment
 		// An engine plan refused before it planned a version is no plan:
@@ -220,6 +228,20 @@ type BlockView struct {
 	// InputSchema is the JSON Schema of the values a consumer gives the
 	// block, with every sensitive value a Secret reference.
 	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+	// Needs and Serves are, on a get's summary, the needs of the block's
+	// schema and the names its interface serves (block.Kernel.NeedsAndServes).
+	Needs  []block.Need              `json:"needs,omitempty"`
+	Serves []contract.InterfaceServe `json:"serves,omitempty"`
+	// Rows are what it needs and serves in the words its card says
+	// (block.SummaryRows).
+	Rows []string `json:"rows,omitempty"`
+}
+
+// WithSummary is v with the needs and serves of its block's summary and
+// the rows they read as.
+func (v BlockView) WithSummary(needs []block.Need, serves []contract.InterfaceServe) BlockView {
+	v.Needs, v.Serves, v.Rows = needs, serves, block.SummaryRows(block.NeedOfferings(needs), serves)
+	return v
 }
 
 // BlockRow is b as a listing answers it: no parameters, which a get reads.

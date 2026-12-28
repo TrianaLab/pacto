@@ -48,7 +48,8 @@ SHA-256 hash: the vcluster StatefulSet takes that name, and the
 `controller-revision-hash` label on its pods adds 11 characters to it within
 the 63-byte label limit. `<environment>` is the resource's
 label `pacto.trianalab.io/environment`, else its name. `cluster.oidcIssuer` is the
-issuer of the virtual cluster's service account tokens; `cluster.uid` and
+issuer of the virtual cluster's service account tokens and
+`cluster.issuerCA` the certificate authority it serves them with; `cluster.uid` and
 `cluster.memberKeyID` follow once the member Pacto runs, and `expiresAt`
 with `ttlHours`.
 

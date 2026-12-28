@@ -41,6 +41,7 @@ export type Adopt = components['schemas']['AdoptionPage'] | null;
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
   ['service', 'Create a service', 'a new service from a golden path or from scratch, with its contract from the start', 'service'],
   ['offer', 'Offer to teams', 'a database, bucket, queue or route teams can request', 'offering'],
+  ['combine', 'Combine blocks into one offering', 'a monitoring stack: database, bucket, routes and login in one', 'offering'],
   ['environment', W.newEnvironment, 'a place services run, like staging, with its place in the order', 'environment'],
   ['ladder', 'Add a ladder', 'an order environments promote through, and which services follow it', 'ladder'],
   ['gate', 'Control promotions', 'rules a change must pass before it reaches an environment', 'policy'],
@@ -180,7 +181,7 @@ export const STARTER_SRC: Record<string, string> = {
   postgresql: 'CloudNativePG or AWS RDS through Crossplane, per environment', vcluster: 'vcluster chart', 'secrets-store': 'External Secrets Operator',
   cache: 'Valkey operator', 'agent-sandbox': 'kubernetes-sigs/agent-sandbox', observability: 'OpenTelemetry Operator',
   backup: 'Velero with CSI snapshots, or the database\'s own backup', model: 'KServe + vLLM, or an AI gateway to Anthropic, OpenAI or Bedrock',
-  pacto: 'Pacto Helm chart, by digest', bucket: 'SeaweedFS', queue: 'NATS JetStream',
+  pacto: 'Pacto Helm chart, by digest', bucket: 'SeaweedFS', queue: 'NATS JetStream', lgtm: 'Grafana LGTM Helm charts',
 };
 // From an interface: each interface the catalog holds with an adapter, as a card; an offering built on it is the same
 // thing on every platform, with the adapter each environment binds picked in Where can teams use it.
@@ -961,7 +962,7 @@ export async function readRepository(path: string): Promise<RepositoryEntityDeta
 // Each page's read (the area's pages in views/arrives/index.ts): Build and its pages, Create, the registry,
 // Welcome, Settings, an advisory and a repository.
 export async function readBuildPage() {
-  const [map, cat, prov, caps] = await Promise.all([readMap(), soft(catalogWithFacts()), soft(Promise.resolve().then(() => api.fleetProviders())), soft(Promise.resolve().then(() => api.capabilities()))]);
+  const [map, cat, prov, caps] = await Promise.all([readMap(), soft(catalogWithFacts()), soft(cached('providers', () => Promise.resolve().then(() => api.fleetProviders()))), soft(Promise.resolve().then(() => api.capabilities()))]);
   // nothing read at all (the engine or the server did not answer): the page says why with its Try again, never a blank map
   if (!map && !cat) await readEnv();
   // the integrations the list names: the products Pacto builds on that it detected answering (Flux applies, Crossplane

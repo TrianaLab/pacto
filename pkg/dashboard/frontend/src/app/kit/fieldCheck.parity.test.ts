@@ -58,6 +58,8 @@ import Adopt from '../views/ops/Adopt.svelte';
 import Producers from '../views/ops/Producers.svelte';
 import BuildAdvanced from '../views/arrives/BuildAdvanced.svelte';
 import OwnerEdit from '../views/entity/OwnerEdit.svelte';
+import Combined from '../views/arrives/Combined.svelte';
+import { keepCombined } from '../views/arrives/canvas.ts';
 import { refusalLine } from '../data/refusal.ts';
 import { mapOf, edFrom } from '../data/api/arrives.ts';
 
@@ -352,6 +354,21 @@ async function importref(c: Case, answer: Case | null): Promise<Seen> {
 }
 
 // the builder's rename of a block (BlockName), by the server's name rule given the names the drawing holds
+// From blocks you combined (Combined, #452 composable blocks): the new block's name is judged by the server's name rule
+// (POST /api/field-check) at the field; nothing plans while it is refused
+async function combine(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(answer); (sessionStorage.clear(), localStorage.clear());
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+  keepCombined('shop', { env: 'dev', scope: 'shop-blocks', nodes: [{ id: 'cmb', kind: 'service', name: 'shop-blocks', owner: 'payments', start: { k: 'scratch' } }], edges: [] });
+  const g = host();
+  apps.push(mount(Combined, { target: g }));
+  await settle();
+  const f = g.querySelector<HTMLInputElement>('[data-cmb="name"]')!;
+  typeIn(f, String(c.input.name)); await checked();
+  const invalid = f.getAttribute('aria-invalid') === 'true';
+  return { said: shownText(g.querySelector('[data-cmb-bad]')), invalid, confirmOff: invalid };
+}
+
 async function rename(c: Case, answer: Case | null): Promise<Seen> {
   ruled(answer);
   const onrename = vi.fn();
@@ -671,6 +688,7 @@ const FORMS: Record<string, Entry> = {
   impledit: { file: 'app/views/arrives/ImplEdit.svelte', run: impledit, presence: 'Give region.' },
   importref: { file: 'app/views/arrives/ImportCanonical.svelte', run: importref },
   rename: { file: 'app/views/arrives/BlockName.svelte', run: rename },
+  combine: { file: 'app/views/arrives/Combined.svelte', run: combine },
   builder: { file: 'app/views/arrives/ServiceBuilder.svelte', run: builder },
   chartrepo: { file: 'app/views/arrives/ExportChart.svelte', run: chartrepo },
   savedview: { file: 'app/views/ops/AudSaved.svelte', run: savedview },

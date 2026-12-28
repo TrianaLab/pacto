@@ -1,0 +1,1007 @@
+# Composable building blocks (#452), the member half of composable-blocks
+# on its own cluster, so each scenario fits its runner's hour: the delivered
+# collector of the observability offering runs in a vcluster environment and
+# in a member cluster, and each member's own promoter fills its endpoint
+# from obs-platform's signed endpoints.otlp report on the hub, verified in
+# the member (spec section 10, "Every environment kind is the same case"
+# and "remote evidence for fills is verified locally"):
+#
+#   hub      profile platform-starter (CLUSTER): obs-platform from the
+#            observability-stack golden path in staging, its ingest on the
+#            shared gateway;
+#   vcluster pr-482, a vcluster environment the vcluster offering produced
+#            on the hub: the composition copies the hub adapter's trust
+#            (hub.evidenceTrustSecret) into its pacto-delivery and its
+#            promoter reads the hub's Evidence Server (hub.evidenceURL);
+#   cluster  qa, the member kind cluster MEMBER adopted as an environment
+#            (environment-existing), running the operator with profile
+#            platform and delivery.evidenceURLs naming the hub's Evidence
+#            Server, verified under delivery.evidenceTrust.
+#
+# checkout names backend obs-platform@staging. Claims:
+#   5. in each member the rendered endpoint is the stack's signed
+#      endpoints.otlp, filled by that member's promoter from the hub's
+#      report it verified itself;
+#   6. signals sent through the delivered collector in each member land in
+#      Tempo, Loki and Mimir under that environment's tenant
+#      (payments.checkout.pr-482, payments.checkout.qa) and under no other;
+#   7. a report the member cannot verify (its trust holds its own adapter's
+#      key, not the hub's) leaves the fill held for a person, unfilled;
+#   8. pacto_impact over `pacto mcp --fleet` reading both clusters names
+#      checkout in the member through its service_reference use when
+#      obs-platform drops lgtm (no otlp in serves).
+name: composable-blocks-members
+summary: the delivered collector in a vcluster environment and in a member cluster gets its endpoint from the hub stack's signed report, verified in the member, and sends into its own tenant; an unverifiable report holds the fill for a person, and impact over both clusters names checkout in the member
+profile: platform-starter
+budget: 55m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-composable-members}
+  KIND_CONFIG: ${ROOT}/tests/acceptance/kind/fixtures/environments/kind.yaml
+  FIX: ${ROOT}/tests/acceptance/kind/fixtures/environments
+  LOCAL_REG_PORT: "5921"
+  LOCAL_VC_PORT: "5922"
+  LOCAL_TEMPO_PORT: "5923"
+  LOCAL_LOKI_PORT: "5924"
+  LOCAL_MIMIR_PORT: "5925"
+  MEMBER: pacto-composable-members-b
+  MEMBER_KUBECONFIG: ${WORK}/kubeconfig-${MEMBER}
+  MEMBER_ISSUER: https://${MEMBER}-control-plane:6443
+  # The member's own platform install: a copy of the run's keys (its
+  # Evidence Server key is its own) and a MetalLB pool beside the hub's.
+  KEYS_B: ${WORK}/keys-b
+  ENV: pr-482
+  VCNS: pacto-env-${ENV}
+  VCXRD: vclusters.${GROUP}
+  VC_KUBECONFIG: ${WORK}/member.kubeconfig
+  MEMBER_CHART: oci://${REG_HOST}/charts/pacto-operator
+  SC_PROD_NS: team-prod
+  STACK: obs-platform
+  UI_HOST: grafana.obs.${DOMAIN}
+  INGEST_HOST: otlp.obs.${DOMAIN}
+  CURL_IMG: curlimages/curl:8.11.1
+  TELEMETRYGEN_IMG: ghcr.io/open-telemetry/opentelemetry-collector-contrib/telemetrygen:v0.116.0
+  T_NS: payments.checkout
+  T_VC: payments.checkout.${ENV}
+  T_MEMBER: payments.checkout.qa
+  CHECKOUT_HASH: 78e94ec4
+  SA_VC: checkout-otlp-${ENV}-${CHECKOUT_HASH}
+  SA_MEMBER: checkout-otlp-qa-${CHECKOUT_HASH}
+  EXISTING_XRD: environmentexistings.e2e.pacto.trianalab.io
+  POLICY_REPO: acme/delivery-policy
+  # The trust the member's promoter verifies the hub's reports under.
+  HUB_TRUST: hub-evidence-trust
+  OTEL_ARGS: --version 0.131.0 -n opentelemetry-operator-system --create-namespace --set manager.collectorImage.repository=otel/opentelemetry-collector-contrib --wait --timeout 600s
+  STACK_XR_KINDS: lgtms.${GROUP},postgresqls.${GROUP},buckets.${GROUP},routes.${GROUP},grpcroutes.${GROUP},tlscertificates.${GROUP},dnsrecords.${GROUP},oidcauths.${GROUP}
+clusters:
+  member: ${VC_KUBECONFIG}
+  b: ${MEMBER_KUBECONFIG}
+
+templates:
+  member-kind: |
+    kind: Cluster
+    apiVersion: kind.x-k8s.io/v1alpha4
+    nodes:
+      - role: control-plane
+        kubeadmConfigPatches:
+          - |
+            kind: ClusterConfiguration
+            apiServer:
+              certSANs: [localhost, 127.0.0.1, "${MEMBER}-control-plane"]
+              extraArgs:
+                service-account-issuer: ${MEMBER_ISSUER}
+                service-account-jwks-uri: ${MEMBER_ISSUER}/openid/v1/jwks
+  provider-helm: |
+    apiVersion: pkg.crossplane.io/v1
+    kind: Provider
+    metadata: {name: provider-helm}
+    spec:
+      runtimeConfigRef: {name: provider-helm}
+      # v1.5.0
+      package: xpkg.crossplane.io/crossplane-contrib/provider-helm@sha256:8d728a9e5243ab0033a0edca3f897e015d8d118aae65388d691c40f867ca68fe
+    ---
+    apiVersion: pkg.crossplane.io/v1beta1
+    kind: DeploymentRuntimeConfig
+    metadata: {name: provider-helm}
+    spec:
+      serviceAccountTemplate:
+        metadata: {name: provider-helm}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: provider-helm-admin, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: admin}
+    subjects: [{kind: ServiceAccount, name: provider-helm, namespace: ${NS}}]
+  provider-helm-config: |
+    apiVersion: helm.m.crossplane.io/v1beta1
+    kind: ClusterProviderConfig
+    metadata: {name: default}
+    spec: {credentials: {source: InjectedIdentity}}
+  issuer-discovery: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: e2e-service-account-issuer-discovery}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:service-account-issuer-discovery}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: system:unauthenticated}]
+  # carol answers each hold on the hub and in each member: she may plan
+  # deliveries and edit team-b (and team-a on the hub).
+  approver: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: delivery-planner}
+    rules:
+    - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+    - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: delivery-planner-carol}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: carol-edit, namespace: ${OTHER_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+  approver-hub: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: carol-edit, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+  shared-gateway-values: |
+    configurations:
+      - {name: gateway, ref: "${ref:gateway}", configuration: provisioning, required: true,
+         values: {class: public, tls: {certificate: edge-cert}, listeners: [{protocol: https, port: 443, hostname: "edge.obs.${DOMAIN}"}]}}
+      - {name: edge-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "edge.obs.${DOMAIN}", issuer: e2e-ca}}
+  # obs-platform: the golden path's eleven configurations with this run's
+  # hosts, CA and identity provider; allow admits checkout in each member
+  # environment (and extra, entries one version adds before checkout's).
+  stack-values: |
+    environments: []
+    configurations:
+      - name: lgtm
+        ref: "${ref:lgtm}"
+        configuration: provisioning
+        required: true
+        values:
+          database: grafana-db
+          storage: telemetry
+          ui: {expose: true, route: ui-route, tls: ui-cert, hostname: ui-dns, login: ui-login}
+          ingest: {route: ingest-route, tls: ingest-cert, hostname: ingest-dns, allow: [${extra:-}payments/checkout, "payments/checkout@${ENV}", payments/checkout@qa]}
+      - {name: grafana-db, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupRetentionDays: 14, backupBucket: backups}}
+      - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: telemetry, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: ui-route, ref: "${ref:http-route}", configuration: provisioning, required: true,
+         values: {host: "${UI_HOST}", visibility: public, gateway: shared-gateway, tls: {certificate: ui-cert}, auth: {policy: ui-login}}}
+      - {name: ingest-route, ref: "${ref:grpc-route}", configuration: provisioning, required: true,
+         values: {host: "${INGEST_HOST}", visibility: public, gateway: shared-gateway, tls: {certificate: ingest-cert}}}
+      - {name: ui-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${UI_HOST}", issuer: e2e-ca}}
+      - {name: ingest-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${INGEST_HOST}", issuer: e2e-ca}}
+      - {name: ui-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${UI_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ingest-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${INGEST_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ui-login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true,
+         values: {identityProvider: dex, route: ui-route, claims: [{name: groups, values: [observability]}]}}
+  # obs-platform without lgtm: its parts only, so it serves no otlp.
+  stack-parts: |
+    environments: []
+    configurations:
+      - {name: grafana-db, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17", backupRetentionDays: 14, backupBucket: backups}}
+      - {name: backups, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: telemetry, ref: "${ref:bucket}", configuration: provisioning, required: true}
+      - {name: ui-route, ref: "${ref:http-route}", configuration: provisioning, required: true,
+         values: {host: "${UI_HOST}", visibility: public, gateway: shared-gateway, tls: {certificate: ui-cert}, auth: {policy: ui-login}}}
+      - {name: ingest-route, ref: "${ref:grpc-route}", configuration: provisioning, required: true,
+         values: {host: "${INGEST_HOST}", visibility: public, gateway: shared-gateway, tls: {certificate: ingest-cert}}}
+      - {name: ui-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${UI_HOST}", issuer: e2e-ca}}
+      - {name: ingest-cert, ref: "${ref:certificate}", configuration: provisioning, required: true, values: {host: "${INGEST_HOST}", issuer: e2e-ca}}
+      - {name: ui-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${UI_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ingest-dns, ref: "${ref:dns-record}", configuration: provisioning, required: true, values: {name: "${INGEST_HOST}", type: A, gateway: shared-gateway}}
+      - {name: ui-login, ref: "${ref:oidc-auth}", configuration: provisioning, required: true,
+         values: {identityProvider: dex, route: ui-route, claims: [{name: groups, values: [observability]}]}}
+  # checkout: a collector in staging, pr-482 and qa that sends to
+  # obs-platform in staging by workload identity: the stack's allow list
+  # admits it from each (plainly from staging, by @ from the others).
+  checkout: |
+    pactoVersion: "2.6"
+    service:
+      name: checkout
+      version: ${ver}
+      domain: payments
+      owner: {team: team-b}
+    environments: [{name: staging}, {name: "${ENV}"}, {name: qa}]
+    configurations:
+      - name: telemetry
+        ref: "${ref:observability}"
+        configuration: provisioning
+        required: true
+        values: {backend: obs-platform@staging, auth: {mode: workloadIdentity}, samplingRatio: 1, extensions: {otelCollector: {caConfigMap: e2e-ca}}}
+  stage: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata:
+      name: ${svc}
+      namespace: ${ns}
+      labels: {delivery.pacto.trianalab.io/apply-ref: ${svc}-${env}}
+    spec: {interval: 1m, url: "oci://${REG_HOST}/acme/apps/${svc}", insecure: true, ref: {tag: unreleased}}
+    ---
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: ${svc}-deployer, namespace: ${ns}}
+    ---
+    apiVersion: kustomize.toolkit.fluxcd.io/v1
+    kind: Kustomization
+    metadata: {name: ${svc}, namespace: ${ns}}
+    spec:
+      interval: 10m
+      sourceRef: {kind: OCIRepository, name: ${svc}}
+      path: ./
+      prune: true
+      targetNamespace: ${ns}
+      serviceAccountName: ${svc}-deployer
+      timeout: 2m
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: ${svc}-${env}, namespace: ${ns}}
+    spec:
+      service: {name: ${svc}, domain: "${domain:-}"}
+      environment: ${env}
+      applyRef: {kind: OCIRepository, name: ${svc}}
+      candidates: {registry: {repository: "${REG_HOST}/acme/apps/${svc}"}}
+      startLevel: auto-nonbreaking
+      gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+  # checkout's Pacto in the member: the fleet reads its contract from the
+  # status the member's operator reconciles.
+  checkout-pacto: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: checkout, namespace: ${OTHER_NS}}
+    spec:
+      checkIntervalSeconds: 30
+      contractRef: {oci: "${C_checkout_1.0.1}"}
+
+macros:
+  # publish svc ver dir: push, then both signed by the organization's CI.
+  publish:
+    - use: push
+      with: {svc: "${svc}", ver: "${ver}", dir: "${dir}"}
+    - sign:
+        refs: ["acme/${svc}@${CD_${svc}_${ver}}", "acme/apps/${svc}@${D_${svc}_${ver}}"]
+  # push svc ver dir: the contract in dir and its deploy artifact; saves
+  # C_svc_ver, CD_svc_ver (its digest) and D_svc_ver.
+  push:
+    - pacto: [push, "oci://${REG_HOST}/acme/${svc}:${ver}", -p, "${dir}"]
+      save: {var: "C_${svc}_${ver}", regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/acme/${svc}@{}"}
+      because: pushing ${svc}:${ver} resolves a digest
+    - run: [echo, "${C_${svc}_${ver}}"]
+      save: {var: "CD_${svc}_${ver}", regex: 'sha256:[0-9a-f]{64}'}
+    - artifact:
+        ref: ${LREG}/acme/apps/${svc}:held-${ver}
+        mediaType: ${FLUX_LAYER_TYPE}
+        files: {kustomization.yaml: "resources: []\n"}
+        annotations:
+          delivery.pacto.trianalab.io/contract: ${C_${svc}_${ver}}
+          org.opencontainers.image.source: ${SOURCE}
+      save: D_${svc}_${ver}
+  # stack-init ver: pacto init obs-platform ver from the golden path with
+  # WORK/stack-ver.yaml.
+  stack-init:
+    - pacto: [init, "${STACK}", --from, "${ref:observability-stack}", --owner, "${APP_NS}", --registry, "${REG_HOST}/acme",
+        --trust, "${WORK}/paths-trust.yaml", --values, "${WORK}/stack-${ver}.yaml", --set, "service.version=${ver}", --set, service.domain=platform]
+      dir: ${WORK}/${STACK}-${ver}
+      because: pacto init ${STACK} ${ver} --from observability-stack succeeds
+  # stack-up: obs-platform 1.0.0 in staging, every change Ready in a signed
+  # report; saves OTLP, its signed endpoints.otlp, and STACK_BASE.
+  stack-up:
+    - apply: {template: stage}
+      with: {svc: "${STACK}", env: staging, ns: "${APP_NS}"}
+      as: break-glass
+    - use: stack-deliver
+      with: {ver: 1.0.0, extra: "payments/refunds, "}
+    - platformJQ:
+        run: [kubectl, -n, "${NS}", exec, deploy/pacto-evidence, --, wget, -qO-, "http://127.0.0.1:8686/api/evidence/v1/targets"]
+        filter: '[.provisioning[] | select(.service == $$s and .phase == "Ready" and (.producerKeyId // "") != "") | .name] | unique | length == 11'
+        args: {s: "${STACK}"}
+        wait: 900s
+      because: every change of the stack reads Ready in a signed provisioning report
+    - run: [kubectl, -n, "${APP_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${STACK}", -o, "jsonpath={.items[0].status.endpoints.otlp}"]
+      expect: {equals: "https://${INGEST_HOST}:443"}
+      save: OTLP
+      because: the stack reports endpoints.otlp at its ingest host
+    # lgtm names its releases BASE-<part>: its ingest collector's release
+    # BASE-ingest gives BASE.
+    - run: [kubectl, -n, "${APP_NS}", get, deploy, -l, app.kubernetes.io/name=opentelemetry-collector, -o, 'jsonpath={.items[0].metadata.labels.app\.kubernetes\.io/instance}']
+      save: {var: STACK_BASE, regex: '^(\S+)-ingest$'}
+    - pass: obs-platform 1.0.0 runs in staging, its ingest at ${OTLP}
+  # stack-deliver ver extra: obs-platform ver published and provisioned in
+  # staging.
+  stack-deliver:
+    - write: {path: "${WORK}/stack-${ver}.yaml", template: stack-values}
+      with: {extra: "${extra}"}
+    - use: stack-init
+      with: {ver: "${ver}"}
+    - use: publish
+      with: {svc: "${STACK}", ver: "${ver}", dir: "${WORK}/${STACK}-${ver}/${STACK}"}
+    - deliver: {service: "${STACK}", environment: staging, namespace: "${APP_NS}", version: "${ver}", artifact: "${D_obs-platform_${ver}}",
+        repository: "acme/apps/${STACK}", contract: "${C_obs-platform_${ver}}", noProvision: true}
+    - provisioned: {namespace: "${APP_NS}", stage: "${STACK}-staging", contract: "${C_obs-platform_${ver}}"}
+  collector:
+    - write: {path: "${WORK}/checkout-${ver}/pacto.yaml", template: checkout}
+      with: {ver: "${ver}"}
+    - use: push
+      with: {svc: checkout, ver: "${ver}", dir: "${WORK}/checkout-${ver}"}
+  # b-platform: the member's own platform install, from the hub's values
+  # with its own keys and MetalLB pool.
+  b-platform:
+    - installPlatform:
+        release: pacto-operator
+        chart: ${PACTO_CHART}
+        namespace: ${NS}
+        namespaces: ["${DNS}", "${OTHER_NS}"]
+        keys: ${KEYS_B}
+        values: ${WORK}/values-b.json
+        deliveryNamespace: ${DNS}
+        gatewayNamespace: ${GWNS}
+        adapter: ${ADAPTER}
+        pool: 254.200-254.250
+    - apply: {template: compose-rbac}
+    - pass: the member ${MEMBER} runs Pacto with profile platform
+  # catalog-in: the member VC_KUBECONFIG names runs the observability
+  # offering's Configurations and its adapter.
+  catalog-in:
+    - envRequest: {catalog: [observability, observability-otel-collector]}
+  # dns cluster: the member's CoreDNS answers the stack's ingest host with
+  # the shared gateway's address, as a DNS zone would: a server block of
+  # its own beside the cluster's.
+  dns:
+    - run: [kubectl, -n, kube-system, get, configmap, coredns, -o, "jsonpath={.data.Corefile}"]
+      cluster: ${cluster}
+      save: COREFILE_M
+    - platformJQ:
+        input: ${COREFILE_M}
+        rawInput: true
+        filter: >-
+          {data: {Corefile: (. + "\n" + $$host + ":" + (first(match("^\\.:([0-9]+)").captures[0].string) // "53")
+          + " {\n    hosts {\n       " + $$ip + " " + $$host + "\n    }\n}\n")}}
+        args: {ip: "${GW_IP}", host: "${INGEST_HOST}"}
+      save: COREFILE_M_PATCH
+    - write: {path: "${WORK}/coredns-${cluster}.json", content: "${COREFILE_M_PATCH}"}
+    - run: [kubectl, -n, kube-system, patch, configmap, coredns, --type=merge, --patch-file, "${WORK}/coredns-${cluster}.json"]
+      cluster: ${cluster}
+    - run: [kubectl, -n, kube-system, rollout, restart, deploy/coredns]
+      cluster: ${cluster}
+    - run: [kubectl, -n, kube-system, rollout, status, deploy/coredns, --timeout=180s]
+      cluster: ${cluster}
+      because: the ${cluster} CoreDNS answers ${INGEST_HOST} with ${GW_IP}
+  # team-b cluster sa env: team-b in the member, with the ServiceAccount
+  # its collector sends as, the run's CA, carol's grants and checkout's
+  # Stage in env.
+  team-b:
+    - run: [kubectl, create, namespace, "${OTHER_NS}"]
+      cluster: ${cluster}
+      expect: {exit: any}
+    - run: [kubectl, -n, "${OTHER_NS}", create, serviceaccount, "${sa}"]
+      cluster: ${cluster}
+      because: team-b creates the ServiceAccount ${sa} its collector sends as
+    - run: [kubectl, -n, "${OTHER_NS}", create, configmap, e2e-ca, "--from-file=ca.crt=${KEYS}/e2e-ca.crt"]
+      cluster: ${cluster}
+      because: team-b keeps the run's CA as ConfigMap e2e-ca
+    - wait:
+        timeout: 120s
+        check:
+          run: [kubectl, apply, -f, "${WORK}/approver-${cluster}.yaml"]
+          cluster: ${cluster}
+          because: carol may plan deliveries and edit team-b in ${cluster}
+    - wait:
+        timeout: 180s
+        check:
+          run: [kubectl, apply, -f, "${WORK}/stage-${cluster}.yaml", --as=kind-break-glass, --as-group=pacto:break-glass, --as-group=system:masters]
+          cluster: ${cluster}
+          because: checkout's Stage in ${env} applies in ${cluster}
+  # otel-operator cluster: the OpenTelemetry Operator that runs the
+  # delivered collector.
+  otel-operator:
+    - run: [sh, -c, 'helm install opentelemetry-operator opentelemetry-operator --repo https://open-telemetry.github.io/opentelemetry-helm-charts $$1', sh, "${OTEL_ARGS}"]
+      cluster: ${cluster}
+      infra: install the OpenTelemetry Operator in ${cluster}
+    - run: [kubectl, get, crd, opentelemetrycollectors.opentelemetry.io]
+      cluster: ${cluster}
+      because: the OpenTelemetry Operator serves OpenTelemetryCollector in ${cluster}
+  # filled cluster tenant elsewhere: checkout's provision PROV_OP in
+  # cluster left no fill unknown, its delivered collector has the stack's
+  # endpoint, rolls out and its signals land under tenant only.
+  filled:
+    - platformJQ:
+        run: [kubectl, -n, "${OTHER_NS}", get, operation, "${PROV_OP}", -o, json]
+        filter: '(.status | tostring | test("no signed report")) | not'
+      cluster: ${cluster}
+      because: the ${cluster} promoter planned checkout's provision with the stack's report verified, no fill left unknown
+    - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].spec.endpoint}"]
+      cluster: ${cluster}
+      expect: {equals: "${OTLP}"}
+      because: the ${cluster} promoter fills checkout's endpoint with the stack's signed endpoints.otlp
+    - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[0].metadata.name}-collector"]
+      cluster: ${cluster}
+      save: COLLECTOR
+    - wait:
+        timeout: 300s
+        check:
+          run: [kubectl, -n, "${OTHER_NS}", rollout, status, "deploy/${COLLECTOR}", --timeout=10s]
+          cluster: ${cluster}
+          because: checkout's delivered collector ${COLLECTOR} rolls out in ${cluster}
+    - wait:
+        timeout: 240s
+        check:
+          step: {otlpSend: {cluster: "${cluster}", namespace: "${OTHER_NS}", endpoint: "http://${COLLECTOR}:4317", traceID: "${RUN}-${cluster}", log: true, metric: true,
+            image: "${TELEMETRYGEN_IMG}"}}
+          because: telemetrygen feeds checkout's delivered collector in ${cluster}
+    - wait:
+        timeout: 240s
+        check:
+          all:
+            - step: {tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: "${tenant}", traceID: "${RUN}-${cluster}", expect: found}}
+            - step: {tenantQuery: {backend: loki, url: "http://127.0.0.1:${LOCAL_LOKI_PORT}", tenant: "${tenant}", traceID: "${RUN}-${cluster}", expect: found}}
+            - step: {tenantQuery: {backend: mimir, url: "http://127.0.0.1:${LOCAL_MIMIR_PORT}", tenant: "${tenant}", traceID: "${RUN}-${cluster}", expect: found}}
+          because: the trace, log line and metric of the delivered collector in ${cluster} reach Tempo, Loki and Mimir under ${tenant}
+    - tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: other.tenant, traceID: "${RUN}-${cluster}", expect: absent}
+    - tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: "${T_NS}", traceID: "${RUN}-${cluster}", expect: absent}
+    - tenantQuery: {backend: tempo, url: "http://127.0.0.1:${LOCAL_TEMPO_PORT}", tenant: "${elsewhere}", traceID: "${RUN}-${cluster}", expect: absent}
+    - pass: "${cluster}: the delivered collector sends to ${OTLP}, filled from the hub's signed report, and its signals land under ${tenant} and under no other tenant"
+
+setup:
+  - name: catalog
+    title: the starter catalog copied, the vcluster offering served, the member chart pinned and the delivery policy signed
+    context: {phase: setup}
+    do:
+      - catalogPush:
+          base: ${REG_HOST}/upstream
+          version: ${PACK_VERSION}
+          key: ${KEYS}/upstream.key
+          mirror: {namespace: "${NS}", target: svc/pacto-registry, local: "${LOCAL_REG_PORT}", remote: "5000"}
+        save: PACK
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key",
+          skipPackages: [postgresql-aws-rds]}
+      - run: [kubectl, apply, -f, "${FIX}/crossplane-compose-vcluster.yaml"]
+        because: the platform team grants Crossplane the kinds the vcluster Compositions compose
+      - run: [helm, package, "${PACTO_CHART}", -d, "${WORK}/member-chart"]
+        save: {var: MEMBER_TGZ, regex: 'saved it to: (\S+\.tgz)'}
+        because: helm packages the operator chart
+      - run: [helm, push, "${MEMBER_TGZ}", "oci://${LREG}/charts", --plain-http]
+        save: {var: MEMBER_DIGEST, regex: 'Digest: (sha256:[0-9a-f]{64})'}
+        because: helm pushes the operator chart and prints its digest
+      - run: [openssl, genpkey, -algorithm, EC, -pkeyopt, "ec_paramgen_curve:P-256", -out, "${WORK}/sign.pem"]
+        because: openssl makes payments' publish key
+      - run: [git, init, -q, "${WORK}/repo"]
+        because: git makes the repository payments is published from
+      - keys:
+          dir: ${KEYS}
+          trust:
+            path: ${WORK}/paths-trust.yaml
+            keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]
+      - keys:
+          dir: ${KEYS}
+          ed25519: [policy]
+          trust:
+            path: ${WORK}/policy-trust.yaml
+            keys: [{name: security, role: policy, key: policy}]
+      - run: [kubectl, get, namespace, kube-system, -o, "jsonpath={.metadata.uid}"]
+        save: HUB_UID
+        because: the hub's kube-system namespace has a uid
+      - signedPolicy:
+          ref: ${LREG}/${POLICY_REPO}:policy
+          key: ${KEYS}/policy.key
+          predicateType: delivery.pacto.trianalab.io/policy/v1
+          predicate: |
+            publishers:
+              - name: acme CI on main
+                issuer: https://token.actions.githubusercontent.com
+                subject: '^https://github\.com/(?i:acme)/[^/]+/\.github/workflows/[^@]+@refs/heads/main$'
+                repository: '^https://github\.com/(?i:acme)/[^/]+$'
+                ref: refs/heads/main
+      # checkout runs in team-b in every environment it is delivered to.
+      - signedPolicy:
+          ref: ${LREG}/${POLICY_REPO}:placement
+          key: ${KEYS}/policy.key
+          predicateType: delivery.pacto.trianalab.io/placement/v1
+          predicate: |
+            rules:
+              - {name: checkout-staging, services: [checkout], environments: [staging], namespace: team-b, clusters: ["${HUB_UID}"]}
+              - {name: checkout-elsewhere, services: [checkout], environments: ["${ENV}", qa], namespace: team-b}
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, "delivery.publishers.policy=${REG_HOST}/${POLICY_REPO}:policy",
+          --set-file, "delivery.publishers.policySigners=${WORK}/policy-trust.yaml", --wait, --timeout, 300s]
+        because: helm upgrade with the signed delivery policy rolls out
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        because: the promoter is Ready with the delivery policy
+      - apply: {template: issuer-discovery}
+      - apply: {template: approver}
+      - apply: {template: approver-hub}
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, "${APP_NS}", --as=carol]
+            expect: {equals: "yes"}
+            because: carol may record an Approval in ${APP_NS}
+      # Where a member reaches the hub: its registry and its Evidence Server
+      # by their cluster addresses.
+      - run: [echo, "${REG_HOST}"]
+        save: {var: REG_IP, regex: '^([0-9.]+):'}
+      - run: [kubectl, -n, "${NS}", get, svc, pacto-evidence, -o, "jsonpath={.spec.clusterIP}"]
+        save: {var: EVIDENCE_IP, regex: '^([0-9.]+)$'}
+        because: the hub's Evidence Server has a cluster address
+      - run: [openssl, rand, -hex, "6"]
+        save: RUN
+      - pass: the starter catalog ${PACK} is copied, the member chart is ${MEMBER_CHART}@${MEMBER_DIGEST}, the hub's Evidence Server is http://${EVIDENCE_IP}:8686, run ${RUN}
+
+  - name: providers
+    title: provider-helm installs the stack's charts and the chart's external-dns serves DNSEndpoints
+    context: {phase: setup}
+    do:
+      - apply: {template: provider-helm}
+      - run: [kubectl, wait, provider.pkg.crossplane.io/provider-helm, --for=condition=Healthy, --timeout=300s]
+        because: provider-helm reads Healthy
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, get, crd, releases.helm.m.crossplane.io]
+            because: provider-helm serves the namespaced Release
+      - apply: {template: provider-helm-config}
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set, platform.externalDNS.install=true,
+          --set, platform.externalDNS.provider=inmemory, --set, "platform.externalDNS.extraArgs[0]=--inmemory-zone=${DOMAIN}", --wait, --timeout, 300s]
+        because: helm upgrade with platform.externalDNS (provider inmemory) rolls out
+      - wait:
+          timeout: 600s
+          check:
+            run: [kubectl, -n, "${NS}", get, helmreleases.helm.toolkit.fluxcd.io, pacto-operator-external-dns, -o, 'jsonpath={.status.conditions[?(@.type=="Ready")].status}']
+            expect: {equals: "True"}
+            because: the HelmRelease pacto-operator-external-dns reads Ready
+      - pass: provider-helm and external-dns (provider inmemory) run
+
+  - name: member
+    title: the member kind cluster beside the hub, its issuer reachable from the hub and the hub's registry and Evidence Server reachable from it
+    context: {phase: setup}
+    do:
+      - write: {path: "${WORK}/member-kind.yaml", template: member-kind}
+      - member: {name: "${MEMBER}", config: "${WORK}/member-kind.yaml"}
+      - apply: {template: issuer-discovery}
+        cluster: b
+      - run: [docker, inspect, -f, '{{(index .NetworkSettings.Networks "kind").IPAddress}}', "${MEMBER}-control-plane"]
+        save: {var: MEMBER_IP, regex: '^(\S+)'}
+      - run: [kubectl, -n, kube-system, get, configmap, coredns, -o, "jsonpath={.data.Corefile}"]
+        save: COREFILE
+      - platformJQ:
+          input: ${COREFILE}
+          rawInput: true
+          filter: '{data: {Corefile: sub("ready\n"; "ready\n    hosts {\n       \($$ip) \($$name)\n       fallthrough\n    }\n")}}'
+          args: {ip: "${MEMBER_IP}", name: "${MEMBER}-control-plane"}
+        save: COREFILE_PATCH
+      - write: {path: "${WORK}/coredns.json", content: "${COREFILE_PATCH}"}
+      - run: [kubectl, -n, kube-system, patch, configmap, coredns, --type=merge, --patch-file, "${WORK}/coredns.json"]
+      - run: [kubectl, -n, kube-system, rollout, restart, deploy/coredns]
+      - run: [kubectl, -n, kube-system, rollout, status, deploy/coredns, --timeout=120s]
+      - wait:
+          timeout: 180s
+          check:
+            step: {jwksReachable: {issuer: "${MEMBER_ISSUER}", namespace: "${APP_NS}", image: "${CURL_IMG}"}}
+            because: the member's issuer ${MEMBER_ISSUER} serves its JWKS to the hub
+      - run: [kubectl, get, namespace, kube-system, -o, "jsonpath={.metadata.uid}"]
+        cluster: b
+        save: MEMBER_UID
+        because: the member's kube-system namespace has a uid
+      - run: [kubectl, config, view, --raw, --minify, -o, "jsonpath={.clusters[0].cluster.certificate-authority-data}"]
+        cluster: b
+        save: {var: MEMBER_CA_DATA, regex: '^(\S+)'}
+        because: the member's kubeconfig names the CA its API server serves with
+      # The member reaches the hub's registry and Evidence Server at their
+      # cluster addresses through a hub node, whose kube-proxy serves them,
+      # as a routed network between two clusters would.
+      - run: [docker, inspect, -f, '{{(index .NetworkSettings.Networks "kind").IPAddress}}', "${CLUSTER}-control-plane"]
+        save: {var: HUB_CP_IP, regex: '^(\S+)'}
+      - run: [docker, exec, "${MEMBER}-control-plane", ip, route, replace, "${REG_IP}/32", via, "${HUB_CP_IP}"]
+        because: the member routes the hub's registry ${REG_IP} through the hub node ${HUB_CP_IP}
+      - run: [docker, exec, "${MEMBER}-control-plane", ip, route, replace, "${EVIDENCE_IP}/32", via, "${HUB_CP_IP}"]
+        because: the member routes the hub's Evidence Server ${EVIDENCE_IP} through the hub node ${HUB_CP_IP}
+      - images: {cluster: "${MEMBER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${PAUSE_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]}
+      - run: [kubectl, apply, -f, "${FIX}/environment-existing.yaml"]
+        because: the environment-existing XRD and its Composition apply
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/${EXISTING_XRD}", --timeout=120s]
+        because: the XRD ${EXISTING_XRD} reads Established
+      - pacto: [push, "oci://${REG_HOST}/acme/environment-existing:1.0.0", -p, "${FIX}/environment-existing"]
+        save: {var: EXISTING, regex: 'sha256:[0-9a-f]{64}'}
+        because: pushing environment-existing:1.0.0 resolves a digest
+      - pass: the member ${MEMBER} (${MEMBER_UID}) runs, its issuer answers the hub and it routes to the hub's registry and Evidence Server
+
+steps:
+  - name: gateway
+    title: the shared gateway the stack's routes attach to
+    context: {step: gateway}
+    do:
+      - write: {path: "${WORK}/shared-gateway-values.yaml", template: shared-gateway-values}
+      - pacto: [init, shared-gateway, --from, "${ref:shared-gateway}", --owner, "${APP_NS}", --registry, "${REG_HOST}/acme",
+          --trust, "${WORK}/paths-trust.yaml", --values, "${WORK}/shared-gateway-values.yaml", --set, service.version=1.0.0, --set, service.domain=platform]
+        dir: ${WORK}/shared-gateway-1.0.0
+        because: pacto init shared-gateway --from the shared-gateway golden path succeeds
+      - use: publish
+        with: {svc: shared-gateway, ver: 1.0.0, dir: "${WORK}/shared-gateway-1.0.0/shared-gateway"}
+      - apply: {template: stage}
+        with: {svc: shared-gateway, env: staging, ns: "${APP_NS}"}
+        as: break-glass
+      - deliver: {service: shared-gateway, environment: staging, namespace: "${APP_NS}", version: 1.0.0, artifact: "${D_shared-gateway_1.0.0}",
+          repository: acme/apps/shared-gateway, contract: "${C_shared-gateway_1.0.0}", noProvision: true}
+      - provisioned: {namespace: "${APP_NS}", stage: shared-gateway-staging, contract: "${C_shared-gateway_1.0.0}"}
+      - get: {kind: svc, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto}
+        expect: {json: [{path: "{.items[0].status.loadBalancer.ingress[0].ip}", empty: false}]}
+        save: {var: GW_IP, path: "{.items[0].status.loadBalancer.ingress[0].ip}"}
+        because: the shared gateway's public Service has an address
+      - run: [kubectl, -n, kube-system, get, configmap, coredns, -o, "jsonpath={.data.Corefile}"]
+        save: COREFILE
+      - platformJQ:
+          input: ${COREFILE}
+          rawInput: true
+          filter: '{data: {Corefile: sub("hosts {\n"; "hosts {\n       \($$ip) \($$ui)\n       \($$ip) \($$ingest)\n")}}'
+          args: {ip: "${GW_IP}", ui: "${UI_HOST}", ingest: "${INGEST_HOST}"}
+        save: COREFILE_PATCH
+      - write: {path: "${WORK}/coredns.json", content: "${COREFILE_PATCH}"}
+      - run: [kubectl, -n, kube-system, patch, configmap, coredns, --type=merge, --patch-file, "${WORK}/coredns.json"]
+      - run: [kubectl, -n, kube-system, rollout, restart, deploy/coredns]
+      - run: [kubectl, -n, kube-system, rollout, status, deploy/coredns, --timeout=120s]
+      # The member reaches the gateway through the hub node its proxy runs on.
+      - get: {kind: pods, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto}
+        expect: {json: [{path: "{.items[0].status.hostIP}", empty: false}]}
+        save: {var: HUB_NODE_IP, path: "{.items[0].status.hostIP}"}
+        because: the shared gateway's proxy runs on a hub node
+      - run: [docker, exec, "${MEMBER}-control-plane", ip, route, replace, "${GW_IP}/32", via, "${HUB_NODE_IP}"]
+        because: the member routes the shared gateway's address ${GW_IP} through the hub node ${HUB_NODE_IP}
+      - pass: shared-gateway runs in staging at ${GW_IP}
+
+  - name: stack
+    title: obs-platform from the golden path in staging, beside the member's own platform install
+    context: {step: create}
+    do:
+      # The member installs Pacto with profile platform from the hub's
+      # values (its registry, publishers and delivery policy), while the
+      # hub provisions the stack.
+      # The member runs no external-dns: the hub's in-memory zone is the hub's.
+      - platformJQ:
+          run: [helm, get, values, pacto-operator, -n, "${NS}", -o, json]
+          filter: del(.platform.externalDNS)
+        save: VALUES_HUB
+        because: helm reads the hub's values
+      - write: {path: "${WORK}/values-b.json", content: "${VALUES_HUB}\n"}
+      - run: [sh, -c, 'rm -rf "$$1" && cp -R "$$2" "$$1" && rm -rf "$$1/evidence"', sh, "${KEYS_B}", "${KEYS}"]
+        because: the member's keys are a copy of the run's without the hub's Evidence Server key
+      - parallel:
+          - use: b-platform
+            with: {KUBECONFIG: "${MEMBER_KUBECONFIG}"}
+          - use: stack-up
+
+  - name: checkout-publish
+    title: checkout's two versions, their use of obs-platform@staging admitted at publish
+    context: {step: admission}
+    do:
+      - use: collector
+        with: {ver: 1.0.0}
+      - use: collector
+        with: {ver: 1.0.1}
+      - pass: checkout 1.0.0 and 1.0.1 publish with backend obs-platform@staging
+
+  - name: environments
+    title: the vcluster environment pr-482 reads the hub's Evidence Server and the member cluster is the environment qa
+    context: {step: issuers}
+    do:
+      # The organization provisions the hub adapter's trust beside each
+      # produced cluster: a copy of the hub's managed trust.
+      - envRequest: {provisioning: {extra: "{platform: {compositionInstaller: {namespaces: [${APP_NS}, ${SC_PROD_NS}]}}}"}}
+      - run: [sh, -c, 'kubectl -n "$$1" get secret pacto-operator-evidence-managed-trust -o json | jq --arg n "$$2" --arg ns "$$3" ''{apiVersion, kind, type, data, metadata: {name: $$n, namespace: $$ns}}'' | kubectl apply -f -',
+          sh, "${NS}", "${HUB_TRUST}", pacto-environments]
+        because: the organization copies the hub adapter's trust to pacto-environments/${HUB_TRUST}
+      - envRequest:
+          publish:
+            version: 0.9.0
+            environments:
+              - {name: "${ENV}", lifetime: temporary, expiresIn: 180m, offering: "${ref:vcluster}", values: "{class: vcluster-standard, kubernetesVersion: \"1.36\"}"}
+              - {name: qa, lifetime: temporary, expiresIn: 180m, offering: "oci://${REG_HOST}/acme/environment-existing:1.0.0@${EXISTING}",
+                 values: "{class: existing-cluster, uid: \"${MEMBER_UID}\", oidcIssuer: \"${MEMBER_ISSUER}\", issuerCAData: \"${MEMBER_CA_DATA}\", memberSigner: none}"}
+      # One signing run vouches for checkout's versions too: each run's
+      # private Sigstore root is the one the members verify against, so the
+      # hub's copy for the vcluster and the member's both hold this run's.
+      - envRequest: {sign: {offerings: [vcluster, observability], versions: [0.9.0], refs: ["acme/environment-existing@${EXISTING}",
+          "acme/checkout@${CD_checkout_1.0.0}", "acme/apps/checkout@${D_checkout_1.0.0}", "acme/checkout@${CD_checkout_1.0.1}", "acme/apps/checkout@${D_checkout_1.0.1}"]}}
+      - run: [cp, "${KEYS}/trusted_root.json", "${WORK}/checkout-root.json"]
+        because: the run's trusted root that verifies checkout's signatures is kept for the member cluster
+      - envRequest: {trust: {set: [hub.memberRecorderKeySecret=member-recorder-key, hub.memberEvidenceTrustSecret=member-evidence-trust,
+          "hub.evidenceURL=http://${EVIDENCE_IP}:8686", "hub.evidenceTrustSecret=${HUB_TRUST}"]}}
+      - platformJQ:
+          run: [kubectl, get, environmentconfigs.apiextensions.crossplane.io, pacto-member-baseline, -o, json]
+          filter: '.data.hubEvidence.url == $$u and .data.hubEvidence.secret == $$s'
+          args: {u: "http://${EVIDENCE_IP}:8686", s: "${HUB_TRUST}"}
+          wait: 180s
+        because: the member baseline names the hub's Evidence Server and the Secret of its adapter's trust
+      - envRequest: {created: {environment: "${ENV}"}}
+        save: OP
+      - wait:
+          budget: {offering: vcluster, environment: hub}
+          check:
+            get: {kind: "${VCXRD}", namespace: "${VCNS}", selector: "pacto.trianalab.io/environment=${ENV}"}
+            expect: {json: [{path: '{.items[0].status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: the VCluster of ${ENV} reads Ready
+      - envRequest: {member: {environment: "${ENV}", operation: "${OP}"}}
+        save: M_UID
+      - envRequest: {created: {environment: qa}}
+      # The stack trusts the environments that exist when its lgtm is
+      # provisioned: obs-platform 1.1.0 drops refunds from allow, so lgtm is
+      # provisioned again with pr-482 and qa there.
+      - use: stack-deliver
+        with: {ver: 1.1.0, extra: ""}
+      - wait:
+          timeout: 300s
+          check:
+            run: [kubectl, -n, "${APP_NS}", get, "lgtms.${GROUP}", -l, "pacto.trianalab.io/service=${STACK}", -o,
+              'jsonpath={range .items[0].spec.ingest.trust[*]}{.cluster}/{.subject}={.tenant}{"\n"}{end}']
+            expect: {contains: ["${M_UID}/system:serviceaccount:${OTHER_NS}:${SA_VC}=${T_VC}", "${MEMBER_UID}/system:serviceaccount:${OTHER_NS}:${SA_MEMBER}=${T_MEMBER}"]}
+            because: obs-platform trusts checkout's ServiceAccount in the vcluster ${ENV} and in the member qa, each under its own tenant
+      # The new lgtm recomposes its releases; its users plan from the report
+      # the provider signs once it reads Ready again.
+      - wait:
+          timeout: 600s
+          check:
+            get: {kind: "lgtms.${GROUP}", namespace: "${APP_NS}", selector: "pacto.trianalab.io/service=${STACK}"}
+            expect: {json: [{path: '{.items[0].status.conditions[?(@.type=="Ready")].status}', equals: "True"}]}
+            because: obs-platform's lgtm reads Ready again
+      - pass: pr-482 (${M_UID}) and qa (${MEMBER_UID}) are environments obs-platform admits checkout from
+
+  - name: unverified
+    title: a report the member cannot verify leaves checkout's fill held for a person
+    context: {step: fills, environment: cluster}
+    do:
+      # The member's trust first holds its own adapter's key, not the hub's.
+      - run: [sh, -c, 'kubectl -n "$$1" get secret pacto-operator-evidence-managed-trust -o json | jq --arg n "$$2" --arg ns "$$3" ''{apiVersion, kind, type, data, metadata: {name: $$n, namespace: $$ns}}'' | kubectl apply -f -',
+          sh, "${NS}", "${HUB_TRUST}", "${DNS}"]
+        cluster: b
+        because: the member's ${DNS}/${HUB_TRUST} holds the member's own adapter key
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, --set-file, "delivery.publishers.trustedRoot=${WORK}/checkout-root.json",
+          --set, "delivery.evidenceURLs[0]=http://${EVIDENCE_IP}:8686", --set, "delivery.evidenceTrust.existingSecret=${HUB_TRUST}",
+          --set, delivery.evidenceTrust.configKey=trust.yaml, --wait, --timeout, 300s]
+        cluster: b
+        because: the member's promoter reads the hub's Evidence Server and trusts the organization's CI
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        cluster: b
+        because: the member's promoter is Ready reading the hub's reports
+      - use: catalog-in
+        with: {VC_KUBECONFIG: "${MEMBER_KUBECONFIG}"}
+      - use: otel-operator
+        with: {cluster: b}
+      - use: dns
+        with: {cluster: b}
+      - write: {path: "${WORK}/approver-b.yaml", template: approver}
+      - write: {path: "${WORK}/stage-b.yaml", template: stage}
+        with: {svc: checkout, env: qa, ns: "${OTHER_NS}", domain: payments}
+      - use: team-b
+        with: {cluster: b, sa: "${SA_MEMBER}", env: qa}
+      # carol answers the promote's holds and leaves the provision held.
+      - deliver: {service: checkout, environment: qa, namespace: "${OTHER_NS}", version: 1.0.0, artifact: "${D_checkout_1.0.0}",
+          repository: acme/apps/checkout, leaveProvisions: true}
+        cluster: b
+        save: HELD_OP
+      - provisioned: {namespace: "${OTHER_NS}", operation: "${HELD_OP}", held: true}
+        cluster: b
+      - platformJQ:
+          run: [kubectl, -n, "${OTHER_NS}", get, operation, "${HELD_OP}", -o, json]
+          filter: '.status | tostring | test("endpoints.otlp")'
+        cluster: b
+        because: the held provision says obs-platform's endpoints.otlp has no report the member verified
+      - run: [kubectl, -n, "${OTHER_NS}", get, "observabilities.${GROUP}", -l, pacto.trianalab.io/service=checkout, -o, "jsonpath={.items[*].spec.endpoint}"]
+        cluster: b
+        expect: {equals: ""}
+        because: no endpoint is rendered while the fill holds
+      - pass: with only its own adapter's key the member verifies none of the hub's reports, and checkout's fill holds for a person
+
+  - name: member-filled
+    title: with the hub adapter's trust the member fills checkout's endpoint and its delivered collector sends under payments.checkout.qa
+    context: {step: signals, environment: cluster}
+    do:
+      # The organization gives the member the hub adapter's trust; the
+      # promoter reads it at its next plan.
+      - run: [kubectl, -n, "${NS}", get, secret, pacto-operator-evidence-managed-trust, -o, json]
+        save: HUB_TRUST_JSON
+      - platformJQ:
+          input: ${HUB_TRUST_JSON}
+          filter: '{apiVersion, kind, type, data, metadata: {name: $$n, namespace: $$ns}}'
+          args: {n: "${HUB_TRUST}", ns: "${DNS}"}
+        save: HUB_TRUST_B
+      - write: {path: "${WORK}/hub-trust-b.json", content: "${HUB_TRUST_B}"}
+      - run: [kubectl, apply, -f, "${WORK}/hub-trust-b.json"]
+        cluster: b
+        because: the member's ${DNS}/${HUB_TRUST} now holds the hub adapter's trust
+      # The kubelet refreshes a mounted Secret within a minute or so; a
+      # restart reads the new trust at once.
+      - run: [kubectl, -n, "${DNS}", rollout, restart, deploy/pacto-operator-delivery]
+        cluster: b
+      - run: [kubectl, -n, "${DNS}", rollout, status, deploy/pacto-operator-delivery, --timeout=180s]
+        cluster: b
+        because: the member's promoter runs with the hub adapter's trust mounted
+      - pacto: [delivery, approve, "${HELD_OP}", -n, "${OTHER_NS}", --keyless=false, --decision, reject, --note, "the hub's trust arrives"]
+        as: person:carol:${OTHER_NS}
+        cluster: b
+        because: carol rejects the provision held for an unverified report
+      # 1.0.0's promote then asks whether to keep its unverified version;
+      # carol keeps it, so 1.0.1 may promote.
+      - platformJQ:
+          run: [kubectl, -n, "${OTHER_NS}", get, operations.delivery.pacto.trianalab.io, -o, json]
+          filter: '[.items[] | select(.spec.type == "delivery.pacto.trianalab.io/promote" and .spec.stage == "checkout-qa" and .status.phase == "Held") | .metadata.name][0] // empty'
+          raw: true
+          wait: 300s
+        cluster: b
+        save: OLD_PROMOTE
+        because: checkout 1.0.0's promote waits for a person
+      - pacto: [delivery, approve, "${OLD_PROMOTE}", -n, "${OTHER_NS}", --keyless=false, --decision, accept-unknown, --note, "1.0.1 follows"]
+        as: person:carol:${OTHER_NS}
+        cluster: b
+        because: carol keeps checkout 1.0.0 unverified, so its promote concludes
+      - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-tempo", local: "${LOCAL_TEMPO_PORT}", remote: "3200"}
+      - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-loki", local: "${LOCAL_LOKI_PORT}", remote: "3100"}
+      - portForward: {namespace: "${APP_NS}", target: "svc/${STACK_BASE}-mimir-query-frontend", local: "${LOCAL_MIMIR_PORT}", remote: "8080"}
+      - deliver: {service: checkout, environment: qa, namespace: "${OTHER_NS}", version: 1.0.1, artifact: "${D_checkout_1.0.1}",
+          repository: acme/apps/checkout, contract: "${C_checkout_1.0.1}", noProvision: true}
+        cluster: b
+      - provisioned: {namespace: "${OTHER_NS}", stage: checkout-qa, contract: "${C_checkout_1.0.1}"}
+        cluster: b
+        save: PROV_OP
+      # The gateway's proxy may have moved since: the member routes its
+      # address through the node it runs on now (its Service keeps traffic
+      # on the proxy's node).
+      - get: {kind: pods, namespace: "${GWNS}", selector: gateway.envoyproxy.io/owning-gatewayclass=pacto}
+        expect: {json: [{path: "{.items[0].status.hostIP}", empty: false}]}
+        save: {var: HUB_NODE_IP, path: "{.items[0].status.hostIP}"}
+        because: the shared gateway's proxy runs on a hub node
+      - run: [docker, exec, "${MEMBER}-control-plane", ip, route, replace, "${GW_IP}/32", via, "${HUB_NODE_IP}"]
+        because: the member routes the shared gateway's address ${GW_IP} through the hub node ${HUB_NODE_IP}
+      - use: filled
+        with: {cluster: b, tenant: "${T_MEMBER}", elsewhere: "${T_VC}"}
+
+  - name: vcluster-filled
+    title: the vcluster member fills checkout's endpoint from the hub's report and its delivered collector sends under payments.checkout.pr-482
+    context: {step: signals, environment: vcluster}
+    do:
+      - run: [kubectl, -n, pacto-delivery, get, deploy, pacto-operator-delivery, -o, json]
+        cluster: member
+        save: VC_PROMOTER
+      - platformJQ:
+          input: ${VC_PROMOTER}
+          filter: >-
+            [.spec.template.spec.containers[].args[]?] | (index($$u) != null) and any(.[]; startswith("--evidence-trust=/etc/pacto/evidence-trust"))
+          args: {u: "--remote-evidence-url=http://${EVIDENCE_IP}:8686"}
+        because: the vcluster member's promoter reads the hub's Evidence Server under the hub adapter's trust the composition copied
+      - run: [kubectl, -n, pacto-delivery, get, secret, pacto-hub-evidence-trust, -o, "jsonpath={.data.trust\\.yaml}"]
+        cluster: member
+        expect: {matches: ['\S']}
+        because: vcluster syncs the copy of the hub adapter's trust into the member's pacto-delivery
+      - use: catalog-in
+      - use: otel-operator
+        with: {cluster: member}
+      - use: dns
+        with: {cluster: member}
+      - write: {path: "${WORK}/approver-member.yaml", template: approver}
+      - write: {path: "${WORK}/stage-member.yaml", template: stage}
+        with: {svc: checkout, env: "${ENV}", ns: "${OTHER_NS}", domain: payments}
+      - use: team-b
+        with: {cluster: member, sa: "${SA_VC}", env: "${ENV}"}
+      - deliver: {service: checkout, environment: "${ENV}", namespace: "${OTHER_NS}", version: 1.0.1, artifact: "${D_checkout_1.0.1}",
+          repository: acme/apps/checkout, contract: "${C_checkout_1.0.1}", noProvision: true}
+        cluster: member
+      - provisioned: {namespace: "${OTHER_NS}", stage: "checkout-${ENV}", contract: "${C_checkout_1.0.1}"}
+        cluster: member
+        save: PROV_OP
+      - use: filled
+        with: {cluster: member, tenant: "${T_VC}", elsewhere: "${T_MEMBER}"}
+
+  - name: impact
+    title: pacto_impact over both clusters names checkout in the member when obs-platform drops lgtm
+    context: {step: impact}
+    do:
+      # Pacto resources ship inside a published version: the platform team
+      # applies this one by break-glass, as a delivered version's would be.
+      - apply: {template: checkout-pacto}
+        cluster: b
+        as: break-glass
+      - wait:
+          timeout: 300s
+          check:
+            get: {kind: pacto, name: checkout, namespace: "${OTHER_NS}"}
+            cluster: b
+            expect: {json: [{path: "{.status.contract.serviceName}", equals: checkout}]}
+            because: the member's operator reconciles checkout's Pacto from its published contract
+      - run: [kubectl, config, view, --flatten]
+        env: {KUBECONFIG: "${WORK}/kubeconfig-${CLUSTER}:${MEMBER_KUBECONFIG}"}
+        save: MERGED
+        because: the hub's and the member's kubeconfigs merge
+      - write: {path: "${WORK}/kubeconfig-both", content: "${MERGED}\n"}
+      - write: {path: "${WORK}/stack-2.0.0.yaml", template: stack-parts}
+      - use: stack-init
+        with: {ver: 2.0.0}
+      - write:
+          path: ${WORK}/mcp-impact.jsonl
+          content: |
+            {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"kind","version":"1"}}}
+            {"jsonrpc":"2.0","method":"notifications/initialized"}
+            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"pacto_impact","arguments":{"old_ref":"${C_obs-platform_1.1.0}","new_ref":"${WORK}/${STACK}-2.0.0/${STACK}"}}}
+      # Step 8 through MCP: the fleet reads checkout's Pacto in the member (a
+      # target, of the cluster it runs in) and the published revisions it
+      # runs and uses: checkout's, the stack's, the offering's and the
+      # interface's.
+      - run: [sh, -c, '{ cat "$$1"; sleep 60; } | "$$2" mcp --fleet --context "kind-$$3" --context "kind-$$4" --local "" --oci "$$5" --oci "$$6" --oci "$$7" --oci "$$8" > "$$9"',
+          sh, "${WORK}/mcp-impact.jsonl", "${PACTO}", "${CLUSTER}", "${MEMBER}", "${C_obs-platform_1.1.0}", "${ref:observability}", "${ref:lgtm}", "${C_checkout_1.0.1}",
+          "${WORK}/mcp-impact.out"]
+        env: {KUBECONFIG: "${WORK}/kubeconfig-both", HTTP_PROXY: "http://${LREG}", NO_PROXY: "", no_proxy: "", PACTO_INSECURE_REGISTRIES: "${REG_HOST}"}
+        dir: ${WORK}
+        because: pacto mcp --fleet answers pacto_impact over the hub and the member
+      - platformJQ:
+          run: [cat, "${WORK}/mcp-impact.out"]
+          filter: >-
+            select(.id == 2) | (.result.structuredContent // (.result.content[0].text | fromjson))
+            | any(.consumers[]; (.service | test("checkout")) and ((.via // []) | index("service_reference")) and ((.targets // []) | length > 0))
+        because: pacto_impact of obs-platform without lgtm names checkout, running in the member (its only target), through its service_reference use
+      - pass: pacto_impact over the hub and the member names checkout by its use of obs-platform
+
+diagnostics:
+  - run: [cat, "${WORK}/mcp-impact.out"]
+    expect: {exit: any}
+  - pacto: [fleet, entity, service, checkout, --output-format, json, --local, "", --context, "kind-${CLUSTER}", --context, "kind-${MEMBER}",
+      --oci, "${C_obs-platform_1.1.0}", --oci, "${ref:observability}", --oci, "${ref:lgtm}", --oci, "${C_checkout_1.0.1}"]
+    env: {KUBECONFIG: "${WORK}/kubeconfig-both"}
+    dir: ${WORK}
+    expect: {exit: any}
+  - run: [kubectl, -n, "${NS}", get, configmap, pacto-operator-idp-members, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, environmentconfigs.apiextensions.crossplane.io, pacto-member-baseline, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, "${VCXRD}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, "${STACK_XR_KINDS}", -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, operations.delivery.pacto.trianalab.io, -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, pods, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", logs, -l, app.kubernetes.io/name=opentelemetry-collector, --tail=100]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${NS}", logs, deploy/pacto-evidence, --tail=80]
+    expect: {exit: any}
+  # The member cluster.
+  - run: [kubectl, get, "operations.delivery.pacto.trianalab.io,stages.delivery.pacto.trianalab.io", -A, -o, yaml]
+    cluster: b
+    expect: {exit: any}
+  - run: [kubectl, -n, "${OTHER_NS}", get, "pods,opentelemetrycollectors,svc,observabilities.${GROUP},pactos", -o, wide]
+    cluster: b
+    expect: {exit: any}
+  - run: [kubectl, -n, "${OTHER_NS}", logs, -l, app.kubernetes.io/component=opentelemetry-collector, --all-containers, --prefix, --tail=60]
+    cluster: b
+    expect: {exit: any}
+  - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=150]
+    cluster: b
+    expect: {exit: any}
+  - run: [kubectl, get, pods, -A, -o, wide]
+    cluster: b
+    expect: {exit: any}
+  - run: [kubectl, get, "configurations.pkg.crossplane.io,compositions.apiextensions.crossplane.io", -o, wide]
+    cluster: b
+    expect: {exit: any}
+  # The vcluster member.
+  - run: [kubectl, get, "operations.delivery.pacto.trianalab.io,stages.delivery.pacto.trianalab.io", -A, -o, yaml]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${OTHER_NS}", get, "pods,opentelemetrycollectors,svc,observabilities.${GROUP}", -o, wide]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, "${OTHER_NS}", logs, -l, app.kubernetes.io/component=opentelemetry-collector, --all-containers, --prefix, --tail=60]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, pacto-delivery, logs, deploy/pacto-operator-delivery, --tail=150]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, -n, kube-system, get, configmap, coredns, -o, yaml]
+    cluster: member
+    expect: {exit: any}
+
+teardown:
+  - member: {name: "${MEMBER}", teardown: true}

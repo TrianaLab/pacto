@@ -4,7 +4,9 @@
 // model the API does not answer (a producer, a registry, an agent) is left out, never invented, and a state Pacto cannot
 // read is unknown, never fine.
 import { pack, blocks, nameUnits, ladderStack, kindOfOffering, entOf, marksSaid, type Group, type INode, type IPlat, type IEdge, type Scene, type Rung, type St } from './geo.ts';
-import { detailHref, withQ, complianceTone, plural, domainName, TERMS } from '../kit/kit.ts';
+import { detailHref, withQ, complianceTone, plural, domainName, TERMS, andList } from '../kit/kit.ts';
+import { possessive } from '../kit/words.ts';
+import { builderHref } from '../kit/doors.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import { byEnvOrder, type Gate } from '../data/builder/reads.ts';
@@ -250,19 +252,71 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
   if (F && fe) F.links.forEach(([a, b]) => { const n = c2.at.get(a), g = fe.at.get(b); if (!n || !g) return; once('far-out', { path: [[n.x!, n.y!], [n.x!, rowL(n)], [LG, rowL(n)], [LG, rowL(g)], [g.x!, rowL(g)], [g.x!, g.y!]], cls: 'calls', label: 'calls', ids: `${n.id} ${g.id}` }); });
   edges.push({ path: [[team.x!, team.y!], [me.x!, me.y!]], cls: 'other', label: 'owns', ids: `${team.id} ${me.id}` });
   if (gp) edges.push({ path: [[gp.x!, gp.y!], [gp.x!, me.y! + 0.45], [me.x!, me.y! + 0.45]], cls: 'other', label: 'created from', ids: `${gp.id} ${me.id}` });
-  // back rows: the offerings it consumes and the services that provide them (its claims)
+  // back rows: the offerings it consumes and the services that provide them (its claims). A composed service's heads
+  // (#452 composable blocks, Stack) stand in the same row: each head is one box, its offering's title and how many parts it
+  // holds; a part two heads need folds under neither and stands beside them with a conduit to each. With one more hop the
+  // parts unfold behind the row, each its own box joined to its head, and each required need left empty is a dashed socket.
   const yBus1 = me.y! - PAD - 1.4;
   const offNames = [...new Set(m.claims.map((c) => c.offering))];
-  if (offNames.length) {
-    // the offerings and providers rows: a conduit enters each model through the platform's front face, so the name runs past the last
-    const offs = offNames.map((o) => { const c = m.claims.find((x) => x.offering === o)!; return add({ kind: kindOfOffering(o), name: o, state: toneSt(c.tone), sub: `offering · claim ${c.phase}`, href: detailHref('off', o), kl: 'offering' }); });
-    const po = pack(offs, C1, 0, offs.length); po.y = yBus1 - 1.4 - po.d; offs.forEach((n) => (n.y = po.y + PAD)); plats.push({ ...po, w: po.w - PAD + 0.5 + nameUnits('Offerings it consumes'), label: 'Offerings it consumes' });
-    offs.forEach((n) => edges.push({ path: [[me.x!, me.y!], [me.x!, yBus1], [n.x!, yBus1], [n.x!, n.y!]], cls: 'consumes', label: 'consumes', ids: `${me.id} ${n.id}` }));
-    const pn = [...new Set(m.claims.map((c) => c.provider).filter(Boolean))];
-    if (pn.length) {
-      const prods = pn.map((p) => add({ kind: 'producer', name: p, state: 'ok', sub: 'provides an offering it consumes', href: detailHref('svc', p), kl: 'provider' }));
-      const yBus2 = po.y - 1.4; const pp = pack(prods, C1, 0, prods.length); pp.y = yBus2 - 1.4 - pp.d; prods.forEach((n) => (n.y = pp.y + PAD)); plats.push({ ...pp, w: pp.w - PAD + 0.5 + nameUnits('Providers'), label: 'Providers' });
-      offs.forEach((o) => { const c = m.claims.find((x) => x.offering === o.name)!; const pr = prods[pn.indexOf(c.provider)]; if (pr) edges.push({ path: [[pr.x!, pr.y!], [pr.x!, yBus2], [o.x!, yBus2], [o.x!, o.y!]], cls: 'provisions', label: 'provides', ids: `${pr.id} ${o.id}` }); });
+  const S = m.stack;
+  const unfold = !!(opt.far && S);
+  let partsNote = '';
+  if (offNames.length || S) {
+    // every tone, phase word and parts line is the server's (fleet ServiceParts): a head's box is its Worst, its parts' line its Said
+    const heads = (S?.heads ?? []).map((h) => add({ kind: kindOfOffering(h.offering ?? ''), name: h.title, state: toneSt(h.worst), sub: `configuration ${h.configuration} · ${h.word}${h.said ? ` · ${h.said}` : ''}`, href: h.offering ? detailHref('off', h.offering) : null, kl: h.said ? `${unfold ? '▾' : '▸'} ${h.said}` : 'offering' }));
+    const shared = (S?.shared ?? []).map((x) => add({ kind: kindOfOffering(x.offering ?? ''), name: x.configuration, state: toneSt(x.tone), sub: `${x.title} · shared by ${andList(x.heads ?? [])} · ${x.word}`, href: x.offering ? detailHref('off', x.offering) : null, kl: 'shared part' }));
+    const claimed = offNames.map((o) => { const c = m.claims.find((x) => x.offering === o)!; return add({ kind: kindOfOffering(o), name: o, state: toneSt(c.tone), sub: `offering · claim ${c.phase}`, href: detailHref('off', o), kl: 'offering' }); });
+    const offs = [...heads, ...shared, ...claimed];
+    const po = pack(offs, C1, 0, offs.length); po.y = yBus1 - 1.4 - po.d; offs.forEach((n) => (n.y = po.y + PAD)); const poW = po.w - PAD + 0.5 + nameUnits('Offerings it consumes'); plats.push({ ...po, w: poW, label: 'Offerings it consumes' });
+    [...heads, ...claimed].forEach((n) => edges.push({ path: [[me.x!, me.y!], [me.x!, yBus1], [n.x!, yBus1], [n.x!, n.y!]], cls: 'consumes', label: 'consumes', ids: `${me.id} ${n.id}` }));
+    // a conduit from a head to what it needs runs along the lane behind the row, so it never crosses a model of the row
+    const yL = po.y - 0.5;
+    const need = (from: INode, to: INode, label: string) => once('need', { path: [[from.x!, from.y!], [from.x!, yL], [to.x!, yL], [to.x!, to.y!]], cls: 'other', label, ids: `${from.id} ${to.id}` });
+    const headAt = new Map((S?.heads ?? []).map((h, i) => [h.configuration, heads[i]]));
+    (S?.shared ?? []).forEach((x, i) => (x.heads ?? []).forEach((h) => { const hn = headAt.get(h); if (hn) need(hn, shared[i], `shared by ${andList(x.heads ?? [])}`); }));
+    if (unfold) {
+      // each head's parts, then each empty need as a dashed socket, on one platform behind the row; past 12, an aggregate
+      type U = { n: INode; from: INode | undefined; label: string };
+      // a socket opens one sheet: Create new (the builder adds the slot's offering) or Use <existing>, each of the service's
+      // other configurations of that offering (the builder opens the need's field on the configuration that needs it, set to that configuration)
+      const fillSheet = (e: NonNullable<NonNullable<typeof S>['empty']>[number]) => {
+        const key = `fill:${e.configuration}/${e.path}`;
+        more[key] = { title: `Fill ${possessive(e.configuration)} ${e.path}: it needs a ${e.offering}`, items: [
+          { name: 'Create new', href: builderHref({ svc: m.name, add: e.offering }), sub: `a new ${e.offering} for ${e.configuration}`, state: 'unknown' },
+          ...(e.existing ?? []).map((x) => ({ name: `Use ${x}`, href: builderHref({ svc: m.name, focus: e.configuration, field: e.path, set: x }), sub: `${x} is a ${e.offering} of ${m.name}`, state: 'ok' as St })),
+        ] };
+        return key;
+      };
+      const at = new Map<string, INode>([...headAt, ...((S!.shared ?? []).map((x, i) => [x.configuration, shared[i]] as [string, INode]))]);
+      const items: (() => U)[] = [
+        ...(S!.heads ?? []).flatMap((h) => (h.parts ?? []).map((x) => () => { const n = add({ kind: kindOfOffering(x.offering ?? ''), name: x.configuration, state: toneSt(x.tone), sub: `${x.title} · part of ${h.title} · ${x.word}`, href: x.offering ? detailHref('off', x.offering) : null, kl: x.title }); at.set(x.configuration, n); return { n, from: headAt.get(h.configuration), label: 'needs' }; })),
+        ...(S!.empty ?? []).map((e) => () => ({ n: add({ kind: kindOfOffering(e.offering), name: `needs a ${e.offering}`, state: 'unknown' as St, stw: 'Empty: nothing fills it yet', glyph: '○', sub: `${e.configuration} needs a ${e.offering} at ${e.path}; nothing fills it yet`, act: 'Select to fill it', href: null, more: fillSheet(e), kl: 'empty need' }), from: at.get(e.configuration) ?? headAt.get((S!.heads ?? []).find((h) => (h.parts ?? []).some((x) => x.configuration === e.configuration))?.configuration ?? ''), label: 'needs' })),
+      ];
+      const MAXP = 12, shown = items.length > MAXP ? items.slice(0, MAXP - 1) : items;
+      const us = shown.map((f) => f());
+      if (shown.length < items.length) {
+        // the parts not drawn: named in the side panel, never counted here (R11-01, RC12); the box is the worst served tone among them
+        const key = 'more:parts', names = [...(S!.heads ?? []).flatMap((h) => (h.parts ?? []).map((x) => ({ name: x.configuration, sub: x.title, state: toneSt(x.tone) }))), ...(S!.empty ?? []).map((e) => ({ name: `needs a ${e.offering}`, sub: `${e.configuration} at ${e.path}`, state: 'unknown' as St }))].slice(shown.length);
+        more[key] = { title: 'More parts', items: names.map((x) => ({ ...x, href: null })) };
+        us.push({ n: add({ kind: 'service', name: 'More parts', state: names.map((x) => x.state).sort((a, b) => stRank(a) - stRank(b))[0], sub: 'parts not drawn', act: 'Select to list them', href: null, more: key }), from: heads[0], label: 'needs' });
+      }
+      if (us.length) {
+        const label = S!.heads?.length === 1 ? `Parts of ${S!.heads[0].title}` : 'Parts';
+        // a near-square grid whose front row stands in line with the row of heads; a conduit leaves the lane behind that row,
+        // runs down the lane left of the grid and enters each part from the lane in front of its row, crossing no model
+        const x0 = C1 + poW + GAP, pp = pack(us.map((u) => u.n), x0, 0, Math.ceil(Math.sqrt(us.length))), dy = po.y + po.d - pp.d;
+        pp.y = dy; us.forEach((u) => (u.n.y! += dy)); plats.push({ ...pp, w: Math.max(pp.w, nameUnits(label)), label });
+        const LX = x0 - GAP / 2;
+        us.forEach((u) => { if (u.from) once('need', { path: [[u.from.x!, u.from.y!], [u.from.x!, yL], [LX, yL], [LX, rowL(u.n)], [u.n.x!, rowL(u.n)], [u.n.x!, u.n.y!]], cls: 'other', label: u.label, ids: `${u.from.id} ${u.n.id}` }); });
+      }
+    } else if (S?.heads?.some((h) => h.parts?.length) || S?.empty?.length) partsNote = ' Show one more hop to unfold the parts of each stack.';
+    if (claimed.length) {
+      const pn = [...new Set(m.claims.map((c) => c.provider).filter(Boolean))];
+      if (pn.length) {
+        const prods = pn.map((p) => add({ kind: 'producer', name: p, state: 'ok', sub: 'provides an offering it consumes', href: detailHref('svc', p), kl: 'provider' }));
+        const yBus2 = po.y - 1.4; const pp = pack(prods, C1, 0, prods.length); pp.y = yBus2 - 1.4 - pp.d; prods.forEach((n) => (n.y = pp.y + PAD)); plats.push({ ...pp, w: pp.w - PAD + 0.5 + nameUnits('Providers'), label: 'Providers' });
+        claimed.forEach((o) => { const c = m.claims.find((x) => x.offering === o.name)!; const pr = prods[pn.indexOf(c.provider)]; if (pr) edges.push({ path: [[pr.x!, pr.y!], [pr.x!, yBus2], [o.x!, yBus2], [o.x!, o.y!]], cls: 'provisions', label: 'provides', ids: `${pr.id} ${o.id}` }); });
+      }
     }
   }
   // front: delivery as one nested composition (ladderStack), under the service, which a conduit joins to its ladder: the ladder, its
@@ -277,8 +331,8 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
     const lx = me.x! + SP / 2; edges.push({ path: [[me.x!, me.y!], [lx, me.y!], [lx, head.y!], [head.x!, head.y!]], cls: 'delivers', label: 'follows', ids: `${me.id} ${head.id}` });
   }
   const agg = Object.keys(more).length;
-  return { nodes, plats, edges, more, far: !!(m.far && (m.far.callers.length || m.far.callees.length)), label: `Neighbourhood of ${m.name} as an isometric diagram`,
-    note: `Each box is a service, team, offering or environment, standing in its group${agg ? '; select a +N more box to list the rest' : ''}.${hidden ? ' ' + hidden : ''}${dl ? ' ' + dl.said : ''} Drag to pan, scroll or + and − to zoom.` };
+  return { nodes, plats, edges, more, far: !!(m.far && (m.far.callers.length || m.far.callees.length)) || !!(S?.heads?.some((h) => h.parts?.length) || S?.empty?.length), label: `Neighbourhood of ${m.name} as an isometric diagram`,
+    note: `Each box is a service, team, offering or environment, standing in its group${agg ? '; select a +N more box to list the rest' : ''}.${hidden ? ' ' + hidden : ''}${dl ? ' ' + dl.said : ''} Drag to pan, scroll or + and − to zoom.${partsNote}` };
 }
 
 /* ── One service's Stages (the Stage page): the same ladder the service scenes draw, expanded to every cluster and every

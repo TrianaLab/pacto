@@ -1309,14 +1309,39 @@ func (q *Query) offeringConsumersInPhase(offering, phase, env string) map[Servic
 // reports for it, else unknown (nothing reported). The service page's claim,
 // its words and its tone read it (facts service.claims).
 func (q *Query) ClaimPhase(svc ServiceKey, offering string) string {
-	have := map[string]bool{}
+	var all []ProvisioningStatus
 	for _, u := range q.usesOfOffering(offering) {
-		if ServiceKey(u.Consumer.Key) != svc {
-			continue
+		if ServiceKey(u.Consumer.Key) == svc {
+			all = append(all, u.Provisioning...)
 		}
-		for _, st := range u.Provisioning {
-			have[phaseBucket(st.Phase)] = true
-		}
+	}
+	return claimPhaseOf(all)
+}
+
+// claimWords is a phase bucket's tone and word.
+var claimWords = map[string][2]string{
+	PhaseBucketReady:        {"ok", "OK"},
+	PhaseBucketFailed:       {"err", "Problem"},
+	PhaseBucketProvisioning: {"warn", "Creating"},
+	PhaseBucketRequested:    {"warn", "Claimed, not created"},
+	PhaseBucketDeleting:     {"warn", "Deleting"},
+	PhaseBucketUnknown:      {"unknown", "Can't tell"},
+}
+
+// ClaimWords is the one tone and word every surface says phase bucket
+// phase in (R11-04): a claim its provider has only requested reads
+// "Claimed, not created", never "Creating".
+func ClaimWords(phase string) (tone, word string) {
+	w := claimWords[phase]
+	return w[0], w[1]
+}
+
+// claimPhaseOf is the one phase bucket of statuses, the provisioning one
+// claim (or one configuration of it) reports across environments.
+func claimPhaseOf(statuses []ProvisioningStatus) string {
+	have := map[string]bool{}
+	for _, st := range statuses {
+		have[phaseBucket(st.Phase)] = true
 	}
 	for _, p := range []string{PhaseBucketReady, PhaseBucketProvisioning, PhaseBucketRequested, PhaseBucketFailed, PhaseBucketDeleting} {
 		if have[p] {

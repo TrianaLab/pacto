@@ -26,6 +26,7 @@ import { sourceTone } from '../../data/facts.ts';
   import LogView from '../../kit/LogView.svelte';
   import { storesOf, dataOfferings, dataSummary, dataClaims, type Store } from '../../data/shell/entity.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
+  import SendsHere from './SendsHere.svelte';
   import { gateName } from '../../kit/vocab.ts';
   // viewService (#600 M16 phase 7): the EntityPage shell with the tabs Overview | Changes | History | Cost. Overview answers
   // "is it OK?" above the fold: the verdict sentence and its one primary action, Where it runs (each box opens its Stage),
@@ -149,7 +150,9 @@ import { sourceTone } from '../../data/facts.ts';
     const claimWhy = m.undelivered ? `${m.undelivered} is not delivered yet, so nothing reports on it` : 'its provider reports nothing on it yet';
     // an attachment shows on its target (r4 C12): never a use of its own, its name beside what it attaches to
     const cl = m.claims.filter((c) => !data.has(c.offering) && !attOn.has(c.offering) && !loose.includes(c)).map((c): Use => { const rs = m.deps.find((d) => d.name === c.provider)?.rangeStatus, t = toneOf(c.provider, rs === 'out-of-range' ? rs : '') ?? [c.tone, c.word]; const w = attTo.get(c.offering); return { claim: true, dep: c.provider, name: c.offering, href: detailHref('off', c.offering), what: [claimSaid(c), c.compatibility && c.range !== 'out-of-range' ? `accepts ${c.compatibility}` : '', w?.length ? `with ${w.join(', ')}` : '', t[0] === 'unknown' ? claimWhy : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
-    const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name)).map((d): Use => { const t = toneOf(d.name) ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
+    // a gateway a route goes through is a use too (#452 composable blocks: a route's gateway is a service reference); its
+    // route row says more (where it serves and where people open it), so it is listed once, as the route
+    const ds = m.deps.filter((d) => !d.offering && !prov.has(d.name) && !via.some((r) => r.gateway === d.name)).map((d): Use => { const t = toneOf(d.name) ?? ['unknown', "Can't tell"]; return { name: d.name, href: detailHref(d.ext ? 'ext' : 'svc', d.name), what: [d.ext ? 'external system' : '', d.compatibility ? `accepts ${d.compatibility}` : d.unresolved ? 'no service of that name' : '', t[0] === 'unknown' && !d.unresolved ? `Pacto reads no version of ${d.name} to check the range against` : ''].filter(Boolean).join(' · '), tone: t[0], word: t[1] }; });
     // r4 C11: a route says which of the service's environments it serves and where people open it, never a bare tick
     // cold test 10 C16: where the version that has the route runs, each environment's declared address and the interface in
     // words; a route of a version not delivered anywhere yet says so
@@ -298,6 +301,7 @@ import { sourceTone } from '../../data/facts.ts';
 {#if prereqs.length}<section class="sec" aria-labelledby="s-pre-h" data-svc-prereqs={prereqs.length}><h2 class="h4" id="s-pre-h" tabindex="-1">Needs something Pacto does not make</h2><Prereqs ps={prereqs} /></section>{/if}
 {#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}
 <div id="svc-todo"></div><TodoRail model={owners} probs={m.problems} of={{ name: m.name, scope: { service: m.name }, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
+<SendsHere svc={m.name} sends={m.sendsHere} />
 <!-- V07 (RC06): the one versions list, under the to-do rail and its drawing so 'Is it OK?' and Data stay above the fold (#600 M16 phase 7, cold test 12 C12) -->
 <Versions of={m.name} more={`#/services/${enc}/contract`} />
 <div class="grid g2 svc-uses">

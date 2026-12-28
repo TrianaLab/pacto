@@ -10,7 +10,8 @@
   // happens after Approve and the machine strings under Details. Approve, Reject and Withdraw go through the kit's
   // confirm and undo window; the apiserver decides, and a person-only refusal opens the prompt that prepares it.
   import Crumb from '../../kit/Crumb.svelte';
-  import { localStamp, decisionHref } from '../../kit/kit.ts';
+  import { localStamp, decisionHref, andList } from '../../kit/kit.ts';
+  import { provisionGroups, configTitles } from '../../data/flows/reads.ts';
   import { objectAuditHref } from '../../data/ax/events.ts';
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
@@ -51,6 +52,13 @@
   const where = $derived(!D ? [] : D.where.map((s) => (s.name === D.env && (approved || rejected) ? { ...s, sub: `${D.svc} ${D.ver}: ${approved ? 'approved, starting' : 'rejected'}` } : s)));
   // R7-07 (RC50): the decision as recorded (who, when and the reason typed in the confirm step), once it no longer waits
   const rec = $derived(D && D.st !== 'waiting' ? recordedOutcome(D.op?.status.approvals) : null);
+  // #452 composable blocks: the provision's changes grouped under the head each is a part of, titled with the head's
+  // offering title the service's configurations give; the parts two heads share listed apart
+  const changes = $derived(D?.op?.status.plan?.provision?.changes ?? []);
+  const composed = $derived(changes.some((c) => c.partOf || c.sharedBy?.length));
+  let titles = $state<Record<string, string>>({});
+  $effect(() => { const svc = D?.svc; titles = {}; if (svc && composed) void configTitles(svc).then((t) => { if (svc === D?.svc) titles = t; }, () => {}); });
+  const groups = $derived(provisionGroups(changes, titles));
 </script>
 
 {#snippet stageLink()}{#if D?.stageHref}<p class="more" data-stage-link><a href={D.stageHref}>Open the Stage {D.svc} in {D.env}</a>: a Stage is one service in one environment, with its version, its gates and its history.</p>{/if}{/snippet}
@@ -68,6 +76,12 @@
 {#if rec && rec.text !== D.status}<p class="more" data-recorded={rec.decision}>{rec.text}</p>{/if}
 {#if D.refused?.length}<div class="callout warn" role="note" data-refused={D.refused.length}><b>Refused on this change.</b><ul class="rows">{#each D.refused as x, i (i)}<li><span class="t1"><bdi>{x.who}</bdi> {x.code === 'AgentsMayNotApprove' ? 'tried to approve' : 'was refused'} · <time datetime={x.at}>{localStamp(x.at)}</time></span></li>{/each}</ul></div>{/if}
 {#if D.move}<ChangeSum at={D.move} head="What it brings to {D.env}" />{/if}
+{#if composed}<section class="sec" aria-labelledby="dp-h" data-provision><h2 id="dp-h" class="h4">What it provisions</h2>
+  {#snippet one(c: (typeof changes)[number], tail = '')}<li data-prov={c.configuration}><span class="t1">{c.action[0].toUpperCase()}{c.action.slice(1)} <bdi>{c.configuration}</bdi></span><span class="s">{c.offering}{tail}</span></li>{/snippet}
+  {#each groups.heads as h (h.head)}<h3 class="h4 dp-head" data-prov-head={h.head}><bdi>{h.title}</bdi></h3><ul class="rows">{#each h.changes as c (c.configuration)}{@render one(c, c.configuration === h.head ? ' · the head' : '')}{/each}</ul>{/each}
+  {#if groups.shared.length}<h3 class="h4 dp-head" data-prov-shared>Shared parts</h3><ul class="rows">{#each groups.shared as c (c.configuration)}{@render one(c, ` · shared by ${andList((c.sharedBy ?? []).map((x) => titles[x] || x))}`)}{/each}</ul>{/if}
+  {#if groups.alone.length}<h3 class="h4 dp-head" data-prov-alone>Other changes</h3><ul class="rows">{#each groups.alone as c (c.configuration)}{@render one(c)}{/each}</ul>{/if}
+</section>{/if}
 {#if D.checks?.length}<section class="sec" aria-labelledby="dg-h"><h2 id="dg-h" class="h4">Gates for this change <span class="more" data-gates-sub>{GATES_SUB(D.st)}</span></h2><Checklist checks={D.checks} step="{D.svc}/{D.env}" /></section>{/if}
 {#if line.length}<p class="more" data-dec-line>{line.map(([k, v]) => (k === 'Running now' ? `Now running in ${D.env}: ${v}` : `Proposed by ${v}`)).join(' · ')}</p>{/if}
 {#if where.length}<Fig question="Where is it now?" answer={now} key={false}><div class="flow">{#each where as s, k (s.name)}{#if k}<span class="arrow"></span>{/if}<Station name={s.name} sub={s.sub} state={s.state} />{/each}</div>{#if D.next?.href}<p class="actions"><a class="btn primary" href={D.next.href} data-dec-next="1">{D.next.label ?? 'Open the next decision'}</a></p>{/if}{@render stageLink()}</Fig>{:else}{@render stageLink()}{/if}

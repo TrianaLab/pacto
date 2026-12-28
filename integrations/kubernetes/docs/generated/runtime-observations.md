@@ -146,6 +146,7 @@ A finding is one conclusion from the engine. Findings fall in two families. Conf
 | `FILE_NOT_FOUND` | `InvalidFile` |
 | `HostHeld` | `ConfigurationViolation` |
 | `HostNotAllowed` | `ConfigurationViolation` |
+| `HostsDisagree` | `ConfigurationViolation` |
 | `IDENTITY_WITHOUT_EXTERNAL` | `InvalidDependency` |
 | `INFERRED_RECORD_INVALID` | `InvalidFile` |
 | `INTERFACE_ABSENT` | `RuntimeDrift` |

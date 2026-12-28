@@ -161,7 +161,7 @@ EVAL_OFFERINGS=(postgresql cache vcluster agent-sandbox model secrets-store obse
 # copied that it publishes again at their next patch to name it
 # (golden_path_seed; http-postgres gets its next minor there).
 PATH_LADDER=web
-SEED_PATHS=(agent-service worker-queue shared-gateway)
+SEED_PATHS=(agent-service worker-queue shared-gateway observability-stack)
 
 # person_cancel NS NAME — PERSON_B cancels the Operation NS/NAME with pacto
 # delivery cancel, signed in as themselves.

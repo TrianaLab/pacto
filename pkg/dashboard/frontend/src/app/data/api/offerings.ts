@@ -8,7 +8,7 @@ import { servicesQ } from '../population.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import { contactsOf } from './entity.ts';
-import { api, type AuditPage, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
+import { api, type AuditPage, type BlockDetail, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached, kept } from '../core.ts';
 import { is, toneOf, wordOf } from '../states.ts';
@@ -153,7 +153,7 @@ export function inputSchemaOf(tune: readonly Tune[]): JsonSchema {
       ...(p?.exclusiveMinimum != null ? { exclusiveMinimum: p.exclusiveMinimum } : {}), ...(p?.exclusiveMaximum != null ? { exclusiveMaximum: p.exclusiveMaximum } : {}),
       ...(t.def != null ? { default: t.def } : {}), ...(p?.sensitive ? { writeOnly: true } : {}), ...(p?.tier === 'tunable' || !p ? { 'x-pacto-tier': 'tunable' } : {}),
       ...(p?.description ? { description: p.description } : {}), ...(p?.example != null ? { examples: [p.example] } : {}), ...(p?.format ? { format: p.format } : {}),
-      ...(p?.labels ? { 'x-pacto-labels': p.labels } : {}),
+      ...(p?.labels ? { 'x-pacto-labels': p.labels } : {}), ...(p?.service ? { 'x-pacto-service': p.service } : {}),
       ...(p?.pattern ? { pattern: p.pattern } : {}), ...(p?.minLength != null ? { minLength: p.minLength } : {}), ...(p?.maxLength != null ? { maxLength: p.maxLength } : {}),
     };
     m.properties![ks.at(-1)!] = leaf;
@@ -304,6 +304,21 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined,
     bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))], failing: [...new Set(r.implementation.adapters.filter((b) => !b.class && is('conformance.state', b.conformance?.state, 'fails')).map((b) => b.environment ?? ''))], unknown: [...new Set(r.implementation.adapters.filter((b) => !b.class && toneOf('conformance.state', b.conformance?.state) === 'unknown').map((b) => b.environment ?? ''))] } : undefined,
   };
+}
+
+// What a block needs and serves, and the services created from a golden path, as the rows its card and page read (spec
+// 7.1): the server's words (block get's rows, a golden path's template rows), never worked out here.
+// A card's rows, read once per snapshot: a golden path's from its detail, an offering's from
+// block get's summary of the reference it is consumed by. null: not read, so the card says nothing.
+export const goldenRowsOf = (key: string): Promise<string[] | null> =>
+  cached(`det:service:${key}`, () => Promise.resolve().then(() => api.fleetEntityDetail('service', key))).then((d) => (d?.entity.kind === 'service' ? (d as ServiceEntityDetail).service.template?.rows ?? null : null)).catch(() => null);
+// block get takes a pinned reference: the consume reference with its version and the digest its provider publishes
+const refWith = (ref: string, v: string, digest = '') => { if (!ref) return ''; const r = /:[^/]*$/.test(ref.replace(/^oci:\/\//, '')) || !v ? ref : `${ref}:${v}`; return r.includes('@') || !digest ? r : `${r}@${digest}`; };
+export const blockOf = (ref: string): Promise<BlockDetail | null> => (ref ? cached(`offerings:block:${ref}`, () => Promise.resolve().then(() => api.blockGet({ ref }))).catch(() => null) : Promise.resolve(null));
+export const offeringRowsOf = (o: Off): Promise<string[] | null> => blockOf(refWith(o.snippet?.ref ?? '', o.v, o.snippet?.digest)).then((b) => (b ? b.rows ?? [] : null));
+// A card's action: read its rows with the page (RC99: no read waits for the card to be scrolled to), then hand them back
+export function rowsRead(_el: HTMLElement, read: () => Promise<string[] | null>, put: (r: string[] | null) => void) {
+  void read().then(put);
 }
 
 // Where an offering works, in one wording for its card and its page: its bindings first (a default adapter serves every
@@ -539,7 +554,7 @@ export function offeringCode(o: Off, decl: OfferingPage['decl'], cmd: string, mc
 export type Engine = { name: string };
 export function engines(): Promise<Engine[] | null> {
   return cached('offerings:engines', async () => {
-    const r: ProvidersResult | null = await api.fleetProviders().catch(() => null);
+    const r: ProvidersResult | null = await cached('providers', () => api.fleetProviders()).catch(() => null);
     if (!r) return null;
     return (r.providers ?? []).filter((p) => (p.usedFor ?? []).some((u) => /^provisioning engine/.test(u))).map((p) => ({ name: p.name }));
   });
@@ -551,7 +566,7 @@ export function engines(): Promise<Engine[] | null> {
 // so its page shows the record it was read from (record: that revision's pacto.yaml, as the server serves it).
 // decl is a declared offering's own pacto.yaml (its provider's current revision), the Code view's offering.yaml.
 // owner: the contact routes its provider's current revision declares (Change owner starts from them, as on a service)
-export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; decl?: { text: string; digest?: string }; owner?: ReturnType<typeof contactsOf>; engines: Engine[] | null; audit: AuditPage | null; cost?: Cost | null; facts?: Facts | null };
+export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; decl?: { text: string; digest?: string }; owner?: ReturnType<typeof contactsOf>; engines: Engine[] | null; audit: AuditPage | null; cost?: Cost | null; facts?: Facts | null; block?: BlockDetail | null };
 // The declaration of a declared offering: its provider's current revision's pacto.yaml, with the digest the key pins.
 export async function offeringDecl(d: OfferingEntityDetail | null): Promise<{ text: string; digest?: string } | undefined> {
   const rev = d?.offering?.providers?.items?.[0]?.currentRevision?.key;
@@ -581,8 +596,9 @@ export function offeringPage(name: string): Promise<OfferingPage | null> {
     ]);
     // what its resources cost over 30 days (fleet-cost by offering; a failed read is unknown, never zero)
     const cost = o.prov === 'declared' ? await readCost('offering', '30d').catch(() => null) : null;
-    const [decl, owner] = await Promise.all([offeringDecl(d), offeringContacts(d)]);
-    return { o, d, record, decl, owner, engines: en, audit, cost, facts: d ? await servedFacts(o.key, d) : null };
+    // what it needs and serves: block get's summary of the reference a service consumes it by, as its card reads it
+    const [decl, owner, block] = await Promise.all([offeringDecl(d), offeringContacts(d), blockOf(refWith(o.snippet?.ref ?? '', o.v, o.snippet?.digest))]);
+    return { o, d, record, decl, owner, engines: en, audit, cost, facts: d ? await servedFacts(o.key, d) : null, block };
   });
 }
 

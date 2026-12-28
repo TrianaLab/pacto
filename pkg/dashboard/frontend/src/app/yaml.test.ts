@@ -14,6 +14,10 @@ describe('parseYaml', () => {
   it('reads back what toYaml writes', () => expect(parseYaml(toYaml(doc))).toEqual(doc));
   it('reads comments, single quotes, flow lists and a list at its key\'s indent', () =>
     expect(parseYaml("# head\nname: 'it''s' # why\npath: [test, prod]\nsteps:\n- a\n- b: 1\n  c: x # c\n")).toEqual({ name: "it's", path: ['test', 'prod'], steps: ['a', { b: 1, c: 'x' }] }));
+  it('reads a flow map nested with flow lists, as a golden path writes its values (#452)', () =>
+    expect(parseYaml("values: {class: small, version: \"17\", ingest: {route: r, allow: [payments/cart, 'a, b']}, ref: oci://x@sha256:00, none: []}\n")).toEqual({ values: { class: 'small', version: '17', ingest: { route: 'r', allow: ['payments/cart', 'a, b'] }, ref: 'oci://x@sha256:00', none: [] } }));
+  it('reads a list of flow maps', () => expect(parseYaml('outputs:\n  - {path: endpoints.otlp, required: true}\n  - [a, b]\n')).toEqual({ outputs: [{ path: 'endpoints.otlp', required: true }, ['a', 'b']] }));
+  it('names a flow map it cannot read', () => { expect(() => parseYaml('a: {b: 1')).toThrow(/unterminated map/); expect(() => parseYaml('a: [1] x')).toThrow(/text after the list/); });
   it('keeps a value with a colon and no space as text', () => expect(parseYaml('start:\n  - oci://ghcr.io/a@sha256:00')).toEqual({ start: ['oci://ghcr.io/a@sha256:00'] }));
   it('names the line it cannot read', () => {
     expect(() => parseYaml('a: 1\nb\n')).toThrow(YamlError);

@@ -267,8 +267,12 @@ func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 	var g blockGetFlags
 	cmd := &cobra.Command{
 		Use:   "get <oci://repo:version@digest | kind/name>",
-		Short: "Read one published block: its kind, parameters, outputs, requirements and setup steps",
-		Long: `Reads one published block. --detail schema explains its fields instead, from
+		Short: "Read one published block: its kind, parameters, outputs, requirements, setup steps, needs and serves",
+		Long: `Reads one published block: its kind, parameters, outputs, requirements and
+setup steps, the needs of its schema (each sibling configuration it needs, by
+path and offering) and what its interface serves (each name with its protocol,
+port, the need that routes it and the path of its allow list). --detail schema
+explains its fields instead, from
 its kind's schema at the block's exact version: each field's type, enum,
 bounds, default, description, deprecation, whether it is required, the field
 a parameter binds to and the reference page its schema source declares
@@ -328,7 +332,7 @@ no registry, the same on pacto_block_get.`,
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), string(block.InputSchema(b)))
 				return err
 			}
-			view := app.BlockDetail(b, idx.Providers)
+			view := app.BlockDetail(b, idx.Providers).WithSummary(k.NeedsAndServes(cmd.Context(), b))
 			if blockJSON(v, g.output) {
 				return printJSON(cmd, view)
 			}
@@ -549,6 +553,12 @@ func printBlock(w io.Writer, b blockView) {
 	}
 	if len(b.Setup) > 0 {
 		_, _ = fmt.Fprintf(w, "  setup steps: %s\n", strings.Join(b.Setup, ", "))
+	}
+	for _, n := range b.Needs {
+		_, _ = fmt.Fprintf(w, "  needs %s at %s\n", n.Offering, n.Path)
+	}
+	for _, sv := range b.Serves {
+		_, _ = fmt.Fprintf(w, "  serves %s (%s %d)\n", sv.Name, cmp.Or(sv.Protocol, "tcp"), sv.Port)
 	}
 }
 

@@ -13,6 +13,10 @@ Fixtures for the environment-offerings scenarios (`tests/acceptance/kind/scenari
   is created and never reads Ready.
 - `environment-cloud/`: the offering contract of that XRD, published and
   accepted as any offering.
+- `environment-existing.yaml` and `environment-existing/`: an environment
+  offering that adopts a cluster which already runs (composable-blocks' member
+  kind cluster as environment `qa`). Its Composition `existing-cluster` reads
+  Ready at once and reports the uid, issuer and issuer CA its values name.
 - `crossplane-compose-vcluster.yaml`: the kinds the starter vcluster
   Compositions compose, granted to Crossplane by the platform team.
 - `kind.yaml`: the scenario's cluster, a control plane and a worker, so the

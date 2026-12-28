@@ -69,10 +69,10 @@ func TestBoundsChargedBeforeCompile(t *testing.T) {
 }
 
 // TestOfferingSchemaRules: an offering's own schema is judged with the
-// plan's codes, one error per open schema and per bad default; a service
-// that offers nothing, a configuration with no schema, a file that is no
-// JSON and a schema past the bounds (the cross-field stage's) are not
-// judged here.
+// plan's codes, one error per open schema and per bad default, and a
+// configuration with a ref is OfferingClaimsDirectly; a service that
+// offers nothing, a file that is no JSON and a schema past the bounds (the
+// cross-field stage's) are not judged here.
 func TestOfferingSchemaRules(t *testing.T) {
 	c, fsys := offeringWith(t, map[string]any{"type": "object", "properties": map[string]any{
 		"a": map[string]any{"type": "integer", "maximum": 1, "default": 2},
@@ -80,7 +80,7 @@ func TestOfferingSchemaRules(t *testing.T) {
 	}})
 	c.Configurations = append(c.Configurations, contract.Configuration{Name: "refd", Ref: "oci://reg.example/x:1.0.0"})
 	r := OfferingSchemaRules(c, fsys)
-	want := []string{"OfferingSchemaOpen", "DefaultOutOfRange", "DefaultOutOfRange"}
+	want := []string{"OfferingSchemaOpen", "DefaultOutOfRange", "DefaultOutOfRange", "OfferingClaimsDirectly"}
 	if got := codesOf(r); strings.Join(got, ",") != strings.Join(want, ",") || r.Errors[1].Path != "configurations[0].schema" ||
 		!strings.HasPrefix(r.Errors[1].Message, "the default at schema.properties.a of the parameter schema schema.json is outside its own field. Next: ") {
 		t.Fatalf("got %+v", r.Errors)
@@ -109,7 +109,7 @@ func TestOfferingSchemaRules(t *testing.T) {
 		t.Fatalf("past the bounds: %+v", r.Errors)
 	}
 	fsys["schema.json"] = &fstest.MapFile{Data: []byte("{not json")}
-	if r := OfferingSchemaRules(c, fsys); len(r.Errors) != 0 {
+	if r := OfferingSchemaRules(c, fsys); len(r.Errors) != 1 || r.Errors[0].Code != "OfferingClaimsDirectly" {
 		t.Fatalf("not JSON: %+v", r.Errors)
 	}
 	cross = ValidationResult{}

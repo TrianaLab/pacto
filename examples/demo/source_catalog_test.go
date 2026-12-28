@@ -48,7 +48,7 @@ func TestDemoOfferingImplementsTheCatalogInterface(t *testing.T) {
 }
 
 // assertCatalogRows: the catalog lists the postgresql interface and its two
-// adapters, and every other starter interface and adapter (17 and 23).
+// adapters, and every other starter interface and adapter (18 and 24).
 func assertCatalogRows(t *testing.T, q *fleet.Query) {
 	t.Helper()
 	rows, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindInterface, fleet.KindAdapter}})
@@ -59,8 +59,8 @@ func assertCatalogRows(t *testing.T, q *fleet.Query) {
 	for _, r := range rows.Entities {
 		kinds[r.Kind]++
 	}
-	if kinds[fleet.KindInterface] != 17 || kinds[fleet.KindAdapter] != 23 {
-		t.Errorf("catalog rows = %v, want 17 interfaces and 23 adapters", kinds)
+	if kinds[fleet.KindInterface] != 18 || kinds[fleet.KindAdapter] != 24 {
+		t.Errorf("catalog rows = %v, want 18 interfaces and 24 adapters", kinds)
 	}
 }
 

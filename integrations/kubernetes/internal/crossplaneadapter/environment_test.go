@@ -91,6 +91,17 @@ func TestClusterOfReadsInterfaceV1(t *testing.T) {
 	}
 }
 
+// TestClusterOfReadsTheIssuerCA: the optional issuer CA is read when the
+// composite reports it.
+func TestClusterOfReadsTheIssuerCA(t *testing.T) {
+	u := &unstructured.Unstructured{Object: map[string]any{}}
+	withCluster(u, "4b2a-uid", "https://oidc.pr-482.example", "member-1")
+	_ = unstructured.SetNestedField(u.Object, "PEM", "status", "cluster", "issuerCA")
+	if got, _ := clusterOf(u, "pacto-env-pr-482", "pr-482"); got == nil || got.IssuerCA != "PEM" {
+		t.Fatalf("cluster = %+v, want issuer CA PEM", got)
+	}
+}
+
 func TestClusterOfMissingKeyIsMismatch(t *testing.T) {
 	u := &unstructured.Unstructured{Object: map[string]any{}}
 	withCluster(u, "4b2a-uid", "https://oidc.pr-482.example", "")

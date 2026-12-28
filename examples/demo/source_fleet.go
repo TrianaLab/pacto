@@ -231,6 +231,9 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 		col.Revisions = append(col.Revisions, r)
 		byRef[r.ResolvedRef] = r.Bundle
 	}
+	// the observability stacks and their collectors (source_obs_stacks.go)
+	obs := obsRevisions(byRef)
+	addRevisions(col, byRef, obs...)
 	withTabExceptions(col.Revisions, excepted)
 	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
 
@@ -282,7 +285,7 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 		Cluster:      prodCluster,
 		Providers:    []fleet.Provider{crdRow, demoKernelEgressRow()},
 		Targets:      targets,
-		Provisioning: append(append(append(demoProvisioning(src), orgProvisioning()...), demoManagedProvisioning(src), withExpiry(demoAdapterProvisioning(src)), demoPreviewProvisioning(preview, vcluster)), ready...),
+		Provisioning: append(append(append(demoProvisioning(src), orgProvisioning()...), demoManagedProvisioning(src), withExpiry(demoAdapterProvisioning(src)), demoPreviewProvisioning(preview, vcluster)), append(obsProvisioning(obs[2]), ready...)...),
 		Extensions:   demoExtensionRecords(src),
 		Usage:        demoUsage(src),
 		ExternalUses: demoExternalUses(demoNow()),

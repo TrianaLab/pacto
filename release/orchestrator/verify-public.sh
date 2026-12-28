@@ -28,7 +28,9 @@ units_dir="${1:?usage: verify-public.sh <units-dir>}"
 # catalog/adapters/<interface>/), each created private like any other: list them from the
 # pack's source, catalog/starter/catalog.yaml, the file the pack is built from.
 # The upstream charts it mirrors (release/mirror/<chart>) live under
-# <coordinate's parent>/mirror/ and are pulled anonymously by Flux too.
+# <coordinate's parent>/mirror/ and are pulled anonymously by Flux too; the
+# OCI charts it copies (catalog/starter/charts.yaml) live where each entry's
+# mirror names and are pulled anonymously by provider-helm.
 entry_repos() {
   local base="${1%/*}/catalog"
   yq -r '.entries[] | [.kind, .name, .interface // "", .adapter // ""] | @tsv' "$(dirname "$0")/../../catalog/starter/catalog.yaml" |
@@ -44,6 +46,7 @@ entry_repos() {
   for dir in "$(dirname "$0")"/../mirror/*/; do
     echo "${1%/*}/mirror/$(basename "$dir")"
   done
+  yq -r '.charts[].mirror' "$(dirname "$0")/../../catalog/starter/charts.yaml" | sed 's|^oci://||'
 }
 
 # check <unit> <coordinate>: is the repository anonymously readable?

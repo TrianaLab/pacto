@@ -139,7 +139,7 @@ kubectl -n argocd patch deployment argocd-repo-server \
   --patch-file argocd-repo-server-pacto-patch.yaml
 ```
 
-`tests/acceptance/gitopsplugin` and `tests/acceptance/kind/gitops-argocd-sync.sh`
+`tests/acceptance/gitopsplugin` and `tests/acceptance/kind/scenarios/gitops-argocd-sync.yaml`
 run **that exact script**.
 
 ### Point it at your clusters

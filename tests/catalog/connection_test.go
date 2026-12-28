@@ -92,7 +92,8 @@ func compositionsWriteSecret(t *testing.T, name, dir, secret string, keys []stri
 		case composes && (!strings.Contains(text, suffix) ||
 			slices.ContainsFunc(keys, func(k string) bool { return !strings.Contains(text, k) })):
 			t.Errorf("adapter %s: %s writes no Secret %s holding %v", name, f, secret, keys)
-		case !composes && !strings.Contains(text, "secretName: {{ $name }}"+suffix):
+		// CloudNativePG's Cluster name ($cluster) is the XR name cut to its 50 characters.
+		case !composes && !strings.Contains(text, "secretName: {{ $name }}"+suffix) && !strings.Contains(text, "secretName: {{ $cluster }}"+suffix):
 			t.Errorf("adapter %s: %s reports no Secret %s on the composite's status", name, f, secret)
 		}
 	}

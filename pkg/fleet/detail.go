@@ -440,10 +440,16 @@ type ServiceDetailData struct {
 	// services are absent from Dependents and from graph traversal; a shared
 	// configuration or policy service would otherwise never list its consumers.
 	ReferencedBy RefPreview `json:"referencedBy"`
-	// RoutesBehind are the routes a gateway service serves: each route
-	// configuration of a service's newest contract whose values.gateway names
-	// this service, sorted by service and route; none for any other service.
-	RoutesBehind  []RouteBehind                `json:"routesBehind,omitempty" doc:"On a gateway service: each route configuration of a service's newest contract that names it as its gateway"`
+	// RoutesBehind are the configurations that send to this service through
+	// a use: on a gateway service, each route of a service's newest
+	// contract that names it as its gateway.
+	RoutesBehind []RouteBehind `json:"routesBehind,omitempty" doc:"Each configuration of a service's newest contract that sends to this service through a use: on a gateway service, the routes that name it as their gateway"`
+	// SendsHere are the services whose newest revision uses this one, with
+	// the environment, cluster, tenant and admitted state of each.
+	// Parts is how the configurations of the newest revision fold under
+	// their heads, and the required needs left empty.
+	Parts         *ServiceParts                `json:"parts,omitempty" doc:"How the configurations of the newest revision fold, as every drawing says it: each head with its parts, each part two heads share and each required need left empty"`
+	SendsHere     []UseConsumer                `json:"sendsHere,omitempty" doc:"Each service whose newest revision uses this one through a use, with the environment and cluster it runs in, the tenant its allow entry maps it to and whether it is admitted (absent when unknown)"`
 	Relationships RelationshipsPreview         `json:"relationships"`
 	Findings      AttributedFindingsPreview    `json:"findings"`
 	Evidence      EvidencePreview              `json:"evidence"`
@@ -494,6 +500,13 @@ type TemplateDetail struct {
 	// ByRevision counts the created services the view shows per revision
 	// they came from, oldest version first.
 	ByRevision []RevisionUsage `json:"byRevision,omitempty" doc:"The created services this view shows per golden path revision they came from, oldest version first"`
+	// CreatedBehind is, by the key of each CreatedServices item, how far
+	// that service is behind the newest revision: only items that are
+	// behind, so it is bounded by the preview.
+	// Rows are what the golden path needs and the services created from it,
+	// in the words its card and page say (templateRows).
+	Rows          []string                 `json:"rows,omitempty" doc:"What it needs and the services created from it, in the words its card and page say"`
+	CreatedBehind map[string]*OriginBehind `json:"createdBehind,omitempty" doc:"Behind: the created services of this preview that came from an older golden path revision than the newest in the view, by service key, each with the version it came from and the upgrade command"`
 	// Signature is the newest revision's signature check, nil when no source
 	// that read it checks signatures (not checked). SignatureNote says what a
 	// check proves: the signer is the one the golden path's own contract
@@ -1586,6 +1599,8 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		HiddenProviders:    q.hiddenResourceProviders(s.Key),
 		HiddenDependents:   s.HiddenDependents,
 		RoutesBehind:       routesBehind(q.snap, s),
+		SendsHere:          q.useConsumersOf(s),
+		Parts:              serviceStack(servicePartsOf(q.snap, NewestRevision(q.snap, s, func(r *ContractRevision) bool { return r.Contract != nil })), consumed, cfgs.Items),
 		DependentsStatus:   q.statusTally(view.Dependents),
 		ReferencedBy:       refPreview(q.referencingServices(s.Key)),
 		Findings:           attributedTargetFindingsPreview(view.Targets),

@@ -170,6 +170,14 @@ spec:
             {{- if include "pacto-operator.crossplaneAdapter" . }}
             - --evidence-url=http://pacto-evidence.{{ .Release.Namespace }}.svc:8686
             {{- end }}
+            {{- /* Another cluster's reports are verified here, under delivery.evidenceTrust. */}}
+            {{- range .Values.delivery.evidenceURLs }}
+            - --remote-evidence-url={{ . }}
+            {{- end }}
+            {{- if .Values.delivery.evidenceURLs }}
+            {{- $trust := required "delivery.evidenceURLs needs delivery.evidenceTrust.existingSecret: the promoter verifies every report under it" .Values.delivery.evidenceTrust.existingSecret }}
+            - --evidence-trust=/etc/pacto/evidence-trust{{ with .Values.delivery.evidenceTrust.configKey }}/{{ . }}{{ end }}
+            {{- end }}
             {{- with .Values.controller.adapterSilence }}
             - --adapter-silence={{ . }}
             {{- end }}
@@ -258,6 +266,11 @@ spec:
               mountPath: /etc/pacto/ca
               readOnly: true
             {{- end }}
+            {{- if .Values.delivery.evidenceURLs }}
+            - name: evidence-trust
+              mountPath: /etc/pacto/evidence-trust
+              readOnly: true
+            {{- end }}
       volumes:
         {{- if .Values.delivery.promoter.upstreamTrust }}
         - name: upstream-trust
@@ -312,6 +325,11 @@ spec:
               - key: {{ .key }}
                 path: {{ .key }}
         {{- end }}
+        {{- end }}
+        {{- if .Values.delivery.evidenceURLs }}
+        - name: evidence-trust
+          secret:
+            secretName: {{ .Values.delivery.evidenceTrust.existingSecret }}
         {{- end }}
       {{- with include "pacto-operator.scheduling" .Values.delivery | trim }}
       {{- . | nindent 6 }}

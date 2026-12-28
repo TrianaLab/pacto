@@ -11,7 +11,7 @@ import { builderHref } from '../../kit/doors.ts';
 import { releaseOf } from '../previews.ts';
 import { readEnvironments } from './fleet.ts';
 import { historyOf } from './changes.ts';
-import { pageRevision, loadIso, securityOf, detail, type Revs } from './entity.ts';
+import { pageRevision, loadIso, offeringOfRef, securityOf, detail, type Revs } from './entity.ts';
 import { withQ, localStamp, plural, andList, tzLabel } from '../../kit/kit.ts';
 import { A } from '../../palette.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
@@ -29,7 +29,6 @@ export type Backups = Awaited<ReturnType<typeof api.fleetBackups>>;
 // values name another configuration: a backup, a certificate), shown on it and never as a use of its own (r4 C12)
 export type DataBox = { name: string; offering: string; envs: string[]; backups: Backups | null; env?: string; blocked?: Record<string, string>; attached?: { name: string; offering: string }[]; status?: RequestStatus | null; nd?: Record<string, { version: string; added?: string }> };
 // the offering a configuration ref names: the last path segment of its repository
-export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
 
 // The configurations of a service's published revision (pageRevision), each with the offering it claims; null when Pacto could not read it
 // uses: the other configurations its values name (an attachment: a backup policy on a database, a certificate on a route)

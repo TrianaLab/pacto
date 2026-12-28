@@ -26,7 +26,7 @@ import (
 // RouteServesNoEnvironment already says answers nowhere is said once, by
 // that note. Then the notes on the blocks the change adds or changes
 // (reviewNotes).
-func (k *Kernel) prerequisites(ctx context.Context, p *Plan, gw gatewayRead) {
+func (k *Kernel) prerequisites(ctx context.Context, p *Plan, gw useRead) {
 	if p.Kind != KindService || removes(p.Change) {
 		return
 	}

@@ -36,10 +36,11 @@
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import { BUILD_GOALS, doorOf } from '../../kit/vocab.ts';
+  import { BUILD_GOALS, COMBINE, doorOf } from '../../kit/vocab.ts';
   import CfStepper from './CfStepper.svelte';
   import CfOther, { type CfOtherRail } from './CfOther.svelte';
   import KdHist from '../offerings/KdHist.svelte';
+  import Combined from './Combined.svelte';
   import AvailEdit from './AvailEdit.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
   import { plural, fmt, orList, q, localTime, stepDownHref } from '../../kit/kit.ts';
@@ -51,6 +52,8 @@
   let { goal, step, use = '', cat = null, releases = null, teams = null, map = null, registry = '' }: Props = $props();
   const [k, label, what, kind] = $derived(goal);
   const builds = $derived(CF_KINDS.includes(k));
+  // From blocks you combined (?tab=combined): the selection the service builder kept becomes one block (Combined.svelte)
+  const combined = $derived(builds && q().get('tab') === 'combined');
   // R9-25 (RC67): the steps' names, from what each collects for this kind
   const STEPS = $derived(cfSteps(k));
   // the door this flow sits behind (Build has three doors): its crumb, so the way back is the door it was opened from
@@ -350,7 +353,9 @@
 <div class="cf-wrap" oninput={input} onchange={input} onclick={(e) => { if ((e.target as Element).closest('button')) input(); }}><div class="cf cf-form" data-cfstep={published ? 5 : at} data-cfdeclared={nc.result.of('') || nc.refusals === null ? undefined : String(nc.at('name')[0]?.code === 'NameTaken')}>
 <!-- R5-04 (RC50): once published, the result is ChangeFlow's (step4 below), named from the planned change -->
 {#if published}<h2 id="cf-h" tabindex="-1">Result</h2>{/if}
-{#if !published}
+{#if combined}
+  <Combined />
+{:else if !published}
   <CfStepper goal={k} step={at} />
   {#if backed || gated}<p class="callout info cf-gatenote" role="status">{k === 'offer' ? 'Pick what to offer first: the choices, where it is available and the review follow from it.' : 'Pick a template first: the choices and the review follow from it.'}</p>{/if}
   {#if !builds}
@@ -371,12 +376,14 @@
             {:else}<div id="cf-own-r" class="cf-own-ok"><p><span class="g g-ok" aria-hidden="true">✓</span> Read {x.says}. The plan checks that it exists and comes from a trusted source.</p><button type="button" class="btn primary" data-cfuseown="1" onclick={() => pick(x)}>Use this chart</button></div>{/if}
           {:else if mode === 'build'}<div id="cf-own-r" data-cfbuild="1">{#if creatable.length}<p class="more">What your clusters can create (the kinds a producer such as Crossplane defines) is offered from The catalog, each on its own page.</p><div class="actions"><a class="btn primary" href={BRING_IN} data-cfbuildgo="bring-in">Bring in what you already run</a></div>
             {:else}<p class="callout info">{cat ? 'Pacto reads nothing your clusters can create yet.' : 'What your clusters can create is unknown: Pacto could not read it.'} A producer, such as Crossplane, defines the kinds of resources a cluster can create; install one and its kinds show in The catalog.</p><div class="actions"><a class="btn" href="#/build/catalog?import=producer" data-cfbuildgo="producer">Install a producer</a>{#if tabs.includes('found')}<button type="button" class="btn" data-cfown-found onclick={() => (d.tab = 'found')}>Pick one Pacto found</button>{/if}{#if ifacePicks.length}<button type="button" class="btn" data-cfbuildgo="iface" onclick={() => (d.tab = 'iface')}>Build it from an interface</button>{/if}</div>{/if}</div>{/if}
+          <p class="more" data-cfcombine="1">Made of blocks your services already use? <a href={COMBINE.h}>From blocks you combined</a>: a database, a bucket and a login together, as one block teams request.</p>
           <p class="more cf-ask">Not sure which to pick? <AgentPrompt spec={ownSpec} /></p></section>
       {:else if d.tab === 'own'}
         <p class="more" data-cfgpown="1">A golden path starts from a template: a starter repository, kept in a portal such as Backstage, with the files and settings every new service begins with. Point to one your portal holds.</p>
         <label class="fld"><span>Where the template lives</span><input data-cff="gpRef" data-cfownref="1" bind:value={d.ownRef} placeholder="default/springboot-service" autocomplete="off" spellcheck="false" aria-describedby="cf-own-r" aria-invalid={pc.invalid('pick')}></label>
         <p class="more" id="cf-own-r">A template your catalog holds, as namespace/name: Pacto reads it when it plans.</p>
         <div class="actions"><Act action="local" class="btn" data-cfuseown="1" why={d.ownRef.trim() ? '' : 'Type where the template is first.'} onclick={() => { pick(cfOwnPick(d.ownRef.trim())); requestAnimationFrame(() => document.getElementById('cf-ph')?.focus()); }}>Use this template</Act></div>
+        <p class="more" data-cfgpcombine="1"><a href={COMBINE.h}>Start from what you built</a>: the blocks one of your services uses, as one golden path new services start from.</p>
         <p class="more" data-cfgpnone="1">No template yet? {#if tabs.includes('starter')}<button type="button" class="linkb" data-cfgpgo="starter" onclick={() => (d.tab = 'starter')}>Start from a starter</button> Pacto ships, or {/if}<a href="#/sources/connect?step=1" data-cfgpgo="portal">{tabs.includes('starter') ? 'connect' : 'Connect'} your portal</a> so Pacto finds its templates. <a href={docsAt('golden-paths.md')} target="_blank" rel="noopener">How golden paths work</a></p>
       {:else if d.tab === 'iface' && k === 'offer'}
         <p class="more">Build it from an interface: teams ask for the same thing on every platform, and you pick the adapter each environment uses.</p>
@@ -420,7 +427,7 @@
 {/if}
 {#if published && builds}{@render step4()}{/if}
 </div>
-{#if builds && !published}
+{#if builds && !published && !combined}
   <button type="button" class="cf-sheet-btn" data-cfsheet="1" aria-expanded={sheet} aria-controls="cf-rail" onclick={() => setSheet(true)}>{d.name || kw} · {bad.length ? 'to do' : '✓ every check passes'}</button>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
     <section class="cf-p"><h2 class="h4">Teams will see</h2><div class="cf-cat"><b>{d.name || (k === 'offer' ? 'Your offering' : 'Your template')}</b> <span class="more">{d.version}</span><p>{d.pick?.src === 'iface' ? `Teams request ${d.name || 'it'} through the ${d.pick.title || d.pick.id} interface.` : d.pick ? d.pick.says : k === 'offer' ? 'Pick what to offer.' : 'Pick a template.'}</p>{#if d.pick?.params.length}<p class="more">Teams choose: {d.pick.params.join(', ')}</p>{/if}</div></section>

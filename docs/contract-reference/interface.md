@@ -44,6 +44,7 @@ configurations:
 | `conditions` | string list | Yes | The conditions every adapter reports; `Ready` is always one |
 | `creates[]` | object list | Yes | The `group`, and optionally the `kind`, any adapter may compose: the ceiling of each adapter's own `creates` |
 | `network` | object | No | The `port` a consumer reaches every adapter on, and its `protocol` (`TCP`, the default, `UDP` or `SCTP`). An adapter's `outputs.endpoint` that names no port takes this one; see [Allow only the traffic contracts declare](../network-policies.md) |
+| `serves[]` | object list | No | What the interface offers to other services, at most 8 entries: the `name` a use names with `x-pacto-service`, its `protocol` (`http` or `grpc`), the `port` of the Kubernetes Service an adapter composes for it, the core path of the need that names its `route` and `allow`, the core path of the list of services that may use it or `any`. An entry with no `allow` serves only its own service. See [Serves](#serves) |
 | `attaches` | object | No | What a configuration of the interface attaches to: `to`, a list of target interface names, families or the reserved `service` and `environment`, and `hint`, the one of `to` a canvas offers first. See [Attachments](#attachments) |
 
 ### Category and family
@@ -80,7 +81,8 @@ when it breaks one of these rules:
   adapter keys. The core never describes their content.
 - Every property carries `x-pacto-tier` and is listed in `required` or
   carries a `default`. A property that names another configuration
-  (`x-pacto-dependency`), a gateway service (`x-pacto-service`) or one of
+  (`x-pacto-dependency`), another service by what it serves
+  (`x-pacto-service`) or one of
   the consumer's interfaces (`x-pacto-interface`) needs neither: absent, it
   names none.
 - No property carries `x-pacto-owner`.
@@ -91,6 +93,22 @@ when it breaks one of these rules:
 
 The interface also carries the guarantees every adapter owes: `state`,
 `readiness` claims, `x-pacto-restore` in the core and `interfaces[].guarantees`.
+
+### Serves
+
+An interface lists in `serves` each name another service may use. The
+`gateway` interface serves `gateway` to any service:
+
+```yaml
+interface:
+  serves:
+    - {name: gateway, protocol: http, port: 443, allow: any}
+```
+
+`pacto check` refuses an entry with `InterfaceInvalid` when its name is
+served twice, when its `route` names no need (`x-pacto-dependency`) of the
+core, or when its `allow` is neither `any` nor the path of a list of strings
+whose items `pattern` refuses `*`.
 
 ### Attachments
 
@@ -142,8 +160,10 @@ The schema refuses a contract that carries both `interface` and
 ### Changes
 
 [`pacto diff`](diff.md) classifies these changes as breaking: an output key,
-a required status path, a condition or a `creates` entry removed, a required
-status path added, the kind or group changed and the adapter key renamed. An
-optional status path added is a minor change. Between two revisions of an
+a required status path, a condition, a `creates` entry or a `serves` name
+removed, a required status path added, the kind or group changed and the adapter key renamed. An
+optional status path added and a `serves` name added are minor changes; a
+`serves` entry whose protocol, port, route or allow changed is potentially
+breaking. Between two revisions of an
 interface, a readiness claim removed and a lower `dataCriticality` are
 breaking too, and so is a restore the core no longer offers in any schema.

@@ -816,7 +816,7 @@ func blockDetail(ctx context.Context, bm *BlockMode, req *mcpsdk.CallToolRequest
 	case "suite":
 		return map[string]any{"ref": ref, "suite": b.Suite}, nil
 	}
-	return app.BlockDetail(b, idx.Providers), nil
+	return app.BlockDetail(b, idx.Providers).WithSummary(bm.Kernel.NeedsAndServes(ctx, b)), nil
 }
 
 // pagedDetail says detail d pages with cursor and page_size.

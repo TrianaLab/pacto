@@ -19,7 +19,7 @@
   import ImportCanonical from './ImportCanonical.svelte';
   import MapReview from './MapReview.svelte';
   import CanonEdit from './CanonEdit.svelte';
-  import { doorOf, INSTALL_PRODUCER } from '../../kit/vocab.ts';
+  import { doorOf, INSTALL_PRODUCER, COMBINE } from '../../kit/vocab.ts';
   import { cfHref, cfAcceptHref, STARTER_SRC, STARTER_LABEL, fromStarter, readMap,  type PlatformMap } from '../../data/builder/reads.ts';
   import { catalogParts, waitingOf, foundItems, FOUND_KIND_SAID, type FoundItem } from '../../data/builder/catalog.ts';
   import { foundSaid } from '../../data/flows/found.ts';
@@ -27,7 +27,7 @@
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import Empty from '../../kit/Empty.svelte';
   import type { Component } from 'svelte';
-  import { offeringFacts, type Catalog } from '../../data/builder/reads.ts';
+  import { offeringFacts, offeringRowsOf, goldenRowsOf, rowsRead, type Catalog } from '../../data/builder/reads.ts';
   import OfferingCount from '../../kit/OfferingCount.svelte';
   import type { Iface } from '../../data/builder/reads.ts';
   import { hrefFor, type Route } from '../../router.ts';
@@ -78,6 +78,9 @@
   $effect(() => { if (imp && imp !== opened) { opened = imp; requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(`[data-bk-import="${imp}"] button, [data-bk-import="${imp}"] a`); if (el?.tagName === 'BUTTON') el.click(); else { el?.closest('li')?.scrollIntoView?.({ block: 'center' }); el?.focus({ preventScroll: true }); } }); } });
   // ?open=<section> (an old Golden paths address, an anchor) scrolls to that part of the page
   $effect(() => { const o = route.query.get('open'); if (o && cat) requestAnimationFrame(() => document.getElementById(o)?.scrollIntoView?.({ block: 'start' })); });
+  // what each card's block needs and serves (a golden path: what it needs and its stacks), read with the page
+  let rows = $state<Record<string, string[] | null>>({});
+  const rowsOn = (el: HTMLElement, [k, read]: [string, () => Promise<string[] | null>]) => rowsRead(el, read, (r) => (rows[k] = r));
   let map = $state<PlatformMap>(null);
   void readMap().then((m) => (map = m));
 </script>
@@ -86,15 +89,17 @@
 <Crumb parts={imp === 'producer' ? [['Build', '#/build'], [door.t, '#/build/catalog'], ['A producer']] : [['Build', '#/build'], [door.t]]} level={imp === 'producer' ? 5 : undefined} />
 <PageHeader title={door.t}>{#snippet actions()}<Act action={{ owner: PLATFORM, verb: 'request', what: 'a new offering' }} class="btn primary" data-bk-newo="1" href={cfHref('offer', 1)}>Offer to teams</Act><Act action={{ owner: PLATFORM, verb: 'request', what: 'a new golden path' }} class="btn" data-bk-newg="1" href={cfHref('golden-path', 1)}>Save as a golden path</Act>{/snippet}</PageHeader>
 <p class="purpose">What teams can use. Open an offering to see how it is made.</p>
+<!-- the combine door reads as a sentence under the purpose: a third header button wraps and its label sits off center -->
+<p class="more" data-bk-combine-says><a data-bk-combine="1" href={COMBINE.h}>{COMBINE.t}</a>, for example {COMBINE.ex}.</p>
 {#if !cat}<Empty title="Pacto could not read the catalog" why="Its offerings and golden paths are unknown, not none." act={{ label: 'Try again', onclick: () => location.reload() }} />
 {:else}
   {@const OF = offeringFacts()}<section class="sec" aria-labelledby="bk-of"><h2 id="bk-of" class="h4">Offerings <span class="more" {...figAttrs('offerings.all')}><FactFig f={FA} bare /></span></h2><!-- one figure for the section: the heading counts what its sentence below counts (offerings.all, requestable plus not available), as Offerings does --><p class="more" data-off-counts {...figAttrs('offerings.requestable')} data-fig-value={OF.requestable.state === 'known' ? OF.requestable.total : undefined}><OfferingCount all={OF.all} mine={OF.requestable} here={false} /></p>
-    <FactList k="offerings.all" page="bop" label="Offerings" cls="cards bk-offs">{#snippet row(r)}{@const n = entityOfRow(r).name}{@const o = offerOf(r)}<li class="card bk-off" data-bk-off={n}><a href="#/build/offer/{encodeURIComponent(n)}"><b>{n}</b></a>{#if o}<span class="more">{fromStarter(o) ? `from the ${STARTER_LABEL}` : o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span>{:else}<span class="more">open it for what it offers and who publishes it</span>{/if}<span {...figAttrs('offering.consumers', n)} class="more">Used by <FactFig f={fact('offering.consumers', { object: n })} /></span></li>{/snippet}{#snippet none()}<Empty title="No offering yet" why="Teams find what the platform offers here." act={{ label: 'Offer to teams', href: cfHref('offer', 1) }} />{/snippet}</FactList>
+    <FactList k="offerings.all" page="bop" label="Offerings" cls="cards bk-offs">{#snippet row(r)}{@const n = entityOfRow(r).name}{@const o = offerOf(r)}<li class="card bk-off" data-bk-off={n} use:rowsOn={['off:' + n, () => (o ? offeringRowsOf(o) : Promise.resolve(null))]}><a href="#/build/offer/{encodeURIComponent(n)}"><b>{n}</b></a>{#if o}<span class="more">{fromStarter(o) ? `from the ${STARTER_LABEL}` : o.summary || o.src || `published by ${o.pub || 'your platform team'}`}</span>{:else}<span class="more">open it for what it offers and who publishes it</span>{/if}<span {...figAttrs('offering.consumers', n)} class="more">Used by <FactFig f={fact('offering.consumers', { object: n })} /></span>{#each rows['off:' + n] ?? [] as x, i (i)}<span class="more" data-block-row>{x}</span>{/each}</li>{/snippet}{#snippet none()}<Empty title="No offering yet" why="Teams find what the platform offers here." act={{ label: 'Offer to teams', href: cfHref('offer', 1) }} />{/snippet}</FactList>
     {#if DOff.state === 'known' && DOff.total}<h3 class="h4 more" id="bk-wait">Waiting for review <span class="more" {...figAttrs('drafts.pending', 'offering')}><FactFig f={DOff} bare /></span></h3><FactList k="drafts.pending" at={{ object: 'offering' }} page="bwp" label="offerings waiting for review">{#snippet list(rows)}<ul class="rows" aria-labelledby="bk-wait">{#each waits(rows, 'offering') as w (w.n)}<li data-bk-waiting={w.n}><a class="t1" href="#/build/offer/{encodeURIComponent(w.n)}">{w.n}</a><span class="s more">proposed, not published: it {w.why}</span></li>{/each}</ul>{/snippet}</FactList>{/if}
     {#if OF.declared?.state === 'known' && FA.state === 'known' && OF.declared.total > FA.total}<p class="more" {...figAttrs('offerings.declared')}><a href="#/offerings">All <FactFig f={OF.declared} /></a></p>{/if}</section>
   <section class="sec" id="golden" aria-labelledby="bk-gp"><h2 id="bk-gp" class="h4">Golden paths <span class="more" {...figAttrs('catalog.golden')}><FactFig f={GF} bare /></span></h2><p class="more" data-gp-is>{GP_IS}</p>
-    <FactList k="catalog.golden" page="bgp" label="Golden paths" cls="cards bk-gps">{#snippet row(r)}{@const gn = entityOfRow(r).name}<li class="card bk-gp" data-bk-gp={gn}><a href={`#/build/golden-paths/${encodeURIComponent(gn)}`}><b>{gn}</b></a>
-      <FactList k="golden.bundled" at={{ object: gn }} per={12} page="gbp" label="what {gn} bundles" cls="pe-chips">{#snippet row(r)}{@const b = bundleOfRow(r)}<li class="pe-chip"><a class="apv" href="#/build/offer/{encodeURIComponent(b.offering)}">{b.offering}</a></li>{/snippet}{#snippet none()}<span class="more">bundles nothing yet</span>{/snippet}</FactList></li>{/snippet}{#snippet none()}<Empty title="No golden path yet" why="A golden path starts new services from blocks you combined." act={{ label: 'Save as a golden path', href: cfHref('golden-path', 1) }} />{/snippet}</FactList>
+    <FactList k="catalog.golden" page="bgp" label="Golden paths" cls="cards bk-gps">{#snippet row(r)}{@const gn = entityOfRow(r).name}<li class="card bk-gp" data-bk-gp={gn} use:rowsOn={['gp:' + gn, () => goldenRowsOf(entityOfRow(r).key)]}><a href={`#/build/golden-paths/${encodeURIComponent(gn)}`}><b>{gn}</b></a>
+      <FactList k="golden.bundled" at={{ object: gn }} per={12} page="gbp" label="what {gn} bundles" cls="pe-chips">{#snippet row(r)}{@const b = bundleOfRow(r)}<li class="pe-chip"><a class="apv" href="#/build/offer/{encodeURIComponent(b.offering)}">{b.offering}</a></li>{/snippet}{#snippet none()}<span class="more">bundles nothing yet</span>{/snippet}</FactList>{#each rows['gp:' + gn] ?? [] as x, i (i)}<span class="more" data-block-row>{x}</span>{/each}</li>{/snippet}{#snippet none()}<Empty title="No golden path yet" why="A golden path starts new services from blocks you combined." act={{ label: 'Save as a golden path', href: cfHref('golden-path', 1) }} />{/snippet}</FactList>
     <!-- R9-09 (RC03): a golden path proposed waits here, as an offering does, from the one drafts read -->
     {#if DGp.state === 'known' && DGp.total}<h3 class="h4 more" id="bk-wait-gp">Waiting for review <span class="more" {...figAttrs('drafts.pending', 'golden-path')}><FactFig f={DGp} bare /></span></h3><FactList k="drafts.pending" at={{ object: 'golden-path' }} page="bwgp" label="golden paths waiting for review">{#snippet list(rows)}<ul class="rows" aria-labelledby="bk-wait-gp">{#each waits(rows, 'golden-path') as w (w.n)}<li data-bk-waiting-gp={w.n}><a class="t1" href={hrefFor(`/build/golden-paths/${encodeURIComponent(w.n)}`)}>{w.n}</a><span class="s more">proposed, not published: it {w.why}</span></li>{/each}</ul>{/snippet}</FactList>{/if}</section>
   <section class="sec" id="bring-in" aria-labelledby="bk-bi"><h2 id="bk-bi" class="h4">Bring in what you already run</h2>

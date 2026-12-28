@@ -174,6 +174,12 @@ type BlockDetail struct {
 	Install      *block.InstallDetail   `json:"install,omitempty" doc:"With detail install, for a producer: per member, whether it holds it, what installing it takes and its cloud identity, never a credential"`
 	Consumers    *block.ConsumersDetail `json:"consumers,omitempty" doc:"With detail consumers: one page of who uses any revision of the block; one outside your view is counted, never named"`
 	History      *block.HistoryDetail   `json:"history,omitempty" doc:"With detail history: one page of the block's published versions with their digests, newest first"`
+	// Needs and Serves are, in the summary, the sibling configurations the
+	// block's schema needs and the names its interface serves: what a
+	// catalog card lists for any offering, starter or user-made.
+	Needs  []block.Need              `json:"needs,omitempty" doc:"In the summary: each sibling configuration the block's schema needs, by path and offering"`
+	Serves []contract.InterfaceServe `json:"serves,omitempty" doc:"In the summary: each name the block's interface serves, with protocol, port, the need that routes it and the path of its allow list"`
+	Rows   []string                  `json:"rows,omitempty" doc:"In the summary: what it needs and serves, in the words its card and page say (block.SummaryRows)"`
 }
 
 type blockGetOutput struct{ Body BlockDetail }
@@ -378,6 +384,8 @@ type BlockPlan struct {
 	BaseFiles      map[string]string   `json:"baseFiles,omitempty" doc:"With base: that revision's other files, by path, for each path files names: what its review diffs files against"`
 	Changes        []block.FieldChange `json:"changes,omitempty" doc:"With base: every field the change sets against that revision, by dotted path, before and after in plain text, the declarations first, then each file's fields no earlier one named. The one diff every page, dialog and review shows"`
 	Joins          *BlockDraftView     `json:"joins,omitempty" doc:"For POST /api/block/drafts/ask/plan: your open draft on the same block this change joins, so the plan holds both"`
+	Parts          map[string][]string `json:"parts,omitempty" doc:"For a service: each head configuration with the parts its needs name, sorted"`
+	Slots          []block.EmptySlot   `json:"slots,omitempty" doc:"For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it"`
 	Covers         []string            `json:"covers,omitempty" doc:"For a vulnerability exception: the revisions (by version) its record covers, the one scope its review names and the Audit log records"`
 	Scopes         *block.SourceScopes `json:"scopes,omitempty" doc:"For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against"`
 }
@@ -669,7 +677,7 @@ func planChecks(p block.Plan) []block.Note {
 // planView is plan p as the routes answer it, with the ticket that starts
 // the person's signing login.
 func planView(p block.Plan, ticket string) BlockPlan {
-	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Notes: p.Notes, Prerequisites: p.Prerequisites, Grade: p.Grade(), Covers: p.Covers}
+	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Notes: p.Notes, Prerequisites: p.Prerequisites, Grade: p.Grade(), Covers: p.Covers, Parts: p.Parts, Slots: p.Slots}
 	documentDetail(p.Detail, &out)
 	var why []string
 	for _, code := range p.NeedsPerson {
@@ -895,6 +903,8 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		out.Suite = b.Suite
 	case "":
 		out.Setup = idx.Providers
+		out.Needs, out.Serves = k.NeedsAndServes(ctx, b)
+		out.Rows = block.SummaryRows(block.NeedOfferings(out.Needs), out.Serves)
 	}
 	return &blockGetOutput{Body: out}, nil
 }

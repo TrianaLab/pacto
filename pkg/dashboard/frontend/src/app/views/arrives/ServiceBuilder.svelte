@@ -41,8 +41,9 @@
   import SchemaForm, { cronWords, labelOf, inSentence, type JsonSchema, plainRefusal } from '../../kit/SchemaForm.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import { TRY_WORD, NO_PIT, ADD_SEARCH } from '../../kit/vocab.ts';
+  import { COMBINE, TRY_WORD, NO_PIT, ADD_SEARCH } from '../../kit/vocab.ts';
   import ConnectionEnv from './ConnectionEnv.svelte';
+  import AskAccess from '../../kit/AskAccess.svelte';
   import Prereqs from '../../kit/Prereqs.svelte';
   import IsoStage from '../../iso/IsoStage.svelte';
   import { tokensOf, markOf } from '../../iso/geo.ts';
@@ -88,7 +89,7 @@
   import { toastAct, mayNow, may, writeDoor, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
-  import { gwCovered, coveredSchema, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start, refTag } from './canvas.ts';
+  import { gwCovered, coveredSchema, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start, refTag, combinedCanvas, keepCombined } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -657,8 +658,9 @@
   // (once the block is drawn: a published block arrives with the service's revision, after the address is read)
   $effect(() => { const f = qp.get('focus'); const n = f ? c.nodes.find((x) => x.name === f) : undefined; if (!n || focused.has(f!)) return; untrack(() => { focused.add(f!); sel = n.id; }); });
   // Fix on an invalid contract opens the block its first error is about with that field selected (cold test 11 B2): the
-  // field's input in the block's form, or its public address
-  $effect(() => { const k = qp.get('field'), f = qp.get('focus'); if (!k || !f || !sel || once.has(`field:${f}.${k}`)) return; untrack(() => { once.add(`field:${f}.${k}`); void focusField(() => { const side = document.querySelector('.cb-side'); return side?.querySelector<HTMLElement>(`[name="p.${CSS.escape(k)}"]`) ?? (k === 'host' ? side?.querySelector<HTMLElement>('[data-cb-addr] input') : null); }, 100); }); }); /* a deep link waits up to 10 s for the field: a block's form draws once its offering's entries are read, later on a busy host */
+  // field's input in the block's form, or its public address; with ?set=<value> (a service page's empty need, Use
+  // <existing>) the field takes that value, as if typed
+  $effect(() => { const k = qp.get('field'), f = qp.get('focus'); if (!k || !f || !sel || once.has(`field:${f}.${k}`)) return; untrack(() => { once.add(`field:${f}.${k}`); void focusField(() => { const side = document.querySelector('.cb-side'); return side?.querySelector<HTMLElement>(`[name="p.${CSS.escape(k)}"]`) ?? (k === 'host' ? side?.querySelector<HTMLElement>('[data-cb-addr] input') : null); }, 100).then((el) => { const v = qp.get('set'); if (v != null && (el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } }); }); }); /* a deep link waits up to 10 s for the field: a block's form draws once its offering's entries are read, later on a busy host */
   // The doors that open the builder with something to do (one flow for every way to add to a service):
   //   ?add=<offering>   Offerings > Request, and a service page's Add: that offering added to the service, once
   //   ?find=<words>     Add a database: the Add list searched for it
@@ -721,6 +723,8 @@
     const n0 = node(c, sid); if (!n0 || n0.ports !== undefined || isNewN(n0)) { go(); return; }
     void portsOf(me!.name).then((ps) => { const n = node(c, sid); if (!n) return; if (ps && n.ports === undefined) n.ports = ps; go(); });
   }
+  // ?combine=1 (the combine flow's Open the service builder): once a service is drawn, say how to select what to combine
+  $effect(() => { if (qp.get('combine') !== '1' || !me || once.has('combine')) return; untrack(() => { once.add('combine'); say('Shift-click two or more of the blocks this service uses, then choose Combine into one offering in the Add list.'); }); });
   $effect(() => {
     const g = qp.get('gp'); if (!g || me || !cat || once.has('gp:' + g)) return;
     // V02: the start is no draft until the person changes it, so a visit leaves none behind; ?gp= stays in the address
@@ -838,7 +842,7 @@
       const rp = refusedOf(n).length ? undefined : runOf(n), pl = rp && runPlate(rp);
       return { key: id, kind: modelOf(n, offs), name: typed(n), x: p.x, y: p.y, state: pvSt(n) ?? (marks[n.id] && !marks[n.id].ok ? 'attention' : pl ? pl.state : ST(stOf(n))), glyph: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.glyph : GLYPH(stOf(n)), stw: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.stw : STW(stOf(n)), kl: klOf(n), sub: teamOf(n) || undefined,
         act: url ? `Open app: ${url}` : from && from !== id ? (lit?.has(id) ? 'Select to connect it here' : 'This does not take that connection') : n.kind === 'service' && n.id !== me?.id ? `Select it to see how it connects to ${scope}` : `Select to change it. Drag its ring onto another block to connect them${madeHref(n) ? '. Press H for how it is made' : ''}`,
-        sel: sel === id || from === id, halo: !!lit?.has(id), dim: !!lit && !lit.has(id) && from !== id };
+        sel: sel === id || from === id || multi.includes(id), halo: !!lit?.has(id), dim: !!lit && !lit.has(id) && from !== id };
     });
     const pts = ids.map((id) => laid.get(id)!);
     const envAt = { x: Math.min(0, ...pts.map((p) => p.x)) - CELL, y: Math.min(0, ...pts.map((p) => p.y)) - CELL };
@@ -863,6 +867,21 @@
 
   // ── selection, connecting and dragging ──
   let sel = $state('');
+  // Combine (maintainer, 2026-12-17): the blocks Shift-click (or Shift+Enter) picks, which Combine into one building
+  // block hands to the Offer something to teams flow as one block; shift: whether the press that started a click held Shift
+  let multi = $state<string[]>([]);
+  let shift = false;
+  function toggleMulti(id: string) {
+    const n = node(c, id);
+    if (n?.kind !== 'offering') { say('Combine takes the blocks a service uses: Shift-click two or more of them.'); return; }
+    multi = multi.includes(id) ? multi.filter((x) => x !== id) : [...multi, id];
+    say(multi.length >= 2 ? `${n.name} selected too: Combine into one offering makes the selected blocks one block teams can request.` : multi.length ? `${n.name} selected: Shift-click one more block to combine them.` : 'The selection to combine is cleared.');
+  }
+  function combine() {
+    const team = me?.owner || actor().teams[0] || '';
+    keepCombined(scope, combinedCanvas(c, multi, uniqName(c, `${scope}-blocks`), team, me?.domain || teamDomain(team) || ''));
+    location.hash = COMBINE.h;
+  }
   let tab = $state<'settings' | 'produces' | 'live'>('settings');
   let from = $state(''); // the node a connection starts at (pointer or keyboard)
   let dragOff = $state(''); // the offering of a palette item being dragged
@@ -1039,7 +1058,7 @@
     sel = ''; from = ''; choices = null;
   }
   // a click on a model: joins the connection being made, else selects it
-  const pick = (n: INode) => { const id = n.key ?? ''; if (from && from !== id) join(id); else if (id !== 'env') sel = id; return true; };
+  const pick = (n: INode) => { const id = n.key ?? ''; if (shift && !from && id && id !== 'env') { toggleMulti(id); return true; } if (from && from !== id) join(id); else if (id !== 'env') sel = id; return true; };
 
   // ── placing from the palette (drag onto the room or onto a block, or Enter on the item) ──
   let startMenu = $state(false);
@@ -1242,6 +1261,7 @@
   function key(e: KeyboardEvent, nid: string): boolean {
     const step = e.shiftKey ? 3 : 1, arrows: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (arrows[e.key]) { nudge(nid, ...arrows[e.key]); return true; }
+    if (e.key === 'Enter' && e.shiftKey && !from) { toggleMulti(nid); return true; }
     if (e.key === 'Enter' || e.key === ' ') { if (from && from !== nid) join(nid); else if (!from) { from = nid; sel = nid; say(`Connecting from ${node(c, nid)?.name}: Tab to a lit block and press Enter, Esc cancels.`); } return true; }
     if (e.key === 'Escape' && from) { from = ''; say('Cancelled.'); return true; }
     // U28: H on a block steps down to how it is made, the keyboard path of its panel's How is it made?
@@ -1262,7 +1282,7 @@
   function selKey(e: KeyboardEvent) {
     const t = e.target as Element | null;
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="combobox"], [role="listbox"]') || document.querySelector('[aria-modal="true"], dialog[open]')) return;
-    if (e.key === 'Escape' && (from || sel || choices)) { e.preventDefault(); if (from || choices) { from = ''; choices = null; say('Cancelled.'); } else sel = ''; return; }
+    if (e.key === 'Escape' && (from || sel || choices || multi.length)) { e.preventDefault(); if (from || choices) { from = ''; choices = null; say('Cancelled.'); } else if (multi.length) { multi = []; say('The selection to combine is cleared.'); } else sel = ''; return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel && can) { e.preventDefault(); const n = node(c, sel); if (n) removeBlock(n); else dropEdge(sel); }
   }
   // the one way a block is removed (Remove, Delete): with its connections, all brought back by one Undo, and it says so
@@ -1684,6 +1704,9 @@
     <h2 class="h4 cb-palh">Add to {scope || 'the service'}</h2>
     <!-- W04: the reason the palette takes no click stands beside it, never in a hover title -->
     {#if !can}<p class="more" id="cb-cant" data-cb-cant>{drawMay.why}</p>{/if}
+    {#if multi.length >= 2}<div class="cb-combine" role="group" aria-label="Combine" data-cb-combine-box><p class="more">Combine makes the blocks you selected one block teams can request: what you set stays as its defaults, what you left open is what they fill.</p>
+      <button type="button" class="btn primary sm" data-cb-combine="1" onclick={combine}>Combine into one offering</button> <button type="button" class="linkb more" data-cb-combine-clear="1" onclick={() => { multi = []; say('The selection to combine is cleared.'); }}>Clear</button></div>
+    {:else if me}<p class="more" data-cb-combine-hint>Shift-click two or more blocks to combine them into one offering teams can request.</p>{/if}
     <input type="search" class="cb-pq" placeholder={ADD_SEARCH.hint} aria-label={ADD_SEARCH.name} value={pq} bind:this={pqEl} data-cb-pq oninput={(e) => { pq = e.currentTarget.value; requestAnimationFrame(() => { if (plEl) plEl.scrollTop = 0; }); }} />
     {#if pairs === null}<p class="more" data-cb-nopairs="1">What attaches to what is unknown: the kernel still plans and refuses each attachment.</p>{/if}
     {#if me}    <div class="cb-plist" bind:this={plEl}>{#each palGroups as pg (pg.scope)}{@const g = pg.scope}{@const items = pg.rows}{#if pg.rows.length}<details class="cb-grp" style:order={pq.trim() ? Math.min(...items.map((x) => nameRank(x.label, pq))) : null} open={!!pq || openGs.includes(g)} ontoggle={(e) => { if (pq) return; const o = e.currentTarget.open, k = g; if (o !== openGs.includes(k)) openGs = o ? [...openGs, k] : openGs.filter((x) => x !== k); if (o) shown(e.currentTarget); }}><summary class="h4">{g}</summary><ul class="cb-items">{#if g === gwGroup}{#each gwSvcs as x (x.n)}{@render sharedGw(x)}{/each}{/if}{#each items as it (it.key)}{@const o = offs.find((x) => x.n === it.offering)}<li class="cb-pc"><button type="button" class="cb-pi" draggable={can && !it.muted} data-cb-pal={it.key} aria-disabled={it.muted || !can ? 'true' : undefined} data-cb-adds={addKindOf(it, (x) => attachable(x, P))} title={it.muted ? `${it.label} is ${it.muted}` : `${attachTip(it.offering, P) || addSays(addKindOf(it, (x) => attachable(x, P)), scope, it.label)}${dupOf(it) ? ' ' + dupOf(it) : ''}`}
@@ -1696,12 +1719,13 @@
     {#snippet roomTools()}<span class="cb-tools">
       {#if me}<button type="button" class="btn sm cb-tg" aria-pressed={palOpen} data-cb-paltoggle="1" title="Show or hide the list of what you can add" onclick={togglePal}>{#if palOpen}<span aria-hidden="true">✓ </span>{/if}Add list</button>{/if}
       {#if from && node(c, from)?.kind === 'offering' && lit?.has('env')}<button type="button" class="btn sm" data-cb-envdrop="1" onclick={() => join('env')}>Attach to {env}</button>{/if}
+      {#if multi.length >= 2 && !palOpen}<button type="button" class="btn primary sm" data-cb-combine="1" onclick={combine}>Combine into one offering</button>{/if}
       <span class="cb-hsp"></span>
       <button type="button" class="btn sm" data-cb-tidy="1" disabled={!untidy} title="Put every block back in its place" onclick={tidy}>Tidy up</button>
       <button type="button" class="btn sm cb-tg" aria-pressed={sideOpen} data-cb-sidetoggle="1" title="Show or hide the details of what you select" onclick={() => (sideOpen = !sideOpen)}>{#if sideOpen}<span aria-hidden="true">✓ </span>{/if}Details panel</button>
 </span>{/snippet}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="cb-stage" bind:clientWidth={roomW} bind:clientHeight={roomH} data-cb-stage onkeydown={roomKey} onpointerdown={(e) => (press = [e.clientX, e.clientY])} onclick={ground}>
+    <div class="cb-stage" bind:clientWidth={roomW} bind:clientHeight={roomH} data-cb-stage onkeydown={roomKey} onpointerdowncapture={(e) => (shift = e.shiftKey)} onpointerdown={(e) => (press = [e.clientX, e.clientY])} onclick={ground}>
       <IsoStage {build} label={scope ? `${scope} in ${env}` : `Build a service in ${env}`} cls="cb-iso" onPick={pick} edit={isoEdit} tools={roomTools} />
     </div>
     <!-- the status line under the bar says the change is being checked; the bar itself never moves while it plans (r5 C18) -->
@@ -1844,7 +1868,7 @@
             {@const iss = certAns[hostAsk(selN)?.key ?? '']?.issuers ?? []}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i.name)}<li><span class="mono">{i.name}</span>: {i.hint}</li>{/each}</ul>{/if}
           {/if}
         {/if}
-        {#each refusedOf(selN).filter((r) => selN?.kind !== 'service' || !sbField(selN, r.path ?? '')) as r (r.code + r.message)}{@const fld = fieldOf(r)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}{#if fld}{' '}<button type="button" class="btn sm" data-cb-refusedgo={r.path} onclick={() => sideEl?.querySelector<HTMLElement>(fld)?.focus()}>Change it</button>{/if}</p>{/each}
+        {#each refusedOf(selN).filter((r) => selN?.kind !== 'service' || !sbField(selN, r.path ?? '')) as r (r.code + r.message)}{@const fld = fieldOf(r)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}{#if fld}{' '}<button type="button" class="btn sm" data-cb-refusedgo={r.path} onclick={() => sideEl?.querySelector<HTMLElement>(fld)?.focus()}>Change it</button>{/if}</p>{#if r.next?.edit}<AskAccess next={r.next} />{/if}{/each}
       {:else if tab === 'produces' && renderOf(selN).length}
         <ul class="rows" aria-label="Objects it writes">{#each renderOf(selN) as o, i (i)}<li><span class="t1 mono">{o.kind} {o.name}</span></li>{/each}</ul>
         {@const ch = changeOf(selN)}{#if ch.length}<Cli s="pacto block plan {ch[0].kind}/{ch[0].name} --set '{JSON.stringify(ch[0].edit ?? ch[0].start ?? {})}'" mcp="pacto_block_plan {JSON.stringify(ch[0])}" />{/if}

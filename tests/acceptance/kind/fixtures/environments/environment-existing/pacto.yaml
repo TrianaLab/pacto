@@ -1,0 +1,19 @@
+# An environment offering that adopts a cluster which already runs: the
+# environment is the cluster its values name, so its report carries that
+# cluster's uid, issuer and issuer CA like any produced cluster's.
+pactoVersion: "2.6"
+service:
+  name: environment-existing
+  version: 1.0.0
+  offering: environment-existing
+  summary: Clusters that already run, adopted as environments
+  owner:
+    team: platform
+workload: service
+configurations:
+  - name: provisioning
+    schema: configuration/provisioning.schema.json
+    required: true
+capabilities:
+  - type: extension
+    ref: pacto.trianalab.io/cluster

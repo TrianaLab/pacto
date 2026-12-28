@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
@@ -1150,7 +1151,8 @@ func exposeUISlotsOK(slots []ConsumeUISlot, routeRef string) bool {
 func TestConsumeSnippet_ExposeUIAbsent(t *testing.T) {
 	route := svc24("http-route", "1.2.0", "http-route")
 	route.Configurations = []contract.Configuration{{Name: "provisioning", Schema: "r.json", Required: true}}
-	if uiSlots([]byte(`{"properties":{"ui":{"properties":{"route":{"x-pacto-dependency":"http-route"}}}}}`), "s.json") != nil {
+	noExpose := map[string]any{"properties": map[string]any{"ui": map[string]any{"properties": map[string]any{"route": map[string]any{"x-pacto-dependency": "http-route"}}}}}
+	if uiSlots(noExpose, schemax.Slots(noExpose)) != nil {
 		t.Error("ui with no expose has slots")
 	}
 	if sn := snippetFor(t, ociRev("ghcr.io/acme", route, fstest.MapFS{"r.json": {Data: []byte(`{"required":["host"]}`)}})); sn == nil || sn.ExposeUI != nil {

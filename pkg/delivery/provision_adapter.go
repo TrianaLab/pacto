@@ -71,7 +71,7 @@ func bindAdapter(req *request, r validation.ResolvedConfigRef, env string) strin
 	if !read {
 		return "the adapter " + ref + " offering " + req.provider + " binds in " + env + " could not be read"
 	}
-	req.composition, req.ext = ad.Binding.Composition(req.class), ad.Ext
+	req.composition, req.ext, req.extKey = ad.Binding.Composition(req.class), ad.Ext, ad.Key
 	b := ad.Binding
 	if req.binding != nil {
 		b.Outputs.SecretStore = req.binding.Outputs.SecretStore

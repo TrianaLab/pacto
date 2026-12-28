@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -21,6 +22,9 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -296,4 +300,89 @@ func jsonDoc(t *testing.T, path string) map[string]any {
 		t.Fatalf("%s: %v", path, err)
 	}
 	return m
+}
+
+// ResolveBundle serves the starter tree as a configuration resolver does.
+func (ts treeStore) ResolveBundle(ctx context.Context, ref string) (*contract.Bundle, error) {
+	return ts.Pull(ctx, ref)
+}
+
+// stackDir is the observability-stack golden path's folder.
+var stackDir = filepath.Join(tree, "templates", "observability-stack")
+
+// stackPlan is the provision plan of the observability-stack golden path's
+// contract in env, each configuration served by the starter offering of
+// its interface, as a platform map naming the starter offerings resolves
+// it.
+func stackPlan(t *testing.T, env string) delivery.ProvisionPlan {
+	t.Helper()
+	c := bundleDir(t, stackDir)
+	s := source(t)
+	for i, cfg := range c.Configurations {
+		repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(cfg.Ref))
+		for _, e := range entries(s, catalogpack.KindOffering) {
+			if e.Name == filepath.Base(repo) {
+				c.Configurations[i].Ref = contract.OCIScheme + catalogsrc.Repo(catalogsrc.SourceBase, e) + ":" + e.Version
+			}
+		}
+	}
+	fsys := os.DirFS(stackDir)
+	refs, res := validation.ResolveConfigRefs(t.Context(), c, fsys, validation.ConfigRefOptions{Resolver: treeStore{s}})
+	if !res.IsValid() {
+		t.Fatalf("%+v", res.Errors)
+	}
+	rev := delivery.Revision{Digest: "sha256:stack", ContractRef: "oci://reg.example/obs-platform@sha256:stack",
+		Bundle: &contract.Bundle{Contract: c, FS: fsys}, ConfigRefs: refs}
+	// The shared gateway's signed report: the DNS records fill their target
+	// from its address.
+	now := time.Now()
+	snap := &fleet.FleetSnapshot{GeneratedAt: now, Provisioning: []fleet.ProvisioningRecord{{Service: "shared-gateway", Name: "gateway", Kind: "configuration",
+		Environment: env, Verified: true, Outcome: string(evidence.Observed), Phase: string(evidence.PhaseReady), ObservedAt: now, Status: map[string]string{"address": "10.0.0.5"}}}}
+	return delivery.PlanProvision(delivery.ProvisionInput{Environment: env, Namespace: "obs", Service: delivery.ServiceRef{Domain: "platform", Name: "obs-platform"}, To: rev, Snapshot: snap})
+}
+
+// TestObservabilityStackPlansElevenChanges: the stack is 11 changes, under
+// the 20 a plan provisions, and 10 of them are parts of lgtm.
+func TestObservabilityStackPlansElevenChanges(t *testing.T) {
+	for _, env := range []string{"staging", "production"} {
+		p := stackPlan(t, env)
+		parts := 0
+		for _, c := range p.Changes {
+			if c.PartOf == "lgtm" {
+				parts++
+			}
+		}
+		if len(p.Changes) != 11 || parts != 10 || len(p.Unknown) != 0 {
+			t.Fatalf("%s: %d changes, %d parts, unknown %v", env, len(p.Changes), parts, p.Unknown)
+		}
+	}
+}
+
+// TestObservabilityStackHasNoWorkload: a stack service runs nothing of its
+// own and offers no skeleton.
+func TestObservabilityStackHasNoWorkload(t *testing.T) {
+	c := bundleDir(t, stackDir)
+	if c.Workload != "" || len(c.Interfaces) != 0 || len(c.Service.Template.Skeletons) != 0 {
+		t.Fatalf("workload %v, interfaces %v, skeletons %v", c.Workload, c.Interfaces, c.Service.Template.Skeletons)
+	}
+}
+
+// TestObservabilityStackHostsAgree: each route, its certificate and its
+// DNS record keep one host, in the contract and in every environment.
+func TestObservabilityStackHostsAgree(t *testing.T) {
+	c := bundleDir(t, stackDir)
+	schemaOf := func(cfg string) map[string]any {
+		i := slices.IndexFunc(c.Configurations, func(x contract.Configuration) bool { return x.Name == cfg })
+		repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(c.Configurations[i].Ref))
+		return jsonDoc(t, filepath.Join(tree, "interfaces", filepath.Base(repo), "configuration", "provisioning.schema.json"))
+	}
+	envValues := func(e contract.Environment) map[string]any { return yamlDoc(t, filepath.Join(stackDir, e.File)) }
+	if r := validation.HostRefusals(c, schemaOf, envValues); len(r) != 0 {
+		t.Fatalf("%v", r)
+	}
+	// The check sees a disagreement: the test is no tautology.
+	c.Configurations[slices.IndexFunc(c.Configurations, func(x contract.Configuration) bool { return x.Name == "ui-dns" })].Values["name"] = "other.example.io"
+	if r := validation.HostRefusals(c, schemaOf, envValues); len(r) == 0 {
+		t.Fatal("a moved DNS name is not refused")
+	}
 }

@@ -136,6 +136,8 @@ type Refusal struct {
 	// (AgentStep): "" when CLI is safe for an agent as written. Every
 	// setter of CLI keeps it (unified audit R6-17).
 	Agent string `json:"agent,omitempty"`
+	// Next, when set, is the exact call that clears the refusal.
+	Next *Call `json:"next,omitempty"`
 	// Corrected marks CLI and MCP as one corrected call built from the
 	// caller's own arguments (pkg/block CallOf), which every surface
 	// renders as it is (unified audit RC18).
@@ -172,6 +174,24 @@ func (r *Refusal) WithCause(err error) *Refusal {
 		r.Message += ": " + Redact(err.Error())
 	}
 	return r
+}
+
+// Call is the exact call that clears a refusal or fills an empty slot:
+// the draft to plan (a block, kind/name), the value to set on it (a
+// dotted path, = to set, += to append to a list) and the configuration
+// to add first (name=ref). Each is empty when the call needs none.
+type Call struct {
+	Draft                string `json:"draft,omitempty"`
+	Set                  string `json:"set,omitempty"`
+	AddConfigurationRefs string `json:"add_configuration_refs,omitempty"`
+	// Service, Entry and Edit, on an ask for access (UseNotAllowed): the
+	// service whose allow list lacks the entry, the entry, and the whole
+	// block edit that adds it, as JSON (its configuration written again
+	// with the entry appended), so a page proposes it as served, never
+	// parsing Set.
+	Service string `json:"service,omitempty"`
+	Entry   string `json:"entry,omitempty"`
+	Edit    string `json:"edit,omitempty"`
 }
 
 // Error is "path: message", or the message alone when the refusal names no

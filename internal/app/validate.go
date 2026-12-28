@@ -181,8 +181,27 @@ func withBlockChecks(ctx context.Context, stages []validation.Stage, c *contract
 			addNote(inline, perEnv, n, cfg.Name)
 		}
 	}
+	hostChecks(c, fsys, refs, inline)
 	environmentOfferingChecks(ctx, c, refs, perEnv)
 	return stages
+}
+
+// hostChecks adds to st each HostsDisagree of c (validation.HostRefusals)
+// over the offering schemas refs resolved and each environment's file.
+func hostChecks(c *contract.Contract, fsys fs.FS, refs validation.ConfigRefs, st *validation.Stage) {
+	schemaOf := func(name string) map[string]any {
+		doc, _ := validation.OfferingSchema(refs[name])
+		return doc
+	}
+	envValues := func(e contract.Environment) map[string]any {
+		_, values, _ := contract.ReadEnvironmentValues(fsys, e)
+		return values
+	}
+	for _, r := range validation.HostRefusals(c, schemaOf, envValues) {
+		name, field, _ := strings.Cut(strings.TrimPrefix(r.Path, "configurations."), ".")
+		entry, _ := refusal.Lookup(r.Code)
+		addError(st, contract.ValidationError{Path: "configurations[" + name + "]." + field, Code: string(r.Code), Message: r.Message + ". Next: " + entry.Next})
+	}
 }
 
 // environmentOfferingChecks judges, with block.Check, the values each
@@ -262,10 +281,10 @@ func withUnpinnedOfferings(stages []validation.Stage, c *contract.Contract, refs
 }
 
 // withRouteGateways adds to the configuration-refs stage every refusal the
-// plan's gateway check answers for c (block.Kernel.RouteRefusals), such as
-// a route through a gateway the registry does not hold: validate and plan
-// judge a route by the one rule. The registry is the one the route's
-// offering is published under, where its gateway services live. nil refs
+// plan's use check answers for c (block.Kernel.RouteRefusals), such as a
+// route through a gateway the registry does not hold: validate and plan
+// judge a use by the one rule. The registry is the one the first offering
+// with values is published under, where the services its uses name live. nil refs
 // (an earlier stage failed) add nothing.
 func (s *Service) withRouteGateways(ctx context.Context, stages []validation.Stage, c *contract.Contract, raw []byte, refs validation.ConfigRefs) {
 	if refs == nil || s.BundleStore == nil {
@@ -273,7 +292,7 @@ func (s *Service) withRouteGateways(ctx context.Context, stages []validation.Sta
 	}
 	registry := ""
 	for _, cfg := range c.Configurations {
-		if _, ok := cfg.Values[schemax.GatewayProperty].(string); ok && cfg.Ref != "" {
+		if cfg.Ref != "" && len(cfg.Values) > 0 {
 			registry = path.Dir(block.ParseRef(contract.TrimOCIScheme(cfg.Ref)).Repo)
 			break
 		}

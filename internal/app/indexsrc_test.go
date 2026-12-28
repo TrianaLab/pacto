@@ -706,6 +706,22 @@ func TestImpactLocalNewTakesProviderDomain(t *testing.T) {
 	}
 }
 
+// TestImpactLocalNewTakesTheDomainASourceHolds: with no index or target
+// snapshot, a local new revision takes the old ref's domain when a source
+// holds the service there and none in the default domain.
+func TestImpactLocalNewTakesTheDomainASourceHolds(t *testing.T) {
+	t.Parallel()
+	snap := &fleet.FleetSnapshot{Services: map[fleet.ServiceKey]*fleet.ServiceRecord{fleet.NewServiceKeyDomain("ghcr.io/acme/contracts", "ledger"): {}}}
+	o := ImpactOptions{OldPath: "oci://ghcr.io/acme/contracts/ledger:2.3.0", NewPath: "./services/ledger"}
+	if d := o.domain(snap, "ledger"); d != "ghcr.io/acme/contracts" {
+		t.Fatalf("a source holds it there: %q", d)
+	}
+	snap.Services[fleet.NewServiceKeyDomain("", "ledger")] = &fleet.ServiceRecord{}
+	if d := o.domain(snap, "ledger"); d != "" {
+		t.Fatalf("a local source holds it too: %q", d)
+	}
+}
+
 func TestForgedEntryOnlyAddsARevision(t *testing.T) {
 	t.Parallel()
 	e := newIdxEnv(t)

@@ -1,0 +1,724 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: LGTM
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: helm.m.crossplane.io/v1beta1
+              kind: Release
+              name: fixture-grafana
+            - apiVersion: helm.m.crossplane.io/v1beta1
+              kind: Release
+              name: fixture-ingest
+            - apiVersion: helm.m.crossplane.io/v1beta1
+              kind: Release
+              name: fixture-loki
+            - apiVersion: helm.m.crossplane.io/v1beta1
+              kind: Release
+              name: fixture-mimir
+            - apiVersion: helm.m.crossplane.io/v1beta1
+              kind: Release
+              name: fixture-tempo
+            - apiVersion: networking.k8s.io/v1
+              kind: NetworkPolicy
+              name: fixture-backends
+            - apiVersion: networking.k8s.io/v1
+              kind: NetworkPolicy
+              name: fixture-deny
+            - apiVersion: networking.k8s.io/v1
+              kind: NetworkPolicy
+              name: fixture-ingest
+            - apiVersion: networking.k8s.io/v1
+              kind: NetworkPolicy
+              name: fixture-ui
+            - apiVersion: v1
+              kind: Service
+              name: fixture-otlp
+            - apiVersion: v1
+              kind: Service
+              name: fixture-ui
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: Composed
+          status: "True"
+          type: Composed
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: IssuersListed
+          status: "True"
+          type: IngestTrusted
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: grafana, ingest, loki, and 2 more'
+          reason: Creating
+          status: "False"
+          type: Ready
+    endpoints:
+        otlp: https://otlp.conformance.test:443
+        ui: https://grafana.conformance.test
+---
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: Release
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: grafana
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-grafana
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: LGTM
+          name: fixture
+          uid: 18143634-2844-5349-97e3-268fb7f23b4d
+spec:
+    forProvider:
+        chart:
+            url: oci://ghcr.io/trianalab/pacto/catalog/charts/grafana:15.1.0@sha256:28001433c4f9d1811f68a1225b3491556ad4362ce9249406c96903e1767ecfde
+        namespace: fixture
+        skipCRDs: true
+        skipCreateNamespace: true
+        values:
+            datasources:
+                datasources.yaml:
+                    apiVersion: 1
+                    datasources: []
+            env:
+                GF_DATABASE_HOST: $(DB_HOST):$(DB_PORT)
+                GF_DATABASE_TYPE: postgres
+                GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+            envValueFrom:
+                DB_HOST:
+                    secretKeyRef:
+                        key: host
+                        name: fixture-grafana-db-app
+                DB_PORT:
+                    secretKeyRef:
+                        key: port
+                        name: fixture-grafana-db-app
+                GF_DATABASE_NAME:
+                    secretKeyRef:
+                        key: dbname
+                        name: fixture-grafana-db-app
+                GF_DATABASE_PASSWORD:
+                    secretKeyRef:
+                        key: password
+                        name: fixture-grafana-db-app
+                GF_DATABASE_USER:
+                    secretKeyRef:
+                        key: user
+                        name: fixture-grafana-db-app
+            extraConfigmapMounts: []
+            extraInitContainers: []
+            fullnameOverride: fixture-grafana
+            grafana.ini:
+                auth:
+                    disable_login_form: true
+                auth.jwt:
+                    auto_sign_up: true
+                    cookie_name: fixture-web-login-id-token
+                    email_claim: email
+                    enabled: true
+                    expect_claims: '{"iss":"https://idp.conformance.test"}'
+                    header_name: Authorization
+                    jwk_set_url: https://idp.conformance.test/jwks
+                    org_attribute_path: groups
+                    org_mapping: ""
+                    username_claim: email
+                server:
+                    root_url: https://grafana.conformance.test
+            persistence:
+                enabled: false
+            rbac:
+                create: false
+                namespaced: true
+            replicas: 1
+            serviceAccount:
+                create: false
+            testFramework:
+                enabled: false
+---
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: Release
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: ingest
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-ingest
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: LGTM
+          name: fixture
+          uid: 18143634-2844-5349-97e3-268fb7f23b4d
+spec:
+    forProvider:
+        chart:
+            url: oci://ghcr.io/trianalab/pacto/catalog/charts/opentelemetry-collector:0.185.0@sha256:a8bf79ad82d495556b6872dba5c7d8b5f3b390984b996c8b4d01b1326c097f46
+        namespace: fixture
+        skipCRDs: true
+        skipCreateNamespace: true
+        values:
+            clusterRole:
+                create: false
+            config:
+                connectors: {}
+                exporters:
+                    nop: null
+                extensions:
+                    health_check:
+                        endpoint: ${env:MY_POD_IP}:13133
+                processors:
+                    resource/identity:
+                        attributes:
+                            - action: delete
+                              key: pacto.ingest.issuer
+                            - action: delete
+                              key: pacto.ingest.subject
+                            - action: upsert
+                              from_context: auth.membership
+                              key: pacto.ingest.issuer
+                            - action: upsert
+                              from_context: auth.subject
+                              key: pacto.ingest.subject
+                    resource/strip:
+                        attributes:
+                            - action: delete
+                              key: pacto.ingest.issuer
+                            - action: delete
+                              key: pacto.ingest.subject
+                receivers:
+                    jaeger: null
+                    otlp:
+                        protocols:
+                            grpc:
+                                endpoint: ${env:MY_POD_IP}:4317
+                                include_metadata: false
+                            http: null
+                    prometheus: null
+                    zipkin: null
+                service:
+                    extensions:
+                        - health_check
+                    pipelines:
+                        logs:
+                            exporters:
+                                - nop
+                            processors:
+                                - memory_limiter
+                                - resource/identity
+                            receivers:
+                                - otlp
+                        metrics:
+                            exporters:
+                                - nop
+                            processors:
+                                - memory_limiter
+                                - resource/identity
+                            receivers:
+                                - otlp
+                        traces:
+                            exporters:
+                                - nop
+                            processors:
+                                - memory_limiter
+                                - resource/identity
+                            receivers:
+                                - otlp
+            fullnameOverride: fixture-ingest
+            image:
+                repository: otel/opentelemetry-collector-contrib
+            mode: deployment
+            ports:
+                jaeger-compact:
+                    enabled: false
+                jaeger-grpc:
+                    enabled: false
+                jaeger-thrift:
+                    enabled: false
+                metrics:
+                    enabled: false
+                otlp:
+                    enabled: true
+                otlp-http:
+                    enabled: false
+                zipkin:
+                    enabled: false
+            replicaCount: 0
+            serviceAccount:
+                create: false
+---
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: Release
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: loki
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-loki
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: LGTM
+          name: fixture
+          uid: 18143634-2844-5349-97e3-268fb7f23b4d
+spec:
+    forProvider:
+        chart:
+            url: oci://ghcr.io/trianalab/pacto/catalog/charts/loki:7.7.0@sha256:8d708161a019689e331fd04769e2b4232d01fbb7f627551bd63d6b89438a3aba
+        namespace: fixture
+        skipCRDs: true
+        skipCreateNamespace: true
+        values:
+            backend:
+                replicas: 0
+            chunksCache:
+                enabled: false
+            deploymentMode: SingleBinary
+            fullnameOverride: fixture-loki
+            gateway:
+                enabled: false
+            loki:
+                auth_enabled: true
+                commonConfig:
+                    replication_factor: 1
+                compactor:
+                    delete_request_store: s3
+                    retention_enabled: true
+                limits_config:
+                    retention_period: 168h
+                schemaConfig:
+                    configs:
+                        - from: "2024-04-01"
+                          index:
+                            period: 24h
+                            prefix: index_
+                          object_store: s3
+                          schema: v13
+                          store: tsdb
+                storage:
+                    bucketNames:
+                        admin: ${BUCKET}
+                        chunks: ${BUCKET}
+                        ruler: ${BUCKET}
+                    object_store:
+                        s3:
+                            access_key_id: ${AWS_ACCESS_KEY_ID}
+                            endpoint: fixture-telemetry.fixture.svc:8333
+                            insecure: true
+                            secret_access_key: ${AWS_SECRET_ACCESS_KEY}
+                        storage_prefix: loki
+                        type: s3
+                    type: s3
+                    use_thanos_objstore: true
+            lokiCanary:
+                enabled: false
+            monitoring:
+                lokiCanary:
+                    enabled: false
+                selfMonitoring:
+                    enabled: false
+                    grafanaAgent:
+                        installOperator: false
+            nameOverride: fixture-loki
+            rbac:
+                namespaced: true
+            read:
+                replicas: 0
+            resultsCache:
+                enabled: false
+            serviceAccount:
+                create: false
+            sidecar:
+                rules:
+                    enabled: false
+            singleBinary:
+                extraArgs:
+                    - -config.expand-env=true
+                extraEnvFrom:
+                    - secretRef:
+                        name: fixture-telemetry-s3
+                persistence:
+                    enabled: true
+                    size: 10Gi
+                replicas: 1
+            test:
+                enabled: false
+            write:
+                replicas: 0
+---
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: Release
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: mimir
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-mimir
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: LGTM
+          name: fixture
+          uid: 18143634-2844-5349-97e3-268fb7f23b4d
+spec:
+    forProvider:
+        chart:
+            url: oci://ghcr.io/trianalab/pacto/catalog/charts/mimir-distributed:6.2.3@sha256:a6cb13e01e34357e1846e62d0388f2c47ded1b061f4526655903a6e0028d357b
+        namespace: fixture
+        skipCRDs: true
+        skipCreateNamespace: true
+        values:
+            alertmanager:
+                enabled: false
+            compactor:
+                replicas: 1
+            distributor:
+                replicas: 1
+            fullnameOverride: fixture-mimir
+            gateway:
+                enabled: false
+            global:
+                extraArgs:
+                    config.expand-env: true
+                extraEnvFrom:
+                    - secretRef:
+                        name: fixture-telemetry-s3
+            ingester:
+                persistentVolume:
+                    size: 10Gi
+                replicas: 1
+                zoneAwareReplication:
+                    enabled: false
+            kafka:
+                enabled: false
+            mimir:
+                structuredConfig:
+                    blocks_storage:
+                        storage_prefix: mimir
+                    common:
+                        storage:
+                            backend: s3
+                            s3:
+                                access_key_id: ${AWS_ACCESS_KEY_ID}
+                                bucket_name: ${BUCKET}
+                                endpoint: fixture-telemetry.fixture.svc:8333
+                                insecure: true
+                                secret_access_key: ${AWS_SECRET_ACCESS_KEY}
+                    ingest_storage:
+                        enabled: false
+                    ingester:
+                        push_grpc_method_enabled: true
+                        ring:
+                            replication_factor: 1
+                    limits:
+                        compactor_blocks_retention_period: 720h
+                    multitenancy_enabled: true
+                    store_gateway:
+                        sharding_ring:
+                            replication_factor: 1
+            minio:
+                enabled: false
+            overrides_exporter:
+                enabled: false
+            querier:
+                replicas: 1
+            query_scheduler:
+                replicas: 1
+            rbac:
+                create: false
+            rollout_operator:
+                enabled: false
+            ruler:
+                enabled: false
+            serviceAccount:
+                create: false
+            store_gateway:
+                replicas: 1
+                zoneAwareReplication:
+                    enabled: false
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: policy-backends
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-backends
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: LGTM
+          name: fixture
+          uid: 18143634-2844-5349-97e3-268fb7f23b4d
+spec:
+    ingress:
+        - from:
+            - podSelector:
+                matchExpressions:
+                    - key: app.kubernetes.io/instance
+                      operator: In
+                      values:
+                        - fixture-grafana
+                        - fixture-loki
+                        - fixture-tempo
+                        - fixture-mimir
+                        - fixture-ingest
+    podSelector:
+        matchExpressions:
+            - key: app.kubernetes.io/instance
+              operator: In
+              values:
+                - fixture-loki
+                - fixture-tempo
+                - fixture-mimir
+    policyTypes:
+        - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: policy-deny
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-deny
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: LGTM
+          name: fixture
+          uid: 18143634-2844-5349-97e3-268fb7f23b4d
+spec:
+    podSelector:
+        matchExpressions:
+            - key: app.kubernetes.io/instance
+              operator: In
+              values:
+                - fixture-grafana
+                - fixture-loki
+                - fixture-tempo
+                - fixture-mimir
+                - fixture-ingest
+    policyTypes:
+        - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: policy-ingest
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-ingest
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: LGTM
+          name: fixture
+          uid: 18143634-2844-5349-97e3-268fb7f23b4d
+spec:
+    ingress:
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                    kubernetes.io/metadata.name: envoy-gateway-system
+              podSelector:
+                matchLabels:
+                    app.kubernetes.io/name: envoy
+          ports:
+            - port: 4317
+              protocol: TCP
+    podSelector:
+        matchExpressions:
+            - key: app.kubernetes.io/instance
+              operator: In
+              values:
+                - fixture-ingest
+    policyTypes:
+        - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: policy-ui
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-ui
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: LGTM
+          name: fixture
+          uid: 18143634-2844-5349-97e3-268fb7f23b4d
+spec:
+    ingress:
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                    kubernetes.io/metadata.name: envoy-gateway-system
+              podSelector:
+                matchLabels:
+                    app.kubernetes.io/name: envoy
+          ports:
+            - port: 3000
+              protocol: TCP
+    podSelector:
+        matchExpressions:
+            - key: app.kubernetes.io/instance
+              operator: In
+              values:
+                - fixture-grafana
+    policyTypes:
+        - Ingress
+---
+apiVersion: v1
+kind: Service
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: serves-otlp
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/claim: fixture
+        pacto.trianalab.io/serves: otlp
+        pacto.trianalab.io/service: fixture
+    name: fixture-otlp
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: LGTM
+          name: fixture
+          uid: 18143634-2844-5349-97e3-268fb7f23b4d
+spec:
+    ports:
+        - appProtocol: grpc
+          name: otlp
+          port: 4317
+          protocol: TCP
+          targetPort: 4317
+    selector:
+        app.kubernetes.io/instance: fixture-ingest
+        app.kubernetes.io/name: opentelemetry-collector
+---
+apiVersion: v1
+kind: Service
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: serves-ui
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/claim: fixture
+        pacto.trianalab.io/serves: ui
+        pacto.trianalab.io/service: fixture
+    name: fixture-ui
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: LGTM
+          name: fixture
+          uid: 18143634-2844-5349-97e3-268fb7f23b4d
+spec:
+    ports:
+        - name: ui
+          port: 3000
+          protocol: TCP
+          targetPort: 3000
+    selector:
+        app.kubernetes.io/instance: fixture-grafana
+        app.kubernetes.io/name: grafana
+---
+apiVersion: helm.m.crossplane.io/v1beta1
+kind: Release
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: tempo
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture-tempo
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: LGTM
+          name: fixture
+          uid: 18143634-2844-5349-97e3-268fb7f23b4d
+spec:
+    forProvider:
+        chart:
+            url: oci://ghcr.io/trianalab/pacto/catalog/charts/tempo:3.2.2@sha256:3c22e16e3086d8ed07d771633547df9d43fa662a91e64f06869ce32dbe66f019
+        namespace: fixture
+        skipCRDs: true
+        skipCreateNamespace: true
+        values:
+            fullnameOverride: fixture-tempo
+            persistence:
+                enabled: true
+                size: 10Gi
+            serviceAccount:
+                create: false
+            tempo:
+                extraArgs:
+                    config.expand-env: true
+                extraEnvFrom:
+                    - secretRef:
+                        name: fixture-telemetry-s3
+                multitenancyEnabled: true
+                retention: 168h
+                storage:
+                    trace:
+                        backend: s3
+                        s3:
+                            access_key: ${AWS_ACCESS_KEY_ID}
+                            bucket: ${BUCKET}
+                            endpoint: fixture-telemetry.fixture.svc:8333
+                            forcepathstyle: true
+                            insecure: true
+                            prefix: tempo
+                            secret_key: ${AWS_SECRET_ACCESS_KEY}
+                        wal:
+                            path: /var/tempo/wal
+            tempoQuery:
+                enabled: false

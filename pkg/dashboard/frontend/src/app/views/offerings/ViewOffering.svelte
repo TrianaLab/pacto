@@ -72,6 +72,8 @@
   const engine = $derived((page?.engines ?? []).find((e) => /crossplane/i.test(e.name)));
   // the reference a person copies: the declared offering's published one, or the record an inferred one was read from
   const ref = $derived(inferred ? (o?.ref ?? '') : prov?.consume?.ref ? `${prov.consume.ref}:${prov.currentRevision?.version ?? o?.v ?? ''}` : '');
+  // what it needs and serves, from block get's summary: the same rows its card reads
+  const rows = $derived(page?.block?.rows ?? []);
   const code = $derived<CodeSpec | null>(o?.snippet ? offeringCode(o, page?.decl, `pacto fleet entities --kind offering --text ${o.n}`, 'pacto_fleet_get') : prov?.consume?.yaml ? { title: name, ref: prov.consume.ref ?? '', cmd: `pacto fleet entities --kind offering --text ${name}`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: prov.consume.yaml }] }
     : page?.record ? { title: name, ref: o?.ref ?? '', cmd: `pacto fleet get ${o?.key ?? name}`, mcp: 'pacto_fleet_get', files: [{ name: 'pacto.yaml', kind: 'the inferred record Pacto read, not accepted', text: page.record }] } : null);
   const left = $derived<FocusNode[]>(cs.map((c) => ({ label: c.consumer.label, sub: [c.compatibility ? `accepts ${c.compatibility}` : '', `the service itself: ${complianceWord(c.consumer.status).toLowerCase()}`].filter(Boolean).join(' · '), tone: complianceTone(c.consumer.status), /* audit r3 W32 (RC40): the mark is the requester's own compliance, said so where it sits, never the range's fit */ ent: 'svc:' + c.consumer.label, href: detailHref('svc', c.consumer.key), edge: { label: 'requests' } })));
@@ -130,6 +132,7 @@
     <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
   {:else}
     {#if o.summary}<p class="purpose" data-owner-text>{o.summary}</p>{/if}
+    {#each rows as r, i (i)}<p class="more" data-block-row>{r}</p>{/each}
     <dl class="kv off-over"><dt>What you can choose</dt><dd>{o.tune.length ? o.tune.map((t) => labelOf(t.k)).join(' · ') : 'nothing: the platform fixes every value'}</dd>{#if !inferred}<dt>Works in</dt><dd data-avail>{works}</dd>{/if}</dl>
     {#snippet fig()}<Fig question="Who uses {name}, and where do its resources run?" {answer}>
       <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), settingsWords(o.fixed.length, o.tune.length)].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />

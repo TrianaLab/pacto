@@ -1,0 +1,79 @@
+# An environment offering that adopts a cluster which already runs (the
+# member kind cluster of the composable-blocks scenario): its one
+# Composition, class existing-cluster, reads Ready at once and reports the
+# cluster its spec names, so the environment's report names that cluster's
+# issuer and issuer CA as a vcluster's report names its own.
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: environmentexistings.e2e.pacto.trianalab.io
+  annotations:
+    pacto.trianalab.io/offering: environment-existing
+    pacto.trianalab.io/produces: cluster
+    pacto.trianalab.io/connection-secret-keys: kubeconfig
+spec:
+  group: e2e.pacto.trianalab.io
+  names: {kind: EnvironmentExisting, plural: environmentexistings}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      referenceable: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              required: [uid, oidcIssuer, issuerCAData, memberSigner]
+              properties:
+                uid: {type: string}
+                oidcIssuer: {type: string}
+                issuerCAData: {type: string}
+                memberSigner: {type: string}
+            status:
+              type: object
+              properties:
+                cluster:
+                  type: object
+                  properties:
+                    uid: {type: string}
+                    oidcIssuer: {type: string}
+                    memberKeyID: {type: string}
+                    issuerCA: {type: string}
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: existing-cluster
+spec:
+  compositeTypeRef: {apiVersion: e2e.pacto.trianalab.io/v1, kind: EnvironmentExisting}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- $xr := .observed.composite.resource }}
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: {{ $xr.metadata.name }}-cluster
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: cluster
+                gotemplating.fn.crossplane.io/ready: "True"
+            data:
+              uid: {{ $xr.spec.uid | quote }}
+            ---
+            apiVersion: e2e.pacto.trianalab.io/v1
+            kind: EnvironmentExisting
+            status:
+              cluster:
+                uid: {{ $xr.spec.uid | quote }}
+                oidcIssuer: {{ $xr.spec.oidcIssuer | quote }}
+                memberKeyID: {{ $xr.spec.memberSigner | quote }}
+                issuerCA: {{ b64dec $xr.spec.issuerCAData | quote }}

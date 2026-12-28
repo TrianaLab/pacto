@@ -584,6 +584,17 @@ func TestPromoteRequiresImpactBeforePropose(t *testing.T) {
 	}
 }
 
+// TestCreateInfrastructurePromptNamesNext: on a server that plans service
+// drafts, the create prompt tells the agent to fill each slot the plan
+// returns with the call in its next field.
+func TestCreateInfrastructurePromptNamesNext(t *testing.T) {
+	served := func(name string) bool { return name != "pacto_edit" && name != "pacto_check" }
+	text := strings.Join(flowPrompts[0].text(map[string]string{"service": "obs-platform"}, served), "\n")
+	if !strings.Contains(text, "Fill each slot the plan returns, with the call in its next field.") {
+		t.Fatalf("%s", text)
+	}
+}
+
 // TestServerForIsTheRestartCommand: a prompt names the one restart command
 // initialize and pacto_capabilities name, for delivery and the fleet alike
 // (unified audit U53).

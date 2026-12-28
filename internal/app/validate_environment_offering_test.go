@@ -74,3 +74,37 @@ func hasWarning(ws []contract.ValidationWarning, code, path string) bool {
 	}
 	return false
 }
+
+// TestValidateHostsDisagree: pacto validate refuses a route whose
+// certificate names another host, in the environment whose file sets it.
+func TestValidateHostsDisagree(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"pacto.yaml": "pactoVersion: \"2.6\"\nservice:\n  name: net\n  version: 1.0.0\n  offering: net\nconfigurations:\n  - {name: net, schema: schema.json, required: false}\n",
+		"schema.json": `{"type":"object","additionalProperties":false,"properties":{"host":{"type":"string"},` +
+			`"tls":{"type":"object","additionalProperties":false,"properties":{"certificate":{"type":"string","x-pacto-dependency":"net"}}}}}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc := NewService(&testutil.MockBundleStore{PullFn: func(context.Context, string) (*contract.Bundle, error) { return loadLocalBundle(dir) }}, nil)
+	ref := "oci://reg.example/offerings/net:1.0.0@sha256:" + strings.Repeat("a", 64)
+	path := writeDir(t, map[string]string{
+		"pacto.yaml": "pactoVersion: \"2.6\"\nservice: {name: shop, version: 0.9.0}\nenvironments:\n  - {name: prod, file: prod.yaml}\nconfigurations:\n" +
+			"  - {name: route, ref: '" + ref + "', required: true, values: {host: shop.example.io, tls: {certificate: cert}}}\n" +
+			"  - {name: cert, ref: '" + ref + "', required: true, values: {host: shop.example.io}}\n",
+		"prod.yaml": "cert: {host: other.example.io}\n",
+	})
+	res, err := svc.Validate(t.Context(), ValidateOptions{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range res.Errors {
+		if e.Code == "HostsDisagree" && e.Path == "configurations[cert].values.host" &&
+			strings.Contains(e.Message, "route route serves shop.example.io in environment prod, and cert sets host other.example.io") {
+			return
+		}
+	}
+	t.Fatalf("%+v", res.Errors)
+}

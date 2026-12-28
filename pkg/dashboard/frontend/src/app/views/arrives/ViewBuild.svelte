@@ -26,7 +26,7 @@
   import { figAttrs } from '../../data/figures.ts';
   import { latest } from '../../kit/resource.svelte.ts';
   import { plural } from '../../kit/kit.ts';
-  import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, doorOf } from '../../kit/vocab.ts';
+  import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, COMBINE, doorOf } from '../../kit/vocab.ts';
   import type { PlatformMap } from '../../data/builder/reads.ts';
   import { serviceNames, serviceWords } from '../../data/builder/reads.ts';
   import { actor } from '../../../lib/session.svelte.ts';
@@ -65,13 +65,13 @@
   // maintainer feedback 11: three quick starts per door, each the one start of its goal (BUILD_GOALS), so no goal is
   // reached two ways; the builder opens already pointed at the task
   const G = (k: string) => BUILD_GOALS[k][1];
-  const QUICK: Record<string, [string, string][]> = {
+  const QUICK: Record<string, [t: string, h: string, ex?: string][]> = {
     // R7-18 (RC25): every quick start builds something at its door's level; letting an agent act is The platform's agent
     // permissions, never a service start
     // R9-13 (RC25): New service has one door here, the header's, under its one label (the sidebar's): no second start
     service: [['Add a database to a service', builderHref({ find: 'database' }, 'build')], ['Add a cache to a service', builderHref({ find: 'cache' }, 'build')]],
     platform: [[W.newEnvironment, G('environment')], ['Put a gate before prod', G('gate')], ['Connect a data source', G('source')]],
-    catalog: [['Offer something to teams', G('offer')], ['Save a template as a golden path', G('golden-path')], ['Import an adapter', G('adapter')]],
+    catalog: [['Offer something to teams', G('offer')], [COMBINE.t, G('combine'), COMBINE.ex], ['Save a template as a golden path', G('golden-path')], ['Import an adapter', G('adapter')]],
   };
   // Continue where you left off: the person's own open drafts, newest first, at most three, each with its door and level
   const DOOR_OF: Record<string, [door: string, level: number | null]> = { service: ['service', 1], offering: ['catalog', 2], 'golden-path': ['catalog', 2], interface: ['catalog', 3], adapter: ['catalog', 4], producer: ['catalog', 5] };
@@ -98,7 +98,7 @@
   <ul class="rows">{#each mineD as d (d.id)}<li data-bk-cont={d.id}><a class="t1" href={draftHref(d)}>{draftTitle(d)}</a><span class="more">{where(d.kind)}</span>{#if !isFiled(d)}<span class="r"><Act action={{ act: `draft-withdraw:${d.id}`, ref: objRef(d.kind, d.name ?? ''), by: d.author }} class="btn sm">Withdraw</Act></span>{/if}</li>{/each}</ul></section>{/if}
 <ul class="bk-jobs" aria-label="What do you want to build?">
   {#each BUILD_DOORS as d (d.id)}<li class="bk-door"><a class="card bk-job" href={d.h} data-bk-door={d.id}><DoorArt door={d.id} /><b>{d.t}</b>{#if d.id === 'platform' && !published}<span class="tag acc">Start here</span>{/if}<span class="more">{d.says}</span>{#if d.lv}<ul class="more bk-lvs" data-bk-lv={d.id}>{#each BUILD_LEVELS.slice(d.lv[0] - 1, d.lv[1]) as [n, ch] (n)}<li><b>The {n}:</b> {ch}</li>{/each}</ul>{/if}<span class="bk-n" data-bk-count={d.id}>{#if d.id === 'platform' && fig}<span {...figAttrs('platform.environments')} data-fig-value={fig.envs.state === 'known' ? fig.envs.total : undefined}><FactFig f={fig.envs} /></span> · <span {...figAttrs('ladders')} data-fig-value={fig.ladders.total}><FactFig f={fig.ladders} /></span> · <span {...figAttrs('platform.gates')} data-fig-value={fig.gates.total}><FactFig f={fig.gates} /></span>{:else}{counts[d.id]}{/if}</span><span class="btn sm bk-go" data-bk-go={d.id}>Open</span></a>
-    <ul class="bk-qs" aria-label="Quick starts: {d.t}" data-bk-qs={d.id}>{#each QUICK[d.id] ?? [] as [t, h] (t)}<li><a href={h}>{t}</a></li>{/each}</ul></li>{/each}
+    <ul class="bk-qs" aria-label="Quick starts: {d.t}" data-bk-qs={d.id}>{#each QUICK[d.id] ?? [] as [t, h, ex] (t)}<li><a href={h}>{t}</a>{#if ex}<span class="more" data-bk-qs-ex>{ex}</span>{/if}</li>{/each}</ul></li>{/each}
   {#if !published && !hidden}<li class="card bk-start" aria-labelledby="bk-st-h"><h2 class="h4" id="bk-st-h">Getting started <button type="button" class="linkb more" data-bk-hide="1" onclick={hide}>hide</button></h2>
     <ol class="bk-steps">{#each steps as [t, ok, h] (t)}<li data-bk-step={t} data-done={ok ? '1' : undefined}><span class="g {ok ? 'g-ok' : 'g-wait'}" aria-hidden="true">{ok ? '✓' : ok === null ? '?' : '○'}</span> <a href={h}>{t}</a>{#if ok === null}<span class="more"> unknown</span>{/if}</li>{/each}</ol><p class="more">Shown until the first publish.</p></li>{/if}
 </ul>

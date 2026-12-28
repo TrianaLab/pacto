@@ -28,7 +28,7 @@
   import Pager from '../../kit/Pager.svelte';
   import Fsegs from '../entity/Fsegs.svelte';
   import { fmt, plural, withQ, detailHref, pageParam } from '../../kit/kit.ts';
-  import { facetsOf, groupsOf, famLabel, factsOf, withFacts, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off, fromStarter, STARTER_LABEL } from '../../data/flows/reads.ts';
+  import { facetsOf, groupsOf, famLabel, factsOf, withFacts, offeringRowsOf, goldenRowsOf, rowsRead, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off, fromStarter, STARTER_LABEL } from '../../data/flows/reads.ts';
   import IsoModel from '../../iso/IsoModel.svelte';
   import { kindOfOffering } from '../../iso/geo.ts';
   import { goalHref } from '../../data/goals.ts';
@@ -101,11 +101,14 @@
   // one grid for every card, sorted by kind, each naming its kind (cold test 2, M1: a heading per kind left one card a row)
   // the service Request a resource started from rides along on every card
   const svc = $derived(route.query.get('for') ?? route.query.get('svc') ?? '');
+  // what each card's block needs and serves (a golden path: what it needs and its stacks), read with the page
+  let rows = $state<Record<string, string[] | null>>({});
+  const rowsOn = (el: HTMLElement, [k, read]: [string, () => Promise<string[] | null>]) => rowsRead(el, read, (r) => (rows[k] = r));
   const why = (o: Off) => (o.prov === 'inferred' ? `found running, not offered yet: ask team ${PLATFORM} to offer it` : `ask ${teamOf(o)} for access`);
 </script>
 
-{#snippet card(o: Off)}<article class="dcard ocard" data-ent="off:{o.n}"><div class="ocard-fig"><IsoModel kind={kindOfOffering(o.n, o.fam)} warn={o.life === 'deprecated'} /></div><!-- the label line is always there, so titles in one row line up --><span class="ocard-cat" data-cat={catOf(o) || undefined}>{catOf(o) || 'no interface'}</span><h3><a href={detailHref('off', o.n)}>{o.n}</a>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.summary}<p class="more ocard-sum" title={o.summary} data-owner-text>{o.summary}</p>{/if}
-    <p class="more" data-used-by={o.consumers}>Run by {teamOf(o)}{#if fromStarter(o)}{' '}<span data-starter={o.n}>· from the {STARTER_LABEL}</span>{/if} · {usedBy(o)}</p>{#if where(o)}<p class="more" data-avail={o.n}>{where(o)}</p>{/if}
+{#snippet card(o: Off)}<article class="dcard ocard" data-ent="off:{o.n}" use:rowsOn={['off:' + o.key, () => offeringRowsOf(o)]}><div class="ocard-fig"><IsoModel kind={kindOfOffering(o.n, o.fam)} warn={o.life === 'deprecated'} /></div><!-- the label line is always there, so titles in one row line up --><span class="ocard-cat" data-cat={catOf(o) || undefined}>{catOf(o) || 'no interface'}</span><h3><a href={detailHref('off', o.n)}>{o.n}</a>{#if o.life === 'deprecated'}{' '}<span class="tag warn">deprecated</span>{/if}</h3>{#if o.summary}<p class="more ocard-sum" title={o.summary} data-owner-text>{o.summary}</p>{/if}
+    <p class="more" data-used-by={o.consumers}>Run by {teamOf(o)}{#if fromStarter(o)}{' '}<span data-starter={o.n}>· from the {STARTER_LABEL}</span>{/if} · {usedBy(o)}</p>{#if where(o)}<p class="more" data-avail={o.n}>{where(o)}</p>{/if}{#each rows['off:' + o.key] ?? [] as r, i (i)}<p class="more" data-block-row>{r}</p>{/each}
     <details class="md ocard-ch"><summary>What you can choose</summary><Shape {o} /></details>
     <div class="actions"><Act action={ownWant('edit', `request ${o.n}`)} class="btn primary" href={requestHref(o.n, svc)} data-request={o.n}>Request</Act></div></article>{/snippet}
 
@@ -126,7 +129,7 @@
   {#if DGp.state === 'known' && DGp.total && !fcat && !ffam}<section class="card" data-pending-list="golden-path" aria-labelledby="pend-golden-path"><h2 class="h4" id="pend-golden-path">Waiting to be offered <span class="more" {...figAttrs('drafts.pending', 'golden-path')} data-fig-value={DGp.state === 'known' ? DGp.total : undefined}><FactFig f={DGp} many={'golden paths'} /></span></h2><FactList k="drafts.pending" at={{ object: 'golden-path' }} page="pgp" label="golden paths waiting to be offered">{#snippet list(rows)}<ul class="rows">{#each served(rows, waitGpAll) as p (p.id)}<li data-pending={p.name}><a class="t1" href={detailHref('gp', p.name)}>{p.name}</a> <span class="tag">pending</span><span class="s">{p.said}</span></li>{/each}</ul>{/snippet}</FactList></section>{/if}
   {#if !fcat && !ffam}{@const ow = onWay(waitGpAll, DGp)}{#if ow?.length}<p class="more" data-on-way="golden-path">On its way, not read back yet: {ow.join(', ')}</p>{:else if !ow && waitGpAll.length}<p class="more" data-on-way-unknown="golden-path">{DGp.state === 'loading' ? 'Reading whether the server holds' : 'Pacto cannot tell whether the server holds'} {waitGpAll.map((w) => w.name).join(', ')} yet</p>{/if}{/if}
   <header class="gp-h"><h2 class="vh">Golden paths</h2><p class="more" data-gp-is>{GP_IS}</p></header>
-  {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard ocard" data-ent="gp:{g.n}"><div class="ocard-fig"><IsoModel kind={g.shape ? `golden-path-${g.shape}` : 'golden-path'} /></div><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p data-gp-what>{g.summary || 'Open it to see what it gives a new service.'}</p><p {...figAttrs('golden.services', g.n)} class="more">Run by team {g.pub || PLATFORM} · <FactFig f={fact('golden.services', { object: g.n })} /> started from it</p>
+  {#if G.length}<div class="cards gpcards">{#each G as g (g.key)}<article class="dcard ocard" data-ent="gp:{g.n}" use:rowsOn={['gp:' + g.key, () => goldenRowsOf(g.key)]}><div class="ocard-fig"><IsoModel kind={g.shape ? `golden-path-${g.shape}` : 'golden-path'} /></div><h3><a href={detailHref('gp', g.n)}>{g.n}</a> <span class="more">{g.v}</span></h3><p data-gp-what>{g.summary || 'Open it to see what it gives a new service.'}</p><p {...figAttrs('golden.services', g.n)} class="more">Run by team {g.pub || PLATFORM} · <FactFig f={fact('golden.services', { object: g.n })} /> started from it</p>{#each rows['gp:' + g.key] ?? [] as r, i (i)}<p class="more" data-block-row>{r}</p>{/each}
     <div class="actions"><Act action={ownWant('request', `a new service from ${g.n}`)} class="btn primary" href={startHref(g.n)} data-gp-start={g.n}>Start from it</Act></div></article>{/each}</div>
   {:else}<Empty title="No golden path yet" why="Your platform team adds them in Build." act={door(may({ owner: PLATFORM, verb: 'publish' })) ? { label: 'Add one in Build', href: cfHref('golden-path', 1) } : null} />{/if}
 {:else}

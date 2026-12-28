@@ -39,6 +39,8 @@ import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { plural, complianceTone } from '../../kit/kit.ts';
 import { agree } from '../../../lib/format.ts';
+// the offering a configuration reference names: its repository's last segment
+export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
 import type { HistoryRead } from './changes.ts';
 
 type Ref = components['schemas']['ProductRef'];
@@ -315,7 +317,18 @@ export type ServiceModel = {
   obsUrl: string;
   // the worst running revision's vulnerability state (else the newest's); null when no source read vulnerability evidence
   security: Security | null;
+  // a composed service (#452 composable blocks): its configurations folded under their heads (fleet ServiceParts); absent when nothing
+  // folds and no required need is empty
+  stack?: Stack;
+  // the services whose newest revision sends to it through a use (fleet sendsHere): where each runs and its tenant
+  sendsHere?: SendsHere[];
 };
+// A composed service (#452 composable blocks) as the server folds and judges it (fleet ServiceParts): each head with its
+// parts, the tone of its box and its parts in one line; each part two heads share; each required need left empty with
+// the service's other configurations of that offering, which could fill it (the sheet's Use <existing>)
+export type Stack = NonNullable<ServiceEntityDetail['service']['parts']>;
+export type StackCfg = Stack['heads'] extends (infer H)[] | undefined ? H : never;
+export type SendsHere = components['schemas']['Fleet.UseConsumer'];
 export type Security = { version: string; status: string; reason: string; packages: number; format: string; open: { critical: number; high: number; medium: number; low: number; unknown: number }; notAffected: number; exceptions: number; lastScan: string; scanner: string; sbomRef: string;
   // the open vulnerabilities, most severe first (at most 20): the package each is in and the version that fixes it
   findings: { id: string; pkg: string; version: string; sev: string; fix: string }[] };
@@ -421,6 +434,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
     workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, dlv: x.dlv ?? null, ladders: x.ladders ?? null, budgets: x.budgets ?? null, cost: x.cost ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
     security: securityOf(s),
+    ...(s.parts ? { stack: s.parts } : {}), ...(s.sendsHere?.length ? { sendsHere: s.sendsHere } : {}),
   };
 }
 

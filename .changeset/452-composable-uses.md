@@ -1,0 +1,6 @@
+---
+"@pacto/core": minor
+"@pacto/dashboard-image": patch
+---
+
+A use names any service by what it serves. A configuration value at an `x-pacto-service` field is `<service>`, `<service>/<configuration>` or either with `@<environment>`; the block plan reads the named service at the head of its repository, pins it by digest and refuses with `ParameterOutOfRange` a service that serves nothing by that name (naming the services that do), one with two configurations that serve it (asking for `<service>/<configuration>`) and a version after `@`. Each served name admits only the services its interface's `allow` list names: `<domain>/<service>` for the same environment, `<domain>/<service>@<environment>` for a use from another one; anything else is refused with the new code `UseNotAllowed`. The fleet builds a `service_reference` edge per use, with `via` (`<configuration>.<path>`) and the `cluster` of the consumer's target, so dependents and `pacto_impact` count a route behind a gateway and a collector sending to an observability stack; impact grades a new revision that no longer serves the used name as incompatible for that consumer. Deleting a service that is still in use names each user with its environment and cluster.

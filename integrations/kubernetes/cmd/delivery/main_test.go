@@ -2,7 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +17,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/managerx"
+	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -42,6 +49,9 @@ func TestRunPromoterRefusesBadFlags(t *testing.T) {
 		"appliers": {[]string{"--environment-create-appliers"},
 			"--environment-create-appliers needs --environment-deployer-role"},
 		"offerings": {[]string{"--environment-offerings=" + t.TempDir() + "/absent.yaml"}, "absent.yaml"},
+		"remote evidence": {
+			[]string{"--remote-evidence-url=https://hub.example.io"}, "--remote-evidence-url needs --evidence-trust",
+		},
 	} {
 		if err := runPromoter(tc.args); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: got %v, want %q", name, err, tc.want)
@@ -108,5 +118,46 @@ func TestPromoterLogsCauses(t *testing.T) {
 	err := errors.New("dial tcp 10.0.0.1:443: connect: connection refused")
 	if got := refusal.Cause(m.ctx, err); got != refusal.CauseLogged {
 		t.Fatalf("a failed call in the promoter reads %q", got)
+	}
+}
+
+// TestEvidenceReader: this cluster's servers are read by their projection,
+// another cluster's verified here under the trust, which an unreadable one
+// reads nothing of, saying why; both read together.
+func TestEvidenceReader(t *testing.T) {
+	if evidenceReader(nil, nil, "", nil) != nil {
+		t.Fatal("no url reads reports")
+	}
+	targets := `{"schemaVersion":"` + evidenceingest.TargetsSchemaVersion +
+		`","generatedAt":"2026-12-18T00:00:00Z","health":{"status":"ready"},"truncated":false,"targets":[]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == evidenceingest.TargetsPath {
+			_, _ = rw.Write([]byte(targets))
+			return
+		}
+		_, _ = rw.Write([]byte(`{"health":{"status":"ready"},"truncated":false,"envelopes":[]}`))
+	}))
+	defer srv.Close()
+	pub, _, _ := ed25519.GenerateKey(nil)
+	trust := t.TempDir()
+	key := []byte(base64.StdEncoding.EncodeToString(pub))
+	if err := os.WriteFile(filepath.Join(trust, "hub.pub"), key, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, read := range map[string]func(context.Context) ([]fleet.RawProvisioning, string){
+		"own": evidenceReader([]string{srv.URL}, nil, "", nil), "remote": evidenceReader(nil, []string{srv.URL}, trust, nil),
+		"both": evidenceReader([]string{srv.URL}, []string{srv.URL}, trust, nil),
+	} {
+		if raws, why := read(t.Context()); raws != nil || why != "" {
+			t.Errorf("%s: %+v %q", name, raws, why)
+		}
+	}
+	absent := evidenceReader([]string{srv.URL}, []string{srv.URL}, filepath.Join(t.TempDir(), "absent"), nil)
+	_, why := absent(t.Context())
+	if !strings.Contains(why, "evidence trust could not be read") || strings.HasPrefix(why, ";") {
+		t.Fatalf("absent trust: %q", why)
+	}
+	if _, err := (ociContracts{oci.NewClient(nil)}).Resolve(t.Context(), "oci://::"); err == nil {
+		t.Fatal("a bad ref resolved")
 	}
 }

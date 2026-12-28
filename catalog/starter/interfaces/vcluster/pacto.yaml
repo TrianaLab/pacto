@@ -24,6 +24,7 @@ interface:
       - {path: cluster.oidcIssuer, required: true}
       - {path: cluster.uid, required: false}
       - {path: cluster.memberKeyID, required: false}
+      - {path: cluster.issuerCA, required: false}
       - {path: expiresAt, required: false}
   conditions: [Ready]
   creates:

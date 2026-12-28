@@ -64,6 +64,10 @@ const (
 	// orders that stream's intents alone.
 	AnnotationIntentStream = "pacto.trianalab.io/intent-stream"
 	AnnotationIntentRecord = "pacto.trianalab.io/intent-record"
+	// AnnotationStatusPaths is the XR status path, by core status path, of
+	// each status value the adapter reports once Ready (the intent change's
+	// Status), as JSON: observeApplied reads it with no intent at hand.
+	AnnotationStatusPaths = "pacto.trianalab.io/status-paths"
 )
 
 // ponytail: the Crossplane field paths are constants; P12 Step 0 checks them

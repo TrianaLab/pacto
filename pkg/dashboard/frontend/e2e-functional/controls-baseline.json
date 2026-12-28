@@ -12049,6 +12049,31 @@
    "kind": "button",
    "eff": "disabled"
   },
+  "button:Review and publish": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Approve and publish: Change add configuration re",
+    "buttons": [
+     "Approve and publish",
+     "Cancel"
+    ],
+    "headings": [
+     "Approve and publish: Change add configuration re",
+     "Intent digest",
+     "What changes",
+     "What will happen"
+    ]
+   }
+  },
+  "button:Review and publish > button:Approve and publish": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Review and publish > button:Cancel": {
+   "kind": "button",
+   "eff": "none"
+  },
   "button:Services": {
    "kind": "button",
    "eff": "text+ctl"
@@ -12489,6 +12514,31 @@
   "button:Previous page": {
    "kind": "button",
    "eff": "disabled"
+  },
+  "button:Review and publish": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Approve and publish: Change add configuration re",
+    "buttons": [
+     "Approve and publish",
+     "Cancel"
+    ],
+    "headings": [
+     "Approve and publish: Change add configuration re",
+     "Intent digest",
+     "What changes",
+     "What will happen"
+    ]
+   }
+  },
+  "button:Review and publish > button:Approve and publish": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus"
+  },
+  "button:Review and publish > button:Cancel": {
+   "kind": "button",
+   "eff": "none"
   },
   "button:Services": {
    "kind": "button",
@@ -38094,6 +38144,10 @@
   "button:approvedAlicesha#f#e#…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "link:Combine blocks into one offering": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "build@390": {
@@ -38289,6 +38343,10 @@
   "button:approvedAlicesha#f#e#…": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
+  },
+  "link:Combine blocks into one offering": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "build-path@1440": {
