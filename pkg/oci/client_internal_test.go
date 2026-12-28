@@ -2,6 +2,7 @@ package oci
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"strings"
@@ -104,5 +105,26 @@ func TestClient_Do(t *testing.T) {
 	err = c.Do(context.Background(), "BAD REF", func(name.Reference, []remote.Option) error { called = true; return nil })
 	if _, ok := err.(*InvalidRefError); !ok || called {
 		t.Fatalf("Do(bad ref) = %v, op called %v; want *InvalidRefError, not called", err, called)
+	}
+}
+
+// TestParseRefRefusesAReferenceWithNoRegistry: a reference whose first
+// segment is no registry host is refused, never read from Docker Hub.
+func TestParseRefRefusesAReferenceWithNoRegistry(t *testing.T) {
+	c := &Client{}
+	for ref, ok := range map[string]bool{
+		"pacto-sources":                    false,
+		"demo/pacto-sources":               false,
+		"svc:1.0.0":                        false,
+		"registry:5000/demo/pacto-sources": true,
+		"ghcr.io/acme/svc:1.0.0":           true,
+		"localhost/acme/svc":               true,
+		"127.0.0.1:5000/acme/svc@sha256:" + strings.Repeat("a", 64): true,
+	} {
+		_, err := c.parseRef(ref)
+		var inv *InvalidRefError
+		if got := err == nil; got != ok || !ok && !errors.As(err, &inv) {
+			t.Errorf("parseRef(%q) = %v, want accepted %v", ref, err, ok)
+		}
 	}
 }

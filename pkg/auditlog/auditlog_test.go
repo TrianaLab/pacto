@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -116,6 +117,10 @@ func TestReadPagesNewestFirstWithFacetsBucketsAndCompleteness(t *testing.T) {
 		t.Fatalf("page = %v next %q total %d", got, p.Next, p.Total)
 	}
 	checkRegistries(t, p)
+	// the registries alone are the page's, whatever the filter
+	if got := rd.Registries(); !reflect.DeepEqual(got, p.Registries) {
+		t.Fatalf("Registries() = %+v, a page lists %+v", got, p.Registries)
+	}
 	// every page counts the chains of every event passing the filter: payments (its referrers and the dangling one
 	// under it), secret and the offering
 	if p.Chains != 3 {
@@ -459,6 +464,25 @@ func TestOutsidePlanEventNamesWhere(t *testing.T) {
 	p, err := Reader{Index: ix, Paths: []string{"ghcr.io/acme/pacto-targets"}}.Read(Filter{}, nil)
 	if err != nil || len(p.Events) != 1 || p.Events[0].Action != "outsidePlanApplied" || p.Events[0].Environment != "prod" || p.Events[0].Cluster != "eu-prod" {
 		t.Fatalf("events = %+v %v", p.Events, err)
+	}
+}
+
+// TestVersionOfStripsEveryActionWord (R16-14, RC22): a record's tag that
+// spells its version with what happened to it (1.2.0-accepted-2, the demo's
+// exception) names the version for every action the vocabulary records, so
+// no row reads a tag plus an action as the version. A prerelease stays.
+func TestVersionOfStripsEveryActionWord(t *testing.T) {
+	for k, m := range Actions {
+		for _, s := range []string{k, m.Words} {
+			if f := strings.Fields(s); len(f) > 0 {
+				if got := VersionOf([]string{"1.2.0-" + f[0] + "-2"}, "payments"); got != "1.2.0" {
+					t.Errorf("the tag of a %q record, 1.2.0-%s-2, names %q, not 1.2.0", k, f[0], got)
+				}
+			}
+		}
+	}
+	if got := VersionOf([]string{"1.2.0-beta.2"}, "payments"); got != "1.2.0-beta.2" {
+		t.Errorf("a prerelease names %q", got)
 	}
 }
 

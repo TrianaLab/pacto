@@ -66,6 +66,21 @@ runs:
         restore-keys: |
           ${{ runner.os }}-go-
 
+    # The envtest binaries, keyed by the exact Kubernetes release the operator
+    # Makefile pins (ENVTEST_K8S_VERSION): setup-envtest reads them offline
+    # (use -i) and downloads only that release on a miss, never a "latest".
+    - name: Envtest version
+      id: envtest
+      shell: bash
+      run: echo "version=$(sed -nE 's/^ENVTEST_K8S_VERSION \?= ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' integrations/kubernetes/Makefile)" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: steps.envtest.outputs.version != ''
+      continue-on-error: true
+      with:
+        path: integrations/kubernetes/bin/k8s
+        key: ${{ runner.os }}-envtest-${{ steps.envtest.outputs.version }}
+
     - name: Download dependencies
       run: bash release/scripts/retry.sh go mod download
       shell: bash

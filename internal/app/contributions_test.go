@@ -263,7 +263,7 @@ func TestContributionReaderFutureAsOfIsUnknown(t *testing.T) {
 	e.push(t, "near_1.0.0", "near", "1.0.0", near.Format(time.RFC3339), e.mine)
 	revs, f, _ := e.read(e.contributor())
 	if len(revs) != 2 || !revs[0].Contributor.AsOf.IsZero() || !revs[1].Contributor.AsOf.Equal(near) ||
-		!hasProblem(f, "1 record are dated in the future, so their age is unknown") || !f.NewestContribution.Equal(near) {
+		!hasProblem(f, "1 record is dated in the future, so its age is unknown") || !f.NewestContribution.Equal(near) {
 		t.Errorf("revs = %+v facts = %+v", revs, f)
 	}
 }
@@ -314,7 +314,7 @@ func TestContributionReaderDropsUnsigned(t *testing.T) {
 	e := newCtbEnv(t)
 	e.push(t, "ledger-sync_1.0.0", "ledger-sync", "1.0.0", "", nil)
 	revs, f, lims := e.read(e.contributor())
-	if len(revs) != 0 || len(lims) != 0 || !hasProblem(f, "1 record were unsigned or signed by a key not granted to my-idp") {
+	if len(revs) != 0 || len(lims) != 0 || !hasProblem(f, "1 record was unsigned or signed by a key not granted to my-idp") {
 		t.Errorf("revs = %+v facts = %+v lims = %+v", revs, f, lims)
 	}
 }
@@ -328,7 +328,7 @@ func TestContributionReaderDropsForeignKey(t *testing.T) {
 	e.push(t, "ledger-sync_1.0.0", "ledger-sync", "1.0.0", "", e.mine)
 	e.push(t, "ledger-sync_2.0.0", "ledger-sync", "2.0.0", "", e.other)
 	revs, f, lims := e.read(e.contributor())
-	if len(revs) != 1 || revs[0].Bundle.Contract.Service.Version != "1.0.0" || revs[0].Contributor.NewerRefused != "2.0.0" || len(lims) != 0 || !hasProblem(f, "1 record were unsigned") {
+	if len(revs) != 1 || revs[0].Bundle.Contract.Service.Version != "1.0.0" || revs[0].Contributor.NewerRefused != "2.0.0" || len(lims) != 0 || !hasProblem(f, "1 record was unsigned") {
 		t.Errorf("revs = %+v facts = %+v lims = %+v", revs, f, lims)
 	}
 }

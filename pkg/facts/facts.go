@@ -332,7 +332,7 @@ const MaxRows = 10000
 // answer.
 func Many(in Input, keys []string, s Scope, offset, rows int) ([]Fact, error) {
 	if len(keys) > MaxKeys {
-		return nil, &Error{fmt.Sprintf("at most %s are answered at once, not %d", words.Count(MaxKeys, "key", "keys"), len(keys))}
+		return nil, &Error{fmt.Sprintf("at most %s answered at once, not %d", words.Count(MaxKeys, "key", "keys", "is", "are"), len(keys))}
 	}
 	if rows < 0 || rows > MaxRows {
 		rows = MaxRows

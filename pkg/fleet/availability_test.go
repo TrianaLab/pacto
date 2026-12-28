@@ -137,7 +137,7 @@ func TestAvailabilityInterfaceAbsentDegraded(t *testing.T) {
 	a.target("pg", "pg-1", "db", "prod", time.Hour)
 	e := envOf(t, providerAvail(a, "pg"), "prod")
 	wantState(t, e, AvailabilityDegraded, ProvenanceObserved)
-	if e.Reason != `1 of 2 targets report interface "sql" is not being served` {
+	if e.Reason != `1 of 2 targets reports interface "sql" is not being served` {
 		t.Errorf("reason = %q", e.Reason)
 	}
 }

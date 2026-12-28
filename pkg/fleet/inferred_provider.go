@@ -291,10 +291,7 @@ func (g *inferredProviderGroup) item() AttentionItem {
 	for i, c := range g.consumers {
 		_, names[i] = ParseServiceKey(c)
 	}
-	label, verb := words.Count(len(names), "service", "services")+" check a range against "+g.name+"'s inferred contract", " pin"
-	if len(names) == 1 {
-		label, verb = "1 service checks a range against "+g.name+"'s inferred contract", " pins"
-	}
+	label, verb := words.Count(len(names), "service", "services", "checks", "check")+" a range against "+g.name+"'s inferred contract", words.Plural(len(names), " pins", " pin")
 	return AttentionItem{
 		Entity: g.entity, Service: g.service, Label: label,
 		Severity: severityInfo, Code: RangeReasonInferredProvider, Category: categoryKnowledge,

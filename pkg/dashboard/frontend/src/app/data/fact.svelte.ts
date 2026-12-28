@@ -232,8 +232,14 @@ export function refreshFacts(prefix: string) {
 // noted (key, the scope the server took it over, total, the words), the latest words per key and scope, and the behavioural
 // detector reads the notes (__pactoFactsSaid) and holds the words it finds on the page to that fact like any figure.
 // ponytail: one note per key, scope and wording ever said, bounded like the store by the keys and scopes the pages ask
+// The notes are the words the page on screen says: moving to another address forgets them all and bumps sayGen, which every
+// factSaid read depends on, so each sentence still drawn says itself again and a sentence of a page the reader left (or of
+// a scope the address no longer shows) is never noted as said here.
 const saids = new Map<string, { key: string; scope: Wire['scope']; total: number; text: string }>();
+let sayGen = $state(0);
+if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { saids.clear(); sayGen++; });
 export const factSaid = (f: Fact, many?: string, one?: string): string => {
+  void sayGen;
   if (f.state !== 'known') return f.state === 'loading' ? '…' : 'unknown';
   // a key the registry counts by its own words (says) is said in them, whatever word the sentence asked for
   const text = f.says ? plural(f.total, ...f.says) : plural(f.total, one ?? f.unit, many ?? f.many), at = `${f.key}|${JSON.stringify(f.scope ?? {})}`;

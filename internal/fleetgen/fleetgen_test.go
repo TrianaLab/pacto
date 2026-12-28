@@ -262,6 +262,31 @@ func TestCollectionProportions(t *testing.T) {
 	if len(snap.Externals) != p.Externals {
 		t.Errorf("%d externals", len(snap.Externals))
 	}
+	// an external's label is what a page names it by: a word, never a generated code such as ext-00
+	for k, x := range snap.Externals {
+		if generatedCode.MatchString(x.Label) || generatedCode.MatchString(string(k)) {
+			t.Errorf("external %s reads as a generated code: label %q", k, x.Label)
+		}
+	}
+}
+
+// generatedCode is a name made of an abbreviation and a counter (ext-00).
+var generatedCode = regexp.MustCompile(`(?:^|[/.])[a-z]{1,4}-\d+(?:$|[.])`)
+
+// TestExternalNameWraps: past the list a name carries its round, so two
+// externals never share one.
+func TestExternalNameWraps(t *testing.T) {
+	seen := map[string]bool{}
+	for e := range 2 * len(externalWords) {
+		n := externalName(e)
+		if seen[n] || generatedCode.MatchString(n) {
+			t.Fatalf("externalName(%d) = %q", e, n)
+		}
+		seen[n] = true
+	}
+	if externalName(len(externalWords)) != externalWords[0]+"-2" {
+		t.Fatal(externalName(len(externalWords)))
+	}
 }
 
 // observedOnly counts the observed calls between two declared services no

@@ -373,7 +373,7 @@ func (q *Query) dependencyPart(rel *Relationship, svc *ServiceRecord) StatusPart
 		return StatusPart{Name: PartDependencies, State: state, Code: code, Reason: reason, Drill: &ref}
 	}
 	if rel.RangeStatus == RangeUnknown {
-		return StatusPart{Name: PartDependencies, State: PartUnknown, Reason: "the fleet holds no one version of " + rel.To + " to hold to the range " + rel.Compatibility, Drill: &ref}
+		return StatusPart{Name: PartDependencies, State: PartUnknown, Reason: "the fleet has no single version of " + rel.To + " to check against the range " + rel.Compatibility, Drill: &ref}
 	}
 	return StatusPart{Name: PartDependencies, State: PartOK, Drill: &ref}
 }

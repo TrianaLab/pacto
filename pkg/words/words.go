@@ -17,12 +17,21 @@ func Plural[N Integer](n N, one, many string) string {
 }
 
 // Count is n followed by its noun in the matching number: "1 member",
-// "3 members". It is the one way a count and its noun are written: the
+// "3 members". Given a verb's two forms after the noun's, it agrees the verb
+// too: Count(n, "referrer", "referrers", "was", "were") is "1 referrer was",
+// "3 referrers were". It is the one way a count and its noun are written: the
 // architecture test TestCountsSpellTheirNoun fails on a format string that
-// writes a count verb before a fixed plural noun.
-func Count[N Integer](n N, one, many string) string {
+// writes a count verb before a fixed plural noun, and TestCountsAgreeTheirVerb
+// on a fixed verb after a counted subject.
+func Count[N Integer](n N, one, many string, verb ...string) string {
+	var s string
 	if n < 0 {
-		return strconv.FormatInt(int64(n), 10) + " " + many
+		s = strconv.FormatInt(int64(n), 10) + " " + many
+	} else {
+		s = strconv.FormatUint(uint64(n), 10) + " " + Plural(n, one, many)
 	}
-	return strconv.FormatUint(uint64(n), 10) + " " + Plural(n, one, many)
+	if len(verb) == 2 {
+		s += " " + Plural(n, verb[0], verb[1])
+	}
+	return s
 }

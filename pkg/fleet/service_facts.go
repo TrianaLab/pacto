@@ -305,8 +305,8 @@ func serviceFactAmbiguity(snap *FleetSnapshot) []Limitation {
 		slices.Sort(names)
 		names = slices.Compact(names)
 		out = append(out, Limitation{Code: LimitationServiceFactAmbiguous, Source: src, Message: fmt.Sprintf(
-			"%s match more than one service or disagree, so their values were left out: %s",
-			words.Count(len(names), "name", "names"), strings.Join(names[:min(len(names), maxAmbiguousNames)], ", "))})
+			"%s more than one service or %s, so %s left out: %s",
+			words.Count(len(names), "name", "names", "matches", "match"), words.Plural(len(names), "disagrees", "disagree"), words.Plural(len(names), "its value was", "their values were"), strings.Join(names[:min(len(names), maxAmbiguousNames)], ", "))})
 	}
 	return out
 }

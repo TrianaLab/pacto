@@ -491,8 +491,8 @@ spec:
                     type: string
                   owner:
                     description: |-
-                      Owner is the object that manages the workloads ("Application
-                      payments/payments").
+                      Owner is the object that manages the workloads, in words
+                      ("Application payments in namespace payments").
                     type: string
                   since:
                     description: Since is when this result was first seen (RFC 3339).
@@ -1687,8 +1687,8 @@ spec:
                     type: string
                   owner:
                     description: |-
-                      Owner is the object that manages the workloads ("Application
-                      payments/payments").
+                      Owner is the object that manages the workloads, in words
+                      ("Application payments in namespace payments").
                     type: string
                   since:
                     description: Since is when this result was first seen (RFC 3339).

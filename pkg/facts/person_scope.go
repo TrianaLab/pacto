@@ -88,8 +88,11 @@ func draftAsk(in Input, d Draft) Asked {
 	return ask(in, d.ID+" "+d.Kind+" "+d.Name, d.Kind+":"+d.Name, "publish")
 }
 
-// decisionAsk is a decision row asking its Stage's owner to decide it.
+// decisionAsk is a decision row asking the teams it is asked of to decide it, else its Stage's owner.
 func decisionAsk(in Input, d Decision) Asked {
+	if len(d.Asked) > 0 {
+		return Asked{Row: decisionRow(d), Owner: Ownership{Teams: d.Asked, Known: true}, Verb: "decide"}
+	}
 	return ask(in, decisionRow(d), "stage:"+d.Service+"/"+d.Environment, "decide")
 }
 
