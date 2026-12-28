@@ -237,7 +237,8 @@ export function judge(pages, ctx = {}) {
     for (const t of obs.toasts) if (/nobody on this page made/i.test(t)) add(5, route, 'todo.view', `toast "${t.slice(0, 120)}" while nobody changed anything`, 'toast');
     // 5 (one identity, R17-20, RC38): one team reads one name on a page: two spellings of one team (commerce-team and
     // commerce, the one name teamKey reads) drawn on one page are two identities for one team
-    { const seen = new Map(); for (const i of obs.idents || []) { const k = teamOwnerKey(i.raw); const shown = /\s/.test(i.text) ? '' : i.text; for (const w of [i.raw, shown].filter(Boolean)) (seen.get(k) || seen.set(k, new Set()).get(k)).add(w); }
+    // (the words a person reads: a team link's own text when it is a spelling of that team, never a tab's or a filter's)
+    { const seen = new Map(); for (const i of obs.idents || []) { const k = teamOwnerKey(i.raw); if (/\s/.test(i.text) || teamOwnerKey(i.text) !== k) continue; (seen.get(k) || seen.set(k, new Set()).get(k)).add(i.text); }
       for (const [k, ws] of seen) if (ws.size > 1) add(5, route, k, `one team drawn as ${[...ws].map((w) => `"${w}"`).join(' and ')}`, 'page'); }
     // 6: scope is honoured
     const show = showOf(route);

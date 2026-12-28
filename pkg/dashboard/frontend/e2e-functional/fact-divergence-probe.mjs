@@ -56,7 +56,7 @@ const CASES = [
   [6, 'a page showing one team draws a figure the server takes no team for', [{ route: '#/audit?show=payments', html: `<p>${fig('audit.registries', 4)}</p>`, served: { 'audit.registries|{}': known(4), 'audit.registries|{"team":"team:payments"}': { known: false, failed: true, noTeam: true } } }], {}, false],
   [6, 'a page showing one team draws that team\'s figure', [{ route: '#/delivery?show=media-team', html: `<p>${fig('delivery.passed', 0, '{"team":"team:media"}')}</p>`, served: { 'delivery.passed|{"team":"team:media"}': known(0) } }], {}, false],
   // rule 5, one identity (R17-20): one team drawn in two spellings on one page, and in its one name everywhere
-  [5, 'one team drawn as commerce-team and commerce', [{ route: '#/teams/payments', html: '<ul><li><a href="#/teams/commerce-team">commerce-team</a></li><li><a href="#/teams/commerce">commerce</a></li></ul>' }], {}, true],
+  [5, 'one team drawn as commerce-team and commerce', [{ route: '#/teams/payments', html: '<ul><li><a href="#/teams/commerce-team">commerce-team</a></li><li><a href="#/teams/commerce">commerce</a></li><li><a href="#/teams/commerce?tab=all">All</a></li></ul>' }], {}, true],
   [5, 'one team drawn in its one name', [{ route: '#/teams/payments', html: '<ul><li><a href="#/teams/commerce" data-ent="team:commerce">commerce</a></li><li><a href="#/teams/commerce">team commerce</a></li></ul>' }], {}, false],
   // rule 7, person lane (R17-04): a person-scoped figure on a fleet card, and the same figure addressed to its reader
   [7, 'a person-scoped figure drawn as the fleet\'s', [{ route: '#/', html: `<article class="card"><h3>Breaking-change impact</h3><p>${fig('todo.decide', 3)} wait at a gate.</p></article>` }], {}, true],
