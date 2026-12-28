@@ -105,16 +105,7 @@ func filledValue(use block.UseValue, path, env, domain string, snap *fleet.Fleet
 	if snap == nil {
 		return "", "no operational graph was read, so the signed report of " + what + " in " + env + " is unknown"
 	}
-	newest := map[string]fleet.ProvisioningRecord{}
-	for _, r := range fillReports(snap, raws) {
-		if _, holds := r.Status[path]; !holds || r.Service != use.Service || r.Environment != env || r.Domain != domain ||
-			use.Configuration != "" && r.Name != use.Configuration {
-			continue
-		}
-		if cur, seen := newest[r.Name]; !seen || r.ObservedAt.After(cur.ObservedAt) {
-			newest[r.Name] = r
-		}
-	}
+	newest := newestFills(use, path, env, domain, fillReports(snap, raws))
 	switch names := slices.Sorted(maps.Keys(newest)); {
 	case len(names) == 0:
 		return "", what + " has no signed report holding " + path + " in " + env
@@ -126,6 +117,22 @@ func filledValue(use block.UseValue, path, env, domain string, snap *fleet.Fleet
 	default:
 		return newest[names[0]].Status[path], ""
 	}
+}
+
+// newestFills is the newest of reps by configuration that holds the status
+// path and is of the configuration use names, in env and domain.
+func newestFills(use block.UseValue, path, env, domain string, reps []fleet.ProvisioningRecord) map[string]fleet.ProvisioningRecord {
+	newest := map[string]fleet.ProvisioningRecord{}
+	for _, r := range reps {
+		if _, holds := r.Status[path]; !holds || r.Service != use.Service || r.Environment != env || r.Domain != domain ||
+			use.Configuration != "" && r.Name != use.Configuration {
+			continue
+		}
+		if cur, seen := newest[r.Name]; !seen || r.ObservedAt.After(cur.ObservedAt) {
+			newest[r.Name] = r
+		}
+	}
+	return newest
 }
 
 // fillReports are snap's verified, Observed reports and those of raws.

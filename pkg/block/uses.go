@@ -245,6 +245,14 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 		out.impact = append(out.impact, Affected{Service: u.Service, Why: u.Service + " serves " + s.Serves + " to configuration " + cfg.Name + " of " + p.Name + "; the plan pins it at " + got.digest})
 		return
 	}
+	k.useGateway(ctx, p, cfg, u, v, at, got, out)
+}
+
+// useGateway reads gateway got, which value v that configuration cfg of
+// service plan p sets at at (parsed as u) sends traffic through, into out:
+// its impact in words, its read, a note when the route runs apart from it
+// and a refusal for a public route neither serves a certificate to.
+func (k *Kernel) useGateway(ctx context.Context, p Plan, cfg contract.Configuration, u UseValue, v, at string, got servedConfig, out *useRead) {
 	// a gateway's impact in words, never a configuration name or a digest (cold test 15 C3): the pin is the intent digest's
 	out.impact = append(out.impact, Affected{Service: u.Service, Why: "sends traffic to " + p.Name + " on this route; it does not change itself"})
 	owner := got.provider.Service.Owner.Team
@@ -587,16 +595,7 @@ func (k *Kernel) served(ctx context.Context, registry string, u UseValue, serves
 	if u.Environment != "" && len(c.Environments) > 0 && !slices.ContainsFunc(c.Environments, func(e contract.Environment) bool { return e.Name == u.Environment }) {
 		return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, u.Service+" runs in no environment "+u.Environment+": name one it declares")
 	}
-	var found []servedConfig
-	for _, cfg := range c.Configurations {
-		if u.Configuration != "" && cfg.Name != u.Configuration {
-			continue
-		}
-		iface := k.interfaceOf(ctx, cfg.Ref)
-		if i := slices.IndexFunc(iface.Serves, func(s contract.InterfaceServe) bool { return s.Name == serves }); i >= 0 {
-			found = append(found, servedConfig{provider: c, cfg: cfg, iface: iface, serve: iface.Serves[i], digest: head, files: b.Files})
-		}
-	}
+	found := k.serving(ctx, c, u, serves, head, b.Files)
 	switch len(found) {
 	case 0:
 		return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, "the value names "+u.String()+", which serves no "+serves+": "+k.servers(ctx, registry, serves))
@@ -609,6 +608,22 @@ func (k *Kernel) served(ctx context.Context, registry string, u UseValue, serves
 	}
 	return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("%s has %s that serve %s (%s): write %s/<configuration>",
 		u.Service, words.Count(len(found), "configuration", "configurations"), serves, listed(names), u.Service))
+}
+
+// serving is each configuration of provider c, read at digest head with
+// files, that serves serves (only the one u names when it names one).
+func (k *Kernel) serving(ctx context.Context, c *contract.Contract, u UseValue, serves, head string, files map[string][]byte) []servedConfig {
+	var found []servedConfig
+	for _, cfg := range c.Configurations {
+		if u.Configuration != "" && cfg.Name != u.Configuration {
+			continue
+		}
+		iface := k.interfaceOf(ctx, cfg.Ref)
+		if i := slices.IndexFunc(iface.Serves, func(s contract.InterfaceServe) bool { return s.Name == serves }); i >= 0 {
+			found = append(found, servedConfig{provider: c, cfg: cfg, iface: iface, serve: iface.Serves[i], digest: head, files: files})
+		}
+	}
+	return found
 }
 
 // recordedDomain is the business domain the consumer published at repo
