@@ -62,6 +62,9 @@ const CASES = [
   [7, 'a next step lands on a page that focuses nothing of what it names', [{ route: '#/services/orders-service?edit=1&focus=http', html: '', landing: { drawn: true, notFound: false, unknown: '', focused: false, acts: [], text: 'Serve the protocol the http interface declares', from: '#/ drill', focus: 'http' } }], {}, true],
   [7, 'a next step to do something lands where every control is refused', [{ route: '#/build/path', html: '', landing: { drawn: true, notFound: false, unknown: '', focused: true, acts: [{ label: 'Add an environment', enabled: false, ask: true }], text: 'Next: Choose where new-svc runs', from: '#/services/new-svc', focus: '' } }], {}, true],
   [7, 'a next step lands focused where the reader can act', [{ route: '#/services/orders-service?edit=1&focus=http', html: '', landing: { drawn: true, notFound: false, unknown: '', focused: true, acts: [{ label: 'Review and publish', enabled: true, ask: true }], text: 'Serve the protocol the http interface declares', from: '#/ drill', focus: 'http' } }], {}, false],
+  [7, 'a page says one restriction twice', [{ route: '#/stages/orders-service/prod', html: '<p>Only team commerce can operate orders-service. Ask Carol or open the team.</p><section><p>Only team commerce can operate orders-service. Ask Carol or open the team.</p></section>' }], {}, true],
+  [7, 'a page offers one action twice to one place', [{ route: '#/vulnerabilities/x', html: '<a class="btn" href="#/x?do=plan">Plan the upgrade</a><div><a class="btn" href="#/x?do=plan">Plan the upgrade</a></div>' }], {}, true],
+  [7, 'a list repeats a sentence on its rows', [{ route: '#/delivery/published', html: '<ul><li><p>Publishing does not deliver it: each environment takes it as its level says.</p></li><li><p>Publishing does not deliver it: each environment takes it as its level says.</p></li></ul>' }], {}, false],
 ];
 
 const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];

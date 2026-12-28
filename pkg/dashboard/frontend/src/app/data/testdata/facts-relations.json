@@ -231,5 +231,13 @@
   "says": "a background refresh never unmounts, resets or re-validates an open drawer or form",
   "guard": "src/app/RenderView.test.ts: refreshes 20 times",
   "check": "refresh"
+ },
+ {
+  "id": "once",
+  "kind": "once",
+  "on": "flow",
+  "says": "a page says each fact and offers each action once",
+  "guard": "e2e-functional/fact-divergence-probe.mjs: a page says one restriction twice",
+  "check": "once"
  }
 ]

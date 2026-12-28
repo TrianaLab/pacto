@@ -41,6 +41,7 @@ import (
 //   - review-from-plan  the Review states only what the plan does: what it resolves is the plan's own answer
 //   - landing           every next step lands on a route at the reader's level, focused on what it names
 //   - refresh           a background refresh never unmounts, resets or re-validates an open drawer or form
+//   - once              a page says each fact and offers each action once (a list repeats on its rows by design)
 //
 // Every relation names Guard, the test that holds it ("<package dir>.<TestName>" for Go, "<file>: <test name>" for the
 // dashboard's unit tests), and Check, the rule 7 check of the behavioural detector that holds it on the page ("" when a
@@ -73,10 +74,11 @@ const (
 	RelReviewFromPlan = "review-from-plan"
 	RelLanding        = "landing"
 	RelRefresh        = "refresh"
+	RelOnce           = "once"
 )
 
 // flowKinds are the kinds about a person's own flow: no figure to compute, held by their Guard and rule 7's page checks.
-var flowKinds = []string{RelSentDraft, RelPristine, RelReviewFromPlan, RelLanding, RelRefresh}
+var flowKinds = []string{RelSentDraft, RelPristine, RelReviewFromPlan, RelLanding, RelRefresh, RelOnce}
 
 // IsFlow says r is about a person's own flow, with no Key or Parts to compute.
 func (r Relation) IsFlow() bool { return slices.Contains(flowKinds, r.Kind) }
@@ -115,6 +117,8 @@ var relations = []Relation{
 		Guard: "src/app/views/home/cause.registry.test.ts: every conformance check names its own fix", Check: RelLanding},
 	{ID: "refresh", Kind: RelRefresh, On: "flow", Says: "a background refresh never unmounts, resets or re-validates an open drawer or form",
 		Guard: "src/app/RenderView.test.ts: refreshes 20 times", Check: RelRefresh},
+	{ID: "once", Kind: RelOnce, On: "flow", Says: "a page says each fact and offers each action once",
+		Guard: "e2e-functional/fact-divergence-probe.mjs: a page says one restriction twice", Check: RelOnce},
 }
 
 // Relations is every declared relation, in declaration order.

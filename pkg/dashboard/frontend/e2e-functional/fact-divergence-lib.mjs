@@ -120,7 +120,20 @@ export const COLLECT = () => {
     .map((x) => ({ text: (x.getAttribute('aria-invalid') === 'true' ? `field "${x.getAttribute('aria-label') || x.getAttribute('name') || x.dataset.field || x.tagName.toLowerCase()}" marked invalid` : T(x)).slice(0, 140), where: head(x) }));
   // rule 7 landing: the next steps the page offers (a drill's, the builder's, a Result's), followed by the walk
   const nexts = [...document.querySelectorAll('[data-dc-next], [data-cb-nextact], [data-cf-next]')].filter((a) => vis(a) && a.getAttribute('href')?.startsWith('#/')).map((a) => ({ href: a.getAttribute('href'), text: T(a).slice(0, 100), where: head(a) }));
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, pristine, nexts, toasts: [...(window.__fdToasts || [])] };
+  // rule 7 once: a sentence a page says twice (a notice, a restriction, a reason) and an action offered twice to the same place
+  // (two buttons or links of one label and one address), outside a list of rows, where repeating is the list's job
+  const seenT = new Map(); const seenA = new Map(); const repeats = [];
+  for (const x of root.querySelectorAll('p, .callout, [role=status], [role=note], small, [data-act-why]')) {
+    if (!vis(x) || x.closest('li, tr, [role=row], code, pre, .cm-editor, nav, #side') || x.querySelector('p, .callout')) continue;
+    // its first sentence: the same fact said with another tail is still said twice
+    const t = T(x); const k = t.split(/(?<=[.:;])\s/)[0].toLowerCase(); if (k.length < 30) continue; if (seenT.has(k)) { if (seenT.get(k) === 1) repeats.push({ kind: 'fact', text: t.slice(0, 120), where: head(x) }); seenT.set(k, 2); } else seenT.set(k, 1);
+  }
+  for (const b of root.querySelectorAll('a[href].btn, button.btn, a.btn')) {
+    if (!vis(b) || b.closest('li, tr, [role=row], nav, #side, .pager')) continue;
+    const k = ((b.getAttribute('aria-label') || T(b)) + '|' + (b.getAttribute('href') || b.dataset.mayAsk || '')).toLowerCase(); if (!T(b)) continue;
+    if (seenA.has(k)) { if (seenA.get(k) === 1) repeats.push({ kind: 'action', text: (b.getAttribute('aria-label') || T(b)).slice(0, 80), where: head(b) }); seenA.set(k, 2); } else seenA.set(k, 1);
+  }
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
 };
 
 // LANDED: what a next step's page offers once it settled (rule 7 landing), read in the page. focus: the focus the address
@@ -265,6 +278,7 @@ export function judge(pages, ctx = {}) {
   const rels = ctx.relations || RELATIONS, has = (k) => rels.some((r) => r.kind === k);
   for (const { route, obs } of pages) {
     if (has('pristine')) for (const x of obs.pristine || []) add(7, route, 'pristine', `says "${x.text}" before anything was typed`, `"${x.where}"`);
+    if (has('once')) for (const x of obs.repeats || []) add(7, route, 'once', `says the same ${x.kind} twice: "${x.text}"`, `"${x.where}"`);
     if (has('refresh')) for (const x of obs.refreshLost || []) add(7, route, 'refresh', `a background refresh unmounted the open ${x}`, 'page');
     const l = obs.landing; if (!l || !has('landing')) continue;
     if (!l.drawn) add(7, route, 'landing', `the next step "${l.text}" lands on a page that does not draw`, l.from);
