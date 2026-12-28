@@ -144,7 +144,9 @@ export function actionOf(it: AttRaw): string {
   if (it.category === 'lifecycle' && p) return `move off ${p} before it retires`;
   if (it.category === 'out-of-range' && p) return `accept the ${p} version that runs`;
   // R15-fields: the minimum is the item's served field (pkg/fleet AttentionItem.minScore), never read out of its reason
-  if (it.category === 'readiness') return `raise readiness${it.minScore != null ? ' to ' + it.minScore : ''}`;
+  // R17-03: it names the score it raises and the revision it is about (served score and entity), so it never reads as a
+  // contradiction of a candidate whose declared readiness meets the same minimum ("raise readiness to 80" beside "100 meets 80")
+  if (it.category === 'readiness') return `raise readiness${it.score != null ? ' from ' + it.score : ''}${it.minScore != null ? ' to ' + it.minScore : ''}${it.entity?.kind === 'revision' && it.entity.label ? ' in ' + it.entity.label : ''}`;
   const t = findingName(it);
   return t ? t[0].toLowerCase() + t.slice(1) : 'look at it';
 }
