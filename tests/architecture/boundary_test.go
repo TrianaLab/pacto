@@ -264,14 +264,31 @@ func TestContractIsTheLeaf(t *testing.T) {
 			t.Errorf("boundary violation: pkg/contract reaches %q; the domain model imports no other Pacto package", dep)
 		}
 	}
-	// a leaf reaches no Pacto package but another rule leaf (pkg/words, which reaches none): the layering stays a tree
+	// a leaf reaches no Pacto package but another rule leaf that itself reaches none (a pure leaf, computed here from go
+	// list): the layering stays two levels deep and a tree, whichever leaf builds on which
+	pacto := map[string][]string{}
 	for _, leaf := range leafPackages {
-		for _, dep := range deps(t, leaf) {
-			if strings.HasPrefix(dep, "github.com/trianalab/pacto/") && dep != leaf && dep != "github.com/trianalab/pacto/v5/pkg/words" {
-				t.Errorf("boundary violation: leaf %s reaches %q", leaf, dep)
+		pacto[leaf] = pactoDeps(t, leaf)
+	}
+	for _, leaf := range leafPackages {
+		for _, dep := range pacto[leaf] {
+			if !slices.Contains(leafPackages, dep) || len(pacto[dep]) > 0 {
+				t.Errorf("boundary violation: leaf %s reaches %q, which is no rule leaf that reaches no Pacto package", leaf, dep)
 			}
 		}
 	}
+}
+
+// pactoDeps is every Pacto package pkg reaches, itself left out.
+func pactoDeps(t *testing.T, pkg string) []string {
+	t.Helper()
+	var out []string
+	for _, dep := range deps(t, pkg) {
+		if strings.HasPrefix(dep, "github.com/trianalab/pacto/") && dep != pkg {
+			out = append(out, dep)
+		}
+	}
+	return out
 }
 
 // TestWorkloadShapeReadsNoCluster keeps pkg/workloadshape a standard
