@@ -295,7 +295,7 @@ export const REFERRER_KINDS = new Set(['signature', 'decision', 'evidence', 'att
 export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string; obj?: string };
 // what a repository holds, in its words (regRepos' q)
 const REPO_Q: Record<string, string> = { contract: 'one repository per service', offering: 'closed parameters, fixed or tunable', 'golden-path': 'the template teams start from',
-  ladder: 'the ladder and temporary environments', records: 'referrers attached to the artifacts above' };
+  ladder: 'the ladder and temporary environments', records: 'signatures, decisions and evidence about the artifacts above' };
 // The kind an artifact type names, in its words: a Pacto bundle is a contract, a sigstore bundle a signature,
 // conformance results evidence; any other type keeps its own name.
 // (the repository it belongs in: data/api/audit.ts kindWord is what an event is, in words)
