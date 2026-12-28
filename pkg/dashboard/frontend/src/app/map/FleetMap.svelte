@@ -182,9 +182,11 @@
   const request = () => { if (!raf && cv) raf = requestAnimationFrame(frame); };
   // the camera this page keeps for this grouping and scope (kit/keep.ts): a move the reader made is kept once it settles,
   // Fit forgets it, and a reload lands where the reader left the map
-  const mapKey = () => camKey(`map:${groupBy}|${scopeKey}`);
+  const mapKey = () => camKey(`map:${groupBy}`);
+  // the view the camera is kept in: a camera kept on another scope or lens is dropped, never restored (kit/keep.ts keptCam)
+  const camView = () => `${scopeKey}|${p.get('lens') ?? ''}`;
   let moved = false;
-  function frame(now: number) { raf = 0; if (cam.step(now)) request(); draw(); if (moved && !cam.moving) { moved = false; keepCam(mapKey(), cam.view); } }
+  function frame(now: number) { raf = 0; if (cam.step(now)) request(); draw(); if (moved && !cam.moving) { moved = false; keepCam(mapKey(), cam.view, camView()); } }
   function groupsInView() {
     const a = store.answer;
     if (!a?.groups) return [];
@@ -329,7 +331,7 @@
       rev++;
       resize();
       // the first fit jumps: a glide from the default view crossed the Services level and read node pages the fitted Groups level never draws
-      if (fitted !== k) { if (!fitted && store.answer?.bounds) { cam.set(keptCam(mapKey()) ?? fitView(store.answer.bounds, vp)); request(); } else regroup(); fitted = k; } else request();
+      if (fitted !== k) { if (!fitted && store.answer?.bounds) { cam.set(keptCam(mapKey(), camView()) ?? fitView(store.answer.bounds, vp)); request(); } else regroup(); fitted = k; } else request();
       flyToPick();
     });
   });
@@ -349,7 +351,7 @@
   $effect(() => { void lens; void only; void gaps; void sec; void carrierSet; void inf; request(); });
   // full screen on or off fits the fleet again; the first run keeps a camera the reader left on this page
   let fsRun = 0;
-  $effect(() => { void fs; const first = !fsRun++; requestAnimationFrame(() => { resize(); if (!(first && keptCam(mapKey()))) fit(); }); });
+  $effect(() => { void fs; const first = !fsRun++; requestAnimationFrame(() => { resize(); if (!(first && keptCam(mapKey(), camView()))) fit(); }); });
 
   // the bench (window.__perf.bench): frames zooming from the fitted fleet into its largest group and back, timed per
   // level; with a service in focus, the time to lay out its 3D neighbourhood

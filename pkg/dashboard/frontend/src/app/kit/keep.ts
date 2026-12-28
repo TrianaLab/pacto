@@ -8,12 +8,19 @@ export type Cam = { k: number; tx: number; ty: number };
 const CAM = 'pacto-cam:';
 // camKey: the drawing's key on this page (the path names the entity; the drawing's own name tells two drawings apart)
 export const camKey = (drawing: string, path = pathOf()) => `${path}|${drawing}`;
-export const keptCam = (key: string): Cam | null => {
-  try { const c = JSON.parse(sessionStorage.getItem(CAM + key) || 'null'); return c && [c.k, c.tx, c.ty].every(Number.isFinite) ? { k: c.k, tx: c.tx, ty: c.ty } : null; } catch { return null; }
+// view: what the drawing shows when its camera was kept (the scope, the lens). A camera is restored only into the view it was
+// kept in: one kept on an earlier scope or lens is dropped, so a restored camera never frames a group the current scope or
+// lens does not show (R16-11: the Security lens's crumb named a group from a camera kept on a team visit)
+export const keptCam = (key: string, view = ''): Cam | null => {
+  try {
+    const c = JSON.parse(sessionStorage.getItem(CAM + key) || 'null');
+    if (c && (c.v ?? '') !== view) { sessionStorage.removeItem(CAM + key); return null; }
+    return c && [c.k, c.tx, c.ty].every(Number.isFinite) ? { k: c.k, tx: c.tx, ty: c.ty } : null;
+  } catch { return null; }
 };
 // keepCam(key, null) forgets the camera: Fit, or a view that starts fresh
-export const keepCam = (key: string, c: Cam | null) => {
-  try { if (c) sessionStorage.setItem(CAM + key, JSON.stringify({ k: c.k, tx: c.tx, ty: c.ty })); else sessionStorage.removeItem(CAM + key); } catch { /* storage off: the camera lives for this page */ }
+export const keepCam = (key: string, c: Cam | null, view = '') => {
+  try { if (c) sessionStorage.setItem(CAM + key, JSON.stringify({ k: c.k, tx: c.tx, ty: c.ty, v: view })); else sessionStorage.removeItem(CAM + key); } catch { /* storage off: the camera lives for this page */ }
 };
 
 // the folds this page's address names open, by their id or title
