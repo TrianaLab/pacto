@@ -413,3 +413,19 @@ func TestAutonomyRaiseProductionNeedsReadiness(t *testing.T) {
 		t.Fatalf("staging is not production: %+v", p)
 	}
 }
+
+// TestPromoteEvidenceNamesTheIncidentsReason: a failed change blocks a raise
+// as an incident whose words carry the change's own reason.
+func TestPromoteEvidenceNamesTheIncidentsReason(t *testing.T) {
+	st := StageStatus{}
+	st.Stream.Concluded = []Concluded{{UID: "p1", Type: TypePromote, Outcome: Failed, Reason: "Timeout: rollout stalled"}}
+	var got []string
+	promoteEvidence(st, 1, func(kind, subject, msg string) {
+		if kind == BlockerIncident {
+			got = append(got, subject+" "+msg)
+		}
+	})
+	if len(got) != 1 || got[0] != "p1 a promote ended failed: Timeout: rollout stalled" {
+		t.Fatalf("incident = %v", got)
+	}
+}

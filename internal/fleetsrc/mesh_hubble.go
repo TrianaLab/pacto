@@ -248,7 +248,7 @@ func (r hubbleRead) edges(id string, asOf time.Time, namespaces []string) ([]fle
 	egress, worldOut, unnamed, capped := worldEdges(r.flows, namespaces)
 	edges, out = append(edges, egress...), out+worldOut
 	add(fleet.LimitationMeshCallsUnattributed, undirected > 0, words.Count(undirected, "flow", "flows")+" had no request direction")
-	add(fleet.LimitationMeshCallsUnattributed, out > 0, words.Count(out, "flow reaches", "flows reach")+" namespaces this installation does not read")
+	add(fleet.LimitationMeshCallsUnattributed, out > 0, words.Count(out, "flow", "flows", "reaches", "reach")+" namespaces this installation does not read")
 	add(fleet.LimitationMeshCallsUnattributed, unnamed > 0, words.Count(unnamed, "flow", "flows")+" left the cluster with no name; enable DNS visibility for egress names")
 	add(fleet.LimitationEgressSeriesCap, capped, egressCapText)
 	add(fleet.LimitationMeshCallsUnattributed, cross > 0, words.Count(cross, "cross-cluster flow was", "cross-cluster flows were")+" not attributed")

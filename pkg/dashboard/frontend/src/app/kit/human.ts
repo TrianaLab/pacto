@@ -4,7 +4,7 @@
 import { TEAM_KEYS, teamSaid } from '../../lib/team.ts';
 import { actorWord } from '../../lib/format.ts';
 import { localClock, durText } from './kit.ts';
-import { GATE_NAMES, gateGroup, GATE_ID, WHO_APPROVES } from './vocab.ts';
+import { GATE_NAMES, gateGroup, gateName, GATE_ID, WHO_APPROVES } from './vocab.ts';
 import { actionIs, actionPast, actionNoun, actionsWith } from '../data/actions.ts';
 
 // the acronyms a code spells (W39: never "Aws rds"); each reads in capitals wherever a code turns into words.
@@ -161,7 +161,18 @@ const SCHEMA_MSG: [RegExp, string | ((...m: string[]) => string)][] = [
 const schemaWords = (s: string) => SCHEMA_MSG.reduce((t, [re, w]) => t.replace(re, w as never), s);
 const KEY_PLACEHOLDER = /\.<([a-z][A-Za-z]*?)(?:Key|Name|Id)?>/g;
 const CLI_IN_PROSE = /,? (?:and |then )?run `?pacto [a-z][^.;`)\n]*`?|(?<![\w/.-])`?pacto (?:block|cluster|ci|delivery|fleet|publish|init|validate|login) [a-z][^.;,`)\n]*`?/g;
-const roundSixteen = (s: string) => schemaWords(s.replace(TICKET, '').replace(BLOCKER_HEAD, '$1').replace(TYPE_KEY, (_, t: string) => lower(t))
+// R16-14 follow-up (RC22): the classes kit/rawforms.ts adds read in words: a field's dotted key with a camelCase step
+// (acceptVulnerability.reason) as its field, a version tag spelled with what happened to it (1.2.0-accepted-2) as the
+// version and the action, a state word said twice once, an object's namespace/name key as its name and namespace, and a
+// gate block's made-up name (window-into-prod) as the gate's name
+const FIELD_KEY = /(?<![\w./:@#&=-])(?:[a-z]+[A-Z][a-zA-Z]*\.([a-z][a-zA-Z]*)|[a-z][a-zA-Z]*\.([a-z]+[A-Z][a-zA-Z]*))(?![\w/@&=-]|\.\w)/g;
+const TAG_ACTION = /\b(\d+\.\d+\.\d+)-([a-z]+(?:ed|drew))-\d+\b/g;
+const DOUBLED_STATE = /\b(unknown|known|loading|unavailable|pending|stale|held)\b([:,]?)\s+\1\b([:,]?)/gi;
+const NS_OBJECT = /\b(Application|Kustomization|HelmRelease|OCIRepository|GitRepository)\s+([a-z0-9][a-z0-9-]*)\/([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)/g;
+const MADE_GATE = /\b(approval|readiness|impact|window|progressive|runtime|policy|external)-into-[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/g;
+const roundSixteenMore = (s: string) => s.replace(FIELD_KEY, (_, a?: string, b?: string) => `the ${lower(a ?? b ?? '')}`).replace(TAG_ACTION, '$1 ($2)')
+  .replace(DOUBLED_STATE, '$1$3').replace(NS_OBJECT, '$1 $3 in namespace $2').replace(MADE_GATE, (_, k: string) => gateName(k).toLowerCase());
+const roundSixteen = (s: string) => schemaWords(roundSixteenMore(s).replace(TICKET, '').replace(BLOCKER_HEAD, '$1').replace(TYPE_KEY, (_, t: string) => lower(t))
   .replace(WORKLOAD_KEY, (_, ns: string, k: string, n: string) => `${n} (${lower(k)} in ${ns})`)
   .replace(KEY_PLACEHOLDER, (_, k: string) => ` (one entry per ${lower(k)})`)
   .replace(/ ?\(`?pacto [a-z][^)`]*`?\)/g, '').replace(CLI_IN_PROSE, (m) => (/^,? (?:and |then )?run /.test(m) ? ' (Ask an agent has the command)' : 'the command under Ask an agent')).replace(/\bapiserver\b/gi, 'API server'));

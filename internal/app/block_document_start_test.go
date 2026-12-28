@@ -26,3 +26,21 @@ func TestDocumentPlanDropsStart(t *testing.T) {
 		}
 	}
 }
+
+// TestDocumentPlanWithNoDocumentKeepsSet: a whole-document plan given only
+// Set paths has no document yet; its one corrected call plans an empty one
+// and keeps the caller's Set paths.
+func TestDocumentPlanWithNoDocumentKeepsSet(t *testing.T) {
+	c := block.Change{Kind: block.KindPolicy, Name: "release-window", Registry: "reg.io/acme",
+		Edit: &block.Edit{Set: map[string]any{"days": "mon"}}}
+	_, err := documentPlanner{block.KindPolicy}.Plan(context.Background(), c)
+	r, ok := refusal.As(err)
+	if !ok || r.Path != "values" || !r.Corrected {
+		t.Fatalf("refused at values with a corrected call: %+v", err)
+	}
+	for _, next := range []string{r.CLI, r.MCP} {
+		if !strings.Contains(next, "days") {
+			t.Errorf("the corrected call keeps the Set paths: %q", next)
+		}
+	}
+}

@@ -524,10 +524,7 @@ func (r *Result) gate() (string, string) {
 	}
 	inferred, accepted := r.inferredOnlyConsumers(), r.acceptedConsumers()
 	if known := len(r.Consumers) - inferred - len(accepted); known > 0 {
-		n := words.Count(known, "consumer", "consumers") + " depend"
-		if known == 1 {
-			n = "1 consumer depends"
-		}
+		n := words.Count(known, "consumer", "consumers", "depends", "depend")
 		return GateUnverified, "the change is BREAKING and " + n + " on " + r.Service +
 			", but none is shown to be both incompatible and running" + r.unmetNote() + ". Review each consumer, and add a source that knows where services run " +
 			"(for example --target-state) to tell deployed impact apart" + inferredNote(inferred, ". ")

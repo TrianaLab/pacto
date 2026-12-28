@@ -186,7 +186,7 @@ func foldOwnerBlocked(ls []Limitation) []Limitation {
 			out = append(out, l)
 		case !folded[l.Code]:
 			uniq := slices.Compact(slices.Sorted(slices.Values(n)))
-			l.Message = fmt.Sprintf("%s have registry revisions that %s, so that owner is not used: %s", words.Count(len(uniq), "service", "services"), why[l.Code], someNamesOf(uniq, ", "))
+			l.Message = fmt.Sprintf("%s registry revisions that %s, so that owner is not used: %s", words.Count(len(uniq), "service", "services", "has", "have"), why[l.Code], someNamesOf(uniq, ", "))
 			out, folded[l.Code] = append(out, l), true
 		}
 	}

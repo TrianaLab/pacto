@@ -77,3 +77,12 @@ func TestForCallerCarriesTheCall(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// TestFlagsSetReadsAnInheritedShorthand: a parent's persistent shorthand
+// (-v) is read as its flag on a command no flag was looked up on yet.
+func TestFlagsSetReadsAnInheritedShorthand(t *testing.T) {
+	_, _, get := nextCallRoot(t)
+	if set, args := flagsSet(get, []string{"-v", "policy/p1"}); !set["verbose"] || args != 1 {
+		t.Fatalf("flagsSet = %v %d, want verbose set and one positional word", set, args)
+	}
+}

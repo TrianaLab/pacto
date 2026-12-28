@@ -44,8 +44,8 @@ describe('vulns', () => {
     // the counts are served (pkg/facts cve.*, TestPageFigures); vLine only words them
     const F = (total: number, unit: string, known = true) => fromWire({ key: '', total, known, rows: [], unit, scope: {}, asOf: '' });
     const c = { aff: F(2, 'service'), run: F(1, 'service'), prod: F(1, 'service'), elsewhere: F(0, 'service'), none: F(1, 'service'), vex: F(1, 'service'), unk: F(4, 'revision'), owners: F(1, 'owner') };
-    expect(vLine({ ...c, prod: F(0, 'service', false) })).toBe('2 services affected, 1 running; 1 not affected (VEX); 4 revisions Unknown (no SBOM or no fresh scan)');
-    expect(vLine(c)).toBe('2 services affected, 1 in production; 1 not affected (VEX); 4 revisions Unknown (no SBOM or no fresh scan)');
+    expect(vLine({ ...c, prod: F(0, 'service', false) })).toBe('2 services affected, 1 running; 1 not affected (VEX); 4 revisions with no SBOM or no fresh scan (Unknown, never clean)');
+    expect(vLine(c)).toBe('2 services affected, 1 in production; 1 not affected (VEX); 4 revisions with no SBOM or no fresh scan (Unknown, never clean)');
     expect(perService(a.items!).map((x) => x.service)).toEqual(['r', 'b', 'l', 'w']);
     expect(found(a)).toBe(true);
     expect(whereOf(item({ runsIn: [{ target: 'c1/payments-eu/Deployment/r' }, { target: 'c1/payments-us/Deployment/r' }], runsInTotal: 2 }))).toBe('2 targets: payments-eu, payments-us');

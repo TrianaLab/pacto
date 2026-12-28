@@ -14,7 +14,7 @@ ci-test: envtest setup-envtest
 	@echo "==> Running unit/integration tests with coverage..."
 	@pkgs="$$(go list ./... | grep -v /e2e | grep -v /cmd | grep -v /api/ | grep -v /loader | grep -v /test/$(if $(GO_AFFECTED), | grep -Fx $(foreach p,$(GO_AFFECTED),-e $(p))))"; \
 	if [ -z "$$pkgs" ]; then echo "    no affected package: unit tests skipped"; exit 0; fi; \
-	KUBEBUILDER_ASSETS="$$($(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" \
+	KUBEBUILDER_ASSETS="$$($(ENVTEST) use -i $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" \
 		go test $$pkgs -coverprofile=cover.out || exit 1; \
 	bash ../../scripts/ci/cover-exact.sh cover.out
 

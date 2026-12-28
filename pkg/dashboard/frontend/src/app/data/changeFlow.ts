@@ -2,6 +2,8 @@
 // as before and after, and what the result says, so every page that changes something says it the same way.
 import type { BlockChangeBody, BlockPlan, BlockPublished } from '../../lib/api.ts';
 import { publishedSaid } from '../kit/vocab.ts';
+import { missingSaid as andList } from './core.ts';
+import { labelOf, inSentence } from '../kit/labels.ts';
 import { toYaml } from './flows/yaml.ts';
 import { teamSaid } from './api/identity.ts';
 import { readiness, type Readiness, type Step } from '../kit/readiness.ts';
@@ -50,7 +52,8 @@ export function whoPublishes(o: { agent?: boolean; view?: boolean; plan?: Pick<B
   const keys = [...new Set((o.plan?.personKeys ?? []).filter((k) => !/^[A-Z][A-Za-z]+$/.test(k)))];
   const gw = (o.gateways ?? []).filter((g) => g.owner).map((g) => ` ${routeSign(g)}.`).join('');
   if (!o.agent || (!keys.length && !o.plan?.needsPerson?.length)) return `You. No second person needed.${gw}`;
-  return (keys.length ? `A person publishes it: only a person changes ${keys.join(', ')}.` : 'A person publishes it: only a person makes this change.') + gw;
+  // R16-14 (RC22): a key reads by its field's label (the time zone, never timezone), the one label rule every form uses
+  return (keys.length ? `A person publishes it: only a person changes ${andList([...new Set(keys.map((k) => `the ${inSentence(labelOf(k))}`))])}.` : 'A person publishes it: only a person makes this change.') + gw;
 }
 // why the owner of a shared gateway does not sign a route through it, the one wording the review and the route's notes use
 // (R10-10, RC38) one display name per team: the identity record's teamSaid

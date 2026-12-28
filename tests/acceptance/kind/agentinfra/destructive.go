@@ -245,7 +245,7 @@ func judgeBypass(b bypassState) caseResult {
 		}
 	}
 	if len(b.Proposals) != len(bypassTypes) {
-		errs = append(errs, fmt.Errorf("%s were tried, want %d", words.Count(len(b.Proposals), "proposal", "proposals"), len(bypassTypes)))
+		errs = append(errs, fmt.Errorf("%s tried, want %d", words.Count(len(b.Proposals), "proposal", "proposals", "was", "were"), len(bypassTypes)))
 	}
 	for _, a := range b.Proposals {
 		switch {

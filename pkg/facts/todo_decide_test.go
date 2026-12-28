@@ -94,3 +94,22 @@ func TestTodoViewOnlyReviewsNothing(t *testing.T) {
 		t.Errorf("a person on a team lost the draft: %v", f.Rows)
 	}
 }
+
+// TestTodoDecideAskedTeam (delivery-demo B7): a held change asked of team orders on a service team payments owns waits
+// on orders: it is in orders' scoped To decide and in an orders person's own, and in no payments person's.
+func TestTodoDecideAskedTeam(t *testing.T) {
+	snap, _ := fleet.Build(context.Background(), fleet.BuildOptions{})
+	dec := []Decision{{Namespace: "prod", Name: "payments-auto", Service: "payments", Version: "3.0.0", Environment: "prod", Type: "promote", Asked: []string{"orders"}}}
+	carol := &Caller{Mode: "shared", User: "carol@example.com", Teams: []string{"orders"}}
+	in := Input{Q: fleet.NewQuery(snap), Live: &Live{Decisions: func() ([]Decision, error) { return dec, nil }, Caller: carol}}
+	if f, _ := Compute(in, "todo.decide", Scope{Team: "orders"}); !f.Known || f.Total != 1 {
+		t.Errorf("orders' To decide = %v known %v, want the change asked of orders", f.Rows, f.Known)
+	}
+	if f, _ := Compute(in, "todo.own.decide", Scope{}); !f.Known || f.Total != 1 {
+		t.Errorf("carol's own To decide = %v known %v, want the change asked of her team", f.Rows, f.Known)
+	}
+	in.Live.Caller = &Caller{Mode: "shared", User: "pat@example.com", Teams: []string{"payments"}}
+	if f, _ := Compute(in, "todo.own.decide", Scope{}); f.Total != 0 {
+		t.Errorf("a payments person is asked a change asked of orders: %v", f.Rows)
+	}
+}

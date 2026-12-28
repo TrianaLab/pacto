@@ -187,13 +187,13 @@ func (r *contributionReader) Read(ctx context.Context, source string, c evidence
 		}
 	}
 	if refused > 0 {
-		f.Problems = append(f.Problems, words.Count(refused, "record", "records")+" were unsigned or signed by a key not granted to "+c.Producer)
+		f.Problems = append(f.Problems, words.Count(refused, "record", "records", "was", "were")+" unsigned or signed by a key not granted to "+c.Producer)
 	}
 	if mistagged > 0 {
-		f.Problems = append(f.Problems, words.Count(mistagged, "tag", "tags")+" name another service or version than their record")
+		f.Problems = append(f.Problems, words.Count(mistagged, "tag", "tags", "names", "name")+" another service or version than "+words.Plural(mistagged, "its", "their")+" record")
 	}
 	if ahead > 0 {
-		f.Problems = append(f.Problems, words.Count(ahead, "record", "records")+" are dated in the future, so their age is unknown")
+		f.Problems = append(f.Problems, words.Count(ahead, "record", "records", "is", "are")+" dated in the future, so "+words.Plural(ahead, "its age is", "their age is")+" unknown")
 	}
 	if unread > 0 {
 		why := words.Count(unread, "record", "records") + " could not be read: " + firstUnreadCause

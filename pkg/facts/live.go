@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 	"github.com/trianalab/pacto/v5/pkg/semver"
@@ -129,6 +130,9 @@ type Decision struct {
 	Namespace, Name, Service, Environment, Version, Type string
 	// State is where a moving change is (Live.Moving only): moving, verifying or waiting (held for a person).
 	State string
+	// Asked is the teams a held change is asked of (plan.floor.owners, as GET /api/delivery/inbox reads them):
+	// the change waits on them, whoever owns its service; none: its Stage's owner is asked.
+	Asked []string
 }
 
 // Draft is one pending draft.
@@ -427,7 +431,7 @@ func todoDecide(in Input, s Scope) ([]Asked, bool, error) {
 	paused := stageCandidates(in, newest)
 	var rows []Asked
 	for _, d := range all {
-		if (names != nil && !names[d.Service]) || (s.Env != "" && d.Environment != s.Env) {
+		if (names != nil && !names[d.Service] && !askedOf(d, s.Team)) || (s.Env != "" && d.Environment != s.Env) {
 			continue
 		}
 		if promo(d) && newer(newest[d.Service], d.Version) || paused[d.Service+"/"+d.Environment] {
@@ -436,6 +440,17 @@ func todoDecide(in Input, s Scope) ([]Asked, bool, error) {
 		rows = append(rows, decisionAsk(in, d))
 	}
 	return rows, true, nil
+}
+
+// askedOf says d is asked of one of team's teams (a comma-separated scope): a change asked of a team is in that
+// team's scope, whoever owns its service.
+func askedOf(d Decision, team string) bool {
+	for _, t := range strings.Split(team, ",") {
+		if t != "" && slices.ContainsFunc(d.Asked, func(a string) bool { return contract.SameTeam(a, t) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // stageCandidates is the paused Stages (service/environment), and raises

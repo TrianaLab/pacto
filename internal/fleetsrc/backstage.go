@@ -138,7 +138,7 @@ func (s *BackstageSource) Collect(ctx context.Context) (*fleet.Collection, error
 		}
 		if trimmed > 0 {
 			col.Limitations = append(col.Limitations, fleet.Limitation{Code: fleet.LimitationSourcePartial, Source: s.id,
-				Message: fmt.Sprintf("%s list more than %d component dependencies; the rest were left out", words.Count(trimmed, "component", "components"), backstage.MaxFactDependsOn)})
+				Message: fmt.Sprintf("%s more than %d component dependencies; the rest were left out", words.Count(trimmed, "component", "components", "lists", "list"), backstage.MaxFactDependsOn)})
 		}
 		fallthrough
 	default:

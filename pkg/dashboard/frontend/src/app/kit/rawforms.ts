@@ -27,6 +27,14 @@ export const RAW_FORMS: RawForm[] = [
   { name: 'workload key', re: /\b[a-z0-9-]+\/(?:Deployment|StatefulSet|DaemonSet|CronJob|Job|Pod|ReplicaSet)\/[a-z0-9]/, sample: 'Called by receipts and shop/Deployment/legacy-billing' },
   { name: 'schema message', re: /\bexpected (?:length|number|required property|value|string|array|object|boolean|integer)\b/, sample: 'reason: expected length >= 1' },
   { name: 'key placeholder', re: /\.<[a-z][A-Za-z]*>/, sample: 'Adapter fields go under extensions.<adapterKey>' },
+  // the R16-14 classes: a field shown by its key instead of its label (a dotted key with a camelCase step, a camelCase key
+  // in a sentence), a version tag spelled with what happened to it, a state word said twice, an object named by its
+  // namespace/name key, and a gate block named by the name a form made up for it
+  { name: 'field key', re: /(?<![\w./:@#&=-])(?:[a-z]+[A-Z][a-zA-Z]*\.[a-z][a-zA-Z]*|[a-z][a-zA-Z]*\.[a-z]+[A-Z][a-zA-Z]*)(?![\w/@&=-]|\.\w)|(?<![\w./:@#&='"-])[a-z]+(?:[A-Z][a-z0-9]+)+(?![\w/@&='"-]|\.\w)/, sample: 'Set acceptVulnerability.reason, then minApprovers' },
+  { name: 'tag plus action', re: /\b\d+\.\d+\.\d+-[a-z]+(?:ed|drew)-\d+\b/, sample: 'The Audit log records 1.2.0-accepted-2' },
+  { name: 'doubled state word', re: new RegExp(`\\b(?:${['unknown', 'known', 'loading', 'unavailable', 'pending', 'stale', 'held'].map((w) => `[${w[0].toUpperCase()}${w[0]}]${w.slice(1)}[:,]?\\s+${w}`).join('|')})\\b`), sample: 'Unknown: unknown: several environments have no one figure' }, // no flags: the browser copy reads the source alone
+  { name: 'namespaced object key', re: /\b(?:Application|Kustomization|HelmRelease|OCIRepository|GitRepository)\s+[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*/, sample: 'Argo CD (Application prod/payments, tracking annotation)' },
+  { name: 'made-up gate name', re: /\b(?:approval|readiness|impact|window|progressive|runtime|policy|external)-into-[a-z0-9]/, sample: 'Gate window-into-prod on main' },
   { name: 'CLI command', re: /(?<![\w/.-])pacto (?:block|cluster|ci|delivery|fleet|publish|init|validate|login) [a-z]/, sample: 'not valid: pacto fleet get http-route, then plan again' },
 ];
 // rawFormIn: the first raw form s holds, or null; the post-processor's trigger and every detector's test

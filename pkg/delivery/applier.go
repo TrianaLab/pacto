@@ -34,10 +34,10 @@ type ApplierStatus struct {
 	// +optional
 	// +kubebuilder:validation:Enum=argocd;flux;helm;external;unsupported;ambiguous;none
 	Manager string `json:"manager,omitempty" enum:"argocd,flux,helm,external,unsupported,ambiguous,none" doc:"The detected manager; both Flux kinds read flux and owner names the kind; external is a tool the installation named in its fingerprints. Empty when no workload could be read"`
-	// Owner is the object that manages the workloads ("Application
-	// payments/payments").
+	// Owner is the object that manages the workloads, in words
+	// ("Application payments in namespace payments").
 	// +optional
-	Owner string `json:"owner,omitempty" doc:"The object that manages the workloads, such as Application payments/payments"`
+	Owner string `json:"owner,omitempty" doc:"The object that manages the workloads, in words, such as Application payments in namespace payments"`
 	// Evidence is what on the workload names the manager.
 	// +optional
 	Evidence string `json:"evidence,omitempty" doc:"What on the workload names its manager, such as tracking annotation"`
@@ -146,7 +146,7 @@ func AdoptApplier(in ApplierInput) ApplierStatus {
 		verdict = targetVerdict{ApplierUnknown, "Pacto could not read " + strings.Join(in.Unread, "; ")}
 	}
 	m := in.Targets[pick].Manager
-	st.Manager, st.Owner, st.Evidence, st.Display = managerEnum(m.Name), ownerOf(m), m.Evidence, workloadmanager.Describe(m)
+	st.Manager, st.Owner, st.Evidence, st.Display = managerEnum(m.Name), workloadmanager.OwnerWords(m), m.Evidence, workloadmanager.Describe(m)
 	if cmp.Or(m.Name, workloadmanager.None) == workloadmanager.None {
 		// Describe(None) reads "unmanaged", which a workload without marks
 		// does not prove.
@@ -197,13 +197,13 @@ func judgeTarget(in ApplierInput, t ApplierTarget) targetVerdict {
 func refKind(r ApplyRef) string { return cmp.Or(r.Kind, ApplierFlux) }
 
 func appliesThrough(in ApplierInput) string {
-	return refKind(in.Ref) + " " + in.Namespace + "/" + in.Ref.Name
+	return workloadmanager.ObjectWords(refKind(in.Ref), in.Namespace, in.Ref.Name)
 }
 
 // conflictWith is t's manager owning t while the Stage applies through
 // another object.
 func conflictWith(in ApplierInput, t ApplierTarget) targetVerdict {
-	return targetVerdict{ApplierConflict, t.Manager.Product + " " + ownerOf(t.Manager) + " owns " + t.Workload +
+	return targetVerdict{ApplierConflict, t.Manager.Product + " " + workloadmanager.OwnerWords(t.Manager) + " owns " + t.Workload +
 		", and the Stage applies through " + appliesThrough(in) + ": Pacto never writes a pointer another manager overwrites"}
 }
 
@@ -214,7 +214,7 @@ func adoptArgo(in ApplierInput, t ApplierTarget) targetVerdict {
 		return conflictWith(in, t)
 	case m.OwnerNamespace == "":
 		return targetVerdict{ApplierConflict, "Application " + m.OwnerName + " in the Argo CD namespace owns " + t.Workload +
-			"; the Stage applies through " + in.Namespace + "/" + in.Ref.Name}
+			"; the Stage applies through " + appliesThrough(in)}
 	case m.OwnerNamespace != in.Namespace || m.OwnerName != in.Ref.Name:
 		return conflictWith(in, t)
 	}
@@ -239,17 +239,17 @@ func adoptFluxKustomization(in ApplierInput, t ApplierTarget) targetVerdict {
 			// a Kustomization in another namespace. One fixed verdict, whether
 			// it exists or where it points, so the Stage status never tells a
 			// reader of this namespace about an object they cannot read.
-			return targetVerdict{ApplierUnknown, "Pacto cannot confirm that Kustomization " + m.OwnerNamespace + "/" + m.OwnerName +
+			return targetVerdict{ApplierUnknown, "Pacto cannot confirm that " + workloadmanager.OwnerWords(m) +
 				", which the labels of " + t.Workload + " name, applies from " + appliesThrough(in) +
 				": it reads a Kustomization outside " + in.Namespace + " only when it applies from that OCIRepository" + why}
 		}
-		return targetVerdict{ApplierUnknown, "Pacto could not read Kustomization " + m.OwnerNamespace + "/" + m.OwnerName + ", which manages " + t.Workload + why}
+		return targetVerdict{ApplierUnknown, "Pacto could not read " + workloadmanager.OwnerWords(m) + ", which manages " + t.Workload + why}
 	}
 	src := in.Kustomizations[i].Spec.SourceRef
 	srcNS := cmp.Or(src.Namespace, m.OwnerNamespace)
 	if src.Kind != ApplierFlux || srcNS != in.Namespace || src.Name != in.Ref.Name {
-		return targetVerdict{ApplierConflict, "Kustomization " + m.OwnerNamespace + "/" + m.OwnerName + " applies " + t.Workload + " and applies from " +
-			src.Kind + " " + srcNS + "/" + src.Name + ", and the Stage applies through " + appliesThrough(in) +
+		return targetVerdict{ApplierConflict, workloadmanager.OwnerWords(m) + " applies " + t.Workload + " and applies from " +
+			workloadmanager.ObjectWords(src.Kind, srcNS, src.Name) + ", and the Stage applies through " + appliesThrough(in) +
 			": Pacto never writes a pointer another manager overwrites"}
 	}
 	return targetVerdict{state: ApplierAdopted}
@@ -282,15 +282,6 @@ func managerEnum(name string) string {
 		return workloadmanager.None
 	}
 	return workloadmanager.Unsupported
-}
-
-// ownerOf names the owning object: kind and, when known, namespace and name.
-func ownerOf(m workloadmanager.Manager) string {
-	name := m.OwnerName
-	if name != "" && m.OwnerNamespace != "" && m.Name != workloadmanager.Helm {
-		name = m.OwnerNamespace + "/" + name
-	}
-	return strings.TrimSpace(m.OwnerKind + " " + name)
 }
 
 // ApplierStaleAfter is twice the promoter's default resync, the stale

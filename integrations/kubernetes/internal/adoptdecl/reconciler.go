@@ -96,7 +96,7 @@ func (r *Reconciler) Sync(ctx context.Context) error {
 	states := map[string]string{}
 	prefixes := objectPrefixes(tags)
 	if len(prefixes) > MaxObjects {
-		states["registry"] = fmt.Sprintf("%s declare an adoption, more than %d: the rest wait for the next pass", words.Count(len(prefixes), "object", "objects"), MaxObjects)
+		states["registry"] = fmt.Sprintf("%s an adoption, more than %d: the rest wait for the next pass", words.Count(len(prefixes), "object", "objects", "declares", "declare"), MaxObjects)
 		prefixes = prefixes[:MaxObjects]
 	}
 	for _, prefix := range prefixes {

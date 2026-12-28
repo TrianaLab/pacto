@@ -77,7 +77,7 @@ func ProducerRow(p ProducerFacts, now time.Time, window time.Duration) (Provider
 		row.Limitations = append(row.Limitations, Limitation{Code: LimitationProviderSourceDegraded, Message: c.why})
 	}
 	if p.Ignored > 0 {
-		row.Details = []string{words.Count(p.Ignored, "tag", "tags") + " name no <service>_<version> and were ignored"}
+		row.Details = []string{words.Count(p.Ignored, "tag", "tags", "names", "name") + " no <service>_<version> and " + words.Plural(p.Ignored, "was", "were") + " ignored"}
 	}
 	return row, true
 }

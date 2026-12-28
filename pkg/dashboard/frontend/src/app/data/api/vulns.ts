@@ -88,5 +88,5 @@ export const nOf = (f: Fact): string => (f.state === 'loading' ? '…' : f.state
 export function vLine(c: VFacts): string {
   // a clause is left out only when its count is known to be none: unknown and loading are said as such
   const none = (f: Fact) => f.state === 'known' && !f.total;
-  return `${factSaid(c.aff)} affected, ${c.prod.state === 'known' || c.prod.state === 'loading' ? `${nOf(c.prod)} in production` : `${nOf(c.run)} running`}${none(c.vex) ? '' : `; ${nOf(c.vex)} not affected (VEX)`}${none(c.unk) ? '' : `; ${factSaid(c.unk)} Unknown (no SBOM or no fresh scan)`}`;
+  return `${factSaid(c.aff)} affected, ${c.prod.state === 'known' || c.prod.state === 'loading' ? `${nOf(c.prod)} in production` : `${nOf(c.run)} running`}${none(c.vex) ? '' : `; ${nOf(c.vex)} not affected (VEX)`}${none(c.unk) ? '' : `; ${factSaid(c.unk)} with no SBOM or no fresh scan (Unknown, never clean)`}`;
 }

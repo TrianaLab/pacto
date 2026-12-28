@@ -2,7 +2,6 @@ package fleet
 
 import (
 	"cmp"
-	"fmt"
 	"maps"
 	"slices"
 	"sync/atomic"
@@ -293,7 +292,7 @@ func (c *ownerClaimSet) merge(o ownerClaimSet) {
 
 // ownersClaimLabel is the owner label of a row whose revisions name n owners.
 func ownersClaimLabel(n int) string {
-	return fmt.Sprintf("%s claim it", words.Count(n, "owner", "owners"))
+	return words.Count(n, "owner", "owners", "claims", "claim") + " it"
 }
 
 // ownerByContactsLabel is the owner label of a row whose one owner names no

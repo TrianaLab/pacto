@@ -662,7 +662,7 @@ func RecordsUnavailable(spec StageSpec, st StageStatus) string {
 	case st.Conditions[i].Status != "True":
 		return "the recorder is not writing its records (" + st.Conditions[i].Reason + ": " + st.Conditions[i].Message + ")"
 	case st.Stream.Seq-st.Stream.RecordedSeq > MaxRecordsPending:
-		return fmt.Sprintf("%s wait for a record, more than %d", words.Count(st.Stream.Seq-st.Stream.RecordedSeq, "operation", "operations"), MaxRecordsPending)
+		return fmt.Sprintf("%s for a record, more than %d", words.Count(st.Stream.Seq-st.Stream.RecordedSeq, "operation", "operations", "waits", "wait"), MaxRecordsPending)
 	}
 	return ""
 }
@@ -1627,7 +1627,7 @@ func unreadReason(snap *fleet.FleetSnapshot) []string {
 	case n == 1:
 		return []string{"1 cluster publishes to this hub and is not a member, so consumers there are unknown: approve or remove it (pacto cluster list)"}
 	case n > 1:
-		return []string{words.Count(n, "cluster", "clusters") + " publish to this hub and are not members, so consumers there are unknown: approve or remove them (pacto cluster list)"}
+		return []string{words.Count(n, "cluster", "clusters", "publishes", "publish") + " to this hub and " + words.Plural(n, "is not a member", "are not members") + ", so consumers there are unknown: approve or remove them (pacto cluster list)"}
 	}
 	return nil
 }

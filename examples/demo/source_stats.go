@@ -228,25 +228,18 @@ func auditPromotionEntries(rd *auditlog.Reader) []stats.Entry {
 // would have written: succeeded and verified, on the service's Stage in the event's environment, at the event's time.
 func auditPromotionRecords(rd *auditlog.Reader) []runrecord.Record {
 	var out []runrecord.Record
-	for cur := ""; ; {
-		p, err := rd.Read(auditlog.Filter{Actions: []string{"promoted"}, Limit: 1000, Cursor: cur}, nil)
-		if err != nil {
-			return out
+	// one pass over the log (Every), never one per page of 1000: each page's read tallies the whole log again (R16-12)
+	events, _ := rd.Every(auditlog.Filter{Actions: []string{"promoted"}}, nil)
+	for _, e := range events {
+		if e.Object == "" || e.Environment == "" || e.Time.IsZero() || slices.ContainsFunc(e.Tags, func(t string) bool { return strings.HasPrefix(t, "run-") }) {
+			continue
 		}
-		for _, e := range p.Events {
-			if e.Object == "" || e.Environment == "" || e.Time.IsZero() || slices.ContainsFunc(e.Tags, func(t string) bool { return strings.HasPrefix(t, "run-") }) {
-				continue
-			}
-			at := e.Time.UTC().Truncate(time.Second)
-			out = append(out, runrecord.Record{Version: runrecord.Version, ID: demoUID(e.Digest), Kind: runrecord.KindOperation,
-				Service: e.Object, Outcome: string(delivery.Succeeded), Verification: string(delivery.Verified), Type: "promote", Environment: e.Environment,
-				Stage: &runrecord.StageRef{Namespace: e.Environment, Name: e.Object, Cluster: "demo"}, PactoVersion: "dev", RecordedAt: at, FinishedAt: at.Format(time.RFC3339)})
-		}
-		if p.Next == "" {
-			return out
-		}
-		cur = p.Next
+		at := e.Time.UTC().Truncate(time.Second)
+		out = append(out, runrecord.Record{Version: runrecord.Version, ID: demoUID(e.Digest), Kind: runrecord.KindOperation,
+			Service: e.Object, Outcome: string(delivery.Succeeded), Verification: string(delivery.Verified), Type: "promote", Environment: e.Environment,
+			Stage: &runrecord.StageRef{Namespace: e.Environment, Name: e.Object, Cluster: "demo"}, PactoVersion: "dev", RecordedAt: at, FinishedAt: at.Format(time.RFC3339)})
 	}
+	return out
 }
 
 // demoUID is a stable Kubernetes-UID-shaped id for s, the id an operation

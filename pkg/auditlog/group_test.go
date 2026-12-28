@@ -55,6 +55,16 @@ func TestEveryListsTheEventsTotalCounts(t *testing.T) {
 	if !slices.IsSortedFunc(every, compare) {
 		t.Fatalf("every is not newest first: %v", objects(every))
 	}
+	// Refs names the same events in the same order, with the same page
+	refs, rp := rd.Refs(Filter{Limit: 1, Cursor: "ignored"}, nil)
+	if len(refs) != len(every) || rp.Total != p.Total {
+		t.Fatalf("refs %d of total %d, every %d of %d", len(refs), rp.Total, len(every), p.Total)
+	}
+	for i, e := range every {
+		if r := refs[i]; r != (EventRef{Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Action: e.Action}) {
+			t.Fatalf("ref %d = %+v, event %+v", i, r, e)
+		}
+	}
 	pub, _ := rd.Every(Filter{Actions: []string{"published"}}, nil)
 	if len(pub) != 4 {
 		t.Fatalf("published = %v", objects(pub))

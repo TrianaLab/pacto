@@ -260,10 +260,7 @@ func (q *Query) unownedExternalAttention() []AttentionItem {
 		if n == 0 || rec.Class == ClassOtherEgress || !rec.unowned() {
 			continue
 		}
-		label := rec.Label + ": " + words.Count(n, "service", "services") + " use it"
-		if n == 1 {
-			label = rec.Label + ": 1 service uses it"
-		}
+		label := rec.Label + ": " + words.Count(n, "service", "services", "uses", "use") + " it"
 		reason, step, action := q.unownedWhy(k, rec)
 		out = append(out, AttentionItem{
 			Entity: externalEntityRef(rec), Label: label, rank: n,
@@ -289,7 +286,7 @@ func (q *Query) unownedWhy(k ExternalKey, rec *ExternalRecord) (reason, step str
 	}
 	switch c := rec.Claim; {
 	case rec.Claimants > 1:
-		return words.Count(rec.Claimants, "service", "services") + " claim it, so no claim counts", claimantsStep, nil
+		return words.Count(rec.Claimants, "service", "services", "claims", "claim") + " it, so no claim counts", claimantsStep, nil
 	case c == nil:
 		reason = "no declared contract claims it"
 		if q.sourcesIncomplete() {

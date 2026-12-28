@@ -88,7 +88,7 @@ func (s *Service) publishDeclaration(ctx context.Context, st declStore, values m
 	case c.Source == signerNone:
 		return block.Ref{}, refusal.New(refusal.SignerUnavailable, "--sign-key", "a "+st.what()+" declaration is signed, and "+c.Why+": log in, or "+refusal.Arg("--sign-key <key>")+" for keys no person must decide")
 	case len(d.NeedsPerson) > 0 && (a.Agent || c.Class != delivery.ClassHuman):
-		return block.Ref{}, refusal.New(refusal.SettingNeedsPerson, d.NeedsPerson[0], "only a person changes "+strings.Join(d.NeedsPerson, ", ")+": hand the plan to a person, who publishes it")
+		return block.Ref{}, refusal.New(refusal.SettingNeedsPerson, d.NeedsPerson[0], "only a person changes "+block.FieldsSaid(d.NeedsPerson)+": hand the plan to a person, who publishes it")
 	}
 	doc, _ := yaml.Marshal(values) // decoded values always marshal
 	tag, dgst, err := s.writeDeclaration(ctx, c.Signer, st, d.Base, delivery.SettingsDeclaration{Values: string(doc), Agent: a.Agent,

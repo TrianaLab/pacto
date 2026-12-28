@@ -44,8 +44,10 @@
   // --accept-vulnerability runs: the date after today and at most delivery.MaxExceptionDays ahead, the one reason rule) as
   // the fields are typed, not first at Review; each refusal shows at the field its flag names, and it drives Review
   // (ChangeFlow blocked)
-  const AT: Record<string, string> = { '--until': 'until', '--reason': 'reason', name: 'svc' };
-  const fc = new FieldCheck(() => { if (!target) return null; const c = { kind: 'service', name: target, acceptVulnerability: $state.snapshot(body) }; return () => planChange(c as never).then((r) => r.refusals ?? []); }, (path) => AT[path] ?? '');
+  // R16-14: a refusal names a field by its flag (--reason) or by its body key (acceptVulnerability.reason): both show at
+  // that field, never as a form-wide raw key; an empty reason is the plan check's own words, as every other rule
+  const AT: Record<string, string> = { '--until': 'until', '--reason': 'reason', until: 'until', reason: 'reason', name: 'svc' };
+  const fc = new FieldCheck(() => { if (!target) return null; const c = { kind: 'service', name: target, acceptVulnerability: $state.snapshot(body) }; return () => planChange(c as never).then((r) => r.refusals ?? []); }, (path) => AT[path] ?? AT[path.split('.').pop() ?? ''] ?? '');
   const v = $derived(validation([required('svc', target, 'the service the exception is for'), ...fc.rules]));
   // R16-09 (RC64): the scope is the plan's own (covers, the revisions the record covers), the one field the review, the
   // result, the record and the Audit log all name; the page never re-derives it from the rows it was given

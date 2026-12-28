@@ -171,7 +171,7 @@ vet: ## Run go vet against code.
 
 .PHONY: test
 test: manifests generate fmt vet setup-envtest ## Run tests.
-	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test $$(go list -f '{{if .TestGoFiles}}{{.ImportPath}}{{end}}' ./... | grep -v /e2e) -coverprofile cover.out
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use -i $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test $$(go list -f '{{if .TestGoFiles}}{{.ImportPath}}{{end}}' ./... | grep -v /e2e) -coverprofile cover.out
 
 .PHONY: test-integration
 test-integration: ## Run integration tests (in-process OCI registry, no cluster needed).
@@ -179,7 +179,7 @@ test-integration: ## Run integration tests (in-process OCI registry, no cluster 
 
 .PHONY: test-e2e
 test-e2e: manifests generate fmt vet setup-envtest ## Run the Pacto 2.0 e2e acceptance matrix against envtest.
-	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test -tags=e2e ./test/e2e/... -count=1 -v
+	KUBEBUILDER_ASSETS="$(shell "$(ENVTEST)" use -i $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path)" go test -tags=e2e ./test/e2e/... -count=1 -v
 
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint linter
@@ -332,9 +332,11 @@ ENVTEST_VERSION ?= $(shell v='$(call gomodver,sigs.k8s.io/controller-runtime)'; 
   [ -n "$$v" ] || { echo "Set ENVTEST_VERSION manually (controller-runtime replace has no tag)" >&2; exit 1; }; \
   printf '%s\n' "$$v")
 
-ENVTEST_K8S_VERSION ?= $(shell v='$(call gomodver,k8s.io/api)'; \
-  [ -n "$$v" ] || { echo "Set ENVTEST_K8S_VERSION manually (k8s.io/api replace has no tag)" >&2; exit 1; }; \
-  printf '%s\n' "$$v" | sed -E 's/^v?[0-9]+\.([0-9]+).*/1.\1/')
+# The exact envtest Kubernetes release, never a minor: given "1.37", setup-envtest
+# lists the release index to find the newest patch, and an index that answers 503
+# fails every envtest job (Dependabot #709). Its minor matches k8s.io/api in go.mod;
+# tests/architecture/envtest_pin_test.go holds both. CI caches bin/k8s by this value.
+ENVTEST_K8S_VERSION ?= 1.37.0
 
 GOLANGCI_LINT_VERSION ?= v2.14.0
 HELM_UNITTEST_VERSION ?= 0.7.2
@@ -354,8 +356,9 @@ $(CONTROLLER_GEN): $(LOCALBIN)
 .PHONY: setup-envtest
 setup-envtest: envtest ## Download the binaries required for ENVTEST in the local bin directory.
 	@echo "Setting up envtest binaries for Kubernetes version $(ENVTEST_K8S_VERSION)..."
-	@"$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path || { \
-		echo "Error: Failed to set up envtest binaries for version $(ENVTEST_K8S_VERSION)."; \
+	@"$(ENVTEST)" use -i $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path 2>/dev/null || \
+	"$(ENVTEST)" use $(ENVTEST_K8S_VERSION) --bin-dir "$(LOCALBIN)" -p path || { \
+		echo "Error: the pinned envtest binaries for Kubernetes $(ENVTEST_K8S_VERSION) could not be downloaded (and none are cached in $(LOCALBIN)/k8s)."; \
 		exit 1; \
 	}
 
