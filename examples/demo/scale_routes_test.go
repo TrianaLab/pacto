@@ -83,17 +83,36 @@ func TestScaleRoutesKeepTheEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := walkScaleRoutes(t, b.Handler, strings.Split(strings.TrimSpace(string(routes)), "\n"), readBound, metricBound)
+	if c.total > walkBound {
+		t.Errorf("the walk allocated %d MiB, past %d MiB", c.total>>20, walkBound>>20)
+	}
+	c.check(t, routeBound)
+	t.Logf("the walk allocated %d MiB, heap from the system %d MiB", c.total>>20, c.heap>>20)
+}
+
+// routeCosts is what each route of the scale walk cost the engine, in walk order.
+type routeCosts struct {
+	order       []string
+	took        map[string]time.Duration
+	gcs         map[string]uint32
+	allocs      map[string]uint64
+	total, heap uint64
+}
+
+// walkScaleRoutes serves every request of lines (testdata/scale-routes.txt) on h, each route after a collection of what
+// the routes before it left, and fails a request that answers 5xx or allocates past its bound (metricBound for a read of
+// metric facts, readBound otherwise).
+func walkScaleRoutes(t *testing.T, h http.Handler, lines []string, readBound, metricBound uint64) routeCosts {
+	t.Helper()
+	c := routeCosts{took: map[string]time.Duration{}, gcs: map[string]uint32{}, allocs: map[string]uint64{}}
 	var start, before, after runtime.MemStats
 	runtime.ReadMemStats(&start)
 	route := ""
-	var order []string
-	took := map[string]time.Duration{}
-	gcs := map[string]uint32{}
-	allocs := map[string]uint64{}
-	for _, line := range strings.Split(strings.TrimSpace(string(routes)), "\n") {
+	for _, line := range lines {
 		if r, ok := strings.CutPrefix(line, "# ROUTE "); ok {
 			route = r
-			order = append(order, r)
+			c.order = append(c.order, r)
 			runtime.GC() // a route pays for the garbage it makes, never for what the routes before it left
 			continue
 		}
@@ -103,38 +122,43 @@ func TestScaleRoutesKeepTheEngine(t *testing.T) {
 		runtime.ReadMemStats(&before)
 		rec := httptest.NewRecorder()
 		cpu := cpuTime(t)
-		b.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, line, nil))
-		took[route] += cpuTime(t) - cpu
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, line, nil))
+		c.took[route] += cpuTime(t) - cpu
 		runtime.ReadMemStats(&after)
-		gcs[route] += after.NumGC - before.NumGC
-		allocs[route] += after.TotalAlloc - before.TotalAlloc
+		c.gcs[route] += after.NumGC - before.NumGC
+		n := after.TotalAlloc - before.TotalAlloc
+		c.allocs[route] += n
 		if rec.Code >= http.StatusInternalServerError {
 			t.Errorf("%s: %s answered %d: %s", route, line, rec.Code, rec.Body)
 		}
-		bound := uint64(readBound)
+		bound := readBound
 		if strings.Contains(line, "keys=metric.") {
 			bound = metricBound
 		}
-		if n := after.TotalAlloc - before.TotalAlloc; n > bound {
+		if n > bound {
 			t.Errorf("%s: %s allocated %d MiB, past %d MiB", route, line, n>>20, bound>>20)
 		}
 	}
-	if n := after.TotalAlloc - start.TotalAlloc; n > walkBound {
-		t.Errorf("the walk allocated %d MiB, past %d MiB", n>>20, walkBound>>20)
-	}
-	for _, r := range order {
-		tab := time.Duration(float64(took[r]) * wasmFactor)
-		t.Logf("%s: %v of CPU time, about %v in the tab's engine, %d collections, %d MiB allocated", r, took[r].Round(time.Millisecond), tab.Round(time.Millisecond), gcs[r], allocs[r]>>20)
-		if allocs[r] > routeAlloc {
-			t.Errorf("%s: the engine's reads allocated %d MiB, past %d MiB", r, allocs[r]>>20, routeAlloc>>20)
+	c.total, c.heap = after.TotalAlloc-start.TotalAlloc, after.HeapSys
+	return c
+}
+
+// check fails a route whose reads allocated past routeAlloc, set off more than routeCollections collections, or took
+// past routeBound of CPU time (never under the race detector).
+func (c routeCosts) check(t *testing.T, routeBound time.Duration) {
+	t.Helper()
+	for _, r := range c.order {
+		tab := time.Duration(float64(c.took[r]) * wasmFactor)
+		t.Logf("%s: %v of CPU time, about %v in the tab's engine, %d collections, %d MiB allocated", r, c.took[r].Round(time.Millisecond), tab.Round(time.Millisecond), c.gcs[r], c.allocs[r]>>20)
+		if c.allocs[r] > routeAlloc {
+			t.Errorf("%s: the engine's reads allocated %d MiB, past %d MiB", r, c.allocs[r]>>20, routeAlloc>>20)
 		}
-		if gcs[r] > routeCollections {
-			t.Errorf("%s: the engine's reads set off %d collections of the whole fleet, past %d", r, gcs[r], routeCollections)
+		if c.gcs[r] > routeCollections {
+			t.Errorf("%s: the engine's reads set off %d collections of the whole fleet, past %d", r, c.gcs[r], routeCollections)
 		}
-		if !raceEnabled && took[r] > routeBound {
+		if !raceEnabled && c.took[r] > routeBound {
 			t.Errorf("%s: the engine's reads took %v of CPU time, about %v in the tab, past %v (%v in the tab: ROUTE_BUDGET on this machine)",
-				r, took[r].Round(time.Millisecond), tab.Round(time.Millisecond), routeBound.Round(time.Millisecond), time.Duration(float64(routeBound)*wasmFactor).Round(time.Millisecond))
+				r, c.took[r].Round(time.Millisecond), tab.Round(time.Millisecond), routeBound.Round(time.Millisecond), time.Duration(float64(routeBound)*wasmFactor).Round(time.Millisecond))
 		}
 	}
-	t.Logf("the walk allocated %d MiB, heap from the system %d MiB", (after.TotalAlloc-start.TotalAlloc)>>20, after.HeapSys>>20)
 }

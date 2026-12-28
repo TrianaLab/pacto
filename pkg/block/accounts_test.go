@@ -130,6 +130,13 @@ func TestAccountNotesThroughAnAdapter(t *testing.T) {
 		notes[2].Code != refusal.AccountsUnchecked || !strings.Contains(notes[2].Message, "producer missing") {
 		t.Fatalf("%+v", notes)
 	}
+}
+
+// TestPackageProducersAndTheirListing: a package with no digest is pinned
+// by no producer, a provider stands for itself, a configuration whose
+// dependencies no producer pins stands for itself, and the held producers
+// are read across every page of the listing (none when it does not read).
+func TestPackageProducersAndTheirListing(t *testing.T) {
 	if got := packageProducers(nil, "reg.io/acme/crossplane/pg-aws:1.0.0"); got != nil {
 		t.Fatalf("a package named with no digest is pinned by none: %+v", got)
 	}
