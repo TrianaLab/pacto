@@ -28,7 +28,9 @@
   // what happens next to a version an environment does not run yet (cold test 5 rule b): the one model the builder's
   // publish result and the service page read (nextOf), for a version a decision waits on or an older one runs somewhere
   const A = $derived(attention());
-  const nextFor = (v: V) => (A?.decide.some((d) => d.svc === v.svc && d.ver === v.ver) || v.where.some((w) => w.endsWith(')')) ? nextOf(A, v.svc, v.ver) : null);
+  // R17-02: a version Pacto refused (listed under Refused below) is never offered as the next step
+  const nextFor = (v: V) => (refused?.some((r) => r.service === v.svc && r.version === v.ver) ? null : nextForOf(v));
+  const nextForOf = (v: V) => (A?.decide.some((d) => d.svc === v.svc && d.ver === v.ver) || v.where.some((w) => w.endsWith(')')) ? nextOf(A, v.svc, v.ver) : null);
   // the server pages by service; a page past the end reads the last one
   const per = $derived(P.page?.limit || PUB_PER);
   const pg = $derived(P.page ? Math.floor(P.page.offset / per) + 1 : 1);

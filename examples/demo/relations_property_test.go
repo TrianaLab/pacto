@@ -1,0 +1,167 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/facts"
+	"github.com/trianalab/pacto/v5/tests/factstest"
+)
+
+// TestRelatedFactsAgree is rule 7 (unified audit round 17, "related facts agree") on the server: every relation the
+// facts registry declares (facts.Relations: a sum and its parts, a share and its whole, a problem and the To do that asks
+// it or the owners who fix it, the version a service runs and the status that names it) holds over the demo fleet and its
+// scale fixture, for every persona of the Switch person menu and each one's view-only twin, on every scope its pages read
+// it over: the fleet, each team, domain, environment and cluster, each service's slice, each service, each advisory and
+// the Audit log under each team. The behavioural detector's rule 7 holds every rendered page to the same list.
+func TestRelatedFactsAgree(t *testing.T) {
+	for _, fx := range []struct {
+		name string
+		sc   demoScale
+	}{{"demo", nil}, {"scale", demoScale{"services": 120, "ladders": 4, "envs": 6}}} {
+		t.Run(fx.name, func(t *testing.T) {
+			was := scale
+			t.Cleanup(func() { scale = was })
+			scale = fx.sc
+			now := demoNow()
+			set, err := demoStats(now, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read, err := set(context.Background(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv, _, w := reachDemoWith(t, func(o *dashboard.Options, w *storyWorld) {
+				w.delivery.wire(o)
+				o.Stats, o.Now = set, func() time.Time { return now }
+			})
+			q := w.fold.cur.Load()
+			names := slices.Sorted(maps.Keys(personas))
+			addViewOnlyTwins(t, names)
+			held := map[string]int{}
+			for _, name := range names {
+				for _, twin := range []string{name, name + "~view-only"} {
+					if err := w.delivery.SetPersona(twin, false); err != nil {
+						t.Fatal(err)
+					}
+					in := facts.Input{Q: q, Live: srv.FactsLive(context.Background(), q), Records: facts.RecordsOver(q, read, now)}
+					for _, r := range facts.Relations() {
+						if r.IsFlow() {
+							continue // a flow relation computes no figure: its Guard holds it (TestRelationsAreEnforced)
+						}
+						for _, s := range relationScopes(t, in, r) {
+							bad, err := r.Hold(in, s)
+							if err != nil {
+								t.Fatalf("%s as %s: %v", r.ID, twin, err)
+							}
+							held[r.ID]++
+							for _, b := range bad {
+								t.Errorf("as %s: %s", twin, b)
+							}
+						}
+					}
+				}
+			}
+			for _, r := range facts.Relations() {
+				if held[r.ID] == 0 && !r.IsFlow() {
+					t.Errorf("%s held over no scope of the %s fixture: the property held over nothing", r.ID, fx.name)
+				}
+			}
+		})
+	}
+}
+
+// relationScopes are the scopes r holds over in the demo: its pages' scopes (factstest.ScopesOf), each team's and the
+// narrative's services' slices for a view relation, the windows a metric reads, every service for a service relation, every
+// advisory for an advisory one, every environment for an environment one and the Audit log under each team for an audit
+// one.
+func relationScopes(t *testing.T, in facts.Input, r facts.Relation) []facts.Scope {
+	t.Helper()
+	sc := factstest.ScopesOf(t, in.Q, 8)
+	switch r.On {
+	case "person":
+		return []facts.Scope{{}}
+	case "service":
+		var out []facts.Scope
+		for _, sv := range in.Q.SnapshotForSerialization().Services {
+			if !sv.Template && sv.Name != "" {
+				out = append(out, facts.Scope{Object: sv.Name})
+			}
+		}
+		slices.SortFunc(out, func(a, b facts.Scope) int { return strings.Compare(a.Object, b.Object) })
+		return slices.CompactFunc(out, func(a, b facts.Scope) bool { return a.Object == b.Object })
+	case "advisory":
+		f, err := facts.Compute(in, "security.advisories", facts.Scope{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []facts.Scope
+		for _, row := range f.Rows {
+			out = append(out, facts.Scope{Object: strings.Fields(row)[0]})
+		}
+		return out
+	case "environment":
+		var out []facts.Scope
+		for _, s := range sc.View {
+			if s.Env != "" {
+				out = append(out, facts.Scope{Object: s.Env})
+			}
+		}
+		return out
+	case "audit":
+		out := []facts.Scope{{}}
+		for _, s := range sc.View {
+			if s.Team != "" {
+				out = append(out, facts.Scope{Object: url.Values{"scope": {"teams"}, "teams": {s.Team}}.Encode()})
+			}
+		}
+		return out
+	}
+	out := slices.Clone(sc.View)
+	for _, n := range narrative {
+		out = append(out, facts.Scope{Service: n})
+	}
+	if d, _ := facts.Lookup(r.Key); slices.Contains(d.Scopes, "window") {
+		var ws []facts.Scope
+		for _, s := range out {
+			for _, w := range []string{"7d", "30d", "90d"} {
+				s.Window = w
+				ws = append(ws, s)
+			}
+		}
+		return ws
+	}
+	return out
+}
+
+// TestRelationsGolden keeps the relations the detector's rule 7 reads the registry's: PACTO_UPDATE_FACTS=1 writes it.
+func TestRelationsGolden(t *testing.T) {
+	golden(t, factsRelationsPath, facts.Relations())
+	for _, r := range facts.Relations() {
+		if r.IsFlow() {
+			if r.Key != "" || len(r.Parts) > 0 || r.Says == "" {
+				t.Errorf("flow relation %+v names a figure or no words", r)
+			}
+			continue
+		}
+		for _, k := range append([]string{r.Key}, r.Parts...) {
+			if _, ok := facts.Lookup(k); !ok {
+				t.Errorf("%s names %s, which no fact answers", r.ID, k)
+			}
+		}
+		if r.ID == "" || r.Says == "" || fmt.Sprint(r.Parts) == "[]" {
+			t.Errorf("relation %+v names no id, words or parts", r)
+		}
+	}
+}
+
+// factsRelationsPath is every relation pkg/facts declares, as the client and the behavioural detector read them.
+const factsRelationsPath = "../../pkg/dashboard/frontend/src/app/data/testdata/facts-relations.json"

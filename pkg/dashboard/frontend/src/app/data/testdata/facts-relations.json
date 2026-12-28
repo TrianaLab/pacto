@@ -1,0 +1,235 @@
+[
+ {
+  "id": "todo.view=sum",
+  "kind": "sum",
+  "key": "todo.view",
+  "parts": [
+   "todo.decide",
+   "todo.fix",
+   "todo.review"
+  ],
+  "on": "view",
+  "says": "the To do is its Decide, Fix and Review",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "sum"
+ },
+ {
+  "id": "todo.own=sum",
+  "kind": "sum",
+  "key": "todo.own",
+  "parts": [
+   "todo.own.decide",
+   "todo.own.fix",
+   "todo.own.review"
+  ],
+  "on": "person",
+  "says": "your To do is its Decide, Fix and Review",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "sum"
+ },
+ {
+  "id": "services=sum",
+  "kind": "sum",
+  "key": "services",
+  "parts": [
+   "services.declared",
+   "services.inferred"
+  ],
+  "on": "view",
+  "says": "the services are the declared and the inferred ones",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "sum"
+ },
+ {
+  "id": "services.problem=sum",
+  "kind": "sum",
+  "key": "services.problem",
+  "parts": [
+   "services.error",
+   "services.warning"
+  ],
+  "on": "view",
+  "says": "a service with a problem has an error or a warning at worst, never both",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "sum"
+ },
+ {
+  "id": "offerings.declared=sum",
+  "kind": "sum",
+  "key": "offerings.declared",
+  "parts": [
+   "offerings.requestable",
+   "offerings.unavailable"
+  ],
+  "on": "person",
+  "says": "the declared offerings are the ones you can add and the ones you cannot",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "sum"
+ },
+ {
+  "id": "offerings.notAvailable=sum",
+  "kind": "sum",
+  "key": "offerings.notAvailable",
+  "parts": [
+   "offerings.unavailable",
+   "offerings.found"
+  ],
+  "on": "person",
+  "says": "Not available to you is the declared ones you cannot add and what Pacto found running",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "sum"
+ },
+ {
+  "id": "offerings.all=sum",
+  "kind": "sum",
+  "key": "offerings.all",
+  "parts": [
+   "offerings.requestable",
+   "offerings.notAvailable"
+  ],
+  "on": "person",
+  "says": "the catalog is what you can add and what you cannot",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "sum"
+ },
+ {
+  "id": "audit.events=sum",
+  "kind": "sum",
+  "key": "audit.events",
+  "parts": [
+   "audit.events.pub",
+   "audit.events.ok",
+   "audit.events.warn",
+   "audit.events.err",
+   "audit.events.neutral"
+  ],
+  "on": "audit",
+  "says": "the Audit log's legend adds up to its heading",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "sum"
+ },
+ {
+  "id": "cve.affected=sum",
+  "kind": "sum",
+  "key": "cve.affected",
+  "parts": [
+   "cve.production",
+   "cve.runningElsewhere",
+   "cve.idle"
+  ],
+  "on": "advisory",
+  "says": "the services an advisory affects run in production, run elsewhere or run nowhere",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "sum"
+ },
+ {
+  "id": "todo.fix\u003cproblems.open",
+  "kind": "subset",
+  "key": "problems.open",
+  "parts": [
+   "todo.fix"
+  ],
+  "on": "view",
+  "says": "every problem you are asked to fix is an open problem",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "subset"
+ },
+ {
+  "id": "todo.own\u003ctodo.view",
+  "kind": "subset",
+  "key": "todo.view",
+  "parts": [
+   "todo.own"
+  ],
+  "on": "person",
+  "says": "your own To do is part of the To do of every team",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "subset"
+ },
+ {
+  "id": "metric.leadTime\u003cmetric.promotions",
+  "kind": "share",
+  "key": "metric.promotions",
+  "parts": [
+   "metric.leadTime"
+  ],
+  "on": "view",
+  "says": "the lead time is taken over the promotions that measured one, said as a share of all of them",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "share"
+ },
+ {
+  "id": "problems.open=\u003etodo.fix",
+  "kind": "reason",
+  "key": "problems.open",
+  "parts": [
+   "todo.fix"
+  ],
+  "on": "view",
+  "says": "a problem in Problems is a To do of its reader, or one its owners fix, said with who they are",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "reason"
+ },
+ {
+  "id": "service.versionStates=\u003estatus.perEnv",
+  "kind": "names",
+  "key": "service.versionStates",
+  "parts": [
+   "status.perEnv"
+  ],
+  "on": "service",
+  "says": "the version a service runs in an environment is the one its status there names",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "names"
+ },
+ {
+  "id": "environment.attention=\u003eopens",
+  "kind": "opens",
+  "key": "environment.attention",
+  "parts": [
+   "delivery.stages"
+  ],
+  "on": "environment",
+  "says": "the Stages to look at in an environment are Stages there, and a link to every one of them",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "opens"
+ },
+ {
+  "id": "sent-draft",
+  "kind": "sent-draft",
+  "on": "flow",
+  "says": "a sent draft is never offered again until its publish reads back",
+  "guard": "src/app/data/draftStore.sent.property.test.ts: every draft kind has a value here"
+ },
+ {
+  "id": "pristine",
+  "kind": "pristine",
+  "on": "flow",
+  "says": "a field shows an error only after input or submit; a default passes the server's validator",
+  "guard": "pkg/dashboard.TestAcceptVulnerabilityReasonIsThePlans",
+  "check": "pristine"
+ },
+ {
+  "id": "review-from-plan",
+  "kind": "review-from-plan",
+  "on": "flow",
+  "says": "the Review states only what the plan does: what it resolves is the plan's own answer",
+  "guard": "pkg/block.TestPlanResolves"
+ },
+ {
+  "id": "landing",
+  "kind": "landing",
+  "on": "flow",
+  "says": "every next step lands on a route at the reader's level, focused on what it names",
+  "guard": "src/app/views/home/cause.registry.test.ts: every conformance check names its own fix",
+  "check": "landing"
+ },
+ {
+  "id": "refresh",
+  "kind": "refresh",
+  "on": "flow",
+  "says": "a background refresh never unmounts, resets or re-validates an open drawer or form",
+  "guard": "src/app/RenderView.test.ts: refreshes 20 times",
+  "check": "refresh"
+ }
+]

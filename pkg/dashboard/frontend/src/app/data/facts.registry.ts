@@ -179,10 +179,8 @@ export const REGISTRY = {
   // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
   ...BUILDER_FACTS,
 } as const satisfies Record<string, FactDef>;
-// R16: the relations between keys, declared here once: a sum is its parts over one scope (parts). The behavioural detector
-// (e2e-functional/fact-divergence.mjs) reads them through __pactoFactsSums and holds every page that draws a sum and all its
-// parts over one scope to sum == parts, so two keys that must agree are compared without a list of their own there
-(globalThis as { __pactoFactsSums?: () => [string, readonly string[]][] }).__pactoFactsSums = () => Object.entries(REGISTRY as Record<string, FactDef>).filter(([, d]) => d.parts).map(([k, d]) => [k, d.parts!]);
+// R17 rule 7: the relations between keys are the server's (pkg/facts Relations, testdata/facts-relations.json); a sum's parts
+// here are held to its declaration there (facts.registry.test.ts), and the behavioural detector reads that list itself
 export type FactKey = keyof typeof REGISTRY;
 export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 

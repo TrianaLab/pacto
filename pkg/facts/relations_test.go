@@ -10,9 +10,10 @@ import (
 )
 
 // TestRelationsAreEnforced (unified audit round 17): every relation the
-// registry declares is held twice: its Guard names a test that exists, and
-// its Check (when it has one) is a rule 7 check the behavioural detector
-// runs. A relation declared without both is a promise nothing keeps.
+// registry declares, between facts or about a person's flow, is held twice:
+// its Guard names a test that exists, and its Check (when it has one) is a
+// rule 7 check the behavioural detector runs (it dispatches on the check's
+// name). A relation declared without both is a promise nothing keeps.
 func TestRelationsAreEnforced(t *testing.T) {
 	root := filepath.Join("..", "..")
 	read := func(p string) string {
@@ -24,12 +25,17 @@ func TestRelationsAreEnforced(t *testing.T) {
 	}
 	lib := read(filepath.Join(root, "pkg", "dashboard", "frontend", "e2e-functional", "fact-divergence-lib.mjs"))
 	seen := map[string]bool{}
-	for _, r := range facts.Relations {
+	for _, r := range facts.Relations() {
 		if r.ID == "" || r.Says == "" || r.Guard == "" || seen[r.ID] {
 			t.Errorf("relation %+v: an id, its words and its guard, once", r)
 		}
 		seen[r.ID] = true
-		if r.Check != "" && !strings.Contains(lib, "add(7, route, '"+r.Check+"'") {
+		if r.IsFlow() {
+			if bad, err := r.Hold(facts.Input{}, facts.Scope{}); bad != nil || err != nil {
+				t.Errorf("flow relation %s computes a figure: %v %v", r.ID, bad, err)
+			}
+		}
+		if r.Check != "" && !strings.Contains(lib, "'"+r.Check+"'") {
 			t.Errorf("relation %s: rule 7 runs no check %q", r.ID, r.Check)
 		}
 		if file, name, ok := strings.Cut(r.Guard, ": "); ok {

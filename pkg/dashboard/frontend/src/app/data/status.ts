@@ -11,7 +11,7 @@ import { is, toneOf, wordOf } from './states.ts';
 // fails, passes: a gate verdict's result as the server answers it (every verdict list reads it here)
 export const fails = (v: { result?: string }) => is('verdict.result', v.result, 'fails');
 export const passes = (v: { result?: string }) => is('verdict.result', v.result, 'passes');
-export type Resolved = { env: string; published: Tri; approved: Tri; delivered: Tri; observed: Tri; conformant: Tri };
+export type Resolved = { env: string; published: Tri; approved: Tri; delivered: Tri; observed: Tri; conformant: Tri; running?: string };
 export const STATUS_PARTS = ['published', 'approved', 'delivered', 'observed', 'conformant'] as const;
 
 // (R12, lane facts, RC06) the resolved record is the server's: pkg/facts status.perEnv answers one row per environment,
@@ -27,7 +27,7 @@ export const servedStatus = (f: ServedFact | null | undefined, env: string): Res
 
 // The one sentence a revision's state in one environment reads in, from the five parts. what: '1.2.0' or 'pay 1.2.0'.
 export function statusSaid(r: Resolved, what: string): string {
-  const w = what || 'a version Pacto cannot name';
+  const w = what || r.running || 'a version Pacto cannot name';
   const run = r.observed === 'OK' ? `${w} runs in ${r.env}` : r.delivered === 'OK' ? `${w} is delivered to ${r.env}${r.observed === 'Problem' ? ', and no target reports it' : ', and no target reports it yet'}` : r.delivered === 'Problem' ? `${w} is not delivered to ${r.env}` : `whether ${w} is delivered to ${r.env} is unknown`;
   const conf = wordOf('status.conformance', r.conformant) || (r.observed === 'OK' || r.delivered === 'OK' ? 'its conformance is unknown' : '');
   return conf ? `${run}; ${conf}` : run;
