@@ -66,10 +66,34 @@ const scopeOfId = (id: string): FactScope => {
   const [team, domain, env, cluster, object, service, window, configuration, offset, rows] = JSON.parse(id.slice(id.indexOf('|') + 1)) as (string | number)[];
   return Object.fromEntries(Object.entries({ team, domain, env, cluster, object, service, window, configuration, offset, rows }).filter(([, v]) => v !== '' && v != null)) as FactScope;
 };
-const land = (id: string, f: FactAnswered) => {
+// reader: who the answers are for. Every answer is the reader's (person.may, the To do, a team's figures), and the person
+// is in no fact's id: a switch of person (pacto:identity, the browser demo's Switch person) starts a new reader, and an
+// answer for the new one replacing the last one's is no move (R16: "19 things left your to-do" on switching to Val). An
+// answer belongs to the reader it was asked for, so one asked before the switch and landing after it moves nothing either.
+let reader = 0;
+const readerOf = new Map<string, number>();
+globalThis.addEventListener?.('pacto:identity', () => { reader++; });
+// one population: a figure's answer (fact(k, s)) and its list's pages (fact(k, {...s, offset, rows}), kit/FactList) count the
+// same rows, so they are one answer read at one moment. Each id remembers when it was asked (seq); an answer that lands
+// newer than a sibling's known answer with another total asks that sibling again, so a heading and its list never draw two
+// moments of the demo's clock ("Moving now 3" over 6 rows). A sibling asked again that way chases no further (one round,
+// never a loop while the clock keeps moving).
+let seq = 0;
+const askedAt = new Map<string, number>();
+const chased = new Set<string>();
+const popOf = (id: string) => id.replace(/,("[^"]*"|-?\d+),("[^"]*"|-?\d+)\]$/, ',"",""]');
+const pops = new Map<string, Set<string>>();
+const land = (id: string, f: FactAnswered, seat = reader) => {
   const was = store[id];
   store[id] = f.state !== 'known' && was?.state === 'known' ? { ...was, stale: true } : f; fresh.add(id);
-  if (was?.state === 'known' && f.state === 'known' && was.total !== f.total) for (const m of movers) m(f.key, scopeOfId(id), was.total, f.total);
+  if (was?.state === 'known' && f.state === 'known' && was.total !== f.total && readerOf.get(id) === seat) for (const m of movers) m(f.key, scopeOfId(id), was.total, f.total);
+  readerOf.set(id, seat);
+  const pop = popOf(id), sibs = pops.get(pop) ?? pops.set(pop, new Set()).get(pop)!; sibs.add(id);
+  if (f.state === 'known' && !chased.delete(id)) for (const s of sibs) {
+    const o = store[s];
+    if (s === id || o?.state !== 'known' || o.total === f.total || (askedAt.get(s) ?? 0) > (askedAt.get(id) ?? 0) || !fresh.has(s)) continue;
+    chased.add(s); fresh.delete(s); asked.delete(s); fact(o.key, scopeOfId(s));
+  }
   for (const w of waiting.get(id)?.ws ?? []) w(f); waiting.delete(id); for (const l of landers) l();
 };
 
@@ -81,7 +105,7 @@ const clears = $state({ epoch: 0 });
 // untracked: a clear an effect asks for (a publish that forgets the cache) never makes that effect read the store it refreshes.
 // soft (every snapshot change and write): every answer goes stale and is asked again when read; hard (resetCore): emptied
 // ponytail: the store keeps one answer per key and scope ever read, no eviction; bounded by the keys and scopes the pages ask
-onClear((hard) => untrack(() => { gen++; asked.clear(); fresh.clear(); queue = new Map(); queueMicrotask(() => { for (const w of waiting.values()) fact(w.key, w.scope); }); if (hard) for (const k of Object.keys(store)) delete store[k]; clears.epoch++; }));
+onClear((hard) => untrack(() => { gen++; asked.clear(); fresh.clear(); chased.clear(); queue = new Map(); queueMicrotask(() => { for (const w of waiting.values()) fact(w.key, w.scope); }); if (hard) { for (const k of Object.keys(store)) delete store[k]; pops.clear(); } clears.epoch++; }));
 
 // dropFacts: a test serving a new server (facts.testkit serveFacts) empties the answers of the old one, so a key it
 // leaves unknown reads unknown rather than the last server's known value (the app never calls it: it keeps its answers)
@@ -100,20 +124,22 @@ function flush() {
 // page read them (the demo's clock moves time-windowed facts between two reads)
 let inflight = 0;
 { type Answer = { key: string; scope: unknown; state: string; total?: number; rows?: readonly unknown[] };
-  const g = globalThis as { __pactoFactsHooks?: Set<{ busy: () => boolean; answers: () => Answer[] }>; __pactoFactsBusy?: () => boolean; __pactoFactsAnswers?: () => Answer[] };
-  (g.__pactoFactsHooks ??= new Set()).add({ busy: () => inflight > 0 || queue.size > 0, answers: () => Object.values(store).map((f) => ({ key: f.key, scope: f.scope ?? {}, state: f.state, total: f.state === 'known' ? f.total : undefined, rows: f.state === 'known' ? f.rows.slice(0, 1) : undefined })) });
+  type Said = { key: string; scope: unknown; total: number; text: string };
+  const g = globalThis as { __pactoFactsHooks?: Set<{ busy: () => boolean; answers: () => Answer[]; said: () => Said[] }>; __pactoFactsBusy?: () => boolean; __pactoFactsAnswers?: () => Answer[]; __pactoFactsSaid?: () => Said[] };
+  (g.__pactoFactsHooks ??= new Set()).add({ busy: () => inflight > 0 || queue.size > 0, answers: () => Object.values(store).map((f) => ({ key: f.key, scope: f.scope ?? {}, state: f.state, total: f.state === 'known' ? f.total : undefined, rows: f.state === 'known' ? f.rows.slice(0, 1) : undefined })), said: () => [...saids.values()] });
   g.__pactoFactsBusy = () => [...g.__pactoFactsHooks!].some((h) => h.busy());
-  g.__pactoFactsAnswers = () => [...g.__pactoFactsHooks!].flatMap((h) => h.answers()); }
+  g.__pactoFactsAnswers = () => [...g.__pactoFactsHooks!].flatMap((h) => h.answers());
+  g.__pactoFactsSaid = () => [...g.__pactoFactsHooks!].flatMap((h) => h.said()); }
 const failed = (k: string): FactUnknown => ({ key: k, state: 'unknown', failed: true, unit: '', scope: {}, asOf: '' });
 // ask reads ks in one request. A refused batch (one key that takes no field of this scope answers 422 for all of them)
 // is asked again key by key, so one key's refusal leaves only that key unknown, never every figure it was batched with
-function ask(ks: string[], scope: FactScope, g: number) {
+function ask(ks: string[], scope: FactScope, g: number, seat = reader) {
   inflight++;
   // a read that throws (a test's mock that lacks it) is a failed read: unknown, never 0
   Promise.resolve().then(() => api.facts({ keys: ks.join(','), ...scope })).finally(() => { inflight--; }).then(
     // a key the answer leaves out is unknown, never left waiting (a reader that awaits it settles)
-    (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), fromWire(f)); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), failed(k)); },
-    () => { if (g !== gen) return; if (ks.length > 1) for (const k of ks) ask([k], scope, g); else land(idOf(ks[0], scope), failed(ks[0])); },
+    (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), fromWire(f), seat); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), failed(k), seat); },
+    () => { if (g !== gen) return; if (ks.length > 1) for (const k of ks) ask([k], scope, g, seat); else land(idOf(ks[0], scope), failed(ks[0]), seat); },
   );
 }
 
@@ -125,7 +151,7 @@ export function fact(key: string, scope: FactScope = {}): Fact {
   const f = store[id];
   if (f && fresh.has(id)) return f;
   if (!asked.has(id)) {
-    asked.add(id);
+    asked.add(id); askedAt.set(id, ++seq);
     const sid = scopeId(scope);
     const b = queue.get(sid) ?? { scope, keys: new Set<string>() };
     b.keys.add(key);
@@ -173,7 +199,18 @@ export function refreshFacts(prefix: string) {
 
 // factSaid: a fact in words by its unit ("3 services"), "unknown" when Pacto cannot tell, "…" while it is read
 // one: the word a sentence counts the rows by when the fact's unit reads wrong there ("6 services call it", never "6 callers call it")
-export const factSaid = (f: Fact, many?: string, one?: string): string => (f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : plural(f.total, one ?? f.unit, many ?? f.many));
+// R16: a fact said in words carries its key the way a FactFig does, through the one sentence helper: every known fact said is
+// noted (key, the scope the server took it over, total, the words), the latest words per key and scope, and the behavioural
+// detector reads the notes (__pactoFactsSaid) and holds the words it finds on the page to that fact like any figure.
+// ponytail: one note per key, scope and wording ever said, bounded like the store by the keys and scopes the pages ask
+const saids = new Map<string, { key: string; scope: Wire['scope']; total: number; text: string }>();
+export const factSaid = (f: Fact, many?: string, one?: string): string => {
+  if (f.state !== 'known') return f.state === 'loading' ? '…' : 'unknown';
+  const text = plural(f.total, one ?? f.unit, many ?? f.many), at = `${f.key}|${JSON.stringify(f.scope ?? {})}`;
+  for (const [k, v] of saids) if (k.startsWith(at + '|') && v.total !== f.total) saids.delete(k);
+  saids.set(`${at}|${text}`, { key: f.key, scope: f.scope ?? {}, total: f.total, text });
+  return text;
+};
 // factMore: how many rows of a known fact a list folded after shown leaves under Show more (a fact read or unknown has no
 // rows to fold: the caller words it as such)
 export const factMore = (f: FactKnown, shown: number): number => Math.max(0, f.total - shown);

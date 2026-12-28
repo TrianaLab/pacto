@@ -23,6 +23,18 @@ describe('the To do moves only with an announced event (R14-20)', () => {
     expect(moved).toEqual([]);
     off();
   });
+  it('a switch of person is no move: the new person\'s To do replacing the last one\'s says nothing (R16)', async () => {
+    let total = 19;
+    vi.spyOn(api, 'facts').mockImplementation(async ({ keys }) => ({ facts: String(keys).split(',').map((key) => ({ key, total, known: true, rows: [], unit: 'to-do', scope: {}, asOf: '' })) }) as never);
+    const moved: number[] = [];
+    const off = onMoved((_k, _s, _w, n) => moved.push(n));
+    fact('todo.view'); await tick();
+    total = 0; dispatchEvent(new Event('pacto:identity')); refreshFacts('todo.'); fact('todo.view'); await tick();
+    expect(moved, 'Val\'s 0 replacing Alice\'s 19').toEqual([]);
+    total = 1; refreshFacts('todo.'); fact('todo.view'); await tick();
+    expect(moved, 'a later move of the same person is still said').toEqual([1]);
+    off();
+  });
   it('a move of the reader\'s own To do is said once; one inside their own write\'s window is not', async () => {
     scope.mine = [{ label: 'payments', key: 'team:payments' }];
     const at = Date.now() + 10 * OWN_MS;
