@@ -369,6 +369,18 @@ jobs:
       - offerings
       - services
       - sources
+  - job: fact-divergence
+    file: fact-divergence.mjs
+    class: generic
+    checks: >-
+      the behavioural divergence detector (unified audit round 16, RC12 RC06 RC60 RC10 RC02 RC85): every route of the
+      route map and the Showing and lens addresses, under the default fleet as Alice, Carol and Val, ?scale=1000,
+      ?empty=1, long names, a slow read and a failed read, once the facts settle; equal fact equal number (and the served
+      one), a figure equals its rows, settled means known, one status per object, one answer per person (data-may-ask held
+      to the served person.may, the To do held to todo.*), scope is honoured. Its probes (fact-divergence-probe.mjs) run
+      first. Runs in its own CI leg (FN_LEG=facts, one part a job, FD_PARTS parts in run.sh); no baseline, no allowlist
+    routes:
+      - every route of route-map.yaml and extra-routes.yaml
   - job: goal-divergence
     file: goal-divergence.mjs
     class: generic

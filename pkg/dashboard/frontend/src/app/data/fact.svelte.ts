@@ -93,12 +93,24 @@ function flush() {
   queue = new Map();
   for (const { scope, keys } of q.values()) ask([...keys], scope, gen);
 }
+// inflight: the fact reads on their way. The behavioural detector (e2e-functional/fact-divergence.mjs) reads two hooks, over
+// every copy of this module the page loaded (the story chunk carries its own): __pactoFactsBusy, true while a read is on its
+// way or queued, so "settled" means every figure asked has its answer; and __pactoFactsAnswers, the answers the page holds
+// (key, the scope the server took it over, state and total), the served facts every surface is held to at the moment the
+// page read them (the demo's clock moves time-windowed facts between two reads)
+let inflight = 0;
+{ type Answer = { key: string; scope: unknown; state: string; total?: number; rows?: readonly unknown[] };
+  const g = globalThis as { __pactoFactsHooks?: Set<{ busy: () => boolean; answers: () => Answer[] }>; __pactoFactsBusy?: () => boolean; __pactoFactsAnswers?: () => Answer[] };
+  (g.__pactoFactsHooks ??= new Set()).add({ busy: () => inflight > 0 || queue.size > 0, answers: () => Object.values(store).map((f) => ({ key: f.key, scope: f.scope ?? {}, state: f.state, total: f.state === 'known' ? f.total : undefined, rows: f.state === 'known' ? f.rows.slice(0, 1) : undefined })) });
+  g.__pactoFactsBusy = () => [...g.__pactoFactsHooks!].some((h) => h.busy());
+  g.__pactoFactsAnswers = () => [...g.__pactoFactsHooks!].flatMap((h) => h.answers()); }
 const failed = (k: string): FactUnknown => ({ key: k, state: 'unknown', failed: true, unit: '', scope: {}, asOf: '' });
 // ask reads ks in one request. A refused batch (one key that takes no field of this scope answers 422 for all of them)
 // is asked again key by key, so one key's refusal leaves only that key unknown, never every figure it was batched with
 function ask(ks: string[], scope: FactScope, g: number) {
+  inflight++;
   // a read that throws (a test's mock that lacks it) is a failed read: unknown, never 0
-  Promise.resolve().then(() => api.facts({ keys: ks.join(','), ...scope })).then(
+  Promise.resolve().then(() => api.facts({ keys: ks.join(','), ...scope })).finally(() => { inflight--; }).then(
     // a key the answer leaves out is unknown, never left waiting (a reader that awaits it settles)
     (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), fromWire(f)); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), failed(k)); },
     () => { if (g !== gen) return; if (ks.length > 1) for (const k of ks) ask([k], scope, g); else land(idOf(ks[0], scope), failed(ks[0])); },

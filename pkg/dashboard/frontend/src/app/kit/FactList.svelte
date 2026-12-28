@@ -16,4 +16,4 @@
   const F = $derived(fact(k, { ...at, offset: (p - 1) * per, rows: per }));
 </script>
 
-{#if F.state === 'loading'}<Waiting say="Reading {label}…" />{:else if F.state !== 'known'}<p class="more" data-fact-list-unknown={k}>Pacto cannot tell {label}.</p>{:else if !F.total}{@render none?.()}{:else}{#if list}{@render list(F.rows)}{:else}<svelte:element this={tag} class={cls} data-fact-list={k} aria-label={label}>{#each F.rows as r, i (r)}{@render row?.(r, (p - 1) * per + i)}{/each}</svelte:element>{/if}<Pager k={page} n={F.total} {per} {p} {label} />{/if}
+{#if F.state === 'loading'}<Waiting say="Reading {label}…" />{:else if F.state !== 'known'}<p class="more" data-fact-list-unknown={k}>Pacto cannot tell {label}.</p>{:else if !F.total}{@render none?.()}{:else}{#if list}{@render list(F.rows)}{:else}<svelte:element this={tag} class={cls} data-fact-list={k} data-fact-at={JSON.stringify(at)} aria-label={label}>{#each F.rows as r, i (r)}{@render row?.(r, (p - 1) * per + i)}{/each}</svelte:element>{/if}<Pager k={page} n={F.total} {per} {p} {label} />{/if}

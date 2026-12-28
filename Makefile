@@ -272,11 +272,12 @@ FN_GREP ?=
 test-browser-functional:
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts
 	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node e2e-functional/copy-lint.mjs && node e2e-functional/gate.mjs)
-	$(if $(filter crawl journeys detectors paths all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install chromium)
+	$(if $(filter crawl journeys detectors paths facts all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install chromium)
 	$(if $(filter journeys all,$(FN_LEG)),CGO_ENABLED=0 go build -o $(CURDIR)/.functional-pacto ./cmd/pacto)
 	$(if $(filter crawl all,$(FN_LEG)),cd pkg/dashboard/frontend && FN_PORT=$(FN_PORT) FN_SHARD=$(FN_SHARD) bash e2e-functional/crawl.sh)
 	$(if $(filter detectors,$(FN_LEG)),cd pkg/dashboard/frontend && PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist JOB_SHARD=$(FN_SHARD) bash e2e-functional/run.sh)
 	$(if $(filter paths,$(FN_LEG)),cd pkg/dashboard/frontend && PG_PARTS=$(lastword $(subst /, ,$(FN_SHARD))) ONLY=path-graph-$$(( $(firstword $(subst /, ,$(FN_SHARD))) - 1 )) PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist bash e2e-functional/run.sh)
+	$(if $(filter facts,$(FN_LEG)),cd pkg/dashboard/frontend && FD_PARTS=$(lastword $(subst /, ,$(FN_SHARD))) ONLY=fact-divergence-$$(( $(firstword $(subst /, ,$(FN_SHARD))) - 1 )) PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist bash e2e-functional/run.sh)
 	$(if $(filter journeys all,$(FN_LEG)),$(if $(filter none,$(FN_GREP)),@echo "no journey walks what this change alters; skipped",cd pkg/dashboard/frontend && PW_FUNCTIONAL_PORT=$(FN_PORT) PACTO_BIN=$(CURDIR)/.functional-pacto npx playwright test -c playwright.functional.config.ts --shard=$(FN_SHARD)$(if $(FN_GREP), --pass-with-no-tests --grep '$(FN_GREP)')))
 
 # The dashboard screenshots in docs/assets/screenshots, captured from the built WASM

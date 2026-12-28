@@ -290,6 +290,15 @@ export function actMay(id: string, ref: ObjRef | null | undefined, state: OpStat
   if (verb === 'withdraw') return mayOf(served(key, 'withdraw', { op: id, ...state, by: state.by || draftAuthors.get(id.slice(id.indexOf(':') + 1)) || '' }), w);
   return mayOf(served(key, verb), w);
 }
+// mayAsk: the person.may object a control's permission is asked by (<owner part>|<verb>), '' for a local step; Act draws
+// it as data-may-ask, so the behavioural detector (e2e-functional/fact-divergence.mjs) reads the served answer for the very
+// object the control asked about and holds the control's state to it
+export function mayAsk(a: Want | { act: string; ref: ObjRef | null | undefined } | { op: string; ref: ObjRef | null | undefined }): string {
+  if (a === 'local') return '';
+  if ('act' in a) { const spec = actOf(a.act); return !spec && !a.ref ? '' : `${refKey(a.ref)}|${spec?.verb ?? 'publish'}`; }
+  if ('op' in a) return `${refKey(a.ref)}|${OP_VERB[a.op] ?? 'operate'}`;
+  return `${a.ref ? refKey(a.ref) : a.owner ?? ''}|${a.verb}`;
+}
 // naOf: the server's word on whether an operation applies to its object's state ('' when it does, or no state is named)
 const naOf = (owner: string, verb: Verb, op: string, state: OpState): string => { const a = served(owner, verb, { op, ...state }); return a && a !== 'unknown' ? a.na : ''; };
 

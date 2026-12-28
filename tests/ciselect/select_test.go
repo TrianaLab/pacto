@@ -576,7 +576,7 @@ func TestDeclarativeScenariosAreSelected(t *testing.T) {
 // of every leg when a dashboard input changes, and nothing otherwise.
 func TestFunctionalRunsOnADashboardChange(t *testing.T) {
 	idx, m, pr := realIndex(t), realMap(t), event{Name: "pull_request"}
-	full := 1 + 48 + 6 + 16
+	full := 1 + 48 + 6 + 16 + 4
 	for _, c := range []struct {
 		changed []string
 		ev      event
@@ -631,7 +631,7 @@ func TestPullRequestsRunASample(t *testing.T) {
 		return n
 	}
 	a, b := sample(all, event{Name: "pull_request", PR: 1}), sample(all, event{Name: "pull_request", PR: 2})
-	if got := legs(a.Functional); got["gate"] != 1 || got["crawl"] != 6 || got["journeys"] != 2 || got["detectors"] != 2 {
+	if got := legs(a.Functional); got["gate"] != 1 || got["crawl"] != 6 || got["journeys"] != 2 || got["detectors"] != 2 || got["facts"] != 4 {
 		t.Errorf("functional sample %v", got)
 	}
 	if got := legs(a.DashboardE2E); len(got) != len(legs(all.DashboardE2E)) || slices.ContainsFunc(slices.Collect(maps.Values(got)), func(n int) bool { return n != prE2EPerLeg }) {

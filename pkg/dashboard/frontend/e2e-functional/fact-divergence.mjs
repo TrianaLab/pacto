@@ -1,0 +1,98 @@
+// fact-divergence (unified audit round 16: RC12 RC06 RC60 RC10 RC02 RC85): the behavioural divergence detector. It plays
+// the built demo the way the auditors did and holds what every surface draws to the served facts, by the six rules of
+// fact-divergence-lib.mjs: equal fact equal number, a figure equals its rows, settled means known, one status per object,
+// one answer per person, scope is honoured. Code-shape guardrails held while these families came back; this reads the page.
+//   combos   a fixture and a persona: the default fleet as Alice, Carol and Val (view only, switched to in the tab, as a
+//            person does), ?scale=1000, ?empty=1, ?state=long, a slow read (?state=loading&delay=) and a failed one
+//            (?state=error on the facts of one key family)
+//   routes   every route of route-map.yaml and extra-routes.yaml, and the Showing and lens addresses of SCOPED; one document
+//            per combo, moved by its hash, so a fixture builds once
+//   settled  #app not busy, no fact read on its way or queued (window.__pactoFactsBusy, data/fact.svelte.ts) and the DOM
+//            quiet; then the page is read (COLLECT) and held to the served answers the page itself read (ANSWERS), and to
+//            a fresh server read (SERVED) for a fact it drew without ever reading it
+// No allowlist and no baseline: every violation fails the job. PROBE=1 runs the probes only; every run runs them first.
+// SHARD=i/n takes every n-th combo from the i-th; COMBOS=a,b picks combos by name; ROUTES=<regex> narrows the routes.
+// Output: ART/fact-divergence-<shard>.txt (every violation: rule, route, fixture, persona, key, values seen, where).
+import fs from 'fs';
+import path from 'path';
+import { execFileSync } from 'child_process';
+import * as ENV from './env.mjs';
+import { browser, routes, pool } from './paths-lib.mjs';
+import { COLLECT, SERVED, ANSWERS, queries, held, judge } from './fact-divergence-lib.mjs';
+
+// the probes first: a rule that cannot fire on a constructed page proves nothing on a real one
+execFileSync(process.execPath, [path.join(ENV.HERE, 'fact-divergence-probe.mjs')], { stdio: 'inherit' });
+if (process.env.PROBE) process.exit(0);
+
+export const COMBOS = [
+  { name: 'default-alice', q: '', as: 'alice' },
+  { name: 'default-carol', q: '', as: 'carol' },
+  { name: 'default-val', q: '', as: 'val' },
+  { name: 'scale1000', q: 'scale=1000', as: 'alice', slow: true },
+  { name: 'empty', q: 'empty=1', as: 'alice', empty: true },
+  { name: 'long', q: 'state=long', as: 'alice' },
+  { name: 'slow-read', q: 'state=loading&delay=2500&statepath=' + encodeURIComponent('^/api/facts'), as: 'alice', slow: true },
+  { name: 'failed-read', q: 'state=error&statepath=' + encodeURIComponent('^/api/(fleet|attention)'), as: 'alice', failed: true },
+];
+// the Showing and lens addresses the round 16 audit filtered by (R16-01: Delivery and Home under a team, every lens)
+const SCOPED = ['#/?show=payments', '#/?show=all', '#/?show=all&lens=security', '#/?show=payments&lens=security', '#/?show=all&lens=problems', '#/delivery?show=media-team', '#/delivery?show=payments', '#/sources?lens=touched', '#/audit?show=payments', '#/offerings?show=payments'];
+const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number);
+const pick = process.env.COMBOS ? process.env.COMBOS.split(',') : null;
+const combos = COMBOS.filter((c, i) => (pick ? pick.includes(c.name) : i % SN === SH));
+const RX = process.env.ROUTES ? new RegExp(process.env.ROUTES) : null;
+const ROUTES = [...new Set([...routes().map((r) => r.hash), ...SCOPED])].filter((h) => h && !/\[/.test(h) && (!RX || RX.test(h)));
+
+// the toasts a page says, kept as they appear (rule 5 reads every one said during a walk that changes nothing)
+const TOASTS = `(() => { window.__fdToasts = []; const watch = () => { const t = document.getElementById('toast'); if (!t) return setTimeout(watch, 200);
+  new MutationObserver(() => { const s = (t.textContent || '').replace(/\\s+/g, ' ').trim(); if (s && !t.hidden && window.__fdToasts[window.__fdToasts.length - 1] !== s) window.__fdToasts.push(s); }).observe(t, { subtree: true, childList: true, characterData: true, attributes: true }); };
+  document.addEventListener('DOMContentLoaded', watch); })();`;
+// drawn: the engine answers and the page drew its heading (Home draws in its own view beside #app)
+const DRAWN = () => typeof window.__pactoServe === 'function' && !!document.querySelector('main h1, main h2, #app h1, #app h2, #app .empty');
+// settled: #app idle, no fact read on its way, the DOM quiet for 600 ms (a lazy chunk that asks again moves it); at most cap ms (then the page is read as it is,
+// and anything still loading is rule 3's finding)
+const settle = (p, cap) => p.evaluate((cap) => new Promise((res) => { const t0 = Date.now(); let last = Date.now();
+  const mo = new MutationObserver(() => { last = Date.now(); }); mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  const tick = () => { const busy = document.querySelector('#app')?.getAttribute('aria-busy') === 'true' || (window.__pactoFactsBusy && window.__pactoFactsBusy()) || typeof window.__pactoServe !== 'function';
+    if ((!busy && Date.now() - last > 600) || Date.now() - t0 > cap) { mo.disconnect(); res(Date.now() - t0); } else setTimeout(tick, 100); }; tick(); }), cap).catch(() => -1);
+
+const B = await browser(); const all = []; const log = []; const undrawn = [];
+const run = pool(+process.env.WP || 2);
+await Promise.all(combos.map((c) => run(async () => {
+  const p = await B.page(); await p.context().addInitScript(TOASTS); await p.context().addInitScript(`try { localStorage.removeItem('pacto.as'); } catch {}`);
+  const cap = c.slow ? 60000 : 15000; const pages = []; const t0 = Date.now();
+  const url = (h) => `${ENV.PAGE}?live=0${c.q ? '&' + c.q : ''}&n=${Math.random().toString(36).slice(2, 7)}${h}`;
+  try {
+    await p.goto(url('#/'), { timeout: 60000 }); await p.waitForFunction(DRAWN, null, { timeout: c.slow ? 240000 : 60000, polling: 100 }).catch(() => {}); await settle(p, c.slow ? 120000 : cap);
+    // a persona other than Alice is switched to in the tab (the User menu's Switch person): the switch itself changes nothing
+    if (c.as !== 'alice') { const err = await p.evaluate((n) => window.__pactoSetPersona(n), c.as); if (err) log.push(`${c.name}: switching to ${c.as} failed: ${err}`); await settle(p, cap); await p.waitForTimeout(1500);
+      const toasts = await p.evaluate(() => window.__fdToasts || []); pages.push({ route: `#/ (switching to ${c.as})`, obs: { figs: [], lists: [], factLists: [], words: [], waiting: [], status: [], acts: [], writes: [], toasts }, served: {} }); }
+    for (const h of ROUTES) {
+      try {
+        await p.evaluate((h) => { window.__fdToasts = []; location.hash = h; }, h);
+        await p.waitForTimeout(50); await p.waitForFunction(DRAWN, null, { timeout: cap, polling: 100 }).catch(() => {}); const ms = await settle(p, cap);
+        // a page that never drew reads nothing, and a detector that reads nothing proves nothing: it fails
+        const drawn = await p.evaluate(DRAWN);
+        if (!drawn) { undrawn.push({ a: 3, route: h, key: '', seen: `the page did not draw within ${cap} ms`, where: 'page', fixture: c.name.replace(/-(alice|carol|val)$/, ''), persona: c.as }); continue; }
+        const obs = await p.evaluate(COLLECT); const own = held(await p.evaluate(ANSWERS), queries(obs, h)); const served = { ...own.served, ...(await p.evaluate(SERVED, own.missing)) };
+        pages.push({ route: h, obs, served }); log.push(`${c.name} ${h}: ${obs.figs.length} figures, ${obs.lists.length} lists, ${obs.acts.length} controls, ${obs.status.length} statuses (${ms} ms)`);
+      } catch (e) { log.push(`${c.name} ${h}: not read (${e.message.split('\n')[0].slice(0, 100)})`); }
+    }
+    if (p.errs.length) log.push(`${c.name}: page errors ${[...new Set(p.errs)].slice(0, 3).join(' | ')}`);
+  } catch (e) { log.push(`${c.name}: did not open (${e.message.split('\n')[0]})`); }
+  await p.close2();
+  const vs = judge(pages, { failed: !!c.failed, empty: !!c.empty, viewOnly: c.as === 'val' }); console.log(`combo ${c.name}: ${pages.length} pages read, ${vs.length} violations, ${Math.round((Date.now() - t0) / 1000)} s`);
+  for (const v of vs) all.push({ ...v, fixture: c.name.replace(/-(alice|carol|val)$/, ''), persona: c.as });
+})));
+await B.close();
+all.push(...undrawn);
+
+const RULE = { 1: 'equal fact, equal number', 2: 'a figure equals its rows', 3: 'settled means known', 4: 'one status per object', 5: 'one answer per person', 6: 'scope is honoured' };
+const line = (v) => `rule ${v.a} · ${v.route} · ${v.fixture} · ${v.persona} · ${v.key || '-'} · ${v.seen} · at ${v.where}`;
+const counts = Object.fromEntries(Object.keys(RULE).map((k) => [k, all.filter((v) => v.a === +k).length]));
+const out = path.join(ENV.ART, `fact-divergence-${SH}.txt`);
+fs.writeFileSync(out, [`# fact-divergence ${new Date().toISOString()} · combos ${combos.map((c) => c.name).join(', ')} · ${ROUTES.length} routes`, '',
+  '## per rule', ...Object.entries(RULE).map(([k, t]) => `rule ${k} (${t}): ${counts[k]}`), '', '## violations', ...all.map(line), '', '## pages read', ...log].join('\n') + '\n');
+for (const v of all) console.log('FAIL ' + line(v));
+console.log(`per rule: ${Object.entries(counts).map(([k, n]) => `${k}=${n}`).join(' ')} · ${out}`);
+console.log(all.length ? `FACT-DIVERGENCE FAILS ${all.length}` : `fact-divergence: ALL PASS (${combos.length} combos, ${ROUTES.length} routes)`);
+process.exit(all.length ? 1 : 0);

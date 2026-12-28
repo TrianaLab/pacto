@@ -1,0 +1,55 @@
+// fact-divergence-probe: each rule of fact-divergence-lib.mjs fires on a constructed page that breaks it, and stays quiet on
+// one that keeps it. Every fact-divergence run runs these first (a rule that cannot fire proves nothing); PROBE=1 alone.
+import * as ENV from './env.mjs';
+import { COLLECT, queries, judge } from './fact-divergence-lib.mjs';
+const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
+
+const fig = (key, n, at = '{}', extra = '') => `<span class="fact" data-fact="${key}" data-fact-value="${n}" data-fact-at='${at}' ${extra}>${n} services</span>`;
+const may = (ask, enabled, why = '') => `<button data-may-ask="${ask}" ${enabled ? '' : 'disabled aria-describedby="w"'}>Approve</button>${why ? `<span id="w">${why}</span>` : ''}`;
+const known = (total, rows = []) => ({ known: true, total, rows });
+const mayAns = (allowed, why = '') => known(1, [`allowed=${allowed}&why=${why}`]);
+// [rule, name, pages [{route, html, served}], ctx, fires]
+const CASES = [
+  [1, 'one fact over one object reads two numbers on two routes', [{ route: '#/', html: '<h2>Errors <span data-fact="services.error" data-fact-of="payments" data-fact-value="8">✕ 8</span></h2>' }, { route: '#/teams/payments', html: '<h2>Errors <span data-fact="services.error" data-fact-of="payments" data-fact-value="9">✕ 9</span></h2>' }], {}, true],
+  [1, 'one fact over one scope, read once, drawn two ways on two routes', [{ route: '#/', html: `<h2>Errors ${fig('services.error', 8)}</h2>`, served: { 'services.error|{}': known(9) } }, { route: '#/teams/payments', html: `<h2>Errors ${fig('services.error', 9)}</h2>`, served: { 'services.error|{}': known(9) } }], {}, true],
+  [1, 'a figure differs from its served fact', [{ route: '#/', html: `<p>${fig('services.error', 8)}</p>`, served: { 'services.error|{}': known(9) } }], {}, true],
+  [1, 'one fact reads one number everywhere and its served one', [{ route: '#/', html: `<p>${fig('services.error', 9)}</p>`, served: { 'services.error|{}': known(9) } }, { route: '#/x', html: `<p>${fig('services.error', 9)}</p>`, served: { 'services.error|{}': known(9) } }], {}, false],
+  [1, 'two pages each draw the answer they read at two moments', [{ route: '#/', html: `<p>${fig('delivery.moving', 3)}</p>`, served: { 'delivery.moving|{}': known(3) } }, { route: '#/delivery', html: `<p>${fig('delivery.moving', 4)}</p>`, served: { 'delivery.moving|{}': known(4) } }], {}, false],
+  [1, 'two surfaces of one page draw one fact two ways', [{ route: '#/', html: `<p>${fig('services.error', 8)}</p><ul><li>${fig('services.error', 9)}</li></ul>`, served: { 'services.error|{}': known(9) } }], {}, true],
+  [2, 'a heading counts 3 over 2 rows', [{ route: '#/', html: `<section><h3>Consumers ${fig('service.consumers', 3)}</h3><ul><li><a href="#/services/a">a</a></li><li><a href="#/services/b">b</a></li></ul></section>`, served: { 'service.consumers|{}': known(3) } }], {}, true],
+  [2, 'a heading counts 3 over 2 rows and "+1 more"', [{ route: '#/', html: `<section><h3>Consumers ${fig('service.consumers', 3)}</h3><ul><li><a href="#/services/a">a</a></li><li><a href="#/services/b">b</a></li></ul><p>+1 more</p></section>`, served: { 'service.consumers|{}': known(3) } }], {}, false],
+  [3, 'a settled page says it could not read', [{ route: '#/', html: '<h2>Fix</h2><p>Pacto could not read the problems, so what to fix is unknown</p>' }], {}, true],
+  [3, 'a figure drawn unknown while the served fact is known', [{ route: '#/', html: `<span class="fact" data-fact="todo.fix" data-fact-at='{}' title="problem: unknown, Pacto cannot tell">unknown</span>`, served: { 'todo.fix|{}': known(15) } }], {}, true],
+  [3, 'an empty fixture says unknown', [{ route: '#/audit', html: '<p>Reading unknown of unknown</p>' }], { empty: true }, true],
+  [3, 'a failed fixture may say it could not read', [{ route: '#/', html: '<p>Pacto could not read the problems</p>' }], { failed: true }, false],
+  [4, 'one service reads ✓ on a tile and ✕ in a list', [{ route: '#/teams/payments', html: '<ul><li class="tile"><a href="#/services/card-tokens">card-tokens</a> <i class="g g-ok"></i></li></ul>' }, { route: '#/', html: '<ul><li><a href="#/services/card-tokens">card-tokens</a> <span class="g g-err">✕</span></li></ul>' }], {}, true],
+  [4, 'one service reads ✕ everywhere', [{ route: '#/teams/payments', html: '<ul><li><a href="#/services/card-tokens">card-tokens</a> <i class="g g-err"></i></li></ul>' }, { route: '#/', html: '<ul><li><a href="#/services/card-tokens">card-tokens</a> <span class="g g-err">✕</span></li></ul>' }], {}, false],
+  [5, 'a view-only person is offered what the served answer refuses', [{ route: '#/offerings', html: may('@offering:cache|request', true), served: { 'person.may|{"object":"@offering:cache|request"}': mayAns(false, 'view') } }], {}, true],
+  [5, 'a known owner reads as unknown to the gate', [{ route: '#/stages/pay-agent/prod', html: may('@stage:pay-agent/prod|operate', false, 'Pacto has not read which team owns it, so who may act on it is unknown'), served: { 'person.may|{"object":"@stage:pay-agent/prod|operate"}': mayAns(false, 'noowner'), 'object.owner|{"object":"stage:pay-agent/prod"}': known(1, ['team:payments']) } }], {}, true],
+  [5, 'a control refused for a person the served answer allows', [{ route: '#/delivery/decisions/x', html: may('@team:growth|decide', false, 'You have view-only access: team growth can decide it.'), served: { 'person.may|{"object":"@team:growth|decide"}': mayAns(true) } }], {}, true],
+  [5, 'a To do badge differs from the served todo fact', [{ route: '#/', html: `<nav aria-label="x">${fig('todo.own', 19)}</nav>`, served: { 'todo.own|{}': known(18) } }], {}, true],
+  [5, 'a false "change nobody made" toast', [{ route: '#/', html: '', toasts: ['19 things left your to-do: Pacto read a change nobody on this page made.'] }], {}, true],
+  [5, 'a control offered exactly when allowed', [{ route: '#/', html: may('@service:a|publish', true), served: { 'person.may|{"object":"@service:a|publish"}': mayAns(true) } }], {}, false],
+  [5, 'a view-only person is offered a write outside the permission path', [{ route: '#/offerings', html: '<button class="btn">Add to a service</button>' }], { viewOnly: true }, true],
+  [5, 'a person who may change things sees a write outside the permission path', [{ route: '#/offerings', html: '<button class="btn">Add to a service</button>' }], {}, false],
+  [6, 'a page showing one team draws a fleet figure', [{ route: '#/delivery?show=media-team', html: `<p>${fig('delivery.passed', 18)}</p>`, served: { 'delivery.passed|{}': known(18), 'delivery.passed|{"team":"team:media"}': known(0) } }], {}, true],
+  [6, 'a page showing one team draws that team\'s figure', [{ route: '#/delivery?show=media-team', html: `<p>${fig('delivery.passed', 0, '{"team":"team:media"}')}</p>`, served: { 'delivery.passed|{"team":"team:media"}': known(0) } }], {}, false],
+];
+
+const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];
+for (const [rule, name, pages, ctx, fires] of CASES) {
+  const read = [];
+  for (const x of pages) {
+    await pg.setContent(`<div id="app">${x.html}</div>`);
+    const obs = await pg.evaluate(COLLECT); obs.toasts = x.toasts || [];
+    // every served read judge needs is in the case (a probe that forgot one would pass for the wrong reason)
+    const served = x.served || {}; for (const [k, at] of queries(obs, x.route)) if (!(k + '|' + at in served)) served[k + '|' + at] = { known: true, total: obs.figs.find((f) => f.key === k)?.n ?? 0, rows: [] };
+    read.push({ route: x.route, obs, served });
+  }
+  const got = judge(read, ctx).filter((v) => v.a === rule);
+  if (fires !== got.length > 0) bad.push(`rule ${rule}: "${name}" ${fires ? 'did not fire' : `fired: ${got.map((v) => v.seen).join('; ')}`}`);
+}
+await b.close();
+for (const x of bad) console.log('FAIL probe ' + x);
+console.log(bad.length ? `FACT-DIVERGENCE PROBES FAIL ${bad.length}` : `fact-divergence probes: ALL PASS (${CASES.length} constructed pages, each rule fires and holds)`);
+if (bad.length) process.exit(1);
