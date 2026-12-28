@@ -64,5 +64,18 @@ function planOver(map: NonNullable<PlatformMap>, d: EdDraft, asked: EdDraft | nu
     ...gone.map((x) => ({ text: `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`, of: goneOf(x.r.name) })),
     ...gone.flatMap((x) => x.places).map((p) => ({ text: `Remove placement ${p} once the map publishes`, of: `placement:${p}` }))];
 }
+// mapReach (R11-07, RC50): whom a draft's change reaches, as the served facts it names: a ladder whose path changed (or a
+// new one) reaches every service on it (pkg/facts ladders.services over paths); a step whose gates changed (or whose gate's
+// policy the draft edits) reaches the services with a Stage in the environment it moves into (services.staged over each
+// of steps, the figure the gate's own panel says), never the whole ladder's.
+export function mapReach(map: NonNullable<PlatformMap>, G: NonNullable<PlatformMap>, d: EdDraft): { paths: string[]; steps: string[] } {
+  const polTypes = new Set(Object.keys(d.pol ?? {}).map((b) => (map.blocks as Record<string, string> | undefined)?.[b] ?? b));
+  const was = (id: string) => map.ladders.find((x) => x.id === id);
+  const moved = G.ladders.filter((l) => { const o = was(l.id); return !o || JSON.stringify(o.path) !== JSON.stringify(l.path); });
+  const steps = G.ladders.filter((l) => !moved.includes(l)).flatMap((l) => Object.entries(l.gates)
+    .filter(([st, gs]) => JSON.stringify(was(l.id)?.gates[st] ?? []) !== JSON.stringify(gs) || gs.some((g) => !!d.pol?.[g.block ?? ''] || polTypes.has(g.type)))
+    .map(([st]) => st.split('>')[1]));
+  return { paths: moved.map((l) => l.name), steps: [...new Set(steps)] };
+}
 // mapCount: the one figure: objects changed, and the field changes under them
 export const mapCount = (items: readonly { of?: string }[]) => ({ objects: draftChanges(items), fields: items.length });

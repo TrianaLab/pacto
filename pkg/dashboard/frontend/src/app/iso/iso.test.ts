@@ -901,6 +901,9 @@ describe('marks explain themselves (W32)', () => {
   it('a requester plate says its state beside its mark, never only its accepted range', () => {
     expect(klOf('accepts ^16.0.0 · not compliant')).toBe('not compliant');
     expect(klOf('offering')).toBe('offering');
+    // R11-36: a line cut to fit says so with an ellipsis, at most 30 characters
+    expect(klOf('exception · never safe to deploy before the vendor patch lands')).toMatch(/…$/);
+    expect(klOf('exception · never safe to deploy before the vendor patch lands').length).toBeLessThanOrEqual(30);
     const css = Object.values(import.meta.glob('../styles/views.css', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
     // the connect ring is no unexplained mark on every block: it shows only where it is pointed at or selected
     expect(css).not.toMatch(/\.iso-port \{[^}]*opacity: \.9/);

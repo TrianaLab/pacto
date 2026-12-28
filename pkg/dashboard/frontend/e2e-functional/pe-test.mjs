@@ -31,7 +31,7 @@ try {
   await p.fill('[data-cfq]', ''); await p.click('[data-cftab="own"]'); await p.click('[data-cfownmode="have"]'); await p.waitForTimeout(300);
   ok((await p.locator('[data-cfownref]').count()) === 1 && /the plan checks the chart and where it comes from/.test(await p.locator('.cf-form').innerText()), 'your own: a chart you have is read from its reference, and the plan checks it');
   await p.click('[data-cfownmode="build"]'); await p.waitForTimeout(300);
-  ok(/Pacto reads no list of the resources your clusters can create yet|Pick what each request should create/.test(await p.locator('.cf-form').innerText()), 'your own: build it here says what Pacto can offer to build from, never an empty picker');
+  ok(/Use a kind your clusters can create, such as one Crossplane defines/.test(await p.locator('[data-cfownmode="build"]').innerText()) && /Pacto reads nothing your clusters can create yet|offered from The catalog, each on its own page|What your clusters can create is unknown/.test(await p.locator('.cf-form').innerText()), 'your own: build it here says what Pacto can offer to build from, never an empty picker');
   await p.scan('your own');
 } catch (e) { ok(false, `step 1: ${e.message.split('\n')[0]}`); }
 try {

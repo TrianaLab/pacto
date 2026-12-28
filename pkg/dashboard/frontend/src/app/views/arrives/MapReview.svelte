@@ -21,7 +21,8 @@
   import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, edSaveCode, edKey, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { ClusterLabels } from '../../data/builder/reads.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { mapPlan, goneEnvs as goneOfMap, setMapPlans } from '../../data/builder/mapReview.ts';
+  import { homeScope } from '../../data/shell/home.ts';
+  import { mapPlan, mapReach, goneEnvs as goneOfMap, setMapPlans } from '../../data/builder/mapReview.ts';
   import { figAttrs } from '../../data/figures.ts';
 
   // code: the platform map as typed in Advanced > Code, which replaces the form's document until the next form edit
@@ -81,15 +82,17 @@
   // the plan Review made of the typed Code is the page's one plan (data/builder/mapReview.ts setMapPlans), so every surface
   // that counts the map's change counts what this drawer lists
   $effect(() => setMapPlans(flow.plans));
-  // R6-12 (RC50): the ladders the draft changes (a step, a gate, a gate's policy) and the services they hold, so the review
-  // says who the change reaches, never 'No other service is affected' for a gate every Stage on its ladder checks
-  // a policy the draft edits, by the gate type its block draws (the platform map's blocks)
-  const polTypes = $derived(new Set(Object.keys(d?.pol ?? {}).map((b) => (map?.blocks as Record<string, string> | undefined)?.[b] ?? b)));
-  const touched = $derived(map && G && d ? G.ladders.filter((l) => { const o = map.ladders.find((x) => x.id === l.id); return !o || JSON.stringify(o.path) !== JSON.stringify(l.path) || JSON.stringify(o.gates) !== JSON.stringify(l.gates) || Object.values(l.gates).flat().some((g) => !!d.pol?.[g.block ?? ''] || polTypes.has(g.type)); }) : []);
-  // whom it reaches: the served services with a Stage on those ladders (pkg/facts ladders.services), each once, never a sum
-  // of each ladder's own count (a service on two ladders counted twice)
-  const held = $derived(touched.length ? fact('ladders.services', { object: touched.map((l) => l.name).join(',') }) : null);
-  const holds = $derived(touched.length && held ? `It applies to ${factSaid(held)} on the ${touched.map((l) => l.name).join(', ')} ${touched.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.` : '');
+  // R6-12 (RC50), R11-07: whom the change reaches (data/builder/mapReview.ts mapReach), each figure a served fact: a ladder
+  // whose path changed reaches the services with a Stage on it (pkg/facts ladders.services, each once); a gate on a step
+  // reaches the services with a Stage in the environment the step moves into (services.staged, the gate panel's own
+  // figure), one line per environment, never the whole ladder's nor a sum drawn here
+  const reach = $derived(map && G && d ? mapReach(map, G, d) : { paths: [], steps: [] });
+  const held = $derived(reach.paths.length ? fact('ladders.services', { object: reach.paths.join(',') }) : null);
+  const stepHeld = $derived(reach.steps.map((id) => ({ name: G?.rungs.find((r) => r.id === id)?.name ?? id, f: fact('services.staged', { ...homeScope(), object: id }) })));
+  const holds = $derived([
+    ...(held ? [`It applies to ${factSaid(held)} on the ${reach.paths.join(', ')} ${reach.paths.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.`] : []),
+    ...stepHeld.map((x) => `It holds every promotion into ${x.name} of ${factSaid(x.f)}: each of their Stages there checks it.`),
+  ].join(' '));
   // R6-10 (RC46): Discard is the one removal of a draft (data/facts removeDraft): 10 s Undo puts the draft back whole, and
   // a proposal of it that still waits is named
   const show = (x: EdDraft) => { if (draft && onedit) onedit(x); else own = x; };

@@ -138,6 +138,8 @@ test.describe('UC-OFFER-AUTHOR', () => {
     await open(page, '#/build/new?goal=offer&step=1');
     await expect(view(page).locator('.crumb')).toContainText('The catalog');
     await view(page).locator('[data-cftab="own"]').click();
+    // R11-06: the card says where it leads (what the clusters can create, offered from The catalog), never a picker it lacks
+    await expect(view(page).locator('[data-cfownmode="build"]')).toContainText('The catalog offers each on its own page');
     await view(page).locator('[data-cfownmode="build"]').click();
     // what the demo clusters can create is brought in from The catalog, on its one accept path (U42)
     await expect(view(page).locator('[data-cfbuild] [data-cfbuildgo="bring-in"]'), 'what the demo clusters can create, pointed to The catalog').toHaveAttribute('href', '#/build/catalog?open=bring-in', { timeout: 10_000 });
