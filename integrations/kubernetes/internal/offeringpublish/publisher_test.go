@@ -546,12 +546,12 @@ func TestOfferingPublisherRegistryFailures(t *testing.T) {
 		partial      string
 	}{
 		{"tags", "tags", true, "reading "},
-		{"write", "write", true, "1 offerings could not be published"},
-		{"tag", "tag", true, "1 offerings could not be published"},
-		{"sign", "mode", true, "1 offerings could not be published"},
-		{"head", "head", false, "1 offerings could not be published"},
-		{"verify", "referrers", false, "1 offerings could not be published"},
-		{"pull", "pull", false, "1 offerings could not be published"},
+		{"write", "write", true, "1 offering could not be published"},
+		{"tag", "tag", true, "1 offering could not be published"},
+		{"sign", "mode", true, "1 offering could not be published"},
+		{"head", "head", false, "1 offering could not be published"},
+		{"verify", "referrers", false, "1 offering could not be published"},
+		{"pull", "pull", false, "1 offering could not be published"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			host := testHost(t)
@@ -564,7 +564,7 @@ func TestOfferingPublisherRegistryFailures(t *testing.T) {
 			}
 			before := len(offeringTags(t, p.repository()))
 			p.run(context.Background())
-			if !strings.HasPrefix(p.ad.Partial, c.partial) || strings.HasPrefix(c.partial, "1") != strings.Contains(p.ad.Partial, "offerings") {
+			if !strings.HasPrefix(p.ad.Partial, c.partial) || strings.HasPrefix(c.partial, "1 ") == strings.Contains(p.ad.Partial, "offerings") {
 				t.Fatalf("partial = %q", p.ad.Partial)
 			}
 			if c.method != "tag" && c.method != "mode" && len(offeringTags(t, p.repository())) != before {

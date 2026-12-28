@@ -65,8 +65,7 @@ installs controllers, so Pacto trusts one only from a publisher whose
 and `adapter`, which decide what every portable consumer gets. A publisher
 that lists `attests: [adapter]` may sign adapter conformance proofs; trust
 to publish an adapter never lets its publisher attest it. A person accepts
-an unsigned package once on a catalog start with `--accept-unsigned
-<digest>`: the publish records that signed acceptance, and later runs read
+an unsigned package once on a catalog start with `--accept-unsigned <digest>`: the publish records that signed acceptance, and later runs read
 it in place of the flag. An empty list trusts nobody, so every import waits
 for a person. The chart renders both lists into the ConfigMap
 `<release>-blocks`, at most 32 publishers and 16 catalogs; the
