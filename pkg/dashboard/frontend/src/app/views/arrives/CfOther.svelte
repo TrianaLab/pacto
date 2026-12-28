@@ -74,7 +74,6 @@
   // R15-forms (RC05): the name is judged by the server's name rule (POST /api/field-check) as it is typed, and the
   // identities are present (required(), the one client rule): the steps' one result, each reason at the step that sets it
   const nfc = new FieldCheck(() => ruleCheck('name', 'agent access', nm, 'name'));
-  const wv = $derived(validation([...nfc.rules, required('ids', d.ids, 'at least one agent identity')]));
   const stepOf = (f: string) => (f === 'ids' ? 3 : 1);
   const kindWord = $derived(kind.replace(/-/g, ' '));
   let tried = $state<Record<number, boolean>>({});
@@ -85,7 +84,14 @@
 
   // The block the draft plans: agent access is one agent-access document. Nothing Pacto invents beyond the draft's fields.
   type Change = { kind: string; name: string; values: Record<string, unknown> };
-  const ids = $derived(d.ids.split(/[\s,]+/).filter(Boolean));
+  let idTyped = $state('');
+  // the chips, and a name typed but not added yet (it counts, as the field it replaced did)
+  const chips = $derived(d.ids.split(/[\s,]+/).filter(Boolean));
+  const ids = $derived([...new Set([...chips, ...idTyped.split(/[\s,]+/).filter(Boolean)])]);
+  // R17-07: the identities every grant already names, to pick from; one typed by name is added as a chip
+  const knownIds = $derived([...new Set(grants.flatMap((g) => g.ids))]);
+  const addTyped = () => { if (!idTyped.trim()) return; d.ids = ids.join(', '); idTyped = ''; touched.ids = true; };
+  const wv = $derived(validation([...nfc.rules, required('ids', ids.join(', '), 'at least one agent identity')]));
   // R5-30 (RC58): a grant of this name exists already: the change adds to it (its identities kept, the new ones added),
   // and the review says so, so one agent level is one document in Settings › Agents
   const same = $derived(d.edit ? null : grants.find((g) => g.name === nm) ?? null);
@@ -173,7 +179,7 @@
     <h2 id="cf-h" tabindex="-1">Limit it</h2>
     <fieldset class="fld"><legend>Environments it may act in</legend>{#each rungs as r (r)}<label class="chk"><input type="checkbox" data-cfagenv={r} checked={d.envs.includes(r)} onchange={(e) => (d.envs = e.currentTarget.checked ? [...d.envs, r] : d.envs.filter((x) => x !== r))}> {r}</label>{:else}<p class="more">{map ? EMPTY_LINE.envs : 'Pacto could not read the environments: unknown, not none.'}</p>{/each}<small>From the platform map. With none chosen it acts in every environment its tools reach; choose some to limit it</small></fieldset>
 {:else if step === 3}
-    <h2 id="cf-h" tabindex="-1">Who may connect</h2><label class="fld"><span>Agent identities</span><input data-cff="ids" bind:value={d.ids} oninput={() => (touched.ids = true)} aria-invalid={wv.invalid('ids', shows('ids'))} placeholder="system:serviceaccount:agents:reviewer" autocomplete="off" spellcheck="false" aria-describedby="cf-e-ids" list="cf-ids-known"><!-- R17-07 (RC05): the identities other grants already name are offered to pick, never only typed --><datalist id="cf-ids-known">{#each [...new Set(grants.flatMap((g) => g.ids))] as x (x)}<option value={x}></option>{/each}</datalist><small>The name an agent signs in as, exactly as your sign-in provider (the OIDC issuer Pacto trusts) writes it in the token's subject: a Kubernetes service account reads system:serviceaccount:&lt;namespace&gt;:&lt;name&gt;. Separate several with commas. An agent acting for a person still gets only these tools. <a href={docsAt('mcp-integration.md', 'pick-what-the-agent-may-do')} target="_blank" rel="noopener" data-cf-agent-docs>How agent access works</a></small></label>{@render ferr('ids')}
+    <h2 id="cf-h" tabindex="-1">Who may connect</h2><fieldset class="fld" data-cf-ids><legend>Who may connect as this agent</legend><ul class="pe-chips" aria-label="Agent identities">{#each chips as x (x)}<li class="pe-chip">{x}<button type="button" aria-label="Remove {x}" data-cf-id-rm={x} onclick={() => { d.ids = chips.filter((y) => y !== x).join(', '); touched.ids = true; }}>×</button></li>{:else}<li class="more">None yet.</li>{/each}</ul><!-- R17-07 (RC05): identities are picked from the ones Pacto knows (every grant's), or one is added by name; never a comma-separated field -->{#if knownIds.length}<label class="fld"><span>Pick one Pacto knows</span><select data-cf-id-pick value="" onchange={(e) => { const v = e.currentTarget.value; if (v) { d.ids = [...chips, v].join(', '); touched.ids = true; } e.currentTarget.value = ''; }}><option value="">Pick an identity</option>{#each knownIds.filter((x) => !chips.includes(x)) as x (x)}<option value={x}>{x}</option>{/each}</select></label>{/if}<label class="fld"><span>Agent identities: add one by name</span><input data-cff="ids" bind:value={idTyped} aria-invalid={wv.invalid('ids', shows('ids'))} placeholder="system:serviceaccount:agents:reviewer" autocomplete="off" spellcheck="false" aria-describedby="cf-e-ids" onkeydown={(e) => { if (e.key === 'Enter' && idTyped.trim()) { e.preventDefault(); addTyped(); } }}><button type="button" class="btn sm" data-cf-id-add disabled={!idTyped.trim()} onclick={addTyped}>Add</button></label><small>The name an agent signs in as, exactly as your sign-in provider (the OIDC issuer Pacto trusts) writes it in the token's subject: a Kubernetes service account reads system:serviceaccount:&lt;namespace&gt;:&lt;name&gt;. An agent acting for a person still gets only these tools. <a href={docsAt('mcp-integration.md', 'pick-what-the-agent-may-do')} target="_blank" rel="noopener" data-cf-agent-docs>How agent access works</a></small></fieldset>{@render ferr('ids')}
     <!-- R4-34 (RC58): an identity another agent access already names is flagged here, before Review -->
     {#each granted as g (g.id + g.grant)}<p class="callout warn" role="status" data-cf-granted={g.id}>{g.id} already has the agent access {g.grant}{g.tools ? ` (${g.tools})` : ''}. <a href="#/settings/agents">See it in Settings › Agents</a>: edit that one instead, or this grant adds to it.</p>{/each}
     {#if same}<p class="callout info" role="status" data-cf-adds={same.name} {...figAttrs('agent.identities', same.name)}>The agent access {same.name} exists already: publishing adds these identities to it, and keeps the <FactFig f={fact('agent.identities', { object: same.name })} many={'identities'} /> it names.</p>{/if}

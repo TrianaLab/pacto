@@ -52,7 +52,7 @@ export function offlineContract(d: Details): ContractModel {
     configs: (d.configurations ?? []).map((c) => ({ name: c.name ?? '', ref: c.ref ?? '', schema: c.schema ?? '', required: false })),
     findings: [...(v?.errors ?? []).map((f) => ({ severity: 'error', ...f })), ...(v?.warnings ?? []).map((f) => ({ severity: 'warning', ...f }))].map((f) => ({ severity: f.severity, code: f.code, path: f.path, message: f.message })),
     stages: (d.stages ?? []).map((s) => ({ name: s.name, status: s.status })),
-    readiness: d.readiness ? { score: d.readiness.score, minScore: d.readiness.minScore, expires: d.readiness.expires, expired: d.readiness.expired } : null,
+    readiness: d.readiness ? { score: d.readiness.score, minScore: d.readiness.minScore, expires: d.readiness.expires, expired: d.readiness.expired, checks: [] } : null,
     metadata: Object.entries(d.metadata ?? {}).map(([key, value]) => ({ key, value })), history: null, code: codeOf(d),
     envs: envs(d),
     keys: (d.configurations ?? []).flatMap((c) => (c.values ?? []).map((x) => ({ key: x.key, block: c.name ?? '', value: x.value, secretRef: /^\$\{[^}]+\}$/.test(x.value) }))),
