@@ -192,6 +192,27 @@ describe('cold test 14 C7: Back up now updates the page live', () => {
   });
 });
 
+// R17-10 (RC99): an operation is drawn from the moment it is sent, held for its Undo window: the restore is listed as asked
+// for at once (before, nothing showed until the window ended and its record was read), Undo takes it off again, and once
+// written it reads as on its way until its record shows
+describe('R17-10: a restore on its way is listed at once, and Undo takes it off', () => {
+  it('draws the restore the moment it is sent, drops it on Undo, and keeps it once written', async () => {
+    const { OP_WRITTEN } = await import('./OpsGroup.svelte');
+    const t = page({ environment: 'prod' });
+    expect(t.querySelector('[data-db-asked-op=sent]')).toBeNull();
+    window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: '', type: 'restore' } }));
+    flushSync();
+    expect(t.querySelector('[data-db-asked-op=sent]')!.textContent).toContain('Restore asked for by you now');
+    expect(t.querySelector('[data-db-asked-op=sent]')!.textContent).toContain('Undo');
+    window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: '', type: 'restore', undone: true } }));
+    flushSync();
+    expect(t.querySelector('[data-db-asked-op=sent]'), 'Undo takes it off').toBeNull();
+    window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: 'payments-restore-1', type: 'restore' } }));
+    flushSync();
+    expect(t.querySelector('[data-db-asked-op=sent]')!.textContent).toContain('Pacto is reading its record');
+  });
+});
+
 // unified audit round 1, U40 (RC35): a restore offers the box's own kind of backup first, newest first, objects last
 import { restoreRuns } from '../../data/api/databox.ts';
 it('a restore preselects a backup of the box kind, never an objects backup while one exists', () => {
