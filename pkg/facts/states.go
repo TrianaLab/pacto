@@ -256,6 +256,8 @@ var States = map[string]map[string]Meaning{
 	// a contract section's completeness (declared, missing) and a capability's check by its producer
 	"completeness.section": {"missing": m("warn", "", "gap"), "declared": m("ok", "")},
 	"capability.check":     {"covered": m("ok", "covered"), "failing": m("err", "reported absent"), "*": m("unknown", "unknown"), "": m("unknown", "unknown")},
+	// a readiness claim's status as the contract declares it (R17-09: the contract page lists each claim a next step lands on)
+	"readiness.claim": {"done": m("ok", "evidence given"), "partial": m("warn", "partial evidence"), "deferred": m("unknown", "deferred"), "*": m("err", "no evidence yet"), "": m("err", "no evidence yet")},
 	// a gate row of a checklist that is neither passed nor failed: accepted past (unknown) and not run on this Stage (pending)
 	"checkRow.state": {"accepted": m("unknown", "?"), "none": m("unknown", "○")},
 	// RC06: every state word the dashboard words, tones or draws a glyph for is here, so no page keeps its own table.

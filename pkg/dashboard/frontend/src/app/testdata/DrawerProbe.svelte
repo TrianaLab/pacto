@@ -12,4 +12,4 @@
 </script>
 
 <h1 class="probe">{n}</h1>
-{#if open}<div role="dialog" class="drawer"><form><input name="signin" /></form><button type="button" onclick={() => (open = false)}>Close</button></div>{/if}
+{#if open}<div role="dialog" class="drawer" aria-modal="true" aria-label="Review and publish"><form><input name="signin" aria-label="Sign in" /></form><button type="button" onclick={() => (open = false)}>Close</button></div>{/if}

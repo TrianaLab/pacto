@@ -1,3 +1,5 @@
+import { session } from '../../../lib/session.svelte.ts';
+import { onTestFinished } from 'vitest';
 // RC46 (R11-07, R10-07, R9-10): one set of drafts, every surface that counts them, each through its own real code. The
 // platform map's unsaved changes: the Build bar, Review and publish's drawer (its heading and its rows) and its Send button
 // say one figure. The proposals waiting for review: Offerings' Waiting for review (catalogParts) and the builder's Add list
@@ -65,6 +67,8 @@ it('the platform map draft: the bar, the drawer\'s heading and rows and Send say
 });
 
 it('the proposals waiting for review: Offerings, the Add list and Build\'s Pending drafts read one list (R11-07, R10-07)', async () => {
+  // R17-06 (RC46): what waits to be offered is shown on Offerings to the team that offers it
+  const wasSession = session.data; session.data = { ...(wasSession ?? {}), self: { ...(wasSession?.self ?? {}), teams: ['platform'] } } as typeof session.data; onTestFinished(() => { session.data = wasSession; });
   const dr = (id: string, kind: string, name: string) => ({ id, kind, name, author: 'agent-1', actorClass: 'agent', authorSource: 'token', intentDigest: 'sha256:a', createdAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-20T00:00:00Z' });
   // redis runs already (found) and is proposed; postgresql is proposed only; payments-webhooks is a service's draft
   const list = { ...meta, hidden: 0, drafts: [dr('d1', 'offering', 'redis'), dr('d2', 'offering', 'postgresql'), dr('d3', 'service', 'payments-webhooks')] };

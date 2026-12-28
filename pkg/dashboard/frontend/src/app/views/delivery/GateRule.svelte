@@ -6,9 +6,10 @@
   // or the provider of an external verdict. The gate panel owns the rule and puts it in the draft; this draws it and judges
   // it with the one field validator (R15-09): the plan check of the gate block it becomes, as typed, each refusal at its
   // field. result is that one validation result, which the panel's Add to draft waits on.
-  import { readTeams, ruleValues, checkBlockName } from '../../data/delivery.ts';
+  import { readTeams, ruleValues, checkBlockName, NEW_RULE } from '../../data/delivery.ts';
   import { planChange, readGateProviders } from '../../data/flows/reads.ts';
   import type { EditRule } from '../../data/api/arrives.ts';
+  import { untrack } from 'svelte';
   import { FieldCheck, unchecked } from '../../kit/fieldCheck.svelte.ts';
   import { form, type Validation } from '../../kit/validation.ts';
   let { r = $bindable(), id, name = '', result = $bindable() }: { r: EditRule; id: string; name?: string; result?: Validation } = $props();
@@ -19,7 +20,9 @@
   $effect(() => { if (r.t === 'external') void readGateProviders().then((p) => { providers = p; if (p?.length === 1 && !r.prov) r.prov = p[0]; }); });
   // R17-07 (RC05): a field says what the check refuses only once the person changed something here; a rule opens valid (the
   // one provider Settings lists, picked)
-  let dirty = $state(false);
+  // a rule opened with values of its own (one that exists, or one the address names) is input already: only a new rule as
+  // NEW_RULE makes it waits for the person to change something
+  let dirty = $state(untrack(() => JSON.stringify(r) !== JSON.stringify(NEW_RULE[r.t])));
   const who = $derived((r.who ?? '').split(/[\s,]+/).filter(Boolean));
   const setWho = (w: string[]) => (r.who = uniqueOwners(w).join(', '));
   let typed = $state('');
@@ -46,7 +49,7 @@
   {:else if r.t === 'window'}<p class="more" data-grule-says>Change window: promotions through this step go on only on the days and in the hours you open here, in your time zone, and wait at any other time. Open it on some days or some hours, or it holds nothing.</p><fieldset class="chips"><legend>Open on</legend>{#each DAYS as x (x)}<label class="chk"><input type="checkbox" checked={r.days?.includes(x)} aria-invalid={fc.invalid('days')} onchange={(e) => (r.days = e.currentTarget.checked ? [...(r.days ?? []), x] : (r.days ?? []).filter((y) => y !== x))}> {x}</label>{/each}</fieldset>{@render err('days')}<label class="fld"><span>Open hours (optional)</span><input bind:value={r.hours} autocomplete="off" aria-invalid={fc.invalid('hours')}><small>Promotions go on only during these hours, such as 09:00-17:00</small></label>{@render err('hours')}
   {:else if r.t === 'policy'}<label class="fld"><span>Policy bundle</span><input bind:value={r.bundle} autocomplete="off" spellcheck="false" aria-invalid={fc.invalid('bundle')}><small>An oci:// address pinned by its digest</small></label>{@render err('bundle')}
   {:else if r.t === 'progressive'}<label class="fld"><span>Waves, in percent</span><input bind:value={r.waves} autocomplete="off" aria-invalid={fc.invalid('waves')}><small>Rising, ending at 100, such as 10,50,100</small></label>{@render err('waves')}<label class="fld"><span>Wait between waves (optional)</span><input bind:value={r.wait} autocomplete="off" spellcheck="false" aria-invalid={fc.invalid('wait')}><small>Such as 10m</small></label>{@render err('wait')}<label class="fld"><span>Error budget that must remain, percent (optional)</span><input type="number" bind:value={r.budget} aria-invalid={fc.invalid('budget')}></label>{@render err('budget')}
-  {:else if r.t === 'external'}<label class="fld"><span>Who signs the verdict</span>{#if providers?.length}<select bind:value={r.prov} data-grule-provider aria-invalid={dirty ? fc.invalid('provider') : undefined}>{#if !r.prov}<option value="">Pick a provider</option>{/if}{#each providers as pv (pv)}<option value={pv}>{pv}</option>{/each}</select>{:else}<input bind:value={r.prov} autocomplete="off" spellcheck="false" aria-invalid={dirty ? fc.invalid('provider') : undefined}>{/if}<small data-grule-providers>{providers === undefined ? 'A provider Settings lists, under delivery.gates.providers' : providers === null ? 'A provider Settings lists: Pacto could not read Settings, so none can be checked yet' : providers.length ? `One of the providers Settings lists: ${providers.join(', ')}` : 'Settings lists no provider yet: a person on team platform adds one in Settings first'}</small></label>{@render err('provider')}
+  {:else if r.t === 'external'}<label class="fld"><span>Who signs the verdict</span>{#if providers?.length}<select bind:value={r.prov} data-grule-provider aria-invalid={fc.invalid('provider', dirty)}>{#if !r.prov}<option value="">Pick a provider</option>{/if}{#each providers as pv (pv)}<option value={pv}>{pv}</option>{/each}</select>{:else}<input bind:value={r.prov} autocomplete="off" spellcheck="false" aria-invalid={fc.invalid('provider', dirty)}>{/if}<small data-grule-providers>{providers === undefined ? 'A provider Settings lists, under delivery.gates.providers' : providers === null ? 'A provider Settings lists: Pacto could not read Settings, so none can be checked yet' : providers.length ? `One of the providers Settings lists: ${providers.join(', ')}` : 'Settings lists no provider yet: a person on team platform adds one in Settings first'}</small></label>{@render err('provider')}
   {:else}<p class="more">This gate takes no setting: it runs on every promotion through this step.</p>{/if}
   {#each dirty ? loose : [] as x, i (i)}<p class="ferr" role="alert" data-ferr="" data-code={x.code}>{x.message}</p>{/each}
   {#if fc.failed}<p class="ferr" role="alert" data-ferr="">{unchecked(fc.failed)}</p>{/if}
