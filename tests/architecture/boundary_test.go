@@ -151,6 +151,7 @@ var catalogAllowedPacto = map[string]bool{
 	"github.com/trianalab/pacto/v5/pkg/digest":  true,
 	"github.com/trianalab/pacto/v5/pkg/k8sname": true,
 	"github.com/trianalab/pacto/v5/pkg/semver":  true,
+	"github.com/trianalab/pacto/v5/pkg/words":   true,
 }
 
 func TestCatalogCoreIsFrameworkIndependent(t *testing.T) {
@@ -242,13 +243,14 @@ func deps(t *testing.T, pkg string) []string {
 }
 
 // leafPackages are the rule leaves (bounded reads, digest identity, version parsing,
-// Kubernetes names) that import no other Pacto package, so the domain model
+// Kubernetes names, a count and its noun) that import no other Pacto package, so the domain model
 // may build on them without inverting the layering.
 var leafPackages = []string{
 	"github.com/trianalab/pacto/v5/pkg/boundio",
 	"github.com/trianalab/pacto/v5/pkg/digest",
 	"github.com/trianalab/pacto/v5/pkg/k8sname",
 	"github.com/trianalab/pacto/v5/pkg/semver",
+	"github.com/trianalab/pacto/v5/pkg/words",
 }
 
 // TestContractIsTheLeaf keeps pkg/contract the domain layer every other

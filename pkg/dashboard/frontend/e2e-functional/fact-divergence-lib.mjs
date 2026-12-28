@@ -18,6 +18,7 @@
 //                                the server takes no team for (pkg/facts Def.Scopes: the Audit log's registries, the
 //                                reader's offerings) is the same under every team: drawing it is no breach
 // A violation is { a, route, key, seen, where }; the walk adds fixture and persona.
+import { sameOwner, teamOwnerKey } from '../src/lib/team.ts';
 
 // ---- in the page ----
 // COLLECT: the page's figures, lists, words, statuses and controls, read once the facts settled. Self-contained: it runs in
@@ -120,7 +121,7 @@ export const scopeOf = (f, route) => (f.at ? 'at:' + norm(f.at) : /[^|,\s]/.test
 // showOf: the team a route's Showing names ('' for none, 'all' for everyone); a Home lens whose objects belong to no team
 // (kit/scope.ts FLEET_LENSES) shows everyone whatever ?show= names
 const FLEET_LENS = new Set(['inferred', 'unowned', 'linked']);
-export const showOf = (route) => { const q = new URLSearchParams((route.split('?')[1] || '')); const s = q.get('show') || ''; return s === 'all' || s === 'fleet' || (/^#\/?(\?|$)/.test(route) && FLEET_LENS.has(q.get('lens') || '')) ? 'all' : s ? s.split(',').filter((t) => !t.startsWith('inst:')).map((t) => 'team:' + t.trim().toLowerCase().replace(/^(?:team[-/:\s]+)+/, '').replace(/(?:[-/\s]+team)+$/, '')).join(',') : ''; };
+export const showOf = (route) => { const q = new URLSearchParams((route.split('?')[1] || '')); const s = q.get('show') || ''; return s === 'all' || s === 'fleet' || (/^#\/?(\?|$)/.test(route) && FLEET_LENS.has(q.get('lens') || '')) ? 'all' : s ? s.split(',').filter((t) => !t.startsWith('inst:')).map(teamOwnerKey).join(',') : ''; };
 // a phrase that says a read failed or is still on its way (rule 3); in an empty fixture any unknown is one
 const NOT_SETTLED = /could not read|couldn.t read|cannot tell|still reading|Reading unknown|unknown (?:of|match|declared|\()|:\s*unknown\b|\bis unknown\b|\bare unknown\b/i;
 // a notice that names the read that failed and why (a registry that did not answer, a partial answer, clusters not read):
@@ -140,7 +141,7 @@ export function queries(obs, route) {
   for (const f of obs.figs) if (f.at) q.add(JSON.stringify([f.key, norm(f.at)]));
   for (const l of obs.factLists) q.add(JSON.stringify([l.key, norm(l.at)]));
   const show = showOf(route);
-  if (show && show !== 'all') for (const f of obs.figs) if (!PERSONAL.test(f.key) && f.at && !f.said) { const o = JSON.parse(norm(f.at) || '{}'); if (!o.team && !OBJECTISH.some((k) => o[k])) q.add(JSON.stringify([f.key, JSON.stringify({ team: show })])); }
+  if (show && show !== 'all') for (const f of obs.figs) if (!PERSONAL.test(f.key) && f.at) { const o = JSON.parse(norm(f.at) || '{}'); if (!o.team && !OBJECTISH.some((k) => o[k])) q.add(JSON.stringify([f.key, JSON.stringify({ team: show })])); }
   for (const a of obs.acts) { q.add(JSON.stringify(['person.may', JSON.stringify({ object: a.ask })])); const ref = a.ask.split('|')[0]; if (ref.startsWith('@') && ref !== '@mine') q.add(JSON.stringify(['object.owner', JSON.stringify({ object: ref.slice(1) })])); }
   return [...q].map((s) => JSON.parse(s));
 }
@@ -210,10 +211,10 @@ export function judge(pages, ctx = {}) {
     // 6: scope is honoured
     const show = showOf(route);
     if (show) for (const f of obs.figs) {
-      // a fact said in words is held to rules 1 and 5 (its number); rule 6 reads the figures a page draws
-      if (PERSONAL.test(f.key) || !f.at || f.said) continue; const o = JSON.parse(norm(f.at) || '{}'); if (OBJECTISH.some((k) => o[k])) continue;
+      // a fact said in words is held to rule 6 too: its number is the fact over the scope it names
+      if (PERSONAL.test(f.key) || !f.at) continue; const o = JSON.parse(norm(f.at) || '{}'); if (OBJECTISH.some((k) => o[k])) continue;
       if (show === 'all') { if (o.team) add(6, route, f.key, `draws a team figure (${o.team}) on a page that shows every team`, `${f.comp} "${f.where}"`); continue; }
-      if (o.team && o.team !== show) { add(6, route, f.key, `draws the figure over ${o.team}, the page shows ${show}`, `${f.comp} "${f.where}"`); continue; }
+      if (o.team && !sameOwner(o.team, show)) { add(6, route, f.key, `draws the figure over ${o.team}, the page shows ${show}`, `${f.comp} "${f.where}"`); continue; }
       if (!o.team) { const s = served[f.key + '|' + JSON.stringify({ team: show })]; if (s?.noTeam) continue; add(6, route, f.key, `draws the unscoped figure ${f.n ?? f.text} on a page that shows ${show}${s?.known ? ` (the fact over ${show} is ${s.total})` : ''}`, `${f.comp} "${f.where}"`); }
     }
   }

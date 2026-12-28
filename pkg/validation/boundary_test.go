@@ -36,6 +36,8 @@ const modulePrefix = "github.com/trianalab/pacto/v5/"
 // jsonschema, semver and pkg/refusal.
 // pkg/decodememo is allowed because crossfield.go remembers whether each
 // distinct interface spec decodes; it imports only the standard library.
+// pkg/words is allowed because a refusal counts a noun through words.Count;
+// it imports only the standard library.
 // pkg/k8sname is allowed because fields.go judges a name by the RFC 1123
 // label rule (the field rules every surface serves); it imports only regexp.
 var allowedInternal = map[string]bool{
@@ -48,6 +50,7 @@ var allowedInternal = map[string]bool{
 	modulePrefix + "pkg/refusal":     true,
 	modulePrefix + "pkg/envoffering": true,
 	modulePrefix + "pkg/semver":      true,
+	modulePrefix + "pkg/words":       true,
 	modulePrefix + "pkg/adapterkit":  true,
 	modulePrefix + "pkg/producer":    true,
 	modulePrefix + "pkg/decodememo":  true,
