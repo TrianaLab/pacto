@@ -156,7 +156,7 @@ type demoDelivery struct {
 	// agent asked for when it waits for a person (action held) and when it
 	// concludes (its type, or refused); the Audit log records it
 	// (demoAuditStore.operation), so every operation leaves a record.
-	recorded func(o *delivery.OperationObject, svc, action string, at time.Time) error
+	recorded func(o *delivery.OperationObject, svc, env, action string, at time.Time) error
 	// emitting says every operation the promoter concludes writes its run
 	// record into runs (emitRun), as the cluster's runstats emitter does; off
 	// while the seeded history is built, whose records the story's run
@@ -1559,11 +1559,13 @@ func (d *demoDelivery) record(o *delivery.OperationObject, action string) {
 	if d.recorded == nil || o.Status.ActorClass == delivery.ClassController {
 		return
 	}
-	svc := o.Spec.Stage
+	svc, env := o.Spec.Stage, o.Metadata.Namespace
 	if st := d.stage(o.Metadata.Namespace, o.Spec.Stage); st != nil {
-		svc = cmp.Or(st.Spec.Service.Name, svc)
+		// R17-10 (RC99): the record names the environment the Stage delivers to, never its namespace, so the data box's
+		// Audit section (scoped to that environment) lists the restore its Backups section shows
+		svc, env = cmp.Or(st.Spec.Service.Name, svc), cmp.Or(st.Spec.Environment, env)
 	}
-	_ = d.recorded(o, svc, action, d.clock()) // the demo store never fails a write
+	_ = d.recorded(o, svc, env, action, d.clock()) // the demo store never fails a write
 }
 
 // replanHeld plans every held change again and, when what must move first

@@ -184,9 +184,8 @@ func (a *demoAuditStore) append(path, tag string, d ociindex.Descriptor, verdict
 // lists an operation record (deliveryrecord.IndexAnnotations): the action by
 // who asked, about the service, in the Stage's environment, tagged in the
 // repository of that environment's decisions about the service.
-func (a *demoAuditStore) operation(o *delivery.OperationObject, svc, action string, at time.Time) error {
-	env := o.Metadata.Namespace
-	p := storyAuditRegistry + "decisions/" + env + "/" + svc
+func (a *demoAuditStore) operation(o *delivery.OperationObject, svc, env, action string, at time.Time) error {
+	p := storyAuditRegistry + "decisions/" + o.Metadata.Namespace + "/" + svc
 	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, o.Spec.Actor.User, auditObjectOf(o, svc), "", at)
 	d.Annotations[ociindex.AnnEnvironment] = env
 	// R14-12 (RC33): the run record emitRun writes carries this id, so the run opens this record by it (never by time)
