@@ -336,7 +336,7 @@ func stackPlan(t *testing.T, env string) delivery.ProvisionPlan {
 	// The shared gateway's signed report: the DNS records fill their target
 	// from its address.
 	now := time.Now()
-	snap := &fleet.FleetSnapshot{GeneratedAt: now, Provisioning: []fleet.ProvisioningRecord{{Service: "shared-gateway", Name: "gateway", Kind: "configuration",
+	snap := &fleet.FleetSnapshot{GeneratedAt: now, Provisioning: []fleet.ProvisioningRecord{{Service: "shared-gateway", Domain: "reg.example", Name: "gateway", Kind: "configuration",
 		Environment: env, Verified: true, Outcome: string(evidence.Observed), Phase: string(evidence.PhaseReady), ObservedAt: now, Status: map[string]string{"address": "10.0.0.5"}}}}
 	return delivery.PlanProvision(delivery.ProvisionInput{Environment: env, Namespace: "obs", Service: delivery.ServiceRef{Domain: "platform", Name: "obs-platform"}, To: rev, Snapshot: snap})
 }

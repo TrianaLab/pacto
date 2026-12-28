@@ -63,3 +63,27 @@ func TestBlockFieldsAreExplainedToAgentsDetects(t *testing.T) {
 		t.Fatalf("undocumented = %v, want [inner.b]", got)
 	}
 }
+
+// TestDocSchemaNestsAndSkips: a struct field (never a slice) is described
+// by its own properties, a field JSON never writes (json:"-", unexported)
+// is left out, and a field with no json name reads by its Go name.
+func TestDocSchemaNestsAndSkips(t *testing.T) {
+	type leaf struct {
+		V string `json:"v" doc:"v"`
+	}
+	type root struct {
+		One    leaf   `json:"one" doc:"one"`
+		Hidden string `json:"-"`
+		quiet  string //nolint:unused // a field JSON never writes, read by reflection only
+		Plain  string `doc:"plain"`
+	}
+	_ = root{}.quiet
+	props := docSchema(reflect.TypeFor[root]())["properties"].(map[string]any)
+	one, _ := props["one"].(map[string]any)
+	if v, _ := one["properties"].(map[string]any)["v"].(map[string]any); v["description"] != "v" || one["items"] != nil {
+		t.Errorf("a struct field = %v, want its own properties", one)
+	}
+	if _, ok := props["Hidden"]; ok || len(props) != 2 || props["Plain"] == nil {
+		t.Errorf("properties = %v, want one and Plain only", props)
+	}
+}

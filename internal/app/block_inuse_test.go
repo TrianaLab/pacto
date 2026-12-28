@@ -317,3 +317,25 @@ func TestBlockRunsReadsTheTargets(t *testing.T) {
 		t.Fatalf("an unread view: %v", got)
 	}
 }
+
+// TestBlockSignedHeadReadsTheVerifiedRevision (SEC-C2-SUPPLY-03): the head
+// a use pins is the newest signature-verified revision of the service in
+// the caller's view; a view that cannot be read judges nothing.
+func TestBlockSignedHeadReadsTheVerifiedRevision(t *testing.T) {
+	c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "pay", Version: "1.0.0"}}
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{
+		{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: "reg.io/acme", RequestedRef: "oci://reg.io/acme/pay:1.0.0", Digest: "sha256:p"}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range snap.Revisions {
+		r.Provenance = &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified}}
+	}
+	s := NewService(nil, nil)
+	if d, judged := s.blockSignedHead(WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Fleet: snap}}), "reg.io/acme/pay"); d != "sha256:p" || !judged {
+		t.Fatalf("signed head = %q %v, want the verified revision", d, judged)
+	}
+	if d, judged := s.blockSignedHead(t.Context(), "reg.io/a@b/pay"); d != "" || judged {
+		t.Fatalf("an unread view = %q %v", d, judged)
+	}
+}
