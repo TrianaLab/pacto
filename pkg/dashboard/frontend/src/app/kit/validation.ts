@@ -4,6 +4,8 @@ import { guarded } from './keep.ts';
 // `why`) and the Review itself, which lists every reason the form would refuse later. A disabled action always shows its
 // reason beside it (kit/Act.svelte).
 export type Rule = [field: string, failing: unknown, why: string];
+// the reason a form holds while its field check (kit/fieldCheck.svelte.ts) has not answered: busy, never refused
+export const CHECKING = 'Pacto is checking these values.';
 // invalid: a field's aria-invalid, from the same result, once shown (left, typed in or tried) (fields.arch.test.ts: no field states its invalidity any other way)
 export type Validation = { ok: boolean; why: string; of: (field: string) => string; invalid: (field: string, shown?: boolean) => 'true' | undefined; reasons: { field: string; why: string }[] };
 
@@ -50,6 +52,8 @@ export function form(node: HTMLElement, v: Validation) {
     const uses = [...node.querySelectorAll<HTMLButtonElement | HTMLAnchorElement>('[data-form-uses], button[type=submit]')];
     for (const u of uses) {
       if (u instanceof HTMLButtonElement) u.disabled = !cur.ok || u.dataset.formBusy === 'true';
+      // a check still running is a moment's wait: the control says it is busy (aria-busy) while it holds
+      if (cur.why === CHECKING) { u.setAttribute('aria-busy', 'true'); u.dataset.formChecking = ''; } else if ('formChecking' in u.dataset) { delete u.dataset.formChecking; u.removeAttribute('aria-busy'); }
       else if (!cur.ok) u.setAttribute('aria-disabled', 'true'); else u.removeAttribute('aria-disabled');
       if (!cur.ok) u.setAttribute('aria-describedby', why.id); else if (u.getAttribute('aria-describedby') === why.id) u.removeAttribute('aria-describedby');
     }

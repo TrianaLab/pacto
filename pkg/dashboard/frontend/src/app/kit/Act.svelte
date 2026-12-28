@@ -15,6 +15,7 @@
   import { may, actMay, canAct, when, mayAsk, type Want, type ObjRef, type May } from './acting.ts';
   // WhoCan loads with the first denied action (kit/Chunk), so the shell's first load never carries the ask's reads
   import Chunk from './Chunk.svelte';
+  import { CHECKING } from './fieldCheck.svelte.ts';
   const whoCan = () => import('./WhoCan.svelte');
   // ref (R11-16, R13-01): the object the action is on (kit/acting.ts ObjRef), required: the server reads its owner, so the
   // page passes none; null says the page names no object, which a shared dashboard offers nobody
@@ -24,7 +25,13 @@
   // turns it off; loading until the one permission answer first lands, never refused meanwhile)
   type OpWant = { op: string; ref: ObjRef | null | undefined; what?: string; off?: string; refused?: string; phase?: string; by?: string };
   type Props = Omit<HTMLButtonAttributes, 'disabled' | 'onclick' | 'children'> & { action: Want | ActWant | OpWant; why?: string; whyId?: string; whyShared?: boolean; busy?: boolean; href?: string; onclick?: (e: MouseEvent) => void; children: Snippet };
-  let { action, why: own0 = '', whyId = '', whyShared = false, busy = false, href = '', onclick, children, ...rest }: Props = $props();
+  let { action, why: given = '', whyId = '', whyShared = false, busy: busyGiven = false, href = '', onclick, children, ...rest }: Props = $props();
+  // a field check still running (kit/fieldCheck CHECKING, alone or as the end of a page's own words) is no refusal: the
+  // control is busy for a moment (aria-busy), keeps the click and runs it once the check answers, never disabled with
+  // "Pacto is checking these values." as the reason a person reads or a wait that reads as refused
+  const checking = $derived(given.endsWith(CHECKING));
+  const own0 = $derived(checking ? '' : given);
+  const busy = $derived(busyGiven || checking);
   const confirm = $derived(typeof action === 'object' && 'act' in action ? action : null);
   const opw = $derived(typeof action === 'object' && 'op' in action ? action : null);
   const m0 = $derived(confirm ? actMay(confirm.act, confirm.ref, { phase: confirm.phase, by: confirm.by }) : opw ? canAct(opw.ref, opw.op, opw.what, { off: opw.off, refused: opw.refused, state: { phase: opw.phase, by: opw.by } }) : may(action as Want));
@@ -61,5 +68,5 @@
   const press = (e: MouseEvent) => { if (busy) { kept = { e, at: Date.now() }; return; } onclick?.(e); };
 </script>
 
-{#if !refusal?.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} data-may-ask={ask} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>
+{#if !refusal?.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} data-may-ask={ask} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>
 {:else}<button type="button" {...rest} {...da} data-may-ask={ask} disabled={!!why} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if loading && !shared}<span class="visually-hidden" {id} data-act-loading>{why}</span>{:else if why && !shared}<span class="more" {id} data-act-why data-act-denied={refusal ? refusal.ask : undefined}>{why}{#if refusal && owner && refusal.ask}{' '}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={asked} bare />{/snippet}</Chunk>{/if}</span>{/if}{/if}

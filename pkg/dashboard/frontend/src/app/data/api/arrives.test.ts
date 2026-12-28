@@ -180,9 +180,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.querySelector('#envc-nh')?.textContent).not.toContain('NameTaken');
     expect(name.hasAttribute('aria-invalid')).toBe(false);
     const add = document.body.querySelector<HTMLButtonElement>('[data-envc-add]')!;
-    expect(add.disabled).toBe(true);
-    // a disabled Add to draft says why beside it (path coverage, root cause 5)
-    expect(document.getElementById(add.getAttribute('aria-describedby')!)!.textContent!.length).toBeGreaterThan(0);
+    // Add to draft waits on the plan check of the name typed: busy (kit/Act), never a disabled control with a reason to fix
+    expect(add.getAttribute('aria-busy')).toBe('true');
     document.body.querySelector<HTMLButtonElement>('[data-envc-use="staging"]')!.click(); flushSync();
     // R8-24 (RC69): Use it here stays on the form, so the move-checks choice is made before staging joins the ladder
     // (at the end of a ladder there are no checks to move, so it joins at once)
