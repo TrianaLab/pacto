@@ -819,7 +819,11 @@ func (k *Kernel) adaptersFollow(ctx context.Context, p *Plan) {
 		return
 	}
 	e, _ := refusal.Lookup(refusal.AdaptersMustFollow)
-	names, err := k.implementers(ctx, p.Change.Registry, p.Name)
+	adapters, err := k.implementers(ctx, p.Change.Registry, p.Name)
+	names := make([]string, len(adapters))
+	for i, a := range adapters {
+		names[i] = a.Name + " " + a.Version
+	}
 	iface := contract.TrimOCIScheme(k.repoOf(ctx, p.Change))
 	registry := cmp.Or(p.Change.Registry, refusal.RegistryPlaceholder)
 	if under, _, ok := strings.Cut(iface, "/interfaces/"); ok && p.Change.Registry == "" {
@@ -848,9 +852,9 @@ func (k *Kernel) adaptersFollow(ctx context.Context, p *Plan) {
 }
 
 // implementers are the adapters registry lists that implement the
-// interface named name, as name and version, across every page.
-func (k *Kernel) implementers(ctx context.Context, registry, name string) ([]string, error) {
-	var names []string
+// interface named name, across every page.
+func (k *Kernel) implementers(ctx context.Context, registry, name string) ([]Block, error) {
+	var out []Block
 	q := ListQuery{Kind: KindAdapter, Registry: registry, Limit: MaxListPage}
 	for {
 		page, err := k.List(ctx, q)
@@ -859,11 +863,11 @@ func (k *Kernel) implementers(ctx context.Context, registry, name string) ([]str
 		}
 		for _, b := range page.Blocks {
 			if slices.ContainsFunc(b.Requires, func(r Requirement) bool { return r.Kind == string(KindInterface) && r.Name == name }) {
-				names = append(names, b.Name+" "+b.Version)
+				out = append(out, b)
 			}
 		}
 		if page.Next == "" {
-			return names, nil
+			return out, nil
 		}
 		q.Cursor = page.Next
 	}
@@ -1018,7 +1022,7 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 		}
 	}
 	if len(b.AllowedAccounts) > 0 && Touches(p.Change, "allowedAccounts") {
-		p.Notes = append(p.Notes, k.accountNotes(ctx, b, reqs, p.Change.Registry)...)
+		p.Notes = append(p.Notes, k.accountNotes(ctx, p, b, reqs)...)
 	}
 	inv, refused := producer.Inventory(files, k.chartFiles(ctx))
 	return slices.Concat(out, refused, producer.Allowed(inv, b))
@@ -1041,91 +1045,133 @@ func (k *Kernel) boundAdapters(ctx context.Context, p *Plan, b producer.Binding,
 	return refused
 }
 
-// accountNotes judge the allowedAccounts restriction of binding b against
-// the accounts its producers run as on each member, direct or behind an
-// adapter it binds (cold test r18 R18-14, unified audit V21): an account
-// it leaves out is ACCOUNT_EXCLUDED, naming the producer, the member and
-// the environments that bind it; none read is ACCOUNTS_UNCHECKED, never
-// silence.
-func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Requirement, registry string) []Note {
+// accountNotes judge the allowedAccounts restriction of binding b, which
+// plan p sets, against the accounts the producers bound to the offering
+// run as on each member, direct or behind an adapter it binds (cold test
+// r18 R18-14, unified audit V21), and only those (unified audit R16-13):
+// an account it leaves out is ACCOUNT_EXCLUDED, naming the producer, the
+// member and the environments that bind it; a bound producer naming no
+// account Pacto reads is ACCOUNTS_UNCHECKED about that producer, and none
+// bound is ACCOUNTS_UNCHECKED whose next step binds one, never silence.
+func (k *Kernel) accountNotes(ctx context.Context, p *Plan, b producer.Binding, reqs []Requirement) []Note {
 	producers := k.boundProducers(ctx, reqs)
+	if len(producers) == 0 {
+		return []Note{k.bindProducerNote(ctx, p)}
+	}
 	var notes []Note
-	read := false
 	seen := map[string]bool{}
 	for _, q := range producers {
+		// a binding's producer requirement is named for its environment, so
+		// the producer's own name is its repository's last segment
+		name, read := path.Base(ParseRef(q.Ref).Repo), false
 		got, _ := k.producerRule(ctx, q)
-		d, err := producer.Parse(got.Files[producer.File])
-		if err != nil {
-			continue
-		}
-		for _, id := range d.Spec.Identity {
-			acct := producer.Account(id)
-			if acct == "" {
-				continue
+		if d, err := producer.Parse(got.Files[producer.File]); err == nil {
+			name = d.Name
+			for _, id := range d.Spec.Identity {
+				acct := producer.Account(id)
+				if acct == "" {
+					continue
+				}
+				read = true
+				if b.Allows(acct) || seen[acct+id.Member] {
+					continue
+				}
+				seen[acct+id.Member] = true
+				where := cmp.Or(strings.Join(q.Environments, ", "), "every environment that binds it")
+				e, _ := refusal.Lookup(refusal.AccountExcluded)
+				notes = append(notes, Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next,
+					Message: "account " + acct + ", which producer " + name + " runs as on member " + id.Member + " (" + where + "), is left out: claims there lose access to it"})
 			}
-			read = true
-			if b.Allows(acct) || seen[acct+id.Member] {
-				continue
-			}
-			seen[acct+id.Member] = true
-			where := cmp.Or(strings.Join(q.Environments, ", "), "every environment that binds it")
-			e, _ := refusal.Lookup(refusal.AccountExcluded)
-			notes = append(notes, Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next,
-				Message: "account " + acct + ", which producer " + d.Name + " runs as on member " + id.Member + " (" + where + "), is left out: claims there lose access to it"})
 		}
-	}
-	if !read {
-		// The command reads the identity of the producer the binding names,
-		// as the CLI takes it: kind/name with the caller's registry (W24).
-		e, _ := refusal.Lookup(refusal.AccountsUnchecked)
-		// A binding's producer requirement is named for its environment, so
-		// the producer's own name is its repository's last segment.
-		// With none bound the note names the listing that finds them, never
-		// a producer/<name> no list supplies (unified audit R6-37).
-		reg := cmp.Or(registry, refusal.RegistryPlaceholder)
-		// the registry is filled in Next as in Command, one step on both (unified audit R9-32)
-		n := Note{Code: e.Code, Path: "allowedAccounts", Next: strings.ReplaceAll(e.Next, refusal.RegistryPlaceholder, reg), Message: e.Meaning,
-			Command: "pacto block list --kind producer --registry " + reg, MCP: refusal.MCPCall("pacto_block_list", struct {
-				Kind     string `json:"kind"`
-				Registry string `json:"registry"`
-			}{"producer", reg})}
-		if len(producers) > 0 {
-			name := producers[0].Name
-			if r := producers[0].Ref; r != "" {
-				name = path.Base(ParseRef(r).Repo)
-			}
-			n.Command = "pacto block get producer/" + name + " --detail install --registry " + reg
-			n.MCP = refusal.MCPCall("pacto_block_get", struct {
-				Ref      string `json:"ref"`
-				Detail   string `json:"detail"`
-				Registry string `json:"registry"`
-			}{"producer/" + name, "install", reg})
-			n.Next = strings.Replace(n.Next, "pacto block get producer/<name> --detail install --registry "+reg, n.Command, 1)
-		} else {
-			n.Message += "; the binding names no producer"
-			n.Next = strings.Replace(n.Next, "read each producer's identity with pacto block get producer/<name> --detail install --registry "+reg, "list the producers with "+n.Command+", then read each one's install detail", 1)
+		if !read && !seen[name] {
+			seen[name] = true
+			notes = append(notes, unreadProducerNote(name, cmp.Or(p.Change.Registry, refusal.RegistryPlaceholder)))
 		}
-		notes = append(notes, n)
 	}
 	return notes
 }
 
-// boundProducers is the producer requirements of reqs, direct or behind an
-// adapter they bind (each in the adapter requirement's environments); an
-// adapter that does not resolve adds none.
+// unreadProducerNote is ACCOUNTS_UNCHECKED about the producer named name,
+// bound to the offering, whose identity names no account Pacto reads: the
+// next step reads that identity, as the CLI takes it, kind/name with the
+// caller's registry (W24), filled in Next as in Command (unified audit
+// R9-32).
+func unreadProducerNote(name, registry string) Note {
+	e, _ := refusal.Lookup(refusal.AccountsUnchecked)
+	n := Note{Code: e.Code, Path: "allowedAccounts",
+		Message: "producer " + name + ", bound to this offering, names no account Pacto can read, so whether allowedAccounts leaves one out is unknown",
+		Command: "pacto block get producer/" + name + " --detail install --registry " + registry,
+		MCP: refusal.MCPCall("pacto_block_get", struct {
+			Ref      string `json:"ref"`
+			Detail   string `json:"detail"`
+			Registry string `json:"registry"`
+		}{"producer/" + name, "install", registry})}
+	n.Next = "read the identity of producer " + name + " with " + n.Command + ", or check its accounts with the platform team before publishing"
+	return n
+}
+
+// bindProducerNote is ACCOUNTS_UNCHECKED for the offering plan p sets
+// allowedAccounts on while it binds no producer (unified audit R16-13): a
+// producer the registry holds is never judged for it, so the next step is
+// the caller's own plan binding the first adapter the registry lists for
+// the interface the offering implements, which brings its producer; with
+// none listed, the listing of the adapters.
+func (k *Kernel) bindProducerNote(ctx context.Context, p *Plan) Note {
+	e, _ := refusal.Lookup(refusal.AccountsUnchecked)
+	registry := cmp.Or(p.Change.Registry, refusal.RegistryPlaceholder)
+	n := Note{Code: e.Code, Path: "allowedAccounts",
+		Message: "the accounts cannot be checked until a producer is bound to this offering: offering " + p.Name + " binds none, and a producer it does not bind is never judged"}
+	if ad := k.adapterToBind(ctx, p); ad != "" {
+		call := CallOf(p.Change, map[string]any{"adapter": ad})
+		n.Command, n.MCP = call.CLI, call.MCP
+		n.Next = "bind a producer to this offering through its adapter with " + n.Command + ", which judges allowedAccounts against the producer it binds"
+		return n
+	}
+	n.Command = "pacto block list --kind adapter --registry " + registry
+	n.MCP = refusal.MCPCall("pacto_block_list", struct {
+		Kind     string `json:"kind"`
+		Registry string `json:"registry"`
+	}{"adapter", registry})
+	n.Next = "no adapter of the interface this offering implements is listed: list the adapters with " + n.Command + ", then bind one to this offering with its adapter edit"
+	return n
+}
+
+// adapterToBind is the pinned ref of the first adapter the registry lists
+// for the interface the offering plan p drafts implements: "" when it
+// implements none, or none is listed.
+func (k *Kernel) adapterToBind(ctx context.Context, p *Plan) string {
+	oc, re := ContractOf(Block{Files: p.Files})
+	if re != nil || oc.Service.Implements == nil {
+		return ""
+	}
+	adapters, _ := k.implementers(ctx, p.Change.Registry, path.Base(ParseRef(contract.TrimOCIScheme(oc.Service.Implements.Ref)).Repo))
+	for _, a := range adapters {
+		if a.Ref.Digest != "" {
+			return contract.OCIScheme + a.Ref.String()
+		}
+	}
+	return ""
+}
+
+// boundProducers is the producer requirements of reqs that name a producer
+// by ref, direct or behind an adapter they bind (each in the adapter
+// requirement's environments): a requirement that names none, such as an
+// observed producer, binds none (unified audit R16-13), and an adapter
+// that does not resolve adds none.
 func (k *Kernel) boundProducers(ctx context.Context, reqs []Requirement) []Requirement {
 	var producers []Requirement
 	for _, q := range reqs {
 		switch {
+		case q.Ref == "":
 		case q.Kind == RequirementProducer:
 			producers = append(producers, q)
-		case q.Kind == string(KindAdapter) && q.Ref != "":
+		case q.Kind == string(KindAdapter):
 			a, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(q.Ref)))
 			if r != nil {
 				continue
 			}
 			for _, pq := range a.Requires {
-				if pq.Kind == RequirementProducer {
+				if pq.Kind == RequirementProducer && pq.Ref != "" {
 					pq.Environments = q.Environments
 					producers = append(producers, pq)
 				}
