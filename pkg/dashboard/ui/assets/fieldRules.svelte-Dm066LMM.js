@@ -1,1 +1,0 @@
-import{Vg as e,n_ as t,qm as n,t_ as r,uh as i}from"./index-BPql2dKj.js";var a=t(null),o=null,s=()=>{if(!o){let e=i.fieldRules().then(t=>{o===e&&r(a,t,!0)},()=>{o===e&&(o=null)});o=e}return e(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;n(e=>{e&&(r(a,null),o=null)});export{c as n,s as t};
