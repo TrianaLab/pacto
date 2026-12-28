@@ -354,9 +354,10 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 		return blockList(ctx, req, b, a)
 	}, pagedSpec[blockListArgs]()))
 	addTool(server, &mcpsdk.Tool{
-		Name:        "pacto_block_get",
-		Annotations: readOnly(true),
-		Description: "Read one published block: its kind, parameters and their input schema, outputs, requirements and setup providers. " +
+		Name:         "pacto_block_get",
+		Annotations:  readOnly(true),
+		OutputSchema: blockGetOutputSchema(),
+		Description: "Read one published block: its kind, parameters and their input schema, outputs, requirements and setup providers; the output schema explains each field. " +
 			"The bare name of a whole-document kind (" + block.WholeDocumentKindList() + ") reads that kind's schema, with no registry. ref is its pinned reference (the ref field " +
 			"pacto_block_list answers) or <kind>/<name>, such as offering/postgresql, looked up in registry's organization index as pacto block get does. " +
 			"detail answers one view instead: schema (its fields, one page at a time in the schema's order, each with its type, bounds, default, " +
@@ -369,10 +370,10 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 			"level and the cloud identity it runs under with the generated least-privilege policy, consumers (one page of who uses any " +
 			"revision of the block, each with the revision it was made from and behind when that is older than the one read; over HTTP a " +
 			"consumer outside your view is counted in hidden, never named; partial means unknown, never unused) or history (one page of " +
-			"its published versions with their digests, newest first from the block read, and head, the newest digest). It never returns a credential; at the " +
-			"platform level the producer installer installs a producer once it is published. schema also answers schemaFields, one page " +
+			"its published versions with their digests, newest first from the block read, and head, the newest digest). It never returns a credential; " +
+			"the producer installer installs a published producer. schema also answers schemaFields, one page " +
 			"of field details (type, enum, bounds, default, description, deprecation, reference) from the kind's schema at the block's version, " +
-			"in field order; schemaFields.next is the nextCursor: pass it as cursor, with the same ref and path, for the next page; page_size sets the fields per page.",
+			"in field order, paged by the same cursor; page_size sets the fields per page.",
 		InputSchema: inputSchema(withPageProps(map[string]property{
 			"ref":      {Type: "string", Description: "The block's reference, oci://repo:version@digest (optionally #<block path> with detail graph), or <kind>/<name> in registry"},
 			"registry": {Type: "string", Description: "With a <kind>/<name> ref: " + strings.ToLower(registryProp[:1]) + registryProp[1:]},

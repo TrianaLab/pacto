@@ -181,8 +181,8 @@ func (b Block) Declarations() []byte {
 // Output is one thing a block produces: an interface, a capability or a
 // connection key, by name.
 type Output struct {
-	Kind string `json:"kind"`
-	Name string `json:"name"`
+	Kind string `json:"kind" doc:"interface, capability or connection key"`
+	Name string `json:"name" doc:"Its name"`
 }
 
 // Requirement is one thing a block needs from elsewhere: a dependency, an
@@ -194,19 +194,19 @@ type Output struct {
 // required unless Optional. Observed is the detection that observed a
 // producer Pacto never installs.
 type Requirement struct {
-	Kind      string `json:"kind"`
-	Name      string `json:"name"`
-	Ref       string `json:"ref,omitempty"`
-	Readiness string `json:"readiness,omitempty"`
-	Provider  string `json:"provider,omitempty"`
-	Optional  bool   `json:"optional,omitempty"`
-	Observed  string `json:"observed,omitempty"`
+	Kind      string `json:"kind" doc:"dependency, external, a provider configuration, producer, or a block kind for a slot"`
+	Name      string `json:"name" doc:"The name of what it needs"`
+	Ref       string `json:"ref,omitempty" doc:"The OCI reference of a required block, or the block that fills a slot"`
+	Readiness string `json:"readiness,omitempty" doc:"The claim that checks an external requirement once it is set up"`
+	Provider  string `json:"provider,omitempty" doc:"The setup provider its steps are for; generic when empty"`
+	Optional  bool   `json:"optional,omitempty" doc:"A slot that need not be filled"`
+	Observed  string `json:"observed,omitempty" doc:"The detection that observed a producer Pacto never installs"`
 	// Cost is what a producer says its instances cost: CostNone, or "" when
 	// it says nothing, which is a cost.
-	Cost string `json:"cost,omitempty"`
+	Cost string `json:"cost,omitempty" doc:"What a producer says its instances cost; empty when it says nothing"`
 	// Environments are the environments a producer makes the offering in
 	// (DM-11), none when it makes it in every one.
-	Environments []string `json:"environments,omitempty"`
+	Environments []string `json:"environments,omitempty" doc:"The environments a producer makes the offering in; none means every one"`
 }
 
 // The requirement kinds the kernel reads beyond slots.

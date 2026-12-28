@@ -15,9 +15,9 @@ import (
 // path it is set at, the offering a sibling configuration there provides
 // and whether the schema requires it.
 type Need struct {
-	Path     string `json:"path"`
-	Offering string `json:"offering"`
-	Required bool   `json:"required,omitempty"`
+	Path     string `json:"path" doc:"The configuration field the need is set at"`
+	Offering string `json:"offering" doc:"The offering a sibling configuration there provides"`
+	Required bool   `json:"required,omitempty" doc:"The schema requires it"`
 }
 
 // EmptySlot is a required need a configuration of a service plan leaves

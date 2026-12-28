@@ -207,34 +207,34 @@ func redactedChange(c block.Change) block.Change {
 // pacto_block_list and pacto_block_get answer it: one shape on both
 // surfaces (unified audit R6-38, RC19).
 type BlockView struct {
-	Kind   block.Kind   `json:"kind"`
-	Name   string       `json:"name"`
-	Ref    string       `json:"ref"`
-	Origin block.Origin `json:"origin,omitempty"`
-	Signer string       `json:"signer,omitempty"`
+	Kind   block.Kind   `json:"kind" doc:"The block kind: service, offering, interface, adapter, producer, golden-path or a whole-document kind"`
+	Name   string       `json:"name" doc:"The name consumers know the block by"`
+	Ref    string       `json:"ref" doc:"Its published reference, pinned to a digest once resolved"`
+	Origin block.Origin `json:"origin,omitempty" doc:"Where its draft came from: authored, inferred, wrapped, catalog or imported"`
+	Signer string       `json:"signer,omitempty" doc:"Who signed the published block"`
 	// Catalog, Publisher, Trust and Verdict say, for a catalog entry, the
 	// catalog it is listed in, who signed it, how this installation judges
 	// that publisher and the publisher's own suite verdict.
-	Catalog   string              `json:"catalog,omitempty"`
-	Publisher string              `json:"publisher,omitempty"`
-	Trust     string              `json:"trust,omitempty"`
-	Verdict   string              `json:"publisherVerdict,omitempty"`
-	Params    map[string]any      `json:"params,omitempty"`
-	Produces  []block.Output      `json:"produces,omitempty"`
-	Requires  []block.Requirement `json:"requires,omitempty"`
-	Setup     []string            `json:"setup,omitempty"`
+	Catalog   string              `json:"catalog,omitempty" doc:"For a catalog entry, the catalog it is listed in"`
+	Publisher string              `json:"publisher,omitempty" doc:"For a catalog entry, who signed it"`
+	Trust     string              `json:"trust,omitempty" doc:"For a catalog entry, how this installation judges its publisher"`
+	Verdict   string              `json:"publisherVerdict,omitempty" doc:"For a catalog entry, the publisher's own suite verdict"`
+	Params    map[string]any      `json:"params,omitempty" doc:"Its closed parameter schema, tiers included"`
+	Produces  []block.Output      `json:"produces,omitempty" doc:"What it produces: interfaces, capabilities and connection keys"`
+	Requires  []block.Requirement `json:"requires,omitempty" doc:"What it needs from elsewhere: dependencies, external systems, provider configurations, producers and slots"`
+	Setup     []string            `json:"setup,omitempty" doc:"The setup providers its external requirements have steps for"`
 	// Values is a settings, agent access or placement declaration's values.
-	Values map[string]any `json:"values,omitempty"`
+	Values map[string]any `json:"values,omitempty" doc:"A whole-document kind's declaration as values"`
 	// InputSchema is the JSON Schema of the values a consumer gives the
 	// block, with every sensitive value a Secret reference.
-	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+	InputSchema json.RawMessage `json:"inputSchema,omitempty" doc:"The JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
 	// Needs and Serves are, on a get's summary, the needs of the block's
 	// schema and the names its interface serves (block.Kernel.NeedsAndServes).
-	Needs  []block.Need              `json:"needs,omitempty"`
-	Serves []contract.InterfaceServe `json:"serves,omitempty"`
+	Needs  []block.Need              `json:"needs,omitempty" doc:"The offerings its configuration schema needs another block to provide, each at the field it is set"`
+	Serves []contract.InterfaceServe `json:"serves,omitempty" doc:"The names its interface serves (its own, or the interface the offering implements) that a consumer reaches"`
 	// Rows are what it needs and serves in the words its card says
 	// (block.SummaryRows).
-	Rows []string `json:"rows,omitempty"`
+	Rows []string `json:"rows,omitempty" doc:"What it needs and serves, in the words its card says"`
 }
 
 // WithSummary is v with the needs and serves of its block's summary and

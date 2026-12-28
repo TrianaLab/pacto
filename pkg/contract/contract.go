@@ -293,11 +293,11 @@ type CanonicalInterface struct {
 // (the core path of an allow list, or ServeAllowAny). An entry with no
 // Allow serves only its own service.
 type InterfaceServe struct {
-	Name     string `yaml:"name" json:"name"`
-	Protocol string `yaml:"protocol" json:"protocol"`
-	Port     int    `yaml:"port" json:"port"`
-	Route    string `yaml:"route,omitempty" json:"route,omitempty"`
-	Allow    string `yaml:"allow,omitempty" json:"allow,omitempty"`
+	Name     string `yaml:"name" json:"name" doc:"The name a consumer reaches"`
+	Protocol string `yaml:"protocol" json:"protocol" doc:"Its protocol"`
+	Port     int    `yaml:"port" json:"port" doc:"Its port"`
+	Route    string `yaml:"route,omitempty" json:"route,omitempty" doc:"The route it serves under, when one"`
+	Allow    string `yaml:"allow,omitempty" json:"allow,omitempty" doc:"Who may reach it, when narrowed"`
 }
 
 // ServeAllowAny is the InterfaceServe.Allow that admits every service.
