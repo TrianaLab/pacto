@@ -154,7 +154,7 @@ func autonomyFixture(t *testing.T) (running Revision, ready StageStatus, fails f
 	fails = func(name string, p Plan, want string) {
 		t.Helper()
 		v := verdict(t, p, GateAutonomy)
-		if p.Predicted != PredictRejected || v.Result != Fail || !strings.Contains(v.Message, want) {
+		if p.Predicted != PredictRejected || v.Result != Fail || !strings.Contains(v.Message+" "+v.Citation["blocker"], want) {
 			t.Fatalf("%s: want a refusal naming %q, got %+v", name, want, p)
 		}
 	}
@@ -198,6 +198,9 @@ func TestAutonomyGateRefuses(t *testing.T) {
 	noStore := ready
 	noStore.Conditions = []Condition{readyGuarded(), {Type: ConditionRecordStoreReady, Status: "False"}}
 	fails("no record store", autonomy(LevelAdvise, LevelAutoNonBreaking, noStore, ClassHuman, running), "no-record-store")
+	if v := verdict(t, autonomy(LevelAdvise, LevelAutoNonBreaking, noStore, ClassHuman, running), GateAutonomy); strings.Contains(v.Message, "no-record-store") || v.Citation["blocker"] != BlockerNoRecordStore || v.Citation["next"] != blockerFix[BlockerNoRecordStore] {
+		t.Fatalf("the blocker kind is the citation's key, never the sentence: %+v", v)
+	}
 	if p := autonomy(LevelObserve, LevelAdvise, noStore, ClassHuman, running); p.Predicted != PredictHeld {
 		t.Fatalf("advise needs no recorder: %+v", p)
 	}
@@ -239,7 +242,7 @@ func TestAutonomyGateUnknown(t *testing.T) {
 	low := ready
 	low.Proposal = &Proposal{Level: LevelAdvise, Blockers: []Blocker{{Kind: "needs-verified", Message: "3 of 10 verified"}}}
 	p := autonomy(LevelAdvise, LevelAutoNonBreaking, low, ClassHuman, running)
-	if v := verdict(t, p, GateAutonomy); v.Result != Unknown || p.Floor.Decision != AcceptUnknown || !strings.Contains(v.Message, "needs-verified: 3 of 10 verified") {
+	if v := verdict(t, p, GateAutonomy); v.Result != Unknown || p.Floor.Decision != AcceptUnknown || !strings.Contains(v.Message, "(3 of 10 verified)") || strings.Contains(v.Message, "needs-verified") {
 		t.Fatalf("a raise above the proposal: %+v", p)
 	}
 	low.Proposal = nil

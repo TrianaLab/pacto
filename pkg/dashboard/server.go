@@ -9,6 +9,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io/fs"
@@ -34,6 +35,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // ContentSecurityPolicy is sent with every answer. The page holds sessions and
@@ -237,8 +239,11 @@ type Server struct {
 
 	// feed remembers the changes between the snapshots the server read.
 	feed *feedRing
-	// liveStreams counts the open /api/live/stream answers.
-	liveStreams atomic.Int32
+	// liveStreams counts the open /api/live/stream answers, and liveByCaller
+	// each caller's (liveMu guards it).
+	liveStreams  atomic.Int32
+	liveMu       sync.Mutex
+	liveByCaller map[string]int
 }
 
 // APIConfig returns the Huma configuration for the dashboard API.
@@ -343,13 +348,35 @@ func (s *Server) Serve(ctx context.Context) error {
 	return s.ServeOnListener(ctx, ln)
 }
 
+// holdCaller names the caller of a write for the undo window and says
+// whether they are signed in: everyone is one caller without an identity
+// layer, and an open dashboard signs nobody in, so it holds nothing.
+func (s *Server) holdCaller(r *http.Request) (string, bool) {
+	a := s.opts.Auth
+	if a == nil || a.State == nil {
+		return "", true
+	}
+	st := a.State(r)
+	return cmp.Or(st.User, "local"), st.SignedIn
+}
+
+// reauth is the identity layer's middleware a held write runs through again
+// when its window ends, so it runs as the caller is signed in then; nil
+// without an identity layer.
+func (s *Server) reauth() func(http.Handler) http.Handler {
+	if a := s.opts.Auth; a != nil {
+		return a.Middleware
+	}
+	return nil
+}
+
 // ServeOnListener starts the HTTP server on an existing listener.
 func (s *Server) ServeOnListener(ctx context.Context, ln net.Listener) error {
 	mux := http.NewServeMux()
 
 	s.registerAPI(mux)
 	// Holding sits inside the identity layer: a held write runs later as the caller it was signed in as
-	handler := Holding(withRequest(mux))
+	handler := holding(withRequest(mux), s.holdCaller, s.reauth())
 	if a := s.opts.Auth; a != nil {
 		mux.Handle("/auth/", a.Routes)
 		handler = a.Middleware(handler)
@@ -428,6 +455,10 @@ func (s *Server) registerAPI(mux *http.ServeMux) {
 // server, so declaring them here would promise a route no host can honour. They
 // are still part of the API document — see [registerOfflineOperations].
 func (s *Server) RegisterOperations(api huma.API) {
+	// every operation reads the server's one clock through its context (nowOf)
+	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+		next(huma.WithContext(ctx, s.withClock(ctx.Context())))
+	})
 	huma.Register(api, huma.Operation{
 		OperationID: "health",
 		Method:      http.MethodGet,
@@ -466,6 +497,9 @@ func (s *Server) RegisterOperations(api huma.API) {
 
 	s.registerCapabilitiesOperation(api)
 	s.registerFleetOperations(api)
+	if s.opts.Fleet != nil {
+		s.registerFactsOperation(api)
+	}
 	s.registerProductOperations(api)
 	s.registerAuthOperations(api)
 	s.registerMeOperations(api)
@@ -481,6 +515,10 @@ func (s *Server) RegisterOperations(api huma.API) {
 	s.registerAgentPromptOperation(api)
 	s.registerAgentToolsOperation(api)
 	s.registerConnectOperation(api)
+	s.registerFieldCheck(api)
+	s.registerVersionOrder(api)
+	s.registerFieldRules(api)
+	s.registerRefusalWords(api)
 	s.registerLiveOperation(api)
 	// A live host registers only the refusal components of what it serves;
 	// TestOpenAPIRefusalEnumIsCatalog holds the full export to all of them.
@@ -512,6 +550,7 @@ type healthOutput struct {
 	Body struct {
 		Status  string `json:"status" example:"ok" doc:"Health status"`
 		Version string `json:"version,omitempty" example:"1.2.3" doc:"Pacto version"`
+		Docs    string `json:"docs,omitempty" example:"1.2.3" doc:"The docs release every docs link opens (pacto.run/<docs>/): the version when it is a release, else latest"`
 	}
 }
 
@@ -541,7 +580,19 @@ func (s *Server) health(_ context.Context, _ *struct{}) (*healthOutput, error) {
 	out := &healthOutput{}
 	out.Body.Status = "ok"
 	out.Body.Version = s.opts.Version
+	out.Body.Docs = docsRelease(s.opts.Version)
 	return out, nil
+}
+
+// docsRelease is the docs release a build's docs links open (R15-fields): mike
+// publishes every release at /<MAJOR.MINOR.PATCH>/, so a release version opens
+// its own docs and any other build (a prerelease, a dev build, none) latest.
+func docsRelease(version string) string {
+	v, err := semver.Parse(strings.TrimPrefix(version, "v"), semver.Strict)
+	if err != nil || v.Prerelease() != "" || v.Metadata() != "" {
+		return "latest"
+	}
+	return v.String()
 }
 
 // publishedQuery returns the currently published fleet query as the caller

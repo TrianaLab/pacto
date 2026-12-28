@@ -24,6 +24,8 @@ describe('a publish remembers what it published (r4 C1)', () => {
     await f.preview(); await f.publish();
     expect([...mineSet()]).toEqual([]);
     pub.mockResolvedValue({ ref: 'ghcr.io/x/pay:1.9.0@sha256:b', draft: false } as never);
+    // the draft that waited resolved (its second person signed); the same publish asked while it waited is AlreadyWaiting
+    (await import('./write.ts')).resetPending();
     f.reset(); await f.preview(); await f.publish();
     expect([...mineSet()]).toEqual(['pay@1.9.0']);
     window.removeEventListener('pacto:signin', ok);

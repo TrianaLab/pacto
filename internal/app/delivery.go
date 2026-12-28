@@ -567,6 +567,17 @@ type planSources struct {
 	stage *delivery.StageObject
 }
 
+// ReplicaMax is the most replicas the Stage's namespace has room for under
+// its tightest pod quota (delivery.ReplicaBound), the bound the day-2 facts
+// read serves as max: false with no quota bounding pods, or none read.
+func (p planSources) ReplicaMax(ctx context.Context, stage delivery.StageObject) (int, bool) {
+	q, err := p.d.Quota(ctx, stage.Metadata.Namespace, stage.Spec.WorkloadOf())
+	if err != nil || q == nil {
+		return 0, false
+	}
+	return q.MaxReplicas(), true
+}
+
 // Backups lists the backups in ns, so the restore gate reads the inventory
 // the restore dialog lists (delivery.BackupSource).
 func (p planSources) Backups(ctx context.Context, ns string) ([]delivery.Backup, error) {
@@ -648,13 +659,13 @@ func (p planSources) Namespace(ctx context.Context, name string) delivery.Namesp
 		if apierrors.IsNotFound(err) {
 			return delivery.NamespaceView{}
 		}
-		return delivery.NamespaceView{Why: err.Error()}
+		return delivery.NamespaceView{Why: refusal.Cause(ctx, err)}
 	}
 	v := delivery.NamespaceView{Exists: true}
 	for _, k := range delivery.RestoreKinds {
 		l, err := p.d.Dynamic.Resource(schema.GroupVersionResource{Group: k.Group, Version: k.Version, Resource: k.Resource}).Namespace(name).List(ctx, metav1.ListOptions{})
 		if err != nil {
-			return delivery.NamespaceView{Exists: true, Why: "listing " + k.Resource + ": " + err.Error()}
+			return delivery.NamespaceView{Exists: true, Why: "listing " + k.Resource + ": " + refusal.Cause(ctx, err)}
 		}
 		for _, o := range l.Items {
 			v.Objects = append(v.Objects, k.Kind+"/"+o.GetName())
@@ -695,7 +706,7 @@ func DetectedInterfaces(dyn dynamic.Interface, ref string, reg DeliveryRegistry,
 		registry, err := AdvertisedRegistry(ctx, dyn, ref, now)
 		switch {
 		case err != nil:
-			return delivery.InterfaceReader{Why: err.Error()}
+			return delivery.InterfaceReader{Why: refusal.Cause(ctx, err)}
 		case registry == "":
 			return delivery.InterfaceReader{Why: "the detection " + ref + " advertises no registry"}
 		}
@@ -861,7 +872,7 @@ func (p planSources) PeerStages(ctx context.Context, stage delivery.StageObject)
 }
 
 func (p planSources) Stages(ctx context.Context) ([]delivery.StageObject, error) {
-	return p.d.Stages(ctx, "")
+	return p.d.readableStages(ctx)
 }
 
 func (p planSources) Kustomizations(ctx context.Context) ([]delivery.KustomizationView, error) {
@@ -1186,6 +1197,9 @@ func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery
 	if caller.Class == delivery.ClassAgent && !delivery.MayRaise(spec.Type, caller.Class, spec.Witnessed) {
 		return nil, plan, refusal.New(refusal.NotPermitted, "--type", delivery.ClassPhrase(caller.Class)+" may not raise "+spec.Type+": ask a person to propose it")
 	}
+	if envs, ok := block.AgentEnvironmentsFrom(ctx); ok && !slices.Contains(envs, stage.Spec.Environment) {
+		return nil, plan, refusal.New(refusal.NotPermitted, "stage", "the agent-access grant that names "+caller.User+" does not reach the environment "+stage.Spec.Environment+": ask a person to propose it, or to widen the grant's environments")
+	}
 	if req.IntentDigest != "" && req.IntentDigest != plan.IntentDigest {
 		return nil, plan, &PlanStaleError{Plan: plan, Spec: spec, Differs: delivery.IntentDiffers(spec, stage.Spec, req.IntentDigest)}
 	}
@@ -1206,6 +1220,9 @@ func (d *Delivery) ProposeEnvironment(ctx context.Context, spec delivery.Operati
 	spec.Actor = delivery.Actor{User: caller.User, Groups: caller.Groups}
 	if code, why := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); code != "" {
 		return nil, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why), Agent: caller.User}
+	}
+	if envs, ok := block.AgentEnvironmentsFrom(ctx); ok && !slices.Contains(envs, spec.Environment) {
+		return nil, refusal.New(refusal.NotPermitted, "environment", "the agent-access grant that names "+caller.User+" does not reach the environment "+spec.Environment+": ask a person to propose it, or to widen the grant's environments")
 	}
 	ns := cmp.Or(d.PolicyNamespace, delivery.PolicyNamespace)
 	return d.createOperation(ctx, ns, "", spec.Environment, map[string]any{delivery.EnvironmentOperationLabel: spec.Environment}, spec)
@@ -1334,6 +1351,9 @@ func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delive
 	}
 	if caller.Class == delivery.ClassAgent {
 		return "", errors.New("agents cannot approve: Pacto delivery asks a person, and there is no approve tool for agents")
+	}
+	if r := delivery.DecisionNoteRefusal(decision, note); r != nil {
+		return "", r
 	}
 	access, freshness, err := d.approvalAccess(ctx, ns, op.Spec)
 	if err != nil {

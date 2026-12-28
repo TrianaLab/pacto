@@ -3,13 +3,14 @@
   // pan (drag, arrows), a hover and focus tooltip, a click acts (opens a page, drills, picks). Labels show only where they
   // are big enough to read (lod-far below 0.5 px per SVG unit, every plate from 1.1). The Legend scrolls on its own
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
-  import { scene, fits, grown, resized, scaleIn, editCamera, EDIT_MIN, M, MARKS, ST_WORD, P, Pinv, type Scene, type INode, type St, type IsoEdit } from './geo.ts';
+  import { scene, fits, grown, resized, scaleIn, editCamera, panBy, EDIT_MIN, M, legendOf, P, Pinv, type Scene, type INode, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
   import Legend from '../kit/Legend.svelte';
   import Shapes from './Shapes.svelte';
   import { navTo } from '../kit/kit.ts';
+  import { wordOf, toneOf } from '../data/states.ts';
   import { isoEnts } from '../kit/post.ts';
   import { camKey, keptCam, keepCam } from '../kit/keep.ts';
   type Props = {
@@ -34,11 +35,21 @@
   let sideEl = $state<HTMLElement>();
   const sideList = $derived(side ? sc.more?.[side] ?? null : null);
   // cold test 3 M12: a drawing framed small draws its labels larger, so a name reads at least LABEL_PX on screen (a plate's
-  // name is 12 units); past LS_MAX, or once labels hide (lod-far), they stay their own size. The edit mode keeps its floor
-  // (EDIT_MIN) instead.
+  // name is 12 units); past LS_MAX, or once labels hide (lod-far), they stay their own size. The edit mode reads EDIT_LABEL_PX.
   // a touch screen draws each signpost 4 units taller, so a finger target is at least 24px (a 20-unit plate at scale 1)
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const LABEL_PX = 12, LS_MAX = 2; // 2: at the lod-far edge (0.5 px per unit) a 12-unit name still reads 12px
+  // ...and, framed below scale 1 (a tablet's fit), an unpainted tap area around it as tall as 24px at the current scale
+  // (webkit-tablet at 810px: 24 units drew 19px), re-read on every zoom
+  const tapH = $derived.by(() => { const v = vb, el = svgEl; if (!coarse || !el) return 0; const s = scaleIn(el.getBoundingClientRect().width, el.getBoundingClientRect().height, v); return s > 0 ? 24 / s + 1 : 0; });
+  // EDIT_MIN_PX: the builder's own label floor. A scope framed whole so small its names would draw under the legibility
+  // floor (7px, the stress check's; a phone) draws its labels larger instead, as the read view does with LABEL_PX, so the
+  // collision pass lays them out apart and the whole scope still shows; framed at scale 1 or larger they keep their size
+  // R14-22 (RC39): a label's size on screen is its font size in the loaded face times the scale it is drawn at (the
+  // viewBox and the plate's own scale), never its box height, which a line box pads past the glyphs (a 6.7px sub line
+  // measured 8px tall and never grew)
+  const screenPx = (t: SVGTextElement) => parseFloat(getComputedStyle(t).fontSize) * Math.abs(t.getScreenCTM?.()?.a ?? 0);
+  const EDIT_MIN_PX = 8; // 8: a 1px margin over the legibility floor (7px, the stress check's)
+  const LABEL_PX = 12, LS_MAX = 2, LS_FEW = 5, FEW = 16; // FEW: models a scene may hold and still keep its names framed small; // 2: at the lod-far edge (0.5 px per unit) a 12-unit name still reads 12px
   let ls = $state(1);
   // a label is measured in whatever face is loaded: once a web font arrives, every label is measured and laid out again
   let fontGen = $state(0);
@@ -70,18 +81,25 @@
   // the areas a drawing draws (geo.ts districts and steps), each explained in the Legend when drawn
   const AREAS = [['district', 'Group: a team, domain or other group, an area on the ground named on its signpost'], ['cluster', 'Cluster in an environment: an area on its step, named on its own signpost; the service stands on it'], ['rung', 'Environment: a step, one notch higher for each step in promotion order'], ['iso-flag', 'Pill: more than the drawing shows, select it to open the rest']] as const;
   const areas = $derived(AREAS.filter(([c]) => (c === 'iso-flag' ? L.flags.length > 0 : L.plats.some((p) => p.cls.split(' ').includes(c) && (c !== 'district' || !p.cls.includes('cluster'))))));
-  const fam = $derived.by(() => { const f: Record<string, [string, (typeof M)[string]][]> = {}; for (const [kk, m] of Object.entries(M)) (f[m[2]] ||= []).push([kk, m]); return Object.entries(f); });
+  // R5-23 (RC40): every legend list is read from what the drawing draws (geo.ts legendOf)
+  const lg = $derived(legendOf(sc, !!edit, ISO_EDGES));
+  const fam = $derived.by(() => { const f: Record<string, [string, (typeof M)[string]][]> = {}; for (const [kk, m] of Object.entries(M)) if (lg.kinds.has(kk)) (f[m[2]] ||= []).push([kk, m]); return Object.entries(f); });
   const unit = () => { const r = (svgEl ?? host).getBoundingClientRect(); const s = Math.min(r.width / vb[2], r.height / vb[3]) || 1; return { r, s, ox: (r.width - vb[2] * s) / 2, oy: (r.height - vb[3] * s) / 2 }; };
   // panTo(g): g's box outside what the drawing shows (the host clipped by the window) moves to its middle, as a drag would
   const panTo = (g: Element) => {
-    const b = g.getBoundingClientRect(), h = host.getBoundingClientRect();
-    const L = Math.max(h.left, 0), T = Math.max(h.top, 0), R = Math.min(h.right, innerWidth), B = Math.min(h.bottom, innerHeight);
-    if (b.left >= L && b.right <= R && b.top >= T && b.bottom <= B) return;
-    const { s } = unit(); tx += ((L + R) / 2 - (b.left + b.right) / 2) / s; ty += ((T + B) / 2 - (b.top + b.bottom) / 2) / s; apply();
+    // in view means inside the drawing's own box (the SVG under the controls and above the foot), never the stage's: a block
+    // under the foot's band read as shown while the SVG cut it off
+    const d = panBy(g.getBoundingClientRect(), (svgEl ?? host).getBoundingClientRect(), innerWidth, innerHeight);
+    if (!d) return;
+    const { s } = unit(); tx += d[0] / s; ty += d[1] / s; apply();
   };
   // the camera this page keeps for this drawing (kit/keep.ts): every move keeps it, Fit (the framed view) forgets it
   const ck = () => camKey('iso:' + label);
-  const apply = () => { const { s } = unit(); lod = s * k < 0.5 ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; keepCam(ck(), k === 1 && !tx && !ty ? null : { k, tx, ty }); };
+  // audit r3 W31 (RC39): a drawing of few models (a CVE's carriers, a golden path) framed small keeps its names, drawn larger,
+  // rather than hiding every one: only a crowded scene hides its plates below the far edge
+  const few = $derived((sc.nodes?.length ?? 0) <= FEW);
+  const farAt = () => (few ? 0.2 : 0.5);
+  const apply = () => { const { s } = unit(); lod = s * k < farAt() ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; keepCam(ck(), k === 1 && !tx && !ty ? null : { k, tx, ty }); };
   const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
   // cold test 13 M1 (round 12 fit at the zoom floor): a scene that cannot show whole at the edit floor keeps the model a
   // person just placed or selected in view, with its label, never off the edge of the stage
@@ -93,7 +111,7 @@
   const touch = () => { touched = !!edit; };
   // what Fit did, said to a screen reader (a scene already framed shows no change)
   let framedSay = $state('');
-  const reframe = () => { touched = false; vb = L.vb; fit(); if (svgEl) scale = scaleOf(vb); framedSay = `Every model shows, ${sc.nodes.length}.`; };
+  const reframe = () => { touched = false; vb = L.vb; fit(); if (svgEl) scale = scaleOf(vb); framedSay = 'Every model shows.'; };
   // a scene already framed in the edit mode keeps the camera while what it draws still fits (cold test 2 C6: a publish
   // re-framed the drawing until its labels were too small to read)
   // cold test 3 C11: in the edit mode a scene that outgrows the camera after an edit zooms out no further than EDIT_MIN
@@ -113,7 +131,7 @@
   let gen0: number | undefined;
   $effect(() => {
     const v = L.vb, settled = edit && framed && !sc.fresh, g = sc.gen;
-    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; const hh = Math.max(1, sr.height - top), cam = editCamera(sr.width, hh, v, scale), s = scaleIn(sr.width, hh, cam); vb = [cam[0], cam[1] - top / s, cam[2], cam[3] + top / s]; /* R18-44/65: framed below the stage's controls, so none covers a label */ fit(); scale = scaleOf(vb); if (!fits(vb, v)) keepFocus(); }); return; }
+    if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; vb = editCamera(sr.width, Math.max(1, sr.height), v, scale); /* R18-44/65: the drawing (svgEl) already starts below the stage's controls and ends above its foot, so it is framed on its own box: subtracting the controls again centred the scene low and cut the block just placed at the bottom */ fit(); scale = scaleOf(vb); keepFocus(); /* the block just placed is always brought into view (panTo leaves one already in view alone) */ }); return; }
     gen0 = g;
     if (touched || (settled && fits(untrack(() => vb), v))) return;
     if (settled && svgEl && scale) { const sr = svgEl.getBoundingClientRect(), g = grown(sr.width, sr.height, untrack(() => vb), v); if (g) { vb = g; scale = scaleIn(sr.width, sr.height, g); return; } }
@@ -128,7 +146,7 @@
         // framed, then the camera the reader left on this page, if any (a reload, or a live refresh of the same scene)
         const c = keptCam(ck()); fit(); if (c) { ({ k, tx, ty } = c); apply(); }
         if (edit) scale = scaleOf(vb);
-        else relabel();
+        relabel();
         requestAnimationFrame(() => clearZoom());
       });
     });
@@ -138,7 +156,19 @@
   // and again whenever the stage resizes under the framed drawing (a new width, or the note under it wrapping)
   $effect(() => { const el = svgEl; if (edit || !el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(() => requestAnimationFrame(() => clearZoom())); ro.observe(el); return () => ro.disconnect(); });
   // the label scale follows the framing: a label stays readable on screen however small the frame draws the models
-  function relabel() { const s1 = scaleOf(vb), want = s1 < 0.5 ? 1 : Math.min(LS_MAX, Math.max(1, LABEL_PX / (12 * s1))); if (want > ls + 0.01 || want < ls - 0.15) ls = want; }
+  // Within one scene at one stage width the label scale only grows: a larger scale lays the drawing out larger, which frames
+  // it smaller and asks for a larger scale still, so a shrink there would answer its own reframing and the two framings
+  // would swap every frame (the golden path at 390, CI crawl: no control ever stable). Bounded by LS_FEW, so it settles.
+  let relSc: unknown, relW = -1;
+  function relabel() {
+    const w = Math.round(svgEl!.getBoundingClientRect().width);
+    // the builder grows its labels only as far as its smallest drawn label needs to read EDIT_MIN_PX, measured in the face
+    // that loaded (CI's fonts draw a plate's kind line smaller than a laptop's), so a scope that frames legibly keeps its size
+    if (edit) { const hs = [...svgEl!.querySelectorAll<SVGTextElement>('.pl > text')].map(screenPx).filter((h) => h > 0), m = hs.length ? Math.min(...hs) : 0; if (m && m < EDIT_MIN_PX) ls = Math.min(few ? LS_FEW : LS_MAX, Math.max(ls + 0.01, (ls * EDIT_MIN_PX) / m)); return; }
+    const s1 = scaleOf(vb), want = s1 < farAt() ? 1 : Math.min(few ? LS_FEW : LS_MAX, Math.max(1, LABEL_PX / (12 * s1)));
+    const same = relSc === sc && relW === w; relSc = sc; relW = w;
+    if (want > ls + 0.01 || (!same && want < ls - 0.15)) ls = want;
+  }
   function clearZoom(n = 0) {
     if (!svgEl || k !== 1 || tx || ty) return;
     const z = host.querySelector<HTMLElement>(':scope > .zoom'); if (!z) return;
@@ -146,9 +176,9 @@
     // the frame grows by f about its left edge's middle, so every point moves toward it by 1/f: a box under the stack clears
     // once its right edge passes the stack's left or its bottom the stack's top, whichever needs less, and nothing moves up
     // past the middle into the controls along the top
-    for (const el of svgEl.querySelectorAll('.iso-sign rect:not(.chip), .pl > rect:first-child')) { const b = el.getBoundingClientRect(); if (b.width && b.bottom > zr.top - 4 && b.top < zr.bottom + 4 && b.right > zr.left - 4 && b.left < zr.right) f = Math.max(f, Math.min(zl > 0 ? (b.right - r.left) / zl : Infinity, zt > cy ? (b.bottom - r.top - cy) / (zt - cy) : Infinity)); }
+    for (const el of svgEl.querySelectorAll('.iso-sign rect:not(.chip, .tap), .pl > rect:first-child')) { const b = el.getBoundingClientRect(); if (b.width && b.bottom > zr.top - 4 && b.top < zr.bottom + 4 && b.right > zr.left - 4 && b.left < zr.right) f = Math.max(f, Math.min(zl > 0 ? (b.right - r.left) / zl : Infinity, zt > cy ? (b.bottom - r.top - cy) / (zt - cy) : Infinity)); }
     // the builder (edit) keeps its own floor and focus: there the frame only widens by twice the overlap, once per framing
-    if (edit) { let o = 0; for (const el of svgEl.querySelectorAll('.iso-sign rect:not(.chip), .pl > rect:first-child')) { const b = el.getBoundingClientRect(); if (b.width && b.bottom > zr.top - 4 && b.top < zr.bottom + 4 && b.right > zr.left - 4 && b.left < zr.right) o = Math.max(o, b.right - zr.left + 8); } if (o > 0 && !n) vb = [vb[0], vb[1], vb[2] + (2 * o) / s, vb[3]]; return; }
+    if (edit) { let o = 0; for (const el of svgEl.querySelectorAll('.iso-sign rect:not(.chip, .tap), .pl > rect:first-child')) { const b = el.getBoundingClientRect(); if (b.width && b.bottom > zr.top - 4 && b.top < zr.bottom + 4 && b.right > zr.left - 4 && b.left < zr.right) o = Math.max(o, b.right - zr.left + 8); } if (o > 0 && !n) vb = [vb[0] - o / s, vb[1], vb[2] + (2 * o) / s, vb[3]]; return; } /* about the middle: the left edge's plates never slide out (a loose block's Not connected yet) */
     // at most a fifth smaller in all: past that the labels, held at their readable size, would fall under it (M12)
     if (f > 1 && Number.isFinite(f)) { const w = r.width / s, h = r.height / s, x0 = vb[0] - (w - vb[2]) / 2, yc = vb[1] + vb[3] / 2, g = Math.min(f * 1.02, 1.2); /* the whole area the stage shows, so the frame's aspect is the stage's */ vb = [x0, yc - (h * g) / 2, w * g, h * g]; relabel(); }
   }
@@ -204,7 +234,8 @@
     if (edit && tipG?.isConnected) {
       const b = tipG.getBoundingClientRect(), bx = b.left - r.left, by = b.top - r.top, g = tipG;
       const others = [...host.querySelectorAll('.iso-n')].filter((o) => o !== g).flatMap((o) => [o.querySelector('use'), o.querySelector('.pl:not(.hide) rect')]).filter((e): e is Element => !!e).map((e) => e.getBoundingClientRect());
-      const cover = ([cx, cy]: number[]) => others.reduce((a, o) => a + Math.max(0, Math.min(cx + w, o.right - r.left) - Math.max(cx, o.left - r.left)) * Math.max(0, Math.min(cy + h, o.bottom - r.top) - Math.max(cy, o.top - r.top)), 0) + (cx < bx + b.width && bx < cx + w && cy < by + b.height && by < cy + h ? 1e9 : 0);
+      // the area of other models a tooltip spot would cover, in px² (a layout value, never a figure)
+      const cover = ([cx, cy]: number[]) => { let px = cx < bx + b.width && bx < cx + w && cy < by + b.height && by < cy + h ? 1e9 : 0; for (const o of others) px += Math.max(0, Math.min(cx + w, o.right - r.left) - Math.max(cx, o.left - r.left)) * Math.max(0, Math.min(cy + h, o.bottom - r.top) - Math.max(cy, o.top - r.top)); return px; };
       [x, y] = [[bx + b.width + 8, by + b.height / 2 - h / 2], [bx - w - 8, by + b.height / 2 - h / 2], [bx + b.width / 2 - w / 2, by - h - 8], [bx + b.width / 2 - w / 2, by + b.height + 8]].map(([cx, cy]) => keep(cx, cy)).sort((p, q) => cover(p) - cover(q))[0];
     }
     tipEl.style.left = x + 'px'; tipEl.style.top = y + 'px';
@@ -290,7 +321,6 @@
   const toWorld = (e: MouseEvent): [number, number] => { const { r, s, ox, oy } = unit(); const ux = (e.clientX - r.left - ox) / s + vb[0], uy = (e.clientY - r.top - oy) / s + vb[1]; return Pinv((ux - tx) / k, (uy - ty) / k); };
   const sp = (x: number, y: number) => P(x, y).map(f1).join(',');
   const isHot = (ids: string) => hot != null && ids.split(' ').includes(String(hot));
-  const TIPST: Record<St, string> = { ok: 'ok', attention: 'warn', unknown: 'neutral', breaking: 'err' };
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -319,7 +349,7 @@
       <!-- the signposts after every volume (feedback 7 and 9): a district's or a step's name is never hidden; the plate zooms to it -->
       <!-- every signpost's post under every signpost: a post that runs past another sign never paints over its name -->
       <g class="iso-stems">{#each L.signs as g, i (i)}<path class="stem" d={g.stem} />{/each}</g>
-      {#each L.signs as g, i (i)}<g class={g.cls} data-zoom={i} data-entity={g.ent} data-area={g.area} tabindex="0" role="button" aria-label={g.title}><title>{g.title}</title><g transform={g.tf}><rect y={coarse ? -2 : undefined} width={g.w} height={coarse ? g.h + 4 : g.h} rx="4" /><text x="8" y="14">{g.text}</text>{#if g.chip}<rect class="chip" x={g.chip.x} y="3" width={g.chip.w} height="14" rx="7" /><text class="chip" x={g.chip.x + 6} y="14">{` ${g.chip.text}`}</text>{/if}</g></g>{/each}
+      {#each L.signs as g, i (i)}<g class={g.cls} data-zoom={i} data-entity={g.ent} data-area={g.area} tabindex="0" role="button" aria-label={g.title}><title>{g.title}</title><g transform={g.tf}>{#if tapH > g.h + 4}<rect class="tap" y={(g.h - tapH) / 2} width={g.w} height={tapH} />{/if}<rect y={coarse ? -2 : undefined} width={g.w} height={coarse ? g.h + 4 : g.h} rx="4" /><text x="8" y="14">{g.text}</text>{#if g.chip}<rect class="chip" x={g.chip.x} y="3" width={g.chip.w} height="14" rx="7" /><text class="chip" x={g.chip.x + 6} y="14">{` ${g.chip.text}`}</text>{/if}</g></g>{/each}
       {#each L.flags as f, i (i)}{#if f.href}<g class={f.cls} data-href={f.href} tabindex="0" role="link" aria-label={f.aria}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{:else}<g class={f.cls}><rect x={f.x} y={f.y} width={f.w} height={f.h} rx="10" /><text x={f.tx} y={f.ty}>{f.text}</text><path class="stem" d={f.stem} /></g>{/if}{/each}
     </g>
   </svg></div>
@@ -327,13 +357,13 @@
   <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button></div>
   <p class="iso-note" hidden={leg || !!sideList} bind:this={noteEl}>{sc.note || ''}</p>
   <span class="visually-hidden" aria-live="polite">Zoom {Math.round(k * 100)}%{framedSay ? `. ${framedSay}` : ''}</span>
-  <div class="iso-tip" class:sm={!!edit} hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{TIPST[n.state]})"><i></i>{n.stw ?? ST_WORD[n.state]}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
-  {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it, i (i)}<li><span class="st-l" style="--st:var(--c-{TIPST[it.state]})" title={ST_WORD[it.state]}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
+  <div class="iso-tip" class:sm={!!edit} hidden={!tip} bind:this={tipEl}>{#if tip}{@const n = tip.n}<b>{n.name}</b>{M[n.kind][1]}{n.sub ? ` · ${n.sub}` : ''}<br /><span class="st-l" style="--st:var(--c-{toneOf('isoNode.state', n.state)})"><i></i>{n.stw ?? wordOf('isoNode.state', n.state)}</span>{#if n.act}<br />{n.act}{:else if n.href}<br />Select to open its page{/if}{/if}</div>
+  {#if sideList}<section class="iso-leg iso-side" aria-label={sideList.title} tabindex="-1" bind:this={sideEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-side-x aria-label="Close the list">✕</button><h2>{sideList.title}</h2><ul class="side">{#each sideList.items as it, i (i)}<li><span class="st-l" style="--st:var(--c-{toneOf('isoNode.state', it.state)})" title={wordOf('isoNode.state', it.state)}><i></i></span>{#if it.href}<a href={it.href}>{it.name}</a>{:else}<b>{it.name}</b>{/if}{#if it.sub}<small>{it.sub}</small>{/if}</li>{/each}</ul>{#if sideList.note}<p>{sideList.note}</p>{/if}</section>{/if}
   {#if leg}<section class="iso-leg" aria-label="Legend of the isometric view" tabindex="-1" bind:this={legEl} style:inset-block-start="{top - 8}px"><button type="button" class="icon-btn iso-leg-x" data-iso-leg-x aria-label="Close the legend">✕</button><h2>Legend</h2><p>One model for each product kind, then the areas this drawing stands them on. The lamp, the outline and the plate stripe carry the state.</p>
-    <h3>States</h3><Legend cls="states" items={['ok', 'attention', 'unknown', 'breaking'] as const} key={(x) => x}>{#snippet sample(x)}<IsoMini kind="service" st={x} />{/snippet}{#snippet label(x)}{ST_WORD[x]}{/snippet}</Legend>
-    <h3>Relations</h3><Legend cls="edges" items={ISO_EDGES} key={(x) => x[0]}>{#snippet sample(x)}<svg class="iso-e {x[0]}" width="34" height="8"><path class="flw" d="M2 4H32" /></svg>{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend>
+    {#if lg.states.length}<h3>States</h3><Legend cls="states" items={lg.states} key={(x) => x}>{#snippet sample(x)}<IsoMini kind="service" st={x} />{/snippet}{#snippet label(x)}{wordOf('isoNode.state', x)}{/snippet}</Legend>{/if}
+    {#if lg.edges.length}<h3>Relations</h3><Legend cls="edges" items={lg.edges} key={(x) => x[0]}>{#snippet sample(x)}<svg class="iso-e {x[0]}" width="34" height="8"><path class="flw" d="M2 4H32" /></svg>{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend>{/if}
     {#if areas.length}<h3>Areas</h3><Legend cls="areas" items={areas} key={(x) => x[0]}>{#snippet sample(x)}{#if x[0] === 'iso-flag'}<svg class="iso-flag" width="34" height="18"><rect x="2" y="3" width="30" height="12" rx="6" /></svg>{:else}<svg width="34" height="20"><g class="iso-p {x[0] === 'rung' ? 'rung' : 'district'}{x[0] === 'cluster' ? ' cluster' : ''}">{#if x[0] === 'rung'}<polygon class="ql" points="2,9 17,16 17,19 2,12" /><polygon class="qr" points="17,16 32,9 32,12 17,19" />{/if}<polygon class="qt" points="17,2 32,9 17,16 2,9" /></g></svg>{/if}{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend>{/if}
     <!-- RC40: every mark on a block, from the one mark list (scenes.ts MARKS) -->
-    <h3>Marks</h3><Legend cls="marks" items={MARKS.filter((m) => !m.edit || edit)} key={(x) => x.k}>{#snippet sample(x)}<span class="g g-{x.k === 'breaking' ? 'err' : x.k === 'backup-ok' ? 'ok' : 'unknown'}" aria-hidden="true">{x.g}</span>{/snippet}{#snippet label(x)}{x.text}{/snippet}</Legend>
+    {#if lg.marks.length}<h3>Marks</h3><Legend cls="marks" items={lg.marks} key={(x) => x.k}>{#snippet sample(x)}<span class="g g-{x.tone ?? 'unknown'}" aria-hidden="true">{x.g}</span>{/snippet}{#snippet label(x)}{x.text}{/snippet}</Legend>{/if}
     {#each fam as [f, ks] (f)}<h3>{f}</h3><Legend cls="kinds" items={ks} key={(x) => x[0]}>{#snippet sample(x)}<IsoMini kind={x[0]} />{/snippet}{#snippet label(x)}<b>{x[1][0]}</b> <small>{x[1][1]}</small>{/snippet}</Legend>{/each}</section>{/if}
 </div>

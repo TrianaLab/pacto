@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/contractview"
 	"github.com/trianalab/pacto/v5/pkg/graph"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // sectionNumberer tracks hierarchical section numbers (1, 1.1, 1.1.1, etc.).
@@ -764,7 +765,7 @@ func writeSBOM(b *strings.Builder, d *contractview.ServiceDetails, num *sectionN
 		return
 	}
 	fmt.Fprintf(b, "## %s. SBOM\n\n", num.Next(1))
-	fmt.Fprintf(b, "Format `%s` · %d packages\n\n", d.SBOM.Format, len(d.SBOM.Packages))
+	fmt.Fprintf(b, "Format `%s` · %s\n\n", d.SBOM.Format, words.Count(len(d.SBOM.Packages), "package", "packages"))
 	fmt.Fprintln(b, "| Package | Version | License | Supplier |")
 	fmt.Fprintln(b, "|---------|---------|---------|----------|")
 	for _, p := range d.SBOM.Packages {

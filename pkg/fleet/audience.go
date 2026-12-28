@@ -106,30 +106,46 @@ func (q *Query) AudienceHas(a *Audience) func(ServiceKey) bool { return q.audien
 // Memberships are the teams p belongs to by the visible contracts (the
 // current owner names them DRI or email contact) and by groups equal to a
 // visible team's name, ordered by owner key. An owner with no team or DRI
-// names no team.
-func (q *Query) Memberships(p Person, groups []string) []Membership {
+// names no team. inGroup says whether one of the person's session groups
+// names a team (nil: none does); the caller decides how a group names it.
+func (q *Query) Memberships(p Person, inGroup func(team string) bool) []Membership {
 	why := map[string][]string{}
 	add := func(key, w string) {
 		if key != "" && !slices.Contains(why[key], w) {
 			why[key] = append(why[key], w)
 		}
 	}
-	for _, s := range q.snap.Services {
-		revs, t := currentOwnerRevisions(q.snap, s)
-		for _, r := range revs {
-			o, _ := claimOwner(r, t)
-			if w := p.names(o); w != "" {
-				add(o.KeyString(), w)
-			}
-			if o.Team != "" && slices.Contains(groups, o.Team) {
-				add(o.KeyString(), WhySessionGroup)
-			}
+	owners := q.buildCurrentOwners
+	if q.currentOwners != nil {
+		owners = q.currentOwners
+	}
+	for _, o := range owners() {
+		if w := p.names(o); w != "" {
+			add(o.KeyString(), w)
+		}
+		if o.Team != "" && inGroup != nil && inGroup(o.Team) {
+			add(o.KeyString(), WhySessionGroup)
 		}
 	}
 	out := make([]Membership, 0, len(why))
 	for _, k := range slices.Sorted(maps.Keys(why)) {
 		slices.Sort(why[k])
 		out = append(out, Membership{OwnerKey: k, Why: why[k]})
+	}
+	return out
+}
+
+// buildCurrentOwners is the owner of every current claim of every service,
+// read once per query: a request's Memberships walks these, never every
+// revision again.
+func (q *Query) buildCurrentOwners() []contract.Owner {
+	var out []contract.Owner
+	for _, s := range q.snap.Services {
+		revs, t := currentOwnerRevisions(q.snap, s)
+		for _, r := range revs {
+			o, _ := claimOwner(r, t)
+			out = append(out, o)
+		}
 	}
 	return out
 }

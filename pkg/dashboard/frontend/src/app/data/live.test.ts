@@ -14,7 +14,7 @@ vi.mock('../../lib/api.ts', () => ({
 const { liveTick, forceTick, poll, stopLive, drawsMoves, streamLive, startLive, follow, FOLLOW_EVERY, FOLLOW_FOR } = await import('./live.svelte.ts');
 const { live, resetLive, applyUpdates } = await import('../../lib/live.svelte.ts');
 const { cached, resetCore } = await import('./core.ts');
-const { frame, loadInbox } = await import('./frame.svelte.ts');
+const { frame } = await import('./frame.svelte.ts');
 const { promptCtx } = await import('../kit/prompts.ts');
 
 const answer = (snapshotId: string, asOf = '2026-11-30T09:40:00Z') => ({
@@ -158,11 +158,6 @@ describe('the frame version', () => {
     expect(versionOf(undefined)).toBe('');
   });
 
-  it('counts the agent drafts waiting for a person in the Delivery badge, as Needs you lists them', async () => {
-    frame.caps = { delivery: true } as never;
-    await loadInbox();
-    expect(frame.inbox).toBe(3);
-  });
 });
 
 describe('drawsMoves', () => {

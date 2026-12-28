@@ -4,19 +4,19 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // BackupFamily is the interface family of a backup offering.
-const BackupFamily = "backup"
+const BackupFamily = prereq.BackupFamily
 
 // The statuses of a BackupRun.
 const (
@@ -32,6 +32,11 @@ const MaxBackupRuns = 20
 // (empty: the one its targets run in).
 type BackupsQuery struct {
 	Service, Configuration, Environment string
+	// StageNamespace is where the service's Stage in Environment delivers it,
+	// as the delivery API names it: the namespace the runs are read in when
+	// the fleet holds no target of the service there yet (a box a Stage
+	// delivers that no snapshot observed; Back up now ran there all the same).
+	StageNamespace string
 }
 
 // BackupsView is what a data box's Backups section reads: the backup policy
@@ -74,11 +79,14 @@ type PendingOperation struct {
 	Type      string `json:"type" enum:"restore,backup" doc:"What was asked"`
 	Phase     string `json:"phase" doc:"Where it is: Held when it waits for a person"`
 	Question  string `json:"question,omitempty" doc:"What a person is asked, and of whom, when it waits"`
-	By        string `json:"by,omitempty" doc:"Who asked for it"`
-	Created   string `json:"created,omitempty" doc:"When it was asked for, RFC 3339"`
-	Outcome   string `json:"outcome,omitempty" doc:"How it ended, for an ended one: Superseded, Expired, Cancelled, Rejected, Failed or Errored"`
-	Reason    string `json:"reason,omitempty" doc:"Why it ended, for an ended one"`
-	Finished  string `json:"finished,omitempty" doc:"When it ended, RFC 3339, for an ended one"`
+	// Owners are the teams Question asks, its plan's floor (R15-fields): a
+	// reader names who is asked from here, never from the question's words.
+	Owners   []string `json:"owners,omitempty" doc:"The teams that may answer while it waits; empty means no team is declared: nobody may answer when identities.requireOwnerTeam is true (the default), else any person"`
+	By       string   `json:"by,omitempty" doc:"Who asked for it"`
+	Created  string   `json:"created,omitempty" doc:"When it was asked for, RFC 3339"`
+	Outcome  string   `json:"outcome,omitempty" doc:"How it ended, for an ended one: Superseded, Expired, Cancelled, Rejected, Failed or Errored"`
+	Reason   string   `json:"reason,omitempty" doc:"Why it ended, for an ended one"`
+	Finished string   `json:"finished,omitempty" doc:"When it ended, RFC 3339, for an ended one"`
 }
 
 // BackupsNotDelivered names the version that brings a data box to the
@@ -159,7 +167,7 @@ func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader,
 	}
 	v := &BackupsView{Service: s.Name, Configuration: bq.Configuration, Restore: []string{}, Runs: []BackupRun{}}
 	v.Policy = q.backupPolicy(rev, bq.Configuration)
-	box, ok := q.configurationSchema(rev, bq.Configuration)
+	box, _, ok := q.configurationSchema(rev, bq.Configuration)
 	if !ok {
 		v.Unread = "Pacto cannot read the offering schema of configuration " + bq.Configuration + ", so it cannot tell what it restores"
 		return v, nil
@@ -171,6 +179,9 @@ func (q *Query) Backups(ctx context.Context, bq BackupsQuery, read BackupReader,
 		return v, nil
 	}
 	v.Environment, v.Namespace = q.backupTarget(s, bq.Environment)
+	if v.Namespace == "" {
+		v.Namespace = bq.StageNamespace
+	}
 	if v.NotDelivered = q.notDelivered(s, rev, v.Environment, bq.Configuration); v.NotDelivered != nil {
 		return v, nil
 	}
@@ -250,7 +261,7 @@ func (q *Query) runningIn(s *ServiceRecord, env string) *ContractRevision {
 // offering's interface family is backup; nil for none.
 func (q *Query) backupPolicy(rev *ContractRevision, box string) *BackupPolicy {
 	cfgs := rev.Contract.Configurations
-	for _, name := range valueStrings(cfgs[slices.IndexFunc(cfgs, func(c contract.Configuration) bool { return c.Name == box })].Values) {
+	for _, name := range prereq.ValueStrings(cfgs[slices.IndexFunc(cfgs, func(c contract.Configuration) bool { return c.Name == box })].Values) {
 		i := slices.IndexFunc(cfgs, func(c contract.Configuration) bool { return c.Name == name && name != box })
 		if i < 0 {
 			continue
@@ -271,27 +282,6 @@ func (q *Query) backupPolicy(rev *ContractRevision, box string) *BackupPolicy {
 	return nil
 }
 
-// valueStrings are the string values of values, depth first in key order.
-func valueStrings(values any) []string {
-	switch v := values.(type) {
-	case string:
-		return []string{v}
-	case map[string]any:
-		var out []string
-		for _, k := range slices.Sorted(maps.Keys(v)) {
-			out = append(out, valueStrings(v[k])...)
-		}
-		return out
-	case []any:
-		var out []string
-		for _, e := range v {
-			out = append(out, valueStrings(e)...)
-		}
-		return out
-	}
-	return nil
-}
-
 // family is the interface family of the offering rev, or of the interface
 // it implements; "" when Pacto cannot tell.
 func (q *Query) family(rev *ContractRevision) string {
@@ -305,15 +295,36 @@ func (q *Query) family(rev *ContractRevision) string {
 }
 
 // configurationSchema is the offering schema configuration name of rev
-// selects, parsed; false when it cannot be read.
-func (q *Query) configurationSchema(rev *ContractRevision, name string) (map[string]any, bool) {
+// selects, parsed, and the offering revision it is of; false when it cannot
+// be read.
+func (q *Query) configurationSchema(rev *ContractRevision, name string) (map[string]any, *ContractRevision, bool) {
 	to, path := q.claimed(rev, name)
 	if to == nil {
-		return nil, false
+		return nil, nil, false
 	}
 	data, why := readBundleFile(to, path, maxSchemaBytes)
 	doc, err := schemax.Parse(data, path)
-	return doc, why == "" && err == nil
+	return doc, to, why == "" && err == nil
+}
+
+// ConfigurationOffering is the offering schema configuration name of key's
+// revision digest selects, parsed, and that offering's interface family
+// ([Query.family]); false when the snapshot holds no such revision or its
+// schema does not read. The host rule judges a holder of another offering
+// of the same family by it (sec-c SEC-C3-SUPPLY-02).
+func (q *Query) ConfigurationOffering(key ServiceKey, digest, name string) (map[string]any, string, bool) {
+	for _, rev := range q.snap.Revisions {
+		if rev.ServiceKey != key || rev.Digest != digest || rev.Contract == nil ||
+			!slices.ContainsFunc(rev.Contract.Configurations, func(c contract.Configuration) bool { return c.Name == name }) {
+			continue
+		}
+		doc, to, ok := q.configurationSchema(rev, name)
+		if !ok {
+			return nil, "", false
+		}
+		return doc, q.family(to), true
+	}
+	return nil, "", false
 }
 
 // claimed is the offering revision configuration name of rev claims and
@@ -442,7 +453,7 @@ func BoxRuns(runs []BackupRun, service, env string, configurations ...string) []
 
 // ValueStrings is every string in values, a configuration's values, in key
 // order: the configuration names a box's values attach.
-func ValueStrings(values any) []string { return valueStrings(values) }
+func ValueStrings(values any) []string { return prereq.ValueStrings(values) }
 
 // claimPrefix is how the resource name of the claim of service's
 // configuration in env starts (delivery.ResourceName): a DNS label.

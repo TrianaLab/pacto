@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // blankBody is the blank contract below service.
@@ -418,7 +419,7 @@ func (p *planner) completeCluster(declared *contract.Contract, planned map[strin
 		p.next("%s is from an earlier read: delete it and run again to record what the cluster shows now", contract.InferredRecordFile)
 		return nil
 	}
-	p.found("Pacto completed %d values from the cluster in %s (read %s)", n, contract.InferredRecordFile, rec.Inputs.Cluster.AsOf)
+	p.found("Pacto completed %s from the cluster in %s (read %s)", words.Count(n, "value", "values"), contract.InferredRecordFile, rec.Inputs.Cluster.AsOf)
 	return nil
 }
 
@@ -982,12 +983,13 @@ func joinInts(ns []int) string {
 
 // OwnerHint says what is wrong with team as owner.team, "" when nothing is.
 // owner.team is the team's bare name, such as billing, usually the team label
-// on its workloads; a team/ or teams/ prefix only repeats that it is a team.
+// on its workloads; a team prefix or suffix only repeats that it is a team, and
+// Pacto reads the team in contract.TeamName's one form (RC38), so the hint names
+// that form, never a second reading of its own.
 func OwnerHint(team string) string {
-	for _, prefix := range []string{"team/", "teams/"} {
-		if rest, ok := strings.CutPrefix(strings.ToLower(team), prefix); ok && rest != "" {
-			return fmt.Sprintf("owner %q starts with %s: owner.team is the team's bare name, so write %q", team, prefix, team[len(prefix):])
-		}
+	name := contract.TeamName(team)
+	if name == "" || contract.InTeamForm(team) {
+		return ""
 	}
-	return ""
+	return fmt.Sprintf("owner %q repeats that it is a team: owner.team is the team's bare name, so write %q", team, name)
 }

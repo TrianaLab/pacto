@@ -183,7 +183,7 @@ func TestUnknownClusterInMultiClusterSnapshotIsPartial(t *testing.T) {
 		t.Errorf("the clusterless source is %s, want partial", got)
 	}
 	lims := limitationsWith(snap, LimitationClusterUnknown)
-	if len(lims) != 1 || lims[0].Source != "file" || !strings.Contains(lims[0].Message, "1 targets") {
+	if len(lims) != 1 || lims[0].Source != "file" || !strings.Contains(lims[0].Message, "1 target") {
 		t.Errorf("CLUSTER_UNKNOWN = %+v", lims)
 	}
 	if snap.Completeness != CompletenessPartial {

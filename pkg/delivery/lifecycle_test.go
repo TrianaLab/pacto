@@ -229,6 +229,8 @@ func TestAdmitPrincipal(t *testing.T) {
 		{"agent names the controller", as(&Principal{User: policy.ControllerUser}), ClassAgent, "NotAPerson:"},
 		{"agent with person", as(&Principal{User: "dana"}), ClassAgent, ""},
 		{"agent blank user", as(&Principal{User: "  "}), ClassAgent, "NoPrincipal:"},
+		{"agent names a placeholder", as(&Principal{User: "<ask the person>"}), ClassAgent, "NoPrincipal:"},
+		{"agent names an angle placeholder", as(&Principal{User: "<their username>"}), ClassAgent, "NoPrincipal:"},
 		{"agent self in another case", as(&Principal{User: " BOT"}), ClassAgent, "SelfPrincipal:"},
 		{"agent names a system user", as(&Principal{User: "system:kube-scheduler"}), ClassAgent, "NotAPerson:"},
 		{"agent names anonymous", as(&Principal{User: " system:anonymous"}), ClassAgent, "NotAPerson:"},
@@ -534,5 +536,15 @@ func TestApprovalGateRefusesAuthorAndAuthorAliases(t *testing.T) {
 	}
 	if samePerson("oidc:", "corp:") {
 		t.Error("two bare prefixes name nobody")
+	}
+}
+
+// A freeze no person asked for names no actor in its reason.
+func TestByActorNamesNobodyWhenUnasked(t *testing.T) {
+	if got := byActor(OperationSpec{}); got != "" {
+		t.Errorf("byActor = %q", got)
+	}
+	if got := byActor(OperationSpec{Actor: Actor{User: "dana"}}); got != " by dana" {
+		t.Errorf("byActor = %q", got)
 	}
 }

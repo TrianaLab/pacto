@@ -4,7 +4,7 @@
 // journey literal, so a renamed test here fails the matrix.
 import { type Page, type Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { test, expect, open, view, api, settled, fx, inMore, publishes, acceptGates } from './lib';
+import { test, expect, open, view, api, settled, fx, inMore, publishes, acceptGates, signInAgain } from './lib';
 
 const dlg = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const closes = async (page: Page) => { await dlg(page).locator('[data-dclose]').last().click(); await expect(page.locator('[role=dialog]:visible, dialog[open]')).toHaveCount(0); };
@@ -103,10 +103,10 @@ test.describe('CRUD: offerings and golden paths', () => {
     // the kernel deletes it only when it reads everything that uses it: the demo's fleet is read in part (a pending
     // cluster), so it refuses with its code and publishes nothing; with every use read, the delete publishes
     // the plan's answer: Publish enabled once planned, or the refusal with its code (a disabled Publish while it plans is neither)
-    const pub = d.locator(`[data-act-del="mgp:${GP}"]:enabled`), refused = d.locator('[data-refusal]');
+    const pub = d.locator('[data-cf-publish]:enabled'), refused = d.locator('[data-tri="Problem"][data-code]');
     await expect(pub.or(refused).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
-    if (!(await refused.count())) { await pub.click(); await publishes(page, d.locator('[data-del-confirm]')); await expect(d.locator('[role=status]').last()).toContainText(/is published|Saved .* as a draft/, { timeout: 15_000 }); }
-    else { await expect(d.locator('[data-refusal]').first(), 'the refusal keeps its code for tools, never as text').toHaveAttribute('data-code', /GoldenPathInUse|BlockInUse/); await closes(page); }
+    if (!(await refused.count())) { await publishes(page, pub); await expect(d.locator('[role=status]').last()).toContainText(/is published|Saved .* as a draft/, { timeout: 15_000 }); }
+    else { await expect(refused.first(), 'the refusal keeps its code for tools, never as text').toHaveAttribute('data-code', /GoldenPathInUse|BlockInUse/); await closes(page); }
   });
 });
 
@@ -122,10 +122,11 @@ test.describe('CRUD: interfaces and adapters', () => {
     const d = dlg(page);
     await expect(d).toContainText(`Import an ${kind}`);
     await expect(d).toContainText(`Import an ${kind}`);
-    await expect(d.locator('[data-icplan]'), 'nothing to plan before a reference').toBeDisabled();
+    // R5-04 (RC50): the import plans and publishes through the one Review and publish (ChangeFlow)
+    await expect(d.locator('[data-cf-review]'), 'nothing to plan before a reference').toBeDisabled();
     await d.locator('[data-icref]').fill(`ghcr.io/acme/e2e/${kind}s/postgresql@sha256:${'a'.repeat(64)}`);
-    await d.locator('[data-icplan]').click();
-    await expect(d.locator('[data-icpub]').or(d.locator('[data-refusal], [role=alert][data-code]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await d.locator('[data-cf-review]').click();
+    await expect(d.locator('[data-cf-verdict]').or(d.locator('[data-tri="Problem"][data-code]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await expect(d, 'the CLI path is the same plan').toContainText(`pacto block plan ${kind}/<name> --start import:ghcr.io/acme/e2e/`);
     await closes(page);
   };
@@ -140,6 +141,8 @@ test.describe('CRUD: interfaces and adapters', () => {
   for (const [kind, hash] of [['interface', '#/build/offer/postgresql?tab=built'], ['adapter', '#/build/offer/postgresql?tab=built']] as const) {
     test(`[UC-INTERFACES] happy: Edit on an ${kind} plans its next version with the new summary`, async ({ page }) => {
       await open(page, hash, { as: 'pat' });
+      // R18-17: an adapter's owner and lifecycle sit in its row's detail
+      if (kind === 'adapter') await view(page).locator('[data-impl-adapters] details > summary').first().click();
       await view(page).locator(`[data-owedit^="${kind}:"]`).first().click();
       const d = dlg(page);
       await expect(d).toContainText('Change owner');
@@ -151,6 +154,7 @@ test.describe('CRUD: interfaces and adapters', () => {
     });
     test(`[UC-INTERFACES] edge: Delete on an ${kind} names what uses it before anything publishes`, async ({ page }) => {
       await open(page, hash, { as: 'pat' });
+      if (kind === 'adapter') await view(page).locator('[data-impl-adapters] details > summary').first().click();
       await view(page).locator(`[data-canon="${kind}"] button[aria-label^="More actions"]`).first().click();
       // the menu holds the lifecycle ends and the way to the audit trail
       await expect(page.locator(`[data-del^="retire-${kind}:"]:visible`), `Retire ${kind} is in the menu`).toHaveCount(1);
@@ -159,9 +163,9 @@ test.describe('CRUD: interfaces and adapters', () => {
       const d = dlg(page);
       await expect(d).toContainText(`Delete ${kind}`);
       await expect(d, 'the impact names what uses it').toContainText(kind === 'interface' ? 'Offerings and adapters that use it' : 'Offerings that bind it');
-      const pub = d.locator(`[data-act-del^="${kind}:"]:enabled`);
-      await expect(pub.or(d.locator('[data-refusal]')).first(), 'the reviewed plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
-      if (!(await pub.count())) await expect(d.locator('[data-refusal]').first()).toHaveAttribute('data-code', /BlockInUse|ArgumentInvalid|RegistryUnreadable/);
+      const pub = d.locator('[data-cf-publish]:enabled'), refused = d.locator('[data-tri="Problem"][data-code]');
+      await expect(pub.or(refused).first(), 'the reviewed plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+      if (!(await pub.count())) await expect(refused.first()).toHaveAttribute('data-code', /BlockInUse|ArgumentInvalid|RegistryUnreadable/);
       await closes(page);
     });
   }
@@ -335,11 +339,11 @@ test.describe('CRUD: settings rows', () => {
     await open(page, '#/settings/agents', { as: 'pat' });
     const row = view(page).locator('li.src-i').filter({ has: page.locator('b', { hasText: /^read-only$/ }) });
     await row.locator('button[aria-label="More actions"]').click();
-    await page.locator('[data-del="agent-id:read-only|agent:copilot@northwind.example"]:visible').click();
+    await page.locator('[data-del="agent-id:read-only|agent:copilot@example.com"]:visible').click();
     const dlg = page.getByRole('dialog');
     await expect(dlg, 'the impact says the other identities keep the scope').toContainText('the other identities keep them');
     await expect(dlg.locator('.callout.err'), 'the kernel plans the narrowed grant').toHaveCount(0);
-    await expect(dlg.getByRole('button', { name: 'Confirm: revoke copilot@northwind.example', exact: true }), 'a person requests it once planned (Check, Confirm, Sign and Done)').toBeEnabled({ timeout: 15_000 });
+    await expect(dlg.getByRole('button', { name: 'Confirm: revoke copilot@example.com', exact: true }), 'a person requests it once planned (Check, Confirm, Sign and Done)').toBeEnabled({ timeout: 15_000 });
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
   const badges = async (page: Page, v: string) => {
@@ -349,11 +353,13 @@ test.describe('CRUD: settings rows', () => {
     await expect(view(page).locator('#set-pend'), 'the change waits in the pending card').toContainText('dashboard.badges');
   };
   const previews = async (page: Page, has: string, hasNot?: string) => {
-    await view(page).locator('#set-pend').getByRole('button', { name: 'Preview the impact' }).click();
-    const p = view(page).locator('.set-plan');
-    await expect(p.locator('.ferr'), 'the kernel planned it with no refusal').toHaveCount(0, { timeout: 15_000 });
-    await expect(p, 'the plan names the key it changes').toContainText('dashboard.badges', { timeout: 15_000 });
-    await p.locator('summary').filter({ hasText: 'Code' }).click();
+    // R5-04 (RC50): the settings change opens the one Review and publish (ChangeFlow)
+    await view(page).locator('#set-pend [data-cf-review]').click();
+    const p = view(page).locator('#set-pend');
+    await expect(p.locator('[data-cf-verdict]'), 'the kernel planned it').toBeVisible({ timeout: 15_000 });
+    await expect(p.locator('[data-tri="Problem"]'), 'the kernel planned it with no refusal').toHaveCount(0);
+    await expect(p.locator('.cf-sents'), 'the review names the key it changes').toContainText('dashboard.badges');
+    await p.locator('summary').filter({ hasText: 'Show the change' }).click();
     await expect(p.locator('pre.code')).toContainText(has);
     if (hasNot) await expect(p.locator('pre.code')).not.toContainText(hasNot);
     return p;
@@ -361,9 +367,9 @@ test.describe('CRUD: settings rows', () => {
   test('[UC-REPO-BADGE] happy: adding a service to Public badges plans the settings version and confirms before it publishes', async ({ page }) => {
     await badges(page, `service:${SVC}`);
     const p = await previews(page, `service:${SVC}`);
-    await p.getByRole('button', { name: /^(Apply the change|Send for approval)$/ }).click();
-    await expect(p.getByRole('button', { name: 'Confirm and publish', exact: true }), 'publishing asks once more').toBeVisible();
-    await p.getByRole('button', { name: 'Cancel' }).click();
+    await expect(p.locator('[data-cf-signs]'), 'publishing asks for a fresh sign-in').toBeVisible();
+    await expect(p.locator('[data-cf-publish]'), 'the reviewed plan can be published').toBeEnabled();
+    await p.locator('[data-cf-keep]').click();
   });
   test('[UC-REPO-BADGE] edge: changing Public badges plans the new list', async ({ page }) => {
     await badges(page, `service:${SVC}`);
@@ -375,6 +381,7 @@ test.describe('CRUD: settings rows', () => {
     const f = view(page).locator('#set-dashboard-badges');
     await f.fill('team:payments'); await f.blur();
     await previews(page, 'team:payments', `service:${SVC}`);
+    await view(page).locator('#set-pend [data-cf-keep]').click();
     await view(page).locator('[data-setdiscard]').click();
     await expect(view(page).locator('#set-pend'), 'Discard leaves the settings as published').toHaveCount(0);
   });
@@ -388,8 +395,9 @@ test.describe('CRUD: data sources and producers', () => {
     await expect(view(page).locator('h1')).toHaveText(`Edit ${SRC}`);
     await view(page).locator('[data-next]').click();
     await expect(view(page).locator('[role=alert]'), 'the kernel planned it with no refusal').toHaveCount(0, { timeout: 15_000 });
-    await expect(view(page).locator('[data-srcpub]'), 'the reviewed plan can be published').toBeVisible({ timeout: 15_000 });
-    await view(page).getByRole('link', { name: 'Back' }).click();
+    await expect(view(page).locator('[data-cf-publish]'), 'the reviewed plan can be published').toBeVisible({ timeout: 15_000 });
+    // R6-12: the one review's way back is Keep editing
+    await view(page).locator('[data-cf-keep]').click();
     await expect(view(page).locator('[data-next]')).toBeVisible();
   });
   test('[UC-CONNECT-SOURCE] edge: Disconnect plans the delete and shows what only the source showed becomes unknown', async ({ page }) => {
@@ -402,15 +410,16 @@ test.describe('CRUD: data sources and producers', () => {
     await expect(d.locator('[data-refusal]').or(d.getByRole('button', { name: /^Request: disconnect$/ })).first()).toBeVisible({ timeout: 15_000 });
     await closes(page);
   });
-  const producers = async (page: Page) => { await open(page, '#/sources?focus=src:crossplane', { as: 'pat' }); await expect(view(page).locator('[data-predit]').first()).toBeVisible({ timeout: 15_000 }); };
+  const producers = async (page: Page) => { await open(page, '#/build/catalog?open=producers', { as: 'pat' }); /* round 7: the producers live in Build > The catalog */ await expect(view(page).locator('[data-predit]').first()).toBeVisible({ timeout: 15_000 }); };
   test('[UC-CONNECT-SOURCE] happy: the producers Pacto installs list with their reference', async ({ page }) => {
     await producers(page);
     // the digest is a machine string: it stays out of the copy, in the version's title (#600 M16 phase 4)
     await expect(view(page).locator('.prod-l2 .t1 .mono').first(), 'each producer names its pinned reference').toHaveAttribute('title', /sha256:/);
-    // the inspector connects another Crossplane, as every source inspector does
-    await expect(view(page).getByRole('link', { name: 'Connect another' })).toHaveAttribute('href', /kind=crossplane/);
     // each producer per cluster, as the install detail reads it
     await expect(view(page).locator('.prod-cl').first(), 'each producer per cluster').toContainText(/: (healthy|missing, needed|not read)/, { timeout: 15_000 });
+    // the Crossplane inspector in Data sources connects another Crossplane, as every source inspector does
+    await open(page, '#/sources?focus=src:crossplane', { as: 'pat' });
+    await expect(view(page).getByRole('link', { name: 'Connect another' })).toHaveAttribute('href', /kind=crossplane/);
   });
   test('[UC-CONNECT-SOURCE] happy: Install a producer plans its declaration before it publishes', async ({ page }) => {
     await producers(page);
@@ -418,8 +427,8 @@ test.describe('CRUD: data sources and producers', () => {
     const f = view(page).locator('.prod-inst');
     await expect(f.locator('[data-pic]').first(), 'the hub is checked first').toBeChecked();
     await f.locator('[data-pi="ref"]').fill('xpkg.upbound.io/upbound/provider-gcp:v1.0.0@sha256:' + 'a'.repeat(64));
-    await f.locator('[data-pigo]').click();
-    await expect(f.locator('[data-prpub]').or(f.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await f.locator('[data-cf-review]').click();
+    await expect(f.locator('[data-cf-publish]').or(f.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
   });
   test('[UC-CONNECT-SOURCE] edge: the cloud identity shows the generated policy and its ProviderConfig per cluster', async ({ page }) => {
     await producers(page);
@@ -438,8 +447,8 @@ test.describe('CRUD: data sources and producers', () => {
     // the native select stays the value holder behind the themed dropdown (kit/post.ts enhanceSelects)
     const type = d.locator('[data-prf="type"]');
     await type.selectOption((await type.inputValue()) === 'chart' ? 'provider' : 'chart', { force: true });
-    await d.locator('[data-prplan]').click();
-    await expect(d.locator('[data-prpub]').or(d.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await d.locator('[data-cf-review]').click();
+    await expect(d.locator('[data-cf-publish]').or(d.locator('[role=alert]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await closes(page);
   });
   test('[UC-CONNECT-SOURCE] edge: a cluster of a producer opens what installing it there takes, and a missing one installs', async ({ page }) => {
@@ -458,7 +467,9 @@ test.describe('CRUD: data sources and producers', () => {
     const d = dlg(page);
     await expect(d.locator('h2')).toContainText('Upgrade provider-aws from v');
     await expect(d.getByLabel('New package, by reference'), 'the package as published, by digest').toHaveValue(/@sha256:/);
-    await expect(d.locator('[data-prpub]').or(d.locator('[data-refusal]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    // a form never opens on a refusal before the person types: the published package plans clean
+    await expect(d.locator('[data-cf-publish]'), 'the plan of the package as published').toBeEnabled({ timeout: 15_000 });
+    await expect(d.locator('[data-tri="Problem"]'), 'no refusal before any input').toHaveCount(0);
     await closes(page);
   });
   test('[UC-CONNECT-SOURCE] edge: Delete producer plans the delete and names the offerings that render through it', async ({ page }) => {
@@ -467,7 +478,7 @@ test.describe('CRUD: data sources and producers', () => {
     const d = dlg(page);
     await expect(d).toContainText('Delete producer cloudnative-pg');
     await expect(d, 'the impact names what uses it').toContainText('What uses it');
-    await expect(d.locator('[data-act-del]').or(d.locator('[data-refusal]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
+    await expect(d.locator('[data-cf-publish]').or(d.locator('[data-tri="Problem"][data-code]')).first(), 'the plan, or the refusal with its code').toBeVisible({ timeout: 15_000 });
     await closes(page);
   });
 });
@@ -513,19 +524,27 @@ test.describe('CRUD: adoption (Data sources, Touched by Pacto)', () => {
 });
 
 test.describe('CRUD: clusters and members', () => {
-  // one member lifecycle on the cluster page and the Data sources zoom alike (#600 M15l)
-  for (const at of ['#/clusters/eu-prod', '#/sources?focus=src:cl:eu-prod']) {
-    // the hub approves pending members only: a joined member waits for Approve again once its key rotates (#600 M15s)
-    test(`[UC-ADD-CLUSTER] edge: Re-approve on a joined member is disabled and says when it asks again (${at})`, async ({ page }) => {
+  // one member lifecycle, on the cluster page, its one home (R4-33, RC37): the Data sources zoom links there
+  test('[UC-ADD-CLUSTER] edge: the Data sources zoom of a member links to its page, the one home of its lifecycle', async ({ page }) => {
+    await open(page, '#/sources?focus=src:cl:eu-prod', { as: 'pat' });
+    await expect(view(page).locator('[data-clact]'), 'no second set of member actions').toHaveCount(0);
+    await view(page).locator('[data-cluster-home="eu-prod"]').click();
+    await expect(page).toHaveURL(/#\/clusters\/eu-prod/);
+    await expect(view(page).locator('[data-clnoapprove]')).toContainText('When its key rotates');
+  });
+  for (const at of ['#/clusters/eu-prod']) {
+    // the hub approves pending members only: a joined member waits for Approve again once its key rotates (#600 M15s);
+    // R11-16 (RC02): an approval that does not apply to the member's state is not drawn, never a disabled Re-approve
+    test(`[UC-ADD-CLUSTER] edge: a joined member offers no Re-approve and says when it asks again (${at})`, async ({ page }) => {
       await open(page, at, { as: 'pat' }); // team platform approves members (flow audit C1)
-      const re = view(page).locator('[data-clact="approve"]');
-      await expect(re).toHaveText('Re-approve');
-      await expect(re, 'nothing to sign while its key is the approved one').toBeDisabled();
+      await expect(view(page).locator('[data-clact="approve"]'), 'nothing to sign while its key is the approved one').toHaveCount(0);
       await expect(view(page).locator('[data-clnoapprove]')).toContainText('When its key rotates');
     });
     test(`[UC-ADD-CLUSTER] edge: Remove from the fleet on a member plans the cluster-member delete (${at})`, async ({ page }) => {
       await open(page, at, { as: 'pat' });
-      await view(page).locator('[data-clact="remove"] [data-del]').click();
+      // R13-22 (RC63): the removal sits under the header's More, never in its lead
+      await expect(view(page).locator('[data-clact="remove"]')).toHaveCount(0);
+      await inMore(page, '[data-del="cluster:eu-prod"]');
       await expect(dlg(page)).toContainText('Remove eu-prod from the fleet');
       await closes(page);
     });
@@ -543,7 +562,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     const f = (await env(page, STAGING)).locator('[data-led-off]');
     await f.fill(`demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`); await f.blur();
     const r = await review(page);
-    await expect(r, 'the change names the new offering').toContainText(`runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`);
+    await expect(r, 'the change names the new offering').toContainText(`runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(12)}`); // a digest reads by its first 12 characters in a sentence
     await noProblem(r);
     await discard(page);
   });
@@ -593,7 +612,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     // the create mode is the guided form of the shared draft: Add to draft, then the one Review and publish (#600 M16 phase 9)
     await view(page).locator('[data-envc-add]').click();
     const r = await review(page);
-    await expect(r, 'the draft names the new environment and its offering').toContainText(`preview-e2e runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(64)}`);
+    await expect(r, 'the draft names the new environment and its offering').toContainText(`preview-e2e runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(12)}`); // a digest reads by its first 12 characters in a sentence
     await noProblem(r);
     await expect(r.locator('[data-cf-publish]'), 'the reviewed plan can be sent').toBeEnabled({ timeout: 15_000 });
     await discard(page);
@@ -614,7 +633,8 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     await discard(page);
   });
   test('[UC-ENVIRONMENTS] edge: one New ladder action and one name per gate type on the Build map', async ({ page }) => {
-    await open(page, '#/build/advanced');
+    // the list is paged (audit r3 W31), so Find a block narrows it to the gate
+    await open(page, '#/build/advanced?lq=rollout');
     await expect(view(page), 'the list names a gate as every surface does').toContainText('Progressive rollout (waves and error budget)');
     await open(page, '#/build/path', { as: 'pat' });
     await view(page).locator('[data-mnewl]').click();
@@ -751,8 +771,8 @@ test.describe('CRUD: declaration drafts', () => {
     await expect(e, 'the draft is marked for editing').toHaveAttribute('aria-pressed', 'true');
     await expect(view(page), 'Declare supersedes the edited draft').toContainText('Declare saves a new draft that supersedes draft-3');
     await view(page).locator('[data-declare-fold] [data-declare]').click();
-    await page.getByRole('dialog').locator('[data-declare-save]').click({ timeout: 8000 });
-    await expect(page.getByRole('dialog').getByRole('status'), 'the new draft supersedes the one edited').toContainText(/supersedes draft-3|stays open/, { timeout: 15_000 });
+    await publishes(page, page.getByRole('dialog').locator('[data-cf-publish]'));
+    await expect(page.getByRole('dialog').locator('[data-cf-result]'), 'the new draft supersedes the one edited').toContainText(/supersedes draft-3|stays open/, { timeout: 15_000 });
   });
 });
 
@@ -785,14 +805,16 @@ test.describe('CRUD: saved Audit log views', () => {
     await expect(nav.locator('a.chip').first()).toHaveText('Promotions e2e');
   });
   test('[UC-AUDIT] edge: saving over a view of the same name with other filters asks before it replaces it', async ({ page }) => {
-    await saveView(page);
+    const first = (await (await saveView(page)).locator('a.chip').first().innerText()).trim();
     await open(page, '#/audit?act=promoted&q=e2e-other');
-    await view(page).locator('[data-aud-save]').click();
+    // R6-40: the offered name keeps every filter, so another set of filters is saved under the same name only when typed
+    const same = async () => { await view(page).locator('[data-aud-name]').fill(first); await view(page).locator('[data-aud-save]').click(); };
+    await same();
     const d = dlg(page);
     await expect(d, 'it asks first').toContainText('A saved view with this name keeps other filters');
-    await d.locator('[data-dclose]').click();
+    await d.locator('[data-dclose]').last().click(); // the foot's Close (the header's ✕ closes too)
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pacto-audit-views') || '[]')[0]?.h), 'Cancel keeps the saved view').not.toContain('e2e-other');
-    await view(page).locator('[data-aud-save]').click();
+    await same();
     await dlg(page).locator('[data-savedover]').click();
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('pacto-audit-views') || '[]')[0]?.h), { message: 'Replace keeps these filters' }).toContain('e2e-other');
   });
@@ -822,7 +844,7 @@ test.describe('CRUD: signed records (audit entries and evidence)', () => {
     await settled(page);
     // a service of another team reads its owner line and asks instead (#600 M16 phase 4): its owner deprecates it
     const owned = view(page).locator('.owner-line');
-    if (await owned.count()) { await expect(owned).toContainText('Your changes go to them as drafts they review'); await expect(view(page).locator('.ph-line [data-ask]')).toBeVisible(); return; }
+    if (await owned.count()) { await expect(owned).toContainText('Your changes go to them as drafts they review'); await view(page).locator('.ph-more > button').click(); await expect(page.locator('[data-del-ask]').filter({ visible: true }).first(), 'R13-22: the ask sits under More').toBeVisible(); return; }
     await view(page).locator('[data-del^="deprecate:"]').or(view(page).locator('button[aria-label="More actions"]')).first().click();
     if (await page.locator('body > .ovm-l, main .view.on .ovm-l').filter({ visible: true }).count()) await page.locator('[data-del^="deprecate:"]').filter({ visible: true }).first().click();
     await expect(dlg(page), 'the deprecation plans first').toContainText('Deprecate service');
@@ -859,7 +881,7 @@ const excPublished = async (page: Page, text: string | RegExp) => {
   await d.locator('[data-cf-review]').click();
   await planShows(d, text);
   await publishes(page, d.locator('[data-cf-publish]'));
-  await expect(d.locator('[data-cf-result]'), 'the record is published or saved as a draft its owner accepts').toContainText(/Saved .* as a draft|is published/, { timeout: 15_000 });
+  await expect(d.locator('[data-cf-result]'), 'the record is published or saved as a draft its owner accepts').toHaveAttribute('data-cf-result', /^(Published|Needs a second signature)$/, { timeout: 15_000 }); // R6-27: the result names the exception in its own words
 };
 test.describe('CRUD: vulnerability exceptions', () => {
   test('[UC-SECURITY-LENS] happy: Add an exception plans the record until a day and publishes it by its intent digest', async ({ page }) => {
@@ -927,7 +949,7 @@ const vexDownloads = async (page: Page, text: RegExp) => {
   expect(dl.suggestedFilename()).toBe('cve-2026-48213.openvex.json');
   const body = await readFile(await dl.path(), 'utf8');
   expect(body, 'the document names the advisory and the status').toMatch(text);
-  await expect(d.locator('[role=status]').filter({ hasText: 'pacto ci scan attaches it' })).toBeVisible();
+  await expect(d.locator('[role=status]').filter({ hasText: 'the next CI scan attaches it' })).toBeVisible();
 };
 test.describe('CRUD: VEX statements', () => {
   test('[UC-SECURITY-LENS] happy: Download a VEX document saves the vex/ document pacto ci scan attaches', async ({ page }) => {
@@ -940,8 +962,8 @@ test.describe('CRUD: VEX statements', () => {
   test('[UC-SECURITY-LENS] happy: the VEX statements in force name their status and justification', async ({ page }) => {
     await open(page, VEXP);
     const row = excDrawer(page).locator('[data-vexrow="payments-ledger"]').first();
-    await expect(row, 'payments-ledger carries its owner\'s statement').toContainText('notAffected');
-    await expect(row).toContainText('vulnerable_code_not_in_execute_path');
+    await expect(row, 'payments-ledger carries its owner\'s statement').toContainText('not affected');
+    await expect(row).toContainText('vulnerable code not in execute path');
   });
   test('[UC-SECURITY-LENS] edge: Download a new status saves a newer statement that supersedes the last', async ({ page }) => {
     await open(page, VEXP);

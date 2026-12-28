@@ -29,3 +29,23 @@ func AutoPromoteHold(spec StageSpec, status StageStatus) string {
 	}
 	return ""
 }
+
+// Takes is how a Stage takes a newly published version, the one answer every
+// surface words (StageRow.Takes): "gitops" on an observe Stage, where GitOps
+// delivers and Pacto only plans; "person" when a person approves each promote
+// (a level below auto-nonbreaking, or spec.approval.always); "nonbreaking"
+// when the promoter moves a change that breaks no consumer on its own and a
+// person approves any other; "own" when it moves every change whose gates
+// pass. A freeze, pause or auto-hold stops the Stage for now and is reported
+// on its own (StageRow.State); AutoPromoteHold says why it waits right now.
+func Takes(spec StageSpec, status StageStatus) string {
+	switch level := CurrentLevel(spec, status); {
+	case level == LevelObserve:
+		return "gitops"
+	case !level.Automatic() || spec.Approval.Always:
+		return "person"
+	case level == LevelAutoNonBreaking:
+		return "nonbreaking"
+	}
+	return "own"
+}

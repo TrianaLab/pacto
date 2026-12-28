@@ -88,6 +88,12 @@ const check = (deep = false) => {
     for (const [k, v] of count('g.iso-n > use')) if (v.length > 1) out.push(`entity ${k} is drawn as ${v.length} models`);
     for (const [k, v] of count('g.iso-n > .pl, g.iso-sign', true)) if (v.length > 1) out.push(`entity ${k} is named ${v.length} times: ${v.map((t) => `"${t}"`).join(', ')}`);
   }
+  // R5-24 (RC39), the overlay rule for controls: every visible control of a page header and of a drawing's own tools (the
+  // builder's Done and Code, a page's actions, Full screen and its exit) lies inside the window, never cut at its edge by a
+  // long name or pushed below the fold of a full-screen drawing
+  for (const c of document.querySelectorAll('.cb-head :is(button, a.btn), .ph-actions :is(button, a.btn), #map-fs, .iso-ui :is(button, a.btn)')) { if (!vis(c)) continue;
+    const r = c.getBoundingClientRect(); if (r.width < 2) continue;
+    if (r.left < -1 || r.right > innerWidth + 1 || (c.id === 'map-fs' && document.body.classList.contains('fs') && (r.top < 0 || r.bottom > innerHeight + 1))) out.push(`control "${(c.textContent || c.getAttribute('aria-label') || '').trim().slice(0, 40)}" (${desc(c)}) is outside the window`); }
   st.remove(); window.scrollTo(0, 0); return out;
 };
 // coverGeo(): a copy of the first signpost laid over a model other than its own (the self-check of the two class checks)

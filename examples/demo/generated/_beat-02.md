@@ -5,7 +5,7 @@ pacto fleet search --local examples/demo/bundles --target-state examples/demo/fl
 ```
 
 ```console
-46 of 46 service(s):
+45 of 45 service(s):
   analytics-pipeline           NotEvaluated owner=data-platform  domain=-            offering=-            revs=2 targets=0
   api-gateway                  NotEvaluated owner=platform-foundations domain=platform     offering=-            revs=4 targets=0
   audit-log                    Compliant    owner=platform-foundations-security domain=platform     offering=-            revs=2 targets=1
@@ -13,7 +13,7 @@ pacto fleet search --local examples/demo/bundles --target-state examples/demo/fl
   campaign-service             NotEvaluated owner=growth-team    domain=loyalty      offering=-            revs=3 targets=0
   carrier-gateway              NotEvaluated owner=logistics-team domain=fulfillment  offering=-            revs=3 targets=0
   catalog-service              Invalid      owner=catalog-team   domain=commerce     offering=-            revs=5 targets=0
-  checkout-api                 Compliant    owner=checkout-team  domain=-            offering=-            revs=1 targets=1
+  checkout-api                 Compliant    owner=checkout       domain=-            offering=-            revs=2 targets=1
   email-provider               NotEvaluated owner=-              domain=messaging    offering=-            revs=2 targets=0
   event-bus                    NotEvaluated owner=data-platform  domain=platform     offering=messaging    revs=4 targets=0
   experiment-service           NotEvaluated owner=growth-team    domain=analytics    offering=-            revs=2 targets=0
@@ -21,12 +21,12 @@ pacto fleet search --local examples/demo/bundles --target-state examples/demo/fl
   fraud-service                Compliant    owner=payments       domain=payments     offering=-            revs=3 targets=1
   frontend                     NotEvaluated owner=frontend-team  domain=commerce     offering=-            revs=2 targets=0
   fulfillment-service          NotEvaluated owner=logistics-team domain=fulfillment  offering=-            revs=3 targets=0
-  gift-cards                   Unknown      owner=checkout       domain=commerce     offering=-            revs=1 targets=1
+  gift-cards                   Unknown      owner=checkout       domain=commerce     offering=-            revs=1 target=1
   http-service                 NotEvaluated owner=platform       domain=-            offering=-            revs=3 targets=0 golden path
   inventory-service            NotEvaluated owner=catalog-team   domain=fulfillment  offering=-            revs=4 targets=0
-  ledger-sync                  Compliant    owner=ledger-team    domain=-            offering=-            revs=1 targets=1
+  ledger-sync                  Compliant    owner=ledger-team    domain=-            offering=-            revs=1 target=1
   loyalty-service              NotEvaluated owner=growth-team    domain=loyalty      offering=-            revs=3 targets=0
-  newsletter-service           NotEvaluated owner=-              domain=-            offering=-            revs=1 targets=0 (name inferred from chart/Chart.yaml:2)
+  newsletter-service           NotEvaluated owner=-              domain=-            offering=-            revs=1 target=0 (name inferred from chart/Chart.yaml:2)
   notification-worker          Unknown      owner=commerce-team  domain=messaging    offering=-            revs=2 targets=1
   orders-service               NonCompliant owner=commerce-team  domain=commerce     offering=-            revs=4 targets=2
   pacto-demo                   NotEvaluated owner=platform-foundations domain=platform     offering=-            revs=2 targets=0
@@ -41,15 +41,14 @@ pacto fleet search --local examples/demo/bundles --target-state examples/demo/fl
   pricing-service              NotEvaluated owner=catalog-team   domain=pricing      offering=-            revs=3 targets=0
   recommendations              NotEvaluated owner=growth-team    domain=search       offering=-            revs=3 targets=0
   redis                        NotEvaluated owner=infra-data     domain=platform     offering=redis        revs=3 targets=0
-  refunds-worker               NotEvaluated owner=payments-ops   domain=payments     offering=-            revs=1 targets=0
+  refunds-worker               NotEvaluated owner=payments-ops   domain=payments     offering=-            revs=1 target=0
   reporting-api                NotEvaluated owner=data-platform  domain=analytics    offering=-            revs=2 targets=0
   returns-service              Invalid      owner=logistics-team domain=fulfillment  offering=-            revs=4 targets=0
   search-indexer               NotEvaluated owner=catalog-team   domain=search       offering=-            revs=2 targets=0
   shipping-rates               NotEvaluated owner=logistics-team domain=fulfillment  offering=-            revs=4 targets=0
   storefront-web               Invalid      owner=frontend-team  domain=commerce     offering=-            revs=7 targets=2
-  stripe-api                   NotEvaluated owner=payments       domain=payments     offering=-            revs=3 targets=0
   support-assistant            NotEvaluated owner=support-team   domain=support      offering=-            revs=2 targets=0
-  support-portal               Compliant    owner=support-team   domain=-            offering=-            revs=1 targets=1
+  support-portal               Compliant    owner=support-team   domain=-            offering=-            revs=1 target=1
   ticketing-service            NonCompliant owner=support-team   domain=support      offering=-            revs=4 targets=1
   warehouse-scanner            Invalid      owner=logistics-team domain=inventory    offering=-            revs=3 targets=0
 ```

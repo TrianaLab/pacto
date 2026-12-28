@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/netguard"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ponytail: 500 per page, 10s and 16 MiB are fixed; add flags when a catalog
@@ -133,11 +134,11 @@ func (s *BackstageSource) Collect(ctx context.Context) (*fleet.Collection, error
 		col.TemplatesComplete = !capped
 		if capped {
 			col.Limitations = append(col.Limitations, fleet.Limitation{Code: fleet.LimitationSourcePartial, Source: s.id,
-				Message: fmt.Sprintf("the read stopped at %d components or %d pages", backstage.MaxCatalogEntities, maxBackstagePages)})
+				Message: fmt.Sprintf("the read stopped at %s or %s", words.Count(backstage.MaxCatalogEntities, "component", "components"), words.Count(maxBackstagePages, "page", "pages"))})
 		}
 		if trimmed > 0 {
 			col.Limitations = append(col.Limitations, fleet.Limitation{Code: fleet.LimitationSourcePartial, Source: s.id,
-				Message: fmt.Sprintf("%d components list more than %d component dependencies; the rest were left out", trimmed, backstage.MaxFactDependsOn)})
+				Message: fmt.Sprintf("%s list more than %d component dependencies; the rest were left out", words.Count(trimmed, "component", "components"), backstage.MaxFactDependsOn)})
 		}
 		fallthrough
 	default:

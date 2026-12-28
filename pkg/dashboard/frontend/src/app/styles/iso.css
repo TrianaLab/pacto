@@ -65,11 +65,11 @@
 /* a signpost: a district's or a step's name on a screen-aligned plate on a post at its front corner, with a chip (a count,
    or what runs on a step), painted after every volume; the plate zooms to its area */
 .iso-sign { cursor: zoom-in; } .iso-sign:focus-visible { outline: none; }
-.iso-sign rect { fill: var(--iso-label-bg); stroke: var(--iso-label-line); stroke-width: 1; } .iso-stems .stem { fill: none; stroke: var(--iso-label-line); stroke-width: 1.2; }
+.iso-sign rect { fill: var(--iso-label-bg); stroke: var(--iso-label-line); stroke-width: 1; } .iso-sign rect.tap { fill: transparent; stroke: none; } .iso-stems .stem { fill: none; stroke: var(--iso-label-line); stroke-width: 1.2; }
 .iso-sign text { font: var(--weight-medium) var(--iso-fs-12) var(--font-svg); fill: var(--c-text); }
 .iso-sign rect.chip { fill: var(--iso-chan); stroke: none; } .iso-sign text.chip { font-size: var(--iso-fs-105); fill: var(--c-text-2); }
-.iso-sign:is(:hover, :focus-visible) rect:not(.chip), .iso-sign.now rect:not(.chip) { stroke: var(--c-accent); stroke-width: 2; }
-.iso-sign.ahead text { fill: var(--c-text-3); } .iso-sign.s-attention rect:not(.chip) { stroke: var(--c-warn); } .iso-sign.s-breaking rect:not(.chip) { stroke: var(--c-err); }
+.iso-sign:is(:hover, :focus-visible) rect:not(.chip, .tap), .iso-sign.now rect:not(.chip, .tap) { stroke: var(--c-accent); stroke-width: 2; }
+.iso-sign.ahead text { fill: var(--c-text-3); } .iso-sign.s-attention rect:not(.chip, .tap) { stroke: var(--c-warn); } .iso-sign.s-breaking rect:not(.chip, .tap) { stroke: var(--c-err); }
 /* a plate the layout moved off a volume points back at its model */
 .iso-n .pl .ld, .iso-lds .ld { fill: none; stroke: var(--iso-label-line); stroke-width: 1; stroke-dasharray: 2 2; }
 /* delivery ladder (ladderStack, feedback 7): reached steps lit on the accent the 2D ladder uses for reached rungs, the
@@ -80,6 +80,8 @@
 .iso-p.now .qt { fill: var(--iso-plat-top-30); } .iso-p.now .ql { fill: var(--iso-plat-l-20); } .iso-p.now .qr { fill: var(--iso-plat-r-14); }
 .iso-p.now polygon { stroke: var(--c-accent); stroke-width: 1.6; }
 .iso-p.ahead { opacity: .55; } .iso-p.ahead polygon { stroke-dasharray: 4 3; }
+/* R14-05 (RC10): the one proposed pattern, dotted, apart from unknown (3 3) and ahead (4 3): a draft never reads as live */
+.iso-p.proposed polygon, .iso-n.proposed polygon, .iso-n.proposed path { stroke-dasharray: 1 3; stroke-linecap: round; }
 .iso-e.track .ch { stroke-width: 10; opacity: 1; } .iso-e.track .flw { stroke-width: 2; stroke-dasharray: none; }
 .iso-n.gate.s-breaking { --iso-top: var(--s-err-t); --iso-l: var(--s-err-l); --iso-r: var(--s-err-r); }
 .iso-p.s-attention polygon { stroke: var(--c-warn); } .iso-p.s-breaking polygon { stroke: var(--c-err); } .iso-p.s-unknown polygon { stroke: var(--c-neutral); stroke-dasharray: 3 3; }
@@ -101,7 +103,9 @@
 .iso-e { --ec: var(--c-edge); }
 .iso-e.calls { --ec: var(--c-accent); } .iso-e.called { --ec: var(--c-warn); } .iso-e.consumes { --ec: var(--c-info); }
 .iso-e.provisions { --ec: var(--c-text-3); } .iso-e.delivers { --ec: var(--c-ok); } .iso-e.breaking { --ec: var(--c-err); }
-.iso-e.provisions .flw { stroke-dasharray: 2 4; } .iso-e.consumes .flw { stroke-dasharray: 9 3 2 3; } .iso-e.other .flw { stroke-dasharray: 3 3; } /* each relation its own line, not only its colour (cold test 3 M19) */ .iso-e.inferred .flw { stroke-dasharray: 1 4; }
+.iso-e.provisions .flw { stroke-dasharray: 2 4; } .iso-e.consumes .flw { stroke-dasharray: 9 3 2 3; } .iso-e.other .flw { stroke-dasharray: 3 3; } /* each relation its own line, not only its colour (cold test 3 M19) */ .iso-e.inferred .flw { stroke-dasharray: 4 2 1 2 1 2; }
+/* R14-23 (RC40): every relation the legend lists has a line of its own, never a colour alone (iso/patterns.property.test.ts) */
+.iso-e.called .flw { stroke-dasharray: 7 2; } .iso-e.delivers .flw { stroke-dasharray: 12 3; } .iso-e.breaking .flw { stroke-dasharray: 5 2 1 2; }
 @keyframes iso-flow { to { stroke-dashoffset: -24; } }
 .iso-mk path { stroke: none; fill: var(--ec); }
 .iso-vp { display: contents; } /* the stage's drawing, inert under the open Models list */
@@ -109,6 +113,8 @@
 .iso-crumb { display: inline-flex; align-items: center; gap: var(--iso-gap-6); min-block-size: 32px; padding: 0 var(--sp-3); font-size: var(--text-sm); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-sm); color: var(--c-text-2); }
 .iso-tip { position: absolute; z-index: var(--z-float); pointer-events: none; max-inline-size: 300px; padding: var(--sp-2) var(--sp-3); background: var(--c-surface-raised); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); font-size: var(--text-xs); color: var(--c-text-2); }
 .iso-leg { position: absolute; z-index: var(--z-sticky); inset-block: var(--sp-3); inset-inline-end: var(--sp-3); inline-size: min(380px, calc(100% - 2 * var(--sp-3))); overflow: auto; padding: var(--sp-3) var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); overscroll-behavior: contain; touch-action: pan-y; user-select: text; } :has(> .iso-leg) > .zoom.iso-ui { display: none; } /* the open models list covers the right side: the zoom stack waits under it until it closes */
+/* the legend panel is at most 380px wide: its labels wrap inside it, never scroll it sideways (an inline legend keeps them whole) */
+.iso-leg .legend > li { flex: 0 1 auto; } .iso-leg .legend .legend-l { white-space: normal; }
 .iso-leg li small { color: var(--c-text-3); font-size: var(--text-2xs); }
 .iso-leg .edges .flw { animation: none; }
 .iso-leg-x { position: sticky; inset-block-start: 0; float: right; }

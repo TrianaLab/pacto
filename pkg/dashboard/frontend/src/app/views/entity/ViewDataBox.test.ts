@@ -1,6 +1,7 @@
 // A data box's page (#452 Lane M item 9; cold test 3, B3 and C7): its Backups heading says the schedule in words, and a
 // box the version running in the environment does not have yet offers no Back up now or Restore: it says which version to
 // deliver first and links to where delivery happens.
+import { servedAll } from '../../../test-served.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { mount, unmount, flushSync } from 'svelte';
@@ -21,6 +22,17 @@ const page = (backups: Record<string, unknown>, envs = ['prod'], more: Record<st
 };
 
 describe('a data box\'s page', () => {
+  // round 3 W13 (RC21): a failed run names why and the step that follows
+  it('says why a backup run failed and offers the step that follows', async () => {
+    // the failures since the newest success are served (pkg/facts databox.failedSinceSuccess, newest first: each its reason)
+    const { serveFacts, settle } = await import('../../data/facts.testkit.ts');
+    serveFacts({ 'databox.failedSinceSuccess': { total: 1, known: true, rows: ['the bucket refused the write.'], unit: 'run' }, 'databox.backupsKept': { total: 0, known: true, rows: [], unit: 'backup' } });
+    const t = page({ runs: [{ name: 'r1', status: 'failed', at: '2026-11-01T02:00:00Z', kind: 'databaseNative', reason: 'the bucket refused the write.' }] }, ['prod'], {}, 'env=prod');
+    await settle();
+    const c = t.querySelector('[data-db-failed]')!;
+    expect(c.textContent?.replace(/\s+/g, ' ')).toContain('1 run failed; the last: the bucket refused the write.');
+    expect(c.querySelector('[data-db-failed-next]')).not.toBeNull();
+  });
   it('says the schedule in words before anything else, and the retention in days', () => {
     expect(page({}).querySelector('#db-bk-h')!.textContent).toBe(`Backups nightly: ${cronWords('0 2 * * *')}, kept 14 days`);
   });
@@ -37,15 +49,15 @@ describe('a data box\'s page', () => {
     for (const s of ['[data-db-backup-now]', '[data-db-restore]']) expect(t.querySelector(s)!.getAttribute('aria-describedby'), 'each names it (kit/Act)').toBe(t.querySelector('[data-act-why]')!.id);
   });
   it('r4 C1: Deliver … first opens the decision waiting for that version, wherever it waits now', () => {
-    att.input = { agent: false, label: 'x', findings: [], waits: [], drafts: [], ciGap: null, decisions: [
+    att.input = servedAll({ agent: false, label: 'x', findings: [], waits: [], drafts: [], ciGap: null, decisions: [
       { key: 'p/a', svc: 'payments', ver: '1.8.0', env: 'prod', type: '', title: '', why: '', href: '#/delivery/decisions/pay-1-8-0', acts: [] },
-      { key: 't/b', svc: 'payments', ver: '1.9.0', env: 'test', type: '', title: '', why: '', href: '#/delivery/decisions/pay-1-9-0', acts: [] }] };
+      { key: 't/b', svc: 'payments', ver: '1.9.0', env: 'test', type: '', title: '', why: '', href: '#/delivery/decisions/pay-1-9-0', acts: [] }] });
     try {
       const t = page({ environment: 'prod', notDelivered: { version: '1.9.0', running: '1.7.0' } });
       expect(t.querySelector('[data-db-deliver]')!.getAttribute('href')).toBe('#/delivery/decisions/pay-1-9-0');
     } finally { att.input = null; }
   });
-  it('r4 C13: restore is chosen per environment: each environment it runs in is one click away', () => {
+  it('r4 C13: restore is chosen per environment: each environment it runs in is one click away', async () => {
     const t = page({ environment: 'prod', notDelivered: { version: '1.9.0', running: '1.7.0' } }, ['test', 'prod']);
     const envs = [...t.querySelectorAll<HTMLAnchorElement>('[data-db-env]')];
     expect(envs.map((a) => a.textContent)).toEqual(['test', 'prod']);
@@ -57,17 +69,18 @@ describe('a data box\'s page', () => {
     expect(n.querySelector('#db-why')!.textContent).toContain('Choose where first');
     const p = page({ environment: 'prod', runs: [{ name: 'db-1', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-14T12:02:00Z', status: 'succeeded' }] }, ['test', 'prod'], {}, 'env=prod');
     expect([...p.querySelectorAll('[data-db-env]')].map((a) => a.getAttribute('aria-current'))).toEqual([null, 'true']);
-    expect(p.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled).toBe(false);
+    // R12-01: the owner is read before Restore is decided (loading, never refused meanwhile)
+    await vi.waitFor(() => expect(p.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled).toBe(false));
     // cold test 17 M5: with no backup and no point in time, Restore… is disabled and says why
     const none = page({ environment: 'prod' }, ['prod'], {}, 'env=prod');
     expect(none.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled).toBe(true);
     expect(none.querySelector('#db-why')!.textContent).toContain('There is no backup to restore from');
   });
-  it('cold test 10 C9, C16: lists only the environments where the version that has it runs, in the subtitle and the choice', () => {
+  it('cold test 10 C9, C16: lists only the environments where the version that has it runs, in the subtitle and the choice', async () => {
     const t = page({ environment: 'test', runs: [{ name: 'db-1', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-14T12:02:00Z', status: 'succeeded' }] }, ['test', 'prod', 'dev'], { env: 'test', blocked: { prod: 'payments 1.9.0 does not run in prod yet' } }, 'env=test');
     expect([...t.querySelectorAll('[data-db-env]')].map((a) => a.textContent), 'prod still runs an older version').toEqual(['test', 'dev']);
     expect(t.textContent).toContain('postgresql that payments uses, in test and dev.');
-    expect(t.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled, 'test, where it runs, restores').toBe(false);
+    await vi.waitFor(() => expect(t.querySelector<HTMLButtonElement>('[data-db-restore]')!.disabled, 'test, where it runs, restores').toBe(false));
   });
   it('cold test 10 C9: one status row per environment, however many reports name it', () => {
     const t = page({}, ['test', 'prod'], { status: { uses: true, owner: 'team platform', provisioning: [
@@ -113,14 +126,19 @@ describe('a data box\'s page', () => {
     expect(li.textContent).toMatch(/^– Restore asked for by alice@example\.com at .+ replaced at .+: a newer restore replaces it$/);
     expect(li.querySelector('a')!.getAttribute('href')).toContain('pw-restore-3');
   });
-  it('cold test 12 C8: says what a restore can start from as the record has it, and links a point in time it cannot do to its fix', () => {
+  it('cold test 12 C8: says what a restore can start from as the record has it, and links a point in time it cannot do to its fix', async () => {
+    const { serveFacts, settle } = await import('../../data/facts.testkit.ts');
+    serveFacts({ 'databox.backupsKept': { total: 1, known: true, rows: ['db-1302'], unit: 'backup' }, 'databox.failedSinceSuccess': { total: 0, known: true, rows: [], unit: 'run' } });
     let t = page({ restore: ['snapshot', 'pointInTime'], runs: [{ name: 'db-1302', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-14T12:02:00Z', status: 'succeeded' }] }, ['prod']);
+    await settle();
     const said = t.querySelector('[data-db-restore-from]')!;
     expect(said.textContent).toBe('Restores from a backup (1 backup kept). Scheduled backups need no bucket. Point-in-time restore needs a backup bucket. Set a backup bucket on database.');
     expect(said.querySelector('a[data-db-pit-fix]')!.getAttribute('href')).toContain('focus=database');
     expect(t.querySelector('[data-db-run="succeeded"]')!.textContent, 'kinds in words').toContain('database backup db-1302');
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
+    serveFacts({ 'databox.backupsKept': { total: 0, known: true, rows: [], unit: 'backup' }, 'databox.failedSinceSuccess': { total: 0, known: true, rows: [], unit: 'run' } });
     t = page({ restore: ['snapshot', 'pointInTime'], range: { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00Z', continuous: true, since: 'retention', days: 7 } }, ['prod']);
+    await settle();
     expect(t.querySelector('[data-db-restore-from]')!.textContent).toBe('Restores from a backup (none has finished yet) or a point in time.');
   });
   it('cold test 11 C10: a backup asked for is a run until it is done, and the page reads itself again while it moves', () => {
@@ -130,7 +148,7 @@ describe('a data box\'s page', () => {
       const t = page({ pending: [{ namespace: 'prod', name: 'pw-backup', type: 'backup', phase: 'Running', by: 'alice@example.com', created: '2026-12-14T12:00:00Z' }] }, ['prod']);
       const run = t.querySelector('[data-db-run="pending"]')!;
       expect(run.textContent).toContain('Back up now by alice@example.com, running');
-      expect(t.textContent, 'a pending backup is a run').not.toContain('No run yet');
+      expect(t.textContent, 'a pending backup is a run').not.toContain('no backup run of');
       expect(t.querySelector('[data-db-asked]'), 'restores stay apart').toBeNull();
       vi.advanceTimersByTime(REFRESH_MS);
       expect(seen).toHaveBeenCalledTimes(1);
@@ -156,12 +174,12 @@ describe('cold test 14 C7: Back up now updates the page live', () => {
     vi.useFakeTimers();
     try {
       const t = page({ environment: 'prod' });
-      expect(t.querySelector('.db-runs')!.textContent).toContain('No run yet.');
+      expect(t.querySelector('.db-runs')!.textContent).toContain('no backup run of');
       const seen = vi.fn(); window.addEventListener('pacto:refresh', seen);
       window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: 'payments-backup-1', type: 'backup' } }));
       flushSync();
       expect(t.querySelector('[data-db-run=sent]')!.textContent, 'a running state the moment it is written').toContain('Back up now: sent');
-      expect(t.querySelector('.db-runs')!.textContent).not.toContain('No run yet.');
+      expect(t.querySelector('.db-runs')!.textContent).not.toContain('no backup run of');
       vi.advanceTimersByTime(REFRESH_MS * 2);
       expect(seen, 'it reads itself again while it follows the operation').toHaveBeenCalledTimes(2);
       vi.advanceTimersByTime(FOLLOW_MS);

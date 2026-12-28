@@ -248,8 +248,8 @@ func TestCodesOf(t *testing.T) {
 		t.Fatalf("parameters %v", params)
 	}
 	if got := CodesOf(FamilyInfo); !slices.Equal(got, []Code{AllowedListUnchecked, DependencyOfferingUnchecked, SecretValueUnchecked, AvailabilityUnchecked, LimitsUnchecked, ConnectionOutputsUndeclared, ConnectionNowPart,
-		WavesMismatch, ExtensionNotPortable, AdapterPartialCoverage, ExtensionNotApplied, OfferingNotPortable, CompositesUnchecked, StageUnread, StageHandWritten, PlacementHandWritten, RouteServesNoEnvironment, VersionOutOfRange, GatewayHasNoBaseDomain, PlannedOnCheckout, DataKept, CertificateNeverServed, StateStillStateless, HostNeedsDnsRecord, GatewayNotRunning, WorkloadNeedsTls, GatewayCertMissing, NoBackup,
-		CertificateUnattached, AccountExcluded, AccountsUnchecked, AdaptersMustFollow}) {
+		WavesMismatch, ExtensionNotPortable, AdapterPartialCoverage, ExtensionNotApplied, OfferingNotPortable, CompositesUnchecked, StageUnread, StageHandWritten, PlacementHandWritten, RouteServesNoEnvironment, VersionOutOfRange, PlannedOnCheckout, DataKept, CertificateNeverServed, StateStillStateless, HostNeedsDnsRecord, GatewayNotRunning, WorkloadNeedsTls, GatewayCertMissing, NoBackup, ConnectionSecretUnread,
+		CertificateUnattached, AccountExcluded, AccountsUnchecked, AdaptersMustFollow, DraftMoved, ConformanceUnknown, LadderUnassigned, NothingToUndo}) {
 		t.Fatalf("info %v", got)
 	}
 }
@@ -459,6 +459,38 @@ func TestWarns(t *testing.T) {
 	for c, want := range map[Code]bool{NameInvalid: true, CertificateNeverServed: true, AllowedListUnchecked: false, Code("NotInTheCatalog"): true} {
 		if Warns(c) != want {
 			t.Errorf("Warns(%s) = %v", c, !want)
+		}
+	}
+}
+
+// TestWarningNote: only an info note marked Warning is a warning finding;
+// a refusal code, an info note that only says what was not checked and a
+// code the catalog lacks are none (R15-fields: the served note's flag).
+func TestWarningNote(t *testing.T) {
+	for c, want := range map[Code]bool{ConformanceUnknown: true, CertificateNeverServed: true, NameInvalid: false, AllowedListUnchecked: false, Code("NotInTheCatalog"): false} {
+		if WarningNote(c) != want {
+			t.Errorf("WarningNote(%s) = %v", c, !want)
+		}
+	}
+}
+
+// TestPersonSentence: a code with a sentence reads it with {subject} the
+// message's versioned subject (or "this block"), capitalised and ending in a
+// period; a code without one reads "" (unified audit R18-11).
+func TestPersonSentence(t *testing.T) {
+	for _, tc := range []struct {
+		code    Code
+		message string
+		want    string
+	}{
+		{PlanStale, "anything", ""},
+		{AdapterNotConformant, "adapter/pg@1.2.0: no proof", "Pacto could not confirm that adapter/pg@1.2.0 passes its conformance checks, so a person on the platform team approves this binding before it is used."},
+		{AdapterNotConformant, "no colon here", "Pacto could not confirm that this block passes its conformance checks, so a person on the platform team approves this binding before it is used."},
+		{AdapterNotConformant, "a subject without digits: words", "Pacto could not confirm that this block passes its conformance checks, so a person on the platform team approves this binding before it is used."},
+		{AdapterNotConformant, "too many words in v1 subject: words", "Pacto could not confirm that this block passes its conformance checks, so a person on the platform team approves this binding before it is used."},
+	} {
+		if got := PersonSentence(tc.code, tc.message); got != tc.want {
+			t.Errorf("PersonSentence(%s, %q) = %q, want %q", tc.code, tc.message, got, tc.want)
 		}
 	}
 }

@@ -159,3 +159,32 @@ func TestWideSegmentAndBlockRuleEdges(t *testing.T) {
 		t.Fatalf("no values, no rule: %q", r)
 	}
 }
+
+// assertWavesBlockThreshold: a waves block's waves, sizes, wait and budget,
+// decoded as mixed number types, are its threshold fields.
+func assertWavesBlockThreshold(t *testing.T) {
+	t.Helper()
+	th := blockThreshold(GateTypeWaves, map[string]any{"waves": float64(3), "sizes": []any{"10%", "50%"}, "wait": "10m", "budget": 20})
+	if th == nil || *th.Waves != 3 || *th.BudgetMin != 20 || th.Wait != "10m" || len(th.Sizes) != 2 || th.Sizes[1] != "50%" {
+		t.Fatalf("waves threshold = %+v", th)
+	}
+}
+
+// TestBlockThresholdIsTheBlocksFields (RC10): a progressive gate block's waves, sizes, wait and error budget are served as
+// the gate's threshold fields, whatever number type the values decode to; any other block, or one not read, sets none.
+func TestBlockThresholdIsTheBlocksFields(t *testing.T) {
+	assertWavesBlockThreshold(t)
+	if th := blockThreshold(GateTypeWaves, map[string]any{"budget": "x"}); th.Waves != nil || th.BudgetMin != nil {
+		t.Errorf("a value that is no number is absent: %+v", th)
+	}
+	if th := blockThreshold(GateTypePerson, map[string]any{"approvers": []any{"team:a"}}); th == nil || len(th.Approvers) != 1 || th.Approvers[0] != "team:a" {
+		t.Errorf("an approval block's approvers = %+v", th)
+	}
+	// a vulnerability block's tuning is the one its promote judges by (delivery.VulnerabilityGateOf)
+	if th := blockThreshold(GateTypeVuln, map[string]any{"type": "vulnerability", "minSeverity": "high", "maxScanAge": "24h"}); th == nil || th.Severity != "high" || th.MaxScanAge != "24h" {
+		t.Errorf("a vulnerability block's tuning = %+v", th)
+	}
+	if blockThreshold(GateTypePerson, map[string]any{}) != nil || blockThreshold(GateTypeImpact, map[string]any{"x": 1}) != nil || blockThreshold(GateTypeWaves, nil) != nil {
+		t.Error("a block that sets nothing, of another type, or not read, sets no threshold")
+	}
+}

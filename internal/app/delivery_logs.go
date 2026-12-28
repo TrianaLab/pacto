@@ -7,6 +7,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 var podsResource = schema.GroupVersionResource{Version: "v1", Resource: "pods"}
@@ -28,7 +29,7 @@ func (d *Delivery) Logs(ctx context.Context, ns, service string, tail int) ([]de
 		if d.PodLog == nil {
 			pl.Why = "this client reads no pod logs"
 		} else if raw, err := d.PodLog(ctx, ns, p.GetName(), tail); err != nil {
-			pl.Why = err.Error()
+			pl.Why = refusal.Cause(ctx, err)
 		} else {
 			pl.Lines = delivery.LogLines(raw)
 		}

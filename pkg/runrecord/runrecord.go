@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 const (
@@ -251,7 +252,7 @@ func Encode(r Record) ([]byte, error) {
 	}
 	data, err := json.Marshal(r)
 	if err == nil && len(data) > MaxRecordBytes {
-		return nil, fmt.Errorf("run record is larger than %d bytes", MaxRecordBytes)
+		return nil, fmt.Errorf("run record is larger than %s", words.Count(MaxRecordBytes, "byte", "bytes"))
 	}
 	return data, err
 }
@@ -260,7 +261,7 @@ func Encode(r Record) ([]byte, error) {
 // structure. It never recomputes the id or judges cross-field meaning.
 func Parse(data []byte) (Record, error) {
 	if len(data) > MaxRecordBytes {
-		return Record{}, fmt.Errorf("run record is larger than %d bytes", MaxRecordBytes)
+		return Record{}, fmt.Errorf("run record is larger than %s", words.Count(MaxRecordBytes, "byte", "bytes"))
 	}
 	var r Record
 	if err := strictjson.Unmarshal(data, &r); err != nil {

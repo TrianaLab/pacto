@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -21,7 +22,8 @@ import (
 func TestEveryBuilderTaskIsReachable(t *testing.T) {
 	full := composedModes(t, true)
 	full.Bundle, full.Transport = nil, "stdio"
-	servers := map[string]*mcpsdk.Server{"": mustNew("test", Authoring{}, defaultModes()), "--delivery": mustNew("test", Authoring{}, full)}
+	servers := map[string]*mcpsdk.Server{"": mustNew("test", Authoring{}, defaultModes()), "--delivery": mustNew("test", Authoring{}, full),
+		"--fleet": mustNew("test", Authoring{}, fleetExportModes(t))}
 	ctxText := AgentContext(func(string) bool { return true })
 	instr := catalogSession(t, servers[""]).InitializeResult().Instructions
 	for _, task := range block.Tasks() {
@@ -32,21 +34,8 @@ func TestEveryBuilderTaskIsReachable(t *testing.T) {
 		if !servedNames(context.Background(), srv)(task.Tool) {
 			t.Errorf("%s: pacto mcp %s does not serve %s", task.Name, task.Mode, task.Tool)
 		}
-		if !inAnyFamily(task.Tool) {
-			t.Errorf("%s: %s is in no tool family", task.Name, task.Tool)
-		}
-		if !strings.Contains(task.MCP, task.Tool) {
-			t.Errorf("%s: its call %q does not name %s", task.Name, task.MCP, task.Tool)
-		}
-		if !strings.Contains(instr, task.Name+": ") {
-			t.Errorf("the default instructions do not name %q", task.Name)
-		}
-		if !strings.Contains(ctxText, "- "+task.Name+" (") || !strings.Contains(ctxText, task.CLI) {
-			t.Errorf("the agent context does not name %q with its CLI", task.Name)
-		}
-		// a task's caveat is read on every surface that names it (cold test r18 R18-2)
-		if task.Caveat != "" && (!strings.Contains(instr, task.Caveat) || !strings.Contains(ctxText, task.Caveat) || !strings.Contains(block.TaskIndexCLI(), task.Caveat)) {
-			t.Errorf("%s: its caveat is missing from a surface", task.Name)
+		for _, why := range taskSurfaceDefects(task, instr, ctxText) {
+			t.Error(why)
 		}
 	}
 	for _, want := range []string{"route", "certificate", "temporary environment"} {
@@ -54,6 +43,28 @@ func TestEveryBuilderTaskIsReachable(t *testing.T) {
 			t.Errorf("the task index names no %s", want)
 		}
 	}
+}
+
+// taskSurfaceDefects lists how the surfaces fail to name builder task task.
+func taskSurfaceDefects(task block.Task, instr, ctxText string) []string {
+	var out []string
+	if !inAnyFamily(task.Tool) {
+		out = append(out, fmt.Sprintf("%s: %s is in no tool family", task.Name, task.Tool))
+	}
+	if !strings.Contains(task.MCP, task.Tool) {
+		out = append(out, fmt.Sprintf("%s: its call %q does not name %s", task.Name, task.MCP, task.Tool))
+	}
+	if !strings.Contains(instr, task.Name+": ") && !strings.Contains(instr, task.Name+notServedHere+": ") {
+		out = append(out, fmt.Sprintf("the default instructions do not name %q", task.Name))
+	}
+	if !strings.Contains(ctxText, "- "+task.Name+" (") || !strings.Contains(ctxText, task.CLI) {
+		out = append(out, fmt.Sprintf("the agent context does not name %q with its CLI", task.Name))
+	}
+	// a task's caveat is read on every surface that names it (cold test r18 R18-2)
+	if task.Caveat != "" && (!strings.Contains(instr, task.CaveatFor(true)) || !strings.Contains(ctxText, task.CaveatFor(true)) || !strings.Contains(block.TaskIndexCLI(), task.Caveat)) {
+		out = append(out, fmt.Sprintf("%s: its caveat is missing from a surface", task.Name))
+	}
+	return out
 }
 
 // inAnyFamily reports whether a tool family lists tool.
@@ -77,7 +88,7 @@ func TestToolFamilyModesNameEveryFamily(t *testing.T) {
 			t.Errorf("ToolFamilyModes names no %s:\n%s", f.name, text)
 		}
 	}
-	for _, want := range []string{"Fleet reads (pacto mcp --fleet)", "Delivery (pacto mcp --delivery)", "Registry writes (pacto mcp --publish)", RestartCommand("<registry>")} {
+	for _, want := range []string{"Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp " + clustersMode + "; pacto_fleet_audit: pacto mcp " + auditMode + ")", "Delivery (pacto mcp --delivery)", "Registry writes (pacto mcp --publish)", RestartCommand("<registry>")} {
 		if !strings.Contains(text, want) {
 			t.Errorf("ToolFamilyModes lacks %q:\n%s", want, text)
 		}
@@ -103,7 +114,8 @@ func TestEveryToolIsServedByItsDocumentedMode(t *testing.T) {
 			Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true, Pending: unreachableDrafts(t)}}),
 	}
 	servers["--delivery"] = servers["--fleet"]
-	if modeOf("pacto_nope") != "" || callWith("t", nil, "x") != `t {"x":"<ask the person>"}` {
+	servers[auditMode], servers[clustersMode] = servers["--fleet"], servers["--fleet"] // composedModes reads both sources
+	if modeOf("pacto_nope") != "" || callWith("t", nil, "x", "") != `t {"x":"<ask the person>"}` {
 		t.Error("a tool no family lists has no mode, and a call with no arguments names only the one asked for")
 	}
 	text := ToolFamilyModes()
@@ -155,7 +167,7 @@ func TestCapabilitiesAnswersTasks(t *testing.T) {
 	}
 	for _, raw := range tasks {
 		task, _ := raw.(map[string]any)
-		want := task["tool"] != "pacto_delivery_operation_plan"
+		want := task["mode"] == nil || task["mode"] == "" // a delivery or fleet task is served by a server of that mode only
 		if task["servedHere"] != want {
 			t.Errorf("%v (%v): servedHere %v, want %v", task["task"], task["tool"], task["servedHere"], want)
 		}
@@ -216,4 +228,12 @@ func TestCapabilitiesNamesWhyDeliveryIsUnserved(t *testing.T) {
 	if got["delivery"] != false || got["deliveryReason"] != m.DeliveryUnserved {
 		t.Fatalf("delivery %v, reason %v", got["delivery"], got["deliveryReason"])
 	}
+}
+
+// fleetExportModes is a --fleet server read with the process's own
+// kubeconfig, which serves pacto_export.
+func fleetExportModes(t *testing.T) Modes {
+	m := fleetOnlyModes(t)
+	m.Fleet.Opts.Export = func(context.Context, ExportArgs) (any, error) { return map[string]any{}, nil }
+	return m
 }

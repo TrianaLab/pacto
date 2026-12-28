@@ -3,7 +3,7 @@
 // builder took as an HTML string arrives here as a snippet; <x-raw> wraps it and the comparison unwraps it.
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet, type Component } from 'svelte';
-import fixtures from './kit.fixtures.json';
+import fixtures from './kit.fixtures.json' with { type: 'json' };
 import { localStamp, asOfText, localDay, localTime } from './kit.ts';
 import { lineDiff } from './lineDiff.ts';
 import St from './St.svelte';
@@ -20,7 +20,6 @@ import Tv from './Tv.svelte';
 import Fig from './Fig.svelte';
 import Table from './Table.svelte';
 import Treemap from './Treemap.svelte';
-import Waffle from './Waffle.svelte';
 import Lbx from './Lbx.svelte';
 import LbxChips from './LbxChips.svelte';
 import Rsel from './Rsel.svelte';
@@ -32,7 +31,7 @@ import ToastAct from './ToastAct.svelte';
 import ContactLinks from './ContactLinks.svelte';
 import ActionConfirm from './ActionConfirm.svelte';
 import { promptCtx, type Problem } from './prompts.ts';
-import pfx from './prompts.fixtures.json';
+import pfx from './prompts.fixtures.json' with { type: 'json' };
 import { canon, canonAll } from './canon.ts';
 
 const raw = (html: string) => createRawSnippet(() => ({ render: () => `<x-raw>${html}</x-raw>` }));
@@ -74,8 +73,8 @@ const CASES: Record<string, Case> = {
   'station-plain': [Station, { name: 'prod <eu>', sub: 'plain', state: 'weird' }],
   term: [Term, { k: 'stage' }],
   'term-text': [Term, { k: 'offering', text: 'offerings' }],
-  tv: [Tv, { n: '4', children: raw('<p>x</p>') }],
-  'tv-open': [Tv, { n: '12 rows', children: raw('<p>x</p>') }],
+  tv: [Tv, { children: raw('<p>x</p>') }],
+  'tv-open': [Tv, { children: raw('<p>x</p>') }],
   fig: [Fig, { question: 'Who breaks?', answer: '3 consumers', children: raw('<p>body</p>') }],
   'fig-long': [Fig, { question: 'Q', answer: 'one two three four five six seven eight nine ten eleven twelve thirteen', children: raw('<p>b</p>'), aside: raw('<p>a</p>'), foot: 'f', cls: 'wide', key: false }],
   'fig-nokey': [Fig, { question: 'Q', answer: 'short', children: raw('<p>b</p>'), key: false }],
@@ -88,8 +87,6 @@ const CASES: Record<string, Case> = {
   'table-total': [Table, { cols: [{ l: 'N', v: (r: { n: string }) => r.n }], rows: Array.from({ length: 50 }, (_, i) => ({ n: 't' + i })), page: 3, total: 500, pageKey: 'p2' }],
   treemap: [Treemap, { items: tiles, label: 'Teams' }],
   'treemap-h': [Treemap, { items: [{ name: 'a', v: 3, href: '#/a' }, { name: 'b', v: 1, href: '#/b' }], label: 'Small', H: 300 }],
-  waffle: [Waffle, { list: [{ name: 'a', state: 'ok', items: 0 }, { name: 'b<c', state: 'err', items: 2 }, { name: 'c', state: 'err', items: 1 }, { name: 'd', state: 'inferred', items: 0 }, { name: 'e', state: 'unknown', items: 0 }] }],
-  'waffle-paged': [Waffle, { list: Array.from({ length: 8 }, (_, i) => ({ name: 's' + i, state: ['ok', 'warn'][i % 2], items: i })), page: 2, per: 3 }],
   lbx: [Lbx, { id: 'f1', key: 'env', label: 'Environment', groups: [['', [['prod', 'Production', 3], ['stg', 'Staging']]]] }],
   'lbx-multi': [Lbx, { id: 'f2', key: 'team', label: 'Team', multi: true, sel: ['a', 'b', 'c'], all: 'All teams', groups: [['Mine', [['a', 'A', 1], ['b', 'B']]], ['Others', [['c', 'C'], ['d', 'D', 0]]], ['Empty', []]], cls: 'show-f', btnCls: 'sm', popCls: 'wide', qCls: 'q', ph: 'Find a team' }],
   'lbx-allv': [Lbx, { id: 'f3', key: 'k', label: 'Scope', allV: 'all', sel: ['all'], groups: [['', [['x', 'X'], ['inst:eu', 'EU']]]] }],
@@ -102,10 +99,10 @@ const CASES: Record<string, Case> = {
   'probrows-more': [ProbRows, { list: probs, opts: { label: 'Needs <you>', max: 1, link: false, moreHref: '#/services?all=1' } }],
   'probrows-empty': [ProbRows, { list: [], opts: { empty: 'All <clear>.' } }],
   apall: [ApAll, { spec: { goal: 'Fix <all>', text: '' } }],
-  toastact: [ToastAct, { msg: 'Approved <x>', id: 'approve:a&b' }],
+  toastact: [ToastAct, { msg: 'Approve <x>', id: 'approve:a&b' }],
   contactlinks: [ContactLinks, { links: contacts('pay<ments') }],
-  actconfirm: [ActionConfirm, { id: 'claim:ext-<a>', plan: plan('actionspec-claim') }],
-  'actconfirm-approve': [ActionConfirm, { id: 'approve:promote-billing', plan: plan('actionspec-approve') }],
+  actconfirm: [ActionConfirm, { id: 'claim:ext-<a>', plan: plan('actionspec-claim'), action: 'local' }],
+  'actconfirm-approve': [ActionConfirm, { id: 'approve:promote-billing', plan: plan('actionspec-approve'), action: 'local' }],
   'strip4-ok': [Strip4, { name: 'c', status: { dims: { contract: { s: 'ok', r: 'c' }, runtime: { s: 'ok', r: 'r' }, deps: { s: 'ok', r: 'd' }, health: { s: 'ok', r: 'h' } }, worst: 'ok', wd: null, headline: 'Every dimension checks out' } }],
 };
 

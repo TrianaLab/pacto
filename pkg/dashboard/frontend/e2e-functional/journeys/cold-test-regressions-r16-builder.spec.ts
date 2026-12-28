@@ -13,7 +13,7 @@ const pal = async (page: Page, offering: string) => { await view(page).locator('
 
 test.describe('UC-SERVICE-BUILD', () => {
   test.skip(LIVE, 'the builder journeys draw into the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { if (!sessionStorage.getItem('r16')) { localStorage.removeItem('pacto-canvas-draft'); sessionStorage.setItem('r16', '1'); } }); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { if (!sessionStorage.getItem('r16')) { Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('r16', '1'); } }); });
 
   test('[UC-SERVICE-BUILD] edge: r16 B1 C1 a certificate\'s workload snippet has a tab per environment with its literal Secret, and Review lists it as an open to-do', async ({ page }) => {
     await open(page, BUILD); await ready(page);
@@ -46,7 +46,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-bk-new="service"]')).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-bk-howorg] [data-bk-levels-intro]')).toBeHidden();
     await view(page).locator('[data-bk-new="service"]').click(); await settled(page);
-    await expect(view(page).locator('.cb-app.cb-picking .cb-side')).toContainText('Which service?', { timeout: 30_000 });
+    await expect(view(page).locator('.cb-app.cb-picking .cb-side')).toContainText(/Which service\?|Start a new service/, { timeout: 30_000 }); // round 9: a builder with no service yet leads with the start
     await expect(view(page).locator('[data-cb-envsel]'), 'no environment to show before a service is picked').toHaveCount(0);
   });
 
@@ -57,17 +57,19 @@ test.describe('UC-SERVICE-BUILD', () => {
     const name = (await view(page).locator('[data-cb-paneltitle]').innerText()).split(/\s/)[0];
     await page.evaluate(() => { location.hash = '#/'; }); await settled(page);
     await page.evaluate(() => { location.hash = '#/build/service'; }); await settled(page);
-    await expect(view(page).locator('.cb-side')).toContainText('Which service?', { timeout: 20_000 });
+    await expect(view(page).locator('.cb-side')).toContainText(/Which service\?|Start a new service/, { timeout: 20_000 });
     await view(page).locator(`[data-cb-resume="${name}"]`).click();
     await expect(named(page, name)).toBeVisible({ timeout: 20_000 });
   });
 
+  // audit r3 W17 (RC09): the door carries the workload and its name; the builder reads the proposed owner and calls once
   test('[UC-SERVICE-BUILD] edge: U10 ?adopt= describes a found workload with its proposed owner and the services it calls', async ({ page }) => {
-    await open(page, `#/build/service?adopt=${encodeURIComponent('billing/deployment/legacy-billing')}&owner=payments&uses=${SVC}`);
+    await open(page, `#/build/service?adopt=${encodeURIComponent('shop/Deployment/legacy-billing')}&name=legacy-billing&declare=1`);
     await expect(named(page, 'legacy-billing')).toBeVisible({ timeout: 30_000 });
-    await expect(named(page, SVC)).toBeVisible();
-    await expect(view(page).locator('[data-cb-msg]')).toContainText(`calling ${SVC} as Pacto saw it`);
-    await expect(view(page).locator('[name="svc.owner"]')).toHaveValue('payments');
+    await expect(named(page, 'payments-service')).toBeVisible();
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('calling payments-service');
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('as Pacto saw it');
+    await expect(view(page).locator('[name="svc.owner"]')).toHaveValue('billing-ops');
   });
 
   test('[UC-SERVICE-BUILD] edge: r16 M3 the drawing\'s caption is never cut off, and a hover card closes once the pointer leaves the drawing', async ({ page }) => {

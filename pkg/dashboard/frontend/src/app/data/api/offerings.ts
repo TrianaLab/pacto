@@ -3,15 +3,20 @@
 // declaration=inferred); golden paths are fleet-entities template=only (the inferred ones a catalog holds come with the
 // same answer). A golden path's detail is fleet-entity-detail. Nothing is seeded: what the API does not answer stays
 // absent, and the page says so.
+import { claimOfRow, rowText } from '../factRows.ts';
+import { servicesQ } from '../population.ts';
 import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import { contactsOf } from './entity.ts';
 import { api, type AuditPage, type BlockDetail, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached, kept } from '../core.ts';
+import { is, toneOf, wordOf } from '../states.ts';
+import { factNow, type Fact } from '../fact.svelte.ts';
 import type { CodeFile, CodeSpec } from '../../ui.svelte.ts';
-import { srcKind, complianceTone, fmt, andList } from '../../kit/kit.ts';
+import { srcKind, fmt, andList, plural } from '../../kit/kit.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
+import { ownTeam } from '../../kit/scope.ts';
 import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
 import type { Iface } from './canonical.ts';
 
@@ -25,37 +30,30 @@ export type Off = {
   // a declared offering's owner team (Edit starts from it and its summary); owners: each team its providers claim when
   // they disagree, and owner is then absent (the fleet's 'N owners claim it' label is no team)
   owner?: string; owners?: string[];
-  fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number; requestable: boolean; ref?: string;
+  fixed: string[]; tune: Tune[]; life: string; consumers: number; hidden: number | undefined; requestable: boolean; ref?: string;
   // the catalogs its providers' current revisions were imported from
   from?: string[];
   // what a service adds to its contract to consume it, as the server writes it
   snippet?: { yaml: string; ref: string; digest: string; entries?: components['schemas']['Fleet.ConsumeEntries'] };
-  // its own pacto.yaml, as its provider's current revision publishes it (read with its detail, for Code)
-  decl?: { text: string; digest?: string };
-  // the services that use it, each in its state, as the card's squares draw them (a preview: at most USERS_SHOWN)
-  cs?: { n: string; st: string }[];
   // the environment labels where it is available, from its detail; undefined when Pacto did not read it. envsPartial:
   // some environment's state is unknown, so a label missing from envs is unknown, never unavailable
   envs?: string[]; envsPartial?: boolean;
   // where its bindings place it, from the list row's implementation: every: a default adapter serves every environment;
   // envs: the environments an adapter binds. Absent when it implements no interface.
   // failing: the environments whose binding failed its conformance test ('' the default binding), never said to work
-  bound?: { every: boolean; envs: string[]; failing?: string[] };
+  // unknown: the environments whose adapter's conformance Pacto cannot tell ('' the default adapter's)
+  bound?: { every: boolean; envs: string[]; failing?: string[]; unknown?: string[] };
   // the canonical interface it implements, and that interface's category and family (the catalog's groups and filters)
   iface?: string; cat?: string; fam?: string;
   _muted?: boolean;
 };
-export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; sig: string; created: number; summary?: string; shape?: 'http' | 'worker' | 'agent'; url?: string; acceptable?: boolean; _muted?: boolean };
+export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; summary?: string; shape?: 'http' | 'worker' | 'agent'; url?: string; acceptable?: boolean; _muted?: boolean };
 // cold test 15 M15 and 16 M13: Offerings said 18 while the catalog said 25. One count per set, read by both pages: every
 // offering the platform offers (all) and the ones this reader may add to a service (mine), said with its unit and scope
-export function offeringCounts(c: Pick<Catalog, 'offerings' | 'offTotal' | 'req'>): { all: number; mine: number } {
-  const declared = c.offerings.filter((o) => o.prov === 'declared');
-  return { all: Math.max(c.offTotal, declared.length), mine: c.req?.total ?? declared.filter((o) => o.requestable).length };
-}
-// (here: the page draws the Not available to you fold; cold test 17 M9: Build > The catalog named a section it lacks, so
-// elsewhere the sentence says where that section is)
-export const offeringCountSaid = (n: { all: number; mine: number }, here = true) =>
-  `You can add ${n.mine === n.all ? (n.all === 1 ? 'it' : `all ${n.all}`) : `${n.mine} of the ${n.all}`} offering${n.all === 1 ? '' : 's'} the platform offers to your services${n.mine < n.all ? `; the rest are under Not available to you${here ? '' : ' on Offerings'}` : ''}.`;
+// the counts read the figure registry's offering selector (W12 RC12): what you can add plus what you cannot is every
+// declared offering, and what Pacto found running is counted apart, so the sentence and the fold always sum
+// the catalog figures are the served facts offerings.* (figures.ts offeringFacts); kit/OfferingCount says their sentence
+export { offeringFacts } from '../figures.ts';
 // cold test 15 C14: what an adapter change moves, counted: "64 services move, in test and prod"; a count Pacto did not read
 // never shows
 // cold test 17 C16: the count is over the scope the dialog states: with every environment in scope, every user moves; with
@@ -63,9 +61,9 @@ export const offeringCountSaid = (n: { all: number; mine: number }, here = true)
 // (it counts the services in those environments), never a fleet-wide count beside a narrower scope
 export const movesSaid = (users: number, envs: readonly string[], all: readonly string[] = envs) => {
   if (!users) return 'No service uses it yet, so nothing moves now.';
-  const n = users === 1 ? '1 service uses it' : `${fmt(users)} services use it`;
+  const n = plural(users, 'service uses it', 'services use it');
   if (envs.length && all.some((e) => !envs.includes(e))) return `${n}; those that run in ${andList([...envs])} move, and the plan lists each.`; // never promise a count the plan does not show (R18-13)
-  return `${users === 1 ? '1 service moves' : `${fmt(users)} services move`}${envs.length ? `, in ${andList([...envs])}` : ''}.`;
+  return `${plural(users, 'service moves', 'services move')}${envs.length ? `, in ${andList([...envs])}` : ''}.`;
 };
 export type Catalog = {
   offerings: Off[]; offTotal: number; inferredOff: number;
@@ -81,35 +79,38 @@ export type Catalog = {
 export const LIMIT = 100;
 export const USERS_SHOWN = 48;
 
-// The services that use an offering, once each, in their state: its detail's consumer preview, read again now. Not
+// The services that use an offering, once each: its detail's consumer preview, read again now. Not
 // read: undefined.
-export async function usersOf(key: string): Promise<{ n: string; st: string }[] | undefined> {
+export async function usersOf(key: string): Promise<{ n: string }[] | undefined> {
   return (await readFacts(key))?.cs;
 }
 // What an offering's detail says beyond the list: its users and the environments where it is available (its
 // availability by environment label, available or degraded). Not read: null, so both stay unknown.
 // total: how many services use it, as its page counts them, so the card and the page say the same Used by
-export type Facts = { cs: { n: string; st: string }[]; envs: string[]; envsPartial: boolean; total: number; hidden: number };
-const readFacts = (key: string): Promise<Facts | null> => Promise.resolve().then(() => api.fleetEntityDetail('offering', key)).then(factsFrom, () => null);
+// total: its served users, null when Pacto cannot tell (the card keeps the catalog's own count, never a 0)
+// envs: undefined when Pacto cannot tell where its resources run (never none)
+export type Facts = { cs: { n: string }[]; envs: string[] | undefined; envsPartial: boolean; total: number | null; hidden: number | undefined };
+// the counts and the environments are served (pkg/facts offering.consumers, .runsIn, .uncertain), read beside the detail
+const readFacts = (key: string): Promise<Facts | null> => Promise.resolve().then(() => api.fleetEntityDetail('offering', key)).then((d) => servedFacts(key, d), () => null);
+const servedFacts = async (key: string, d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Promise<Facts | null> => {
+  const o = { object: key };
+  const [U, E, P] = await Promise.all([factNow('offering.consumers', o), factNow('offering.runsIn', o), factNow('offering.uncertain', o)]);
+  return factsFrom(d, U, E, P);
+};
 // The facts of some offerings by key, each read once per snapshot: a page asks only for the cards it draws (the catalog
 // list carries none, so a catalog of hundreds never costs a detail read per offering).
 export async function factsOf(keys: readonly string[]): Promise<Map<string, Facts | null>> {
   return new Map(await Promise.all(keys.map(async (k) => [k, await cached(`offerings:facts:${k}`, () => readFacts(k))] as const)));
 }
-// An offering with its facts: its users only when it has some, so a card draws no squares for an unread preview.
-export const withFacts = (o: Off, f: Facts | null | undefined): Off => (f ? { ...o, consumers: f.total, hidden: f.hidden, cs: f.total ? f.cs : undefined, envs: f.envs, envsPartial: f.envsPartial } : o);
-function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>): Facts | null {
+// An offering with its facts: its served user count, else the catalog's own (never a 0 for an unread preview).
+export const withFacts = (o: Off, f: Facts | null | undefined): Off => (f ? { ...o, ...(f.total != null ? { consumers: f.total } : {}), hidden: f.hidden, envs: f.envs, envsPartial: f.envsPartial } : o);
+function factsFrom(d: Awaited<ReturnType<typeof api.fleetEntityDetail>>, U: Fact, E: Fact, P: Fact): Facts | null {
   if (d?.entity.kind !== 'offering') return null;
   const o = (d as OfferingEntityDetail).offering;
-  const seen = new Map<string, string>();
-  for (const u of o.consumers?.items ?? []) if (!seen.has(u.consumer.label)) seen.set(u.consumer.label, complianceTone(u.consumer.status));
-  const by = o.availability?.byEnvironment ?? [];
-  const envs = by.filter((e) => e.environment && (e.state === 'available' || e.state === 'degraded')).map((e) => e.environment);
-  const envsPartial = by.some((e) => !e.environment || e.state === 'unknown' || e.partial || e.targetsHidden);
-  // one count, read after the fold: a whole list counts the services it names, once each (the server's total can lag a
-  // request just made); a paged list keeps the server's total
-  const items = o.consumers?.items ?? [], total = o.consumers?.total;
-  return { cs: [...seen].slice(0, USERS_SHOWN).map(([n, st]) => ({ n, st })), envs, envsPartial, total: total == null || items.length >= total ? seen.size : total, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers ?? 0 };
+  const seen = new Set((o.consumers?.items ?? []).map((u) => u.consumer.label));
+  // its users (offering.consumers, served: every one, each service once), the environments its resources run in and whether
+  // that answer is partial; an unread fact leaves them unknown
+  return { cs: [...seen].slice(0, USERS_SHOWN).map((n) => ({ n })), envs: E.state === 'known' ? E.rows.map(rowText) : undefined, envsPartial: E.state !== 'known' || P.state !== 'known' || P.total > 0, total: U.state === 'known' ? U.total : null, hidden: (d as OfferingEntityDetail).offering.hiddenConsumers };
 }
 
 // The shape of an offering: every field of its providers' closed configuration schemas is a parameter a consumer may
@@ -197,12 +198,14 @@ export function requestEdit(o: Pick<Off, 'tune' | 'snippet'>, vals: Record<strin
     if (already) out.remove_configuration_refs = cfgs.map((c) => c.name);
     out.add_configuration_refs = cfgs.map((c) => { const values = valuesFor(o, c, vals, cfgs.length > 1); return { name: c.name, ref: c.ref, required: !!c.required, ...(c.configuration ? { configuration: c.configuration } : {}), ...(Object.keys(values).length ? { values } : {}) }; });
   }
-  const added = envs.filter((x) => x.added && Object.keys(x.values).length);
+  const added = envs.filter((x) => x.added && hasValues(x.values));
   if (added.length) out.add_environments = added.map((x) => ({ name: x.name, file: x.file }));
-  const set = envs.flatMap((x) => Object.entries(x.values).filter(([, v]) => Object.keys(v).length).map(([configuration, values]) => ({ environment: x.name, configuration, values })));
+  const set = envs.flatMap((x) => Object.entries(x.values).filter(([, v]) => hasValues(v)).map(([configuration, values]) => ({ environment: x.name, configuration, values })));
   if (set.length) out.set_environment_values = set;
   return out;
 }
+// hasValues: whether a values map sets anything (a predicate, never a figure)
+const hasValues = (v: object) => Object.keys(v).length > 0;
 // The values one configuration of the snippet takes: its proposed values, then each tunable value the request sets
 // (a sensitive one never: its value comes from a secret the platform supplies)
 type CfgEntry = components['schemas']['Fleet.ConsumeConfiguration'];
@@ -230,7 +233,9 @@ export function requestResultHref(svc: string, offering: string, ref = '', draft
 // environment (phase, the resource's name and the Secret its keys are in). null: Pacto could not read it.
 type Prov = NonNullable<NonNullable<OfferingEntityDetail['offering']['consumers']['items']>[number]['provisioning']>[number];
 // owner: who owns the offering in words, 'team platform' or 'teams platform and data' (teamOf)
-export type RequestStatus = { uses: boolean; provisioning: Prov[]; owner: string };
+// claim (R12-05, RC06): the served phase of the service's claim on the offering (pkg/facts service.claims: requested,
+// provisioning, ready, failed, deleting or unknown), the one status the Data box and Your requests read too; '' unread
+export type RequestStatus = { uses: boolean; provisioning: Prov[]; owner: string; claim?: string };
 // Who runs an offering in words: 'team data', 'teams platform and data' when its providers disagree, else team platform.
 // offeringOwner (builder round 10 C23): the one team that changes an offering, read by its header, its Edit in Build, its
 // How it is built editors and its to do rail alike: its owner, else platform (an offering found running, or one whose
@@ -242,12 +247,20 @@ export const offeringOwner = (o: Pick<Off, 'owner' | 'prov'>): string => (o.prov
 export const offeringDecides = (o: Pick<Off, 'owner' | 'prov'>): string => (o.owner && o.prov !== 'inferred' ? '' : 'the platform team owns the catalog until one owner is agreed');
 export const teamOf = (o: Pick<Off, 'owner' | 'owners'>) => (o.owners?.length ? `teams ${andList(o.owners)}` : `team ${o.owner || PLATFORM}`);
 export async function requestStatus(name: string, svc: string): Promise<RequestStatus | null> {
-  const o = await offering(name).catch(() => null);
+  // R5-13 (RC60): only an answer that names no such offering is "not found" (null); a read that failed throws, so the page
+  // says it could not load and offers Try again instead of "may have been removed"
+  const o = await offering(name);
   if (!o) return null;
-  const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch(() => null);
+  const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch((e: { status?: number }) => { if (e?.status === 404) return null; throw e; });
   if (d?.entity.kind !== 'offering') return null;
   const use = ((d as OfferingEntityDetail).offering.consumers?.items ?? []).filter((u) => u.consumer.label === svc);
-  return { uses: use.length > 0, provisioning: use.flatMap((u) => u.provisioning ?? []), owner: teamOf(o) };
+  return { uses: use.length > 0, provisioning: use.flatMap((u) => u.provisioning ?? []), owner: teamOf(o), claim: await claimPhase(svc, name) };
+}
+// claimPhase: the served phase of svc's claim on offering (service.claims rows: <offering>\t<phase>\t<tone>\t<word>)
+// '' when it has no claim on it; undefined when Pacto cannot tell (never no claim)
+export async function claimPhase(svc: string, offering: string): Promise<string | undefined> {
+  const f = await factNow('service.claims', { object: svc }).catch(() => null);
+  return f?.state === 'known' ? f.rows.map(claimOfRow).find((c) => c.offering === offering)?.phase ?? '' : undefined;
 }
 // The four states a request shows, and the one it is at: Requested, Approved (published, or the service already reads it),
 // Creating (until its provider reports Ready) and Ready. A draft stays at Requested until a person approves it.
@@ -258,9 +271,12 @@ export function requestAt(draft: boolean, published: boolean, st: RequestStatus 
   // a resource that is Ready reads Ready only for a version that is delivered: while the version asking for it waits for
   // delivery, a Ready resource belongs to an earlier version (unified audit round 1, U06: never Ready to use for an
   // undelivered, unapproved version)
-  if (!undelivered && st?.provisioning.some((p) => p.phase === 'Ready')) return 3;
+  if (!undelivered && st?.provisioning.some((p) => is('provisioning.phase', p.phase, 'ready'))) return 3;
   if (draft && !st?.uses) return 0;
   if (!(published || st?.uses)) return 0;
+  // R12-05 (RC06): a claim its provider has only requested is "Claimed, not created" (the Data box's word): it waits at
+  // Approved, never Creating; only provisioning creates it
+  if (st?.claim === 'requested') return 1;
   return undelivered && !st?.provisioning.length ? 1 : 2;
 }
 // cold test 12 C13: the facts a request page lists are the ones its offering's family produces: a backup or a route has
@@ -269,8 +285,9 @@ const NO_SECRET = ['backup', 'route'];
 export const producesSecret = (family: string) => !NO_SECRET.includes(family);
 
 
-// The signature of a golden path in its words: only a verified one is signed; anything else is not fine.
-export const sigOf = (s?: string) => (s === 'verified' ? 'signed' : s === 'unsigned' ? 'unsigned' : 'signature Unknown');
+// The signature of a golden path in the server's words (pkg/facts States signature.verdict): an inferred one names none,
+// so it reads as unknown, never as signed.
+export const sigWord = (s?: string | null) => wordOf('signature.verdict', s);
 
 export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
   const p = c?.consumable?.providers?.[0];
@@ -280,11 +297,12 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
   return {
     n: r.label, key: r.key, v: p?.version ?? r.version ?? '', prov: 'declared', pub: p?.publisher || (r.ownerClaims?.length ? '' : r.owner) || '',
     src: by.length ? `provided by ${by.join(', ')}` : r.summary || '', xrd: false, fixed, tune,
-    life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers ?? 0, requestable: !!p,
+    // hidden: the offering list counts it (0 included); undefined where nothing counted it, never read as none
+    life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers, requestable: !!p,
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
     summary: r.summary || undefined, owner: (!r.ownerClaims?.length && r.owner) || undefined, owners: r.ownerClaims?.length ? r.ownerClaims : undefined,
     iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined,
-    bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))], failing: [...new Set(r.implementation.adapters.filter((b) => !b.class && b.conformance?.state === 'notConformant').map((b) => b.environment ?? ''))] } : undefined,
+    bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))], failing: [...new Set(r.implementation.adapters.filter((b) => !b.class && is('conformance.state', b.conformance?.state, 'fails')).map((b) => b.environment ?? ''))], unknown: [...new Set(r.implementation.adapters.filter((b) => !b.class && toneOf('conformance.state', b.conformance?.state) === 'unknown').map((b) => b.environment ?? ''))] } : undefined,
   };
 }
 
@@ -325,17 +343,25 @@ export function rowsWhenSeen(el: HTMLElement, read: () => Promise<string[] | nul
 // Where an offering works, in one wording for its card and its page: its bindings first (a default adapter serves every
 // environment), then the environments where it was seen available; 'unknown' when neither is read.
 export function worksIn(o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>): string {
-  // a binding whose conformance test failed is no environment it works in (unified audit round 1, U06, RC06): the same
-  // conformance the How it is built tab reads
-  const fail = o.bound?.failing ?? [], named = fail.filter(Boolean);
+  // each environment's conformance is its adapter's, read through the resolved status (round 3 W06, RC06): a failed test
+  // is said where resources still run there, and a test Pacto cannot read is said as unknown, never as proven
+  // each environment said once (R11-04: a failed test read "test failed its conformance test" twice in one sentence)
+  const fail = [...new Set(o.bound?.failing ?? [])], named = fail.filter(Boolean), unk = [...new Set(o.bound?.unknown ?? [])].filter((e) => !fail.includes(e));
+  // observed and conformant are two facts: a failed test where resources run says both, and where Pacto cannot tell
+  // whether resources run (envs unread) it says that, never that none run
+  const runs = (e: string) => (!o.envs ? 'whether resources still run there is unknown' : o.envs.includes(e) ? 'resources still run there' : '');
+  const failSaid = (es: string[]) => es.map((e) => `${e} failed its conformance test${!o.envs ? `, and ${runs(e)}` : runs(e) ? ', though resources run there' : ''}`).join('; ');
+  const unkSaid = !unk.length ? '' : unk.includes('') ? (o.bound?.every ? (named.length ? '; elsewhere its conformance is unknown' : ', its conformance unknown') : '; its default adapter\'s conformance is unknown') : `; ${unk.join(' · ')}: conformance unknown`;
   if (o.bound?.every && fail.includes('')) return 'no environment proven: its default adapter failed its conformance test';
-  if (o.bound?.every) return named.length ? `every environment except ${named.join(' · ')}, where its adapter failed its conformance test` : 'every environment';
-  if (o.bound?.envs.length) { const ok = o.bound.envs.filter((e) => !named.includes(e)); return ok.length ? ok.join(' · ') + (named.length ? `; ${named.join(' · ')} failed its conformance test` : '') : 'no environment proven: every adapter failed its conformance test'; }
+  const except = named.map((e) => (runs(e) ? `${e} (${runs(e)})` : e)).join(' · ');
+  if (o.bound?.every) return (named.length ? `every environment except ${except}, where its adapter failed its conformance test` : 'every environment') + unkSaid;
+  if (o.bound?.envs.length) { const ok = o.bound.envs.filter((e) => !named.includes(e)); return (ok.length ? ok.join(' · ') + (named.length ? `; ${failSaid(named)}` : '') : 'no environment proven: every adapter failed its conformance test') + unkSaid; }
   if (!o.envs) return 'unknown';
   if (o.envs.length) return o.envs.join(' · ') + (o.envsPartial ? '; elsewhere unknown' : '');
   return o.envsPartial ? 'unknown' : 'no environment yet';
 }
-export const worksInText = (o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>) => { const w = worksIn(o); return w === 'unknown' ? 'Where it works is unknown' : `Works in ${w}`; };
+// read and empty, though partial, is what Pacto sees (settled means known): only an unread environment list is unknown
+export const worksInText = (o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>) => { const w = worksIn(o); return w !== 'unknown' ? `Works in ${w}` : o.envs ? 'Pacto sees it working in no environment yet' : 'Where it works is unknown'; };
 
 export function inferredOf(r: ProductEntityRef): Off {
   const f = r.inferredOffering;
@@ -344,13 +370,13 @@ export function inferredOf(r: ProductEntityRef): Off {
     n: f?.offering || r.label, key: r.key, v: '', prov: 'inferred', pub: srcKind(f?.producer ?? ''),
     src: /^CompositeResourceDefinition /.test(from) ? from.replace(/^CompositeResourceDefinition /, '') : from,
     xrd: /^CompositeResourceDefinition /.test(from), fixed: [], tune: (f?.classes ?? []).length ? [{ k: 'class', kind: 'enum', vals: f!.classes! }] : [],
-    life: 'unknown', consumers: 0, hidden: 0, requestable: false, ref: f?.ref, producer: f?.producer, summary: r.summary || undefined, _muted: true,
+    life: 'unknown', consumers: 0, hidden: undefined, requestable: false, ref: f?.ref, producer: f?.producer, summary: r.summary || undefined, _muted: true,
   };
 }
 
 export function goldenOf(list: ProductEntityList): Gp[] {
-  const out: Gp[] = (list.entities ?? []).map((r) => ({ n: r.label, key: r.key, v: r.version ?? '', prov: 'declared', pub: r.owner ?? '', sig: sigOf(r.signature), created: r.created ?? 0, summary: r.summary || undefined, shape: r.skeleton }));
-  for (const t of list.inferredTemplates?.items ?? []) out.push({ n: t.name, key: t.entity, v: '', prov: 'inferred', pub: t.from, sig: 'signature Unknown', created: 0, url: t.url || undefined, acceptable: t.acceptable && !t.nameTaken, _muted: true });
+  const out: Gp[] = (list.entities ?? []).map((r) => ({ n: r.label, key: r.key, v: r.version ?? '', prov: 'declared', pub: r.owner ?? '', summary: r.summary || undefined, shape: r.skeleton }));
+  for (const t of list.inferredTemplates?.items ?? []) out.push({ n: t.name, key: t.entity, v: '', prov: 'inferred', pub: t.from, url: t.url || undefined, acceptable: t.acceptable && !t.nameTaken, _muted: true });
   return out;
 }
 
@@ -385,11 +411,12 @@ const consumableList = () => cached('offerings:consumable', async () => {
 });
 
 // One page of the offerings the viewer may request (the consumable rows, read whole once per snapshot), of one interface
-// category and family when the address names them, with how many there are: the tab's count and the pager's agree.
-export type ReqPage = { offerings: Off[]; total: number };
+// category and family when the address names them. How many there are is the served offerings.requestable over the same
+// category and family (the tab and the pager read it), never a count of these rows.
+export type ReqPage = { offerings: Off[] };
 export async function requestablePage(page: number, cat = '', fam = ''): Promise<ReqPage> {
   const rows = ((await consumableList()).entities ?? []).filter((r) => (!cat || r.category === cat) && (!fam || r.family === fam));
-  return { offerings: rows.slice((page - 1) * LIMIT, page * LIMIT).map((r) => offOf(r, r)), total: rows.length };
+  return { offerings: rows.slice((page - 1) * LIMIT, page * LIMIT).map((r) => offOf(r, r)) };
 }
 
 // mergeCatalog folds catalog c into the one known before it (cold test 1 B9). A partial answer that lists none of a kind
@@ -423,9 +450,9 @@ async function readWholeCatalog(): Promise<Catalog> {
   ]);
   // golden paths Pacto could not read are unknown: none listed, the catalog partial, the ones known before kept
   const gps: ProductEntityList = gps0 ?? ({ entities: [], total: 0 } as unknown as ProductEntityList);
-  const byKey = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
+  const byK = new Map((cons?.entities ?? []).map((r) => [r.key, r]));
   const waiting = waitingOf(inf);
-  const offerings = (all.entities ?? []).map((r) => offOf(r, byKey.get(r.key))).concat(waiting);
+  const offerings = (all.entities ?? []).map((r) => offOf(r, byK.get(r.key))).concat(waiting);
   const answers = [all, gps, cons, inf].filter((x): x is ProductEntityList => !!x);
   const limits = answers.flatMap((a) => (a.meta?.limitations ?? []).map((l) => l.message || l.code)).concat((gps.inferredTemplates?.limitations ?? []).map((l) => l.message || l.code));
   return {
@@ -459,15 +486,18 @@ export async function catalogWithFacts(): Promise<Catalog> {
 
 // Request: the service builder with the offering added (cold test 1, R3); the router keeps the old request address
 export { requestHref } from '../../router.ts';
-// Used by N (M yours): the same count on the card and the page. Yours counts only when every user is in the preview, so
-// a number that cannot be counted is left out rather than guessed.
-export function usedByText(o: Pick<Off, 'consumers' | 'hidden' | 'cs'>, mine: ReadonlySet<string> | null): string {
-  const m = mine && o.cs && o.cs.length >= o.consumers ? o.cs.filter((c) => mine.has(c.n)).length : 0;
-  return `Used by ${fmt(o.consumers)}${m ? ` (${fmt(m)} yours)` : ''}${o.hidden ? `, ${fmt(o.hidden)} more you cannot see` : ''}`;
+// Used by N: the same count on the card and the page.
+export function usedByText(o: Pick<Off, 'consumers' | 'hidden'>, mine: ReadonlySet<string> | null): string {
+  // 'all yours' when every user is the reader's, never '1 yours' (copy-lint plural)
+  // R5-39: the one usage sentence: nobody using it reads the same on every surface, never "Used by 0"
+  if (!o.consumers && !o.hidden) return 'Nobody uses it yet';
+  // R9-39: the count names what it counts ('Used by 64 services', never 'Used by 64.')
+  return `Used by ${plural(o.consumers, 'service')}${o.hidden ? `, ${fmt(o.hidden)} more you cannot see` : ''}`;
 }
 // The services of your teams, by name, for Used by's yours: null when Pacto could not read them (nothing is counted).
-export const myServices = (): Promise<Set<string> | null> => cached('offerings:mine', () => api.fleetEntities({ kinds: ['service'], declaration: 'declared', viewScope: 'me', limit: 500 }))
-  .then((l) => new Set((l.entities ?? []).map((r) => r.label)), () => null);
+// the reader's services: their own team's (kit/scope.ts ownTeam, the team Home's badge counts), else the ones that name them
+export const myServices = (): Promise<Set<string> | null> => { const t = ownTeam(); return cached(`offerings:mine:${t}`, () => api.fleetEntities({ ...servicesQ('declared'), ...(t ? { viewScope: 'teams' as const, teams: t } : { viewScope: 'me' as const }), limit: 500 }))
+  .then((l) => new Set((l.entities ?? []).map((r) => r.label)), () => null); };
 // Whether a declared offering (goal offer) or golden path holds the name, read for the name alone.
 export const isDeclared = (goal: string, name: string): Promise<boolean> =>
   goal === 'offer' ? offering(name).then((o) => o?.prov === 'declared') : keyOf('service', name, { template: 'only' }).then((k) => !!k);
@@ -527,25 +557,25 @@ export async function withEntries(o: Off | null): Promise<Off | null> {
   const ps = od.offering.providers?.items ?? [];
   const c = o.snippet && ps.find((p) => p.consume?.ref === o.snippet!.ref)?.consume;
   const decl = await offeringDecl(od);
-  const f = withFacts(o, factsFrom(d));
+  const f = withFacts(o, await servedFacts(o.key, d));
   return { ...f, ...(c ? { snippet: { ...f.snippet!, entries: c.entries } } : {}), ...(decl ? { decl } : {}) };
 }
 
 // The Code view of an offering: its own declaration and what a service adds to its
 // contract to request it, the snippet the server writes. Either one alone when the other is not read.
-export function offeringCode(o: Off, decl: Off['decl'], cmd: string, mcp: string): CodeSpec | null {
+export function offeringCode(o: Off, decl: OfferingPage['decl'], cmd: string, mcp: string): CodeSpec | null {
   const files: CodeFile[] = [...(decl ? [{ name: 'offering.yaml', kind: 'the offering, as its platform team publishes it', text: decl.text }] : []), ...(o.snippet ? [{ name: 'pacto.yaml', kind: 'what a service adds to its contract', text: o.snippet.yaml }] : [])];
   return files.length ? { title: o.n, ref: o.snippet?.ref ?? o.ref ?? o.n, digest: o.snippet?.digest ?? decl?.digest, cmd, mcp, files } : null;
 }
 
 // What provisions an offering's resources: the provisioning engines the clusters run (Crossplane, a producer), as the
 // fleet's provider detection reports them. null when Pacto could not read them: the page then names no engine.
-export type Engine = { name: string; cluster: string; status: string; inferred: boolean };
+export type Engine = { name: string };
 export function engines(): Promise<Engine[] | null> {
   return cached('offerings:engines', async () => {
     const r: ProvidersResult | null = await cached('providers', () => api.fleetProviders()).catch(() => null);
     if (!r) return null;
-    return (r.providers ?? []).filter((p) => (p.usedFor ?? []).some((u) => /^provisioning engine/.test(u))).map((p) => ({ name: p.name, cluster: p.cluster ?? '', status: p.status, inferred: p.provenance === 'inferred' }));
+    return (r.providers ?? []).filter((p) => (p.usedFor ?? []).some((u) => /^provisioning engine/.test(u))).map((p) => ({ name: p.name }));
   });
 }
 
@@ -587,7 +617,7 @@ export function offeringPage(name: string): Promise<OfferingPage | null> {
     const cost = o.prov === 'declared' ? await readCost('offering', '30d').catch(() => null) : null;
     // what it needs and serves: block get's summary of the reference a service consumes it by, as its card reads it
     const [decl, owner, block] = await Promise.all([offeringDecl(d), offeringContacts(d), blockOf(refWith(o.snippet?.ref ?? '', o.v, o.snippet?.digest))]);
-    return { o, d, record, decl, owner, engines: en, audit, cost, facts: d ? factsFrom(d) : null, block };
+    return { o, d, record, decl, owner, engines: en, audit, cost, facts: d ? await servedFacts(o.key, d) : null, block };
   });
 }
 
@@ -604,3 +634,21 @@ export async function goldenPathPage(name: string): Promise<GoldenPathPage | Inf
 
 // A fleet answer's status as the state word: only Compliant is fine, a contradiction is a problem and anything
 // Pacto did not judge is unknown, never fine.
+
+// myRequests (round 3 W19, RC49): the one list of the offerings the reader's services asked for, each with where it stands
+// and its request page, so a request is found again after a reload without its data box's link.
+// ponytail: the first 40 of the reader's services; a reader owning more reads the first 40, paging if that ever matters
+export type MyRequest = { svc: string; offering: string; name: string; status: string; tone: string; href: string };
+export async function myRequests(): Promise<MyRequest[] | null> {
+  const mine = await myServices().catch(() => null);
+  if (!mine) return null;
+  const { storesOf, claimedData, dataOfferings } = await import('./databox.ts');
+  // each store, and each data offering it claims with no store yet (the service page's Data section, U08)
+  const rows = await Promise.all([...mine].slice(0, 40).map(async (svc) => {
+    const [stores, claimed] = await Promise.all([storesOf(svc).catch(() => null).then((x) => x ?? []), claimedData(svc)]);
+    const has = dataOfferings(stores);
+    return [...stores.map((b): MyRequest => ({ svc, offering: b.offering, name: b.name, status: b.status, tone: b.tone, href: requestResultHref(svc, b.offering) })),
+      ...claimed.filter((o) => !has.has(o)).map((o): MyRequest => ({ svc, offering: o, name: o, status: 'Claimed, not created', tone: 'wait', href: requestResultHref(svc, o) }))];
+  }));
+  return rows.flat().sort((a, b) => a.svc.localeCompare(b.svc) || a.name.localeCompare(b.name));
+}

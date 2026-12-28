@@ -1,8 +1,9 @@
 // The blind audit's journey and invariant gaps (#600 M12c, docs: blind audit 2026-12-03, suite changes 7, 8 and 11):
 // each check drives a flow to its end state, compares the same fact in two places or reads the demo's data through the
 // API, and names the DEFECTS.md row of the finding it catches. Titled per use case so gate.mjs counts them.
+import { isTeamKey, teamKey } from '../../src/lib/team.ts';
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, settled, title, act as actIn, publishes, signInAgain } from './lib';
+import { test, expect, open, view, api, settled, title, act as actIn, publishes } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -117,28 +118,33 @@ test.describe('UC-DECLARE', () => {
     const waiting = async () => num(await view(page).locator('summary').filter({ hasText: /^Drafts/ }).first().innerText().catch(() => ''));
     const n0 = await waiting();
     // the declaration's entry is Build a service (D3): here Edit on a draft opens the one Declare dialog (M15l services
-    // P3); it plans as it opens, and Save draft saves the change as a new draft that supersedes the edited one
+    // P3), whose review is the one ChangeFlow (R6-12): it plans as it opens, and an edited draft always saves a new draft
+    // that supersedes the edited one, so its button says Save a draft of
     const d = page.getByRole('dialog');
     const edit = view(page).locator('[data-draftedit]').first();
     const edited = await edit.getAttribute('data-draftedit', { timeout: 3000 });
     await edit.click({ timeout: 3000 });
     await view(page).locator('[data-declare-fold] [data-declare]').click({ timeout: 3000 });
-    await d.locator('[data-declare-save]').click({ timeout: 8000 });
-    const status = d.getByRole('status');
-    await expect(status, 'Save draft says what it saved').toContainText(/Saved draft-\d+.*now withdrawn/, { timeout: 5000 });
-    const saved = (await status.innerText()).match(/Saved (draft-\d+)/)![1];
-    await d.locator('[data-dclose]').click();
+    const save = d.locator('[data-cf-publish]');
+    await expect(save, 'an edited draft saves a new draft').toHaveText(/^Save a draft of/, { timeout: 8000 });
+    await publishes(page, save);
+    const status = d.locator('.cf-result[role=status]');
+    await expect(status, 'the result says what it saved').toContainText(/Saved \S*draft-\d+ as a draft/, { timeout: 8000 });
+    await expect(status, 'and that it supersedes the edited draft').toContainText(`It supersedes ${edited}, now withdrawn.`);
+    const saved = (await status.innerText()).match(/(draft-\d+) as a draft/)![1];
+    await d.locator('[data-dclose]').last().click(); // the foot's Close (the header's ✕ closes too)
     // the demo keeps its writes in the page: the view redraws with the new draft in place of the edited one, no reload.
     // The count is the same before and after, so wait for the edited draft to leave: an Accept on it before the redraw
     // asks for a draft Pacto just withdrew
     await expect(view(page).locator(`[data-draftedit="${edited}"]`), 'the edited draft is withdrawn').toHaveCount(0, { timeout: 5000 });
     await expect.poll(waiting, { message: 'the Drafts count holds', timeout: 5000 }).toBe(n0);
-    // Accept on a draft opens the same dialog with that draft's plan; Declare then signs it
+    // Accept on a draft opens the same dialog with that draft's plan; Publish then signs it
     const card = view(page).locator('.dcard').filter({ has: page.getByRole('heading', { name: saved, exact: true }) });
     await card.getByRole('button', { name: 'Accept', exact: true }).click({ timeout: 3000 });
-    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
-    await signInAgain(page);
-    await expect(page.locator('body'), 'Declare publishes signed').toContainText(/signed by you/, { timeout: 8000 });
+    const pub = d.locator('[data-cf-publish]');
+    await expect(pub, 'accepting a draft publishes it signed').toHaveText(/^Publish/, { timeout: 8000 });
+    await publishes(page, pub);
+    await expect(d.locator('.cf-result[role=status][data-cf-result="Published"]'), 'Accept publishes signed').toBeVisible({ timeout: 8000 });
   });
 });
 
@@ -148,10 +154,11 @@ test.describe('UC-OFFER-ACCEPT', () => {
     await open(page, '#/build/offer/s3-bucket?accept=1', { as: 'pat' }); // team platform accepts a found offering (flow audit C1)
     const d = page.getByRole('dialog');
     for (const [l, v] of [[/version/i, '1.0.0'], [/owner/i, 'payments']] as const) { const f = d.getByLabel(l).first(); if (await f.count()) await f.fill(v); }
-    await d.locator('[data-declare-plan]').click({ timeout: 3000 });
-    await d.getByRole('button', { name: /Declare and sign/ }).click({ timeout: 8000 });
-    await signInAgain(page);
-    await expect(page.locator('body'), 'the acceptance is signed').toContainText(/signed by you/, { timeout: 8000 });
+    await d.locator('[data-cf-review]').click({ timeout: 3000 });
+    const pub = d.locator('[data-cf-publish]');
+    await expect(pub, 'team platform publishes the acceptance signed').toHaveText(/^Publish/, { timeout: 8000 });
+    await publishes(page, pub);
+    await expect(d.locator('.cf-result[role=status][data-cf-result="Published"]'), 'the acceptance is published signed').toBeVisible({ timeout: 8000 });
   });
 });
 
@@ -194,15 +201,13 @@ test.describe('UC-OFFER-REQUEST', () => {
 
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] happy: approving a found cluster ends joined (catalog-31)', async ({ page }) => {
-    await open(page, '#/sources/add-cluster?how=found&cl=ap-dev&js=4', { as: 'pat' }); // team platform approves members (flow audit C1)
-    // Approve opens the member in Data sources, where its one lifecycle signs the approval (#600 M15l)
-    await view(page).getByRole('link', { name: 'Approve', exact: true }).click({ timeout: 8000 });
-    await settled(page);
-    await view(page).locator('[data-clact="approve"]').click({ timeout: 8000 });
+    await open(page, '#/sources/add-cluster?cl=ap-dev&js=4', { as: 'pat' }); // team platform approves members (flow audit C1)
+    // R7-16 (RC37): Approve is here, the pending member's one home: its lifecycle signs the approval in place (#600 M15l)
+    await view(page).locator('.join-st [data-clact="approve"]').click({ timeout: 8000 });
     await dialog(page).getByRole('button', { name: /^Approve and sign$/ }).click({ timeout: 3000 });
     await expect(page.locator('[role=dialog]:visible'), 'the signed approval closes its dialog').toHaveCount(0, { timeout: 8000 });
     // the demo's engine lives in the tab: back to the join by its address, never a reload
-    await page.evaluate(() => { location.hash = '#/sources/add-cluster?how=found&cl=ap-dev&js=4'; }); await settled(page);
+    await page.evaluate(() => { location.hash = '#/sources/add-cluster?cl=ap-dev&js=4'; }); await settled(page);
     await expect(view(page).locator('.join-st'), 'the cluster ends joined').toContainText(/joined/, { timeout: 8000 });
     await expect(view(page).locator('.join-life li[aria-current=step]'), 'at the Joined step').toHaveText(/Joined/);
   });
@@ -211,19 +216,23 @@ test.describe('UC-ADD-CLUSTER', () => {
 test.describe('UC-CONNECT-SOURCE', () => {
   test('[UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish (catalog-20)', async ({ page }) => {
     // the Choices a person fills (an endpoint under the demo's allowed hosts): the dashboard invents no endpoint
-    await open(page, '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example');
+    // a data source is team platform's (R4-04): pat publishes it, anyone else sends it to them (R5-04: the one Review and publish)
+    await open(page, '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example', { as: 'pat' });
     await expect(view(page), 'step 3 is no stub').not.toContainText(/arrives? with/i);
-    const pub = view(page).getByRole('link', { name: /^Publish/ }).first();
-    await expect(pub, 'Publish is there').toBeVisible({ timeout: 3000 });
+    // step 3 is the one Review and publish, drawn in its drawer beside the form (R5-04)
+    const pub = page.locator('[data-cf-drawer] [data-cf-publish]');
+    await expect(pub, 'Publish is there').toHaveText(/^Publish/, { timeout: 15_000 });
+    await expect(pub, 'and enabled').toBeEnabled();
     await expect(pub, 'and enabled').not.toHaveAttribute('aria-disabled', 'true');
   });
   test('[UC-CONNECT-SOURCE] edge: an endpoint outside the allowed hosts is refused with its code (catalog-21)', async ({ page }) => {
     await open(page, '#/sources/connect?kind=argocd&step=2');
-    const f = view(page).getByRole('textbox').filter({ visible: true }).first();
+    // the Endpoint field by its key: the step opens on the connection's Name (R6-27)
+    const f = view(page).locator('input[data-f="ep"]');
     await f.fill('https://evil.example.org', { timeout: 3000 });
     await f.blur();
     // the field says why in words and keeps its refusal code in data-code (refusals in words)
-    await expect(view(page).locator('#src-ep-e'), 'the field says why it is refused').toHaveAttribute('data-code', /^(HostNotAllowed|ParameterOutOfRange)$/, { timeout: 4000 });
+    await expect(view(page).locator('#src-ep-e'), 'the field says why it is refused').toHaveAttribute('data-code', /^(HostNotAllowed|ArgumentInvalid)$/, { timeout: 4000 });
     await expect(view(page).locator('#src-ep-e')).not.toBeEmpty();
   });
 });
@@ -258,14 +267,16 @@ test.describe('UC-APPROVE', () => {
 
 test.describe('UC-PROMOTE', () => {
   test('[UC-PROMOTE] happy: confirming the new environment perf ends confirmed, not copied (delivery-02)', async ({ page }) => {
-    // a new environment to add is a Review item on Home (#600 M16 phase 8: Delivery's To decide holds promotions only)
-    await open(page, '#/');
+    // a new environment to add is a Review item on Home (#600 M16 phase 8: Delivery's To decide holds promotions only), on the
+    // Home of a person who may confirm it: the ladder is team platform's, so pat confirms it
+    await open(page, '#/', { as: 'pat' });
     for (const more of await view(page).locator('#me-queue .mq-more button[aria-expanded="false"]').filter({ visible: true }).all()) await more.click();
     const c = view(page).locator('#me-queue [data-act^="ladder:"]').first();
     await c.click({ timeout: 3000 });
     await dialog(page).getByRole('button', { name: /^Confirm$/ }).click({ timeout: 3000 });
     await expect(page.locator('#toast'), 'it does not copy a command instead').not.toContainText(/Copied the command/, { timeout: 2000 });
-    await expect(page.locator('#app, #toast').filter({ hasText: /confirmed/i }).first(), 'the confirmation is recorded').toBeVisible({ timeout: 4000 });
+    // Undo holds it for its window (10 s) before it is signed; then it says Confirmed and who signed it
+    await expect(page.locator('#app, #toast').filter({ hasText: /confirmed|Signed as/i }).first(), 'the confirmation is recorded').toBeVisible({ timeout: 20_000 });
   });
   test('[UC-PROMOTE] edge: the sidebar has one badge, on Home, and none on Delivery (delivery-20, #600 M16)', async ({ page }) => {
     await open(page, '#/delivery');
@@ -289,24 +300,21 @@ test.describe('UC-METRICS', () => {
 
 // ---- the demo's data (suite change 11), read through the API the dashboard reads ----
 test.describe('UC-OWNERS', () => {
-  test('[UC-OWNERS] edge: each team has one name in the demo but the one dispute Home explains (home-22, delivery-21, metrics-17)', async ({ page }) => {
+  test('[UC-OWNERS] edge: each team has one name in the demo and no service has two owners (home-22, delivery-21, metrics-17, R13-08)', async ({ page }) => {
     await open(page, '#/');
     const r = await api(page, 'GET', '/api/fleet/entities?kinds=owner&limit=500');
     // the teams a person reads (Home's Showing, Delivery, Metrics): the owners that answer for a service today, a team
     // and a DRI being two identities even when they share a name (owners.spec.ts keeps partner-integrations apart)
     const owners: { key: string; label?: string; services?: number }[] = (r.body?.items ?? r.body?.entities ?? []);
-    const names = owners.filter((e) => (e.services ?? 0) > 0 && e.key.startsWith('team:')).map((e) => e.label ?? '').filter(Boolean);
-    const norm = (n: string) => n.replace(/^team[-/]|-team$/g, '');
+    const names = owners.filter((e) => (e.services ?? 0) > 0 && isTeamKey(e.key)).map((e) => e.label ?? '').filter(Boolean);
+    const norm = teamKey;
     const groups = new Map<string, string[]>(); for (const n of names) groups.set(norm(n), [...(groups.get(norm(n)) ?? []), n]);
     const aliases = [...groups.values()].filter((g) => g.length > 1).map((g) => g.sort().join(' = '));
     expect(names.length, 'the demo lists its owners').toBeGreaterThan(0);
-    // orders-service is the demo's one OWNER_CONFLICT: production runs 1.2.0 (commerce-team), staging-eu still 1.1.0
-    // (team/commerce). The story's checkout-api 2.7.1 names checkout-team where gift-cards names checkout (published
-    // versions never change). Every other team has one name.
-    expect(aliases, 'one team under several names, but the one explicit dispute').toEqual(['checkout = checkout-team', 'commerce-team = team/commerce']);
+    // the demo dataset integrity validator (examples/demo/integrity_test.go) holds the same rule on every fixture
+    expect(aliases, 'one team under several names').toEqual([]);
     await open(page, '#/?group=team&show=all');
-    await expect(view(page).locator('.ov-conflict'), 'Home\'s teams say why orders-service ranks under no team, naming both owners')
-      .toHaveText(/orders-service .*declare different owners: commerce-team and team\/commerce/, { timeout: 8000 });
+    await expect(view(page).locator('.ov-conflict'), 'no service ranks under no team for want of one owner').toHaveCount(0);
   });
 });
 
@@ -324,7 +332,8 @@ test.describe('UC-OWNERS', () => {
     await expect(rail.locator('#mq-fix ~ ol .mq-i').getByRole('button', { name: 'Fix' }).first()).toBeVisible();
     await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first()).toBeVisible();
     await expect(view(page).getByRole('button', { name: 'Ask an agent' }).first()).toBeVisible();
-    await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ (of \d+ )?problems?( beyond the to do list)?, worst first/);
+    // its count is the served fact (team findings), in its unit, and it says the rail's items are not listed twice
+    await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ findings? in all, worst first(; those on the to do list are not repeated)?$/);
     await expect(view(page).locator('#ladder [data-l="1"]'), 'the drawing beside the rail opens at Services').toHaveAttribute('aria-current', 'step');
   });
 });
@@ -339,16 +348,17 @@ test.describe('UC-PUBLISH', () => {
 
 // ---- lifecycle dialogs have their confirm button ----
 test.describe('UC-SERVICE-LIFECYCLE', () => {
-  for (const [at, act, confirm] of [
-    // a removal steps through Check, Confirm, Sign and Done: its first button confirms in the menu item's words (M15l services P18)
-    ['#/services/payments-service', /^Deprecate service/, /^Confirm: deprecate/],
-    ['#/services/payments-service', /^Remove request/, /^Confirm: remove request/],
+  for (const [at, act] of [
+    // a removal opens the one Review and publish (kit/ChangeFlow, R5-04): planned at once, its Publish signs it as the owner's
+    // person, or a refusal says why with its code
+    ['#/services/payments-service', /^Deprecate service/],
+    ['#/services/payments-service', /^Remove request/],
   ] as const) {
     test(`[UC-SERVICE-LIFECYCLE] edge: ${String(act).slice(2, 22)} opens a dialog with its confirm button (contracts-16, contracts-17)`, async ({ page }) => {
       await open(page, at);
       await actIn(page, act);
       const d = dialog(page);
-      await expect(d.getByRole('button', { name: confirm }), 'the dialog can confirm, or refuses with a code').toBeVisible({ timeout: 3000 });
+      await expect(d.locator('[data-cf-publish]:enabled, [data-refusal][data-code]').first(), 'the dialog can confirm, or refuses with a code').toBeVisible({ timeout: 15_000 });
     });
   }
 });
@@ -357,7 +367,7 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: Retire offering opens a confirm that can retire (catalog-13)', async ({ page }) => {
     await open(page, '#/build/offer/postgresql', { as: 'pat' });
     await actIn(page, /^Retire offering/);
-    await expect(dialog(page).getByRole('button', { name: /^Confirm: retire/ }), 'a Retire button, not Close only').toBeVisible({ timeout: 3000 });
+    await expect(dialog(page).locator('[data-cf-publish]:enabled'), 'a Publish that retires it, not Close only').toBeVisible({ timeout: 15_000 });
   });
   test('[UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed (catalog-07)', async ({ page }) => {
     await open(page, '#/offerings');
@@ -480,16 +490,25 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     await open(page, '#/?drill=checks%3Aorders-service%3Aruntime');
     const dr = page.locator('.drill');
     await expect(dr.locator('.focusd a.fn[href*="df="]').first()).toBeVisible({ timeout: 10000 });
-    // the rows land as the drill reads them: compare once the count and the rows agree, or after 10 s
-    const said = async () => num((await dr.innerText()).match(/(\d+) (?:findings?|conformance checks?) fails?/)?.[1]);
-    const rows = () => dr.locator('.focusd a.fn[href*="df="]').count();
-    await expect.poll(async () => (await said()) === (await rows()), { timeout: 10_000 }).toBe(true).catch(() => {});
+    // a runtime drill words its conformance checks by the classes its rows draw (no count the page would make itself: every
+    // figure is served): it says some fail, some warn or Pacto can't tell exactly when a row it lists does. The rows land
+    // as the drill reads them: compare once the words and the rows agree, or after 10 s
+    const classes = async () => {
+      const said = (await dr.innerText()).match(/conformance checks: ([^.\n]*)/)?.[1] ?? '';
+      const rows = await dr.locator('.focusd a.fn[href*="df="]').evaluateAll((as) => as.map((a) => a.textContent ?? ''));
+      return { said: [/some fail/.test(said), /some warn/.test(said), /can't tell/.test(said)], drawn: [rows.some((r) => /\bFails\b/.test(r)), rows.some((r) => /\bWarns\b/.test(r)), rows.some((r) => /Can't tell/.test(r))], n: rows.length };
+    };
+    await expect.poll(async () => { const c = await classes(); return c.n > 0 && JSON.stringify(c.said) === JSON.stringify(c.drawn); }, { timeout: 10_000 }).toBe(true).catch(() => {});
     const t = await dr.innerText();
-    // the checks drill: an "Owned by" column beside "Failing checks", each check naming what it observed (the
-    // provider an undeclared call reaches is in its line); there is no separate Provider column
+    // the checks drill: an "Owned by" column beside its Checks, grouped by verdict under labelled groups (R13-16: never
+    // one "Failing checks" column holding a warning and a can't tell), each check naming what it observed
     expect(t, 'an Owned by column').toMatch(/\bOwned by\b/);
-    expect(t, 'a Failing checks column').toMatch(/\bFailing checks\b/);
-    expect(await said(), '"N checks fail" counts the rows it lists').toBe(await rows());
+    expect(t, 'a Checks column').toMatch(/\bChecks\b/);
+    expect(t, 'no Failing checks column').not.toMatch(/\bFailing checks\b/);
+    expect(t, 'no bare vocabulary value in a cause').not.toMatch(/answers as other/);
+    const c = await classes();
+    expect(c.n, 'the drill lists its checks').toBeGreaterThan(0);
+    expect(c.said, 'the words name exactly the classes of the checks it lists (fail, warn, can\'t tell)').toEqual(c.drawn);
     expect(t, 'a space before the environment').not.toMatch(/ in(?:prod|staging|test)\b/);
   });
 });
@@ -578,7 +597,8 @@ test.describe('UC-VERSION-HISTORY', () => {
     await view(page).locator('input[name=b]').first().press('Enter');
     await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash)), { message: 'the typed pair is the compare' }).toContain('compare=1.1.0..2.0.1');
     await expect(view(page).locator('h2').filter({ hasText: 'What changed from 1.1.0 to 2.0.1' })).toBeVisible();
-    for (const [n, v] of [['a', '1.1.0'], ['b', '2.0.1']]) await expect(view(page).locator(`input[name=${n}]`).first(), `${n} keeps what was typed`).toHaveValue(v);
+    // the compare opens on Changes, whose From and To pickers keep the typed pair
+    for (const [n, v] of [['from', '1.1.0'], ['to', '2.0.1']]) await expect(view(page).locator(`select[data-chg=${n}]`).first(), `${n} keeps what was typed`).toHaveValue(v);
   });
 });
 

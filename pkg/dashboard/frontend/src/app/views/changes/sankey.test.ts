@@ -32,3 +32,20 @@ describe('sankeyLayout, the impact figure', () => {
     expect(sankeyLayout(mids, rights, flows).H).toBe(SK.minH);
   });
 });
+
+// audit r3 W37 (RC39): a long label wraps on its column instead of being cut, a version stays whole
+import { sankeyLines } from './Sankey.svelte';
+describe('sankeyLines, the labels of the impact figure', () => {
+  it('wraps a long name and version on whole parts, cutting only past its lines', () => {
+    expect(sankeyLines('payments-reconciler 2.0.0', 20, 3)).toEqual(['payments-reconciler', '2.0.0']);
+    const op = sankeyLines('✕ removes openapi.paths[/status].get', 28, 2);
+    expect(op.length).toBe(2);
+    expect(op.join(' ')).not.toMatch(/…/);
+    for (const l of op) expect([...l].length).toBeLessThanOrEqual(28);
+    expect(sankeyLines('short', 20, 3)).toEqual(['short']);
+    const long = sankeyLines('a-very-long-name-that-goes-on-and-on-and-on-forever-more', 10, 2);
+    expect(long).toHaveLength(2);
+    expect(long[1].endsWith('…')).toBe(true);
+    for (const l of sankeyLines('payments-reconciler-service-api 12.30.4', 20, 3)) expect(l.length).toBeLessThanOrEqual(20);
+  });
+});

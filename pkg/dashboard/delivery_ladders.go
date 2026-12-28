@@ -3,12 +3,15 @@ package dashboard
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Delivery's live metro map (#600 P37d): the ladders the services follow,
@@ -69,6 +72,7 @@ type LadderSegment struct {
 	From   string        `json:"from"`
 	To     string        `json:"to"`
 	Stages int           `json:"stages" doc:"How many Stages promote along this step; 0 means its gates are unknown"`
+	Held   int           `json:"held" doc:"The Stages on this step whose change (the one each Stage's step evaluation judges) is held for a person's decision now (never the moving list's page)"`
 	Gates  []SegmentGate `json:"gates" doc:"At most one gate per type, in the order check, impact, readiness, vuln, budget, waves, person, verify, soak, policy, window, external, runtime"`
 }
 
@@ -78,10 +82,48 @@ type SegmentGate struct {
 	Rule   string `json:"rule" doc:"The rule, in words"`
 	State  string `json:"state" enum:"clear,holding,unknown" doc:"holding: a change on this step is held by this gate now; unknown: a change's verdict on it is Unknown, never counted as passed; clear: nothing on this step waits on it"`
 	Stages int    `json:"stages" doc:"How many of the step's Stages run this gate"`
+	Holds  int    `json:"holds" doc:"Changes on this step this gate holds now: each open release change whose step judgement (the step evaluation's) fails this gate or waits on it for a person"`
 	Block  string `json:"block,omitempty" doc:"The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set"`
+	// Threshold is what the gate needs as fields (RC10): the readiness minimum, the vulnerability severity and scan age,
+	// the error budget, the waves and the soak window, as declared; no page reads a figure out of Rule
+	Threshold *facts.GateThreshold `json:"threshold,omitempty" doc:"What the gate needs, one field per figure, as its Stages or its gate block declare it; a figure not declared is absent"`
 	// Platform is counted over the whole step, so a read narrowed to one
 	// service or team says the same count as the fleet's (one count rule).
 	Platform bool `json:"platform" doc:"The platform's check on this step: the published platform map names its gate block; false is a check only the Stages' delivery declarations add (added by the services), however many Stages run it"`
+	// Group is pkg/facts GateGroups, the one grouping ladder.checks* count.
+	// BlockKind is the gate block kind that sets this gate on a step, by its group (facts.GateGroup): an error budget is
+	// set by the progressive block as waves are, so no page decides which gates one block lifts
+	BlockKind string `json:"blockKind,omitempty" doc:"The gate block type (a gate document's type) that sets this gate on a step (an error budget and waves are both set by a progressive block); absent for a gate no block sets"`
+	Group     string `json:"group" enum:"platform,services,after," doc:"The list the step draws this gate in: platform, services (added by the services' Stages) or after (judged once a release lands, never a check before the move); empty for a gate another gate of the same name on the step stands for (waves and an error budget are one progressive rollout)"`
+	// on are the keys of the step's Stages that run it (stageGates, counted as Stages); empty for a platform map's gate
+	// block no Stage runs yet; nil when unknown (a person asked by a change): the step evaluation reads a gate a Stage
+	// is not on as not run here
+	on map[string]bool
+}
+
+// groupGates sets every gate's Group, over each step's gates as the facts read them.
+func groupGates(ladders []DeliveryLadder) {
+	for _, l := range ladders {
+		for _, seg := range l.Segments {
+			gs := make([]facts.LadderGate, len(seg.Gates))
+			for i, g := range seg.Gates {
+				gs[i] = facts.LadderGate{Type: g.Type, Platform: g.Platform}
+			}
+			for i, grp := range facts.GateGroups(gs) {
+				seg.Gates[i].Group, seg.Gates[i].BlockKind = grp, blockKindOf(seg.Gates[i].Type)
+			}
+		}
+	}
+}
+
+// blockKindOf is the gate block kind that sets a gate of type t: the block whose gate is of t's group (facts.GateGroup).
+func blockKindOf(t string) string {
+	for _, kind := range slices.Sorted(maps.Keys(facts.GateKinds.DrawnAs)) {
+		if facts.GateGroup(kind) == facts.GateGroup(t) {
+			return kind
+		}
+	}
+	return ""
 }
 
 // MovingChange is one change that has not concluded, where it is on its ladder.
@@ -284,13 +326,13 @@ func deliveryLadders(stages []delivery.StageObject, ops []delivery.OperationObje
 		}
 	}
 	production := v.Production()
-	opsOf := operationsByStage(ops)
+	release, _ := stepOps(ops)
 	out := make([]DeliveryLadder, 0, len(order))
 	for _, id := range order {
 		a := accs[id]
 		a.ladder.Services = len(a.services)
 		for i := 1; i < len(a.ladder.Stations); i++ {
-			a.ladder.Segments = append(a.ladder.Segments, segmentOf(a.ladder.Stations[i-1], a.ladder.Stations[i], a.into[i], production, opsOf, minScores))
+			a.ladder.Segments = append(a.ladder.Segments, segmentOf(a.ladder.Stations[i-1], a.ladder.Stations[i], a.into[i], production, release, minScores))
 		}
 		out = append(out, a.ladder)
 	}
@@ -359,56 +401,51 @@ func rankOf(l DeliveryLadder) int {
 	return 0
 }
 
-// operationsByStage are the operations that have not concluded, by Stage key.
-func operationsByStage(ops []delivery.OperationObject) map[string][]*delivery.OperationObject {
-	out := map[string][]*delivery.OperationObject{}
-	for i := range ops {
-		if o := &ops[i]; o.Status.Phase != delivery.PhaseConcluded {
-			k := delivery.StageKey(o.Metadata, o.Spec.Stage)
-			out[k] = append(out[k], o)
-		}
-	}
-	return out
-}
-
 // segmentOf is the step from to to: the gates its Stages run, one per type,
 // each judged from their open operations.
-func segmentOf(from, to string, into []*delivery.StageObject, production []string, opsOf map[string][]*delivery.OperationObject, minScores map[string]int) LadderSegment {
+func segmentOf(from, to string, into []*delivery.StageObject, production []string, release map[string][]*delivery.OperationObject, minScores map[string]int) LadderSegment {
 	seg := LadderSegment{From: from, To: to, Stages: len(into), Gates: []SegmentGate{}}
 	byType := map[string]*SegmentGate{}
-	states, mixed := map[string]string{}, map[string]bool{}
+	states, holds, mixed := map[string]string{}, map[string]int{}, map[string]bool{}
 	// the readiness gate names the minimums its Stages' contracts declare, one
 	// figure or the range they span; a Stage whose contract declares no
 	// readiness has no minimum, so the gate is unknown there, said once
-	undeclared, lo, hi := 0, -1, -1
+	span := readinessSpan{lo: -1, hi: -1}
 	for _, st := range into {
-		for _, g := range stageGates(st, production, minScores) {
+		key := delivery.StageKey(st.Metadata, st.Metadata.Name)
+		// the gates the Stage's own step evaluation judges (judgedGates over judgeGates, the one judgement the step
+		// evaluation reads): the ladder step is ONE fold of its Stages' evaluations, so a gate the evaluation adds
+		// (a person a change needs) is the ladder's too, and no rule here decides a Stage's gates a second time (RC10)
+		op := candidateOf(st, release[key])
+		gates, results := judgedGates(stageGates(st, production, minScores), stageJudgement(st, key, op))
+		for _, g := range gates {
 			if g.Type == GateTypeReadiness {
-				if m, ok := minScores[delivery.StageKey(st.Metadata, st.Metadata.Name)]; !ok {
-					undeclared++
-				} else {
-					lo, hi = minOr(lo, m), max(hi, m)
-				}
+				span.add(minScores, key)
 			}
 			if have := byType[g.Type]; have != nil {
-				have.Stages++
+				have.on[key] = true
 				mixed[g.Type] = mixed[g.Type] || (g.Type != GateTypeReadiness && have.Rule != g.Rule)
 				continue
 			}
-			g.Stages = 1
+			g.on = map[string]bool{key: true}
 			byType[g.Type] = &g
 		}
-		for _, o := range opsOf[delivery.StageKey(st.Metadata, st.Metadata.Name)] {
-			judge(states, o)
+		// the step holds on what the Stage's own step evaluation judges of the change it judges (candidateOf): a
+		// concluded change holds nothing, and no other change on the Stage is judged a second time (RC10)
+		if op != nil && op.Status.Phase != delivery.PhaseConcluded {
+			holdOn(states, holds, results)
+			seg.Held += b2n(op.Status.Phase == delivery.PhaseHeld)
 		}
 	}
+	mergeGateGroups(byType)
 	for _, t := range gateTypeOrder {
 		g := byType[t]
 		if g == nil {
 			continue
 		}
-		if t == GateTypeReadiness && lo >= 0 {
-			g.Rule = readinessRuleOf(lo, hi, undeclared)
+		g.Stages = len(g.on) // the Stages whose own evaluation judges it
+		if t == GateTypeReadiness && span.lo >= 0 {
+			span.on(g)
 		}
 		switch {
 		case g.Stages < len(into):
@@ -416,10 +453,57 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 		case mixed[t]:
 			g.Rule += " (other Stages differ)"
 		}
-		g.State = cmp.Or(states[t], GateClear)
+		g.State, g.Holds = cmp.Or(states[t], GateClear), holds[t]
 		seg.Gates = append(seg.Gates, *g)
 	}
 	return seg
+}
+
+// stageJudgement is what st's own step evaluation judges its gates by: op,
+// its candidate change, when it has one, else no change at all.
+func stageJudgement(st *delivery.StageObject, key string, op *delivery.OperationObject) gateJudgement {
+	j := gateJudgement{env: st.Spec.Environment, approvals: []StepApproval{}}
+	if op != nil {
+		j = judgementOf(op, st.Spec.Environment, "")
+	}
+	j.stage = key
+	return j
+}
+
+// mergeGateGroups runs the gates of one group (facts.GateGroup: waves and an error budget are one progressive rollout)
+// on the same Stages: a Stage runs the group once whichever of its gates it declares.
+func mergeGateGroups(byType map[string]*SegmentGate) {
+	for t, g := range byType {
+		for u, h := range byType {
+			if t != u && facts.GateGroup(t) == facts.GateGroup(u) {
+				maps.Copy(g.on, h.on)
+			}
+		}
+	}
+}
+
+// readinessSpan is the readiness minimums a step's Stages' contracts declare:
+// the lowest and highest (-1 while none), and how many Stages declare none.
+type readinessSpan struct{ undeclared, lo, hi int }
+
+// add counts the minimum the contract of the Stage keyed key declares, or
+// that it declares none.
+func (r *readinessSpan) add(minScores map[string]int, key string) {
+	m, ok := minScores[key]
+	if !ok {
+		r.undeclared++
+		return
+	}
+	r.lo, r.hi = minOr(r.lo, m), max(r.hi, m)
+}
+
+// on sets the readiness gate's rule and threshold from the span.
+func (r readinessSpan) on(g *SegmentGate) {
+	g.Rule = readinessRuleOf(r.lo, r.hi, r.undeclared)
+	g.Threshold = &facts.GateThreshold{MinScore: &r.lo}
+	if r.hi != r.lo {
+		g.Threshold.MaxScore = &r.hi
+	}
 }
 
 // readinessRuleOf is the readiness gate's rule: the minimum its Stages'
@@ -435,29 +519,87 @@ func readinessRuleOf(lo, hi, undeclared int) string {
 	return rule
 }
 
-// judge marks in states, by gate type, what o's verdicts say: a Fail holds,
-// an Unknown is unknown; a held change none of whose verdicts failed or is
-// unknown waits on a person. Only a change that moves a version passes a
-// step's release gates: a held restore, backup or any other one-off request
-// is never counted as the step waiting (cold test 17 C9).
-func judge(states map[string]string, o *delivery.OperationObject) {
-	if _, release := promotionVerbs[o.Spec.Type]; !release {
-		return
-	}
-	attributed := false
-	for _, v := range o.Status.Verdicts {
-		t := gateTypeOfVerdict(v.Gate)
-		switch {
-		case t == "" || v.Result == delivery.Pass:
-		case v.Result == delivery.Fail:
-			states[t], attributed = GateHolding, true
-		case states[t] != GateHolding:
-			states[t], attributed = GateUnknown, true
+// holdOn marks in states, by gate type, how a Stage's step evaluation judged its change (judgedGates): a gate that
+// fails or waits for a person holds, and counts the change in holds; one Pacto cannot tell is unknown and never clears
+// a holding state.
+func holdOn(states map[string]string, holds map[string]int, results []StepGateResult) {
+	for _, r := range results {
+		switch r.Result {
+		case StepFail, StepWaiting:
+			states[r.Type] = GateHolding
+			holds[r.Type]++
+		case StepUnknown:
+			if states[r.Type] != GateHolding {
+				states[r.Type] = GateUnknown
+			}
 		}
 	}
-	if o.Status.Phase == delivery.PhaseHeld && !attributed {
-		states[GateTypePerson] = GateHolding
+}
+
+// GateHold is what one gate type holds now over every step it guards.
+type GateHold struct {
+	Type    string `json:"type"`
+	Holds   int    `json:"holds" doc:"Changes it holds over every step, each step counted once however many ladders draw it"`
+	Unknown bool   `json:"unknown,omitempty" doc:"A change's verdict on it is Unknown on some step: what it holds there is unknown, never counted as passed"`
+}
+
+// gateHolds is what each gate type holds over every step of ladders, a step
+// drawn by several ladders counted once: the one figure the gate dialog, the
+// drawing's gate label and Build say.
+func gateHolds(ladders []DeliveryLadder) []GateHold {
+	by, seen := map[string]*GateHold{}, map[string]bool{}
+	for _, l := range ladders {
+		for _, seg := range l.Segments {
+			if seen[seg.From+">"+seg.To] {
+				continue
+			}
+			seen[seg.From+">"+seg.To] = true
+			for _, g := range seg.Gates {
+				h := by[g.Type]
+				if h == nil {
+					h = &GateHold{Type: g.Type}
+					by[g.Type] = h
+				}
+				h.Holds += g.Holds
+				h.Unknown = h.Unknown || g.State == GateUnknown
+			}
+		}
 	}
+	out := []GateHold{}
+	for _, t := range mapGateOrder {
+		if h := by[t]; h != nil {
+			out = append(out, *h)
+		}
+	}
+	return out
+}
+
+// typedVerdicts are a change's verdicts on one gate type: a failing, an
+// unknown and a passing one (nil when none).
+type typedVerdicts struct{ fail, unknown, pass *delivery.Verdict }
+
+// gateVerdicts sorts vs by the gate type each shows as (gateTypeOfVerdict),
+// leaving out the pre-gates no step draws: the one classification the step
+// evaluation's gate judgement (judgeGates) reads.
+func gateVerdicts(vs []delivery.Verdict) map[string]typedVerdicts {
+	out := map[string]typedVerdicts{}
+	for i, v := range vs {
+		t := gateTypeOfVerdict(v.Gate)
+		if t == "" {
+			continue
+		}
+		tv := out[t]
+		switch v.Result {
+		case delivery.Fail:
+			tv.fail = &vs[i]
+		case delivery.Pass:
+			tv.pass = &vs[i]
+		default:
+			tv.unknown = &vs[i]
+		}
+		out[t] = tv
+	}
+	return out
 }
 
 // gateTypeOfVerdict is the gate type a verdict's gate shows as; "" for the
@@ -507,20 +649,23 @@ func stageGates(st *delivery.StageObject, production []string, minScores map[str
 		g = append(g, SegmentGate{Type: GateTypeImpact, Rule: "No consumer breaks; a break with no consumer in sight waits for a person"})
 	}
 	if delivery.ProductionEnvironment(st.Spec.Environment, production) {
-		rule := readinessRule
+		rule, th := readinessRule, (*facts.GateThreshold)(nil)
 		if m, ok := minScores[delivery.StageKey(st.Metadata, st.Metadata.Name)]; ok {
 			rule += " of " + strconv.Itoa(m)
+			th = &facts.GateThreshold{MinScore: &m}
 		}
-		g = append(g, SegmentGate{Type: GateTypeReadiness, Rule: rule})
+		g = append(g, SegmentGate{Type: GateTypeReadiness, Rule: rule, Threshold: th})
 	}
 	if v := st.Spec.Gates.Vulnerabilities; v != nil {
-		g = append(g, SegmentGate{Type: GateTypeVuln, Rule: "No open vulnerability at or above " + v.MinSeverity + " in a signed scan no older than " + cmp.Or(v.MaxScanAge, "168h")})
+		// a severity or a scan age the Stage leaves out is the installation's, said as such, never a figure made up here
+		g = append(g, SegmentGate{Type: GateTypeVuln, Rule: "No open vulnerability at or above " + cmp.Or(v.MinSeverity, "the installation's severity") +
+			" in a signed scan no older than " + cmp.Or(v.MaxScanAge, "the installation's scan age"), Threshold: &facts.GateThreshold{Severity: v.MinSeverity, MaxScanAge: v.MaxScanAge}})
 	}
 	if b := st.Spec.Gates.ErrorBudget; b != nil {
-		g = append(g, SegmentGate{Type: GateTypeBudget, Rule: "At least " + strconv.Itoa(b.Min) + "% of the error budget remains"})
+		g = append(g, SegmentGate{Type: GateTypeBudget, Rule: "At least " + strconv.Itoa(b.Min) + "% of the error budget remains", Threshold: &facts.GateThreshold{BudgetMin: &b.Min}})
 	}
 	if w := st.Spec.Gates.Waves; w != nil {
-		g = append(g, SegmentGate{Type: GateTypeWaves, Rule: "Moves in " + strconv.Itoa(w.Waves) + " waves, each verified before the next"})
+		g = append(g, SegmentGate{Type: GateTypeWaves, Rule: "Moves in " + words.Count(w.Waves, "wave", "waves") + ", each verified before the next", Threshold: &facts.GateThreshold{Waves: &w.Waves, Sizes: w.Sizes, Wait: w.Wait}})
 	}
 	switch lvl := st.Status.Level; {
 	case st.Spec.Approval.Always:
@@ -536,15 +681,24 @@ func stageGates(st *delivery.StageObject, production []string, minScores map[str
 		g = append(g, SegmentGate{Type: GateTypeVerify, Rule: "Verified after release by " + strings.Join(names, ", ")})
 	}
 	if w := st.Spec.Gates.Verify.Window; w != "" {
-		g = append(g, SegmentGate{Type: GateTypeSoak, Rule: "Judged over " + w + " after release"})
+		g = append(g, SegmentGate{Type: GateTypeSoak, Rule: "Judged over " + w + " after release", Threshold: &facts.GateThreshold{Window: w}})
 	}
 	return g
 }
 
 // movingChanges are the version changes (the pointer facet) of ops that have not concluded on
 // a Stage of byKey, held ones first, then by environment and service, at
-// most maxMoving, and how many there are. read names the versions.
-func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) ([]MovingChange, int) {
+// most maxMoving. read names the versions. How many there are is the facts'
+// (delivery.moving and delivery.envChanges count allMovingChanges), never a
+// second count here.
+func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) []MovingChange {
+	out := allMovingChanges(ops, byKey, onLadder, read)
+	return out[:min(len(out), maxMoving)]
+}
+
+// allMovingChanges is every moving change, never cut: the rows the fact
+// delivery.envChanges counts (pkg/facts) and movingChanges pages.
+func allMovingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.StageObject, onLadder map[string]string, read map[string]delivery.Described) []MovingChange {
 	out := []MovingChange{}
 	for _, o := range ops {
 		k := delivery.StageKey(o.Metadata, o.Spec.Stage)
@@ -567,7 +721,7 @@ func movingChanges(ops []delivery.OperationObject, byKey map[string]*delivery.St
 	slices.SortFunc(out, func(a, b MovingChange) int {
 		return cmp.Or(cmp.Compare(stateRank(a.State), stateRank(b.State)), cmp.Compare(a.Environment, b.Environment), cmp.Compare(a.Service, b.Service), cmp.Compare(a.Name, b.Name))
 	})
-	return out[:min(len(out), maxMoving)], len(out)
+	return out
 }
 
 func stateRank(s string) int { return slices.Index([]string{"waiting", "verifying", "moving"}, s) }
@@ -598,7 +752,7 @@ func movingState(o delivery.OperationObject, st *delivery.StageObject) (string, 
 // liveMap is the metro map's part of the environments answer: the ladders
 // of stages and v and the changes moving on stages, with the versions they
 // move to read through api.
-func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject, ops []delivery.OperationObject, v *delivery.EnvironmentsView) ([]DeliveryLadder, []MovingChange, int) {
+func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject, ops []delivery.OperationObject, v *delivery.EnvironmentsView) ([]DeliveryLadder, []MovingChange) {
 	ladders, onLadder := deliveryLadders(stages, ops, v, readinessMinimums(ctx, api, stages, v.Production()))
 	byKey := map[string]*delivery.StageObject{}
 	for i := range stages {
@@ -610,8 +764,7 @@ func liveMap(ctx context.Context, api DeliveryAPI, stages []delivery.StageObject
 			on = append(on, digestsOn{st, []string{o.Spec.Params.To}})
 		}
 	}
-	moving, total := movingChanges(ops, byKey, onLadder, describedAll(ctx, api, nil, on...))
-	return ladders, moving, total
+	return ladders, movingChanges(ops, byKey, onLadder, describedAll(ctx, api, nil, on...))
 }
 
 // readinessMinimums are, by Stage key, the readiness minimum the contract each

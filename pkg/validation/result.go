@@ -22,6 +22,13 @@ func (r *ValidationResult) AddError(path, code, message string) {
 	})
 }
 
+// addFieldError appends a validation error about key field inside the values
+// path names (R15-fields: every reader opens the field from here).
+func (r *ValidationResult) addFieldError(path, code, message, field string) {
+	r.AddError(path, code, message)
+	r.Errors[len(r.Errors)-1].Field = field
+}
+
 // AddWarning appends a validation warning.
 func (r *ValidationResult) AddWarning(path, code, message string) {
 	r.Warnings = append(r.Warnings, contract.ValidationWarning{

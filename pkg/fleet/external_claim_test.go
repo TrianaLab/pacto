@@ -246,6 +246,7 @@ func TestUnownedExternalItem(t *testing.T) {
 		NextStep:   "Claim stripe for a team with pacto block plan service --start external:stripe --owner <team>; until then it is routed to the installation's default approvers (routing only; it grants no right)",
 		NextAction: &NextAction{Verb: "claim", Tool: "pacto_block_plan", CLI: "pacto block plan service --start external:stripe --owner <team>"},
 		rank:       1,
+		FixKey:     "ent:external:stripe",
 	}
 	if len(items) != 1 || !reflect.DeepEqual(items[0], want) {
 		t.Errorf("items = %+v", items)
@@ -625,16 +626,22 @@ func TestRestrictKeepsClaimDeclarationSource(t *testing.T) {
 }
 
 func TestExternalListRowSaysUnclaimed(t *testing.T) {
-	unclaimed := func(q *Query) bool {
+	row := func(q *Query) EntityRef {
 		t.Helper()
 		l, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindExternal}})
 		if err != nil || len(l.Entities) != 1 {
 			t.Fatalf("externals %+v, %v", l, err)
 		}
-		return l.Entities[0].Unclaimed
+		return l.Entities[0]
 	}
-	if unclaimed(claimFleet(t, []RawRevision{stripeClaim()}, checkoutStripe())) {
+	unclaimed := func(q *Query) bool { return row(q).Unclaimed }
+	q := claimFleet(t, []RawRevision{stripeClaim()}, checkoutStripe())
+	if unclaimed(q) {
 		t.Error("a claimed external reads unclaimed")
+	}
+	// W01: the list names the claiming service's owner, as the external's page does
+	if r, want := row(q), q.snap.Externals["stripe"].Claim.Owner; want == "" || r.Owner != want {
+		t.Errorf("claimed row owner %q, want %q", r.Owner, want)
 	}
 	if !unclaimed(claimFleet(t, nil, checkoutStripe())) {
 		t.Error("an unclaimed external reads claimed")
@@ -659,5 +666,61 @@ func TestVendorOwnerLinksExternal(t *testing.T) {
 	}
 	if v := claimFleet(t, []RawRevision{claimRev(claimOf{service: "stripe-api", owner: "payments"})}, checkoutStripe()).snap.Externals["stripe"].Vendor; v != nil {
 		t.Errorf("a team owner names no vendor: %+v", v)
+	}
+}
+
+// TestExternalCallersUnionAliasDependents (R13-09): a service that stands for an external system (stripe by identity,
+// stripe-api by catalog alias) brings its declared dependents into the system's one caller list. A service's own
+// dependency on itself is no caller, and a dependent that reaches the system through two of its services is listed
+// once. ExternalOfService names the system a service stands for.
+func TestExternalCallersUnionAliasDependents(t *testing.T) {
+	q := NewQuery(externalSnap(t, BuildOptions{},
+		extContract("checkout", "1.0.0", extDep("Stripe")),
+		extContract("stripe", "1.0.0"),
+		extContract("stripe-api", "1.0.0", contract.Dependency{Name: "stripe-api", Ref: "oci://x/stripe-api"}),
+		extContract("front", "1.0.0", contract.Dependency{Name: "stripe-api", Ref: "oci://x/stripe-api"}),
+		extContract("front", "2.0.0", contract.Dependency{Name: "stripe", Ref: "oci://x/stripe"})))
+	got, err := q.ExternalCallers("stripe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ExternalCaller{
+		{Service: NewServiceKey("checkout"), Name: "checkout", Provenance: ProvenanceDeclared},
+		{Service: NewServiceKey("front"), Name: "front", Provenance: ProvenanceDeclared},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("callers = %+v, want %+v", got, want)
+	}
+	if _, err := q.ExternalCallers("nope"); err == nil {
+		t.Error("an unknown external system has callers")
+	}
+	for name, want := range map[string]ExternalKey{"stripe-api": "stripe", "stripe": "stripe", "checkout": "", "nope": ""} {
+		if got := q.ExternalOfService(name); got != want {
+			t.Errorf("ExternalOfService(%s) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// TestClaimLeavesItExternal (RC84, R15-06): a claim publishes the claimer's contract and updates the outside system's
+// one owner record; the claimer is never a service: no service population lists it, its team's services leave it out,
+// the system stays one external entity and its owner is the claim's.
+func TestClaimLeavesItExternal(t *testing.T) {
+	q := claimFleet(t, []RawRevision{stripeClaim()}, checkoutStripe())
+	claimer := string(q.snap.Externals["stripe"].Claim.Service)
+	for name, f := range map[string]EntityFilter{
+		"every service":            ServicesFilter(EntityFilter{}, ""),
+		"the declared services":    ServicesFilter(EntityFilter{}, DeclarationDeclared),
+		"team-platform's services": ServicesFilter(EntityFilter{Audience: &Audience{OwnerKeys: []string{"team:team-platform"}}}, ""),
+	} {
+		keys, err := q.EntityKeys(f)
+		if err != nil || slices.Contains(keys, claimer) {
+			t.Errorf("%s = %v %v: the claimer %s of stripe is listed as a service", name, keys, err, claimer)
+		}
+	}
+	if exts, _ := q.EntityKeys(ExternalsFilter); !slices.Equal(exts, []string{"stripe"}) {
+		t.Errorf("externals = %v, want stripe once", exts)
+	}
+	if got := q.snap.Externals["stripe"].Claim.OwnerKey; got != "team:team-platform" {
+		t.Errorf("owner record = %q", got)
 	}
 }

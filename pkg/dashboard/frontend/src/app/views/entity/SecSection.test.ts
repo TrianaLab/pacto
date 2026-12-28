@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import SecSection from './SecSection.svelte';
 import { securityOf, type Security } from '../../data/api/entity.ts';
+import { serveFacts, settle } from '../../data/facts.testkit.ts';
 
 const sec = (over: Partial<Security> = {}): Security => ({ version: '1.4.0', status: 'scanned', reason: '', packages: 3, format: 'SPDX', open: { critical: 1, high: 0, medium: 0, low: 0, unknown: 0 }, notAffected: 0, exceptions: 0, lastScan: '2026-11-20T10:00:00Z', scanner: 'grype 0.84.0', sbomRef: '', findings: [{ id: 'CVE-2026-0002', pkg: 'lodash', version: '4.17.20', sev: 'critical', fix: '4.17.21' }], ...over });
 let app: Record<string, unknown> | undefined;
@@ -28,7 +29,9 @@ describe('the service Security section (D-15.11)', () => {
   it('says Unknown: no SBOM for an image with nothing attached', () => {
     expect(draw({ sec: sec({ status: 'unknown', reason: 'noSbom' }) })).toContain('Unknown: no SBOM');
   });
-  it('links its exceptions to the Security lens, rescans with pacto ci scan and shows the SBOM licences (M15l)', () => {
+  it('links its exceptions to the Security lens, rescans with pacto ci scan and shows the SBOM licences (M15l)', async () => {
+    // the licence bars are the served sbom.licences rows (RC12)
+    serveFacts({ 'sbom.licences': { total: 2, known: true, rows: ['MIT: 2', 'Apache-2.0: 1'], unit: 'licence' } });
     const t = draw({ name: 'pay', sec: sec({ exceptions: 2 }), sbom: { format: 'SPDX', packages: 3, licenses: [{ id: 'MIT', n: 2 }, { id: 'Apache-2.0', n: 1 }], other: 0 } });
     const a = document.querySelector<HTMLAnchorElement>('[data-secexc]')!;
     expect(a.textContent).toBe('2 covered by an exception');
@@ -36,6 +39,7 @@ describe('the service Security section (D-15.11)', () => {
     expect(t).toContain('pacto ci scan');
     expect(t).not.toContain('pacto ci --publish');
     expect(t).toContain('Licences');
+    await settle();
     expect(document.querySelector('ol.bars')!.textContent).toContain('MIT');
   });
   it('picks the worst running revision, else the newest', () => {

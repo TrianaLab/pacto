@@ -19,21 +19,6 @@ import (
 // the first that has service.external.
 const pactoVersion = "2.5"
 
-// notName matches every character a service name may not hold.
-var notName = regexp.MustCompile(`[^a-z0-9-]`)
-
-// ServiceName is the service.name of key's inferred contract: the last
-// identity segment, every character outside [a-z0-9-] replaced by "-",
-// trimmed of dashes and capped at 63 characters.
-func ServiceName(key fleet.ExternalKey) string {
-	seg := string(key)[strings.LastIndexByte(string(key), '/')+1:]
-	name := strings.Trim(notName.ReplaceAllString(seg, "-"), "-")
-	if len(name) > 63 {
-		name = strings.TrimRight(name[:63], "-")
-	}
-	return name
-}
-
 // Bundle is key's inferred contract at version: pacto.yaml names the
 // service, its version, the external it describes and, under metadata, the
 // vendor OpenAPI document when openapi is set and the observed engines when
@@ -41,7 +26,7 @@ func ServiceName(key fleet.ExternalKey) string {
 // written deterministically, and the bundle is validated before it is
 // returned.
 func Bundle(key fleet.ExternalKey, s contract.InferredSurface, version string, in contract.InferredInputs, openapi, engine string) (*contract.Bundle, error) {
-	raw := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  external: %s\n", pactoVersion, ServiceName(key), version, key)
+	raw := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  external: %s\n", pactoVersion, key.ServiceName(), version, key)
 	if openapi != "" || engine != "" {
 		raw += "metadata:\n"
 	}

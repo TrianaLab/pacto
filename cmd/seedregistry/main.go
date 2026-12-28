@@ -143,18 +143,21 @@ payments-webhooks (team payments) and edge-gateway (team bookings), the
 shared gateway that pacto block plan --help's worked example routes through.
 
 It also declares the platform map (ladder %[10]s over staging and
-production, gated by the approval gate %[11]s), the Stage %[12]s and the
-placement %[13]s, so every kind the help plans has a block.
+production, gated by the approval gate %[11]s), the Stage %[12]s, the
+placement %[13]s and the producer %[14]s, so every kind the help plans has a
+block.
 
 Use it from another shell:
   export PACTO_INSECURE_REGISTRIES=%[1]s PACTO_DELIVERY_TRUST=%[5]s KUBECONFIG=%[6]s
   pacto block list --registry %[2]s --kind offering
   pacto block list --registry %[2]s --kind service
-  %[8]s --delivery-trust %[5]s --sign-key %[7]s
+  %[8]s --delivery-trust %[5]s --sign-key %[7]s --trust-file %[9]s
 
 The blocks trust file %[9]s trusts the catalog's vendor (who
 attests its adapters' conformance) and the installation as publishers:
-pass it as --trust-file to a pacto block command.
+pacto mcp above reads it, and a pacto block command takes it as
+--trust-file too; without it an adapter's conformance is refused
+AdapterNotConformant.
 
 PACTO_DELIVERY_TRUST trusts the catalog's and the installation's golden
 paths, and KUBECONFIG names no cluster, so nothing reads one: the MCP server
@@ -166,11 +169,11 @@ with it writes a draft too; only a person's login publishes.
 An agent drafts and previews with its own key, %[7]s: a key names
 no person, so everything it signs is a draft a person accepts. pacto mcp
 above signs pacto_block_publish's drafts and previews with it; on the CLI:
-  pacto block publish --plan plan.json --draft --sign-key %[7]s --rekor-url "" --registry %[2]s
-  pacto block preview --plan plan.json --draft --sign-key %[7]s --rekor-url "" --registry %[2]s
+  pacto block publish --plan plan.json --draft --on-behalf-of <person> --sign-key %[7]s --rekor-url "" --registry %[2]s
+  pacto block preview --plan plan.json --draft --on-behalf-of <person> --sign-key %[7]s --rekor-url "" --registry %[2]s
 The registry forgets everything when this command stops (Ctrl+C).
 `, s.host, s.registry, s.installKey, s.installPub, s.trust, filepath.Join(filepath.Dir(s.trust), "no-cluster"), s.agentKey, mcpCommand(s.registry),
-		s.blocksTrust, SeedLadder, SeedGate, SeedStage, SeedPlacement)
+		s.blocksTrust, SeedLadder, SeedGate, SeedStage, SeedPlacement, SeedProducer)
 }
 
 // mcpCommand is the pacto mcp the seed prints, every flag explicit (cold
@@ -291,12 +294,9 @@ paths:
         "204": {description: accepted}
 `
 
-// pushServices publishes, under registry with pacto push signed by the
-// installation key (which writes each one's organization index entry),
-// payments-webhooks and edge-gateway, the shared-gateway golden path's
-// service owned by team bookings, at 1.0.0: the services the help's worked
-// example plans against. Their folders are written under dir.
-func pushServices(ctx context.Context, registry, installKey, dir string) error {
+// seedGateway is the pacto.yaml of edge-gateway: the shared-gateway golden
+// path registry lists, as its service owned by team bookings at 1.0.0.
+func seedGateway(ctx context.Context, registry string) ([]byte, error) {
 	var list bytes.Buffer
 	err := pacto(ctx, &list, "block", "list", "--registry", registry, "--kind", "golden-path")
 	gpRef := ""
@@ -322,6 +322,16 @@ func pushServices(ctx context.Context, registry, installKey, dir string) error {
 			gw, err = producer.SetYAML(gw, set.path, set.v)
 		}
 	}
+	return gw, err
+}
+
+// pushServices publishes, under registry with pacto push signed by the
+// installation key (which writes each one's organization index entry),
+// payments-webhooks and edge-gateway, the shared-gateway golden path's
+// service owned by team bookings, at 1.0.0: the services the help's worked
+// example plans against. Their folders are written under dir.
+func pushServices(ctx context.Context, registry, installKey, dir string) error {
+	gw, err := seedGateway(ctx, registry)
 	var offerings bytes.Buffer
 	if err == nil {
 		err = pacto(ctx, &offerings, "block", "list", "--registry", registry, "--kind", "offering")
@@ -411,6 +421,35 @@ func seedPlatform(ctx context.Context, registry, installKey string) error {
 		if err := svc.SeedDeclaration(ctx, signing.Keyed(kp, ""), d.kind, registry, d.name, d.values); err != nil {
 			return fmt.Errorf("declaring %s %s: %w", d.kind, d.name, err)
 		}
+	}
+	return seedProducer(ctx, svc, registry, signing.Keyed(kp, ""))
+}
+
+// SeedProducer is the producer the seed publishes, so a level 5 task (a
+// producer, its install detail and the accounts it runs as) has a block to
+// read with no cluster (unified audit W25).
+const SeedProducer = "provider-aws"
+
+// seedProducer pushes a placeholder package under registry/packages and
+// publishes the producer SeedProducer that pins it, installed on one
+// member under one AWS role.
+func seedProducer(ctx context.Context, svc *app.Service, registry string, signer signing.Signer) error {
+	host, _, _ := strings.Cut(registry, "/")
+	reg := publish.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), host)
+	pkg := registry + "/packages/" + SeedProducer
+	img, _ := random.Image(64, 1) // crypto/rand never fails
+	digest, err := reg.Write(ctx, pkg, img)
+	if err == nil {
+		err = reg.Tag(ctx, pkg, digest, "v1.14.0")
+	}
+	if err != nil {
+		return fmt.Errorf("pushing the package of %s: %w", SeedProducer, err)
+	}
+	d := producer.Doc{Kind: "Producer", Name: SeedProducer, Version: "1.14.0", Spec: producer.Spec{Type: producer.TypeProvider, Package: pkg + ":v1.14.0@" + digest,
+		Install:  []producer.Install{{Member: "eu-prod"}},
+		Identity: []producer.Identity{{Member: "eu-prod", Cloud: "aws", Source: "IRSA", Principal: "arn:aws:iam::210987654321:role/pacto-provider-aws-eu-prod"}}}}
+	if _, err := svc.SeedProducer(ctx, signer, registry, d); err != nil {
+		return fmt.Errorf("publishing the producer %s: %w", SeedProducer, err)
 	}
 	return nil
 }

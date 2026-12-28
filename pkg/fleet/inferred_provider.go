@@ -9,6 +9,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v5/pkg/externalid"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // inferredLocation is the external system whose inferred contract ref names:
@@ -290,7 +291,7 @@ func (g *inferredProviderGroup) item() AttentionItem {
 	for i, c := range g.consumers {
 		_, names[i] = ParseServiceKey(c)
 	}
-	label, verb := strconv.Itoa(len(names))+" services check a range against "+g.name+"'s inferred contract", " pin"
+	label, verb := words.Count(len(names), "service", "services")+" check a range against "+g.name+"'s inferred contract", " pin"
 	if len(names) == 1 {
 		label, verb = "1 service checks a range against "+g.name+"'s inferred contract", " pins"
 	}
@@ -403,7 +404,7 @@ func (p *ExternalProvider) Lines() []string {
 	rev := p.Revisions[0]
 	head := p.Repository + ":" + rev.Version + " (" + rev.Digest + ")"
 	if p.RevisionsTotal > 1 {
-		head += ", " + strconv.Itoa(p.RevisionsTotal) + " revisions read"
+		head += ", " + words.Count(p.RevisionsTotal, "revision", "revisions") + " read"
 	}
 	surface := "surface: none recorded in this revision"
 	switch {

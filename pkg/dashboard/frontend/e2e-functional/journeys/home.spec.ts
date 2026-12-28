@@ -11,6 +11,33 @@ const railBoxes = async (page: Page) => (await page.locator('#tiles').waitFor(),
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
 
 test.describe('UC-HOME', () => {
+  // maintainer finding 2026-12-23: in the To do rail the billing-cycles row under payments-batch drew its title a letter a
+  // line ('b / i / l…') beside Why? and Fix the range of postgresql. At every width the row's words keep a readable column
+  // (at least 8 characters a line, no word broken inside itself) and its actions sit beside them only when both fit.
+  for (const w of [390, 1280, 1440, 2000]) {
+    test(`[UC-HOME] edge: a To do row's words keep a readable column beside its actions (${w})`, async ({ page }) => {
+      test.skip(LIVE, 'billing-cycles and payments-batch are the browser demo’s');
+      await page.setViewportSize({ width: w, height: 900 });
+      await open(page, '#/');
+      const row = view(page).locator('.mq-i[data-att="fix:checks:billing-cycles:lifecycle"]');
+      for (const more of await view(page).locator('.mq-more button').all()) if (!(await row.count())) await more.click();
+      await expect(row).toBeVisible();
+      await expect(row.locator('.mq-acts')).toContainText('Fix the range of postgresql');
+      const bad = await row.evaluate((li) => {
+        const out: string[] = [];
+        for (const el of li.querySelectorAll<HTMLElement>('.mq-t, .mq-why')) {
+          const r = document.createRange(); r.selectNodeContents(el);
+          const lines = new Set([...r.getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top))).size;
+          const n = (el.textContent ?? '').trim().length;
+          if (lines > 2 && n / lines < 8) out.push(`${el.textContent}: ${lines} lines for ${n} characters`);
+        }
+        const m = li.querySelector('.mq-main')!.getBoundingClientRect(), a = li.querySelector('.mq-acts')!.getBoundingClientRect();
+        if (a.top < m.bottom - 2 && m.width < 120) out.push(`actions beside a ${Math.round(m.width)}px text column`);
+        return out;
+      });
+      expect(bad).toEqual([]);
+    });
+  }
   test('[UC-HOME] edge: the List fold pages its services when they pass one table page (50), and the page numbers go with the pager', async ({ page }) => {
     await open(page, '#/?group=team');
     const fold = view(page).locator('#ov-list');
@@ -23,22 +50,29 @@ test.describe('UC-HOME', () => {
   });
   test('[UC-HOME] happy: Home leads with what there is to do, in Decide, Fix and Review, with real work', async ({ page }) => {
     await open(page, '#/');
-    await expect(view(page).locator('#home-lead')).toHaveText(/^\d+ things? to do for the \S+ team\.$/);
+    await expect(view(page).locator('#home-lead')).toHaveText(/^\d+ things? to do for team \S+\. Your team page$/) /* round 11: the lead names the team as every page does and links its page */;
     for (const h of ['Decide', 'Fix', 'Review']) await expect(view(page).locator('#me-queue h3', { hasText: h })).toBeVisible();
     await expect(view(page), 'alice has real work (the rich demo)').not.toContainText('Nothing to fix');
     for (const g of ['team', 'env']) { await open(page, `#/?group=${g}`); await expect(view(page)).toContainText(g === 'team' ? 'Teams by attention' : 'Environments'); }
   });
-  test('[UC-HOME] edge: only-problems filters the map and an unknown drill is honest', async ({ page }) => {
+  test('[UC-HOME] edge: the Problems lens is the one way to narrow to problems, in normal and full screen, and an unknown drill is honest', async ({ page }) => {
     await open(page, '#/');
-    const op = btn(page, 'Only problems');
+    // R13-18 (RC32): one control per narrowing: no Only problems beside the Problems lens, and Gaps only is a Show choice
+    await expect(view(page).getByRole('button', { name: 'Only problems' })).toHaveCount(0);
+    const op = view(page).locator('[data-lens-pick="problems"]');
     await expect(op).toBeVisible();
-    // Only problems is pressed, rides in the address and redraws the 2D map with what has no problem dimmed
     const cv = view(page).locator('#mapwrap canvas#cv');
     await expect(cv).toBeVisible();
     const before = await cv.screenshot(); await op.click();
     await expect(op).toHaveAttribute('aria-pressed', 'true');
-    await expect(page).toHaveURL(/[?&]only=1/);
+    await expect(page).toHaveURL(/[?&]lens=problems/);
     await expect.poll(async () => Buffer.compare(await cv.screenshot(), before) !== 0, { message: 'the map redraws with what has no problem dimmed' }).toBe(true);
+    // an old Only problems link reads as the lens
+    await open(page, '#/?only=1');
+    await expect(view(page).locator('[data-lens-pick="problems"]')).toHaveAttribute('aria-pressed', 'true');
+    // full screen keeps every narrowing control
+    await open(page, '#/?full=1');
+    for (const sel of ['[data-lens-pick="problems"]', '#kpi-gaps']) await expect(view(page).locator(sel), `${sel} in full screen`).toHaveCount(1);
     await draws(page, '#/?drill=checks%3Ano-such-e2e%3Aruntime');
   });
   // #600 M16 phase 6: Home draws the whole fleet in 2D, grouped by domain, team or environment, with the to do list above
@@ -128,6 +162,22 @@ test.describe('UC-HOME layout', () => {
       } else expect(rl.y + rl.height <= m.y + 1, `the rail stacks above the drawing at ${at}`).toBe(true);
     }
   });
+  // maintainer finding 2026-12-26: the To do rail ran far below the map and left a hole under it. Side by side, the map's
+  // column runs the rail's height and the map travels in it: scrolled to the rail's foot, the map is still beside it, whole
+  for (const vp of [{ width: 1280, height: 800 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+    test(`[UC-HOME] edge: the map stays beside the To do rail down to its last row, no hole under it (${vp.width})`, async ({ page }) => {
+      await page.setViewportSize(vp);
+      await open(page, '#/');
+      await expect(page.locator('#me-queue')).toBeVisible();
+      await expect(page.locator('#mapwrap .graph')).toBeVisible();
+      // the rail grows as its reads land (the demo's queue runs past the map): the map's column follows it to its foot
+      await expect(page.locator('#me-queue .mq-i').first()).toBeVisible();
+      await expect.poll(async () => { const [rl, , , , m] = await railBoxes(page); return Math.round(Math.abs(rl.y + rl.height - (m.y + m.height))); }, { message: "the map's column ends with the rail" }).toBeLessThan(2);
+      await page.evaluate(() => { const r = document.querySelector('#mapwrap > .fv-rail')!.getBoundingClientRect(); scrollBy(0, r.bottom - innerHeight + 8); });
+      const g = await page.locator('#mapwrap .graph').evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+      expect(g.top >= 0 && g.bottom <= vp.height, `the map is whole on screen beside the rail's foot (${JSON.stringify(g)} in ${vp.height})`).toBe(true);
+    });
+  }
   for (const [name, wrap] of [['answers late', 'late'], ['fails once', 'fail']] as const) {
     test(`[UC-HOME] edge: the queue stays in the rail beside the map, under the key figures, when /api/me ${name}`, async ({ page }) => {
       await page.addInitScript((mode) => {
@@ -176,13 +226,14 @@ test.describe('UC-HOME unowned', () => {
     await open(page, '#/?show=all&lens=unowned');
     const fold = view(page).locator('#ov-needs');
     await fold.locator('> summary').click();
-    await expect(fold.locator('> summary')).toContainText(/\d+ services? with a problem in this view/);
+    // RC12: under the lens the fold counts and lists one population, the findings of no owner (findings.unowned)
+    await expect(fold.locator('> summary')).toContainText(/\d+ findings? of no owner in this view/);
     await expect(fold.locator('.prob-row', { hasText: 'payments-worker' }), 'an owned service is no unowned one').toHaveCount(0);
   });
   // cold test 12 C4: the List fold says whom its count is over
   test('[UC-HOME] edge: the list says whom it searches over', async ({ page }) => {
     await open(page, '#/');
-    await expect(view(page).locator('#ov-list [data-ov-count]'), 'the list says whom it searches over').toContainText(/fine search over \d+ services? in \S/);
+    await expect(view(page).locator('#ov-list [data-ov-count]'), 'the list says whom it searches over').toContainText(/fine search over the services in \S/);
   });
 });
 
@@ -462,7 +513,9 @@ test.describe('UC-HOME rebuilt', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
   test('[UC-HOME] happy: "What needs me?" takes 0 clicks: the headline, the groups and the first action are above the fold', async ({ page }) => {
     await open(page, '#/');
-    await expect(view(page).locator('#home-lead')).toHaveText(/^\d+ things? to do for the \S+ team\.$/);
+    await expect(view(page).locator('#home-lead')).toHaveText(/^\d+ things? to do for team \S+\. Your team page$/) /* round 11: the lead names the team as every page does and links its page */;
+    // the sum line is drawn once its served parts land (FactFig reads '…' until then)
+    await expect(view(page).locator('#mq-sum')).toHaveText(/^Decide \d+ \+ Fix \d+ \+ Review \d+ = \d+/, { timeout: 20_000 });
     const sum = await view(page).locator('#mq-sum').innerText();
     const [, d, f, r, t] = sum.match(/^Decide (\d+) \+ Fix (\d+) \+ Review (\d+) = (\d+)/)!.map(Number);
     expect(d + f + r, 'the parts add up to the total').toBe(t);
@@ -481,8 +534,11 @@ test.describe('UC-HOME rebuilt', () => {
     await open(page, '#/');
     const q = view(page).locator('#me-queue');
     await q.locator('#mq-fix ~ .mq-more button[aria-expanded]').click();
+    // a served figure still read titles itself "reading…" with no data-fact yet: judge the list once its figures landed
+    await expect(q.locator('.fact:not([data-fact])'), 'every figure of the list landed').toHaveCount(0, { timeout: 20_000 });
     const shown = await q.innerText();
-    for (const t of await q.locator('[title]').evaluateAll((els) => els.map((e) => e.getAttribute('title') || ''))) expect(shown, `"${t}" shows in text, not only in a tooltip`).toContain(t);
+    // a served figure's title is its provenance (unit, scope, as-of: kit/FactFig), never a fix text
+    for (const t of await q.locator('[title]:not([data-fact])').evaluateAll((els) => els.map((e) => e.getAttribute('title') || ''))) expect(shown, `"${t}" shows in text, not only in a tooltip`).toContain(t);
     const keeps = await q.locator('#mq-fix ~ ol .mq-i .mq-keeps').allInnerTexts();
     expect(keeps.length, 'every Fix item').toBe(await q.locator('#mq-fix ~ ol .mq-i').count());
     for (const k of keeps) expect(k).toMatch(/^(Keeps \S+ \S+ waiting at \S+|Not keeping a release waiting)$/);
@@ -505,7 +561,9 @@ test.describe('UC-HOME rebuilt', () => {
     test.skip(LIVE, 'the seeded chargebacks-service story is the demo\'s');
     const check = async () => {
       const c = page.locator('.drill .dcause').first();
-      await expect(c.locator('.dc-keeps'), 'the release it keeps waiting and the failing check').toContainText(/Keeps chargebacks-service 1\.3\.0 waiting at prod: Readiness 50, minimum 80/);
+      // R6-15: the cause names the failing check with its figures, and the wait line beside it never repeats them
+      await expect(c.locator('.dc-why'), 'the failing check').toContainText(/Readiness scores 50, below its minimum of 80/);
+      await expect(c.locator('.dc-keeps'), 'the release it keeps waiting, the figures said once').toHaveText('Keeps chargebacks-service 1.3.0 waiting at prod');
       await expect(c.locator('.dc-owner'), 'who is asked: the service owner').toHaveText(/^The \S+ team is asked to fix it\.$/);
       await expect(c.locator('[data-fix]'), 'no Fix: the dashboard cannot change a readiness score, so it offers no action it cannot carry out').toHaveCount(0);
       await expect(c.locator('.dc-acts .apb'), 'the Agent prompt instead').toBeVisible();

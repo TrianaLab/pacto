@@ -145,9 +145,11 @@ test.describe('UC-DAY2-OP', () => {
     await page.keyboard.press('Escape');
     // a restore is an action on a backed-up data box, from that box's page: a Stage lists none (#452 Lane M)
     await expect(view(page).getByRole('button', { name: /^(Restore|Back up now)$/ }), 'no restore or backup on a Stage').toHaveCount(0);
-    // an inferred service has no Stage: it says there is nothing to operate and offers no operation (flow audit B5)
+    // an inferred service has no Stage: it offers no operation and draws no Operations card with nothing in it (flow
+    // audit B5, audit r3 W17)
     await open(page, '#/services/legacy-billing');
-    await expect(view(page).locator('[data-ops-none]')).toContainText('Pacto sees no Stage of legacy-billing');
+    await expect(view(page).locator('h1')).toContainText('legacy-billing');
+    await expect(view(page).locator('.ops'), 'no Operations card with nothing to operate').toHaveCount(0);
     await expect(view(page).locator('[data-op]'), 'no operation on an undeclared service').toHaveCount(0);
   });
   test('[UC-DAY2-OP] edge: Restart plans a governed operation instead of pretending, and an unknown type runs nothing', async ({ page }) => {
@@ -285,12 +287,14 @@ test.describe('UC-APPROVE rebuilt', () => {
     await view(page).locator('.ph [data-act^="approve:"]').click(); // 2
     await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 3
-    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s, even if you leave/);
+    await expect(page.locator('#toast')).toContainText(/Approve [^:]+: in \d+ s, even if you leave\. Nothing is signed until then\./);
     await expect(view(page), 'where it is now follows the decision inside the Undo window (flow audit C13)').toContainText(/(once|sends when) the Undo window closes/);
     await page.evaluate(() => { location.hash = '#/delivery'; }); await settled(page);
-    await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'it leaves To decide at once').toHaveCount(0);
-    await page.locator('[data-undo]').click(); // 1
-    await expect(view(page).locator(`#todo-rail [data-att="${key}"]`), 'Undo puts it back').toHaveCount(1);
+    // round 10: the count and the rows are one selector: the row stays, Sending… with its Undo, until the write answers
+    await expect(view(page).locator(`#todo-rail [data-att="${key}"] [data-sending]`), 'it stays in To decide, on its way').toHaveCount(1);
+    await expect(view(page).locator(`#todo-rail [data-att="${key}"] [data-mq-review]`), 'with no Review while it is sent').toHaveCount(0);
+    await page.locator('#toast [data-undo]').click(); // 1
+    await expect(view(page).locator(`#todo-rail [data-att="${key}"] [data-mq-review]`), 'Undo puts its Review back').toHaveCount(1);
   });
   test('[UC-AUTONOMY] happy: "Let safe changes to payments-service go on their own" takes 3 clicks or fewer', async ({ page }) => {
     test.skip(LIVE, 'the demo\'s seeded Stage');
@@ -342,7 +346,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await expect(dialog(page).locator('[data-check]').first(), 'the confirm step lists the decision\'s gates').toBeVisible();
     await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 4
-    await expect(page.locator('#toast')).toContainText(/Approved by [^.]+\. Takes effect in \d+ s, even if you leave/);
+    await expect(page.locator('#toast')).toContainText(/Approve [^:]+: in \d+ s, even if you leave\. Nothing is signed until then\./);
     // the decision is signed when the undo window ends; the demo keeps it in memory, so the rest moves inside the page
     await expect(page.locator('#toast')).toContainText(/Signed( as|:)/, { timeout: 25_000 });
     // approved from the service's header, the Audit log is one click away in the side bar; the newest record is this one

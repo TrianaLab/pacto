@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strconv"
 
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The five parts of an entity's status strip, in strip order.
@@ -44,6 +44,11 @@ type StatusPart struct {
 	Checks []string   `json:"checks,omitempty" doc:"Readiness: the ids of the checks that earn no full credit"`
 	Count  int        `json:"count,omitempty" doc:"Owner, domain and offering: how many of their services are in this part's state"`
 	Field  string     `json:"field,omitempty" doc:"Contract: the block and field of the first error, <configuration>.<key>, that a person's editor opens; empty when the error names no configuration"`
+	// Score and MinScore are the readiness score and minimum the reason
+	// names, so a reader says them from the fields, never from the reason's
+	// words (R15-fields).
+	Score    *int `json:"score,omitempty" doc:"Readiness: the score the contract's readiness reaches, when it declares one"`
+	MinScore *int `json:"minScore,omitempty" doc:"Readiness: the minimum score the contract asks for, when it declares one"`
 }
 
 // invalidReason is the reason an invalid revision's contract part and
@@ -368,7 +373,7 @@ func (q *Query) dependencyPart(rel *Relationship, svc *ServiceRecord) StatusPart
 		return StatusPart{Name: PartDependencies, State: state, Code: code, Reason: reason, Drill: &ref}
 	}
 	if rel.RangeStatus == RangeUnknown {
-		return StatusPart{Name: PartDependencies, State: PartUnknown, Reason: "Pacto cannot tell whether " + rel.To + " fits the range " + rel.Compatibility, Drill: &ref}
+		return StatusPart{Name: PartDependencies, State: PartUnknown, Reason: "the fleet holds no one version of " + rel.To + " to hold to the range " + rel.Compatibility, Drill: &ref}
 	}
 	return StatusPart{Name: PartDependencies, State: PartOK, Drill: &ref}
 }
@@ -413,9 +418,9 @@ func (q *Query) revisionReadiness(r *ContractRevision) StatusPart {
 		if len(checks) > 0 {
 			reason += "; checks without full credit: " + joinWords(checks)
 		}
-		return StatusPart{Name: PartReadiness, State: PartWarn, Code: codeReadinessBelow, Reason: reason, Checks: checks, Drill: &ref}
+		return StatusPart{Name: PartReadiness, State: PartWarn, Code: codeReadinessBelow, Reason: reason, Checks: checks, Drill: &ref, Score: &res.Score, MinScore: &res.MinScore}
 	}
-	return StatusPart{Name: PartReadiness, State: PartOK, Reason: fmt.Sprintf("readiness scores %d, at or above its minimum of %d", res.Score, res.MinScore), Drill: &ref}
+	return StatusPart{Name: PartReadiness, State: PartOK, Reason: fmt.Sprintf("readiness scores %d, at or above its minimum of %d", res.Score, res.MinScore), Drill: &ref, Score: &res.Score, MinScore: &res.MinScore}
 }
 
 // groupStrip is the strip of the services member keeps (no inferred
@@ -479,5 +484,5 @@ func itoaDays(n int) string {
 	if n == 1 {
 		return "1 day"
 	}
-	return strconv.Itoa(n) + " days"
+	return words.Count(n, "day", "days") + ""
 }

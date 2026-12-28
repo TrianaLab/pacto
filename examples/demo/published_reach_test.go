@@ -23,6 +23,13 @@ import (
 // in as alice, with the adapter's turn on a request run at once.
 func reachDemo(t *testing.T) (http.Handler, *storyWorld) {
 	t.Helper()
+	_, h, w := reachDemoWith(t, nil)
+	return h, w
+}
+
+// reachDemoWith is reachDemo with with's options on top, and its dashboard server.
+func reachDemoWith(t *testing.T, with func(*dashboard.Options, *storyWorld)) (*dashboard.Server, http.Handler, *storyWorld) {
+	t.Helper()
 	w := testStoryWorld(t)
 	f := w.fold
 	tab := newTab(f, w, w.delivery, func(err error) { t.Error(err) })
@@ -42,9 +49,13 @@ func reachDemo(t *testing.T) (http.Handler, *storyWorld) {
 	alice := func(*http.Request) string { return story.Alice.User }
 	creator := newDemoCreator(alice)
 	creator.tab = tab
-	h := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return f.cur.Load(), nil }, Auth: &dashboard.Auth{Login: true, State: state},
-		Audit: w.audit.reader, Blocks: k, BlockWrites: demoBlockWriter{k: k, who: alice, tab: tab}, CreateService: creator})
-	return h, w
+	opts := dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return f.cur.Load(), nil }, Auth: &dashboard.Auth{Login: true, State: state},
+		Audit: w.audit.reader, Blocks: k, BlockWrites: demoBlockWriter{k: k, who: alice, tab: tab}, CreateService: creator}
+	if with != nil {
+		with(&opts, w)
+	}
+	srv, h := demoDashboard(opts)
+	return srv, h, w
 }
 
 // getJSON reads path through h into out.
@@ -243,9 +254,11 @@ func TestDemoGoldenPathServiceIsFound(t *testing.T) {
 func TestDemoRouteReachesBothServices(t *testing.T) {
 	const svc = "payments-webhooks"
 	h, w := reachDemo(t)
-	change := dashboard.BlockChangeInput{Kind: "service", Name: svc, Origin: "canvas", Edit: map[string]any{"add_configuration_refs": []any{
+	// test and prod share a cluster, so each serves a host of its own (R16-08), as the builder writes it
+	change := dashboard.BlockChangeInput{Kind: "service", Name: svc, Origin: "canvas", Edit: withHostPerEnvironment(map[string]any{"add_configuration_refs": []any{
 		map[string]any{"name": "http-route-edge-gateway-api", "ref": routeRef(t, w.fold.cur.Load()), "required": true,
-			"values": map[string]any{"host": svc + ".edge-gateway", "visibility": "public", "gateway": "edge-gateway", "interface": "api"}}}}}
+			"values": map[string]any{"host": svc + ".edge-gateway", "visibility": "public", "gateway": "edge-gateway", "interface": "api"}}}},
+		"http-route-edge-gateway-api", svc+".edge-gateway", svc+"-prod.edge-gateway")}
 	var plan dashboard.BlockPlan
 	post(t, h, "/api/block/plan", change, &plan)
 	// the plan pins the gateway and asks no second person: its owner does not accept a route (pkg/block/gateway.go)
@@ -293,6 +306,15 @@ func TestDemoCreatedServiceLandsInItsTeamsDomain(t *testing.T) {
 	}
 }
 
+// releaseDemoAsked is releaseDemo with prod of payments-webhooks asking a
+// person to approve every promote.
+func releaseDemoAsked(t *testing.T) (http.Handler, *storyWorld) {
+	t.Helper()
+	h, w := releaseDemo(t, delivery.LevelAutonomous)
+	w.delivery.stage(story.Prod, "payments-webhooks").Spec.Approval.Always = true
+	return h, w
+}
+
 // releaseDemo is reachDemo with the organization's Stages, alice signed in
 // to the promoter, and prod of payments-webhooks at level (its test Stage
 // takes everything on its own).
@@ -301,8 +323,10 @@ func releaseDemo(t *testing.T, level delivery.Level) (http.Handler, *storyWorld)
 	h, w := reachDemo(t)
 	d := w.delivery
 	d.orgDelivery(time.Now())
-	d.stage(story.Test, "payments-webhooks").Status.Level = delivery.LevelAutonomous
-	d.stage(story.Prod, "payments-webhooks").Status.Level = level
+	for env, l := range map[string]delivery.Level{story.Test: delivery.LevelAutonomous, story.Prod: level} {
+		st := d.stage(env, "payments-webhooks")
+		st.Status.Level, st.Spec.Approval.Always = l, false // the organization's asks a person in both (orgDelivery)
+	}
 	if err := d.SetPersona("alice", true); err != nil {
 		t.Fatal(err)
 	}
@@ -340,6 +364,10 @@ func TestDemoPublishMovesOnItsOwn(t *testing.T) {
 	const svc = "payments-webhooks"
 	h, w := releaseDemo(t, delivery.LevelAutonomous)
 	d := w.delivery
+	// what the Stages report is what the promoter does: both take a new version on their own
+	if got := takesOf(d, svc); got[story.Test] != "own" || got[story.Prod] != "own" {
+		t.Fatalf("the Stages report %v, want own in test and prod (they move it on their own)", got)
+	}
 	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
 	if got := runs(t, d, story.Test, svc); got != v {
 		t.Errorf("test runs %s, want the published %s", got, v)
@@ -359,20 +387,34 @@ func TestDemoPublishMovesOnItsOwn(t *testing.T) {
 	}
 }
 
+// takesOf is what each Stage of svc reports it does with a new version,
+// by environment: StageRow.takes, through delivery.RowOf, the row every
+// Delivery read serves and the builder's Review words (deliverWords).
+func takesOf(d *demoDelivery, svc string) map[string]string {
+	out := map[string]string{}
+	for _, env := range []string{story.Test, story.Prod} {
+		out[env] = delivery.RowOf(*d.stage(env, svc), delivery.RowInput{}).Takes
+	}
+	return out
+}
+
 // TestDemoPublishWaitsForAPersonWhereAsked (cold test 3 B2): on a Stage
-// where a person approves every change, the published version waits there
-// with the question saying why, asked of the service's team; one approval
-// delivers it.
+// that asks a person to approve every promote, the promoter raises the
+// published version's promote and its plan (delivery.PlanFor) holds it, asked
+// of the service's team; one approval delivers it.
 func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 	const svc = "payments-webhooks"
-	h, w := releaseDemo(t, delivery.LevelAdvise)
+	h, w := releaseDemoAsked(t)
 	d := w.delivery
+	if got := takesOf(d, svc); got[story.Test] != "own" || got[story.Prod] != "person" {
+		t.Fatalf("the Stages report %v, want own in test and person in prod, as the promoter acts below", got)
+	}
 	v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
 	if got := runs(t, d, story.Test, svc); got != v {
 		t.Errorf("test runs %s, want the published %s", got, v)
 	}
 	held := heldFor(d, story.Prod, svc)
-	if len(held) != 1 || !strings.Contains(held[0].Status.Question, v) || !strings.Contains(held[0].Status.Question, "a person approves every change") ||
+	if len(held) != 1 || held[0].Spec.Params.To != d.stage(story.Test, svc).Status.Pointer ||
 		held[0].Status.Plan == nil || !slices.Equal(held[0].Status.Plan.Floor.Owners, []string{"payments"}) {
 		t.Fatalf("prod holds %+v, want one promote of %s asked of payments", held, v)
 	}
@@ -381,6 +423,48 @@ func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 	}
 	if got := runs(t, d, story.Prod, svc); got != v {
 		t.Errorf("prod runs %s after the approval, want %s", got, v)
+	}
+	// R11-04 (RC06): the tab keeps no status of its own; the served status.perEnv (pkg/facts, the one function the
+	// dashboard, pacto fleet facts and pacto_fleet_facts read) derives each environment's record from the registry,
+	// the Stages the promoter moved and the targets the provider's reports moved
+	read := demoHandler(dashboard.Options{Fleet: func(context.Context) (*fleet.Query, error) { return w.fold.cur.Load(), nil },
+		Delivery: func(*http.Request) (dashboard.DeliveryAPI, error) { return d, nil }})
+	get := func(path string, out any) { t.Helper(); getJSON(t, read, path, out) }
+	st := served(t, get, "status.perEnv", url.Values{"object": {svc + "@" + v}})
+	// approved is from approval records only (R11-04): prod's promote a person approved reads OK, test's, which the
+	// Stage's level let go on its own with nobody asked, reads Unknown (delivered never stands in for approved)
+	want := map[string]bool{
+		story.Test + ": published=OK approved=Unknown delivered=OK observed=OK": true,
+		story.Prod + ": published=OK approved=OK delivered=OK observed=OK":      true,
+	}
+	for _, r := range st.Rows {
+		k, _, _ := strings.Cut(r, " conformant=")
+		delete(want, k)
+	}
+	if !st.Known || len(want) > 0 {
+		t.Errorf("status.perEnv of %s@%s is %+v, missing %v", svc, v, st, want)
+	}
+	if got := w.fold.running()[story.Prod+"/"+svc]; w.fold.byRef[got] == nil || w.fold.byRef[got].Contract.Service.Version != v {
+		t.Errorf("the provider reports prod's targets run %q, want %s", got, v)
+	}
+}
+
+// TestDemoOrgPublishWaitsInTestForAPerson (cold tests 16 C2, 17 B1 B2): on
+// the organization's own Stages (no level forced), payments-webhooks asks a
+// person in test, so a version published from the builder is raised there as
+// a held promote, the decision Delivery's To do lists; a Stage that advises
+// would raise nothing and the version would wait unseen.
+func TestDemoOrgPublishWaitsInTestForAPerson(t *testing.T) {
+	const svc = "payments-webhooks"
+	h, w := reachDemo(t)
+	d := w.delivery
+	d.orgDelivery(time.Now())
+	if err := d.SetPersona("alice", true); err != nil {
+		t.Fatal(err)
+	}
+	publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+	if held := heldFor(d, story.Test, svc); len(held) != 1 {
+		t.Fatalf("test holds %d promotes of %s after the publish, want 1 for a person", len(held), svc)
 	}
 }
 
@@ -392,14 +476,14 @@ func TestDemoApprovalSurvivesTheReplay(t *testing.T) {
 	const svc = "payments-webhooks"
 	var queued []func()
 	run := func(replay bool) (string, string) {
-		h, w := releaseDemo(t, delivery.LevelAdvise)
+		h, w := releaseDemoAsked(t)
 		d := w.delivery
 		d.later = func(f func()) { queued = append(queued, f) } // the tab: each step waits for its timer
 		d.Replaying(replay)
 		v := publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
 		d.Replaying(false)
 		for _, o := range heldFor(d, story.Prod, svc) {
-			if strings.Contains(o.Status.Question, v) { // the published version's, never the older one seeded there
+			if o.Spec.Params.To == d.stage(story.Test, svc).Status.Pointer && runs(t, d, story.Test, svc) == v { // the published version's
 				return v, o.Metadata.Name
 			}
 		}
@@ -436,7 +520,7 @@ func readyEnvs(w *storyWorld, svc string) []string {
 // runs it, prod once a person delivered it to prod.
 func TestDemoRequestReadyFollowsDelivery(t *testing.T) {
 	const svc = "payments-webhooks"
-	h, w := releaseDemo(t, delivery.LevelAdvise)
+	h, w := releaseDemoAsked(t)
 	d := w.delivery
 	var queued []func()
 	d.later = func(f func()) { queued = append(queued, f) }
@@ -457,7 +541,7 @@ func TestDemoRequestReadyFollowsDelivery(t *testing.T) {
 	}
 	var held string
 	for _, o := range heldFor(d, story.Prod, svc) {
-		if strings.Contains(o.Status.Question, v) {
+		if o.Spec.Params.To == d.stage(story.Test, svc).Status.Pointer {
 			held = o.Metadata.Name
 		}
 	}
@@ -510,4 +594,15 @@ func TestDemoTabKeepsWhatItDoesNotFold(t *testing.T) {
 	if r := tab.keep(block.Plan{Change: block.Change{Kind: block.KindOffering}, Name: "cache"}, "x"); r.Repo != demoProducerRegistry+"/cache" {
 		t.Errorf("no registry answers %+v", r)
 	}
+}
+
+// withHostPerEnvironment is edit with test and prod declared, each with its
+// values file setting configuration cfg's host (testHost, prodHost): what the
+// builder writes for a service whose environments share a cluster, where
+// each serves a host of its own (R16-08).
+func withHostPerEnvironment(edit map[string]any, cfg, testHost, prodHost string) map[string]any {
+	edit["add_environments"] = []any{map[string]any{"name": "test", "file": "environments/test.yaml"}, map[string]any{"name": "prod", "file": "environments/prod.yaml"}}
+	edit["set_environment_values"] = []any{map[string]any{"environment": "test", "configuration": cfg, "values": map[string]any{"host": testHost}},
+		map[string]any{"environment": "prod", "configuration": cfg, "values": map[string]any{"host": prodHost}}}
+	return edit
 }

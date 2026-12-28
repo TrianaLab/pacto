@@ -68,6 +68,9 @@ type Query struct {
 	// claimsBySvc memoizes serviceOwnerClaims per service: every list,
 	// aggregate and owner answer walks it for each service.
 	claimsBySvc func() map[ServiceKey]ownerClaimSet
+	// currentOwners memoizes the owners every service's current claims name
+	// (Memberships reads them on every request: who is looking).
+	currentOwners func() []contract.Owner
 	// availNames memoizes the declared dependency edges by provider every
 	// availIndex reads, and useIdx the indexes every offering use joins
 	// (offeringUsesIn): an offering detail read builds neither again.
@@ -75,22 +78,28 @@ type Query struct {
 	useIdx     func() useIndexes
 	// offeringList memoizes buildOfferingList.
 	offeringList func() offeringListMemo
+	// usesOf memoizes the uses of each offering by name that the consumes and
+	// phase filters read: a service page asks it once per phase and claim.
+	usesOf *sync.Map
 	// affected keeps the items of the last Affected question asked (see
 	// affectedItems), so the pages of one answer read them once.
 	affected *atomic.Pointer[affectedMemo]
+	// facts memoizes Memo's aggregates (pkg/facts), per snapshot.
+	facts *sync.Map
 }
 
 // NewQuery wraps a snapshot in a query view. It projects the external
 // systems once, after any restriction, so the fold ranks on what the viewer
 // may see.
 func NewQuery(s *FleetSnapshot) *Query {
-	q := &Query{base: s, members: &sync.Map{}, maps: &sync.Map{}, affected: &atomic.Pointer[affectedMemo]{}}
+	q := &Query{base: s, members: &sync.Map{}, maps: &sync.Map{}, usesOf: &sync.Map{}, affected: &atomic.Pointer[affectedMemo]{}, facts: &sync.Map{}}
 	q.snap, q.externals, q.folded = foldExternals(s)
 	q.attention = sync.OnceValue(q.gatherAttention)
 	q.contracts = sync.OnceValue(q.resourceContracts)
 	q.declaredDeps = sync.OnceValue(q.buildDeclaredDeps)
 	q.overview = sync.OnceValue(q.buildOverview)
 	q.claimsBySvc = sync.OnceValue(q.buildOwnerClaims)
+	q.currentOwners = sync.OnceValue(q.buildCurrentOwners)
 	q.content = sync.OnceValue(s.ContentID)
 	q.repos = sync.OnceValue(func() map[string]*repositoryEntry { return buildRepositoryIndex(q.snap) })
 	q.joined = sync.OnceValue(q.joinRuns)
@@ -814,7 +823,7 @@ type ServiceView struct {
 	ReplacedFrom   *Replacement  `json:"replacedFrom,omitempty" doc:"Set when the service was asked for by the key of an inferred service it replaced: that replacement"`
 	Replaces       []Replacement `json:"replaces,omitempty" doc:"The inferred services this service replaced, at most 200"`
 	ReplacesTotal  int           `json:"replacesTotal,omitempty" doc:"How many inferred services this service replaced"`
-	ReplacesHidden int           `json:"replacesHidden,omitempty" doc:"Replacements of this service whose workload you may not see"`
+	ReplacesHidden int           `json:"replacesHidden" doc:"Replacements of this service whose workload you may not see"`
 	// Fields says where each field of the current revision comes from; nil
 	// unless it carries a declaration or the service replaced an inferred
 	// service through one (fieldsOf).
@@ -1569,7 +1578,7 @@ type ExplainResult struct {
 	Reasons []Reason `json:"reasons"`
 	// Fields and ReplacesHidden are set for a service, as in [ServiceView].
 	Fields         *FieldsPreview `json:"fields,omitempty" doc:"Where each field of the service's current revision comes from"`
-	ReplacesHidden int            `json:"replacesHidden,omitempty" doc:"Replacements of this service whose workload you may not see"`
+	ReplacesHidden int            `json:"replacesHidden" doc:"Replacements of this service whose workload you may not see"`
 	// Related is set by [Query.ExplainWith] when it is asked for.
 	Related *Related `json:"related,omitempty" doc:"The subject with everything related to it: owner, domain and the related lists, each problem with its drill in and drill out"`
 	// Readiness is set for a service.

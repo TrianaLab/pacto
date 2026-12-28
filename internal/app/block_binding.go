@@ -62,11 +62,42 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	p := block.Plan{Name: c.Name, Declarations: d.files[DefaultContractPath], Files: d.files, IntentDigest: filesDigest(d.files)}
 	if p.NeedsPerson = pl.person(ctx, c, d); len(p.NeedsPerson) > 0 { // where and why (unified audit U49)
 		p.Notes = append(p.Notes, block.Note{Code: refusal.BindingNeedsPerson, Path: producer.OfferingFile,
-			Message: "the binding adds an adapter target the offering never wrote, or changes what an environment that hosts production binds: " + block.PersonPublishes})
+			Message: bindingPersonWhy(d) + ": " + block.PersonPublishes})
 	}
 	p.Notes = append(p.Notes, d.dropped...)
 	pl.impact(ctx, c, d, &p)
 	return p, nil
+}
+
+// bindingPersonWhy says what of d a person decides: where it binds
+// otherwise than the version it edits (block.BindingScopeChanges), or the
+// adapter target it adds.
+func bindingPersonWhy(d bindingDraft) string {
+	was, _ := producer.ParseBinding(d.old)                          //nolint:errcheck // an unread old binding binds nothing
+	now, _ := producer.ParseBinding(d.files[producer.OfferingFile]) //nolint:errcheck // person parsed it
+	if changed := block.BindingScopeChanges(was, now, nil); d.old != nil && len(changed) > 0 {
+		return "the binding changes " + strings.Join(bindingScopeWords(changed, was, now), ", ")
+	}
+	return "the binding adds an adapter target the offering never wrote"
+}
+
+// bindingScopeWords says each scope BindingScopeChanges names in words:
+// the default, an environment by name, or the cloud accounts with their
+// before and after (unified audit R7-33: an allowedAccounts change never
+// reads as a change of the default).
+func bindingScopeWords(changed []string, was, now producer.Binding) []string {
+	out := make([]string, len(changed))
+	for i, c := range changed {
+		switch c {
+		case "default":
+			out[i] = "what the default binds (every environment that overrides nothing)"
+		case "allowedAccounts":
+			out[i] = "the cloud accounts its claims may reach (allowedAccounts " + cmp.Or(strings.Join(was.AllowedAccounts, ", "), "any") + " -> " + cmp.Or(strings.Join(now.AllowedAccounts, ", "), "any") + ")"
+		default:
+			out[i] = "what environment " + c + " binds"
+		}
+	}
+	return out
 }
 
 // Publish writes the binding p planned, signed by the caller, when it still
@@ -95,11 +126,7 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", d.repo+" already holds version "+d.version+": set the next version")
 	}
-	digest, err := pushSignedBundle(ctx, reg, d.repo, d.version, d.files, sc.Signer, nil)
-	if err != nil {
-		return block.Ref{}, err
-	}
-	return block.Ref{Repo: d.repo, Version: d.version, Digest: digest}, nil
+	return pushVersionOrDraft(ctx, reg, d.repo, d.version, d.files, sc, a)
 }
 
 // draft is the offering c names with c's edit applied to its producers
@@ -108,7 +135,7 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 	caller := BlockCallerOf(ctx)
 	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry))
 	if registry == "" {
-		return bindingDraft{}, refusal.New(refusal.NoRegistry, "--registry", "an offering binding is published to your registry: pass --registry <host/path>")
+		return bindingDraft{}, refusal.New(refusal.NoRegistry, "--registry", "an offering binding is published to your registry: "+refusal.NameRegistry)
 	}
 	d := bindingDraft{repo: path.Join(registry, c.Name)}
 	if err := pl.current(ctx, c, &d); err != nil {
@@ -208,15 +235,27 @@ func nextPatch(version string) string {
 // implement points d at the interface ref names: its contract implements
 // it, and its core is a byte copy of the interface's at that digest
 // (D13). A new offering gets a contract of its own, named and owned as c
-// says. An unpinned ref is refused: the copy must name what it copies.
+// says: its first version names its owner (block.OwnerRequiredFirst). An empty
+// or unpinned ref is refused: the copy must name what it copies.
 func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindingDraft, ref string) error {
+	if strings.TrimSpace(ref) == "" {
+		// what the dashboard sends when it read no published version of the interface
+		return refusal.New(refusal.ParameterRequired, implementsPath, "the offering implements no interface: import the interface from a reference, or pick another interface")
+	}
+	if strings.ContainsAny(ref, ", ") {
+		// an offering of several interfaces is composition, which is not in
+		// this release: the services compose them instead, never a pinning
+		// error (unified audit R12-34)
+		return refusal.New(refusal.ArgumentInvalid, implementsPath, ref+" names several interfaces: an offering of offerings is not in this release; an offering implements one interface, and a service composes several offerings, "+block.ComposeCaveat).
+			WithCLI(block.ComposeCLI).WithMCP(block.ComposeMCP)
+	}
 	r := block.ParseRef(ref)
 	if r.Digest == "" {
 		return refusal.New(refusal.OfferingRefNotPinned, implementsPath, ref+" names no digest: pin the interface the offering implements")
 	}
 	ib, err := pl.s.store(BlockCallerOf(ctx).Declare).Pull(ctx, r.Repo+"@"+r.Digest)
 	if err != nil {
-		return refusal.New(refusal.RegistryUnreadable, implementsPath, "reading "+ref+": "+err.Error())
+		return readFailed(ctx, implementsPath, ref, err)
 	}
 	core := ib.Contract.SchemaOf(contract.CoreConfiguration)
 	if ib.Contract.Interface == nil || core == "" {
@@ -227,9 +266,12 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 		return refusal.New(refusal.InterfaceInvalid, implementsPath, ref+": reading its core "+core).WithCause(err)
 	}
 	if d.files[DefaultContractPath] == nil {
+		if c.Owner == "" {
+			return block.OwnerRequiredFirst(c.Name, "offered") // current found no published version: this is the offering's first
+		}
 		d.files[DefaultContractPath] = fmt.Appendf(nil, "pactoVersion: %q\nservice:\n  name: %s\n  version: 1.0.0\n  owner: {team: %s}\n  offering: %s\n"+
 			"configurations:\n  - name: %s\n    schema: %s\n    required: true\n",
-			contract.Current(), c.Name, cmp.Or(c.Owner, "platform"), c.Name, contract.CoreConfiguration, core)
+			contract.Current(), c.Name, c.Owner, c.Name, contract.CoreConfiguration, core)
 	}
 	pinned := contract.OCIScheme + r.String() // repo[:version]@digest
 	raw, err := producer.SetYAML(d.files[DefaultContractPath], []string{"service", "implements"}, map[string]string{"ref": pinned})

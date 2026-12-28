@@ -29,7 +29,8 @@ test.describe('cold test round 5, lane A', () => {
     expect.soft(await warns(page), 'nothing to lose: leaving asks nothing').toBe(false);
     await addCache(page);
     await expect(bar(page)).toHaveAttribute('data-cb-bar', '1');
-    expect.soft(await warns(page), 'an unpublished change: leaving asks first').toBe(true);
+    // R4-03: once the draft is kept in this browser a reload or a closed tab loses nothing, so leaving asks nothing
+    await expect.poll(() => warns(page), 'the kept draft: a reload asks nothing').toBe(false);
     await page.reload(); await settled(page); await ready(page);
     await expect(bar(page), 'the draft came back after a reload').toHaveAttribute('data-cb-bar', '1', { timeout: 20_000 });
     // the testers' reload: the same address in a new tab (or the browser opened again), the publishes kept, the draft too
@@ -67,7 +68,7 @@ test.describe('cold test round 5, lane A', () => {
     await go(page, EDIT); await ready(page);
     await addCache(page);
     await tryIt(page);
-    await view(page).locator('[data-cb-discard]').click();
+    await view(page).locator('[data-cb-discard]').click(); await page.locator('[data-confirm^="discard:"]').click(); // R8-08: Discard confirms first
     await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded', { timeout: 20_000 });
     await page.waitForTimeout(6_000);
     await expect(bar(page), 'the draft keeps the cache after the discard').toHaveAttribute('data-cb-bar', '1');
@@ -188,14 +189,14 @@ test.describe('cold test round 5, lane A', () => {
     await reload('#/');
     const sum = page.locator('#mq-sum');
     await expect(sum).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator('#me-queue'), 'Home lists the preview to-do').toContainText('Your preview is ready');
+    await expect(page.locator('#me-queue'), 'Home lists the preview to-do').toContainText('Your temporary environment is ready');
     for (let i = 0; i < 3; i++) {
       expect(Number(await page.locator('#nav-att').textContent()), 'the badge reads Home\'s count').toBe(Number((await sum.textContent())?.match(/= (\d+)/)?.[1]));
       await page.waitForTimeout(2_500);
     }
     // discarded, it asks nothing: no to-do toast on any later page load
     await reload(EDIT); await ready(page);
-    await view(page).locator('[data-cb-discard]').click();
+    await view(page).locator('[data-cb-discard]').click(); await page.locator('[data-confirm^="discard:"]').click(); // R8-08: Discard confirms first
     await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded', { timeout: 20_000 });
     const was = (await todos()).length;
     for (const h of ['#/', EDIT]) await reload(h);
@@ -251,18 +252,21 @@ test.describe('cold test round 5, lane A', () => {
 
   test('r5 C14: Undo connect removes only the auto-made connection', async ({ page }) => {
     await go(page, EDIT); await ready(page);
-    await view(page).locator('[data-cb-pq]').fill('redis'); await view(page).locator('[data-cb-pal="off:redis"]').click(); await view(page).locator('[data-cb-pq]').fill('');
+    await view(page).locator('[data-cb-pq]').fill('cache'); await view(page).locator('[data-cb-pal="off:cache"]').click(); await view(page).locator('[data-cb-pq]').fill('');
     const list = view(page).locator('[data-cb-changes] li');
     // one change the person sees: the block with the connection it implies (cold test 11 C17)
-    await expect(list).toHaveText([new RegExp(`^Add a redis .* for ${SVC}`)]);
-    await page.locator('#toast [data-toast-act]', { hasText: 'Undo connect' }).click();
-    await expect(list, 'the block stays, unconnected').toHaveText([/^No service uses redis yet: use it in /]);
-    await expect(view(page).locator('.cb-room .iso-n[data-name="redis"]')).toBeVisible();
-    await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`)).toHaveCount(0);
+    await expect(list).toHaveText([new RegExp(`^Add a cache (.* )?for ${SVC}`)]);
+    // R12-25 (RC63): one undo control: the bar's Undo says Undo connect while the auto-made connection is the last step,
+    // and the toast carries no second one
+    await expect(page.locator('#toast [data-toast-act]'), 'no second undo in the toast').toHaveCount(0);
+    await view(page).locator('[data-cb-undo]', { hasText: 'Undo connect' }).click();
+    await expect(list, 'the block stays, unconnected').toHaveText([/^No service uses cache yet: use it in /]);
+    await expect(view(page).locator('.cb-room .iso-n[data-name="cache"]')).toBeVisible();
+    await expect(view(page).locator(`[data-cb-conn="${SVC} uses cache"]`)).toHaveCount(0);
     // then one Undo removes the block
     await view(page).locator('[data-cb-undo]').click();
     await expect(bar(page)).toHaveAttribute('data-cb-bar', '0');
-    await expect(view(page).locator('.cb-room .iso-n[data-name="redis"]')).toHaveCount(0);
+    await expect(view(page).locator('.cb-room .iso-n[data-name="cache"]')).toHaveCount(0);
   });
 
   test('r10 B9, C8: the temporary environment is ready before publish and after every reload, its lines run full width, its actions stay in view and the first Discard ends it', async ({ page }) => {
@@ -280,7 +284,7 @@ test.describe('cold test round 5, lane A', () => {
     expect(Math.min(...lines), 'no line of the row is a squeezed column').toBeGreaterThan(row * 0.9);
     expect(await view(page).locator('.cb-pvhead').evaluate((e) => getComputedStyle(e).position), 'the status and its actions stay in view').toBe('sticky');
     await expect(view(page).locator('.cb-pvhead [data-cb-discard]')).toBeEnabled();
-    await view(page).locator('[data-cb-discard]').click();
+    await view(page).locator('[data-cb-discard]').click(); await page.locator('[data-confirm^="discard:"]').click(); // R8-08: Discard confirms first
     await expect(pv, 'the first Discard ends it').toHaveCount(0, { timeout: 20_000 });
   });
 });

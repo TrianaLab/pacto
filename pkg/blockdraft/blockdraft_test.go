@@ -146,3 +146,58 @@ func TestAcceptCommand(t *testing.T) {
 		t.Fatal("no flags")
 	}
 }
+
+// TestAcceptCommandOf: a preview's draft names every draft of its preview,
+// itself included when all lacks it; a publish draft names itself alone.
+func TestAcceptCommandOf(t *testing.T) {
+	all := []Draft{{ID: "a", Preview: "p"}, {ID: "b"}, {ID: "c", Preview: "p"}, {ID: "d", Preview: "q"}}
+	for _, tc := range []struct {
+		d    Draft
+		want string
+	}{
+		{Draft{ID: "b"}, "pacto block publish --pending b --registry r"},
+		{all[0], "pacto block preview --pending a --pending c --registry r"},
+		{Draft{ID: "e", Preview: "p"}, "pacto block preview --pending a --pending c --pending e --registry r"},
+	} {
+		if got := AcceptCommandOf("r", tc.d, all); got != tc.want {
+			t.Errorf("AcceptCommandOf(%s) = %q, want %q", tc.d.ID, got, tc.want)
+		}
+	}
+}
+
+// TestMatching (unified audit R8-32): a listing's q keeps the drafts whose
+// name holds it, ignoring case; an empty q keeps none.
+func TestMatching(t *testing.T) {
+	ds := []Draft{{ID: "1", Name: "team-postgres"}, {ID: "2", Name: "orders"}}
+	if got := Matching(ds, "POSTGRES"); len(got) != 1 || got[0].ID != "1" {
+		t.Fatalf("%+v", got)
+	}
+	if Matching(ds, "") != nil || Matching(ds, "zz") != nil {
+		t.Fatal("an empty or unmatched q keeps none")
+	}
+}
+
+// TestRepeatIsOneDraftPerIntent: one action is one draft (R14-08, R14-32):
+// a draft repeats the pending one with its intent, author, person and
+// preview; a draft with no intent digest repeats nothing, and every
+// listing names its author and the person it is for alike.
+func TestRepeatIsOneDraftPerIntent(t *testing.T) {
+	a := Draft{IntentDigest: "sha256:1", Author: "bot", ActorClass: "agent", OnBehalfOf: "dana"}
+	b := a
+	b.Change.OnBehalfOf, b.OnBehalfOf = "dana", ""
+	other := a
+	other.Preview = "dev"
+	ds := []Draft{other, a}
+	if got := Repeat(ds, b); got != &ds[1] {
+		t.Fatalf("repeat: %+v", got)
+	}
+	if Repeat(ds, Draft{Author: "bot"}) != nil || Repeat(nil, a) != nil {
+		t.Fatal("a draft with no intent, or no pending draft, repeated one")
+	}
+	if got := Byline(a); got != "bot (agent) for dana" {
+		t.Fatal(got)
+	}
+	if got := Byline(Draft{Author: "ana", ActorClass: "human"}); got != "ana (human)" {
+		t.Fatal(got)
+	}
+}

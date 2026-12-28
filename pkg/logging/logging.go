@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // LevelAudit is the level of an audit record. A logger from [New] writes
@@ -116,9 +118,9 @@ func redact(_ []string, a slog.Attr) slog.Attr {
 	}
 	switch v := a.Value.Any().(type) {
 	case string:
-		a.Value = slog.StringValue(RedactURLs(v))
+		a.Value = slog.StringValue(refusal.Redact(RedactURLs(v)))
 	case error:
-		a.Value = slog.StringValue(RedactURLs(v.Error()))
+		a.Value = slog.StringValue(refusal.Redact(RedactURLs(v.Error())))
 	case http.Header:
 		h := http.Header{}
 		for k, vs := range v {

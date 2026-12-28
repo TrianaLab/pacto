@@ -67,6 +67,9 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await view(page).locator('[data-envc-name]').fill('staging');
     await expect(view(page).locator('#envc-nh'), 'the name check offers the staging that exists').toContainText('staging already exists');
     await c.click(view(page).locator('[data-envc-use="staging"]'));
+    // R8-24 (RC69): Use it here stays on the form with the move-checks choice; Add to draft adds it
+    await expect(view(page).locator('[data-envc-mv]'), 'the move-checks choice before staging joins').toBeVisible();
+    await c.click(view(page).locator('[data-envc-useadd="staging"]'));
     await expect(view(page).locator('.ladp .ed-chip .t1'), 'the ladder reads test, staging, prod').toHaveText(['test', 'staging', 'prod']);
     // the checks stayed on the step into prod: the strip's step into prod still shows them
     await c.click(view(page).locator('[data-gstep="test>prod|staging"]'));
@@ -84,11 +87,14 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await go(page, '#/delivery');
     const lm = view(page).locator('#lm-host');
     await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"]`).first(), 'Delivery draws main through staging').toBeAttached();
-    await expect(lm.locator(`[data-mseg="${MAIN}|staging>prod"] [data-checks]`).first(), 'Delivery: 6 into prod (waves and the error budget are one gate, cold test 7 C1)').toHaveAttribute('data-checks', '6');
+    // R11-03: the step's figure is the served step.gates of main/staging>prod (pkg/facts), the one the popover says too
+    const into = lm.locator(`[data-mseg="${MAIN}|staging>prod"] [data-checks]`).first();
+    await expect(into, 'Delivery: the gates into prod, served').toHaveAttribute('data-checks', /^\d+$/);
+    const served = (await into.getAttribute('data-checks'))!;
     await lm.locator('[data-mst="prod"]').first().click();
     await page.locator(`[data-gstep="${MAIN}|staging"]:visible`).first().click();
     const pop = page.locator('[role=dialog]:visible, dialog[open]').last();
-    await expect(pop.locator('[data-checks]').first(), 'the prod checks popover counts the same').toHaveAttribute('data-checks', '6');
+    await expect(pop.locator('[data-checks]').first(), 'the prod checks popover counts the same').toHaveAttribute('data-checks', served);
     await expect(pop.locator(`[data-gopen="${MAIN}|person"]`).locator('xpath=..'), 'the approval names who approves and who owns it').toContainText('Approval: team payments-leads · owned by team platform');
     await page.keyboard.press('Escape');
     await go(page, '#/services/payments-service');
@@ -104,6 +110,7 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await c.click(view(page).locator('[data-mins="test>prod|1"]'));
     await view(page).locator('[data-envc-name]').fill('staging');
     await c.click(view(page).locator('[data-envc-use="staging"]'));
+    await c.click(view(page).locator('[data-envc-useadd="staging"]'));
     await c.click(view(page).locator('[data-gstep="test>prod|staging"]'));
     const card = view(page).locator('.mt-card');
     // prod already asks for an approval (Add a check names why it cannot take a second one): its approvers change
@@ -151,12 +158,13 @@ test.describe('UC-SHARE-CATALOG', () => {
     await open(page, '#/build/registry', { as: 'pat' });
     await act(page, 'Remove imported catalog'); /* a removal sits under the header's More (#600 M16 phase 4) */ await expect(dialog(page)).toBeVisible({ timeout: 3000 });
   });
-  // a reader without the right sees no removal: the header's Ask for this change menu holds Ask to remove; the registry's
+  // a reader without the right sees no removal: the header's More holds Ask to remove; the registry's
   // flow draws every offering its catalogs hold, bucket included
   test('[UC-SHARE-CATALOG] edge: a reader without the right asks to remove an imported catalog', async ({ page }) => {
     await open(page, '#/build/registry');
     await expect(view(page).locator('.regflow a', { hasText: /^Offering bucket/ }).first(), 'the registry draws each offering it holds').toBeVisible({ timeout: 3000 });
-    await view(page).getByRole('button', { name: /^Ask to remove/ }).filter({ visible: true }).first().click();
+    // R13-22 (RC63): the ask sits under the header's More, the one place a destructive action is offered
+    await view(page).locator('.ph-more > button').click();
     await expect(menuItem(page, /^Ask to remove imported catalog /), 'a reader without the right asks to remove').toBeVisible({ timeout: 3000 });
     await expect(menuItem(page, /^Remove imported catalog/), 'no removal for a reader without the right').toHaveCount(0);
   });
@@ -390,13 +398,17 @@ test.describe('M16 phase 11', () => {
     await view(page).getByRole('link', { name: 'See them in the Audit log' }).click();
     await settled(page);
     expect(page.url()).toMatch(/#\/audit\?act=promoted&range=90d/);
-    expect(num(await view(page).locator('#aud-h').textContent()), 'the Audit log counts the same promotions').toBe(n);
+    // the heading is the served fact audit.events over the page's filters
+    const events = view(page).locator('[data-aud-count] [data-fact="audit.events"]');
+    await expect(events).toHaveAttribute('data-fact-value', /^\d+$/);
+    expect(num(await events.getAttribute('data-fact-value')), 'the Audit log counts the same promotions').toBe(n);
     // the histogram's legend sums to the events it draws
     await open(page, '#/audit');
     const key = view(page).locator('.aud-key');
     const sum = (await key.locator('[data-legend-n]').allTextContents()).reduce((a, x) => a + num(x), 0);
     expect(sum).toBe(num(await key.getAttribute('data-legend-total')));
-    expect(sum).toBe(num(await view(page).locator('#aud-h').textContent()));
+    await expect(view(page).locator('[data-aud-count] [data-fact="audit.events"]')).toHaveAttribute('data-fact-value', /^\d+$/);
+    expect(sum).toBe(num(await view(page).locator('[data-aud-count] [data-fact="audit.events"]').getAttribute('data-fact-value')));
   });
   test('[UC-AGENT] happy: "Let an agent propose but not publish" takes 5 clicks or fewer: Settings, Agents, Let it propose, Publish', async ({ page }) => {
     test.skip(!!process.env.BASE_URL, 'the demo personas sign in by ?as=');

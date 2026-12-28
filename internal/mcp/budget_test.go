@@ -578,3 +578,13 @@ func TestFitAnswerDropsNeverEmpties(t *testing.T) {
 		}
 	}
 }
+
+// TestDropRank: the echoed change goes first, declarations and files next,
+// notes last (a nested plan's too), the rest in between.
+func TestDropRank(t *testing.T) {
+	for path, want := range map[string]int{"change.set": 0, "declarations": 1, "files.a": 1, "notes": 3, "plans.0.notes": 3, "impact": 2} {
+		if got := dropRank(path); got != want {
+			t.Errorf("dropRank(%q) = %d, want %d", path, got, want)
+		}
+	}
+}

@@ -72,7 +72,7 @@ func TestBlockFindings(t *testing.T) {
 		{"below the minimum", map[string]any{"storageGi": 2}, nil,
 			[]wantRefusal{{finding.CodeParameterOutOfRange, "values.storageGi", float64(10), nil}}},
 		{"class not offered", map[string]any{"class": "medium"}, nil,
-			[]wantRefusal{{finding.CodeClassNotOffered, "values.class", "small", []any{"small", "large"}}}},
+			[]wantRefusal{{finding.CodeClassNotOffered, "values.class", nil, []any{"small", "large"}}}},
 		{"near undeclared name", map[string]any{"storegeGi": 20}, nil,
 			[]wantRefusal{{finding.CodeParameterNotDeclared, "values.storegeGi", "storageGi", nil}}},
 		{"far undeclared name", map[string]any{"zzz": 1}, nil,
@@ -102,7 +102,7 @@ func TestBlockFindings(t *testing.T) {
 			[]wantRefusal{
 				{finding.CodeTierNotTunable, "environments[dev].values.engine", nil, nil},
 				{finding.CodeParameterOutOfRange, "environments[prod].values.storageGi", float64(10), nil},
-				{finding.CodeClassNotOffered, "values.class", "small", []any{"small", "large"}},
+				{finding.CodeClassNotOffered, "values.class", nil, []any{"small", "large"}},
 				{finding.CodeParameterOutOfRange, "values.storageGi", float64(500), nil},
 				{finding.CodeParameterNotDeclared, "values.zzz", nil, nil},
 			}},
@@ -222,7 +222,7 @@ func TestCheckOfferingValuesNested(t *testing.T) {
 	got := short(BlockFindings(schema, map[string]any{"tls": map[string]any{"mode": "strict", "mdoe": "x"}}, nil, nil, nil))
 	want := []wantRefusal{
 		{finding.CodeParameterNotDeclared, "values.tls.mdoe", "mode", nil},
-		{finding.CodeParameterOutOfRange, "values.tls.mode", "off", []any{"off", "require"}},
+		{finding.CodeParameterOutOfRange, "values.tls.mode", nil, []any{"off", "require"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %#v\nwant %#v", got, want)

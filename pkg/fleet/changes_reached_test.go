@@ -97,7 +97,7 @@ func TestReachedTimes(t *testing.T) {
 		t.Fatalf("%q %q %v", times, reason, names)
 	}
 	times, reason, names := ReachedTimes([]string{"dev"}, []string{"sha256:a: its artifact could not be read"})
-	if times != TimesPartial || !strings.Contains(reason, "1 namespaces or Stages could not be read; 1 Stages or artifacts were read only in part") ||
+	if times != TimesPartial || !strings.Contains(reason, "1 namespace or Stages could not be read; 1 Stages or artifacts were read only in part") ||
 		!reflect.DeepEqual(names, []string{"dev", "sha256:a: its artifact could not be read"}) {
 		t.Fatalf("%q %q %v", times, reason, names)
 	}

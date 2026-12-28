@@ -389,7 +389,7 @@ func publishNew(ctx context.Context, s *Service, p block.Plan, d block.Plan, a b
 	c.Name = d.Name
 	repo := subjectRepo(c, BlockCallerOf(ctx).Declare.Registry)
 	if repo == "" {
-		return block.Ref{}, refusal.New(refusal.NoRegistry, "--registry", what+" is published to your registry: pass --registry <host/path>")
+		return block.Ref{}, refusal.New(refusal.NoRegistry, "--registry", what+" is published to your registry: "+refusal.NameRegistry)
 	}
 	nc, err := contract.Parse(bytes.NewReader(d.Files[DefaultContractPath]))
 	if err != nil {
@@ -422,7 +422,18 @@ func publishDraft(ctx context.Context, s *Service, p block.Plan, a block.Approva
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "edit.version", repo+" already holds version "+version+": set the next version")
 	}
-	if a.Agent {
+	return pushVersionOrDraft(ctx, reg, repo, version, files, sc, a)
+}
+
+// pushVersionOrDraft is the one write of a reviewed bundle: an agent's
+// approval (MCP, --draft) writes repo's next draft-<n> tag, never version;
+// a person's writes version. Every planner that pushes a bundle at a
+// version writes through it, so no agent publish pushes a semver tag
+// (unified audit R9-14), and neither does a login that names no person
+// (R12-13; a key or no signer already reached here as an agent, through
+// block.Decide).
+func pushVersionOrDraft(ctx context.Context, reg publish.Registry, repo, version string, files map[string][]byte, sc signerChoice, a block.Approval) (block.Ref, error) {
+	if a.Agent || sc.Source == signerLogin && !sc.MayDeclare {
 		return pushDraftBundle(ctx, reg, repo, files, sc.Signer)
 	}
 	digest, err := pushSignedBundle(ctx, reg, repo, version, files, sc.Signer, nil)
@@ -477,49 +488,77 @@ func (s *Service) revisionDraft(ctx context.Context, c block.Change) (revisionDr
 	})
 }
 
-// offeringNames is set with every configuration reference that names an
+// offeringNames is set with every offering reference it adds (a
+// configuration's ref, an environment's offering.ref) that names an
 // offering by its bare name (no scheme and no path) pinned to the newest
-// version registry publishes under that name (cold test r12 C25), and every
-// registry reference with no scheme, as pacto_block_list answers it, given
-// oci:// (r11 C25): a bare name is never read as a folder. A name registry does not publish, or no
-// registry, is refused with the listing that names the offerings.
+// version registry publishes under that name (cold test r12 C25, unified
+// audit R5-35: an environment's bare offering name was refused
+// ExecuteNeedsStdio), and every registry reference with no scheme, as
+// pacto_block_list answers it, given oci:// (r11 C25): a bare name is never
+// read as a folder. A name registry does not publish, or no registry, is
+// refused with the listing that names the offerings.
 func (s *Service) offeringNames(ctx context.Context, registry string, set map[string]any) (map[string]any, error) {
-	refs, _ := set["add_configuration_refs"].([]any)
-	var out []any
-	for i, raw := range refs {
-		m, _ := raw.(map[string]any)
-		ref, _ := m["ref"].(string)
-		at := fmt.Sprintf("edit.add_configuration_refs[%d].ref", i)
-		pinned := maps.Clone(m)
-		switch {
-		case ref == "" || strings.Contains(ref, "://") || strings.HasPrefix(ref, ".") || strings.HasPrefix(ref, "/"):
-			continue // an oci:// reference, or a folder, which localRef judges
-		case strings.Contains(ref, "/"):
-			// a reference as pacto_block_list answers it, with no scheme (cold test r11 C25)
-			pinned["ref"] = contract.OCIScheme + ref
-		default:
-			d := ""
-			if registry != "" {
-				d, _ = blockRegistry{s}.Head(ctx, registry+"/"+ref)
+	for _, list := range []struct{ key, inner string }{{"add_configuration_refs", ""}, {"add_environments", "offering"}} {
+		refs, _ := set[list.key].([]any)
+		var out []any
+		for i, raw := range refs {
+			m, _ := raw.(map[string]any)
+			holder := m
+			at := fmt.Sprintf("edit.%s[%d].ref", list.key, i)
+			if list.inner != "" {
+				holder, _ = m[list.inner].(map[string]any)
+				at = fmt.Sprintf("edit.%s[%d].%s.ref", list.key, i, list.inner)
 			}
-			if d == "" {
-				return nil, refusal.New(refusal.ArgumentInvalid, at, ref+" is no offering "+cmp.Or(registry, "this request names a registry for")+
-					" publishes: name an offering pacto_block_list {kind: offering} lists, by name or by its oci:// reference").
-					WithCLI("pacto block list --registry <registry> --kind offering").WithMCP(`pacto_block_list {"kind":"offering"}`)
+			ref, _ := holder["ref"].(string)
+			pinned, err := s.offeringRef(ctx, registry, at, ref)
+			if err != nil {
+				return nil, err
 			}
-			pinned["ref"] = contract.OCIScheme + registry + "/" + ref + "@" + d
+			if pinned == ref {
+				continue
+			}
+			if out == nil {
+				out = slices.Clone(refs)
+			}
+			h := maps.Clone(holder)
+			h["ref"] = pinned
+			if list.inner == "" {
+				out[i] = h
+			} else {
+				e := maps.Clone(m)
+				e[list.inner] = h
+				out[i] = e
+			}
 		}
-		if out == nil {
-			out = slices.Clone(refs)
+		if out != nil {
+			set = maps.Clone(set)
+			set[list.key] = out
 		}
-		out[i] = pinned
 	}
-	if out == nil {
-		return set, nil
-	}
-	set = maps.Clone(set)
-	set["add_configuration_refs"] = out
 	return set, nil
+}
+
+// offeringRef is ref, an offering reference an edit adds at the input path
+// at, as offeringNames pins it.
+func (s *Service) offeringRef(ctx context.Context, registry, at, ref string) (string, error) {
+	switch {
+	case ref == "" || strings.Contains(ref, "://") || strings.HasPrefix(ref, ".") || strings.HasPrefix(ref, "/"):
+		return ref, nil // an oci:// reference, or a folder, which localRef judges
+	case strings.Contains(ref, "/"):
+		// a reference as pacto_block_list answers it, with no scheme (cold test r11 C25)
+		return contract.OCIScheme + ref, nil
+	}
+	d := ""
+	if registry != "" {
+		d, _ = blockRegistry{s}.Head(ctx, registry+"/"+ref)
+	}
+	if d == "" {
+		return "", refusal.New(refusal.ArgumentInvalid, at, ref+" is no offering "+cmp.Or(registry, "this request names a registry for")+
+			" publishes: name an offering pacto_block_list {kind: offering} lists, by name or by its oci:// reference").
+			WithCLI("pacto block list --registry " + cmp.Or(registry, refusal.RegistryPlaceholder) + " --kind offering").
+			WithMCP(`pacto_block_list {"kind":"offering","registry":"` + cmp.Or(registry, refusal.RegistryPlaceholder) + `"}`)
+	}
+	return contract.OCIScheme + registry + "/" + ref + "@" + d, nil
 }
 
 // fileEditor edits old, every file of the revision of the block name, and
@@ -535,7 +574,7 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	caller := BlockCallerOf(ctx)
 	d := revisionDraft{repo: s.blockRepo(ctx, c, caller.Declare.Registry)}
 	if d.repo == "" {
-		return d, refusal.New(refusal.NoRegistry, "--registry", "an edited revision is published to your registry: pass --registry <host/path>")
+		return d, refusal.New(refusal.NoRegistry, "--registry", "an edited revision is published to your registry: "+refusal.NameRegistry)
 	}
 	reg := s.store(caller.Declare)
 	newest, _, b, err := newestPublished(ctx, reg, d.repo, AcceptOptions{})
@@ -553,9 +592,7 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	if d.files, d.detail, err = edit(path.Base(d.repo), adapterkit.FilesOf(b.FS)); err != nil {
 		return d, err
 	}
-	if r, ok := d.detail.(interface{ AtRegistry(string) any }); ok {
-		d.detail = r.AtRegistry(path.Dir(d.repo)) // an unknown impact names the step that answers it
-	}
+	d.detail = atRegistry(d.detail, path.Dir(d.repo)) // an unknown impact names the step that answers it
 	nc, err := s.allowedValues(ctx, d.repo, d.files)
 	if err != nil {
 		return d, err
@@ -570,6 +607,15 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	d.version = block.PreviewVersion(d.version, b.Contract.Service.Version, c.Preview, block.PreviewExtends(c))
 	d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
 	return d, nil
+}
+
+// atRegistry is detail at registry when it names a step for it, else
+// detail.
+func atRegistry(detail any, registry string) any {
+	if r, ok := detail.(interface{ AtRegistry(string) any }); ok {
+		return r.AtRegistry(registry)
+	}
+	return detail
 }
 
 // raise sets d's version: the one the edit sets, checked against the bump
@@ -631,10 +677,19 @@ func revisionUnread(repo string, err error) error {
 // (unified audit U22). One the index does not list there keeps
 // <registry>/<name>, where a scratch interface is published.
 func (s *Service) blockRepo(ctx context.Context, c block.Change, registry string) string {
+	return cmp.Or(s.indexedRepo(ctx, c, registry), subjectRepo(c, registry))
+}
+
+// indexedRepo is the repository the organization index lists the
+// interface or adapter c names under (interfaces/ or adapters/), "" for
+// any other kind, an oci:// name or one the index does not list: the
+// kernel's Repository port, so plan and test read one repository (unified
+// audit RC95).
+func (s *Service) indexedRepo(ctx context.Context, c block.Change, registry string) string {
 	repo := subjectRepo(c, registry)
 	under := map[block.Kind]string{block.KindInterface: "/interfaces/", block.KindAdapter: "/adapters/"}[c.Kind]
 	if repo == "" || under == "" || strings.HasPrefix(c.Name, contract.OCIScheme) {
-		return repo
+		return ""
 	}
 	prefix := path.Dir(repo) + under
 	rd := s.IndexEntries(ctx, indexCandidates("", path.Dir(repo)+"/_"))
@@ -643,7 +698,7 @@ func (s *Service) blockRepo(ctx context.Context, c block.Change, registry string
 			return r
 		}
 	}
-	return repo
+	return ""
 }
 
 // subjectRepo is the repository of the service c names: an oci://
@@ -707,19 +762,34 @@ const (
 // caller read them, leave out: a host outside the allowed domains is
 // HostNotAllowed at the value, its message naming what the list allows
 // (cold test r2 C4). With no lists read it refuses nothing: the provision
-// gate judges the value against its own installation.
+// gate judges the value against its own installation. A host another
+// service, or the service in another environment, holds on the cluster of
+// an environment the contract declares, or that two of its environments on
+// one cluster both ask for, is HostHeld, judged by the
+// provision gate's own rule (delivery.ContractHostRefusal) over the fleet
+// the caller reads (R15-hosts).
 func (s *Service) allowedValues(ctx context.Context, repo string, files map[string][]byte) (*contract.Contract, error) {
 	nc, err := contract.Parse(bytes.NewReader(files[DefaultContractPath]))
 	if err != nil {
 		return nil, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
 	}
-	lists := BlockCallerOf(ctx).Facts.Allowed
-	if lists == nil {
-		return nc, nil
+	bc := BlockCallerOf(ctx)
+	lists, snap := bc.Facts.Allowed, bc.Declare.Fleet
+	claim := delivery.HostClaim{Service: nc.Service.Name, Domain: contract.OCIDomain(contract.OCIScheme + repo), Viewer: true, Snapshot: snap}
+	// a host is judged against what others hold, and against the contract's
+	// own other environments (R16-08): with neither, nothing to resolve
+	held := snap != nil && (len(claim.EnvironmentsOf(nc)) > 1 || slices.ContainsFunc(snap.Provisioning, func(r fleet.ProvisioningRecord) bool { return r.Kind == "configuration" }))
+	if lists == nil && !held {
+		return nc, nil // nothing to judge the values against: resolve no offering
 	}
 	refs, _ := validation.ResolveConfigRefs(ctx, nc, mapFS(files), validation.ConfigRefOptions{Resolver: s.PolicyResolver(contract.OCIScheme + repo)})
-	if rs := validation.AllowedRefusals(nc, refs, lists); len(rs) > 0 {
-		return nil, &rs[0]
+	if lists != nil {
+		if rs := validation.AllowedRefusals(nc, refs, lists); len(rs) > 0 {
+			return nil, &rs[0]
+		}
+	}
+	if r := delivery.ContractHostRefusal(claim, nc, mapFS(files), refs); r != nil {
+		return nil, r
 	}
 	return nc, nil
 }

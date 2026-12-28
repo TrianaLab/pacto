@@ -1,8 +1,11 @@
 package diff
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 func TestRequiredBump(t *testing.T) {
@@ -107,5 +110,19 @@ func TestSuggestedBump(t *testing.T) {
 		if got := SuggestedBump(&tc.r, "1.2.3"); got != tc.want {
 			t.Errorf("%+v: %s, want %s", tc.r, got, tc.want)
 		}
+	}
+}
+
+// TestNextVersion: the one version rule raises the baseline by the bump
+// the change since it needs, and names no version over a non-semver one.
+func TestNextVersion(t *testing.T) {
+	ctx := context.Background()
+	base := &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "a", Version: "1.2.0"}}}
+	local := &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "a", Version: "1.2.0", Summary: "x"}}}
+	if v, c, b := NextVersion(ctx, base, local, "1.2.0"); v != "1.2.1" || c != NonBreaking || b != BumpPatch {
+		t.Fatalf("%s %s %s", v, c, b)
+	}
+	if v, _, _ := NextVersion(ctx, base, local, "latest"); v != "" {
+		t.Fatalf("over a non-semver baseline: %q", v)
 	}
 }

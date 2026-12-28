@@ -4,11 +4,14 @@ import (
 	"cmp"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ConfigurationSlots are the needs and uses (schemax.Slots) of rev's
@@ -194,15 +197,164 @@ func uiSlots(doc map[string]any, slots []schemax.Slot) []schemax.Slot {
 	return out
 }
 
-// ServiceParts is how the configurations of a service's newest revision
+// partsFold is how the configurations of a service's newest revision
 // fold: each part reached from one head (Head: part -> head), each part
 // two or more heads reach (Shared: part -> heads, sorted, folding under
 // neither) and each required need left unset (Empty). A head is in
 // neither map.
+type partsFold struct {
+	Head   map[string]string
+	Shared map[string][]string
+	Empty  []ServiceSlot
+}
+
+// ServiceParts is a composed service as every drawing of it says it
+// (#452 composable blocks): each head with its parts, each part two or
+// more heads share and each required need left empty. Every phase, tone,
+// word and count is the server's, so no page judges a stack itself.
 type ServiceParts struct {
-	Head   map[string]string   `json:"head,omitempty" doc:"Each part reached from one head, by configuration: the head it folds under"`
-	Shared map[string][]string `json:"shared,omitempty" doc:"Each part two or more heads reach, by configuration: those heads, sorted; it folds under neither"`
-	Empty  []ServiceSlot       `json:"empty,omitempty" doc:"Each required need a configuration leaves unset"`
+	Heads  []StackHead   `json:"heads,omitempty" doc:"Each head configuration, with the parts that fold under it, in name order"`
+	Shared []StackShared `json:"shared,omitempty" doc:"Each part two or more heads reach, folding under none of them, in name order"`
+	Empty  []StackEmpty  `json:"empty,omitempty" doc:"Each required need a configuration leaves unset"`
+}
+
+// StackPart is one configuration of a composed service: the title of the
+// offering it claims (its schema's title, else the offering its reference
+// names), its provisioning phase bucket and the tone and word every
+// surface says that phase in (ClaimWords).
+type StackPart struct {
+	Configuration string `json:"configuration"`
+	Title         string `json:"title"`
+	Offering      string `json:"offering,omitempty"`
+	Phase         string `json:"phase" doc:"The phase bucket its provider reports for it, unknown when none does"`
+	Tone          string `json:"tone" enum:"ok,warn,err,unknown"`
+	Word          string `json:"word"`
+}
+
+// StackHead is a head and its parts: Worst is the tone of the head's box
+// (the worst of its own, its parts' and warn for an empty need of any of
+// them) and Said its parts in one line ("3 parts, all Ready"), "" for a
+// head with none.
+type StackHead struct {
+	StackPart
+	Parts []StackPart `json:"parts,omitempty"`
+	Worst string      `json:"worst" enum:"ok,warn,err,unknown"`
+	Said  string      `json:"said,omitempty"`
+}
+
+// StackShared is a part two or more heads reach: those heads, sorted.
+type StackShared struct {
+	StackPart
+	Heads []string `json:"heads"`
+}
+
+// StackEmpty is a required need left unset, with the service's other
+// configurations of the offering it needs (which could fill it), sorted.
+type StackEmpty struct {
+	ServiceSlot
+	Existing []string `json:"existing,omitempty"`
+}
+
+// toneRank orders the tones worst first.
+var toneRank = map[string]int{"err": 0, "warn": 1, "unknown": 2, "ok": 3}
+
+// serviceStack is fold f as the service page draws it, each configuration
+// phased from the uses consumed (claimPhaseOf over its provisioning) and
+// titled from cfgs; nil for no fold.
+func serviceStack(f *partsFold, consumed []OfferingUse, cfgs []ConfigurationSummary) *ServiceParts {
+	if f == nil {
+		return nil
+	}
+	statuses := map[string][]ProvisioningStatus{}
+	for _, u := range consumed {
+		one := ""
+		if len(u.Requested) == 1 {
+			one = u.Requested[0].Entry
+		}
+		for _, p := range u.Provisioning {
+			if e := cmp.Or(p.Entry, one); e != "" {
+				statuses[e] = append(statuses[e], p)
+			}
+		}
+	}
+	byName := map[string]ConfigurationSummary{}
+	for _, c := range cfgs {
+		byName[c.Name] = c
+	}
+	part := func(name string) StackPart {
+		c := byName[name]
+		offering := ""
+		if c.Ref != "" {
+			offering = prereq.OfferingOfRef(c.Ref)
+		}
+		title := offering
+		if c.Content != nil && c.Content.Title != "" {
+			title = c.Content.Title
+		}
+		ph := claimPhaseOf(statuses[name])
+		tone, word := ClaimWords(ph)
+		return StackPart{Configuration: name, Title: cmp.Or(title, name), Offering: offering, Phase: ph, Tone: tone, Word: word}
+	}
+	out := &ServiceParts{}
+	empty := map[string]bool{}
+	for _, e := range f.Empty {
+		empty[e.Configuration] = true
+		var existing []string
+		for _, c := range cfgs {
+			if c.Name != e.Configuration && c.Ref != "" && prereq.OfferingOfRef(c.Ref) == e.Offering {
+				existing = append(existing, c.Name)
+			}
+		}
+		slices.Sort(existing)
+		out.Empty = append(out.Empty, StackEmpty{ServiceSlot: e, Existing: existing})
+	}
+	heads := map[string]bool{}
+	for _, h := range f.Head {
+		heads[h] = true
+	}
+	for _, hs := range f.Shared {
+		for _, h := range hs {
+			heads[h] = true
+		}
+	}
+	for _, h := range slices.Sorted(maps.Keys(heads)) {
+		sh := StackHead{StackPart: part(h)}
+		worst, notReady := sh.Tone, 0
+		if empty[h] {
+			worst = worseTone(worst, "warn")
+		}
+		for _, p := range slices.Sorted(maps.Keys(f.Head)) {
+			if f.Head[p] != h {
+				continue
+			}
+			sp := part(p)
+			sh.Parts = append(sh.Parts, sp)
+			worst = worseTone(worseTone(worst, sp.Tone), map[bool]string{true: "warn", false: "ok"}[empty[p]])
+			if sp.Phase != PhaseBucketReady {
+				notReady++
+			}
+		}
+		sh.Worst = worst
+		if n := len(sh.Parts); n > 0 {
+			sh.Said = words.Count(n, "part", "parts") + ", all Ready"
+			if notReady > 0 {
+				sh.Said = words.Count(n, "part", "parts") + ", " + strconv.Itoa(notReady) + " not Ready"
+			}
+		}
+		out.Heads = append(out.Heads, sh)
+	}
+	for _, p := range slices.Sorted(maps.Keys(f.Shared)) {
+		out.Shared = append(out.Shared, StackShared{StackPart: part(p), Heads: f.Shared[p]})
+	}
+	return out
+}
+
+// worseTone is the worse of tones a and b.
+func worseTone(a, b string) string {
+	if toneRank[b] < toneRank[a] {
+		return b
+	}
+	return a
 }
 
 // ServiceSlot is a required need configuration leaves unset at path: the
@@ -217,12 +369,12 @@ type ServiceSlot struct {
 // needs each sets, read through ConfigurationSlots); nil when nothing
 // folds and no need is empty. A configuration whose slots do not read
 // needs nothing here.
-func servicePartsOf(snap *FleetSnapshot, rev *ContractRevision) *ServiceParts {
+func servicePartsOf(snap *FleetSnapshot, rev *ContractRevision) *partsFold {
 	if rev == nil || rev.Contract == nil {
 		return nil
 	}
 	needs := map[string][]string{}
-	out := &ServiceParts{}
+	out := &partsFold{}
 	for _, cfg := range rev.Contract.Configurations {
 		needs[cfg.Name] = nil
 		slots, _ := ConfigurationSlots(snap, rev, cfg.Name)

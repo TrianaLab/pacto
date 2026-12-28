@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // OwnerJudge decides the owner change rev makes over the effective owner
@@ -332,8 +333,8 @@ func (pl *declarePlanner) currentOwner(ctx context.Context) (delivery.OwnerClaim
 		}
 	}
 	if truncated && !slices.ContainsFunc(revs, setsOwnerAsIs) {
-		return delivery.OwnerClaim{}, refusal.New(delivery.OwnerSignerUnverified, pl.repo(), fmt.Sprintf("%s holds %d versions; a declaration reads the newest %d, "+
-			"and none of them sets the owner as a CI publish or an unsigned push does, so the owner before them is unknown", pl.repo(), len(semver.Filter(pl.tags)), maxOwnerHistory))
+		return delivery.OwnerClaim{}, refusal.New(delivery.OwnerSignerUnverified, pl.repo(), fmt.Sprintf("%s holds %s; a declaration reads the newest %d, "+
+			"and none of them sets the owner as a CI publish or an unsigned push does, so the owner before them is unknown", pl.repo(), words.Count(len(semver.Filter(pl.tags)), "version", "versions"), maxOwnerHistory))
 	}
 	current, _ := OwnerRights(ctx, revs, func(ctx context.Context, r *fleet.ContractRevision, current delivery.OwnerClaim) *delivery.OwnerRight {
 		policy, from := pl.ownerPolicy(ctx)

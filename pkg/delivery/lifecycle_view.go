@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // LifecycleDigestLimit is how many of a service's artifacts one lifecycle
@@ -123,7 +125,7 @@ func LifecycleDigests(q LifecycleQuery, stages []StageObject) (ds []string, from
 		}
 	}
 	if n := len(ds); n > LifecycleDigestLimit {
-		gap = fmt.Sprintf("the Stages know %d artifacts and only the first %d were read to find the one asked for", n, LifecycleDigestLimit)
+		gap = fmt.Sprintf("the Stages know %s and only the first %d were read to find the one asked for", words.Count(n, "artifact", "artifacts"), LifecycleDigestLimit)
 		ds, from = ds[:LifecycleDigestLimit], from[:LifecycleDigestLimit]
 	}
 	return ds, from, gap
@@ -179,7 +181,7 @@ func ResolveLifecycleDigest(q LifecycleQuery, revs []Revision, gaps []string) (R
 	}
 	switch {
 	case len(found) > 1:
-		return Revision{}, "", fmt.Errorf("%s names %d artifacts (%s): pass the digest", what, len(found), strings.Join(found, ", "))
+		return Revision{}, "", fmt.Errorf("%s names %s (%s): pass the digest", what, words.Count(len(found), "artifact", "artifacts"), strings.Join(found, ", "))
 	case len(found) == 1 && len(gaps) > 0:
 		return at, fmt.Sprintf("; %s names one artifact Pacto read, but %s: another may name it too", what, strings.Join(gaps, "; ")), nil
 	case len(found) == 1:
@@ -239,7 +241,7 @@ func LifecycleOf(r Revision, stages []StageObject, hs []StageHistory) Lifecycle 
 			l.Completeness, partials = lcPartial, append(partials, name)
 		}
 		if total > lifecycleEventLimit {
-			capped = append(capped, fmt.Sprintf("only the newest %d of %d events are listed on %s", lifecycleEventLimit, total, name))
+			capped = append(capped, fmt.Sprintf("only the newest %d of %s are listed on %s", lifecycleEventLimit, words.Count(total, "event", "events"), name))
 		}
 		if s.Running && s.Completeness == lcComplete && total <= lifecycleEventLimit &&
 			!slices.ContainsFunc(s.Events, func(e LifecycleEvent) bool { return e.Role == "arrived" }) {

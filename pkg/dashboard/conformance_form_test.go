@@ -38,6 +38,9 @@ var formFacts = map[string]block.Facts{
 // it is answered instead.
 var formElsewhere = map[string]string{
 	"unknown environment": "the plan on Review the request (internal/app TestEnvironmentNotDeclared): the check reads no environment list",
+	// a form opened empty raises no error until the person types (SchemaForm's missing); the plan and pacto validate refuse
+	// values {} (internal/app TestEmptyValuesJudgedAsBlockCheckJudgesThem, unified audit R9-15)
+	"required parameter missing from empty values": "the plan of the edit (internal/app TestEmptyValuesJudgedAsBlockCheckJudgesThem): a form opened empty shows no error before the person types",
 	// the producer form plans through the kernel and shows the refusal it answers (Producers.test.ts, #600 M15r)
 	"producer package not digest pinned":           producerForm,
 	"producer change on a production member":       producerForm,

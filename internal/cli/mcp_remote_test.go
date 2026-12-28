@@ -18,6 +18,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/spf13/cobra"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/dynamic"
@@ -151,6 +152,12 @@ type remoteWorld struct {
 // newRemoteWorld takes the server's auth from a, else w.fa.
 func newRemoteWorld(t *testing.T, a ...mcpAuth) *remoteWorld {
 	t.Helper()
+	return newRemoteWorldWith(t, nil, a...)
+}
+
+// newRemoteWorldWith is newRemoteWorld with tune's flags set on its command too.
+func newRemoteWorldWith(t *testing.T, tune func(*cobra.Command), a ...mcpAuth) *remoteWorld {
+	t.Helper()
 	w := &remoteWorld{fa: &fakeMCPAuth{exchange: true}, user: "system:serviceaccount:agents:bot"}
 	d := deliveryDeps(w.user, nil)
 	d.clusterConfig = func() (*rest.Config, error) {
@@ -174,6 +181,9 @@ func newRemoteWorld(t *testing.T, a ...mcpAuth) *remoteWorld {
 	cmd := newMCPCommand(app.NewService(nil, nil), "v", d)
 	_ = cmd.Flags().Set("oidc-username-claim", "email")
 	_ = cmd.Flags().Set("delivery", "true")
+	if tune != nil {
+		tune(cmd)
+	}
 	err := remoteCallerFor(cmd, app.NewService(nil, nil), "v", nil, d, &s)
 	expect(t, err == nil, "remote delivery: %v", err)
 	w.h = mcpHandler(s)
@@ -646,7 +656,7 @@ func TestRemoteRecordRefRefusesForeignHost(t *testing.T) {
 // agent or the remote server for either, lists a tool named approve, and
 // every delivery tool says so in noApprove's exact words.
 func TestNoMCPServerListsApproveTool(t *testing.T) {
-	const noApprove = " There is no approve tool: when a person must decide, the plan names who, and they approve themselves."
+	const noApprove = " There is no approve tool: the plan names the person who decides."
 	servers := map[string][]*mcpsdk.Tool{}
 	for name, user := range map[string]string{"stdio person": "alice", "stdio agent": "system:serviceaccount:agents:bot"} {
 		d := deliveryDeps(user, nil)

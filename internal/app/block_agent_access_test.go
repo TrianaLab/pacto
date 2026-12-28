@@ -74,6 +74,7 @@ func TestAgentNarrowsAloneAndWaitsForAPersonToWiden(t *testing.T) {
 	}
 	e.svc.sys.refusalRepo = func(string) (*remote.Repository, error) { return nil, errors.New("no credentials") }
 	p, err = e.svc.BlockKernel().PlanChange(WithBlockCaller(t.Context(), e.agent), block.Change{Kind: block.KindAgentAccess, Name: "acme", Registry: e.registry, Edit: &block.Edit{Values: narrow}})
+	p.Notes = otherNotes(p)
 	if err != nil || len(p.NeedsPerson) != 1 || len(p.Notes) != 1 || !strings.Contains(p.Notes[0].Message, "counts as read-only") {
 		t.Fatalf("unreadable grant: %+v %v", p, err)
 	}
@@ -175,4 +176,11 @@ func TestAgentAccessRevokeEdges(t *testing.T) {
 	if _, err := p.revoked(t.Context(), block.Change{Name: "payments", Registry: e.registry}); codeOf(err) != refusal.RegistryUnreadable {
 		t.Fatalf("plan over an unreadable grant: %v", err)
 	}
+}
+
+// otherNotes is p's notes without the one the kernel adds for a document
+// plan's person code (block.withPersonNotes), which names the paths only a
+// person changes.
+func otherNotes(p block.Plan) []block.Note {
+	return slices.DeleteFunc(slices.Clone(p.Notes), func(n block.Note) bool { return n.Code == refusal.SettingNeedsPerson })
 }

@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // PredicateClusterGroupMapping is the predicate of a person's signed group
@@ -60,7 +62,7 @@ func (m ClusterGroupMapping) Validate() error {
 	case err != nil || u.Scheme != "https" || u.Host == "":
 		return fmt.Errorf("issuer %q is not an https URL", m.Issuer)
 	case len(m.Rules) > MaxGroupRules:
-		return fmt.Errorf("%d rules, over the %d bound", len(m.Rules), MaxGroupRules)
+		return fmt.Errorf("%s, over the %d bound", words.Count(len(m.Rules), "rule", "rules"), MaxGroupRules)
 	}
 	for _, r := range m.Rules {
 		switch {

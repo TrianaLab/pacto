@@ -32,6 +32,15 @@ func TestIndexAnnotations(t *testing.T) {
 	if got := IndexAnnotations(delivery.Statement{}); len(got) != 0 {
 		t.Fatalf("empty: got %v", got)
 	}
+	// R14-12 (RC33): the record names the run it decides (the operation uid, the run record's id) and how it ended, so a
+	// failed run opens its own record by id and the record says failed, never the nearest "promoted" in time
+	failed := st
+	failed.Predicate.Intent.UID = "0c7dca91-7c97-382b-cb85-26cbcd240155"
+	failed.Predicate.Outcome = &delivery.RecordOutcome{Result: delivery.Failed, Reason: "VerifyFailed"}
+	got := IndexAnnotations(failed)
+	if got[ociindex.AnnRun] != failed.Predicate.Intent.UID || got[ociindex.AnnOutcome] != "Failed" {
+		t.Fatalf("failed run: got %v", got)
+	}
 }
 
 // TestPushNamesIndexFields: every record Push writes names its kind as the
@@ -51,5 +60,20 @@ func TestPushNamesIndexFields(t *testing.T) {
 		if indexFields(tc.in, tc.kind); !maps.Equal(tc.in, tc.want) {
 			t.Errorf("%s: got %v, want %v", tc.kind, tc.in, tc.want)
 		}
+	}
+}
+
+// TestApprovalAnnotations (RC33): an approval record names its decision as its
+// action, so the Audit log tells who approved from who rejected; one that names
+// no decision keeps the kind's action, which Push writes.
+func TestApprovalAnnotations(t *testing.T) {
+	st := delivery.ApprovalStatement{Predicate: delivery.ApprovalPredicate{Decision: delivery.Reject, Operation: delivery.ApprovedOperation{UID: "u1"}}}
+	if got := ApprovalAnnotations(st); !maps.Equal(got, map[string]string{AnnUID: "u1", ociindex.AnnAction: "reject"}) {
+		t.Fatalf("got %v", got)
+	}
+	st.Predicate.Decision = ""
+	a := ApprovalAnnotations(st)
+	if indexFields(a, kindOf(delivery.PredicateApproval)); a[ociindex.AnnAction] != "approval" {
+		t.Fatalf("no decision: got %v", a)
 	}
 }

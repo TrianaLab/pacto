@@ -90,6 +90,7 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | mcp | `pacto_fleet_get` | 8192 | 100 | 100 |  |
 | mcp | `pacto_fleet_graph` | 8192 | 100 | 100 |  |
 | mcp | `pacto_fleet_status` | 8192 | 150 | 250 |  |
+| mcp | `pacto_fleet_facts` | 8192 | 150 | 250 |  |
 | mcp | `pacto_fleet_explain` | 8192 | 200 | 450 |  |
 | mcp | `pacto_fleet_entities` | 8192 | 200 | 500 |  |
 | mcp | `pacto_fleet_entity` | 8192 | 200 | 450 |  |
@@ -123,14 +124,14 @@ The committed budget per read, which `make test-fleet-budgets` checks:
 | cli | `fleet explain` | 24576 | 200 | 200 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet entities` | 204800 | 150 | 550 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet entity` | 376832 | 200 | 750 | --output-format json prints the whole answer; --page-size pages a list |
-| cli | `fleet repositories` | 409600 | 150 | 550 | --output-format json prints the whole answer; --page-size pages a list; a repository row carries its CI facts, so a page of 500 prints about 390 KB |
+| cli | `fleet repositories` | 430080 | 150 | 550 | --output-format json prints the whole answer; --page-size pages a list; a repository row carries its CI facts and the count of its services you may not see (0 included), so a page of 500 prints about 405 KB |
 | cli | `fleet attention` | 221184 | 100 | 150 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet neighborhood` | 28672 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet map` | 409600 | 100 | 600 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet overview` | 32768 | 200 | 600 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet offerings` | 4096 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
 | cli | `fleet providers` | 4096 | 100 | 100 | --output-format json prints the whole answer; --page-size pages a list |
-| cli | `fleet affected` | 65536 | 300 | 1000 | --output-format json prints one page of 50 revisions; --page-size pages it |
+| cli | `fleet affected` | 69632 | 300 | 1000 | --output-format json prints one page of 50 revisions, each with its production flag and its vulnerability gate verdicts (R15-fields); --page-size pages it |
 | http | `fleet-related` | 12288 | 100 | 100 | the dashboard reads the whole answer; detail full a page per list |
 <!-- budgets:end -->
 

@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // MediaType is the media type of a producer declaration layer.
@@ -168,7 +169,7 @@ var compiled = sync.OnceValue(func() *jsonschema.Schema {
 // it decodes into Doc.
 func Parse(b []byte) (Doc, error) {
 	if len(b) > MaxBytes {
-		return Doc{}, fmt.Errorf("%s is %d bytes, at most %d", File, len(b), MaxBytes)
+		return Doc{}, fmt.Errorf("%s is %s, at most %d", File, words.Count(len(b), "byte", "bytes"), MaxBytes)
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	var raw any
@@ -189,6 +190,21 @@ func Parse(b []byte) (Doc, error) {
 	var d Doc
 	_ = json.Unmarshal(j, &d) // the closed schema admitted j, field for field (TestProducerSchemaMatchesDoc)
 	return d, nil
+}
+
+// DraftVersion is the version a producer draft declares: the change's,
+// else the semver the package's tag spells, else the head's. Every planner
+// drafts with it, so a draft that changes only its package or install never
+// loses the version the schema requires.
+func DraftVersion(change, pkg, head string) string {
+	if change == "" && pkg != "" {
+		_, tag, _ := contract.SplitOCIRef(contract.TrimOCIScheme(pkg))
+		change = strings.TrimPrefix(tag, "v")
+	}
+	if change != "" {
+		return change
+	}
+	return head
 }
 
 // Check is what the schema cannot say: a semver version, every package

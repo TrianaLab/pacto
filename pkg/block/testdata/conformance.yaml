@@ -96,6 +96,17 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: ParameterRequired
+  - name: required parameter missing from empty values
+    kinds: [service, offering]
+    fixture: required-empty
+    input: "values {}: every parameter the offering requires is left out"
+    form: ParameterRequired
+    mcp: ParameterRequired
+    check: ParameterRequired
+    plan: ParameterRequired
+    admission: n/a
+    after_apply: n/a
+    kind: ParameterRequired
   - name: host not allowed
     kinds: [service, offering]
     fixture: host
@@ -107,6 +118,16 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: HostNotAllowed
+  - name: host held on the cluster
+    kinds: [service]
+    input: "host: web.example.com, which another service, or the service's other environment on the same cluster, already serves there (R16-08, R16-10)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: HostHeld
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: dns record name not allowed
     kinds: [service, offering]
     fixture: dns-name
@@ -438,6 +459,17 @@ rows:
     mcp: n/a
     check: n/a
     plan: ProducerVersionMissing
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
+  - name: schema file missing
+    kinds: [producer]
+    fixture: ""
+    input: "the producer's package holds no file for the schema its kind reads (R10-30)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: SchemaFileMissing
     admission: n/a
     after_apply: n/a
     kind: n/a
@@ -803,7 +835,7 @@ rows:
   - name: offering binding needs a person
     kinds: [offering]
     fixture: ""
-    input: "an offering binding plan that rebinds production to the awsRds adapter, or a new offering that implements the interface and so introduces its adapter target (BindingNeedsPerson in the plan's needsPerson, TestStarterBindingGate); rebinding staging to an adapter of the same target needs none"
+    input: "an offering binding plan that rebinds production to the awsRds adapter, or a new offering that implements the interface and so introduces its adapter target (BindingNeedsPerson in the plan's needsPerson, TestStarterBindingGate); rebinding staging to an adapter of the same target asks one too, as any change of what an environment binds does"
     form: BindingNeedsPerson
     mcp: BindingNeedsPerson
     check: n/a
@@ -835,6 +867,18 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: BlockPublisherNotTrusted
+  - name: caller file raises no release signer
+    kinds: [source, offering]
+    fixture: ""
+    input: "pacto block publish signed with an agent's key (--sign-key) that only a file on the caller's machine lists in blocks.publishers, --trust-file or a detection file --detected names, and no --on-behalf-of: the key names no person, so the publish is a draft that must name one (ArgumentInvalid at on_behalf_of), never a published Ref; the same advertisement read from the cluster (--detected k8s:<ns>/<name>) publishes (sec-c SEC-C3-AGENT-01, SEC-C3-AGENT-04: TestBlockSourceApplierOverlapCLI, TestBlockSignerRaisesOnlyTheClusterAdvertisement)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: n/a
+    publish: ArgumentInvalid
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: golden path upgrade conflict
     kinds: [golden-path]
     fixture: ""

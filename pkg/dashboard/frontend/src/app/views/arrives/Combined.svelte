@@ -13,14 +13,14 @@
   import { catalogWithFacts, withEntries, type Off } from '../../data/api/offerings.ts';
   import { actor } from '../../../lib/session.svelte.ts';
   import { andList, plural } from '../../kit/kit.ts';
-  import { changesOf, combinedWords, renamedCanvas, readCombined, validName } from './canvas.ts';
+  import { changesOf, combinedWords, renamedCanvas, readCombined } from './canvas.ts';
+  import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
 
   const got = readCombined();
   let name = $state(got?.canvas.scope ?? '');
   let owner = $state(got?.canvas.nodes.find((n) => n.kind === 'service')?.owner || actor().teams[0] || '');
   // what it becomes is asked once, here at publish: offered to teams (a golden path new services start from) or yours
   let offer = $state(true);
-  let ownerOk = $state(true);
   let offs = $state<Off[] | null>(null);
   $effect(() => {
     if (!got) return;
@@ -29,9 +29,12 @@
   });
   const cc = $derived(got ? renamedCanvas(got.canvas, name.trim()) : null);
   const words = $derived(cc && offs ? combinedWords(cc, offs) : null);
-  const bad = $derived(!validName(name.trim()) ? 'Name it with lowercase letters, digits and dashes, up to 63 characters.' : !owner.trim() ? 'Name the team that owns it.' : '');
-  // the owner field says itself when it names no team Pacto reads; until it does, nothing plans
-  const planned = $derived(cc && offs && !bad && ownerOk ? changesOf({ ...cc, nodes: cc.nodes.map((n) => (n.kind === 'service' ? { ...n, owner: owner.trim() } : n)) }, offs, {}) : null);
+  // R15-forms (RC05): the name and the owner are judged by the server's field rules (the one validator), never here; the
+  // owner field says itself when it names no team Pacto reads, and until both pass nothing plans
+  const nameCheck = new FieldCheck(() => ruleCheck('name', 'service', name.trim(), 'name', { new: true }));
+  const ownerCheck = new FieldCheck(() => (owner.trim() ? ruleCheck('entity', 'team', owner.trim(), 'v') : null));
+  const bad = $derived(nameCheck.of('name') || (owner.trim() ? '' : 'Name the team that owns it.'));
+  const planned = $derived(cc && offs && !bad && !nameCheck.pending && !ownerCheck.pending && !ownerCheck.of('v') ? changesOf({ ...cc, nodes: cc.nodes.map((n) => (n.kind === 'service' ? { ...n, owner: owner.trim() } : n)) }, offs, {}) : null);
   const flow = createBlockFlow(() => planned?.now ?? [], { set: true, then: () => (planned?.later ?? []).map((c) => (offer ? { ...c, edit: { ...(c.edit as object), template: {} } } : c)) });
   const sentences = $derived<Sentence[]>(!cc || !words ? [] : [
     { text: `Create ${name.trim()}, owned by ${owner.trim()}, a service that runs no workload` },
@@ -41,8 +44,8 @@
 </script>
 
 {#snippet form()}<div class="form">
-  <label class="fld"><span>Name teams see</span><input data-cmb="name" bind:value={name} oninput={() => flow.reset()} autocomplete="off" spellcheck="false" aria-describedby="cmb-bad"></label>
-  <EntityPick kind="team" label="Owner (team)" bind:value={owner} bind:ok={ownerOk} attrs={{ 'data-cmb': 'owner' }} oninput={() => flow.reset()} />
+  <label class="fld"><span>Name teams see</span><input data-cmb="name" bind:value={name} oninput={() => flow.reset()} autocomplete="off" spellcheck="false" aria-describedby="cmb-bad" aria-invalid={nameCheck.invalid('name')}></label>
+  <EntityPick kind="team" label="Owner (team)" bind:value={owner} check={ownerCheck} attrs={{ 'data-cmb': 'owner' }} oninput={() => flow.reset()} />
   <fieldset class="fld" data-cmb="becomes"><legend>What it becomes</legend>
     <label class="chk"><input type="radio" name="cmb-becomes" checked={offer} onchange={() => { offer = true; flow.reset(); }} data-cmb-offer="1"> Offer it to teams: new services start from it, as a golden path</label>
     <label class="chk"><input type="radio" name="cmb-becomes" checked={!offer} onchange={() => { offer = false; flow.reset(); }} data-cmb-offer="0"> Use it yourself: one new service with these blocks</label>

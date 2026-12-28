@@ -153,11 +153,13 @@ BlockPublisherNotTrusted
 OfferingWithoutProducer
 ProducerNotFound
 ProducerVersionMissing
+SchemaFileMissing
 SlotRequired
 SlotTypeMismatch
 DefaultOutOfRange
 ParameterPrivileged
 HostNotAllowed
+HostHeld
 IssuerNotAllowed
 IdentityProviderNotAllowed
 StorageLocationNotAllowed
@@ -212,6 +214,7 @@ PointerBusy
 LevelMoved
 ProvisionFromMoved
 StageFrozen
+StagePaused
 InvalidDigest
 FailedDigest
 UnboundRollback
@@ -308,6 +311,7 @@ FeedbackRateLimited
 ToolNotGranted
 FederationCycle
 FederationDepthExceeded
+BlockUndecodable
 ALLOWED_LIST_UNCHECKED
 DEPENDENCY_OFFERING_UNCHECKED
 SECRET_VALUE_UNCHECKED
@@ -326,7 +330,6 @@ STAGE_HAND_WRITTEN
 PLACEMENT_HAND_WRITTEN
 RouteServesNoEnvironment
 VersionOutOfRange
-GatewayHasNoBaseDomain
 PlannedOnCheckout
 DATA_KEPT
 CERTIFICATE_NEVER_SERVED
@@ -336,7 +339,12 @@ GatewayNotRunning
 WorkloadNeedsTls
 GatewayCertMissing
 NoBackup
+ConnectionSecretUnread
 CERTIFICATE_UNATTACHED
 ACCOUNT_EXCLUDED
 ACCOUNTS_UNCHECKED
 ADAPTERS_MUST_FOLLOW
+DraftMoved
+ConformanceUnknown
+LadderUnassigned
+NothingToUndo

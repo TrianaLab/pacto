@@ -1294,7 +1294,7 @@ pass "the Metrics page reads $STATS_READ CI run records the seed shifted to seed
 
 # pacto block publish with a workload start writes a draft into the demo's own registry and pacto pull checks
 # its signature, all inside the dashboard container. A key names no person, so
-# the run writes draft-1, never a version. The stack has no Kubernetes API, so the
+# the run writes draft-1, never a version, and names the person it is for (R14-32). The stack has no Kubernetes API, so the
 # folder's cluster facts cannot be read again: they are dropped and the plan says
 # so, which is a partial draft and never an error. The key is made on the host
 # because nothing from here on reads the checkout; docker cp hands it to root, so
@@ -1311,7 +1311,7 @@ declare_out=$(docker compose -p "$PROJ1" exec -T -e PACTO_INSECURE_REGISTRIES=re
 		"    object: demo/Deployment/invoices" "    callWindow: 24h" "    maxItems: 10000" "fields:" "  - field: service.owner" \
 		"    value: billing" "    source: cluster:label demo/Deployment/invoices app.kubernetes.io/team" "    confidence: likely" \
 		"    asOf: \"2026-11-14T10:02:00Z\"" >pacto.inferred.yaml
-	pacto block publish service --start workload:invoices --dir /tmp/declare-invoices --registry registry:5000/demo --sign-key /tmp/declare.key --output-format json' 2>&1) ||
+	pacto block publish service --start workload:invoices --dir /tmp/declare-invoices --registry registry:5000/demo --sign-key /tmp/declare.key --on-behalf-of dana@acme.io --output-format json' 2>&1) ||
 	fail "pacto block publish --sign-key failed in the demo: $declare_out"
 jq -e '.result.tag == "draft-1" and .result.draft and (.result.plan.notes | any(test("cluster")))' <<<"$declare_out" >/dev/null ||
 	fail "pacto block publish did not write draft-1 with a note about the dropped cluster facts: $declare_out"
@@ -1327,7 +1327,7 @@ pass "pacto block publish wrote a key-signed draft-1 with its cluster facts drop
 # UNOWNED_EXTERNAL for stripe with the claim action, routed to the default
 # approvers for routing only.
 claim_out=$(docker compose -p "$PROJ1" exec -T -e PACTO_INSECURE_REGISTRIES=registry:5000 dashboard \
-	pacto block publish service --start external:stripe --owner team-platform --registry registry:5000/demo --sign-key /tmp/declare.key --output-format json 2>&1) ||
+	pacto block publish service --start external:stripe --owner team-platform --registry registry:5000/demo --sign-key /tmp/declare.key --on-behalf-of dana@acme.io --output-format json 2>&1) ||
 	fail "the claim with --sign-key failed in the demo: $claim_out"
 jq -e '.result.tag == "draft-1" and .result.plan.inferredFrom == "external:stripe"' <<<"$claim_out" >/dev/null ||
 	fail "the claim did not write draft-1 naming inferredFrom external:stripe: $claim_out"
@@ -1350,7 +1350,7 @@ pass "the external start wrote a key-signed draft-1 for stripe, and the draft cl
 browser_journeys() { # BASE FIXTURE
 	( cd "$ROOT/pkg/dashboard/frontend" &&
 		npm ci --ignore-scripts >/dev/null 2>&1 &&
-		npx playwright install --with-deps chromium >/dev/null 2>&1 &&
+		npx playwright install chromium >/dev/null 2>&1 &&
 		PW_BASE_URL="$1/" PW_FIXTURE="$(cat "$2")" \
 			npx playwright test --config playwright.live.config.ts )
 }
@@ -1533,8 +1533,11 @@ pass "the registry is stopped: the application can no longer be fetched, and no 
 
 # `start`, by project name. It honours the same dependency graph `up` does, which
 # is the whole reason a project created online can be operated offline.
-docker compose -p "$PROJ1" start >/dev/null ||
+docker compose -p "$PROJ1" start >/dev/null || {
+	docker compose -p "$PROJ1" ps -a >&2 || true
+	docker compose -p "$PROJ1" logs --no-color >&2 || true
 	fail "the demo could not be started with no registry and no route out"
+}
 wait_http "$V1_BASE/health" || {
 	docker compose -p "$PROJ1" ps -a >&2 || true
 	docker compose -p "$PROJ1" logs --no-color >&2 || true

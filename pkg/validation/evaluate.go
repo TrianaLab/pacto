@@ -96,7 +96,7 @@ func (e *evaluator) interfaces(ifaces []contract.Interface) {
 		}
 		e.facet(protocolVerdict(iface.Type, p.Protocol), finding.CodeInterfaceProtocolMismatch, true,
 			"interface", iface.Name, path+".type", obs,
-			fmt.Sprintf("interface %q is declared %s but its port answers as %s", iface.Name, iface.Type, p.Protocol))
+			fmt.Sprintf("interface %q is declared %s but its port answers with %s", iface.Name, iface.Type, protocolWords(p.Protocol)))
 		visibility := iface.Visibility
 		if visibility == "" {
 			visibility = contract.VisibilityInternal // the schema default, never applied in Go
@@ -521,4 +521,20 @@ func unknownFinding(code finding.Code, subjectKind, name, contractPath, msg stri
 		Message:      msg,
 		EvidenceRefs: []finding.EvidenceRef{evRef},
 	}
+}
+
+// protocolWords is a seen protocol as a person reads it in a finding's sentence (the dashboard, the CLI and MCP all read
+// this one message): never the bare vocabulary value ("answers as other").
+func protocolWords(p evidence.Protocol) string {
+	switch p {
+	case evidence.ProtocolHTTP1:
+		return "HTTP/1"
+	case evidence.ProtocolHTTP2:
+		return "HTTP/2"
+	case evidence.ProtocolTLS:
+		return "TLS, whose protocol inside cannot be read"
+	case evidence.ProtocolOther:
+		return "bytes that are neither HTTP nor TLS"
+	}
+	return fmt.Sprintf("an unrecognised protocol (%s)", p)
 }

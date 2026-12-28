@@ -142,13 +142,13 @@ func (s *Server) fleetTeam(ctx context.Context, in *fleetTeamInput) (*fleetTeamO
 	decls := q.OwnerDeclarations(owner)
 	policy, plim := s.ownerPolicy(ctx)
 	var rules []delivery.SignerRule
-	if policy != nil && key.Kind == contract.OwnerKindTeam {
-		rules = policy.Teams[key.Value]
+	if key.Kind == contract.OwnerKindTeam {
+		rules = policy.RulesOf(key.Value)
 	}
 	if len(decls) == 0 && len(rules) == 0 {
 		return nil, huma.Error404NotFound("no contract you may see and no owner-policy rule names " + owner)
 	}
-	now, asOf := s.now(), q.ProductMeta().AsOf
+	now, asOf := s.now(), q.AsOf()
 	ans := &TeamAnswer{Meta: q.ProductMeta(), Owner: productview.Ref(fleet.OwnerRef(owner)), Pending: []TeamPending{}}
 	members := memberSet{}
 	services := map[fleet.ServiceKey]bool{}
@@ -254,7 +254,38 @@ func (m memberSet) policy(rules []delivery.SignerRule, asOf time.Time) {
 }
 
 // sorted are the members, DRIs first, then by identity, sources sorted.
+// One person named by a handle and by an email whose local part is that handle
+// (james.wilson and james.wilson@acme.com) is one member: the handle is the
+// identity, the email rides along and the sources join (R7-15, RC38).
 func (m memberSet) sorted() []TeamMember {
+	for k, t := range m {
+		at := strings.IndexByte(k, '@')
+		if at <= 0 {
+			continue
+		}
+		h, ok := m[k[:at]]
+		if !ok || h == t {
+			continue
+		}
+		if h.Email == "" {
+			h.Email = t.Email
+		}
+		for _, src := range t.Sources {
+			if !slices.Contains(h.Sources, src) {
+				h.Sources = append(h.Sources, src)
+			}
+		}
+		if t.Role == "dri" {
+			h.Role = "dri"
+		}
+		if t.Provenance == "declared" {
+			h.Provenance = "declared"
+		}
+		if t.AsOf.After(h.AsOf) {
+			h.AsOf = t.AsOf
+		}
+		delete(m, k)
+	}
 	out := make([]TeamMember, 0, len(m))
 	for _, k := range slices.Sorted(maps.Keys(m)) {
 		t := *m[k]
@@ -298,7 +329,7 @@ func policyWords(policy *delivery.OwnerPolicy, key contract.OwnerKey) []string {
 		return out
 	}
 	if key.Kind == contract.OwnerKindTeam {
-		for _, r := range policy.Teams[key.Value] {
+		for _, r := range policy.RulesOf(key.Value) {
 			out = append(out, fmt.Sprintf("%s count as members of %s, who may set the owner of its services", ruleWords(r), key.Value))
 		}
 	}

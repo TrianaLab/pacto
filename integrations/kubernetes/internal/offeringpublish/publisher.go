@@ -47,6 +47,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 	"github.com/trianalab/pacto/v5/pkg/tick"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // OfferingInterval is how often the operator maps the XRDs.
@@ -201,7 +202,7 @@ func (p *Publisher) run(ctx context.Context) {
 		why = strings.TrimPrefix(why+"; "+strconv.Itoa(collided)+" XRDs share a slug with another and were left out", "; ")
 	}
 	if failed > 0 {
-		why = strings.TrimPrefix(why+"; "+strconv.Itoa(failed)+" offerings could not be published", "; ")
+		why = strings.TrimPrefix(why+"; "+words.Count(failed, "offering", "offerings")+" could not be published", "; ")
 	}
 	p.log.Info("inferred offerings", "repository", repo, "observed", len(observed), "skipped", skipped, "failed", failed)
 	if why != "" {

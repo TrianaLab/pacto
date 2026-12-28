@@ -2,8 +2,13 @@
 // Truncated text gets its full text as a title, every <select> and <input list> gets the themed popup, rows that scroll
 // sideways fade at the cut edge, every problem mark becomes a way in, and actions the page did not wire get an Agent
 // prompt. installPost runs them whenever the page's DOM changes, so a component needs to do nothing for them.
+import { drillKey } from '../data/shell/keys.ts';
 import { curSel } from './selection.ts';
+import { popRoom } from './ovm.ts';
 import { withQ, pathOf } from './kit.ts';
+import { humanText, human } from './human.ts';
+import { rawFormIn } from './rawforms.ts';
+import { settingSaid } from '../data/refusal.ts';
 
 // Any text the CSS cuts with an ellipsis gets its full text as a title, at whatever width it renders (one rule for every list, card and table)
 let ELLIPSIS_SEL: string | null = null;
@@ -65,9 +70,9 @@ export function enhanceSelects(root: ParentNode = document) {
     const fs = sel.closest('fieldset'); if (fs) new MutationObserver(sync).observe(fs, { attributes: true, attributeFilter: ['disabled'] });
     const mark = () => { [...lb.children].forEach((o, i) => o.classList.toggle('act', i === act)); const o = lb.children[act] as HTMLElement | undefined; if (o) { cb.setAttribute('aria-activedescendant', o.id); const ot = o.offsetTop, ob = ot + o.offsetHeight; if (ot < lb.scrollTop) lb.scrollTop = ot; else if (ob > lb.scrollTop + lb.clientHeight) lb.scrollTop = ob - lb.clientHeight; } }; // scroll the list only, never the page
     // the popup opens above only into the room the sticky top bar leaves, so no option sits under it
-    const place = () => { const r = cb.getBoundingClientRect(); const vh = innerHeight, vw = document.documentElement.clientWidth; const top = Math.max(0, document.querySelector('header.topbar')?.getBoundingClientRect().bottom ?? 0); const below = vh - r.bottom - 8, above = r.top - top - 8; const up = below < 200 && above > below; const mh = Math.max(120, Math.min(320, up ? above : below));
-      lb.style.maxBlockSize = mh + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; const w = Math.min(Math.max(r.width, lb.scrollWidth), vw - 16); lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - w)) + 'px';
-      if (up) { lb.style.top = ''; lb.style.bottom = vh - r.top + 4 + 'px'; } else { lb.style.bottom = ''; lb.style.top = r.bottom + 4 + 'px'; } };
+    const place = () => { const r = cb.getBoundingClientRect(); const vw = document.documentElement.clientWidth; const p = popRoom(r, lb.scrollHeight, 320);
+      lb.style.maxBlockSize = p.maxH + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; const w = Math.min(Math.max(r.width, lb.scrollWidth), vw - 16); lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - w)) + 'px';
+      lb.style.bottom = ''; lb.style.top = p.top + 'px'; };
     const close = (focus = true) => { lb.hidden = true; cb.setAttribute('aria-expanded', 'false'); cb.removeAttribute('aria-activedescendant'); if (DD_OPEN === close) DD_OPEN = null; if (focus && document.contains(cb)) cb.focus(); };
     const open = () => { if (cb.getAttribute('aria-disabled')) return; lb.replaceChildren(...opts().map((o, i) => option(id, i, o.text, i === sel.selectedIndex, o.disabled, o.dataset.more ?? ''))); lb.hidden = false; cb.setAttribute('aria-expanded', 'true'); act = Math.max(0, sel.selectedIndex); place(); mark(); DD_OPEN = close; DD_PLACE = () => { const r = cb.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) close(false); else place(); }; };
     const choose = (i: number) => { const o = sel.options[i]; if (!o || o.disabled) return; close(); if (i !== sel.selectedIndex) { sel.selectedIndex = i; sync(); sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } };
@@ -102,7 +107,7 @@ export function enhanceDatalists(root: ParentNode = document) {
     const lb = document.createElement('span'); lb.className = 'dd-lb'; lb.id = id + '-lb'; lb.setAttribute('role', 'listbox'); lb.setAttribute('aria-label', inp.getAttribute('aria-label') || inp.labels?.[0]?.textContent?.trim() || 'Suggestions'); lb.hidden = true; (inp.closest('main') ?? document.body).appendChild(lb);
     let act = -1, shown: { v: string; t: string }[] = [];
     const all = () => [...dl.options].map((o) => ({ v: o.value, t: (o.textContent || '').trim() }));
-    const place = () => { const r = inp.getBoundingClientRect(); const vw = document.documentElement.clientWidth; const below = innerHeight - r.bottom - 8; lb.style.maxBlockSize = Math.max(120, Math.min(320, below)) + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - Math.max(r.width, lb.scrollWidth))) + 'px'; lb.style.top = r.bottom + 4 + 'px'; lb.style.bottom = ''; };
+    const place = () => { const r = inp.getBoundingClientRect(); const vw = document.documentElement.clientWidth; const p = popRoom(r, lb.scrollHeight, 320); lb.style.maxBlockSize = p.maxH + 'px'; lb.style.minInlineSize = r.width + 'px'; lb.style.maxInlineSize = Math.min(vw - 16, 480) + 'px'; lb.style.left = Math.max(8, Math.min(r.left, vw - 8 - Math.max(r.width, lb.scrollWidth))) + 'px'; lb.style.top = p.top + 'px'; lb.style.bottom = ''; };
     const mark = () => { [...lb.children].forEach((o, i) => o.classList.toggle('act', i === act)); const o = lb.children[act]; if (o) { inp.setAttribute('aria-activedescendant', o.id); o.scrollIntoView?.({ block: 'nearest' }); } else inp.removeAttribute('aria-activedescendant'); };
     const close = () => { lb.hidden = true; inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); if (DD_OPEN === close) DD_OPEN = null; };
     const open = (filter: boolean) => { const s2 = filter ? inp.value.trim().toLowerCase() : ''; shown = all().filter((o) => !s2 || `${o.v} ${o.t}`.toLowerCase().includes(s2)).slice(0, 200);
@@ -115,7 +120,9 @@ export function enhanceDatalists(root: ParentNode = document) {
     lb.addEventListener('mousedown', (e) => e.preventDefault()); lb.addEventListener('click', (e) => { const o = (e.target as Element).closest('.dd-o'); if (o) choose([...lb.children].indexOf(o)); });
     inp.addEventListener('keydown', (e) => { const k = e.key, n = shown.length, isOpen = !lb.hidden; let done = true;
       if (k === 'ArrowDown') { if (!isOpen) open(false); else { act = Math.min(n - 1, act + 1); mark(); } } else if (k === 'ArrowUp' && isOpen) { act = Math.max(0, act - 1); mark(); }
-      else if (k === 'Enter' && isOpen && act >= 0) choose(act); else if (k === 'Escape' && isOpen) close(); else done = false;
+      // R5-12: Enter takes the marked suggestion, else keeps what was typed and closes the list, so it never stays open over
+      // the next action (Continue); Enter then does what it does in the field
+      else if (k === 'Enter' && isOpen && act >= 0) choose(act); else if (k === 'Enter' && isOpen) { close(); done = false; } else if (k === 'Escape' && isOpen) close(); else done = false;
       if (done) { e.preventDefault(); e.stopPropagation(); } });
   }
 }
@@ -148,7 +155,7 @@ export function markProblems(root: ParentNode = document) {
 }
 // Which drill a problem mark opens: its own data-drill, else the data layer's answer for the entity it sits on (or the
 // page's selection). Unanswered, it opens none.
-export const problems: { of: (ent: string) => string | null } = { of: (ent) => (ent.startsWith('svc:') ? 'checks:' + ent.slice(4) : null) };
+export const problems: { of: (ent: string) => string | null } = { of: (ent) => (ent.startsWith('svc:') ? drillKey(ent.slice(4)) : null) };
 // a model's drill: its problem key, else the data layer's answer for the entity it draws
 const isoProblem = (el: Element) => { const o = isoOf(el); return o ? o.pk || (o.ent ? problems.of(o.ent) : null) : null; };
 export function problemFor(el: HTMLElement) {
@@ -174,13 +181,41 @@ export function eqActions(root: ParentNode = document) {
   }
 }
 
+// The render-time humanizer (W28, RC22): the last pass over every page's text, so a code, a Go duration, a media type, a
+// prefixed identity or a UTC clock a view drew as it came reads in words whichever component drew it. A file, a command
+// or a value a person copies (pre, code, a field, the Code view, .mono, [data-raw]) stays as written, and so does a
+// catalog code (INTERFACE_ABSENT), which humanText leaves to the reason beside it only when it is UPPER_SNAKE.
+const RAW = 'pre, code, textarea, input, select, script, style, .codeview, .mono, [data-raw], [contenteditable=true]';
+const HUMAN_TRIGGER = /team:|pod-spec|nclaimed|[a-z][A-Z]|\d[hms]\b|[Aa]pplication\/|UTC|oidc:|agent:|apiserver|sha256:|run pacto |\(`?pacto |\.[a-z]+[A-Z]|=[^\s&]*&|-(?:freeze|pause)-|@|\b([A-Za-z][a-z]+) \1\b/;
+const humanizeNode = (n: Node) => {
+  const t = n.nodeValue ?? '';
+  // R16-14 (RC22): the trigger is the humanizer's own words plus every raw form of the one list (kit/rawforms.ts), so no
+  // form humanText words is left unread because a separate trigger list forgot it (the API path, the indexed field path)
+  if (t.trim().length < 3 || !(HUMAN_TRIGGER.test(t) || rawFormIn(t)) || n.parentElement?.closest(RAW)) return;
+  // a command a server's sentence names ('… and run pacto ci') is Ask an agent's, never page copy (humanText)
+  const h = humanText(t)
+    // a dotted key with a camelCase part reads as the setting it is (delivery.breakGlass.enabled: the Emergency access
+    // setting, data/refusal.ts settingSaid), else as its last part in words (spec.kubeConfig: kube config); the whole key
+    // is read, never a camelCase part of it
+    .replace(/(?<![\w/.-])[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+(?![\w-])/g, (k) => (/[A-Z]/.test(k) ? settingSaid(k) || human(k.split('.').filter((x) => x !== 'enabled').pop()!) : k));
+  if (h !== t) n.nodeValue = h;
+};
+export function humanizeText(root: Node = document.body) {
+  if (root.nodeType === Node.TEXT_NODE) return humanizeNode(root);
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) humanizeNode(n);
+}
+
 export function installPost() {
   let queued = 0;
-  const run = () => { queued = 0; markProblems(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => { markScrollers(); eqActions(); }); };
+  const run = () => { queued = 0; humanizeText(); markProblems(); titleTruncated(); enhanceSelects(); requestAnimationFrame(() => { markScrollers(); eqActions(); }); };
   // a select is themed in the mutation's own microtask, so no reader (a person's click, an agent's script) ever meets the
   // native one that is about to hide; the rest waits for the next frame
   const mo = new MutationObserver(() => { enhanceSelects(); if (!queued) queued = requestAnimationFrame(run); });
   mo.observe(document.body, { childList: true, subtree: true });
+  // a text a component rewrote in place reads in words too (its own write changes nothing the second time)
+  const mt = new MutationObserver((rs) => { for (const r of rs) humanizeText(r.target); });
+  mt.observe(document.body, { characterData: true, subtree: true });
   run();
   // popups whose select is gone
   const onhash = () => setTimeout(() => document.querySelectorAll('body > .dd-lb, main > .dd-lb').forEach((lb) => { if (!document.querySelector(`[aria-controls="${CSS.escape(lb.id)}"]`)) lb.remove(); }), 0);
@@ -199,7 +234,7 @@ export function installPost() {
   const onmarkkey = (e: KeyboardEvent) => { const t = e.target as HTMLElement; if ((e.key === 'Enter' || e.key === ' ') && t.classList?.contains('pmark')) { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); } };
   addEventListener('hashchange', onhash); document.addEventListener('pointerdown', ondown, true); addEventListener('resize', onresize); document.addEventListener('scroll', onscroll, true);
   document.addEventListener('click', onmark, true); document.addEventListener('keydown', onmarkkey);
-  return () => { mo.disconnect(); removeEventListener('hashchange', onhash); document.removeEventListener('pointerdown', ondown, true); removeEventListener('resize', onresize); document.removeEventListener('scroll', onscroll, true); document.removeEventListener('click', onmark, true); document.removeEventListener('keydown', onmarkkey); };
+  return () => { mo.disconnect(); mt.disconnect(); removeEventListener('hashchange', onhash); document.removeEventListener('pointerdown', ondown, true); removeEventListener('resize', onresize); document.removeEventListener('scroll', onscroll, true); document.removeEventListener('click', onmark, true); document.removeEventListener('keydown', onmarkkey); };
 }
 // cold test 15 C6: a deep link to a field puts the person on it: the field is found once it is drawn (tries every 100 ms,
 // up to max), a fold around it opens, a select the page draws as a dropdown is reached through its combobox, and it scrolls
@@ -213,6 +248,8 @@ export function focusField(find: () => HTMLElement | null | undefined, max = 30)
       for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
       const t = el.matches('.dd-native') ? el.nextElementSibling?.querySelector<HTMLElement>('.dd-btn') ?? el : el;
       t.scrollIntoView?.({ block: 'center' }); t.focus();
+      // a select the dropdown enhancer draws over only after this (.dd-native, its combobox beside it) hands the focus on
+      if (t === el && el.tagName === 'SELECT') for (let k = 1; k <= 10; k++) setTimeout(() => { const b = el.matches('.dd-native') ? el.nextElementSibling?.querySelector<HTMLElement>('.dd-btn') : null; if (b && (document.activeElement === el || document.activeElement === document.body)) b.focus(); }, k * 100);
       done(t);
     };
     go();

@@ -76,6 +76,7 @@ var restrictDisposition = map[string]string{
 	"hiddenEnvironmentTargets":  "restricted",
 	"hiddenEnvironmentServices": "restricted",
 	"reportsPlaced":             "restricted",
+	"knownClusters":             "restricted",
 	"revisionsHidden":           "restricted",
 	"hiddenServices":            "restricted",
 	"hiddenConsumers":           "restricted",

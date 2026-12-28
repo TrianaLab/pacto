@@ -35,8 +35,8 @@ func TestAggregateOrigins(t *testing.T) {
 	for _, p := range o.ByPath {
 		sum += p.Services
 	}
-	if sum != l.Aggregate.Services {
-		t.Errorf("origins sum to %d of %d services", sum, l.Aggregate.Services)
+	if sum != l.Aggregate.ServiceCompliance.Total() {
+		t.Errorf("origins sum to %d of %d services", sum, l.Aggregate.ServiceCompliance.Total())
 	}
 	checkOriginFilters(t, q, path)
 	// A golden path is in no bucket: its own list counts no origins.

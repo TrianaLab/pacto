@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // KindFeedback is a report an agent sent with pacto_feedback about a tool or
@@ -36,7 +38,7 @@ func validateFeedback(r Record) error {
 	case r.Reason != "" && !reasonPattern.MatchString(r.Reason):
 		return errors.New("reason is not a plain code")
 	case r.MessageBytes < 0 || r.MessageBytes > MaxFeedbackMessage || len(r.Message) > MaxFeedbackMessage:
-		return fmt.Errorf("a feedback message is at most %d bytes", MaxFeedbackMessage)
+		return fmt.Errorf("a feedback message is at most %s", words.Count(MaxFeedbackMessage, "byte", "bytes"))
 	case r.MessageDigest != "" && !messageDigestPattern.MatchString(r.MessageDigest):
 		return fmt.Errorf("messageDigest %q is not hmac-sha256:<64 hex>", r.MessageDigest)
 	}

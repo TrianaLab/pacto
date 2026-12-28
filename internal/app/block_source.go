@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // sourceType is the artifact type of a published data source instance;
@@ -57,10 +58,7 @@ type sourceDraft struct {
 func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, sourceDraft, error) {
 	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry))
 	if registry == "" {
-		return block.Plan{}, sourceDraft{}, refusal.New(refusal.NoRegistry, "--registry", "a source is published to your registry: pass --registry <host/path>")
-	}
-	if !contract.ValidSlug(c.Name) {
-		return block.Plan{}, sourceDraft{}, refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no source name: name it in lower-case letters, digits and dashes", c.Name))
+		return block.Plan{}, sourceDraft{}, refusal.New(refusal.NoRegistry, "--registry", "a source is published to your registry: "+refusal.NameRegistry)
 	}
 	repo := path.Join(registry, sourcesRepo)
 	all, head, err := pl.s.sourceInstances(ctx, repo)
@@ -77,9 +75,12 @@ func (pl sourcePlanner) plan(ctx context.Context, c block.Change) (block.Plan, s
 		if c.Edit != nil {
 			values = c.Edit.Values
 		}
-		src := block.Source{Name: c.Name, Doc: values}
+		src := block.Source{Name: c.Name, Doc: values, New: c.Action == block.ActionCreate}
 		refused, person := block.CheckSource(src, all, BlockCallerOf(ctx).Facts)
 		p.NeedsPerson = append(person, repointPerson(src, all)...)
+		if c.Scopes != nil {
+			p.Detail = block.SourceDetail{Scopes: block.ScopesOf(src, all, *c.Scopes)}
+		}
 		if len(refused) > 0 {
 			p.Refusals = refused
 			return p, d, &refused[0]
@@ -167,7 +168,7 @@ func (pl sourcePlanner) Publish(ctx context.Context, p block.Plan, a block.Appro
 	case err != nil:
 		return block.Ref{}, err
 	case c.Source == signerNone:
-		return block.Ref{}, refusal.New(refusal.SignerUnverified, "--sign-key", "a source is published signed: log in or pass --sign-key")
+		return block.Ref{}, refusal.New(refusal.SignerUnverified, "--sign-key", "a source is published signed: log in or "+refusal.Arg("--sign-key <key>"))
 	case len(now.NeedsPerson) > 0 && (a.Agent || c.Class != delivery.ClassHuman):
 		return block.Ref{}, refusal.New(refusal.SettingNeedsPerson, string(now.NeedsPerson[0]), "only a person publishes this change of source "+p.Change.Name+": hand the plan to a person, who publishes it")
 	}
@@ -210,7 +211,7 @@ func (s *Service) sourceInstances(ctx context.Context, repo string) ([]block.Sou
 		}
 	}
 	if len(head) > block.MaxSources {
-		return nil, nil, fmt.Errorf("%d sources, more than the %d one check reads", len(head), block.MaxSources)
+		return nil, nil, fmt.Errorf("%s, more than the %d one check reads", words.Count(len(head), "source", "sources"), block.MaxSources)
 	}
 	out := []block.Source{}
 	for name, n := range head {
@@ -275,7 +276,7 @@ func (s *Service) sourceUses(ctx context.Context, r block.Ref) ([]block.Use, err
 func (s *Service) listSources(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
 	registry := contract.TrimOCIScheme(cmp.Or(q.Registry, BlockCallerOf(ctx).Declare.Registry))
 	if registry == "" {
-		return block.ListPage{}, refusal.New(refusal.NoRegistry, "--registry", "the data sources are read from your registry: pass --registry <host/path>")
+		return block.ListPage{}, refusal.New(refusal.NoRegistry, "--registry", "the data sources are read from your registry: "+refusal.NameRegistry)
 	}
 	repo := path.Join(registry, sourcesRepo)
 	all, head, err := s.sourceInstances(ctx, repo)
@@ -285,7 +286,7 @@ func (s *Service) listSources(ctx context.Context, q block.ListQuery) (block.Lis
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(all) {
 		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in these %d sources: pass the next a page answered", q.Cursor, len(all)))
+			fmt.Sprintf("cursor %q is no position in these %s: pass the next a page answered", q.Cursor, words.Count(len(all), "source", "sources")))
 	}
 	end := min(start+q.Limit, len(all))
 	page := block.ListPage{AsOf: s.env().now().UTC().Format(time.RFC3339)}

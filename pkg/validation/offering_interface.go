@@ -2,6 +2,7 @@ package validation
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -57,8 +58,11 @@ func InterfaceRefusals(c *contract.Contract, fsys fs.FS) []refusal.Refusal {
 	if err != nil || json.Unmarshal(data, &core) != nil || schemax.CheckBounds(core) != nil {
 		return out
 	}
-	for _, msg := range coreFindings(core) {
-		add("the core " + p + " " + msg)
+	for _, f := range coreFindings(core) {
+		// a finding about one field is at that field's path, so the next
+		// step sets it there (unified audit R16-13); the rest are about the
+		// core document, never the interface flag a path "interface" read as
+		out = append(out, *refusal.New(refusal.InterfaceInvalid, cmp.Or(f.at, "core"), "the core "+p+" "+f.msg))
 	}
 	for _, msg := range xrdFindings(c.Interface, core, fsys) {
 		add(msg)
@@ -119,18 +123,22 @@ func allowList(node map[string]any) bool {
 	return node["type"] == "array" && items["type"] == "string" && pattern != "" && err == nil && !re.MatchString("*")
 }
 
+// coreFinding is one rule of a canonical core the schema core breaks: what
+// it says and, when it is about a field the plan sets, the path it is at.
+type coreFinding struct{ msg, at string }
+
 // coreFindings is each rule of a canonical core the schema core breaks.
-func coreFindings(core map[string]any) []string {
-	var out []string
+func coreFindings(core map[string]any) []coreFinding {
+	var out []coreFinding
 	if open := schemax.OpenPaths(core); len(open) > 0 || core["additionalProperties"] != false {
-		out = append(out, "is open"+strings.TrimSuffix(" at "+strings.Join(open, ", "), " at "))
+		out = append(out, coreFinding{msg: "is open" + strings.TrimSuffix(" at "+strings.Join(open, ", "), " at ")})
 	}
 	props, _ := core["properties"].(map[string]any)
 	if !schemax.ReservedExtensions(props[schemax.ExtensionsProperty]) {
-		out = append(out, `lacks the reserved property extensions: {"type": "object"}`)
+		out = append(out, coreFinding{msg: `lacks the reserved property extensions: {"type": "object"}`})
 	}
 	if schemax.UsesKeyword(core, schemax.OwnerKeyword) {
-		out = append(out, "marks a field "+schemax.OwnerKeyword+", which only an adapter's extensions schema carries")
+		out = append(out, coreFinding{msg: "marks a field " + schemax.OwnerKeyword + ", which only an adapter's extensions schema carries"})
 	}
 	required, _ := core["required"].([]any)
 	filled := filledFields(core)
@@ -148,10 +156,11 @@ func coreFindings(core map[string]any) []string {
 		}
 	}
 	if len(untiered) > 0 {
-		out = append(out, "has fields with no "+schemax.TierKeyword+" (contract or tunable): "+strings.Join(untiered, ", "))
+		out = append(out, coreFinding{msg: "has fields with no " + schemax.TierKeyword + " (contract or tunable): " + strings.Join(untiered, ", "),
+			at: "core.properties." + untiered[0] + "." + schemax.TierKeyword})
 	}
 	if len(unset) > 0 {
-		out = append(out, "has fields with neither a required entry nor a default, so an omitted value means different things across adapters: "+strings.Join(unset, ", "))
+		out = append(out, coreFinding{msg: "has fields with neither a required entry nor a default, so an omitted value means different things across adapters: " + strings.Join(unset, ", ")})
 	}
 	return out
 }
@@ -297,7 +306,8 @@ func ExtensionOwnerFindings(ext, values map[string]any, setter, prefix string) [
 		node, declared := props[name].(map[string]any)
 		if owner, _ := schemax.Owner(node); declared && owner != setter {
 			at := prefix + "." + name
-			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, at+" is "+owner+"-owned, so the "+setter+" does not set it"))
+			cli, mcp := refusal.OwnerNext(owner, "", name)
+			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, at+" is "+owner+"-owned, so the "+setter+" does not set it").WithCLI(cli).WithMCP(mcp))
 		}
 	}
 	return out

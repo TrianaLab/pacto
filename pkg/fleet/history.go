@@ -287,6 +287,21 @@ func (q *Query) History(hq HistoryQuery) (*HistoryWindow, error) {
 	return w, nil
 }
 
+// HistorySteps is every revision step of a service's history in version
+// order, unfolded and unfiltered: the rows the page facts count (pkg/facts
+// history.*), so a strip's and a group's figures are the server's.
+func (q *Query) HistorySteps(service string) ([]HistoryStep, error) {
+	s, err := q.resolveService(service)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Clone(q.historyOf(s).steps), nil
+}
+
+// HistoryGroupLabel is the version group (major.minor) a history step of
+// version v is listed under.
+func HistoryGroupLabel(v string) string { return versionGroup(v) }
+
 func historyCursor(c string) (int, error) {
 	if c == "" {
 		return 0, nil

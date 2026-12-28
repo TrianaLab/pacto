@@ -80,7 +80,7 @@ func TestProducerPublishNeedsAPerson(t *testing.T) {
 	e, ctx, _ := producerPublishEnv(t)
 	repo := e.host + "/acme/platform/producers/provider-aws"
 	files := map[string][]byte{producer.File: []byte("x")}
-	if _, err := e.svc.publishProducer(ctx, repo, "1.0.0", files, block.Approval{Agent: true}); !isCodeErr(err, refusal.PersonSigningUnavailable) {
+	if _, err := e.svc.publishProducer(ctx, repo, "1.0.0", files, block.Approval{Agent: true, OnBehalfOf: "dana"}); !isCodeErr(err, refusal.PersonSigningUnavailable) {
 		t.Fatal(err)
 	}
 	keyed := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Signing: declareSigning{Key: "/no/such/cosign.key"}}})

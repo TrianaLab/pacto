@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // LimitationHiddenByPermissions: the answer leaves out services the caller may
@@ -567,7 +568,7 @@ func placeReports(out, s *FleetSnapshot) {
 	for i := range out.Provisioning {
 		out.Provisioning[i].cluster = reportCluster(&out.Provisioning[i], clusters, envs)
 	}
-	out.reportsPlaced = true
+	out.reportsPlaced, out.knownClusters = true, len(s.Clusters)
 }
 
 // restrictReports keeps the provider reports a restricted view may hold.
@@ -923,7 +924,7 @@ func hasBareNames(s *FleetSnapshot) bool {
 // the one to name.
 var countedLimitations = map[string]func(src string, n int) string{
 	LimitationObservedIdentityUnresolved: func(src string, n int) string {
-		return strconv.Itoa(n) + " names observed by " + src + " are not shown: they carry no namespace to check permissions against"
+		return words.Count(n, "name", "names") + " observed by " + src + " are not shown: they carry no namespace to check permissions against"
 	},
 	LimitationInferredContractUnread: func(src string, _ int) string {
 		return "source " + src + " left inferred contracts unread; a restricted view does not name them, since a service you may not see can be the one to name them"
@@ -1162,7 +1163,7 @@ func inferredMismatchCounts(limitations []Limitation) []Limitation {
 	var out []Limitation
 	for _, src := range slices.Sorted(maps.Keys(counts)) {
 		out = append(out, Limitation{Code: LimitationInferredIdentityMismatch, Source: src,
-			Message: strconv.Itoa(counts[src]) + " contracts source " + src + " read under " + contract.InferredRepository + " describe an external other than their repository's; they are attached to no external system and not named in a restricted view"})
+			Message: words.Count(counts[src], "contract", "contracts") + " source " + src + " read under " + contract.InferredRepository + " describe an external other than their repository's; they are attached to no external system and not named in a restricted view"})
 	}
 	return out
 }

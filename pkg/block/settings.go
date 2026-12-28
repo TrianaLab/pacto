@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -101,6 +102,17 @@ func DocumentOf(kind Kind) []byte {
 // document, with no block or start to fill.
 var WholeDocumentKinds = []Kind{KindSettings, KindPolicy, KindAgentAccess, KindLadder, KindPlacement, KindCatalog, KindStage}
 
+// WholeDocumentKindList is WholeDocumentKinds as help says it: "settings,
+// policy, ... or stage", so the help of pacto block get never lists fewer
+// kinds than a bare name reads (unified audit R4-38).
+func WholeDocumentKindList() string {
+	names := make([]string, len(WholeDocumentKinds))
+	for i, k := range WholeDocumentKinds {
+		names[i] = string(k)
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+}
+
 // DocumentRef is the closed document of the whole-document kind r names
 // when r is only that kind's name (no tag, no digest), decoded; nil for any
 // other reference.
@@ -110,6 +122,22 @@ func DocumentRef(r Ref) schemax.Doc {
 	}
 	var doc schemax.Doc
 	_ = json.Unmarshal(DocumentOf(Kind(r.Repo)), &doc) // the embedded documents always decode (TestSettingsSchemaIsClosed)
+	return doc
+}
+
+// KindSchemaRef is the closed document of the block kind r names when r is
+// only a registered kind's name (no tag, no digest), decoded; nil for any
+// other reference. Every kind's schema reads by its bare name on every
+// surface (pacto block get <kind> --detail input_schema, pacto_block_get
+// {ref: <kind>}), producer included, from the kind's document and never a
+// package file (unified audit R14-31, RC80). A whole-document kind's is
+// DocumentRef's.
+func KindSchemaRef(r Ref) schemax.Doc {
+	if r.Version != "" || r.Digest != "" || strings.Contains(r.Repo, "/") || DocumentOf(Kind(r.Repo)) == nil {
+		return nil
+	}
+	var doc schemax.Doc
+	_ = json.Unmarshal(DocumentOf(Kind(r.Repo)), &doc) // a kind's document is embedded and always decodes
 	return doc
 }
 
@@ -178,7 +206,57 @@ func CheckDocument(ctx context.Context, doc []byte, values map[string]any) []ref
 			return r.Path == s.Path || strings.HasPrefix(r.Path, s.Path+".")
 		})
 	})
-	return append(out, sensitive...)
+	out = append(out, sensitive...)
+	// a change window (x-pacto-window) that is open at every moment holds
+	// nothing, so a gate of it can never be used (R16-08, RC05)
+	if schema["x-pacto-window"] == true && len(out) == 0 && windowAlwaysOpen(values) {
+		out = append(out, *refusal.New(refusal.ParameterRequired, "values.days",
+			"a change window that is open every day at every hour holds nothing: choose the days or the hours it is open, or add a freeze"))
+	}
+	// a list the schema marks rising (x-pacto-rising) whose items hold their
+	// shape: each item covers more than the one before it
+	props, _ := schema["properties"].(map[string]any)
+	for _, field := range slices.Sorted(maps.Keys(props)) {
+		if node, _ := props[field].(map[string]any); node["x-pacto-rising"] != true || slices.ContainsFunc(out, func(r refusal.Refusal) bool { return strings.HasPrefix(r.Path, "values."+field) }) {
+			continue
+		}
+		if why := notRising(values[field]); why != "" {
+			out = append(out, *refusal.New(refusal.ParameterOutOfRange, "values."+field, "values."+field+" "+why))
+		}
+	}
+	return out
+}
+
+// windowAlwaysOpen says a change window's values open it at every moment:
+// every day (none named, or all seven), every hour (none named, or a range
+// that starts where it ends) and no freeze.
+func windowAlwaysOpen(values map[string]any) bool {
+	days, _ := values["days"].([]any)
+	hours, _ := values["hours"].(string)
+	start, end, _ := strings.Cut(hours, "-")
+	freezes, _ := values["freezes"].([]any)
+	return (len(days) == 0 || len(days) >= 7) && start == end && len(freezes) == 0
+}
+
+// notRising says why the items of a rising list (counts such as 2, or
+// percentages such as 25%, which the schema keeps under 100) do not each
+// cover more than the one before of the same kind, or "".
+func notRising(v any) string {
+	items, _ := v.([]any)
+	prev, prevPct := -1, false
+	for i, x := range items {
+		s, _ := x.(string)
+		pct := strings.HasSuffix(s, "%")
+		n, err := strconv.Atoi(strings.TrimSuffix(s, "%"))
+		switch {
+		case err != nil:
+			return ""
+		case i > 0 && pct == prevPct && n <= prev:
+			return "rises: " + s + " covers no more than " + fmt.Sprint(items[i-1]) + " before it"
+		}
+		prev, prevPct = n, pct
+	}
+	return ""
 }
 
 // sensitiveLiterals refuses, with ParameterSensitive at its path, each

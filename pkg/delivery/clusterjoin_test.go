@@ -11,12 +11,14 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
@@ -202,6 +204,28 @@ func TestJoinStatesNewestDecides(t *testing.T) {
 		st, _ := delivery.JoinStates("h", cand, map[string]delivery.JoinRecords{"m": {Verified: c.recs}})
 		if len(st) != 1 || st[0].State != c.state || !strings.Contains(st[0].Reason, c.why) {
 			t.Errorf("%s: %+v", name, st)
+		}
+	}
+}
+
+// TestClusterJoinListNameTaken (R15-forms): a member is never approved, and
+// a new cluster never named, as the hub or another member that holds the
+// name (a removed member holds none); its own name and no name are free.
+func TestClusterJoinListNameTaken(t *testing.T) {
+	l := delivery.ClusterJoinList{Hub: delivery.ClusterRef{UID: "hub", Name: "hub"}, Clusters: []delivery.ClusterJoinState{
+		{UID: "a", Name: "eu-prod", State: delivery.JoinApproved}, {UID: "b", Name: "us-qa", State: delivery.JoinPending}, {UID: "c", Name: "gone", State: delivery.JoinRemoved}, {UID: "d"}}}
+	if got := l.Names(""); !reflect.DeepEqual(got, []string{"hub", "eu-prod", "us-qa"}) {
+		t.Fatalf("names = %v", got)
+	}
+	if got := l.Names("hub"); !reflect.DeepEqual(got, []string{"eu-prod", "us-qa"}) {
+		t.Fatalf("the hub's own names = %v", got)
+	}
+	if r := l.NameTaken("--name", "b", "EU-Prod"); r == nil || r.Code != refusal.NameTaken || r.Path != "--name" {
+		t.Fatalf("another member's name: %+v", r)
+	}
+	for _, free := range []struct{ uid, name string }{{"a", "eu-prod"}, {"b", ""}, {"b", "gone"}, {"b", "eu-prod-2"}} {
+		if r := l.NameTaken("--name", free.uid, free.name); r != nil {
+			t.Errorf("%s as %q: %+v", free.uid, free.name, r)
 		}
 	}
 }

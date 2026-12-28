@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/boundio"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/logging"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // BundleStore handles push and pull of contract bundles to/from OCI registries.
@@ -348,9 +349,9 @@ func (c *Client) Layer(ctx context.Context, ref string, limit int64) (string, []
 		}
 		switch l := m.Layers; {
 		case len(l) != 1:
-			return fmt.Errorf("%s holds %d layers; a deploy artifact holds one", ref, len(l))
+			return fmt.Errorf("%s holds %s; a deploy artifact holds one", ref, words.Count(len(l), "layer", "layers"))
 		case l[0].Size > limit:
-			return fmt.Errorf("the layer of %s is %d bytes, over the %d Pacto reads", ref, l[0].Size, limit)
+			return fmt.Errorf("the layer of %s is %s, over the %d Pacto reads", ref, words.Count(l[0].Size, "byte", "bytes"), limit)
 		}
 		layer, err := remote.Layer(r.Context().Digest(m.Layers[0].Digest.String()), opts...)
 		var rc io.ReadCloser
@@ -362,7 +363,7 @@ func (c *Client) Layer(ctx context.Context, ref string, limit int64) (string, []
 		}
 		defer func() { _ = rc.Close() }()
 		if data, err = boundio.ReadAll(rc, limit); errors.Is(err, boundio.ErrTooLarge) {
-			err = fmt.Errorf("the layer of %s is over the %d bytes Pacto reads", ref, limit)
+			err = fmt.Errorf("the layer of %s is over the %s Pacto reads", ref, words.Count(limit, "byte", "bytes"))
 		}
 		mediaType = string(m.Layers[0].MediaType)
 		return err

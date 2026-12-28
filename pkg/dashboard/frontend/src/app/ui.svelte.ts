@@ -5,12 +5,14 @@ import type { ActionPlan } from './kit/prompts.ts';
 
 export type PromptSpec = { goal: string; text: string; person?: boolean };
 export type CodeFile = { name: string; kind: string; text: string; diff?: [string, string][]; nodiff?: boolean };
-export type CodeSpec = { title: string; ref: string; digest?: string; cmd: string; mcp: string; files: CodeFile[] };
+// read: the files are what Pacto read (a delivery read), not declarations it generates and applies (R6-02)
+export type CodeSpec = { title: string; ref: string; digest?: string; cmd: string; mcp: string; files: CodeFile[]; read?: boolean };
 // One row of "Agents on this page": a registered MCP tool, what it answers here and its scope.
 export type AgentTool = [tool: string, what: string, scope: string];
 // state: a short word a result carries beside its kind, such as a published service nothing runs yet (cold test 2, B3)
 // signs: running it signs or approves something (a decision waiting for you): never highlighted by default (cold test 11 B1)
-export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string; signs?: boolean };
+// of: the object a part belongs to (a Stage's service), so the object ranks first and is listed with it
+export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string; signs?: boolean; of?: string; verb?: string };
 
 // a sign-in the host draws itself (SignInDialog): fresh signs the same person in again; done is the publish waiting on it,
 // why what it signs ('this removal') and from the control that asked (its dialog or drawer draws the sign-in inside it)
@@ -46,11 +48,14 @@ export const palette = $state<{
   examples: { service?: string; team?: string; version?: string };
   pending: boolean;
   failed: boolean;
+  // R8-10 (RC15): how many objects the last search found in the whole fleet (the server's total), so a list cut short
+  // says so ("the first 20 of 9,845")
+  total: number;
   // what was typed from the moment the palette opens, before its chunk drew (flow audit B3, cold test 11 B1): the palette
   // starts from it, so no keystroke is lost; enter: an Enter typed before it drew, run once its results settle
   typed: string;
   enter: boolean;
-}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false, typed: '', enter: false });
+}>({ items: [], query: () => {}, run: () => {}, versions: () => [], examples: {}, pending: false, failed: false, total: 0, typed: '', enter: false });
 
 // Every Agent prompt button on the page, by its data-ap-prev id ("a" copies the focused one's prompt).
 export const prompts = new Map<string, PromptSpec>();
@@ -71,13 +76,21 @@ function restore() {
   t.focus();
 }
 
+// R12-15 (RC83): a dialog a person typed into never closes silently. Dialog.svelte marks it dirty on input and clean on its
+// primary action (a submit, Confirm, Publish); every close (Close, Cancel, Escape, the backdrop: they all reach closeDialog)
+// of a dirty dialog asks first, inside the dialog, and closes only on Discard (closeDialog(true)). The one guard for every
+// dialog, since every dialog is drawn by Dialog.svelte and closed here.
+export const dialogGuard = $state({ dirty: false, asking: false });
 export function openDialog(d: Dialog) {
   remember();
   ui.palette = false;
+  if (d.kind !== 'signin') { dialogGuard.dirty = false; dialogGuard.asking = false; }
   ui.dialog = d;
 }
-export function closeDialog() {
+export function closeDialog(discard = false) {
   if (!ui.dialog) return;
+  if (dialogGuard.dirty && !discard) { dialogGuard.asking = true; return; }
+  dialogGuard.dirty = false; dialogGuard.asking = false;
   ui.dialog = null;
   queueMicrotask(restore);
 }
@@ -106,8 +119,14 @@ export function closeSearch() {
 // leaves it (cold test 11 m3: Undo connect followed the person to Delivery and covered its buttons)
 export type ToastOpt = { ms?: number; href?: string; act?: [label: string, run: () => void]; about?: () => boolean; page?: string };
 let toastT: ReturnType<typeof setTimeout> | undefined;
+let bornAt = 0;
 export function toast(msg: string, o: number | ToastOpt = {}) {
-  const tx = { ...(typeof o === 'number' ? { ms: o } : o), page: pathOf() };
+  // R10-36 (RC-minor): every toast belongs to the page it is said on and clears when the person leaves it; a plain one takes
+  // its page once the navigation of the action that said it is done (400 ms), so "Published" said before the move to the
+  // published page still shows there, and never follows the person on to another route
+  const tx: ToastOpt = { ...(typeof o === 'number' ? { ms: o } : o), page: typeof o === 'object' && o.act ? pathOf() : '' };
+  const born = bornAt = Date.now();
+  if (!tx.page) setTimeout(() => { if (bornAt === born && ui.toast && !ui.tx.page && typeof location !== 'undefined') ui.tx.page = pathOf(); }, 400);
   ui.act = null;
   ui.toast = msg; ui.tx = tx;
   clearTimeout(toastT);
@@ -116,15 +135,17 @@ export function toast(msg: string, o: number | ToastOpt = {}) {
   toastT = setTimeout(clearToast, tx.ms ?? (tx.act ? 15000 : 5000));
 }
 // nextAction: a click on a control outside the toast starts the person's next action, which ends a toast's offer (R18-29:
-// 'Undo connect' stayed up through the next two steps). The Frame calls it on every click.
+// 'Undo connect' stayed up through the next two steps). The Frame calls it on every click. R4-39/R4-40 (RC63): a plain
+// toast ends there too ('Saved the view' lingered over the next step), so one toast and one undo stand at a time; the
+// click that said it (the same moment) never ends it.
 export function nextAction(target: EventTarget | null) {
   const el = target instanceof Element ? target : null;
-  if (!ui.toast || !ui.tx.act || !el || el.closest('#toast')) return;
+  if (!ui.toast || !el || el.closest('#toast') || Date.now() - bornAt < 250) return;
   if (el.closest('button, a[href], [role=button], input[type=submit]')) clearToast();
 }
 export function clearToast() { clearTimeout(toastT); ui.toast = ''; ui.tx = {}; }
 // toastLive: the toast shows while its message stands and what it is about still holds
-export const toastLive = () => !!ui.toast && (ui.tx.about?.() ?? true) && (!ui.tx.act || !ui.tx.page || ui.tx.page === (nav.hash.replace(/^#/, '').split('?')[0] || '/'));
+export const toastLive = () => !!ui.toast && (ui.tx.about?.() ?? true) && (!ui.tx.page || ui.tx.page === (nav.hash.replace(/^#/, '').split('?')[0] || '/'));
 
 // The copy: the clipboard API, else (no permission, an insecure origin) a selected read-only textarea and the
 // copy command, so a copy works without clipboard permission.
@@ -143,21 +164,34 @@ export async function copyRaw(text: string): Promise<boolean> {
     return ok;
   }
 }
+// R4-36 (RC57): every copy confirms where the person looks too: the control that copied reads Copied for two seconds
+// (data-copied, styles/kit.css), so a copy inside a dialog, which covers the toast, still says it worked
+// R7-16 (RC37): a copy confirms once: in place on the control that copied (and to a screen reader through one polite live
+// region), else, with no control to mark, in the toast; a failure always says so in the toast
 export async function copyText(text: string, msg = 'Prompt copied') {
-  toast((await copyRaw(text)) ? msg : 'Copy failed: open Preview and copy the text');
+  const el = document.activeElement instanceof HTMLElement && document.activeElement.closest('button, a, [role=button]') ? document.activeElement : null;
+  const ok = await copyRaw(text);
+  if (!ok || !el) { toast(ok ? msg : 'Copy failed: open Preview and copy the text'); return; }
+  el.setAttribute('data-copied', ''); setTimeout(() => el.removeAttribute('data-copied'), 2000);
+  let live = document.getElementById('copy-live');
+  if (!live) { live = document.createElement('span'); live.id = 'copy-live'; live.className = 'visually-hidden'; live.setAttribute('aria-live', 'polite'); document.body.append(live); }
+  live.textContent = msg;
+  // R12-38 (RC-minor): the confirmation is said once and leaves with the mark, never read again on the next page
+  setTimeout(() => { if (live.textContent === msg) live.textContent = ''; }, 2000);
 }
 
 // The theme (flow audit M1): the person's choice once they made one (saved, or ?theme= in the address, which is saved
-// too), else the system's light or dark setting, followed live until they pick. public/theme.js applies the same rule
+// too), else the system's light or dark setting, followed live until they pick. public/host.js applies the same rule
 // before first paint.
 export const THEME_KEY = 'pacto-theme';
 export const themeOf = (saved: string | null, asked: string | null, osDark: boolean): 'light' | 'dark' =>
   asked === 'light' || asked === 'dark' ? asked : saved === 'light' || saved === 'dark' ? saved : osDark ? 'dark' : 'light';
 
-export const pathOf = () => location.hash.replace(/^#/, '').split('?')[0] || '/';
+export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 // The address as state: a component that reads the hash query (a listbox's selection, a chip) follows it.
 export const nav = $state({ hash: location.hash });
-addEventListener('hashchange', () => (nav.hash = location.hash));
+// R12-38 (RC-minor): a copy confirmation belongs to the page it was said on: a new page clears it
+addEventListener('hashchange', () => { if (pathOf(nav.hash) !== pathOf()) { const c = document.getElementById('copy-live'); if (c) c.textContent = ''; } nav.hash = location.hash; });
 // The tab title (maintainer 2026-12-17 12:45): the page's visible h1 followed by " - Pacto" (Home: "Home - Pacto"), never
 // the product name twice. PageHeader sets it from its own h1; the shell calls titleFromPage for a page drawn without one.
 export const tabTitle = (h1: string | null | undefined) => { const t = (h1 ?? '').replace(/\s+/g, ' ').trim(); return !t || t === 'Pacto' ? 'Pacto' : `${t} - Pacto`; };
@@ -177,4 +211,17 @@ export const SECTION_LABEL: Record<string, string> = { home: 'Home', delivery: '
 export function navKey(path: string) {
   const s = path.split('/').filter(Boolean)[0];
   return s ? (NAV[s] ?? s) : 'home';
+}
+// routeTitle (R11-35, RC74): a page's title and trail (a part's link is a path: RenderView builds it with hrefFor) from its route record alone, the same in every state (a failed read
+// keeps "Decision payments-1-8-0" under Delivery, never "Delivery" over "Delivery"): the object the address names, by the
+// noun of its section or of its <section>/<sub> route, else the section
+const ROUTE_NOUN: Record<string, string> = { services: 'Service', stages: 'Stage', teams: 'Team', people: 'Person', domains: 'Domain', externals: 'External system', clusters: 'Cluster', offerings: 'Offering', 'golden-paths': 'Golden path', vulnerabilities: 'Vulnerability', targets: 'Target', sources: 'Data source', repositories: 'Repository' };
+const ROUTE_SUB_NOUN: Record<string, string> = { 'delivery/decisions': 'Decision', 'build/offer': 'Offering', 'build/golden-paths': 'Golden path', 'offerings/requests': 'Request' };
+export function routeTitle(path: string): { title: string; parts: [string, string?][] } {
+  const seg = path.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return x; } });
+  const [a, b, ...rest] = seg, sec = SECTION_LABEL[navKey(path)];
+  const sub = a && b ? ROUTE_SUB_NOUN[`${a}/${b}`] : undefined;
+  if (sub && rest.length) { const n = rest.at(-1)!; return { title: `${sub} ${n}`, parts: sec ? [[sec, `/${a}`], [n]] : [[n]] }; }
+  if (a && b && ROUTE_NOUN[a]) { const n = [b, ...rest].join(' '); return { title: `${ROUTE_NOUN[a]} ${n}`, parts: [[n]] }; }
+  return { title: sec ?? 'This page', parts: [] };
 }

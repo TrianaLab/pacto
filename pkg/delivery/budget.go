@@ -19,6 +19,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Error budget sources delivery.gates.providers may configure beside the
@@ -479,7 +480,7 @@ func (b miraBudget) remaining(ctx context.Context, service, _ string, now time.T
 		return 0, q.String(), err
 	}
 	if total < miraMinSpans {
-		return 0, q.String(), fmt.Errorf("only %d spans in the last %s; at least %d are needed", total, b.window, miraMinSpans)
+		return 0, q.String(), fmt.Errorf("only %s in the last %s; at least %d are needed", words.Count(total, "span", "spans"), b.window, miraMinSpans)
 	}
 	errQ := q.with(map[string]any{"field": "status_code", "eq": 2})
 	errs, err := b.m.count(ctx, errQ)

@@ -279,7 +279,7 @@ func feedDelivery() *fakeDelivery {
 			{Type: delivery.TypePromote, Finished: at(-2 * time.Hour), Actor: "ci"},
 			{Type: delivery.TypePromote, Finished: at(90 * time.Minute), Actor: "ci", Outcome: "Succeeded", Record: "rec-1",
 				Approvals: []delivery.RecordApproval{{By: "alice", Decision: delivery.Approve, AuthTime: at(80 * time.Minute), Record: "rec-a"},
-					{By: "bob", Decision: "abstain", AuthTime: at(85 * time.Minute)}, {By: "eve", AuthTime: "soon"}}},
+					{By: "bob", Decision: "abstain", Note: " not yet ", AuthTime: at(85 * time.Minute)}, {By: "eve", AuthTime: "soon"}}},
 			{Type: delivery.TypeRollback, Applied: at(100 * time.Minute), Actor: "carol", UnverifiedRecord: "rec-2"},
 			{Type: delivery.TypeFreeze, Finished: at(95 * time.Minute)},
 			{Type: delivery.TypePromote, Since: at(110 * time.Minute)},
@@ -298,7 +298,7 @@ func TestFeedMergesSources(t *testing.T) {
 	want := []string{
 		"promotion: app in production rolled back",
 		"promotion: app in production promoted: Succeeded",
-		"approval: bob abstain a change to app in production",
+		"approval: bob abstain a change to app in production. Reason: not yet",
 		"approval: alice approved a change to app in production",
 	}
 	if got := feedTexts(a); !slices.Equal(got[:4], want) || len(got) != 7 {

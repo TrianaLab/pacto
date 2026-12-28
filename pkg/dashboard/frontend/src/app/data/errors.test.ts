@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ApiError } from '../../lib/api.ts';
-import { refusalOf, whyText, personLine } from './errors.ts';
+import { refusalOf, whyText, personLine, failureOf, PAGE_TEXT, PAGE_CODE } from './errors.ts';
 
 describe('refusalOf and whyText (frontend-16)', () => {
   it('reads an API refusal by its code, else its status', () => {
@@ -10,16 +10,16 @@ describe('refusalOf and whyText (frontend-16)', () => {
     const e = Object.assign(new ApiError(422, 'obs-platform does not allow payments/web', 'UseNotAllowed'), { next: { draft: 'service/obs-platform', set: 'lgtm.ingest.allow+=payments/web' } });
     expect(refusalOf(e).next).toEqual({ draft: 'service/obs-platform', set: 'lgtm.ingest.allow+=payments/web' });
   });
-  it('says a dashboard with no block routes has no registry, never a bare 404', () => {
-    expect(refusalOf(new ApiError(404, 'not found')).code).toBe('NoRegistry');
-    // a subject the kernel does not find answers 404 with its code: that refusal, never NoRegistry
+  it('reads an unserved block route as the refusal the server answers, never words of its own (R15-fields)', () => {
+    const served = 'this dashboard was started without a registry, so it plans and publishes no blocks: --registry <host/path>';
+    expect(refusalOf(new ApiError(404, served, 'NoRegistry'))).toEqual({ code: 'NoRegistry', message: served });
     expect(refusalOf(new ApiError(404, 'no service payments-reconciler', 'NotFound')).code).toBe('NotFound');
   });
-  it('reads a refusal object as it is, and anything else as Unknown', () => {
+  it('reads a refusal object as it is, and anything else with no code, since none was served (R15-fields)', () => {
     expect(refusalOf({ code: 'PlanStale', message: 'replan' })).toEqual({ code: 'PlanStale', message: 'replan' });
-    expect(refusalOf(new Error('network down'))).toEqual({ code: 'Unknown', message: 'network down' });
-    expect(refusalOf(undefined)).toEqual({ code: 'Unknown', message: 'Pacto did not answer' });
-    expect(refusalOf('x')).toEqual({ code: 'Unknown', message: 'x' });
+    expect(refusalOf(new Error('network down'))).toEqual({ code: '', message: 'network down' });
+    expect(refusalOf(undefined)).toEqual({ code: '', message: 'Pacto did not answer' });
+    expect(refusalOf('x')).toEqual({ code: '', message: 'x' });
   });
   it('whyText is the message alone, a 404 included', () => {
     expect(whyText(new ApiError(404, 'no such draft'))).toBe('no such draft');
@@ -34,5 +34,25 @@ describe('personLine (cold test 5, C13)', () => {
     expect(personLine({ needsPerson: ['DestructiveNeedsPerson'] })).toBe('Only a person approves this.');
     expect(personLine({ needsPerson: [] })).toBe('');
     expect(personLine(null)).toBe('');
+  });
+});
+
+// R9-06 (RC75): a browser's own error never reaches a refusal or a failed load: it reads as the one human sentence
+describe('R9-06: a browser fault is never the refusal (RC75)', () => {
+  const faults: unknown[] = [
+    new DOMException("Failed to execute 'structuredClone' on 'Window': #<Object> could not be cloned.", 'DataCloneError'),
+    (() => { try { structuredClone(new Proxy({}, {})); } catch (e) { return e; } return null; })(),
+    new TypeError("Cannot read properties of undefined (reading 'name')"),
+    new RangeError('Maximum call stack size exceeded'),
+  ];
+  it.each(faults.map((f, i) => [i, f]))('fault %i reads as the human sentence on every surface', (_i, f) => {
+    expect(refusalOf(f)).toEqual({ code: PAGE_CODE, message: PAGE_TEXT });
+    expect(whyText(f)).toBe(PAGE_TEXT);
+    expect(failureOf(f)).toEqual({ kind: 'failed', text: PAGE_TEXT, act: 'Reload' });
+    for (const s of [refusalOf(f).message, whyText(f), failureOf(f).text]) expect(s).not.toMatch(/structuredClone|could not be cloned|Cannot read|call stack/);
+  });
+  it('a dropped connection and a refused call keep their own words', () => {
+    expect(refusalOf(new TypeError('Failed to fetch')).code).not.toBe(PAGE_CODE);
+    expect(refusalOf(new ApiError(409, 'taken', 'Conflict')).message).toBe('taken');
   });
 });

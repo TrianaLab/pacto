@@ -156,7 +156,7 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 		return nil
 	}
 	d := &fleet.InstallationDeclared{Profile: slices.Clone(inst.Profile), Registry: inst.Registry, ClusterID: r.Cluster, AsOf: r.AsOf,
-		Source: "the operator's installation block in " + source, Identity: inst.SnapshotKeyID}
+		Source: "the operator's installation block in " + source, Identity: inst.SnapshotKeyID, FromCluster: r.FromCluster}
 	if a := inst.Allowed; a != nil {
 		d.Allowed = &validation.AllowedLists{Domains: slices.Clone(a.Domains), Issuers: slices.Clone(a.Issuers), IdentityProviders: slices.Clone(a.IdentityProviders), Models: slices.Clone(a.Models),
 			StorageLocations: slices.Clone(a.StorageLocations)}

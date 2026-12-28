@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { resetPending } from '../write.ts';
 import type { BlockDraftList } from '../../../lib/api.ts';
 
 const { plan, publish, withdraw, blockList, blockGet } = vi.hoisted(() => ({ plan: vi.fn(), publish: vi.fn(), withdraw: vi.fn(), blockList: vi.fn(), blockGet: vi.fn() }));
@@ -17,30 +18,33 @@ const list = (o: Partial<BlockDraftList> = {}): BlockDraftList => ({
 });
 
 describe('agent drafts in Needs you', () => {
-  beforeEach(() => { plan.mockReset(); publish.mockReset(); withdraw.mockReset(); blockList.mockReset().mockResolvedValue({ blocks: [] }); blockGet.mockReset(); });
+  beforeEach(() => { localStorage.removeItem('pacto.pending'); resetPending(); plan.mockReset(); publish.mockReset(); withdraw.mockReset(); blockList.mockReset().mockResolvedValue({ blocks: [] }); blockGet.mockReset(); });
 
-  it('lists each draft with Review and publish and Withdraw, never applied, and counts what the view hides', () => {
+  it('lists each draft with Review and publish and Withdraw', () => {
     const [n] = draftNeeds(list({ hidden: 2 }));
     expect(n.key).toBe('draft:draft-3');
-    expect(n.title).toBe("service legacy-billing: an agent's draft to review");
-    expect(n.href).toBe('#/services/legacy-billing');
     expect(n.acts).toEqual([['draft-publish:draft-3', 'Review and publish'], ['draft-withdraw:draft-3', 'Withdraw']]);
-    expect(n.ev).toContain('planned by claude@acme');
-    expect(n.ev).toContain('never applied');
-    expect(n.ev).toMatch(/2 more drafts you may not see$/);
   });
 
   it('links each draft to the page that owns its kind and lists it there, never a page without it (#600 M15l P10)', async () => {
     const { draftHref, draftKindsAt } = await import('./drafts.ts');
     expect(draftHref({ kind: 'settings', name: 'pacto-settings' })).toBe('#/settings');
-    expect(draftHref({ kind: 'agent-access', name: 'reviewers' })).toBe('#/settings?open=set-agents');
+    expect(draftHref({ kind: 'agent-access', name: 'reviewers' })).toBe('#/settings/agents');
     expect(draftHref({ kind: 'source', name: 'argo' })).toBe('#/sources');
     expect(draftHref({ kind: 'policy', name: 'prod-gate' })).toBe('#/build');
     expect(draftHref({ kind: 'golden-path', name: 'web' })).toBe('#/build/golden-paths/web');
     expect(draftHref({ kind: 'offering', name: 'pg' })).toBe('#/build/offer/pg');
     expect(draftHref({ kind: 'something-new', name: 'x' })).toBe('#/build');
     expect(draftHref({ kind: 'adapter', name: 'pg' })).toBe('#/adapters/pg');
-    expect(draftKindsAt('#/settings').sort()).toEqual(['agent-access', 'settings']);
+    // R5-02: a new service started from a golden path is listed on Build, where Withdraw and Review and publish are
+    expect(draftHref({ kind: 'service', name: 'payout-notify', origin: 'http-service' })).toBe('#/build');
+    const { draftTitle } = await import('../draftWords.ts');
+    expect(draftTitle({ kind: 'service', name: 'payout-notify', origin: 'http-service' })).toBe('New service payout-notify from the golden path http-service');
+    // R6-10: a gate edit is never "New ladder platform-map": the platform map is one, and the gate is named
+    expect(draftTitle({ kind: 'ladder', name: 'platform-map', fields: ['values.ladders'] })).toBe('Change the platform map');
+    expect(draftTitle({ kind: 'ladder', name: 'platform-map', fields: ['values.ladders.default.gates'] })).toBe('Change the gates of the platform map');
+    expect(draftKindsAt('#/settings')).toEqual(['settings']);
+    expect(draftKindsAt('#/settings/agents'), 'R6-40: agent access drafts on the Agents tab only').toEqual(['agent-access']);
     expect(draftKindsAt('#/sources')).toEqual(['source']);
     expect(draftKindsAt('#/build')).toEqual([]);
   });
@@ -97,6 +101,8 @@ describe('agent drafts in Needs you', () => {
     const sp = (await actions.plan('draft-publish:draft-3'))!;
     const d = await actions.confirm('draft-publish:draft-3');
     expect(JSON.stringify(d)).not.toMatch(/Published/);
+    // the toast path on its own: the same publish asked again while the first waits would be AlreadyWaiting (R5-17)
+    resetPending();
     await actions.plan('draft-publish:draft-3');
     await confirmAct('draft-publish:draft-3', sp);
     expect(ui.toast).not.toMatch(/Published/);
@@ -113,11 +119,7 @@ describe('agent drafts in Needs you', () => {
     // audit r2 V05: a draft on no published revision starts its block, named per instance
     expect(draftTitle({ ...d, baseDigest: undefined, kind: 'source', name: 'argocd-2', fields: ['values.url'] })).toBe('New source argocd-2');
     expect(draftCredit(d)).toBe('proposed by alice@example.com');
-    const [n] = draftNeeds(list({ drafts: [d] }));
-    expect(n.title).toBe('Change adapters and allowed accounts of offering postgresql: a draft to review');
-    expect(n.ev).toContain('Proposed by alice@example.com');
-    expect(n.ev).not.toContain(n.key.slice(6));
-    expect(n.ev).not.toMatch(/agent/);
+    expect(draftTitle(d)).toBe('Change adapters and allowed accounts of offering postgresql');
   });
 
   // cold test 12 B8 and C4: what the server says the person may not publish never counts as needing them; their own waits

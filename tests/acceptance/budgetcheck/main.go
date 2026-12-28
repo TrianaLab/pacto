@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 const (
@@ -131,9 +132,9 @@ func checkFile(name, path string, limit int) (string, error) {
 		return "", err
 	}
 	if n > limit {
-		return "", fmt.Errorf("%w: %s has %d lines (max %d)", errBudget, name, n, limit)
+		return "", fmt.Errorf("%w: %s has %s (max %d)", errBudget, name, words.Count(n, "line", "lines"), limit)
 	}
-	return fmt.Sprintf("budget: %s has %d lines (at most %d)", name, n, limit), nil
+	return fmt.Sprintf("budget: %s has %s (at most %d)", name, words.Count(n, "line", "lines"), limit), nil
 }
 
 // stringList is a repeatable flag.

@@ -60,32 +60,14 @@ type LadderInput struct {
 // installation ladder, sorted by name. Every one is a leaf.
 type LadderProposal []LadderRung
 
-// environmentSynonyms canonicalizes an environment name found in a cluster or
-// namespace name, so a cluster named eu-prod hosts production.
-var environmentSynonyms = map[string]string{"prod": "production", "stage": "staging", "dev": "development"}
+// canonicalEnvironment is fleet.CanonicalEnvironment: prod is production.
+func canonicalEnvironment(name string) string { return fleet.CanonicalEnvironment(name) }
 
-func canonicalEnvironment(name string) string {
-	if c, ok := environmentSynonyms[name]; ok {
-		return c
-	}
-	return name
-}
-
-// ProductionEnvironment says whether the environment name is production: its
-// canonical form, or that of any dash-separated segment (prod-eu, eu-prod), is
-// production or the canonical form of an entry of production (the published
-// ClassPolicy.ProductionEnvironments, the last rung of the installation
-// ladder among them). It is the one production predicate: the readiness gate
-// and the provisioning floor both read it.
-// ponytail: name and chain based (PlanFor adds the chain end); if an
-// organization calls production something that is neither its last rung nor
-// a chain end, the upgrade path is a ladder rung flag.
+// ProductionEnvironment is fleet.ProductionEnvironment, the one production
+// predicate: the readiness gate, the provisioning floor and the fleet
+// affected answer all read it.
 func ProductionEnvironment(name string, production []string) bool {
-	prod := func(n string) bool {
-		c := canonicalEnvironment(n)
-		return c == "production" || slices.ContainsFunc(production, func(p string) bool { return p != "" && canonicalEnvironment(p) == c })
-	}
-	return prod(name) || slices.ContainsFunc(strings.Split(name, "-"), prod)
+	return fleet.ProductionEnvironment(name, production)
 }
 
 // SameEnvironment says whether a and b name one environment once

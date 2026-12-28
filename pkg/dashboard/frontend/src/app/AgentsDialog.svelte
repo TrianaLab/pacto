@@ -2,7 +2,7 @@
   // openAgents: what an agent can do on this page through Pacto's MCP server. The page picks the tools for
   // its area; the server says which tools this version registers (/api/agent-tools), so the dialog lists only those.
   // Until the server answers, nothing is listed as available.
-  import { api } from '../lib/api.ts';
+  import { registeredTools } from './data/shell/session.ts';
   import Dialog from './Dialog.svelte';
   import AgentPrompt from './AgentPrompt.svelte';
   import type { AgentTool, PromptSpec } from './ui.svelte.ts';
@@ -12,7 +12,7 @@
   // a host that serves no MCP endpoint (the offline demo) says so instead of offering a connection that cannot answer
   const served = $derived(frame.caps?.installation?.mcp?.served === true);
   let registered = $state<string[] | null>(null), failed = $state(false);
-  api.agentTools().then((a) => { registered = a.tools ?? []; }, () => { failed = true; });
+  registeredTools().then((t) => { registered = t; }, () => { failed = true; });
   const shown = $derived(registered ? tools.filter(([t]) => registered!.includes(t)) : []);
   const h1 = (document.querySelector('.view.on h1')?.textContent || 'this page').trim();
 </script>

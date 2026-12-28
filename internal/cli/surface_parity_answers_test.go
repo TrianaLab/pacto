@@ -393,6 +393,8 @@ func TestSurfaceParityRestrictedView(t *testing.T) {
 	d := blindDeps()
 	id := baseDashboardIdentity(&rest.Config{Host: "https://k"}, d, nil, delivery.PolicyNamespace)
 	act, who := actFor(t, d), remoteCallerKey(authn.Person{User: "alice"})
+	// the caller's gate reader, as the remote server binds it per caller (remoteMCP.callerModes)
+	fm.Opts.AffectedGates = mcpAffectedGates(id, fm, "")(act, who)
 	server, err := pactomcp.New("v", pactomcp.Authoring{Remote: true}, pactomcp.Modes{Fleet: fm, Delivery: &pactomcp.DeliveryMode{Reads: mcpDeliveryReads(id, fm, "")(act, who)}})
 	expect(t, err == nil, "server: %v", err)
 	session := sessionOn(t, server)

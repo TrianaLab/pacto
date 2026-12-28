@@ -15,10 +15,11 @@ import { forget } from '../../data/core.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; session.data = null; ui.dialog = null; forget(); vi.restoreAllMocks(); });
-const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+// R15-forms: a form's field check (the server's rule) answers after CHECK_MS, so a settle waits it out
+const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } await new Promise((ok) => setTimeout(ok, 300)); for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const at = (h: string) => { const r = parse(h); if (r.kind !== 'area') throw new Error('no area'); return r.route as Route; };
-const pat = () => { session.data = { mode: 'shared', user: 'pat', name: 'Pat', groups: ['team-orders'] } as never; };
-const frame = () => { const f = document.createElement('div'); document.body.append(f); apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } })); };
+const pat = () => { session.data = { self: { agent: false, teams: ['orders'] }, mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] } as never; };
+const frame = () => { const f = document.createElement('div'); document.body.append(f); apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } })); };
 
 describe('Build home', () => {
   const build = async () => { vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [], total: 0 } as never); location.hash = '#/build'; apps.push(mount(ViewBuild, { target: document.body, props: { route: at('#/build'), map: { doc: { x: 1 }, rungs: [], ladders: [] } as never } })); await settle(); };
@@ -62,6 +63,18 @@ describe('Share a catalog (B12)', () => {
     expect(dlg.querySelector('[data-share="starter"]')!.textContent).toContain('ghcr.io/trianalab/pacto/catalog:5.0.0');
     expect(dlg.querySelector<HTMLButtonElement>('[data-share-copy="starter"]')!.disabled).toBe(false);
   });
+  it('W40: lists the starter catalog under the name other pages use, even with no catalog block for it', async () => {
+    frame();
+    const { frame: fr } = await import('../../data/frame.svelte.ts');
+    fr.version = '5.0.0';
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'catalog', name: 'acme-platform', values: { ref: 'registry.acme.example/catalogs/platform:1.4.0', identity: 'x', issuer: 'y' } }] } as never);
+    const g = document.createElement('div'); document.body.append(g);
+    apps.push(mount(ShareCatalog, { target: g, props: { auto: true } }));
+    await settle();
+    const rows = [...document.querySelectorAll('[role=dialog] [data-share]')].map((r) => r.querySelector('.t1')!.textContent);
+    expect(rows).toEqual(['acme-platform', 'Pacto starter catalog']);
+    expect(document.querySelector('[role=dialog] [data-share="starter-catalog"]')!.textContent).toContain('ghcr.io/trianalab/pacto/starter-catalog:5.0.0');
+  });
 });
 
 describe('Add a cluster (C14)', () => {
@@ -73,7 +86,7 @@ describe('Add a cluster (C14)', () => {
     await settle();
     expect(document.querySelector('.join-st')!.textContent).toContain('eu-west');
     const nm = document.querySelector<HTMLInputElement>('[data-f="nm"]')!;
-    nm.value = 'ap-dev'; nm.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    nm.value = 'ap-dev'; nm.dispatchEvent(new Event('input', { bubbles: true })); await settle();
     expect(document.querySelector('[aria-label="Member install command"]')!.textContent).toContain('--kube-context ap-dev');
     document.querySelector<HTMLButtonElement>('[data-copy-install]')!.click();
     await settle();
@@ -83,7 +96,8 @@ describe('Add a cluster (C14)', () => {
 
 describe('the environment form (B10)', () => {
   it('asks for the lifetime, and for a temporary environment the service, expiry and owner, planned on that service', async () => {
-    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'payments' }], total: 1 } as never);
+    // the service and the owner team both name what the fleet holds (EntityPick)
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'payments', services: 1 }, { label: 'payments-leads', services: 1 }], total: 2 } as never);
     const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', declarations: '', intentDigest: 'sha256:p' } as never);
     const map = { rungs: [], ladders: [], gates: [], asOf: '', completeness: 'complete' };
     apps.push(mount(EnvCreate, { target: document.body, props: { map: map as never, draft: { envs: [], ladders: [] }, onedit: () => {} } }));
@@ -93,12 +107,56 @@ describe('the environment form (B10)', () => {
     name.value = 'pr-42'; name.dispatchEvent(new Event('input', { bubbles: true }));
     document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
     const set = (sel: string, v: string) => { const i = document.querySelector<HTMLInputElement>(sel)!; i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
-    set('[data-envc-svc]', 'payments'); set('[data-envc-exp]', '2099-01-02T03:04'); set('[data-envc-owner]', 'payments-leads'); flushSync();
+    set('[data-envc-svc]', 'payments'); set('[data-envc-exp]', '2099-01-02T03:04'); set('[data-envc-owner]', 'payments-leads'); flushSync(); await settle();
     expect(document.querySelector('[data-envc-cluster]'), 'a temporary environment is no platform map placement').toBeNull();
     const review = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /Review/.test(b.textContent ?? ''))!;
     review.click();
     await settle();
     expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', name: 'payments', edit: { add_environments: [expect.objectContaining({ name: 'pr-42', lifetime: 'temporary', expires: new Date('2099-01-02T03:04').toISOString().replace(/\.\d{3}Z$/, 'Z'), owner: { team: 'payments-leads' } })] } }));
+  });
+
+  // R12-31 (RC69) supersedes R9-08: a ladder's + and + New environment are two doors into one form with one option set;
+  // the form states the persistent-step rule, and Temporary says why the path field is gone instead of hiding it
+  it('R12-31: a ladder\'s + offers both lifetimes, states the rule and says why Temporary has no place on the path', async () => {
+    const map = { rungs: [], ladders: [], gates: [], asOf: '', completeness: 'complete' };
+    const draft = { envs: [{ id: 'test', name: 'test' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'main', name: 'main', path: ['test', 'prod'] }] };
+    apps.push(mount(EnvCreate, { target: document.body, props: { map: map as never, draft: draft as never, onedit: () => {}, lid: 'main', at: 1 } }));
+    await settle();
+    expect(document.querySelectorAll('[data-envc-life]').length).toBe(2);
+    expect(document.querySelector('[data-envc-limits]')!.textContent).toMatch(/A persistent environment is a step on the path/);
+    document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
+    expect(document.querySelector('[data-envc-nowhere]')!.textContent).toMatch(/the place on main, between test and prod stays unused/);
+  });
+
+  it('W04: Review names the missing field, in a fixed order, as the form fills', async () => {
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'payments' }], total: 1 } as never);
+    apps.push(mount(EnvCreate, { target: document.body, props: { map: { rungs: [] } as never, draft: { envs: [], ladders: [] }, onedit: () => {} } }));
+    await settle();
+    document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
+    const why = () => { const b = document.querySelector<HTMLButtonElement>('[data-cf-review]')!; return b.disabled ? document.getElementById(b.getAttribute('aria-describedby')!)!.textContent : ''; };
+    const set = (sel: string, v: string) => { const i = document.querySelector<HTMLInputElement>(sel)!; i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); };
+    expect(why()).toBe('Give the environment a name.');
+    set('[data-envc-name]', 'pr-43'); await settle();
+    expect(why()).toBe('Give the service that declares it.');
+    // the service is judged by the server's entity rule (POST /api/field-check) after CHECK_MS
+    set('[data-envc-svc]', 'payments'); await new Promise((r) => setTimeout(r, 300)); await settle();
+    expect(why()).toBe('Give its expiry.');
+  });
+
+  // R7-23 (RC69), the property over every door: + New environment, a ladder's + and a step's + open the one form with the
+  // same option set, the position included; an empty temporary form adds nothing to Review
+  it.each([['+ New environment', {}], ["a ladder's +", { lid: 'main', at: 2 }], ["a step's +", { lid: 'main', at: 1 }]])('R7-23: %s opens the one form, the position a field of it', async (_door, at) => {
+    const map = { rungs: [], ladders: [], gates: [], asOf: '', completeness: 'complete' };
+    const draft = { envs: [{ id: 'test', name: 'test' }, { id: 'prod', name: 'prod' }], ladders: [{ id: 'main', name: 'main', path: ['test', 'prod'] }] };
+    apps.push(mount(EnvCreate, { target: document.body, props: { map: map as never, draft: draft as never, onedit: () => {}, ...at } }));
+    await settle();
+    // R12-31: every door offers both lifetimes
+    expect([...document.querySelectorAll<HTMLInputElement>('[data-envc-life]')].map((i) => i.value)).toEqual(['persistent', 'temporary']);
+    const where = document.querySelector<HTMLSelectElement>('[data-envc-where]')!;
+    expect([...where.options].map((o) => o.textContent)).toEqual(['Beside the ladders, no step yet', 'On main, before test', 'On main, between test and prod', 'On main, after prod']);
+    expect(where.value).toBe('lid' in at ? `main|${(at as { at: number }).at}` : '');
+    document.querySelector<HTMLInputElement>('[data-envc-life="temporary"]')!.click(); flushSync();
+    expect(document.querySelector('[data-cf-review]')!.textContent, 'nothing added yet').not.toMatch(/\(1\)/);
   });
 
   it('is the same form to change a temporary environment, planning its new expiry', async () => {
@@ -108,7 +166,7 @@ describe('the environment form (B10)', () => {
     await settle();
     expect(document.querySelector<HTMLInputElement>('[data-envc-svc]')!.disabled).toBe(true);
     const exp = document.querySelector<HTMLInputElement>('[data-envc-exp]')!;
-    exp.value = '2099-02-01T00:00'; exp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    exp.value = '2099-02-01T00:00'; exp.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); await settle();
     [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /Review/.test(b.textContent ?? ''))!.click();
     await settle();
     expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', name: 'payments', edit: { set_environment_expires: [{ name: 'pr-42', expires: new Date('2099-02-01T00:00').toISOString().replace(/\.\d{3}Z$/, 'Z') }] } }));

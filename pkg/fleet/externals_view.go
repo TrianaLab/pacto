@@ -266,6 +266,9 @@ func externalListRef(r *ExternalRecord) EntityRef {
 	}
 	ref.JoinedBy = r.JoinedBy
 	ref.Unclaimed = r.Claim == nil
+	if r.Claim != nil && !r.Claim.Hidden {
+		ref.Owner = r.Claim.Owner
+	}
 	return ref
 }
 

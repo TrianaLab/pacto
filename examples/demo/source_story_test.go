@@ -135,7 +135,7 @@ func TestStoryRequest1BlocksTwoConsumers(t *testing.T) {
 	}
 	ev := storyEvents(t, w)
 	if len(ev) != 2 || ev[0].Action != "proposed" || ev[0].Object != "payments-api" || !slices.Contains(ev[0].Tags, "5.0.0") {
-		t.Fatalf("request 1 events %+v", ev)
+		t.Fatalf("request 1 event %+v", ev)
 	}
 	if got := "oci://" + ev[0].Registry + "/" + ev[0].Repository + "@" + ev[0].Digest; got != w.ref("payments-api", "5.0.0") {
 		t.Errorf("the proposal names %s, the impact provider knows %s", got, w.ref("payments-api", "5.0.0"))
@@ -328,7 +328,7 @@ func TestStoryAuditActorsAndActions(t *testing.T) {
 // TestStoryFactsFromEngine: the codes come from the engine, never a literal
 // in the demo's code (Review focus 1).
 func TestStoryFactsFromEngine(t *testing.T) {
-	for _, f := range []string{"source_story.go", "source_audit.go", "main_wasm.go"} {
+	for _, f := range []string{"source_story.go", "source_audit.go", "main_wasm.go", "boot.go"} {
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

@@ -1,4 +1,4 @@
-// Access between services and a composed service's fold (#452 composable blocks), every word from data.
+// Access between services and a composed service's provision (#452 composable blocks), every word from data.
 import { it, expect, vi, afterEach } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../core.ts';
@@ -13,7 +13,6 @@ const proposed = vi.hoisted(() => ({ calls: [] as unknown[] }));
 vi.mock('../../kit/propose.ts', () => ({ propose: vi.fn(async (cs: unknown[]) => { proposed.calls.push(...cs); return ''; }) }));
 
 const { servingServices, accessOf, askForAccess, accessAsks, keyLabel } = await import('./access.ts');
-const { stackOf } = await import('./entity.ts');
 const { provisionGroups } = await import('./composed.ts');
 
 afterEach(() => { vi.restoreAllMocks(); forget(); proposed.calls = []; });
@@ -41,21 +40,6 @@ it('finds the asks for access on a service: a pending draft adding an entry for 
   expect(await accessAsks('obs-platform', sends, drafts)).toEqual([{ id: 'd1', entry: 'payments/cart', notPublishable: 'you planned it yourself' }]);
   expect(await accessAsks('obs-platform', [], drafts)).toEqual([]);
   expect(keyLabel('payments/cart')).toBe('payments/cart');
-});
-
-it('folds a service from the fleet answer: each head with its parts, titles and phases, shared parts and empty needs', () => {
-  const P = (entry: string, phase: string) => ({ entry, phase, provenance: 'observed', verified: true });
-  const st = stackOf({
-    parts: { head: { db: 'lgtm', store: 'lgtm' }, shared: { backups: ['lgtm', 'search'] }, empty: [{ configuration: 'lgtm', path: 'storage', offering: 'bucket' }] },
-    configurations: { items: [{ name: 'lgtm', ref: 'oci://r/catalog/offerings/lgtm:1.0.0@sha256:a', content: { title: 'Telemetry store', properties: [], total: 0, truncated: false }, required: true, values: { count: 0, scanned: 0, truncated: false, items: [] } }, { name: 'db', ref: 'oci://r/catalog/offerings/postgresql:17@sha256:b', required: true, values: { count: 0, scanned: 0, truncated: false, items: [] } }, { name: 'telemetry', ref: 'oci://r/catalog/offerings/bucket:1.0.0@sha256:c', required: true, values: { count: 0, scanned: 0, truncated: false, items: [] } }] },
-    consumedOfferings: { items: [{ offering: 'postgresql', provisioning: [P('db', 'Ready'), P('db', 'Provisioning'), P('lgtm', 'Ready')] }] },
-  } as never)!;
-  expect(st.heads.map((h) => [h.name, h.title, h.phase, h.parts.map((x) => `${x.name}:${x.title}:${x.phase}`)])).toEqual([
-    ['lgtm', 'Telemetry store', 'Ready', ['db:postgresql:Provisioning', 'store:store:Unknown']], ['search', 'search', 'Unknown', []]]);
-  expect(st.shared).toEqual([{ name: 'backups', title: 'backups', offering: '', phase: 'Unknown', heads: ['lgtm', 'search'] }]);
-  // the service's other configurations of the slot's offering are what Use <existing> offers; a postgresql never fills a bucket
-  expect(st.empty).toEqual([{ configuration: 'lgtm', path: 'storage', offering: 'bucket', existing: ['telemetry'] }]);
-  expect(stackOf({ parts: {}, configurations: { items: [] } } as never)).toBeNull();
 });
 
 it('groups a provision\'s changes under the head each is a part of, the shared parts apart', () => {

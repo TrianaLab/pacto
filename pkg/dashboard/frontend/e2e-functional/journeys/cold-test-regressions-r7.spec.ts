@@ -28,7 +28,7 @@ test.describe('cold test round 7', () => {
     const pad = (n: number) => String(n).padStart(2, '0');
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
     await d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click();
-    await expect(page.locator('#toast')).toContainText('Takes effect in 10 s, even if you leave', { timeout: 20_000 });
+    await expect(page.locator('#toast')).toContainText('in 10 s, even if you leave', { timeout: 20_000 });
     await expect(page.locator('#toast'), 'never the refusal code').not.toContainText('DestructiveNeedsPerson');
     // after the undo window the record is written; the toast links to it
     const link = page.locator('#toast a[href^="#/delivery/decisions/"]');
@@ -68,7 +68,7 @@ test.describe('cold test round 7', () => {
       await go(page, '#/services/payments-webhooks');
       if (await expect(view(page).locator(`[data-rung="${env}"]`)).toContainText(`v${ver}`, { timeout: 20_000 }).then(() => true, () => false)) continue;
       await go(page, '#/delivery');
-      const more = view(page).getByText(/^Show \d+ more$/).first(); if (await more.count()) await more.click();
+      const more = view(page).locator('#todo-rail').getByRole('button', { name: /^Show all \d+$/ }).first(); if (await more.count()) await more.click();
       // a rail row opens its decision page, where Approve lives (flow audit C2)
       await view(page).locator('#todo-rail .mq-i', { hasText: `payments-webhooks ${ver} to ${env}` }).locator('[data-mq-review]').click({ timeout: 60_000 });
       await view(page).locator('.ph [data-act^="approve:"]').click({ timeout: 30_000 });
@@ -111,10 +111,12 @@ test.describe('cold test round 7', () => {
 
   test('[UC-SERVICE] edge: r7 B2 a chunk a redeploy replaced reloads once, then says Pacto was updated, never the raw text', async ({ page }) => {
     test.info().annotations.push({ type: 'allow-console', description: 'net::ERR_FAILED' }); // the chunk this test removes
+    test.info().annotations.push({ type: 'allow-console', description: '404' }); // a redeploy answers 404 for the old chunk
     test.info().annotations.push({ type: 'allow-lint', description: 'not-on-dashboard' }); // the page says it could not load, on purpose
     await open(page, '#/');
     // every chunk of the service page is gone, as after a redeploy: the page reloads once, then says it was updated
-    await page.route(/\/assets\/entity-[^/]+\.js$/, (r) => r.abort());
+    // V33: a redeploy answers 404 for the old chunk (an aborted request is a dropped connection, said as such)
+    await page.route(/\/assets\/entity-[^/]+\.js$/, (r) => r.fulfill({ status: 404, body: 'gone' }));
     const loads: string[] = [];
     page.on('load', () => loads.push(page.url()));
     await page.evaluate(() => { location.hash = '#/services/payments-webhooks'; });

@@ -13,6 +13,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // detailFull is the detail value that raises a read's cap.
@@ -22,8 +23,8 @@ const detailFull = "full"
 func detailProp() property {
 	d := fleet.Budgets().Defaults
 	return property{Type: "string", Enum: []string{"summary", detailFull}, Description: fmt.Sprintf(
-		"summary (the default) answers within %d bytes; full raises the cap to %d bytes and a list still pages. "+
-			"An answer over its cap says so in capped: omitted counts what it left out and rest is the call that returns more", d.AnswerBytes, d.FullAnswerBytes)}
+		"summary (the default) answers within %s; full raises the cap to %s and a list still pages. "+
+			"An answer over its cap says so in capped: omitted counts what it left out and rest is the call that returns more", words.Count(d.AnswerBytes, "byte", "bytes"), words.Count(d.FullAnswerBytes, "byte", "bytes"))}
 }
 
 // withDetail adds the detail property to a tool's input schema built by
@@ -72,9 +73,9 @@ func (c capped) MarshalJSON() ([]byte, error) {
 		Next string `json:"next,omitempty"`
 	}{plain: plain(c)}
 	if c.Rest != nil {
-		v.Next = fmt.Sprintf("this answer stopped at %d bytes: call rest for the next page", c.Cap)
+		v.Next = fmt.Sprintf("this answer stopped at %s: call rest for the next page", words.Count(c.Cap, "byte", "bytes"))
 		if c.Rest.Arguments["detail"] == detailFull {
-			v.Next = fmt.Sprintf("this answer stopped at %d bytes and left out what omitted lists: call rest, with detail full, for all of it", c.Cap)
+			v.Next = fmt.Sprintf("this answer stopped at %s and left out what omitted lists: call rest, with detail full, for all of it", words.Count(c.Cap, "byte", "bytes"))
 		}
 	}
 	return json.Marshal(v)

@@ -240,7 +240,7 @@ func (r hubbleRead) edges(id string, asOf time.Time, namespaces []string) ([]fle
 	add(fleet.LimitationMeshCoveragePartial, r.unavailable > 0, words.Count(int(r.unavailable), "node", "nodes")+" not reachable through Hubble Relay")
 	add(fleet.LimitationMeshCoveragePartial, !r.nodesKnown, "Hubble Relay did not say how many nodes it reaches")
 	add(fleet.LimitationMeshCoveragePartial, r.lost > 0, words.Count(int(r.lost), "flow was", "flows were")+" lost before Hubble Relay could serve them")
-	add(fleet.LimitationMeshTelemetryUnread, r.full, "only the newest "+strconv.Itoa(maxHubbleFlows)+" flows of the last hour were read")
+	add(fleet.LimitationMeshTelemetryUnread, r.full, "only the newest "+words.Count(maxHubbleFlows, "flow", "flows")+" of the last hour were read")
 	add(fleet.LimitationMeshTelemetryUnread, start.IsZero(), "Hubble Relay served no flow for the last hour")
 	add(fleet.LimitationMeshCoveragePartial, !r.full && !start.IsZero() && kept < meshWindow-hubbleWindowSlack,
 		"Hubble Relay kept only the last "+words.Count(max(1, int(kept/time.Minute)), "minute", "minutes")+" of flows")

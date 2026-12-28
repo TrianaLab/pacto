@@ -39,6 +39,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 const (
@@ -111,12 +112,28 @@ func Open(registry string, kc authn.Keychain, insecure []string) (*Store, error)
 }
 
 // Put stores d as pending: it sets CreatedAt, ExpiresAt and ID and answers
-// the stored draft. It is refused past MaxPending pending drafts in the
+// the stored draft. A draft that repeats a pending one (blockdraft.Repeat:
+// the same intent, author and person) writes nothing and answers the
+// pending one. It is refused past MaxPending pending drafts in the
 // repository or MaxPerAuthor of d's author.
 func (s *Store) Put(ctx context.Context, d blockdraft.Draft) (blockdraft.Draft, error) {
 	sc, err := s.scan(ctx)
 	if err != nil {
 		return d, err
+	}
+	d.OnBehalfOf = blockdraft.For(d)
+	if d.IntentDigest != "" {
+		pending := make([]blockdraft.Draft, 0, len(sc.pending))
+		for _, id := range sc.pending {
+			o, err := s.read1(ctx, id, sc.tag(id))
+			if err != nil {
+				return d, err
+			}
+			pending = append(pending, o)
+		}
+		if o := blockdraft.Repeat(pending, d); o != nil {
+			return *o, nil
+		}
 	}
 	author := authorKey(d.Author)
 	switch {
@@ -137,7 +154,7 @@ func (s *Store) Put(ctx context.Context, d blockdraft.Draft) (blockdraft.Draft, 
 	d.ID = strconv.FormatInt(d.ExpiresAt.Unix(), 10) + "-" + author + "-" + hex.EncodeToString(sum[:])[:16]
 	raw, _ = json.Marshal(d) // it marshalled one line above
 	if len(raw) > MaxDraftBytes {
-		return d, refusal.New(refusal.ArgumentInvalid, "values", fmt.Sprintf("the draft is %d bytes, more than the %d a pending draft holds", len(raw), MaxDraftBytes))
+		return d, refusal.New(refusal.ArgumentInvalid, "values", fmt.Sprintf("the draft is %s, more than the %d a pending draft holds", words.Count(len(raw), "byte", "bytes"), MaxDraftBytes))
 	}
 	for at := d.CreatedAt.Truncate(day); !at.After(d.ExpiresAt); at = at.Add(day) {
 		stamp := strconv.FormatInt(at.Unix(), 10)
@@ -204,7 +221,7 @@ func (s *Store) Replace(ctx context.Context, id string, d blockdraft.Draft) (blo
 	d.ID, d.Author, d.CreatedAt, d.ExpiresAt = id, old.Author, old.CreatedAt, old.ExpiresAt
 	raw, _ := json.Marshal(d) // a Draft always marshals
 	if len(raw) > MaxDraftBytes {
-		return d, refusal.New(refusal.ArgumentInvalid, "values", fmt.Sprintf("the draft is %d bytes, more than the %d a pending draft holds", len(raw), MaxDraftBytes))
+		return d, refusal.New(refusal.ArgumentInvalid, "values", fmt.Sprintf("the draft is %s, more than the %d a pending draft holds", words.Count(len(raw), "byte", "bytes"), MaxDraftBytes))
 	}
 	// ponytail: two replaces racing leave the loser ErrTagTaken, said as is
 	tag := draftPrefix + id + revSep + strconv.Itoa(sc.rev[id]+1)
@@ -222,7 +239,16 @@ func (s *Store) Close(ctx context.Context, id, state, by, ref string) error {
 	}
 	raw, _ := json.Marshal(blockdraft.Closed{ID: id, State: state, By: by, At: s.now().UTC(), Ref: ref}) // strings and a time; cannot fail
 	// ponytail: two closes racing leave the loser ErrTagTaken, said as is
-	return ocireferrer.PushWriteOnce(ctx, s.repo, ocireferrer.Build(ClosedType, ClosedType+"+json", raw, nil, nil), draftPrefix+id+closedSuffix)
+	if err := ocireferrer.PushWriteOnce(ctx, s.repo, ocireferrer.Build(ClosedType, ClosedType+"+json", raw, nil, nil), draftPrefix+id+closedSuffix); err != nil {
+		return err
+	}
+	// The closed draft's tags go now where the registry allows DELETE, the
+	// closure last, so a withdrawn draft leaves no tag behind (unified
+	// audit W27); a registry that refuses keeps the closure, which says so.
+	if sc, err := s.scan(ctx); err == nil {
+		s.collect(ctx, sc)
+	}
+	return nil
 }
 
 func (s *Store) ttl() time.Duration {

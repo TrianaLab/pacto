@@ -23,6 +23,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // GateManifests refuses a promote whose deploy artifact reaches outside the
@@ -316,7 +317,7 @@ func InspectArtifact(mediaType string, layer []byte, target ManifestTarget, scop
 	k := kindInfo{scope, target.Infra}
 	for _, d := range docs {
 		if !in.judgeDoc(d, k) {
-			in.Unread = append(in.Unread, fmt.Sprintf("the artifact holds more than %d objects", MaxManifestObjects))
+			in.Unread = append(in.Unread, fmt.Sprintf("the artifact holds more than %s", words.Count(MaxManifestObjects, "object", "objects")))
 			break
 		}
 	}
@@ -980,7 +981,7 @@ func (in ManifestInspection) Verdict() Verdict {
 		v.Result = Unknown
 		v.Message = "Pacto cannot tell what the version applies: " + listed(unread)
 	default:
-		v.Message = fmt.Sprintf("every one of the %d objects stays in %s", in.Total, in.Namespace)
+		v.Message = fmt.Sprintf("every one of the %s stays in %s", words.Count(in.Total, "object", "objects"), in.Namespace)
 	}
 	if len(unread) > 0 {
 		v.Citation["unread"] = listed(unread)
@@ -1076,7 +1077,7 @@ func manifestsGate(ctx context.Context, in PlanInput, p *Plan, pub Verdict) (Man
 		what := "what " + short(p.To) + " applies: " + v.Citation["unread"]
 		if pub.Result == Unknown {
 			p.Floor = Floor{Human: true, Decision: AcceptUnknown}
-			p.Question = "Pacto cannot tell whether pacto publish published " + short(p.To) + ": " + pub.Message + "; and " + what + ". Accept the unknown?"
+			p.Question = "Pacto cannot tell whether pacto publish published " + RevisionWord(p) + ": " + pub.Message + "; and " + what + ". Accept the unknown?"
 			return ins, false, ""
 		}
 		return ins, true, what

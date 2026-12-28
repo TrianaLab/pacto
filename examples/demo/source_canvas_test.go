@@ -41,7 +41,7 @@ func TestDemoNewService(t *testing.T) {
 		{c: block.Change{Kind: block.KindService, Name: "o", Owner: "Bad Team", Start: &block.Start{Scratch: &block.Scratch{}}}, code: refusal.ArgumentInvalid},
 		{c: block.Change{Kind: block.KindService, Name: "i", Start: &block.Start{Scratch: &block.Scratch{Interfaces: []block.InlineInterface{{Name: "x", Port: 0, Protocol: "http"}}}}}, code: refusal.ArgumentInvalid},
 	} {
-		p, ok, err := demoNewService(tc.c, q)
+		p, ok, err := demoNewService(tc.c, q, nil)
 		if !ok {
 			t.Fatalf("%s: not a start", tc.c.Name)
 		}
@@ -55,7 +55,16 @@ func TestDemoNewService(t *testing.T) {
 			t.Errorf("%s: %s %v", tc.c.Name, p.Declarations, err)
 		}
 	}
-	// RC08 (V14): a golden path start carries the golden path's configurations, as the builder draws them
+	if _, ok, _ := demoNewService(block.Change{}, q, nil); ok {
+		t.Fatal("no start")
+	}
+}
+
+// TestDemoGoldenPathStartCarriesConfigurations (RC08, V14): a golden path
+// start carries the golden path's configurations, as the builder draws
+// them.
+func TestDemoGoldenPathStartCarriesConfigurations(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
 	carried := 0
 	for key, sv := range q.SnapshotForSerialization().Services {
 		if !sv.Template || len(sv.Revisions) == 0 {
@@ -66,17 +75,15 @@ func TestDemoNewService(t *testing.T) {
 			continue
 		}
 		ref := block.ParseRef("oci://" + string(key))
-		p, _, err := demoNewService(block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &ref}}, q)
-		if err != nil || !strings.Contains(string(p.Declarations), `"name":"`+rev.Contract.Configurations[0].Name+`"`) {
+		p, _, err := demoNewService(block.Change{Kind: block.KindGoldenPath, Name: "web", Start: &block.Start{GoldenPath: &ref}}, q, nil)
+		// R4-06 (RC08): as readable block YAML, never a JSON line with escapes
+		if err != nil || !strings.Contains(string(p.Declarations), "- name: "+rev.Contract.Configurations[0].Name) || strings.Contains(string(p.Declarations), `\u00`) || strings.Contains(string(p.Declarations), `[{"`) {
 			t.Errorf("%s: the start drops the golden path's configurations: %s %v", key, p.Declarations, err)
 		}
 		carried++
 	}
 	if carried == 0 {
 		t.Error("no demo golden path brings a configuration: the check above checks nothing")
-	}
-	if _, ok, _ := demoNewService(block.Change{}, q); ok {
-		t.Fatal("no start")
 	}
 }
 
@@ -171,5 +178,46 @@ func TestRaiseVersionSkipsTaken(t *testing.T) {
 	}
 	if v := contract.MapValue(contract.MapValue(doc.Content[0], "service"), "version").Value; v != "2.3.0" {
 		t.Fatalf("version = %s, want 2.3.0", v)
+	}
+}
+
+// TestGoldenPathStartCarriesTheTemplate (audit r3 W18, RC08): for every
+// golden path the demo catalog lists, a new service started from it carries
+// the golden path's interfaces, dependencies, configurations and policies
+// and its digest-pinned origin, so what the card promises is the contract.
+func TestGoldenPathStartCarriesTheTemplate(t *testing.T) {
+	q := fleet.NewQuery(demoFleet(t))
+	seen := 0
+	for _, s := range q.SnapshotForSerialization().Services {
+		if !s.Template {
+			continue
+		}
+		ref := block.Ref{Repo: "reg.io/acme/" + s.Name}
+		rev := goldenPathRevision(q, ref)
+		if rev == nil || rev.Contract == nil {
+			continue
+		}
+		seen++
+		p, _, err := demoNewService(block.Change{Kind: block.KindGoldenPath, Name: "from-" + s.Name, Owner: "payments", Start: &block.Start{GoldenPath: &ref}}, q, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", s.Name, err)
+		}
+		var got contract.Contract
+		if err := yaml.Unmarshal(p.Declarations, &got); err != nil {
+			t.Fatalf("%s: %v\n%s", s.Name, err, p.Declarations)
+		}
+		c := rev.Contract
+		if len(c.Interfaces) > 0 && len(got.Interfaces) != len(c.Interfaces) {
+			t.Errorf("%s: interfaces %d, the golden path has %d", s.Name, len(got.Interfaces), len(c.Interfaces))
+		}
+		if len(got.Policies) != len(c.Policies) || len(got.Configurations) != len(c.Configurations) || len(got.Dependencies) != len(c.Dependencies) {
+			t.Errorf("%s: policies %d/%d, configurations %d/%d, dependencies %d/%d", s.Name, len(got.Policies), len(c.Policies), len(got.Configurations), len(c.Configurations), len(got.Dependencies), len(c.Dependencies))
+		}
+		if !strings.Contains(string(p.Declarations), `digest: "sha256:`) || got.Service.Owner.Team == "" {
+			t.Errorf("%s: no digest-pinned origin or owner:\n%s", s.Name, p.Declarations)
+		}
+	}
+	if seen == 0 {
+		t.Fatal("the demo catalog lists no golden path")
 	}
 }

@@ -27,7 +27,8 @@ async function publish(page: Page) {
   await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
 }
 // the golden paths Start a new service counts
-const goldenCount = async (page: Page) => { await go(page, '#/offerings?tab=start'); return Number(((await view(page).locator('.tabs a').nth(1).textContent()) ?? '').replace(/\D+/g, '')); };
+// (its count is the served fact, drawn once it answers: read it then, never the tab's name alone while it loads)
+const goldenCount = async (page: Page) => { await go(page, '#/offerings?tab=start'); const tab = view(page).locator('.tabs a').nth(1); await expect(tab.locator('.c')).toHaveText(/\d/, { timeout: 20_000 }); return Number(((await tab.textContent()) ?? '').replace(/\D+/g, '')); };
 
 test.describe('UC-OWN-WORK', () => {
   test.skip(LIVE, 'the journeys publish into the browser demo\'s tab');
@@ -53,25 +54,25 @@ test.describe('UC-OWN-WORK', () => {
     const name = view(page).locator('[name="svc.name"]');
     // typed key by key: a single-key shortcut (a copies the Agent prompt) never fires from the field
     await name.fill(''); await name.pressSequentially('e2e-keep-a'); await name.press('Tab');
-    await expect(view(page).locator('h1')).toHaveText('Editing e2e-keep-a');
+    await expect(view(page).locator('h1')).toHaveText('New service e2e-keep-a');
     await expect(page.locator('#toast')).not.toContainText('copied');
     // the page reads again (a live tick, a refresh after someone else's publish): the draft stays
     await page.evaluate(() => (window as unknown as { __liveTick: (c: boolean) => void }).__liveTick(true));
     await page.waitForTimeout(1500); await settled(page);
-    await expect(view(page).locator('h1')).toHaveText('Editing e2e-keep-a');
+    await expect(view(page).locator('h1')).toHaveText('New service e2e-keep-a');
     await expect(named(page, 'e2e-keep-a')).toBeVisible();
     // leave and come back: Build a service offers to continue it, never reopens it by itself (U29)
     await go(page, '#/offerings');
     await go(page, `#/build/service?env=${ENV}`);
-    await expect(view(page).locator('h1')).toHaveText('Build a service');
+    await expect(view(page).locator('h1')).toHaveText('New service');
     await view(page).locator('[data-cb-resume="e2e-keep-a"]').click();
-    await expect(view(page).locator('h1')).toHaveText('Editing e2e-keep-a');
+    await expect(view(page).locator('h1')).toHaveText('New service e2e-keep-a');
     // removing it ends it
     await named(page, 'e2e-keep-a').click();
     await view(page).locator('[data-cb-remove]').click();
     await go(page, '#/offerings');
     await go(page, `#/build/service?env=${ENV}`);
-    await expect(view(page).locator('h1')).toHaveText('Build a service');
+    await expect(view(page).locator('h1')).toHaveText('New service');
     await expect(view(page).locator('[data-cb-resume="e2e-keep-a"]')).toHaveCount(0);
   });
 
@@ -93,7 +94,7 @@ test.describe('UC-OWN-WORK', () => {
     // the same change in both reads as one, the preview's run published (cold test 6, M11); a different one offers the choice
     await expect(page.locator('[data-cf-drawer] [data-cf-from], [data-cf-drawer] [data-cf-same]').first(), 'Publish works again: its plans were kept').toContainText(/What the temporary environment .+ runs|keeps running until you discard it/);
     await page.locator('[data-cf-drawer] [data-cf-keep]').click();
-    await view(page).locator('[data-cb-discard]').click();
+    await view(page).locator('[data-cb-discard]').click(); await page.locator('[data-confirm^="discard:"]').click(); // R8-08: Discard confirms first
     await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded: nothing runs there now', { timeout: 20_000 });
     await go(page, `#/services/${SVC}`);
     await go(page, BUILD);

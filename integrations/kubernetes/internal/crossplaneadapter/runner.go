@@ -52,6 +52,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/tick"
 	"github.com/trianalab/pacto/v5/pkg/ucond"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Defaults of a Runner's durations.
@@ -334,7 +335,7 @@ func (r *Runner) giveUp(stream string, seq int64, err error) (outcome, error) {
 	case apierrors.IsInvalid(err) || apierrors.IsBadRequest(err) || apierrors.IsMethodNotSupported(err):
 		return outcome{why: "the API refused it: " + err.Error()}, nil
 	case r.failedTries >= MaxIntentTries:
-		return outcome{why: fmt.Sprintf("failed %d ticks in a row: %v", r.failedTries, err)}, nil
+		return outcome{why: fmt.Sprintf("failed %s in a row: %v", words.Count(r.failedTries, "tick", "ticks"), err)}, nil
 	}
 	return outcome{}, err
 }

@@ -41,6 +41,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 	"github.com/trianalab/pacto/v5/pkg/tick"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // snapshotPage is how many objects one list request of the target snapshot
@@ -241,7 +242,7 @@ func (p *TargetPublisher) publish(ctx context.Context) error {
 	}
 	body, _ := json.Marshal(s) // plain data
 	if limit := cmp.Or(p.maxBytes, core.MaxTargetSnapshotBytes); len(body) > limit {
-		return fmt.Errorf("target snapshot is %d bytes, over the %d byte bound", len(body), limit)
+		return fmt.Errorf("target snapshot is %s, over the %d byte bound", words.Count(len(body), "byte", "bytes"), limit)
 	}
 	bundle, err := core.SignTargetSnapshot(ctx, p.Signer, core.NewTargetSnapshotStatement(s))
 	if err != nil {

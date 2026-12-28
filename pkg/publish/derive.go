@@ -107,11 +107,10 @@ func DeriveVersion(ctx context.Context, reg Registry, in DeriveInput) (Derived, 
 
 // nextVersion is the version local publishes as over the baseline base that
 // d names: the baseline raised by the bump the change since it requires,
-// and above the highest release d skipped. It is the one version rule.
+// and above the highest release d skipped ([diff.NextVersion], the one
+// version rule).
 func nextVersion(ctx context.Context, base, local *contract.Bundle, d Derived) (string, string, diff.Bump) {
-	class := diff.Compare(ctx, base.Contract, local.Contract, base.FS, local.FS).Classification
-	bump := diff.RequiredBump(class, d.Baseline)
-	version, _ := diff.Floor(d.Baseline, bump) // the baseline is a semver tag
+	version, class, bump := diff.NextVersion(ctx, base, local, d.Baseline) // the baseline is a semver tag
 	if d.skipped != "" && semver.Compare(version, d.skipped) <= 0 {
 		version, _ = diff.Floor(d.skipped, diff.BumpPatch)
 	}

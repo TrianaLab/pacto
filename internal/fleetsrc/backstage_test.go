@@ -118,7 +118,7 @@ func TestBackstageSourceStates(t *testing.T) {
 			}},
 		{name: "cap reached", status: fleet.SourcePartial, facts: backstage.MaxCatalogEntities, msg: "the read stopped at 5000 components", handler: endlessCatalog},
 		{name: "endless empty pages", status: fleet.SourcePartial, msg: "or 10 pages", handler: endlessEmptyCatalog()},
-		{name: "dependencies trimmed", status: fleet.SourcePartial, facts: 1, msg: "1 components list more than 50 component dependencies",
+		{name: "dependencies trimmed", status: fleet.SourcePartial, facts: 1, msg: "1 component list more than 50 component dependencies",
 			handler: func(w http.ResponseWriter, r *http.Request) {
 				deps := make([]string, 60)
 				for i := range deps {

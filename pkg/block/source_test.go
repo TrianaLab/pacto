@@ -2,6 +2,8 @@ package block
 
 import (
 	"encoding/json"
+	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -62,7 +64,7 @@ func TestCheckSource(t *testing.T) {
 		{"unknown type", `{"type":"jenkins"}`, read, "ArgumentInvalid@values.type"},
 		{"inline token", `{"type":"grafana","url":"https://g.acme.io","datasource":"prom","token":"s3cr3t"}`, read, "ArgumentInvalid@values.token"},
 		{"unknown field", `{"type":"kubernetes","member":"eu-prod","endpoint":"https://1.2.3.4"}`, read, "ArgumentInvalid@values"},
-		{"missing field", `{"type":"flux","cluster":"eu-prod"}`, read, "ArgumentInvalid@values"},
+		{"missing field", `{"type":"flux","cluster":"eu-prod"}`, read, "ParameterRequired@values.namespace"},
 		{"bad currency", `{"type":"cost","url":"https://opencost.acme.io","clusters":["eu-prod"],"currency":"euro"}`, read, "ArgumentInvalid@values.currency"},
 		{"plain http", `{"type":"backstage","url":"http://bs.acme.io"}`, read, "ArgumentInvalid@values.url"},
 		{"allowed wildcard", `{"type":"cost","url":"https://opencost.acme.io","clusters":["eu-prod"],"currency":"EUR","token":{"secretKeyRef":{"name":"oc","key":"t"}}}`, read, ""},
@@ -231,5 +233,97 @@ func TestHostRefusalExported(t *testing.T) {
 	}
 	if r = HostRefusal(src("x", `{"type":"argocd","url":"https://evil.example"}`), Facts{Read: true, Trust: &Trust{}}); r == nil || !strings.Contains(r.Message, "it allows none yet") {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// TestCheckSourceSaysTheFieldByItsLabel (R15-forms): the source check judges
+// the name too, refuses a new connection under a name another holds, and
+// names each field by the label its schema declares, the label the form
+// shows (SourceFields), so the dashboard keeps no copy of either.
+func TestCheckSourceSaysTheFieldByItsLabel(t *testing.T) {
+	f := Facts{Read: true, Trust: &Trust{Sources: SourceSettings{AllowedHosts: []string{"*.acme.io"}}}}
+	held := []Source{{Name: "argocd", Doc: map[string]any{"type": "argocd", "url": "https://a.acme.io", "cluster": "hub", "namespace": "apps"}}}
+	for _, c := range []struct {
+		name, s string
+		doc     map[string]any
+		isNew   bool
+		want    string
+	}{
+		{"a name that is no name", "Argo", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}, false, `NameInvalid@name "Argo" is no source name: use lower-case letters, digits and dashes, starting and ending with a letter or digit`},
+		{"a new connection under a held name", "argocd", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}, true, "NameTaken@name a source named argocd is already connected: name this one differently, or edit argocd from Data sources"},
+		{"a missing endpoint", "bs", map[string]any{"type": "backstage"}, false, "ParameterRequired@values.url Endpoint is required: give an https:// URL"},
+		{"a registry that is no registry", "reg", map[string]any{"type": "registry", "ref": "https://ghcr.io"}, false, "ArgumentInvalid@values.ref Registry: use a registry and path, such as ghcr.io/acme"},
+		{"a field with no format", "ci", map[string]any{"type": "ci", "issuer": "https://t.acme.io", "identity": ""}, false, "ArgumentInvalid@values.identity Trusted publisher identity: minLength: got 0, want 1"},
+		{"a part of a field left out", "bs", map[string]any{"type": "backstage", "url": "https://b.acme.io", "token": map[string]any{"secretKeyRef": map[string]any{"name": "bs"}}}, false, "ParameterRequired@values.token.secretKeyRef.key Secret reference: key is required"},
+		{"a whole field left out", "reg", map[string]any{"type": "registry"}, false, "ParameterRequired@values.ref Registry is required: give a registry and path, such as ghcr.io/acme"},
+	} {
+		got, _ := CheckSource(Source{Name: c.s, Doc: c.doc, New: c.isNew}, held, f)
+		if len(got) == 0 || string(got[0].Code)+"@"+got[0].Path+" "+got[0].Message != c.want {
+			t.Errorf("%s: got %+v, want %s", c.name, got, c.want)
+		}
+	}
+	if SourceFields()["cloud-inventory"]["account"].Title != "Cloud account" {
+		t.Fatal("a source field's label is its schema title")
+	}
+}
+
+// TestScopesOf (R15-forms): the scopes a source plan answers come from the
+// overlap rule CheckSource refuses with: each offered scope another applier
+// claims, and the first free one, the source's own scope first.
+func TestScopesOf(t *testing.T) {
+	argo := Source{Name: "argo", Doc: map[string]any{"type": "argocd", "cluster": "hub", "namespace": "payments"}}
+	q := ScopeQuery{Clusters: []string{"hub", "eu"}, Namespaces: []string{"*", "payments", "shop"}}
+	if ScopesOf(Source{Name: "r", Doc: map[string]any{"type": "registry"}}, []Source{argo}, q) != nil {
+		t.Fatal("a source that is no applier holds no scope")
+	}
+	flux := Source{Name: "flux", Doc: map[string]any{"type": "flux", "cluster": "hub", "namespace": "shop"}}
+	got := ScopesOf(flux, []Source{argo, flux}, q)
+	if len(got.Held) != 2 || got.Held[0] != (SourceHold{Cluster: "hub", Namespace: "*", By: "argo", Type: "argocd"}) || got.Held[1].Namespace != "payments" {
+		t.Fatalf("held: %+v", got.Held)
+	}
+	if *got.Free != (SourceScope{Cluster: "hub", Namespace: "shop"}) {
+		t.Fatalf("the source's own free scope first: %+v", got.Free)
+	}
+	if got := ScopesOf(flux, []Source{argo}, ScopeQuery{Clusters: []string{"hub"}, Namespaces: []string{"payments"}}); got.Free != nil {
+		t.Fatalf("every offered scope held: %+v", got.Free)
+	}
+	// R16-08: a free namespace of the cluster shown before another cluster
+	if got := ScopesOf(Source{Name: "f", Doc: map[string]any{"type": "flux"}}, []Source{argo}, q); *got.Free != (SourceScope{Cluster: "hub", Namespace: "shop"}) {
+		t.Fatalf("a free namespace on the first cluster: %+v", got.Free)
+	}
+	if got := ScopesOf(Source{Name: "f", Doc: map[string]any{"type": "flux"}}, []Source{argo}, ScopeQuery{Clusters: []string{"hub", "eu"}, Namespaces: []string{"*", "payments"}}); *got.Free != (SourceScope{Cluster: "eu", Namespace: "*"}) {
+		t.Fatalf("every namespace on the next cluster once the first holds none free: %+v", got.Free)
+	}
+}
+
+// TestScopesOfOffersAFreeScopeOnTheShownCluster (R16-08, RC05): the scope a
+// connect form offers before the person chooses is one the overlap rule
+// accepts, on the cluster the form shows whenever that cluster has a free
+// namespace. Over generated appliers holding scopes, ScopesOf for a new
+// applier shown on one cluster offers a free scope there when one is, and
+// never a scope another applier claims (claimsSame, CheckSource's rule).
+func TestScopesOfOffersAFreeScopeOnTheShownCluster(t *testing.T) {
+	clusters, nss := []string{"hub", "eu", "us"}, []string{"*", "payments", "shop", "web"}
+	at := func(name, cl, ns string) Source {
+		return Source{Name: name, Doc: map[string]any{"type": "argocd", "cluster": cl, "namespace": ns}}
+	}
+	claimed := func(cl, ns string, others []Source) bool {
+		return slices.ContainsFunc(others, func(o Source) bool { return claimsSame(at("new", cl, ns), o) })
+	}
+	r := rand.New(rand.NewPCG(16, 8))
+	for i := range 2000 {
+		var others []Source
+		for j := range r.IntN(6) {
+			others = append(others, at(fmt.Sprintf("a%d", j), clusters[r.IntN(len(clusters))], nss[r.IntN(len(nss))]))
+		}
+		shown := clusters[r.IntN(len(clusters))]
+		got := ScopesOf(at("new", shown, "*"), others, ScopeQuery{Clusters: clusters, Namespaces: nss})
+		freeThere := slices.ContainsFunc(nss, func(ns string) bool { return !claimed(shown, ns, others) })
+		switch {
+		case freeThere && (got.Free == nil || got.Free.Cluster != shown):
+			t.Fatalf("case %d: %s has a free namespace, yet the form is offered %+v (holders %v)", i, shown, got.Free, others)
+		case got.Free != nil && claimed(got.Free.Cluster, got.Free.Namespace, others):
+			t.Fatalf("case %d: offered %+v, which the overlap rule refuses (holders %v)", i, *got.Free, others)
+		}
 	}
 }

@@ -314,7 +314,7 @@ func TestJSONWhereAndCheckSave(t *testing.T) {
 		t.Fatal(msg)
 	}
 	for name, tc := range map[string]struct{ actions, want string }{
-		"where count": {"      - run: [limits]\n        expect: {json: [{path: '{.limitations[*].code}', where: ['${W}'], count: 1}]}\n", "holds 1 items"},
+		"where count": {"      - run: [limits]\n        expect: {json: [{path: '{.limitations[*].code}', where: ['${W}'], count: 1}]}\n", "holds 1 item"},
 		"where regex": {"      - run: [limits]\n        expect: {json: [{path: '{.a}', where: ['${BAD}']}]}\n", `the expanded regex "("`},
 		"check save":  {"      - check: {run: [left], save: {var: V, regex: nope}}\n", "holds a match of nope to save as V"},
 		"save after":  {"      - check: {run: [left], expect: {equals: '8'}, save: V}\n      - pass: ${V}\n", `the output is "8"`},

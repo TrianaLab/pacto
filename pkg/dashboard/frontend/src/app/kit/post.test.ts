@@ -81,6 +81,12 @@ describe('enhanceSelects', () => {
     expect([...lb.querySelectorAll('.dd-o')].map((o) => o.textContent)).toEqual(['pay Payments', 'bill']);
     key(inp, 'ArrowDown'); key(inp, 'Enter');
     expect(inp.value).toBe('pay');
+    // R5-12: Enter with nothing marked keeps what was typed and closes the list, so it never covers the next action
+    inp.dispatchEvent(new FocusEvent('focus'));
+    expect(lb.hidden).toBe(false);
+    inp.value = 'payments-team'; key(inp, 'Enter');
+    expect(lb.hidden).toBe(true);
+    expect(inp.value).toBe('payments-team');
   });
 });
 
@@ -163,7 +169,9 @@ describe('acting safely', () => {
     await new Promise((r) => setTimeout(r, 0)); flushSync();
     expect(done).toEqual(['approve:x']);
     expect($('#toast').hidden).toBe(false);
-    expect($('#toast').textContent).toContain('Approved. Takes effect in 10 s, even if you leave.');
+    // R4-19: inside the window the toast says what will happen, never that it happened
+    expect($('#toast').textContent).toContain('Approve approve:x: in 10 s, even if you leave. Nothing is signed until then.');
+    expect($('#toast').textContent).not.toContain('Approved');
     $<HTMLButtonElement>('[data-undo="approve:x"]').click();
     await new Promise((r) => setTimeout(r, 0)); flushSync();
     expect(done).toEqual(['approve:x', 'undo:approve:x']);
@@ -175,13 +183,13 @@ describe('acting safely', () => {
     try {
       const t = document.createElement('div');
       document.body.appendChild(t);
-      const c = mount(ToastAct, { target: t, props: { msg: 'Approved by Alice', id: 'x' } });
+      const c = mount(ToastAct, { target: t, props: { msg: 'Approve orders 1.2.0 to prod', id: 'x' } });
       flushSync();
-      expect(t.textContent).toContain('Approved by Alice. Takes effect in 10 s, even if you leave.');
+      expect(t.textContent).toContain('Approve orders 1.2.0 to prod: in 10 s, even if you leave. Nothing is signed until then.');
       await vi.advanceTimersByTimeAsync(3000); flushSync();
-      expect(t.textContent).toContain('Takes effect in 7 s, even if you leave.');
+      expect(t.textContent).toContain('in 7 s, even if you leave.');
       await vi.advanceTimersByTimeAsync(8000); flushSync();
-      expect(t.textContent).toContain('Approved by Alice. Taking effect now.');
+      expect(t.textContent).toContain('Approve orders 1.2.0 to prod: sending it now.');
       unmount(c); t.remove();
     } finally { vi.useRealTimers(); }
   });

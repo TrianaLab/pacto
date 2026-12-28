@@ -370,3 +370,33 @@ func TestPendingOnWaitingLongestFirst(t *testing.T) {
 		t.Fatalf("pending %+v", got)
 	}
 }
+
+// R7-15 (RC38): one person under a handle and an email is one member.
+func TestTeamMemberHandleAndEmailAreOnePerson(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	m := memberSet{}
+	m.add("james.wilson@acme.com", memberContractDRI, at)
+	m.add("james.wilson", memberRecord, at.Add(time.Hour))
+	m.add("ana@acme.com", memberContractDRI, at)
+	m.add("bo", memberRecord, at)
+	m.add("bo@acme.com", memberContractDRI, at.Add(2*time.Hour))
+	got := m.sorted()
+	if len(got) != 3 {
+		t.Fatalf("members = %+v, want james.wilson once, ana and bo once", got)
+	}
+	var jw, bo TeamMember
+	for _, x := range got {
+		switch x.Identity {
+		case "james.wilson":
+			jw = x
+		case "bo":
+			bo = x
+		}
+	}
+	if !bo.AsOf.Equal(at.Add(2 * time.Hour)) {
+		t.Fatalf("bo is as of his newest sighting: %+v", bo)
+	}
+	if jw.Email != "james.wilson@acme.com" || jw.Role != "dri" || jw.Provenance != "declared" || len(jw.Sources) != 2 || !jw.AsOf.Equal(at.Add(time.Hour)) {
+		t.Fatalf("merged member = %+v", jw)
+	}
+}

@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // declared is what the last pass read the environments declared on an
@@ -153,7 +154,7 @@ func environmentNames(accepted []delivery.AcceptedRevision, rungs map[string]con
 			}
 		}
 		if n > delivery.MaxRevisionEnvironments {
-			over = append(over, fmt.Sprintf("%s declares %d environments with an offering; only the first %d are provisioned", a.Revision, n, delivery.MaxRevisionEnvironments))
+			over = append(over, fmt.Sprintf("%s declares %s with an offering; only the first %d are provisioned", a.Revision, words.Count(n, "environment", "environments"), delivery.MaxRevisionEnvironments))
 		}
 	}
 	for n := range rungs {

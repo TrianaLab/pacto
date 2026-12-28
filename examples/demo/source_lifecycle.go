@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"testing/fstest"
 
 	"github.com/Masterminds/semver/v3"
 	"gopkg.in/yaml.v3"
@@ -18,9 +20,11 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // demoServicePlanner plans, for the tab's kernel, the next version of a
@@ -48,9 +52,13 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 		if b == nil {
 			return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to request for")
 		}
-		return requestDraft(adapterkit.FilesOf(b.FS), c, p.q().Attachments(), p.tab.takenBy(c.Name))
+		pl, err := requestDraft(adapterkit.FilesOf(b.FS), c, p.q().Attachments(), p.tab.takenBy(c.Name))
+		if err == nil {
+			err = p.heldHost(ctx, pl)
+		}
+		return pl, err
 	}
-	if pl, ok, err := demoNewService(c, p.q()); ok {
+	if pl, ok, err := demoNewService(c, p.q(), func(ref string) *contract.Bundle { return p.byRef[ref] }); ok {
 		return pl, err
 	}
 	if c.Start == nil && envChange(c) {
@@ -74,7 +82,9 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 // publishes it: every file of its current bundle with the drafted contract,
 // at a version no release took. A version already on its way (payments-
 // service 2.2.0 waits at prod and was never published) gives way to the next
-// patch after the newest taken one, as a person raises it by hand.
+// minor after the newest taken one, the bump LifecycleDraft takes over its
+// base: a patch would let a POTENTIAL_BREAKING change (a widened range)
+// through the version rule the promoter's impact gate holds it to.
 func (p demoServicePlanner) untaken(pl block.Plan, c block.Change) (block.Plan, error) {
 	ct, _, err := contract.ParseDocument(pl.Declarations)
 	if err != nil {
@@ -96,7 +106,7 @@ func (p demoServicePlanner) untaken(pl block.Plan, c block.Change) (block.Plan, 
 	}
 	files[contractFile] = pl.Declarations
 	if top != nil && !next.GreaterThan(top) {
-		if files[contractFile], err = producer.SetYAML(pl.Declarations, []string{"service", "version"}, top.IncPatch().String()); err != nil {
+		if files[contractFile], err = producer.SetYAML(pl.Declarations, []string{"service", "version"}, top.IncMinor().String()); err != nil {
 			return pl, err
 		}
 	}
@@ -205,9 +215,16 @@ func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
 // implementing is a new offering c names that implements the interface ref
 // pins, as the app's binding planner drafts it (internal/app,
 // bindingPlanner.implement): its own contract, named, versioned and owned
-// as c says, and a byte copy of the interface's core. An unpinned ref, or
-// one the tab holds no interface at, is refused.
+// as c says, and a byte copy of the interface's core. An empty or unpinned
+// ref, one the tab holds no interface at, or no owner (the offering's first
+// version names its owner) is refused, as the app refuses each.
 func (p demoServicePlanner) implementing(c block.Change, ref string) (map[string][]byte, error) {
+	switch {
+	case strings.TrimSpace(ref) == "":
+		return nil, refusal.New(refusal.ParameterRequired, "implements", "the offering implements no interface: import the interface from a reference, or pick another interface")
+	case c.Owner == "":
+		return nil, block.OwnerRequiredFirst(c.Name, "offered")
+	}
 	if !strings.Contains(ref, "@sha256:") {
 		return nil, refusal.New(refusal.OfferingRefNotPinned, "implements", ref+" names no digest: pin the interface the offering implements")
 	}
@@ -221,7 +238,7 @@ func (p demoServicePlanner) implementing(c block.Change, ref string) (map[string
 		return nil, refusal.New(refusal.InterfaceInvalid, "implements", ref+": reading its core "+core)
 	}
 	text := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  owner: {team: %s}\n  offering: %s\n  implements:\n    ref: %s\nconfigurations:\n  - name: %s\n    schema: %s\n    required: true\n",
-		contract.Current(), c.Name, cmp.Or(c.Version, "1.0.0"), cmp.Or(c.Owner, "platform"), c.Name, ref, contract.CoreConfiguration, core)
+		contract.Current(), c.Name, cmp.Or(c.Version, "1.0.0"), c.Owner, c.Name, ref, contract.CoreConfiguration, core)
 	return map[string][]byte{contractFile: []byte(text), core: data}, nil
 }
 
@@ -447,3 +464,25 @@ func (p demoServicePlanner) planEnvironments(c block.Change) (block.Plan, error)
 
 // asList is v as a list, nil when it is none.
 func asList(v any) []any { l, _ := v.([]any); return l }
+
+// heldHost judges the drafted contract of pl with the provision gate's host
+// rule (delivery.ContractHostRefusal) over the tab's fleet, as the
+// installation's plan does (R15-hosts): a host another service, or the
+// service in another environment, holds on the same cluster refuses it,
+// naming the holder, since the tab's reader sees the whole fleet.
+func (p demoServicePlanner) heldHost(ctx context.Context, pl block.Plan) error {
+	ct, err := contract.Parse(bytes.NewReader(pl.Files[contractFile]))
+	if err != nil {
+		return nil // requestDraft encodes the contract it decoded
+	}
+	fsys := fstest.MapFS{}
+	for name, data := range pl.Files {
+		fsys[name] = &fstest.MapFile{Data: data}
+	}
+	refs, _ := validation.ResolveConfigRefs(ctx, ct, fsys, validation.ConfigRefOptions{Resolver: refResolver{byRef: p.byRef}})
+	claim := delivery.HostClaim{Service: ct.Service.Name, Domain: contract.OCIDomain(demoRegistry), Viewer: true, Snapshot: p.q().SnapshotForSerialization()}
+	if r := delivery.ContractHostRefusal(claim, ct, fsys, refs); r != nil {
+		return r
+	}
+	return nil
+}

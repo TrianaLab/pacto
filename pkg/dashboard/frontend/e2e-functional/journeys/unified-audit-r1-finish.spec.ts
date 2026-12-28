@@ -3,6 +3,7 @@
 import fs from 'fs';
 import * as yaml from 'js-yaml';
 import { test, expect, open, view, api } from './lib';
+import { teamOwnerKey } from '../../src/lib/team.ts';
 
 test.describe('UC-AUDIT', () => {
   test('[UC-AUDIT] edge: U39 the CSV export writes every time on the reader clock with its offset', async ({ page }) => {
@@ -34,7 +35,8 @@ test.describe('UC-AUDIT', () => {
 
 test.describe('UC-BACKUP', () => {
   test('[UC-BACKUP] edge: U40 a restore impact names the service once', async ({ page }) => {
-    await open(page, '#/services/subscriptions/data/database');
+    // Lena is on team billing, which operates subscriptions (one permission result, W03)
+    await open(page, '#/services/subscriptions/data/database', { as: 'lena' });
     await view(page).locator('[data-db-backups] [data-db-restore]').click();
     const kv = page.locator('[role=dialog] .kv dd').first();
     await expect(kv).toContainText('Restoring database', { timeout: 20_000 });
@@ -69,9 +71,9 @@ test.describe('UC-PROMOTE', () => {
 test.describe('UC-CONTRACT', () => {
   test('[UC-CONTRACT] edge: U06 a compare against a missing version states no validity or signature', async ({ page }) => {
     await open(page, '#/services/payments-reconciler/contract?compare=9.9.9..1.0.0');
-    await expect(view(page).locator('[role=alert]').first()).toContainText('could not compare');
-    await expect(view(page).locator('[data-cmp-none]')).toHaveText('not compared');
-    await expect(view(page).locator('.ph a.tag[href="#c-validation"]')).toHaveCount(0);
+    // R13-28: the compare opens on the Changes tab, which says the pair it cannot find and never swaps in another pair
+    await expect(view(page).locator('[data-cmp-none]')).toContainText('could not compare 9.9.9 with 1.0.0');
+    await expect(view(page).locator('[data-chg-diff]')).toHaveCount(0);
   });
 });
 
@@ -160,11 +162,12 @@ test.describe('UC-ENVIRONMENTS', () => {
 });
 
 test.describe('UC-ADD-CLUSTER', () => {
-  test('[UC-ADD-CLUSTER] edge: U42 ?goal=producer stays behind the catalog door on its level-5 row, and Add a cluster is the platform door\'s', async ({ page }) => {
+  test('[UC-ADD-CLUSTER] edge: R5-26 (plan D15) ?goal=producer opens Add a cluster, its one home, and the catalog\'s producer row installs a package', async ({ page }) => {
     await open(page, '#/build/new?goal=producer');
-    await expect(page).toHaveURL(/#\/build\/catalog\?import=producer/);
+    await expect(page).toHaveURL(/#\/sources\/add-cluster/);
+    await open(page, '#/build/catalog?import=producer');
     await expect(view(page).locator('li[data-bk-focus="1"][data-bk-ref-kind="producer"]')).toBeVisible();
-    await expect(view(page).locator('nav.crumb, .crumb').first()).toContainText('A producer');
+    await expect(view(page).locator('[data-bk-import="producer"] a')).toHaveAttribute('href', '#/sources?focus=src:crossplane&install=1');
     await open(page, '#/build/path');
     await view(page).locator('[data-bk-plane-go="cluster"]').click();
     await expect(page).toHaveURL(/#\/sources\/add-cluster/);
@@ -175,11 +178,18 @@ test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] edge: U15 one control gives an agent read-only access, and who may not reads who can', async ({ page }) => {
     await open(page, '#/settings/agents', { as: 'pat' });
     const give = view(page).locator('[data-add-agent="read"]');
-    await expect(give).toHaveText('Give an agent read-only access');
+    await expect(give).toContainText('Give an agent read-only access');
     await give.click();
-    await expect(page).toHaveURL(/goal=agent.*mode=read|mode=read.*goal=agent/);
+    // R6-34 (RC58): with a read-only grant published already, the control adds the agent to it (Who may connect), never a
+    // second grant of the same level
+    await expect(page).toHaveURL(/goal=agent.*(mode=read|step=3)|(mode=read|step=3).*goal=agent/);
+    // round 3 W34 (RC58): who is off team platform gets the same form, which goes to team platform as a draft; a view-only
+    // person (Val) gets no form and reads who can (W03 RC02)
+    await open(page, '#/settings/agents', { as: 'lena' });
+    await expect(view(page).locator('[data-add-agent="read"]')).toBeVisible();
+    await expect(view(page).locator('[data-add-agent-draft]')).toContainText('goes to them as a draft');
     await open(page, '#/settings/agents', { as: 'val' });
-    await expect(view(page).locator('[data-add-agent-denied]')).toContainText('Who can do this');
+    await expect(view(page).locator('[data-add-agent]')).toHaveCount(0);
   });
 });
 
@@ -253,16 +263,18 @@ test.describe('UC-AUDIT', () => {
   test('[UC-AUDIT] edge: U37 the Audit log reads the Showing scope: a team\'s log holds the events of its services', async ({ page }) => {
     await open(page, '#/audit?show=all');
     await expect(view(page).locator('.show-f .show-btn'), 'the one scope selector').toBeVisible();
-    const total = (h: string) => Number((h.match(/^([\d,]+) event/)?.[1] ?? '0').replace(/,/g, ''));
-    const all = total(await view(page).locator('#aud-h').innerText());
+    // the heading is the served fact audit.events over the page's filters and scope
+    const fe = () => view(page).locator('[data-aud-count] [data-fact="audit.events"]');
+    const total = async () => { await expect(fe()).toHaveAttribute('data-fact-value', /^\d+$/); return Number(await fe().getAttribute('data-fact-value')); };
+    const all = await total();
     expect(all, 'the whole log').toBeGreaterThan(0);
     const owners = (await api(page, 'GET', '/api/fleet/entities?kinds=owner&limit=10')).body as { entities?: { label: string }[] };
     let narrower = false;
     for (const t of (owners.entities ?? []).map((o) => o.label).filter(Boolean).slice(0, 6)) {
       await open(page, `#/audit?show=${encodeURIComponent(t)}`);
       await expect(view(page).locator('.show-f .show-btn')).toContainText(t);
-      const n = total(await view(page).locator('#aud-h').innerText());
-      const want = (await api(page, 'GET', `/api/audit?limit=1&scope=teams&teams=${encodeURIComponent('team:' + t)}`)).body as { total: number };
+      const n = await total();
+      const want = (await api(page, 'GET', `/api/audit?limit=1&scope=teams&teams=${encodeURIComponent(teamOwnerKey(t))}`)).body as { total: number };
       expect(n, `${t}: the page counts what the API counts for the team`).toBe(want.total);
       expect(n, `${t}: never more than the whole log`).toBeLessThanOrEqual(all);
       if (n < all) narrower = true;
@@ -308,13 +320,15 @@ test.describe('UC-OFFER-ACCEPT', () => {
     await expect(owner, 'your own team first').not.toHaveValue('');
     const teams = await d.locator('[data-entity-fld="team"] + datalist option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
     expect(teams.length, 'it lists the teams').toBeGreaterThan(1);
+    // a field says it is invalid once it is left (round 3 W15, use:form), never while it is typed
     await owner.fill('no-such-team-e2e');
+    await owner.blur();
     await expect(d.locator('[data-code="ArgumentInvalid"]')).toContainText('No team is called no-such-team-e2e');
-    await expect(d.locator('[data-declare-plan]'), 'nothing is planned for a team that does not exist').toBeDisabled();
+    await expect(d.locator('[data-cf-review]'), 'nothing is planned for a team that does not exist').toBeDisabled();
     await owner.fill(teams[0]);
     await d.locator('[data-declf="version"]').fill('v1');
-    await expect(d.locator('[data-declare-plan]'), 'a version that is not semver waits').toBeDisabled();
+    await expect(d.locator('[data-cf-review]'), 'a version that is not semver waits').toBeDisabled();
     await d.locator('[data-declf="version"]').fill('1.0.0');
-    await expect(d.locator('[data-declare-plan]')).toBeEnabled();
+    await expect(d.locator('[data-cf-review]')).toBeEnabled();
   });
 });

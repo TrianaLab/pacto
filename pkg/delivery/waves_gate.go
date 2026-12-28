@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // conflictWavePending prefixes the conflict pacto.waves adds while a wave
@@ -215,10 +216,10 @@ func waveTargets(in PlanInput) ([]StageObject, string, error) {
 // per wave of g, the last total.
 func waveCuts(g WavesGate, total int) ([]int, error) {
 	if g.Waves < 1 {
-		return nil, fmt.Errorf("the gate declares %d waves, and it needs at least one", g.Waves)
+		return nil, fmt.Errorf("the gate declares %s, and it needs at least one", words.Count(g.Waves, "wave", "waves"))
 	}
 	if len(g.Sizes) > 0 && len(g.Sizes) != g.Waves-1 {
-		return nil, fmt.Errorf("the gate lists %d sizes for %d waves: list one for every wave but the last", len(g.Sizes), g.Waves)
+		return nil, fmt.Errorf("the gate lists %s for %s: list one for every wave but the last", words.Count(len(g.Sizes), "siz", "sizes"), words.Count(g.Waves, "wave", "waves"))
 	}
 	cuts, prev := make([]int, g.Waves), 0
 	for i := range cuts {

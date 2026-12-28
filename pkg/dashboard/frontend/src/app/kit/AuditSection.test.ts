@@ -15,7 +15,7 @@ describe('kit AuditSection', () => {
     expect(s.getAttribute('data-aud-ref')).toBe('offering/postgresql');
     expect(s.getAttribute('data-aud-cmd')).toBe('pacto fleet audit --object offering/postgresql');
     expect(s.textContent).toContain('No event about postgresql in the connected registries yet.');
-    expect(d.querySelector('a[href^="#/audit"]')!.getAttribute('href')).toBe('#/audit?obj=postgresql');
+    expect(d.querySelector('a[href^="#/audit"]')!.getAttribute('href')).toBe('#/audit?obj=postgresql&show=all'); // the object's events whoever's team they are (R6-16)
   });
   it('keeps one heading per section when a page draws two', () => {
     show({ page, objs: ['a'], ref: 'service/a' });

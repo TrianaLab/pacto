@@ -105,10 +105,11 @@ func (m *mcpStep) Result(ctx context.Context, r *Runner, s *scope, _ Action) (Re
 	case m.Initialize:
 		method, args = "initialize", `{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"kind","version":"1"}}`
 	case tool != "":
-		method, args = "tools/call", marshalJSON(struct {
+		b, _ := json.Marshal(struct {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
 		}{tool, json.RawMessage(args)})
+		method, args = "tools/call", string(b)
 	}
 	resp, raw, err := r.mcpPost(ctx, url, header, rpcBody(method, args))
 	if err != nil {
@@ -158,19 +159,8 @@ func rpcBody(method, params string) string {
 		one := 1
 		req.ID = &one
 	}
-	return marshalJSON(req)
-}
-
-// marshalJSON is v as compact JSON, HTML characters left as they are; ""
-// when v holds invalid raw JSON.
-func marshalJSON(v any) string {
-	var b strings.Builder
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if enc.Encode(v) != nil {
-		return ""
-	}
-	return strings.TrimSuffix(b.String(), "\n")
+	b, _ := json.Marshal(req)
+	return string(b)
 }
 
 func (r *Runner) mcpPost(ctx context.Context, url string, header map[string]string, body string) (*http.Response, []byte, error) {

@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The OCI artifact that carries a catalog: an image manifest with an artifact
@@ -147,11 +148,11 @@ func checkManifest(raw []byte) (descriptor, error) {
 	case m.Config.MediaType != EmptyMediaType || m.Config.Digest != EmptyDigest:
 		return descriptor{}, errors.New("config is not the OCI empty descriptor")
 	case len(m.Layers) != 1:
-		return descriptor{}, fmt.Errorf("%d layers, want exactly one", len(m.Layers))
+		return descriptor{}, fmt.Errorf("%s, want exactly one", words.Count(len(m.Layers), "layer", "layers"))
 	case m.Layers[0].MediaType != LayerMediaType:
 		return descriptor{}, fmt.Errorf("layer media type %q, want %q", m.Layers[0].MediaType, LayerMediaType)
 	case m.Layers[0].Size > MaxFileBytes:
-		return descriptor{}, fmt.Errorf("catalog layer of %d bytes is over the %d-byte limit", m.Layers[0].Size, MaxFileBytes)
+		return descriptor{}, fmt.Errorf("catalog layer of %s is over the %d-byte limit", words.Count(m.Layers[0].Size, "byte", "bytes"), MaxFileBytes)
 	}
 	return m.Layers[0], nil
 }

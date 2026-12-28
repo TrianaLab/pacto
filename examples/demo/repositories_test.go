@@ -55,7 +55,7 @@ func checkDemoCallers(t *testing.T, byKey map[string]*fleet.RepositoryFacts) {
 }
 
 // demoRepositories is every repository h lists, by key, and how many are
-// adoption gaps.
+// adoption gaps (the served todo.repositories).
 func demoRepositories(t *testing.T, h http.Handler) (map[string]*fleet.RepositoryFacts, int) {
 	t.Helper()
 	var list fleet.EntityList
@@ -66,7 +66,15 @@ func demoRepositories(t *testing.T, h http.Handler) (map[string]*fleet.Repositor
 	for _, e := range list.Entities {
 		byKey[e.Key] = e.RepositoryFacts
 	}
-	return byKey, list.Aggregate.Repositories.Gaps
+	var ans struct {
+		Facts []struct {
+			Total int `json:"total"`
+		} `json:"facts"`
+	}
+	if code := call(t, h, http.MethodGet, "/api/facts?keys=todo.repositories", "", &ans); code != http.StatusOK || len(ans.Facts) != 1 {
+		t.Fatalf("facts: %d", code)
+	}
+	return byKey, ans.Facts[0].Total
 }
 
 // demoBadge is h's completeness badge of service: its status, and its SVG

@@ -116,6 +116,14 @@ func TestReadPagesNewestFirstWithFacetsBucketsAndCompleteness(t *testing.T) {
 		t.Fatalf("page = %v next %q total %d", got, p.Next, p.Total)
 	}
 	checkRegistries(t, p)
+	// every page counts the chains of every event passing the filter: payments (its referrers and the dangling one
+	// under it), secret and the offering
+	if p.Chains != 3 {
+		t.Fatalf("chains = %d over a page of %d, want 3", p.Chains, len(p.Events))
+	}
+	if one, _ := rd.Read(Filter{Kinds: []string{"decision"}}, nil); one.Chains != 1 {
+		t.Fatalf("decision chains = %d, want 1", one.Chains)
+	}
 	if !p.Events[0].Dangling || p.Events[1].Dangling {
 		t.Fatalf("dangling = %+v", p.Events[:2])
 	}
@@ -386,6 +394,20 @@ func TestReadEnvironmentFilterKeepsTheEventsAboutIt(t *testing.T) {
 	if got := objects(p.Events); !slices.Equal(got, []string{"r2"}) || p.Total != 1 || p.Events[0].Environment != "prod" {
 		t.Fatalf("environment prod = %v total %d", got, p.Total)
 	}
+	// RC33: who approved is the events the verb names, never the whole log
+	if p, _ := (Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}).Read(Filter{Verbs: []string{"approved", "froze"}}, nil); !slices.Equal(objects(p.Events), []string{"r1"}) {
+		t.Fatalf("did approved = %v", objects(p.Events))
+	}
+	// a search finds a row by the environment it shows (round 3 W10)
+	if p, _ := (Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}).Read(Filter{Match: "PROD"}, nil); !slices.Equal(objects(p.Events), []string{"r2"}) {
+		t.Fatalf("search prod = %v", objects(p.Events))
+	}
+	// and by who did it and what they did (R12-12, RC60: "claude" found nothing beside rows by "claude (agent)")
+	for match, want := range map[string]string{"ANA": "r2", "approved": "r1"} {
+		if p, _ := (Reader{Index: ix, Paths: []string{"ghcr.io/acme/payments"}}).Read(Filter{Match: match}, nil); !slices.Equal(objects(p.Events), []string{want}) {
+			t.Fatalf("search %q = %v", match, objects(p.Events))
+		}
+	}
 }
 
 // Within keeps the events of the objects the Showing scope holds (U37).
@@ -437,5 +459,33 @@ func TestOutsidePlanEventNamesWhere(t *testing.T) {
 	p, err := Reader{Index: ix, Paths: []string{"ghcr.io/acme/pacto-targets"}}.Read(Filter{}, nil)
 	if err != nil || len(p.Events) != 1 || p.Events[0].Action != "outsidePlanApplied" || p.Events[0].Environment != "prod" || p.Events[0].Cluster != "eu-prod" {
 		t.Fatalf("events = %+v %v", p.Events, err)
+	}
+}
+
+// TestVersionOf (R15-fields): the version an event names is served, the rule
+// the dashboard's audit rows read instead of parsing a tag.
+func TestVersionOf(t *testing.T) {
+	for _, c := range []struct {
+		tags   []string
+		object string
+		want   string
+	}{
+		{nil, "x", ""},
+		{[]string{"0.2.0-refused"}, "x", "0.2.0"},
+		{[]string{"0.2.0-approved-ab12"}, "x", "0.2.0"},
+		{[]string{"1.4.0-signed"}, "x", "1.4.0"},
+		{[]string{"2.1.3-today"}, "x", "2.1.3"},
+		{[]string{"vuln-5"}, "vuln", "revision 5"},
+		{[]string{"1.0.0-rc.1"}, "x", "1.0.0-rc.1"},
+		{[]string{"v1.2.3", "latest"}, "x", "v1.2.3"},
+		{[]string{"readiness-6"}, "readiness", "revision 6"},
+		{[]string{"readiness-six"}, "readiness", ""},
+		{[]string{"run-0012-promoted"}, "run", ""},
+		{[]string{"latest"}, "", ""},
+		{[]string{"7"}, "", ""},
+	} {
+		if got := VersionOf(c.tags, c.object); got != c.want {
+			t.Errorf("VersionOf(%q, %q) = %q, want %q", c.tags, c.object, got, c.want)
+		}
 	}
 }

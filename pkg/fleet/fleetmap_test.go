@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -461,6 +462,19 @@ func TestMapGroupAttentionWorstFirst(t *testing.T) {
 	if len(shop.Attention.Worst) == 0 || shop.Attention.Errors == 0 {
 		t.Fatalf("attention %+v", shop.Attention)
 	}
+	// a domain's row counts its services once at their worst finding: the figure the domain's own attention answers
+	for _, g := range m.Groups {
+		if g.Key == "" || strings.HasPrefix(g.Key, "(") {
+			continue
+		}
+		a, err := q.Attention(AttentionFilter{BusinessDomain: g.Key, Limit: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g.Attention.Errors != a.Services.Errors || g.Attention.Warnings != a.Services.Warnings {
+			t.Errorf("%s: the map row says %d/%d services, the domain's attention %d/%d", g.Key, g.Attention.Errors, g.Attention.Warnings, a.Services.Errors, a.Services.Warnings)
+		}
+	}
 	got := worstCategories(map[string]int{categoryKnowledge: 5, categoryNonCompliant: 1, categoryUndeclared: 2, categoryHealth: 3},
 		map[string]string{categoryKnowledge: severityInfo, categoryNonCompliant: severityError, categoryUndeclared: severityWarning, categoryHealth: severityError})
 	want := []AttentionCategoryCount{{categoryNonCompliant, 1}, {categoryHealth, 3}, {categoryUndeclared, 2}}
@@ -865,8 +879,8 @@ func TestPrecomputeKeepsFirstPaint(t *testing.T) {
 		t.Fatal("the fixture needs an attention item")
 	}
 	code := a.Attention.Items[0].Code
-	a.Attention.Items[0].Code, a.Summary.Services = "REWRITTEN", -1
-	if b := q.Overview(); b.Attention.Items[0].Code != code || b.Summary.Services < 0 {
-		t.Errorf("a caller's rewrite leaked: %s %d", b.Attention.Items[0].Code, b.Summary.Services)
+	a.Attention.Items[0].Code, a.Summary.Targets = "REWRITTEN", -1
+	if b := q.Overview(); b.Attention.Items[0].Code != code || b.Summary.Targets < 0 {
+		t.Errorf("a caller's rewrite leaked: %s %d", b.Attention.Items[0].Code, b.Summary.Targets)
 	}
 }

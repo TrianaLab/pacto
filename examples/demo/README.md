@@ -148,16 +148,21 @@ for and offers Try again and the usual fleet.
 
 ## Audit states
 
-Each state an audit plays opens on any route from the address:
+Each state an audit plays opens on any route from one switch, `?state=<name>` (also after the hash, `#/?state=empty`; `?demo=<name>` is the same switch). A state on the address always opens the full dashboard, even in a tab that was running a story:
 
 | State | Address |
 |---|---|
-| Large | `?scale=1000` |
-| Long names (63 characters) | `?fixture=long` |
+| Empty (an organization with nothing in it yet) | `?state=empty` |
 | Loading (every read held 15 s) | `?state=loading`, with `&delay=` in milliseconds |
 | Error (every read fails as a dropped connection) | `?state=error` |
+| Partial (some data sources did not answer, so a missing row is unknown) | `?state=partial` |
+| Large | `?state=large` (the same as `?scale=1000`) |
+| Long names (63 characters) | `?state=long` |
+| View only | `?state=restricted` (the same as `?as=val`) |
+| A decision that stopped waiting | `?state=stopped` (or `?state=expired`) |
 | One read only | add `&statepath=` with a regular expression over the API path |
-| View only | `?as=val` |
+
+The older spellings `?empty=1`, `?fail=1`, `?fixture=long`, `?fixture=P4`, `?long=1` and `?names=long` open the same states, and a scale that empties a collection (`?scale=services:0`, `?scale=offerings:0`) opens the empty state. A state typed into a running tab (`#/delivery?state=empty`) boots the tab again in that state, and the switch moves into the address's query, so every page you open from there keeps it until you remove it.
 
 ## Explore the contracts on the CLI
 

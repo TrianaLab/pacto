@@ -175,7 +175,7 @@ func chartWith(t *testing.T, extra map[string]string) []byte {
 func TestInspectChartReadsValuesFile(t *testing.T) {
 	target := ManifestTarget{Namespace: "prod", Environment: "production", ValuesFile: "values-production.yaml", valuesChart: true}
 	in := InspectArtifact(HelmChartMediaType, chartWith(t, map[string]string{"values-production.yaml": prodValues}), target, BuiltinScope)
-	v := wantVerdict(t, "values", in, Pass, "every one of the 1 objects")
+	v := wantVerdict(t, "values", in, Pass, "every one of the 1 object")
 	if v.Citation["valuesFile"] != "values-production.yaml" || v.Citation["valuesDigest"] != sha(prodValues) ||
 		in.Values["replicas"] != float64(3) || in.ValuesDigest != sha(prodValues) {
 		t.Fatalf("the values file is read and cited: %+v %+v", v, in)
@@ -218,7 +218,7 @@ func TestHelmReleaseChartWithoutEnvironmentFilePasses(t *testing.T) {
 		Spec: StageSpec{Environment: "production", ApplyRef: ApplyRef{Kind: ApplierHelmRelease, Name: "payments"}}}
 	target := ManifestTargetOf(stage, map[string]any{}, nil, nil)
 	in := InspectArtifact(HelmChartMediaType, chartWith(t, map[string]string{"values.yaml": prodValues, "values-staging.yaml": prodValues}), target, BuiltinScope)
-	if v := wantVerdict(t, "no environment file", in, Pass, "every one of the 1 objects"); v.Citation["valuesFile"] != "" {
+	if v := wantVerdict(t, "no environment file", in, Pass, "every one of the 1 object"); v.Citation["valuesFile"] != "" {
 		t.Fatalf("a HelmRelease selects no values file: %+v", v)
 	}
 }
@@ -226,7 +226,7 @@ func TestHelmReleaseChartWithoutEnvironmentFilePasses(t *testing.T) {
 func TestInspectOverlayRecordsValues(t *testing.T) {
 	target := ManifestTarget{Namespace: "prod", Environment: "production", Path: "overlays/production", ValuesFile: "overlays/production"}
 	in := InspectArtifact(FluxContentMediaType, tgz(t, map[string]string{"overlays/production/a.yaml": obj("v1", "ConfigMap", "c", "")}), target, BuiltinScope)
-	v := wantVerdict(t, "overlay", in, Pass, "every one of the 1 objects")
+	v := wantVerdict(t, "overlay", in, Pass, "every one of the 1 object")
 	if v.Citation["valuesFile"] != "overlays/production" || v.Citation["valuesDigest"] != "" || in.ValuesDigest != "" {
 		t.Fatalf("an overlay is cited with no digest: %+v", v)
 	}

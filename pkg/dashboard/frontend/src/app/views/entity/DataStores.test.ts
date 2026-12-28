@@ -24,7 +24,10 @@ describe('DataStores', () => {
   });
   it('cold test 13 C5: one line per store in ladder order, said as the header says it, with the version it arrives in and the restores asked for', async () => {
     const { dataSummary, statusLine } = await import('../../data/api/databox.ts');
-    const store = { name: 'postgresql', offering: 'postgresql', status: 'Ready', tone: 'ok' as const, backed: true, asked: 1,
+    // the restores asked for and not done are served (pkg/facts databox.asked)
+    const { serveFacts, settle } = await import('../../data/facts.testkit.ts');
+    serveFacts({ 'databox.asked|||||pw/postgresql': { total: 1, known: true, rows: ['prod/r1'], unit: 'restore' } });
+    const store = { name: 'postgresql', offering: 'postgresql', status: 'Ready', tone: 'ok' as const, backed: true,
       envs: [{ env: 'prod', status: '', tone: 'wait' as const, arrives: '1.9.0' }, { env: 'test', status: 'Ready, backed up 2026-12-14 13:02', tone: 'ok' as const }] };
     const t = document.createElement('div'); document.body.append(t);
     apps.push(mount(DataStores, { target: t, props: { svc: 'pw', given: [store], order: ['test', 'prod'] } }));
@@ -34,6 +37,7 @@ describe('DataStores', () => {
     expect(t.querySelector('[data-svc-box-status]')!.textContent!.trim()).toBe(`✓ ${line}`);
     // the header reads the same formatter: the two surfaces agree
     expect(dataSummary([store], ['test', 'prod'])!.text).toBe(`postgresql: ${line}`);
+    await settle();
     expect(t.querySelector('[data-svc-box-asked]')!.textContent, 'cold test 13 M4: a restore asked for shows on the service too').toBe('1 restore asked for, not done yet');
   });
   it('cold test 14 C5: a store that keeps no backup draws the warning glyph and the finding with its fix, as the header does', async () => {
@@ -67,26 +71,29 @@ describe('DataStores empty', () => {
     const t = document.createElement('div'); document.body.append(t);
     apps.push(mount(DataStores, { target: t, props: { svc: 'pw', add: true, given: [] } }));
     flushSync();
-    expect(t.querySelector('[data-svc-nodata]')!.textContent).toBe('This service has no database yet. Add one with Add data, then attach a backup to it.');
+    expect(t.querySelector('[data-svc-nodata]')!.textContent).toBe('This service has no database yet. Add one with Add a data store above, then attach a backup to it.');
+    // audit r3 W39 detector: a sentence that points at a control ("with <label>") names one the page draws
+    const named = t.querySelector('[data-svc-nodata]')!.textContent!.match(/ with (.+?) above/)![1];
+    expect([...t.querySelectorAll('a, button')].map((x) => x.textContent?.trim())).toContain(named);
   });
 });
 
 describe('DataStores claimed (U08)', () => {
   it('a claimed database the current revision names no configuration of is listed under Data, never "no database"', () => {
     const t = document.createElement('div'); document.body.append(t);
-    apps.push(mount(DataStores, { target: t, props: { svc: 'fee', add: true, given: [], claimed: [{ offering: 'postgresql', provider: 'postgresql', phase: 'unknown', required: true, compatibility: '', version: '17.2.0' }] } }));
+    apps.push(mount(DataStores, { target: t, props: { svc: 'fee', add: true, given: [], claimed: [{ offering: 'postgresql', provider: 'postgresql', phase: 'unknown', tone: 'unknown', word: "Can't tell", required: true, compatibility: '', version: '17.2.0', range: 'in-range' }] } }));
     flushSync();
     expect(t.querySelector('[data-svc-nodata]')).toBeNull();
     expect(t.querySelector('[data-svc-data]')!.getAttribute('data-svc-data')).toBe('1');
     const li = t.querySelector('[data-svc-claimed="postgresql"]')!;
-    expect(li.textContent).toBe('postgresql○ Claimed, not createdfee claims postgresql (postgresql 17.2.0), and its current revision names no configuration of it, so Pacto creates and backs up nothing for it. Add it with Add data.');
+    expect(li.textContent).toBe('postgresql○ Claimed, not createdfee claims postgresql (postgresql 17.2.0), and its current revision names no configuration of it, so Pacto creates and backs up nothing for it. Add it with Add a data store above.');
   });
 });
 
 describe('DataStores claimed twice', () => {
   it('two claims of one offering both list, never a duplicate key that stops the page', () => {
     const t = document.createElement('div'); document.body.append(t);
-    const c = { offering: 'postgresql', provider: 'postgresql', phase: 'unknown', required: true, compatibility: '' };
+    const c = { offering: 'postgresql', provider: 'postgresql', phase: 'unknown', tone: 'unknown', word: "Can't tell", required: true, compatibility: '' };
     apps.push(mount(DataStores, { target: t, props: { svc: 'tix', given: [], claimed: [{ ...c, version: '17.2.0' }, { ...c, version: '16.4.0' }] } }));
     flushSync();
     expect(t.querySelector('[data-svc-data]')!.getAttribute('data-svc-data')).toBe('2');

@@ -74,7 +74,9 @@ func TestScratchAdapterSetsItsMapping(t *testing.T) {
 			"implements": "oci://reg.io/acme/object-store:1.0.0@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "producer": "oci://reg.io/acme/crossplane/object-store-minio:1.0.0@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 			"target":          map[string]any{"apiVersion": "catalog.pacto.trianalab.io/v1", "kind": "ObjectStore"},
 			"classes.default": "object-store-minio", "outputs.keyMap.accessKey": "access-key"}}})
-	if err != nil {
+	// the interface it implements is resolved at plan time, as block test
+	// resolves it (unified audit RC95): reg.io answers nothing here
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.RegistryUnreadable || !strings.Contains(r.Path, "reg.io/acme/object-store") {
 		t.Fatalf("%v %+v", err, p.Refusals)
 	}
 	prod, decl := string(p.Files[block.ProducersFile]), string(p.Files[DefaultContractPath])

@@ -1,4 +1,4 @@
-# The detector jobs run.sh runs (92), one row per job: the code-btn precheck, the jobs of its list, the taint
+# The detector jobs run.sh runs (95), one row per job: the code-btn precheck, the jobs of its list, the taint
 # and CSP jobs of the data layer and the fleet view bench.
 #   class      generic     page-agnostic detectors over the route list
 #              data-bound  assert on named entities or figures of the demo (names.mjs)
@@ -369,6 +369,18 @@ jobs:
       - offerings
       - services
       - sources
+  - job: fact-divergence
+    file: fact-divergence.mjs
+    class: generic
+    checks: >-
+      the behavioural divergence detector (unified audit round 16, RC12 RC06 RC60 RC10 RC02 RC85): every route of the
+      route map and the Showing and lens addresses, under the default fleet as Alice, Carol and Val, ?scale=1000,
+      ?empty=1, long names, a slow read and a failed read, once the facts settle; equal fact equal number (and the served
+      one), a figure equals its rows, settled means known, one status per object, one answer per person (data-may-ask held
+      to the served person.may, the To do held to todo.*), scope is honoured. Its probes (fact-divergence-probe.mjs) run
+      first. Runs in its own CI leg (FN_LEG=facts, one part a job, FD_PARTS parts in run.sh); no baseline, no allowlist
+    routes:
+      - every route of route-map.yaml and extra-routes.yaml
   - job: goal-divergence
     file: goal-divergence.mjs
     class: generic
@@ -458,6 +470,24 @@ jobs:
       each control focused in turn: its outline box (outline-width plus outline-offset) never runs over a neighbouring
       block; a control touching it (a joined control) is exempt (vqa-detect.js focus-ring-overlap, CAT=focus-ring-overlap),
       every fold open, at 1280, 1440 and 390. Part 2 of 2 (SHARD=1/2). Expected red until the preview-1 fix batch (known-defects.yaml jobs:)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: dead-column-0
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      in a row of columns side by side, no column ends more than max(30% of the viewport height, 240px) above the one
+      beside it, leaving a dead area; a sticky column (or a sticky part running the row's height) travels beside its
+      sibling and leaves none; a drawing's own columns are left out (vqa-detect.js dead-column, CAT=dead-column), the
+      page as it opens, at 1280, 1440 and 1920 (maintainer finding 2026-12-26: the hole under Home's map). Part 1 of 2 (SHARD=0/2)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: dead-column-1
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      in a row of columns side by side, no column ends more than max(30% of the viewport height, 240px) above the one
+      beside it, leaving a dead area; a sticky column (or a sticky part running the row's height) travels beside its
+      sibling and leaves none; a drawing's own columns are left out (vqa-detect.js dead-column, CAT=dead-column), the
+      page as it opens, at 1280, 1440 and 1920 (maintainer finding 2026-12-26: the hole under Home's map). Part 2 of 2 (SHARD=1/2)
     routes: route-map.yaml and extra-routes.yaml (every route)
   - job: label-occlusion
     file: label-occlusion.mjs
@@ -767,6 +797,21 @@ jobs:
       chip and source end in the card, a used offering draws its squares (390, 1024, 1440)
     routes:
       - offerings
+  - job: r4-facts-figs
+    file: r4-facts-figs.mjs
+    class: data-bound
+    checks: >-
+      one registered figure shows one value per scope on every route, at demo size and at scale; the reader's Home badge
+      never follows the page's scope, lens or filters (round 3 W12 W08 W11)
+    routes:
+      - audit
+      - build
+      - delivery
+      - metrics
+      - offerings
+      - services
+      - sources
+      - teams
   - job: gate-dup
     file: gate-dup.mjs
     class: data-bound
@@ -787,6 +832,27 @@ jobs:
     class: generic
     checks: every button on every representative route does something, shard 1/2
     routes: REPS
+  - job: r4-build-labels-0
+    file: r4-build-labels.mjs
+    class: generic
+    checks: >-
+      on every route with a drawing, at 1440, 1280 and 390: no drawing label measured zero wide, no version split across
+      two lines of a label, no list of more than 50 rows without a pager or fold (unified audit round 3 W31, RC39), shard 0/2
+    routes: ROUTES
+  - job: r4-build-labels-1
+    file: r4-build-labels.mjs
+    class: generic
+    checks: >-
+      on every route with a drawing, at 1440, 1280 and 390: no drawing label measured zero wide, no version split across
+      two lines of a label, no list of more than 50 rows without a pager or fold (unified audit round 3 W31, RC39), shard 1/2
+    routes: ROUTES
+  - job: r4-act-viewonly
+    file: r4-act-viewonly.mjs
+    class: generic
+    checks: >-
+      signed in as Val (view only), no enabled primary control on any route publishes, approves, accepts, creates,
+      joins, signs, restores, backs up or requests (unified audit round 3 M2, RC02: may() disables what it denies)
+    routes: ROUTES
   - job: open-states-0
     file: open-states.mjs
     class: generic
@@ -806,6 +872,34 @@ jobs:
     file: open-states.mjs
     class: generic
     checks: every opened state (menus, drawers, dialogs) passes the detectors, shard 3/4
+    routes: ROUTES
+  - job: popover-layout-0
+    file: popover-layout.mjs
+    class: generic
+    checks: >-
+      every menu, dropdown and popover opened at 390, 1280 and 1440 in light and dark keeps its text apart, inside its
+      row and uncut by its box or the viewport (maintainer finding 2026-12-24, the User menu), shard 0/4
+    routes: ROUTES
+  - job: popover-layout-1
+    file: popover-layout.mjs
+    class: generic
+    checks: >-
+      every menu, dropdown and popover opened at 390, 1280 and 1440 in light and dark keeps its text apart, inside its
+      row and uncut by its box or the viewport (maintainer finding 2026-12-24, the User menu), shard 1/4
+    routes: ROUTES
+  - job: popover-layout-2
+    file: popover-layout.mjs
+    class: generic
+    checks: >-
+      every menu, dropdown and popover opened at 390, 1280 and 1440 in light and dark keeps its text apart, inside its
+      row and uncut by its box or the viewport (maintainer finding 2026-12-24, the User menu), shard 2/4
+    routes: ROUTES
+  - job: popover-layout-3
+    file: popover-layout.mjs
+    class: generic
+    checks: >-
+      every menu, dropdown and popover opened at 390, 1280 and 1440 in light and dark keeps its text apart, inside its
+      row and uncut by its box or the viewport (maintainer finding 2026-12-24, the User menu), shard 3/4
     routes: ROUTES
   - job: route-rules-dark1440
     file: route-rules.mjs

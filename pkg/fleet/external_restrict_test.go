@@ -54,14 +54,14 @@ func TestRestrictHidesExternalOnlyHiddenConsumers(t *testing.T) {
 		t.Fatal("an external only a hidden service declares is not found")
 	}
 	ov := r.Overview().Summary
-	if ov.Externals != 1 || ov.HiddenExternals != 1 {
-		t.Errorf("overview externals = %d hidden %d", ov.Externals, ov.HiddenExternals)
+	if n := externalCount(r); n != 1 || ov.HiddenExternals != 1 {
+		t.Errorf("externals = %d hidden %d", n, ov.HiddenExternals)
 	}
 	l, err := r.Entities(EntityFilter{Kinds: []EntityKind{KindExternal}})
 	if err != nil || l.Total != 1 || l.Hidden != 1 || l.Entities[0].Key != "stripe" {
 		t.Fatalf("list = %+v, %v", l, err)
 	}
-	if q.Overview().Summary.Externals != 2 {
+	if externalCount(q) != 2 {
 		t.Error("the unrestricted view keeps both")
 	}
 	// Restricting twice keeps the count.
@@ -89,7 +89,7 @@ func TestRestrictExternalCountsHiddenConsumers(t *testing.T) {
 		}
 	}
 	l, _ := q.Restrict(anyCluster(shopView), anyClusterKind(nil)).Entities(EntityFilter{Kinds: []EntityKind{KindExternal}})
-	if row := l.Entities[0]; row.Consumers != 1 || row.HiddenConsumers != 0 {
+	if row := l.Entities[0]; row.Consumers != 1 || row.HiddenConsumers != nil {
 		t.Fatalf("restricted list row = %+v", row)
 	}
 }
@@ -231,7 +231,7 @@ func TestExplainExternalSaysWhatItLeavesOut(t *testing.T) {
 			declared++
 		}
 	}
-	want := "50 of 55 consumers (55 sources) are listed; 5 more are not, and 1 consumers are hidden by your permissions; pacto fleet get counts them"
+	want := "50 of 55 consumers (55 sources) are listed; 5 more are not, and 1 consumer are hidden by your permissions; pacto fleet get counts them"
 	if declared != MaxExternalSources || len(truncated) != 1 || truncated[0] != want {
 		t.Fatalf("declared %d, truncated %q", declared, truncated)
 	}

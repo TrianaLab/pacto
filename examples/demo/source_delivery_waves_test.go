@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -21,10 +22,18 @@ func TestWavesAndBudgetHolds(t *testing.T) {
 	}
 	held := heldOperations(t, d)
 	w, b := held[wavesRegions[1]+"/"+wavesService], held["prod/"+budgetService]
-	if w == nil || w.Status.Phase != delivery.PhasePending || w.Status.Plan.Waves == nil || w.Status.Verdicts[0].Gate != delivery.GateWaves {
+	gate := func(o *delivery.OperationObject, g string) delivery.Verdict {
+		i := slices.IndexFunc(o.Status.Verdicts, func(v delivery.Verdict) bool { return v.Gate == g })
+		if i < 0 {
+			return delivery.Verdict{}
+		}
+		return o.Status.Verdicts[i]
+	}
+	// the promoter's plan (delivery.PlanFor) waits on the earlier wave and holds on the budget, never the demo
+	if w == nil || w.Status.Phase != delivery.PhasePending || w.Status.Plan.Waves == nil || gate(w, delivery.GateWaves).Citation["code"] != "WavePending" {
 		t.Fatalf("waves hold: %+v", w)
 	}
-	if b == nil || b.Status.Plan.ErrorBudget == nil || *b.Status.Plan.ErrorBudget.Remaining != budgetLeft || b.Status.Verdicts[0].Gate != delivery.GateErrorBudget || b.Status.Verdicts[0].Result != delivery.Fail {
+	if b == nil || b.Status.Phase != delivery.PhaseHeld || b.Status.Plan.ErrorBudget == nil || *b.Status.Plan.ErrorBudget.Remaining != budgetLeft || gate(b, delivery.GateErrorBudget).Result != delivery.Fail {
 		t.Fatalf("budget hold: %+v", b)
 	}
 	st := d.stage(wavesRegions[1], wavesService)

@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // agentContextURI serves the agent context of the server that reads it.
@@ -39,14 +40,14 @@ var toolFamilies = []toolFamily{
 		[]string{"pacto_block_list", "pacto_block_get", "pacto_block_check", "pacto_block_plan", "pacto_block_publish", "pacto_block_test", "pacto_block_drafts", "pacto_block_withdraw"}},
 	{"Fleet reads", "read the operational graph and change nothing",
 		[]string{"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_explain", "pacto_fleet_attention", "pacto_fleet_search", "pacto_fleet_get",
-			"pacto_fleet_status", "pacto_fleet_overview", "pacto_fleet_map", "pacto_fleet_neighborhood", "pacto_fleet_graph", "pacto_fleet_versions", "pacto_fleet_affected", "pacto_fleet_cost",
+			"pacto_fleet_status", "pacto_fleet_facts", "pacto_fleet_overview", "pacto_fleet_map", "pacto_fleet_neighborhood", "pacto_fleet_graph", "pacto_fleet_versions", "pacto_fleet_affected", "pacto_fleet_cost",
 			"pacto_fleet_revision_document", "pacto_fleet_clusters", "pacto_fleet_audit", "pacto_impact", "pacto_stats", "pacto_export"}},
 	{"Delivery", "read where each Stage stands, plan an operation and propose it; you never approve",
 		[]string{"pacto_delivery_status", "pacto_delivery_environments", "pacto_delivery_candidates", "pacto_delivery_operation_types",
 			"pacto_delivery_operation_plan", "pacto_delivery_operation_propose", "pacto_delivery_get", "pacto_delivery_explain", "pacto_delivery_cancel",
 			"pacto_delivery_undo_plan", "pacto_delivery_history", "pacto_delivery_blame", "pacto_delivery_logs", "pacto_delivery_lifecycle", "pacto_delivery_record_get",
 			"pacto_delivery_record_verify", "pacto_delivery_caller", "pacto_delivery_inbox", "pacto_delivery_autonomy", "pacto_delivery_published",
-			"pacto_delivery_refusals", "pacto_delivery_trust"}},
+			"pacto_delivery_refusals", "pacto_delivery_steps", "pacto_delivery_trust"}},
 	{"Catalog", "read one revision of a discovered catalog by its full identity", []string{"pacto_catalog_revision"}},
 	{"This server", "what this server serves to you, a report on a tool or prompt that failed you and, on a bundle server, that bundle's own domain skills",
 		[]string{"pacto_capabilities", "pacto_feedback", "pacto_skill"}},
@@ -62,7 +63,18 @@ var toolModes = map[string]string{
 	"pacto_block_drafts":   "--registry <registry>",
 	"pacto_block_withdraw": "--registry <registry>",
 	"pacto_skill":          "<bundle-ref>",
+	// Served only beside the source each reads (unified audit W25): the
+	// Audit log reads the repositories --oci names, the members the hub's
+	// clusterjoins the detected installation holds.
+	"pacto_fleet_audit":    auditMode,
+	"pacto_fleet_clusters": clustersMode,
 }
+
+// The pacto mcp flags that serve the Audit log and the member clusters.
+const (
+	auditMode    = "--fleet --oci <repository>"
+	clustersMode = "--fleet --k8s --detected k8s:<namespace>/<release>"
+)
 
 // ownServers are the servers of their own (--publish, --root) and the
 // families each serves beside its own, so "every pacto mcp over stdio"
@@ -136,19 +148,25 @@ func ServedOver(transport string, withFleet, withDelivery bool) (func(string) bo
 		return nil, fmt.Errorf("--for is stdio or http, not %q", transport)
 	}
 	http := transport == "http"
-	return func(name string) bool {
-		switch {
-		case http && slices.Contains(remoteOnlyAbsent, name), slices.Contains(separateServers, name):
-			return false
-		case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
-			return http && withFleet
-		case strings.HasPrefix(name, "pacto_delivery_") || name == flowStagesURI:
-			return withDelivery
-		case inFamily("Fleet reads", name) || name == flowAttentionURI || name == flowOfferingsURI || strings.HasPrefix(name, changesURI):
-			return withFleet
-		}
-		return true
-	}, nil
+	return func(name string) bool { return servedTool(name, http, withFleet, withDelivery) }, nil
+}
+
+// servedTool reports whether a server over http (or stdio), with --fleet and
+// --delivery as given, lists tool or resource name.
+func servedTool(name string, http, withFleet, withDelivery bool) bool {
+	switch {
+	case http && slices.Contains(remoteOnlyAbsent, name), slices.Contains(separateServers, name):
+		return false
+	case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
+		return http && withFleet
+	case name == "pacto_fleet_audit" || name == "pacto_fleet_clusters":
+		return false // --fleet alone serves neither: see toolModes
+	case strings.HasPrefix(name, "pacto_delivery_") || name == flowStagesURI:
+		return withDelivery
+	case inFamily("Fleet reads", name) || name == flowAttentionURI || name == flowOfferingsURI || strings.HasPrefix(name, changesURI):
+		return withFleet
+	}
+	return true
 }
 
 // inFamily reports whether tool name is in the tool family named family.
@@ -166,7 +184,7 @@ func AgentContext(s func(string) bool) string {
 	b.WriteString(agentContextIntro)
 	writeRules(&b)
 	writeToolFamilies(&b, s)
-	writeTasks(&b)
+	writeTasks(&b, s)
 	writeBlockKinds(&b, s)
 	writePrompts(&b, s)
 	writeResources(&b, s)
@@ -227,7 +245,7 @@ tools a platform already runs, in three steps:
 - Unknown is never positive. When an answer's completeness is partial, a
   missing result is unknown, never absent.
 - Cite asOf, snapshotId and completeness when you answer.
-- Operate through Pacto; use the cluster directly only for break-glass.
+- Operate through Pacto; use the cluster directly only under emergency access.
 `
 
 func writeToolFamilies(b *strings.Builder, s func(string) bool) {
@@ -250,12 +268,16 @@ func writeToolFamilies(b *strings.Builder, s func(string) bool) {
 
 // writeTasks lists every builder task with its tool call and its CLI
 // command, from the one task registry (cold test 9, B7).
-func writeTasks(b *strings.Builder) {
+func writeTasks(b *strings.Builder, s func(string) bool) {
 	b.WriteString("\n## What you can build\n\n" + block.TaskIndexIntro + "\n\n")
 	for _, t := range block.Tasks() {
-		fmt.Fprintf(b, "- %s (%s): %s. CLI: %s\n", t.Name, block.LevelName(t.Level), t.MCP, t.CLI)
-		if t.Caveat != "" {
-			fmt.Fprintf(b, "  Note: %s.\n", t.Caveat)
+		name := t.Name
+		if !s(t.Tool) {
+			name += notServedHere // as pacto_capabilities marks it servedHere false (unified audit R5-38)
+		}
+		fmt.Fprintf(b, "- %s (%s): %s. CLI: %s\n", name, block.LevelName(t.Level), t.MCP, t.CLI)
+		if c := t.CaveatFor(true); c != "" {
+			fmt.Fprintf(b, "  Note: %s.\n", c)
 		}
 	}
 }
@@ -303,11 +325,11 @@ func writeResources(b *strings.Builder, s func(string) bool) {
 func writeBudgets(b *strings.Builder) {
 	d := fleet.Budgets().Defaults
 	fmt.Fprintf(b, "\n## Small answers\n\n"+
-		"- Every read answers summary first within %d bytes (%s); detail full raises the cap to %d bytes and still pages.\n"+
+		"- Every read answers summary first within %s (%s); detail full raises the cap to %s and still pages.\n"+
 		"- An answer that hits its cap carries capped, whose rest names the call that returns the rest.\n"+
 		"- Every list pages with cursor and page_size in a stable order: a fleet list at most %d per page (default %d), pacto_block_list at most %d; "+
 		"pass nextCursor with the same arguments. A cursor whose snapshot is gone is refused with %s: start again without it.\n",
-		d.AnswerBytes, d.AnswerBytesMeasures, d.FullAnswerBytes, d.MaxPageSize, d.PageSize, block.MaxListPage, refusal.CursorExpired)
+		words.Count(d.AnswerBytes, "byte", "bytes"), d.AnswerBytesMeasures, words.Count(d.FullAnswerBytes, "byte", "bytes"), d.MaxPageSize, d.PageSize, block.MaxListPage, refusal.CursorExpired)
 }
 
 const agentContextWrites = `

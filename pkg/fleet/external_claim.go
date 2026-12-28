@@ -7,7 +7,9 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v5/pkg/externalid"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // routedToApprovers is how an unclaimed external system is routed: a fixed
@@ -71,10 +73,6 @@ func linkExternalClaims(snap *FleetSnapshot) {
 	}
 }
 
-// externalOwnerPrefix marks an owner team that is an external system's
-// vendor: owner.team external/stripe names Stripe itself.
-const externalOwnerPrefix = "external/"
-
 // linkExternalVendors links each external system to the contract whose
 // owner is its vendor (owner.team external/<identity>, matched by identity
 // or catalog alias), the first such service by key. The link names who runs the system; it is no claim and routes
@@ -92,7 +90,7 @@ func linkExternalVendors(snap *FleetSnapshot) {
 	for _, rk := range slices.Sorted(maps.Keys(snap.Revisions)) {
 		r := snap.Revisions[rk]
 		team := revisionClaim(snap, r).Team
-		id, ok := strings.CutPrefix(team, externalOwnerPrefix)
+		id, ok := contract.ExternalVendorID(team)
 		if rec := byID[id]; ok && rec != nil && (rec.Vendor == nil || r.ServiceKey < rec.Vendor.Service) {
 			rec.Vendor = &ExternalVendor{Owner: team, Service: r.ServiceKey}
 		}
@@ -262,7 +260,7 @@ func (q *Query) unownedExternalAttention() []AttentionItem {
 		if n == 0 || rec.Class == ClassOtherEgress || !rec.unowned() {
 			continue
 		}
-		label := rec.Label + ": " + strconv.Itoa(n) + " services use it"
+		label := rec.Label + ": " + words.Count(n, "service", "services") + " use it"
 		if n == 1 {
 			label = rec.Label + ": 1 service uses it"
 		}
@@ -284,10 +282,14 @@ func (q *Query) unownedExternalAttention() []AttentionItem {
 // hidden claimer invites no second claim, and a visible one is claimed
 // again under its own name. Incomplete sources make no claim unknown.
 func (q *Query) unownedWhy(k ExternalKey, rec *ExternalRecord) (reason, step string, action *NextAction) {
+	// a claim continues the contract that already stands for the system (its vendor's): one entity, one name
 	id, name := string(k), ""
+	if svc := q.snap.Standing(k); svc != nil {
+		name = svc.Name
+	}
 	switch c := rec.Claim; {
 	case rec.Claimants > 1:
-		return strconv.Itoa(rec.Claimants) + " services claim it, so no claim counts", claimantsStep, nil
+		return words.Count(rec.Claimants, "service", "services") + " claim it, so no claim counts", claimantsStep, nil
 	case c == nil:
 		reason = "no declared contract claims it"
 		if q.sourcesIncomplete() {
@@ -331,7 +333,7 @@ func consumerWords(rec *ExternalRecord) string {
 func claimReason(rec *ExternalRecord, incomplete bool) Reason {
 	switch c := rec.Claim; {
 	case rec.Claimants > 1:
-		return Reason{Code: ReasonExternalUnclaimed, Message: "Claimed by " + strconv.Itoa(rec.Claimants) + " services, so no claim counts until all but one are retracted"}
+		return Reason{Code: ReasonExternalUnclaimed, Message: "Claimed by " + words.Count(rec.Claimants, "service", "services") + ", so no claim counts until all but one are retracted"}
 	case c == nil && incomplete:
 		return Reason{Code: ReasonExternalUnclaimed, Message: "No claim was read, and some sources are incomplete, so it may be claimed: " + routedToApprovers}
 	case c == nil:
@@ -341,4 +343,132 @@ func claimReason(rec *ExternalRecord, incomplete bool) Reason {
 	default:
 		return Reason{Code: ReasonExternalClaimed, Message: "Claimed by " + string(c.Service) + " " + c.Version + " (claim established by " + c.By + " at " + c.DeclaredVersion + ")"}
 	}
+}
+
+// aliasServices are the services that stand for rec: the contracts named by
+// the identity or an alias of the catalog entry that classifies it
+// (stripe-api is Stripe; never an offering,
+// interface or golden path of the platform's own), its vendor's
+// contract (any revision whose owner is external/<identity>, so an older
+// revision still resolves to it) and the contract that claims it, each with
+// how it joins. Every surface that lists who calls rec reads them through
+// [joinAliasDependents] and [Query.ExternalCallers], never on its own.
+func aliasServices(snap *FleetSnapshot, rec *ExternalRecord) map[ServiceKey]string {
+	out := map[ServiceKey]string{}
+	for k, s := range snap.Services {
+		if m := standsFor(rec, s); m != "" {
+			out[k] = m
+		}
+	}
+	return out
+}
+
+// standsFor is how s stands for rec (see [aliasServices]), empty when it does not.
+func standsFor(rec *ExternalRecord, s *ServiceRecord) string {
+	switch {
+	case s.Inferred():
+		return ""
+	case s.Key == vendorService(rec) || s.Key == claimService(rec):
+		return externalcatalog.MatchIdentity
+	case s.Offering != "" || s.Canonical != "" || s.Template:
+		return "" // the platform's own offering, interface or golden path is never an outside system, whatever its name
+	case rec.Catalog == nil:
+		// An unclassified identity is only a name a consumer's dependency
+		// declares, which any producer picks: it never marks a service of
+		// that name as the outside system (sec-c SEC-C3-SUPPLY-01). The
+		// service claims it or its vendor publishes it, as above.
+		return ""
+	case s.Name == string(rec.Key):
+		return externalcatalog.MatchIdentity
+	case slices.Contains(rec.Aliases, s.Name):
+		return externalcatalog.MatchCatalogAlias
+	}
+	return ""
+}
+
+// markExternalServices marks every service that stands for an outside
+// system (see [aliasServices]) with that system's key, the first by key when
+// it stands for several. A marked service is the outside system alone
+// ([ServiceRecord.listed]): no service population lists it, and its owner is
+// the system's one owner record ([ExternalRecord.Owner]), so a claim,
+// which publishes the claimer's contract, never adds an owned service.
+func markExternalServices(snap *FleetSnapshot) {
+	for _, k := range slices.Sorted(maps.Keys(snap.Externals)) {
+		for svc := range aliasServices(snap, snap.Externals[k]) {
+			if s := snap.Services[svc]; s.External == "" {
+				s.External = k
+			}
+		}
+	}
+}
+
+// Owner is the one owner record of an outside system: the owner key (team:<name> or dri:<name>) of
+// the service whose claim counts, "" while nobody owns it (unclaimed, claimed
+// by more than one service, or claimed by a service with no verified or a
+// contested owner). Its vendor runs it and is no owner. Every surface that
+// names who owns an outside system, or a contract that stands for one, reads
+// it here.
+func (r *ExternalRecord) Owner() string {
+	if r == nil || r.Claim == nil {
+		return ""
+	}
+	return r.Claim.OwnerKey
+}
+
+func vendorService(rec *ExternalRecord) ServiceKey {
+	if rec.Vendor == nil {
+		return ""
+	}
+	return rec.Vendor.Service
+}
+
+func claimService(rec *ExternalRecord) ServiceKey {
+	if rec.Claim == nil {
+		return ""
+	}
+	return rec.Claim.Service
+}
+
+// joinAliasDependents counts the declared dependents of every service that
+// stands for an external system (see [aliasServices]) as that system's
+// consumers, each a contract source with declared provenance: one caller
+// list unions what contracts declare with what sources observe or infer
+// (audit R13-09: Stripe listed its inferred callers while stripe-api listed
+// payments-service).
+func joinAliasDependents(snap *FleetSnapshot) {
+	for _, k := range slices.Sorted(maps.Keys(snap.Externals)) {
+		rec := snap.Externals[k]
+		for svc, match := range aliasServices(snap, rec) {
+			for _, from := range snap.reverseDeps[svc] {
+				if from == svc || snap.Services[from] == nil || snap.Services[from].Template {
+					continue
+				}
+				src := aliasDependentSource(snap, from, svc, match)
+				if slices.ContainsFunc(rec.Sources, func(s ExternalSource) bool { return s.Service == from && s.Index == src.Index }) {
+					continue
+				}
+				rec.declarations[from]++
+				rec.Sources = append(rec.Sources, src)
+			}
+		}
+	}
+}
+
+// aliasDependentSource is the contract source from's declared dependency on
+// svc stands for: the newest declared relationship's revision, dependency and
+// required flag, and the dependency's index in that revision's contract.
+func aliasDependentSource(snap *FleetSnapshot, from, svc ServiceKey, match string) ExternalSource {
+	src := ExternalSource{Kind: ExternalSourceContract, Service: from, Dependency: snap.Services[svc].Name,
+		Provenance: ProvenanceDeclared, Match: match}
+	for i := range snap.Relationships {
+		rel := &snap.Relationships[i]
+		if rel.FromService == from && rel.ToService == svc && rel.Provenance == ProvenanceDeclared && !rel.tried &&
+			(src.Revision == "" || LessRevisionChrono(snap.Revisions[src.Revision], snap.Revisions[rel.FromRevision])) {
+			src.Revision, src.Dependency, src.Required = rel.FromRevision, rel.To, rel.Required
+		}
+	}
+	if r := snap.Revisions[src.Revision]; r != nil && r.Contract != nil {
+		src.Index = slices.IndexFunc(r.Contract.Dependencies, func(d contract.Dependency) bool { return d.Name == src.Dependency })
+	}
+	return src
 }

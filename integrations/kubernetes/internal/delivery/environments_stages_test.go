@@ -311,7 +311,7 @@ func TestManagedStageWriteFailures(t *testing.T) {
 	t.Cleanup(func() { maxManagedObjects = saved })
 	maxManagedObjects = 1
 	v := pe.pass(t)
-	if r := rowOf(t, pe.rows(t), "payments", "production"); !strings.HasPrefix(r.Reason, "Pacto keeps at most 1 objects") ||
+	if r := rowOf(t, pe.rows(t), "payments", "production"); !strings.HasPrefix(r.Reason, "Pacto keeps at most 1 object") ||
 		!strings.Contains(v.CompletenessReason, "the private state is full") {
 		t.Fatalf("production %+v view %+v", r, v)
 	}

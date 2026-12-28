@@ -12,9 +12,11 @@ import (
 
 // restrictGoldenID is the snapshot id of twoClusterFleet restricted by
 // goldenVisible and goldenWorkloads, recorded on the code before Restrict read
-// clusters (re-recorded when source states began naming their cluster): a
-// predicate that ignores the cluster gives the same view.
-const restrictGoldenID = "sha256:1b34c99c3b80a3f0aaa20688273017a92b211eb9da501fcfb91ded6b89b04a73"
+// clusters (re-recorded when source states began naming their cluster, and
+// when an unreadable namespace's limitation began serving its namespace as a
+// field, R15-fields, and when every hidden count began being served, 0
+// included): a predicate that ignores the cluster gives the same view.
+const restrictGoldenID = "sha256:a7edbddb6be54c1bb3ea60c9e0706d748aa0413dfdbc3d0fcc91c4c24d65daa0"
 
 func goldenVisible(ns string) bool        { return ns != "shop" && ns != "" }
 func goldenWorkloads(ns, _ string) bool   { return ns == "prod" }

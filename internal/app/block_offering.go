@@ -34,7 +34,7 @@ type offeringPlanner struct{ s *Service }
 // draft publishes first (a wrapped draft composes its own objects, so no
 // adapter binds it).
 func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
-	if editsOfferingContract(c) || c.Start == nil && c.Action == block.ActionRetire { // an offering is a service contract: an edit or a retire is its next version
+	if editsOnlyContractFields(c) || c.Start == nil && c.Action == block.ActionRetire { // an offering is a service contract: an edit or a retire is its next version
 		return planLifecycle(ctx, pl.s, c)
 	}
 	if c.Edit != nil && len(c.Edit.Set) > 0 && c.Start != nil {
@@ -49,7 +49,11 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 		p.Files = files
 		return p, err
 	case "wrap":
-		return planWrap(c)
+		p, err := planWrap(c)
+		if err == nil {
+			err = firstOfferingOwner(ctx, pl.s, c, p.Name)
+		}
+		return p, err
 	case "catalog":
 		return catalogPlanner(pl).Plan(ctx, c)
 	case "import":
@@ -65,7 +69,10 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 // Publish writes an accepted offering as the declare engine does, and a
 // wrapped draft, planned again, as every new block publishes.
 func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	if editsOfferingContract(p.Change) || p.Change.Start == nil && p.Change.Action == block.ActionRetire {
+	if editsOnlyContractFields(p.Change) {
+		return publishContractEdit(ctx, pl.s, p, a)
+	}
+	if p.Change.Start == nil && p.Change.Action == block.ActionRetire {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
 	}
 	switch p.Change.Start.Name() {
@@ -89,10 +96,10 @@ func (pl offeringPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 	return block.Ref{}, block.NoStart(p.Change)
 }
 
-// editsOfferingContract says c sets only the paths every published
+// editsOnlyContractFields says c sets only the paths every published
 // contract's next version takes (its summary and owner); any other set path
 // changes the offering's binding.
-func editsOfferingContract(c block.Change) bool {
+func editsOnlyContractFields(c block.Change) bool {
 	if !editsContract(c) {
 		return false
 	}
@@ -102,6 +109,28 @@ func editsOfferingContract(c block.Change) bool {
 		}
 	}
 	return true
+}
+
+// firstOfferingOwner refuses c, a change that drafts the offering name
+// whose contract names c's owner alone (a wrapped draft), when it names
+// none and the registry holds no version of name: a first version names
+// the team that owns it (block.OwnerRequiredFirst). A plan that cannot tell
+// whether it is the first (no registry is named, or the registry does not
+// read) does not invent the refusal: its publish names the registry and
+// reads it, refusing NoRegistry or RegistryUnreadable there, and the kernel
+// plans the change again before any publish, so a first version is never
+// written without its owner. A catalog or an import copies a publisher's
+// signed bytes, its owner theirs, so neither starts here; an inferred
+// offering's first acceptance is the declare engine's (OwnerRequired).
+func firstOfferingOwner(ctx context.Context, s *Service, c block.Change, name string) error {
+	repo := subjectRepo(block.Change{Name: name, Registry: c.Registry}, BlockCallerOf(ctx).Declare.Registry)
+	if c.Owner != "" || repo == "" {
+		return nil
+	}
+	if head, err := (blockRegistry{s}).Head(ctx, repo); err != nil || head != "" {
+		return nil
+	}
+	return block.OwnerRequiredFirst(name, "offered")
 }
 
 // observedProducer is the producers file of an offering accepted from an
@@ -115,10 +144,9 @@ func observedProducer(name, detection string) []byte {
 // names from the contribution its inferred start pins, at c's version and
 // owner.
 func offeringRequest(ctx context.Context, c block.Change) DeclareRequest {
-	req := BlockCallerOf(ctx).Declare
+	req := changeRequest(ctx, c)
 	req.Service, req.From = fleet.OfferingSubjectPrefix+c.Name, contract.OCIScheme+c.Start.Inferred.String()
-	req.Registry, req.Version, req.Owner = cmp.Or(c.Registry, req.Registry), cmp.Or(c.Version, req.Version), cmp.Or(c.Owner, req.Owner)
-	req.OnBehalfOf = cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
+	req.Version = cmp.Or(c.Version, req.Version)
 	return req
 }
 
@@ -134,7 +162,7 @@ func planWrap(c block.Change) (block.Plan, error) {
 		choices[i] = wrapgen.Choice{Path: x.Path, Tier: x.Tier, Minimum: x.Minimum, Maximum: x.Maximum, Enum: x.Enum, Sensitive: x.Sensitive}
 	}
 	d, findings := wrapgen.Generate(wrapgen.Source{Kind: w.Kind, Name: w.Name, Namespace: w.Namespace, Chart: w.Chart, ChartVersion: w.ChartVersion,
-		Repository: w.Repository, Values: w.Values, Objects: w.Objects}, choices)
+		Repository: w.Repository, Values: w.Values, Objects: w.Objects, Owner: c.Owner}, choices)
 	p := block.Plan{Name: cmp.Or(c.Name, w.Name)}
 	for _, f := range findings {
 		p.Refusals = append(p.Refusals, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Path, f.Message))

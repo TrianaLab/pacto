@@ -197,7 +197,7 @@ func TestCLIJSONNextActionHasNoTool(t *testing.T) {
 	for name, print := range map[string]func(*cobra.Command) error{
 		"attention": func(c *cobra.Command) error { return printFleetAttention(c, att, "json") },
 		"entity":    func(c *cobra.Command) error { return printFleetEntity(c, inferredDetail(t, q), "json") },
-		"overview":  func(c *cobra.Command) error { return printFleetOverview(c, q.Overview(), "json") },
+		"overview":  func(c *cobra.Command) error { return printFleetOverview(c, q, "json") },
 	} {
 		out := printed(t, print)
 		expect(t, strings.Contains(out, `"nextAction"`) && strings.Contains(out, `"cli": "pacto block plan service --start workload:billing --namespace shop"`), "%s lacks the action:\n%s", name, out)
@@ -205,4 +205,11 @@ func TestCLIJSONNextActionHasNoTool(t *testing.T) {
 	}
 	out := printed(t, func(c *cobra.Command) error { return printFleetEntity(c, inferredDetail(t, q), "text") })
 	expect(t, strings.Contains(out, "\nNext: pacto block plan service --start workload:billing --namespace shop\n"), "entity text lacks the command:\n%s", out)
+}
+
+// TestFleetAttentionPrintsFixRange (R15-fields): the CLI names the range the dashboard's Fix writes, the served FixRange.
+func TestFleetAttentionPrintsFixRange(t *testing.T) {
+	res := &fleet.AttentionList{Count: 1, Total: 1, Items: []fleet.AttentionItem{{Severity: "error", Category: "lifecycle", Label: "app uses pg", FixRange: "^16.0.0 || ^17.0.0"}}}
+	out := printed(t, func(c *cobra.Command) error { return printFleetAttention(c, res, "text") })
+	expect(t, strings.Contains(out, " (fix range: ^16.0.0 || ^17.0.0)\n"), "attention lacks the fix range:\n%s", out)
 }

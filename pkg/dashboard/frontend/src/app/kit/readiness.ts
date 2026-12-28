@@ -1,20 +1,24 @@
 // The one publish-readiness verdict (cold test 5, rule a): every review that says whether a change is ready to publish
 // says it through readiness(), so a ready verdict never sits beside a warning or a problem.
-// A finding (check) is what Pacto would flag: block when the change cannot work as drawn (a problem), else a warning.
-// next: something that only happens after publishing (deliver the version): listed as a next step, never a finding,
-// so it never lowers the verdict.
-// run: the finding's own action (cold test 17 M3), drawn as a button labelled act wherever the finding is listed
-export type Check = { code: string; text: string; fix?: string; block?: boolean; href?: string; act?: string; next?: boolean; run?: () => void };
-export type Readiness = { state: 'blocked' | 'warn' | 'ok'; text: string; findings: Check[]; next: Check[] };
+// A finding is what Pacto would flag after publishing: a warning the server answered (data/served.ts Finding, R15-fields),
+// never one a page computes: the type takes nothing else (readiness.typetest.ts). What stops a publish is the plan's
+// refusal alone (refused, the server's answer), so a finding carries no stop of its own.
+// A step is something that only happens after publishing (deliver the version): listed as a next step, never a finding,
+// so it never lowers the verdict; it carries no code a server owns and judges nothing.
+// run: the item's own action (cold test 17 M3), drawn as a button labelled act wherever it is listed
+import type { Finding } from '../data/served.ts';
+export type { Finding } from '../data/served.ts';
+export type Step = { code: string; text: string; fix?: string; href?: string; act?: string; run?: () => void };
+export type Readiness = { state: 'blocked' | 'warn' | 'ok'; text: string; findings: Finding[]; next: Step[] };
 
-// errs: the refusals the plan answered, each a problem
-export function readiness(checks: readonly Check[], errs = 0): Readiness {
-  const once = checks.filter((x, i) => checks.findIndex((y) => y.text === x.text) === i);
-  const findings = once.filter((x) => !x.next).sort((a, b) => Number(!!b.block) - Number(!!a.block));
-  const stops = errs + findings.filter((x) => x.block).length, warns = findings.length;
-  const state = stops ? 'blocked' : warns ? 'warn' : 'ok';
-  const text = stops ? `Not ready to publish: fix ${stops > 1 ? `these ${stops} problems` : 'this problem'} first.`
-    : warns ? `You can publish, but read ${warns > 1 ? `these ${warns} warnings` : 'this warning'} first.`
+// refused: the plan answered a refusal, a problem. The verdict words no figure of its own (convergence round 4, item 15,
+// R11-06): the findings are listed under it, each once, so it names them ("these problems") and never counts them here.
+export function readiness(findings: readonly Finding[], refused = false, next: readonly Step[] = []): Readiness {
+  const once = <T extends { text: string }>(xs: readonly T[]) => xs.filter((x, i) => xs.findIndex((y) => y.text === x.text) === i);
+  const f = once(findings);
+  const state = refused ? 'blocked' : f.length ? 'warn' : 'ok';
+  const text = state === 'blocked' ? 'Not ready to publish: fix the problems listed here first.'
+    : state === 'warn' ? 'You can publish, but read the warnings listed here first.'
     : 'Ready to publish: Pacto checked the change and found no problem.';
-  return { state, text, findings, next: once.filter((x) => x.next) };
+  return { state, text, findings: f, next: once(next) };
 }

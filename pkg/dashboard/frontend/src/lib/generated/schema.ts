@@ -304,6 +304,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/block/host-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest a certificate's host
+         * @description The host a certificate on a block suggests (pkg/prereq CertHost): for an issuer trusted only inside the platform, the name the app reaches the block by inside the cluster; else the block under the first allowed domain named outright, under the service by the host rule, or alone when the certificate is on the service itself. Empty when neither holds. The plan judges the host it is given by the one host rule. Writes nothing.
+         */
+        get: operations["block-host-suggestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/block/list": {
         parameters: {
             query?: never;
@@ -613,7 +633,7 @@ export interface paths {
         };
         /**
          * Who delivery says I am
-         * @description The caller as the API server names them, their actor class (human, agent, break-glass or controller) and how it was decided, when they last logged in, whether a question that names no team has nobody who may answer it and whether owner teams narrow who may answer.
+         * @description The caller as the API server names them, their actor class (human, agent, emergency access, read as "break-glass", or controller) and how it was decided, when they last logged in, whether a question that names no team has nobody who may answer it and whether owner teams narrow who may answer.
          */
         get: operations["delivery-caller"];
         put?: never;
@@ -693,7 +713,7 @@ export interface paths {
         };
         /**
          * What waits on me
-         * @description Held operations whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, is in a team the question names (break-glass also gets those that name no team), with the decision asked and the affected services; a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services (every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them.
+         * @description Held operations whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, is in a team the question names (emergency access also gets those that name no team), with the decision asked and the affected services; a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services (every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them.
          */
         get: operations["delivery-inbox"];
         put?: never;
@@ -948,6 +968,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/delivery/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The path to production, evaluated
+         * @description Per Stage of a service (or the Stage of one change): the gates on the step into it with each one's result for the change on it, what holds the step (paused or frozen), the approvals recorded, its waves, its place on the ladder and whether Approve is offered. A paused or frozen step never offers Approve; a recorded approval reads passed.
+         */
+        get: operations["delivery-steps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/delivery/trust": {
         parameters: {
             query?: never;
@@ -1008,6 +1048,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Figures by key and scope
+         * @description Answers each named fact (pkg/facts): the rows it counts, their total, its unit, the scope, window and environment it was taken over and asOf. Every figure the dashboard shows reads one, and pacto fleet facts and pacto_fleet_facts answer the same function, so a heading, a badge, a drill, the CLI and MCP agree. A metric with no run records read is known false: unknown, never 0.
+         */
+        get: operations["get-facts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check one value by a field rule
+         * @description Judges one value by the field rule every write applies to it (a name, a reason, a version, a reference): its refusal with its code, or none. An entity is judged against what Pacto reads of its kind, and answers none when Pacto cannot read them. Writes nothing.
+         */
+        post: operations["field-check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the field rules' bounds
+         * @description The bounds every field rule states (a name's shape and length, a reason's length, how far ahead an exception expires) and the label each source type's schema gives its fields. Writes nothing.
+         */
+        get: operations["field-rules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/accept": {
         parameters: {
             query?: never;
@@ -1057,7 +1157,7 @@ export interface paths {
         };
         /**
          * Revisions a vulnerability affects
-         * @description Lists every revision, in your view, that a vulnerability (matched against signed scans) or a package range (matched against signed SBOMs) affects: where each runs, its owner and the services that depend on it. A revision a trusted VEX statement clears reads notAffected; one with no SBOM, no scan, a stale scan or unsigned evidence reads unknown with its reason, never clear. The summary counts every status before the status filter; a page continues with nextCursor.
+         * @description Lists every revision, in your view, that a vulnerability (matched against signed scans) or a package range (matched against signed SBOMs) affects: where each runs, its owner and the services that depend on it. A revision a trusted VEX statement clears reads notAffected; one with no SBOM, no scan, a stale scan or unsigned evidence reads unknown with its reason, never clear. Each item names what the vulnerability gate of each Stage of its service says of it (gates), the verdict a promote there gets; gatesUnread says why none is named. The summary counts every status before the status filter; a page continues with nextCursor.
          */
         get: operations["fleet-affected"];
         put?: never;
@@ -1137,7 +1237,7 @@ export interface paths {
         };
         /**
          * Download the install of the Pacto chart on every member
-         * @description The Argo CD ApplicationSet (from=argocd) or Flux HelmReleases (from=flux) that install the Pacto chart on every cluster the engine reaches, as pacto cluster install prints them. The values are only registry: set hub.url with pacto cluster install --hub-url. Pacto writes nothing to Git and applies nothing; deleting the files never uninstalls Pacto from a member. Only for a reader who may approve clusterjoins.
+         * @description The Argo CD ApplicationSet (from=argocd) or Flux HelmReleases (from=flux) that install the Pacto chart on every cluster the engine reaches, or the helm install a person runs against one member (from=helm), all three from one record pinned to the same chart version, as pacto cluster install prints them. The values are only registry: set hub.url with pacto cluster install --hub-url. Pacto writes nothing to Git and applies nothing; deleting the files never uninstalls Pacto from a member. Only for a reader who may approve clusterjoins.
          */
         get: operations["get-fleet-clusters-install"];
         put?: never;
@@ -1328,6 +1428,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fleet/gateway-fit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What is read of a shared gateway, and whether it is offered to a service
+         * @description What Pacto read of a shared gateway (pkg/prereq GatewayOf): the hosts its certificates cover and its base domain in each given environment. With a service: whether the gateway is offered to it in those environments, why not in words or empty when it is, and where it would answer through it. A gateway is offered once its certificates cover every address the service would answer at through it, under its base domain in each environment both run in; one whose revision Pacto could not read is not offered yet (pkg/prereq SharedFit).
+         */
+        get: operations["fleet-gateway-fit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fleet/history": {
         parameters: {
             query?: never;
@@ -1504,6 +1624,26 @@ export interface paths {
          * @description The teams a person belongs to, from the same sources as a team, and the changes they made or decided on in the signed delivery records you may read, newest first.
          */
         get: operations["fleet-person"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fleet/prerequisites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prerequisites of a published revision
+         * @description What a published revision's blocks need that Pacto does not make: a DNS record (HostNeedsDnsRecord), the gateway a route goes through running where the service runs (GatewayNotRunning), a gateway certificate that covers a route's address (GatewayCertMissing) and the workload change a certificate on a block the app connects to needs (WorkloadNeedsTls). Each finding carries its words, its owning team, the request to send them and a stable id. The plan of a service change (POST /api/block/plan, pacto_block_plan) answers the same rule as its prerequisites.
+         */
+        get: operations["fleet-prerequisites"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1836,6 +1976,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/refusal-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the words a person reads for each refusal
+         * @description Per refusal code with words of its own, the cause and the next step a person takes in the dashboard, as pacto://refusals serves them over MCP. Writes nothing.
+         */
+        get: operations["refusal-words"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/services": {
         parameters: {
             query?: never;
@@ -2056,6 +2216,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/versions/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Order versions by semver
+         * @description Orders versions by semver precedence, newest first, the order every Pacto read uses, with the range a dependency that pins each accepts. A version that is not semver is left out. Writes nothing.
+         */
+        post: operations["version-order"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -2187,18 +2367,21 @@ export interface components {
             whoMayAccept: string;
         };
         AcceptRefusal: {
+            agent?: string;
             cli: string;
             closest?: string;
             /**
              * @description A code from refusal-catalog/v1, described in docs/refusal-reference.md.
              * @enum {string}
              */
-            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "OfferingClaimsDirectly" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "UseNotAllowed" | "HostsDisagree" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded";
+            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "OfferingClaimsDirectly" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SchemaFileMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "HostHeld" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "UseNotAllowed" | "HostsDisagree" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "StagePaused" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded" | "BlockUndecodable";
             /** @description Kept for compatibility; read cli */
             command: string;
+            configuration?: string;
+            field?: string;
             mcp?: string;
             message: string;
-            next?: components["schemas"]["Refusal.Next"];
+            next?: components["schemas"]["Refusal.Call"];
             path: string;
             subject?: string;
         };
@@ -2315,11 +2498,15 @@ export interface components {
             count: number;
             /** Format: date-time */
             day: string;
+            /** @description Count split by kind of action: pub (published, signed, imported or evidence), ok (approved, promoted or provisioned), warn (waiting, emergency access or changed without a plan), err (refused) or neutral (retired, deleted and every other action); they add up to count */
+            groups: components["schemas"]["Auditlog.Count"][] | null;
         };
         "Auditlog.Count": {
             /** Format: int64 */
             count: number;
             value: string;
+            /** @description An action's value in the words a row reads (auditlog.Words); empty for every other facet */
+            words?: string;
         };
         "Auditlog.Event": {
             /** @description What happened (io.pacto.action) */
@@ -2340,10 +2527,14 @@ export interface components {
             kind: string;
             /** @description The service or block it is about (io.pacto.object) */
             object?: string;
+            /** @description How the operation this event decides ended (io.pacto.outcome), such as Succeeded or Failed; empty when it names none */
+            outcome?: string;
             /** @description Registry host */
             registry: string;
             /** @description Repository inside the registry */
             repository: string;
+            /** @description The run record id this event is the decision of (io.pacto.run): a run opens its own record by this id */
+            run?: string;
             /** @description The digest this referrer refers to; empty for an artifact */
             subject?: string;
             /** @description Tags naming the manifest, the version among them */
@@ -2358,10 +2549,15 @@ export interface components {
              * @enum {string}
              */
             verdict: "verified" | "unsigned" | "invalid" | "untrusted" | "unknown";
+            /** @description The version the event names, from its first tag (VersionOf): a semver version without the action a record's tag appends (0.2.0-refused names 0.2.0), revision N for a declaration tagged <object>-N, empty when it names none */
+            version?: string;
+            /** @description What happened, in the words a row reads (auditlog.Words): the one vocabulary of actions, never a client's */
+            words: string;
         };
         "Auditlog.Facets": {
             actions: components["schemas"]["Auditlog.Count"][] | null;
             actors: components["schemas"]["Auditlog.Count"][] | null;
+            environments: components["schemas"]["Auditlog.Count"][] | null;
             kinds: components["schemas"]["Auditlog.Count"][] | null;
             objects: components["schemas"]["Auditlog.Count"][] | null;
             registries: components["schemas"]["Auditlog.Count"][] | null;
@@ -2371,6 +2567,11 @@ export interface components {
             /** Format: date-time */
             asOf?: string;
             buckets: components["schemas"]["Auditlog.Bucket"][] | null;
+            /**
+             * Format: int64
+             * @description Artifact chains of the events passing every filter, over every page
+             */
+            chains: number;
             /** @enum {string} */
             completeness: "complete" | "partial";
             events: components["schemas"]["Auditlog.Event"][] | null;
@@ -2434,7 +2635,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description Which Stages this page holds */
@@ -2568,7 +2769,7 @@ export interface components {
              * Format: int64
              * @description The uses you may not see, counted and never named
              */
-            hidden?: number;
+            hidden: number;
             /** @description The cursor of the next page; absent on the last one */
             next?: string;
             /** @description What was not read, when completeness is partial */
@@ -2577,7 +2778,7 @@ export interface components {
         "Block.EmptySlot": {
             configuration: string;
             needs: string;
-            next?: components["schemas"]["Refusal.Next"];
+            next?: components["schemas"]["Refusal.Call"];
             path: string;
         };
         "Block.EnvLimits": {
@@ -2604,6 +2805,8 @@ export interface components {
             key: string;
             /** @description Its value after the change, empty when the change removes it */
             to: string;
+            /** @description How the change loosens a gate or safety setting, empty when it loosens nothing */
+            weakens?: string;
         };
         "Block.FieldDetail": {
             binding?: string;
@@ -2615,10 +2818,13 @@ export interface components {
             maximum?: number;
             /** Format: double */
             minimum?: number;
+            owner?: string;
             path: string;
             reference: string;
             required?: boolean;
+            tier?: string;
             type?: string;
+            when?: string;
         };
         "Block.GVK": {
             group?: string;
@@ -2703,12 +2909,15 @@ export interface components {
             required?: boolean;
         };
         "Block.Note": {
+            agent?: string;
             code: string;
             command?: string;
+            mcp?: string;
             message: string;
             next?: string;
             path?: string;
             person?: string;
+            warning?: boolean;
         };
         "Block.PlatformMap": {
             assignments?: components["schemas"]["Block.MapAssignment"][] | null;
@@ -2736,7 +2945,7 @@ export interface components {
             ttlMinutes: number;
         };
         "Block.PublishStep": {
-            /** @description The refusal code of a failed block */
+            /** @description On a failed block, always: its refusal's code, CallFailed when the write failed with no refusal */
             code?: string;
             /** @description The digest of what was written, when the write names one */
             digest?: string;
@@ -2767,6 +2976,34 @@ export interface components {
             /** @description What was not read whole, when completeness is partial */
             partial?: string;
             schemaVersion?: string;
+        };
+        "Block.ScopeQuery": {
+            /** @description The clusters the form offers */
+            clusters: string[] | null;
+            /** @description The namespaces the form offers; * is every namespace */
+            namespaces: string[] | null;
+        };
+        "Block.SourceField": {
+            format?: string;
+            title: string;
+        };
+        "Block.SourceHold": {
+            /** @description The applier source that claims the scope */
+            by: string;
+            cluster: string;
+            namespace: string;
+            /** @description Its source type */
+            type: string;
+        };
+        "Block.SourceScope": {
+            cluster: string;
+            namespace: string;
+        };
+        "Block.SourceScopes": {
+            /** @description The first offered scope no applier source claims: the one the source names, else the wanted namespace on another cluster, else another namespace */
+            free?: components["schemas"]["Block.SourceScope"];
+            /** @description Each offered scope another applier source claims, by the rule ApplierOverlap refuses with */
+            held: components["schemas"]["Block.SourceHold"][] | null;
         };
         "Block.TouchedObject": {
             block?: string;
@@ -2805,10 +3042,12 @@ export interface components {
             /** @description On a service with no start, the exception its owner accepts for one vulnerability in the newest published version */
             acceptVulnerability?: components["schemas"]["BlockAcceptVulnerability"];
             /**
-             * @description What the change does to the block; edit when empty
+             * @description What the change does to the block; edit when empty. create makes a new block: a data source whose name another holds is refused with NameTaken
              * @enum {string}
              */
-            action?: "edit" | "delete" | "retire";
+            action?: "create" | "edit" | "delete" | "retire";
+            /** @description The published version a draft was made on, as its page read it: a plan of an edit whose newest published version is another notes DraftMoved and plans against the newest */
+            base?: string;
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
             /** @description Fields of the kind's document set by dotted path, such as a ladder's environments.<env>.offerings, an offering's adapters.<env>.ref or, for a published service, pacto_edit's fields as typed JSON (add_environments, add_configuration_refs) and attach, [{attachable, target}], which sets each attachable configuration's name at the input its target configuration takes (an empty target attaches to the service itself) or refuses AttachmentNotAccepted; its key reset lists the keys dropped back to their defaults, on a kind that reads what runs */
@@ -2840,6 +3079,8 @@ export interface components {
             owner?: string;
             /** @description The registry the block is published under: the dashboard's (the default) or a path below it */
             registry?: string;
+            /** @description For an applier source: the clusters and namespaces the form offers its scope; the plan answers scopes, which another applier holds and the first free */
+            scopes?: components["schemas"]["Block.ScopeQuery"];
             /** @description The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one */
             serviceKey?: string;
             /** @description Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin, revision or adopt_live */
@@ -2850,6 +3091,8 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             };
+            /** @description The values set once as the YAML (or JSON) text an edited Code view holds, in place of values: text Pacto cannot read, or that is no map, is ArgumentInvalid at valuesYaml */
+            valuesYaml?: string;
             /** @description With start golden_path, the golden path's template variables, checked against its template/variables.schema.json */
             variables?: {
                 [key: string]: unknown;
@@ -3005,12 +3248,18 @@ export interface components {
             intentDigest: string;
             /** @description On an ask: the id of your open draft on the same block this change joined, which now holds both changes (the same id on a store that replaces a draft in place; else that draft is closed and this one holds both) */
             joined?: string;
-            /** @description The block's kind */
+            /** @description The kind of object the draft makes: service for a new service started from a golden path (the kernel plans it as kind golden-path, start golden_path) */
             kind: string;
             /** @description The block's name */
             name?: string;
             /** @description Why you may not publish this draft, in words: you planned it yourself, or you may not publish this block. Absent when you may, or when this dashboard publishes nothing */
             notPublishable?: string;
+            /** @description For an agent's draft: the person the agent wrote it for, as it named them (asserted, never verified). Every list names the draft under them, never under the agent alone */
+            onBehalfOf?: string;
+            /** @description For a new service started from a golden path: the golden path's name */
+            origin?: string;
+            /** @description The team that owns the object the draft changes: the owner the change names, else the published service's team, else platform for every platform kind. Absent for a service Pacto reads no owner of. Every Review and publish and Withdraw asks the one permission check of this owner */
+            owner?: string;
             /** @description The values the draft sets, by dotted path: what a page reopening the change starts from, so its dialog shows the pending values */
             set?: {
                 [key: string]: unknown;
@@ -3078,6 +3327,8 @@ export interface components {
             changes?: components["schemas"]["Block.FieldChange"][] | null;
             /** @description Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path */
             checks?: components["schemas"]["Block.Note"][] | null;
+            /** @description For a vulnerability exception: the revisions (by version) its record covers, the one scope its review names and the Audit log records */
+            covers?: string[] | null;
             /** @description The exact declarations the change would publish */
             declarations?: string;
             /** @description The draft's other files, by path */
@@ -3105,7 +3356,7 @@ export interface components {
             needsPerson?: string[] | null;
             /** @description The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes */
             needsPersonWhy?: string;
-            /** @description Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs (cold test 12 B8); absent when they may. A page disables its publish with it */
+            /** @description Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs; absent when they may. A page disables its publish with it */
             notPublishable?: string;
             /** @description What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in */
             notes?: components["schemas"]["Block.Note"][] | null;
@@ -3117,11 +3368,15 @@ export interface components {
             };
             /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
             personKeys?: string[] | null;
+            /** @description For a service: what its blocks need that Pacto does not make, by the one rule GET /api/fleet/prerequisites answers for a published revision, each with its words, owning team, request and stable id; each is a note too */
+            prerequisites?: components["schemas"]["Prereq.Finding"][] | null;
             refusals?: components["schemas"]["Refusal.Refusal"][] | null;
             /** @description The objects the draft writes at its defaults, every secret value scrubbed */
             render?: {
                 [key: string]: unknown;
             }[] | null;
+            /** @description For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against */
+            scopes?: components["schemas"]["Block.SourceScopes"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
             signTicket?: string;
             /** @description For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it */
@@ -3130,8 +3385,10 @@ export interface components {
         BlockPreviewDiscardInput: {
             /** @description The change set every discard publish names; a fresh one when absent */
             changeSet?: string;
-            /** @description The ref of each revision the preview published, oci://repo:version@digest, as its steps answered */
-            refs: string[] | null;
+            /** @description Without refs, the preview's environment, preview-<id>: the discard ends the revisions the fleet reads running it now, and refuses NotFound when none does */
+            environment?: string;
+            /** @description The ref of each revision the preview published, oci://repo:version@digest, as its steps answered; with none, the ones that run environment now */
+            refs?: string[] | null;
         };
         BlockPreviewExtendInput: {
             /** @description The change set every extend publish names; a fresh one when absent */
@@ -3183,10 +3440,12 @@ export interface components {
             /** @description On a service with no start, the exception its owner accepts for one vulnerability in the newest published version */
             acceptVulnerability?: components["schemas"]["BlockAcceptVulnerability"];
             /**
-             * @description What the change does to the block; edit when empty
+             * @description What the change does to the block; edit when empty. create makes a new block: a data source whose name another holds is refused with NameTaken
              * @enum {string}
              */
-            action?: "edit" | "delete" | "retire";
+            action?: "create" | "edit" | "delete" | "retire";
+            /** @description The published version a draft was made on, as its page read it: a plan of an edit whose newest published version is another notes DraftMoved and plans against the newest */
+            base?: string;
             /** @description The reference of the block the values fill, oci://repo:version@digest */
             block?: string;
             /** @description The change set the publish belongs to, so the audit records of one action read as one entry: 1 to 64 letters, digits, dots, dashes or underscores. In POST /api/block/publish/set it is the set's, or absent */
@@ -3222,6 +3481,8 @@ export interface components {
             owner?: string;
             /** @description The registry the block is published under: the dashboard's (the default) or a path below it */
             registry?: string;
+            /** @description For an applier source: the clusters and namespaces the form offers its scope; the plan answers scopes, which another applier holds and the first free */
+            scopes?: components["schemas"]["Block.ScopeQuery"];
             /** @description The subject in your view the change starts from, as POST /api/fleet/declare takes it: an inferred service, external:<identity>, an inferred offering's service or template:<namespace>/<name>. A shared dashboard plans and publishes only from one */
             serviceKey?: string;
             /** @description Where a new draft starts, exactly one of scratch, workload, inferred, wrap, golden_path, catalog, import, external, upgrade_origin, revision or adopt_live */
@@ -3232,6 +3493,8 @@ export interface components {
             values?: {
                 [key: string]: unknown;
             };
+            /** @description The values set once as the YAML (or JSON) text an edited Code view holds, in place of values: text Pacto cannot read, or that is no map, is ArgumentInvalid at valuesYaml */
+            valuesYaml?: string;
             /** @description With start golden_path, the golden path's template variables, checked against its template/variables.schema.json */
             variables?: {
                 [key: string]: unknown;
@@ -3371,7 +3634,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
             unreadable?: string[] | null;
         };
@@ -3646,9 +3909,9 @@ export interface components {
         };
         "Contract.InferredHidden": {
             /** Format: int64 */
-            callers?: number;
+            callers: number;
             /** Format: int64 */
-            services?: number;
+            services: number;
         };
         "Contract.InferredResource": {
             missing?: string[] | null;
@@ -4070,6 +4333,7 @@ export interface components {
             version: string;
         };
         CreateServiceRefusal: {
+            agent?: string;
             /** @description Kept for compatibility and left empty: closest names the valid value or values */
             allowed?: string[] | null;
             cli: string;
@@ -4078,12 +4342,13 @@ export interface components {
              * @description A code from refusal-catalog/v1, described in docs/refusal-reference.md.
              * @enum {string}
              */
-            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "OfferingClaimsDirectly" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "UseNotAllowed" | "HostsDisagree" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded";
+            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "OfferingClaimsDirectly" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SchemaFileMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "HostHeld" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "UseNotAllowed" | "HostsDisagree" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "StagePaused" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded" | "BlockUndecodable";
+            configuration?: string;
             /** @description Kept for compatibility; read path */
             field?: string;
             mcp?: string;
             message: string;
-            next?: components["schemas"]["Refusal.Next"];
+            next?: components["schemas"]["Refusal.Call"];
             path: string;
             subject?: string;
         };
@@ -4178,7 +4443,7 @@ export interface components {
              * @enum {string}
              */
             mode: "sign" | "draft" | "withdraw";
-            /** @description The claimed contract's service name; defaults to the name the visible claim already has, else the identity's last segment */
+            /** @description The claimed contract's service name; defaults to the contract that already stands for the system in your view (its claimer, its vendor's contract or one its catalog alias names), whose version series the claim continues, else the identity's last segment */
             name?: string;
             /** @description The platform offering the external system is meant to join, written as display-only metadata on the claimed contract and never as service.offering; joining an offering another team provides writes a draft for that team. Invalid slugs are refused with OfferingInvalid */
             offering?: string;
@@ -4244,7 +4509,7 @@ export interface components {
             fromDraft?: components["schemas"]["DraftRef"];
             /** @description The intent a signing login was started for: back from that login, the accepted ranges are the ones it was started with, whatever accept says */
             intentDigest?: string;
-            /** @description The claimed contract's service name; defaults to the name the visible claim already has, else the identity's last segment */
+            /** @description The claimed contract's service name; defaults to the contract that already stands for the system in your view (its claimer, its vendor's contract or one its catalog alias names), whose version series the claim continues, else the identity's last segment */
             name?: string;
             /** @description The platform offering the external system is meant to join, written as display-only metadata on the claimed contract and never as service.offering; joining an offering another team provides writes a draft for that team. Invalid slugs are refused with OfferingInvalid */
             offering?: string;
@@ -4309,18 +4574,21 @@ export interface components {
             proposed?: string;
         };
         DeclareRefusal: {
+            agent?: string;
             cli: string;
             closest?: string;
             /**
              * @description A code from refusal-catalog/v1, described in docs/refusal-reference.md.
              * @enum {string}
              */
-            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "OfferingClaimsDirectly" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "UseNotAllowed" | "HostsDisagree" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded";
+            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "OfferingClaimsDirectly" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SchemaFileMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "HostHeld" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "UseNotAllowed" | "HostsDisagree" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "StagePaused" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded" | "BlockUndecodable";
             /** @description Kept for compatibility; read cli */
             command?: string;
+            configuration?: string;
+            field?: string;
             mcp?: string;
             message: string;
-            next?: components["schemas"]["Refusal.Next"];
+            next?: components["schemas"]["Refusal.Call"];
             path: string;
             subject?: string;
         };
@@ -4556,7 +4824,7 @@ export interface components {
             /** Format: int64 */
             hidden: number;
             /** Format: int64 */
-            hiddenCandidates?: number;
+            hiddenCandidates: number;
             hub: components["schemas"]["Delivery.ClusterRef"];
             hubKeyID?: string;
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
@@ -4601,7 +4869,7 @@ export interface components {
              * Format: int64
              * @description How many namespaces the reader may not list there: counted, never named
              */
-            hidden?: number;
+            hidden: number;
             /** @description The cluster's kube-system namespace UID */
             id: string;
             /** @description The cluster's display name */
@@ -5149,6 +5417,7 @@ export interface components {
             predicted: string;
             provision?: components["schemas"]["Delivery.ProvisionPlan"];
             question?: string;
+            refusals?: components["schemas"]["Refusal.Refusal"][] | null;
             source?: components["schemas"]["Delivery.SourceSwitch"];
             to?: string;
             toVersion?: string;
@@ -5492,6 +5761,13 @@ export interface components {
             /** @description Where the data is restored: empty is the namespace the backup came from, or a new namespace a person names */
             targetNamespace?: string;
         };
+        "Delivery.RunStatus": {
+            /** @enum {string} */
+            delivered: "ok" | "problem" | "unknown";
+            /** @enum {string} */
+            observed: "ok" | "problem" | "unknown";
+            said: string;
+        };
         "Delivery.SandboxParams": {
             /** @description The name the instance's resource is named from, as a consumer configuration's is */
             configuration: string;
@@ -5799,6 +6075,7 @@ export interface components {
             name: string;
         };
         DeliveryError: {
+            agent?: string;
             /** @description For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against */
             base?: string;
             /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
@@ -5814,12 +6091,16 @@ export interface components {
             cli: string;
             closest?: string;
             code: string;
+            configuration?: string;
+            /** @description For a vulnerability exception: the revisions (by version) its record covers, the one scope its review names and the Audit log records */
+            covers?: string[] | null;
             /** @description The exact declarations the change would publish */
             declarations?: string;
             /** @description Kept for compatibility; read message */
             detail: string;
             /** @description On PlanStale: the field that alone explains the difference (reason, on-behalf-of person, both or cause); empty when something else moved */
             differs?: string;
+            field?: string;
             /** @description The draft's other files, by path */
             files?: {
                 [key: string]: string;
@@ -5847,8 +6128,8 @@ export interface components {
             needsPerson?: string[] | null;
             /** @description The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes */
             needsPersonWhy?: string;
-            next?: components["schemas"]["Refusal.Next"];
-            /** @description Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs (cold test 12 B8); absent when they may. A page disables its publish with it */
+            next?: components["schemas"]["Refusal.Call"];
+            /** @description Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs; absent when they may. A page disables its publish with it */
             notPublishable?: string;
             /** @description What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in */
             notes?: components["schemas"]["Block.Note"][] | null;
@@ -5862,12 +6143,16 @@ export interface components {
             /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
             personKeys?: string[] | null;
             plan?: components["schemas"]["Delivery.PlanAnswer"];
+            /** @description For a service: what its blocks need that Pacto does not make, by the one rule GET /api/fleet/prerequisites answers for a published revision, each with its words, owning team, request and stable id; each is a note too */
+            prerequisites?: components["schemas"]["Prereq.Finding"][] | null;
             /** @description On a refused block plan: every refusal the plan holds, this one first, as pacto block plan and pacto_block_plan answer them */
             refusals?: components["schemas"]["Refusal.Refusal"][] | null;
             /** @description The objects the draft writes at its defaults, every secret value scrubbed */
             render?: {
                 [key: string]: unknown;
             }[] | null;
+            /** @description For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against */
+            scopes?: components["schemas"]["Block.SourceScopes"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
             signTicket?: string;
             /** @description For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it */
@@ -6016,6 +6301,11 @@ export interface components {
              * @enum {string}
              */
             tier?: "dev" | "test" | "prod";
+            /**
+             * @description How the environment is drawn: attention when any of its Stages holds what comes next (paused, failed, frozen, on auto-hold or waiting), else ok
+             * @enum {string}
+             */
+            tone: "ok" | "attention";
             /** @description Different services order this environment both before and after another, with no Stage cycle: no one order fits them all, so it is placed by name */
             unordered?: boolean;
             /**
@@ -6070,6 +6360,8 @@ export interface components {
             heldOperation?: string;
             /** @description The Stage's operations could not be read, so held is not known */
             heldUnknown?: boolean;
+            /** @description The state holds what comes next into the Stage (paused, failed, frozen, on auto-hold or waiting for a person): drawn as needing attention */
+            holding: boolean;
             /** @description The newest re-check of the running version after it shipped (status.lastCheck) */
             lastCheck?: components["schemas"]["Delivery.CheckSummary"];
             /** @description observe, advise, auto-nonbreaking or autonomous; empty when the Stage does not report one */
@@ -6093,6 +6385,8 @@ export interface components {
             readyMessage?: string;
             /** @description The fleet revision whose contract the running artifact names, when this dashboard's fleet holds it */
             revision?: string;
+            /** @description The running version's resolved status here: delivered and observed, each from its own fact, and the one sentence every surface says */
+            runStatus: components["schemas"]["Delivery.RunStatus"];
             service: string;
             /** @description On an observe Stage: what Pacto would have done with each candidate and what GitOps did, newest first. Advisory, not signed */
             shadow?: components["schemas"]["ShadowDecision"][] | null;
@@ -6109,6 +6403,16 @@ export interface components {
              * @enum {string}
              */
             state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "empty" | "unverified" | "verified" | "unknown";
+            /**
+             * @description How the Stage takes a newly published version (delivery.Takes): own, the promoter moves every change whose gates pass; nonbreaking, only a change that breaks no consumer, a person approves any other; person, a person approves each one; gitops, GitOps delivers and Pacto only plans
+             * @enum {string}
+             */
+            takes: "own" | "nonbreaking" | "person" | "gitops";
+            /**
+             * @description How the Stage is drawn (StateTone): unknown when its state is unknown, attention when its state holds what comes next, else ok
+             * @enum {string}
+             */
+            tone: "ok" | "attention" | "unknown";
             /** @description The newest change without a plan: a live edit of the Stage's workload no operation or promotion made (status.unplannedChange). A finding: it blocks nothing, and its record is in the Audit log */
             unplannedChange?: components["schemas"]["Delivery.UnplannedChange"];
             /** @description Where the Stage's candidates come from, as its spec declares; on board rows and status rows */
@@ -6138,11 +6442,13 @@ export interface components {
             environments: components["schemas"]["EnvironmentRow"][] | null;
             /** @description True when the published platform map and its gate blocks were read, so each gate's block names the gate block the map lists; false leaves every block unknown, so a plan of the map cannot keep them */
             gateBlocksRead: boolean;
+            /** @description What each gate type holds now over every step of ladders, a step counted once: the figure the gate dialog and Build say */
+            gateHolds: components["schemas"]["GateHold"][] | null;
             /**
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description While no platform map is published: the platform map the installation settings' ladder seeds (one ladder, default), the first declaration a person signs and publishes with pacto block plan ladder --values. Absent once a map is published */
             ladderSeed?: {
                 [key: string]: unknown;
@@ -6155,11 +6461,6 @@ export interface components {
             members?: components["schemas"]["Delivery.MemberPlan"][] | null;
             /** @description The version changes that have not concluded on those services' Stages, over every page: held ones first, then by environment and service, at most 200 */
             moving: components["schemas"]["MovingChange"][] | null;
-            /**
-             * Format: int64
-             * @description How many changes have not concluded, of which moving lists at most 200
-             */
-            movingTotal: number;
             /** @description Without service: Pacto's own services, the Stages in the namespace Pacto itself runs in on this cluster, which the board, the counts and the ladders leave out; absent when this host does not know that namespace or no Stage you can read is there */
             pacto?: components["schemas"]["PactoSelf"];
             /** @description Which services this page holds; offset and limit count services */
@@ -6178,7 +6479,7 @@ export interface components {
              * Format: int64
              * @description How many such environments are hidden from the caller: those in a namespace they cannot list or, with unplacedUnreadable, every environment not placed across the installation
              */
-            unplacedHidden?: number;
+            unplacedHidden: number;
             /** @description The caller may not read the placement rows: unplacedHidden then counts every environment not placed across the installation, which no filter narrows, since the count names no service */
             unplacedUnreadable?: boolean;
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
@@ -6231,6 +6532,82 @@ export interface components {
             seq?: number;
             verification?: string;
         };
+        "Facts.Answer": {
+            facts: components["schemas"]["Facts.Fact"][] | null;
+        };
+        "Facts.Fact": {
+            /** Format: date-time */
+            asOf: string;
+            /** @description The environment the fact was taken over; empty is every environment */
+            env?: string;
+            key: string;
+            /** @description False when Pacto cannot tell (no run records read, no such object): total is then 0 and means unknown, never none */
+            known: boolean;
+            /** @description The unit's plural when it is not unit+s */
+            many?: string;
+            /** @description True when rows holds fewer than total */
+            more?: boolean;
+            /** @description The rows counted, in the order the drill lists them; at most the request's rows, more says some were left out */
+            rows: string[] | null;
+            scope: components["schemas"]["Facts.Scope"];
+            /**
+             * Format: int64
+             * @description How many rows the fact counts: always the length of the full row list
+             */
+            total: number;
+            unit: string;
+            /**
+             * Format: double
+             * @description A metric's own figure over its rows (metric.leadTime: the p50 in hours); absent for a count
+             */
+            value?: number;
+            /** @description The window a metric was taken over */
+            window?: string;
+        };
+        "Facts.GateThreshold": {
+            /** @description An approval gate block: who it asks (team:<name>, role:<name> or user:<name>) */
+            approvers?: string[] | null;
+            /**
+             * Format: int64
+             * @description An error budget gate, or a progressive rollout's: the percent of the error budget that must remain
+             */
+            budgetMin?: number;
+            /** @description A vulnerability gate: how old a signed scan may be (a Go duration), as the Stage declares it; absent when the installation's applies */
+            maxScanAge?: string;
+            /**
+             * Format: int64
+             * @description A readiness gate: the highest minimum, when the Stages' contracts declare different ones
+             */
+            maxScore?: number;
+            /**
+             * Format: int64
+             * @description A readiness gate: the minimum score (the lowest its Stages' contracts declare)
+             */
+            minScore?: number;
+            /** @description A vulnerability gate: the lowest severity that refuses, as the Stage declares it; absent when the installation's applies */
+            severity?: string;
+            /** @description A progressive rollout: how many targets the waves up to each one cover, every wave but the last */
+            sizes?: string[] | null;
+            /** @description A progressive rollout: how long a wave waits after the waves before it verified (a Go duration) */
+            wait?: string;
+            /**
+             * Format: int64
+             * @description A progressive rollout: how many waves
+             */
+            waves?: number;
+            /** @description A soak gate: how long after release the verify gates judge (a Go duration) */
+            window?: string;
+        };
+        "Facts.Scope": {
+            cluster?: string;
+            configuration?: string;
+            domain?: string;
+            env?: string;
+            object?: string;
+            service?: string;
+            team?: string;
+            window?: string;
+        };
         FeedAnswer: {
             /** @description Since is the window's start and every delivery history was read. Kinds the feed does not record are named in meta.limitations */
             complete: boolean;
@@ -6243,7 +6620,7 @@ export interface components {
              * Format: int64
              * @description Changes in the window about entities you may not see: counted, never named
              */
-            hidden?: number;
+            hidden: number;
             meta: components["schemas"]["Fleet.ProductMeta"];
             /** @description Pass as cursor for the next page; absent on the last one */
             nextCursor?: string;
@@ -6283,6 +6660,54 @@ export interface components {
              * @enum {string}
              */
             type: "publish" | "promotion" | "approval" | "ownership" | "status";
+        };
+        FieldCheck: {
+            /** @description The rule's refusal of the value, at the path the request names; empty when it holds */
+            refusals: components["schemas"]["Refusal.Refusal"][] | null;
+        };
+        FieldCheckInputBody: {
+            /** @description For name and label: the names a draft the person edits holds already, refused as taken (NameTaken) */
+            held?: string[] | null;
+            /** @description For name: the value names a new cluster, offering or golden-path, so a name Pacto reads for that kind (the hub's members, the declared offerings, the golden paths) is refused as taken (NameTaken) */
+            new?: boolean;
+            /** @description The field the refusal names; value when empty */
+            path?: string;
+            /**
+             * @description The field rule: name (a Kubernetes name), reason (the reason a record keeps), selector (a cluster label selector, label=value), version (a release version), ociRef (an OCI reference with its registry and repository), chartRepo (where a chart is pushed, oci://<registry>/<path>), chartRef (a Helm chart a wrap starts from, <repository>/<name>:<version> or oci://<host>/<path>/<name>:<version>), label (a label a person gives what they keep), entity (a team, cluster, environment, service or offering Pacto reads), pinnedRef (an OCI reference pinned by its sha256 digest), runsOn (where an environment runs: label=value or an environment offering pinned by digest), quantity (a Kubernetes resource quantity, such as 500m or 64Gi) or lifetime (days, 1d to 9999d)
+             * @enum {string}
+             */
+            rule: "name" | "reason" | "selector" | "version" | "ociRef" | "chartRepo" | "chartRef" | "label" | "entity" | "pinnedRef" | "runsOn" | "quantity" | "lifetime";
+            /** @description The value as typed */
+            value: string;
+            /** @description What the value names (a cluster, an environment) or what the reason answers (why you reject it); for entity, the kind: team, cluster, environment, service or offering */
+            what: string;
+        };
+        FieldRules: {
+            /**
+             * Format: int64
+             * @description The most days ahead a vulnerability exception expires
+             */
+            exceptionDays: number;
+            /**
+             * Format: int64
+             * @description The most characters a Kubernetes name has
+             */
+            nameMax: number;
+            /** @description The shape of a Kubernetes name, as a regular expression */
+            namePattern: string;
+            /**
+             * Format: int64
+             * @description The most characters a reason a record keeps has
+             */
+            reasonMax: number;
+            /** @description Every field rule POST /api/field-check judges by, in order */
+            rules: string[] | null;
+            /** @description For every source type, the label and shape its schema gives each of its fields: the words every refusal about the field names it by */
+            sourceFields: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["Block.SourceField"];
+                };
+            };
         };
         "Finding.EvidenceRef": {
             collector?: string;
@@ -6338,6 +6763,8 @@ export interface components {
         "Fleet.AffectedConsumer": {
             owner?: string;
             service: string;
+            /** @description On a dependent: the first affected service, by name, it depends on */
+            via?: string;
         };
         "Fleet.AffectedConsumers": {
             items: components["schemas"]["Fleet.AffectedConsumer"][] | null;
@@ -6351,6 +6778,24 @@ export interface components {
             /** @description The last day the exception covers, YYYY-MM-DD */
             until: string;
         };
+        "Fleet.AffectedGate": {
+            /**
+             * @description The refusal catalog code of a Fail or an Unknown
+             * @enum {string}
+             */
+            code?: "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned";
+            environment: string;
+            /** @description How old a scan may be: the installation's, or the Stage's where stricter */
+            maxScanAge: string;
+            /** @description What the gate says, in words */
+            message: string;
+            /** @description The lowest severity that refuses: the installation's, or the Stage's where stricter */
+            minSeverity: string;
+            /** @description The environment is production by its name (ProductionEnvironment); absent when it is not */
+            production?: boolean;
+            /** @enum {string} */
+            result: "Pass" | "Fail" | "Unknown";
+        };
         "Fleet.AffectedItem": {
             consumers: components["schemas"]["Fleet.AffectedConsumers"];
             /**
@@ -6361,11 +6806,15 @@ export interface components {
             /** @description The exception that covers the finding when coveredBy is exception */
             exception?: components["schemas"]["Fleet.AffectedException"];
             fixedIn?: string;
+            /** @description What pacto.vulnerabilities says of the revision on each Stage of its service that runs it (its gates.vulnerabilities, or a vulnerability gate block on the platform map's step into it), once per environment: the verdict a promote there gets now, the worst when both run */
+            gates?: components["schemas"]["Fleet.AffectedGate"][] | null;
             /** Format: date-time */
             lastScan?: string;
             owner?: string;
             /** @description The matching packages, at most 10 */
             packages?: components["schemas"]["Vuln.Package"][] | null;
+            /** @description A target that runs the revision is in production by its environment's name (ProductionEnvironment, the one production predicate), over every target, not only those runsIn lists; absent when none is */
+            production?: boolean;
             /**
              * @description Why the status is unknown
              * @enum {string}
@@ -6397,6 +6846,11 @@ export interface components {
             consumers: number;
             /** @description The distinct services that depend on an affected or under-investigation revision, by key, at most 50: the services consumers counts */
             dependents: components["schemas"]["Fleet.AffectedConsumer"][] | null;
+            /**
+             * Format: int64
+             * @description The distinct services with a revision unknown for want of an SBOM
+             */
+            missingSbom: number;
             /** Format: int64 */
             notAffected: number;
             /** Format: int64 */
@@ -7082,6 +7536,7 @@ export interface components {
             currency: string;
         };
         "Fleet.CostResult": {
+            allocated: components["schemas"]["Fleet.CostAmount"][] | null;
             by: string;
             completeness: string;
             idle?: components["schemas"]["Fleet.CostAmount"][] | null;
@@ -7210,8 +7665,6 @@ export interface components {
             domain: string;
             /** Format: int64 */
             nonCompliant: number;
-            /** Format: int64 */
-            services: number;
         };
         "Fleet.DomainLink": {
             /**
@@ -7256,8 +7709,6 @@ export interface components {
              * @description Services with no owner claim whose contract Pacto cannot read
              */
             ownerUnknown: number;
-            /** Format: int64 */
-            services: number;
             /** Format: int64 */
             stale: number;
             /** Format: int64 */
@@ -7308,11 +7759,6 @@ export interface components {
             failedByOffering?: components["schemas"]["Fleet.TypeCount"][] | null;
             /** Format: int64 */
             failedOfferingsBeyond?: number;
-            /**
-             * Format: int64
-             * @description Matched services Pacto infers from workloads no contract describes; no other service tally counts them
-             */
-            inferredServices: number;
             knowledge: components["schemas"]["Fleet.KnowledgeTally"];
             /** Format: int64 */
             matched: number;
@@ -7351,8 +7797,6 @@ export interface components {
             /** Format: int64 */
             revisions: number;
             serviceCompliance: components["schemas"]["Fleet.ComplianceTally"];
-            /** Format: int64 */
-            services: number;
             /** Format: int64 */
             sources: number;
             targetCompliance: components["schemas"]["Fleet.ComplianceTally"];
@@ -7400,7 +7844,10 @@ export interface components {
             fetchedAt?: string;
             /** @description How the cluster groups an inferred service, on list rows */
             group?: components["schemas"]["Fleet.InferredGroup"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Set, 0 included, on an offering list answer: the consumers the viewer may not see; absent where nothing counted them
+             */
             hiddenConsumers?: number;
             /** Format: int64 */
             hiddenProviders?: number;
@@ -7560,7 +8007,7 @@ export interface components {
              * Format: int64
              * @description Targets in the environment your permissions hide, counted and never named
              */
-            hidden?: number;
+            hidden: number;
             /**
              * @description joined: the produced cluster is a member; waiting: the provider reports it Ready and it has not joined; unknown: nothing tells. Absent without an offering
              * @enum {string}
@@ -7974,12 +8421,12 @@ export interface components {
              * Format: int64
              * @description How many consumers the caller's permissions hide
              */
-            hiddenConsumers?: number;
+            hiddenConsumers: number;
             /**
              * Format: int64
              * @description How many of its managed resources the caller's permissions hide
              */
-            hiddenResources?: number;
+            hiddenResources: number;
             /**
              * @description How its consumers join it, the strongest match among its sources: identity, catalog-alias, host or normalized-name (joined by name only)
              * @enum {string}
@@ -8038,7 +8485,7 @@ export interface components {
             version?: string;
         };
         "Fleet.ExternalVendor": {
-            /** @description The owner the contract names, external/<identity> */
+            /** @description The vendor team the contract is published under, external/<identity>: the vendor runs the system and is never its owner (ExternalRecord.Owner is) */
             owner: string;
             /** @description The service whose contract names it; absent when you may not read that service */
             service?: string;
@@ -8088,7 +8535,7 @@ export interface components {
              * Format: int64
              * @description Fields hidden by your permissions: read from a workload, or naming a service, you may not see
              */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["Fleet.FieldProvenance"][] | null;
             /** Format: int64 */
             total: number;
@@ -8187,6 +8634,22 @@ export interface components {
              */
             unreadClusters?: number;
             usage?: components["schemas"]["Fleet.UsageRecord"][] | null;
+        };
+        "Fleet.GatewayFitView": {
+            /** @description The service's address through the gateway when its host is set once in the contract: under the first environment's base domain */
+            address?: string;
+            /** @description Where the service would answer through the gateway in each environment, by the host rule under its base domain there; empty hosts while its base domains are unread (R15-fields) */
+            addresses: components["schemas"]["Prereq.Address"][];
+            /** @description With read: the hosts its certificates cover (a configuration that sets both a host and an issuer) */
+            certs?: string[] | null;
+            /** @description With read: its base domain in each environment asked, the part under *. of a wildcard host it serves there; empty where it serves none (R15-fields) */
+            domains?: {
+                [key: string]: string;
+            };
+            gateway: string;
+            /** @description Pacto read the gateway's newest revision, so certs and domains say what it has; false: both are unknown, never none */
+            read: boolean;
+            why: string;
         };
         "Fleet.GraphNode": {
             /** Format: int64 */
@@ -8353,7 +8816,7 @@ export interface components {
             /** @description The revision an impact analysis compares from */
             from?: string;
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             note?: string;
             /** @description The revision an impact analysis compares to */
             to?: string;
@@ -8447,14 +8910,14 @@ export interface components {
         };
         "Fleet.InferredHiddenCounts": {
             /** Format: int64 */
-            callers?: number;
+            callers: number;
             /**
              * Format: int64
              * @description Cluster fields left out because you may not read the workload the declaration came from or the service they name
              */
-            fields?: number;
+            fields: number;
             /** Format: int64 */
-            services?: number;
+            services: number;
         };
         "Fleet.InferredOfferingFacts": {
             /** @description The declared offering, or adapter, a person accepted it as, when visible */
@@ -8931,6 +9394,10 @@ export interface components {
         "Fleet.Limitation": {
             code: string;
             message: string;
+            /** @description K8S_NAMESPACE_UNREADABLE: the namespace the source could not read */
+            namespace?: string;
+            /** @description The service whose revision the limitation names, when it names one: a page about another service leaves it out */
+            service?: string;
             source?: string;
         };
         "Fleet.LimitationsPreview": {
@@ -9013,11 +9480,17 @@ export interface components {
             type: string;
         };
         "Fleet.MapAttention": {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Services of the group whose worst open finding is an error, each once (the fact services.error over the group)
+             */
             errors: number;
             /** Format: int64 */
             info: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Services of the group whose worst open finding is a warning, each once (the fact services.warning over the group)
+             */
             warnings: number;
             worst: components["schemas"]["Fleet.AttentionCategoryCount"][] | null;
         };
@@ -9066,9 +9539,19 @@ export interface components {
             externals?: number;
             /**
              * Format: int64
+             * @description The group's judged services that declare every applicable section
+             */
+            fullyDescribed?: number;
+            /**
+             * Format: int64
              * @description Of those, the inferred ones
              */
             inferred: number;
+            /**
+             * Format: int64
+             * @description The group's judged services, the denominator of fullyDescribed as the fleet's knowledge counts it
+             */
+            judged?: number;
             key: string;
             /** @enum {string} */
             kind: "domain" | "team" | "environment" | "cluster" | "previews" | "external" | "unowned" | "none" | "unknown" | "other";
@@ -9091,7 +9574,7 @@ export interface components {
             r: number;
             /**
              * Format: int64
-             * @description Nodes in the group: services, or targets in the environment grouping, inferred ones included
+             * @description Services in the group, each once (an environment group draws their targets, never counts them), inferred ones included: the fact services over an environment group
              */
             services: number;
             subs?: components["schemas"]["Fleet.MapSub"][] | null;
@@ -9429,12 +9912,16 @@ export interface components {
             none?: string;
             /** @description The Secret the keys land in, in the service's namespace: the name the claim gets when the request names the service and its configuration, else with {name} for the claim's resource name. Empty when the offering gives the workload no Secret */
             secret: string;
+            /** @description With certificates: what each certificate on the claim changes in the workload, the variables the connection gains and where it mounts the CA (R15-fields) */
+            tls?: components["schemas"]["Prereq.TLS"][] | null;
             /** @description Why Pacto cannot tell what the offering gives the workload; keys is empty then */
             unread?: string;
         };
         "Fleet.OfferingConnectionKey": {
             /** @description The environment variable the workload reads it as when configurations[].env maps no other name: the configuration and the key in upper snake case when the request names the configuration, else the key */
             env: string;
+            /** @description With service and configuration: an example of the value that arrives, so the app's author knows what to expect; absent for a key Pacto has no example of (R15-fields) */
+            example?: string;
             /** @description The connection key, as the offering's outputs.keys names it: the key configurations[].env maps */
             key: string;
             /** @description The key of the Secret it is read from */
@@ -9542,7 +10029,7 @@ export interface components {
              * Format: int64
              * @description Consumers the caller's permissions hide; never named
              */
-            hiddenConsumers?: number;
+            hiddenConsumers: number;
             name: string;
             /** @description Empty for a cluster-scoped XR */
             namespace?: string;
@@ -9575,7 +10062,7 @@ export interface components {
              * Format: int64
              * @description Resources in namespaces or clusters the caller may not read; never named
              */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["Fleet.OfferingResource"][] | null;
             /** Format: int64 */
             total: number;
@@ -9652,7 +10139,7 @@ export interface components {
             beyond: components["schemas"]["Fleet.OriginCount"];
             byPath?: components["schemas"]["Fleet.PathCount"][] | null;
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             none: components["schemas"]["Fleet.OriginCount"];
             /** Format: int64 */
             paths?: number;
@@ -9724,28 +10211,18 @@ export interface components {
             evidence: components["schemas"]["Fleet.EvidenceWindow"];
             /** Format: int64 */
             exactTargetLinks: number;
-            /**
-             * Format: int64
-             * @description The external systems the services declare, one per canonical identity
-             */
-            externals: number;
             /** Format: int64 */
             goldenPaths: number;
             /**
              * Format: int64
              * @description The external systems only services the caller's permissions hide declare; never named
              */
-            hiddenExternals?: number;
-            /**
-             * Format: int64
-             * @description Services Pacto infers from workloads no contract describes; counted apart from services
-             */
-            inferredServices: number;
+            hiddenExternals: number;
             /** Format: int64 */
             inferredTargetLinks: number;
             /**
              * Format: int64
-             * @description Of inferredServices, those in a namespace whose Pacto targets Pacto could not read, so a contract may describe them
+             * @description Of the inferred services (the fact services.inferred), those in a namespace whose Pacto targets Pacto could not read, so a contract may describe them
              */
             inferredUnverified?: number;
             /** Format: int64 */
@@ -9779,11 +10256,6 @@ export interface components {
             revisions: number;
             /** Format: int64 */
             scopes: number;
-            /**
-             * Format: int64
-             * @description Services a contract revision or a Pacto target describes
-             */
-            services: number;
             /** Format: int64 */
             servicesNeedingAttention: number;
             /**
@@ -9898,7 +10370,7 @@ export interface components {
         };
         "Fleet.PathCount": {
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             key: string;
             label: string;
             /** Format: int64 */
@@ -9919,6 +10391,8 @@ export interface components {
             namespace: string;
             /** @description How it ended, for an ended one: Superseded, Expired, Cancelled, Rejected, Failed or Errored */
             outcome?: string;
+            /** @description The teams that may answer while it waits; empty means no team is declared: nobody may answer when identities.requireOwnerTeam is true (the default), else any person */
+            owners?: string[] | null;
             /** @description Where it is: Held when it waits for a person */
             phase: string;
             /** @description What a person is asked, and of whom, when it waits */
@@ -9974,6 +10448,16 @@ export interface components {
             revision: string;
             version: string;
         };
+        "Fleet.PrerequisitesView": {
+            /** @description The configurations that are certificates (their values set both a host and an issuer), by name (R15-fields) */
+            certificates: string[];
+            environments: string[] | null;
+            findings: components["schemas"]["Prereq.Finding"][] | null;
+            revision: string;
+            /** @description Each route through a shared gateway: its address in each environment, whether it answers there and its one combined status (R15-fields) */
+            routes: components["schemas"]["Prereq.Route"][];
+            service: string;
+        };
         "Fleet.PreviewBox": {
             /** @description For an offering: the service's configuration that consumes it */
             configuration?: string;
@@ -10019,6 +10503,13 @@ export interface components {
             ready: boolean;
             /** @description The preview revisions that declare the environment, by reference pinned to their digest: what an extend or a discard names */
             refs: string[];
+            /**
+             * @description The preview as one word: failed when a box failed, ready when it is ready, else starting
+             * @enum {string}
+             */
+            state: "ready" | "failed" | "starting";
+            /** @description The team that owns the service that declares it (no team- prefix): the one team whose members update, extend or discard it; empty when the contract names no owner team */
+            team?: string;
             /**
              * Format: int64
              * @description Seconds until expires, 0 once it passed or when it is unknown
@@ -10346,7 +10837,7 @@ export interface components {
              * Format: int64
              * @description Items your permissions hide, counted and never named
              */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["Fleet.RelatedItem"][] | null;
             /**
              * Format: int64
@@ -10476,7 +10967,7 @@ export interface components {
              * Format: int64
              * @description Its services the caller's permissions hide; never named
              */
-            hiddenServices?: number;
+            hiddenServices: number;
             /** @description The canonical owner keys of its services, at most 5 */
             owners?: string[] | null;
             plan: components["schemas"]["Fleet.CIPlan"];
@@ -10497,18 +10988,8 @@ export interface components {
             attested: number;
             byCaller: components["schemas"]["Fleet.CallerTally"];
             byPlan: components["schemas"]["Fleet.PlanTally"];
-            /**
-             * Format: int64
-             * @description Repositories a declared service names as its source with no verified CI publish
-             */
-            gaps: number;
             /** Format: int64 */
             inferred: number;
-            /**
-             * Format: int64
-             * @description Declared services no source names a repository for, so whether they have CI is unknown
-             */
-            servicesWithoutRepository: number;
         };
         "Fleet.ResourceConsumption": {
             /** Format: date-time */
@@ -10580,7 +11061,7 @@ export interface components {
              * Format: int64
              * @description Accepted breaks of providers hidden by your permissions
              */
-            hiddenBreaks?: number;
+            hiddenBreaks: number;
             /** @description Records accepting proposed dependency fields */
             ranges: components["schemas"]["Fleet.RevisionAcceptance"][] | null;
             /** @description Why the records could not all be read; the lists may be incomplete */
@@ -10791,15 +11272,11 @@ export interface components {
         };
         "Fleet.ServiceParts": {
             /** @description Each required need a configuration leaves unset */
-            empty?: components["schemas"]["Fleet.ServiceSlot"][] | null;
-            /** @description Each part reached from one head, by configuration: the head it folds under */
-            head?: {
-                [key: string]: string;
-            };
-            /** @description Each part two or more heads reach, by configuration: those heads, sorted; it folds under neither */
-            shared?: {
-                [key: string]: string[] | null;
-            };
+            empty?: components["schemas"]["Fleet.StackEmpty"][] | null;
+            /** @description Each head configuration, with the parts that fold under it, in name order */
+            heads?: components["schemas"]["Fleet.StackHead"][] | null;
+            /** @description Each part two or more heads reach, folding under none of them, in name order */
+            shared?: components["schemas"]["Fleet.StackShared"][] | null;
         };
         "Fleet.ServiceRecord": {
             businessDomain?: string;
@@ -10817,14 +11294,16 @@ export interface components {
              */
             declaration: "declared" | "inferred";
             domain?: string;
+            /** @description The outside system this contract stands for (its vendor's or its claimer's contract, or one named by its identity or a catalog alias): listed as that external system alone, never as a service */
+            external?: string;
             /** Format: int64 */
-            hiddenCreated?: number;
+            hiddenCreated: number;
             /** Format: int64 */
-            hiddenDependencies?: number;
+            hiddenDependencies: number;
             /** Format: int64 */
-            hiddenDependents?: number;
+            hiddenDependents: number;
             /** Format: int64 */
-            hiddenPolicyReferrers?: number;
+            hiddenPolicyReferrers: number;
             /** @description A business domain a source outside every contract reports. Never fills businessDomain */
             inferredBusinessDomain?: components["schemas"]["Fleet.InferredFact"];
             /** @description An owner a source outside every contract reports, as an owner key (team:<name> or dri:<name>). Never an owner claim; ownerProvenance is inferred only when no declared, attested or declared-via-target owner exists */
@@ -10861,10 +11340,13 @@ export interface components {
             /** Format: int64 */
             runningTotal: number;
         };
-        "Fleet.ServiceSlot": {
-            configuration: string;
-            offering: string;
-            path: string;
+        "Fleet.ServiceSeverities": {
+            /** @description The services with an error at worst, by name, at most 50 of errors */
+            erring: string[] | null;
+            /** Format: int64 */
+            errors: number;
+            /** Format: int64 */
+            warnings: number;
         };
         "Fleet.ServiceSummary": {
             compliance: components["schemas"]["Fleet.ComplianceTally"];
@@ -10914,7 +11396,7 @@ export interface components {
              * Format: int64
              * @description Replacements of this service whose workload you may not see
              */
-            replacesHidden?: number;
+            replacesHidden: number;
             /**
              * Format: int64
              * @description How many inferred services this service replaced
@@ -11032,6 +11514,47 @@ export interface components {
             source: string;
             window: string;
         };
+        "Fleet.StackEmpty": {
+            configuration: string;
+            existing?: string[] | null;
+            offering: string;
+            path: string;
+        };
+        "Fleet.StackHead": {
+            configuration: string;
+            offering?: string;
+            parts?: components["schemas"]["Fleet.StackPart"][] | null;
+            /** @description The phase bucket its provider reports for it, unknown when none does */
+            phase: string;
+            said?: string;
+            title: string;
+            /** @enum {string} */
+            tone: "ok" | "warn" | "err" | "unknown";
+            word: string;
+            /** @enum {string} */
+            worst: "ok" | "warn" | "err" | "unknown";
+        };
+        "Fleet.StackPart": {
+            configuration: string;
+            offering?: string;
+            /** @description The phase bucket its provider reports for it, unknown when none does */
+            phase: string;
+            title: string;
+            /** @enum {string} */
+            tone: "ok" | "warn" | "err" | "unknown";
+            word: string;
+        };
+        "Fleet.StackShared": {
+            configuration: string;
+            heads: string[] | null;
+            offering?: string;
+            /** @description The phase bucket its provider reports for it, unknown when none does */
+            phase: string;
+            title: string;
+            /** @enum {string} */
+            tone: "ok" | "warn" | "err" | "unknown";
+            word: string;
+        };
         "Fleet.StageErrorBudget": {
             /** @description When it was read (RFC 3339) */
             asOf?: string;
@@ -11088,10 +11611,20 @@ export interface components {
             drill?: components["schemas"]["Fleet.EntityRef"];
             /** @description Contract: the block and field of the first error, <configuration>.<key>, that a person's editor opens; empty when the error names no configuration */
             field?: string;
+            /**
+             * Format: int64
+             * @description Readiness: the minimum score the contract asks for, when it declares one
+             */
+            minScore?: number;
             /** @enum {string} */
             name: "contract" | "runtime" | "dependencies" | "health" | "readiness";
             /** @description Why the part is in its state, in words */
             reason: string;
+            /**
+             * Format: int64
+             * @description Readiness: the score the contract's readiness reaches, when it declares one
+             */
+            score?: number;
             /** @enum {string} */
             state: "ok" | "warn" | "err" | "unknown";
         };
@@ -11244,6 +11777,8 @@ export interface components {
             /** @description Its declared owner team, else who signed the revision that declares it (its first verified signer, else its publisher label) */
             owner?: string;
             service: string;
+            /** @description The team that owns the service that declares it (no team- prefix): the one team whose members extend or discard it; empty when the contract names no owner team */
+            team?: string;
         };
         "Fleet.ToolSummary": {
             interface?: string;
@@ -11375,6 +11910,16 @@ export interface components {
             /** @description The service whose proposed ranges to accept */
             serviceKey: string;
         };
+        GateHold: {
+            /**
+             * Format: int64
+             * @description Changes it holds over every step, each step counted once however many ladders draw it
+             */
+            holds: number;
+            type: string;
+            /** @description A change's verdict on it is Unknown on some step: what it holds there is unknown, never counted as passed */
+            unknown?: boolean;
+        };
         GetSourcesOutputBody: {
             /** @description True while the first snapshot is still being built */
             discovering: boolean;
@@ -11406,6 +11951,11 @@ export interface components {
         };
         HealthOutputBody: {
             /**
+             * @description The docs release every docs link opens (pacto.run/<docs>/): the version when it is a release, else latest
+             * @example 1.2.3
+             */
+            docs?: string;
+            /**
              * @description Health status
              * @example ok
              */
@@ -11422,7 +11972,10 @@ export interface components {
              * @description With changes: changes that ended without a result: cancelled, expired, superseded or witnessed
              */
             ended?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Stages frozen, and not failed
+             */
             frozen: number;
             /**
              * Format: int64
@@ -11446,7 +11999,7 @@ export interface components {
             verified?: number;
             /**
              * Format: int64
-             * @description Stages with a change waiting for a person
+             * @description Stages with a change waiting for a person, and neither failed nor frozen (one state per Stage, as the board counts it)
              */
             waiting: number;
         };
@@ -11464,7 +12017,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             histories: components["schemas"]["StageHistory"][] | null;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
@@ -11492,6 +12045,14 @@ export interface components {
             versions?: {
                 [key: string]: string;
             };
+        };
+        HostSuggestion: {
+            /** @description The suggested host, signed by the issuer given or else the one picked; empty when Pacto suggests none */
+            host: string;
+            /** @description The issuer a certificate is given when none is picked (pkg/prereq DefaultIssuer); empty when none fits */
+            issuer: string;
+            /** @description Each allowed issuer: whether it signs certificates trusted only inside the platform, and what it is for */
+            issuers: components["schemas"]["Prereq.Issuer"][];
         };
         "Impact.Acceptance": {
             /** @description The break the record accepts, for a break acceptance */
@@ -11870,7 +12431,7 @@ export interface components {
              * Format: int64
              * @description How many consumers this viewer may not see; they are never named
              */
-            hidden?: number;
+            hidden: number;
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             limitationsTruncated?: boolean;
             newRevisionAdded?: boolean;
@@ -12005,8 +12566,8 @@ export interface components {
             actor?: string;
             /** @description The cluster the operation was read from, when the answer reads several; empty for the dashboard's own cluster */
             cluster?: string;
-            /** @description The services that made a person necessary */
-            consumers?: string[] | null;
+            /** @description Who the change reaches: the consumers its impact floor names (the services that made a person necessary) joined with the services the fleet sees calling the service, each once, as the step evaluation serves them; null when Pacto could not read who calls it */
+            consumers: string[] | null;
             /** @description The decision asked for: approve, or accept-unknown */
             decision?: string;
             from?: string;
@@ -12015,7 +12576,9 @@ export interface components {
              * Format: int64
              * @description For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read
              */
-            hiddenStages?: number;
+            hiddenStages: number;
+            /** @description What holds the step into the Stage apart from its gates: paused or frozen. While it holds, no surface offers Approve */
+            hold?: components["schemas"]["StepHold"];
             name: string;
             namespace: string;
             /** @description With readOnly: the command that acts on the operation in its own cluster */
@@ -12091,7 +12654,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description The installation ladder proposal waiting for a person to confirm it; absent when there is none. No query narrows it */
             ladder?: components["schemas"]["InboxLadder"];
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
@@ -12106,8 +12669,8 @@ export interface components {
             actor?: string;
             /** @description The cluster the operation was read from, when the answer reads several; empty for the dashboard's own cluster */
             cluster?: string;
-            /** @description The services that made a person necessary */
-            consumers?: string[] | null;
+            /** @description Who the change reaches: the consumers its impact floor names (the services that made a person necessary) joined with the services the fleet sees calling the service, each once, as the step evaluation serves them; null when Pacto could not read who calls it */
+            consumers: string[] | null;
             /** @description The decision asked for: approve, or accept-unknown */
             decision?: string;
             from?: string;
@@ -12116,7 +12679,9 @@ export interface components {
              * Format: int64
              * @description For a service-wide autonomy raise: how many Stages it lifts that the caller cannot read
              */
-            hiddenStages?: number;
+            hiddenStages: number;
+            /** @description What holds the step into the Stage apart from its gates: paused or frozen. While it holds, no surface offers Approve */
+            hold?: components["schemas"]["StepHold"];
             /** @description The promoter would count the caller's decision on it (the inbox lists it) */
             mayDecide: boolean;
             name: string;
@@ -12166,11 +12731,6 @@ export interface components {
         };
         InflightOutputBody: {
             asOf: string;
-            /**
-             * Format: int64
-             * @description Changes held at a gate for a person
-             */
-            atGate: number;
             /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
             clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
             /** @enum {string} */
@@ -12179,28 +12739,13 @@ export interface components {
             decisions: components["schemas"]["InflightDecision"][] | null;
             /**
              * Format: int64
-             * @description Stages that stopped promoting: frozen or on auto-hold
-             */
-            held: number;
-            /**
-             * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description At most 3 changes on Stages the caller can read, moving now or concluded in the last 24 hours, newest first */
             moves: components["schemas"]["InflightMove"][] | null;
-            /**
-             * Format: int64
-             * @description Changes the promoter is carrying out now: pending, running or verifying
-             */
-            moving: number;
-            /**
-             * Format: int64
-             * @description Of the changes at a gate, those whose decision by the caller the promoter would count; a change whose update rights could not be checked is left out and marks the answer partial
-             */
-            needYou: number;
             /** @description The scope the answer covers; absent when none was asked */
             scope?: components["schemas"]["Fleet.ViewScope"];
             /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
@@ -12245,6 +12790,11 @@ export interface components {
             gates: components["schemas"]["SegmentGate"][] | null;
             /**
              * Format: int64
+             * @description The Stages on this step whose change (the one each Stage's step evaluation judges) is held for a person's decision now (never the moving list's page)
+             */
+            held: number;
+            /**
+             * Format: int64
              * @description How many Stages promote along this step; 0 means its gates are unknown
              */
             stages: number;
@@ -12283,7 +12833,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             note: string;
             /** @description The names of the people named here who signed in to this dashboard, by username */
             people?: {
@@ -12514,6 +13064,8 @@ export interface components {
             /** @description The environment the Stage delivers to (its spec.environment); absent when the Stage could not be read */
             environment?: string;
             explanation: components["schemas"]["Delivery.Explanation"];
+            /** @description On a held change, what holds its step apart from its gates (paused or frozen); while it holds, no decision is offered */
+            hold?: components["schemas"]["StepHold"];
             /** @description The Stage's level now: observe, advise, auto-nonbreaking or autonomous */
             level?: string;
             operation: components["schemas"]["Delivery.OperationObject"];
@@ -12636,6 +13188,76 @@ export interface components {
             /** @description The portal's name, as in Open in <name> */
             name: string;
         };
+        "Prereq.Address": {
+            env: string;
+            /** @description Its address there; empty where Pacto cannot tell */
+            host: string;
+        };
+        "Prereq.EnvVar": {
+            name: string;
+            value: string;
+        };
+        "Prereq.Finding": {
+            action: string;
+            block: string;
+            /** @enum {string} */
+            code: "HostNeedsDnsRecord" | "GatewayNotRunning" | "WorkloadNeedsTls" | "GatewayCertMissing";
+            /** @description The environments it holds in; absent for every one */
+            envs?: string[] | null;
+            fix: string;
+            host?: string;
+            id: string;
+            request: string;
+            short: string;
+            solved: string;
+            team: string;
+            /** @enum {string} */
+            teamKind: "team" | "service";
+            text: string;
+            use?: components["schemas"]["Prereq.Use"];
+            who: string;
+        };
+        "Prereq.Issuer": {
+            /** @description What it is for, in a person's words */
+            hint: string;
+            /** @description It signs certificates trusted only inside the platform */
+            internal: boolean;
+            name: string;
+        };
+        "Prereq.Route": {
+            addresses: components["schemas"]["Prereq.RouteAddress"][];
+            block: string;
+            gateway: string;
+            /** @description Its one combined status over every environment: route configured, what it waits on, address does not answer; empty when nothing stays open on it */
+            said?: string;
+        };
+        "Prereq.RouteAddress": {
+            /** @description Nothing stays open on it there: its gateway runs there, a certificate of the gateway covers it and it needs no DNS record */
+            answers: boolean;
+            env: string;
+            /** @description The host its values set in that environment, else the one set once; empty for a wildcard or none */
+            host?: string;
+            /** @description What it waits on there, in a few words each: does not answer yet: ... */
+            said?: string;
+            /** @description The ids of the findings it waits on there */
+            waitsOn?: string[] | null;
+        };
+        "Prereq.TLS": {
+            /** @description The certificate block */
+            cert: string;
+            /** @description The host the certificate is valid for */
+            host: string;
+            /** @description Where the workload mounts the certificate Secret's ca.crt */
+            mount: string;
+            /** @description The prefix of the variables the connection gains: the block the app connects to, in upper snake case, with a trailing underscore */
+            prefix: string;
+            /** @description The variables the connection gains: the CA file always, a URI that checks the server where the client takes one */
+            variables: components["schemas"]["Prereq.EnvVar"][];
+        };
+        "Prereq.Use": {
+            block: string;
+            host: string;
+        };
         "Producer.Snippets": {
             CLI: string;
             Export: string;
@@ -12646,6 +13268,8 @@ export interface components {
             asOf: string;
             /** @enum {string} */
             completeness: "complete" | "partial";
+            /** @description Why no item names its vulnerability gates: the Stages or the installation's vulnerability settings could not be read; absent when they were read */
+            gatesUnread?: string;
             items: components["schemas"]["Fleet.AffectedItem"][] | null;
             /** @enum {string} */
             kind: "vulnerability" | "package";
@@ -12678,7 +13302,16 @@ export interface components {
             entity: components["schemas"]["ProductRef"];
             /** @description An invalid contract: the block and field of its first error, <configuration>.<key>, that a person's editor opens */
             field?: string;
+            /** @description The key of the Fix the item is part of, the one key the served to-do (todo.fix) names its rows by: checks:<service>:<dimension>, range:<service> or ent:<kind>:<escaped key> */
+            fixKey: string;
+            /** @description The range that fixes an out-of-range item: the accepted range widened to also accept the provider's newest version, or its successor; empty when no range edit fixes it */
+            fixRange?: string;
             label: string;
+            /**
+             * Format: int64
+             * @description A readiness item below its minimum: the minimum score the contract asks for
+             */
+            minScore?: number;
             /** @description NextStep as an operation an existing tool makes. Pacto infers it from the item's code; it grants nothing, and the edit decides */
             nextAction?: components["schemas"]["Fleet.NextAction"];
             nextStep?: string;
@@ -12689,6 +13322,11 @@ export interface components {
             /** @description The versions of the provider the fleet holds that the range is checked against */
             providerVersions?: string[] | null;
             reason: string;
+            /**
+             * Format: int64
+             * @description A readiness item below its minimum: the score the contract's readiness reaches
+             */
+            score?: number;
             service?: string;
             /** @enum {string} */
             severity: "error" | "warning" | "info";
@@ -12709,6 +13347,7 @@ export interface components {
             nextOffset?: number;
             /** Format: int64 */
             offset: number;
+            services: components["schemas"]["Fleet.ServiceSeverities"];
             severities: components["schemas"]["Fleet.SeverityTally"];
             /** Format: int64 */
             total: number;
@@ -12776,7 +13415,7 @@ export interface components {
             /** Format: int64 */
             count: number;
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["ProductBreakItem"][] | null;
             /** Format: int64 */
             total: number;
@@ -12936,7 +13575,7 @@ export interface components {
              * Format: int64
              * @description When external systems or repositories are listed, how many the caller's permissions hide; never named
              */
-            hidden?: number;
+            hidden: number;
             /** @description With template only: golden paths catalogs hold that no registry publishes, inferred and listed apart from the declared ones; declaration declared leaves them out */
             inferredTemplates?: components["schemas"]["Fleet.InferredTemplateList"];
             /**
@@ -13203,8 +13842,13 @@ export interface components {
             direct: number;
             /** @description The direct consumers (the callers) by outcome, over every page; its counts sum to direct */
             directByOutcome: components["schemas"]["Impact.TallyBucket"][] | null;
+            /**
+             * Format: int64
+             * @description The direct consumers (the callers) the change breaks, outcome breaks or incompatible, over every page
+             */
+            directIncompatible: number;
             /** Format: int64 */
-            hidden?: number;
+            hidden: number;
             highlights: components["schemas"]["ProductImpactConsumer"][] | null;
             items: components["schemas"]["ProductImpactConsumer"][] | null;
             /** Format: int64 */
@@ -13234,7 +13878,7 @@ export interface components {
              * Format: int64
              * @description The consumers whose range accepts the change that byOutcome counts unknown because they run on a cluster Pacto cannot see right now
              */
-            unseen?: number;
+            unseen: number;
         };
         ProductInferredOffering: {
             offering: components["schemas"]["ProductRef"];
@@ -13396,9 +14040,9 @@ export interface components {
             expansions?: string[] | null;
             focus?: boolean;
             /** Format: int64 */
-            hiddenDependencies?: number;
+            hiddenDependencies: number;
             /** Format: int64 */
-            hiddenDependents?: number;
+            hiddenDependents: number;
             owner?: string;
             ref: components["schemas"]["ProductRef"];
             revisionState?: string;
@@ -13436,7 +14080,7 @@ export interface components {
             /** Format: int64 */
             hiddenObservedConsumers: number;
             /** Format: int64 */
-            hiddenProviders?: number;
+            hiddenProviders: number;
             observedConsumers: components["schemas"]["ProductObservedConsumersPreview"];
             providers: components["schemas"]["ProductOfferingProvidersPreview"];
             resources: components["schemas"]["ProductOfferingResourcesPreview"];
@@ -13496,7 +14140,7 @@ export interface components {
              * Format: int64
              * @description Consumers the caller's permissions hide; never named
              */
-            hiddenConsumers?: number;
+            hiddenConsumers: number;
             name: string;
             /** @description Empty for a cluster-scoped XR */
             namespace?: string;
@@ -13529,7 +14173,7 @@ export interface components {
              * Format: int64
              * @description Resources in namespaces or clusters the caller may not read; never named
              */
-            hidden?: number;
+            hidden: number;
             items: components["schemas"]["ProductOfferingResource"][] | null;
             /** Format: int64 */
             total: number;
@@ -13605,6 +14249,8 @@ export interface components {
             entryPoints: components["schemas"]["ProductEntryPoint"][] | null;
             /** @description Every revision's evidence state: scanned (a trusted SBOM and a trusted fresh scan) or unknown, and why */
             evidence: components["schemas"]["Fleet.EvidenceTally"];
+            /** @description The fleet summary facts (pkg/facts): services.declared, services.inferred, services.external and the rest pacto_fleet_facts answers with no key */
+            facts: components["schemas"]["Facts.Fact"][] | null;
             firstRisks: components["schemas"]["ProductFirstRisks"];
             meta: components["schemas"]["Fleet.ProductMeta"];
             recentEvidence: components["schemas"]["ProductEvidencePreview"];
@@ -13790,7 +14436,10 @@ export interface components {
             fetchedAt?: string;
             /** @description How the cluster groups an inferred service, on list rows */
             group?: components["schemas"]["Fleet.InferredGroup"];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Set, 0 included, on an offering list answer: the consumers the viewer may not see; absent where nothing counted them
+             */
             hiddenConsumers?: number;
             /** Format: int64 */
             hiddenProviders?: number;
@@ -13962,7 +14611,7 @@ export interface components {
             exactTargets: components["schemas"]["ProductRefPreview"];
             extensions: components["schemas"]["Fleet.RuntimePreview"];
             /** Format: int64 */
-            hiddenDependencies?: number;
+            hiddenDependencies: number;
             identity: components["schemas"]["Fleet.RevisionIdentity"];
             inferred?: components["schemas"]["Fleet.InferredField"][] | null;
             inferredCoverage?: components["schemas"]["Fleet.InferredCoverageRow"][] | null;
@@ -14074,18 +14723,23 @@ export interface components {
             deployments: components["schemas"]["ProductRefPreview"];
             domain?: string;
             evidence: components["schemas"]["ProductEvidencePreview"];
+            /** @description The outside system this contract stands for: its page and its one owner record are that system's, never a service's */
+            external?: string;
             /** @description Where each field of the current revision comes from: declared, accepted, attested or inferred */
             fields?: components["schemas"]["Fleet.FieldsPreview"];
             findings: components["schemas"]["ProductAttributedFindingsPreview"];
             /** Format: int64 */
-            hiddenDependencies?: number;
-            /** Format: int64 */
-            hiddenDependents?: number;
+            hiddenDependencies: number;
+            /**
+             * Format: int64
+             * @description The callers of this service your permissions hide, never named; 0 when none is hidden
+             */
+            hiddenDependents: number;
             /**
              * Format: int64
              * @description At least this many resources this service uses come from providers you may not see; counted from your own contract and reports, never named
              */
-            hiddenProviders?: number;
+            hiddenProviders: number;
             /** @description A business domain a source outside every contract reports, set only when the service declares none. Never a domain */
             inferredBusinessDomain?: components["schemas"]["Fleet.InferredFact"];
             inferredFields: components["schemas"]["Fleet.InferredPreview"];
@@ -14097,7 +14751,7 @@ export interface components {
             origin?: components["schemas"]["ProductOriginDetail"];
             ownerRevision?: components["schemas"]["ProductRef"];
             ownership?: components["schemas"]["ProductOwnership"];
-            /** @description How the configurations of the newest revision fold: each part under its head, each part two heads share and each required need left empty */
+            /** @description How the configurations of the newest revision fold, as every drawing says it: each head with its parts, each part two heads share and each required need left empty */
             parts?: components["schemas"]["Fleet.ServiceParts"];
             placement: components["schemas"]["ProductPlacementPreview"];
             policies: components["schemas"]["ProductPoliciesPreview"];
@@ -14110,7 +14764,7 @@ export interface components {
              * Format: int64
              * @description Replacements of this service whose workload you may not see
              */
-            replacesHidden?: number;
+            replacesHidden: number;
             /**
              * Format: int64
              * @description How many inferred services this service replaced
@@ -14202,9 +14856,9 @@ export interface components {
             };
             createdServices: components["schemas"]["ProductRefPreview"];
             /** Format: int64 */
-            hiddenCreatedServices?: number;
+            hiddenCreatedServices: number;
             /** Format: int64 */
-            hiddenRequirements?: number;
+            hiddenRequirements: number;
             instantiate?: components["schemas"]["Fleet.TemplateInstantiation"];
             instantiateReason?: string;
             /** @description The ladder the services created from the golden path follow */
@@ -14355,7 +15009,7 @@ export interface components {
              * @description The refusal's code: VersionBumpRequired for the version rule, the record's code for a refused promote (RawInfraInArtifact, ManifestRefused); a code a newer Pacto recorded is kept as written A code from refusal-catalog/v1, described in docs/refusal-reference.md.
              * @enum {string}
              */
-            code?: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "OfferingClaimsDirectly" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "UseNotAllowed" | "HostsDisagree" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded";
+            code?: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "OfferingClaimsDirectly" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SchemaFileMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "HostHeld" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "UseNotAllowed" | "HostsDisagree" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "StagePaused" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded" | "BlockUndecodable";
             /** @description The deploy artifact digest a refused promote asked for */
             digest?: string;
             /** @description The MCP tool an agent calls about it */
@@ -14394,6 +15048,11 @@ export interface components {
             services: number;
             /** Format: int64 */
             signed: number;
+            /**
+             * @description The signed-bundle station's tone: warn when a version is unsigned, else unknown when a signature cannot be told, else ok
+             * @enum {string}
+             */
+            tone: "ok" | "warn" | "unknown";
             /**
              * Format: int64
              * @description Versions whose signature Pacto cannot tell from the Stages the caller lists
@@ -14440,7 +15099,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description Why the answer covers more than the scope asked: SCOPE_UNRESOLVED when who is looking, their teams or the services' owners could not be told */
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
             /** @description Which services this page holds; offset and limit count services */
@@ -14604,20 +15263,36 @@ export interface components {
              */
             status: string;
         };
-        "Refusal.Next": {
+        "Refusal.Call": {
             add_configuration_refs?: string;
             draft?: string;
             set?: string;
         };
+        "Refusal.Person": {
+            cause: string;
+            code: string;
+            find?: string;
+            /** @enum {string} */
+            page?: "connect" | "sources" | "settings" | "catalog" | "security" | "delivery" | "service-changes" | "team" | "home";
+            role?: boolean;
+            step: string;
+        };
         "Refusal.Refusal": {
+            agent?: string;
             cli: string;
             closest?: string;
             code: string;
+            configuration?: string;
+            field?: string;
             mcp?: string;
             message: string;
-            next?: components["schemas"]["Refusal.Next"];
+            next?: components["schemas"]["Refusal.Call"];
             path: string;
             subject?: string;
+        };
+        RefusalWords: {
+            /** @description Per refusal code with words of its own: the cause in plain words, the next step a person takes in the dashboard ({field} is the field the refusal's path names), where that step leads and whether it refuses the person's role. Any other code reads by its refusal's message */
+            codes: components["schemas"]["Refusal.Person"][] | null;
         };
         RefusalsOutputBody: {
             asOf: string;
@@ -14627,7 +15302,7 @@ export interface components {
              * Format: int64
              * @description How many members no live channel reviews for were not read for a reader whose access is restricted
              */
-            hidden?: number;
+            hidden: number;
             /** @description Where the refusals were read and what may be missing */
             note?: string;
             /** @description Provisions their gates refused before anything reached a provider's adapter, newest first, at most 20 */
@@ -14812,6 +15487,18 @@ export interface components {
         SegmentGate: {
             /** @description The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set */
             block?: string;
+            /** @description The gate block type (a gate document's type) that sets this gate on a step (an error budget and waves are both set by a progressive block); absent for a gate no block sets */
+            blockKind?: string;
+            /**
+             * @description The list the step draws this gate in: platform, services (added by the services' Stages) or after (judged once a release lands, never a check before the move); empty for a gate another gate of the same name on the step stands for (waves and an error budget are one progressive rollout)
+             * @enum {string}
+             */
+            group: "platform" | "services" | "after" | "";
+            /**
+             * Format: int64
+             * @description Changes on this step this gate holds now: each open release change whose step judgement (the step evaluation's) fails this gate or waits on it for a person
+             */
+            holds: number;
             /** @description The platform's check on this step: the published platform map names its gate block; false is a check only the Stages' delivery declarations add (added by the services), however many Stages run it */
             platform: boolean;
             /** @description The rule, in words */
@@ -14826,6 +15513,8 @@ export interface components {
              * @enum {string}
              */
             state: "clear" | "holding" | "unknown";
+            /** @description What the gate needs, one field per figure, as its Stages or its gate block declare it; a figure not declared is absent */
+            threshold?: components["schemas"]["Facts.GateThreshold"];
             /**
              * @description check: the contract check; impact: no consumer breaks; readiness: the declared readiness meets its minimum (production); vuln: the Stage's vulnerability gate (gates.vulnerabilities); budget: the error budget that must remain (gates.errorBudget); waves: the promote moves wave by wave (gates.waves), each wave verified before the next; person: a person approves; verify: the Stage's own verify gates; soak: the window the verify gates judge; policy, window, external and runtime: a gate block of that type the platform map names
              * @enum {string}
@@ -14924,6 +15613,10 @@ export interface components {
             csrf?: string;
             /** @description The signed-in person's groups as the API server names them */
             groups?: string[] | null;
+            /** @description The team that owns what a change of each block kind makes when the change names no owner (no team- prefix): platform for every platform kind, empty for a service, whose team the fleet reads */
+            kindOwners: {
+                [key: string]: string;
+            };
             /** @description People sign in with the identity provider */
             login: boolean;
             /** @description The identity provider's name on the sign-in button; empty says OIDC */
@@ -14940,12 +15633,22 @@ export interface components {
             mode: "local" | "shared" | "open" | "none";
             /** @description The signed-in person's name from their ID token (name, else email) */
             name?: string;
+            /** @description Who is looking as every permission reads them (the one person.self record): whether they are an agent and their teams, each named once, as GET /api/me names them */
+            self: components["schemas"]["SessionSelf"];
             /** @description The caller has a live session (shared) or the launch cookie (local) */
             signedIn: boolean;
+            /** @description The identity a signature by the signed-in person names, as a revision they publish lists it among its verified signers: their ID token's email, else its subject, else their username */
+            signsAs?: string;
             /** @description People may sign in by pasting a Kubernetes bearer token */
             tokenLogin?: boolean;
             /** @description The signed-in person's username as the API server names them; every view shows what its Kubernetes RBAC lets this user read */
             user?: string;
+        };
+        SessionSelf: {
+            /** @description Delivery classifies the caller as an agent */
+            agent: boolean;
+            /** @description The caller's teams, each in the one form records key teams by (no team- prefix, no -team suffix) */
+            teams: string[] | null;
         };
         ShadowDecision: {
             candidate: string;
@@ -14989,10 +15692,13 @@ export interface components {
             byEnvironment: components["schemas"]["EnvironmentCount"][] | null;
             /**
              * Format: int64
-             * @description Stages whose running digest failed
+             * @description Stages whose running digest failed, and not paused
              */
             failed: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Stages frozen, and neither paused nor failed
+             */
             frozen: number;
             /**
              * Format: int64
@@ -15001,7 +15707,7 @@ export interface components {
             paused: number;
             /**
              * Format: int64
-             * @description Stages with a change waiting for a person
+             * @description Stages with a change waiting for a person, and in no state above (one state per Stage, as counts.byEnvironment counts it)
              */
             waiting: number;
         };
@@ -15101,6 +15807,10 @@ export interface components {
              * @description Promote operations accepted with verification unknown; neither verified nor failed
              */
             acceptedUnknown: number;
+            /** @description Backup operations that succeeded, of backup operations */
+            backups: components["schemas"]["Stats.Ratio"];
+            /** @description Failed changes, each once (a failed promote and the rollback that undid it are one), of promote operations: the change failure rate */
+            changeFailures: components["schemas"]["Stats.Ratio"];
             /** @description Environment name */
             environment: string;
             /** @description Promote operations that ended Failed or Errored, of promote operations */
@@ -15185,7 +15895,7 @@ export interface components {
         "Stats.Hidden": {
             /**
              * Format: int64
-             * @description Operation records of services in the caller's view whose Stage is in a cluster the caller was not reviewed in; they are left out of every number. Records of services outside the view are never counted
+             * @description Operation records of services in the caller's view whose Stage is in a cluster the caller was not reviewed in, 0 included; they are left out of every number. Records of services outside the view are never counted. Absent when Pacto could not read the sign-in cluster's identity, so nothing was counted
              */
             otherClusters?: number;
             /** @description True when run records name services outside the caller's view; they are left out of every number */
@@ -15313,6 +16023,8 @@ export interface components {
             coverage?: components["schemas"]["Runrecord.Coverage"];
             /** @description Coverage of the caller's current fleet snapshot; absent without a fleet */
             coverageNow?: components["schemas"]["Runrecord.Coverage"];
+            /** @description The promotions, change failures and lead time of the window over the chain-end group's environments, as GET /api/stats/records counts them with group=chain-end */
+            delivery: components["schemas"]["StatsDelivery"];
             /**
              * Format: int64
              * @description Distinct changes (service, old revision, new revision) among diff and impact runs in the window; publish runs name versions, so they are counted in runs only
@@ -15392,14 +16104,39 @@ export interface components {
              */
             until: string;
         };
+        StatsDelivery: {
+            /**
+             * Format: int64
+             * @description Change failures over the same environments, services and window
+             */
+            changeFailures: number;
+            /** @description The environments the figures count; empty is every environment */
+            environments: string[] | null;
+            /** @description The lead time of those promotions, one percentile over them */
+            leadTime: components["schemas"]["Stats.LeadTime"];
+            /**
+             * Format: int64
+             * @description First promotions in the window over the environments
+             */
+            promotions: number;
+            /**
+             * Format: int64
+             * @description changeFailures of promotions, a rounded percent; absent when promotions is 0
+             */
+            ratePercent?: number;
+        };
         StatsEnvironment: {
             /**
              * Format: int64
              * @description Promote operations accepted with verification unknown; neither verified nor failed
              */
             acceptedUnknown: number;
+            /** @description Backup operations that succeeded, of backup operations */
+            backups: components["schemas"]["Stats.Ratio"];
             /** @description True when the environment has a depth, is fed by another environment and feeds none: the end of its promotion chain */
             chainEnd?: boolean;
+            /** @description Failed changes, each once (a failed promote and the rollback that undid it are one), of promote operations: the change failure rate */
+            changeFailures: components["schemas"]["Stats.Ratio"];
             /** @description A Stage here is on a cycle of upstream links, so the environment is placed by name */
             cycle?: boolean;
             /**
@@ -15491,6 +16228,11 @@ export interface components {
         StatsRecordRow: {
             /** @description Change analysis of a gated change */
             change?: components["schemas"]["StatsLink"];
+            /**
+             * Format: int64
+             * @description Behind leadTime: this promotion's own lead time in seconds, from its publish record; absent on the publish record itself
+             */
+            leadSeconds?: number;
             /** @description The new revision page, when the snapshot holds it */
             newRevision?: components["schemas"]["StatsLink"];
             /** @description Why a link is missing */
@@ -15515,14 +16257,28 @@ export interface components {
              * @enum {string}
              */
             completeness: "complete" | "partial" | "empty";
+            /** @description With group: the environments the group resolved to, the ones the figure names */
+            environments?: string[] | null;
             /** @description Whether records outside the caller's view exist */
             hidden: components["schemas"]["Stats.Hidden"];
             /** @description One page of records, newest first */
             items: components["schemas"]["StatsRecordRow"][] | null;
+            /** @description Behind leadTime: the lead time of the promotions these records list (its joined count is the promotions, never the records) */
+            leadTime?: components["schemas"]["Stats.LeadTime"];
             /** @description Why the answer is incomplete */
             limitations: components["schemas"]["Fleet.Limitation"][] | null;
+            /**
+             * Format: int64
+             * @description Behind changeFailures: the promotions the change failures are a share of, over the same environments, services and window
+             */
+            of?: number;
             /** @description Always unsigned statistics: run records are never evidence */
             provenance: string;
+            /**
+             * Format: int64
+             * @description Behind changeFailures: total of of, as a rounded percent; absent when of is 0 (no promotion, never 0%)
+             */
+            ratePercent?: number;
             /**
              * Format: int64
              * @description Records read from the repository
@@ -15561,6 +16317,173 @@ export interface components {
             name: string;
             /** @description Stage namespace */
             namespace: string;
+        };
+        StepApproval: {
+            at?: string;
+            by: string;
+            decision: string;
+            note?: string;
+        };
+        StepCounts: {
+            /** Format: int64 */
+            accepted: number;
+            /**
+             * Format: int64
+             * @description Of Total, the gates judged after release
+             */
+            after: number;
+            /** Format: int64 */
+            fail: number;
+            /**
+             * Format: int64
+             * @description Of Total, the gates a list on the way in shows (each gate's in): the figure a step's gate chip says
+             */
+            in: number;
+            /**
+             * Format: int64
+             * @description Of In, the gates the platform map names
+             */
+            inPlatform: number;
+            /**
+             * Format: int64
+             * @description Gates this Stage does not run, whose evidence is not observable here: never a pass, never a failure
+             */
+            notHere: number;
+            /** Format: int64 */
+            notRun: number;
+            /** Format: int64 */
+            pass: number;
+            /**
+             * Format: int64
+             * @description Of Total, the gates the platform map names
+             */
+            platform: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            unknown: number;
+            /** Format: int64 */
+            waiting: number;
+        };
+        StepEvaluation: {
+            approvals: components["schemas"]["StepApproval"][] | null;
+            /** @description The caller is offered Approve now: a person's decision is asked, nothing holds the step and the caller's decision would count */
+            approve: boolean;
+            /** @description The version the change on this step moves to; the running version when the evaluation is the record of how it landed */
+            candidate?: string;
+            cluster?: string;
+            /**
+             * @description The one state the Stage is counted in on the board (counts.byEnvironment, the state filter, MCP): the same evaluation, so state leads with it
+             * @enum {string}
+             */
+            condition: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "unverified" | "empty" | "verified";
+            /** @description Who the change reaches: the consumers its impact floor names joined with the services the fleet sees calling the service, each once; null when Pacto could not read who calls it */
+            consumers: string[] | null;
+            counts: components["schemas"]["StepCounts"];
+            environment: string;
+            /** @description The environment versions come from; empty on the ladder's first rung */
+            from?: string;
+            /** @description A person froze the Stage, paused or not: Unfreeze applies and Freeze does not (the Stage operations read this) */
+            frozen: boolean;
+            gates: components["schemas"]["StepGateResult"][] | null;
+            /** @description The Stage's condition holds the step (paused, failed, frozen, on auto-hold or waiting for a person): next says the hold first */
+            held: boolean;
+            hold?: components["schemas"]["StepHold"];
+            namespace: string;
+            /** @description What the next promotion into the environment waits for, in one sentence */
+            next: string;
+            /** @description The change judged: open, else the one that landed the running version */
+            operation?: string;
+            /** @description The environments of the Stage's ladder, in promotion order; just its own when it follows none */
+            path: string[] | null;
+            /** @description Pacto cannot read the Stage now (its promoter is down or degraded): nothing applies, so Promote is not offered */
+            paused: boolean;
+            /** @description The change judged already concluded: the gates are its record */
+            recorded?: boolean;
+            /** @description Why Approve is not offered while a decision is asked (a refusal code) */
+            refusal?: string;
+            /** @description The version the Stage runs */
+            running?: string;
+            service: string;
+            stage: string;
+            /**
+             * @description paused, failed, frozen, autohold or waiting: the Stage's condition, said first (failed: its running version failed; autohold: the promoter held it); waiting: a person decides now; failing: a gate fails; unknown: a gate's verdict is Unknown; moving or verifying: the change is on its way; clear: the running version landed through every gate; idle: nothing has moved here
+             * @enum {string}
+             */
+            state: "paused" | "failed" | "frozen" | "autohold" | "waiting" | "failing" | "unknown" | "moving" | "verifying" | "clear" | "idle";
+            /** @description The Stage's running digest passed its verify gates here */
+            verified: boolean;
+            /** @description What waits for a person's decision on this Stage: the version a held release brings, or the request and who asked (the restore asked by alice) */
+            waits?: string;
+            waves?: components["schemas"]["Delivery.WavePlan"];
+        };
+        StepGateResult: {
+            /** @description It judges the release after it lands (the step's verify and soak gates): a gate list on the way in leaves it out unless it failed, could not tell or was accepted */
+            after?: boolean;
+            /** @description When they decided (RFC 3339) */
+            at?: string;
+            /** @description The platform map's gate block, when the published map names one for this step */
+            block?: string;
+            /** @description The measured value meets the gate's blocking threshold: the gate never reads pass unless a person accepted it */
+            blocking?: boolean;
+            /** @description Who approved, rejected or accepted it */
+            by?: string;
+            /** @description Why the check could not complete a call, kept beside its reason */
+            cause?: string;
+            /** @description A gate list on the way in shows it: every gate but one judged after release that passed or has not run (counts.in counts these) */
+            in: boolean;
+            /** @description The value the gate read for the candidate, in words (12%, 50, 2 at or above high); absent when it read none */
+            measured?: string;
+            /**
+             * Format: int64
+             * @description A readiness gate: the score the gate needs; absent when the gate read none
+             */
+            minScore?: number;
+            /** @description The verdict's own gate, for a check the step draws no gate for (a provider the Stage names) */
+            name?: string;
+            /** @description The platform map names it; false is a gate only the Stage's own delivery declaration adds */
+            platform: boolean;
+            /** @description Why it has that result, in words */
+            reason?: string;
+            /** @description What makes a gate that failed or that Pacto could not tell pass, in words */
+            remedy?: string;
+            /** @enum {string} */
+            result: "pass" | "fail" | "unknown" | "waiting" | "accepted" | "notrun" | "nothere";
+            /** @description The rule, in words */
+            rule: string;
+            /**
+             * Format: int64
+             * @description A readiness gate: the readiness score the candidate declares; absent when the gate read none
+             */
+            score?: number;
+            /** @description What the gate needs, in words (at least 25%, at least 80, none at or above high) */
+            threshold?: string;
+            /** @description The gate type, as LadderSegment gates name it */
+            type: string;
+        };
+        StepHold: {
+            /**
+             * @description paused: the promoter is down or degraded for the Stage; frozen: a person or an incident froze it
+             * @enum {string}
+             */
+            kind: "paused" | "frozen";
+            /** @description Why, in the promoter's words */
+            why?: string;
+        };
+        StepsOutputBody: {
+            asOf: string;
+            /** @description How completely each cluster was read, when the answer reads more than one; absent for one cluster */
+            clusters?: components["schemas"]["Delivery.ClusterListing"][] | null;
+            /** @enum {string} */
+            completeness: "complete" | "partial";
+            /**
+             * Format: int64
+             * @description How many clusters the reader may not see, or that have no live channel: counted, never named
+             */
+            hiddenClusters: number;
+            steps: components["schemas"]["StepEvaluation"][] | null;
+            /** @description What could not be listed, each naming its namespace and why, or * when the namespaces could not be known */
+            unreadable?: string[] | null;
         };
         TeamAnswer: {
             /** @description What the owner policy lets signers do for the team, in words: who counts as its members and who may set the owner of any service */
@@ -15636,7 +16559,7 @@ export interface components {
              * Format: int64
              * @description How many clusters the reader may not see, or that have no live channel: counted, never named
              */
-            hiddenClusters?: number;
+            hiddenClusters: number;
             /** @description Why no rule or policy accepts a signer, so only pins do, or why the rule is unknown */
             noRule?: string;
             /** @description Which services this page holds; offset and limit count services */
@@ -15655,6 +16578,7 @@ export interface components {
             unreadable?: string[] | null;
         };
         UndoOutputBody: {
+            code?: string;
             command?: string;
             kind: string;
             note: string;
@@ -15755,6 +16679,18 @@ export interface components {
             ref?: string;
             source?: string;
             version: string;
+        };
+        VersionOrder: {
+            /** @description For each version in versions, the range a dependency that pins it accepts: its major (^2.0.0 for 2.3.1) */
+            accepts?: {
+                [key: string]: string;
+            };
+            /** @description Each distinct version that is semver, newest first by semver precedence (a prerelease before its release); a version that is not semver is left out, so its order is unknown */
+            versions: string[] | null;
+        };
+        VersionOrderInputBody: {
+            /** @description The versions to order, as published (a leading v kept) */
+            versions: string[] | null;
         };
         "Vuln.Counts": {
             /** Format: int64 */
@@ -15929,11 +16865,13 @@ export interface operations {
                 verdict?: string[] | null;
                 /** @description Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one */
                 environment?: string[] | null;
+                /** @description Verbs, comma-separated: the events a person asks about as who did them (who approved), each verb the actions its writers record (auditlog.Verbs) */
+                did?: ("approved" | "decided" | "deleted" | "deployed" | "froze" | "promoted" | "published" | "rejected" | "signed" | "unfroze")[] | null;
                 /** @description RFC 3339 time, inclusive */
                 since?: string;
                 /** @description RFC 3339 time, exclusive */
                 until?: string;
-                /** @description A digest, or name@version, the events contain */
+                /** @description Text the events contain in their digest, run id, name@version, environment, actor, action or object */
                 match?: string;
                 /** @description Narrows the events to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet), as every scoped page reads Showing; a scope that cannot be resolved keeps the whole fleet */
                 scope?: "me" | "teams" | "fleet";
@@ -15998,11 +16936,13 @@ export interface operations {
                 verdict?: string[] | null;
                 /** @description Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one */
                 environment?: string[] | null;
+                /** @description Verbs, comma-separated: the events a person asks about as who did them (who approved), each verb the actions its writers record (auditlog.Verbs) */
+                did?: ("approved" | "decided" | "deleted" | "deployed" | "froze" | "promoted" | "published" | "rejected" | "signed" | "unfroze")[] | null;
                 /** @description RFC 3339 time, inclusive */
                 since?: string;
                 /** @description RFC 3339 time, exclusive */
                 until?: string;
-                /** @description A digest, or name@version, the events contain */
+                /** @description Text the events contain in their digest, run id, name@version, environment, actor, action or object */
                 match?: string;
                 /** @description Narrows the events to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet), as every scoped page reads Showing; a scope that cannot be resolved keeps the whole fleet */
                 scope?: "me" | "teams" | "fleet";
@@ -16154,6 +17094,8 @@ export interface operations {
                 service?: string;
                 /** @description The service's configuration that claims the offering; with service, the Secret answers the name its claim gets and each key the variable it lands in */
                 configuration?: string;
+                /** @description Each certificate on the claim, as name:host (comma-separated): the answer carries what each changes in the workload (pkg/prereq TLSOf), the variables the WorkloadNeedsTls prerequisite names */
+                certificates?: string[] | null;
             };
             header?: never;
             path?: never;
@@ -16411,6 +17353,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlockDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "block-host-suggestion": {
+        parameters: {
+            query?: {
+                /** @description The block the certificate goes on, by name: the service itself with onService; with none, no host is suggested */
+                target?: string;
+                /** @description The service the block belongs to */
+                service?: string;
+                /** @description The certificate goes on the service itself */
+                onService?: boolean;
+                /** @description The issuer that signs the certificate */
+                issuer?: string;
+                /** @description The domains the installation allows hosts under, as the certificate offering's input schema lists them (comma-separated) */
+                domains?: string[] | null;
+                /** @description The issuers the installation allows, as the certificate offering's input schema lists them (comma-separated) */
+                issuers?: string[] | null;
+                /** @description The block is one the app reaches inside the cluster, so an internal issuer is picked */
+                inCluster?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HostSuggestion"];
                 };
             };
             /** @description Error */
@@ -18599,6 +19585,84 @@ export interface operations {
             };
         };
     };
+    "delivery-steps": {
+        parameters: {
+            query?: {
+                /** @description Every step of this service */
+                service?: string;
+                /** @description Only the step into this environment */
+                environment?: string;
+                /** @description With operation: the namespace of the change to judge */
+                namespace?: string;
+                /** @description Judge the step of this change, whatever its state (a decision page) */
+                operation?: string;
+                /** @description With no service and no operation: every step into a prod Stage whose newest candidate nothing proposed yet and whose gates fail now (the promoter's plan refuses it), over every service you may read */
+                blocked?: boolean;
+                /** @description With no service and no operation: every step whose Stage is paused, failed, frozen or on auto-hold, over every service you may read (the Delivery board's held chips, in next's words) */
+                held?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepsOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
     "delivery-trust": {
         parameters: {
             query?: {
@@ -18792,6 +19856,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiffResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-facts": {
+        parameters: {
+            query?: {
+                /** @description Comma-separated fact keys; empty answers the fleet summary (facts.Summary) */
+                keys?: string;
+                /** @description Canonical owner keys (team:<name>), comma-separated: the figures over those teams' services */
+                team?: string;
+                /** @description A business domain: the figures over its services */
+                domain?: string;
+                /** @description An environment: the figures over what runs, or counts, in it */
+                env?: string;
+                /** @description A cluster's name: the figures over the services observed running on it */
+                cluster?: string;
+                /** @description The entity an object fact is about: a team's owner key, a domain, a cluster */
+                object?: string;
+                /** @description A service's name: its slice of a To do (todo.*) */
+                service?: string;
+                /** @description With service: one data box of it, a metric over that box's own runs */
+                configuration?: string;
+                /** @description A metric's window (default 30d); 1d is the last 24 hours; month is the calendar month to date, from its first day in UTC; <window>/<n> is its n-th bucket, oldest first (a day of 7d, else a week), as the stats answer's buckets part it */
+                window?: string;
+                /** @description Rows each fact lists, -1 for every row; total always counts them all */
+                rows?: number;
+                /** @description The first row each fact lists: a list under a figure pages the rows of that same answer */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Facts.Answer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "field-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FieldCheckInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldCheck"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "field-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldRules"];
                 };
             };
             /** @description Error */
@@ -19043,8 +20221,8 @@ export interface operations {
     "get-fleet-clusters-install": {
         parameters: {
             query: {
-                /** @description the engine that applies the install */
-                from: "argocd" | "flux";
+                /** @description the engine that applies the install, or helm for the command a person runs against one member, pinned to the same chart version */
+                from: "argocd" | "flux" | "helm";
             };
             header?: never;
             path?: never;
@@ -19558,6 +20736,42 @@ export interface operations {
             };
         };
     };
+    "fleet-gateway-fit": {
+        parameters: {
+            query: {
+                /** @description The service the gateway would route to, by name (a new service's too); without it, only what is read of the gateway */
+                service?: string;
+                /** @description The shared gateway service, by name */
+                gateway: string;
+                /** @description Where the service runs, comma-separated */
+                environments?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fleet.GatewayFitView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
     "fleet-history": {
         parameters: {
             query: {
@@ -19926,6 +21140,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonAnswer"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "fleet-prerequisites": {
+        parameters: {
+            query: {
+                /** @description The service, by name or domain/name */
+                service: string;
+                /** @description The revision's digest; empty is the service's newest */
+                revision?: string;
+                /** @description Where the revision runs or will run, comma-separated; empty is every environment a target reports the service in */
+                environments?: string[] | null;
+                /** @description The revision already runs there, so each finding says what fails now */
+                delivered?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Fleet.PrerequisitesView"];
                 };
             };
             /** @description Error */
@@ -20498,6 +21750,35 @@ export interface operations {
             };
         };
     };
+    "refusal-words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusalWords"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
     "list-services": {
         parameters: {
             query?: never;
@@ -20849,13 +22130,19 @@ export interface operations {
                 /** @description How far back the answer looks; month is the calendar month to date, from its first day in UTC */
                 window?: "7d" | "30d" | "90d" | "month";
                 /** @description The number whose records to list */
-                metric: "breaking" | "protected" | "changes" | "clear" | "blocked" | "unverified" | "held" | "failed" | "rolledBack" | "verificationFailed" | "leadTime" | "coverage";
+                metric: "breaking" | "protected" | "changes" | "clear" | "blocked" | "unverified" | "held" | "failed" | "rolledBack" | "verificationFailed" | "changeFailures" | "promotions" | "leadTime" | "coverage" | "backups";
                 /** @description Only the records that count under this environment; coverage ignores it */
                 environment?: string;
                 /** @description Only the records of the service with exactly this name, as a service page lists its recent runs; coverage records name no service and are left out */
                 service?: string;
+                /** @description With service: the backups metric counts only the backup runs of this one data box (a configuration of the service), as its data box page lists them; every other metric ignores it */
+                configuration?: string;
                 /** @description Only the records of these services, comma-separated exact names: a team, domain or cluster page counts the records of its own services; coverage records name no service and are left out */
                 services?: string;
+                /** @description Only the records that count under one of these environments, comma-separated: a lead-time group's environments (leadTimeGroups), so the drill counts the very promotions the group's figure pools; with environment, both apply */
+                environments?: string;
+                /** @description Only the records that count under the environments of this lead-time group (a leadTimeGroups key: chain-end, depth-<n> or all), resolved over the same records and Stages get-stats reads, so a page's Metrics section and the Metrics page count one environment set; chain-end falls back to every environment when none is a chain end, as Metrics' lead time does. Ignored with environment or environments */
+                group?: string;
                 /** @description First record to return */
                 offset?: number;
                 /** @description Records to return */
@@ -20868,6 +22155,10 @@ export interface operations {
                 scope?: "me" | "teams" | "fleet";
                 /** @description With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership */
                 teams?: string;
+                /** @description Only the records of the services of this business domain, the services the domain's metric facts count (pacto fleet facts --domain): a domain page's Metrics drill; with services or service, a record must match both */
+                domain?: string;
+                /** @description Only the records of the services observed running on this cluster (its id), the services the cluster's metric facts count: a cluster page's Metrics drill; with services or service, a record must match both */
+                cluster?: string;
             };
             header?: never;
             path?: never;
@@ -20904,6 +22195,39 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["V2.ErrorModel"];
+                };
+            };
+        };
+    };
+    "version-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionOrderInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionOrder"];
+                };
+            };
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

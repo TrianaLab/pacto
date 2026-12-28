@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeTone, keepsNoBackup, backupFindings, storeStatus, dataOfferings, domainsFrom, liveWord, attachmentsOf, dataSummary, restoreChoices, runsIn, perEnvironment, recoveryRefusal, recoveryWords, recoveryOf, timeZone, restoreImpact, showsBackups, backupStatus, boxLabel, kindWord, restoreRuns } from './databox.ts';
+import { storeTone, keepsNoBackup, backupFindings, storeStatus, dataOfferings, liveWord, attachmentsOf, dataSummary, restoreChoices, runsIn, perEnvironment, recoveryRefusal, recoveryWords, recoveryOf, timeZone, restoreImpact, showsBackups, backupStatus, boxLabel, kindWord, restoreRuns } from './databox.ts';
 import { localStamp } from '../../kit/kit.ts';
 
 // The Data row of a service page says where a box stands from the same lifecycle as its page (cold test 3, C3): a box
@@ -46,21 +46,6 @@ describe('dataOfferings', () => {
   it('names the offerings the Data section lists: each store and the backup attached to it', () => {
     const s = (offering: string, backup: { name: string; offering: string } | null) => ({ name: offering, offering, status: '', tone: 'wait', backed: false, backup }) as never;
     expect([...dataOfferings([s('postgresql', { name: 'nightly', offering: 'backup' }), s('cache', null)])]).toEqual(['postgresql', 'backup', 'cache']);
-  });
-});
-
-// r5 B4: a gateway's base domain in each environment, from a wildcard host it serves, set once or per environment
-describe('domainsFrom', () => {
-  const gw: { name: string; values: Record<string, string> }[] = [{ name: 'gateway', values: { class: 'public', 'listeners[0].hostname': '*.apps.example.io' } }, { name: 'gateway-tls', values: { host: 'apps.example.io' } }];
-  it('reads the base domain set once for every environment', () => {
-    expect(domainsFrom(gw, [], ['test', 'prod'])).toEqual({ test: 'apps.example.io', prod: 'apps.example.io' });
-  });
-  it("reads each environment's own where they disagree, and none where an environment serves no wildcard host", () => {
-    const d = [{ configuration: 'gateway', path: 'listeners', values: { prod: [{ hostname: '*.apps.example.io' }], test: [{ hostname: '*.test.apps.example.io' }], dev: [{ hostname: 'dev.example.io' }] } }];
-    expect(domainsFrom(gw, d, ['test', 'prod', 'dev'])).toEqual({ test: 'test.apps.example.io', prod: 'apps.example.io', dev: '' });
-  });
-  it('has no base domain for a gateway that serves no wildcard host', () => {
-    expect(domainsFrom([{ name: 'gateway', values: { 'listeners[0].hostname': 'bookings.apps.example.io' } }], [], ['test'])).toEqual({ test: '' });
   });
 });
 
@@ -210,7 +195,7 @@ describe('cold test 14 C5: one status-to-icon map, and a missing backup is a war
 describe('cold test 14 M8: one backup reads as one moment', () => {
   it('never says from 13:14 to 13:14', () => {
     const at = '2026-12-14T13:14:00Z';
-    expect(recoveryOf({ continuous: false, from: at, to: at } as never).words).toBe(`You can return to its one backup, taken at ${localStamp(at)} (${timeZone()}).`);
+    expect(recoveryOf({ continuous: false, from: at, to: at } as never).words).toBe(`You can return to a backup taken at ${localStamp(at)} (${timeZone()}).`);
     expect(recoveryOf({ continuous: false, from: '2026-12-13T02:00:00Z', to: at } as never).words).toMatch(/^You can return to one of its backups, from /);
   });
 });
@@ -228,11 +213,10 @@ describe('cold test 14 C9: a box arrives with the newest version', () => {
 // U06 (RC06): a box whose backups succeed runs, so it never reads Can't tell beside them
 import { boxWord } from './databox.ts';
 describe('boxWord', () => {
-  it('reads the provider first, then what the backups prove', () => {
-    expect(boxWord('Ready', null)).toEqual(['ok', 'Ready']);
-    expect(boxWord('', { runs: [{ status: 'succeeded' }] } as never)).toEqual(['ok', 'Running: its backups succeed']);
-    expect(boxWord('', { runs: [{ status: 'failed' }] } as never)).toEqual(['unknown', "Can't tell"]);
-    expect(boxWord('', { runs: [{ status: 'failed' }, { status: 'succeeded' }] } as never)).toEqual(['unknown', "Can't tell"]);
+  it('reads what the backups prove', () => {
+    expect(boxWord({ runs: [{ status: 'succeeded' }] } as never)).toEqual(['ok', 'Running: its backups succeed']);
+    expect(boxWord({ runs: [{ status: 'failed' }] } as never)).toEqual(['unknown', "Can't tell"]);
+    expect(boxWord({ runs: [{ status: 'failed' }, { status: 'succeeded' }] } as never)).toEqual(['unknown', "Can't tell"]);
   });
 });
 

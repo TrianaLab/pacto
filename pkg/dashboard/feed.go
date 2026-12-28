@@ -8,12 +8,15 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -74,7 +77,7 @@ type FeedAnswer struct {
 	Since    time.Time         `json:"since" doc:"From when the answer holds every change of the kinds it records: the later of the window's start and the start of what this dashboard remembers (it keeps 24 hours of snapshot changes, from when it started)"`
 	Complete bool              `json:"complete" doc:"Since is the window's start and every delivery history was read. Kinds the feed does not record are named in meta.limitations"`
 	Counts   map[string]int    `json:"counts" doc:"The changes in the window and scope, by type, before the type filter"`
-	Hidden   int               `json:"hidden,omitempty" doc:"Changes in the window about entities you may not see: counted, never named"`
+	Hidden   int               `json:"hidden" doc:"Changes in the window about entities you may not see: counted, never named"`
 	Events   []FeedEvent       `json:"events"`
 	Total    int               `json:"total" doc:"The changes this filter keeps, over every page"`
 	Next     string            `json:"nextCursor,omitempty" doc:"Pass as cursor for the next page; absent on the last one"`
@@ -170,7 +173,7 @@ func snapshotChanges(next *fleet.Query, seen map[fleet.RevisionKey]bool, prev, n
 			continue
 		}
 		name := snap.Services[k].Name
-		if p.OwnerKey != n.OwnerKey {
+		if (p.OwnerKey != "" || n.OwnerKey != "") && !contract.SameOwnerKey(p.OwnerKey, n.OwnerKey) {
 			out = append(out, FeedEvent{At: at, Type: FeedOwnership, Source: "snapshot", service: k,
 				Text: fmt.Sprintf("%s: owner changed from %s to %s", name, ownerWords(p.OwnerKey), ownerWords(n.OwnerKey))})
 		}
@@ -414,8 +417,6 @@ func stageRef(q *fleet.Query, st delivery.StageObject) productview.ProductRef {
 
 var promotionVerbs = map[string]string{delivery.TypePromote: "promoted", delivery.TypeRollback: "rolled back", delivery.TypeOverride: "overridden"}
 
-var decisionVerbs = map[delivery.Decision]string{delivery.Approve: "approved", delivery.Reject: "rejected", delivery.AcceptUnknown: "accepted the unknowns of"}
-
 // entryEvents are the promotion e is, when it moved a Stage at or after
 // start, and the approvals it consumed at or after start.
 func entryEvents(st delivery.StageObject, e delivery.HistoryEntry, ref productview.ProductRef, start time.Time) []FeedEvent {
@@ -433,10 +434,18 @@ func entryEvents(st delivery.StageObject, e delivery.HistoryEntry, ref productvi
 	for _, a := range e.Approvals {
 		if at, ok := timeAtOrAfter(a.AuthTime, start); ok {
 			out = append(out, FeedEvent{At: at, Type: FeedApproval, Entity: ref, Actor: a.By, Source: "delivery", Record: a.Record,
-				Text: a.By + " " + cmp.Or(decisionVerbs[a.Decision], string(a.Decision)) + " a change to " + where})
+				Text: a.By + " " + auditlog.Words(string(a.Decision)) + " a change to " + where + reasonOf(a.Note)})
 		}
 	}
 	return out
+}
+
+// reasonOf is the reason a person typed with a decision, as the feed says it (R7-07): a reject never loses it
+func reasonOf(note string) string {
+	if note = strings.TrimSpace(note); note == "" {
+		return ""
+	}
+	return ". Reason: " + note
 }
 
 func timeAtOrAfter(v string, start time.Time) (time.Time, bool) {

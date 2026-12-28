@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -36,7 +37,7 @@ var blockFlowGuide = `Temporary environments: there are three ways to get one.
   - pacto block test --sandbox starts a test instance of one offering that
     expires on its own. Use it to try an offering, not a service change.
 
-` + wrapHelp(block.RulePreview+" "+block.RulePreviewValues+" pacto block get <offering> --detail input_schema lists its parameters.") + `
+` + wrapHelp(block.RulePreviewCLI+" "+block.RulePreviewValues+" pacto block get <offering> --detail input_schema lists its parameters.") + `
 
 Name and registry: for kind service the name is the service's bundle
 repository (service/oci://host/path), its name under --registry
@@ -123,7 +124,7 @@ with the preview's flags.
 	trustFileFlag(f, &a.trustFile)
 	signerFlags(f, &a.req)
 	f.BoolVar(&p.draft, "draft", false, "write each step as a draft a person accepts later, without a person's login: signed only by --sign-key or an ambient OIDC token when one is set")
-	f.StringVar(&p.onBehalfOf, "on-behalf-of", "", "with --draft, the person the drafts are written for, as pacto block publish --draft takes it")
+	f.StringVar(&p.onBehalfOf, "on-behalf-of", "", "with --draft, the person the drafts are written for: required, as pacto block publish --draft requires it")
 	return cmd
 }
 
@@ -182,30 +183,57 @@ func (p previewArgs) run(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d
 	if err != nil {
 		return err
 	}
-	pv, err := block.RunPreview(reviewed, o, p.ttl, set, time.Now(), func(_ int, c block.Change) (block.Plan, error) { return plan(c) }, publish)
+	registry, flags := cmp.Or(a.req.Registry, reviewed[0].Change.Registry), blockdraft.PreviewFlags(p.offering, p.compatible, o.Values, p.ttl, set)
+	pv, err := block.RunPreview(reviewed, o, p.ttl, set, time.Now(), p.heldPlan(plan), publish)
+	if held := (*block.HeldForPerson)(nil); errors.As(err, &held) {
+		// held for a person as pacto_block_publish holds a preview: the
+		// reviewed plans wait as pending preview drafts, nothing is written
+		// (unified audit R9-14)
+		env := block.PreviewEnvironment(block.PreviewID(reviewed, set))
+		return printBlockHeld(cmd, v, a.output, held, p.keptForPerson(cmd.Context(), registry, flags, reviewed, env), "pacto block preview with the same --plan files")
+	}
 	if err != nil {
 		return err
 	}
-	registry, flags := cmp.Or(a.req.Registry, reviewed[0].Change.Registry), blockdraft.PreviewFlags(p.offering, p.compatible, o.Values, p.ttl, set)
 	return printPreview(cmd, v, a.output, pv, p.kept(cmd.Context(), registry, flags, reviewed, pv, closeDrafts))
+}
+
+// heldPlan is plan for each step of a --draft preview, holding a step only
+// a person publishes before any step is written, as the kernel would at
+// its publish (pacto_block_publish holds the preview the same way).
+func (p previewArgs) heldPlan(plan func(block.Change) (block.Plan, error)) func(int, block.Change) (block.Plan, error) {
+	return func(_ int, c block.Change) (block.Plan, error) {
+		pl, err := plan(c)
+		if err == nil && p.draft && len(pl.NeedsPerson) > 0 {
+			err = &block.HeldForPerson{Plan: pl}
+		}
+		return pl, err
+	}
 }
 
 // kept is what stays pending once the preview pv started: nothing when a
 // person published it (its drafts close), the --pending drafts again when a
 // key or a token drafted it once more, else the reviewed plans as new drafts.
 func (p previewArgs) kept(ctx context.Context, registry, flags string, reviewed []block.Plan, pv block.Preview, closeDrafts func(context.Context, block.Preview)) pendingKept {
-	var kept pendingKept
-	switch {
-	case !draftedOnly(pv):
+	if !draftedOnly(pv) {
 		closeDrafts(ctx, pv)
-	case len(p.pending) > 0: // drafted again by a key or a token: the drafts stay pending for a person
-		for _, id := range p.pending {
-			kept.Drafts = append(kept.Drafts, blockdraft.Draft{ID: id, Preview: pv.Environment, PreviewFlags: flags})
-		}
-		kept.Command = blockdraft.AcceptCommand(registry, kept.Drafts...)
-	default:
-		kept = keepPending(ctx, registry, reviewed, pv.Environment, flags)
+		return pendingKept{}
 	}
+	return p.keptForPerson(ctx, registry, flags, reviewed, pv.Environment)
+}
+
+// keptForPerson is what waits for a person when a key or a token drafted,
+// or the kernel held, the preview env of reviewed: the --pending drafts
+// again, else the reviewed plans as new pending drafts.
+func (p previewArgs) keptForPerson(ctx context.Context, registry, flags string, reviewed []block.Plan, env string) pendingKept {
+	if len(p.pending) == 0 {
+		return keepPending(ctx, registry, reviewed, env, flags, p.onBehalfOf)
+	}
+	var kept pendingKept
+	for _, id := range p.pending {
+		kept.Drafts = append(kept.Drafts, blockdraft.Draft{ID: id, Preview: env, PreviewFlags: flags})
+	}
+	kept.Command = blockdraft.AcceptCommand(registry, kept.Drafts...)
 	return kept
 }
 
@@ -276,7 +304,7 @@ func printPreview(cmd *cobra.Command, v *viper.Viper, output string, pv block.Pr
 	var err error
 	pv.Steps = block.DraftTagged(pv.Steps, publish.DraftPrefix)
 	if i := slices.IndexFunc(pv.Steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
-		err = fmt.Errorf("%s/%s failed: %s: discard what published with --discard, then preview again", pv.Steps[i].Kind, pv.Steps[i].Name, pv.Steps[i].Error)
+		err = errors.New(block.FailedStepNext(pv.Steps, i, "--discard", "preview again"))
 	}
 	pv = pv.AsAnswered()
 	if blockJSON(v, output) {

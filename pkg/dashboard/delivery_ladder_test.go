@@ -2,8 +2,10 @@ package dashboard
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -70,8 +72,8 @@ func TestEnvironmentsNoDeliveryUnchanged(t *testing.T) {
 		expect(t, !hasSource && !hasPlacement, "no installation ladder, no source: %v", row)
 	}
 	_, unplaced := envs["unplaced"]
-	_, hidden := envs["unplacedHidden"]
-	expect(t, !unplaced && !hidden && envs["completeness"] == "complete", "nothing new: %v", envs)
+	// a hidden count is served at 0 (tests/architecture TestHiddenCountsAlwaysServed): none hidden, never "not counted"
+	expect(t, !unplaced && envs["unplacedHidden"] == float64(0) && envs["completeness"] == "complete", "nothing new: %v", envs)
 }
 
 // TestEnvironmentsPromotionOwnedBy: the promoter's gate-only view reaches
@@ -230,4 +232,24 @@ func TestUnplacedWithoutPlacement(t *testing.T) {
 	row := un[0].(map[string]any)
 	_, hasPlacement := row["placement"]
 	expect(t, len(un) == 1 && !hasPlacement && row["reason"] == "waiting: publisher not trusted yet", "an environment with no placement has none: %v", un)
+}
+
+// TestTodoReviewListsTheLadderProposal: the installation ladder proposal a
+// person may confirm is a row of To do's Review (todo.review); a cluster
+// Pacto cannot read, a caller it cannot name or no proposal lists none.
+func TestTodoReviewListsTheLadderProposal(t *testing.T) {
+	review := func(f *fakeDelivery, factoryErr error) string {
+		t.Helper()
+		base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t)}, true, factoryErr)
+		_, a := call(t, http.MethodGet, base+"/api/facts?rows=-1&keys=todo.review", nil)
+		return fmt.Sprint(a)
+	}
+	expect(t, strings.Contains(review(ladderCluster(), nil), "ladder:"+ladderDigest), "the proposal is no review row")
+	noCaller := ladderCluster()
+	noCaller.callerErr = errors.New("timeout")
+	noProposal := ladderCluster()
+	noProposal.ladder = nil
+	for name, got := range map[string]string{"no client": review(ladderCluster(), errors.New("no client")), "no caller": review(noCaller, nil), "no proposal": review(noProposal, nil)} {
+		expect(t, !strings.Contains(got, "ladder:"), "%s lists the proposal: %s", name, got)
+	}
 }

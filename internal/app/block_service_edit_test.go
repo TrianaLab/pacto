@@ -273,7 +273,7 @@ func TestRevisionEditPublishRefusals(t *testing.T) {
 		a    block.Approval
 		code refusal.Code
 	}{
-		"no signer":  {func(bc *BlockCaller) { bc.Declare.Signing = declareSigning{} }, block.Approval{Agent: true}, refusal.BlockSignatureUnverified},
+		"no signer":  {func(bc *BlockCaller) { bc.Declare.Signing = declareSigning{} }, block.Approval{Agent: true, OnBehalfOf: "dana"}, refusal.BlockSignatureUnverified},
 		"head":       {func(bc *BlockCaller) { bc.Declare.Store = headFailsAt{e.reg, repo + ":0.3.1"} }, block.Approval{}, refusal.RegistryUnreadable},
 		"write":      {func(bc *BlockCaller) { bc.Declare.Store = failingWrite{e.reg} }, block.Approval{}, refusal.RegistryUnreadable},
 		"unreadable": {func(bc *BlockCaller) { bc.Declare.Store = failingHead{e.reg} }, block.Approval{}, refusal.RegistryUnreadable},
@@ -522,7 +522,7 @@ func checkoutPublishes(t *testing.T, e *revisionEnv, pl servicePlanner, p block.
 	t.Helper()
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	if ref, err := pl.Publish(e.ctx(t, nil), p, block.Approval{Agent: true}); err != nil || ref.Version != checkoutDraftVersion {
+	if ref, err := pl.Publish(e.ctx(t, nil), p, block.Approval{Agent: true, OnBehalfOf: "dana"}); err != nil || ref.Version != checkoutDraftVersion {
 		t.Fatalf("an agent wrote the checkout: %+v %v", ref, err)
 	}
 	person := e.ctx(t, func(c *BlockCaller) { c.Declare.Signing.Key = "" }) // no key: the person at the terminal
@@ -588,8 +588,10 @@ func TestCheckoutWriteNeedsAPerson(t *testing.T) {
 	p := block.Plan{Kind: block.KindService, Name: "pay", Change: block.Change{Kind: block.KindService, Name: dir}, IntentDigest: filesDigest(files)}
 	key := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Signing: declareSigning{Key: "installation.key"}}})
 	for name, run := range map[string]func() (block.Ref, error){
-		"agent": func() (block.Ref, error) { return writeCheckout(t.Context(), d, p, block.Approval{Agent: true}) },
-		"key":   func() (block.Ref, error) { return writeCheckout(key, d, p, block.Approval{}) },
+		"agent": func() (block.Ref, error) {
+			return writeCheckout(t.Context(), d, p, block.Approval{Agent: true, OnBehalfOf: "dana"})
+		},
+		"key": func() (block.Ref, error) { return writeCheckout(key, d, p, block.Approval{}) },
 	} {
 		r, err := run()
 		draft, ok := CheckoutDraftOf(r)
@@ -633,14 +635,34 @@ func TestRevisionEditResolvesOfferingNames(t *testing.T) {
 	if same, _ := e.svc.offeringNames(t.Context(), e.registry, map[string]any{"summary": "x"}); same["summary"] != "x" {
 		t.Fatal(same)
 	}
+}
+
+// TestRevisionEditRefusesUnpublishedOfferingNames: a name the registry does
+// not publish, or no registry, is refused with the offering listing.
+func TestRevisionEditRefusesUnpublishedOfferingNames(t *testing.T) {
+	e := newRevisionEnv(t)
 	c := summarize("x")
 	c.Edit.Set["add_configuration_refs"] = []any{map[string]any{"ref": "postgresql"}}
-	_, err = servicePlanner{e.svc}.Plan(e.ctx(t, nil), c)
-	if r, _ := refusal.As(err); r == nil || r.Path != "edit.add_configuration_refs[0].ref" || r.MCP != `pacto_block_list {"kind":"offering"}` || strings.Contains(r.Message, "pacto-revision") {
+	_, err := servicePlanner{e.svc}.Plan(e.ctx(t, nil), c)
+	if r, _ := refusal.As(err); r == nil || r.Path != "edit.add_configuration_refs[0].ref" || !strings.HasPrefix(r.MCP, `pacto_block_list {"kind":"offering","registry":`) || strings.Contains(r.Message, "pacto-revision") {
 		t.Fatalf("%+v", r)
 	}
 	if _, err := e.svc.offeringNames(t.Context(), "", c.Edit.Set); !isRefusal(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
+	}
+}
+
+// TestRevisionEditPinsEnvironmentOfferingNames: an environment's bare
+// offering name is pinned the same way.
+func TestRevisionEditPinsEnvironmentOfferingNames(t *testing.T) {
+	e := newRevisionEnv(t)
+	// an environment's bare offering name is pinned the same way, never
+	// refused ExecuteNeedsStdio (unified audit R5-35)
+	env := map[string]any{"add_environments": []any{map[string]any{"name": "pr-1", "offering": map[string]any{"ref": "invoices", "compatibility": "^1.0.0"}}}}
+	got, err := e.svc.offeringNames(t.Context(), e.registry, env)
+	if pinned, _ := got["add_environments"].([]any)[0].(map[string]any)["offering"].(map[string]any)["ref"].(string); err != nil ||
+		!strings.HasPrefix(pinned, "oci://"+e.registry+"/invoices@sha256:") || env["add_environments"].([]any)[0].(map[string]any)["offering"].(map[string]any)["ref"] != "invoices" {
+		t.Fatalf("%v %v", got, err)
 	}
 }
 
@@ -712,4 +734,51 @@ func (r draftTagsRegistry) Head(context.Context, string) (*publish.Remote, error
 		return &publish.Remote{}, nil
 	}
 	return nil, nil
+}
+
+// registryDetail is an edit detail that names the registry it is at.
+type registryDetail string
+
+func (registryDetail) AtRegistry(registry string) any { return registryDetail(registry) }
+
+// TestAtRegistry: a detail that names a step for the registry is placed
+// at it; any other detail stays as the edit answered it.
+func TestAtRegistry(t *testing.T) {
+	if got := atRegistry(registryDetail(""), "reg.io/acme"); got != registryDetail("reg.io/acme") {
+		t.Fatalf("placed: %v", got)
+	}
+	if got := atRegistry("plain", "reg.io/acme"); got != "plain" {
+		t.Fatalf("kept: %v", got)
+	}
+}
+
+// TestServiceEditMixedWithLifecycle: a service change that sets pacto_edit's
+// paths beside paths only the contract's next version sets is refused
+// ArgumentInvalid at the first of those, naming the edit paths it was set
+// apart from, before either engine drafts it.
+func TestServiceEditMixedWithLifecycle(t *testing.T) {
+	e := newRevisionEnv(t)
+	ctx := e.ctx(t, nil)
+	k := e.svc.BlockKernel()
+	for _, tc := range []struct {
+		set  map[string]any
+		path string
+		msg  string
+	}{
+		{map[string]any{"domain": "billing", "service.owner.dri": "ana@acme.example"}, "edit.service.owner.dri",
+			"service.owner.dri is set by the contract's next version alone, apart from domain: set it in a change of its own"},
+		{map[string]any{"domain": "billing", "summary": "x", "owner": "billing", "service.summary": "y", "service.owner.dri": "ana@acme.example"}, "edit.service.owner.dri",
+			"service.owner.dri is set by the contract's next version alone, apart from domain, owner and summary: set it in a change of its own"},
+	} {
+		_, err := k.PlanChange(ctx, block.Change{Kind: block.KindService, Name: "invoices", Edit: &block.Edit{Set: tc.set}})
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != tc.path || r.Message != tc.msg {
+			t.Errorf("%v: %v", tc.set, err)
+		}
+	}
+	// a lifecycle path on a pinned revision: planLifecycle drafts from the newest version alone
+	c := block.Change{Kind: block.KindService, Name: "invoices", Start: &block.Start{Revision: &block.Ref{Digest: e.old}}, Edit: &block.Edit{Set: map[string]any{"service.summary": "y"}}}
+	_, err := k.PlanChange(ctx, c)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "edit.service.summary" || !strings.Contains(r.Message, "drop the revision start") {
+		t.Errorf("a revision start: %v", err)
+	}
 }

@@ -240,7 +240,7 @@ func TestConfigRefStage(t *testing.T) {
 		t.Fatalf("pass: %+v", st)
 	}
 	st := stage(refConsumer("2.4", ref, map[string]any{"size": "huge"}), pg, false, time.Time{})
-	if st.Status != StageFail || codes(st) != "CONFIG_VALUES_VALIDATION_FAILED" || st.Errors[0].Path != "configurations[0].values" ||
+	if st.Status != StageFail || codes(st) != "CONFIG_VALUES_VALIDATION_FAILED" || st.Errors[0].Path != "configurations[0].values" || st.Errors[0].Field != "size" ||
 		!strings.Contains(st.Errors[0].Message, "configuration db at /size:") || !strings.Contains(st.Errors[0].Message, "small") {
 		t.Fatalf("invalid: %+v", st)
 	}

@@ -10,6 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import * as yaml from 'js-yaml';
+import { leaveGuard } from './serve-mem.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
@@ -27,7 +28,7 @@ export const areaOf = (hash) => {
 const shapeOf = (hash) => { const seg = hash.replace(/^#/, '').split('?')[0].split('/').filter(Boolean); return `${areaOf(hash)}|${seg.length}|${seg[2] ?? ''}`; };
 
 const b = await chromium.launch();
-const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); leaveGuard(ctx);
 await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (rt) => rt.abort()).catch(() => {});
 const p = await ctx.newPage();
 const drawn = () => p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof window.__pactoServe === 'function' || typeof window.__pactoReady === 'undefined'); }, null, { timeout: 60000 });

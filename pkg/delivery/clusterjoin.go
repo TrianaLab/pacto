@@ -20,6 +20,9 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
 	"github.com/trianalab/pacto/v5/pkg/predicate"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // maxAdvertisedEnvironments bounds the environments a join block names, and
@@ -109,7 +112,7 @@ func checkJoin(uid string, j SnapshotJoin) error {
 		return fmt.Errorf("name source %q: want one of %s", j.NameSource, strings.Join(snapshotNameSources, ", "))
 	}
 	if len(j.Environments) > maxAdvertisedEnvironments {
-		return fmt.Errorf("%d environments, over the %d bound", len(j.Environments), maxAdvertisedEnvironments)
+		return fmt.Errorf("%s, over the %d bound", words.Count(len(j.Environments), "environment", "environments"), maxAdvertisedEnvironments)
 	}
 	for _, e := range j.Environments {
 		if !k8sname.Label(e.Name) {
@@ -139,7 +142,7 @@ func checkJoinStreams(uid string, j SnapshotJoin) error {
 		}
 	}
 	if len(j.Streams) > MaxJoinStreams {
-		return fmt.Errorf("%d streams, over the %d bound", len(j.Streams), MaxJoinStreams)
+		return fmt.Errorf("%s, over the %d bound", words.Count(len(j.Streams), "stream", "streams"), MaxJoinStreams)
 	}
 	if len(j.Streams) > 0 && j.StreamsRepository == "" {
 		return errors.New("streams name no streams repository")
@@ -176,7 +179,7 @@ func (r *JoinRequests) Check() error {
 		return nil
 	}
 	if len(r.Issuers) > MaxJoinRequestEntries || len(r.Environments) > MaxJoinRequestEntries {
-		return fmt.Errorf("requests name %d issuers and %d environments, over the %d bound", len(r.Issuers), len(r.Environments), MaxJoinRequestEntries)
+		return fmt.Errorf("requests name %s and %s, over the %d bound", words.Count(len(r.Issuers), "issuer", "issuers"), words.Count(len(r.Environments), "environment", "environments"), MaxJoinRequestEntries)
 	}
 	for _, iss := range r.Issuers {
 		if u, err := url.Parse(iss); err != nil || u.Scheme == "" || u.Host == "" {
@@ -497,7 +500,31 @@ type ClusterJoinList struct {
 	Candidates             []ClusterCandidate `json:"candidates,omitempty"`
 	CandidatesAsOf         string             `json:"candidatesAsOf,omitempty"`
 	CandidatesCompleteness fleet.Completeness `json:"candidatesCompleteness,omitempty"`
-	HiddenCandidates       int                `json:"hiddenCandidates,omitempty"`
+	HiddenCandidates       int                `json:"hiddenCandidates"`
+}
+
+// Names are the names the hub and its members other than uid hold (a
+// removed member holds none): the names a member is never approved as, and
+// the names a new cluster is never given (the dashboard's field check,
+// pacto cluster approve --name).
+func (l ClusterJoinList) Names(uid string) []string {
+	var out []string
+	if l.Hub.Name != "" && l.Hub.UID != uid {
+		out = append(out, l.Hub.Name)
+	}
+	for _, c := range l.Clusters {
+		if c.Name != "" && c.UID != uid && c.State != JoinRemoved {
+			out = append(out, c.Name)
+		}
+	}
+	return out
+}
+
+// NameTaken refuses name, at path, as the name of member uid when the hub
+// or another member holds it (validation.TakenRefusal); nil when it is free
+// or empty (the member keeps its own).
+func (l ClusterJoinList) NameTaken(path, uid, name string) *refusal.Refusal {
+	return validation.TakenRefusal(path, "cluster", name, l.Names(uid))
 }
 
 // JoinStates are the states of cands as hub reads them with recs (by UID):

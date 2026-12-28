@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // AvailabilityState is whether a capability answers where it runs. It is
@@ -340,12 +341,12 @@ func (q *Query) servingAvailability(ev *envEvidence) (AvailabilityState, string,
 	case len(ev.absent) == len(ev.fresh):
 		return AvailabilityUnavailable, ProvenanceObserved, msg
 	case len(trouble) > 0:
-		return AvailabilityDegraded, ProvenanceObserved, fmt.Sprintf("%d of %d targets report %s", len(trouble), len(ev.targets), msg)
+		return AvailabilityDegraded, ProvenanceObserved, fmt.Sprintf("%d of %s report %s", len(trouble), words.Count(len(ev.targets), "target", "targets"), msg)
 	case len(ev.reporting) > 0:
-		return AvailabilityDegraded, ProvenanceInferred, fmt.Sprintf("%d targets reporting; %s cannot reach it", len(ev.serving), reporterNames(ev.reporting))
+		return AvailabilityDegraded, ProvenanceInferred, fmt.Sprintf("%s reporting; %s cannot reach it", words.Count(len(ev.serving), "target", "targets"), reporterNames(ev.reporting))
 	}
 	age := q.snap.GeneratedAt.Sub(*newestEvidence(ev)).Round(time.Minute)
-	return AvailabilityAvailable, ProvenanceObserved, fmt.Sprintf("%d of %d targets reporting, evidence %s old", len(ev.serving), len(ev.targets), shortAge(age))
+	return AvailabilityAvailable, ProvenanceObserved, fmt.Sprintf("%d of %s reporting, evidence %s old", len(ev.serving), words.Count(len(ev.targets), "target", "targets"), shortAge(age))
 }
 
 // Age writes d rounded to the minute the way a person would: 1h, 1h30m,
@@ -369,9 +370,9 @@ func shortAge(d time.Duration) string {
 func reportedAvailability(ev *envEvidence) (AvailabilityState, string, string) {
 	all := len(ev.reporting) + len(ev.reaching)
 	if len(ev.reaching) == 0 {
-		return AvailabilityUnavailable, ProvenanceInferred, fmt.Sprintf("all %d consumers cannot reach it and no target reports it", all)
+		return AvailabilityUnavailable, ProvenanceInferred, fmt.Sprintf("all %s cannot reach it and no target reports it", words.Count(all, "consumer", "consumers"))
 	}
-	return AvailabilityDegraded, ProvenanceInferred, fmt.Sprintf("%d of %d consumers cannot reach it", len(ev.reporting), all)
+	return AvailabilityDegraded, ProvenanceInferred, fmt.Sprintf("%d of %s cannot reach it", len(ev.reporting), words.Count(all, "consumer", "consumers"))
 }
 
 // absentMessage is the first INTERFACE_ABSENT message of the targets in ts.

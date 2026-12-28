@@ -96,6 +96,11 @@ func TestDay2FactsBoundTheScale(t *testing.T) {
 	if code, out := facts(d, Options{}, "namespace=shop&stage=pay"); code != http.StatusOK || out["max"] != float64(3) {
 		t.Fatalf("quota room: %d %v", code, out)
 	}
+	// with the workload unread, the quota's whole pod limit: the bound the plan refuses past (delivery.NamespaceQuota.MaxReplicas)
+	unread := &signingDelivery{fakeDelivery: ladderCluster(), facts: delivery.Day2Facts{Pods: i64(10), PodsUsed: i64(9)}}
+	if code, out := facts(unread, Options{}, "namespace=shop&stage=pay"); code != http.StatusOK || out["max"] != float64(10) {
+		t.Fatalf("workload unread: %d %v", code, out)
+	}
 	if code, out := facts(ladderCluster(), Options{}, "namespace=shop"); code != http.StatusOK || out["why"] != "this dashboard reads no workload or ResourceQuota" ||
 		out["max"] != float64(delivery.MaxReplicas) {
 		t.Fatalf("reads nothing: %d %v", code, out)

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // RelatedSummaryItems is how many items each related list carries in summary
@@ -75,7 +77,7 @@ type Related struct {
 // RelatedList is one page of a related list.
 type RelatedList struct {
 	Total        int           `json:"total" doc:"Every visible item of the list"`
-	Hidden       int           `json:"hidden,omitempty" doc:"Items your permissions hide, counted and never named"`
+	Hidden       int           `json:"hidden" doc:"Items your permissions hide, counted and never named"`
 	Items        []RelatedItem `json:"items"`
 	NextOffset   int           `json:"nextOffset,omitempty" doc:"The offset of the next page; absent on the last page"`
 	Truncated    bool          `json:"truncated" doc:"More items exist than this page carries"`
@@ -128,7 +130,7 @@ type Origin struct {
 type Impact struct {
 	Consumers    []RelatedItem `json:"consumers"`
 	Total        int           `json:"total"`
-	Hidden       int           `json:"hidden,omitempty"`
+	Hidden       int           `json:"hidden"`
 	From         string        `json:"from,omitempty" doc:"The revision an impact analysis compares from"`
 	To           string        `json:"to,omitempty" doc:"The revision an impact analysis compares to"`
 	Event        string        `json:"event,omitempty" enum:"unavailable" doc:"unavailable: the item names no revision change to analyse"`
@@ -440,9 +442,9 @@ func (q *Query) relatedEnvironments(c *serviceCtx) relatedSource {
 		}
 		switch {
 		case len(p.Revisions) > 0:
-			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceObserved, Note: fmt.Sprintf("runs %s on %d targets", p.Revisions[0].Label, p.Targets), ObservedAt: evidence[p.Environment]})
+			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceObserved, Note: fmt.Sprintf("runs %s on %s", p.Revisions[0].Label, words.Count(p.Targets, "target", "targets")), ObservedAt: evidence[p.Environment]})
 		case p.Targets > 0:
-			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceObserved, Note: fmt.Sprintf("%d targets; no exact link names the revision they run", p.Targets), ObservedAt: evidence[p.Environment]})
+			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceObserved, Note: fmt.Sprintf("%s; no exact link names the revision they run", words.Count(p.Targets, "target", "targets")), ObservedAt: evidence[p.Environment]})
 		case c.detail.Placement.CurrentRevision != nil:
 			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceDeclared, Note: "declared by " + c.detail.Placement.CurrentRevision.Label + "; no target you can see runs it"})
 		}

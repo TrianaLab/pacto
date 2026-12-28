@@ -18,7 +18,7 @@ describe('fleet map modes', () => {
     const [payments, checkout] = mapAnswer().groups!;
     expect(groupEmphasis(payments, m)).toBe(true);
     expect(groupEmphasis(checkout, m)).toBe(false);
-    expect(groupModeLine(payments, m)).toBe('5 problems');
+    expect(groupModeLine(payments, m)).toBe('5 flagged');
     expect(ribbonEmphasis({ from: 0, to: 1, total: 4, problems: 2 }, m)).toBe(2);
   });
 
@@ -27,7 +27,7 @@ describe('fleet map modes', () => {
     expect(nodeEmphasis(node({ name: 'pay' }), m)).toBe(true);
     expect(nodeEmphasis(node({ name: 'other' }), m)).toBe(false);
     expect(nodeEmphasis(node({ name: 'pay', external: true }), m)).toBe(false);
-    expect(groupModeLine(mapAnswer().groups![0], m)).toBe(null);
+    expect(groupModeLine(mapAnswer().groups![0], m)).toBe('open it: carriers draw red'); // audit r3 W11: the lens names what the group bubble cannot count
   });
 
   it('the Security lens judges every service Unknown and leaves external systems as context when no vulnerability evidence is read', () => {
@@ -58,7 +58,7 @@ describe('fleet map modes', () => {
     expect(edgeEmphasis(edge({ difference: 'matched' }), m)).toBe(false);
     expect(ribbonEmphasis({ from: 0, to: 1, total: 4, matched: 2, expectedOnly: 1, observedOnly: 1 }, m)).toBe(1);
     // payments: services expected-only 0 + dependencies expected-only 1.
-    expect(groupModeLine(mapAnswer().groups![0], m)).toBe('1 gap');
+    expect(groupModeLine(mapAnswer().groups![0], m)).toBe('holds gaps');
   });
 
   it('missing filter dims complete services', () => {

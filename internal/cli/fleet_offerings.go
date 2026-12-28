@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -188,7 +189,7 @@ func printFleetOfferings(cmd *cobra.Command, res *fleetOfferings, what, detected
 			tail = fmt.Sprintf("  (+%d inferred: pacto fleet offerings --inferred)", res.InferredTotal)
 		}
 		if res.Truncated {
-			_, _ = fmt.Fprintf(w, "... %d of %d offerings shown\n", res.Count, res.Total)
+			_, _ = fmt.Fprintf(w, "... %d of %s shown\n", res.Count, words.Count(res.Total, "offering", "offerings"))
 		}
 		_, _ = fmt.Fprintf(w, "asOf %s  completeness %s%s\n", res.AsOf.Format(time.RFC3339), res.Completeness, tail)
 		warnPartial(cmd, fleet.Meta{Completeness: res.Completeness, AsOf: res.AsOf, Limitations: res.Limitations})
@@ -346,7 +347,7 @@ func printConsumable(w io.Writer, o fleet.EntityRef) {
 		consumableLine(w, "snippet", "dependency and configuration values in --output-format json")
 	}
 	if c.ProvidersTruncated {
-		_, _ = fmt.Fprintf(w, "  ... %d of %d providers shown\n", len(c.Providers), c.ProvidersTotal)
+		_, _ = fmt.Fprintf(w, "  ... %d of %s shown\n", len(c.Providers), words.Count(c.ProvidersTotal, "provider", "providers"))
 	}
 }
 

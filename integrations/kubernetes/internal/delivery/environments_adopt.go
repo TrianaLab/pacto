@@ -31,6 +31,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -408,7 +409,7 @@ func (st *placementState) recordSource(rec recordedSource) string {
 		return ""
 	}
 	if b, _ := json.Marshal(rec); len(b) > maxRecordedSource {
-		return fmt.Sprintf("the source is %d bytes; Pacto records at most %d to return to", len(b), maxRecordedSource)
+		return fmt.Sprintf("the source is %s; Pacto records at most %d to return to", words.Count(len(b), "byte", "bytes"), maxRecordedSource)
 	}
 	st.state.Sources = append(st.state.Sources, rec)
 	return ""

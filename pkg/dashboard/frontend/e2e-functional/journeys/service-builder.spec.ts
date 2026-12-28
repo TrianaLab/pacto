@@ -47,12 +47,12 @@ const geometry = (page: Page) => page.evaluate(() => {
 const counter = () => { let n = 0; return { n: () => n, click: async (l: ReturnType<Page['locator']>) => { n++; await l.click(); } }; };
 // payments-webhooks: team payments (the demo's Alice), running in test, calling payments-worker and using no offering yet
 const SVC = 'payments-webhooks', ENV = 'test';
-const BUILD = `#/build/service/${SVC}?env=${ENV}`;
+const BUILD = `#/services/${SVC}?edit=1&env=${ENV}`; // the one builder address (kit/doors.ts builderHref)
 const ready = async (page: Page) => { await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 }); };
 
 test.describe('UC-SERVICE-BUILD', () => {
   test.skip(LIVE, 'the builder journeys publish into the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.removeItem('pacto-canvas-draft')); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k))); });
 
   test('[UC-SERVICE-BUILD] happy: from the service page, Edit adds PostgreSQL, shows what the app receives and publishes in one review', async ({ page }) => {
     await open(page, `#/services/${SVC}`);
@@ -139,10 +139,11 @@ test.describe('UC-SERVICE-BUILD', () => {
     // waits on the drawing
     await picker.locator('[data-cb-pickcancel]').click();
     await expect(picker).toHaveCount(0);
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('Nothing was added');
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('You added nothing');
     await expect(view(page).locator('[data-cb-changes] li', { hasText: 'certificate' })).toHaveCount(0);
-    // asked again, the picker works by keyboard: the likeliest choice has the focus, Enter places it there
-    await pal(page, 'certificate');
+    // asked again, the picker works by keyboard: the likeliest choice has the focus, Enter places it there (the search is
+    // not cleared first: clearing it takes the focus back to the search box)
+    await view(page).locator('[data-cb-pq]').fill('certificate'); await view(page).locator('[data-cb-pal="off:certificate"]').click();
     await expect(picker.locator('[data-cb-choice="postgresql"]')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(picker).toHaveCount(0);
@@ -151,9 +152,11 @@ test.describe('UC-SERVICE-BUILD', () => {
     // the rename the attach makes is said, never silent
     await expect(page.locator('#toast')).toContainText('Renamed certificate to postgresql-certificate');
     // cold test 15 B1 and C5: attached with the internal issuer, it takes the name the app already reaches postgresql by
-    // (POSTGRESQL_HOST) at once, which needs no DNS record, and the form's own check accepts it
+    // (POSTGRESQL_HOST) at once, which needs no DNS record, and the form's own check accepts it; the panel asks for a DNS
+    // record only when the server says so (R15-fields)
     await named(page, 'postgresql-certificate').click();
-    await expect(view(page).locator('[data-cb-hostwhy]')).toContainText('postgresql resolves inside the cluster, so it needs no DNS record');
+    await expect(view(page).locator('[data-cb-hostwhy]')).toContainText('the name the app reaches postgresql by');
+    await expect(view(page).locator('[data-cb-hostwhy]')).not.toContainText('DNS record');
     await expect(view(page).locator('.cb-side input[name="p.host"]')).toHaveValue('postgresql');
     await expect(view(page).locator('[data-sf-live="host"]')).toHaveCount(0);
     await expect(view(page).locator('[data-cb-missing]:has-text("host")')).toHaveCount(0);
@@ -194,11 +197,18 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] happy: route the service through the shared gateway', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     await view(page).locator('[data-cb-pq]').fill('edge-gateway');
-    // cold test 3, C8: searching the shared gateway offers the route through it, in its own group, never a service to call
+    // R12-07 (RC86): edge-gateway's certificate covers none of the service's addresses, so the Add list does not offer it:
+    // it is listed only under Show not offered here, muted with that reason, and never as a service to call
+    await expect(view(page).locator('[data-cb-palsvc="edge-gateway"]'), 'not offered').toHaveCount(0);
+    await view(page).locator('[data-cb-showmuted]').check();
     const gw = view(page).locator('[data-cb-palsvc="edge-gateway"]');
-    await expect(gw).toContainText(`routes ${SVC} through it`);
+    await expect(gw).toHaveAttribute('aria-disabled', 'true');
+    await expect(gw).toContainText(/not offered: (its certificate covers only bookings\.apps\.example\.io|the registry holds no)/, { timeout: 15_000 });
     await expect(view(page).locator('details.cb-grp', { hasText: 'Services to call' }).locator('[data-cb-palsvc="edge-gateway"]')).toHaveCount(0);
-    await gw.click();
+    await gw.click({ force: true });
+    await expect(named(page, 'edge-gateway'), 'a muted entry takes no click').toHaveCount(0);
+    // the gateway page's Route a service through this gateway still routes it, and Review says what the certificate lacks
+    await open(page, `${BUILD}&through=edge-gateway`); await ready(page);
     await expect(named(page, 'edge-gateway')).toBeVisible();
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 15_000 });
     await expect(view(page).locator('.cb-side')).toContainText(/reached through edge-gateway/);
@@ -280,7 +290,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const live = room(page).locator(`.iso-e[data-key^="dep:${SVC}:"]`);
     await expect.poll(async () => live.count(), { timeout: 20_000 }).toBeGreaterThan(0);
     await live.first().focus(); await page.keyboard.press('Enter');
-    await expect(view(page).locator('[data-cb-rmedge]')).toHaveText('Detach');
+    await expect(view(page).locator('[data-cb-rmedge]')).toHaveText('Remove connection');
     await view(page).locator('[data-cb-rmedge]').click();
     await expect(view(page).locator('[data-cb-bar]')).toHaveAttribute('data-cb-bar', '1');
     await expect(view(page).locator('.cb-side')).toContainText(/stops (calling|using)/);
@@ -396,7 +406,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await page.evaluate((h) => { location.hash = h; }, `#/build/service?env=${ENV}&preview=${name}`); await settled(page);
     await expect(view(page).locator('[data-cb-pv]')).toContainText(name, { timeout: 20_000 });
     await expect(view(page).locator('[data-cb-extend]')).toBeVisible();
-    await view(page).locator('[data-cb-discard]').click();
+    await view(page).locator('[data-cb-discard]').click(); await page.locator('[data-confirm^="discard:"]').click(); // R8-08: Discard confirms first
     await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded: nothing runs there now', { timeout: 20_000 });
   });
 
@@ -448,14 +458,14 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] happy: Build a service starts a new service from a golden path and publishes it', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
     const c = counter();
-    await expect(view(page).locator('h1')).toHaveText('Build a service');
+    await expect(view(page).locator('h1')).toHaveText('New service');
     const gp = view(page).locator('[data-cb-start="golden-path"]').first();
     await expect(gp).toBeVisible();
     await c.click(gp);
-    await expect(view(page).locator('h1'), 'the new service is the one it builds').toHaveText(/^Editing /);
+    await expect(view(page).locator('h1'), 'the new service is the one it builds').toHaveText(/^New service /);
     await view(page).locator('[name="svc.name"]').fill('e2e-gp-svc'); await view(page).locator('[name="svc.name"]').press('Tab');
     await view(page).locator('[name="svc.owner"]').selectOption('payments', { force: true }); // U04: picked from the known teams
-    await expect(view(page).locator('h1')).toHaveText('Editing e2e-gp-svc');
+    await expect(view(page).locator('h1')).toHaveText('New service e2e-gp-svc');
     await c.click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
     await expect(d).toContainText('Create service e2e-gp-svc from a golden path');
@@ -494,7 +504,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-msg]')).toContainText('payments-new-service was deleted.');
     await expect(side.getByRole('heading', { name: 'Which service?' }), 'the next step: pick a service or start one').toBeVisible();
     await expect(side.locator('[data-cb-start="scratch"]')).toBeVisible();
-    await expect(view(page).locator('h1')).toHaveText('Build a service');
+    await expect(view(page).locator('h1')).toHaveText('New service');
     await expect(view(page).getByText(/Reading payments-new-service/)).toHaveCount(0);
   });
 
@@ -522,13 +532,12 @@ test.describe('UC-SERVICE-BUILD', () => {
     // cold test 4 B4: its only version, so the menu item is Remove service and its dialog says the service goes
     await expect(dlg.locator('h2')).toContainText('Remove service');
     await expect(dlg.locator('[data-del-note]')).toContainText(`removes the service ${NAME}`);
-    // cold test 5 C13: Confirm is a step of the same dialog, and the removal lands on Home with what it did
-    await dlg.locator('[data-act-del]:enabled').click();
-    await publishes(page, dlg.locator('[data-del-confirm]'));
-    // the removal ends on its Done page (cold test 11 C21), whose Continue lands on Home
+    // cold test 5 C13: the review's Publish is the confirm, in the same dialog, and the removal lands on Home with what it did
+    await publishes(page, dlg.locator('[data-cf-publish]:enabled'));
+    // the removal ends on its result (cold test 11 C21), whose Continue lands on Home
     const dlgDone = page.locator('#dlg-root .dlg');
     await expect(dlgDone).toContainText(`Removed ${NAME}.`, { timeout: 15_000 });
-    await dlgDone.locator('[data-del-continue]').click();
+    await dlgDone.locator('[data-cf-next]').click();
     await expect(page.locator('#dlg-root .dlg'), 'the dialog closes once it lands on Home').toHaveCount(0);
     await go(`#/services/${NAME}`);
     await expect(view(page)).toContainText(`No service named ${NAME}`);
@@ -672,9 +681,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-missing]'), 'the empty required fields are named').toContainText(/host/);
     await expect(view(page).locator('.cb-side fieldset.ci-envv'), 'the form shows them').toContainText(/Host/);
     await expect(view(page).locator('[data-cb-preview]'), 'Preview cannot work yet and says why').toBeDisabled();
-    // cold test 3, C8: the review button and its reason come from the same check: closed, the reason beside it, no code
-    await expect(view(page).locator('[data-cf-review]'), 'Review and publish is closed while a field is empty').toBeDisabled();
-    await expect(view(page).locator('[data-cf-review] ~ [data-act-why]'), 'and says why beside it').toContainText(/needs its host/);
+    // R15-fields: the stop is the plan's refusal at the field, said where the field is (the panel), never a check of the builder's
+    await expect(view(page).locator('.cb-side [role=alert][data-code="ParameterRequired"], .cb-side .ferr').first(), 'the plan names the empty field').toContainText(/host/i, { timeout: 20_000 });
     await expect(view(page).locator('.cb-root'), 'no raw code').not.toContainText('ValuesMissing');
     // C1: the certificate block is labelled, and its claim and attachment are one item, with no parts (cold test 11 C17)
     await expect(named(page, `postgresql-certificate`).locator('.pl'), 'the certificate is labelled').not.toHaveClass(/hide/);
@@ -692,10 +700,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     }
     await view(page).locator('[data-cb-pq]').fill('');
     expect(await view(page).locator('[data-cb-palsvc]').evaluateAll((b) => b.map((x) => x.getAttribute('data-cb-palsvc')).filter((n) => /[:/]/.test(n ?? ''))), 'no raw key').toEqual([]);
-    await view(page).locator('details.cb-grp summary', { hasText: 'Shared gateways' }).click();
-    const first = view(page).locator('[data-cb-palsvc]').first();
+    // R12-07: the gateways are listed in one place: the shared ones first, in the group that lists the gateway offering
+    await view(page).locator('[data-cb-showmuted]').check();
+    const grp = view(page).locator('details.cb-grp', { has: page.locator('[data-cb-pal="off:gateway"]') });
+    await grp.locator('summary').click();
+    const first = grp.locator('.cb-items > li').first().locator('button');
     await expect(first).toHaveAttribute('data-cb-palsvc', 'edge-gateway');
     await expect(first).toContainText('shared gateway');
+    await expect(view(page).locator('[data-cb-gwgrp]'), 'no second gateway group').toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] happy: B6 a shared gateway says so on its page and routes a service through it in the builder', async ({ page }) => {
@@ -726,7 +738,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[name="svc.owner"]'), 'owned by your team').toHaveValue('payments');
     const was = await name.inputValue();
     await name.fill(''); await name.press('Tab');
-    await expect(view(page).locator('[data-cb-name-err]')).toContainText('Give it a name');
+    // R15-forms: the server's name rule says it (validation.NameRefusal, POST /api/field-check), as every write does
+    await expect(view(page).locator('[data-cb-name-err]')).toContainText('give the service a name');
     await expect(view(page).locator('h1'), 'the draft stays').toHaveText(`Editing ${was}`);
     await expect(view(page).locator('[data-cb-bar]')).not.toHaveAttribute('data-cb-bar', '0');
     await name.fill('payments-notify'); await name.press('Tab');

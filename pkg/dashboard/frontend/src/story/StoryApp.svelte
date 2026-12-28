@@ -4,7 +4,8 @@
   // holds no story code. The engine (engine.ts) owns every rule; this file wires it
   // to the page: the timer, the keys, the world steps, the URL and focus.
   import { onMount, tick } from 'svelte';
-  import { STORAGE_KEY, createStory, parseDeepLink, progress, resume, type State, type StoryStorage } from './engine.ts';
+  import { bootParam } from '../app/data/bootParam.ts';
+  import { STORAGE_KEY, createStory, progress, resume, type State, type StoryStorage } from './engine.ts';
   import { storyKey } from './keys.ts';
   import type { Frame, Story, StoryChanges } from './frames.types.ts';
   import { prefersReducedMotion } from '../lib/motion.ts';
@@ -76,7 +77,9 @@
   // so the reader can act in it and still reach Next
   let raised = $state(false);
   const FIRST_READY = 'pacto:frame1-ready';
-  const link = parseDeepLink(location.search);
+  // ?story names one of the demos (none: the first, the long tour); ?frame a frame of it, read as every host switch is
+  // (public/host.js through bootParam: the query, else the hash's query), as boot.js decides story mode
+  const link = { story: bootParam('story'), frame: bootParam('frame') };
   // The demo and the frame the page opens on: its link's, else the one this tab was at, else the first demo's opening.
   function opening() {
     const saved = link.frame || link.story ? null : resume(storage);
@@ -197,6 +200,7 @@
 
   // fromScroll: the window scrolled under a shown spotlight, which follows at once instead of gliding behind.
   function measure(fromScroll = false) {
+    entered++;
     const f = frame;
     away = !!home && location.hash !== home;
     // once detected, the result only: the control the reader already used is never pointed at again
@@ -211,6 +215,7 @@
     const r = el?.getBoundingClientRect();
     const steady = !!r && !!lastR && Math.abs(r.top - lastR.top) < 1 && Math.abs(r.left - lastR.left) < 1 && Math.abs(r.width - lastR.width) < 1 && Math.abs(r.height - lastR.height) < 1;
     lastR = r ?? null;
+    document.documentElement.dataset.storyDark = `${shown ? (!rect && !steady ? 'moving' : '') : !el ? 'no target' : touched ? 'touched' : dark} (measure ${++measured} of ${entered})`;
     if (!r || !shown) {
       rect = null;
       if (coachHost) float(coachHost, null);
@@ -303,6 +308,8 @@
   // Answers whether the spotlight may show on el: el is in view and the window has come to
   // rest (two ticks without a scroll, the story's own nudges done). Once it shows, it stays
   // while el is in view and the story moves the window no more.
+  // why the spotlight is dark, on the page (data-story-dark) so a check that finds it dark names the cause
+  let dark = '', measured = 0, entered = 0;
   function keep(el: Element, at: string, fromScroll = false): boolean {
     // a new element to show (the control the frame asks for next, say Publish once Review is pressed) starts afresh
     // the same frame's control turning into another (the verdict into Review the decision as the version arrives) keeps
@@ -323,7 +330,7 @@
       box[0].scrollBy({ top: box[1], behavior: reduced ? 'auto' : 'smooth' });
       still = 0;
       lit = false;
-      return false;
+      dark = `box ${box[1]}`; return false;
     }
     if (!fits(0)) {
       const clip = clippedBy(el, r);
@@ -332,17 +339,17 @@
       else scrollBy({ top: tall ? r.top - top : r.top + r.height / 2 - (top + room) / 2, behavior: reduced ? 'auto' : 'smooth' });
       still = 0;
       lit = false;
-      return false;
+      dark = 'window'; return false;
     }
     // the window is still once it stayed put for two timer ticks: a scroll event (the window's last sub-pixel frames of a
     // smooth scroll, a dialog scrolling) counts no time, so it never lights the spotlight while the window moves
     still = scrollY !== lastY ? 0 : fromScroll ? still : still + 1;
     lastY = scrollY;
     // never on what does not show: hidden, zero-size, clipped by a box or covered by something else
-    if (!seen(el, el.getBoundingClientRect(), top, room)) { lit = false; return false; }
+    if (!seen(el, el.getBoundingClientRect(), top, room)) { lit = false; dark = 'unseen'; return false; }
     if (lit) return true;
     if (carry && still > 0) return (lit = true); // and only once the window stands still
-    if (still < 2) return false;
+    if (still < 2) { dark = `still ${still}`; return false; }
     // A few nudges at most: two controls a chrome's height apart could trade places forever.
     if (nudges >= 1) return (lit = true);
     const lines = [top, room].filter((l) => l > 0 && l < innerHeight);
@@ -357,7 +364,7 @@
       nudges++;
       still = 0;
       scrollBy(0, d);
-      return false;
+      dark = 'nudge'; return false;
     }
     return (lit = true);
   }
@@ -498,7 +505,7 @@
   $effect(() => {
     if (!view || view.phase === 'done') return;
     document.documentElement.dataset.story = cur.id;
-    return () => { delete document.documentElement.dataset.story; mark(null); };
+    return () => { delete document.documentElement.dataset.story; delete document.documentElement.dataset.storyDark; mark(null); };
   });
 
   // The coach host moves into the page on a phone: take it out with the frame.

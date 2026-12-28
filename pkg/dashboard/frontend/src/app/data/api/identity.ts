@@ -1,6 +1,7 @@
 // A cloud identity's derived preview (builder round 9, B6): the generated policy re-renders from the form's current values,
 // never from the read it opened with. An AWS role ARN names its account, and the policy's resources follow it.
 import { api } from '../../../lib/api.ts';
+import { teamKey } from '../../../lib/team.ts';
 
 // accountOf: the account an AWS ARN names (arn:aws:iam::<12 digits>:...), '' for any other principal
 export const accountOf = (principal: string): string => /^arn:aws[\w-]*:iam::(\d{12}):/.exec(principal.trim())?.[1] ?? '';
@@ -24,3 +25,21 @@ export async function knownAccounts(a: Pick<typeof api, 'blockList' | 'blockGet'
 }
 // an account in words: its ID with what Pacto knows names it ("123456789012 (crossplane-aws on prod-eu)"), else the ID
 export const accountWords = (id: string, known: readonly KnownAccount[]) => { const k = known.find((x) => x.id === id); return k ? `${id} (${k.of})` : id; };
+
+// ── the one identity record of a team and of an owner (unified audit round 3, M6, RC38) ──
+// A team is read under one key whatever spelling names it (team-bookings, team bookings, team/commerce, Team Bookings) and
+// said one way (team bookings).
+// (R4-23: a suffix too, so payments-team, team/payments and payments are one team)
+// (R8-19: an owner reference, team:payments, is the same team too)
+export { teamKey, teamSaid } from '../../../lib/team.ts';
+// ── one URL shape and one role word for every team and person (R4-23, RC38) ──
+// Every link to a team or a person is built here, so a team page and a person page have one address whatever links them
+// (identity.test.ts fails a '#/teams/' or '#/people/' written anywhere else); a team nobody is named opens Home's
+// unowned lens, a person is their identity, trimmed and lower-cased (an address in any letter case is one page).
+export const teamHref = (t: string | null | undefined): string => { const n = (t ?? '').trim(); return !n || n === '(no owner)' || !teamKey(n) ? '#/?group=team&lens=unowned' : `#/teams/${encodeURIComponent(teamKey(n))}`; };
+export { samePerson } from '../../../lib/format.ts';
+export const personHref = (id: string): string => `#/people/${encodeURIComponent(id.trim().toLowerCase())}`;
+// the role a person holds in a team, in one word set (TeamCard and the person page said 'leads the team' and 'directly
+// responsible' for the same dri)
+export const ROLE_SAID: Record<string, string> = { dri: 'directly responsible', lead: 'leads the team', owner: 'owns it', approver: 'approves changes', member: 'member' };
+export const roleSaid = (r: string): string => ROLE_SAID[r] ?? r;

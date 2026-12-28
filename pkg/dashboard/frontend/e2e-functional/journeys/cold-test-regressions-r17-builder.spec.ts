@@ -12,11 +12,11 @@ const named = (page: Page, n: string) => room(page).locator(`.iso-n:is([data-nam
 const ready = async (page: Page) => { await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 }); };
 const pal = async (page: Page, offering: string) => { await view(page).locator('[data-cb-pq]').fill(offering); await view(page).locator(`[data-cb-pal="off:${offering}"]`).click(); await view(page).locator('[data-cb-pq]').fill(''); };
 // the editors of each level, the ones Offerings > Build reaches on the offering's How it is built
-const EDITOR: Record<number, string> = { 3: '[data-lv-part="3"] [data-canon="interface"]', 4: '[data-lv-part="4"] [data-bind-edit]', 5: '[data-lv-part="5"] [data-accounts-edit]' };
+const EDITOR: Record<number, string> = { 3: '[data-iface-fields] [data-iff="name"]', 4: '[data-lv-part="4"] [data-bind-edit]', 5: '[data-lv-part="5"] [data-accounts-edit]' };
 
 test.describe('UC-SERVICE-BUILD', () => {
   test.skip(LIVE, 'the builder journeys draw into the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { if (!sessionStorage.getItem('r17')) { localStorage.removeItem('pacto-canvas-draft'); sessionStorage.setItem('r17', '1'); } }); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => { if (!sessionStorage.getItem('r17')) { Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('r17', '1'); } }); });
 
   test('[UC-SERVICE-BUILD] happy: U28 from a block of the service builder, How is this made? reaches levels 2 to 5 in place, each named in plain words, and the trail leads back', async ({ page }) => {
     await open(page, BUILD); await ready(page);
@@ -34,13 +34,16 @@ test.describe('UC-SERVICE-BUILD', () => {
       const here = view(page).locator(`[data-cb-stepdown="${n}"]`);
       await expect(here).toContainText(`The ${word}:`);
       if (n > 2) {
-        await expect(view(page).locator(`[data-lv-part="${n}"]`)).toHaveClass(/lv-on/);
+        // audit r3 W22: the interface level is a view of its own; the levels below mark their part
+        if (n === 3) await expect(view(page).locator('[data-lv-view="interface"]')).toBeVisible();
+        else await expect(view(page).locator(`[data-lv-part="${n}"]`)).toHaveClass(/lv-on/);
         await expect(view(page).locator(EDITOR[n]).first(), `level ${n} has its one editor in place`).toBeVisible();
       }
       if (n < 5) { await expect(here).toContainText(`One level down, the ${want[n - 1][1]}`); await here.locator('[data-cb-stepdown-go]').click(); await settled(page); }
       else await expect(here).toContainText('The deepest level.');
     }
-    await view(page).locator('.crumb a', { hasText: SVC }).click(); await settled(page);
+    // R5-26: the trail is the path taken, the service's page then its Edit: Edit leads back into the builder
+    await view(page).locator('.crumb a', { hasText: /^Edit$/ }).click(); await settled(page);
     await ready(page);
   });
 

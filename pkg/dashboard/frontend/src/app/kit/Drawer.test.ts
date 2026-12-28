@@ -21,7 +21,7 @@ describe('kit Drawer', () => {
   it('closes once through the Frame', () => {
     location.hash = '#/runs?run=1';
     const f = document.createElement('div'); document.body.append(f);
-    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: 0, inbox: 0, sources: { current: 1, total: 1 } } }));
+    apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
     drawer().querySelector<HTMLElement>('.drawer-bg')!.click();
     expect(location.hash).toBe('#/runs');
   });

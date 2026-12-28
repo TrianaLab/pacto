@@ -30,7 +30,7 @@ await Promise.all(([[1440, 900], [390, 844]]).map((v0) => [v0]).map(async ([[w, 
     const kit = label === 'Withdraw request';
     if (!kit && !(await p.locator('#dlg-root .dlg [data-ap-prev]').count())) bad.push(tag + ': no agent prompt'); if (!kit && !(await p.locator('#dlg-root .dlg details summary', { hasText: 'Code' }).count())) bad.push(tag + ': no Code');
     if (kit && !/What will happen/.test(dlg)) bad.push(tag + ': no plan');
-    const confirm = p.locator(kit ? '#dlg-root .dlg [data-confirm^="withdraw:"]' : '#dlg-root .dlg [data-act-del]');
+    const confirm = p.locator(kit ? '#dlg-root .dlg [data-confirm^="withdraw:"]' : '#dlg-root .dlg [data-cf-publish]');
     if (code) { if (!dlg.includes(code)) bad.push(tag + ': refusal code missing ' + code); if (await confirm.count()) bad.push(tag + ': refused deletion still offers confirm'); await p.keyboard.press('Escape'); return; }
     if (!(await confirm.count())) { bad.push(tag + ': no confirm'); return; } await confirm.click(); await p.waitForTimeout(750);
     if (!(await p.isVisible('#toast [data-undo]'))) bad.push(tag + ': no undo'); /* a withdrawal is written when the Undo window closes: until then its page says it is on its way (sendingSaid) */ if (kit ? !/Your withdrawal sends when the Undo window closes/.test((await p.locator('#app .ph-verdict').textContent().catch(() => '')) ?? '') : !(await p.locator('.del-st').count())) bad.push(tag + ': no status after confirm');

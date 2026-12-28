@@ -57,11 +57,17 @@ type Draft struct {
 	BaseDigest string `json:"baseDigest,omitempty"`
 	// Author is the caller as the server knew them, AuthorSource how
 	// (reviewed by the apiserver, a verified token subject or local).
-	Author       string    `json:"author"`
-	AuthorSource string    `json:"authorSource"`
-	ActorClass   string    `json:"actorClass"`
-	CreatedAt    time.Time `json:"createdAt"`
-	ExpiresAt    time.Time `json:"expiresAt"`
+	Author       string `json:"author"`
+	AuthorSource string `json:"authorSource"`
+	// OnBehalfOf is the person an agent's draft is written for, as the
+	// agent named them (pacto block publish --draft --on-behalf-of,
+	// pacto_block_publish on_behalf_of): every listing names it beside the
+	// author, so a draft never loses the person it is for (unified audit
+	// R14-32, RC89). Empty for a person's own ask.
+	OnBehalfOf string    `json:"onBehalfOf,omitempty"`
+	ActorClass string    `json:"actorClass"`
+	CreatedAt  time.Time `json:"createdAt"`
+	ExpiresAt  time.Time `json:"expiresAt"`
 }
 
 // Closed is how a draft left the pending list.
@@ -210,6 +216,36 @@ func subjectRepo(c block.Change) string {
 	return path.Join(c.Registry, c.Name)
 }
 
+// Repeat is the pending draft of ds that d repeats, nil when none: one
+// action is one draft (unified audit R14-08 and R14-32, RC46 and RC89), so
+// a store writing d again answers the pending one instead. A repeat has
+// d's intent digest, author, person it is for and preview. A draft with no
+// intent digest repeats nothing.
+func Repeat(ds []Draft, d Draft) *Draft {
+	for i := range ds {
+		o := &ds[i]
+		if d.IntentDigest != "" && o.IntentDigest == d.IntentDigest && o.Author == d.Author && For(*o) == For(d) && o.Preview == d.Preview {
+			return o
+		}
+	}
+	return nil
+}
+
+// For is the person draft d is written for: its OnBehalfOf, else the one
+// its change names.
+func For(d Draft) string { return cmp.Or(d.OnBehalfOf, d.Change.OnBehalfOf) }
+
+// Byline is how every listing names who wrote draft d and for whom, the
+// same words on the CLI, MCP and the dashboard: "<author> (<class>)", then
+// " for <person>" when an agent wrote it for someone.
+func Byline(d Draft) string {
+	out := d.Author + " (" + d.ActorClass + ")"
+	if p := For(d); p != "" {
+		out += " for " + p
+	}
+	return out
+}
+
 // Open is the pending draft of ds that author holds on the block kind and
 // name name, nil when they hold none: the one draft a person keeps per
 // object, which every new change of theirs joins (Join).
@@ -324,4 +360,22 @@ func cmpPtr[T any](a, b *T) *T {
 		return a
 	}
 	return b
+}
+
+// Matching is the drafts of ds whose name holds q, ignoring case, as a
+// block listing's q keeps blocks (unified audit R8-32: pacto block list --q
+// team-postgres said no match beside the pending draft of team-postgres).
+// An empty q matches none: a listing names pending drafts only when it
+// searches.
+func Matching(ds []Draft, q string) []Draft {
+	if q == "" {
+		return nil
+	}
+	var out []Draft
+	for _, d := range ds {
+		if strings.Contains(strings.ToLower(d.Name), strings.ToLower(q)) {
+			out = append(out, d)
+		}
+	}
+	return out
 }

@@ -133,7 +133,8 @@ func TestAffectedVulnerabilityQuery(t *testing.T) {
 		}
 	}
 	wantSummary := AffectedSummary{Affected: 1, NotFound: 2, Unknown: 3, UnknownByReason: map[string]int{vuln.ReasonNoSbom: 3}, Services: 1, Owners: 1, Consumers: 2,
-		Dependents: []AffectedConsumer{{Service: "ghcr.io%2Facme/reports", Owner: "team:finance"}, {Service: "ghcr.io%2Facme/web", Owner: "team:frontend"}}}
+		Dependents:  []AffectedConsumer{{Service: "ghcr.io%2Facme/reports", Owner: "team:finance", Via: "payments"}, {Service: "ghcr.io%2Facme/web", Owner: "team:frontend", Via: "payments"}},
+		MissingSBOM: 3}
 	if !reflect.DeepEqual(a.Summary, wantSummary) {
 		t.Errorf("summary = %+v", a.Summary)
 	}
@@ -152,7 +153,7 @@ func checkAffectedPayments(t *testing.T, pay AffectedItem) {
 	want := AffectedItem{
 		Service: "payments", ServiceKey: NewServiceKeyDomain("ghcr.io/acme", "payments"), Status: vuln.StatusAffected,
 		Packages: []vuln.Package{vOpenSSL}, Severity: vuln.SeverityHigh, FixedIn: "3.0.8", Owner: "team:payments",
-		RunsIn:      []AffectedTarget{{Target: "prod/kubernetes/payments", Environment: "prod"}},
+		RunsIn: []AffectedTarget{{Target: "prod/kubernetes/payments", Environment: "prod"}}, Production: true,
 		RunsInTotal: 1, LastScan: secScanned(), Scanner: "grype 0.84.0",
 		Consumers: AffectedConsumers{Total: 2, Items: []AffectedConsumer{
 			{Service: NewServiceKeyDomain("ghcr.io/acme", "reports"), Owner: "team:finance"},
@@ -417,5 +418,36 @@ func TestAffectedItemNamesItsException(t *testing.T) {
 	want := &AffectedException{ID: "CVE-2026-0001", Until: fixedNow().Add(24 * time.Hour).Format(time.DateOnly), Signer: "ana@acme.com", Reason: "not reachable"}
 	if pay.CoveredBy != vuln.CoveredByException || !reflect.DeepEqual(pay.Exception, want) {
 		t.Fatalf("payments = %+v %+v", pay.CoveredBy, pay.Exception)
+	}
+	// the evidence the promotion gate judges is the revision's own: its
+	// signed scan and the exception read for it
+	ev, ex := pay.Evidence()
+	if len(ev.Images) != 1 || ev.Images[0].Digest != "sha256:pay100" || len(ex) != 1 || ex[0].Signer != "ana@acme.com" {
+		t.Fatalf("payments evidence = %+v, exceptions = %+v", ev, ex)
+	}
+}
+
+// newerRevisionFirst puts the newer of two revisions first whichever way they
+// are passed, so the coverage of either branch never rests on the order a
+// sort happens to compare them in.
+func TestNewerRevisionFirstEitherWay(t *testing.T) {
+	old, cur := &ContractRevision{Version: "1.0.0", Key: "a"}, &ContractRevision{Version: "2.0.0", Key: "b"}
+	if newerRevisionFirst(cur, old) != -1 || newerRevisionFirst(old, cur) != 1 {
+		t.Fatalf("newer first: got %d and %d", newerRevisionFirst(cur, old), newerRevisionFirst(old, cur))
+	}
+}
+
+// TestAffectedItemContract: an item names its revision's contract and its
+// evidence, what a promote of it reads; a hand-made item names none.
+func TestAffectedItemContract(t *testing.T) {
+	it := secItem(t, secAffected(t, securityFleet(t), AffectedQuery{Query: "CVE-2026-0001"}), "payments", "1.0.0")
+	if c := it.Contract(); c == nil || c.Service.Name != "payments" {
+		t.Errorf("the revision's contract: %+v", c)
+	}
+	if ev, _ := it.Evidence(); len(ev.Images) == 0 {
+		t.Errorf("the revision's evidence: %+v", ev)
+	}
+	if (AffectedItem{}).Contract() != nil {
+		t.Error("an item with no revision names no contract")
 	}
 }

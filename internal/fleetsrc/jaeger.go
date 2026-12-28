@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/otelobserver"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Bounds of a Jaeger read. ponytail: fixed like Mira's; a flag when a
@@ -180,7 +181,7 @@ func jaegerEdges(links []jaegerLink, at time.Time) ([]fleet.ObservedEdge, []stri
 	}
 	if len(links) > maxJaegerLinks {
 		links = links[:maxJaegerLinks]
-		reasons = append(reasons, fmt.Sprintf("the read stopped at %d dependencies", maxJaegerLinks))
+		reasons = append(reasons, fmt.Sprintf("the read stopped at %s", words.Count(maxJaegerLinks, "dependency", "dependencies")))
 	}
 	var edges []fleet.ObservedEdge
 	index, unattributed, empty := map[[2]string]int{}, 0, 0

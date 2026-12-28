@@ -134,7 +134,7 @@ test.describe('cold test round 6', () => {
     await publish(page, SVC);
     // publishing never touches the preview: it keeps running with its end, and Discard ends it by its id alone
     await expect(view(page).locator('[data-cb-pv]')).toBeVisible();
-    await view(page).locator('[data-cb-discard]').click();
+    await view(page).locator('[data-cb-discard]').click(); await page.locator('[data-confirm^="discard:"]').click(); // R8-08: Discard confirms first
     await expect(view(page).locator('[data-cb-msg], [role=status]').filter({ hasText: /discarded: nothing runs there now/ }).first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText('validation failed')).toHaveCount(0);
     // a second preview is discarded from Delivery's Temporary environments, by its id alone
@@ -148,6 +148,8 @@ test.describe('cold test round 6', () => {
     const discard = page.locator(`[role=dialog] [data-tmp-discard="${id}"]`);
     await expect(discard, 'the new temporary environment is listed').toBeVisible({ timeout: 30_000 });
     await discard.click();
+    // R8-08 (RC50): Discard passes the one confirm, then the shared Undo window
+    await page.locator(`[data-confirm="discard:${id}"]`).click();
     await expect(page.locator('#toast')).toContainText(`${id} discarded: nothing runs there now`, { timeout: 30_000 });
   });
 });

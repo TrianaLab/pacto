@@ -114,7 +114,7 @@ func TestGroupByServiceOwnerDomainRepositoryEnvironment(t *testing.T) {
 		"owner":       "alice,checkout,unknown,unowned",
 		"domain":      "commerce,none,unknown",
 		"repository":  "github.com/acme/shop,unknown",
-		"environment": "production,staging,none",
+		"environment": "production,staging,environment unknown",
 	} {
 		st := aggBy(s, by, unrestrictedScope(t))
 		if got := labels(st.Groups); got != want {
@@ -315,7 +315,7 @@ func TestRestrictedHiddenHasNoCounts(t *testing.T) {
 	s.Skipped = map[string]Skipped{runrecord.AnchorTag("billing"): {Malformed: 4}, runrecord.AnchorTag("shop/orders"): {Oversized: 1}}
 	st := aggBy(s, "", restrictedScope(t))
 	data, _ := json.Marshal(st.Hidden)
-	if string(data) != `{"present":true}` || st.RecordsRead != 1 || st.Runs != 1 || st.Skipped != (Skipped{Oversized: 1}) {
+	if string(data) != `{"present":true,"otherClusters":0}` || st.RecordsRead != 1 || st.Runs != 1 || st.Skipped != (Skipped{Oversized: 1}) {
 		t.Fatalf("hidden %s read %d runs %d skipped %+v", data, st.RecordsRead, st.Runs, st.Skipped)
 	}
 	// A placed service named by the filter keeps its skipped records with no
@@ -429,7 +429,7 @@ func TestGroupsWithOneLabelStayApart(t *testing.T) {
 func TestGroupsSortOnlyUnnamedLast(t *testing.T) {
 	staging, beta := diffOf("a"), diffOf("b")
 	staging.Environment, beta.Environment = "staging", "(beta)"
-	if got := labels(aggBy(set(staging, beta, diffOf("c")), "environment", Scope{}).Groups); got != "(beta),staging,none" {
+	if got := labels(aggBy(set(staging, beta, diffOf("c")), "environment", Scope{}).Groups); got != "(beta),staging,environment unknown" {
 		t.Fatalf("groups = %s", got)
 	}
 }
@@ -471,7 +471,7 @@ func TestStatsOperationOtherClusterHiddenAndCounted(t *testing.T) {
 	sc := restrictedScope(t)
 	sc.Clusters = []string{"c1"}
 	st := aggBy(set(inCluster("shop/orders", "c1"), inCluster("shop/orders", "c2"), inCluster("shop/orders", "c2")), "", sc)
-	if st.Runs != 1 || st.Hidden.OtherClusters != 2 || st.Hidden.Present || st.Completeness != fleet.CompletenessPartial || !hasLimitation(st, LimitationOtherClusters) {
+	if st.Runs != 1 || others(st.Hidden) != 2 || st.Hidden.Present || st.Completeness != fleet.CompletenessPartial || !hasLimitation(st, LimitationOtherClusters) {
 		t.Fatalf("answer = %+v", st)
 	}
 	for _, l := range st.Limitations {
@@ -485,11 +485,11 @@ func TestStatsOtherClusterUnplaceableNotCounted(t *testing.T) {
 	sc := restrictedScope(t)
 	sc.Clusters = []string{"c1"}
 	st := aggBy(set(inCluster("billing", "c2"), inCluster("shop/orders", "c1")), "", sc)
-	if st.Runs != 1 || st.Hidden.OtherClusters != 0 || !st.Hidden.Present {
+	if st.Runs != 1 || others(st.Hidden) != 0 || !st.Hidden.Present {
 		t.Fatalf("answer = %+v", st)
 	}
 	data, _ := json.Marshal(st.Hidden)
-	if string(data) != `{"present":true}` {
+	if string(data) != `{"present":true,"otherClusters":0}` {
 		t.Fatalf("hidden = %s", data)
 	}
 }
@@ -500,7 +500,7 @@ func TestStatsUnknownHomeClusterHidesClusteredRecords(t *testing.T) {
 	st := aggBy(set(inCluster("shop/orders", "c1"), inCluster("shop/orders", "")), "", sc)
 	// Nothing is known to come from another cluster: the limitation says the
 	// sign-in cluster's identity is unknown instead.
-	if st.Runs != 1 || st.Hidden.OtherClusters != 0 || st.Completeness != fleet.CompletenessPartial ||
+	if st.Runs != 1 || st.Hidden.OtherClusters != nil || st.Completeness != fleet.CompletenessPartial ||
 		hasLimitation(st, LimitationOtherClusters) || !hasLimitation(st, LimitationHomeClusterUnknown) {
 		t.Fatalf("answer = %+v", st)
 	}
@@ -517,11 +517,11 @@ func TestStatsOtherClustersCountOnlyWhatTheQueryAsks(t *testing.T) {
 	old := of("shop/orders", verifiedTo(digest('e'), hoursAgo(24*60)))
 	old.Stage = &runrecord.StageRef{Namespace: "shop", Name: "prod", Cluster: "c2"}
 	st := aggBy(set(old, inCluster("shop/orders", "c1")), "", sc)
-	if st.Hidden.OtherClusters != 0 || hasLimitation(st, LimitationOtherClusters) {
+	if others(st.Hidden) != 0 || hasLimitation(st, LimitationOtherClusters) {
 		t.Fatalf("outside the window: %+v", st)
 	}
 	st = Aggregate(set(inCluster("shop/orders", "c2")), Query{Window: aggWindow, Kinds: []string{runrecord.KindDiff}}, sc, aggNow)
-	if st.Hidden.OtherClusters != 0 || hasLimitation(st, LimitationOtherClusters) {
+	if others(st.Hidden) != 0 || hasLimitation(st, LimitationOtherClusters) {
 		t.Fatalf("a kind not asked: %+v", st)
 	}
 }
@@ -530,11 +530,11 @@ func TestStatsRecordWithoutClusterKeepsNamespaceReview(t *testing.T) {
 	sc := restrictedScope(t)
 	sc.Clusters = []string{"c1"}
 	noCluster := inCluster("shop/orders", "")
-	if st := aggBy(set(noCluster), "", sc); st.Runs != 1 || st.Hidden.OtherClusters != 0 {
+	if st := aggBy(set(noCluster), "", sc); st.Runs != 1 || others(st.Hidden) != 0 {
 		t.Fatalf("allowed = %+v", st)
 	}
 	noCluster.Stage.Namespace = "vault"
-	if st := aggBy(set(noCluster), "", sc); st.Runs != 0 || !st.Hidden.Present || st.Hidden.OtherClusters != 0 {
+	if st := aggBy(set(noCluster), "", sc); st.Runs != 0 || !st.Hidden.Present || others(st.Hidden) != 0 {
 		t.Fatalf("refused = %+v", st)
 	}
 }
@@ -542,7 +542,15 @@ func TestStatsRecordWithoutClusterKeepsNamespaceReview(t *testing.T) {
 func TestStatsUnrestrictedIgnoresClusters(t *testing.T) {
 	sc := unrestrictedScope(t)
 	sc.Clusters = []string{"c1"}
-	if st := aggBy(set(inCluster("shop/orders", "c2")), "", sc); st.Runs != 1 || st.Hidden != (Hidden{}) {
+	if st := aggBy(set(inCluster("shop/orders", "c2")), "", sc); st.Runs != 1 || st.Hidden.Present || others(st.Hidden) != 0 {
 		t.Fatalf("answer = %+v", st)
 	}
+}
+
+// others is the other-cluster records counted, -1 when nothing counted them.
+func others(h Hidden) int {
+	if h.OtherClusters == nil {
+		return -1
+	}
+	return *h.OtherClusters
 }

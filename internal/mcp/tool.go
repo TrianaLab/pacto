@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -150,7 +151,7 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 			// schema's enum: CallFailed, the code at the start of its message.
 			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
 		case ok:
-			return refusalResult(sameCall(forTool(pathed(r, t.Name), t.Name), t, callArgs(req)), nil), nil, nil
+			return refusalResult(forward(sameCall(forTool(pathed(r, t.Name), t.Name, callArgs(req)), t, callArgs(req)), t.Name, callArgs(req)), nil), nil, nil
 		case apierrors.IsNotFound(err):
 			// A definite answer: nothing was written, and the next step
 			// lists what may be named.
@@ -159,15 +160,28 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 			// A remote caller reads fixed words, never what a registry or
 			// cluster answered (sec-c p12 F4); the cause is logged.
 			return refusalResult(failed(t.Name, refusal.Cause(ctx, err)), nil), nil, nil
-		case res != nil && res.IsError && !hasRefusal(res):
-			return refusalResult(failed(t.Name, contentText(res)), nil), nil, nil
-		case res != nil && res.IsError:
-			namedTool(res, t, callArgs(req))
-		case res != nil && !res.IsError && res.StructuredContent == nil && out == nil:
-			res.StructuredContent = structuredOf(contentText(res))
 		}
+		res, out = codedResult(t, req, res, out)
 		return res, out, nil
 	}
+}
+
+// codedResult is coded for a handler that returned no error: an error
+// result without a refusal is CallFailed, one with a refusal names the
+// tool, and a text-only success gets its structured content.
+func codedResult(t *mcpsdk.Tool, req *mcpsdk.CallToolRequest, res *mcpsdk.CallToolResult, out any) (*mcpsdk.CallToolResult, any) {
+	switch {
+	case res != nil && res.IsError && !hasRefusal(res):
+		return refusalResult(failed(t.Name, contentText(res)), nil), nil
+	case res != nil && res.IsError:
+		namedTool(res, t, callArgs(req))
+		if m, ok := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal); ok {
+			res.StructuredContent.(map[string]any)["refusal"] = forward(m, t.Name, callArgs(req))
+		}
+	case res != nil && !res.IsError && res.StructuredContent == nil && out == nil:
+		res.StructuredContent = structuredOf(contentText(res))
+	}
+	return res, out
 }
 
 // structuredOf is the structured content of a success a handler answered as
@@ -190,17 +204,44 @@ func structuredOf(text string) any {
 // One with no path is about the call, so its path is the tool (as failed).
 func asRefusal(err error) (*refusal.Refusal, bool) { return refusal.Of(err) }
 
-// forTool is r with its MCP next step naming tool where the catalog says
-// "the same tool" (an argument or cursor refusal), so the agent reads the
-// call to make, never a placeholder. r itself is left as it is.
-func forTool(r *refusal.Refusal, tool string) *refusal.Refusal {
-	rest, same := strings.CutPrefix(r.MCP, "the same tool")
-	if !same {
-		return r
-	}
+// forTool is r with its MCP next step built from the call the agent made
+// (unified audit R16-13, RC18): the placeholders that stand for the block
+// the call named are filled (refusal.ForBlock); where the catalog's step
+// is the call less an argument (sameToolWithout) it is that call, or the
+// bare tool when the call holds none to drop, never prose after it; any
+// other "the same tool" names the tool. r is left as it is.
+func forTool(r *refusal.Refusal, tool string, args map[string]any) *refusal.Refusal {
 	c := *r
-	c.MCP = tool + rest
+	_ = c.ForBlock(blockOf(args))
+	if drop, ok := sameToolWithout[c.MCP]; ok {
+		call := maps.Clone(args)
+		delete(call, cmp.Or(drop, argOf(r.Path)))
+		c.MCP = tool // the call with nothing to drop is the tool, called again once the argument is fixed
+		if len(call) < len(args) {
+			data, _ := json.Marshal(call) //nolint:errchkjson // decoded JSON always re-encodes
+			c.MCP += " " + string(data)
+		}
+	} else {
+		c.MCP = strings.Replace(c.MCP, "the same tool", tool, 1) // a person's step may offer the call second (ExportClusterUnreachable)
+	}
 	return &c
+}
+
+// sameToolWithout are the catalog steps that are the call itself less one
+// argument: the cursor, or ("") the argument the refusal names.
+var sameToolWithout = map[string]string{"the same tool with a valid argument": "", "the same tool without cursor": "cursor"}
+
+// blockOf is the block a call's arguments name: its ref, else kind/name.
+func blockOf(args map[string]any) string {
+	if ref, _ := args["ref"].(string); ref != "" {
+		return ref
+	}
+	kind, _ := args["kind"].(string)
+	name, _ := args["name"].(string)
+	if kind == "" || name == "" {
+		return ""
+	}
+	return kind + "/" + name
 }
 
 // pathed is r with tool as its path when it names none, a copy.
@@ -219,52 +260,113 @@ func pathed(r *refusal.Refusal, tool string) *refusal.Refusal {
 func namedTool(res *mcpsdk.CallToolResult, t *mcpsdk.Tool, args map[string]any) {
 	m := res.StructuredContent.(map[string]any) // hasRefusal held
 	if r, ok := m["refusal"].(*refusal.Refusal); ok {
-		m["refusal"] = sameCall(forTool(r, t.Name), t, args)
+		m["refusal"] = sameCall(forTool(r, t.Name, args), t, args)
 	}
 }
-
-// askPerson is the value sameCall puts on the argument a call left out:
-// one the agent never invents.
-const askPerson = "<ask the person>"
 
 // sameCall is r with its MCP next step the call of t the agent made (args),
 // with only the argument r's path names added, when the call left it out
 // and t takes it: a missing registry is the same plan with registry
-// "<ask the person>", never a different change (cold test 5, B6). The path
+// refusal.AskPerson, never a different change (cold test 5, B6). The path
 // may name the CLI flag (--registry, --on-behalf-of); the refusal is then at
 // the argument (registry), as the agent names it (cold test 10, C28). Every
 // code goes through here; a refusal about anything else keeps its catalog
 // step.
 func sameCall(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.Refusal {
 	arg := argOf(r.Path)
-	if reg, ok := args["registry"].(string); ok && reg != "" && strings.Contains(r.MCP, refusal.RegistryPlaceholder) {
-		c := *r // the caller named a registry: its next step names it too
-		c.MCP = strings.ReplaceAll(c.MCP, refusal.RegistryPlaceholder, reg)
-		r = &c
+	reg, _ := args["registry"].(string)
+	if reg = cmp.Or(reg, r.FlagValue("registry"), registryNamed(r.CLI)); reg != "" && strings.Contains(r.MCP, refusal.RegistryPlaceholder) {
+		// the caller named a registry, or the server read its own: the next
+		// step names it too, on both surfaces (R6-17, R12-34)
+		c := *r
+		r = c.AtRegistry(reg)
 	}
-	if args[arg] != nil || !takes(t, arg) {
+	if r.Corrected || args[arg] != nil || !takes(t, arg) {
+		return r // a corrected call is the call already (unified audit R16-13): never a placeholder over it
+	}
+	if r.FlagValue(refusal.FlagOf(arg)) != "" || arg == "registry" && registryNamed(r.CLI) != "" {
+		// the call read a value there (the server's own registry) and the
+		// refusal is about that value, not a missing argument: its own next
+		// step stands, never the refused call again with the value added
+		// (unified audit R13-34, RC18: RegistryUnreadable repeated the listing)
 		return r
 	}
 	c := *r
-	c.Path, c.MCP = arg, callWith(t.Name, args, arg)
+	c.Path, c.MCP = arg, callWith(t.Name, args, arg, r.FlagValue(refusal.FlagOf(arg)))
 	return &c
 }
 
-// argOf is the tool argument a CLI flag path names: --sign-key is sign_key.
-func argOf(path string) string {
-	return strings.ReplaceAll(strings.TrimPrefix(path, "--"), "-", "_")
+// registryNamed is the registry a CLI next step names after --registry,
+// in a command or in prose ("as pacto block list --registry r answers
+// it"), "" for none or a placeholder: the registry the call read.
+func registryNamed(cli string) string {
+	_, rest, ok := strings.Cut(cli, "--registry ")
+	if !ok {
+		return ""
+	}
+	v := strings.TrimRight(strings.Trim(strings.Fields(rest + " x")[0], "'\""), ",;")
+	if refusal.IsPlaceholder(v) || !strings.ContainsAny(v, "./:") {
+		return "" // prose ("--registry the repository ...") names none
+	}
+	return v
 }
 
-// callWith is the call of tool with args plus arg set to askPerson.
-func callWith(tool string, args map[string]any, arg string) string {
+// forward is r with a next step that moves the caller on: an MCP next
+// step that is the refused call itself (the same tool, the same
+// arguments) reads the call without the argument the refusal names, or
+// the catalog's step for the code, so no refusal
+// sends an agent back to the call it refused (unified audit R4-37, RC18).
+// Every refusal of every tool passes through here (coded).
+func forward(r *refusal.Refusal, tool string, args map[string]any) *refusal.Refusal {
+	if !sameAsRefused(r.MCP, tool, args) {
+		return r
+	}
+	e, _ := refusal.Lookup(r.Code)
+	c := *r
+	c.MCP = e.MCP
+	if arg := argOf(r.Path); args[arg] != nil {
+		// the argument the refusal names, left out: the call reads its default
+		without := maps.Clone(args)
+		delete(without, arg)
+		data, _ := json.Marshal(without) //nolint:errchkjson // decoded JSON always re-encodes
+		c.MCP = tool + " " + string(data)
+	}
+	if sameAsRefused(c.MCP, tool, args) || strings.HasPrefix(c.MCP, "the same tool") {
+		c.MCP = "" // no tool call moves the caller on: the CLI step, a person's, is the next
+	}
+	return &c
+}
+
+// sameAsRefused reports whether next is the call of tool with args.
+func sameAsRefused(next, tool string, args map[string]any) bool {
+	rest, ok := strings.CutPrefix(next, tool)
+	if !ok {
+		return false
+	}
+	rest = strings.TrimSpace(rest)
+	if rest == "" {
+		return false // a bare tool: call it again once the fix outside the call is made
+	}
+	var got map[string]any
+	if json.Unmarshal([]byte(rest), &got) != nil {
+		return false
+	}
+	a, _ := json.Marshal(got)  //nolint:errchkjson // decoded JSON always re-encodes
+	b, _ := json.Marshal(args) //nolint:errchkjson // decoded JSON always re-encodes
+	return string(a) == string(b)
+}
+
+// argOf is the tool argument a CLI flag path names: --sign-key is sign_key.
+func argOf(path string) string { return refusal.ArgOf(path) }
+
+// callWith is the call of tool with args plus arg at filled, the value
+// the CLI next step gives it, else at refusal.Placeholder.
+func callWith(tool string, args map[string]any, arg, filled string) string {
 	call := maps.Clone(args)
 	if call == nil {
 		call = map[string]any{}
 	}
-	call[arg] = askPerson
-	if arg == "registry" {
-		call[arg] = refusal.RegistryPlaceholder // the one placeholder of a registry on every surface
-	}
+	call[arg] = cmp.Or(filled, refusal.Placeholder(arg)) // the same value or placeholder the CLI's command puts there
 	var b strings.Builder
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false) // the placeholder reads as written
@@ -310,7 +412,9 @@ func failed(tool, why string) *refusal.Refusal {
 	}
 	back, writes := writeTools[tool]
 	if !writes {
-		back = tool + " again: it only reads, so it wrote nothing"
+		// the next step is the call itself, never prose after it (unified
+		// audit R16-13)
+		back = tool // it only reads, so it wrote nothing: the catalog says so, the step is the call
 	}
 	return refusal.New(refusal.CallFailed, tool, why).WithMCP(back)
 }
@@ -325,17 +429,7 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		call, isCall := req.(*mcpsdk.CallToolRequest)
 		out, isResult := res.(*mcpsdk.CallToolResult)
 		if isCall && isResult && out != nil && out.IsError && !hasRefusal(out) && strings.HasPrefix(call.Params.Name, "pacto_") {
-			path := call.Params.Name
-			if m := missingArgument.FindStringSubmatch(contentText(out)); m != nil {
-				path = m[1] // the argument the schema requires, as a handler would name it
-			}
-			msg := contentText(out)
-			if arg, home := nestedHome(ctx, next, call, msg); home != "" {
-				path, msg = arg, arg+" is no argument of "+call.Params.Name+": it belongs inside "+home+`, as {"`+home+`": {"`+arg+`": ...}}`
-			}
-			r := refusal.New(refusal.ArgumentInvalid, path, msg).
-				WithClosest(acceptedArguments(ctx, next, call))
-			return refusalResult(forTool(r, call.Params.Name), nil), err
+			return argumentRefusal(ctx, next, call, out), err
 		}
 		if isCall && isResult && out != nil && out.IsError && hasRefusal(out) {
 			servedNext(ctx, next, call, out)
@@ -344,9 +438,37 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 	}
 }
 
+// argumentRefusal is the ArgumentInvalid result for out, the SDK's own
+// error answer to call: at the argument the schema requires or the one
+// that belongs inside another, with the arguments the tool accepts.
+func argumentRefusal(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.CallToolRequest, out *mcpsdk.CallToolResult) mcpsdk.Result {
+	path := call.Params.Name
+	if m := missingArgument.FindStringSubmatch(contentText(out)); m != nil {
+		path = m[1] // the argument the schema requires, as a handler would name it
+	}
+	msg := contentText(out)
+	if arg, home := nestedHome(ctx, next, call, msg); home != "" {
+		path, msg = arg, arg+" is no argument of "+call.Params.Name+": it belongs inside "+home+`, as {"`+home+`": {"`+arg+`": ...}}`
+	}
+	r := refusal.New(refusal.ArgumentInvalid, path, msg).
+		WithClosest(acceptedArguments(ctx, next, call))
+	args := callArgs(call)
+	step := forTool(r, call.Params.Name, args)
+	if _, given := args[path]; !given && path != call.Params.Name {
+		// a required argument left out: the call with it, at the
+		// placeholder the person fills (unified audit R16-13), never
+		// the bare tool, which is the refused call again
+		step.MCP = callWith(call.Params.Name, args, path, "")
+	}
+	return refusalResult(forward(step, call.Params.Name, args), nil)
+}
+
 // missingArgument finds the first argument a tool's input schema requires
 // that a call left out.
 var missingArgument = regexp.MustCompile(`missing properties: \["([^"]+)"`)
+
+// leadingTool is the tool name an MCP next step opens with.
+var leadingTool = regexp.MustCompile(`^pacto_[a-z0-9_]+`)
 
 // servedNext says, in the message of the refusal out holds, where the tool
 // its MCP next step names is served when this server does not serve it
@@ -357,8 +479,9 @@ func servedNext(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.Cal
 	if !ok {
 		return
 	}
-	tool, _, _ := strings.Cut(r.MCP, " ")
-	if !strings.HasPrefix(tool, "pacto_") || listedTool(ctx, next, call, tool) != nil {
+	// the tool is the step's leading name, never the punctuation after it ("pacto_block_plan, then …")
+	tool := leadingTool.FindString(r.MCP)
+	if tool == "" || listedTool(ctx, next, call, tool) != nil {
 		return
 	}
 	c := *r

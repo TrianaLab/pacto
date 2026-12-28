@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // UnreadClustersSourceID is the id of the carrier [UnreadClusters] returns.
@@ -38,7 +39,7 @@ func UnreadClusters(list ClusterJoinList) fleet.Source {
 	}
 	msg := strconv.Itoa(n) + " cluster publishes to " + list.Repository + " and is not a member of this hub, so consumers there are unknown: approve or remove it (pacto cluster list)"
 	if n > 1 {
-		msg = strconv.Itoa(n) + " clusters publish to " + list.Repository + " and are not members of this hub, so consumers there are unknown: approve or remove them (pacto cluster list)"
+		msg = words.Count(n, "cluster", "clusters") + " publish to " + list.Repository + " and are not members of this hub, so consumers there are unknown: approve or remove them (pacto cluster list)"
 	}
 	return fleet.NewMemorySource(UnreadClustersSourceID, fleet.SourceKindClusterJoins, &fleet.Collection{UnreadClusters: n,
 		Limitations: []fleet.Limitation{{Code: fleet.LimitationClustersUnread, Source: UnreadClustersSourceID, Message: msg}}})

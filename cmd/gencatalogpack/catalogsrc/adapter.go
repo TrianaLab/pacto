@@ -156,8 +156,7 @@ func (b *Built) proof(ctx context.Context, s *Source, e catalogpack.Entry, run R
 		r := leg.Refusals[0]
 		return adapterkit.Proof{}, fmt.Errorf("the render leg fails: [%s] %s", r.Code, r.Message)
 	}
-	return adapterkit.Proof{Interface: rep.Interface, Core: rep.Core, Adapter: rep.Adapter, Kit: adapterkit.KitVersion, Seed: leg.Seed,
-		Serves: rep.Serves, Narrows: rep.Narrows, Guarantees: rep.Guarantees, Render: leg.Result, Platform: leg.Platform}, nil
+	return adapterkit.ProofOf(rep, &leg, nil), nil
 }
 
 // Published compares every entry of the built pack with what head reads

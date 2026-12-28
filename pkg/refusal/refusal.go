@@ -7,6 +7,7 @@ package refusal
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -69,6 +70,10 @@ type Entry struct {
 	// key or raw reference. {subject} is the block the note names (aws-rds
 	// 1.1.0). Empty reads the note's own words (PersonSentence).
 	Sentence string
+	// Agent is the step an agent takes where Next is a person's (AgentStep):
+	// "" when Next is safe for an agent as written. Generated, never
+	// hand-written (unified audit R6-17).
+	Agent string
 }
 
 // PersonSentence is the sentence a person reads for a note or refusal of
@@ -81,25 +86,16 @@ func PersonSentence(c Code, message string) string {
 	if e.Sentence == "" {
 		return ""
 	}
-	subject, rest, ok := strings.Cut(message, ": ")
+	subject, _, ok := strings.Cut(message, ": ")
 	if !ok || !strings.ContainsAny(subject, "0123456789") || strings.Count(subject, " ") > 2 {
-		subject, rest = "", message
+		subject = ""
 	}
-	_ = rest
-	text := strings.TrimSpace(strings.ReplaceAll(e.Sentence, "{subject}", cmpOr(subject, "this block")))
+	text := strings.TrimSpace(strings.ReplaceAll(e.Sentence, "{subject}", cmp.Or(subject, "this block")))
 	text = strings.ToUpper(text[:1]) + text[1:]
 	if !strings.HasSuffix(text, ".") {
 		text += "."
 	}
 	return text
-}
-
-// cmpOr is a, or b when a is empty.
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // Warns reports whether a note of code c warns: a refusal code, or an info
@@ -108,6 +104,15 @@ func cmpOr(a, b string) string {
 func Warns(c Code) bool {
 	e, ok := Lookup(c)
 	return !ok || e.Family != FamilyInfo || e.Warning
+}
+
+// WarningNote reports whether a note of code c is a finding a person reads
+// as a warning: an info note marked Warning (a change that will not work as
+// meant, or a conformance Pacto could not prove). Every surface's verdict
+// reads it from the served note, never from the note's words (R15-fields).
+func WarningNote(c Code) bool {
+	e, ok := Lookup(c)
+	return ok && e.Family == FamilyInfo && e.Warning
 }
 
 // Refusal is the one shape of a refusal on every surface: its code, the
@@ -120,10 +125,19 @@ type Refusal struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`
 	Closest string `json:"closest,omitempty"`
-	CLI     string `json:"cli"`
-	MCP     string `json:"mcp,omitempty"`
+	// Configuration and Field are the configuration of the contract the
+	// refusal is about, by name, and the key inside its values, so a page
+	// opens that block and field from them, never from Message (R15-fields).
+	Configuration string `json:"configuration,omitempty"`
+	Field         string `json:"field,omitempty"`
+	CLI           string `json:"cli"`
+	MCP           string `json:"mcp,omitempty"`
+	// Agent is the step an agent takes where CLI is a person's
+	// (AgentStep): "" when CLI is safe for an agent as written. Every
+	// setter of CLI keeps it (unified audit R6-17).
+	Agent string `json:"agent,omitempty"`
 	// Next, when set, is the exact call that clears the refusal.
-	Next *Next `json:"next,omitempty"`
+	Next *Call `json:"next,omitempty"`
 	// Corrected marks CLI and MCP as one corrected call built from the
 	// caller's own arguments (pkg/block CallOf), which every surface
 	// renders as it is (unified audit RC18).
@@ -132,7 +146,23 @@ type Refusal struct {
 	// set. Served answers bare and fixed words for the cause.
 	bare   string
 	caused bool
+	// typ is the JSON Schema type of the field Path names, when the check
+	// read it: a corrected call puts a placeholder of that type there.
+	typ string
 }
+
+// WithType records the JSON Schema type of the field r's path names, so
+// its corrected call puts a placeholder of that type there (an array for
+// an array field, unified audit R12-34, RC18). "" keeps r as it is.
+func (r *Refusal) WithType(t string) *Refusal {
+	if t != "" {
+		r.typ = t
+	}
+	return r
+}
+
+// Type is the JSON Schema type WithType recorded, "" when unknown.
+func (r *Refusal) Type() string { return r.typ }
 
 // WithCause appends the error of a registry, network, cluster or signing
 // call to the message, kept apart so Served answers a remote caller the
@@ -141,16 +171,16 @@ type Refusal struct {
 func (r *Refusal) WithCause(err error) *Refusal {
 	if err != nil {
 		r.bare, r.caused = r.Message, true
-		r.Message += ": " + err.Error()
+		r.Message += ": " + Redact(err.Error())
 	}
 	return r
 }
 
-// Next is the exact call that clears a refusal or fills an empty slot:
+// Call is the exact call that clears a refusal or fills an empty slot:
 // the draft to plan (a block, kind/name), the value to set on it (a
 // dotted path, = to set, += to append to a list) and the configuration
 // to add first (name=ref). Each is empty when the call needs none.
-type Next struct {
+type Call struct {
 	Draft                string `json:"draft,omitempty"`
 	Set                  string `json:"set,omitempty"`
 	AddConfigurationRefs string `json:"add_configuration_refs,omitempty"`
@@ -160,9 +190,9 @@ type Next struct {
 // path.
 func (r *Refusal) Error() string {
 	if r.Path == "" {
-		return r.Message
+		return Redact(r.Message)
 	}
-	return r.Path + ": " + r.Message
+	return Redact(r.Path + ": " + r.Message)
 }
 
 // Catalog is every entry, in catalog order (a copy).
@@ -177,12 +207,18 @@ func CodeRefSchema() map[string]any {
 }
 
 // MeaningsDocument is the catalog as one document: per code its family, the
-// check Pacto ran, the next step, the MCP tool and whether only a person
-// clears it. MCP serves it as pacto://refusals.
+// check Pacto ran, the next step, the MCP tool, whether only a person
+// clears it and, when it has them, the cause and step a person reads. MCP serves it as pacto://refusals.
 func MeaningsDocument() map[string]any {
 	codes := make([]map[string]any, len(catalog))
 	for i, e := range catalog {
 		codes[i] = map[string]any{"code": e.Code, "family": e.Family, "meaning": e.Meaning, "next": e.Next, "mcp": e.MCP, "person": e.Person}
+		if e.Agent != "" {
+			codes[i]["agent"] = e.Agent
+		}
+		if p, ok := PersonOf(e.Code); ok { // the words the dashboard shows a person, the same served there (R15-fields)
+			codes[i]["cause"], codes[i]["step"] = p.Cause, p.Step
+		}
 	}
 	return map[string]any{"$id": CatalogVersion, "codes": codes}
 }
@@ -222,8 +258,16 @@ func New(code Code, path, message string) *Refusal {
 	if !ok || e.Family == FamilyInfo {
 		panic("refusal: " + string(code) + " is not a refusal in " + CatalogVersion)
 	}
-	return &Refusal{Code: code, Path: path, Message: message, CLI: e.Next, MCP: e.MCP}
+	return &Refusal{Code: code, Path: Redact(path), Message: Redact(message), CLI: e.Next, MCP: e.MCP, Agent: e.Agent}
 }
+
+// PersonPublishCommand is the one command a person publishes a plan
+// held for them with, the same in every needs-person note, catalog entry
+// and plan's next step (unified audit R5-35): the plan saved as plan.json
+// (pacto block plan -o json, or an MCP answer's kind, name, change and
+// intentDigest), never a name and --intent alone, which plans a different
+// change.
+const PersonPublishCommand = "pacto block publish --plan plan.json"
 
 // RegistryPlaceholder is the one placeholder every surface puts where a
 // registry goes, a CLI flag and an MCP argument alike (unified audit U20).
@@ -320,7 +364,8 @@ func Of(err error) (*Refusal, bool) {
 // catalog's.
 func (r *Refusal) WithCLI(cli string) *Refusal {
 	if cli != "" {
-		r.CLI = cli
+		r.CLI = Redact(cli)
+		r.Agent = AgentStep(r.CLI)
 	}
 	return r
 }
@@ -329,7 +374,20 @@ func (r *Refusal) WithCLI(cli string) *Refusal {
 // catalog's.
 func (r *Refusal) WithMCP(mcp string) *Refusal {
 	if mcp != "" {
-		r.MCP = mcp
+		r.MCP = Redact(mcp)
+	}
+	return r
+}
+
+// AtRegistry is r with the registry placeholder of its next steps, CLI and
+// MCP alike, replaced by registry, the one the caller's own call read
+// (unified audit W24): a next step never keeps <host/path> once the
+// registry is known. "" keeps r as it is.
+func (r *Refusal) AtRegistry(registry string) *Refusal {
+	if registry != "" {
+		r.CLI = strings.ReplaceAll(r.CLI, RegistryPlaceholder, registry)
+		r.MCP = strings.ReplaceAll(r.MCP, RegistryPlaceholder, registry)
+		r.Agent = AgentStep(r.CLI)
 	}
 	return r
 }
@@ -339,7 +397,7 @@ func (r *Refusal) WithMCP(mcp string) *Refusal {
 // caller may not see.
 func (r *Refusal) WithClosest(closest string) *Refusal {
 	if e, _ := Lookup(r.Code); !e.NoClosest && closest != "" {
-		r.Closest = closest
+		r.Closest = Redact(closest)
 	}
 	return r
 }
@@ -347,7 +405,7 @@ func (r *Refusal) WithClosest(closest string) *Refusal {
 // WithSubject sets what was refused ("invoices 0.3.0 in production").
 func (r *Refusal) WithSubject(subject string) *Refusal {
 	if subject != "" {
-		r.Subject = subject
+		r.Subject = Redact(subject)
 	}
 	return r
 }
@@ -355,6 +413,8 @@ func (r *Refusal) WithSubject(subject string) *Refusal {
 // Text is the refusal as a person reads it: the code and subject, the path
 // and message, the closest valid value and the next step.
 func (r *Refusal) Text() string {
+	red := r.Redacted()
+	r = &red
 	head := "refused"
 	if r.Subject != "" {
 		head += " " + r.Subject
@@ -363,19 +423,34 @@ func (r *Refusal) Text() string {
 	if r.Closest != "" {
 		lines = append(lines, "  valid: "+r.Closest)
 	}
-	return strings.Join(append(lines, "  Next: "+r.CLI), "\n")
+	lines = append(lines, "  Next: "+r.CLI)
+	if a := r.agentStep(); a != "" {
+		lines = append(lines, "  An agent: "+a)
+	}
+	return strings.Join(lines, "\n")
 }
+
+// agentStep is the agent's form of r's CLI step, computed from CLI when a
+// caller set CLI directly: a refusal never renders a person's login for
+// an agent.
+func (r *Refusal) agentStep() string { return AgentStep(r.CLI) }
 
 // MCPText is r as an MCP tool answers it (cold test 9, M17): Text with the
 // next step an agent takes, the tool call, first, and the command a
 // person runs after it, so an agent never reads a CLI flag as its own step.
 // A refusal with no tool call, or one the same as its command, is Text.
 func (r *Refusal) MCPText() string {
+	red := r.Redacted()
+	r = &red
 	if r.MCP == "" || r.MCP == r.CLI {
 		return r.Text()
 	}
-	text := strings.TrimSuffix(r.Text(), "  Next: "+r.CLI)
-	return text + "  Next: " + r.MCP + "\n  On the CLI: " + r.CLI
+	text, _, _ := strings.Cut(r.Text(), "  Next: "+r.CLI)
+	text += "  Next: " + r.MCP + "\n  On the CLI: " + r.CLI
+	if a := r.agentStep(); a != "" {
+		text += "\n  An agent on the CLI: " + a
+	}
+	return text
 }
 
 // transportCodes are the codes whose message carries the error of a
@@ -540,4 +615,17 @@ func hideCauses(x any) bool {
 		}
 	}
 	return hid
+}
+
+// NameRegistry is how a refusal's message asks for the registry, in the
+// same words on every surface (Arg).
+var NameRegistry = Arg("--registry " + RegistryPlaceholder)
+
+// Arg is how a refusal's message asks for the argument of flag (a CLI
+// flag with its value, --owner <team>), in words every surface reads: the
+// argument's name, with the flag for the CLI beside it, never the flag
+// alone, which an agent over MCP cannot pass (unified audit R4-37).
+func Arg(flag string) string {
+	name, _, _ := strings.Cut(strings.TrimPrefix(flag, "--"), " ")
+	return "give " + strings.ReplaceAll(name, "-", "_") + " (" + flag + " on the CLI)"
 }

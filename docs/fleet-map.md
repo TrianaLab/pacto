@@ -15,7 +15,7 @@ The map zooms by how much room each service has, through four levels:
 
 | Level | What it draws |
 |-------|---------------|
-| **Groups** | One circle per group with its service count, its errors and warnings and the calls between groups. The server computes these figures, so the browser downloads no service to draw them |
+| **Groups** | One circle per group with its service count, how many of its services are in error and in warning (each service once, at its worst open finding, as its team, domain or environment page counts them) and the calls between groups. The server computes these figures, so the browser downloads no service to draw them |
 | **Services** | One dot per service. The browser fetches the services of the groups in view, a page at a time |
 | **Names** | Each service's name and version, where the names fit without overlapping |
 | **Details** | A card per service with its version, owner, interfaces, what Pacto knows of it and its worst attention item |
@@ -108,14 +108,14 @@ demo fixture, abridged:
 
 ```console
 $ pacto fleet map --local examples/demo/bundles --target-state examples/demo/fleet-targets.yaml
-Declared ↔ observed match: 6% of what Pacto can observe · 34% observed coverage · unknown never counts as matched
-  services: 2 matched · 29 expected only · 0 observed only · 9 insufficient
-  dependencies: 0 matched · 0 expected only · 0 observed only · 51 insufficient
-Contract completeness: 47% · 0 of 40 judged services fully described · most missing: domain 35, readiness 33, summary 32
-Grouped by domain: 5 groups · services 40 (0 inferred) · external systems 4
-GROUP        KIND      SERVICES  INFERRED  EXTERNAL  MATCH  COMPLETE  ERRORS  WARNINGS  WORST
-commerce     domain    3         0         0         0%     66%       4       7         non-compliant 1, lifecycle 3, health 1
-payments     domain    2         0         0         -      59%       1       2         lifecycle 1, stale 2, readiness 4
+Declared ↔ observed match: 6% of what Pacto can observe · 32% observed coverage · unknown never counts as matched
+  services: 2 matched · 30 expected only · 0 observed only · 13 insufficient
+  dependencies: 0 matched · 0 expected only · 0 observed only · 54 insufficient
+Contract completeness: 56% · 0 of 45 judged services fully described · most missing: readiness 38, summary 37, runtime 37
+Grouped by domain: 14 groups · services 45 (0 inferred) · external systems 4
+GROUP        KIND      SERVICES  INFERRED  EXTERNAL  MATCH  COMPLETE  IN ERROR  IN WARNING  WORST
+commerce     domain    5         0         0         0%     67%       4         0           non-compliant 1, invalid 5, lifecycle 3
+payments     domain    5         0         0         0%     59%       1         2           lifecycle 1, stale 3, readiness 13
 ```
 
 `--group <key>` pages one group's services and `--focus <service>` lists its

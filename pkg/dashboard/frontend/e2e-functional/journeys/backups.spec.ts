@@ -131,3 +131,28 @@ test.describe('UC-BACKUP', () => {
     }
   });
 });
+
+// R16-15 (RC99): after two Back up now the Backups card listed two backups while Metrics still said one and the Audit
+// section one event, right only after a reload. Every section re-reads with the page when the operation lands (latest()
+// on the live tick), and each run is its own backup, so the three agree with no reload.
+test.describe('UC-BACKUP sections', () => {
+  test.skip(LIVE, 'the demo seeds the backed-up box');
+  test('[UC-BACKUP] edge: R16-15 after two Back up now the Backups card, Metrics and the Audit section agree without a reload', async ({ page }) => {
+    test.setTimeout(150_000);
+    await open(page, '#/services/bookings-api/data/database?env=dev');
+    const b = view(page).locator('[data-db-backups]');
+    const ok = b.locator('[data-db-run=succeeded]');
+    for (let i = 1; i <= 2; i++) {
+      await expect(b.locator('[data-db-backup-now]')).toBeEnabled({ timeout: 20_000 });
+      await b.locator('[data-db-backup-now]').click();
+      const d = page.locator('[role=dialog]');
+      await expect(d).toContainText(/Back up now \S+ \(bookings-api, /, { timeout: 20_000 });
+      await d.locator('.dlg-foot .btn.primary, .actions .btn.primary').first().click();
+      await expect(ok, `backup ${i} is listed`).toHaveCount(i, { timeout: 60_000 });
+    }
+    const metric = view(page).locator('[data-metric=backups] b');
+    await expect(metric, 'Metrics counts the two backups the card lists').toHaveAttribute('data-fact-value', '2', { timeout: 20_000 });
+    await expect(view(page).locator('[data-db-range]'), 'the range never counts one beside two').not.toContainText('one backup');
+    await expect(view(page).getByText('2 events in all'), 'the Audit section reads both').toBeVisible({ timeout: 20_000 });
+  });
+});

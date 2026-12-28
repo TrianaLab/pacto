@@ -108,6 +108,10 @@ func TestCapabilitiesReportTheRegistry(t *testing.T) {
 	if got["registry"] != "ghcr.io/acme" || !strings.Contains(fmt.Sprint(got["registrySource"]), "--registry") {
 		t.Errorf("with --registry: %v %v", got["registry"], got["registrySource"])
 	}
+	// one registry on the answer (unified audit R5-38): installation.registry agrees with registry
+	if r := got["installation"].(map[string]any)["registry"].(map[string]any); r["value"] != got["registry"] || r["source"] != got["registrySource"] {
+		t.Errorf("installation.registry %v disagrees with registry %v", r, got["registry"])
+	}
 	detected := "ghcr.io/detected"
 	if r, src := registryOf(Modes{}, fleet.Installation{Registry: fleet.InstallationRegistry{Value: &detected, Source: "k8s:pacto-system/pacto-operator-detected"}}); *r != detected || src != "k8s:pacto-system/pacto-operator-detected" {
 		t.Errorf("from the detection: %v %s", r, src)

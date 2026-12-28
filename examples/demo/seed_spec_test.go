@@ -16,15 +16,17 @@ import (
 //
 //   - ladder main is test then prod, the default; staging is an environment
 //     on another ladder, so J2 can add it to main with "Use it here"
-//   - payments-service 2.2.0 waits at prod for a person of team
-//     payments-leads, and alice may answer (J1)
-//   - chargebacks-service 1.3.0 waits at prod on readiness 50 of 80
+//   - payments-service 2.2.0 waits at prod for a person of team payments,
+//     whose prod Stage asks a person for every promote, and alice may
+//     answer (J1); the promoter's plan holds it, never the demo
+//   - chargebacks-service 1.3.0 waits at prod on readiness 50 of 80: the
+//     readiness gate refuses every version of it into prod
 //   - one payments-team service uses no PostgreSQL (J3 requests one)
 //   - no environment shares a name with a cluster, and no cluster is called
 //     production
 func TestSeedSpec(t *testing.T) {
 	t.Run("main is test then prod and staging is on another ladder", seedLadders)
-	t.Run("payments-service 2.2.0 waits at prod for payments-leads", seedPaymentsWaits)
+	t.Run("payments-service 2.2.0 waits at prod for payments", seedPaymentsWaits)
 	t.Run("chargebacks-service 1.3.0 waits at prod on readiness 50 of 80", seedChargebacksWaits)
 	t.Run("a payments-team service uses no PostgreSQL", seedServiceWithoutPostgres)
 	t.Run("no environment shares a name with a cluster", seedDistinctNames)
@@ -64,11 +66,12 @@ func seedPaymentsWaits(t *testing.T) {
 	}
 	for _, it := range inbox(t, h) {
 		if it.Stage == "payments-service" && it.Namespace == story.Prod {
-			if it.Type != delivery.TypePromote || it.ToVersion != "2.2.0" || it.FromVersion != "2.1.3" || !slices.Equal(it.Owners, []string{"payments-leads"}) {
+			// prod never took 2.1.3, whose readiness 70 is below prod's 80 (ai-evals missing): 2.2.0, which finishes it, is prod's first
+			if it.Type != delivery.TypePromote || it.ToVersion != "2.2.0" || it.FromVersion != "" || !slices.Equal(it.Owners, []string{"payments"}) {
 				t.Fatalf("payments-service in prod waits for %+v", it)
 			}
-			if !slices.Contains(story.Alice.Groups, story.Policy.TeamGroupPrefix+"payments-leads") {
-				t.Errorf("alice (%v) cannot answer for payments-leads", story.Alice.Groups)
+			if !slices.Contains(story.Alice.Groups, story.Policy.TeamGroupPrefix+"payments") {
+				t.Errorf("alice (%v) cannot answer for payments", story.Alice.Groups)
 			}
 			return
 		}
@@ -87,8 +90,9 @@ func seedChargebacksWaits(t *testing.T) {
 	if v := orgVersionOf(svc, d.stage(story.Test, svc).Status.Pointer); v != "1.3.0" {
 		t.Fatalf("test runs %s, want 1.3.0", v)
 	}
-	if v := orgVersionOf(svc, d.stage(story.Prod, svc).Status.Pointer); v == "1.3.0" || v == "" {
-		t.Fatalf("prod runs %q, want the version before 1.3.0", v)
+	// every version of it scores 50 of 80, so prod's readiness gate refused each: prod runs none
+	if p := d.stage(story.Prod, svc).Status.Pointer; p != "" {
+		t.Fatalf("prod runs %q, want nothing past its readiness gate", orgVersionOf(svc, p))
 	}
 	// what waits at prod is the version test verified and offers: 1.3.0, never an older one
 	d.mu.Lock()

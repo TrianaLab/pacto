@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { api } from '../../../lib/api.ts';
+import { resetCore } from '../../data/core.ts';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
-import { toYaml, serviceSchema, pickMatch, codeOf, gpRef, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, validName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, missingOf, blockedOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, routeApartCheck, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, domainCheck, routeStatus, domainWords, templateName, paletteMatch, nameRank, envSuggest, youGet, hostSuggest, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, issuerHint, defaultIssuer, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsVars, tlsSnippet, tlsSnippets, tlsSecret, resourceName, attachName, boxRunWords, otherSvcNote, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
-import { hostError } from '../../data/prereq.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, youGet, certHostAsk, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsSnippet, tlsSnippets, tlsSecret, certsOf, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge, refTag } from './canvas.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
@@ -107,10 +108,30 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(edge(connect(c, shop.id, bk.id, PAIRS))).toMatchObject({ kind: 'attach', from: bk.id, to: db.id });
     const db2 = offering(c, 'audit-db', 'postgresql'), bk2 = offering(c, 'weekly', 'backup');
     edge(connect(c, shop.id, db2.id, PAIRS));
-    expect(connect(c, bk2.id, shop.id, PAIRS)).toEqual({ why: 'shop has 2 blocks weekly attaches to: pick one.', options: [db.id, db2.id] });
+    expect(connect(c, bk2.id, shop.id, PAIRS)).toEqual({ why: 'shop has more than one block weekly attaches to: pick one.', options: [db.id, db2.id] });
     const gw = svc(c, 'gw', { gateway: true }), gw2 = svc(c, 'gw2', { gateway: true }), api = svc(c, 'api', { ports: [{ name: 'web', port: 80, protocol: 'http' }] });
     expect(connect(c, gw.id, gw2.id, PAIRS)).toMatchObject({ why: 'gw and gw2 are both gateways: route a service through one of them.' });
     expect(connect(c, gw.id, api.id, PAIRS)).toMatchObject({ kind: 'route', from: api.id, to: gw.id, port: 'web' });
+  });
+
+  // a drawn connection is never silently dropped (R15-fields): whatever the catalog holds of its offering (a full row, a row
+  // read without its snippet, no row at all), every claim, route and changed published block is in the edit, named, so
+  // the kernel's plan either plans it or refuses it in words
+  it('writes every drawn connection into the edit, whatever the catalog holds of its offering', () => {
+    const bare = (o: Off): Off => ({ ...o, snippet: undefined, ref: undefined });
+    const catalogs: [string, Off[]][] = [['full rows', OFFS], ['rows with no snippet', OFFS.map(bare)], ['no rows', []]];
+    for (const [what, offs] of catalogs) {
+      const c = empty();
+      const api = svc(c, 'api', { ports: [{ name: 'web', port: 80, protocol: 'http' }, { name: 'rpc', port: 90, protocol: 'grpc' }] }), gw = svc(c, 'edge', { gateway: true }), gw2 = svc(c, 'inner', { gateway: true });
+      edge(connect(c, api.id, gw.id, PAIRS, 'web'));
+      edge(connect(c, api.id, gw2.id, PAIRS, 'rpc'));
+      edge(connect(c, api.id, offering(c, 'orders-db', 'postgresql').id, PAIRS));
+      c.nodes.push({ id: 'use:api:cache', kind: 'offering', name: 'cache', offering: 'redis', pub: true, changed: true, values: { size: 'm' } });
+      c.edges.push({ id: 'usec:api:cache', kind: 'claim', from: api.id, to: 'use:api:cache', pub: true });
+      const ed = changesOf(c, offs, {}).now.find((x) => x.name === 'api')!.edit as Record<string, { name: string; ref: string }[]>;
+      expect(ed.add_configuration_refs.map((x) => x.name).sort(), what).toEqual(['cache', 'grpc-route-inner-rpc', 'http-route-edge-web', 'orders-db']);
+      for (const x of ed.add_configuration_refs) expect(x.ref, `${what}: ${x.name} names what it consumes`).toBeTruthy();
+    }
   });
 
   it('routes a service through a gateway service by one of its interfaces, as an http or grpc route', () => {
@@ -131,14 +152,15 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(ed.add_configuration_refs[0].values.host, 'no base domain read: no host guessed').toBeUndefined();
     c2.scope = 'api';
     const at = (where: Parameters<typeof changesOf>[3]) => changesOf(c2, OFFS, {}, where).now[0].edit as Record<string, Record<string, unknown>[]>;
-    const doms = { 'edge-gw': { owner: 'team-b', envs: ['test', 'prod'], domains: { test: 'test.apps.example.io', prod: 'apps.example.io' } } };
+    // R15-fields: the addresses the server's host rule serves for api through edge-gw (GET /api/fleet/gateway-fit)
+    const doms = { 'edge-gw': { owner: 'team-b', envs: ['test', 'prod'], domains: { test: 'test.apps.example.io', prod: 'apps.example.io' }, addresses: [{ env: 'test', host: 'api.test.apps.example.io' }, { env: 'prod', host: 'api.prod.apps.example.io' }], address: 'api.test.apps.example.io' } };
     // cold test 11 B2: the route's host is set once in the contract (no tier says tunable), so it is one address in every
     // environment and no environment's values file sets it: TierNotTunable made the published contract invalid
     const ed2 = at({ envs: ['test', 'prod'], declared: ['test'], gws: doms });
     expect((ed2.add_configuration_refs[0].values as Record<string, unknown>).host).toBe('api.test.apps.example.io');
     expect(ed2.set_environment_values, 'no environment sets a field the contract sets once').toBeUndefined();
     expect(ed2.add_environments).toBeUndefined();
-    const same = at({ envs: ['test', 'prod'], declared: [], gws: { 'edge-gw': { ...doms['edge-gw'], domains: { test: 'apps.example.io', prod: 'apps.example.io' } } } });
+    const same = at({ envs: ['test', 'prod'], declared: [], gws: { 'edge-gw': { ...doms['edge-gw'], domains: { test: 'apps.example.io', prod: 'apps.example.io' }, address: 'api.apps.example.io' } } });
     expect((same.add_configuration_refs[0].values as Record<string, unknown>).host, 'one host under the one base domain').toBe('api.apps.example.io');
     expect(same.set_environment_values).toBeUndefined();
     // an offering that marks host tunable gives each environment its own host (<service>.<env>.<base>, cold test 10 C16)
@@ -150,7 +172,8 @@ describe('the canvas model (#452 Lane M)', () => {
     c2.edges[0].hosts = { prod: 'rpc.example.io' };
     expect(atT({ envs: ['test', 'prod'], declared: ['test', 'prod'], gws: doms }).set_environment_values, 'an address edited for one environment').toEqual([{ environment: 'prod', configuration: 'grpc-route-edge-gw-rpc', values: { host: 'rpc.example.io' } }]);
     expect((at({ envs: ['test', 'prod'], declared: ['test', 'prod'], gws: doms }).add_configuration_refs[0].values as Record<string, unknown>).host, 'the address a person set serves every environment').toBe('rpc.example.io');
-    expect(changesOf(c2, OFFS.filter((o) => o.n !== 'grpc-route'), {}).now).toEqual([]);
+    // a catalog with no grpc-route row still writes the route, named by the bare offering name, for the kernel to judge
+    expect((changesOf(c2, OFFS.filter((o) => o.n !== 'grpc-route'), {}).now[0].edit as Record<string, Record<string, unknown>[]>).add_configuration_refs[0]).toMatchObject({ name: 'grpc-route-edge-gw-rpc', ref: 'grpc-route', values: { gateway: 'edge-gw', interface: 'rpc' } });
     expect(sentencesOf(c2)).toEqual(['api is reached through edge-gw on its rpc interface']);
   }, 10_000);
 
@@ -184,8 +207,9 @@ describe('the canvas model (#452 Lane M)', () => {
     const e = edge(connect(c, shop.id, db.id, PAIRS));
     e.env = { DATABASE_URL: 'DB_URL', password: '' };
     const bare = OFFS.map((o) => ({ ...o, snippet: o.snippet ? { ...o.snippet, entries: undefined } : undefined }));
-    expect((changesOf(c, bare, {}).now[0].edit as Record<string, unknown[]>).add_configuration_refs).toEqual([{ ref: 'oci://reg.io/acme/postgresql:1.0.0', required: true, name: 'db', env: { DATABASE_URL: 'DB_URL' } }]);
-    expect(changesOf(c, bare.map((o) => ({ ...o, snippet: undefined })), {}).now).toEqual([]);
+    expect((changesOf(c, bare, {}).now[0].edit as Record<string, unknown[]>).add_configuration_refs).toEqual([{ ref: 'oci://reg.io/acme/postgresql:1.0.0', required: true, values: { size: 'm' }, name: 'db', env: { DATABASE_URL: 'DB_URL' } }]);
+    // with no snippet at all it is named as drawn, by the offering's name, for the kernel to judge
+    expect((changesOf(c, bare.map((o) => ({ ...o, snippet: undefined })), {}).now[0].edit as Record<string, unknown[]>).add_configuration_refs).toEqual([{ ref: 'postgresql', required: true, values: { size: 'm' }, name: 'db', env: { DATABASE_URL: 'DB_URL' } }]);
     // and so does a route through a gateway
     const gw = svc(c, 'edge-gw', { gateway: true }); shop.ports = [{ name: 'api', port: 8080, protocol: 'http' }];
     edge(connect(c, shop.id, gw.id, PAIRS));
@@ -194,9 +218,6 @@ describe('the canvas model (#452 Lane M)', () => {
   });
 
   it('writes every start as the kernel takes it', () => {
-    expect(gpRef({ key: 'http-service' })).toBe('oci://http-service');
-    expect(gpRef({ key: 'svc:reg.io/acme/web' })).toBe('oci://reg.io/acme/web');
-    expect(gpRef({ key: 'oci://reg.io/acme/web' })).toBe('oci://reg.io/acme/web');
     const ports = [{ name: 'api', port: 8080, protocol: 'http' as const }];
     expect(startBody({ id: 'a', kind: 'service', name: 'a', start: { k: 'golden-path', ref: 'oci://r/gp', gp: 'gp' } })).toEqual({ golden_path: 'oci://r/gp' });
     expect(startBody({ id: 'a', kind: 'service', name: 'a', start: { k: 'workload', workload: 'shop/Deployment/a' } })).toEqual({ workload: 'shop/Deployment/a' });
@@ -222,8 +243,6 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(uniqName(c, 'b')).toBe('b-2');
     expect(uniqName(c, 'My Service!')).toBe('my-service');
     expect(uniqName(c, '!!!')).toBe('block');
-    expect(validName('ok-1')).toBe(true);
-    expect(validName('Bad')).toBe(false);
     expect(connect(c, 'gone', b.id, PAIRS)).toMatchObject({ why: 'Pick two different blocks.' });
   });
 
@@ -246,29 +265,35 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(loadCanvas('prod')).toMatchObject({ env: 'prod', id: loadCanvas('dev').id });
     expect(loadCanvas('prod').nodes.map((n) => n.name)).toEqual(['a']);
     // kept where a new tab or a browser opened again reads it, as the publishes are
-    expect(sessionStorage.getItem('pacto-canvas-draft')).toBeNull();
-    expect(JSON.parse(localStorage.getItem('pacto-canvas-draft')!)).toHaveProperty(loadCanvas('dev').id!);
+    // R5-14 (RC46): in the one draft store, kind canvas, filed under its id with the service it edits as its object
+    expect(sessionStorage.length).toBe(0);
+    // filed under its object, source and base (item 11; R12-06): the key names kind canvas and the service it edits, never
+    // the canvas id
+    const k = Object.keys(localStorage).find((x) => x.startsWith('pacto.draft:') && x.includes(JSON.stringify(['canvas', 'a']).slice(0, -1)));
+    expect(k).toBeTruthy();
+    expect(Object.keys(localStorage).some((x) => x.includes(String(loadCanvas('dev').id))), 'no key names the canvas id').toBe(false);
+    expect(JSON.parse(localStorage.getItem(k!)!).target.kind).toBe('service');
     expect(loadCanvas('dev', 'other').nodes, 'another service starts empty').toEqual([]);
     saveCanvas({ ...empty(), id: loadCanvas('dev').id });
-    expect(localStorage.getItem('pacto-canvas-draft')).toBeNull();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:'))).toEqual([]);
     localStorage.setItem('pacto-canvas-draft', '{nope');
     expect(loadCanvas('dev').nodes).toEqual([]);
     saveCanvas(null);
   });
 
   it('U29: with no service named nothing is resumed on its own, and each unfinished new service is offered to continue', () => {
-    localStorage.removeItem('pacto-canvas-draft');
+    localStorage.clear();
     const n = loadCanvas('dev', 'refund-notes', 'a');
     n.nodes.push({ id: 'new:refund-notes', kind: 'service', name: 'refund-notes', start: { k: 'scratch' } } as never); saveCanvas(n);
     expect(loadCanvas('dev', '', 'a').nodes, 'Build a service opens on Which service?').toEqual([]);
     expect(newDrafts('a')).toEqual(['refund-notes']);
     expect(newDrafts('b'), 'another person sees none of it').toEqual([]);
     expect(loadCanvas('dev', 'refund-notes', 'a').nodes.map((x) => x.name), 'Continue opens it').toEqual(['refund-notes']);
-    localStorage.removeItem('pacto-canvas-draft');
+    localStorage.clear();
   });
 
   it('keeps each person\'s draft apart: another person in this browser opens their own, never the first one\'s changes (cold test 8 C3)', () => {
-    localStorage.removeItem('pacto-canvas-draft');
+    localStorage.clear();
     const a = loadCanvas('dev', 'svc', 'alice@example.com'); svc(a, 'cache'); saveCanvas(a);
     expect(loadCanvas('dev', 'svc', 'alice@example.com')).toMatchObject({ id: a.id, by: 'alice@example.com' });
     const p = loadCanvas('dev', 'svc', 'pat@example.com');
@@ -279,11 +304,11 @@ describe('the canvas model (#452 Lane M)', () => {
     // a draft kept before drafts named their person is taken by whoever opens it
     localStorage.setItem('pacto-canvas-draft', JSON.stringify({ old: { id: 'old', env: 'dev', scope: 'svc', nodes: a.nodes, edges: [] } }));
     expect(loadCanvas('dev', 'svc', 'carol@example.com')).toMatchObject({ id: 'old', by: 'carol@example.com' });
-    localStorage.removeItem('pacto-canvas-draft');
+    localStorage.clear();
   });
 
   it('keeps each draft apart, so a refresh, an environment switch or a rename never writes over another (cold test 1 B7)', () => {
-    localStorage.removeItem('pacto-canvas-draft');
+    localStorage.clear();
     // a new service started at Build a service: its draft is filed under its own id
     const mine = loadCanvas('dev', '');
     const n = addNode(mine, { kind: 'service', name: 'svc', start: { k: 'scratch' }, owner: '' });
@@ -309,11 +334,11 @@ describe('the canvas model (#452 Lane M)', () => {
     saveCanvas({ ...pub, nodes: [], edges: [] });
     expect(loadCanvas('dev', 'invoices').nodes).toEqual([]);
     expect(loadCanvas('dev', 'payments').nodes, 'the other draft is untouched').toHaveLength(1);
-    localStorage.removeItem('pacto-canvas-draft');
+    localStorage.clear();
   });
 
   it('lists every catalog offering and golden path, grouped, and says which are not offered yet', () => {
-    const gps: Gp[] = [{ n: 'http-service', key: 'svc:gp', v: '1', prov: 'declared', pub: 'p', sig: '', created: 0 }, { n: 'found', key: 'k', v: '', prov: 'inferred', pub: 'p', sig: '', created: 0 }];
+    const gps: Gp[] = [{ n: 'http-service', key: 'svc:gp', v: '1', prov: 'declared', pub: 'p' }, { n: 'found', key: 'k', v: '', prov: 'inferred', pub: 'p' }];
     const p = paletteOf([...OFFS, off('redis', 'keyValue', { prov: 'inferred', cat: 'cache-things' })], gps);
     expect(p.map((x) => `${x.group}/${x.label}${x.muted ? ' (' + x.muted + ')' : ''}`)).toEqual([
       'Data/backup', 'Data/postgresql', 'Data/redis (not offered yet)', 'Golden paths/found (not accepted yet)', 'Golden paths/http-service',
@@ -364,7 +389,7 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(factOf({ n: 'backup' }, PAIRS)).toMatch(/^attaches to /);
     expect(factOf({ n: 'cache', iface: 'cache', owner: 'platform' }, PAIRS)).toBe('Pick it when the service needs one of its own: the platform creates one for each service that uses it');
     // U41: beside shared gateways a gateway offering says it makes a new one, never the way to route through a shared one
-    expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS, 2)).toBe('Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways');
+    expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS, true)).toBe('Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways');
     expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS)).toBe('Pick it when the service needs one of its own: the platform creates one for each service that uses it');
     expect(factOf({ n: 'redis', owner: 'infra-data' }, PAIRS)).toBe('Pick it to share the one infra-data runs with every service that uses it');
   });
@@ -417,41 +442,29 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(defaultsOf(pg)).toEqual({ class: 'small', version: '17' });
   });
 
-  it('a block whose offering gives a service nothing to name blocks the review and says to remove it, once its entries are read', () => {
+  it('R15-forms: a block whose offering gives a service no configuration to name is planned as drawn, by its name, so the kernel judges it', () => {
     const env = off('environment-cloud', 'environment', { snippet: undefined, tune: [], requestable: false });
     const c = empty();
-    const shop = addNode(c, { kind: 'service', name: 'shop' });
+    const shop = addNode(c, { kind: 'service', name: 'shop', start: { k: 'existing' }, pub: true });
     const n = addNode(c, { kind: 'offering', name: 'environment-cloud', offering: 'environment-cloud', values: {} });
     c.edges.push({ id: 'cl-env', kind: 'claim', from: shop.id, to: n.id });
-    expect(blockedOf(c, [env])?.message).toMatch(/^Remove environment-cloud before you publish/);
-    expect(blockedOf(c, [env], undefined, ['environment-cloud']), 'still being read').toBeNull();
-    expect(blockedOf(c, [off('environment-cloud', 'x')])).toBeNull();
+    expect(changesOf(c, [env], {}).now[0].edit).toEqual({ add_configuration_refs: [{ ref: 'environment-cloud', required: true, name: 'environment-cloud' }] });
+    // by its reference when the catalog names one
+    expect((changesOf(c, [{ ...env, ref: 'oci://reg.io/acme/environment-cloud:1.0.0' }], {}).now[0].edit as Record<string, { ref: string }[]>).add_configuration_refs[0].ref).toBe('oci://reg.io/acme/environment-cloud:1.0.0');
   });
 
-  it('a new service from a running workload blocks the review until it names the workload', () => {
+  it('R15-forms: a call names the called service by its published reference, else by name (the kernel resolves or refuses it); a service drawn new waits', () => {
     const c = empty();
-    const n = addNode(c, { kind: 'service', name: 'shop', start: { k: 'workload', workload: '' } });
-    expect(blockedOf(c, [])?.message).toMatch(/^shop needs the workload it adopts/);
-    n.start = { k: 'workload', workload: 'shop/Deployment/web' };
-    expect(blockedOf(c, [])).toBeNull();
-  });
-
-  it('B1/B6: a draft block with an empty required field blocks the review and names the fields; a route through a gateway takes the gateway\'s', () => {
-    const cert = off('certificate', 'certificate', { tune: [{ k: 'host', kind: 'any', p: { required: true } as never }, { k: 'issuer', kind: 'any', p: { required: true } as never }, { k: 'durationDays', kind: 'range', def: '90' }] });
-    const route = off('http-route', 'route', { tune: [{ k: 'host', kind: 'any', def: 'x.example.com', p: { required: true } as never }, { k: 'tls.certificate', kind: 'any', p: { required: true } as never }, { k: 'gateway', kind: 'any' }] });
-    const c = empty();
-    const n = addNode(c, { kind: 'offering', name: 'tls', offering: 'certificate', values: {} });
-    expect(missingOf(c, [cert])).toEqual([{ node: n, keys: ['host', 'issuer'] }]);
-    expect(blockedOf(c, [cert])?.message).toBe('tls needs its host and issuer: select it and fill them in.');
-    n.values = { host: 'pay.example.com', issuer: 'letsencrypt' };
-    expect(blockedOf(c, [cert])).toBeNull();
-    const r = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: {} });
-    expect(missingOf(c, [route]).map((x) => x.keys)).toEqual([['tls.certificate']]);
-    r.values = { gateway: 'edge-gateway' };
-    expect(missingOf(c, [route]), 'the shared gateway serves the certificate').toEqual([]);
-    // a published block that was not changed is never judged here
-    addNode(c, { kind: 'offering', name: 'old', offering: 'certificate', pub: true });
-    expect(missingOf(c, [cert, route])).toEqual([]);
+    const me = addNode(c, { kind: 'service', name: 'shop', start: { k: 'existing' }, pub: true });
+    const them = addNode(c, { kind: 'service', name: 'ledger', start: { k: 'existing' }, pub: true });
+    c.edges.push({ id: 'e1', kind: 'dep', from: me.id, to: them.id } as CEdge);
+    expect(changesOf(c, [], {}).now[0].edit).toEqual({ add_dependencies: [{ name: 'ledger', required: true }] });
+    expect(changesOf(c, [], { ledger: 'oci://r/ledger:2.1.0@sha256:1' }, undefined, { '2.1.0': '^2.0.0' }).now[0].edit).toEqual({ add_dependencies: [{ name: 'ledger', ref: 'oci://r/ledger:2.1.0@sha256:1', required: true, compatibility: '^2.0.0' }] });
+    const fresh = addNode(c, { kind: 'service', name: 'ledger-2', start: { k: 'scratch' } });
+    c.edges = [{ id: 'e2', kind: 'dep', from: me.id, to: fresh.id } as CEdge];
+    const x = changesOf(c, [], {});
+    expect(x.now.some((ch) => ch.name === 'shop'), 'it waits for the new service').toBe(false);
+    expect(x.later.map((ch) => ch.name)).toEqual(['shop']);
   });
 
   it('C1, cold test 11 C17: one person action is one item in Your changes; a claim says the environments it reaches', () => {
@@ -550,12 +563,12 @@ describe('the canvas model (#452 Lane M)', () => {
     c.nodes = c.nodes.filter((n) => n.id !== other.id && n.id !== theirs.id); c.edges = c.edges.filter((e) => e.from !== other.id);
     // the certificate goes on nothing yet: publishing is refused with one instruction naming every target it may go on
     expect(unconnectedOf(c, PAIRS).map((n) => n.name)).toEqual(['edge', 'tls']);
-    expect(blockedOf(c, OFFS, PAIRS)).toEqual({ code: 'ParameterRequired', message: 'No service uses edge yet: connect a service to it, or remove it.' });
+    expect(looseOf(c, PAIRS, OFFS)[0].text).toBe('No service uses edge yet: connect a service to it, or remove it.');
     c.scope = 'shop';
-    expect(blockedOf(c, OFFS, PAIRS)?.message).toBe('No service uses edge yet: use it in shop, or remove it.');
+    expect(looseOf(c, PAIRS, OFFS)[0].text).toBe('No service uses edge yet: use it in shop, or remove it.');
     edge(connect(c, shop.id, gw.id, PAIRS));
     // cold test 13 C1: the instruction names the true targets on the drawing, as the Attach to picker ranks them
-    expect(blockedOf(c, OFFS, PAIRS)?.message).toBe('tls goes on nothing yet: attach it to orders-db, edge or shop.');
+    expect(looseOf(c, PAIRS, OFFS)[0].text).toBe('tls goes on nothing yet: attach it to orders-db, edge or shop.');
     edge(connect(c, cert.id, db.id, PAIRS));
     expect(unconnectedOf(c, PAIRS)).toEqual([]);
     // published blocks and what a golden path brings never count
@@ -589,9 +602,8 @@ describe('the canvas model (#452 Lane M)', () => {
     const it = changeItemsOf(back, [], {}, PAIRS, OFFS);
     expect(it.filter((x) => x.act)).toEqual([{ node: bk.id, act: 'attach', text: loose[0].text }]);
     expect(it.some((x) => /waits for a service/.test(x.text))).toBe(false);
-    // the panel's sentence and the publish refusal are the same words
+    // the panel's sentence and Your changes say the same words
     expect(unconnectedWords(bk, PAIRS, back, OFFS)).toBe(loose[0].text);
-    expect(blockedOf(back, OFFS, PAIRS)?.message).toBe(loose[0].text);
     // every other item names what a click selects: the block it adds, or the connection it draws
     expect(it.filter((x) => !x.act).every((x) => x.node && (node(back, x.node) || back.edges.some((e) => e.id === x.node)))).toBe(true);
     // attached, nothing is loose anymore and the item says what it goes on
@@ -620,13 +632,6 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(hits('POSTGRES'), 'case does not matter').toEqual(['postgresql']);
     expect(hits('  '), 'an empty search shows all').toHaveLength(p.length);
     expect(hits('nothing-like-it')).toEqual([]);
-  });
-
-  it('M2: suggests prefixed variable names, never a bare lower-case key', () => {
-    expect(envSuggest('postgresql', 'uri')).toBe('POSTGRESQL_URI');
-    expect(envSuggest('orders-db', 'host')).toBe('ORDERS_DB_HOST');
-    expect(envSuggest('postgresql', 'POSTGRESQL_HOST'), 'already prefixed').toBe('POSTGRESQL_HOST');
-    expect(envSuggest('cache', 'redis.port')).toBe('CACHE_REDIS_PORT');
   });
 
   it('M3: says what an offering gives by default, in words', () => {
@@ -698,30 +703,17 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(plate.some(([x]) => x !== 0), 'it bends around the plate').toBe(true);
   });
 
-  it('C4: suggests the certificate host from what it goes on and the allowed domains', () => {
+  it('C4, cold test 15 B1, R15-fields: a certificate keeps the host its target names, else asks the server with what it goes on', () => {
     const c = empty();
     const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });
-    expect(hostSuggest(c, route, 'payments-webhooks', []), 'a route: its own host').toBe('pay.example.com');
-    expect(hostSuggest(c, db, 'payments-webhooks', ['example.com', 'example.org'])).toBe('postgresql.payments-webhooks.example.com');
-    // cold test 15 B1: a wildcard entry allows no host under it at plan, so nothing is suggested under it
-    expect(hostSuggest(c, db, 'payments-webhooks', ['*.apps.example.com'])).toBe('');
-    expect(hostSuggest(c, db, 'payments-webhooks', []), 'no domain known: no guess').toBe('');
-    expect(hostSuggest(c, a, 'payments-webhooks', ['example.com'])).toBe('payments-webhooks.example.com');
-  });
-
-  it('cold test 15 B1: an internal issuer gets the name the app reaches, and every suggestion passes the one host rule', () => {
-    const c = empty();
-    const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });
-    const ds = ['apps.example.io', 'shop.example.com'];
-    expect(hostSuggest(c, db, 'payments-webhooks', ds, 'internal-ca'), 'POSTGRESQL_HOST, no DNS').toBe('postgresql');
-    expect(hostSuggest(c, db, 'payments-webhooks', ds, 'public-ca')).toBe('postgresql.payments-webhooks.apps.example.io');
-    expect(hostSuggest(c, route, 'payments-webhooks', ds, 'public-ca'), 'a route host outside the domains is never offered').toBe('web.payments-webhooks.apps.example.io');
-    for (const issuer of ['internal-ca', 'public-ca', 'letsencrypt', ''])
-      for (const t of [a, db, route])
-        for (const d of [ds, ['example.com'], ['*.apps.example.com']]) {
-          const h = hostSuggest(c, t, 'payments-webhooks', d, issuer);
-          if (h) expect(hostError(h, issuer, d), `${t.name} ${issuer} ${h}`).toBe('');
-        }
+    expect(certHostAsk(route, 'payments-webhooks', []).own, 'a route: its own host').toBe('pay.example.com');
+    const ask = certHostAsk(db, 'payments-webhooks', ['*.apps.example.com', 'apps.example.io'], 'internal-ca');
+    expect(ask).toEqual({ own: '', q: { target: 'postgresql', service: 'payments-webhooks', onService: false, issuer: 'internal-ca', domains: ['*.apps.example.com', 'apps.example.io'], issuers: [], inCluster: false }, key: JSON.stringify(ask.q) });
+    // cold test 3 C4: the issuers and whether the target is reached inside the cluster ride with the ask; no target, no host asked
+    expect(certHostAsk(db, 'x', [], '', ['internal-ca', 'public-ca'], true).q).toMatchObject({ issuers: ['internal-ca', 'public-ca'], inCluster: true });
+    expect(certHostAsk(undefined, 'x', [], '', ['corp']).q.target).toBe('');
+    expect(certHostAsk(a, 'payments-webhooks', ['example.com']).q.onService, 'on the service itself').toBe(true);
+    expect(certHostAsk(db, 'payments-webhooks', [], 'public-ca').key, 'each ask is its own').not.toBe(ask.key);
   });
 
   it('C5: an attachable is drawn under what it attaches to, never as a dependency of the service', () => {
@@ -750,23 +742,19 @@ describe('the canvas model (#452 Lane M)', () => {
     const v = { host: 'webhooks.apps.example.io', path: '/in', gateway: 'edge-gateway' };
     expect(routeWords('web', v, { owner: 'platform', envs: ['prod'] }, { name: 'pay', envs: ['prod'] }))
       .toBe('web answers at https://webhooks.apps.example.io/in through edge-gateway. edge-gateway belongs to team platform, who do not need to sign: a route is owned by the service the gateway sends traffic to, and team platform keeps the shared gateway running for every service that routes through it.');
-    expect(routeApartCheck('r', { name: 'edge', owner: 'team-b', envs: ['dev', 'staging'] }, { name: 'pay', envs: ['test', 'prod'] })).toMatchObject({ code: 'RouteServesNoEnvironment', block: true, fix: 'Ask team-b to run edge in test and prod, or pick a gateway that runs there.', href: '#/services/edge' });
-    expect(routeApartCheck('r', { name: 'edge', owner: '', envs: ['prod'] }, { name: 'pay', envs: ['test', 'prod'] }), 'a shared environment').toBeNull();
     expect(connectWarn({ name: 'edge', envs: ['dev', 'staging'], owner: 'team-bookings' }, { name: 'pay', envs: ['test', 'prod'] })).toBe('edge runs only in dev and staging and pay in test and prod: this connection reaches nothing until they share an environment. Ask team bookings to run edge in test and prod.');
     expect(connectWarn({ name: 'edge', envs: [] }, { name: 'pay', envs: ['test'] }), 'unread: no warning').toBe('');
-    // r5 B4: each environment's public address, from the gateway's base domain there; a gateway with none blocks
-    const gw = { name: 'edge', owner: 'team-bookings', envs: ['dev', 'test', 'prod'], domains: { dev: 'dev.example.io', test: '', prod: 'apps.example.io' } };
-    expect(addressesOf('pay', gw, ['test', 'prod'])).toEqual([{ env: 'test', host: '' }, { env: 'prod', host: 'pay.prod.apps.example.io' }]);
-    expect(addressesOf('pay', gw, ['dev']), 'a base domain that names the environment is not named twice').toEqual([{ env: 'dev', host: 'pay.dev.example.io' }]);
-    expect(addressesOf('pay', gw, ['test', 'prod'], { test: 'pay.example.io' })[0]).toEqual({ env: 'test', host: 'pay.example.io' });
+    // r5 B4, R15-fields: each environment's public address, as the server's host rule serves it (gateway-fit addresses); a
+    // gateway with no base domain there, or one not read yet, gives none
+    const gw = { name: 'edge', owner: 'team-bookings', envs: ['dev', 'test', 'prod'], addresses: [{ env: 'dev', host: 'pay.dev.example.io' }, { env: 'test', host: '' }, { env: 'prod', host: 'pay.prod.apps.example.io' }], address: 'pay.dev.example.io' };
+    expect(addressesOf(gw, ['test', 'prod'])).toEqual([{ env: 'test', host: '' }, { env: 'prod', host: 'pay.prod.apps.example.io' }]);
+    expect(addressesOf(undefined, ['test']), 'unread').toEqual([{ env: 'test', host: '' }]);
+    expect(addressesOf(gw, ['test', 'prod'], { test: 'pay.example.io' })[0]).toEqual({ env: 'test', host: 'pay.example.io' });
     // a host set once in the contract: one address listed in every environment (cold test 11 B2)
-    expect(addressesOf('pay', gw, ['test', 'prod'], {}, false)).toEqual([{ env: 'test', host: 'pay.apps.example.io' }, { env: 'prod', host: 'pay.apps.example.io' }]);
-    expect(addressesOf('pay', gw, ['test', 'prod'], { prod: 'p.example.io' }, false).map((l) => l.host)).toEqual(['p.example.io', 'p.example.io']);
+    expect(addressesOf(gw, ['test', 'prod'], {}, false)).toEqual([{ env: 'test', host: 'pay.dev.example.io' }, { env: 'prod', host: 'pay.dev.example.io' }]);
+    expect(addressesOf(gw, ['test', 'prod'], { prod: 'p.example.io' }, false).map((l) => l.host)).toEqual(['p.example.io', 'p.example.io']);
     expect(tunable({ tune: [{ k: 'host', p: { tier: 'tunable' } }] }, 'host')).toBe(true);
     expect(tunable({ tune: [{ k: 'host' }] }, 'host'), 'no tier reads contract').toBe(false);
-    expect(domainCheck('The route to pay', gw, { name: 'pay', envs: ['test', 'prod'] })).toMatchObject({ code: 'GatewayHasNoBaseDomain', block: true, text: 'edge has no base domain in test: ask team bookings to set one.', href: '#/services/edge' });
-    expect(domainCheck('r', { ...gw, domains: undefined }, { name: 'pay', envs: ['test'] }), 'unread: no finding').toBeNull();
-    expect(domainCheck('r', gw, { name: 'pay', envs: ['prod'] }), 'a domain where it serves').toBeNull();
     // r4 C11: the service page says which environments a published route serves and its public address
     const eg = { name: 'edge', owner: 'team-bookings', envs: ['dev', 'staging'], domains: { dev: 'dev.example.io', staging: '' } };
     expect(routeStatus('web', eg, ['test', 'prod'], 'pay.example.io')).toEqual({ tone: 'err', word: 'Serves nothing', what: 'routes web through it, which runs only in dev and staging: it serves none of test and prod' });
@@ -953,17 +941,18 @@ describe('seedRevision', () => {
     const c: Canvas = { env: 'test', scope: 'svc', nodes: [{ id: 's', kind: 'service', name: 'svc', pub: true }, { id: 'db', kind: 'offering', name: 'postgresql', offering: 'postgresql', pub: true },
       { id: 'crt', kind: 'offering', name: 'certificate', offering: 'certificate', values: { host: 'pg.apps.example.io' } }],
       edges: [{ id: 'e', kind: 'claim', from: 's', to: 'db', pub: true }, { id: 'a', kind: 'attach', from: 'crt', to: 'db' }] };
-    // cold test 12 C2: one TLS record for What the app receives and Review: the variables the connection gains and the snippet
+    // cold test 12 C2, R15-fields: the certificate as drawn, asked of the server as name:host; the snippet draws the served
+    // record (pkg/prereq TLSOf), its variables and its mount, as served
     const [t] = tlsOf(c, 'db');
-    expect(t).toEqual({ cert: 'certificate', host: 'pg.apps.example.io', issuer: '', mount: '/etc/tls/certificate/ca.crt', app: 'svc', target: 'postgresql', prefix: 'POSTGRESQL_' });
-    const vars = tlsVars(t, { offering: 'postgresql', fam: 'relational', port: '5432', db: 'postgresql' });
-    expect(vars).toEqual([{ name: 'POSTGRESQL_SSLROOTCERT', value: '/etc/tls/certificate/ca.crt' }, { name: 'POSTGRESQL_TLS_URI', value: 'postgresql://app@pg.apps.example.io:5432/postgresql?sslmode=verify-full&sslrootcert=/etc/tls/certificate/ca.crt' }]);
-    expect(tlsVars(t, { offering: 'redis', fam: 'keyValue', port: '6379', db: '' })[1].value).toBe('rediss://pg.apps.example.io:6379');
-    const snip = tlsSnippet(t, vars, await tlsSecret(t, 'test'));
+    expect(t).toEqual({ cert: 'certificate', host: 'pg.apps.example.io', issuer: '', app: 'svc', target: 'postgresql' });
+    expect(certsOf([t])).toEqual(['certificate:pg.apps.example.io']);
+    const rec = { cert: 'certificate', host: 'pg.apps.example.io', mount: '/served/mount/ca.crt', prefix: 'SERVED_', variables: [{ name: 'SERVED_VAR', value: 'served-value' }] };
+    const snip = tlsSnippet(t, rec, await tlsSecret(t, 'test'));
     expect(snip).toContain('secretName: svc-certificate-test-tls');
-    expect(snip).toContain('mountPath: /etc/tls/certificate');
+    expect(snip).toContain('mountPath: /served/mount');
+    expect(snip).toContain('  - name: SERVED_VAR\n    value: "served-value"');
     // cold test 16 B1: one snippet per environment, each with that environment's literal Secret
-    const per = await tlsSnippets(t, vars, ['test', 'prod']);
+    const per = await tlsSnippets(t, rec, ['test', 'prod']);
     expect(per.map((x) => [x.env, x.secret])).toEqual([['test', 'svc-certificate-test-tls'], ['prod', 'svc-certificate-prod-tls']]);
     expect(per[1].text).toContain('secretName: svc-certificate-prod-tls');
     for (const x of per) expect(unexpanded(x.text), 'no $(VAR) where Kubernetes leaves it as typed').toEqual([]);
@@ -977,10 +966,10 @@ describe('seedRevision', () => {
     expect(boxRunWords({ owner: 'svc', where: ['test', 'prod'], undelivered: '', live: true, env: 'test' })).toBe('Requested by svc: the platform creates it in test and prod');
     expect(boxRunWords({ owner: 'svc', where: [], undelivered: '', live: true, env: 'test' })).toBe('Requested by svc: the platform creates it in test');
     expect(boxRunWords({ owner: 'svc', where: ['test'], undelivered: '1.2.0', live: false, env: 'test' })).toBe('Published in svc 1.2.0, not delivered yet: test still runs an earlier version');
-  });
-  it('cold test 12 C4: the Other services count says what it counts against the fleet\'s total', () => {
-    expect(otherSvcNote(120, 157, 'payments-webhooks', false)).toBe("120 of the fleet's 157 services: payments-webhooks, the shared gateways and the services already drawn are not listed again.");
-    expect(otherSvcNote(200, 1500, 'svc', true)).toBe('200 of 1,500: type a name to find the rest.');
+    // where the service runs not read: unknown, never nowhere
+    expect(boxRunWords({ owner: 'svc', where: null, undelivered: '1.2.0', live: false, env: 'test' })).toBe('Published in svc 1.2.0, not delivered yet: where svc runs is unknown');
+    expect(boxRunWords({ owner: 'svc', where: null, undelivered: '', live: false, env: 'test' })).toBe('Published; where svc runs is unknown');
+    expect(boxRunWords({ owner: 'svc', where: [], undelivered: '', live: false, env: 'test' })).toBe('Published; svc runs in no environment yet');
   });
   it('resourceName mirrors delivery.ResourceName (pkg/delivery/provision.go)', async () => {
     expect(await resourceName('', 'payments-webhooks', 'postgresql-certificate', 'test')).toBe('payments-webhooks-postgresql-certificate-test-cf4bf7ba');
@@ -1030,7 +1019,7 @@ describe('seedRevision', () => {
 
 describe('the builder\'s Add list and backup mark (cold test 2 M1, backlog item 9)', () => {
   it('M1: each offering shows its summary, the same words the Offerings cards show, and a golden path its own', () => {
-    const p = paletteOf([off('postgresql', 'relational', { cat: 'data', summary: 'A managed PostgreSQL database' }), off('redis', 'keyValue')], [{ n: 'http-service', key: 'k', v: '1', prov: 'declared', pub: 'p', sig: '', created: 0, summary: 'An HTTP service' }]);
+    const p = paletteOf([off('postgresql', 'relational', { cat: 'data', summary: 'A managed PostgreSQL database' }), off('redis', 'keyValue')], [{ n: 'http-service', key: 'k', v: '1', prov: 'declared', pub: 'p', summary: 'An HTTP service' }]);
     expect(p.map((x) => [x.label, x.sum])).toEqual([['postgresql', 'A managed PostgreSQL database'], ['redis', undefined], ['http-service', 'An HTTP service']]);
   });
   it('M1: the attaches tag says in plain words what attaching means and what it goes on', () => {
@@ -1046,19 +1035,6 @@ describe('the builder\'s Add list and backup mark (cold test 2 M1, backlog item 
   });
 });
 
-describe('a certificate\'s issuer (cold test 3 C4)', () => {
-  it('defaults to the internal issuer for an in-cluster target, the public one for a host people open, the only one when there is one', () => {
-    expect(defaultIssuer(['internal-ca', 'public-ca'], true)).toBe('internal-ca');
-    expect(defaultIssuer(['internal-ca', 'public-ca'], false)).toBe('public-ca');
-    expect(defaultIssuer(['corp'], true)).toBe('corp');
-    expect(defaultIssuer(['a', 'b'], true), 'no telling which: the person picks').toBe('');
-  });
-  it('gives each option one line', () => {
-    expect(issuerHint('internal-ca')).toMatch(/inside the platform/);
-    expect(issuerHint('public-ca')).toMatch(/browsers/);
-    expect(issuerHint('corp')).toMatch(/platform team/);
-  });
-});
 
 describe('a block\'s own code (cold test 3 C12)', () => {
   it('shows the selected box\'s definition, then the change its service makes', () => {
@@ -1089,14 +1065,14 @@ describe('scopeState', () => {
     expect(scopeState('a', false, 'pending', none)).toBe('reading');
     expect(scopeState('a', false, 'found', { drawn: false, found: true })).toBe('reading');
     expect(scopeState('a', true, 'found', { drawn: true, found: true })).toBe('here');
-    expect(scopeState('new', true, 'missing', { drawn: true, found: false })).toBe('here');
+    expect(scopeState('new', true, 'absent', { drawn: true, found: false })).toBe('here');
   });
-  it('a name Pacto never had is unknown', () => { expect(scopeState('nope', false, 'missing', none)).toBe('unknown'); });
+  it('a name Pacto never had is unknown', () => { expect(scopeState('nope', false, 'absent', none)).toBe('unknown'); });
   it('a new service removed from the drawing is gone, never reading', () => {
-    expect(scopeState('payments-new-service', false, 'missing', { drawn: true, found: false })).toBe('gone');
+    expect(scopeState('payments-new-service', false, 'absent', { drawn: true, found: false })).toBe('gone');
   });
   it('a published service whose read answers not found is gone, even while still drawn', () => {
-    expect(scopeState('a', true, 'missing', { drawn: true, found: true })).toBe('gone');
+    expect(scopeState('a', true, 'absent', { drawn: true, found: true })).toBe('gone');
   });
 });
 
@@ -1129,13 +1105,20 @@ describe('a service edits its own fields', () => {
     expect(later).toEqual([]);
     expect(changeItemsOf(c)[0].text).toBe('Create service n1 from scratch, owned by payments, in the domain payments');
   });
-  it('its form is the shared schema: name only while it is new, then owner and domain', () => {
+  it('its form is the shared schema: name only while it is new, then owner and domain', async () => {
     expect(Object.keys(serviceSchema(true).properties ?? {})).toEqual(['name', 'owner', 'domain']);
-    expect(Object.keys(serviceSchema(false).properties ?? {})).toEqual(['owner', 'domain']);
+    // R7-15: a published service's owner changes through OwnerEdit alone
+    expect(Object.keys(serviceSchema(false).properties ?? {})).toEqual(['domain']);
     expect(Object.keys(serviceSchema(true, false).properties ?? {}), 'a golden path start takes no domain').toEqual(['name', 'owner']);
-    expect(serviceSchema(true).properties?.name.pattern).toBe('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$');
+    // R15-forms: the name's shape is the server's, served once (GET /api/field-rules), never written here: absent until it lands
+    resetCore();
+    const served = vi.spyOn(api, 'fieldRules').mockResolvedValue({ namePattern: '^served$', nameMax: 7, reasonMax: 1, exceptionDays: 1, rules: [], sourceFields: {} });
+    expect(serviceSchema(true).properties?.name.pattern).toBeUndefined();
+    await vi.waitFor(() => expect([serviceSchema(true).properties?.name.pattern, serviceSchema(true).properties?.name.maxLength]).toEqual(['^served$', 7]));
+    expect(served).toHaveBeenCalledTimes(1);
+    served.mockRestore(); resetCore();
     // a new service's name is required, so the form shows it first, never folded under More settings (round 9)
-    expect([serviceSchema(true, false).required, serviceSchema(false).required]).toEqual([['name', 'owner'], ['owner']]);
+    expect([serviceSchema(true, false).required, serviceSchema(false).required]).toEqual([['name', 'owner'], []]);
   });
 });
 
@@ -1212,17 +1195,18 @@ describe('cold test 17 B2: the route row reads its open findings', () => {
 // published version, refused in a tab another tab published it from, and never left behind by a door's untouched start
 import { pendingOf, draftMoved, seqOf, rebase, waitingDraft, templateFiles } from './canvas.ts';
 describe('RC46 draft keyed to its base revision (V02)', () => {
-  beforeEach(() => localStorage.removeItem('pacto-canvas-draft'));
+  beforeEach(() => localStorage.clear());
   it('clears the draft once publishing leaves nothing unpublished, and keeps it while something is', () => {
     const c = loadCanvas('dev', 'pay', 'a'); const s = svc(c, 'pay'); const o = offering(c, 'cache');
     c.edges.push({ id: 'e1', kind: 'claim', from: s.id, to: o.id });
     expect(pendingOf(c)).toBe(true);
     saveCanvas(c);
-    expect(waitingDraft('pay', 'a'), 'the service page sees it').toMatchObject({ changes: 3 });
+    // one change, as Review and publish lists it: the claim on cache (the offering it brings is the same item)
+    expect(waitingDraft('pay', 'a'), 'the service page sees it').toMatchObject({ changes: 1 });
     markPublished(c, []);
     expect(pendingOf(c), 'everything published').toBe(false);
     saveCanvas(c);
-    expect(localStorage.getItem('pacto-canvas-draft'), 'publishing clears the draft').toBeNull();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')), 'publishing clears the draft').toEqual([]);
     expect(waitingDraft('pay', 'a')).toBeNull();
   });
   it('a stale tab is refused: the draft another tab published or changed is never published twice', () => {
@@ -1236,11 +1220,14 @@ describe('RC46 draft keyed to its base revision (V02)', () => {
     // another tab publishes it: the stored draft is gone
     other.nodes = other.nodes.filter((n) => n.kind === 'service'); markPublished(other, []); saveCanvas(other);
     expect(draftMoved(c, mine)).toMatch(/published or discarded in another tab/);
+    // a door's untouched start is kept nowhere, so its stamp is none and nothing moved it
+    const door = loadCanvas('dev', 'gp', 'a'); svc(door, 'gp'); door.untouched = true;
+    expect(draftMoved(door, saveCanvas(door))).toBe('');
   });
   it('a door\'s start the person never changed is no draft: a visit leaves none behind and offers none to continue', () => {
     const c = loadCanvas('dev', '', 'a'); addNode(c, { kind: 'service', name: 'payments-http-service', start: { k: 'golden-path', ref: 'oci://r/http-service', gp: 'http-service' } }); c.scope = 'payments-http-service';
     c.untouched = true; saveCanvas(c);
-    expect(localStorage.getItem('pacto-canvas-draft')).toBeNull();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:'))).toEqual([]);
     expect(newDrafts('a')).toEqual([]);
     delete c.untouched; saveCanvas(c);
     expect(newDrafts('a'), 'the first change of the person keeps it').toEqual(['payments-http-service']);
@@ -1251,12 +1238,30 @@ describe('RC46 draft keyed to its base revision (V02)', () => {
     expect(rebase(c, 'pay', '1.0.0', {}), 'the first read only records the base').toBe(false);
     expect(c.rev).toBe('1.0.0');
     n.domain = 'billing';
-    expect(rebase(c, 'pay', '1.1.0', { owner: 'team-b', domain: 'checkout', ports: [{ name: 'api', port: 8080, protocol: 'http' }] })).toBe(true);
+    expect(rebase(c, 'pay', '1.1.0', { owner: 'team-b', domain: 'checkout', ports: [{ name: 'api', port: 8080, protocol: 'http' }] }, true)).toBe(true);
     expect(n.owner, 'unchanged: follows the newest').toBe('team-b');
     expect(n.domain, 'changed by the person: stays theirs').toBe('billing');
     // a golden path's draft drew no interface: the published api is followed, never "stops offering api"
     expect(n.ports).toEqual([{ name: 'api', port: 8080, protocol: 'http' }]);
     expect(changeItemsOf(c).map((x) => x.text).join(' ')).not.toMatch(/stops offering/);
+    // a preview of the draft (and its discard) is never "published since this draft started"
+    expect(rebase(c, 'pay', '1.2.0-preview.fd4f3b10', {})).toBe(false);
+    expect(rebase(c, 'pay', '1.2.0-preview.fd4f3b10.discarded', {})).toBe(false);
+    expect(c.rev).toBe('1.1.0');
+  });
+  // R14-08 (RC46) class property: after the person's own publish moves the base to v, no read the server orders no newer (a
+  // snapshot taken before it landed) re-bases the draft or says "published since this draft started". The order is the
+  // server's (R15-fields: Served.newer), handed in; rebase compares no versions itself
+  it('never moves a base backwards: every stale read after your own publish keeps the base and says nothing', () => {
+    const vs = ['1.4.0', '1.5.0', '1.5.1', '1.6.0', '1.8.0', '1.9.0', '1.10.0', '2.0.0'];
+    for (let i = 0; i < vs.length; i++) for (let j = 0; j < vs.length; j++) {
+      const c = loadCanvas('dev', 'pay', 'a');
+      svc(c, 'pay', { pub: true, owner: 'team-a', base: { owner: 'team-a' } });
+      c.rev = vs[i]; // the base after the person's own publish
+      const moved = rebase(c, 'pay', vs[j], {}, i === j ? null : j > i);
+      expect(moved, `${vs[i]} then a read of ${vs[j]}`).toBe(j > i);
+      expect(c.rev).toBe(vs[Math.max(i, j)]);
+    }
   });
 });
 
@@ -1277,5 +1282,131 @@ describe('RC08 golden-path expansion (V14)', () => {
     const k = codeOf('payments-http-service', changesOf(c, [], {}).now, f);
     expect(k.files.map((x) => x.name)).toContain('payments-http-service/pacto.yaml');
     expect(templateFiles(empty())).toEqual([]);
+  });
+  // audit r3 W18: the start carries the golden path's contract and its digest-pinned reference, read once; the generated
+  // contract keeps the template's interfaces and policies, comes first in Code, and the change is named as the service
+  it('expands the template with its pinned reference into one draft every surface reads (W18)', () => {
+    const c = empty(), ref = 'oci://reg.io/acme/http-service@sha256:' + 'a'.repeat(64);
+    const doc = { pactoVersion: '2.6', service: { name: 'http-service', version: '1.1.0', owner: { team: 'platform' }, summary: 'An HTTP API', template: { skeletons: [] } }, interfaces: [{ name: 'api', type: 'openapi', ref: 'interfaces/openapi.yaml' }], policies: [{ name: 'http-standards', ref: 'oci://r/platform-http-policy:1.0.1' }] };
+    addNode(c, { kind: 'service', name: 'refunds-api', owner: 'payments', start: { k: 'golden-path', ref, gp: 'http-service', doc }, ports: [] });
+    const f = templateFiles(c), d = load(f[0].text) as { service: Record<string, unknown>; interfaces: { name: string }[]; policies: { name: string }[] };
+    expect(d.service).toMatchObject({ name: 'refunds-api', owner: { team: 'payments' }, origin: ref });
+    expect(d.service.template, 'the template section stays with the golden path').toBeUndefined();
+    expect(d.interfaces.map((x) => x.name), 'the HTTP interface the card promises').toEqual(['api']);
+    expect(d.policies.map((x) => x.name), 'and its baseline policy').toEqual(['http-standards']);
+    const cs = changesOf(c, [], {}).now, k = codeOf('refunds-api', cs, f);
+    expect(cs[0].start).toEqual({ golden_path: ref });
+    expect(k.files[0].name, 'the generated contract first').toBe('refunds-api/pacto.yaml');
+    expect(k.files[1].name).toBe('01-service-refunds-api.yaml') // numbered as plan-1, the order the commands plan it;
+    expect(k.files.some((x) => /^\d+-golden-path-/.test(x.name)), 'never a golden path named after the service').toBe(false);
+  });
+});
+
+// R5-02 (RC08): the drawing shows everything the golden path brings, its baseline policy included, and the generated
+// contract keeps the policy a policy, never a configuration
+import { gpPolicies } from './canvas.ts';
+describe('golden-path start draws its policies (R5-02)', () => {
+  it('each policy of the golden path is a policy block beside the service, in the contract once', () => {
+    const c = empty(), ref = 'oci://reg.io/acme/http-service:1.0.0';
+    const doc = { service: { name: 'http-service' }, interfaces: [{ name: 'api' }], policies: [{ name: 'http-standards', ref: 'oci://r/platform-http-policy:1.0.1' }] };
+    const s = addNode(c, { kind: 'service', name: 'payout-notify', owner: 'payments', start: { k: 'golden-path', ref, gp: 'http-service', doc }, ports: [] });
+    const ps = gpPolicies(c, s.id, 'http-service', doc);
+    expect(ps.map((p) => [p.name, modelOf(p, [])])).toEqual([['http-standards', 'policy']]);
+    expect(ownerOf(c, ps[0].id)).toBe(s.id);
+    expect(gpPolicies(c, s.id, 'http-service', doc), 'expanded once').toEqual([]);
+    const d = load(templateFiles(c)[0].text) as { configurations: unknown[]; policies: { name: string }[] };
+    expect(d.configurations).toEqual([]);
+    expect(d.policies.map((x) => x.name)).toEqual(['http-standards']);
+    expect(changesOf(c, [], {}).now.map((x) => x.kind), 'a template block is never planned here').toEqual(['golden-path']);
+  });
+});
+
+// audit r3 W13 (RC25): Plan the upgrade's Change carries the package into the builder, which opens on it
+import { upgradeSaid } from './canvas.ts';
+describe('Plan the upgrade carries its intent (W13)', () => {
+  it('names the package, the fixing version and the advisory', () => {
+    expect(upgradeSaid('payments-reconciler', 'jsonkit', '1.9.4', 'CVE-2026-48213')).toBe('Plan the upgrade of jsonkit: bump jsonkit to 1.9.4 in payments-reconciler and rebuild, which fixes CVE-2026-48213; the next version you publish here carries it through the same gates.');
+    const vuln = Object.values(import.meta.glob('./ViewVuln.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
+    const sb = Object.values(import.meta.glob('./ServiceBuilder.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
+    expect(vuln).toMatch(/upgrade: fix \? `\$\{pkg\}@\$\{fix\}` : pkg, cve: id/);
+    expect(sb).toMatch(/qp\.get\('upgrade'\)/);
+  });
+});
+
+// RC09 (audit r3 W17, B2): a declare start expands once into the one draft, and Review, Code and the drawing read it
+import { expandDeclare } from './canvas.ts';
+describe('RC09 the declare expansion (W17)', () => {
+  const SEED = { name: 'legacy-billing', workload: 'shop/Deployment/legacy-billing', owner: 'billing-ops', deps: ['loyalty-service', 'payments-service', 'postgresql'], observed: ['prod'] };
+  const isOff = (n: string) => OFFS.some((o) => o.n === n);
+  it('carries the owner, the calls, the data store as an offering it uses and where it runs', () => {
+    const c = empty();
+    const me = expandDeclare(c, SEED, isOff, 'payments');
+    expect(me.owner).toBe('billing-ops');
+    expect(me.start).toEqual({ k: 'workload', workload: SEED.workload, observed: ['prod'] });
+    // postgresql is a data store the service uses, never a service it calls
+    expect(c.nodes.filter((n) => n.kind === 'service' && n.id !== me.id).map((n) => n.name)).toEqual(['loyalty-service', 'payments-service']);
+    expect(c.nodes.find((n) => n.name === 'postgresql')).toMatchObject({ kind: 'offering', offering: 'postgresql', pub: true });
+    expect(c.edges.find((e) => e.to === 'use:legacy-billing:postgresql')?.kind).toBe('claim');
+    // Review: owned by the proposed owner, calls named without a restart (a declared workload restarts nothing)
+    const said = sentencesOf(c);
+    expect(said[0]).toBe('Create service legacy-billing from a running workload, owned by billing-ops');
+    expect(said.filter((x) => /calls/.test(x))).toEqual(['legacy-billing calls loyalty-service, right after legacy-billing is created', 'legacy-billing calls payments-service, right after legacy-billing is created']);
+    expect(said.join(' ')).not.toMatch(/restarts|calls postgresql/);
+    // Code: the start names the workload and the owner
+    const { now } = changesOf(c, OFFS, {});
+    expect(now[0]).toMatchObject({ kind: 'service', name: 'legacy-billing', owner: 'billing-ops', start: { workload: SEED.workload } });
+  });
+  it('owns it by the team when no source proposes an owner, and reads the owner back through the canvas', () => {
+    const c = empty();
+    expect(expandDeclare(c, { ...SEED, owner: '' }, isOff, 'payments').owner).toBe('payments');
+    expect(c.nodes[0].owner).toBe('payments');
+  });
+});
+
+// R7-08 (RC03): an offering a proposal still waits to publish is on the Add list, muted with why, never left out
+import { describe as d8, it as i8, expect as e8 } from 'vitest';
+d8('R7-08: the Add list shows a waiting offering', () => {
+  i8('a waiting proposal is a muted item with its reason; one already in the catalog is not added twice', () => {
+    const items = paletteOf([{ n: 'redis', key: 'k', prov: 'declared' } as never], [], new Map([['events-queue', 'waits for team platform to review it'], ['redis', 'waits']]));
+    const w = items.filter((x) => x.key.startsWith('wait:'));
+    e8(w.map((x) => [x.label, x.muted])).toEqual([['events-queue', 'proposed: it waits for team platform to review it']]);
+  });
+});
+
+// R7-36: the builder's messages never place its panel by layout ("on the right"): at 390 px the panel sits below the drawing
+import { readFileSync as rf36 } from 'node:fs';
+import { join as jn36 } from 'node:path';
+i8('R7-36: no builder message names where its panel sits on screen', () => {
+  // comments cut until none is left, so a comment a cut puts together is cut too
+  let src = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8').replace(/\/\/.*$/gm, '');
+  for (let prev = ''; prev !== src; ) { prev = src; src = src.replace(/<!--[\s\S]*?-->/g, ''); }
+  e8([...src.matchAll(/[`'"][^`'"\n]*\b(on the right|on the left|on the side)\b[^`'"\n]*[`'"]/g)].map((m) => m[0].slice(0, 80))).toEqual([]);
+});
+
+// R7-13: Plan the upgrade's target says where the bump is made and what publishes it, so the builder that opens with no
+// change on its drawing never answers it with a bare "Nothing to publish"; it opens where the advisory runs furthest
+import { upgradeTarget } from './canvas.ts';
+i8('R7-13: the package bump target', () => {
+  e8(upgradeTarget('payments-reconciler', 'jsonkit', '1.9.4', 'CVE-2026-48213')).toBe("Target: bump jsonkit to 1.9.4 in payments-reconciler's code to fix CVE-2026-48213. Nothing on this drawing changes for it: the next version of payments-reconciler your CI publishes carries it through the same gates.");
+  const sb = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8');
+  e8(sb).toMatch(/data-cb-upgrade>\{upTarget\}/);
+  e8(sb).toMatch(/qp\.get\('cve'\) \? runsIn\.at\(-1\)/);
+});
+// R7-14: the services to call are paged at scale, never cut at a fixed number with the rest out of reach
+i8('R7-14: the Add list pages its services to call', () => {
+  const sb = rf36(jn36(__dirname, 'ServiceBuilder.svelte'), 'utf8');
+  e8(sb).not.toMatch(/plainSvcs\.slice\(0, \d+\)/);
+  e8(sb).toMatch(/data-cb-svcpage onclick=\{\(\) => \(svcShown \+= SVC_PAGE\)\}/);
+});
+
+describe('callRange: a service the builder adds to call declares the versions it accepts', () => {
+  // R15-fields: the range is the server's (POST /api/versions/order accepts, pkg/semver Widen) for the tag the ref pins
+  it('writes the range the server serves for the pinned tag, and none when the ref pins none or the server answers none', () => {
+    const accepts = { '2.3.1': '^2.0.0', 'v1.0.0': '^1.0.0' };
+    expect(refTag('oci://localhost:5000/acme/ledger:v1.0.0@sha256:abc')).toBe('v1.0.0');
+    expect(callRange('ghcr.io/acme/analytics-pipeline:2.3.1@sha256:abc', accepts)).toEqual({ compatibility: '^2.0.0' });
+    expect(callRange('oci://localhost:5000/acme/ledger:v1.0.0', accepts)).toEqual({ compatibility: '^1.0.0' });
+    expect(callRange('oci://localhost:5000/acme/ledger@sha256:abc', accepts)).toEqual({});
+    expect(callRange('oci://localhost:5000/acme/ledger:edge', accepts), 'no range of its own').toEqual({});
   });
 });

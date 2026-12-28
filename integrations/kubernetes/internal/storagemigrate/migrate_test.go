@@ -302,7 +302,7 @@ func TestMigrateSkipsDeletedObject(t *testing.T) {
 	if !m.migrateCRD(context.Background(), PactoTargets()[0]) {
 		t.Fatal("a deleted object kept the target pending")
 	}
-	if !logged(lines, "rewrote 1 objects as v1") {
+	if !logged(lines, "rewrote 1 object as v1") {
 		t.Fatalf("log %q", *lines)
 	}
 }
@@ -351,7 +351,7 @@ func TestMigrateInvalidObjectContinuesAndLeavesStoredVersions(t *testing.T) {
 	if got := writes(c); len(got) != 3 || !strings.HasPrefix(got[2], "pactos b/three") {
 		t.Fatalf("writes %q", got)
 	}
-	if !logged(lines, "storage migration: "+pactosCRD+" could not rewrite 1 objects ([a/legacy: Invalid]); see MIGRATION.md") {
+	if !logged(lines, "storage migration: "+pactosCRD+" could not rewrite 1 object ([a/legacy: Invalid]); see MIGRATION.md") {
 		t.Fatalf("log %q", *lines)
 	}
 }
@@ -367,7 +367,7 @@ func TestMigrateNamesTheReason(t *testing.T) {
 	if m.migrateCRD(context.Background(), PactoTargets()[0]) {
 		t.Fatal("a throttled write marked the target done")
 	}
-	if !logged(lines, "could not rewrite 1 objects ([team-a/orders: TooManyRequests])") {
+	if !logged(lines, "could not rewrite 1 object ([team-a/orders: TooManyRequests])") {
 		t.Fatalf("log %q", *lines)
 	}
 }

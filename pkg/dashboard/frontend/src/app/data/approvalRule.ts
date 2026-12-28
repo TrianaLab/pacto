@@ -2,16 +2,15 @@
 // The operation dialog, its toast, the decision page and its confirm dialog all say who approves through approvalLine, and
 // list who can through approversOf. The rule: a person in one of the teams asked approves, never the person who asked
 // (OwnChange) and, for an agent's request, never the agent or the person it acts for.
+import { sameTeam, teamOwnerKey } from '../../lib/team.ts';
+import { possessive } from '../kit/words.ts';
 import { api } from '../../lib/api.ts';
 import { cached } from './core.ts';
+import { samePerson } from '../../lib/format.ts';
 
-// the teams a change is asked of: the plan's floor, else the promoter's question ("… Asked of: payments, payments-leads")
-export function teamsOf(owners?: readonly string[] | null, question = ''): string[] {
-  if (owners?.length) return [...owners];
-  const asked = question.match(/Asked of: ([^.?]+)/)?.[1] ?? '';
-  // 'any person, because no team is declared' and 'nobody. …' name no team
-  return /^(any person|nobody)\b/.test(asked) ? [] : asked.split(/,\s*/).map((t) => t.trim()).filter(Boolean);
-}
+// the teams a change is asked of: the served field (the plan's floor owners, a pending operation's owners), never read out
+// of the promoter's question (R15-fields); none when no team is declared
+export const teamsOf = (owners?: readonly string[] | null): string[] => [...(owners ?? [])];
 // 'someone in team payments other than you approves'. agent: the request is an agent's; asker: who asked, in words, when
 // the reader is not the one who asked ('you' by default). Pacto itself (the promoter) excludes nobody, so a request it
 // made reads '… approves' with no 'other than' (cold test r11 lane agent)
@@ -31,14 +30,14 @@ export const hostPeople = (): HostPerson[] => (globalThis as unknown as { __pact
 // one, else every member Pacto reads of those teams
 export async function approversOf(teams: readonly string[], me = ''): Promise<Approver[]> {
   const dir = hostPeople().filter((p) => p[3]);
-  if (dir.length) return dir.filter(([id, , , email, ts]) => id !== me && email !== me && (ts ?? []).some((t) => teams.includes(t))).map(([id, name, , email]) => ({ name, email, id }));
+  if (dir.length) return dir.filter(([id, , , email, ts]) => !samePerson(id, me) && !samePerson(email, me) && (ts ?? []).some((t) => teams.some((x) => sameTeam(x, t)))).map(([id, name, , email]) => ({ name, email, id }));
   const seen = new Map<string, Approver>();
   for (const t of teams) {
     // the entity layer loads with the first ask: the frame reads hostPeople from here, and stays out of it (first-load budget)
     const r = await import('./api/entity.ts').then((e) => e.resolve('owner', t)).catch(() => null);
     const key = r && !('candidates' in r) ? r.key : t;
-    const team = await cached(`team:${key}`, () => api.fleetTeam(key)).catch(() => null);
-    for (const m of team?.members ?? []) if (m.identity !== me && m.email !== me) seen.set(m.identity, { name: m.identity, ...(m.email ? { email: m.email } : {}) });
+    const team = await cached(teamOwnerKey(key), () => api.fleetTeam(key)).catch(() => null);
+    for (const m of team?.members ?? []) if (!samePerson(m.identity, me) && !samePerson(m.email, me)) seen.set(m.identity, { name: m.identity, ...(m.email ? { email: m.email } : {}) });
   }
   return [...seen.values()];
 }
@@ -46,7 +45,7 @@ export async function approversOf(teams: readonly string[], me = ''): Promise<Ap
 // decision is copied so it can be sent, and the toast says both. Never a mail client that may not open.
 // cold test 16 C8: the loop is closed before anyone clicks: the request already waits on each approver's Home, the toast
 // says how long it can wait, and the action names the people it asks (Ask Sam), else them
-export const askWaits = (people: readonly Approver[]) => `It already waits on ${people.length === 1 ? `${people[0].name}'s` : 'their'} Home, under To decide.`;
+export const askWaits = (people: readonly Approver[]) => `It already waits on ${people.length === 1 ? `${possessive(people[0].name)}` : 'their'} Home, under To decide.`;
 export const askSaid = (people: readonly Approver[], until = '') => `Link copied. The request waits in To decide for ${people.map((p) => p.name).join(' and ')}, on their Home${until ? `, until ${until}, when it expires if nobody decides` : ', until someone decides'}: send them the link.`;
 // cold test 17: the request is already on the approver's Home, so the button says the one thing it does: copy the link
 export const askLabel = (people: readonly Approver[]) => (people.length && people.length <= 2 ? `Copy the link for ${people.map((p) => p.name).join(' or ')}` : 'Copy the link for them');

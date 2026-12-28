@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // exportSecretsStep reads the Secret values a `pacto export helm` chart
@@ -65,7 +67,7 @@ func (e *exportSecretsStep) Run(ctx context.Context, r *Runner, s *scope, a Acti
 	if len(leaked) > 0 {
 		return fail("no Secret value is in any rendered file of the exported chart", "a Secret value is in "+strings.Join(leaked, ", "))
 	}
-	r.printf("  PASS: no Secret value is in any rendered file (%d values checked)\n", len(secrets))
+	r.printf("  PASS: no Secret value is in any rendered file (%s checked)\n", words.Count(len(secrets), "value", "values"))
 	return nil
 }
 

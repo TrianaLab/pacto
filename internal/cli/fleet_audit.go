@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // auditSource is the Audit log over a set of repositories: the registry
@@ -152,6 +153,7 @@ func newFleetAuditCommand(v *viper.Viper) *cobra.Command {
 		fl.StringSlice(n, nil, "keep only these "+n+" values, comma-separated or repeated")
 	}
 	fl.StringSlice("env", nil, "keep only the events about these environments (a Stage decision into one), comma-separated or repeated")
+	fl.StringSlice("did", nil, "keep only the events a person asks about as who did them ("+auditlog.VerbNames()+"), comma-separated or repeated")
 	fl.String("since", "", "start of the range, inclusive: days (7d), a duration (12h), a date or an RFC 3339 time; empty reads everything")
 	fl.String("until", "", "end of the range, exclusive, in the same forms; empty is now")
 	fl.String("match", "", "keep the events whose digest, or name@version, contains this")
@@ -166,7 +168,10 @@ func newFleetAuditCommand(v *viper.Viper) *cobra.Command {
 func auditFilterFlags(cmd *cobra.Command, now time.Time) (auditlog.Filter, error) {
 	list := func(n string) []string { l, _ := cmd.Flags().GetStringSlice(n); return l }
 	f := auditlog.Filter{Registries: list("registry"), Repositories: list("repository"), Kinds: list("kind"), Actions: list("action"),
-		Actors: list("actor"), Objects: list("object"), Verdicts: list("verdict"), Environments: list("env")}
+		Actors: list("actor"), Objects: list("object"), Verdicts: list("verdict"), Environments: list("env"), Verbs: list("did")}
+	if err := auditlog.CheckVerbs(f.Verbs); err != nil {
+		return f, err
+	}
 	f.Match, _ = cmd.Flags().GetString("match")
 	f.Limit, _ = cmd.Flags().GetInt("limit")
 	f.Cursor, _ = cmd.Flags().GetString("cursor")
@@ -185,7 +190,7 @@ func auditFilterFlags(cmd *cobra.Command, now time.Time) (auditlog.Filter, error
 
 func printAuditPage(cmd *cobra.Command, p auditlog.Page) {
 	w := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(w, "asOf %s  completeness %s  %d events", p.AsOf.Format(time.RFC3339), p.Completeness, p.Total)
+	_, _ = fmt.Fprintf(w, "asOf %s  completeness %s  %s", p.AsOf.Format(time.RFC3339), p.Completeness, words.Count(p.Total, "event", "events"))
 	if p.Hidden > 0 {
 		_, _ = fmt.Fprintf(w, " (%d hidden)", p.Hidden)
 	}
@@ -238,11 +243,11 @@ func newFleetAuditVerifyCommand(v *viper.Viper) *cobra.Command {
 				for _, f := range found {
 					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "row %d %s: %s\n", f.Row, f.Digest, f.Why)
 				}
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%d of %d rows hold\n", len(events)-len(found), len(events))
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%d of %s hold\n", len(events)-len(found), words.Count(len(events), "row", "rows"))
 				return nil
 			}, nil)
 			if len(found) > 0 {
-				return fmt.Errorf("%d of %d rows no longer hold", len(found), len(events))
+				return fmt.Errorf("%d of %s no longer hold", len(found), words.Count(len(events), "row", "rows"))
 			}
 			return nil
 		},

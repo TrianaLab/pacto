@@ -1,10 +1,17 @@
 package block
 
+import "github.com/trianalab/pacto/v5/pkg/refusal"
+
 // The rules every surface states once, in the same words: pacto block
 // --help, the MCP tool descriptions, prompts and instructions, and the
 // agent context (cold test r2 C13). A surface reuses the constant; it never
 // writes its own version of a rule.
 const (
+	// RuleFieldOwners is who sets which field: each level what it owns
+	// (unified audit R9-26, RC80). The ExtensionOwnerMismatch next step
+	// states the same refusal.FieldOwnersRule.
+	RuleFieldOwners = refusal.FieldOwnersRule
+
 	// RuleImpact is when to call pacto_impact.
 	RuleImpact = "pacto_block_plan answers who a change affects with the plan (impact, or detail.impact on a service edit), so no pacto_impact call follows a plan. " +
 		"After pacto_edit on a local folder, call pacto_impact on the edit before you publish it."
@@ -17,11 +24,24 @@ const (
 		"discard before the expiry (letting its ttl end it needs nobody). It runs the planned services, with every offering they use and " +
 		"the plan's values, in a temporary environment preview-<id>; nothing is stubbed, so a backup writes to the storageLocation its values " +
 		"name (name one that is not production's), a certificate is issued by its issuer and a route serves its host through its gateway. " +
-		"pacto block preview starts it at once and is for people; an agent's pacto_block_publish preview, extend and discard is a draft that " +
+		"A person's own preview starts it at once; an agent's pacto_block_publish preview, extend and discard is a draft that " +
+		"starts when the person accepts it. A plan with needsPerson codes refuses a preview. Read it with pacto_fleet_get environment " +
+		"preview-<id> (pacto mcp --fleet only; else ask the person): it is ready when every box reads ready. " +
+		"A preview never moves the head, so afterwards publish the intent_digest of the plan you previewed, then have the person discard the " +
+		"preview or let its ttl end it."
+
+	// RulePreviewCLI is RulePreview as pacto block preview --help says it,
+	// in commands: MCP text names tools, CLI help names commands (unified
+	// audit R13-36, RC19).
+	RulePreviewCLI = "A preview takes the person up to three times: they accept the preview draft, accept the publish draft and approve a " +
+		"discard before the expiry (letting its ttl end it needs nobody). It runs the planned services, with every offering they use and " +
+		"the plan's values, in a temporary environment preview-<id>; nothing is stubbed, so a backup writes to the storageLocation its values " +
+		"name (name one that is not production's), a certificate is issued by its issuer and a route serves its host through its gateway. " +
+		"pacto block preview starts it at once and is for people; an agent's --draft preview, extend and discard is a draft that " +
 		"starts when the person accepts it. A plan with needsPerson codes refuses a preview. Read it with pacto fleet get --environment " +
-		"preview-<id>, or pacto_fleet_get environment (pacto mcp --fleet only; else ask the person): it is ready when every box reads ready. " +
-		"A preview never moves the head, so afterwards publish the intent_digest of the plan you previewed, then discard the preview " +
-		"(pacto delivery approve, by a person) or let its ttl end it."
+		"preview-<id>: it is ready when every box reads ready. " +
+		"A preview never moves the head, so afterwards publish the plan you previewed, then discard the preview " +
+		"(pacto block preview --discard, by a person) or let its ttl end it."
 
 	// RuleTwoPeople is the two-person rule every agent write follows.
 	RuleTwoPeople = "The two-person rule, to tell the person up front: you write a draft and the person named on_behalf_of accepts it with their " +
@@ -31,7 +51,7 @@ const (
 	// agent goes (cold test 5, C24).
 	RuleDeliver = "When the person says publish, they mean accept the block draft: that publishes the revision, and nothing runs yet. " +
 		"A promote and a provision on a Stage make it run; ask the person before each, and which environment it should reach. Stop once " +
-		"the draft is accepted unless they asked for a running change; then start with pacto delivery status --service <name>, which names " +
+		"the draft is accepted unless they asked for a running change; then start with the delivery status of <name>, which names " +
 		"each environment's Stage."
 
 	// RuleReads is the one read tool for each object.
@@ -51,7 +71,12 @@ const (
 	// RuleOfferings is where an offering's names and allowed values come
 	// from.
 	RuleOfferings = "An installation that imported the starter catalog offers " + StarterOfferings + ". Read an offering's parameters, " +
-		"their enums and defaults with pacto_block_get detail input_schema (pacto block get <ref> --detail input_schema); a value with no default and no enum, such as a backup's " +
+		"their enums and defaults with pacto_block_get detail input_schema; a value with no default and no enum, such as a backup's " +
+		"storageLocation or a certificate's issuer, is the platform team's: ask the person for it."
+
+	// RuleOfferingsCLI is RuleOfferings as CLI help says it, in commands.
+	RuleOfferingsCLI = "An installation that imported the starter catalog offers " + StarterOfferings + ". Read an offering's parameters, " +
+		"their enums and defaults with pacto block get <ref> --detail input_schema; a value with no default and no enum, such as a backup's " +
 		"storageLocation or a certificate's issuer, is the platform team's: ask the person for it."
 
 	// RuleOnBehalfOf is the person an agent acts for, as every surface

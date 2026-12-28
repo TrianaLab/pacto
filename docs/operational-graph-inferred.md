@@ -71,8 +71,9 @@ and its status is empty.
   `BlockerMissingContract` still fires. The caller carries the inferred
   service's key in `entity` and its `UNCONTRACTED_CALLER` attention item in
   `caller`.
-- `services` on the Overview and every tally count declared services only;
-  `inferredServices` counts the rest.
+- The facts `services.declared` and `services.inferred` count the declared
+  and the inferred services; every other service tally counts declared
+  services only.
 - The detail lists the declared services the workload was seen calling.
   `callsObserved` is `false` when no source that reports calls covers its
   cluster, and an empty list then means unknown.

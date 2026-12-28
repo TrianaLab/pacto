@@ -38,15 +38,15 @@ You act as Alice, a person of team payments and of team payments-leads.
    **Fix**: it shows the one contract line it changes and the range that fixes
    it.
 2. **Publish.** Review the change in plain words, then publish
-   payments-service 2.2.1, signed as you.
-3. **Reach prod.** The promoter takes 2.2.1 through test and stops at the
-   gate into prod, where a person of team payments-leads approves. 2.2.1
+   payments-service 2.3.0, signed as you.
+3. **Reach prod.** The promoter takes 2.3.0 through test and stops at the
+   gate into prod, where a person of team payments-leads approves. 2.3.0
    replaces 2.2.0, which waited there before. The service page says when it
    waits; open the decision.
 4. **Approve.** The decision says why it waits and lists the gates it passed.
    Approve it. You have 10 seconds to undo before the decision is signed.
 5. **Audit log.** Open the Audit log from the decision: your approval and your
-   publish of 2.2.1 are at the top, each with its signature.
+   publish of 2.3.0 are at the top, each with its signature.
 
 ## Show me how
 

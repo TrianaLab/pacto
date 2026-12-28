@@ -147,7 +147,7 @@ func TestCIExitCodes(t *testing.T) {
 	if out, _, err := e.run(t, "--target-state", targetState(t, "other"), "--index", "none"); err != nil || !strings.Contains(out, "\nreports  yes") || !strings.Contains(out, "clear") {
 		t.Fatalf("clear: err %v\n%s", err, out)
 	}
-	if _, stderr, err := e.run(t); ciExit(err) != 2 || stderr != "unverified: 1 of 1 services\n" {
+	if _, stderr, err := e.run(t); ciExit(err) != 2 || stderr != "unverified: 1 of 1 service\n" {
 		t.Fatalf("unverified: err %v, stderr %q", err, stderr)
 	}
 	e.breaking(t)

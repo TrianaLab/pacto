@@ -43,8 +43,9 @@ const (
 	demoOfferingSchema  = "configuration/provisioning.schema.json"
 	demoOfferingObject  = "source/object.yaml"
 	demoOfferingClasses = "source/classes.yaml"
-	// demoOfferingNoDraft is why the demo saves no offering draft.
-	demoOfferingNoDraft = "the demo accepts an offering only with a person's signature, and nobody signs in the demo"
+	// demoOfferingNoDraft is why the demo saves no offering draft (R7-12): a person who may accept it signs it with the
+	// simulated sign-in, so the reason never claims that nobody signs here
+	demoOfferingNoDraft = "the demo saves no draft of an offering: a person on its owning team accepts it with their sign-in"
 	// demoObjectstoreAsker is the person who accepted objectstore.
 	demoObjectstoreAsker = "dana@acme.example"
 )
@@ -255,7 +256,7 @@ func planOffering(w dashboard.DeclareWorkload, in *dashboard.OfferingInput) *das
 		}
 		return strings.Join(parts, " ")
 	}
-	ans := &dashboard.DeclareAnswer{Signing: demoSigning(), Write: dashboard.DeclareWrite{Available: true}, NoDraft: demoOfferingNoDraft}
+	ans := &dashboard.DeclareAnswer{Signing: demoSigning(), Write: dashboard.DeclareWrite{Available: true}}
 	from := block.ParseRef(w.From)
 	k := demoBlocks(nil)
 	planned, err := k.PlanChange(context.Background(), block.Change{Kind: block.KindOffering, Name: name, Registry: registry, Version: in.Version, Owner: in.Owner,
@@ -304,7 +305,13 @@ func (o demoOfferingPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 		return planStarter(c)
 	}
 	if c.Start != nil && c.Start.Wrap != nil {
-		return planWrap(c)
+		p, err := planWrap(c)
+		// a wrapped draft is a new offering unless the tab holds a release of its name: its first version names its owner,
+		// as the app's planner refuses it (firstOfferingOwner)
+		if err == nil && c.Owner == "" && o.life.bundle(block.Change{Kind: block.KindOffering, Name: p.Name}) == nil {
+			err = block.OwnerRequiredFirst(p.Name, "offered")
+		}
+		return p, err
 	}
 	return planInferred(c)
 }
@@ -365,7 +372,7 @@ func planInferred(c block.Change) (block.Plan, error) {
 	case declared != "" && !v.GreaterThan(semver.MustParse(declared)):
 		return block.Plan{}, refusal.New(refusal.VersionConflict, "version", c.Version+" is no release version above "+declared)
 	case c.Owner == "" && declared == "":
-		return block.Plan{}, refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+c.Name+": it is accepted for the first time")
+		return block.Plan{}, block.OwnerRequiredFirst(c.Name, "accepted")
 	}
 	text := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\n", contract.Current(), c.Name, c.Version, c.Name, x.summary)
 	if c.Owner != "" {
@@ -415,7 +422,7 @@ func demoOfferingSources() map[string]demoXRD {
 // the tab's fleet by their pinned reference (nil reads no registry), so
 // POST /api/block/check judges a request's values as an installation does.
 func demoBlocks(byRef map[string]*contract.Bundle) *block.Kernel {
-	o := block.Options{Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}}}
+	o := block.Options{Planners: map[block.Kind]block.Planner{block.KindOffering: demoOfferingPlanner{}}, Signer: demoKernelSigner}
 	if byRef != nil {
 		o.Registry = embedBlocks(byRef)
 	}
@@ -497,14 +504,23 @@ const demoPlatformTeam = "team-platform"
 // change stays a draft a person publishes, and a test's writer (no groups)
 // checks no team.
 func (w demoBlockWriter) MayPublish(r *http.Request, c block.Change) error {
-	if w.groups == nil || c.Kind == block.KindService || newService(c) || !w.person(r) || slices.Contains(w.groups(r), demoPlatformTeam) {
+	if w.groups == nil || c.Kind == block.KindService || newService(c) || !w.person(r) || slices.ContainsFunc(w.groups(r), func(g string) bool { return contract.SameTeam(g, demoPlatformTeam) }) {
 		return nil
 	}
-	a := "a "
-	if strings.ContainsAny(string(c.Kind)[:1], "aeiou") {
-		a = "an "
+	return refusal.New(refusal.NotAllowed, "kind", "only team platform publishes "+kindNoun(c.Kind)+": your change goes to them as a draft they review")
+}
+
+// kindNoun names a kind with its article: "a golden path", "an offering",
+// and the installation's settings, which take none (R11-16: "a settings").
+func kindNoun(k block.Kind) string {
+	w := strings.ReplaceAll(string(k), "-", " ")
+	switch {
+	case strings.HasSuffix(w, "settings"):
+		return "the " + w
+	case strings.ContainsAny(w[:1], "aeiou"):
+		return "an " + w
 	}
-	return refusal.New(refusal.NotAllowed, "kind", "only team platform publishes "+a+strings.ReplaceAll(string(c.Kind), "-", " ")+": your change goes to them as a draft they review")
+	return "a " + w
 }
 
 // mayRemove is MayPublish for a delete or retire, checked when it is
@@ -569,10 +585,27 @@ func (w demoBlockWriter) Publish(r *http.Request, s *dashboard.DeclareWorkload, 
 		return block.Ref{}, false, refusal.New(refusal.PlanStale, "intentDigest", "the change moved since the plan you reviewed (now "+now.IntentDigest+"): plan it again")
 	}
 	if w.person(r) {
-		return w.publishAs(w.who(r), now)
+		return w.personPublish(w.who(r), now)
 	}
 	ref, err := w.k.Publish(reqContext(r), now, block.Approval{ChangeSet: changeSet})
+	if err == nil { // an agent's publish is a draft it sent: the Audit log names it as proposed (R10-09)
+		who := ""
+		if w.who != nil {
+			who = w.who(r)
+		}
+		ref, err = w.tab.wrote(who, now, ref, true)
+	}
 	return ref, true, err
+}
+
+// personPublish is publishAs and its one Audit log record (R10-09, RC33): every publish a person signs passes here.
+func (w demoBlockWriter) personPublish(who string, now block.Plan) (block.Ref, bool, error) {
+	ref, draft, err := w.publishAs(who, now)
+	if err != nil {
+		return ref, draft, err
+	}
+	ref, err = w.tab.wrote(who, now, ref, draft)
+	return ref, draft, err
 }
 
 // publishAs publishes the plan now a person who signed: a ladder or gate
@@ -589,6 +622,10 @@ func (w demoBlockWriter) publishAs(who string, now block.Plan) (block.Ref, bool,
 	folds := w.tab != nil && w.tab.onRevision != nil
 	if gone, err := w.retireOwn(now.Change, who); gone || err != nil {
 		return block.Ref{Repo: now.Change.Registry + "/" + now.Change.Name, Version: now.Change.Version}, false, err
+	}
+	if e := now.Change.Edit; now.Change.Start == nil && e != nil && e.Vulnerability != nil && w.tab != nil && w.tab.onException != nil {
+		ref, err := w.tab.except(now, who)
+		return ref, false, err
 	}
 	if w.tab.stores(now) {
 		return w.tab.publish(now, who), false, nil
@@ -614,7 +651,9 @@ func (w demoBlockWriter) publishFolded(who string, now block.Plan) (ref block.Re
 	case fix || isRequest(now.Change):
 		ref, draft, err = w.nextRevision(now, who, !fix)
 	case startsFromStarter(now.Change) || implementsInterface(now.Change):
-		ref, draft, err = w.foldNew(starterRevision(now, who))(who)
+		if ref, draft, err = w.foldNew(starterRevision(now, who))(who); err == nil {
+			w.tab.listed(now, ref, who)
+		}
 	case editsService(now):
 		ref, draft, err = w.nextRevision(now, who, false)
 	default:

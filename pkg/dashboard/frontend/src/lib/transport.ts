@@ -23,6 +23,7 @@
 
 import createClient from 'openapi-fetch';
 import type { paths } from './generated/schema';
+import { holdCancelled, holdSent, type HoldState } from '../app/data/interaction.ts';
 
 /**
  * StaticRoute identifies the request semantics a fixture represents: the HTTP
@@ -221,15 +222,15 @@ export const HOLD_CANCELLED = 'HoldCancelled';
 export const holding: { next: ((id: string) => void) | null } = { next: null };
 const holdCsrf = new Map<string, string>();
 const holdUrl = (id: string) => new URL(`/api/holds/${encodeURIComponent(id)}`, baseUrl()).toString();
-type Hold = { state: 'held' | 'sending' | 'sent' | 'cancelled'; until: number; status?: number; body?: string; contentType?: string };
+type Hold = { state: HoldState; until: number; status?: number; body?: string; contentType?: string };
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function readHold(id: string): Promise<Response> {
   for (;;) {
     const res = await fetch(holdUrl(id), { cache: 'no-store' });
     if (!res.ok) throw Object.assign(new Error(`the held write is lost: ${await res.text()}`), { code: 'HoldLost' });
     const h = (await res.json()) as Hold;
-    if (h.state === 'cancelled') { holdCsrf.delete(id); throw Object.assign(new Error('undone: nothing was sent'), { code: HOLD_CANCELLED }); }
-    if (h.state === 'sent') { holdCsrf.delete(id); return new Response(h.body || null, { status: h.status, headers: { 'Content-Type': h.contentType || 'application/json' } }); }
+    if (holdCancelled(h)) { holdCsrf.delete(id); throw Object.assign(new Error('undone: nothing was sent'), { code: HOLD_CANCELLED }); }
+    if (holdSent(h)) { holdCsrf.delete(id); return new Response(h.body || null, { status: h.status, headers: { 'Content-Type': h.contentType || 'application/json' } }); }
     await pause(Math.max(250, Math.min(1000, h.until - Date.now())));
   }
 }

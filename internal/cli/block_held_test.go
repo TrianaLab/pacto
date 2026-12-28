@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 
@@ -35,12 +34,13 @@ func TestBlockPlanHeldForAPerson(t *testing.T) {
 	}
 	args := []string{"block", "plan", "golden-path/invoices", "--start", "golden-path:r/p:1@sha256:p", "--registry", "r/acme"}
 	out, _, err := runRoot(t, d, nil, args...)
-	if !isCode(err, refusal.BlockSignatureUnverified) || !strings.Contains(out, "needs a person: BlockSignatureUnverified") || strings.Contains(out, "intent:") {
+	// a refused plan prints only its refusal (unified audit R13-33, RC80)
+	if !isCode(err, refusal.BlockSignatureUnverified) || strings.Contains(out, "needs a person") || strings.Contains(out, "intent:") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	out, _, err = runRoot(t, d, nil, append(args, "-o", "json")...)
 	var v app.BlockPlanDoc
-	if jerr := json.Unmarshal([]byte(out), &v); jerr != nil || err == nil || !slices.Equal(v.NeedsPerson, []refusal.Code{refusal.BlockSignatureUnverified}) || v.IntentDigest != "" {
+	if jerr := json.Unmarshal([]byte(out), &v); jerr != nil || err == nil || len(v.NeedsPerson) != 0 || len(v.Refusals) != 1 || v.Refusals[0].Code != refusal.BlockSignatureUnverified || v.IntentDigest != "" {
 		t.Fatalf("%v %v %+v\n%s", err, jerr, v, out)
 	}
 }

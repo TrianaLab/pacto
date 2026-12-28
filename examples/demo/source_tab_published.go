@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -51,6 +52,16 @@ type tabPublished struct {
 	// service version: it drops the version from the fleet when the tab
 	// published it itself, and reports whether it did; nil drops nothing.
 	onRetire func(c block.Change, who string) (bool, error)
+	// onException folds a vulnerability exception who published or
+	// withdrew into the fleet the tab reads and records it in the Audit
+	// log (source_exception.go); nil keeps it as a block, as before.
+	onException func(e tabException, who string) error
+	// onWrote is the Audit log's turn after any write a person or an agent made through the tab's writer (R10-09, RC33):
+	// it records the one event naming the exact object and revision (storyWorld.wroteBlock) and answers the reference
+	// with the record's digest; nil records nothing.
+	onWrote func(who string, p block.Plan, ref block.Ref, draft bool) (block.Ref, error)
+	// onDraft is the same recorder's turn for a draft asked of another team or withdrawn (storyWorld.wroteDraft).
+	onDraft func(d blockdraft.Draft, who, action string) error
 	// taken are the versions of a service already on their way, published
 	// or not (demoDelivery.versionsOf), so a draft never takes one; nil
 	// knows none.
@@ -75,7 +86,7 @@ func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(
 			report(err)
 		}
 	}
-	return &tabPublished{onMap: d.applyMap, onRevision: folder.publish, taken: d.versionsOf, runs: d.runsIn, onRelease: d.release,
+	return &tabPublished{onMap: d.applyMap, onRevision: publishedTo(folder, d), taken: d.versionsOf, runs: d.runsIn, onRelease: d.release, onWrote: world.wroteBlock, onDraft: world.wroteDraft,
 		onPublished: func(rev fleet.RawRevision, who string) {
 			if err := world.personPublished(who, rev); err != nil {
 				report(err)
@@ -85,13 +96,29 @@ func newTab(folder *demoFolder, world *storyWorld, d *demoDelivery, report func(
 			if !folder.retire(c.Name, c.Version) {
 				return false, nil
 			}
-			err := folder.fold()
-			// the last version's retire removed the service: the Audit log says removed, as the dialog did
-			if rerr := world.personRetired(who, c.Name, c.Version, !slices.Contains(auditServices(folder.cur.Load()), c.Name)); rerr != nil {
-				report(rerr)
+			return true, folder.fold() // the writer records it (onWrote), removed when it was the last version
+		},
+		onException: func(e tabException, who string) error {
+			folder.excepted = append(folder.excepted, e)
+			if err := folder.fold(); err != nil {
+				folder.excepted = folder.excepted[:len(folder.excepted)-1]
+				return err
 			}
-			return true, err
+			return nil // the writer records it (onWrote), on the revision it excepts
 		}}
+}
+
+// publishedTo is the tab's onRevision: rev folds into folder's fleet and
+// writes its publish record (emitPublish), a preview's extend and discard
+// too, so each publish is a run record Metrics count.
+func publishedTo(folder *demoFolder, d *demoDelivery) func(fleet.RawRevision) error {
+	return func(r fleet.RawRevision) error {
+		if err := folder.publish(r); err != nil {
+			return err
+		}
+		d.emitPublish(r)
+		return nil
+	}
 }
 
 // fold folds rev, a revision who published, into the fleet the tab reads,
@@ -111,6 +138,14 @@ func (t *tabPublished) fold(rev fleet.RawRevision, who string) error {
 		t.onPublished(rev, who)
 	}
 	return nil
+}
+
+// wrote is t's onWrote, nil-safe: every write the tab's writer answers passes through it (demoBlockWriter.Publish).
+func (t *tabPublished) wrote(who string, p block.Plan, ref block.Ref, draft bool) (block.Ref, error) {
+	if t == nil || t.onWrote == nil {
+		return ref, nil
+	}
+	return t.onWrote(who, p, ref, draft)
 }
 
 // takenBy is t's taken, nil-safe.
@@ -190,6 +225,22 @@ func (t *tabPublished) keep(p block.Plan, signer string) block.Ref {
 	defer t.mu.Unlock()
 	t.blocks = slices.Insert(t.blocks, 0, block.Block{Ref: ref, Kind: p.Change.Kind, Name: p.Name, Version: p.Change.Version, Files: files, Provenance: block.Provenance{Signer: "oidc:" + signer}})
 	return ref
+}
+
+// listed lists p, which a person published and the fleet folded as ref, in
+// the tab's block list too (W01 RC03): Build's catalog, the block list a
+// publish reads back from and Offerings then read the same new offering.
+func (t *tabPublished) listed(p block.Plan, ref block.Ref, signer string) {
+	if t == nil {
+		return
+	}
+	files := p.Files
+	if len(files) == 0 {
+		files = map[string][]byte{string(p.Change.Kind) + ".yaml": p.Declarations}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.blocks = slices.Insert(t.blocks, 0, block.Block{Ref: ref, Kind: p.Change.Kind, Name: p.Name, Version: p.Change.Version, Files: files, Provenance: block.Provenance{Signer: "oidc:" + signer}})
 }
 
 // platformMap is the newest platform map: the one a person published in

@@ -101,7 +101,7 @@ func TestPublishRefusalsAtTheirArgument(t *testing.T) {
 	const call = `pacto_publish_plan {"path":"svc","registry":"<host/path>"}`
 	out := callToolOn(t, server, "pacto_publish_plan", map[string]any{"path": "svc"})
 	r := structuredRefusal(t, out)
-	if r == nil || r.Path != "registry" || r.MCP != call || r.CLI != "pass --registry <host/path>" {
+	if r == nil || r.Path != "registry" || r.MCP != call || r.CLI != "the same command with --registry <host/path>" {
 		t.Fatalf("refusal %#v", *r)
 	}
 	sc, _ := out.StructuredContent.(map[string]any)

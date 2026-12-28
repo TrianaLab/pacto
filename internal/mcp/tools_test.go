@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -383,7 +384,7 @@ func TestInputSchemaNoRequired(t *testing.T) {
 // TestServerInstructionsPosition: the instructions every server starts
 // from say what Pacto is and steer a documentation request to describe_only.
 func TestServerInstructionsPosition(t *testing.T) {
-	for _, want := range []string{"Pacto tells you which services a change breaks before it ships, and checks what is actually running.", "pacto_edit", "AI agent"} {
+	for _, want := range []string{app.Tagline, "pacto_edit", "AI agent"} {
 		if !strings.Contains(stdioInstructions, want) {
 			t.Errorf("stdioInstructions lacks %q", want)
 		}

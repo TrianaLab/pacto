@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -23,11 +25,13 @@ import (
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // blockArgs are the flags pacto block plan and pacto block publish share:
@@ -89,9 +93,9 @@ type blockArgs struct {
 const planFileUsage = "a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json"
 
 func (a *blockArgs) register(f *pflag.FlagSet) {
-	f.StringVar(&a.start, "start", "", "where the draft starts: scratch, workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live")
+	f.StringVar(&a.start, "start", "", "where the draft starts: scratch (a blank contract), scratch:<folder> (an existing service folder, read as pacto init reads it), workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live")
 	f.StringVar(&a.block, "block", "", "the reference of the block the values fill, oci://repo:version@digest: the values are checked against its parameters")
-	f.StringVar(&a.action, "action", "", "what the change does to the block: edit (the default), delete or retire")
+	f.StringVar(&a.action, "action", "", "what the change does to the block: edit (the default), create (a new block: a data source whose name another holds is refused), delete or retire")
 	f.StringVar(&a.values, "values", "", "a YAML or JSON file of the values the change sets (with golden-path: offering -> values)")
 	f.StringVar(&a.valuesJSON, "values-json", "", "the values the change sets, as one JSON object")
 	f.StringArrayVar(&a.envValues, "environment-values", nil, "an environment's values as <environment>=<file>; repeat it for more")
@@ -214,9 +218,14 @@ func parseBlockStart(s, offering, repo string) (*block.Start, error) {
 }
 
 // readValues decodes a YAML or JSON file into out, through JSON so numbers
-// read as an MCP caller's do.
+// read as an MCP caller's do. An argument that is one JSON object (it starts
+// with {) is read as it is, as the help says --values takes one (unified
+// audit R14-30, RC18: a refusal's --values '{...}' next step works).
 func readValues(path string, out any) error {
 	raw, err := os.ReadFile(path)
+	if t := strings.TrimSpace(path); err != nil && strings.HasPrefix(t, "{") {
+		raw, err = []byte(t), nil
+	}
 	if err != nil {
 		return err
 	}
@@ -234,8 +243,8 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	kind, name, _ := strings.Cut(subject, "/")
 	c := block.Change{Kind: block.Kind(kind), Name: name, Registry: a.req.Registry, Version: a.req.Version, Owner: a.req.Owner, Action: block.Action(a.action)}
 	switch {
-	case !slices.Contains([]block.Action{"", block.ActionEdit, block.ActionDelete, block.ActionRetire}, c.Action):
-		return c, refusal.New(refusal.ArgumentInvalid, "--action", "no action "+a.action+": use edit, delete or retire")
+	case !slices.Contains([]block.Action{"", block.ActionCreate, block.ActionEdit, block.ActionDelete, block.ActionRetire}, c.Action):
+		return c, refusal.New(refusal.ArgumentInvalid, "--action", "no action "+a.action+": use create, edit, delete or retire")
 	case a.upgrade && a.start != "":
 		return c, refusal.New(refusal.ArgumentInvalid, "--upgrade-origin", "--upgrade-origin is --start upgrade-origin: with no ref: pass one of them")
 	case a.upgrade:
@@ -255,7 +264,15 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	}
 	edit, err := a.edit()
 	if !valuesFillHere(edit, start, c.Kind) {
-		return c, refusal.New(refusal.ArgumentInvalid, "--values", "values fill a block: name it with --block, or start from a golden path or plan a producer; the other starts read theirs from the cluster or the ref")
+		// the caller's own call with the block the values fill, which only
+		// the person names (unified audit R16-13): never the flag it passed
+		// asked for again
+		again := c
+		e := *edit
+		e.Block = &block.Ref{Repo: refusal.AskPerson}
+		again.Edit = &e
+		call := block.CallOf(again, nil)
+		return c, refusal.New(refusal.ArgumentInvalid, "--block", "values fill a block: name it with --block, or start from a golden path or plan a producer; the other starts read theirs from the cluster or the ref").Corrects(call.CLI, call.MCP)
 	}
 	c.Edit = edit
 	err = cmp.Or(err, a.paths(&c))
@@ -437,6 +454,7 @@ func (a *blockArgs) signingReq(cmd *cobra.Command, d deps) app.DeclareRequest {
 	req := a.req
 	req.Signing.Prompt = func(s string) { _, _ = fmt.Fprintln(cmd.ErrOrStderr(), s) }
 	req.Signing.FreshLogin = d.freshLogin
+	req.KeyTransparency(cmd.Flags().Changed("rekor-url"))
 	return req
 }
 
@@ -450,7 +468,12 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 	req.Fleet = registryFleet(cmd.Context(), svc, c, req.Registry)
 	bc, err := blockCallerFor(cmd.Context(), svc, req, c, a.runTrust, cmd.ErrOrStderr())
 	if err == nil && c.Kind == block.KindAdoption {
-		bc.Delivery, _, err = deliveryClient(cmd, d)
+		if bc.Delivery, _, err = deliveryClient(cmd, d); err != nil {
+			// an adoption reads the cluster, so with no context reaching one
+			// it is refused with the step that fixes it, never a bare error
+			// (unified audit R16-13)
+			err = refusal.New(refusal.ClusterUnreachable, "kubeconfig", "an adoption reads the cluster, and no kubeconfig context reaches one").WithCause(err).WithCLI(ClusterContextNext)
+		}
 	}
 	if err != nil {
 		return bc, err
@@ -475,13 +498,16 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 }
 
 // registryFleet is the fleet an edit of a published service reads its
-// impact from: the organization index of the registry it is published to,
-// as pacto mcp --fleet --index <registry>/pacto-index reads it, so the CLI
-// and pacto_block_plan answer one impact (unified audit V21). nil for any
-// other change, with no registry, or when the index does not read (the
-// impact is then unknown, and the plan says which command answers it).
+// impact from, and a claim of an outside system the contract already
+// standing for it (which the claim continues): the organization index of
+// the registry it is published to, as pacto mcp --fleet --index
+// <registry>/pacto-index reads it, so the CLI and pacto_block_plan answer
+// one impact (unified audit V21) and one claim. nil for any other change,
+// with no registry, or when the index does not read (the impact is then
+// unknown, and the plan says which command answers it; a claim then knows
+// no standing contract).
 func registryFleet(ctx context.Context, svc *app.Service, c block.Change, registry string) *fleet.FleetSnapshot {
-	if c.Kind != block.KindService || c.Start != nil || registry == "" || svc.BundleStore == nil {
+	if c.Kind != block.KindService || c.Start != nil && c.Start.Name() != "external" || registry == "" || svc.BundleStore == nil {
 		return nil
 	}
 	snap, err := svc.Fleet(ctx, app.FleetOptions{ReadIndex: pactomcp.IndexOf(registry)})
@@ -575,9 +601,11 @@ needs, folded under it) and each required need a configuration leaves empty,
 with the call that fills it: the configuration to add (name=ref) and the
 value to set (configuration.path=name).
 
-A producer takes its spec fields as values (type, package pinned by digest,
-dependencies, install, identity, hosted) and resolves each member it installs
-on to that member's installation key on the hub the current context reaches.
+A producer (level 5, producer) takes its spec fields as values (type, package
+pinned by digest, dependencies, install, identity, hosted), the fields pacto
+block get producer --detail input_schema lists, and resolves each member it
+installs on to that member's installation key on the hub the current context
+reaches: with no context reaching one it is refused ClusterUnreachable.
 
 environment-offering/<name> plans the environment a service's newest
 accepted revision declares on an offering that produces a cluster (or a
@@ -602,7 +630,8 @@ declaration, else the published baseline raised by the change), every
 dependency range and who signs; a proposed range stays unknown unless you
 name the dependency with --accept. external:<identity> claims an external
 system for --owner, published under the block's name (default: the
-identity's last segment). inferred:<ref> accepts an inferred offering (its
+contract that already stands for the system, whose version series the claim
+continues, else the identity's last segment). inferred:<ref> accepts an inferred offering (its
 contribution ref) or a golden path from a Backstage template
 (<namespace>/<name>), wrap:<file> drafts an offering from a running workload
 read into a file, golden-path:<ref> creates a service from a golden path
@@ -628,7 +657,9 @@ installation's owner policy, read from the signed target snapshots in
 
 ` + wrapHelp(block.RuleValues) + `
 
-` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway+" "+block.RuleOfferings) + `
+` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway+" "+block.RuleOfferingsCLI) + `
+
+` + wrapHelp(block.RuleFieldOwners) + `
 
 ` + wrapHelp("The example below is the one pacto_block_plan shows. "+block.RuleExampleTiers+" "+block.RuleSharedTLS) + `
 
@@ -740,10 +771,11 @@ block get --detail schema --path does.
 				return err
 			}
 			p, err := d.blockKernel(svc).PlanChange(app.WithBlockCaller(cmd.Context(), bc), c)
+			keepJudgingFlags(cmd, &p, err)
 			if dp := bc.Seen.DeclarePlan; err == nil && bc.Declare.PR && dp != nil {
 				err = (&exportPR{d: d, req: bc.Declare, gitHost: bc.Declare.GitHost}).resolve(cmd.Context(), dp)
 			}
-			return a.adopt.write(cmd, p, printBlockPlan(cmd, v, a.output, p, bc.Seen, err))
+			return a.adopt.write(cmd, p, bc.Seen, printBlockPlan(cmd, v, a.output, p, bc.Seen, refusal.Next{PlanFile: a.adopt.out}, err))
 		},
 	}
 	a.register(cmd.Flags())
@@ -752,6 +784,38 @@ block get --detail schema --path does.
 	cmd.Flags().Lookup("output").Usage = "output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the annotation patch the operator applies)"
 	cmd.Flags().StringVar(&explain, "explain", "", "explain the field at this path of the block the start pins, planning nothing")
 	return cmd
+}
+
+// judgingFlags are the flags of pacto block plan that change how a plan
+// is judged and that the change itself does not carry, so a corrected
+// call built from the change (block.CallOf) would drop them.
+var judgingFlags = []string{"trust-file", "detected", "trusted-root", "delivery-trust"}
+
+// keepJudgingFlags adds the judging flags the caller passed to every
+// corrected pacto block plan next step of p and err (unified audit W24): a
+// ParameterRequired or ParameterOutOfRange call run as written is judged
+// as the call that was refused, --trust-file included.
+func keepJudgingFlags(cmd *cobra.Command, p *block.Plan, err error) {
+	var extra string
+	for _, name := range judgingFlags {
+		if f := cmd.Flags().Lookup(name); f != nil && f.Changed {
+			extra += " --" + name + " " + block.ShellQuote(f.Value.String())
+		}
+	}
+	if extra == "" {
+		return
+	}
+	fix := func(r *refusal.Refusal) {
+		if r.Corrected && strings.HasPrefix(r.CLI, "pacto block plan ") {
+			r.CLI += extra
+		}
+	}
+	for i := range p.Refusals {
+		fix(&p.Refusals[i])
+	}
+	if r, ok := refusal.As(err); ok && (len(p.Refusals) == 0 || r != &p.Refusals[0]) {
+		fix(r)
+	}
 }
 
 // explainBlock prints the detail of the field at path of the published
@@ -777,12 +841,25 @@ func explainBlock(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, 
 // printBlockPlan prints p: its declarations alone (-o yaml), the plan as
 // one document (json) or as text, the engine's own plan when it drafted
 // one, ending with the publish step.
-func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.Plan, seen *app.BlockSeen, err error) error {
+func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.Plan, seen *app.BlockSeen, n refusal.Next, err error) error {
 	w := cmd.OutOrStdout()
+	// every next step the plan prints is built from the caller's call
+	// (unified audit R16-13): its refusals', its notes' and its error's
+	p.Refusals, p.Notes = slices.Clone(p.Refusals), slices.Clone(p.Notes)
+	for i := range p.Refusals {
+		forCaller(cmd, &p.Refusals[i])
+	}
+	for i := range p.Notes {
+		noteForCaller(cmd, &p.Notes[i])
+	}
+	if r, ok := refusal.As(err); ok {
+		forCaller(cmd, r)
+	}
 	switch {
 	case blockJSON(v, output):
 		view := app.BlockPlanView(p, seen)
 		view.Refusal, _ = refusal.As(err)
+		view.Next = app.FillNext(view.Next, n)
 		if err != nil {
 			view.Next = nil // a refused plan's next step is its refusal's
 		}
@@ -797,46 +874,66 @@ func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.P
 		}
 		return err
 	}
+	return printBlockPlanText(w, p, seen, n, err)
+}
+
+// printBlockPlanText prints p as text: nothing before the refusal of a plan
+// refused before it drafted anything, what a refused plan drafted and its
+// refusal, else the plan, its render and the publish step.
+func printBlockPlanText(w io.Writer, p block.Plan, seen *app.BlockSeen, n refusal.Next, err error) error {
+	if err != nil && len(p.Declarations) == 0 && p.IntentDigest == "" && len(p.NeedsPerson) == 0 && seen.AcceptPlan == nil {
+		return err // a plan refused before it drafted anything prints nothing before its refusal: no half header (unified audit R12-34)
+	}
+	if p = app.ShownPlan(p); len(p.Refusals) > 0 {
+		// the one output gate (unified audit R13-33, RC80): a refused plan
+		// prints what it drafted and its refusal, nothing to publish or reach
+		printEnginePlan(w, p, &app.BlockSeen{})
+		return err
+	}
 	printEnginePlan(w, p, seen)
 	printRender(w, p.Render)
 	if err == nil && p.IntentDigest != "" && (seen.DeclarePlan == nil || seen.DeclarePlan.Unchanged == "") {
-		_, _ = fmt.Fprintf(w, "nothing was written: run pacto block publish with the same arguments and --intent %s\n", p.IntentDigest)
-		for _, s := range app.BlockPlanNext(p) {
-			if strings.Contains(s.Command, " preview ") {
-				_, _ = fmt.Fprintf(w, "or try it first in a temporary environment: save this plan with -o json as plan.json and run %s\n", s.Command)
-			}
-		}
+		printPlanNext(w, p, n)
 	}
 	return err
+}
+
+// printPlanNext prints what follows plan p in text, from the one record
+// every surface reads (app.BlockPlanNext): the person's command and the
+// agent's beside it, never a command that opens a person's login for an
+// agent, and a plan only a person publishes ends handing it to a person
+// (unified audit R6-17).
+func printPlanNext(w io.Writer, p block.Plan, n refusal.Next) {
+	steps := app.FillNext(app.BlockPlanNext(p), n)
+	if n.PlanFile != "" { // the caller saved it with --out: name that file (unified audit R8-32)
+		_, _ = fmt.Fprintf(w, "nothing was published: the plan is saved to %s, and a person runs %s\n", n.PlanFile, steps[0].Command)
+	} else {
+		_, _ = fmt.Fprintf(w, "nothing was written: save the plan with --out plan.json (the same arguments), then a person runs %s\n", steps[0].Command)
+	}
+	_, _ = fmt.Fprintf(w, "  an agent runs %s, which writes a draft the person accepts\n", steps[0].Agent)
+	for _, s := range steps[1:] {
+		_, _ = fmt.Fprintf(w, "or try it first in a temporary environment: run %s\n", s.Command)
+		_, _ = fmt.Fprintf(w, "  an agent runs %s\n", s.Agent)
+	}
+	if len(p.NeedsPerson) > 0 {
+		_, _ = fmt.Fprintf(w, "only a person publishes it: %s\n", refusal.HandToPerson)
+	}
 }
 
 // printEnginePlan prints the plan as text: the engine's own plan when it
 // drafted one (it ends with the intent), else the declarations, the codes
 // that need a person and the intent.
 func printEnginePlan(w io.Writer, p block.Plan, seen *app.BlockSeen) {
-	switch {
-	case seen.DeclarePlan != nil && seen.DeclarePlan.Service != "":
-		printDeclarePlan(w, seen.DeclarePlan)
-		return
-	case seen.AcceptPlan != nil:
-		printAcceptPlan(w, seen.AcceptPlan)
-		return
-	case seen.Environment != nil:
-		printPlanEnvironment(w, seen.Environment)
-		return
-	}
-	if ap, ok := p.Detail.(*delivery.AdoptionPlan); ok {
-		printAdoptionPlan(w, ap)
+	if printSeenPlan(w, p, seen) {
 		return
 	}
 	if len(p.Declarations) > 0 {
 		_, _ = fmt.Fprintf(w, "plan: %s %s\n%s", p.Kind, p.Name, p.Declarations)
 	}
-	if p.Change.Start.Name() == "upgrade-origin" {
-		for _, name := range slices.Sorted(maps.Keys(p.Files)) {
-			_, _ = fmt.Fprintf(w, "writes: %s\n", name)
-		}
+	if core := interfaceCore(p); core != "" { // the core it would publish, as pacto_block_plan's files carry it (unified audit W27)
+		_, _ = fmt.Fprintf(w, "core schema %s:\n%s\n", core, bytes.TrimRight(p.Files[core], "\n"))
 	}
+	printPlanWrites(w, p)
 	if g := p.Grade(); g != "" {
 		_, _ = fmt.Fprintf(w, "grade: %s\n", g)
 		for _, why := range p.GradeWhy() {
@@ -880,13 +977,82 @@ func printSlots(w io.Writer, p block.Plan) {
 	}
 }
 
+// printSeenPlan prints the plan an engine drafted itself (a declare,
+// accept, environment or adoption plan), and says whether there was one.
+func printSeenPlan(w io.Writer, p block.Plan, seen *app.BlockSeen) bool {
+	switch {
+	case seen.DeclarePlan != nil && seen.DeclarePlan.Service != "" && (seen.DeclarePlan.BundleRepo != "" || seen.DeclarePlan.Unchanged != ""):
+		// only a declare plan the engine finished: one refused half way names
+		// no repository, and a half header reads as a plan (unified audit R12-34)
+		printDeclarePlan(w, seen.DeclarePlan)
+	case seen.AcceptPlan != nil:
+		printAcceptPlan(w, seen.AcceptPlan)
+	case seen.Environment != nil:
+		printPlanEnvironment(w, seen.Environment)
+	default:
+		ap, ok := p.Detail.(*delivery.AdoptionPlan)
+		if ok {
+			printAdoptionPlan(w, ap)
+		}
+		return ok
+	}
+	return true
+}
+
+// printPlanWrites prints every reference a document plan adds or removes
+// (unified audit W26) and the files an upgrade-origin plan writes.
+func printPlanWrites(w io.Writer, p block.Plan) {
+	if d, ok := p.Detail.(app.DocumentPlan); ok {
+		for _, f := range d.Diff {
+			printFieldChange(w, f)
+		}
+		for _, r := range d.Adds {
+			_, _ = fmt.Fprintf(w, "adds: %s %s at %s\n", r.Kind, r.Name, r.At)
+		}
+		for _, r := range d.Removes {
+			_, _ = fmt.Fprintf(w, "removes: %s %s at %s\n", r.Kind, r.Name, r.At)
+		}
+	}
+	if p.Change.Start.Name() == "upgrade-origin" {
+		for _, name := range slices.Sorted(maps.Keys(p.Files)) {
+			_, _ = fmt.Fprintf(w, "writes: %s\n", name)
+		}
+	}
+}
+
+// printFieldChange prints one changed field before -> after, and the gate it
+// weakens on a line of its own (unified audit R7-34).
+func printFieldChange(w io.Writer, f block.FieldChange) {
+	from, to := cmp.Or(f.From, "(not set)"), cmp.Or(f.To, "(removed)")
+	_, _ = fmt.Fprintf(w, "changes: %s: %s -> %s\n", f.Key, from, to)
+	if f.Weakens != "" {
+		_, _ = fmt.Fprintf(w, "  WEAKENS: %s\n", f.Weakens)
+	}
+}
+
+// interfaceCore is the path of the core schema an interface plan writes,
+// "" for another plan or one that writes no core.
+func interfaceCore(p block.Plan) string {
+	if p.Kind != block.KindInterface {
+		return ""
+	}
+	c, err := contract.Parse(bytes.NewReader(p.Declarations))
+	if err != nil {
+		return ""
+	}
+	if core := c.SchemaOf(contract.CoreConfiguration); p.Files[core] != nil {
+		return core
+	}
+	return ""
+}
+
 // printEditImpact prints who an edit of a published service affects, as
 // pacto_block_plan answers it in detail.impact, or why that is unknown and
 // the command that answers it (unified audit V21).
 func printEditImpact(w io.Writer, rev pactomcp.RevisionEdit) {
 	if i := rev.Impact; i != nil {
-		_, _ = fmt.Fprintf(w, "impact: %s %s -> %s: %d consumers affected (%s answer); gate %s: %s\n", i.Classification, i.OldVersion, i.NewVersion,
-			i.Affected, i.Completeness, i.Gate, i.GateReason)
+		_, _ = fmt.Fprintf(w, "impact: %s %s -> %s: %s affected (%s answer); gate %s: %s\n", i.Classification, i.OldVersion, i.NewVersion,
+			words.Count(i.Affected, "consumer", "consumers"), i.Completeness, i.Gate, i.GateReason)
 		for _, l := range i.Limitations {
 			_, _ = fmt.Fprintf(w, "  limitation %s\n", l)
 		}
@@ -918,6 +1084,9 @@ func printNotes(w io.Writer, notes []block.Note) {
 		}
 		if n.Command != "" {
 			_, _ = fmt.Fprintf(w, "  run: %s\n", n.Command)
+		}
+		if a := refusal.AgentStep(n.Command); a != "" {
+			_, _ = fmt.Fprintf(w, "  an agent: %s\n", a)
 		}
 	}
 }
@@ -986,7 +1155,7 @@ one and names that command.`,
   # Accept the acceptance draft an agent wrote for a workload
   pacto block publish service --start workload:invoices --registry ghcr.io/acme --from-draft draft-3
 
-  # Claim the external system stripe for team-platform
+  # Take ownership of the external system stripe for team-platform
   pacto block publish service --start external:stripe --owner team-platform --registry ghcr.io/acme
 
   # Accept every proposed range of reports, as the plan you reviewed
@@ -1029,7 +1198,7 @@ one and names that command.`,
 	f.StringVar(&a.adopt.kind, "kind", "", "with adoption/<name>: the kind of the object, as the plan named it")
 	f.StringVar(&a.adopt.step, "step", "", "with adoption/<name>: the step, as the plan named it")
 	f.BoolVar(&approval.Agent, "draft", false, "write a draft a person accepts later, without a person's login, kept pending under --registry: signed only by --sign-key or an ambient OIDC token when one is set")
-	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft, the person the draft is written for")
+	f.StringVar(&approval.OnBehalfOf, "on-behalf-of", "", "with --draft or a --sign-key, the person the draft is written for: required, as pacto_block_publish requires on_behalf_of (a key names no person, so what it signs is a draft for them)")
 	return cmd
 }
 
@@ -1050,7 +1219,7 @@ func (a *blockArgs) publish(cmd *cobra.Command, svc *app.Service, v *viper.Viper
 	ctx, k := app.WithBlockCaller(cmd.Context(), bc), d.blockKernel(svc)
 	if p.IntentDigest == "" {
 		if p, err = k.PlanChange(ctx, p.Change); err != nil {
-			return printBlockPlan(cmd, v, a.output, p, bc.Seen, err)
+			return printBlockPlan(cmd, v, a.output, p, bc.Seen, refusal.Next{}, err)
 		}
 		if dp := bc.Seen.DeclarePlan; !blockJSON(v, a.output) && (dp == nil || dp.Unchanged == "") {
 			printEnginePlan(cmd.OutOrStdout(), p, bc.Seen)
@@ -1061,16 +1230,21 @@ func (a *blockArgs) publish(cmd *cobra.Command, svc *app.Service, v *viper.Viper
 		r, err = k.Publish(ctx, p, approval)
 		auditChangeSet(ctx, p, r, approval, err, blockJSON(v, a.output) || v.GetBool("verbose"))
 	}
+	if held := (*block.HeldForPerson)(nil); errors.As(err, &held) {
+		// held for a person as pacto_block_publish holds it: a pending
+		// draft, never a tag (unified audit R9-14)
+		return printBlockHeld(cmd, v, a.output, held, a.keptHeld(cmd.Context(), held.Plan, approval.OnBehalfOf), refusal.PersonPublishCommand)
+	}
 	if err == nil {
 		err = a.afterPublish(cmd.Context(), pr, bc, r)
 	}
-	return printBlockPublished(cmd, v, a.output, r, bc.Seen, a.keptAfter(cmd.Context(), p, r, err), err)
+	return printBlockPublished(cmd, v, a.output, r, bc.Seen, a.keptAfter(cmd.Context(), p, r, err, approval.OnBehalfOf), err)
 }
 
 // keptAfter is what stays pending once publishing p wrote r: nothing unless
 // r is a draft, the --pending draft again when a key or a token drafted it
 // once more, else p as a new draft.
-func (a *blockArgs) keptAfter(ctx context.Context, p block.Plan, r block.Ref, err error) pendingKept {
+func (a *blockArgs) keptAfter(ctx context.Context, p block.Plan, r block.Ref, err error, onBehalfOf string) pendingKept {
 	registry := cmp.Or(a.req.Registry, p.Change.Registry)
 	switch {
 	case err != nil || !strings.HasPrefix(r.Version, publish.DraftPrefix):
@@ -1078,7 +1252,35 @@ func (a *blockArgs) keptAfter(ctx context.Context, p block.Plan, r block.Ref, er
 	case a.pending != nil:
 		return pendingKept{Drafts: []blockdraft.Draft{*a.pending}, Command: blockdraft.AcceptCommand(registry, *a.pending)}
 	}
-	return keepPending(ctx, registry, []block.Plan{p}, "", "")
+	return keepPending(ctx, registry, []block.Plan{p}, "", "", onBehalfOf)
+}
+
+// keptHeld keeps plan p, held for a person, as a new pending draft: only
+// --draft is held, and it never comes from --pending (errPendingAndDraft).
+func (a *blockArgs) keptHeld(ctx context.Context, p block.Plan, onBehalfOf string) pendingKept {
+	return keepPending(ctx, cmp.Or(a.req.Registry, p.Change.Registry), []block.Plan{p}, "", "", onBehalfOf)
+}
+
+// printBlockHeld prints an agent's publish the kernel held for a person:
+// nothing written but the pending draft, and the one command a person
+// publishes it with (else files, the command over the plan files). It
+// exits 0 when the draft was kept, as the MCP answer reports written.
+func printBlockHeld(cmd *cobra.Command, v *viper.Viper, output string, held *block.HeldForPerson, kept pendingKept, files string) error {
+	var err error
+	if kept.Command == "" {
+		err = held
+	}
+	if blockJSON(v, output) {
+		return printJSONExit(cmd, struct {
+			Written     bool           `json:"written"`
+			NeedsPerson []refusal.Code `json:"needsPerson"`
+			Pending     []string       `json:"pending,omitempty"`
+			Accept      string         `json:"acceptCommand,omitempty"`
+			Unstored    string         `json:"pendingUnstored,omitempty"`
+		}{kept.Command != "", held.Plan.NeedsPerson, kept.ids(), kept.Command, kept.Unstored}, err)
+	}
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "held for a person: nothing is published, only a person publishes this plan (%s)\n%s\n", held.Plan.NeedsPerson[0], kept.next(files))
+	return err
 }
 
 // auditChangeSet writes the audit record of a publish that names a change
@@ -1127,7 +1329,7 @@ func (a *blockArgs) publishSet(cmd *cobra.Command, svc *app.Service, v *viper.Vi
 	}
 	var kept pendingKept
 	if tagged := block.DraftTagged(steps, publish.DraftPrefix); !slices.ContainsFunc(tagged, func(s block.PublishStep) bool { return s.Status != block.StepDrafted }) {
-		kept = keepPending(cmd.Context(), cmp.Or(a.req.Registry, plans[0].Change.Registry), plans, "", "")
+		kept = keepPending(cmd.Context(), cmp.Or(a.req.Registry, plans[0].Change.Registry), plans, "", "", approval.OnBehalfOf)
 	}
 	return printPublishSet(cmd, v, a.output, approval.ChangeSet, "", steps, kept)
 }
@@ -1138,7 +1340,7 @@ func printPublishSet(cmd *cobra.Command, v *viper.Viper, output, changeSet, expi
 	var err error
 	steps = block.DraftTagged(steps, publish.DraftPrefix)
 	if i := slices.IndexFunc(steps, func(s block.PublishStep) bool { return s.Status == block.StepFailed }); i >= 0 {
-		err = fmt.Errorf("%s/%s failed: %s: retry with --change-set %s --resume-from %d", steps[i].Kind, steps[i].Name, steps[i].Error, changeSet, i)
+		err = errors.New(block.FailedStepNext(steps, i, "", fmt.Sprintf("retry with --change-set %s --resume-from %d", changeSet, i)))
 	}
 	if blockJSON(v, output) {
 		return printJSONExit(cmd, struct {

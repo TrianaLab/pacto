@@ -31,7 +31,7 @@ type OfferingResource struct {
 	Name            string      `json:"name"`
 	Ready           string      `json:"ready" enum:"true,false,unknown" doc:"Its Ready condition; unknown when it reports none"`
 	Consumers       []EntityRef `json:"consumers,omitempty" doc:"The services whose workloads reference one of its connection Secrets in their pod spec"`
-	HiddenConsumers int         `json:"hiddenConsumers,omitempty" doc:"Consumers the caller's permissions hide; never named"`
+	HiddenConsumers int         `json:"hiddenConsumers" doc:"Consumers the caller's permissions hide; never named"`
 	Provenance      string      `json:"provenance" enum:"observed"`
 	ObservedAt      *time.Time  `json:"observedAt,omitempty" doc:"When the source last read it"`
 }
@@ -43,7 +43,7 @@ type OfferingResourcesPreview struct {
 	Count     int                `json:"count"`
 	Truncated bool               `json:"truncated"`
 	Items     []OfferingResource `json:"items"`
-	Hidden    int                `json:"hidden,omitempty" doc:"Resources in namespaces or clusters the caller may not read; never named"`
+	Hidden    int                `json:"hidden" doc:"Resources in namespaces or clusters the caller may not read; never named"`
 	// Completeness is partial when a reader kept only some of the resources
 	// it found, so a missing one is unknown, never absent.
 	Completeness Completeness `json:"completeness" enum:"complete,partial"`

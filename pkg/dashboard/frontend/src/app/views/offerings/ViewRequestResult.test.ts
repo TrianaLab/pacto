@@ -23,7 +23,7 @@ describe('the request page', () => {
   });
   it('a route whose environments each set a host says each one', async () => {
     svcEnvs = ['test', 'prod'];
-    routes.mockResolvedValueOnce([{ gateway: 'edge-gateway', route: 'web', iface: 'api', host: 'webhooks.apps.example.io', byEnv: { prod: 'webhooks.prod.apps.example.io' } }]);
+    routes.mockResolvedValueOnce([{ gateway: 'edge-gateway', route: 'web', iface: 'api', host: 'webhooks.apps.example.io', byEnv: { test: 'webhooks.apps.example.io', prod: 'webhooks.prod.apps.example.io' } }]);
     boxes.mockResolvedValue([{ name: 'web', ref: 'r', offering: 'http-route', uses: [], gateway: 'edge-gateway', values: { host: 'webhooks.apps.example.io', path: '/', gateway: 'edge-gateway' } }]);
     try { expect(await page('http-route')).toMatch(/^web answers at https:\/\/webhooks\.apps\.example\.io\/ in test and https:\/\/webhooks\.prod\.apps\.example\.io\/ in prod through edge-gateway\./); } finally { svcEnvs = ['prod']; }
   });
@@ -44,7 +44,7 @@ describe('a request that is creating', () => {
     // cold test 12 C13: published and delivered nowhere yet, it waits at Approved, never at Creating
     expect(el.querySelector('.ph-verdict')?.textContent).toMatch(/payments-webhooks 1\.9\.0: .*approved into an environment and delivered/);
     expect(el.querySelector('[data-rq-at]')!.getAttribute('data-rq-at')).toBe('Approved');
-    expect(el.querySelector('.rq-facts')?.textContent).toContain("version 1.9.0 of payments-webhooks's contract");
+    expect(el.querySelector('.rq-facts')?.textContent).toContain("version 1.9.0 of payments-webhooks' contract");
     expect(el.querySelector('[data-rq-name]')!.classList.contains('mono')).toBe(false);
     expect(el.querySelector('[data-rq-secret]'), 'a backup produces no connection Secret').toBeNull();
     unmount(c); el.remove();

@@ -22,6 +22,7 @@ const conformanceDir = "../block/testdata"
 // test that pins it there; the parameters gate and the kernel never see
 // them.
 var planElsewhere = map[string]string{
+	"host held on the cluster":                                 "TestGateRefusesHostHeldOnTheSameCluster; internal/app TestServiceEditRefusesOneHostInTwoEnvironments; examples/demo TestEveryClusterServesAHostOnce, TestADraftsOwnPreviewNeverHoldsItsHost",
 	"attachment not accepted":                                  "pkg/block TestAttach; internal/app TestServiceAttach",
 	"route through an unknown gateway":                         "pkg/block TestRouteGatewayRefusals; cmd/seedregistry TestSeedServesTheStarterCatalog",
 	"a connection env name the offering does not give":         "pkg/validation TestCheckConnectionEnv",
@@ -37,6 +38,7 @@ var planElsewhere = map[string]string{
 	"offering without producer":                                "pkg/block TestOfferingWithoutProducerAtPublish",
 	"producer not found":                                       "pkg/block TestProducerNotFound",
 	"producer version missing":                                 "pkg/block TestProducerVersionMissing",
+	"schema file missing":                                      "pkg/block TestMissingSchemaFileIsNoOutage",
 	"name taken":                                               "pkg/block TestNameTakenByAnotherBlock",
 	"name invalid":                                             "pkg/block TestNameInvalidReplacesTemplateName",
 	"slot required":                                            "pkg/block TestResolveSlots",

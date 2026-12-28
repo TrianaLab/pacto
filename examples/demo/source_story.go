@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/diff"
@@ -80,6 +81,7 @@ const storyAuditRegistry = "demo.pacto.local/"
 // storyWorld replays the story's requests. done counts the requests run.
 type storyWorld struct {
 	done     int
+	writes   int // the writes a person or an agent recorded in the tab under a tag of their own (wrote)
 	boot     time.Time
 	last     time.Time    // the newest record's time
 	src      *EmbedSource // the published bundles: baselines and offerings
@@ -94,7 +96,7 @@ type storyWorld struct {
 // newStoryWorld is the world before any request: the story starts at boot.
 func newStoryWorld(boot time.Time, src, inputs *EmbedSource, fold *demoFolder, audit *demoAuditStore, d *demoDelivery) *storyWorld {
 	w := &storyWorld{boot: boot, src: src, inputs: inputs, fold: fold, audit: audit, delivery: d}
-	w.kernel = block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: storyPlanner{w}}})
+	w.kernel = block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: storyPlanner{w}}, Signer: demoKernelSigner})
 	d.decided, d.proposed = w.decided, w.dataAsked
 	return w
 }
@@ -238,38 +240,119 @@ func (w *storyWorld) recordAs(actor, service, tag, kind, action, subject, code s
 	return d, w.audit.append(storyAuditRegistry+service, tag, d, verdict)
 }
 
-// personPublished records who's publish of rev in the Audit log: "alice
-// published payments-service 2.2.1", by the digest the dashboard's See in
-// Audit log asks for. A world with no story (a generated fleet) records
-// nothing.
+// demoWrite is what one write did, as its Audit log record names it (R10-09, RC33): who did action to the exact object, at
+// the revision the write answered (its version and digest), in the environment it names, if any.
+type demoWrite struct {
+	who, object, version, digest, action, env string
+	// repo is the repository under the story's registry the record is tagged in; empty is the object's own, where a
+	// publish is tagged by its version
+	repo string
+	kind string
+}
+
+// wrote is the one record every write the tab serves leaves in the Audit log (R10-09, RC33): a publish, a draft sent,
+// an exception, a retire, a claim. It names the exact object and the revision the write answered, by the digest the
+// dashboard's "See in Audit log" asks for (objectAuditHref). A digest already recorded records nothing, so a write the
+// tab records twice reads once. A world with no story (a generated fleet) records nothing.
+func (w *storyWorld) wrote(e demoWrite) error {
+	if w == nil {
+		return nil
+	}
+	if _, done := w.audit.verdicts[e.digest]; done && e.digest != "" {
+		return nil
+	}
+	repo, tag := storyAuditRegistry+cmp.Or(e.repo, e.object), e.version
+	if e.repo != "" || e.action != "published" {
+		w.writes++ // a tag per write, so a later record never replaces an earlier one
+		tag = cmp.Or(e.version, "0.0.0") + "-" + strings.Fields(e.action)[0] + "-" + strconv.Itoa(w.writes)
+	}
+	d := auditDemoDesc(repo, tag, cmp.Or(e.kind, auditContract), e.action, e.who, e.object, "", w.stamp(writeNow()))
+	if e.digest != "" {
+		d.Digest = e.digest
+	}
+	if e.env != "" {
+		d.Annotations[ociindex.AnnEnvironment] = e.env
+	}
+	return w.audit.append(repo, tag, d, auditlog.VerdictVerified)
+}
+
+// personPublished records who's publish of rev in the Audit log: "alice published payments-service 2.3.0", by the digest
+// the dashboard's See in Audit log asks for.
 func (w *storyWorld) personPublished(who string, rev fleet.RawRevision) error {
 	if w == nil || rev.Bundle == nil || rev.Bundle.Contract == nil {
 		return nil
 	}
-	svc, v := rev.Bundle.Contract.Service.Name, rev.Bundle.Contract.Service.Version
-	d := auditDemoDesc(storyAuditRegistry+svc, v, auditContract, "published", who, svc, "", w.stamp(writeNow()))
-	d.Digest = rev.Digest
-	return w.audit.append(storyAuditRegistry+svc, v, d, auditlog.VerdictVerified)
+	c := rev.Bundle.Contract.Service
+	return w.wrote(demoWrite{who: who, object: c.Name, version: c.Version, digest: rev.Digest, action: "published"})
 }
 
-// personRetired records in the Audit log that who retired service's
-// version: "alice retired refund-notifier 0.1.0", or "alice removed
-// refund-notifier 0.1.0" when it was the last version, the word the Remove
-// service dialog uses (kit/del.ts, cold test 5 M10). The record goes in a
-// repository of the service's retirements, tagged by the version, as a
-// decision does: under the version's own tag it would replace the publish
-// record, and the Audit log's index, which already read that tag, would
-// never see it.
-func (w *storyWorld) personRetired(who, service, version string, last bool) error {
+// wroteBlock records a publish the fleet does not fold as a revision (a ladder, a gate, a golden path, an offering edit,
+// the settings), a draft a person or an agent sent, an exception and a retire, through wrote: the object its reference
+// names, at the version and digest the write answered. A reference with no digest gets the record's, so the result's
+// link opens the record (R10-09: "See in Audit log" opened a digest the log did not know).
+func (w *storyWorld) wroteBlock(who string, p block.Plan, ref block.Ref, draft bool) (block.Ref, error) {
+	if w == nil {
+		return ref, nil
+	}
+	e := demoWrite{who: who, object: cmp.Or(path.Base(ref.Repo), p.Name), version: ref.Version, action: "published"}
+	switch {
+	case draft && person(who):
+		e.action = "saved a draft of"
+	case draft:
+		e.action = "proposed"
+	case p.Change.Action == block.ActionRetire || p.Change.Action == block.ActionDelete:
+		e.object, e.version, e.action, e.repo = p.Change.Name, p.Change.Version, "retired", "retired/"+p.Change.Name
+		if !slices.Contains(auditServices(w.fold.cur.Load()), p.Change.Name) {
+			e.action = "removed" // the last version's retire removed the service, the word the Remove service dialog uses
+		}
+	}
+	if r := acceptanceOf(p); r != nil && !draft {
+		e.object, e.repo = r.Service, "accepted/"+r.Service
+		e.version, e.action = excepted(r, p.Covers)
+	}
+	if ref.Digest == "" {
+		ref.Digest = auditDemoDigest(ref.Repo + ":" + ref.Version + "#" + e.action)
+	}
+	e.digest = ref.Digest
+	return ref, w.wrote(e)
+}
+
+// wroteDraft records a draft asked of another team, or withdrawn, through wrote: about the object it changes, by the
+// draft's own id, so each ask reads once.
+func (w *storyWorld) wroteDraft(d blockdraft.Draft, who, action string) error {
 	if w == nil {
 		return nil
 	}
-	action := "retired"
-	if last {
-		action = "removed"
+	return w.wrote(demoWrite{who: who, object: cmp.Or(d.Name, string(d.Kind)), version: d.Change.Version, digest: auditDemoDigest("draft " + d.ID + "#" + action), action: action, repo: "drafts/" + cmp.Or(d.Name, string(d.Kind))})
+}
+
+// acceptanceOf is the acceptance record an exception's plan declares, nil for any other plan.
+func acceptanceOf(p block.Plan) *delivery.AcceptanceRecord {
+	if p.Change.Edit == nil || p.Change.Edit.Vulnerability == nil {
+		return nil
 	}
-	path := storyAuditRegistry + "retired/" + service
-	return w.audit.append(path, version, auditDemoDesc(path, version, auditContract, action, who, service, "", w.stamp(writeNow())), auditlog.VerdictVerified)
+	var r delivery.AcceptanceRecord
+	if json.Unmarshal(p.Declarations, &r) != nil || r.Vulnerability == nil {
+		return nil
+	}
+	return &r
+}
+
+// excepted is the revision an exception record excepts and its words: the revisions its plan covers (block.Plan.Covers,
+// R16-09), the scope its review named, the first one the entry's version (R10-09: never the newest version the record is
+// attached to).
+func excepted(r *delivery.AcceptanceRecord, covers []string) (string, string) {
+	v := r.Vulnerability
+	on := cmp.Or(strings.Join(covers, ", "), r.Version)
+	first, _, _ := strings.Cut(on, ", ")
+	if v.Withdrawn {
+		return first, "withdrew the exception for " + v.ID + " on " + on
+	}
+	until := v.Until
+	if t, err := time.Parse(time.DateOnly, v.Until); err == nil {
+		until = t.Format(time.DateOnly)
+	}
+	return first, "accepted " + v.ID + " on " + on + " until " + until
 }
 
 // request1 is the agent's proposal of payments-api 5.0.0 and the kernel's
@@ -346,7 +429,7 @@ func (w *storyWorld) request2(ctx context.Context) error {
 	to := delivery.Revision{Digest: rev.Digest, ContractRef: rev.ResolvedRef, Bundle: rev.Bundle}
 	st := d.stage(storyLadder[0], "payments-api")
 	// The registry watch reads the new version and judges its publisher.
-	st.Status.Published = append(st.Status.Published, rev.Digest)
+	delivery.Publish(&st.Status, rev.Digest)
 	d.judge(st, stamp(d.clock()))
 	spec := delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments-api", Facet: delivery.FacetPointer,
 		Reason: "payments-api 4.3.0 was published", Params: delivery.Params{From: st.Status.Pointer, To: rev.Digest}, Actor: delivery.Actor{User: story.Promoter.User}}
@@ -532,18 +615,20 @@ func (w *storyWorld) publish(ctx context.Context, service, version, actor string
 		return rev, err
 	}
 	_, err := w.recordAs(actor, service, version+"-signed", auditSignature, "signed", digest, "", w.stamp(now), verdict)
+	// the publish leaves its run record, as pacto publish writes it (Metrics count it from the next read)
+	w.delivery.keepPublish(publishRun(service, w.baseline(service, version), version, digest, now))
 	return rev, err
 }
 
 // raise admits spec on st as the promoter admits an operation: the actor's
 // class, the principal an agent names (behalf), the plan delivery.PlanFor
-// makes over in, then held, refused or carried out. A carried out change
-// concludes at once. The caller holds the lock.
+// makes over in, then held, refused or carried out (admit). The caller holds
+// the lock.
 func (d *demoDelivery) raise(st *delivery.StageObject, spec delivery.OperationSpec, behalf string, in delivery.PlanInput) (*delivery.OperationObject, error) {
 	if behalf != "" {
 		spec.OnBehalfOf = &delivery.Principal{User: behalf}
 	}
-	class, by := story.Policy.ClassifyBy(delivery.Identity{User: spec.Actor.User})
+	class, _ := story.Policy.ClassifyBy(delivery.Identity{User: spec.Actor.User})
 	if code, why := delivery.AdmitPrincipal(spec, class, story.Policy); code != "" {
 		return nil, fmt.Errorf("%s: %s", code, why)
 	}
@@ -551,24 +636,10 @@ func (d *demoDelivery) raise(st *delivery.StageObject, spec delivery.OperationSp
 	in.Spec, in.Stage, in.Status, in.Namespace, in.Class = spec, st.Spec, st.Status, st.Metadata.Namespace, class
 	p := delivery.PlanFor(context.Background(), in)
 	d.n++
-	t := d.clock()
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: st.Metadata.Namespace, UID: fmt.Sprintf("op-%d", d.n),
-		Name: fmt.Sprintf("%s-%s-%d", spec.Stage, strings.TrimPrefix(spec.Type, "delivery.pacto.trianalab.io/"), d.n), CreationTimestamp: stamp(t)}, Spec: spec}
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = class, by
-	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted = &p, p.Verdicts, stamp(t)
-	d.ops = append(d.ops, o)
-	switch p.Predicted {
-	case delivery.PredictRejected:
+	o := d.admit(st, spec, p, delivery.ObjectMeta{Namespace: st.Metadata.Namespace, UID: fmt.Sprintf("op-%d", d.n),
+		Name: fmt.Sprintf("%s-%s-%d", spec.Stage, strings.TrimPrefix(spec.Type, "delivery.pacto.trianalab.io/"), d.n)}, d.clock())
+	if p.Predicted == delivery.PredictRejected {
 		return nil, fmt.Errorf("%s in %s was rejected: %s", spec.Type, st.Metadata.Namespace, strings.Join(p.Conflicts, "; "))
-	case delivery.PredictHeld, delivery.PredictWaits:
-		o.Status.Phase, o.Status.Question, o.Status.Times.Held = delivery.PhaseHeld, p.Question, stamp(t)
-	default:
-		o.Status.Phase, o.Status.Times.Started, o.Status.Applied, o.Status.Times.Applied = delivery.PhaseRunning, stamp(t), true, stamp(t)
-		if spec.Facet == delivery.FacetPointer {
-			o.Status.Pointer = delivery.PointerChange{Before: st.Status.Pointer, After: spec.Params.To}
-			st.Status.Pointer, st.Status.LastOp = spec.Params.To, o.Metadata.UID
-		}
-		d.conclude(o, delivery.Succeeded, delivery.Verified)
 	}
 	return o, nil
 }
@@ -585,9 +656,12 @@ type demoFolder struct {
 	// ready is what the provider reported since the tab loaded: the
 	// resources a person's request created (provisioned)
 	ready []fleet.RawProvisioning
-	// runs is the revision a Stage delivered a published version to, by
-	// "<environment>/<service>": its workloads run it (delivered)
-	runs map[string]string
+	// reports are the provider's reports since the tab loaded, oldest first:
+	// each says an environment's workloads of a service now run a revision
+	// (delivered). The tab keeps no status of its own: pkg/facts
+	// status.perEnv derives published, approved, delivered and observed from
+	// the registry, the Stages and the targets these reports move.
+	reports []providerReport
 	// asked are the requests a person published, by service (ask); staged
 	// says a service ships through Stages, so its requests turn Ready as the
 	// promoter delivers them (readyIn); nil stages nothing
@@ -595,10 +669,33 @@ type demoFolder struct {
 	staged func(service string) bool
 	// replaying says boot.js is replaying the browser's writes into this engine (previewWait)
 	replaying func() bool
+	// excepted are the vulnerability exceptions a person published or
+	// withdrew in the tab, oldest first (source_exception.go)
+	excepted []tabException
+	// batching holds every fold until batch ends, which folds once: the
+	// story's boot publishes many revisions, and a grown fleet (?scale=) is
+	// rebuilt whole by each fold (R13-12: the engine ran out of memory)
+	batching, folded bool
+}
+
+// batch runs f with every fold it asks for held, then folds once if any was asked.
+func (f *demoFolder) batch(run func() error) error {
+	f.batching = true
+	err := run()
+	f.batching = false
+	if err == nil && f.folded {
+		f.folded = false
+		err = f.fold()
+	}
+	return err
 }
 
 func (f *demoFolder) fold() error {
-	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.runs, append(slices.Clone(f.story), f.claims...)...)
+	if f.batching {
+		f.folded = true
+		return nil
+	}
+	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.running(), f.excepted, append(slices.Clone(f.story), f.claims...)...)
 	if err != nil {
 		return err
 	}
@@ -614,15 +711,25 @@ func (f *demoFolder) claimed(claims []fleet.RawRevision) error {
 	return f.fold()
 }
 
-// delivered refolds with the Stage of service in env running the revision
-// ref names, which the promoter just moved it to.
+// providerReport is one provider event: env's workloads of service run ref.
+type providerReport struct{ Env, Service, Ref string }
+
+// delivered refolds with the provider's report that the Stage of service in
+// env runs the revision ref names, which the promoter just moved it to.
 func (f *demoFolder) delivered(env, service, ref string) error {
-	if f.runs == nil {
-		f.runs = map[string]string{}
-	}
-	f.runs[env+"/"+service] = ref
+	f.reports = append(f.reports, providerReport{env, service, ref})
 	f.readyIn(env, service, ref, time.Now().UTC())
 	return f.fold()
+}
+
+// running is what each environment's workloads run, by
+// "<environment>/<service>": as a target reports, the newest report wins.
+func (f *demoFolder) running() map[string]string {
+	out := map[string]string{}
+	for _, r := range f.reports {
+		out[r.Env+"/"+r.Service] = r.Ref
+	}
+	return out
 }
 
 // retire drops the revision of service at version the tab published (a
@@ -631,11 +738,21 @@ func (f *demoFolder) delivered(env, service, ref string) error {
 // what it published.
 func (f *demoFolder) retire(service, version string) bool {
 	n := len(f.story)
+	gone := map[string]bool{}
 	f.story = slices.DeleteFunc(f.story, func(r fleet.RawRevision) bool {
 		c := r.Bundle.Contract
-		return c.Service.Name == service && c.Service.Version == version
+		if c.Service.Name != service || c.Service.Version != version {
+			return false
+		}
+		gone[r.ResolvedRef] = true
+		return true
 	})
-	return len(f.story) < n
+	if len(f.story) == n {
+		return false
+	}
+	// a retired revision runs nowhere: the provider's reports of it go with it
+	f.reports = slices.DeleteFunc(f.reports, func(r providerReport) bool { return gone[r.Ref] })
+	return true
 }
 
 // publish refolds with one more published revision.

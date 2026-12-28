@@ -6,6 +6,8 @@
  * as (their class and the published team rule).
  */
 import type { DeliveryCaller, Session } from './api.ts';
+import { samePerson } from './format.ts';
+import { teamKey } from './team.ts';
 
 export const session = $state<{
   data: Session | null;
@@ -15,7 +17,6 @@ export const session = $state<{
 }>({ data: null, caller: null, error: null, loaded: false });
 
 /** How to get a Kubernetes token to sign in with. */
-export const TOKEN_DOCS = 'https://pacto.run/latest/integrations/kubernetes/dashboard-authentication/#token-sign-in';
 
 /**
  * signIn sends the person to sign in and back to `hash`; fresh makes them log
@@ -42,25 +43,18 @@ export function loginUrl(hash: string, fresh = false): string {
 
 /**
  * Who acts, as every label reads it: the display name, whether it is an agent
- * and the teams its groups name ('team-payments' and 'payments' are team
- * payments). An agent is what delivery classifies as one, or a Kubernetes
- * service account or a member of pacto:agents when delivery is not served.
+ * and their teams. RC38: the teams and the agent class are the server's one
+ * person.self record (GET /api/session self, pkg/dashboard personSelf), the
+ * caller every permission is decided for and the teams /api/me names; the
+ * client derives none of it from the session's groups.
  */
 export type Actor = { name: string; agent: boolean; teams: string[] };
-// A group of Pacto's own (pacto-viewers, pacto:agents) names a role, never a team.
-const ROLE_GROUP = /^pacto[-:]/;
-export function actorOf(s: Session | null, c: DeliveryCaller | null = null): Actor {
-  const groups = s?.groups ?? [];
-  const agent = c ? c.class === 'agent' : !!s?.user?.startsWith('system:serviceaccount:') || groups.includes('pacto:agents');
-  const teams = [...new Set(groups.filter((g) => !g.includes(':') && !ROLE_GROUP.test(g)).map((g) => g.replace(/^team-/, '')))];
-  return { name: s?.name || s?.user || '', agent, teams };
-}
-export const actor = (): Actor => actorOf(session.data, session.caller);
+export const actor = (): Actor => ({ name: session.data?.name || session.data?.user || '', agent: !!session.data?.self?.agent, teams: session.data?.self?.teams ?? [] });
 // whoSaid writes an identity in full beside the person signed in (cold test 11 m11: alice@northwind.example read as the
 // signed-in alice@example.com): '(you)' when it is them, '(not you)' when only its name before the @ matches theirs
 export function whoSaidOf(id: string, me: string): string {
   if (!id || !me) return id;
-  if (id.toLowerCase() === me.toLowerCase()) return `${id} (you)`;
+  if (samePerson(id, me)) return `${id} (you)`;
   const local = (x: string) => x.toLowerCase().split('@')[0];
   return id.includes('@') && local(id) === local(me) ? `${id} (not you)` : id;
 }
@@ -70,52 +64,19 @@ export const whoSaid = (id: string): string => whoSaidOf(id, session.data?.user 
  * catalog and settings): a person on team platform changes them. */
 export const PLATFORM = 'platform';
 
-/**
- * Whether who acts may change or remove what owner owns. An agent never may: it proposes and a person publishes. A
- * person may when their groups name the owner team. Only a shared dashboard tells people apart: a local dashboard (and a
- * session not read yet) acts as the one person running it, who may change everything, and the server refuses the rest.
- */
-export function canChangeOf(s: Session | null, c: DeliveryCaller | null, owner: string): boolean {
-  const a = actorOf(s, c);
-  if (a.agent) return false;
-  if (s?.mode !== 'shared') return true;
-  return a.teams.includes(owner.replace(/^team-/, ''));
-}
-// Until the session answers, who acts is unknown and counts as restricted (unified audit round 1, U02): a page never
-// offers a change, a draft or a decision it may take back once the identity loads.
-export const canChange = (owner: string): boolean => session.loaded && canChangeOf(session.data, session.caller, owner);
+/** What who acts may do with what one team owns, in words: the server's answer (pkg/facts MayOf, person.may), which
+ * kit/acting.ts accessNow reads. why is '' for change; who names the team that may. */
+export type Access = { may: 'loading' | 'change' | 'propose' | 'view'; why: string; who: string };
+// the dashboard's words for what a flow publishes, as the block kind it publishes (words only: who owns a kind is the server's)
+const BLOCK_KIND: Record<string, string> = { 'golden path': 'golden-path', environment: 'ladder', gate: 'policy', cluster: 'cluster-member', xrd: 'offering', canvas: 'service', 'external system': 'service' };
+// ownerOfKind (R11-16, RC02): the team that reviews and publishes a change of kind, the server's one rule (pkg/dashboard
+// block_drafts.go draftOwner, served as the session's kindOwners): a service's change, the owner it names; every other
+// kind, the kind's owner, whatever team the change names as the block's own (an offering team storage runs is published
+// by the platform); '' when the session has not answered, which kit/acting answers by its no-owner rule.
+// owner.kinds.test.ts runs it on the fixture TestSessionKindOwners writes from the session and the drafts listing.
+export const ownerOfKind = (kind: string, owner = ''): string => { const k = BLOCK_KIND[kind] ?? kind; return teamKey((k === 'service' ? owner : session.data?.kindOwners?.[k]) || ''); };
 
-/**
- * The one permission check (unified audit round 1, U02, RC02): what who acts may do with what owner owns, and why, read
- * by every permission-dependent sentence, action and to-do count.
- *   change   they change it themselves
- *   propose  their change goes to the owner as a draft the owner reviews (an agent, or a person on another team)
- *   view     they read it and change nothing: a signed-in person on no team of a shared dashboard, or anyone while the
- *            session has not answered yet
- * why is '' for change; else one sentence a disabled control shows beside it. who names the team that may.
- */
-export type Access = { may: 'change' | 'propose' | 'view'; why: string; who: string };
-export function accessOf(s: Session | null, c: DeliveryCaller | null, owner: string, loaded = true): Access {
-  const who = owner.replace(/^team-/, '');
-  if (!loaded) return { may: 'view', why: 'Pacto is still reading who you are.', who };
-  if (canChangeOf(s, c, owner)) return { may: 'change', why: '', who };
-  const a = actorOf(s, c);
-  if (!a.agent && !a.teams.length) return { may: 'view', why: `You have view-only access. Team ${who} changes it: ask them.`, who };
-  return { may: 'propose', why: a.agent ? 'Agents propose changes; a person publishes them.' : `Only team ${who} changes it: your change goes to them as a draft they review.`, who };
-}
-export const access = (owner: string): Access => accessOf(session.data, session.caller, owner, session.loaded);
-/** viewOnly: who acts may change nothing anywhere (the shell's one "You have view-only access" line, the to-do counts). */
-export const viewOnlyOf = (s: Session | null, c: DeliveryCaller | null, loaded = true): boolean => accessOf(s, c, '\u0000', loaded).may === 'view';
-export const viewOnly = (): boolean => viewOnlyOf(session.data, session.caller, session.loaded);
-/**
- * Why who acts may not change what owner owns, in words, '' when they may (builder round 10 C23): the one ownership rule
- * every control reads, so a control the person cannot use is disabled with this reason or becomes a request.
- */
-export function changeBlockedOf(s: Session | null, c: DeliveryCaller | null, owner: string, what = 'it', loaded = true): string {
-  const a = accessOf(s, c, owner, loaded);
-  if (a.may === 'change') return '';
-  if (a.may === 'view') return a.why.replace(/changes it: ask them/, `changes ${what}: ask them`);
-  if (actorOf(s, c).agent) return `Agents propose ${what === 'it' ? 'changes' : `changes to ${what}`}; a person publishes them.`;
-  return `Only team ${a.who} changes ${what}.`;
-}
-export const changeBlocked = (owner: string, what?: string): string => changeBlockedOf(session.data, session.caller, owner, what, session.loaded);
+// draftAuthors: who proposed each draft a listing named (id → author, filled by lib/api.ts blockDrafts), the one place
+// kit/acting.ts reads a Withdraw's author from when its control names none (R12-10, RC02: a draft is withdrawn by its
+// author, never by its object's owning team)
+export const draftAuthors = new Map<string, string>();

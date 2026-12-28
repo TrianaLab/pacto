@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ArtifactType is the pack manifest's artifactType and its one layer's
@@ -110,7 +111,7 @@ func (e Entry) Digest() string {
 func Decode(b []byte) (Pack, error) {
 	var p Pack
 	if len(b) > MaxBytes {
-		return p, fmt.Errorf("the pack is %d bytes; a pack holds at most %d", len(b), MaxBytes)
+		return p, fmt.Errorf("the pack is %s; a pack holds at most %d", words.Count(len(b), "byte", "bytes"), MaxBytes)
 	}
 	if err := strictjson.Unmarshal(b, &p); err != nil {
 		return Pack{}, fmt.Errorf("reading the pack: %w", err)
@@ -128,7 +129,7 @@ func (p Pack) Validate() error {
 	case !isVersion(p.Version):
 		return fmt.Errorf("pack version %q is no semantic version", p.Version)
 	case len(p.Entries) == 0 || len(p.Entries) > MaxEntries:
-		return fmt.Errorf("the pack lists %d entries; a pack lists 1 to %d", len(p.Entries), MaxEntries)
+		return fmt.Errorf("the pack lists %s; a pack lists 1 to %d", words.Count(len(p.Entries), "entry", "entries"), MaxEntries)
 	}
 	paths := map[string]bool{}
 	for _, e := range p.Entries {

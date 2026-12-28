@@ -4,13 +4,13 @@
   // copied, ready to send, and that team's page). The fix Pacto makes itself (use) is said in the fix and offered in the
   // builder's certificate panel, where the host is edited.
   import Sw from './Sw.svelte';
-  import { envParts, askTeam, type Prereq } from '../data/prereq.ts';
+  import { envParts, askTeam, prereqSaid, type Prereq } from '../data/prereq.ts';
   let { ps }: { ps: readonly Prereq[] } = $props();
 </script>
 
-<ul class="rows" data-prereqs={ps.length}>{#each ps as x (x.id)}<li data-code={x.code} data-prereq-state={x.state}>
-  <span class="r"><Sw status={x.state === 'open' ? 'warn' : 'ok'} word={x.state === 'open' ? 'Open' : 'Resolved'} /></span>
+<ul class="rows" data-prereqs={ps.length}>{#each ps as x (x.id)}{@const st = prereqSaid(x)}<li data-code={x.code} data-prereq-state={x.state}>
+  <span class="r"><Sw status={st.tone} word={st.word} /></span>
   <span class="t1">{#each envParts(x.text) as p, i (i)}{#if i % 2}<code class="mono">{p}</code>{:else}{p}{/if}{/each}</span>
   <span class="s">{x.fix} Owner of the next step: <a href={x.href} data-prereq-team={x.team}>{x.who}</a>.</span>
-  {#if x.state === 'open'}<span class="actions"><button type="button" class="btn sm" data-prereq-request={x.code} title="Copies the request and opens the way to reach {x.who}" onclick={() => askTeam(x)}>{x.action}</button></span>{/if}
+  {#if st.open}<span class="actions"><button type="button" class="btn sm" data-prereq-request={x.code} title="Copies the request and opens the way to reach {x.who}" onclick={() => askTeam(x)}>{x.action}</button></span>{/if}
 </li>{/each}</ul>

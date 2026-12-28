@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { zoneName } from '../../lib/format.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
-import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, choiceLabel, allowsOf, inlineError, ruleOf, plainRefusal, rawOf, cronWords, listError, listOf, type JsonSchema, type Refusal } from './SchemaForm.svelte';
-import rows from './conformance-form.fixtures.json';
+import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, choiceLabel, allowsOf, ruleOf, plainRefusal, rawOf, cronWords, itemsOf, type JsonSchema, type Refusal } from './SchemaForm.svelte';
+import rows from './conformance-form.fixtures.json' with { type: 'json' };
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
 // row: pkg/dashboard TestConformanceForm writes the fixture from the route itself and fails when it goes stale.
@@ -83,13 +84,10 @@ describe('SchemaForm', () => {
     el.querySelectorAll<HTMLButtonElement>('[data-sf-remove="securityGroups"]')[0].click(); flushSync();
     expect(valuesOf(schema, vals)).toEqual({ securityGroups: ['sg-4567abcd'] });
     item()[0].value = 'nope'; item()[0].dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-    expect(el.querySelector('[data-sf-live="securityGroups"]')?.textContent).toContain('security group ID');
+    expect(el.querySelector('[data-sf-live]'), 'R15-forms: the form says no verdict of its own: the check judges every value').toBeNull();
   });
-  it('listError names the field and its count in words; listOf reads JSON or a typed list', () => {
-    const s: JsonSchema = { type: 'array', minItems: 1, maxItems: 5, items: { type: 'string' } };
-    expect(listError('adapterValues.securityGroups', s, '[]')).toBe('Enter 1 to 5 security groups.');
-    expect(listError('securityGroups', s, '["a"]')).toBe('');
-    expect(listOf('sg-1, sg-2 sg-3')).toEqual(['sg-1', 'sg-2', 'sg-3']);
+  it('itemsOf reads JSON or a typed list', () => {
+    expect(itemsOf('sg-1, sg-2 sg-3')).toEqual(['sg-1', 'sg-2', 'sg-3']);
     expect(valuesOf({ properties: { n: { type: 'array', items: { type: 'integer' } } } }, { n: '["1","2"]' })).toEqual({ n: [1, 2] });
   });
   it('plainRefusal words a binding path by its field and environment, never the raw path', () => {
@@ -144,6 +142,17 @@ describe('SchemaForm', () => {
     });
   }
 
+  it('R15-fields: a quiet form hands the page every answer of its check, and marks no ParameterRequired under a field', async () => {
+    vi.useFakeTimers();
+    const schema: JsonSchema = { type: 'object', required: ['class'], properties: { class: { type: 'string' }, size: { type: 'integer' } } };
+    const answers: (readonly Refusal[])[] = [];
+    const rs: Refusal[] = [{ code: 'ParameterRequired', path: 'values.class', message: 'class is required by offering postgresql 1.0.0 and has no value' }];
+    const el = show({ schema, vals: held({ size: '2' }), eager: true, quiet: true, check: async () => rs, checked: (r: readonly Refusal[]) => answers.push(r) });
+    await waitCheck();
+    expect(answers.at(-1), 'the server\'s answer, as the fields read it').toEqual(rs);
+    expect(el.querySelector('.ferr[data-err]'), 'the page says the missing value itself').toBeNull();
+  });
+
   it('says a check that cannot run leaves the values not checked, never fine', async () => {
     vi.useFakeTimers();
     const schema: JsonSchema = { type: 'object', properties: { size: { type: 'integer', minimum: 1, maximum: 5 } } };
@@ -152,8 +161,8 @@ describe('SchemaForm', () => {
     await waitCheck();
     expect(el.querySelector('[data-sfstate="failed"]')?.textContent).toBe('Pacto could not check these values (no registry), so they are not checked.');
     expect(el.querySelector('.ferr[data-err]')).toBeNull();
-    // the inline check still reads the bounds as the person types, in plain words
-    expect(el.querySelector('[data-sf-live="size"]')?.textContent).toBe('Use a number from 1 to 5.');
+    // R15-forms: no inline verdict stands in for the check that could not run
+    expect(el.querySelector('[data-sf-live]'), 'R15-forms: the form says no verdict of its own: the check judges every value').toBeNull();
   });
 
   it('checks again 250 ms after the last change, with the typed values', async () => {
@@ -221,17 +230,16 @@ describe('SchemaForm', () => {
     const el = show({ schema, vals: held({ host: 'Bad Host' }), check: null });
     const ph = (k: string) => el.querySelector<HTMLInputElement>(`[name="p.${k}"]`)!.placeholder;
     const help = (k: string) => el.querySelector(`[data-sf-help="${k}"]`)!.textContent;
-    expect([ph('ttl'), ph('egressCIDRs'), ph('host')]).toEqual(['15m', '10.0.0.0/16', 'shop.example.com']);
+    expect([ph('ttl'), ph('egressCIDRs'), ph('host')]).toEqual(['e.g. 15m', 'e.g. 10.0.0.0/16', 'e.g. shop.example.com']);
     expect(help('ttl')).toBe('How long the preview lives. Set once, the same in every environment.');
     expect(help('storageGi')).toBe('A number of GiB. Allows 10 to 500; default 20. Set once, the same in every environment.');
-    expect(el.querySelector('[data-sf-live="host"]')?.textContent).toBe('Use the set format, such as shop.example.com.');
+    expect(el.querySelector('[data-sf-live]'), 'R15-forms: the form says no verdict of its own: the check judges every value').toBeNull();
   });
   it('says a pattern and a refusal in plain words, in one shared place (C4)', () => {
-    expect(ruleOf('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')).toBe('lowercase letters, numbers and dashes, up to 63 characters');
+    expect(ruleOf('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')).toBe('lowercase letters, numbers and dashes');
     expect(ruleOf('^([0-9*/,-]+ ){4}[0-9*/,-]+$')).toContain('cron');
     expect(ruleOf('^q+$')).toBe('');
-    expect(allowsOf({ pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$', maxLength: 63 })).toBe('lowercase letters, numbers and dashes, up to 63 characters');
-    expect(inlineError({ pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$' }, 'Bad')).toBe('Use lowercase letters, numbers and dashes, up to 63 characters.');
+    expect(allowsOf({ pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$', maxLength: 63 })).toBe('at most 63 characters; lowercase letters, numbers and dashes');
     const labels = (k: string) => labelOf(k);
     expect(plainRefusal({ code: 'ParameterOutOfRange', path: 'values.storageGi', message: "values.storageGi is outside this offering's parameters: use a value of type integer, >= 10, <= 500" }, labels)).toBe("Storage is outside this offering's parameters: use a whole number, at least 10, at most 500.");
     expect(plainRefusal({ code: 'ParameterNotBelow', path: 'values.walGi', message: 'values.walGi: walGi (20) is not below storageGi (20). Next: set walGi below storageGi, or raise storageGi' }, labels)).toBe('WAL: WAL (20) is not below storage (20). Next: set WAL below storage, or raise storage.');
@@ -245,20 +253,20 @@ describe('SchemaForm', () => {
   });
   it('M6: says a cron schedule in words on the reader clock next to the field (U39)', () => {
     const lt = (h: number, m: number) => { const d = new Date(); d.setUTCHours(h, m, 0, 0); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-    expect(cronWords('0 2 * * *')).toBe(`Every day at ${lt(2, 0)} your time`);
-    expect(cronWords('0 4 1 * *')).toBe(`On day 1 of every month at ${lt(4, 0)} your time`);
-    expect(cronWords('30 12 * * 0')).toBe(`Every Sunday at ${lt(12, 30)} your time`);
+    expect(cronWords('0 2 * * *')).toBe(`Every day at ${lt(2, 0)} ${zoneName()}`);
+    expect(cronWords('0 4 1 * *')).toBe(`On day 1 of every month at ${lt(4, 0)} ${zoneName()}`);
+    expect(cronWords('30 12 * * 0')).toBe(`Every Sunday at ${lt(12, 30)} ${zoneName()}`);
     expect(cronWords('15 * * * *')).toBe('Every hour at minute 15');
     expect(cronWords('*/10 * * * *')).toBe('Every 10 minutes');
     expect(cronWords('0 */6 * * *')).toBe('Every 6 hours, on the hour');
     expect(cronWords('1,2 3 * 4 *'), 'a schedule it cannot say plainly').toBe('');
     expect(cronWords('nonsense')).toBe('');
-    expect(cronWords('0 2 * * *')).not.toContain('UTC');
+    // a time of day names its zone (RC34): on a reader clock in UTC that name is UTC, so no test forbids the word
     const el = show({ schema: { type: 'object', properties: { schedule: { type: 'string', default: '0 2 * * *' } } }, vals: held({}), check: null });
-    expect(el.querySelector('[data-sf-cron="schedule"]')!.textContent).toBe(`Every day at ${lt(2, 0)} your time`);
+    expect(el.querySelector('[data-sf-cron="schedule"]')!.textContent).toBe(`Every day at ${lt(2, 0)} ${zoneName()}`);
   });
 
-  it('C4: an installation list is a choice; a host is checked against the allowed domains as it is typed', async () => {
+  it('C4: an installation list is a choice; a host states the allowed domains, and the check judges it', async () => {
     const schema: JsonSchema = { type: 'object', required: ['host', 'issuer'], properties: {
       host: { type: 'string', description: 'The host the certificate names.', 'x-pacto-allowed': 'domains', 'x-pacto-domains': ['example.com', 'apps.example.org'] },
       issuer: { type: 'string', enum: ['letsencrypt-prod', 'internal-ca'] } } };
@@ -270,12 +278,8 @@ describe('SchemaForm', () => {
     const twice = show({ schema: { type: 'object', properties: { host: { ...schema.properties!.host, description: 'The host the certificate names. The installation allows hosts under example.com, apps.example.org.' } } }, vals: held({}), check: null });
     expect(twice.querySelector('[data-sf-help="host"]')!.textContent).not.toContain('Allowed domains:');
     const host = el.querySelector<HTMLInputElement>('input[name="p.host"]')!;
-    for (const [v, bad] of [['api.example.com', false], ['EXAMPLE.com.', false], ['web.apps.example.org', false], ['*.example.com', true], ['api.evil.com', true], ['notexample.com', true]] as const) {
-      host.value = v; host.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-      expect(!!el.querySelector('[data-sf-live="host"]'), v).toBe(bad);
-    }
-    expect(el.querySelector('[data-sf-live="host"]')!.textContent).toBe('Use a host under example.com or apps.example.org.');
-    expect(inlineError({ type: 'string', 'x-pacto-allowed': 'domains', 'x-pacto-domains': [] }, 'a.b.c'), 'an empty list allows nothing').toBe('This installation allows no domain yet: ask your platform team.');
+    host.value = 'api.evil.com'; host.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    expect(el.querySelector('[data-sf-live]'), 'R15-forms: the form says no verdict of its own: the check judges every value').toBeNull();
   });
 
   it('cold test 15 M11: a fold never hides a single field; two or more still fold under More settings', () => {
@@ -296,17 +300,14 @@ describe('SchemaForm', () => {
     expect(rawOf({ ...r, message: 'values.host: use a host under apps.example.io' }, labelOf), 'nothing to hide').toBe('');
   });
 
-  it('cold test 15 B1: the host field reads the issuer beside it: internal-ca takes the Service name, public-ca the domains', () => {
+  it('cold test 15 B1: the host field states its shape in words; whether a host is allowed is the check\'s', () => {
     const schema: JsonSchema = { type: 'object', properties: {
       host: { type: 'string', 'x-pacto-allowed': 'domains', 'x-pacto-domains': ['apps.example.io', 'shop.example.com'], pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$' },
       issuer: { type: 'string', enum: ['internal-ca', 'public-ca'], 'x-pacto-allowed': 'issuers' } } };
     const vals = held({ issuer: 'internal-ca', host: 'postgresql' });
     const el = show({ schema, vals, check: null });
-    expect(el.querySelector('[data-sf-live="host"]'), 'postgresql needs no DNS and is allowed').toBeNull();
     vals.issuer = 'public-ca'; flushSync();
-    expect(el.querySelector('[data-sf-live="host"]')!.textContent).toBe('Use a host under apps.example.io or shop.example.com.');
-    vals.issuer = 'internal-ca'; vals.host = 'x.evil.com'; flushSync();
-    expect(el.querySelector('[data-sf-live="host"]')!.textContent).toBe('Use a name inside the cluster, such as the Service the app reaches, or a host under apps.example.io or shop.example.com.');
+    expect(el.querySelector('[data-sf-live]'), 'R15-forms: the form says no verdict of its own: the check judges every value').toBeNull();
     expect(el.querySelector('[data-sf-help="host"]')!.textContent, 'the shape in words, never the pattern').not.toContain('^[a-z');
   });
 
@@ -319,8 +320,6 @@ describe('SchemaForm', () => {
     expect(allowsOf({ minimum: 1 })).toBe('at least 1');
     expect(allowsOf({ maximum: 9, maxLength: 4 })).toBe('at most 9; at most 4 characters');
     expect(allowsOf({ minLength: 1, maxLength: 4, default: { a: 1 } })).toBe('1 to 4 characters; default {"a":1}');
-    expect([inlineError({ type: 'integer' }, '1.5'), inlineError({ type: 'number', minimum: 2 }, '1'), inlineError({ type: 'number', maximum: 2 }, '3'), inlineError({ type: 'number' }, '3')]).toEqual(['Use a whole number.', 'Use a number of at least 2.', 'Use a number of at most 2.', '']);
-    expect([inlineError({ maxLength: 2 }, 'abc'), inlineError({ minLength: 4 }, 'abc'), inlineError({ pattern: '(' }, 'x'), inlineError({}, '')]).toEqual(['Use at most 2 characters.', 'Use at least 4 characters.', '', '']);
   });
   // ── cold test 5 (r5 C16, C17, M15, M7) ──
   it('r5 M15: lists choices in the order the description names them, else in the schema order', () => {
@@ -474,5 +473,30 @@ describe('cold test 14 M11: a schedule says its example once', () => {
     const s = { type: 'string', description: 'When a backup runs, as a five-field cron expression in UTC: 0 2 * * * runs every day at 02:00 UTC.', pattern: '^([0-9*/,-]+ ){4}[0-9*/,-]+$' } as JsonSchema;
     const h = helpOf({ k: 'schedule', s, required: false } as never, '', []);
     expect(h.match(/\* \* \*/g)?.length, 'one example').toBe(1);
+  });
+});
+
+// R12-09 (RC05), the property over every field kind SchemaForm draws: what a person types lands in the values object the
+// caller handed in, under the same key the caller's own check reads (the leaf key), as it is typed (input) and once it is
+// committed (change, onset), so a caller's Continue never reads a copy the form never wrote (ad.region vs region)
+describe('R12-09: the form writes the caller\'s object under the key it checks', () => {
+  it('every text, number and choice field, typed live and committed', () => {
+    const schema: JsonSchema = { type: 'object', required: ['region', 'subnetGroup', 'size', 'tier'], properties: {
+      region: { type: 'string', pattern: '^[a-z]{2}(-[a-z]+)+-[0-9]$' }, subnetGroup: { type: 'string' }, size: { type: 'integer', minimum: 1, maximum: 9 }, tier: { type: 'string', enum: ['small', 'large'] } } };
+    const vals = held({});
+    const sets: string[] = [];
+    const el = show({ schema, vals, check: null, name: (k: string) => 'ad.' + k, onset: (k: string) => sets.push(k) });
+    const typed: Record<string, string> = { region: 'eu-west-1', subnetGroup: 'db-subnets', size: '3' };
+    for (const [k, v] of Object.entries(typed)) {
+      const i = el.querySelector<HTMLInputElement>(`[name="ad.${k}"]`)!;
+      i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+      expect(vals[k], `${k} as typed`).toBe(v);
+      i.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    }
+    const s = el.querySelector<HTMLSelectElement>('[name="ad.tier"]')!;
+    s.value = 'large'; s.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
+    expect(vals.tier).toBe('large');
+    expect(sets).toEqual(['region', 'subnetGroup', 'size', 'tier']);
+    for (const i of el.querySelectorAll<HTMLInputElement>('input[type=text]')) expect(i.placeholder, i.name).toMatch(/^(e\.g\. |$)/);
   });
 });

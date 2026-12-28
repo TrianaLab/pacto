@@ -14,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 func newFleetMapCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -141,16 +142,16 @@ func printFleetMap(cmd *cobra.Command, m *fleet.FleetMap) {
 	if m.EnvironmentOrder == "name" {
 		how += "; environments by name"
 	}
-	_, _ = fmt.Fprintf(w, "%s: %d groups · services %d (%d inferred) · external systems %d\n", how, len(m.Groups), m.Totals.Services, m.Totals.Inferred, m.Totals.Externals)
+	_, _ = fmt.Fprintf(w, "%s: %s · services %d (%d inferred) · external systems %d\n", how, words.Count(len(m.Groups), "group", "groups"), m.Totals.Services, m.Totals.Inferred, m.Totals.Externals)
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "GROUP\tKIND\tSERVICES\tINFERRED\tEXTERNAL\tMATCH\tCOMPLETE\tERRORS\tWARNINGS\tWORST")
+	_, _ = fmt.Fprintln(tw, "GROUP\tKIND\tSERVICES\tINFERRED\tEXTERNAL\tMATCH\tCOMPLETE\tIN ERROR\tIN WARNING\tWORST") // services by their worst open finding (fleet.WorstSeverity), each once
 	for _, g := range m.Groups {
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%d\t%s\t%s\t%d\t%d\t%s\n", g.Key, g.Kind, g.Services, g.Inferred, g.Externals,
 			orDash(optPct(g.Match.Percent)), orDash(optPct(g.PercentComplete)), g.Attention.Errors, g.Attention.Warnings, orDash(worstText(g.Attention.Worst)))
 	}
 	_ = tw.Flush()
 	if m.RibbonsTruncated {
-		_, _ = fmt.Fprintf(w, "truncated: the %d largest of %d links between groups are kept\n", len(m.Ribbons), m.Totals.Ribbons)
+		_, _ = fmt.Fprintf(w, "truncated: the %d largest of %s between groups are kept\n", len(m.Ribbons), words.Count(m.Totals.Ribbons, "link", "links"))
 	}
 	warnProductPartial(cmd, m.Meta)
 }
@@ -188,7 +189,7 @@ func worstText(cs []fleet.AttentionCategoryCount) string {
 
 func printMapNodes(cmd *cobra.Command, p *fleet.MapNodes) {
 	w := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(w, "Group %s (%s): %d services from offset %d of %d\n", p.Group, p.GroupBy, len(p.Nodes), p.Offset, p.Total)
+	_, _ = fmt.Fprintf(w, "Group %s (%s): %s from offset %d of %d\n", p.Group, p.GroupBy, words.Count(len(p.Nodes), "service", "services"), p.Offset, p.Total)
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "SERVICE\tMATCH\tSEVERITY\tWORST\tVERSION\tOWNER\tIN\tOUT\tCOMPLETE\tMISSING")
 	for _, n := range p.Nodes {

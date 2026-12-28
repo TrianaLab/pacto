@@ -66,9 +66,9 @@ func demoBackupsRevision(src *EmbedSource, byRef map[string]*contract.Bundle) (f
 	at := demoNow().Add(-time.Hour)
 	return fleet.RawRevision{Bundle: b, Document: doc, RequestedRef: requestedRef(demoRegistry, backupsService, "1.0.0"),
 			ResolvedRef: demoRegistry + backupsService + "@" + h, Digest: h},
-		fleet.RawTarget{Scope: backupsNamespace, Kind: "Deployment", Name: backupsService, Service: backupsService, Digest: h,
-			ResolvedRef: demoRegistry + backupsService + "@" + h, Compliance: fleet.StatusCompliant, EvidenceAt: &at, ReconciledAt: &at,
-			Labels: map[string]string{"env": "production", fleet.TargetEnvironmentLabel: "production"}}
+		judged(fleet.RawTarget{Scope: backupsNamespace, Kind: "Deployment", Name: backupsService, Service: backupsService, Digest: h,
+			ResolvedRef: demoRegistry + backupsService + "@" + h, ReconciledAt: &at,
+			Labels: map[string]string{"env": "production", fleet.TargetEnvironmentLabel: "production"}}, b.Contract, at)
 }
 
 // demoBackupRuns are the backups the simulated cluster keeps in

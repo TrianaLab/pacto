@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // UpdateResult holds the outcome of a self-update.
@@ -308,7 +310,7 @@ func (u *Updater) downloadBinary(downloadURL string, w io.Writer) error {
 		return fmt.Errorf("failed to write binary: %w", err)
 	}
 	if resp.ContentLength >= 0 && n != resp.ContentLength {
-		return fmt.Errorf("incomplete download: got %d bytes, expected %d", n, resp.ContentLength)
+		return fmt.Errorf("incomplete download: got %s, expected %d", words.Count(n, "byte", "bytes"), resp.ContentLength)
 	}
 	return nil
 }

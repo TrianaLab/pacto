@@ -161,8 +161,9 @@ func newSharedReads(ctx context.Context, sa dynamic.Interface, version string, w
 // typedList is one kind of the shared cache read into delivery's types once,
 // in the apiserver's order (namespace, then name), and read again only when
 // the cache changed: copying and converting thousands of objects on every
-// request was most of what a view cost. Every request shares what it returns,
-// so nothing may change it.
+// request was most of what a view cost. Each request gets its own copy of the
+// slice (a shallow copy, cheap beside the conversion); the objects inside
+// stay shared, so nothing may change their maps or slices.
 type typedList[T any] struct {
 	inf  cache.SharedIndexInformer
 	keep func(*unstructured.Unstructured) bool // nil keeps every object
@@ -187,7 +188,11 @@ func newTypedList[T any](inf cache.SharedIndexInformer, keep func(*unstructured.
 	return l
 }
 
-// in is the objects in ns, or in every namespace for "".
+// in is the objects in ns, or in every namespace for "", in a slice of the
+// caller's own: views narrow and sort what they list in place
+// (slices.DeleteFunc zeroes the tail it drops), and on the shared array one
+// fleet-wide reader's narrowing emptied every other person's namespaces until
+// the next change. The objects' maps and slices stay shared, read-only.
 func (l *typedList[T]) in(ns string) []T {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -197,11 +202,11 @@ func (l *typedList[T]) in(ns string) []T {
 	}
 	items := l.items
 	if ns == metav1.NamespaceAll {
-		return slices.Clip(items)
+		return slices.Clone(items)
 	}
 	lo := sort.Search(len(items), func(i int) bool { return l.ns(&items[i]) >= ns })
 	hi := sort.Search(len(items), func(i int) bool { return l.ns(&items[i]) > ns })
-	return items[lo:hi:hi]
+	return slices.Clone(items[lo:hi])
 }
 
 func (l *typedList[T]) rebuild() {

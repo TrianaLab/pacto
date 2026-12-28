@@ -1,0 +1,22 @@
+<script lang="ts" generics="M">
+  // Chunk (R7-25, RC60): the one way a part loads its code chunk (a dialog, the palette, the drill, the not-found page).
+  // It is a read like any other: loading draws `pending` (or nothing: a dialog opens when it lands), a failed load is the
+  // one LoadError with its real cause and Try again (kit/chunkLoad.ts pageFailure: a redeployed chunk reloads once), and
+  // only a landed chunk renders. A raw {#await import()} drew nothing at all when the file did not arrive.
+  import type { Snippet } from 'svelte';
+  import LoadError from './LoadError.svelte';
+  import { pageFailure } from './chunkLoad.ts';
+  import type { Failure } from '../data/errors.ts';
+  let { load, pending, children }: { load: () => Promise<M>; pending?: Snippet; children: Snippet<[M]> } = $props();
+  let mod = $state<M | undefined>(undefined);
+  let failed = $state<Failure | null>(null);
+  let n = $state(0);
+  $effect(() => {
+    void n;
+    let live = true;
+    load().then((m) => { if (live) { mod = m; failed = null; } }, async (e) => { const f = await pageFailure(e); if (live && f) failed = f; });
+    return () => { live = false; };
+  });
+</script>
+
+{#if mod !== undefined}{@render children(mod)}{:else if failed}<LoadError f={failed} retry={() => { failed = null; n++; }} data-chunk-error="" />{:else if pending}{@render pending()}{/if}

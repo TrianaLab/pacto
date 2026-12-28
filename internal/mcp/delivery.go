@@ -47,7 +47,7 @@ type DeliveryAPI interface {
 
 // noApprove is in every delivery tool description, so an agent never goes
 // looking for a way around it.
-const noApprove = " There is no approve tool: when a person must decide, the plan names who, and they approve themselves."
+const noApprove = " There is no approve tool: the plan names the person who decides."
 
 // checkedPass explains an evidence gate's Pass, which the dashboard and the
 // CLI label Checked (delivery.VerdictLabel): Verdict.Result stays Pass.
@@ -79,10 +79,8 @@ const deliveryInstructions = "Pacto delivery decides which version each environm
 	"When a consumer running in the environment does not accept the new version, the plan's order.moveFirst names that " +
 	"consumer, its Stage there and, as candidate, a version of it its upstream Stage verified that accepts both versions: " +
 	"plan and propose that promote on the consumer's Stage first, then plan this one again. Pacto never moves the other " +
-	"service for you, and order.unknown says what it could not see. When an agent proposes, it names the person it acts for " +
-	"in on_behalf_of, as the Kubernetes username the cluster authenticates them as, never itself, a service account, a system user or the " +
-	"promoter: the name is asserted, that person may not approve " +
-	"the change, and planning needs no person. Pass correlation_id on plan and propose to tie a change to a ticket or " +
+	"service for you, and order.unknown says what it could not see. When an agent proposes, on_behalf_of names the person it acts for, " +
+	"never itself or a system user: the name is asserted, that person may not approve the change, and planning needs no person. Pass correlation_id on plan and propose to tie a change to a ticket or " +
 	"incident; the rollback, freeze or step-down the promoter raises after it inherits the id, and it never changes the " +
 	"intent digest. On a hub, plan a promote over its members with service and environment instead of a Stage; only a person signs the requests, " +
 	"so hand them the plan's next command." + checkedPass + manifestsNote + noApprove
@@ -182,7 +180,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 			"members answers the placement over its members (which members, from a signed placement rule (policy), confirmed by a person's signed request " +
 			"(advertised) or only the environments they take requests for (unconfirmed)), each member's state, asOf and completeness, and next, the command a person runs to sign the requests. " +
 			"Day-2 types (restart, scale-override, rotate-secret, pause, resume) change what runs now and never what is declared; " +
-			"break-glass is the only way to elevate; never edit RBAC directly. " +
+			"emergency access is the only way to elevate; never edit RBAC directly. " +
 			"Read-only." + checkedPass + manifestsNote + provisionNote + noApprove,
 		InputSchema: requestSchema(),
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a requestArgs) (*mcpsdk.CallToolResult, any, error) {
@@ -340,10 +338,7 @@ func registerDeliveryStatus(server *mcpsdk.Server, api DeliveryAPI, writes bool)
 			"Stages you cannot list may exist. Rows are in promotion order, from each Stage's spec.candidates, and each names its " +
 			"upstream; cycles are named in note. Each row's state is the one the dashboard board counts it in, or unknown when the " +
 			"Stage's operations could not be read. A Stage reads paused first when the promoter is down or degraded, with paused naming why " +
-			"and asOf: PromoterNotSeen (its heartbeat Lease is stale, or missing because the promoter is down, predates the heartbeat or " +
-			"runs in another namespace than the one read), PromoterUnknown (the heartbeat cannot be read or is in the future), " +
-			"RegistryUnreachable or WatchFailed (the promoter runs but cannot see the registry or a watch, so it may act on stale state). " +
-			"Its other fields may be stale, and a heartbeat that cannot be read is never running. Read-only." + checkedPass + noApprove,
+			"(PromoterNotSeen, PromoterUnknown, RegistryUnreachable or WatchFailed) and asOf; its other fields may be stale, and a heartbeat that cannot be read is never running. Read-only." + checkedPass + noApprove,
 		InputSchema: inputSchema(map[string]property{
 			"service":   {Type: "string", Description: "The service whose Stages to show"},
 			"domain":    {Type: "string", Description: "Its registry domain; with none, its Stages in every domain match"},
@@ -565,9 +560,9 @@ func requestSchema(extra ...string) map[string]any {
 		// No enum: the core refuses a role outside the set with ParameterOutOfRange,
 		// as the CLI and the dashboard answer it; a schema enum would refuse it
 		// first with ArgumentInvalid, a second code for one mistake.
-		"role": {Type: "string", Description: "break-glass: the fixed role to elevate to in the Stage's namespace, " +
+		"role": {Type: "string", Description: "emergency access: the fixed role to elevate to in the Stage's namespace, " +
 			strings.Join(delivery.BreakGlassRoles, " or ")},
-		"minutes":         {Type: "integer", Description: "break-glass: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window"},
+		"minutes":         {Type: "integer", Description: "emergency access: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window"},
 		"idempotency_key": {Type: "string", Description: "day-2 types: a retry with the same key on the same Stage does nothing"},
 	}
 	for _, e := range extra {

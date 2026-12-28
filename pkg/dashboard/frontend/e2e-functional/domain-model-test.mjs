@@ -108,7 +108,8 @@ async function at(goal, step, patch = {}) {
     await p.waitForTimeout(150);
     if (pt.name) await p.fill('[data-cff="name"]', pt.name); else await ENV.freeName(p); // a starter already in the catalog holds step 1
   } else {
-    await p.evaluate(([g, d]) => { sessionStorage.clear(); sessionStorage.setItem('pacto-cf-' + g, JSON.stringify(d)); }, [goal, pt]);
+    // the wizard draft lives in the one draft store (data/draftStore.ts): pacto.draft:wizard:<goal>
+    await p.evaluate(([g, d]) => { sessionStorage.clear(); localStorage.setItem('pacto.draft:wizard:' + g, JSON.stringify({ kind: 'wizard', name: g, target: { kind: g, name: d.name ?? '' }, rev: '', base: null, value: d, asked: null, at: 0 })); }, [goal, pt]);
   }
   await p.evaluate((h) => { location.hash = h; }, `#/build/new?goal=${goal}&step=${step}`);
   await p.waitForFunction((st) => document.querySelector('.cf-form')?.dataset.cfstep === String(st), step, { timeout: 15000 }).catch(() => {});

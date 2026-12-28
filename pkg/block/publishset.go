@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // MaxChangeSet is the longest change set id; MaxPublishSet the most blocks
@@ -30,7 +31,7 @@ func CheckChangeSet(id string) error {
 	if id == "" || len(id) <= MaxChangeSet && changeSetID.MatchString(id) {
 		return nil
 	}
-	return refusal.New(refusal.ArgumentInvalid, "changeSet", fmt.Sprintf("a change set id is 1 to %d letters, digits, dots, dashes or underscores, starting with a letter or digit", MaxChangeSet))
+	return refusal.New(refusal.ArgumentInvalid, "changeSet", fmt.Sprintf("a change set id is 1 to %s, digits, dots, dashes or underscores, starting with a letter or digit", words.Count(MaxChangeSet, "letter", "letters")))
 }
 
 // NewChangeSet is a fresh change set id, cs- and 16 hex digits.
@@ -94,7 +95,7 @@ type PublishStep struct {
 	Ref    string       `json:"ref,omitempty" doc:"What was written, oci://repo:tag"`
 	Digest string       `json:"digest,omitempty" doc:"The digest of what was written, when the write names one"`
 	Status string       `json:"status" enum:"published,failed,skipped"`
-	Code   refusal.Code `json:"code,omitempty" doc:"The refusal code of a failed block"`
+	Code   refusal.Code `json:"code,omitempty" doc:"On a failed block, always: its refusal's code, CallFailed when the write failed with no refusal"`
 	Error  string       `json:"error,omitempty" doc:"Why the block failed"`
 }
 
@@ -128,7 +129,8 @@ func PublishSet(plans []Plan, from int, publish func(i int, p Plan) (Ref, error)
 				s.Ref = "oci://" + r.String()
 			}
 			if err != nil {
-				failed, s.Status, s.Error = true, StepFailed, err.Error()
+				// a failed step always names its code (R15-fields): its refusal's, else CallFailed
+				failed, s.Status, s.Error, s.Code = true, StepFailed, err.Error(), refusal.CallFailed
 				if rf, ok := refusal.As(err); ok {
 					s.Code = rf.Code
 				}
@@ -145,4 +147,28 @@ func rank(k Kind) int {
 		return i
 	}
 	return len(publishOrder)
+}
+
+// FailedStepNext is what follows the failure of step i of steps, the one
+// sentence an ordered publish and a preview say (unified audit R6-17):
+// with nothing written before it, that nothing was published, so nothing
+// is discarded; else discard what was written first (discard, the flag
+// that does; "" for a publish whose retry resumes after what stays
+// written). Then retry. A failed person's login names the agent's
+// way, a draft signed by its own key, never the login again.
+func FailedStepNext(steps []PublishStep, i int, discard, retry string) string {
+	s := steps[i]
+	head := string(s.Kind) + "/" + s.Name + " failed: " + s.Error + ": "
+	written := slices.ContainsFunc(steps[:i], func(p PublishStep) bool { return p.Status == StepPublished || p.Status == StepDrafted })
+	next := "nothing was published, so there is nothing to discard: " + retry
+	switch {
+	case written && discard != "":
+		next = "discard what was written with " + discard + ", then " + retry
+	case written:
+		next = "the steps before it stay written: " + retry
+	}
+	if strings.Contains(s.Error, "login") {
+		next += "; an agent writes a draft instead, with " + refusal.AgentDraftFlags
+	}
+	return head + next
 }

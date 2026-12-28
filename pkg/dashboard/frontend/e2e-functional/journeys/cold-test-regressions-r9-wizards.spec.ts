@@ -8,7 +8,7 @@ import { test, expect, view, open, LIVE } from './lib';
 
 test.describe('cold test round 9, builder and wizards', () => {
   test('[UC-SERVICE-BUILD] edge: doors leftover, Build a service names its level on its own page', async ({ page }) => {
-    await open(page, '#/build/service?env=test');
+    await open(page, '#/build/service?env=test&from=build');
     const lv = view(page).locator('.crumb [data-bk-level="1"]');
     await expect(lv).toBeVisible({ timeout: 30_000 });
     await expect(lv).toHaveText('Here: the service');
@@ -20,12 +20,17 @@ test.describe('cold test round 9, builder and wizards', () => {
     const start = view(page).locator('[data-gp-start]').first();
     await expect(start).toBeVisible({ timeout: 30_000 });
     const gp = (await start.getAttribute('data-gp-start'))!;
-    await expect(start).toHaveAttribute('href', `#/build/service?gp=${encodeURIComponent(gp)}`);
+    await expect(start).toHaveAttribute("href", `#/build/service?gp=${encodeURIComponent(gp)}&from=offerings`);
     await start.click();
     await expect.poll(() => page.evaluate(() => location.hash)).toContain('#/build/service');
-    await expect(view(page).locator('h1.cb-h1')).toContainText('Editing', { timeout: 30_000 });
+    // R6-24 (RC25): the heading follows the door, as the trail's last part does
+    await expect(view(page).locator('h1.cb-h1')).toHaveText(`Start from ${gp}`, { timeout: 30_000 });
+    // audit r3 W33 (RC25): the builder names the door it came through and leads back there
+    await expect(view(page).locator('.crumb a').first(), 'the trail starts at Offerings').toHaveText('Offerings');
+    await expect(view(page).locator('.crumb [aria-current="page"]')).toHaveText(`Start from ${gp}`);
+    await expect(page.locator('#side [aria-current]').first(), 'the sidebar keeps Offerings marked').toContainText('Offerings');
     await open(page, `#/golden-paths/${encodeURIComponent(gp)}`);
-    await expect(view(page).locator('.ph a[data-gp-start]')).toHaveAttribute('href', `#/build/service?gp=${encodeURIComponent(gp)}`, { timeout: 30_000 });
+    await expect(view(page).locator('.ph a[data-gp-start]')).toHaveAttribute("href", `#/build/service?gp=${encodeURIComponent(gp)}&from=offerings`, { timeout: 30_000 });
   });
 
   test('[UC-GP-CREATE] edge: r9 B4 the golden path wizard lists only what its review plans, and a refusal links its step', async ({ page }) => {

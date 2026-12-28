@@ -241,7 +241,7 @@ func TestFleetReadGaps(t *testing.T) {
 	}{
 		"complete":    {FleetSnapshot{Completeness: CompletenessComplete, Limitations: []Limitation{superseded}}, "", ""},
 		"source":      {FleetSnapshot{Completeness: CompletenessPartial, Sources: down, Limitations: []Limitation{superseded, lost}}, "registry down", "registry down"},
-		"owner":       {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{superseded, owner}}, "owner unchecked", ""},
+		"owner":       {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{superseded, owner}}, "", ""},
 		"hidden":      {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{hidden, superseded}}, "", ""},
 		"unexplained": {FleetSnapshot{Completeness: CompletenessPartial, Limitations: []Limitation{superseded}}, "partial", "partial"},
 		"unset":       {FleetSnapshot{}, "unknown", "unknown"},
@@ -423,5 +423,62 @@ func TestServicePartsFoldUnderTheirHead(t *testing.T) {
 	}
 	if servicePartsOf(routesFleet(t, ""), rev) != nil {
 		t.Fatal("unread slots fold")
+	}
+}
+
+// TestServiceStackSaysEachPart: the served stack titles each configuration
+// from its schema (else the offering its ref names), phases it from the
+// provisioning reported for it (claimPhaseOf, a lone request standing for
+// an unnamed entry), words it once (ClaimWords), and judges each head's box
+// and parts line; an empty need lists the other configurations of its
+// offering and makes its head warn.
+func TestServiceStackSaysEachPart(t *testing.T) {
+	f := &partsFold{Head: map[string]string{"db": "lgtm", "store": "lgtm"}, Shared: map[string][]string{"backups": {"lgtm", "search"}},
+		Empty: []ServiceSlot{{Configuration: "lgtm", Path: "storage", Offering: "bucket"}}}
+	cfgs := []ConfigurationSummary{
+		{Name: "lgtm", Ref: "oci://r/catalog/offerings/lgtm:1.0.0@sha256:a", Content: &SchemaContent{Title: "Telemetry store"}},
+		{Name: "db", Ref: "oci://r/catalog/offerings/postgresql:17@sha256:b"},
+		{Name: "telemetry", Ref: "oci://r/catalog/offerings/bucket:1.0.0@sha256:c"},
+	}
+	consumed := []OfferingUse{
+		{Provisioning: []ProvisioningStatus{{Entry: "db", Phase: "Failed"}, {Entry: "lgtm", Phase: "Ready"}}},
+		{Requested: []RequestedConfiguration{{Entry: "store"}}, Provisioning: []ProvisioningStatus{{Phase: "Provisioning"}}},
+	}
+	st := serviceStack(f, consumed, cfgs)
+	if len(st.Heads) != 2 {
+		t.Fatalf("heads %+v", st.Heads)
+	}
+	h := st.Heads[0]
+	if h.Configuration != "lgtm" || h.Title != "Telemetry store" || h.Tone != "ok" || h.Worst != "err" || h.Said != "2 parts, 2 not Ready" || len(h.Parts) != 2 {
+		t.Fatalf("head %+v", h)
+	}
+	if p := h.Parts[0]; p.Configuration != "db" || p.Title != "postgresql" || p.Offering != "postgresql" || p.Tone != "err" || p.Word != "Problem" {
+		t.Fatalf("db %+v", p)
+	}
+	if p := h.Parts[1]; p.Configuration != "store" || p.Title != "store" || p.Phase != PhaseBucketProvisioning || p.Word != "Creating" {
+		t.Fatalf("store %+v", p)
+	}
+	if s := st.Heads[1]; s.Configuration != "search" || s.Worst != "unknown" || s.Said != "" {
+		t.Fatalf("search %+v", s)
+	}
+	if len(st.Shared) != 1 || st.Shared[0].Configuration != "backups" || !slices.Equal(st.Shared[0].Heads, []string{"lgtm", "search"}) {
+		t.Fatalf("shared %+v", st.Shared)
+	}
+	if len(st.Empty) != 1 || !slices.Equal(st.Empty[0].Existing, []string{"telemetry"}) {
+		t.Fatalf("empty %+v", st.Empty)
+	}
+	ready := serviceStack(&partsFold{Head: map[string]string{"db": "lgtm"}}, []OfferingUse{{Provisioning: []ProvisioningStatus{{Entry: "db", Phase: "Ready"}}}}, nil)
+	if h := ready.Heads[0]; h.Said != "1 part, all Ready" || h.Worst != "unknown" {
+		t.Fatalf("ready %+v", h)
+	}
+	warn := serviceStack(&partsFold{Head: map[string]string{"db": "lgtm"}, Empty: []ServiceSlot{{Configuration: "db", Path: "x", Offering: "bucket"}}}, []OfferingUse{{Provisioning: []ProvisioningStatus{{Entry: "db", Phase: "Ready"}, {Entry: "lgtm", Phase: "Ready"}}}}, nil)
+	if h := warn.Heads[0]; h.Worst != "warn" {
+		t.Fatalf("an empty need of a part warns its head: %+v", h)
+	}
+	if serviceStack(nil, nil, nil) != nil {
+		t.Fatal("no fold, no stack")
+	}
+	if tone, word := ClaimWords(PhaseBucketRequested); tone != "warn" || word != "Claimed, not created" {
+		t.Fatalf("%s %s", tone, word)
 	}
 }

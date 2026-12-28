@@ -1,6 +1,7 @@
 package stats
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -111,5 +112,25 @@ func TestLeadTimesInPromotionWithoutEnvironment(t *testing.T) {
 	s := set(published("orders", digest('d'), "", hoursAgo(2)), p)
 	if got := leadsIn(s, Scope{}, map[string][]string{"g": {""}})["g"]; got != (LeadTime{Unknown: true}) {
 		t.Fatalf("lead time = %+v", got)
+	}
+}
+
+// A Prepared set answers each window as the one-shot calls do while it
+// reads the set once: the per-week buckets of a page share its pass.
+func TestPreparedSharesOnePassAcrossWindows(t *testing.T) {
+	s := leadSet(leadIn("a", '1', time.Hour), leadIn("b", '2', 3*time.Hour))
+	p := Prepare(s, Scope{}, aggNow)
+	g := map[string][]string{"g": {"a", "b"}}
+	for _, w := range []Window{aggWindow, {Since: hoursAgo(2), Until: aggNow}, aggWindow} {
+		q := Query{Window: w}
+		if a, b := p.Aggregate(q), Aggregate(s, q, Scope{}, aggNow); !reflect.DeepEqual(a, b) || a.Runs == 0 {
+			t.Fatalf("%v: Prepared %+v, Aggregate %+v", w, a, b)
+		}
+		if a, b := p.LeadTimesIn(q, g)["g"], LeadTimesIn(s, q, Scope{}, aggNow, g)["g"]; !sameLead(a, b) {
+			t.Fatalf("%v: Prepared %+v, LeadTimesIn %+v", w, a, b)
+		}
+	}
+	if len(p.vis) != 1 {
+		t.Fatalf("%d visibility passes, want 1", len(p.vis))
 	}
 }

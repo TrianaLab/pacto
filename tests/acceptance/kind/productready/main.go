@@ -54,6 +54,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/tests/acceptance/scenario"
 )
 
@@ -141,7 +142,7 @@ func (p *prober) run(w io.Writer) (discovered, []string) {
 	// The surface and what it cannot do are stated BEFORE the first round, in the
 	// output a reader of a failed run scrolls back through. A run that proves fewer
 	// facts must never look like a run that proved them all.
-	_, _ = fmt.Fprintf(w, "  surface %s: %d facts owed\n", p.surface, p.facts)
+	_, _ = fmt.Fprintf(w, "  surface %s: %s owed\n", p.surface, words.Count(p.facts, "fact", "facts"))
 	for _, c := range p.surface.Missing() {
 		_, _ = fmt.Fprintf(w, "  surface %s does not provide %q; the facts that depend on it are not owed here\n", p.surface, c)
 	}
@@ -154,8 +155,8 @@ func (p *prober) run(w io.Writer) (discovered, []string) {
 			last = keys
 			if !proven[keys.SnapshotID] {
 				proven[keys.SnapshotID] = true
-				_, _ = fmt.Fprintf(w, "  PASS: snapshot %s proves the fixture (%d facts, round %d; %d of %d distinct snapshots)\n",
-					keys.SnapshotID, p.facts, round, len(proven), p.snapshots)
+				_, _ = fmt.Fprintf(w, "  PASS: snapshot %s proves the fixture (%s, round %d; %d of %d distinct snapshots)\n",
+					keys.SnapshotID, words.Count(p.facts, "fact", "facts"), round, len(proven), p.snapshots)
 			}
 			if len(proven) >= p.snapshots {
 				return last, nil
@@ -167,7 +168,7 @@ func (p *prober) run(w io.Writer) (discovered, []string) {
 		if !time.Now().Before(deadline) {
 			return discovered{}, problems
 		}
-		_, _ = fmt.Fprintf(w, "  waiting: %d of %d facts outstanding (first: %s)\n", len(problems), p.facts, problems[0])
+		_, _ = fmt.Fprintf(w, "  waiting: %d of %s outstanding (first: %s)\n", len(problems), words.Count(p.facts, "fact", "facts"), problems[0])
 		time.Sleep(p.interval)
 	}
 }
@@ -511,7 +512,7 @@ func (p *prober) serviceKey(services []fleet.EntityRef, name, domain string) str
 	default:
 		// Two services with one name is the duplicate-identity hazard, not a pass:
 		// an observed edge could not be attributed unambiguously.
-		p.failf("service %q resolves to %d services in domain %q (%s)", name, len(hits), domain, keysOf(hits))
+		p.failf("service %q resolves to %s in domain %q (%s)", name, words.Count(len(hits), "service", "services"), domain, keysOf(hits))
 	}
 	return ""
 }
@@ -550,8 +551,8 @@ func (p *prober) revisionKey(serviceKey, version string) string {
 		p.failf("service %s has no revision %s (present: %s)", serviceKey, version, versionsOf(revs))
 		return ""
 	default:
-		p.failf("service %s has %d revisions at version %s (%s); one published artifact must be one canonical revision",
-			serviceKey, len(hits), version, keysOf(hits))
+		p.failf("service %s has %s at version %s (%s); one published artifact must be one canonical revision",
+			serviceKey, words.Count(len(hits), "revision", "revisions"), version, keysOf(hits))
 		return ""
 	}
 	r := hits[0]

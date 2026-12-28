@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 type loggingDelivery struct {
@@ -41,7 +42,7 @@ func TestDeliveryLogs(t *testing.T) {
 		t.Fatalf("reads none: %d %v", code, out)
 	}
 	d.err = errors.New("forbidden")
-	if code, out := logs(d, Options{}, "namespace=shop&service=web"); code != http.StatusOK || out["why"] != "forbidden" {
+	if code, out := logs(d, Options{}, "namespace=shop&service=web"); code != http.StatusOK || out["why"] != refusal.CauseHidden { // SEC-C2-WEB-03: a shared dashboard caller is remote
 		t.Fatalf("read error: %d %v", code, out)
 	}
 	if code, _ := logs(nil, Options{}, "namespace=shop&service=web"); code < 400 {

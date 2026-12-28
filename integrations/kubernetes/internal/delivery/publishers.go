@@ -31,6 +31,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Bounds of the watch's memos: how long a failed signature read and a failed
@@ -702,7 +703,7 @@ func (p *Publishers) pinsFor(ctx context.Context, ns string, svc delivery.Servic
 	}
 	var r pinRead
 	if len(l.Unreadable) > 0 {
-		r.why = fmt.Sprintf("%d pins of %s could not be used: %s", len(l.Unreadable), svc.Name, strings.Join(l.Unreadable, "; "))
+		r.why = fmt.Sprintf("%s of %s could not be used: %s", words.Count(len(l.Unreadable), "pin", "pins"), svc.Name, strings.Join(l.Unreadable, "; "))
 	}
 	stale := old.PinAt != "" && (len(l.Pins) == 0 || parseOr(l.Pins[0].Pin.At).Before(parseOr(old.PinAt)))
 	switch {

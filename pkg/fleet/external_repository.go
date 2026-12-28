@@ -57,7 +57,7 @@ func recordExternalUses(snap *FleetSnapshot) []sourcedUse {
 			}
 		}
 		if dropped > 0 {
-			snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationExternalUseUnattributed, Source: rev.Source,
+			snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationExternalUseUnattributed, Source: rev.Source, Service: rev.ServiceKey,
 				Message: fmt.Sprintf("the inferred record of revision %s names %d external sources whose host or key is not one; they were dropped", rev.Key, dropped)})
 		}
 	}
@@ -105,7 +105,7 @@ func missingCatalogLimitation(snap *FleetSnapshot, rev *ContractRevision, digest
 	}
 	for _, c := range snap.ExternalCatalogs {
 		if _, ok := digests[c.Origin]; !ok {
-			snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationExternalCatalogMismatch, Source: rev.Source,
+			snap.Limitations = append(snap.Limitations, Limitation{Code: LimitationExternalCatalogMismatch, Source: rev.Source, Service: rev.ServiceKey,
 				Message: fmt.Sprintf("the inferred record of revision %s was classified without the %s catalog %s this snapshot classifies with", rev.Key, c.Origin, c.Digest)})
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -348,13 +349,14 @@ func TestBlockPlanVariables(t *testing.T) {
 	}
 }
 
-// TestBlockPlanActionDelete: deleting a block names the person it needs
-// and, with no port that reads what uses it, is refused with the kind's
-// in-use code: an unread use is never "not in use".
+// TestBlockPlanActionDelete: deleting a block, with no port that reads
+// what uses it, is refused with the kind's in-use code: an unread use is
+// never "not in use"; the refused plan shows only its refusal, never the
+// person a publish would need (unified audit R13-33, RC80).
 func TestBlockPlanActionDelete(t *testing.T) {
 	res := blockCall(t, blockServer(t, true, &echoPlanner{}), "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "action": "delete"})
 	sc, _ := json.Marshal(res.StructuredContent)
-	if r := structuredRefusal(t, res); !res.IsError || r.Code != refusal.VersionInUse || !strings.Contains(string(sc), `"needsPerson":["DestructiveNeedsPerson"]`) {
+	if r := structuredRefusal(t, res); !res.IsError || r.Code != refusal.VersionInUse || strings.Contains(string(sc), `"needsPerson"`) {
 		t.Fatalf("%s", contentText(res))
 	}
 }
@@ -387,15 +389,25 @@ func TestBlockPublishPersonCodeReturnsPrompt(t *testing.T) {
 	if res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"workload": "orders"}}); res.IsError {
 		t.Fatal(contentText(res))
 	}
-	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": ""})); r == nil || r.Path != "on_behalf_of" {
-		t.Fatalf("no on_behalf_of: %+v", r)
-	}
+	// R10-30: no name, and the placeholder a next step shows, are no person
+	refusesOnBehalfOf(t, s, "", refusal.AskPerson, "<their Kubernetes username>", "ask the person")
 	m = blockAnswer(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana"}))
 	if m["written"] != true || m["ref"] != "oci://reg.io/acme/orders:draft-1" || !seen.Agent || seen.OnBehalfOf != "ana" || len(pl.published) != 1 {
 		t.Fatalf("%v %+v", m, seen)
 	}
 	if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:other", "on_behalf_of": "ana"})); r == nil || r.Code != refusal.IntentRequired {
 		t.Fatalf("unplanned digest: %+v", r)
+	}
+}
+
+// refusesOnBehalfOf: a publish naming each of names as the person it acts for
+// is refused at on_behalf_of.
+func refusesOnBehalfOf(t *testing.T, s *mcpsdk.ClientSession, names ...string) {
+	t.Helper()
+	for _, ph := range names {
+		if r := structuredRefusal(t, blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": ph})); r == nil || r.Path != "on_behalf_of" {
+			t.Fatalf("on_behalf_of %q accepted: %+v", ph, r)
+		}
 	}
 }
 
@@ -478,6 +490,20 @@ func TestBlockTestAnswersTheReport(t *testing.T) {
 	}
 	if m := blockAnswer(t, blockCall(t, s, "pacto_block_test", map[string]any{"ref": "oci://reg.io/acme/gone:1@sha256:x"})); m["verdict"] != block.VerdictFailed {
 		t.Fatalf("%v", m)
+	}
+}
+
+// TestBlockTestReadsKindSlashName (R10-31): the help's recipe, a block named
+// by kind/name, tests its newest published version, as pacto_block_get reads
+// it, never BlockRefNotPinned.
+func TestBlockTestReadsKindSlashName(t *testing.T) {
+	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
+	m := blockAnswer(t, blockCall(t, s, "pacto_block_test", map[string]any{"ref": "offering/postgresql"}))
+	if ref, _ := m["ref"].(map[string]any); ref["digest"] != "sha256:pg" {
+		t.Fatalf("offering/postgresql tests the pinned newest: %v", m)
+	}
+	if res := blockCall(t, s, "pacto_block_test", map[string]any{"ref": "offering/nothing"}); !res.IsError {
+		t.Fatal("a kind/name with no published version is refused")
 	}
 }
 
@@ -667,7 +693,7 @@ func TestBlockGetConsumersOverHTTPHideOutsideTheView(t *testing.T) {
 	}
 	stdio := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: k}}))
 	first := blockAnswer(t, blockCall(t, stdio, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "consumers", "page_size": 2}))["consumers"].(map[string]any)
-	if c := first["consumers"].([]any); len(c) != 2 || first["hidden"] != nil || first["next"] == nil {
+	if c := first["consumers"].([]any); len(c) != 2 || first["hidden"] != float64(0) || first["next"] == nil {
 		t.Fatalf("stdio consumers: %v", first)
 	}
 	next := blockAnswer(t, blockCall(t, stdio, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "consumers", "cursor": first["next"]}))["consumers"].(map[string]any)
@@ -1010,7 +1036,7 @@ func TestViewedCatalogsRestrictByCatalog(t *testing.T) {
 	blocks, _ := page["blocks"].([]any)
 	lim, _ := page["limitations"].([]any)
 	if len(blocks) != 1 || blocks[0].(map[string]any)["catalog"] != "seen" || blocks[0].(map[string]any)["trust"] != block.TrustTrusted ||
-		len(lim) != 1 || !strings.Contains(lim[0].(string), "catalog other") || page["asOf"] == nil || page["hidden"] != nil {
+		len(lim) != 1 || !strings.Contains(lim[0].(string), "catalog other") || page["asOf"] == nil || page["hidden"] != float64(0) {
 		t.Fatalf("%v", page)
 	}
 }
@@ -1267,6 +1293,7 @@ func publishSetRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallTo
 		{map[string]any{"intent_digest": "sha256:web", "intent_digests": []any{"sha256:web"}, "on_behalf_of": "ana"}, "intent_digest"},
 		{map[string]any{"intent_digests": []any{"sha256:web"}}, "on_behalf_of"},
 		{map[string]any{"intent_digests": []any{"sha256:web"}, "on_behalf_of": ""}, "on_behalf_of"},
+		{map[string]any{"intent_digests": []any{"sha256:web"}, "on_behalf_of": "<ask the person>"}, "on_behalf_of"},
 		{map[string]any{"intent_digests": []any{"sha256:web", "sha256:none"}, "on_behalf_of": "ana"}, "intent_digests[1]"},
 		{map[string]any{"intent_digests": []any{"sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}, "resumeFrom"},
 	} {
@@ -1432,7 +1459,7 @@ func TestUseNotAllowedCarriesNext(t *testing.T) {
 		"  - {name: telemetry, ref: 'oci://reg.io/acme/collector:1.1.0@sha256:col', values: {backend: obs-platform}}\n"
 	res := blockCall(t, stackServer(t, checkout), "pacto_block_plan", map[string]any{"kind": "service", "name": "checkout"})
 	r := structuredRefusal(t, res)
-	if r == nil || r.Code != refusal.UseNotAllowed || r.Next == nil || *r.Next != (refusal.Next{Draft: "service/obs-platform", Set: "lgtm.ingest.allow+=payments/checkout"}) {
+	if r == nil || r.Code != refusal.UseNotAllowed || r.Next == nil || *r.Next != (refusal.Call{Draft: "service/obs-platform", Set: "lgtm.ingest.allow+=payments/checkout"}) {
 		t.Fatalf("%+v: %s", r, contentText(res))
 	}
 	if data, _ := json.Marshal(res.StructuredContent); !strings.Contains(string(data), `"next":{"draft":"service/obs-platform","set":"lgtm.ingest.allow+=payments/checkout"}`) {
@@ -1485,8 +1512,9 @@ func TestBlockGetInputSchemaReadsTheInstallation(t *testing.T) {
 // a served tool keeps it as it is.
 func TestRefusalNamesOnlyServedTools(t *testing.T) {
 	for err, want := range map[error]string{
-		refusal.New(refusal.NotPublished, "name", "none"):                                       "pacto_publish_plan is not served here",
-		refusal.New(refusal.NotPublished, "name", "none").WithMCP(`pacto_block_list {"q":"x"}`): "",
+		refusal.New(refusal.NotPublished, "name", "none").WithMCP("pacto_publish_plan, then publish"): "pacto_publish_plan is not served here",
+		refusal.New(refusal.NotPublished, "name", "none"):                                             "", // its catalog step, pacto_block_plan, is served
+		refusal.New(refusal.NotPublished, "name", "none").WithMCP(`pacto_block_list {"q":"x"}`):       "",
 	} {
 		s := blockServer(t, true, &echoPlanner{err: err})
 		res := blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "payments-webhooks", "registry": "reg.io/acme"})
@@ -1707,5 +1735,49 @@ func TestCorrectedCallNamesEveryField(t *testing.T) {
 		*refusal.New(refusal.ParameterRequired, "pacto_block_plan", "z"))
 	if r.MCP != `pacto_block_plan {"edit":{"region":"<region>"},"kind":"offering","values":{"size":"<values.size>"}}` || !strings.HasSuffix(r.Message, "; also values.size") {
 		t.Fatalf("%s | %s", r.MCP, r.Message)
+	}
+}
+
+// TestFieldOwnersRuleOnEveryAgentSurface (unified audit R9-26, RC80): the
+// one field-owner rule is in pacto_block_plan's tools/list description, the
+// offering task's caveat pacto_capabilities lists and the catalog's
+// ExtensionOwnerMismatch next step, word for word.
+func TestFieldOwnersRuleOnEveryAgentSurface(t *testing.T) {
+	tools := listTools(t, mustNew("test", Authoring{}, composedModes(t, true)))
+	if p := tools["pacto_block_plan"]; p == nil || !strings.Contains(p.Description, block.RuleFieldOwners) {
+		t.Fatal("pacto_block_plan does not state the field-owner rule")
+	}
+	i := slices.IndexFunc(block.Tasks(), func(tk block.Task) bool { return strings.Contains(tk.CLI, "adapterValues.") })
+	if i < 0 || !strings.Contains(block.Tasks()[i].CaveatFor(true), "platform-") || !strings.Contains(block.Tasks()[i].CaveatFor(false), "platform-owned") {
+		t.Fatal("the offering values task does not say who owns its fields")
+	}
+	if e, _ := refusal.Lookup(refusal.ExtensionOwnerMismatch); !strings.Contains(e.MCP, block.RuleFieldOwners) {
+		t.Fatalf("%+v", e)
+	}
+}
+
+// gatedEchoPlanner plans as echoPlanner, every plan one only a person
+// publishes.
+type gatedEchoPlanner struct{ echoPlanner }
+
+func (g *gatedEchoPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
+	p, err := g.echoPlanner.Plan(ctx, c)
+	p.NeedsPerson = []refusal.Code{refusal.DestructiveNeedsPerson}
+	return p, err
+}
+
+// TestBlockPublishFreshPlanHeld: a stored plan that named no person, whose
+// fresh plan at publish needs one, is held as the CLI holds it: nothing is
+// written and the answer is the decision to prepare (R9-14).
+func TestBlockPublishFreshPlanHeld(t *testing.T) {
+	pl := &gatedEchoPlanner{}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", Change: block.Change{Kind: block.KindService, Name: "orders"}, IntentDigest: "sha256:orders"})
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true}, plans)
+	m := blockAnswer(t, blockCall(t, catalogSession(t, server), "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana"}))
+	if m["written"] != false || !strings.Contains(fmt.Sprint(m["prepareDecision"]), "DestructiveNeedsPerson") || len(pl.published) != 0 {
+		t.Fatalf("%v", m)
 	}
 }

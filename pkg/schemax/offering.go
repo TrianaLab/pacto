@@ -226,6 +226,10 @@ func Below(node map[string]any) (sibling string, ok bool) {
 // propertyName is a parameter name a keyword may name.
 var propertyName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,62}$`)
 
+// ValidPropertyName reports whether name is a parameter name: a letter, then
+// letters or digits, at most 63 characters.
+func ValidPropertyName(name string) bool { return propertyName.MatchString(name) }
+
 // Refusal is the code and next step a value failing node gets, when node
 // names a code of the parameters family.
 func Refusal(node map[string]any) (code refusal.Code, next string, ok bool) {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // LiveEdges is what the dashboard's live edge sources share for its whole
@@ -102,5 +103,5 @@ func (l *LiveEdges) verdict() (string, int) {
 
 // missesText says the winner misses calls the receiver saw; both rows say it.
 func missesText(winner string, calls int) string {
-	return fmt.Sprintf("%s misses %d calls the receiver saw", winner, calls)
+	return fmt.Sprintf("%s misses %s the receiver saw", winner, words.Count(calls, "call", "calls"))
 }

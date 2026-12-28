@@ -18,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // MaxRecords bounds how many run records one read lists across every anchor.
@@ -100,7 +101,7 @@ func (r *reader) anchorTags(ctx context.Context) ([]string, error) {
 	pages := 0
 	err := r.repo.Tags(ctx, "", func(page []string) error {
 		if pages++; pages > MaxPages {
-			return r.cut(fmt.Sprintf("more than %d pages listing anchors", MaxPages), "")
+			return r.cut(fmt.Sprintf("more than %s listing anchors", words.Count(MaxPages, "page", "pages")), "")
 		}
 		for _, t := range page {
 			if strings.HasPrefix(t, runrecord.AnchorTagPrefix) {
@@ -158,7 +159,7 @@ func (r *reader) list(ctx context.Context, anchor ocispec.Descriptor, tag string
 	pages := 0
 	err := r.repo.Referrers(ctx, anchor, "", func(page []ocispec.Descriptor) error {
 		if pages++; pages > MaxPages {
-			return r.cut(fmt.Sprintf("more than %d pages listing one service's records", MaxPages), tag)
+			return r.cut(fmt.Sprintf("more than %s listing one service's records", words.Count(MaxPages, "page", "pages")), tag)
 		}
 		room := MaxRecords - r.listed
 		take := page[:min(len(page), room)]

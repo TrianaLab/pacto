@@ -43,7 +43,7 @@ func publishChecksAt(checks []publish.Check, args map[string]any) []publish.Chec
 	out := slices.Clone(checks)
 	for i, ch := range out {
 		if arg := argOf(ch.Path); !ch.Passed && strings.HasPrefix(ch.Path, "--") && slices.Contains(publishArgs, arg) && args[arg] == nil {
-			out[i].Path, out[i].Next = arg, callWith("pacto_publish_plan", args, arg)
+			out[i].Path, out[i].Next = arg, callWith("pacto_publish_plan", args, arg, "")
 		}
 	}
 	return out

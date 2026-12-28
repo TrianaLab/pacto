@@ -28,7 +28,7 @@ function booted() {
   return canonAll(f);
 }
 
-const props = { version: '5.0.0', user: { email: 'alice@acme.io', name: 'alice' }, level: 'platform', attention: 0, sources: { current: 11, total: 12, down: 1 }, overview: true };
+const props = { version: '5.0.0', user: { email: 'alice@acme.io', name: 'alice' }, level: 'platform', attention: { state: 'known' as const, key: 'todo.own', total: 0, more: false, rows: [], unit: 'to-do', scope: {}, asOf: '' }, sources: { current: 11, total: 12, down: 1 }, overview: true };
 
 describe('Frame', () => {
   let app: ReturnType<typeof mount> | undefined;
@@ -111,8 +111,8 @@ describe('Frame', () => {
     location.hash = ''; localStorage.removeItem('pacto-nav');
   });
 
-  it('holds who you are in the User menu: profile, theme, Pacto mode and Connect an agent; Help sits in the top bar (#600 M16 phase 3, flow audit C12)', () => {
-    app = mount(Frame, { target: document.body, props: { ...props, attLabel: 'the payments team', attention: 21 } });
+  it('holds who you are in the User menu: profile, theme, Pacto mode and Connect an agent; Help sits in the top bar (#600 M16 phase 3, flow audit C12)', async () => {
+    app = mount(Frame, { target: document.body, props: { ...props, attLabel: 'the payments team', attention: { state: 'known' as const, key: 'todo.own', total: 21, more: false, rows: [], unit: 'to-do', scope: {}, asOf: '' } } });
     flushSync();
     expect(document.querySelector('a[data-route="home"]')!.getAttribute('aria-label')).toBe('Home, 21 things to do for the payments team');
     // the words on screen are words of that name, in order (WCAG 2.5.3 label in name): the count is its own word
@@ -126,16 +126,20 @@ describe('Frame', () => {
     for (const gone of ['#live-toggle', '#connect-btn', '.side-foot', '#hint']) expect(document.querySelector(gone), gone).toBeNull();
     (document.querySelector('#user-btn') as HTMLButtonElement).click();
     flushSync();
-    expect([...document.querySelectorAll('#user-menu [role=menuitem]')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Your profile alice@acme.io', 'Switch to light theme', 'Pacto mode: platform Pacto also serves offerings and installs producers', 'Connect an agent']);
+    expect([...document.querySelectorAll('#user-menu [role=menuitem]')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['alice alice@acme.io', 'Switch to light theme', 'platform Pacto also serves offerings and installs producers', 'Connect an agent']);
+    // maintainer finding 2026-12-24: one labelled section per job, so the menu scans at a glance
+    expect([...document.querySelectorAll('#user-menu > .m-sec > .m-h')].map((x) => x.textContent)).toEqual(['Your profile', 'Theme', 'Pacto mode']);
     expect(document.querySelector('#user-menu a[role=menuitem]')!.getAttribute('href')).toBe('#/people/alice%40acme.io');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     flushSync();
     expect(document.querySelector('#user-menu')).toBeNull();
     // the Glossary is one visible click away; it opens with its title focused, as every dialog does (cold test 14 C4)
+    // the Glossary loads with its first open (kit/Chunk), as every dialog off the shell's first load does
+    await import('./GlossaryDialog.svelte');
     (document.querySelector('#help-btn') as HTMLButtonElement).click();
     flushSync();
-    expect(document.querySelector('#dlg-root h2')!.textContent).toBe('Glossary');
-    expect(document.activeElement?.tagName).toBe('H2');
+    await vi.waitFor(() => expect(document.querySelector('#dlg-root h2')?.textContent).toBe('Glossary'));
+    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe('H2'));
     expect(location.hash, 'its address can be shared').toMatch(/[?&]glossary=1/);
     closeDialog(); flushSync();
     expect(location.hash).not.toMatch(/glossary/);
@@ -155,6 +159,33 @@ describe('Frame', () => {
     expect(asked).toEqual(['pay-agent']);
     expect(document.querySelector('#user-menu')).toBeNull();
     delete w.__pactoPeople; delete w.__pactoSetPersona;
+  });
+
+  it('reads every toast through the one humanizer, so a refusal code never shows (R9-27, RC22)', async () => {
+    const { toast } = await import('./ui.svelte.ts');
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    toast('NotPermitted: break-glass is off'); flushSync();
+    expect(document.querySelector('#toast')!.textContent).toContain('Break-glass is off');
+    expect(document.querySelector('#toast')!.textContent).not.toContain('NotPermitted');
+  });
+
+  it('marks the person the tab acts as, says the people come once the engine starts, and re-reads them after (R9-37, RC74)', () => {
+    const w = window as unknown as { __pactoPeople?: unknown; __pactoAs?: string; __pactoReady?: unknown; __pactoServe?: unknown };
+    w.__pactoReady = Promise.resolve();
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    (document.querySelector('#user-btn') as HTMLButtonElement).click();
+    flushSync();
+    expect(document.querySelector('#user-menu .um-wait')?.textContent).toBe('The people appear once Pacto has started in your browser.');
+    // the engine starts while the menu is open: the list comes in place
+    w.__pactoServe = () => null; w.__pactoAs = 'val';
+    w.__pactoPeople = [['alice', 'Alice', 'team payments'], ['val', 'Val', 'view only']];
+    dispatchEvent(new Event('pacto:refresh'));
+    flushSync();
+    expect(document.querySelector('#user-menu .um-wait')).toBeNull();
+    expect([...document.querySelectorAll('#user-menu [data-person] .um-check')].map((x) => x.textContent)).toEqual(['', '✓']);
+    delete w.__pactoPeople; delete w.__pactoAs; delete w.__pactoReady; delete w.__pactoServe;
   });
 
   it('shows each person\'s role and what they may do as a visible line, never only in a hover title (flow audit B7, U02)', () => {
@@ -283,6 +314,15 @@ describe('Frame', () => {
     d.remove();
   });
 
+  it('Escape closes a drawer that closes in place through its own Close button (r13: ChangeFlow\'s Review and publish)', () => {
+    app = mount(Frame, { target: document.body, props });
+    const d = document.createElement('div'); d.className = 'drawer'; d.innerHTML = '<header><button type="button" aria-label="Close">x</button></header>'; document.body.append(d);
+    let closed = 0; d.querySelector('button')!.addEventListener('click', () => closed++);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(closed).toBe(1);
+    d.remove();
+  });
+
   it('a single-key shortcut never fires from a field, even one that no longer holds focus (cold test 1 B7)', () => {
     app = mount(Frame, { target: document.body, props });
     for (const tag of ['input', 'textarea', 'select']) {
@@ -333,6 +373,11 @@ describe('Frame', () => {
     palette.pending = false; palette.failed = true; flushSync();
     expect(said()).toContain('did not answer');
     expect(said()).not.toContain('No match');
+    // R9-20 (RC15): a search that did not answer offers to search again, for the same words
+    const asked: string[] = []; const was = palette.query; palette.query = (x) => { asked.push(x); };
+    (document.querySelector('#sres [data-sp-retry]') as HTMLButtonElement).click(); flushSync();
+    expect(asked).toEqual(['zzz']); palette.query = was;
+    palette.pending = false; palette.failed = true; flushSync();
     palette.failed = false; flushSync();
     expect(said()).toContain('No match');
   });
@@ -344,6 +389,25 @@ describe('Frame', () => {
     expect(b.textContent).not.toMatch(/Menu|\?/);
     expect(b.getAttribute('aria-busy')).toBe('true');
     expect(b.getAttribute('aria-label')).toBe('Your menu: reading who you are');
+  });
+
+  it('R14-01 (RC85): says Loading once while it reads who you are, and never refuses a new service it cannot judge yet', async () => {
+    const { frame } = await import('./data/frame.svelte.ts');
+    const g = globalThis as { __pactoTestMay?: unknown }, keep = g.__pactoTestMay;
+    g.__pactoTestMay = () => undefined; // the permission answer could not be read (the engine failed)
+    try {
+      app = mount(Frame, { target: document.body, props: { ...props, user: undefined } });
+      flushSync();
+      expect(document.querySelectorAll('[data-who-loading]').length).toBe(1);
+      expect(document.body.textContent).not.toMatch(/cannot tell who may act|nothing is offered/);
+      const door = document.querySelector('[data-nav-new="service"]')!;
+      expect(door.getAttribute('aria-disabled')).toBeNull();
+      // Pacto stopped answering and this tab never read a person: the plain Menu, never a skeleton for ever
+      frame.unreachable = true;
+      flushSync();
+      expect(document.querySelector('#user-btn')!.textContent!.trim()).toBe('Menu');
+      expect(document.querySelector('#user-btn')!.getAttribute('aria-busy')).toBeNull();
+    } finally { g.__pactoTestMay = keep; frame.unreachable = false; }
   });
 
   it('escapes API strings in the Code view', async () => {
@@ -424,5 +488,37 @@ describe('Frame', () => {
     expect(unload(), 'nothing to lose').toBe(false);
     window.dispatchEvent(new Event('pagehide'));
     expect(write).toHaveBeenCalledTimes(1);
+  });
+});
+
+// R5-36 (RC66): the phone's navigation drawer is an overlay: its toggle names its state and Escape closes it, returning
+// focus to the toggle; the search button has a name of its own, never only a title
+describe('the navigation drawer (R5-36)', () => {
+  it('names its toggle by state and closes on Escape', () => {
+    const app = mount(Frame, { target: document.body, props: { version: '', user: null } as never });
+    flushSync();
+    const btn = document.getElementById('menu-btn')!;
+    expect(btn.getAttribute('aria-label')).toBe('Open navigation');
+    btn.click(); flushSync();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    expect(btn.getAttribute('aria-label')).toBe('Close navigation');
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    flushSync();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(btn);
+    expect(document.getElementById('top-search')!.getAttribute('aria-label')).toBe('Search or run a command… Ctrl K');
+    unmount(app); document.body.innerHTML = '';
+  });
+  // r13 B7 (WCAG 2.5.3, axe label-content-name-mismatch): a control's own name holds the words it shows, so a person who
+  // says what they see reaches it. Every named control of the shell whose text is drawn: its aria-label contains that text.
+  it('names every shell control with the words it shows (label in name)', () => {
+    const app = mount(Frame, { target: document.body, props: { version: '', user: null } as never });
+    flushSync();
+    const words = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const bad = [...document.querySelectorAll<HTMLElement>('button[aria-label], a[aria-label], [role=button][aria-label]')]
+      .filter((el) => { const shown = words(el.textContent ?? ''); return shown && !words(el.getAttribute('aria-label')!).includes(shown); })
+      .map((el) => `${el.id || el.className}: "${el.getAttribute('aria-label')}" lacks "${(el.textContent ?? '').trim()}"`);
+    expect(bad).toEqual([]);
+    unmount(app); document.body.innerHTML = '';
   });
 });

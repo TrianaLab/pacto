@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // Verdicts: what the trust verifier said of an event's signatures. Dangling
@@ -72,18 +73,52 @@ type Event struct {
 	Dangling    bool      `json:"dangling,omitempty" doc:"The subject is not in its repository: deleted or never pushed"`
 	Kind        string    `json:"kind" doc:"Artifact type, or media type when there is none"`
 	Action      string    `json:"action,omitempty" doc:"What happened (io.pacto.action)"`
+	Words       string    `json:"words" doc:"What happened, in the words a row reads (auditlog.Words): the one vocabulary of actions, never a client's"`
 	Actor       string    `json:"actor,omitempty" doc:"Who did it (io.pacto.actor), an agent on behalf of a person when so"`
 	Object      string    `json:"object,omitempty" doc:"The service or block it is about (io.pacto.object)"`
 	Environment string    `json:"environment,omitempty" doc:"The environment it is about (io.pacto.environment): the one a Stage decision moves its service into; empty when it names none"`
 	Cluster     string    `json:"cluster,omitempty" doc:"The cluster it is about (io.pacto.cluster): the one a change made outside a plan was seen on; empty when it names none"`
 	Code        string    `json:"code,omitempty" doc:"The refusal code a refused event cites (io.pacto.code)"`
+	Outcome     string    `json:"outcome,omitempty" doc:"How the operation this event decides ended (io.pacto.outcome), such as Succeeded or Failed; empty when it names none"`
+	Run         string    `json:"run,omitempty" doc:"The run record id this event is the decision of (io.pacto.run): a run opens its own record by this id"`
 	Verdict     string    `json:"verdict" enum:"verified,unsigned,invalid,untrusted,unknown" doc:"Signature verdict from the installation's trust verifier"`
 	Tags        []string  `json:"tags,omitempty" doc:"Tags naming the manifest, the version among them"`
+	Version     string    `json:"version,omitempty" doc:"The version the event names, from its first tag (VersionOf): a semver version without the action a record's tag appends (0.2.0-refused names 0.2.0), revision N for a declaration tagged <object>-N, empty when it names none"`
+}
+
+// recordActions are the actions a record of a version appends to its tag to
+// keep it apart from the artifact's.
+var recordActions = []string{"refused", "requested", "signed", "approved", "rejected", "today"}
+
+// VersionOf is the version an event with tags about object names (R15-fields):
+// its first tag, without the action a record of the same version appends
+// ("0.2.0-refused" names 0.2.0; a prerelease stays); a declaration tagged
+// <object>-N (a gate or placement document, readiness-6) reads as revision N;
+// any other tag is a record name (run-0012-promoted), never a version, so it
+// reads as none. Every surface reads it here, never by parsing the tag.
+func VersionOf(tags []string, object string) string {
+	if len(tags) == 0 {
+		return ""
+	}
+	t := tags[0]
+	if core, rest, ok := strings.Cut(t, "-"); ok {
+		action, _, _ := strings.Cut(rest, "-")
+		if _, err := semver.Parse(core, semver.Strict); err == nil && slices.Contains(recordActions, action) {
+			t = core
+		}
+	}
+	if n, ok := strings.CutPrefix(t, object+"-"); ok && object != "" && n != "" && strings.Trim(n, "0123456789") == "" {
+		return "revision " + n
+	}
+	if _, err := semver.Parse(t, semver.Lenient); err == nil && strings.Contains(t, ".") {
+		return t
+	}
+	return ""
 }
 
 // Filter selects events. An empty list matches every value; Since is
-// inclusive and Until exclusive. Match keeps the events whose digest, or
-// object@tag, contains it.
+// inclusive and Until exclusive. Match keeps the events whose digest,
+// object@tag, environment, actor, action or object contains it (MatchCovers).
 type Filter struct {
 	Registries   []string
 	Repositories []string
@@ -95,6 +130,9 @@ type Filter struct {
 	// Environments keeps the events about these environments
 	// (io.pacto.environment); an event that names none never passes it.
 	Environments []string
+	// Verbs keeps the events one of these verbs names (Did): the person's
+	// "who approved", never a guess at action ids. Like Match it is no facet.
+	Verbs []string
 	// Within keeps the events whose object it admits: the Showing filter's
 	// services (a team's); nil keeps every event. Like Match it is no facet.
 	Within       func(object string) bool
@@ -104,10 +142,17 @@ type Filter struct {
 	Cursor       string
 }
 
+// MatchCovers names, in words, what Match searches, so a page that finds
+// nothing says what it looked through.
+const MatchCovers = "digest, run id, name@version, environment, who did it, action and object"
+
 // Count is one facet value and the events that have it.
 type Count struct {
 	Value string `json:"value"`
 	Count int    `json:"count"`
+	// Words is an action's value in the words a row reads (Words); empty
+	// for every other facet.
+	Words string `json:"words,omitempty" doc:"An action's value in the words a row reads (auditlog.Words); empty for every other facet"`
 }
 
 // Facets count each field's values over the events that pass every other
@@ -119,6 +164,10 @@ type Facets struct {
 	Actors     []Count `json:"actors"`
 	Objects    []Count `json:"objects"`
 	Verdicts   []Count `json:"verdicts"`
+	// Environments count the events every other filter passes by the
+	// environment they are about, so Where lists the environments the events
+	// name (round 3 W10)
+	Environments []Count `json:"environments"`
 }
 
 // Bucket is the events of one UTC day that pass every filter but time.
@@ -128,6 +177,9 @@ type Bucket struct {
 	// Actions split Count by action, most first (at most MaxFacetValues); ""
 	// counts the events that name none.
 	Actions []Count `json:"actions" doc:"Count split by action (io.pacto.action), most first; an empty value counts the events that name none"`
+	// Groups split Count by kind of action (Group), most first: every event
+	// of the day once, so the groups add up to Count.
+	Groups []Count `json:"groups" doc:"Count split by kind of action: pub (published, signed, imported or evidence), ok (approved, promoted or provisioned), warn (waiting, emergency access or changed without a plan), err (refused) or neutral (retired, deleted and every other action); they add up to count"`
 }
 
 // RegistryState is how far one registry's part of an answer can be trusted.
@@ -148,7 +200,11 @@ type Page struct {
 	Total int `json:"total"`
 	// Hidden counts the events passing every filter that name a service the
 	// reader may not see.
-	Hidden       int             `json:"hidden"`
+	Hidden int `json:"hidden"`
+	// Chains counts the artifact chains of the events passing every filter
+	// inside the window, not one page: an artifact's chain is its repository
+	// and object, and a referrer joins the chain of the artifact it refers to.
+	Chains       int             `json:"chains" doc:"Artifact chains of the events passing every filter, over every page"`
 	Facets       Facets          `json:"facets"`
 	Buckets      []Bucket        `json:"buckets"`
 	Registries   []RegistryState `json:"registries"`
@@ -191,15 +247,34 @@ func (rd Reader) Read(f Filter, visible func(object string) bool) (Page, error) 
 	if err != nil {
 		return Page{}, err
 	}
-	t := &tally{f: f, sets: f.sets(), visible: visible, after: after, limit: min(cmp.Or(max(f.Limit, 0), DefaultLimit), MaxLimit),
-		days: map[int64]map[string]int{}, p: Page{Completeness: Complete}}
+	t := rd.run(f, visible, after, false)
+	return t.page(), nil
+}
+
+// Every is every event f selects, newest first, past every page and with no
+// bound, beside the counts of its first page: one pass of the tally Read
+// counts Total with, so the events a figure lists (fact audit.events) are
+// exactly the ones the page counts.
+func (rd Reader) Every(f Filter, visible func(object string) bool) ([]Event, Page) {
+	t := rd.run(f, visible, nil, true)
+	slices.SortFunc(t.every, compare)
+	return t.every, t.page()
+}
+
+// run is one pass of f over every registry; all keeps each event that
+// passes (Every) instead of the page from after.
+func (rd Reader) run(f Filter, visible func(string) bool, after *cursor, all bool) *tally {
+	t := &tally{f: f, sets: f.sets(), visible: visible, after: after, all: all, limit: min(cmp.Or(max(f.Limit, 0), DefaultLimit), MaxLimit),
+		days: map[int64]map[string]int{}, envs: map[string]int{}, p: Page{Completeness: Complete}}
+	t.envless = f
+	t.envless.Environments = nil
 	for i := range t.counts {
 		t.counts[i] = map[string]int{}
 	}
 	for _, host := range rd.registries() {
 		t.registry(rd.Index, host)
 	}
-	return t.page(), nil
+	return t
 }
 
 // tally is one Read: one pass over the window counts the facets, the days
@@ -211,9 +286,18 @@ type tally struct {
 	after   *cursor
 	limit   int
 	counts  [nFilters]map[string]int
+	envless Filter
+	envs    map[string]int
 	days    map[int64]map[string]int
 	top     []Event
 	p       Page
+	// all keeps every event that passes in every (Every), not the page
+	all   bool
+	every []Event
+	// owns is the chain of each artifact digest the filter passes, refs the
+	// subject and own chain of each referrer it passes (Page.Chains)
+	owns map[string]string
+	refs [][2]string
 }
 
 // registry reads one registry host's window and records its state.
@@ -244,27 +328,73 @@ func (t *tally) add(e *ociindex.Entry, dangling bool) {
 		}
 		return
 	}
+	t.addFacets(e, dangling, mask)
+	if mask&^(1<<fTime) == 0 && !e.Time.IsZero() {
+		t.addDay(e)
+	}
+	if mask == 0 {
+		t.p.Total++
+		t.addChain(e)
+		switch {
+		case t.all:
+			t.every = append(t.every, event(e, dangling))
+		case t.after.admits(e):
+			t.top = keep(t.top, e, dangling, t.limit+1)
+		}
+	}
+}
+
+// addChain records the chain e belongs to.
+func (t *tally) addChain(e *ociindex.Entry) {
+	own := e.Registry + "/" + e.Repository + "|" + e.Object
+	if e.Subject != "" {
+		t.refs = append(t.refs, [2]string{e.Subject, own})
+		return
+	}
+	if t.owns == nil {
+		t.owns = map[string]string{}
+	}
+	t.owns[e.Digest] = own
+}
+
+// chains counts the distinct chains addChain recorded.
+func (t *tally) chains() int {
+	seen := map[string]bool{}
+	for _, own := range t.owns {
+		seen[own] = true
+	}
+	for _, r := range t.refs {
+		if own, ok := t.owns[r[0]]; ok {
+			seen[own] = true
+		} else {
+			seen[r[1]] = true
+		}
+	}
+	return len(seen)
+}
+
+// addFacets counts e in every facet whose own filter is the only one mask fails.
+func (t *tally) addFacets(e *ociindex.Entry, dangling bool, mask int) {
 	for i, v := range facetValues(e) {
 		if mask&^(1<<i) == 0 && v != "" {
 			t.counts[i][v]++
 		}
 	}
+	if e.Environment != "" && (mask == 0 || len(t.f.Environments) > 0 && t.envless.fails(t.sets, e, dangling) == 0) {
+		t.envs[e.Environment]++
+	}
 	if dangling && mask&^(1<<fVerdict) == 0 {
 		t.counts[fVerdict][FilterDangling]++
 	}
-	if mask&^(1<<fTime) == 0 && !e.Time.IsZero() {
-		d := e.Time.Unix() / 86400
-		if t.days[d] == nil {
-			t.days[d] = map[string]int{}
-		}
-		t.days[d][e.Action]++
+}
+
+// addDay counts e in its day's bucket under its action.
+func (t *tally) addDay(e *ociindex.Entry) {
+	d := e.Time.Unix() / 86400
+	if t.days[d] == nil {
+		t.days[d] = map[string]int{}
 	}
-	if mask == 0 {
-		t.p.Total++
-		if t.after.admits(e) {
-			t.top = keep(t.top, e, dangling, t.limit+1)
-		}
-	}
+	t.days[d][e.Action]++
 }
 
 func (t *tally) page() Page {
@@ -273,13 +403,15 @@ func (t *tally) page() Page {
 		top = top[:t.limit]
 		p.Next = cursorOf(top[t.limit-1])
 	}
+	p.Chains = t.chains()
 	if p.Events = top; top == nil {
 		p.Events = []Event{}
 	}
 	p.Facets = Facets{
 		Registries: facet(t.counts[fRegistry], f.Registries), Kinds: facet(t.counts[fKind], f.Kinds),
-		Actions: facet(t.counts[fAction], f.Actions), Actors: facet(t.counts[fActor], f.Actors),
+		Actions: actionFacet(t.counts[fAction], f.Actions), Actors: facet(t.counts[fActor], f.Actors),
 		Objects: facet(t.counts[fObject], f.Objects), Verdicts: facet(t.counts[fVerdict], f.Verdicts),
+		Environments: facet(t.envs, f.Environments),
 	}
 	p.Buckets = []Bucket{}
 	for _, d := range sortedKeys(t.days) {
@@ -287,7 +419,7 @@ func (t *tally) page() Page {
 		for _, c := range t.days[d] {
 			n += c
 		}
-		p.Buckets = append(p.Buckets, Bucket{Day: time.Unix(d*86400, 0).UTC(), Count: n, Actions: facet(t.days[d], nil)})
+		p.Buckets = append(p.Buckets, Bucket{Day: time.Unix(d*86400, 0).UTC(), Count: n, Actions: actionFacet(t.days[d], nil), Groups: groups(t.days[d])})
 	}
 	return p
 }
@@ -318,7 +450,7 @@ func (f Filter) sets() [nFilters]map[string]bool {
 }
 
 // fails is the bit set of the filters e does not pass. Match, the
-// repository list and the environment list are not facets: an event they refuse fails every bit.
+// repository list, the environment list and the verbs are not facets: an event they refuse fails every bit.
 func (f Filter) fails(sets [nFilters]map[string]bool, e *ociindex.Entry, dangling bool) int {
 	if f.refuses(e) {
 		return 1<<nFilters - 1
@@ -335,17 +467,25 @@ func (f Filter) fails(sets [nFilters]map[string]bool, e *ociindex.Entry, danglin
 	return mask
 }
 
-// refuses reports whether Match, the repository list or the environment list
-// refuses e.
+// refuses reports whether Match, the repository list, the environment list,
+// the verbs or Within refuses e.
 func (f Filter) refuses(e *ociindex.Entry) bool {
 	return !f.matches(e) || (len(f.Repositories) > 0 && !slices.Contains(f.Repositories, e.Repository)) || (len(f.Environments) > 0 && !slices.Contains(f.Environments, e.Environment)) ||
+		(len(f.Verbs) > 0 && !slices.ContainsFunc(f.Verbs, func(v string) bool { return Did(v, e) })) ||
 		(f.Within != nil && !f.Within(e.Object))
 }
 
 func (f Filter) matches(e *ociindex.Entry) bool {
 	m := strings.ToLower(strings.TrimSpace(f.Match))
-	if m == "" || strings.Contains(e.Digest, strings.TrimPrefix(m, "sha256:")) {
+	if m == "" || strings.Contains(e.Digest, strings.TrimPrefix(m, "sha256:")) || (e.Run != "" && strings.EqualFold(e.Run, m)) {
 		return true
+	}
+	// a search finds what a row shows: its environment (round 3 W10: "prod" finds the prod events), who did it, what
+	// they did and what about (R12-12, RC60: "claude" said "no event matches" beside rows by "claude (agent)")
+	for _, f := range [...]string{e.Environment, e.Actor, e.Action, e.Object} {
+		if f != "" && strings.Contains(strings.ToLower(f), m) {
+			return true
+		}
 	}
 	for _, t := range e.Tags {
 		if strings.Contains(strings.ToLower(e.Object+"@"+t), m) {
@@ -374,7 +514,7 @@ func keep(top []Event, e *ociindex.Entry, dangling bool, n int) []Event {
 func event(e *ociindex.Entry, dangling bool) Event {
 	return Event{
 		Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Subject: e.Subject, Dangling: dangling,
-		Kind: e.Kind, Action: e.Action, Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags),
+		Kind: e.Kind, Action: e.Action, Words: Words(e.Action), Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags), Version: VersionOf(e.Tags, e.Object),
 	}
 }
 
@@ -397,6 +537,15 @@ func facet(m map[string]int, selected []string) []Count {
 		if !slices.ContainsFunc(out, func(c Count) bool { return c.Value == v }) {
 			out = append(out, Count{Value: v, Count: m[v]})
 		}
+	}
+	return out
+}
+
+// actionFacet is an action facet, each value with its words.
+func actionFacet(m map[string]int, selected []string) []Count {
+	out := facet(m, selected)
+	for i := range out {
+		out[i].Words = Words(out[i].Value)
 	}
 	return out
 }

@@ -53,9 +53,14 @@ delivery-propose: {tool: pacto_delivery_operation_propose}
 delivery-published: {tool: pacto_delivery_published}
 delivery-record: {tool: pacto_delivery_record_get}
 delivery-refusals: {tool: pacto_delivery_refusals}
+delivery-steps: {tool: pacto_delivery_steps}
 delivery-trust: {tool: pacto_delivery_trust}
 delivery-undo: {tool: pacto_delivery_undo_plan}
 export-audit: {tool: pacto_fleet_audit}
+block-host-suggestion: {tool: pacto_block_plan} # the plan refuses a certificate host outside the allowed domains (HostNotAllowed) and answers the in-cluster name as the HostNeedsDnsRecord prerequisite's use
+field-rules: {tool: pacto_block_plan} # the bounds a form states as hints (a name's shape, a reason's length, an exception's last day, a source field's label) are the rules every plan applies and names its refusals by
+refusal-words: {tool: pacto_block_plan} # every refusal a plan answers names its code; pacto://refusals serves the same cause and step a person reads
+field-check: {tool: pacto_block_plan} # the field rules a form says as it is typed (a name, a reason, a selector, a version, a reference, a label, an entity Pacto reads) are the rules every plan applies
 fleet-accept: {tool: pacto_block_plan}
 fleet-accept-execute: {tool: pacto_block_publish}
 fleet-affected: {tool: pacto_fleet_affected}
@@ -79,6 +84,8 @@ fleet-map-nodes: {tool: pacto_fleet_map}
 fleet-neighborhood: {tool: pacto_fleet_neighborhood}
 fleet-overview: {tool: pacto_fleet_overview}
 fleet-person: {tool: pacto_delivery_history}
+fleet-gateway-fit: {tool: pacto_block_plan} # the plan of a route through the gateway refuses an address its certificates do not cover (GatewayCertMissing)
+fleet-prerequisites: {tool: pacto_fleet_get} # with prerequisites: what the newest revision needs that Pacto does not make (the plan answers a draft's)
 fleet-providers: {tool: pacto_fleet_status}
 fleet-related: {tool: pacto_fleet_explain}
 fleet-revision-document: {tool: pacto_fleet_revision_document}
@@ -90,6 +97,7 @@ fleet-target-detail: {tool: pacto_fleet_get}
 fleet-team: {tool: pacto_delivery_trust}
 fleet-versions: {tool: pacto_fleet_versions}
 get-audit: {tool: pacto_fleet_audit}
+get-facts: {tool: pacto_fleet_facts}
 fleet-cost: {tool: pacto_fleet_cost}
 fleet-federation: {tool: pacto_fleet_status}
 fleet-installations: {tool: pacto_fleet_status}
@@ -115,3 +123,4 @@ metrics: {not-a-capability: "the server's Prometheus metrics"}
 refresh: {not-a-capability: "rebuilds the server's snapshot: a fleet answer always carries its asOf"}
 session: {not-a-capability: "the browser's own sign-in session"}
 verify-audit-event: {tool: pacto_fleet_audit} # each event carries its verdict
+version-order: {tool: pacto_fleet_get} # a service's versions as every read serves them, newest first by the one semver order (pkg/semver)

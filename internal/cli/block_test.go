@@ -34,6 +34,8 @@ type fakePlanner struct {
 	refuse             error
 	// keyOnly drafts every write, as a key or an ambient token signs it.
 	keyOnly bool
+	// needsPerson plans every change as one only a person publishes.
+	needsPerson bool
 }
 
 func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
@@ -42,7 +44,11 @@ func (f fakePlanner) Plan(_ context.Context, c block.Change) (block.Plan, error)
 	if c.Kind == block.KindOffering { // an inferred offering names the producer its detection observed
 		files = map[string][]byte{block.ProducersFile: []byte("observed: {name: " + c.Name + ", detection: k8s:db/" + c.Name + "}\n")}
 	}
-	return block.Plan{Name: c.Name, Declarations: []byte("service:\n  name: " + c.Name + "\n"), Files: files, IntentDigest: "sha256:i"}, f.refuse
+	p := block.Plan{Name: c.Name, Declarations: []byte("service:\n  name: " + c.Name + "\n"), Files: files, IntentDigest: "sha256:i"}
+	if f.needsPerson {
+		p.NeedsPerson = []refusal.Code{refusal.BindingNeedsPerson}
+	}
+	return p, f.refuse
 }
 
 func (f fakePlanner) Publish(_ context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
@@ -99,6 +105,8 @@ type blockWorld struct {
 	dyn dynamic.Interface
 	// keyOnly signs as a key does: every write is a draft.
 	keyOnly bool
+	// needsPerson plans every change as one only a person publishes.
+	needsPerson bool
 }
 
 func (w *blockWorld) deps() deps {
@@ -107,7 +115,7 @@ func (w *blockWorld) deps() deps {
 		d.newDynamic = func() (dynamic.Interface, error) { return w.dyn, nil }
 	}
 	d.blockKernel = func(*app.Service) *block.Kernel {
-		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse, keyOnly: w.keyOnly}
+		p := fakePlanner{planned: &w.planned, published: &w.published, approval: &w.approval, refuse: w.refuse, keyOnly: w.keyOnly, needsPerson: w.needsPerson}
 		return block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: p, block.KindOffering: p, block.KindGoldenPath: p,
 			block.KindSettings: p, block.KindPolicy: p, block.KindAgentAccess: p, block.KindLadder: p},
 			Registry: fakeRegistry{}, Sandbox: w.sandbox, Inventory: w.inventory, Facts: func(context.Context) block.Facts {
@@ -251,13 +259,23 @@ func isCode(err error, code refusal.Code) bool {
 // r11, lane agent), and -o json answers the plan document.
 func planNamesPreviewAndJSON(t *testing.T, w *blockWorld) {
 	t.Helper()
-	if out, _, err := w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json --values '"+block.PreviewValuesJSON+"'\n") {
+	if out, _, err := w.run(t, "plan", "service/pg", "--start", "scratch"); err != nil || !strings.HasSuffix(out, "or try it first in a temporary environment: run pacto block preview --plan plan.json --values '"+block.PreviewValuesJSON+"'\n  an agent runs pacto block preview --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json --values '"+block.PreviewValuesJSON+"'\n") {
 		t.Fatalf("%v %q", err, out)
 	}
 	out, _, err := w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "-o", "json")
 	var v app.BlockPlanDoc
 	if err != nil || json.Unmarshal([]byte(out), &v) != nil || v.Declarations != "service:\n  name: pg\n" || v.IntentDigest != "sha256:i" || v.Change.Start.Inferred == nil {
 		t.Fatalf("%v %s", err, out)
+	}
+	// R7-33: the footer says to save the plan with --out plan.json, so --out writes the very document -o json prints
+	file := filepath.Join(t.TempDir(), "plan.json")
+	if _, _, err := w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1", "--out", file); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := os.ReadFile(file)
+	var s app.BlockPlanDoc
+	if json.Unmarshal(saved, &s) != nil || s.IntentDigest != v.IntentDigest || s.Declarations != v.Declarations {
+		t.Fatalf("--out wrote %s", saved)
 	}
 }
 
@@ -273,7 +291,7 @@ func TestBlockCLIPlanMatchesKernel(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	out, _, err = w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1")
-	if err != nil || out != "plan: offering pg\nservice:\n  name: pg\nintent: sha256:i\nnothing was written: run pacto block publish with the same arguments and --intent sha256:i\n" {
+	if err != nil || out != "plan: offering pg\nservice:\n  name: pg\nintent: sha256:i\nnothing was written: save the plan with --out plan.json (the same arguments), then a person runs pacto block publish --plan plan.json\n  an agent runs pacto block publish --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json, which writes a draft the person accepts\n" {
 		t.Fatalf("%v %q", err, out)
 	}
 	planNamesPreviewAndJSON(t, w)
@@ -301,7 +319,7 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 			{Code: refusal.CertificateNeverServed, Path: "web", Message: "never served", Next: "drop it", Command: "pacto block plan x"}},
 		Impact:      []block.Affected{{Service: "shop", Why: "moves to postgresql"}},
 		RemoveParts: &block.PartRemoval{Heading: "Remove the LGTM stack and the parts only it uses", Configurations: []string{"backups", "grafana-db"}}}
-	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil); err != nil ||
+	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, refusal.Next{}, nil); err != nil ||
 		!strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\nwarning CERTIFICATE_NEVER_SERVED at web: never served\n  next: drop it\n  run: pacto block plan x\n"+
 			"note ALLOWED_LIST_UNCHECKED at host: allowed list not read\nreaches: shop: moves to postgresql\n"+
 			"proposes: Remove the LGTM stack and the parts only it uses: backups, grafana-db (plan again without them to remove them)\n") {
@@ -319,7 +337,7 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 		t.Fatal(v.Change.Start.Wrap.Values, src.Values)
 	}
 	buf.Reset()
-	if err := printBlockPlan(cmd, viper.New(), "yaml", block.Plan{}, &app.BlockSeen{}, nil); err != nil || buf.String() != "" {
+	if err := printBlockPlan(cmd, viper.New(), "yaml", block.Plan{}, &app.BlockSeen{}, refusal.Next{}, nil); err != nil || buf.String() != "" {
 		t.Fatal(err, buf.String())
 	}
 }
@@ -370,9 +388,12 @@ func TestBlockPublishPlanFile(t *testing.T) {
 	if _, _, err := w.run(t, "plan", "service", "--start", "workload:invoices", "--registry", "r"); err == nil {
 		t.Fatal("planned a workload with no cluster")
 	}
-	if _, _, err := w.run(t, "publish", "service", "--start", "workload:invoices", "--registry", "r", "--intent", "sha256:i"); err == nil ||
-		!strings.Contains(err.Error(), "planning a workload reads the cluster: no kubeconfig") {
+	// a coded refusal whose next step points a context at a cluster, never retry (unified audit R5-35)
+	if _, _, err := w.run(t, "publish", "service", "--start", "workload:invoices", "--registry", "r", "--intent", "sha256:i"); !isCode(err, refusal.ClusterUnreachable) ||
+		!strings.Contains(err.Error(), "planning a workload reads the cluster, and no kubeconfig context reaches one: no kubeconfig") {
 		t.Fatal(err)
+	} else if r, _ := refusal.As(err); r.CLI != ClusterContextNext {
+		t.Fatal(r.CLI)
 	}
 }
 
@@ -642,7 +663,7 @@ func TestPrintUpgradePlan(t *testing.T) {
 	cmd.SetOut(&b)
 	p := block.Plan{Kind: block.KindGoldenPath, Name: "a", Declarations: []byte("x: 1\n"), Files: map[string][]byte{"b.txt": nil, "a.txt": nil},
 		Change: block.Change{Start: &block.Start{UpgradeOrigin: &block.Ref{}}}}
-	_ = printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, nil)
+	_ = printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, refusal.Next{}, nil)
 	if !strings.Contains(b.String(), "writes: a.txt\nwrites: b.txt\n") {
 		t.Fatal(b.String())
 	}
@@ -836,6 +857,10 @@ func TestBlockTestAttach(t *testing.T) {
 	attachErr = errors.New("no signer")
 	if _, _, err := runRoot(t, d, nil, "block", "test", fakeRef, "--attach"); err == nil || err.Error() != "no signer" {
 		t.Fatal(err)
+	}
+	// R10-31: a kind/name with no published version is refused before any test runs
+	if _, _, err := runRoot(t, d, nil, "block", "test", "offering/nothing-published"); err == nil {
+		t.Fatal("a kind/name with no published version tested")
 	}
 	if _, _, err := w.run(t, "test", "offering/pg", "--start", "inferred:r/x:1", "--intent", "sha256:i", "--attach"); !isCode(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
@@ -1145,6 +1170,32 @@ func TestAcceptWayNeverEmpty(t *testing.T) {
 	} {
 		if got := acceptWay(p); got != want {
 			t.Errorf("%+v: %q", p, got)
+		}
+	}
+}
+
+// TestBlockPlanHelpStatesFieldOwners (unified audit R9-26): pacto block
+// plan --help states the field-owner rule pacto_block_plan states.
+func TestBlockPlanHelpStatesFieldOwners(t *testing.T) {
+	long := strings.Join(strings.Fields(newBlockPlanCommand(nil, viper.New(), defaultDeps()).Long), " ")
+	if !strings.Contains(long, block.RuleFieldOwners) || !strings.Contains(newBlockCommand(nil, viper.New(), defaultDeps()).Long, "platform-owned") {
+		t.Fatal("the help never says who sets which field")
+	}
+}
+
+// TestBareDocumentKindReadsItsSchema (unified audit R9-33): for every
+// whole-document kind, pacto block get <kind> reads the fields its document
+// takes, as its help says, never only the kind's name and ref; a gate's
+// tagged oneOf is read branch by branch, nothing left unread.
+func TestBareDocumentKindReadsItsSchema(t *testing.T) {
+	noKube(t)
+	for _, k := range block.WholeDocumentKinds {
+		out, _, err := runRoot(t, defaultDeps(), nil, "block", "get", string(k))
+		if err != nil || strings.HasPrefix(out, string(k)+" "+string(k)+"\n") || !strings.Contains(out, "reference:") {
+			t.Errorf("%s: %v\n%s", k, err, out)
+		}
+		if k == block.KindPolicy && (strings.Contains(out, "were not read") || !strings.Contains(out, "minScore  integer  required  when type: readiness")) {
+			t.Errorf("a gate's branches are not explained:\n%s", out)
 		}
 	}
 }

@@ -7,7 +7,7 @@ import { offWhy } from './kit.ts';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; });
 const label = createRawSnippet(() => ({ render: () => '<span>Undo</span>' }));
-const act = (props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(Act, { target: d, props: { children: label, ...props } })); flushSync(); return d; };
+const act = (props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(Act, { target: d, props: { children: label, action: 'local', ...props } as never })); flushSync(); return d; };
 
 describe('offWhy', () => {
   it('is the first reason that holds, or empty when the action can run', () => {
@@ -42,9 +42,12 @@ describe('kit Act', () => {
     expect(d.querySelector('[data-act-why]')).toBeNull();
     expect(act({ why: 'Waits until it runs', whyId: 'shared' }).querySelector('[data-act-why]')!.id, 'the one that shows it gives it the id').toBe('shared');
   });
-  it('is busy without a reason', () => {
+  // R9-05 (RC02): busy is not disabled: it keeps the click and runs it once free (R4-13, first click acts), so it is never drawn
+  // at the disabled opacity while it still acts
+  it('is busy without a reason: it reads busy, never disabled, and keeps a click for when it is free (R4-13, R9-05)', () => {
     const b = act({ busy: true }).querySelector('button')!;
-    expect(b.disabled).toBe(true);
+    expect(b.getAttribute('aria-disabled')).toBeNull();
+    expect(b.disabled).toBe(false);
     expect(b.getAttribute('aria-busy')).toBe('true');
   });
   it('as a link, stays put while blocked and says why', () => {
@@ -57,5 +60,29 @@ describe('kit Act', () => {
     expect(ev.defaultPrevented).toBe(true);
     expect(n).toBe(0);
     expect(d.querySelector(`[id="${a.getAttribute('aria-describedby')}"]`)!.textContent).toMatch(/^Fix this/);
+  });
+});
+
+// R7-12: the builder's Try pointed at a shared reason (cf-why) that no control drew, so its aria-describedby dangled
+describe('kit Act: a shared reason is never a dangling reference (R7-12)', () => {
+  it('points at the shared reason while another control draws it, and says it itself when none does', async () => {
+    const lone = act({ why: 'Add or change something first.', whyId: 'cf-why-x', whyShared: true, 'data-x': 'lone' });
+    await Promise.resolve(); flushSync();
+    const b = lone.querySelector<HTMLButtonElement>('button[data-x]')!;
+    const by = b.getAttribute('aria-describedby')!;
+    expect(document.getElementById(by)?.textContent, 'the reason it names is drawn').toBe('Add or change something first.');
+    const holder = act({ why: 'Add or change something first.', whyId: 'cf-why-y', 'data-x': 'holder' });
+    const shared = act({ why: 'Add or change something first.', whyId: 'cf-why-y', whyShared: true, 'data-x': 'sharer' });
+    await Promise.resolve(); flushSync();
+    expect(shared.querySelector('button')!.getAttribute('aria-describedby')).toBe('cf-why-y');
+    expect(shared.querySelector('[data-act-why]'), 'not said twice').toBeNull();
+    expect(holder.querySelector('#cf-why-y')).not.toBeNull();
+  });
+  it('no control in the app names a reason id that nothing renders (every whyShared names a whyId)', async () => {
+    const { readFileSync, readdirSync, statSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : f.endsWith('.svelte') ? [p] : []; });
+    const bad = walk(join(__dirname, '..')).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/<Act\b[^>]*\bwhyShared=[^>]*>/g)].filter((m) => !/\bwhyId=/.test(m[0])).map(() => f));
+    expect(bad).toEqual([]);
   });
 });

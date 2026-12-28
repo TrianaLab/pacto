@@ -407,6 +407,7 @@ api:
     "evidence.items": {today: "ServiceEntity", home: {page: service, section: evidence}}
     "evidence.total": {today: "ServiceEntity / Recent evidence", home: {page: service, section: evidence}}
     "evidence.truncated": {today: "ServiceEntity / Recent evidence", home: {page: service, section: evidence}}
+    "external": {today: "the service route opens the outside system's page (RC84)", home: {page: external, section: header}}
     "fields": {container: its fields have their own entries}
     "fields.count": {today: "FieldProvenanceFold", home: {page: service, section: completeness}}
     "fields.hidden": {today: "FieldProvenanceFold", home: {page: service, section: completeness}}
@@ -1765,6 +1766,9 @@ api:
     "caller.withGaps": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "category": {today: "FleetOverview", home: {page: my-work, section: attention}}
     "check": {today: "none", home: {page: my-work, section: attention}}
+    "fixRange": {today: "none", home: {page: my-work, section: attention}}
+    "minScore": {today: "parent: TodoRail", home: {page: my-work, section: attention}}
+    "score": {today: "parent: RenderDrill", home: {page: my-work, section: attention}}
     "code": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "entity": {container: its fields have their own entries}
     "entity.availability": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -1827,6 +1831,7 @@ api:
     "entity.version": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "entity.withGaps": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
     "field": {today: "parent: DrillCause", home: {page: my-work, section: attention}}
+    "fixKey": {today: "TodoRail", home: {page: my-work, section: attention}}
     "label": {today: "FleetOverview", home: {page: my-work, section: attention}}
     "nextAction": {container: its fields have their own entries}
     "nextAction.args": {today: "parent: FleetMapRail", home: {page: my-work, section: attention}}
@@ -2190,6 +2195,7 @@ api:
     "plan.errorBudget": {today: "none", home: {page: stage, section: undo}}
     "plan.waves": {today: "none", home: {page: stage, section: undo}}
     "command": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "code": {today: "OpsGroup", home: {page: stage, section: undo}}
     "kind": {today: "UndoPanel", home: {page: stage, section: undo}}
     "note": {today: "UndoPanel", home: {page: stage, section: undo}}
     "operation": {today: "ProposePanel", home: {page: stage, section: undo}}
@@ -2209,6 +2215,7 @@ api:
     "plan.predicted": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.provision": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.question": {today: "UndoPanel", home: {page: stage, section: undo}}
+    "plan.refusals": {today: "none", home: {page: stage, section: undo}}
     "plan.to": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.toVersion": {today: "UndoPanel", home: {page: stage, section: undo}}
     "plan.type": {today: "UndoPanel", home: {page: stage, section: undo}}
@@ -2218,11 +2225,19 @@ api:
   StatsRecordsAnswer:
     "asOf": {today: "FleetMetricsView / No run records in this window", home: {page: runs, section: records}}
     "completeness": {today: "FleetMetricsView", home: {page: runs, section: records}}
+    "environments": {today: "ViewRuns chips, the Metrics tiles and a page's Metrics section: the environments the figure counts", home: {page: runs, section: records}}
     "hidden": {container: its fields have their own entries}
     "hidden.otherClusters": {today: "none", home: {page: runs, section: records}}
     "hidden.present": {today: "none", home: {page: runs, section: records}}
     "items": {container: its fields have their own entries}
     "items[].change": {today: "parent: FleetMetricsView / No run records in this window", home: {page: runs, section: records}}
+    "items[].leadSeconds": {today: "ViewRuns / the row's own lead time", home: {page: runs, section: records}}
+    "leadTime": {container: its fields have their own entries}
+    "leadTime.joined": {today: "ViewRuns / records header, over N promotions", home: {page: runs, section: records}}
+    "leadTime.p50Seconds": {today: "ViewRuns / records header and the Metrics tile", home: {page: runs, section: records}}
+    "leadTime.p90Seconds": {today: "none", home: {page: runs, section: records}}
+    "leadTime.unjoined": {today: "none", home: {page: runs, section: records}}
+    "leadTime.unknown": {today: "ViewRuns / records header, Unknown", home: {page: runs, section: records}}
     "items[].newRevision": {today: "parent: FleetMetricsView / No run records in this window", home: {page: runs, section: records}}
     "items[].note": {today: "parent: FleetMetricsView / No run records in this window", home: {page: runs, section: records}}
     "items[].oldRevision": {today: "parent: FleetMetricsView / No run records in this window", home: {page: runs, section: records}}
@@ -2232,8 +2247,12 @@ api:
     "limitations": {container: its fields have their own entries}
     "limitations[].code": {today: "parent: FleetMetricsView", home: {page: runs, section: records}}
     "limitations[].message": {today: "parent: FleetMetricsView", home: {page: runs, section: records}}
+    "limitations[].namespace": {today: "none", home: {page: runs, section: records}}
+    "limitations[].service": {today: "none", home: {page: runs, section: records}}
     "limitations[].source": {today: "parent: FleetMetricsView", home: {page: runs, section: records}}
+    "of": {today: "the Metrics change failure rate tile: N of M promotions", home: {page: runs, section: records}}
     "provenance": {today: "StatsStrip", home: {page: runs, section: records}}
+    "ratePercent": {today: "the Metrics change failure rate tile", home: {page: runs, section: records}}
     "recordsRead": {today: "StatsStrip", home: {page: runs, section: records}}
     "registry": {today: "none", home: {page: runs, section: records}}
     "scope": {container: its fields have their own entries}
@@ -2271,6 +2290,8 @@ api:
     "parts[].code": {today: "none", home: {page: service, section: status}}
     "parts[].count": {today: "none", home: {page: owner, section: status}}
     "parts[].field": {today: "parent: DrillCause", home: {page: service, section: status}}
+    "parts[].minScore": {today: "none", home: {page: service, section: status}}
+    "parts[].score": {today: "none", home: {page: service, section: status}}
     "parts[].drill": {today: "none", home: {page: service, section: status}}
     "parts[].name": {today: "none", home: {page: service, section: status}}
     "parts[].reason": {today: "none", home: {page: service, section: status}}

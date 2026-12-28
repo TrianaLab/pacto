@@ -51,6 +51,7 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 	cmd.AddCommand(newFleetGetCommand(svc, v, d))
 	cmd.AddCommand(newFleetGraphCommand(svc, v))
 	cmd.AddCommand(newFleetStatusCommand(svc, v, rec))
+	cmd.AddCommand(newFleetFactsCommand(svc, v, d))
 	cmd.AddCommand(newFleetProvidersCommand(svc, v))
 	cmd.AddCommand(newFleetSnapshotCommand(svc, v))
 	cmd.AddCommand(newFleetExplainCommand(svc, v))
@@ -63,7 +64,7 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 	cmd.AddCommand(newFleetNeighborhoodCommand(svc, v))
 	cmd.AddCommand(newFleetMapCommand(svc, v))
 	cmd.AddCommand(newFleetVersionsCommand(svc, v))
-	cmd.AddCommand(newFleetAffectedCommand(svc, v))
+	cmd.AddCommand(newFleetAffectedCommand(svc, v, d))
 	cmd.AddCommand(newFleetOverviewCommand(svc, v))
 	cmd.AddCommand(newFleetCostCommand(svc, v))
 	cmd.AddCommand(newFleetPublishInferredCommand(svc, v))
@@ -454,7 +455,7 @@ func newFleetSearchCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			f, err := searchFilterFromCmd(cmd, optionalArg(args))
+			f, err := searchFilterFromCmd(cmd, templateText(cmd, optionalArg(args)))
 			if err != nil {
 				return err
 			}

@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The results of a gate decision.
@@ -56,7 +58,7 @@ func Decide(e Evidence, threshold Severity, o Options, ex []Exception) GateDecis
 	if ids := blocking(vs, threshold, o, ex); len(ids) > 0 {
 		shown := ids[:min(len(ids), maxGateIDs)]
 		return GateDecision{Result: ResultFail, Code: CodeVulnerabilityBlocksPromotion, IDs: shown,
-			Message: fmt.Sprintf("%d vulnerabilities at or above %s: %s", len(ids), threshold, strings.Join(shown, ", "))}
+			Message: fmt.Sprintf("%s at or above %s: %s", words.Count(len(ids), "vulnerability", "vulnerabilities"), threshold, strings.Join(shown, ", "))}
 	}
 	if e.Err != "" {
 		return unknown(e.errReason(), "evidence could not be read: "+e.Err)
@@ -70,7 +72,7 @@ func Decide(e Evidence, threshold Severity, o Options, ex []Exception) GateDecis
 			oldest = v.scanTime
 		}
 	}
-	return GateDecision{Result: ResultPass, ScannedAt: oldest, Message: fmt.Sprintf("no vulnerability at or above %s in the scans of %d images", threshold, len(vs))}
+	return GateDecision{Result: ResultPass, ScannedAt: oldest, Message: fmt.Sprintf("no vulnerability at or above %s in the scans of %s", threshold, words.Count(len(vs), "image", "images"))}
 }
 
 // blocking lists, sorted, the ids of uncovered findings at or above threshold.

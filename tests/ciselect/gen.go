@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // fullPaths run everything: the workflow and its actions, the module files,
@@ -243,7 +245,7 @@ func checkGroups(k kindMap) error {
 	seen := map[string]string{}
 	for _, g := range k.Groups {
 		if len(g.Scenarios) > maxGroup {
-			return fmt.Errorf("kind group %s has %d scenarios; a ci-e2e-kind job has %d scenario steps", g.Name, len(g.Scenarios), maxGroup)
+			return fmt.Errorf("kind group %s has %s; a ci-e2e-kind job has %d scenario steps", g.Name, words.Count(len(g.Scenarios), "scenario", "scenarios"), maxGroup)
 		}
 		for _, s := range g.Scenarios {
 			if prev, dup := seen[s]; dup {

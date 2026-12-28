@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Provider lifecycle values on an offering row and the Lifecycle filter (see
@@ -180,8 +181,8 @@ func (q *Query) applyOfferingFacts(ref *EntityRef, f *offeringFacts, x *availInd
 		ref.OwnerClaims = f.owners.names()
 	}
 	ref.Lifecycle = f.lifecycle
-	ref.HiddenProviders = q.snap.hiddenProviders[ref.Key]
-	ref.Consumers, ref.FailedRequests, ref.HiddenConsumers = len(f.consumers), len(f.failed), len(f.hidden)
+	ref.HiddenProviders = new(q.snap.hiddenProviders[ref.Key])
+	ref.Consumers, ref.FailedRequests, ref.HiddenConsumers = len(f.consumers), len(f.failed), new(len(f.hidden))
 	if f.targetsUnknown {
 		ref.Targets, ref.TargetsUnknown = 0, true
 	}
@@ -291,7 +292,9 @@ func (c *ownerClaimSet) merge(o ownerClaimSet) {
 }
 
 // ownersClaimLabel is the owner label of a row whose revisions name n owners.
-func ownersClaimLabel(n int) string { return fmt.Sprintf("%d owners claim it", n) }
+func ownersClaimLabel(n int) string {
+	return fmt.Sprintf("%s claim it", words.Count(n, "owner", "owners"))
+}
 
 // ownerByContactsLabel is the owner label of a row whose one owner names no
 // team or DRI, only contacts.

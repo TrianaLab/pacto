@@ -32,6 +32,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Referrer annotations on every record manifest. The predicate type is what
@@ -459,7 +460,7 @@ func ReadAt(ctx context.Context, repo *remote.Repository, reference string) (pre
 			return predicate, bundle, nil
 		}
 	}
-	return "", nil, fmt.Errorf("%s is not a delivery record of at most %d bytes", reference, MaxBytes)
+	return "", nil, fmt.Errorf("%s is not a delivery record of at most %s", reference, words.Count(MaxBytes, "byte", "bytes"))
 }
 
 // claimedTime is the time a bundle's statement claims, unverified: an order
@@ -779,8 +780,8 @@ func (r *Reader) Upstream(ctx context.Context, repo *remote.Repository, stream s
 	}
 	var unverified string
 	if len(l.Unreadable) > 0 {
-		unverified = fmt.Sprintf("%d referrers on the upstream anchor could not be verified, so a record signed by a key the trust config "+
-			"does not list is not seen: %s", len(l.Unreadable), strings.Join(l.Unreadable, "; "))
+		unverified = fmt.Sprintf("%s on the upstream anchor could not be verified, so a record signed by a key the trust config "+
+			"does not list is not seen: %s", words.Count(len(l.Unreadable), "referrer", "referrers"), strings.Join(l.Unreadable, "; "))
 	}
 	if len(l.Records) == 0 {
 		// A reference alone cannot tell a new stream from a wrong reference,

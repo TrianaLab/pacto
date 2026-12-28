@@ -66,7 +66,7 @@ test.describe('UC-DAY2-OP', () => {
     await selects(fld(d, /Reverts after/));
     await edits(fld(d, /^Reason/), 'load test e2e');
     // the field names the bound the namespace ResourceQuota leaves (delivery.NamespaceQuota) inside the promoter's
-    await expect(d, 'replicas are bounded').toContainText(/Replicas\s*From \d+ to \d+: the contract allows \d+ to \d+; ResourceQuota \S+ leaves room for \d+ more pods? \(\d+ run now\)/, { timeout: 5000 });
+    await expect(d, 'replicas are bounded').toContainText(/Replicas\s*From \d+ to \d+: ResourceQuota \S+ leaves room for \d+ more pods? \(\d+ run now\)/, { timeout: 5000 });
   });
   test('[UC-DAY2-OP] edge: Rotate secret offers to restart the consumers that read it', async ({ page }) => {
     const d = await day2(page, 'Rotate secret');
@@ -87,7 +87,7 @@ test.describe('UC-BREAK-GLASS', () => {
     const d = await day2(page, 'Emergency access');
     await selects(fld(d, /^For/));
     await edits(fld(d, /^Reason/), 'incident e2e');
-    { await expect(d).toContainText(/breakGlass\.enabled/, { timeout: 3000 }); await expect(d.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', /#\/settings/); }
+    { await expect(d).toContainText('the Emergency access setting', { timeout: 3000 }); await expect(d.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', /#\/settings/); }
   });
 });
 
@@ -118,7 +118,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
     // its postgresql claim names no configuration in the current revision, so Data lists it, not Uses (U08)
     await expect(view(page).locator('#svc-infra [data-claim], [data-svc-claimed]').first(), 'Uses or Data lists its claims').toBeVisible();
     { await act(page, /^Remove request/); await expect(dlg(page)).toBeVisible({ timeout: 3000 }); }
-    await expect(dlg(page), 'a stateful claim says its data stays (deletionPolicy: Orphan)').toContainText(/deletionPolicy: Orphan/, { timeout: 3000 });
+    await expect(dlg(page), 'a stateful claim says its data stays (deletionPolicy: Orphan)').toContainText(/deletion policy: Orphan/, { timeout: 3000 });
     // delDialog dismisses with Close
     { await btn(dlg(page), /^(Cancel|Close)$/).click({ timeout: 3000 }); await expect(dlg(page)).toHaveCount(0); }
   });
@@ -136,7 +136,7 @@ test.describe('UC-ASK-OWNER', () => {
 });
 
 // ---- version history filters, section pagers, ?compare= (contract, revision, compare) ----
-const HIST: [string, string][] = [['contract', `#/services/${SVC}/contract`], ['revision', '#/services/shipping-rates/v/2.0.0'], ['compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0']];
+const HIST: [string, string][] = [['contract', `#/services/${SVC}/contract`], ['revision', '#/services/shipping-rates/v/2.0.0']];
 test.describe('UC-VERSION-HISTORY', () => {
   for (const [id, hash] of HIST) {
     test(`[UC-VERSION-HISTORY] happy: ${id} filters its version history by signer, range, jump and breaking`, async ({ page }) => {
@@ -179,19 +179,17 @@ test.describe('UC-VERSION-HISTORY', () => {
     await shown('environments ›', /mep=\d+/);
     await shown('‹ environments', /mep=\d+/);
   });
-  test('[UC-VERSION-HISTORY] edge: ?compare=a..b draws what changed, and the revision pickers suggest versions', async ({ page }) => {
-    await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
-    await expect(view(page).locator('h2').filter({ hasText: /What changed from/ }), 'the compare section').toBeVisible({ timeout: 3000 });
-    await expect(view(page), 'the compare names both versions').toContainText(/1\.1\.0[\s\S]{0,40}2\.0\.0/, { timeout: 3000 });
+  test('[UC-VERSION-HISTORY] edge: ?compare=a..b opens the one version-diff view, and the revision pickers suggest versions', async ({ page }) => {
+    await open(page, `#/services/shipping-rates/contract`);
     for (const n of ['a', 'b']) { const s = await suggest(page, view(page).locator(`input[name=${n}]`).first(), '1.'); expect(s.length, `the ${n} picker suggests versions for a version prefix`).toBeGreaterThan(0); }
     // A defaults to the first version when nothing runs, and the list offers it under a word prefix too
     expect(await suggest(page, view(page).locator('input[name=a]').first(), 'fi')).toContain('first version');
-    // the compared pair's groups start open; a version's A/B button picks A, then B opens the compare of the two
+    // a version's A/B button picks A, then B opens the compare of the two on the service's Changes tab (R13-28, RC94)
     await view(page).getByRole('button', { name: 'A/B: pick 1.1.0 for compare' }).click();
     await expect.poll(() => page.evaluate(() => location.hash)).toContain('ca=1.1.0');
     await view(page).getByRole('button', { name: 'A/B: pick 2.0.1 for compare' }).click();
-    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash))).toContain('compare=1.1.0..2.0.1');
-    await expect(view(page).locator('h2').filter({ hasText: 'What changed from 1.1.0 to 2.0.1' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash))).toBe('#/services/shipping-rates/changes?compare=1.1.0..2.0.1');
+    await expect(view(page).locator('h2').filter({ hasText: 'What changed from 1.1.0 to 2.0.1' })).toBeVisible({ timeout: 5000 });
   });
   test('[UC-VERSION-HISTORY] happy: the history jumps to what runs, the last breaking and the first version, and compares what runs with the latest', async ({ page }) => {
     await open(page, `#/services/${SVC}/contract`);
@@ -204,7 +202,7 @@ test.describe('UC-VERSION-HISTORY', () => {
 // ---- the explain-cause marks (▲ ? ✕ ... explain cause) on every page that draws them ----
 const MARKS: [string, string, string][] = [
   ['', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
-  ['', 'compare', '#/services/shipping-rates/contract?compare=1.1.0..2.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
+  ['', 'compare', '#/services/shipping-rates/changes?compare=1.1.0..2.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
   ['', 'golden-path', '#/golden-paths/http-service'], ['', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments?more=1'],
   ['', 'domain', '#/domains/payments'], ['', 'person', '#/people/james.wilson'], ['', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'],
   ['', 'repository', '#/repositories/github.com/trianalab/orders-service'], ['', 'service-inferred', `#/services/${INF}`],
@@ -319,7 +317,7 @@ test.describe('UC-SEARCH-SUGGEST', () => {
   }
   test('[UC-SEARCH-SUGGEST] edge: a prefix that matches nothing says so instead of an empty list', async ({ page }) => {
     await open(page, '#/');
-    const s = await suggest(page, page.locator('#q'), 'zzzq'); expect(s.join(' ') || (await page.locator('[role=listbox]:visible').innerText().catch(() => '')), 'no match is said').toMatch(/no (match|result)|nothing/i);
+    const s = await suggest(page, page.locator('#q'), 'zzzq'); expect(s.join(' ') || (await page.locator('[data-nomatch]').first().innerText({ timeout: 5000 }).catch(() => '')), 'no match is said (kit/NoMatch)').toMatch(/no .*match|nothing/i);
   });
 });
 
@@ -355,8 +353,9 @@ test.describe('UC-SETTINGS', () => {
     await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     // a person outside team platform sees agent access read-only (flow audit C1); team platform adds one
     await open(page, '#/settings/agents', { as: 'alice' });
-    await expect(view(page).getByRole('link', { name: /Give an agent read-only access/ })).toHaveCount(0);
-    await expect.poll(async () => ((await view(page).innerText()).match(/view only|your changes go to them/gi) ?? []).length, 'one permission sentence').toBe(1);
+    // round 3 W34 (RC58): the same form, which goes to team platform as a draft, with one permission sentence
+    await expect(view(page).getByRole('link', { name: /Give an agent read-only access/ })).toHaveCount(1);
+    await expect.poll(async () => ((await view(page).innerText()).match(/view only|goes to them as a draft/gi) ?? []).length, 'one permission sentence').toBe(1);
     await open(page, '#/settings/agents', { as: 'pat' });
     await navigates(page, () => view(page).getByRole('link', { name: /Give an agent read-only access/ }).first().click({ timeout: 3000 }));
     await expect(view(page).locator('.crumb'), 'the agent flow is a page of Settings (flow audit C2)').toContainText('Settings');
@@ -380,9 +379,12 @@ test.describe('UC-REPO-BADGE', () => {
     await draws(page, REPO);
     await expect(view(page).locator('[data-arrives], .arrives'), 'the page is not an arrives-with stub').toHaveCount(0, { timeout: 3000 });
     // the server serves no CI caller text: the fold names the caller and gives pacto ci init, which writes it
-    await expect(view(page).locator('#r-ci summary')).toContainText('CI connection'); await expect(view(page).locator('#r-ci')).toContainText('pacto ci init');
+    await expect(view(page).locator('#r-ci summary').first()).toContainText('CI connection'); await expect(view(page).locator('#r-ci')).toContainText('pacto ci init');
     // its runs on the retired pacto-actions fill more than a page of 20: the pager pages them
-    await expect(view(page).locator('#r-runs summary')).toContainText('Publish and CI runs');
+    await expect(view(page).locator('#r-runs summary').first()).toContainText('Publish and CI runs');
+    // R5-23 (RC40): the runs are drawn as one mark each first, each leading to its record; the rows are behind Show as a list
+    await expect(view(page).locator('#r-runs [data-run-strip] a[href^="#/metrics/runs"]').first()).toBeVisible();
+    await view(page).locator('#r-runs [data-run-list] summary').click();
     // a run row leads to its record in Metrics; the external CI run is a secondary link in a new tab
     await expect(view(page).locator('#r-runs li .k a[href^="#/metrics/runs"]').first()).toBeVisible();
     await expect(view(page).locator('#r-runs a[target="_blank"]', { hasText: 'CI run' }).first()).toHaveAttribute('rel', /noopener/);
@@ -482,30 +484,33 @@ test.describe('UC-BUILD-WRITE', () => {
     page.on('request', (q) => { if (refreshed && q.method() === 'GET' && /\/api\//.test(q.url())) netReads++; });
     // who grants agents access is team platform (cold test 12 B8: the server refuses anyone else's publish)
     await open(page, '#/build/new?goal=agent&step=1', { as: 'pat' });
-    await fld(view(page), /^Name$/).fill('perf-e2e-refresh');
+    await fld(view(page), /^Name/).fill('perf-e2e-refresh');
     await cont(page, 2); await fld(view(page), /^Agent identities/).fill('system:serviceaccount:agents:e2e'); await cont(page, 1);
     const pub = btn(view(page), /^Publish perf-e2e-refresh$/);
     await expect(pub, 'the reviewed plan can be published').toBeEnabled({ timeout: 8000 });
     refreshed = true; // a live dashboard reads over the network: count its reads from the publish on
     await publishes(page, pub);
-    await expect(view(page).locator('#cf-h'), 'the publish answers').toContainText('perf-e2e-refresh is published', { timeout: 15_000 });
+    // R5-04: the result is the one Review and publish's (ChangeFlow), named from the planned change
+    await expect(view(page).locator('[data-cf-result="Published"]'), 'the publish answers').toContainText('perf-e2e-refresh is published', { timeout: 15_000 });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __refresh: number }).__refresh), { message: 'the block flow asks the page to read again' }).toBe(1);
     await expect.poll(async () => netReads + (await page.evaluate(() => (window as unknown as { __reads: number }).__reads)), { timeout: 8000, message: 'the page reads the fleet again' }).toBeGreaterThan(0);
   });
-  // what Pacto found (an inferred offering or a template) is declared in the one Declare dialog (M15l services P3): its
-  // card opens it, and the dialog shows the server's plan before it signs or saves a draft
-  for (const [goal, kind] of [['offer', 'offering'], ['golden-path', 'golden path']]) {
+  // what Pacto found running (an inferred offering) is declared in the one Declare dialog (M15l services P3): its card opens
+  // it, and the dialog shows the server's plan before it signs or saves a draft. A found template is saved as a golden path
+  // through the wizard's one Review and publish instead (R5-04, RC50): offerings.spec UC-GP-ACCEPT walks it
+  for (const [goal, kind] of [['offer', 'offering']]) {
     test(`[UC-BUILD-WRITE] edge: creating from the ${kind} Pacto found opens the Declare dialog with its plan`, async ({ page }) => {
       // a found offering is offered from The catalog on its one accept path (U42); a found template from the Found pick
       if (goal === 'offer') { await open(page, '#/build/catalog', { as: 'pat' }); /* team platform offers what Pacto found (flow audit C1) */ await view(page).locator('[data-bk-accept]').first().click({ timeout: 8000 }); } else { await open(page, `#/build/new?goal=${goal}&step=1`); await pickFirst(page); }
       const d = page.getByRole('dialog');
-      await expect(d.getByRole('heading', { level: 2 })).toContainText('Declare');
+      // R7-16 (RC37): a found offering is brought in under its kind's one verb
+      await expect(d.getByRole('heading', { level: 2 })).toContainText('Offer');
       const owner = d.locator('[data-declf="owner"]');
       if (await owner.count()) await owner.fill('payments');
       // an offering takes its owner and version first; a golden path plans as the dialog opens
-      if (goal === 'offer') await d.locator('[data-declare-plan]').click({ timeout: 3000 });
+      if (goal === 'offer') await d.locator('[data-cf-review]').click({ timeout: 3000 });
       await expect(d, 'the server\'s plan before any write').toContainText('What changes', { timeout: 8000 });
-      await expect(d.locator('[data-declare-go]'), 'the plan can be signed or saved as a draft').toBeEnabled();
+      await expect(d.locator('[data-cf-publish]'), 'the plan can be published or sent, in the one Review and publish').toBeEnabled();
       await expect(view(page).locator('[data-cff="name"]'), 'nothing walks the four steps').toHaveCount(0);
     });
   }
@@ -536,7 +541,9 @@ test.describe('UC-ENVIRONMENTS', () => {
     const vis = (label: string | RegExp) => v.getByLabel(label).filter({ visible: true }).first();
     await selects(vis('Services that follow it'));
     { const r = vis('Services that follow it'); const lb = await r.getAttribute('aria-controls'); await r.click({ timeout: 3000 }); await page.locator(`#${lb} [role=option]`, { hasText: 'domain =' }).click({ timeout: 3000 }); await edits(vis(/^Value$/), 'payments'); }
-    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('.ladp .ed-bad [data-refusal]').first(), 'Delete ladder is refused at its panel with LadderInUse while services follow it').toHaveAttribute('data-code', 'LadderInUse', { timeout: 3000 }); }
+    // Delete ladder goes into the draft; the platform map plan refuses it while services follow it (LadderInUse), shown at
+    // the ladder the panel keeps drawn (R15-forms: the server's verdict, never a client rule); Discard keeps the ladder
+    { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('.ladp [data-ferr="ladder"] [data-refusal]').first(), 'Delete ladder is refused at its panel with LadderInUse while services follow it').toHaveAttribute('data-code', 'LadderInUse', { timeout: 5000 }); await page.locator('[data-bk-bar] [data-bk-discard]').click({ timeout: 3000 }); }
     // '+' between two steps opens the environment panel's create mode, named and placed there
     { await v.locator('.ladp [data-ld-ins]').nth(1).click({ timeout: 3000 }); await edits(v.locator('[data-envc-name]'), 'perf-e2e'); }
     await expect(page.locator('[data-bk-bar] [data-cf-review]'), 'the edit waits in the unsaved changes bar').toBeVisible({ timeout: 3000 });

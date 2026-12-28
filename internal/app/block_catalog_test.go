@@ -90,7 +90,7 @@ func newCatEnv(t *testing.T, tagMode bool) *catEnv {
 	host := strings.TrimPrefix(srv.URL, "http://")
 	reg := publish.NewClient(anonymous, host)
 	e := &catEnv{host: host, registry: host + "/acme", reg: reg, vendor: newKeypair(t), hits: hits,
-		svc: &Service{BundleStore: oci.NewClient(anonymous, oci.WithInsecureRegistries(host)), sys: sysDeps{publishRegistry: func() publish.Registry { return reg }, refusalRepo: anonRepo}}}
+		svc: &Service{BundleStore: oci.NewClient(anonymous, oci.WithInsecureRegistries(host)), sys: sysDeps{publishRegistry: func() publish.Registry { return reg }, refusalRepo: anonRepo, keyIsPerson: true}}}
 	pem, _ := delivery.PublicKeyPEM(e.vendor.GetPublicKey())
 	e.trust = writeTemp(t, "vendor.pub", pem)
 	dir := t.TempDir()
@@ -318,7 +318,7 @@ func TestCatalogKeepsExistingName(t *testing.T) {
 	ctx := WithBlockCaller(t.Context(), BlockCaller{RunTrust: RunTrust{Key: e.trust}})
 	k := e.svc.BlockKernel()
 	p, _ = k.PlanChange(ctx, e.change())
-	if _, err := k.Publish(ctx, p, block.Approval{Agent: true}); err != nil {
+	if _, err := k.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "dana"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -363,7 +363,7 @@ func TestCatalogPublishWithoutSignerRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = k.Publish(ctx, p, block.Approval{Agent: true})
+	_, err = k.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "dana"})
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.BlockSignatureUnverified || r.CLI != signCatalogCLI {
 		t.Fatal(err)
 	}

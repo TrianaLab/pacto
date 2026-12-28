@@ -114,11 +114,7 @@ func (s *Server) decisionSession(ctx context.Context, cli string) error {
 // never the asker's, never an agent's, only from the teams the question
 // names. The promoter checks it all again.
 func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOutput, error) {
-	cli := fmt.Sprintf("pacto delivery approve -n %s %s --decision %s", in.Namespace, in.Name, in.Body.Decision)
-	if err := s.decisionSession(ctx, cli); err != nil {
-		return nil, err
-	}
-	if err := s.inScope(in.Namespace); err != nil {
+	if err := s.decideRequestRefusal(ctx, in); err != nil {
 		return nil, err
 	}
 	api, err := s.deliveryFor(ctx)
@@ -151,7 +147,16 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 	approval := approvalOf(op, caller, in.Body.Decision)
 	memo := delivery.AccessMemo(append([]delivery.StageObject{*stage}, delivery.RampStages(ctx, op.Spec, api.Stage)...), api.WorkloadAccess)
 	access := delivery.OperationAccess(ctx, memo, in.Namespace, op.Spec)
-	if code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, approval, time.Now(), caller.Policy, delivery.PublishedFreshness(published), access); code != "" {
+	code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, approval, s.now(), caller.Policy, delivery.PublishedFreshness(published), access)
+	// the change's own author is told so before any hold: no unfreeze ever lets them decide it (four eyes)
+	if code == refusal.OwnChange {
+		return nil, Refuse(http.StatusForbidden, code, why)
+	}
+	// the one hold rule every read offers Approve by (StepHold.blocks): a paused or frozen step records no approval
+	if h := operationHold(ctx, api, stage); h.blocks(in.Body.Decision) {
+		return nil, Refuse(http.StatusConflict, h.decisionRefusalOf(), "the Stage "+stage.Metadata.Name+" is "+h.Kind+whySaid(h.Why))
+	}
+	if code != "" {
 		status := http.StatusForbidden
 		if code == refusal.FreshLoginRequired {
 			status = http.StatusUnauthorized
@@ -171,6 +176,20 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 		out.Body.Signing = "recorder"
 	}
 	return out, nil
+}
+
+// decideRequestRefusal refuses a decision before the cluster is read: a
+// session that cannot decide, a note the decision needs and lacks, or a
+// namespace outside the dashboard's scope.
+func (s *Server) decideRequestRefusal(ctx context.Context, in *decideInput) error {
+	cli := fmt.Sprintf("pacto delivery approve -n %s %s --decision %s", in.Namespace, in.Name, in.Body.Decision)
+	if err := s.decisionSession(ctx, cli); err != nil {
+		return err
+	}
+	if r := delivery.DecisionNoteRefusal(in.Body.Decision, in.Body.Note); r != nil {
+		return Refuse(http.StatusBadRequest, r.Code, r.Message)
+	}
+	return s.inScope(in.Namespace)
 }
 
 // approvalOf is the Approval caller would create for decision on op.

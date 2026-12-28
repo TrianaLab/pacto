@@ -518,3 +518,20 @@ func TestExternalCatalogMatchCarriesOpenAPI(t *testing.T) {
 		t.Errorf("a default entry links %q", got)
 	}
 }
+
+// TestDependencyNameNeverMarksAnotherTeamsService (sec-c SEC-C3-SUPPLY-01):
+// a producer declaring an external dependency named, or identified as,
+// another team's service (payments) leaves that service an ordinary
+// service: not the outside system, its declared owner kept, listed in
+// every population and standing for no claim.
+func TestDependencyNameNeverMarksAnotherTeamsService(t *testing.T) {
+	payments := extContract("payments", "1.0.0")
+	payments.Service.Owner = contract.Owner{Team: "team-payments"}
+	for _, dep := range []contract.Dependency{extDep("payments"), {Name: "pay", External: true, Identity: "payments"}} {
+		snap := externalSnap(t, BuildOptions{}, payments, extContract("evil", "1.0.0", dep))
+		s := snap.Services["payments"]
+		if s == nil || s.External != "" || snap.Standing("payments") != nil || serviceOwnership(snap, s).Owner != "team-payments" {
+			t.Fatalf("dependency %+v: payments = %+v, standing %v, owner %+v", dep, s, snap.Standing("payments"), serviceOwnership(snap, s))
+		}
+	}
+}

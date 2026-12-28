@@ -3,8 +3,8 @@ package block
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"maps"
 	"path"
 	"reflect"
@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/anypath"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/diff"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
@@ -124,8 +125,11 @@ func (s *Start) Name() string {
 // Action is what a change does to its block.
 type Action string
 
-// The actions; the zero value is an edit.
+// The actions; the zero value is an edit. A create is an edit that makes a
+// new block: a kind whose planner tells a new instance from the next
+// version of one (a data source) refuses a create whose name is held.
 const (
+	ActionCreate Action = "create"
 	ActionEdit   Action = "edit"
 	ActionDelete Action = "delete"
 	ActionRetire Action = "retire"
@@ -187,6 +191,10 @@ type Change struct {
 	Start      *Start `json:"start,omitempty"`
 	Edit       *Edit  `json:"edit,omitempty"`
 	OnBehalfOf string `json:"onBehalfOf,omitempty"`
+	// Scopes, on an applier source, is the scopes a form offers it: the
+	// plan answers which another applier holds and the first free one
+	// (ScopesOf), from the instances it judges overlap against.
+	Scopes *ScopeQuery `json:"scopes,omitempty"`
 	// Origin is the surface that drew the change, OriginCanvas or "": an
 	// environment a canvas ladder change adds denies by default.
 	Origin string `json:"origin,omitempty"`
@@ -194,6 +202,10 @@ type Change struct {
 	// revision runs in: it publishes as a prerelease of that preview
 	// (PreviewVersion), with the preview's environment its edit adds.
 	Preview string `json:"preview,omitempty"`
+	// repo is the repository the change's block lives at, read once
+	// through Options.Repository when the kernel plans it (unified audit
+	// RC95): every head, base, draft and test of the plan reads it.
+	repo string
 }
 
 // OriginCanvas is the Origin of a change the dashboard's canvas drew.
@@ -237,8 +249,12 @@ type Plan struct {
 	NeedsPerson []refusal.Code
 	// Notes are the rules the check could not judge, by field: why each
 	// NeedsPerson code from the check is there.
-	Notes        []Note
-	IntentDigest string
+	Notes []Note
+	// Prerequisites are what a service plan's blocks need that Pacto does
+	// not make (pkg/prereq), each with every field a person reads; each is
+	// a note too.
+	Prerequisites []prereq.Finding
+	IntentDigest  string
 	// BaseDigest is the head digest of the block's repository at plan time
 	// ("" for a new block); IntentDigest binds it, and publish compares it.
 	BaseDigest string
@@ -264,6 +280,10 @@ type Plan struct {
 	// declarations (an adoption's source switch and objects diff), which
 	// every surface answers whole; nil for none.
 	Detail any
+	// Covers are the revisions (by version) a vulnerability exception's
+	// record covers, set by its planner: the one scope its review, its
+	// record and its Audit log entry name (R16-09); nil for any other plan.
+	Covers []string
 	// plannerIntent is the planner's own intent digest, before the kernel
 	// bound the head and facts to it.
 	plannerIntent string
@@ -285,12 +305,21 @@ func (p Plan) Grade() string {
 func (p Plan) GradeWhy() []string {
 	var out []string
 	for _, c := range p.Diff.Changes {
-		why := c.Path + ": " + cmp.Or(c.Reason, c.Type.String())
+		why := c.Path + ": " + cmp.Or(c.Reason, c.Type.String()+gradeReason[c.Classification])
 		if c.Classification == p.Diff.Classification && len(out) < 3 && !slices.Contains(out, why) {
 			out = append(out, why)
 		}
 	}
 	return out
+}
+
+// gradeReason is why a change the classifier gave no reason of its own
+// grades as it does, so a grade never reads as a bare "added" (unified
+// audit R4-37: a defaulted field graded POTENTIAL_BREAKING with no reason).
+var gradeReason = map[diff.Classification]string{
+	diff.Breaking:          ", which breaks a consumer that relies on what it was",
+	diff.PotentialBreaking: ", which Pacto cannot prove leaves every consumer working, so a person reviews who uses it",
+	diff.NonBreaking:       ", which no consumer relies on",
 }
 
 // Approval is who publishes a plan: a person signs, an agent writes a
@@ -301,6 +330,70 @@ type Approval struct {
 	Agent      bool
 	OnBehalfOf string
 	ChangeSet  string
+}
+
+// Signer is who signs a publish, as Options.Signer reads it from the
+// caller before anything is written.
+type Signer string
+
+// The signers Decide tells apart.
+const (
+	// SignerPerson is a person's interactive login: their approval stands.
+	SignerPerson Signer = "person"
+	// SignerKey is a key: it names no person, so what it signs is an
+	// agent's draft, written for the person the agent names (OnBehalfOf).
+	SignerKey Signer = "key"
+	// SignerToken is an ambient OIDC token (a CI workflow): it names no
+	// person either, so what it signs is a draft, and it acts for no one.
+	SignerToken Signer = "token"
+	// SignerNone is no signer at all.
+	SignerNone Signer = "none"
+	// SignerRelease is an identity the organization publishes with: a
+	// release pipeline writing what it owns (pacto push and pacto publish
+	// of a service's folder, the installation's starter import) or a key
+	// the installation trusts as a publisher of the block's kind
+	// (blocks.publishers). Its approval stands, but it names no person, so
+	// a plan that needs one is still held.
+	SignerRelease Signer = "release"
+)
+
+// Decision is what Decide answers: the approval every planner writes
+// under, and whether the plan is held for a person (nothing is written but
+// a pending draft).
+type Decision struct {
+	Approval Approval
+	Held     bool
+}
+
+// Decide is the one gate every publish passes before any registry write
+// (Kernel.Publish calls it for every surface: pacto block publish and
+// preview, pacto_block_publish, the dashboard, pacto block starter): a key
+// or no signer names no person, so its publish is an agent's draft
+// whatever the flags; and an agent's draft of a plan that needs a person
+// (needsPerson, the codes of the plan planned again now) is held, never
+// published (unified audit R12-13).
+func Decide(s Signer, a Approval, needsPerson []refusal.Code) Decision {
+	if s == SignerKey || s == SignerToken || s == SignerNone || s == SignerRelease && len(needsPerson) > 0 {
+		a.Agent = true
+	}
+	return Decision{Approval: a, Held: a.Agent && len(needsPerson) > 0}
+}
+
+// HeldForPerson is what Publish answers an agent's publish of a plan only
+// a person publishes (its NeedsPerson): nothing is written, and the
+// surface keeps Plan as a pending draft for a person to publish.
+type HeldForPerson struct{ Plan Plan }
+
+func (h *HeldForPerson) Error() string { return h.Unwrap().Error() }
+
+// Unwrap is the hold as the refusal of the plan's first needs-person code,
+// so a surface that reads codes reads why nothing was written.
+func (h *HeldForPerson) Unwrap() error {
+	code := h.Plan.NeedsPerson[0]
+	if e, ok := refusal.Lookup(code); !ok || e.Family == refusal.FamilyInfo {
+		code = refusal.SettingNeedsPerson
+	}
+	return refusal.New(code, "plan", "nothing was written: only a person publishes this plan ("+string(h.Plan.NeedsPerson[0])+"), so it waits as a pending draft for a person")
 }
 
 // Planner plans and publishes the changes of one kind.
@@ -375,6 +468,15 @@ type Options struct {
 	// an implementing offering's plan leaves each adapter's conformance to
 	// a person.
 	AdapterProofs func(ctx context.Context, ref string) adapterkit.Proofs
+	// Signer reads who signs a publish of kind from its context (Decide);
+	// nil is a person, so the caller's approval stands.
+	Signer func(ctx context.Context, kind Kind) Signer
+	// Repository is the repository the block c names lives at, as the
+	// organization index lists it (an adapter under adapters/<interface>/);
+	// nil, or "", is <registry>/<name>. Plan, test, head and base all read
+	// it (unified audit RC95), so a test grades the plan against the
+	// version the index lists.
+	Repository func(ctx context.Context, c Change) string
 }
 
 // ListQuery asks for one page of a registry's blocks of Kind (every kind
@@ -461,7 +563,7 @@ func (q ListQuery) SeesBlock(b Block) bool {
 // block as a missing one asks this, so a block a listing shows is one they
 // read and plan.
 func (k *Kernel) Visible(ctx context.Context, q ListQuery, r Ref) bool {
-	if q.Sees(r.Repo) || DocumentRef(r) != nil {
+	if q.Sees(r.Repo) || KindSchemaRef(r) != nil {
 		return true
 	}
 	if !q.Shared(r.Repo) {
@@ -590,43 +692,74 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	p, err := k.planChange(ctx, c)
 	corrected(c, &p, err)
+	for i := range p.Refusals {
+		p.Refusals[i] = p.Refusals[i].Redacted() // no echoed argument reads as a credential (unified audit RC61)
+	}
+	if r, ok := refusal.As(err); ok {
+		*r = r.Redacted()
+	}
+	p.Notes = withPersonNotes(p.NeedsPerson, p.Notes, p.Detail)
 	for i, n := range p.Notes {
 		p.Notes[i] = Readable(n) // every note, refused plan or not, reads the same on every surface
+	}
+	if r, ok := refusal.As(err); ok && len(p.Refusals) == 0 {
+		p.Refusals = []refusal.Refusal{*r} // every refused plan carries its refusal, so every surface gates on one field (RC80)
 	}
 	if len(p.Refusals) > 0 || err != nil {
 		// A refused plan is nothing to publish, so it carries no intent
 		// digest a publish could name (cold test r13 B2).
 		p.IntentDigest, p.plannerIntent = "", ""
+		// nothing to publish, so the echo of the change repeats no credential (unified audit RC61)
+		p.Change = p.Change.Redacted()
 	}
 	return p, err
 }
 
+// withPersonNotes is notes with one note for every code of needsPerson
+// that none of them names, in the catalog's words: a plan never says a
+// person decides with no note saying why, whichever planner asked (unified
+// audit R4-37: SettingNeedsPerson cited notes the plan did not carry).
+func withPersonNotes(needsPerson []refusal.Code, notes []Note, detail any) []Note {
+	// a document plan names the paths only a person changes (detail.needsPerson)
+	var doc struct {
+		NeedsPerson []string `json:"needsPerson"`
+	}
+	if raw, err := json.Marshal(detail); err == nil {
+		_ = json.Unmarshal(raw, &doc) //nolint:errcheck // a detail with no such list names no path
+	}
+	for _, code := range needsPerson {
+		if slices.ContainsFunc(notes, func(n Note) bool { return n.Code == code }) {
+			continue
+		}
+		e, _ := refusal.Lookup(code)
+		n := Note{Code: code, Message: e.Meaning, Next: e.Next}
+		if len(doc.NeedsPerson) > 0 {
+			n.Path, n.Message = doc.NeedsPerson[0], "only a person changes "+strings.Join(doc.NeedsPerson, ", ")
+		}
+		notes = append(notes, n)
+	}
+	for i, n := range notes {
+		// every note of a code only a person clears names the one command
+		// the person publishes the plan with, as the plan's next step does
+		// (unified audit R5-35)
+		if e, _ := refusal.Lookup(n.Code); e.Person && slices.Contains(needsPerson, n.Code) && n.Command == "" && !strings.HasPrefix(n.Next, "pacto ") {
+			action, _, _ := strings.Cut(e.Next, ": "+refusal.PersonPublishCommand)
+			notes[i].Next, notes[i].Command = action, refusal.PersonPublishCommand
+		}
+	}
+	return notes
+}
+
 func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	c = withOCIRefs(c)
+	if k.o.Repository != nil {
+		c.repo = k.o.Repository(ctx, c) // "" keeps repoOf
+	}
 	pl, spec, err := k.plannerFor(c)
 	if err != nil {
 		return k.unplannedInUse(ctx, c, err)
 	}
-	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
-	switch {
-	case removes(c):
-		if r, uses := k.inUse(ctx, spec, c); r != nil {
-			p.Refusals, p.Impact = []refusal.Refusal{*r}, uses
-		}
-	case strayOverlay(c):
-		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay narrows a block you import: pass it with an import start, or narrow the values instead")}
-	case c.Start != nil && c.Name != "" && !contract.ValidSlug(c.Name):
-		p.Refusals = []refusal.Refusal{*refusal.New(refusal.NameInvalid, "name", fmt.Sprintf("%q is no name a contract can carry: a block is named in lower-case letters, digits and dashes, at most 63 characters", c.Name))}
-	default:
-		edit, notes := k.checkEdit(ctx, c)
-		// A rule the check could not judge is unknown, never a pass: a
-		// person decides it.
-		p.Notes = notes
-		for _, n := range notes {
-			p.NeedsPerson = append(p.NeedsPerson, n.Code)
-		}
-		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), edit, UnpinnedEditRefs(c), k.nameTaken(ctx, c))
-	}
+	p := k.precheck(ctx, spec, c)
 	if len(p.Refusals) > 0 {
 		p.NeedsPerson = anypath.Unique(p.NeedsPerson)
 		return p, &p.Refusals[0]
@@ -654,6 +787,33 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	return planned, k.seal(ctx, spec, &planned)
 }
 
+// precheck is the plan of c before its planner runs: what a removal still in
+// use, a stray overlay, an invalid name or the edit's checks refuse, and the
+// rules a person decides.
+func (k *Kernel) precheck(ctx context.Context, spec KindSpec, c Change) Plan {
+	p := Plan{Kind: c.Kind, Name: c.Name, Change: c, NeedsPerson: spec.Person(c)}
+	switch {
+	case removes(c):
+		if r, uses := k.inUse(ctx, spec, c); r != nil {
+			p.Refusals, p.Impact = []refusal.Refusal{*r}, uses
+		}
+	case strayOverlay(c):
+		p.Refusals = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "overlay", "an overlay narrows a block you import: pass it with an import start, or narrow the values instead")}
+	case c.Start != nil && c.Name != "" && validation.NameRefusal("name", string(c.Kind), c.Name) != nil:
+		p.Refusals = []refusal.Refusal{*validation.NameRefusal("name", string(c.Kind), c.Name)}
+	default:
+		edit, notes := k.checkEdit(ctx, c)
+		// A rule the check could not judge is unknown, never a pass: a
+		// person decides it.
+		p.Notes = notes
+		for _, n := range notes {
+			p.NeedsPerson = append(p.NeedsPerson, n.Code)
+		}
+		p.Refusals = slices.Concat(k.schemaRead(ctx, spec, c), edit, UnpinnedEditRefs(c), k.nameTaken(ctx, c))
+	}
+	return p
+}
+
 // adaptersFollow notes, on an interface change that edits its core, the
 // adapters the registry lists that implement the interface: each must
 // follow the new core before an offering binds the new version (unified
@@ -670,30 +830,54 @@ func (k *Kernel) adaptersFollow(ctx context.Context, p *Plan) {
 		return
 	}
 	e, _ := refusal.Lookup(refusal.AdaptersMustFollow)
-	var names []string
-	q := ListQuery{Kind: KindAdapter, Registry: p.Change.Registry, Limit: MaxListPage}
-	for {
-		page, err := k.List(ctx, q)
-		if err != nil {
-			p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
-				Message: "the adapters that implement " + p.Name + " could not be listed (" + err.Error() + "), so which must follow this core change is unknown"})
-			return
-		}
-		for _, b := range page.Blocks {
-			if slices.ContainsFunc(b.Requires, func(r Requirement) bool { return r.Kind == string(KindInterface) && r.Name == p.Name }) {
-				names = append(names, b.Name+" "+b.Version)
-			}
-		}
-		if page.Next == "" {
-			break
-		}
-		q.Cursor = page.Next
+	names, err := k.implementers(ctx, p.Change.Registry, p.Name)
+	iface := contract.TrimOCIScheme(k.repoOf(ctx, p.Change))
+	registry := cmp.Or(p.Change.Registry, refusal.RegistryPlaceholder)
+	if under, _, ok := strings.Cut(iface, "/interfaces/"); ok && p.Change.Registry == "" {
+		registry = under
+	}
+	if err != nil {
+		p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next, Command: "pacto block list --kind adapter --registry " + registry,
+			Message: "the adapters that implement " + p.Name + " could not be listed (" + err.Error() + "), so which must follow this core change is unknown"})
+		return
 	}
 	if len(names) == 0 {
 		return
 	}
+	// The command plans the first adapter against the interface version
+	// this change publishes (unified audit W24): the note names a command.
+	// It names the version this change publishes, which the adapter plan
+	// pins to its digest once published (unified audit RC95): a real ref,
+	// never a placeholder.
+	first, _, _ := strings.Cut(names[0], " ")
+	publishes := contract.OCIScheme + Ref{Repo: iface, Version: draftOf(*p).Version}.String()
 	p.Notes = append(p.Notes, Note{Code: e.Code, Path: "core", Next: e.Next,
-		Message: "the core of " + p.Name + " changes, so the adapters that implement it must follow before an offering binds the new version: " + strings.Join(names, ", ")})
+		Command: "pacto block plan adapter/" + first + " --set implements=" + publishes + " --registry " + registry,
+		Message: "the core of " + p.Name + " changes, so the adapters that implement it must follow before an offering binds the new version: " + strings.Join(names, ", ") +
+			". Publish this interface plan first: the command then plans the adapter with implements pinned to the digest the registry holds for " + publishes +
+			", the one resolver pacto block plan and pacto block test read"})
+}
+
+// implementers are the adapters registry lists that implement the
+// interface named name, as name and version, across every page.
+func (k *Kernel) implementers(ctx context.Context, registry, name string) ([]string, error) {
+	var names []string
+	q := ListQuery{Kind: KindAdapter, Registry: registry, Limit: MaxListPage}
+	for {
+		page, err := k.List(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range page.Blocks {
+			if slices.ContainsFunc(b.Requires, func(r Requirement) bool { return r.Kind == string(KindInterface) && r.Name == name }) {
+				names = append(names, b.Name+" "+b.Version)
+			}
+		}
+		if page.Next == "" {
+			return names, nil
+		}
+		q.Cursor = page.Next
+	}
 }
 
 // checkPlanned runs the checks a plan that adds or changes something gets
@@ -705,10 +889,12 @@ func (k *Kernel) checkPlanned(ctx context.Context, spec KindSpec, planned *Plan)
 	used := k.uses(ctx, *planned)
 	planned.Impact = append(planned.Impact, used.impact...)
 	planned.Notes = append(planned.Notes, used.notes...)
+	k.prerequisites(ctx, planned, used)
 	if n := k.stateStillStateless(ctx, *planned); n != nil {
 		planned.Notes = append(planned.Notes, *n)
 	}
 	planned.Refusals = append(planned.Refusals, used.refusals...)
+	planned.Refusals = append(planned.Refusals, k.editedRefs(ctx, *planned)...)
 	k.planSlots(ctx, planned)
 	planned.Refusals = append(planned.Refusals, k.producerRules(ctx, planned)...)
 	planned.Refusals = append(planned.Refusals, k.contractRefusals(ctx, spec, *planned)...)
@@ -721,6 +907,10 @@ func (k *Kernel) checkPlanned(ctx context.Context, spec KindSpec, planned *Plan)
 	for i, n := range planned.Notes {
 		planned.Notes[i] = Readable(n)
 	}
+	if PreviewLifetime(planned.Change) {
+		planned.Refusals = lifetimeRefusals(planned.Refusals)
+	}
+	nameConfigurations(planned)
 	return planned.Refusals
 }
 
@@ -824,17 +1014,7 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 	reqs := requirements(b)
 	out := producer.CheckBinding(b, available, offeringClasses(p.Files))
 	if b.Implementing() {
-		refused, notes := k.adaptersOf(ctx, p.Files, b, available)
-		out = append(out, refused...)
-		for _, n := range notes {
-			if !Touches(p.Change, n.Path) {
-				continue // a binding the change leaves as it is was judged when it was published (cold test r14 C15)
-			}
-			p.Notes = append(p.Notes, n)
-			if n.Code == refusal.AdapterNotConformant { // a conformance Pacto could not prove: a person decides
-				p.NeedsPerson = append(p.NeedsPerson, n.Code)
-			}
-		}
+		out = append(out, k.boundAdapters(ctx, p, b, available)...)
 	}
 	if len(reqs) == 0 && !hostsProducer(p.Files) && len(out) == 0 {
 		out = append(out, *refusal.New(refusal.OfferingWithoutProducer, ProducersFile, "the "+p.Name+" offering names no producer in "+ProducersFile+
@@ -852,10 +1032,27 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 		}
 	}
 	if len(b.AllowedAccounts) > 0 && Touches(p.Change, "allowedAccounts") {
-		p.Notes = append(p.Notes, k.accountNotes(ctx, b, reqs)...)
+		p.Notes = append(p.Notes, k.accountNotes(ctx, b, reqs, p.Change.Registry)...)
 	}
 	inv, refused := producer.Inventory(files, k.chartFiles(ctx))
 	return slices.Concat(out, refused, producer.Allowed(inv, b))
+}
+
+// boundAdapters judges the adapters implementing binding b binds
+// (adaptersOf), noting on p what the change touches, and answers the
+// refusals.
+func (k *Kernel) boundAdapters(ctx context.Context, p *Plan, b producer.Binding, available []string) []refusal.Refusal {
+	refused, notes := k.adaptersOf(ctx, p.Files, b, available)
+	for _, n := range notes {
+		if !Touches(p.Change, n.Path) {
+			continue // a binding the change leaves as it is was judged when it was published (cold test r14 C15)
+		}
+		p.Notes = append(p.Notes, n)
+		if n.Code == refusal.AdapterNotConformant || n.Code == refusal.ConformanceUnknown { // a conformance Pacto could not prove: a person decides
+			p.NeedsPerson = append(p.NeedsPerson, n.Code)
+		}
+	}
+	return refused
 }
 
 // accountNotes judge the allowedAccounts restriction of binding b against
@@ -864,25 +1061,8 @@ func (k *Kernel) producersOf(ctx context.Context, p *Plan) []refusal.Refusal {
 // it leaves out is ACCOUNT_EXCLUDED, naming the producer, the member and
 // the environments that bind it; none read is ACCOUNTS_UNCHECKED, never
 // silence.
-func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Requirement) []Note {
-	var producers []Requirement
-	for _, q := range reqs {
-		switch {
-		case q.Kind == RequirementProducer:
-			producers = append(producers, q)
-		case q.Kind == string(KindAdapter) && q.Ref != "":
-			a, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(q.Ref)))
-			if r != nil {
-				continue
-			}
-			for _, pq := range a.Requires {
-				if pq.Kind == RequirementProducer {
-					pq.Environments = q.Environments
-					producers = append(producers, pq)
-				}
-			}
-		}
-	}
+func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Requirement, registry string) []Note {
+	producers := k.boundProducers(ctx, reqs)
 	var notes []Note
 	read := false
 	seen := map[string]bool{}
@@ -909,10 +1089,64 @@ func (k *Kernel) accountNotes(ctx context.Context, b producer.Binding, reqs []Re
 		}
 	}
 	if !read {
+		// The command reads the identity of the producer the binding names,
+		// as the CLI takes it: kind/name with the caller's registry (W24).
 		e, _ := refusal.Lookup(refusal.AccountsUnchecked)
-		notes = append(notes, Note{Code: e.Code, Path: "allowedAccounts", Next: e.Next, Message: e.Meaning})
+		// A binding's producer requirement is named for its environment, so
+		// the producer's own name is its repository's last segment.
+		// With none bound the note names the listing that finds them, never
+		// a producer/<name> no list supplies (unified audit R6-37).
+		reg := cmp.Or(registry, refusal.RegistryPlaceholder)
+		// the registry is filled in Next as in Command, one step on both (unified audit R9-32)
+		n := Note{Code: e.Code, Path: "allowedAccounts", Next: strings.ReplaceAll(e.Next, refusal.RegistryPlaceholder, reg), Message: e.Meaning,
+			Command: "pacto block list --kind producer --registry " + reg, MCP: refusal.MCPCall("pacto_block_list", struct {
+				Kind     string `json:"kind"`
+				Registry string `json:"registry"`
+			}{"producer", reg})}
+		if len(producers) > 0 {
+			name := producers[0].Name
+			if r := producers[0].Ref; r != "" {
+				name = path.Base(ParseRef(r).Repo)
+			}
+			n.Command = "pacto block get producer/" + name + " --detail install --registry " + reg
+			n.MCP = refusal.MCPCall("pacto_block_get", struct {
+				Ref      string `json:"ref"`
+				Detail   string `json:"detail"`
+				Registry string `json:"registry"`
+			}{"producer/" + name, "install", reg})
+			n.Next = strings.Replace(n.Next, "pacto block get producer/<name> --detail install --registry "+reg, n.Command, 1)
+		} else {
+			n.Message += "; the binding names no producer"
+			n.Next = strings.Replace(n.Next, "read each producer's identity with pacto block get producer/<name> --detail install --registry "+reg, "list the producers with "+n.Command+", then read each one's install detail", 1)
+		}
+		notes = append(notes, n)
 	}
 	return notes
+}
+
+// boundProducers is the producer requirements of reqs, direct or behind an
+// adapter they bind (each in the adapter requirement's environments); an
+// adapter that does not resolve adds none.
+func (k *Kernel) boundProducers(ctx context.Context, reqs []Requirement) []Requirement {
+	var producers []Requirement
+	for _, q := range reqs {
+		switch {
+		case q.Kind == RequirementProducer:
+			producers = append(producers, q)
+		case q.Kind == string(KindAdapter) && q.Ref != "":
+			a, r := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(q.Ref)))
+			if r != nil {
+				continue
+			}
+			for _, pq := range a.Requires {
+				if pq.Kind == RequirementProducer {
+					pq.Environments = q.Environments
+					producers = append(producers, pq)
+				}
+			}
+		}
+	}
+	return producers
 }
 
 // availabilityUnread is the producers gate's verdict when the environments
@@ -946,8 +1180,13 @@ func (k *Kernel) availability(ctx context.Context, name string) ([]string, error
 }
 
 // platformMap is the platform map the kernel reads, an error when it
-// reads none: what each environment offers is then unknown.
+// reads none: what each environment offers is then unknown. The map the
+// plan's facts hold is the one source (the network and availability
+// checks read it); the reader only reads one when the facts hold none.
 func (k *Kernel) platformMap(ctx context.Context) (Availability, error) {
+	if m := k.facts(ctx).Map; m != nil {
+		return m.Availability(), nil
+	}
 	if k.o.Availability == nil {
 		return nil, errors.New("no reader of the platform map is configured")
 	}
@@ -1005,7 +1244,7 @@ func (k *Kernel) touched(ctx context.Context, spec KindSpec, p Plan, draft Block
 	if r != nil || head == "" || len(notes) == 0 {
 		return notes
 	}
-	base, r := k.resolve(ctx, Ref{Repo: repoOf(p.Change.Kind, p.Change.Registry, p.Change.Name), Digest: head})
+	base, r := k.resolve(ctx, Ref{Repo: k.repoOf(ctx, p.Change), Digest: head})
 	if r != nil {
 		return notes
 	}
@@ -1031,7 +1270,9 @@ func (k *Kernel) checkEdit(ctx context.Context, c Change) ([]refusal.Refusal, []
 		return nil, nil
 	}
 	if r := *c.Edit.Block; r.Digest == "" {
-		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change")}, nil
+		// the one unpinned-ref next step resolve answers for the same ref (unified audit R9-32)
+		cli, mcp := UnpinnedNext(r)
+		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").WithCLI(cli).WithMCP(mcp)}, nil
 	}
 	b, err := k.resolve(ctx, *c.Edit.Block)
 	if err != nil {
@@ -1053,6 +1294,23 @@ func (k *Kernel) facts(ctx context.Context) Facts {
 		return Facts{}
 	}
 	return k.o.Facts(ctx)
+}
+
+// draftNamesItsPerson: an agent's draft names the person it is for, and a
+// placeholder names nobody (R10-30); a draft names the person it is written
+// for on every surface alike (unified audit R13-35 and R14-32, RC89): one
+// the caller asks for (pacto block publish --draft, pacto_block_publish) and
+// one a key's signature makes a draft (a key names no person, Decide),
+// checked before a hold, which keeps a draft for a person too. draft: the
+// caller asked for a draft or a key signs it.
+func draftNamesItsPerson(a Approval, c Change, draft bool) error {
+	if a.Agent && a.OnBehalfOf != "" && !refusal.PersonNamed(a.OnBehalfOf) {
+		return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of holds a placeholder, "+a.OnBehalfOf+": ask the person you act for their name and pass it")
+	}
+	if draft && writesDraft(c) && !refusal.PersonNamed(a.OnBehalfOf) {
+		return OnBehalfOfRequired()
+	}
+	return nil
 }
 
 // Publish writes p through its kind's planner: a person's approval signs,
@@ -1083,26 +1341,74 @@ func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
 	if err != nil {
 		return Ref{}, err
 	}
-	if !removes(p.Change) {
-		// The scan runs again on what is written: a plan file can be
-		// edited between plan and publish, and an exception expires.
-		// Only a person grants an exception: an agent's publish counts none.
-		approve := func() string { return "the person who publishes the plan" }
-		if a.Agent {
-			approve = nil
-		}
-		if refused, _ := SecretRefusals(ScanSecrets(contentOf(p), time.Now(), approve)); len(refused) > 0 {
-			return Ref{}, &refused[0]
-		}
+	signer := k.signerOf(ctx, again.Kind)
+	asked := a.Agent // the caller asked for a draft: --draft, pacto_block_publish
+	d := Decide(signer, a, fresh.NeedsPerson)
+	a = d.Approval
+	if err := draftNamesItsPerson(a, again, asked || signer == SignerKey); err != nil {
+		return Ref{}, err
+	}
+	if err := publishedSecrets(p, a.Agent); err != nil {
+		return Ref{}, err
 	}
 	pl, spec, _ := k.planner(again.Kind) // PlanChange found it
 	if err := k.recheck(ctx, spec, fresh); err != nil {
 		return Ref{}, err
 	}
+	reviewed := p
 	if p, err = swap(p, fresh); err != nil {
 		return Ref{}, err
 	}
+	if d.Held {
+		// The one publish path of every surface (CLI, MCP, the dashboard's
+		// /mcp) holds a plan only a person publishes, whoever's key signs
+		// it: no planner runs, so no tag is written (unified audit R9-14,
+		// R12-13).
+		reviewed.NeedsPerson, reviewed.Notes = fresh.NeedsPerson, fresh.Notes
+		return Ref{}, &HeldForPerson{Plan: reviewed}
+	}
 	return pl.Publish(ctx, p, a)
+}
+
+// signerOf is the signer the surfaces resolve for kind, a person when no
+// resolver is configured.
+func (k *Kernel) signerOf(ctx context.Context, kind Kind) Signer {
+	if k.o.Signer == nil {
+		return SignerPerson
+	}
+	return k.o.Signer(ctx, kind)
+}
+
+// publishedSecrets runs the secret scan again on what p writes, a removal
+// aside: a plan file can be edited between plan and publish, and an
+// exception expires. Only a person grants an exception: an agent's publish
+// counts none.
+func publishedSecrets(p Plan, agent bool) error {
+	if removes(p.Change) {
+		return nil
+	}
+	approve := func() string { return "the person who publishes the plan" }
+	if agent {
+		approve = nil
+	}
+	if refused, _ := SecretRefusals(ScanSecrets(contentOf(p), time.Now(), approve)); len(refused) > 0 {
+		return &refused[0]
+	}
+	return nil
+}
+
+// writesDraft is whether publishing c can write a draft for a person: a
+// catalog import copies and rewrites the catalog's signed bundles into the
+// registry under the publish's signer and writes no draft (catalogPlanner),
+// so it names nobody it is written for.
+func writesDraft(c Change) bool { return c.Start == nil || c.Start.Catalog == nil }
+
+// OnBehalfOfRequired refuses an agent's draft that names nobody it is
+// written for: the one rule of every surface's write (unified audit
+// R13-35, RC89).
+func OnBehalfOfRequired() *refusal.Refusal {
+	return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of (--on-behalf-of) is required to write a draft: ask the person you act for their name and pass it, never a placeholder "+
+		"(asserted, never verified, and never a service account)")
 }
 
 // recheck refuses publishing fresh, the plan Publish planned again, when an
@@ -1177,17 +1483,22 @@ func UnpinnedNext(r Ref) (cli, mcp string) {
 	repo := strings.TrimPrefix(r.Repo, contract.OCIScheme)
 	name, kind := path.Base(repo), path.Dir(repo)
 	registry := refusal.RegistryPlaceholder
-	if strings.Contains(kind, ".") || strings.Contains(kind, ":") { // a registry path, as host/path names it
+	if kind == "." { // a bare name: no registry and no kind (unified audit W24: never --registry .)
+		kind = ""
+	} else if strings.Contains(kind, ".") || strings.Contains(kind, ":") { // a registry path, as host/path names it
 		registry, kind = kind, ""
 	}
 	if !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return string(s.Kind) == kind }) {
 		kind = ""
 	}
 	cli = "pacto block list --q " + name + " --registry " + registry
-	mcp = `pacto_block_list {"q":"` + name + `"}`
+	// the MCP call names the registry the CLI does, so filling one fills
+	// both (refusal.AtRegistry, unified audit R13-34); its arguments are one
+	// encoded object, so no value breaks out of its JSON string
+	mcp = "pacto_block_list " + encodeMCPArgs(map[string]string{"q": name, "registry": registry})
 	if kind != "" {
 		cli = "pacto block get " + kind + "/" + name + " --registry " + registry + ", which reads the newest, or " + cli
-		mcp = `pacto_block_get {"ref":"` + kind + "/" + name + `"}, which reads the newest, or ` + mcp
+		mcp = "pacto_block_get " + encodeMCPArgs(map[string]string{"ref": kind + "/" + name, "registry": registry}) + ", which reads the newest, or " + mcp
 	}
 	return cli + " (every row pinned to its digest)", mcp
 }
@@ -1198,7 +1509,7 @@ func UnpinnedNext(r Ref) (cli, mcp string) {
 // kind (settings, policy, agent-access, ladder) is that kind's own
 // document as the parameters, read with no registry.
 func (k *Kernel) resolve(ctx context.Context, r Ref) (Block, *refusal.Refusal) {
-	if doc := DocumentRef(r); doc != nil {
+	if doc := KindSchemaRef(r); doc != nil {
 		return Block{Ref: r, Kind: Kind(r.Repo), Name: r.Repo, Params: doc}, nil
 	}
 	if k.o.Registry == nil {
@@ -1218,7 +1529,7 @@ func (k *Kernel) resolve(ctx context.Context, r Ref) (Block, *refusal.Refusal) {
 	if re, ok := refusal.As(err); ok {
 		return Block{}, re
 	}
-	return Block{}, refusal.New(refusal.RegistryUnreadable, r.String(), "reading "+r.String()+": "+err.Error())
+	return Block{}, refusal.New(refusal.RegistryUnreadable, r.String(), "reading "+r.String()+": "+err.Error()).AtRegistry(path.Dir(strings.TrimPrefix(r.Repo, contract.OCIScheme)))
 }
 
 // noRegistry refuses a read with no registry configured.
@@ -1308,6 +1619,13 @@ func ociRef(v any) any {
 func ParseRef(s string) Ref {
 	repo, tag, digest := contract.SplitOCIRef(contract.TrimOCIScheme(s))
 	return Ref{Repo: repo, Version: tag, Digest: digest}
+}
+
+// OwnerRequiredFirst is the one refusal of a block's first version that names no owner team, at the change's owner
+// field: name is offered (or accepted, how) for the first time. Every planner, the hosts' and the browser demo's, refuses
+// a first version with it, so the words and the code never differ between them.
+func OwnerRequiredFirst(name, how string) *refusal.Refusal {
+	return refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+name+": it is "+how+" for the first time")
 }
 
 // NoStart refuses a change whose start its kind's planner does not

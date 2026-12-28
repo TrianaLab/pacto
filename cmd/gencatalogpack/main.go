@@ -52,6 +52,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 const usage = "usage: gencatalogpack validate|build|check|push [--dir d] [--base b] [--version v] [--out dir] [--digest-only] [--update-golden] [--sign-key file]"
@@ -155,7 +156,7 @@ func build(ctx context.Context, src *catalogsrc.Source, o opts) error {
 	for _, e := range b.Pack.Entries {
 		fmt.Printf("%-9s %-24s %s %s\n", e.Kind, e.Name, e.Version, e.Ref)
 	}
-	fmt.Printf("pack %s, %d entries: %s\n", catalogsrc.PackRef(o.base, b.Pack), len(b.Pack.Entries), packArtifact(raw).ManifestDesc.Digest)
+	fmt.Printf("pack %s, %s: %s\n", catalogsrc.PackRef(o.base, b.Pack), words.Count(len(b.Pack.Entries), "entry", "entries"), packArtifact(raw).ManifestDesc.Digest)
 	return nil
 }
 

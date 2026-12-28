@@ -40,8 +40,8 @@ func clusterFleet(t *testing.T, clusters map[string][]string) *fleet.Query {
 // singleClusterGoldenID is the snapshot id the Viewer gave alice on the
 // one-cluster fleet of TestSingleClusterViewUnchanged, recorded before it
 // reviewed per cluster (re-recorded when source states began naming their
-// cluster).
-const singleClusterGoldenID = "sha256:9a9cc5a1e49cc503b7282d8c13955c52e1aac64e702c46ebe3048e96367193dd"
+// cluster, and when every hidden count began to be served at 0 too).
+const singleClusterGoldenID = "sha256:a18d7c4ef5707d7b3991fe434dd8c97ec65fb6baaf8cbd0bd5f11d405e240b3f"
 
 func TestSingleClusterViewUnchanged(t *testing.T) {
 	q := clusterFleet(t, map[string][]string{"uid-eu": {"a", "b", "c"}})

@@ -56,3 +56,23 @@ it('lets a person move onto a signing result on purpose', () => {
   key('Enter'); flushSync();
   expect(run).toHaveBeenCalledWith('act:approve:ns/x');
 });
+
+// R7-11 (RC15): 'Freeze a Stage' did nothing on click: it closed the palette and reopened it on itself. It keeps the
+// palette open on 'freeze ' and asks for the Stage, with an example that continues the command.
+it('an action that needs its object asks for it in place', () => {
+  const asked: string[] = [];
+  palette.query = (q) => { asked.push(q); }; palette.items = [{ k: 'Action', t: 'Freeze a Stage', h: 'ask:freeze ', s: 'freeze' }]; palette.examples = { service: 'orders' };
+  openSearch();
+  app = mount(Palette, { target: document.body }); flushSync();
+  type('freeze');
+  (document.querySelector('[data-h="ask:freeze "]') as HTMLElement).click(); flushSync();
+  expect(ui.palette).toBe(true);
+  expect(palette.typed).toBe('freeze ');
+  expect(asked.at(-1)).toBe('freeze ');
+  const ask = document.querySelector('[data-sp-ask=freeze]')!;
+  expect(ask.textContent).toContain('Freeze which Stage?');
+  expect(document.querySelector('[data-h="ask:freeze "]'), 'the asking action is not listed again').toBeNull();
+  (ask.querySelector('[data-sq]') as HTMLElement).click(); flushSync();
+  expect(palette.typed).toBe('freeze orders');
+  palette.examples = {};
+});

@@ -28,6 +28,7 @@ import * as yaml from 'js-yaml';
 import { lint, hrefLint, siblingGaps } from './copy-lint.mjs';
 import { dropNotInChart } from './chart-scope.mjs';
 import { UNREACHABLE } from './overlay.mjs';
+import { leaveGuard } from './serve-mem.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
@@ -107,13 +108,13 @@ const PAGE_LIB = () => {
     // arm() runs after the control is scrolled into view and hovered, so only the click itself counts. A class or style
     // change (a hover, a pressed state) is never an effect; a change of the view's text, a newly opened overlay, newly
     // visible controls, navigation, a request, a download or a popup is. A toast is an effect unless it says the action
-    // failed or is not there (FAIL_TOAST)
+    // failed or is not there (FAIL_TOAST); a copy's in-place Copied mark (data-copied, R7-16: one confirmation) counts as that toast
     arm() { window.__fx = 0; window.__h0 = [location.hash, scrollY, document.activeElement, this.text(), this.nctl(), (document.querySelector('#toast') || {}).innerText || '', this.tip()]; window.__mo?.disconnect(); window.__mo = new MutationObserver((m) => { if (m.some((x) => !(x.target.closest?.('[role=tooltip], #tip, #chart-tip, .apl, .dl-pv')))) window.__fx++; }); window.__mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden', 'aria-expanded', 'aria-hidden'] }); window.__ov0 = new Set(scope()); },
     text() { return scope().map((r) => r.innerText).join('\n'); },
     tip() { return [...document.querySelectorAll('[role=tooltip], #tip, #chart-tip')].filter(vis).map((t) => t.innerText).join('|'); },
     nctl() { let n = 0; for (const r of scope()) for (const x of r.querySelectorAll(SEL)) if (vis(x)) n++; return n; },
     // a fold the reader opens writes itself into the address in place (?folds=, kit/keep.ts): that is no navigation
-    fx(tgt) { const unfolded = (h) => h.replace(/([?&])folds=[^&]*&?/, '$1').replace(/[?&]$/, ''); const [h0, y0, a0, t0, n0, toast0, tip0] = window.__h0; const ae = document.activeElement; const toast = (document.querySelector('#toast:not([hidden])') || {}).innerText || ''; return { dom: window.__fx > 0, nav: unfolded(location.hash) !== unfolded(h0), scroll: Math.abs(scrollY - y0) > 2, focus: ae !== a0 && ae !== tgt && !tgt?.contains(ae), text: this.text() !== t0, ctl: this.nctl() !== n0, toast: toast && toast !== toast0 ? toast.trim().slice(0, 80) : '', tip: this.tip() !== tip0 }; },
+    fx(tgt) { const unfolded = (h) => h.replace(/([?&])folds=[^&]*&?/, '$1').replace(/[?&]$/, ''); const [h0, y0, a0, t0, n0, toast0, tip0] = window.__h0; const ae = document.activeElement; const toast = (document.querySelector('#toast:not([hidden])') || {}).innerText || ''; return { dom: window.__fx > 0, nav: unfolded(location.hash) !== unfolded(h0), scroll: Math.abs(scrollY - y0) > 2, focus: ae !== a0 && ae !== tgt && !tgt?.contains(ae), text: this.text() !== t0, ctl: this.nctl() !== n0, toast: toast && toast !== toast0 ? toast.trim().slice(0, 80) : '', tip: this.tip() !== tip0, copied: !!tgt?.closest?.('[data-copied]') }; },
     // open every closed fold of the view, so the controls inside it are listed and exercised
     // a page's overflow menu (.ovm, kit/MenuButton) opens too: the baseline's controls were recorded with it open, so its items
     // (Retire, Delete, Copy reference) are listed and exercised on both sides. A Build map station's More for menu
@@ -148,20 +149,25 @@ const PAGE_LIB = () => {
 };
 
 const keyOf = (c) => c.key;
-// the confirm buttons of a write, and what their end says
+// the confirm buttons of a write, and what their end says. An ask of the owning team (kit/OwnerLine: who may not publish
+// asks, R13-22 puts that ask in More, so on a narrow screen it sits in the removal's dialog) ends as a draft in that team's
+// Review: Asked, Proposed or Added to your open draft (kit/propose proposedSaid) is its end, as Requested is a request's
 const CONFIRM = /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish|Accept|Declare|Request|Reject)/;
-const SIGNED = /Signed as|signed by|@sha256:|\b(Accepted|Declared|Withdrew|Withdrawn|Retired|Deleted|Published|is published|Joined|Approved|Rejected|Requested|confirmed|recorded)\b/;
+const SIGNED = /Signed as|signed by|@sha256:|Added to your open draft|\b(Asked|Proposed|Accepted|Declared|Withdrew|Withdrawn|Retired|Deleted|Published|is published|Joined|Approved|Rejected|Requested|confirmed|recorded)\b/;
 const UNSIGNED = /Not signed|cannot sign|PersonSigningUnavailable|nobody signs|has no sign-in|Copied the command|Not done/i;
 // endState(p): answer the simulated sign-in if it asks, then wait for a toast (or the view) to say how the write ended
 // ponytail: 12 s covers the 10 s undo window of a delivery decision (data/api/delivery.ts WINDOW); one wait per confirm
 async function endState(p) {
   // the sign-in may open after a plan the confirm waits on, so it is answered whenever it shows during the wait
   const s = p.locator('#pacto-signin button.primary');
-  // a removal asks to confirm first (DelMenu's Confirm step): its Yes is the write, answered like the sign-in
-  const y = p.locator('#dlg-root [data-del-confirm]:not([disabled])');
+  // a removal opens its review first (DelMenu's ChangeFlow): its Publish is the write, answered like the sign-in
+  const y = p.locator('#dlg-root [data-cf-publish]:not([disabled])');
   let last = '';
   for (let i = 0; i < 24; i++) { if (await y.isVisible().catch(() => false)) await y.click().catch(() => {}); if (await s.isVisible().catch(() => false)) await s.click().catch(() => {}); last = await p.evaluate(() => ((document.querySelector('#toast:not([hidden])') || {}).innerText || '').trim()).catch(() => ''); if (UNSIGNED.test(last)) return 'unsigned: ' + last.slice(0, 100); if (SIGNED.test(last)) return 'signed'; await p.waitForTimeout(500); }
   const t = await p.evaluate(() => window.__ctl.text()).catch(() => '');
+  // an ask the kernel refuses ends on its refusal in words (kit/OwnerLine "Not asked: <why>": an offering still in use names
+  // who uses it): the result it names, as a refused field's code is
+  const na = /Not asked: (\S[^\n]{9,})/.exec(t); if (na) return 'named: ' + na[1].slice(0, 80).replace(/\s+/g, ' ');
   const u = t.match(UNSIGNED); if (u) return 'unsigned: ' + t.slice(Math.max(0, u.index - 30), u.index + 70).replace(/\s+/g, ' ');
   // a write a dialog ends in place (a draft withdrawn) says so in its status line, with no toast
   const st = await p.evaluate(() => [...document.querySelectorAll('#dlg-root [role=status], main .view.on [role=status]')].filter((e) => e.checkVisibility()).map((e) => e.innerText).join('\n')).catch(() => '');
@@ -207,10 +213,13 @@ async function crawlRoute(ctx, r, vp) {
   // replays it after a reload (boot.js pacto.demo.writes), so a confirm that reached its signed end (Declare and sign turns an
   // inferred service into a declared one) would otherwise change the page every later control is exercised on
   // each load starts framed: a camera an earlier exercise left in the tab's session (kit/keep.ts) is forgotten first
-  const load = async () => { await p.evaluate(() => { try { localStorage.removeItem('pacto.demo.writes'); } catch { /* no storage */ } }).catch(() => {}); for (let i = 0; i < 3; i++) { if (i) results.push({ route: r.id, vp: vp.w, key: 'route:reset', kind: 'route', err: 'the load needed a retry' }); try { await p.evaluate(() => { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacto-cam:')) sessionStorage.removeItem(k); }).catch(() => {}); await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}crawlseed=1&n=${Math.random().toString(36).slice(2)}${r.hash}`, { timeout: 30000 }); await p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000, polling: 100 }); await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"], #drill-root [aria-busy="true"]'), null, { timeout: 15000, polling: 100 }).catch(() => {}); /* a part still reading (a source's panel, a drill on its own layer) is waited for, never forever */ await p.waitForTimeout(300); return true; } catch (e) { if (!isReset(e) || i === 2) { results.push({ route: r.id, vp: vp.w, key: 'route:load', kind: 'route', err: e.message.slice(0, 120) }); return false; } } } return false; };
+  const load = async () => { await p.evaluate(() => { try { localStorage.removeItem('pacto.demo.writes'); } catch { /* no storage */ } }).catch(() => {}); for (let i = 0; i < 3; i++) { if (i) results.push({ route: r.id, vp: vp.w, key: 'route:reset', kind: 'route', err: 'the load needed a retry' }); try { await p.evaluate(() => { for (const k of Object.keys(sessionStorage)) if (k.startsWith('pacto-cam:')) sessionStorage.removeItem(k); }).catch(() => {}); await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}crawlseed=1&n=${Math.random().toString(36).slice(2)}${r.hash}`, { timeout: 30000 }); await p.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty'); }, null, { timeout: 60000, polling: 100 }); await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"], #drill-root [aria-busy="true"], main [data-waiting]'), null, { timeout: 15000, polling: 100 }).catch(() => {}); /* a part still reading (a source's panel, a drill on its own layer, a page's Waiting line such as the builder's Reading the platform, which CI's four parallel engines keep up past the first draw) is waited for, never forever */ await p.waitForTimeout(300); return true; } catch (e) { if (!isReset(e) || i === 2) { results.push({ route: r.id, vp: vp.w, key: 'route:load', kind: 'route', err: e.message.slice(0, 120) }); return false; } } } return false; };
   if (!(await load())) { await p.close(); return; }
   // the closed folds open first: their controls are listed too; then the copy, the links and the layout are read once
   await p.evaluate(() => window.__ctl.unfold()); await p.waitForTimeout(150);
+  // a part that reads late without saying it is busy (an offering's interface rows on a loaded runner) lists its controls
+  // once their count holds for two samples, as for what a click opens, so a slow runner lists what a person sees
+  for (let i = 0, last = -1, held = 0; i < 20 && held < 2; i++) { const n = await p.evaluate(() => window.__ctl.list().length).catch(() => 0); held = n === last ? held + 1 : 0; last = n; if (held < 2) await p.waitForTimeout(250); }
   const lintRoot = async (only, parent) => {
     const c = await p.evaluate((o) => window.__ctl.copy(o ? window.__ctl.opened() : undefined), !!only);
     for (const h of lint(c)) results.push({ route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + 'lint:' + h.rule, kind: 'lint', err: h.sample });
@@ -266,7 +275,9 @@ async function crawlRoute(ctx, r, vp) {
       if (c.kind === 'text') {
         const before = await el.evaluate((x) => x.value ?? x.textContent);
         rec.editable = false;
-        if (!c.ro) { const sample = c.ty === 'number' ? '7' : c.ty === 'email' ? 'qa@example.com' : c.ty === 'url' ? 'https://example.com' : 'qa1'; try { await el.fill(sample, { timeout: 1500 }); const now = await el.evaluate((x) => x.value ?? x.textContent); rec.editable = now === sample || (now !== before && now.replace(sample, '') !== now); } catch { rec.editable = false; } }
+        // a native date field takes only a date inside its own bounds (its min, or its max where the field already holds the min)
+        const dateIn = c.ty === 'date' ? await el.evaluate((x) => (x.min && x.min !== x.value ? x.min : x.max && x.max !== x.value ? x.max : '2026-01-02')) : '';
+        if (!c.ro) { const sample = c.ty === 'date' ? dateIn : c.ty === 'number' ? '7' : c.ty === 'email' ? 'qa@example.com' : c.ty === 'url' ? 'https://example.com' : 'qa1'; try { await el.fill(sample, { timeout: 1500 }); const now = await el.evaluate((x) => x.value ?? x.textContent); rec.editable = now === sample || (now !== before && now.replace(sample, '') !== now); } catch { rec.editable = false; } }
         if (rec.editable && !/^(number|email|url|date|time|datetime-local|month|week|password)$/.test(c.ty)) { const seed = (before && /^[a-z]/i.test(before) ? before : 'pa').slice(0, 2); await el.fill(''); await el.type(seed, { delay: 40 }); await p.waitForTimeout(350); rec.suggest = await el.evaluate((x) => window.__ctl.suggestions(x)); /* a field the baseline suggests on that asks the engine answers late on a busy runner: waited for, a little */ for (let i = 0; i < 8 && !rec.suggest && OPENS[`${r.id}@${vp.w}`]?.[rec.key]?.suggest; i++) { await p.waitForTimeout(250); rec.suggest = await el.evaluate((x) => window.__ctl.suggestions(x)); } }
         dirty = true; rec.eff = rec.editable ? 'value' : 'none';
       } else if (c.kind === 'select') {
@@ -299,7 +310,7 @@ async function crawlRoute(ctx, r, vp) {
         let fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
         // a control whose answer waits on the engine (an action's dialog opens once its plan is read) is given longer on a
         // loaded runner before it counts as doing nothing
-        const quiet = (f) => !f.nav && !f.tip && !f.text && !f.ctl && !f.scroll && !f.focus && !f.toast;
+        const quiet = (f) => !f.nav && !f.tip && !f.text && !f.ctl && !f.scroll && !f.focus && !f.toast && !f.copied;
         if (quiet(fx) && !(await p.evaluate(() => window.__ctl.opened().length).catch(() => 0))) { await p.waitForTimeout(1500); fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true })); }
         // a click that asks the demo's simulated sign-in leaves for the identity provider on a live host and comes back:
         // the sign-in is answered, and the effect is what the person sees once back (the address it returns to only adds
@@ -322,7 +333,7 @@ async function crawlRoute(ctx, r, vp) {
           (x.matches('button[aria-describedby]') && !!document.getElementById(x.getAttribute('aria-describedby'))?.matches('[role=tooltip]') && !!document.getElementById(x.getAttribute('aria-describedby')).checkVisibility())).catch(() => false);
         // a Copy button that says it copied did its job: "Copied the command" fails only an action that copies instead of acting
         const failToast = fx.toast && FAIL_TOAST.test(fx.toast) && !(/^Copy\b/.test(c.label || '') && /^Copied\b/.test(fx.toast)) ? fx.toast : '';
-        const got = [fx.nav && 'nav', opened && 'open', fx.text && 'text', fx.ctl && 'ctl', fx.scroll && 'scroll', fx.focus && 'focus', fx.tip && 'tip', api && 'api', dl && 'download', pop && 'popup', fx.toast && !failToast && 'toast'].filter(Boolean);
+        const got = [fx.nav && 'nav', opened && 'open', fx.text && 'text', fx.ctl && 'ctl', fx.scroll && 'scroll', fx.focus && 'focus', fx.tip && 'tip', api && 'api', dl && 'download', pop && 'popup', (fx.toast && !failToast || fx.copied) && 'toast'].filter(Boolean);
         rec.eff = failToast && !got.some((g) => /nav|open|text|ctl|api|download|popup/.test(g)) ? 'fail-toast' : got.length ? got.join('+') : 'none';
         if (failToast) rec.toast = failToast;
         // a confirm inside an overlay reaches its signed end on the demo: the simulated sign-in is answered, the undo
@@ -337,10 +348,18 @@ async function crawlRoute(ctx, r, vp) {
           // listed once their count holds for two samples, so a loaded runner lists what a person sees
           for (let i = 0, last = -1, held = 0; i < 20 && held < 2; i++) { const n = await p.evaluate(() => window.__ctl.opened().some((o) => o.querySelector('[aria-busy="true"]')) ? -1 : window.__ctl.list(window.__ctl.opened()).length).catch(() => 0); held = n >= 0 && n === last ? held + 1 : 0; last = n; if (held < 2) await p.waitForTimeout(250); }
           rec.opens = await p.evaluate(() => window.__ctl.overlay(window.__ctl.opened()));
+          // a form never opens on a validation refusal: before the person types anything, what it plans is what is published
+          // (the Producer Upgrade once opened on "missing property 'version'")
+          rec.early = await p.evaluate(() => window.__ctl.opened().flatMap((o) => [...o.querySelectorAll('[data-refusal][data-code]')]).map((x) => x.dataset.code).filter((c) => /^(ContractInvalid|ParameterRequired|ParameterOutOfRange|ArgumentInvalid)$/.test(c)).join(' ')).catch(() => '');
           await lintRoot(true, c.key);
           const kids = await p.evaluate(() => window.__ctl.list(window.__ctl.opened()).filter((c) => c.nth === 0 && c.kind !== 'link'));
-          const order = (k) => /text|select|slider|toggle/.test(k.kind) ? 0 : /^button:(Close|Cancel|✕|×|Back)/.test(k.key) ? 2 : 1;
-          for (const k of kids.filter((k) => !(TOKEN && /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish)/.test(k.key))).sort((a, b) => order(a) - order(b)).slice(0, 16)) await exercise(k, c.key);
+          // a list of pick chips (Change owner's teams) is one control repeated: its first three stand for it, picked right
+          // after the fields (a later Ask an agent or Close hides them), so two dozen chips never push the dialog's own
+          // actions past the 16 exercised
+          const chipOf = (k) => (/^(.*\.chips) > button\.chip\b/.exec(k.sel || '') || [])[1], seen = new Map();
+          const few = (k) => { const g = chipOf(k); if (!g) return true; seen.set(g, (seen.get(g) || 0) + 1); return seen.get(g) <= 3; };
+          const order = (k) => /text|select|slider|toggle/.test(k.kind) ? 0 : chipOf(k) ? 0.5 : /^button:(Close|Cancel|✕|×|Back)/.test(k.key) ? 2 : 1;
+          for (const k of kids.filter((k) => !(TOKEN && /^button:(Delete|Retire|Remove|Withdraw|Deprecate|Approve|Confirm|Sign|Publish)/.test(k.key))).filter(few).sort((a, b) => order(a) - order(b)).slice(0, 16)) await exercise(k, c.key);
         }
       }
     } catch (e) {
@@ -364,7 +383,7 @@ const jobs = units;
 async function worker(list) {
   for (const { r, vp } of list) {
     const ctx = await b.newContext({ viewport: { width: vp.w, height: vp.h }, acceptDownloads: true, ...(TOKEN ? { extraHTTPHeaders: { Authorization: `Bearer ${TOKEN}` } } : {}) });
-    await ctx.addInitScript(PAGE_LIB);
+    leaveGuard(ctx); await ctx.addInitScript(PAGE_LIB);
     // a route load starts from the seed even when the page it leaves wrote a held action as it unloaded (kit/acting.ts
     // commitOnLeave): the demo's kept writes are dropped before boot.js reads them, on the loads that ask (crawlseed=1)
     await ctx.addInitScript(() => { if (location.search.includes('crawlseed=1')) try { localStorage.removeItem('pacto.demo.writes'); } catch { /* no storage */ } });
@@ -380,15 +399,41 @@ await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) 
   // the whole view text is judged, not only the heading; a target whose last segment is a hashed id is opened a second
   // time in a fresh browser context, so an id that changes on every boot of the engine fails
   // ponytail: one context reused for the first visit; a fresh one per hashed target (they are a few dozen)
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const p = await ctx.newPage();
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); leaveGuard(ctx); const p = await ctx.newPage();
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (rt) => rt.abort()).catch(() => {});
   const visit = async (pg, h) => { await pg.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random()}${h}`, { timeout: 30000 }); await pg.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof window.__pactoServe === 'function' || typeof window.__pactoReady === 'undefined'); }, null, { timeout: 60000 }); const t = await pg.evaluate(() => (document.querySelector('main .view.on') || document.querySelector('#app'))?.innerText || ''); const m = t.match(NOT_THERE); return m ? 'not-found: ' + t.slice(Math.max(0, m.index - 20), m.index + 60).replace(/\s+/g, ' ') : 'draws'; };
   for (const [h, from] of linkTargets) {
     if (from.done) continue; // followed in its own boot (sameBoot)
     const err = []; const on = (e) => err.push(e.message.slice(0, 100)); p.on('pageerror', on);
     const rec = { route: from.route, vp: from.vp, key: 'link-target:' + h, kind: 'link-target', label: from.label, sel: from.sel };
-    try { rec.eff = await visit(p, h); if (rec.eff === 'draws' && /-[0-9a-f]{6,}$/.test(h)) { const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); const eff2 = await visit(await c2.newPage(), h).catch((e) => 'none: ' + e.message.slice(0, 60)); await c2.close(); if (eff2 !== 'draws') rec.eff = 'unstable: on a second boot ' + eff2; } rec.err = err[0]; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
+    try { rec.eff = await visit(p, h); if (rec.eff === 'draws' && /-[0-9a-f]{6,}$/.test(h)) { const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); leaveGuard(c2); const eff2 = await visit(await c2.newPage(), h).catch((e) => 'none: ' + e.message.slice(0, 60)); await c2.close(); if (eff2 !== 'draws') rec.eff = 'unstable: on a second boot ' + eff2; } rec.err = err[0]; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
     results.push(rec); p.off('pageerror', on);
+  }
+  await ctx.close();
+}
+// ---- the demo states (R6-39, RC72) ----
+// every state the audit plan names opens from the one switch (?state=<name>, examples/demo/README.md) and draws a page a
+// person can use: a heading or a state notice with its action, never a white page, a raw code or the default story. The
+// first slice visits each on Home (stopped opens its decision page).
+const DEMO_STATES = ['empty', 'loading', 'error', 'large', 'long', 'restricted', 'stopped'];
+if (SH === 0 && !ONLY) {
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); leaveGuard(ctx);
+  for (const st of DEMO_STATES) {
+    const p = await ctx.newPage(); const err = []; p.on('pageerror', (e) => err.push(e.message.slice(0, 100)));
+    const rec = { route: `state-${st}`, vp: 1440, key: `state:${st}`, kind: 'state' };
+    try {
+      await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}state=${st}&delay=4000&n=${Math.random().toString(36).slice(2)}#/`, { timeout: 30000 });
+      await p.waitForFunction(() => !!document.querySelector('main h1, main h2, main .empty, main [role=alert], [data-waiting]'), null, { timeout: st === 'large' ? 180000 : 60000, polling: 200 });
+      const seen = await p.evaluate(() => ({ state: (window.__pactoFixture || {}).state || '', text: (document.querySelector('main') || document.body).innerText, alert: !!document.querySelector('[data-load-error] [data-load-error-act]'), empty: !!document.querySelector('main .empty'), hash: location.hash, waiting: !!document.querySelector('[data-waiting], main [aria-busy=true]') }));
+      const why = seen.state !== st ? `the page opened state "${seen.state}"` : err.length ? `a page error: ${err[0]}`
+        : st === 'error' && !seen.alert ? 'no "could not load" with Try again'
+        : st === 'empty' && !seen.empty ? 'no empty state'
+        : st === 'loading' && !seen.waiting ? 'no loading state'
+        : st === 'stopped' && !/decisions\/[^/]+\/pay-agent-promote-expired/.test(seen.hash) ? 'not the stopped decision'
+        : st !== 'error' && NOT_THERE.test(seen.text) ? 'a not-found or raw notice' : '';
+      if (why) rec.err = why;
+    } catch (e) { rec.err = e.message.slice(0, 120); }
+    results.push(rec); await p.close();
   }
   await ctx.close();
 }
@@ -409,11 +454,13 @@ const mockOf = (rk, key) => {
 const realKeys = new Map(results.map((x) => [`${x.route}@${x.vp}|${x.key}`, x]));
 for (const x of results) {
   if (x.kind === 'route') { F(x, x.key === 'route:reset' ? 'the route loads at the first try' : x.key === 'route:console' ? 'no console error' : x.key === 'route:requestfailed' ? 'no failed request' : 'the route loads without a page error', x.err); continue; }
+  if (x.kind === 'state') { if (x.err) F(x, 'the demo state opens from its switch and draws a page a person can use', x.err); continue; }
   if (x.kind === 'lint') { F(x, 'copy a person can read (copy-lint.mjs ' + x.key.split('lint:').pop() + ')', x.err); continue; }
   if (x.kind === 'sibling') { F(x, 'every card has the controls most of its siblings have', x.err); continue; }
   if (x.end && x.end !== 'signed' && !x.end.startsWith('named: ')) F({ ...x, key: x.key + ' > end' }, 'the write reaches its signed end (Signed as, or the result it names)', x.end);
   if (x.kind === 'layout') { F(x, 'a layout with every text visible and in place', x.err); continue; }
   if (x.kind === 'link-target') { if (x.eff !== 'draws') F(x, `link ${x.key.slice(12)} opens a page`, x.err ? x.err + ' ' + x.eff : x.eff); continue; }
+  if (x.early) F({ ...x, key: x.key + ' > early-refusal' }, 'a dialog opens with no validation refusal before any input', x.early);
   const m = mockOf(`${x.route}@${x.vp}`, x.key);
   // a link to the page it is on does nothing; where the baseline's same link navigates, that is a finding
   if (x.eff === 'self' && m && /nav/.test(m.eff)) { F(x, `navigation (the baseline: ${m.eff})`, 'a link to the current page'); continue; }

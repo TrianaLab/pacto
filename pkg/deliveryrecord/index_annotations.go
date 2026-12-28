@@ -24,6 +24,11 @@ func IndexAnnotations(st delivery.Statement) map[string]string {
 	if p.Type != nil {
 		a[ociindex.AnnAction] = path.Base(p.Type.ID)
 	}
+	// the run record of the operation carries its uid as its id (runrecord.FromOperation): the run opens this record by it
+	a[ociindex.AnnRun] = p.Intent.UID
+	if p.Outcome != nil {
+		a[ociindex.AnnOutcome] = string(p.Outcome.Result)
+	}
 	if p.Actor != nil && p.Actor.User != "" {
 		a[ociindex.AnnActor] = p.Actor.User
 	}
@@ -44,13 +49,33 @@ func IndexAnnotations(st delivery.Statement) map[string]string {
 // inside the signed statement.
 func indexFields(a map[string]string, kind string) {
 	if a[ociindex.AnnAction] == "" {
-		head, tail, _ := strings.Cut(kind, "-")
-		if tail != "" {
-			tail = strings.ToUpper(tail[:1]) + tail[1:]
-		}
-		a[ociindex.AnnAction] = head + tail
+		a[ociindex.AnnAction] = KindAction(kind)
 	}
 	if at := a[AnnAt]; at != "" {
 		a[ociindex.AnnCreated] = at
 	}
+}
+
+// KindAction is the action a record of kind is indexed under when its
+// writer names none: the kind in lowerCamelCase (publish-refusal reads
+// publishRefusal).
+func KindAction(kind string) string {
+	head, tail, _ := strings.Cut(kind, "-")
+	if tail != "" {
+		tail = strings.ToUpper(tail[:1]) + tail[1:]
+	}
+	return head + tail
+}
+
+// ApprovalAnnotations are the annotations [Push] is given for an approval
+// record: its operation's uid and its decision as the action (approve,
+// reject), so the Audit log tells an approval from a rejection
+// (auditlog.Verbs); a statement that names no decision keeps the kind's
+// action (approval).
+func ApprovalAnnotations(st delivery.ApprovalStatement) map[string]string {
+	a := map[string]string{AnnUID: st.Predicate.Operation.UID}
+	if st.Predicate.Decision != "" {
+		a[ociindex.AnnAction] = string(st.Predicate.Decision)
+	}
+	return a
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Bounds on the evidence a Reader reads for one revision: images past
@@ -198,7 +199,7 @@ func (r Reader) images(ctx context.Context, bundleRef string) ([]ImageRef, Evide
 	case len(imgs) == 0:
 		return nil, Evidence{NoImage: true}, false
 	case len(imgs) > MaxImages:
-		return nil, Evidence{Err: fmt.Sprintf("%s deploys %d images, more than %d", bundleRef, len(imgs), MaxImages)}, false
+		return nil, Evidence{Err: fmt.Sprintf("%s deploys %s, more than %d", bundleRef, words.Count(len(imgs), "image", "images"), MaxImages)}, false
 	}
 	return imgs, Evidence{}, true
 }

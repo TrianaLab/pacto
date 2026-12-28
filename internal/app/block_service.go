@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"os"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -55,15 +57,12 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c) && c.Preview == "":
 		return block.Plan{}, editBeforeItExists(c)
 	case editsRevision(c):
+		if r := mixedLifecycleEdit(c); r != nil {
+			return block.Plan{}, r
+		}
 		return planRevisionEdit(ctx, pl.s, c)
 	case accepts(c):
-		p, err := pl.s.AcceptPlan(ctx, acceptOptions(ctx, c))
-		seen(ctx).AcceptPlan = p
-		if err != nil {
-			return block.Plan{}, err
-		}
-		record, _ := json.Marshal(p.record) // plain data; marshalling cannot fail
-		return block.Plan{Name: p.Service, Declarations: record, IntentDigest: p.IntentDigest}, nil
+		return pl.planAccept(ctx, c)
 	case c.Start.Name() == "scratch":
 		return planScratch(ctx, pl.s, c)
 	}
@@ -74,6 +73,21 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	return planDeclared(ctx, pl.s, req)
 }
 
+// planAccept plans c, an accept edit, as the accept record it attaches.
+func (pl servicePlanner) planAccept(ctx context.Context, c block.Change) (block.Plan, error) {
+	p, err := pl.s.AcceptPlan(ctx, acceptOptions(ctx, c))
+	seen(ctx).AcceptPlan = p
+	if err != nil {
+		return block.Plan{}, err
+	}
+	record, _ := json.Marshal(p.record) // plain data; marshalling cannot fail
+	out := block.Plan{Name: p.Service, Declarations: record, IntentDigest: p.IntentDigest}
+	if p.Vulnerability != nil {
+		out.Covers = []string{p.Version} // the record is attached to that one revision's bundle (publish.ReadExceptions)
+	}
+	return out, nil
+}
+
 // Publish writes p as its engine does, bound to p's intent digest.
 func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
 	if w := BlockCallerOf(ctx).Bundle; w != nil && p.Change.Start == nil && p.Change.Edit == nil {
@@ -81,6 +95,9 @@ func (pl servicePlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	}
 	if p.Change.Start.Name() == "scratch" {
 		return publishScratch(ctx, pl.s, p, a)
+	}
+	if lifecycle(p.Change) && editsOnlyContractFields(p.Change) {
+		return publishContractEdit(ctx, pl.s, p, a)
 	}
 	if lifecycle(p.Change) {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
@@ -148,17 +165,31 @@ func acceptOptions(ctx context.Context, c block.Change) AcceptOptions {
 	return opts
 }
 
+// changeRequest is the caller's declare request as change c sets it, the
+// one rule every start reads: c's registry, on-behalf-of and owner over the
+// caller's, and c's preview. Each start then names what it declares.
+func changeRequest(ctx context.Context, c block.Change) DeclareRequest {
+	req := withPreview(BlockCallerOf(ctx).Declare, c)
+	req.Registry, req.OnBehalfOf, req.Owner = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf), cmp.Or(c.Owner, req.Owner)
+	return req
+}
+
 // serviceRequest is the caller's declare request for c: the workload it
 // names, or the external system it claims under c's name and owner.
 func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error) {
-	req := withPreview(BlockCallerOf(ctx).Declare, c)
-	req.Registry, req.OnBehalfOf = cmp.Or(c.Registry, req.Registry), cmp.Or(c.OnBehalfOf, req.OnBehalfOf)
+	req := changeRequest(ctx, c)
 	switch c.Start.Name() {
 	case "workload":
+		if strings.TrimSpace(*c.Start.Workload) == "" {
+			return req, refusal.New(refusal.ParameterRequired, "start.workload", "name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing")
+		}
 		req.Service = *c.Start.Workload
 	case "external":
 		x := c.Start.External
-		req.Service, req.Name, req.Owner, req.Offering, req.Interfaces = fleet.ExternalSubjectPrefix+x.Identity, c.Name, cmp.Or(c.Owner, req.Owner), x.Offering, x.Interfaces
+		if strings.TrimSpace(x.Identity) == "" {
+			return req, refusal.New(refusal.ParameterRequired, "start.external.identity", "name the external system to claim, such as stripe")
+		}
+		req.Service, req.Name, req.Offering, req.Interfaces = fleet.ExternalSubjectPrefix+x.Identity, c.Name, x.Offering, x.Interfaces
 		return req, block.CheckInterfaces("start.external.interfaces", x.Interfaces)
 	default:
 		return req, block.NoStart(c)
@@ -191,6 +222,10 @@ func draftScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, 
 			return block.Plan{}, err
 		}
 		return blankContract(c)
+	}
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() { // never scaffold a folder that is not there (unified audit R7-33)
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", "no folder "+dir+": scratch:<folder> reads an existing service folder; "+
+			"pass --start scratch alone for a blank contract")
 	}
 	r, err := s.Init(ctx, InitOptions{Dir: dir, Name: c.Name, Owner: c.Owner, Registry: c.Registry, Plan: true})
 	if err != nil {
@@ -255,7 +290,7 @@ func inlineInterfaces(service string, ifaces []block.InlineInterface) (string, m
 	out := "interfaces:\n"
 	for _, f := range ifaces {
 		typ := block.InlineProtocols[f.Protocol]
-		ref, spec := "interfaces/"+f.Name+".yaml", "openapi: \"3.0.0\"\ninfo: {title: "+service+"-"+f.Name+", version: \"0.1.0\"}\npaths: {}\n"
+		ref, spec := "interfaces/"+f.Name+".yaml", "openapi: \"3.0.0\"\ninfo: {title: "+strings.TrimSuffix(service, "-"+f.Name)+"-"+f.Name+", version: \"0.1.0\"}\npaths: {}\n"
 		if typ == contract.InterfaceTypeGRPC {
 			ref, spec = "interfaces/"+f.Name+".proto", "syntax = \"proto3\";\n"
 		}

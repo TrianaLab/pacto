@@ -211,8 +211,7 @@ func (r *StageReconciler) pactosReconciled(ctx context.Context) bool {
 // pointer set to from keeps it from reading as a pointer that moved.
 func (r *StageReconciler) wouldHave(ctx context.Context, stage *dv1.Stage, spec delivery.OperationSpec, now time.Time) (delivery.Shadow, error) {
 	from, to := spec.Params.From, spec.Params.To
-	synth := stageObject(stage)
-	synth.Status.Level, synth.Status.Pointer = delivery.LevelAutonomous, from
+	synth := delivery.AsShadow(stageObject(stage), from)
 	in, err := delivery.AssemblePlanInput(ctx, planSources{r.Cluster}, spec, synth, delivery.ClassController, now, r.Policy.ManifestInspector)
 	if err != nil {
 		return delivery.Shadow{}, err

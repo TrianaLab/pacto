@@ -26,6 +26,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // What an import writes beside the bytes it copies, and the publisher's
@@ -125,7 +127,7 @@ func (pl importPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, e
 func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, importDraftOf, error) {
 	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry))
 	if registry == "" {
-		return block.Plan{}, importDraftOf{}, refusal.New(refusal.NoRegistry, "--registry", "an import is copied into your registry: pass --registry <host/path>")
+		return block.Plan{}, importDraftOf{}, refusal.New(refusal.NoRegistry, "--registry", "an import is copied into your registry: "+refusal.NameRegistry)
 	}
 	var overlay []byte
 	if c.Edit != nil {
@@ -134,6 +136,9 @@ func (pl importPlanner) plan(ctx context.Context, c block.Change) (block.Plan, i
 	ref, catalog, err := pl.s.catalogEntryRef(ctx, *c.Start.Import)
 	if err != nil {
 		return block.Plan{}, importDraftOf{}, err
+	}
+	if r := validation.OCIRefRefusal("start.import", "the "+string(pl.kind), ref.String()); catalog == "" && r != nil {
+		return block.Plan{}, importDraftOf{}, r
 	}
 	return pl.s.importEntry(ctx, pl.kind, ref, catalog, registry, c.Name, overlay)
 }
@@ -197,7 +202,7 @@ func overlayDoc(raw []byte) (schemax.Doc, []refusal.Refusal) {
 		return nil, nil
 	}
 	if len(raw) > maxOverlayBytes {
-		return nil, []refusal.Refusal{*refusal.New(refusal.SchemaTooLarge, "overlay", fmt.Sprintf("the overlay is %d bytes, more than %d", len(raw), maxOverlayBytes))}
+		return nil, []refusal.Refusal{*refusal.New(refusal.SchemaTooLarge, "overlay", fmt.Sprintf("the overlay is %s, more than %d", words.Count(len(raw), "byte", "bytes"), maxOverlayBytes))}
 	}
 	var doc schemax.Doc
 	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
@@ -788,7 +793,7 @@ type canonicalPlanner struct{ importPlanner }
 // lifecycle says c is the next version of a published interface or
 // adapter: an edit of its contract's summary or owner, or a retire.
 func (canonicalPlanner) lifecycle(c block.Change) bool {
-	return editsOfferingContract(c) || c.Start == nil && c.Action == block.ActionRetire
+	return editsOnlyContractFields(c) || c.Start == nil && c.Action == block.ActionRetire
 }
 
 // Plan plans c through the engine its start names.
@@ -817,6 +822,9 @@ func (pl canonicalPlanner) Plan(ctx context.Context, c block.Change) (block.Plan
 // Publish copies the imported block or the catalog p planned, or publishes
 // the edited revision.
 func (pl canonicalPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
+	if pl.lifecycle(p.Change) && editsOnlyContractFields(p.Change) {
+		return publishContractEdit(ctx, pl.s, p, a)
+	}
 	if pl.lifecycle(p.Change) {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "action", block.LifecycleFromFolder)
 	}

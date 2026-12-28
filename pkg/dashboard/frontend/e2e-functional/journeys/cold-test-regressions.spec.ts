@@ -97,7 +97,7 @@ test.describe('cold-test regressions', () => {
     await view(page).locator('[data-cb-start="golden-path"]').first().click();
     const name = view(page).locator('[name="svc.name"]');
     await name.fill('e2e-r1b8-svc'); await name.press('Tab');
-    await expect(view(page).locator('h1')).toHaveText('Editing e2e-r1b8-svc');
+    await expect(view(page).locator('h1')).toHaveText('New service e2e-r1b8-svc');
     await view(page).locator('[data-cf-review]').click();
     await expect(drawer(page).locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'the review plans it').toBeVisible({ timeout: 20_000 });
     await publishes(page, drawer(page).locator('[data-cf-publish]'));
@@ -141,7 +141,7 @@ test.describe('cold-test regressions', () => {
     await expect(bar.or(view(page).locator('[data-cb-pverr]')).first()).toBeVisible({ timeout: 20_000 });
     test.skip(!(await bar.count()), 'the host refused the preview');
     await expect(bar).toHaveAttribute('data-cb-pv', 'ready', { timeout: 30_000 });
-    await view(page).locator('[data-cb-discard]').click();
+    await view(page).locator('[data-cb-discard]').click(); await page.locator('[data-confirm^="discard:"]').click(); // R8-08: Discard confirms first
     await expect(view(page).locator('[data-cb-msg]')).toContainText('discarded: nothing runs there now', { timeout: 20_000 });
     await go(page, `#/services/${SVC}`);
     await expect(view(page).locator('.chg-vers li[data-ver]').first(), 'the versions list draws (U07: a version reads running or published)').toBeVisible({ timeout: 20_000 });
@@ -180,9 +180,9 @@ test.describe('cold-test regressions', () => {
     await noTickOverAWarning(page);
     await drawer(page).locator('[data-cf-keep]').click();
     // a route through the shared gateway: wherever the review finds it answers nowhere, Publish is closed with the reason
-    await open(page, BUILD()); await ready(page);
-    await view(page).locator('[data-cb-pq]').fill('edge-gateway');
-    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    // R12-07 (RC86): edge-gateway's certificate covers none of the service's addresses, so the Add list does not offer it;
+    // the gateway page's Route a service through this gateway (?through=) still draws the route, and Review says the finding
+    await open(page, `${BUILD()}&through=edge-gateway`); await ready(page);
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 15_000 });
     await view(page).locator('[data-cf-review]').click();
     await planned(page);
@@ -194,9 +194,9 @@ test.describe('cold-test regressions', () => {
   });
 
   test('r4 B3: a route through the shared gateway carries the gateway it was picked for, and empty required fields gate the publish', async ({ page }) => {
-    await open(page, BUILD()); await ready(page);
-    await view(page).locator('[data-cb-pq]').fill('edge-gateway');
-    await view(page).locator('[data-cb-palsvc="edge-gateway"]').click();
+    // R12-07 (RC86): edge-gateway's certificate covers none of the service's addresses, so the Add list does not offer it;
+    // the gateway page's Route a service through this gateway (?through=) still draws the route, and Review says the finding
+    await open(page, `${BUILD()}&through=edge-gateway`); await ready(page);
     await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} is reached through edge-gateway`, { timeout: 15_000 });
     // the shared rule: while a required field is empty, Review and publish is closed with the reason beside it
     if (await view(page).locator('[data-cb-missing]').filter({ visible: true }).count()) {

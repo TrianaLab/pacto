@@ -5,6 +5,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"io"
+	"log"
+	"net/http"
 	"os"
 	"regexp"
 	"slices"
@@ -13,11 +16,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-containerregistry/pkg/registry"
+
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/plugin"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
 // usageHook runs check on the usage run prints, while the registry still
@@ -70,16 +78,28 @@ func checkUsage(t *testing.T, usage string) {
 		}
 	}
 	checkWorkedExample(t, m[1], out.String())
-	checkTaskExamples(t, m[1])
+	// The environment the usage exports, as a person who reads it has it
+	// before running a task: the trust that verifies golden paths (the
+	// golden path start task reads it), and a kubeconfig that names no
+	// cluster.
+	t.Setenv("PACTO_DELIVERY_TRUST", trust[1])
+	t.Setenv("KUBECONFIG", regexp.MustCompile(`KUBECONFIG=(\S+)`).FindStringSubmatch(usage)[1])
+	ran := checkTaskExamples(t, m[1])
+	checkEveryKindReads(t, m[1])
 	agentKey := regexp.MustCompile(`--sign-key (\S+agent\.key)`).FindStringSubmatch(usage)
 	if agentKey == nil {
 		t.Fatalf("the usage names no agent key:\n%s", usage)
 	}
-	// The environment the usage exports: the trust that verifies golden
-	// paths, and a kubeconfig that names no cluster.
-	t.Setenv("PACTO_DELIVERY_TRUST", trust[1])
-	t.Setenv("KUBECONFIG", regexp.MustCompile(`KUBECONFIG=(\S+)`).FindStringSubmatch(usage)[1])
 	checkAgentDrafts(t, m[1], agentKey[1])
+	cs := mcpSession(t, m[1])
+	checkEveryKindReadsOnBothSurfaces(t, m[1], cs)
+	checkTasksAgreeOnMCP(t, m[1], cs, ran)
+	checkNextStepsRun(t, m[1], cs)
+	checkRefusalNextsRun(t, m[1])
+	checkEveryNextConverges(t, m[1], cs)
+	checkEveryKindSchemaReads(t, cs, m[1])
+	checkPlanAndTestShareTheResolver(t, m[1])
+	checkOneDraftPerIntent(t, m[1], agentKey[1], cs)
 }
 
 // checkCommandsParse: every command the usage prints parses: its flags are
@@ -167,13 +187,17 @@ func checkRefusedPublish(sd seedCLI, key, before string) {
 		t.Fatalf("the refused plan: %v\n%s", err, raw)
 	}
 	var out bytes.Buffer
-	err = pacto(t.Context(), &out, "block", "publish", "--plan", refused, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry)
+	err = pacto(t.Context(), &out, "block", "publish", "--plan", refused, "--draft", "--on-behalf-of", "dana", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry)
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || sd.services() != before {
 		t.Fatalf("publishing a refused plan: %v\n%s", err, out.String())
 	}
 }
 
-// checkDraftStarts: every start kind previews as a draft.
+// checkDraftStarts: every start kind previews as a draft, except the
+// golden path, whose files change CI or code owners (TemplateFileSensitive):
+// only a person publishes it, so a --draft preview writes no step and keeps
+// the plan as a pending preview draft for the person (unified audit R9-14,
+// as pacto_block_publish holds it).
 func checkDraftStarts(sd seedCLI, key string) {
 	t := sd.t
 	pg := "oci://" + sd.refOf("offering", "postgresql")
@@ -188,8 +212,15 @@ func checkDraftStarts(sd seedCLI, key string) {
 			t.Fatalf("%s: plan: %v", name, err)
 		}
 		var out bytes.Buffer
-		err = pacto(t.Context(), &out, "block", "preview", "--plan", f, "--draft", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry,
+		err = pacto(t.Context(), &out, "block", "preview", "--plan", f, "--draft", "--on-behalf-of", "dana", "--sign-key", key, "--rekor-url", "", "--registry", sd.registry,
 			"--values", `{"class":"vcluster-small"}`)
+		if name == "golden path" {
+			if err != nil || !strings.HasPrefix(out.String(), "held for a person: nothing is published, only a person publishes this plan (TemplateFileSensitive)") ||
+				!strings.Contains(out.String(), "a person runs pacto block preview --pending ") || strings.Contains(out.String(), ":draft-") {
+				t.Fatalf("%s: preview: %v\n%s", name, err, out.String())
+			}
+			continue
+		}
 		if err != nil || !strings.Contains(out.String(), " drafted ") || !strings.Contains(out.String(), ":draft-") || !strings.Contains(out.String(), "drafted only") {
 			t.Fatalf("%s: preview: %v\n%s", name, err, out.String())
 		}
@@ -340,19 +371,25 @@ func TestHelpOpensWithTheSeedCommand(t *testing.T) {
 // with why: they write with a person's login or read a cluster. Their
 // commands still parse (checkTaskExamples).
 var taskNotRun = map[string]string{
-	"Preview a change in a temporary environment":                                   "it writes, signed by a person's login",
-	"Publish a planned change":                                                      "it writes, signed by a person's login",
-	"Deliver a version to an environment":                                           "it reads the hub's Stages",
-	"Install a producer and limit its scope":                                        "it resolves the members on the hub",
-	"Add an environment from an offering":                                           "it plans the environment a service's accepted revision declares",
-	"Read the schema of a Stage, a policy or the platform map before you write one": "",
+	"Preview a change in a temporary environment":                   "it writes, signed by a person's login",
+	"Publish a planned change":                                      "it writes, signed by a person's login",
+	"Deliver a version to an environment":                           "it reads the hub's Stages",
+	"Install a producer and limit its scope":                        "it resolves the members on the hub",
+	"Read a Stage's, a policy's or the platform map's schema first": "",
+	"Run a day-2 operation, such as a restart":                      "it proposes on the hub's Stages",
+	"Back up a data box now, or restore it from a backup":           "it proposes on the hub's Stages",
+	"Emergency access: elevate on a Stage, time-boxed":              "it proposes on the hub's Stages",
+	"Accept a Backstage template as a golden path":                  "it reads a Backstage catalog",
+	"Add a gate to a promotion step":                                "the seed's one step already holds its one gate block",
+	"Reinstall from an exported Helm chart":                         "it reads the hub's clusters",
 }
 
 // checkTaskExamples (unified audit V20, RC18): every task line pacto --help
 // prints, its placeholders filled from the seeded registry, runs as
 // written and plans with no refusal; a task taskNotRun names parses.
-func checkTaskExamples(t *testing.T, registry string) {
+func checkTaskExamples(t *testing.T, registry string) map[string]string {
 	t.Helper()
+	ran := map[string]string{}
 	sd := seedCLI{t: t, registry: registry}
 	ref := func(kind, name string) string { return "oci://" + sd.refOf(kind, name) }
 	fill := strings.NewReplacer("<registry>", registry, "<team>", "payments", "<offering>", ref("offering", "postgresql"),
@@ -360,11 +397,13 @@ func checkTaskExamples(t *testing.T, registry string) {
 		"<certificate>", ref("offering", "certificate"), "<route or empty>", "", "<backup>", ref("offering", "backup"), "<database>", "db",
 		"<time>", time.Now().Add(48*time.Hour).UTC().Format(time.RFC3339), "<environment offering>", ref("offering", "vcluster"), "<range>", "^2.0.0",
 		"<interface ref>", ref("interface", "postgresql"), "<env>", "staging", "<field>", "maxConnections", "<account>", "123456789012",
-		"<offering name>", "postgresql", "<category>", "database", "<family>", "relational", "<key>", "uri", "<api group>", "example.io")
-	names := map[string]string{"Create a service": "fresh-svc", "Add a backup": ExampleDatabaseService, "Offer infrastructure to teams as an offering": "pg2",
-		"Make an offering available in an environment, or take it away": SeedLadder, "Define an interface": "kv", "Add a field the teams fill to an interface, with the default a consumer gets": "postgresql",
-		"Change or add an adapter": "pg-custom", "Change a Stage, its gates or its approvals": SeedStage, "Compose several offerings into one": ExampleService}
-	values := map[string]string{"Add a database, a cache, a bucket or a queue": `{"class":"small","version":"17"}`, "Compose several offerings into one": `{"class":"small","version":"17"}`,
+		"<offering name>", "postgresql", "<category>", "database", "<family>", "relational", "<key>", "uri", "<api group>", "example.io",
+		"<YYYY-MM-DD>", time.Now().UTC().Format(time.DateOnly), "<ladder>", SeedLadder, "<from>", "staging", "<to>", "production", "<gate block>", SeedGate,
+		"<golden path ref>", ref("golden-path", block.GatewayGoldenPath))
+	names := map[string]string{"Create a service": "fresh-svc", "Start from a golden path": "fresh-gw", "Add a backup": ExampleDatabaseService, "Offer infrastructure to teams as an offering": "pg2",
+		"Make an offering available in an environment, or take it away": SeedLadder, "Define an interface": "kv", "Add a field teams fill to an interface, or change its default": "postgresql",
+		"Change a Stage, its gates or its approvals": SeedStage, "Add a gate to a promotion step": SeedLadder, "Compose several offerings in one service": ExampleService}
+	values := map[string]string{"Add a database, a cache, a bucket or a queue": `{"class":"small","version":"17"}`, "Compose several offerings in one service": `{"class":"small","version":"17"}`,
 		"Add a TLS certificate": `{"host":"pay.apps.example.io","issuer":"letsencrypt"}`, "Add a backup": `{"schedule":"0 2 * * *","storageLocation":"acme-backups"}`}
 	for _, task := range block.Tasks() {
 		name := cmp.Or(names[task.Name], ExampleService)
@@ -373,11 +412,21 @@ func checkTaskExamples(t *testing.T, registry string) {
 		}
 		line := fill.Replace(task.CLI)
 		if strings.Contains(line, "<platform field>") {
-			// aws-rds, whose network fields the platform owns, by default; cloudnativepg in staging
-			line = strings.NewReplacer("--set adapter=<adapter ref>", "--set adapter="+ref("adapter", "postgresql-aws-rds"),
-				"--set adapterValues.<platform field>=<value>", `--set adapterValues.region=eu-west-1 --set adapterValues.subnetGroup=db-subnets --set 'adapterValues.securityGroups=["sg-0123456789abcdef0"]'`).Replace(line)
+			// aws-rds, whose network fields the platform owns, by default and
+			// in staging, there in another region: the seeded postgresql binds
+			// cloudnativepg, which owns none, so the run switches it first (the
+			// level 4 task) and sets its platform fields (unified audit R12-35)
+			rds := ref("adapter", "postgresql-aws-rds")
+			line = strings.Replace(line, " --set ", " --set adapter="+rds+" --set adapters.staging.ref="+rds+" --set ", 1)
+			line = strings.NewReplacer("--set adapter=<adapter ref>", "--set adapter="+rds,
+				"--set adapterValues.<platform field>=<value>", `--set adapterValues.region=eu-west-1 --set adapterValues.subnetGroup=db-subnets --set 'adapterValues.securityGroups=["sg-0123456789abcdef0"]'`,
+				"--set adapters.staging.ref=<adapter ref>", "--set adapters.staging.ref="+rds,
+				"--set adapters.staging.values.<platform field>=<value>", `--set adapters.staging.values.region=eu-central-1 --set adapters.staging.values.subnetGroup=db-subnets --set 'adapters.staging.values.securityGroups=["sg-0123456789abcdef0"]'`).Replace(line)
 		}
-		line = strings.NewReplacer("<name>", name, "{...}", values[task.Name], "<value>", "100", "<adapter ref>", ref("adapter", "postgresql-cloudnativepg")).Replace(line)
+		// a task of two steps runs its first as written; the second plans
+		// what the published first declares (unified audit R6-38)
+		line, _, _ = strings.Cut(line, ", publish it, then ")
+		line = strings.NewReplacer("<service>", ExampleService, "<name>", name, "{...}", values[task.Name], "<value>", "100", "<adapter ref>", ref("adapter", "postgresql-cloudnativepg")).Replace(line)
 		if why, skip := taskNotRun[task.Name]; skip && why != "" {
 			checkCommandsParse(t, line)
 			continue
@@ -389,5 +438,70 @@ func checkTaskExamples(t *testing.T, registry string) {
 		if err := pacto(t.Context(), &out, testutil.ShellWords(strings.TrimPrefix(line, "pacto "))...); err != nil {
 			t.Errorf("%s: the help's command does not run as written:\n%s\n%v\n%s", task.Name, line, err, out.String())
 		}
+		ran[task.Name] = line
+	}
+	return ran
+}
+
+// checkEveryKindReads (unified audit W23, W25): every platform-plane block
+// the seed declares, and its producer with its install detail, is read by
+// pacto block get by kind/name as a person types it, with no refusal.
+func checkEveryKindReads(t *testing.T, registry string) {
+	t.Helper()
+	for _, args := range [][]string{{"ladder/" + SeedLadder}, {"stage/" + SeedStage}, {"policy/" + SeedGate}, {"placement/" + SeedPlacement},
+		{"producer/" + SeedProducer}, {"producer/" + SeedProducer, "--detail", "install"}} {
+		var out bytes.Buffer
+		if err := pacto(t.Context(), &out, append([]string{"block", "get", "--registry", registry}, args...)...); err != nil {
+			t.Errorf("pacto block get %v: %v\n%s", args, err, out.String())
+		}
+	}
+}
+
+// TestSeedPlatformAndTrustNeedTheirInputs: no installation key, no registry
+// to declare into, or a public key that does not read seeds nothing.
+func TestSeedPlatformAndTrustNeedTheirInputs(t *testing.T) {
+	dir := t.TempDir()
+	if err := seedPlatform(t.Context(), "127.0.0.1:1/acme", dir+"/missing.key"); err == nil {
+		t.Fatal("declared with no key")
+	}
+	if err := writeKey(dir+"/install.key", dir+"/install.pub"); err != nil {
+		t.Fatal(err)
+	}
+	if err := seedPlatform(t.Context(), "127.0.0.1:1/acme", dir+"/install.key"); err == nil || !strings.Contains(err.Error(), "declaring ") {
+		t.Fatalf("declared into no registry: %v", err)
+	}
+	if err := writeBlocksTrust(dir+"/trust.yaml", dir+"/missing.pub", dir+"/install.pub"); err == nil {
+		t.Fatal("trusted a missing key")
+	}
+}
+
+// TestSeedProducerNeedsTheRegistry: a package that cannot be pushed, or a
+// producer the registry refuses, seeds no producer and says which step
+// failed.
+func TestSeedProducerNeedsTheRegistry(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeKey(dir+"/install.key", dir+"/install.pub"); err != nil {
+		t.Fatal(err)
+	}
+	kp, err := signing.LoadKey(dir + "/install.key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
+	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/platform/producers/") {
+			http.Error(w, "refused", http.StatusForbidden)
+			return
+		}
+		reg.ServeHTTP(w, r)
+	}))
+	host := strings.TrimPrefix(srv.URL, "http://")
+	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
+	svc := app.NewService(oci.NewCachedStore(oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(host))), &plugin.SubprocessRunner{})
+	if err := seedProducer(t.Context(), svc, "127.0.0.1:1/acme", signing.Keyed(kp, "")); err == nil || !strings.Contains(err.Error(), "pushing the package") {
+		t.Fatalf("pushed to no registry: %v", err)
+	}
+	if err := seedProducer(t.Context(), svc, host+"/acme", signing.Keyed(kp, "")); err == nil || !strings.Contains(err.Error(), "publishing the producer") {
+		t.Fatalf("published a refused producer: %v", err)
 	}
 }

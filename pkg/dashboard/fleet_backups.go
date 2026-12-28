@@ -33,7 +33,7 @@ type fleetBackupsInput struct {
 }
 
 func (s *Server) fleetBackups(ctx context.Context, q *fleet.Query, in *fleetBackupsInput) (*fleet.BackupsView, error) {
-	v, err := q.Backups(ctx, fleet.BackupsQuery{Service: in.Service, Configuration: in.Configuration, Environment: in.Environment}, s.backupReader, s.now())
+	v, err := q.Backups(ctx, fleet.BackupsQuery{Service: in.Service, Configuration: in.Configuration, Environment: in.Environment, StageNamespace: s.stageNamespace(ctx, in.Service, in.Environment)}, s.backupReader, s.now())
 	if err != nil {
 		return nil, fleetLookupError(err)
 	}
@@ -54,6 +54,31 @@ func (s *Server) fleetBackups(ctx context.Context, q *fleet.Query, in *fleetBack
 		}
 	}
 	return v, nil
+}
+
+// stageNamespace is the namespace of service's Stage in env, "" when env is
+// empty, no delivery API answers or no Stage delivers it there (R5-17: a
+// box a Stage delivers that no snapshot observed read as "runs in no
+// namespace", so the backup Back up now took there never showed).
+func (s *Server) stageNamespace(ctx context.Context, service, env string) string {
+	if env == "" {
+		return ""
+	}
+	api, err := s.deliveryFor(ctx)
+	if err != nil {
+		return ""
+	}
+	stages, _, _, err := s.lists(ctx, api, true)
+	if err != nil {
+		return ""
+	}
+	name := service[strings.LastIndex(service, "/")+1:]
+	for _, st := range stages {
+		if st.Spec.Service.Name == name && st.Spec.Environment == env && s.inScope(st.Metadata.Namespace) == nil {
+			return st.Metadata.Namespace
+		}
+	}
+	return ""
 }
 
 // opsOfBox keeps the operations on service's Stages in env and those in
@@ -107,8 +132,11 @@ func dataOps(ops []delivery.OperationObject, configurations []string, keep func(
 		}
 		p := fleet.PendingOperation{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Type: t, Phase: string(o.Status.Phase),
 			Question: o.Status.Question, By: o.Spec.Actor.User, Created: o.Metadata.CreationTimestamp}
+		if o.Status.Plan != nil {
+			p.Owners = o.Status.Plan.Floor.Owners
+		}
 		if o.Status.Phase == delivery.PhaseConcluded {
-			p.Question, p.Outcome, p.Reason, p.Finished = "", string(o.Status.Outcome), cmp.Or(o.Status.Message, o.Status.Reason), o.Status.Times.Finished
+			p.Question, p.Owners, p.Outcome, p.Reason, p.Finished = "", nil, string(o.Status.Outcome), cmp.Or(o.Status.Message, o.Status.Reason), o.Status.Times.Finished
 		}
 		out = append(out, p)
 	}

@@ -1,6 +1,7 @@
 package block
 
 import (
+	"cmp"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -14,8 +15,11 @@ import (
 	"sync"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // sourceFS holds one closed JSON Schema per data source type.
@@ -54,7 +58,7 @@ func hostLen(h string) int {
 
 func (s SourceSettings) validate() error {
 	if len(s.AllowedHosts) > MaxAllowedHosts {
-		return fmt.Errorf("sources.allowedHosts: %d hosts, more than %d", len(s.AllowedHosts), MaxAllowedHosts)
+		return fmt.Errorf("sources.allowedHosts: %s, more than %d", words.Count(len(s.AllowedHosts), "host", "hosts"), MaxAllowedHosts)
 	}
 	for i, h := range s.AllowedHosts {
 		if !allowedHost.MatchString(h) || hostLen(h) > 253 {
@@ -83,11 +87,13 @@ func (s SourceSettings) Allows(host string) bool {
 }
 
 // Source is one data source instance: its name, the document its type's
-// schema closes and, once published, its digest.
+// schema closes and, once published, its digest. New marks a change that
+// connects a new instance, never a next version of one that exists.
 type Source struct {
 	Name   string         `json:"name"`
 	Doc    map[string]any `json:"doc"`
 	Digest string         `json:"digest,omitempty"`
+	New    bool           `json:"-"`
 }
 
 // Type is the source's type ("" when its document names none).
@@ -150,7 +156,23 @@ var sourceSchemas = sync.OnceValue(func() map[string]*jsonschema.Schema {
 // applier, the cluster and namespace no other applier may claim
 // (ApplierOverlap, naming both). others are the installation's other
 // instances; nil when they were not read, which a person decides.
+//
+// Its name is judged first (validation.NameRefusal), and a new instance
+// whose name another instance holds is NameTaken: a new connection never
+// becomes the next version of one that exists.
 func CheckSource(s Source, others []Source, f Facts) (out []refusal.Refusal, person []refusal.Code) {
+	var named []refusal.Refusal
+	if r := validation.NameRefusal("name", "source", s.Name); r != nil {
+		named = append(named, *r)
+	} else if s.New && slices.ContainsFunc(others, func(o Source) bool { return o.Name == s.Name }) {
+		named = append(named, *refusal.New(refusal.NameTaken, "name", "a source named "+s.Name+" is already connected: name this one differently, or edit "+s.Name+" from Data sources"))
+	}
+	out, person = checkSourceDoc(s, others, f)
+	return slices.Concat(named, out), person
+}
+
+// checkSourceDoc is CheckSource's verdict on the document.
+func checkSourceDoc(s Source, others []Source, f Facts) (out []refusal.Refusal, person []refusal.Code) {
 	schema, ok := sourceSchemas()[s.Type()]
 	if !ok {
 		return []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "values.type",
@@ -162,7 +184,7 @@ func CheckSource(s Source, others []Source, f Facts) (out []refusal.Refusal, per
 	}
 	// the host is judged with the schema and comes first: a plan answers its first refusal, and a person filling the
 	// form in order hears about the URL before the fields under it
-	out = schemaRefusals(schema, s.Doc)
+	out = schemaRefusals(schema, sourceFields()[s.Type()], s.Doc)
 	invalid := out != nil
 	if r := hostRefusal(s, f, invalid); r != nil {
 		out = append([]refusal.Refusal{*r}, out...)
@@ -182,6 +204,90 @@ func CheckSource(s Source, others []Source, f Facts) (out []refusal.Refusal, per
 		}
 	}
 	return out, nil
+}
+
+// ScopeQuery is the scopes a form offers an applier source: the clusters
+// and the namespaces it lists. A source plan given one answers, from the
+// instances CheckSource judges overlap against, which of them another
+// applier holds and the first one free (ScopesOf).
+type ScopeQuery struct {
+	Clusters   []string `json:"clusters" maxItems:"256" doc:"The clusters the form offers"`
+	Namespaces []string `json:"namespaces" maxItems:"256" doc:"The namespaces the form offers; * is every namespace"`
+}
+
+// SourceScope is one cluster and namespace an applier source may claim.
+type SourceScope struct {
+	Cluster   string `json:"cluster"`
+	Namespace string `json:"namespace"`
+}
+
+// SourceHold is one scope another applier source already claims: its name
+// and type, what Data sources edits it by.
+type SourceHold struct {
+	Cluster   string `json:"cluster"`
+	Namespace string `json:"namespace"`
+	By        string `json:"by" doc:"The applier source that claims the scope"`
+	Type      string `json:"type" doc:"Its source type"`
+}
+
+// SourceScopes is what a source plan answers a ScopeQuery: every offered
+// scope another applier claims, and the first offered scope none claims
+// (the one the source wants first, then every namespace on each cluster in
+// turn), absent when every one is held.
+type SourceScopes struct {
+	Held []SourceHold `json:"held" doc:"Each offered scope another applier source claims, by the rule ApplierOverlap refuses with"`
+	Free *SourceScope `json:"free,omitempty" doc:"The first offered scope no applier source claims: the one the source names, else the wanted namespace on another cluster, else another namespace"`
+}
+
+// SourceDetail is a source plan's own detail: its answer to the change's
+// ScopeQuery.
+type SourceDetail struct {
+	Scopes *SourceScopes `json:"scopes,omitempty"`
+}
+
+// ScopesOf answers q for applier source s against others, the installation's
+// other instances, by the overlap rule CheckSource refuses with; nil for a
+// source that is no applier. The source's own cluster and namespace are
+// tried first.
+func ScopesOf(s Source, others []Source, q ScopeQuery) *SourceScopes {
+	if !slices.Contains(appliers, s.Type()) {
+		return nil
+	}
+	holder := func(cluster, ns string) *Source {
+		c := Source{Name: s.Name, Doc: map[string]any{"type": s.Type(), "cluster": cluster, "namespace": ns}}
+		for i, o := range others {
+			if o.Name != s.Name && claimsSame(c, o) {
+				return &others[i]
+			}
+		}
+		return nil
+	}
+	out := &SourceScopes{Held: []SourceHold{}}
+	for _, c := range q.Clusters {
+		for _, ns := range q.Namespaces {
+			if o := holder(c, ns); o != nil {
+				out.Held = append(out.Held, SourceHold{Cluster: c, Namespace: ns, By: o.Name, Type: o.Type()})
+			}
+		}
+	}
+	first := func(want string, xs []string) []string {
+		if !slices.Contains(xs, want) {
+			return xs
+		}
+		return append([]string{want}, slices.DeleteFunc(slices.Clone(xs), func(x string) bool { return x == want })...)
+	}
+	// the source's own cluster first, so the free scope a form offers for
+	// the cluster it shows is on that cluster (R16-08: a default the
+	// overlap rule refuses is never offered while a free one is there)
+	for _, c := range first(s.str("cluster"), q.Clusters) {
+		for _, ns := range first(cmp.Or(s.str("namespace"), "*"), q.Namespaces) {
+			if holder(c, ns) == nil {
+				out.Free = &SourceScope{Cluster: c, Namespace: ns}
+				return out
+			}
+		}
+	}
+	return out
 }
 
 // Overlaps are the applier overlaps among instances already published, by
@@ -276,9 +382,44 @@ func hostRefusal(s Source, f Facts, invalid bool) *refusal.Refusal {
 	return nil
 }
 
-// schemaRefusals are the document's schema failures, one ArgumentInvalid
-// per field, at most maxSourceFindings.
-func schemaRefusals(schema *jsonschema.Schema, doc map[string]any) []refusal.Refusal {
+// SourceField is what a source type's schema says of one of its fields: the
+// label every form and every refusal names it by and the shape it takes in
+// words (title and x-pacto-format).
+type SourceField struct {
+	Title  string `json:"title"`
+	Format string `json:"format,omitempty"`
+}
+
+// SourceFields is, for every source type, what its schema says of each of
+// its fields: the one source of a field's label (R15-forms).
+func SourceFields() map[string]map[string]SourceField { return sourceFields() }
+
+var sourceFields = sync.OnceValue(func() map[string]map[string]SourceField {
+	out := map[string]map[string]SourceField{}
+	for _, t := range SourceTypes() {
+		raw, _ := SourceSchema(t)
+		var doc struct {
+			Properties map[string]struct {
+				Title  string `json:"title"`
+				Format string `json:"x-pacto-format"`
+			} `json:"properties"`
+		}
+		_ = json.Unmarshal(raw, &doc) // embedded and tested
+		out[t] = map[string]SourceField{}
+		for k, p := range doc.Properties {
+			if p.Title != "" {
+				out[t][k] = SourceField{Title: p.Title, Format: p.Format}
+			}
+		}
+	}
+	return out
+})
+
+// schemaRefusals are the document's schema failures, one per field, at
+// most maxSourceFindings, each naming the field by its label: a missing
+// field is ParameterRequired at that field, any other failure
+// ArgumentInvalid saying the shape the field takes.
+func schemaRefusals(schema *jsonschema.Schema, fields map[string]SourceField, doc map[string]any) []refusal.Refusal {
 	raw, _ := json.Marshal(doc)
 	v, _ := jsonschema.UnmarshalJSON(strings.NewReader(string(raw)))
 	var ve *jsonschema.ValidationError
@@ -286,12 +427,42 @@ func schemaRefusals(schema *jsonschema.Schema, doc map[string]any) []refusal.Ref
 		return nil
 	}
 	var out []refusal.Refusal
-	for _, u := range ve.BasicOutput().Errors {
-		if len(out) == maxSourceFindings {
-			break
+	add := func(r refusal.Refusal) {
+		if len(out) < maxSourceFindings && !slices.ContainsFunc(out, func(o refusal.Refusal) bool { return o.Path == r.Path }) {
+			out = append(out, r)
 		}
-		at := "values" + strings.ReplaceAll(u.InstanceLocation, "/", ".")
-		out = append(out, *refusal.New(refusal.ArgumentInvalid, at, u.Error.String()))
+	}
+	for _, u := range ve.BasicOutput().Errors {
+		at := strings.Split(strings.TrimPrefix(u.InstanceLocation, "/"), "/")
+		if req, ok := u.Error.Kind.(*kind.Required); ok {
+			for _, m := range req.Missing {
+				f, ok := fields[m]
+				if at[0] != "" || !ok {
+					// a part of a field (a Secret reference's key) is named under the field's label
+					msg := m + " is required"
+					if top, labelled := fields[at[0]]; labelled {
+						msg = top.Title + ": " + msg
+					}
+					add(*refusal.New(refusal.ParameterRequired, "values"+strings.ReplaceAll(u.InstanceLocation, "/", ".")+"."+m, msg))
+					continue
+				}
+				msg := f.Title + " is required"
+				if f.Format != "" {
+					msg += ": give " + f.Format
+				}
+				add(*refusal.New(refusal.ParameterRequired, "values."+m, msg))
+			}
+			continue
+		}
+		path := "values" + strings.ReplaceAll(u.InstanceLocation, "/", ".")
+		msg := u.Error.String()
+		if f, ok := fields[at[0]]; ok {
+			msg = f.Title + ": " + msg
+			if f.Format != "" {
+				msg = f.Title + ": use " + f.Format
+			}
+		}
+		add(*refusal.New(refusal.ArgumentInvalid, path, msg))
 	}
 	return out
 }

@@ -31,7 +31,7 @@
           {#each c.changed as e, i (i)}<li><span aria-hidden="true">✓</span> {e.action} {e.what}</li>{/each}
         </ul>
       {/if}
-      <p class="sx-fine">Your platform: {c.services} services in {c.domains} domains</p>
+      <p class="sx-fine">Your platform: {c.services === 1 ? '1 service' : c.services + ' services'} in {c.domains === 1 ? '1 domain' : c.domains + ' domains'}</p>
     {:catch}
       <!-- The facts are a bonus; the way out never waits on them. -->
     {/await}

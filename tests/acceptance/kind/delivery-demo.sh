@@ -1178,7 +1178,7 @@ browser_ready() {
   [ -z "${BROWSER_READY:-}" ] || return 0
   ( cd "$ROOT/pkg/dashboard/frontend" \
     && { [ -d node_modules ] || npm ci --ignore-scripts >/dev/null 2>&1; } \
-    && timeout 300 npx playwright install ${CI:+--with-deps} chromium >/dev/null 2>&1 ) \
+    && timeout 300 npx playwright install chromium >/dev/null 2>&1 ) \
     || fail "could not install the browser for the dashboard journeys"
   BROWSER_READY=1
 }

@@ -30,18 +30,18 @@ test.describe('UC-INTERFACES', () => {
     await expect(impl.locator('[data-portability]'), 'a consumer that asks for the offering is tied to it').toContainText('tied to');
     await impl.locator('[data-bind-edit="test"]').click();
     // cold test 16 C17 and 17 C18: the dialog opens on what test binds now, with Plan off until a value differs
-    await expect(dialog(page).locator('[data-bind-plan]')).toBeDisabled();
-    await expect(dialog(page).locator('[data-why-disabled]')).toContainText('binds now: pick another adapter or change a value');
+    await expect(dialog(page).locator('[data-cf-review]')).toBeDisabled();
+    await expect(dialog(page).locator('[data-act-why]')).toContainText('binds now: pick another adapter or change a value');
     const pick = dialog(page).locator('[data-bind-pick]');
     await expect.poll(() => pick.locator('option').count()).toBeGreaterThan(1);
     const other = await pick.evaluate((s: HTMLSelectElement) => [...s.options].find((o) => !o.disabled && o.value !== s.value)!.value);
     await pick.selectOption(other, { force: true });
-    await dialog(page).locator('[data-bind-plan]').click();
+    await dialog(page).locator('[data-cf-review]').click();
     // cold test 12 C22, 13 C24: what a person decides is one line per check, never "no problem" over a list of reasons
     await expect(dialog(page).locator('[role=status]'), 'Pacto plans the binding before anyone signs it').toContainText(/Pacto could not pass (this check|these \d+ checks) alone|Pacto found no problem with it/);
     const rows = dialog(page).locator('[data-plan-check]');
     expect(await rows.count(), 'each check once').toBe(new Set(await rows.evaluateAll((l) => l.map((e) => e.textContent))).size);
-    await expect(dialog(page).locator('pre.code')).toContainText('adapters:', { useInnerText: false });
+    await expect(dialog(page).locator('pre.code').first()).toContainText('adapters:', { useInnerText: false });
   });
   test('[UC-INTERFACES] edge: an offering\'s changes page folds what moves with a rebind: its rebinds and consumer lines', async ({ page }) => {
     await open(page, '#/services/postgresql/changes?compare=17.0.1..17.1.0');
@@ -115,15 +115,18 @@ test.describe('UC-SERVICE error budgets', () => {
 test.describe('UC-PROMOTE waves and error budget', () => {
   // The demo's waves and budget Stages (shipping-rates, carrier-gateway) belong to logistics-team, so the map draws their
   // gates for the whole fleet; Delivery's Now page shows the reader's team, payments, whose ladders run neither gate.
+  // R6-05 (drawn = counted): waves and an error budget read as one gate, Progressive rollout, so the step draws one rollout
+  // chip for both and its rule names both (R12-22: the chip's short word is rollout, the Glossary's Progressive rollout)
   test('[UC-PROMOTE] happy: the Delivery map draws the waves and error-budget gates on the step into production, each with its rule', async ({ page }) => {
     await open(page, '#/delivery');
-    for (const [name, rule] of [['Gate into prod: waves', ' waves of '], ['Gate into prod: budget', 'of the error budget remains']]) {
-      // the gates sit folded in the step's marker; a closed fold hides them from the accessibility tree
-      const fold = view(page).locator('details.mt-gfold').filter({ has: page.locator(`button[aria-label="${name}"]`) }).first();
-      if (await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click(); // one fold holds both
-      const d = await opensDialog(page, fold.getByRole('button', { name, exact: true }));
-      await expect(d, `${name} names its rule`).toContainText(rule);
-      await d.getByRole('button', { name: 'Close' }).click();
-    }
+    const name = 'Gate into prod: rollout';
+    // the gates sit folded in the step's marker; a closed fold hides them from the accessibility tree
+    const fold = view(page).locator('details.mt-gfold').filter({ has: page.locator(`button[aria-label="${name}"]`) }).first();
+    if (await fold.evaluate((x) => !(x as HTMLDetailsElement).open)) await fold.locator('summary').click();
+    await expect(fold.locator(`button[aria-label="${name}"]`), 'the error budget is no second chip: one gate is one chip').toHaveCount(1);
+    const d = await opensDialog(page, fold.getByRole('button', { name, exact: true }));
+    await expect(d, 'the rollout gate names its waves').toContainText(' waves of ');
+    await expect(d, 'and its error budget rule').toContainText('of the error budget remains');
+    await d.getByRole('button', { name: 'Close' }).click();
   });
 });

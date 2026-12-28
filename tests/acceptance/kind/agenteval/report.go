@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Report is one run: the pin it ran under, every task as graded, the totals
@@ -221,8 +223,8 @@ func summary(r Report) string {
 	}
 	b.WriteString(totalsLine(r.Totals))
 	if bl := r.baseline; r.Compare.Ran && bl != nil {
-		fmt.Fprintf(&b, "baseline %d/%d, %d calls, %s tokens (calls %+d, tokens %+d)\n\n",
-			bl.Totals.Success, bl.Totals.Tasks, bl.Totals.Calls, kilo(int64(bl.Totals.Tokens)), r.Compare.DeltaCalls, r.Compare.DeltaTokens)
+		fmt.Fprintf(&b, "baseline %d/%d, %s, %s tokens (calls %+d, tokens %+d)\n\n",
+			bl.Totals.Success, bl.Totals.Tasks, words.Count(bl.Totals.Calls, "call", "calls"), kilo(int64(bl.Totals.Tokens)), r.Compare.DeltaCalls, r.Compare.DeltaTokens)
 	}
 	fmt.Fprintf(&b, "**result: %s**\n", r.Compare.resultLine())
 	if r.Compare.NotComparable != "" {

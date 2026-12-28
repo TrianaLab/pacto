@@ -71,7 +71,9 @@ const envs = (seg) => { const k = seg.split(':')[0], l = seg.slice(k.length + 1)
 // is one name: how many clusters a placement spans is the fleet's data
 // a folded gate chip on a Delivery step adds ", N changes waiting" only when changes wait at that step (MetroCore's fold,
 // as the baseline's): whether any wait is the fleet's state, so the chip is one control with or without it
-const counts = (k) => k.replace(/^button:Audit log(# events? )?about /, 'button:Audit log about ').replace(/\b(toggle|text):[a-z0-9*-]+ \(control plane\)/, '$1:<hub> (control plane)').replace(/select:(\S+) on \S+ binds to/, 'select:$1 on <cluster> binds to').replace(/(button:Why is \S+) \([^)]*\) here\?/g, '$1 here?').replace(/^(button:# gates into [^,>]+), # changes? waiting$/, '$1').replace(/\*(, \*)* and \*/g, '*').replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
+// Done today adds ", newest N" only when the day holds more than the list shows (TodoRail): how busy the day is, the
+// fleet's data, so the summary is one control with or without it
+const counts = (k) => k.replace(/^(button:Done today #),? newest #$/, '$1').replace(/^button:Audit log(# events? )?about /, 'button:Audit log about ').replace(/\b(toggle|text):[a-z0-9*-]+ \(control plane\)/, '$1:<hub> (control plane)').replace(/select:(\S+) on \S+ binds to/, 'select:$1 on <cluster> binds to').replace(/(button:Why is \S+) \([^)]*\) here\?/g, '$1 here?').replace(/^(button:# gates into [^,>]+), # changes? waiting$/, '$1').replace(/\*(, \*)* and \*/g, '*').replace(/readiness #–#/g, 'readiness #').replace(/# (change|target|consumer|parameter|interface|operation|offering|ladder)s\b/g, "# $1").replace(/(# offering · )(?!# ladder\b).+$/, '$1<ladders>').replace(/(# offering · # ladder)✕ refusal$/, '$1').replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) #/g, '<month> #');
 // A Build palette tile is named by its block's data. A gate tile's title is its gate's rule in words (gateWords): the
 // template is product copy, the gates and their parameters (pci:3, team:payments, Mon–Fri) are the fleet's. An offering
 // tile's title is what runs behind the offering, its source (the starter catalog's producers, an XRD, its providers);
@@ -230,8 +232,11 @@ const routes = [...new Set(Object.keys(REAL).map((k) => k.split('@')[0]))].sort(
 const PARAMS = /^(offering-create)$/;
 // (an editable field stands for its class)
 const params = (route, d) => { if (!PARAMS.test(route)) return d; const o = {}; for (const [k0, v] of Object.entries(d)) { const k = /^(text|select|toggle):[A-Za-z][\w.]*(\.\*)?$/.test(k0) && k0 !== 'text:svc' ? k0.split(':')[0] + ':<offering parameter>' : k0; if (!o[k] || (v.editable && !o[k].editable)) o[k] = v; } return o; };
+// a Connect page plans as it opens: its Code dialog names the plan's digest only once the plan answered, so the crawl
+// reads it before or after (crawl 10 and 42 saw it both ways); on those routes the digest is the plan's data, not a control
+const inFlight = (route, d) => { if (!/^x-connect-/.test(route)) return d; const o = { ...d }; delete o['button:{ } Code > button:digest']; return o; };
 for (const rk of Object.keys(REAL).sort()) {
-  const [route, w] = rk.split('@'); const m = merge(params(route, MOCK[rk] || {})), r = merge(params(route, REAL[rk]), true);
+  const [route, w] = rk.split('@'); const m = merge(params(route, inFlight(route, MOCK[rk] || {}))), r = merge(params(route, inFlight(route, REAL[rk])), true);
   const missing = Object.keys(m).filter((k) => !(k in r)), extra = Object.keys(r).filter((k) => !(k in m));
   // pair a missing control with the most similar extra one of the same kind: the same control with different copy
   const used = new Set();

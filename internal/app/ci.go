@@ -29,6 +29,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // CIOptions configure one pacto ci plan.
@@ -514,7 +515,7 @@ func (pl *ciPlanner) validate(ctx context.Context, f *ciFolder) bool {
 	}
 	switch {
 	case !res.IsValid():
-		f.decide(impact.GateBlocked, fmt.Sprintf("invalid: %d errors", len(res.Errors)))
+		f.decide(impact.GateBlocked, fmt.Sprintf("invalid: %s", words.Count(len(res.Errors), "error", "errors")))
 	case len(fence.refused) > 0:
 		f.decide(impact.GateUnverified, "ref on "+fence.refused[0]+" not fetched: outside the registry "+pl.registryName())
 	}

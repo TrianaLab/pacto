@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/predicate"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The acceptance record: a person accepts proposed dependency fields of a
@@ -286,7 +287,7 @@ func JudgeAcceptance(st AcceptanceStatement, signer PublisherIdentity, rules []S
 			return impact.AcceptExpired, "the exception expired on " + v.Until
 		}
 		if pastExceptionCap(*v, signedAt) {
-			return impact.AcceptExpired, fmt.Sprintf("the exception ends on %s, more than %d days after it was signed: a standing waiver, never an exception", v.Until, MaxExceptionDays)
+			return impact.AcceptExpired, fmt.Sprintf("the exception ends on %s, more than %s after it was signed: a standing waiver, never an exception", v.Until, words.Count(MaxExceptionDays, "day", "days"))
 		}
 	}
 	return impact.AcceptCounted, ""

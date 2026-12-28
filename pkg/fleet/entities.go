@@ -301,7 +301,7 @@ type EntityList struct {
 	// the caller's permissions hide declare, and when repositories are
 	// listed, those the caller's permissions hide every service or name of.
 	// They are never named.
-	Hidden int `json:"hidden,omitempty" doc:"When external systems or repositories are listed, how many the caller's permissions hide; never named"`
+	Hidden int `json:"hidden" doc:"When external systems or repositories are listed, how many the caller's permissions hide; never named"`
 	// InferredTotal counts, when declared offerings are listed, the inferred
 	// offerings kind offering with declaration inferred lists; never in Total.
 	InferredTotal int `json:"inferredTotal,omitempty" doc:"When declared offerings are listed: how many inferred offerings declaration=inferred lists under the same text filter; never counted in total"`
@@ -320,34 +320,12 @@ type EntityList struct {
 // returns an [InvalidQueryError] for a malformed filter rather than silently
 // defaulting.
 func (q *Query) Entities(f EntityFilter) (*EntityList, error) {
-	if err := validateEntityFilter(f); err != nil {
+	filtered, derived, offerings, err := q.entityPopulation(&f)
+	if err != nil {
 		return nil, err
-	}
-	if f.Cluster != "" && len(f.Kinds) == 0 {
-		// Owners and sources ignore Cluster, so every kind would list the
-		// whole fleet's beside one cluster's.
-		f.Kinds = []EntityKind{KindService, KindRevision, KindTarget}
 	}
 	want := kindSet(f.Kinds)
 	inferredOfferings := want[KindOffering] && f.Declaration == DeclarationInferred
-	refs, offerings := q.candidateRefs(want, f.SourceHealth, inferredOfferings)
-	consumers := q.offeringConsumers(f.Consumes)
-	if f.Phase != "" {
-		consumers = q.offeringConsumersInPhase(f.Consumes, f.Phase, f.Environment)
-	}
-	x := q.crossKindSets(f)
-	derived := q.entityLimitations(f, consumers, x)
-	filtered := q.filterEntities(refs, f, x, consumers)
-	if f.Consumable {
-		var lims []Limitation
-		filtered, lims = q.consumableRows(filtered, offerings, q.installationLists(f.Installations))
-		derived = append(derived, lims...)
-		if len(filtered) == 0 && len(lims) > 0 { // offerings exist and every one is left out
-			derived = append(derived, Limitation{Code: LimitationNoneConsumable, Message: NoneConsumable})
-		}
-	}
-	sortEntityRefs(filtered)
-	sortEntityList(filtered, f.Sort)
 
 	pg := Paginate(filtered, f.Limit, f.Offset, DefaultEntityLimit, MaxEntityLimit)
 	repoPartial := false
@@ -1286,14 +1264,11 @@ func (q *Query) offeringConsumers(offering string) map[ServiceKey]bool {
 	if offering == "" {
 		return nil
 	}
-	out := map[ServiceKey]bool{}
-	for i := range q.snap.Relationships {
-		rel := &q.snap.Relationships[i]
-		if p := q.snap.Services[rel.ToService]; offeringRelationship(rel, "") && p != nil && p.Offering == offering {
-			out[rel.FromService] = true
-		}
+	// one index of every offering's consumers per query (consumersByOffering), never a scan per offering
+	if c := q.Memo("fleet.consumersByOffering", func() any { return q.consumersByOffering() }).(map[string]map[ServiceKey]bool)[offering]; c != nil {
+		return c
 	}
-	return out
+	return map[ServiceKey]bool{}
 }
 
 // offeringConsumersInPhase is the consumers of offering with at least one
@@ -1304,7 +1279,7 @@ func (q *Query) offeringConsumers(offering string) map[ServiceKey]bool {
 // a visible target labelled env runs, since nothing tracks it there.
 // ponytail: recomputes every use per call; index by offering if it shows in profiles.
 func (q *Query) offeringConsumersInPhase(offering, phase, env string) map[ServiceKey]bool {
-	uses, _ := q.offeringUses(func(p *ServiceRecord) bool { return p.Offering == offering }, "")
+	uses := q.usesOfOffering(offering)
 	out, tracked := map[ServiceKey]bool{}, map[ServiceKey]bool{}
 	for _, u := range uses {
 		key := ServiceKey(u.Consumer.Key)
@@ -1326,6 +1301,69 @@ func (q *Query) offeringConsumersInPhase(offering, phase, env string) map[Servic
 		}
 	}
 	return out
+}
+
+// ClaimPhase is the provisioning phase bucket of the service's claim of the
+// offering, in any environment, as the entity phase filter counts it: the
+// first of ready, provisioning, requested, failed and deleting its provider
+// reports for it, else unknown (nothing reported). The service page's claim,
+// its words and its tone read it (facts service.claims).
+func (q *Query) ClaimPhase(svc ServiceKey, offering string) string {
+	var all []ProvisioningStatus
+	for _, u := range q.usesOfOffering(offering) {
+		if ServiceKey(u.Consumer.Key) == svc {
+			all = append(all, u.Provisioning...)
+		}
+	}
+	return claimPhaseOf(all)
+}
+
+// claimWords is a phase bucket's tone and word.
+var claimWords = map[string][2]string{
+	PhaseBucketReady:        {"ok", "OK"},
+	PhaseBucketFailed:       {"err", "Problem"},
+	PhaseBucketProvisioning: {"warn", "Creating"},
+	PhaseBucketRequested:    {"warn", "Claimed, not created"},
+	PhaseBucketDeleting:     {"warn", "Deleting"},
+	PhaseBucketUnknown:      {"unknown", "Can't tell"},
+}
+
+// ClaimWords is the one tone and word every surface says phase bucket
+// phase in (R11-04): a claim its provider has only requested reads
+// "Claimed, not created", never "Creating".
+func ClaimWords(phase string) (tone, word string) {
+	w := claimWords[phase]
+	return w[0], w[1]
+}
+
+// claimPhaseOf is the one phase bucket of statuses, the provisioning one
+// claim (or one configuration of it) reports across environments.
+func claimPhaseOf(statuses []ProvisioningStatus) string {
+	have := map[string]bool{}
+	for _, st := range statuses {
+		have[phaseBucket(st.Phase)] = true
+	}
+	for _, p := range []string{PhaseBucketReady, PhaseBucketProvisioning, PhaseBucketRequested, PhaseBucketFailed, PhaseBucketDeleting} {
+		if have[p] {
+			return p
+		}
+	}
+	return PhaseBucketUnknown
+}
+
+// usesOfOffering is every use of the offering named offering, read once per
+// query (the snapshot never changes under it); callers must not modify it.
+func (q *Query) usesOfOffering(offering string) []OfferingUse {
+	if q.usesOf != nil {
+		if v, ok := q.usesOf.Load(offering); ok {
+			return v.([]OfferingUse)
+		}
+	}
+	uses, _ := q.offeringUses(func(p *ServiceRecord) bool { return p.Offering == offering }, "")
+	if q.usesOf != nil {
+		q.usesOf.Store(offering, uses)
+	}
+	return uses
 }
 
 // environmentKnown reports whether a visible revision declares env or a
@@ -1568,7 +1606,7 @@ func ownerSearch(owner string) ownerMatcher {
 func ownerIdentity(key string) ownerMatcher {
 	return ownerMatcher{
 		pred:   func(o contract.Owner) bool { return o.IsKey(key) },
-		entity: func(k string) bool { return k == key },
+		entity: func(k string) bool { return contract.SameOwnerKey(k, key) },
 	}
 }
 
@@ -1626,7 +1664,7 @@ func (q *Query) entityInAudience(r EntityRef, a *Audience, x crossKind) bool {
 	case r.Kind == KindRevision || r.Kind == KindTarget:
 		return x.audience[ServiceKey(r.ParentService)]
 	case r.Kind == KindOwner:
-		return slices.Contains(a.OwnerKeys, r.Key)
+		return slices.ContainsFunc(a.OwnerKeys, func(k string) bool { return contract.SameOwnerKey(k, r.Key) })
 	}
 	return r.Kind == KindDomain && x.audienceDomains[r.Key]
 }

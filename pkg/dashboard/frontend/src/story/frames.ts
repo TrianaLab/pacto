@@ -1,14 +1,16 @@
 // The demo story's frames (#600 M16 phase 12): the opening, one frame per chapter over the rebuilt dashboard and the
-// ending. 1 Fix payments-service on Home, 2 publish 2.2.1, 3 watch it reach prod and wait there in place of 2.2.0,
+// ending. 1 Fix payments-service on Home, 2 publish 2.3.0, 3 watch it reach prod and wait there in place of 2.2.0,
 // 4 approve it, 5 find both in the Audit log. Each frame opens a route, spotlights one control, detects its one action
 // from the address and the dashboard's own landmarks, and Skip performs that same action. Where the dashboard states a
 // fact in its own words, the dashboard wins.
+import { drillKey } from '../app/data/shell/home.ts';
 import { api, type BlockChangeBody } from '../lib/api.ts';
 import type { Frame, Story } from './frames.types.ts';
+import { send } from '../app/data/write.ts';
 
 const SERVICE = 'payments-service';
 // The Fix Home offers on payments-service: it accepts postgresql ^16.0.0, which excludes the platform's 17.0.0.
-const FIX = `checks:${SERVICE}:lifecycle`;
+const FIX = drillKey(SERVICE, 'lifecycle');
 const FIXED: BlockChangeBody = { kind: 'service', name: SERVICE, edit: { 'dependencies.postgresql.compatibility': '^16.0.0 || ^17.0.0' } };
 const HOME = `#/?focus=${SERVICE}`;
 const SVC = `#/services/${SERVICE}`;
@@ -38,7 +40,7 @@ export async function approveHeld(op: { ns: string; name: string } | undefined, 
   const inbox = await api.deliveryInbox().catch(() => null);
   const held = (inbox?.held ?? []).some((h) => h.namespace === op.ns && h.name === op.name);
   // the page says the reader approved it (inside the undo window, the write still to come): that write is the reader's
-  if (held && !approved()) await api.deliveryDecide(op.ns, op.name, 'approve').catch(() => null);
+  if (held && !approved()) await send('deliveryDecide', op.ns, op.name, 'approve').catch(() => null);
   // ponytail: 30 reads 500 ms apart; the undo window is 10 s
   for (let i = 0; i < 30; i++) {
     const page = await api.audit({ object: [object], action: ['approved'], since, limit: 1 }).catch(() => null);
@@ -64,7 +66,7 @@ export async function reach(k: number, f: StoryFacts = facts): Promise<void> {
   if (k < 2) return;
   if (!f.published) {
     const plan = await api.blockPlan(FIXED);
-    await api.blockPublish({ ...FIXED, intentDigest: plan.intentDigest! });
+    await send('blockPublish', { ...FIXED, intentDigest: plan.intentDigest! });
     await readFacts(f);
   }
   // ponytail: 30 reads 500 ms apart; the demo's promoter takes about 5 s to put the version at prod
@@ -120,13 +122,17 @@ export const approve = () => q<HTMLElement>('#app .ph [data-act^="approve:"]');
 // operation runs, verifies and is done
 // operation runs, verifies and is done; approved from the service header, the toast says it (Approved by, then Signed)
 export const approved = () => /^(Approved by|Your approval sends|Running|Verifying|Done)/.test(verdict()?.textContent?.trim() ?? '') ||
-  /^(Approved by|Signed)/.test(q('#toast')?.textContent?.trim() ?? '');
+  // a Signed toast is the approval's only once its confirm closed and the header's Approve left: the step before (Reach
+  // prod) signs too, and its toast still stood when this step began
+  (/^(Approved by|Signed)/.test(q('#toast')?.textContent?.trim() ?? '') && !q('[data-confirm]') && !approve()) ||
+  // approved from the service header, its Undo toast says the approval is on its way, as the decision page's verdict does
+  /^Approve .+: in \d+ s\b/.test(q('#toast')?.textContent?.trim() ?? '');
 // the side bar's Audit log where the window shows the side bar (a phone hides it)
 // (a closed drawer keeps it laid out off the screen, so the test is that it stands inside the window)
 const sideAudit = () => { const a = q<HTMLElement>('a[data-route="audit"]'), r = a?.getBoundingClientRect(); return a && r && r.width > 0 && r.left >= 0 && r.right <= innerWidth ? a : null; };
 // the decision page's own link, never the Audit log's own links to itself (Chain view); approved from the service header,
 // the side bar's Audit log, or on a phone the decision page the frame opens
-const auditLink = () => (path().startsWith('/delivery/decisions/') ? q<HTMLElement>(`#app a[href^="#/audit?q=${SERVICE}"]`) : onService() ? sideAudit() : null);
+const auditLink = () => (path().startsWith('/delivery/decisions/') ? q<HTMLElement>(`#app a[href^="#/audit?obj=${encodeURIComponent(SERVICE)}"]`) : onService() ? sideAudit() : null);
 
 export const bookend = (f: Pick<Frame, 'id' | 'act' | 'world' | 'narration' | 'action'> & { route: string }): Frame => ({
   ...f, detected: '', pace: 'button', route: () => f.route,
@@ -149,8 +155,8 @@ export const FRAMES: Frame[] = [
   },
   {
     id: 'publish', act: 'publish', world: 1, pace: 'hold',
-    narration: 'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.2.1. Pacto asks you to sign in again, then publishes it as you.',
-    action: 'Review and publish.', detected: '2.2.1 published',
+    narration: 'Fix shows the one contract line it changes. Review the change, then publish payments-service 2.3.0. Pacto asks you to sign in again, then publishes it as you.',
+    action: 'Review and publish.', detected: '2.3.0 published',
     route: () => stay(fixOpen() || !!published(), HOME),
     target: publishStep,
     done: () => !!published(),
@@ -174,7 +180,7 @@ export const FRAMES: Frame[] = [
   },
   {
     id: 'prod', act: 'prod', world: 2, pace: 'hold',
-    narration: 'The promoter takes 2.2.1 through test, then stops at prod, where a person of team payments-leads approves. It replaces 2.2.0, which waited there. Approve it from the page header once it waits.',
+    narration: 'The promoter takes 2.3.0 through test, then stops at prod, where a person of team payments-leads approves. It replaces 2.2.0, which waited there. Approve it from the page header once it waits.',
     action: 'Open Approve.', detected: 'Approve opened',
     route: () => stay(onService(), SVC),
     // the header the whole step: its verdict, then Review the decision beside it once it waits (no scroll down and back)
@@ -194,9 +200,9 @@ export const FRAMES: Frame[] = [
     },
   },
   {
-    id: 'approve', act: 'approve', world: 3, pace: 'hold', thumb: 'Approve 2.2.1',
-    narration: 'Approve says why 2.2.1 waits and lists the gates it passed. You are on team payments-leads, so you decide. Approve it.',
-    action: 'Approve 2.2.1.', detected: '2.2.1 approved',
+    id: 'approve', act: 'approve', world: 3, pace: 'hold', thumb: 'Approve 2.3.0',
+    narration: 'Approve says why 2.3.0 waits and lists the gates it passed. You are on team payments-leads, so you decide. Approve it.',
+    action: 'Approve 2.3.0.', detected: '2.3.0 approved',
     route: () => stay(path().startsWith('/delivery/decisions/') || confirming() || approved(), facts.decision),
     // Approve, then its confirmation
     target: () => q<HTMLElement>('[data-accept-gate]:not(:checked)') ?? q<HTMLElement>('[data-confirm]') ?? approve(), // an unknown gate is accepted first (cold test 7 C1)
@@ -212,7 +218,8 @@ export const FRAMES: Frame[] = [
       // ponytail: 30 s, like the promoter wait above
       await until(() => { document.querySelectorAll<HTMLInputElement>('[data-accept-gate]:not(:checked)').forEach((i) => i.click()); return !q<HTMLButtonElement>('[data-confirm]')?.disabled; }, 300);
       q<HTMLElement>('[data-confirm]')?.click();
-      await until(approved);
+      // the approval is written once its 10 s undo window closes and it reads back (R4-01): wait past that, never 5 s
+      await until(approved, 200);
     },
   },
   {
@@ -226,7 +233,7 @@ export const FRAMES: Frame[] = [
     async skip() {
       const a = auditLink();
       if (a) a.click();
-      else location.hash = `#/audit?q=${SERVICE}`;
+      else location.hash = `#/audit?obj=${encodeURIComponent(SERVICE)}`;
       await until(() => path() === '/audit');
     },
   },
@@ -240,8 +247,8 @@ export const FIX_STORY: Story = {
   acts: { fix: 'Fix', publish: 'Publish', prod: 'Reach prod', approve: 'Approve', audit: 'Audit log' },
   recap: [
     ['Fix', 'payments-service accepts postgresql 17'],
-    ['Publish', '2.2.1, signed as you'],
-    ['Reach prod', '2.2.1 replaced 2.2.0 at the gate into prod'],
+    ['Publish', '2.3.0, signed as you'],
+    ['Reach prod', '2.3.0 replaced 2.2.0 at the gate into prod'],
     ['Approve', 'by you, the person prod asks for'],
     ['Audit log', 'a signed record of each'],
   ],

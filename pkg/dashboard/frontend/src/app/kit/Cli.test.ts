@@ -6,6 +6,6 @@ import Cli from './Cli.svelte';
 it('says in one line, closed, that it is the same from a terminal or an AI agent', () => {
   const app = mount(Cli, { target: document.body, props: { s: 'pacto fleet get x', mcp: 'pacto_fleet_get' } });
   flushSync();
-  expect(document.querySelector('details.cli > summary')!.textContent).toBe('Ask an agent or run it from a terminal');
+  expect(document.querySelector('details.cli > summary')!.textContent).toBe('Run it from a terminal or as an agent tool');
   unmount(app); document.body.innerHTML = '';
 });

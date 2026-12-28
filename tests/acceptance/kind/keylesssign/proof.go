@@ -40,6 +40,5 @@ func attachProof(ctx context.Context, reg *publish.Client, s publish.Signer, hos
 		r := rep.Refusals[0]
 		return fmt.Errorf("%s: the static leg refuses it: [%s] %s %s", repo, r.Code, r.Path, r.Message)
 	}
-	return publish.AttachConformance(ctx, reg, s, host+"/"+repo, digest, adapterkit.Proof{Interface: rep.Interface, Core: rep.Core,
-		Adapter: rep.Adapter, Kit: adapterkit.KitVersion, Serves: rep.Serves, Narrows: rep.Narrows, Guarantees: rep.Guarantees})
+	return publish.AttachConformance(ctx, reg, s, host+"/"+repo, digest, adapterkit.ProofOf(rep, nil, nil))
 }

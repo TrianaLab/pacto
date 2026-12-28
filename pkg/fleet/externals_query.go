@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Reason codes an external system is explained with.
@@ -110,7 +111,7 @@ func (q *Query) externalsUnreported() []Limitation {
 		return nil
 	}
 	return []Limitation{{Code: LimitationExternalsUnreported, Source: "fleet",
-		Message: fmt.Sprintf("%d targets do not report the external systems they use, so the consumers listed may be incomplete", n)}}
+		Message: fmt.Sprintf("%s do not report the external systems they use, so the consumers listed may be incomplete", words.Count(n, "target", "targets"))}}
 }
 
 // ExternalsUnreported reports whether a visible target cannot say which
@@ -169,8 +170,8 @@ func (q *Query) explainExternal(key string) (*ExplainResult, error) {
 	}
 	if more := rec.ConsumersTotal - len(b.Consumers); more > 0 || rec.HiddenConsumers > 0 {
 		res.Reasons = append(res.Reasons, Reason{Code: ReasonExternalSourcesTruncated, Message: fmt.Sprintf(
-			"%d of %d consumers (%d sources) are listed; %d more are not, and %d consumers are hidden by your permissions; pacto fleet get counts them",
-			len(b.Consumers), rec.ConsumersTotal, rec.SourcesTotal, more, rec.HiddenConsumers)})
+			"%d of %s (%s) are listed; %d more are not, and %s are hidden by your permissions; pacto fleet get counts them",
+			len(b.Consumers), words.Count(rec.ConsumersTotal, "consumer", "consumers"), words.Count(rec.SourcesTotal, "source", "sources"), more, words.Count(rec.HiddenConsumers, "consumer", "consumers"))})
 	}
 	switch {
 	case rec.Catalog != nil:
@@ -544,4 +545,50 @@ func (q *Query) addExternalLeaves(res *Neighborhood, depthOf map[ServiceKey]int,
 		}
 		res.Edges = append(res.Edges, e)
 	}
+}
+
+// ExternalCaller is one service that calls an external system, with the
+// strongest provenance among its sources: declared (a contract names the
+// system or a contract that stands for it), observed or inferred.
+type ExternalCaller struct {
+	Service    ServiceKey `json:"service"`
+	Name       string     `json:"name"`
+	Provenance string     `json:"provenance" enum:"declared,observed,inferred"`
+}
+
+// ExternalCallers is the one caller list of the external system key: the
+// consumers its record joins (the declared dependents of every contract that
+// stands for it, unioned with observed and inferred callers at build), by
+// service key, each with its provenance. The external page, the contract
+// page of each of its aliases and the facts read it.
+func (q *Query) ExternalCallers(key string) ([]ExternalCaller, error) {
+	rec, _, err := q.lookupExternal(key)
+	if err != nil {
+		return nil, err
+	}
+	prov := map[ServiceKey]string{}
+	for _, s := range rec.Sources {
+		if provenanceRank[s.Provenance] > provenanceRank[prov[s.Service]] {
+			prov[s.Service] = s.Provenance
+		}
+	}
+	out := make([]ExternalCaller, 0, len(rec.Consumers))
+	for _, c := range rec.Consumers {
+		name := string(c)
+		if s := q.snap.Services[c]; s != nil {
+			name = s.Name
+		}
+		out = append(out, ExternalCaller{Service: c, Name: name, Provenance: cmp.Or(prov[c], ProvenanceInferred)})
+	}
+	return out, nil
+}
+
+// ExternalOfService is the external system the service named name stands
+// for ([ServiceRecord.External]), empty when it stands for none.
+func (q *Query) ExternalOfService(name string) ExternalKey {
+	s, err := q.LookupService(name)
+	if err != nil {
+		return ""
+	}
+	return s.External
 }

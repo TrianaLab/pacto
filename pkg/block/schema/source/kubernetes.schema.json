@@ -14,6 +14,8 @@
       "const": "kubernetes"
     },
     "member": {
+      "title": "Member cluster",
+      "x-pacto-format": "a cluster member of this installation",
       "type": "string",
       "minLength": 1,
       "maxLength": 253,
@@ -21,6 +23,8 @@
       "description": "a cluster member of this installation, by name (an inventory ref, never an endpoint)"
     },
     "token": {
+      "title": "Secret reference",
+      "x-pacto-format": "a Secret name and key, as secret-name/key",
       "type": "object",
       "additionalProperties": false,
       "required": [

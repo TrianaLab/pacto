@@ -16,13 +16,13 @@ const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); forget(); location.hash = ''; });
 const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const put = (C: unknown, props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(C as never, { target: d, props: props as never })); flushSync(); return d; };
-const ev = (i: number, o: Partial<AuditEvent>): AuditEvent => ({ digest: `sha256:${String(i).padStart(64, '0')}`, time: `2026-12-${String(10 - (i % 9)).padStart(2, '0')}T10:00:00Z`, actor: 'alice@example.com', action: 'promoted', object: 'payments-service', kind: 'application/vnd.pacto.decision.v1', registry: 'r', repository: 'pacto/payments-service', verdict: 'verified', tags: [], ...o });
+const ev = (i: number, o: Partial<AuditEvent>): AuditEvent => ({ digest: `sha256:${String(i).padStart(64, '0')}`, time: `2026-12-${String(10 - (i % 9)).padStart(2, '0')}T10:00:00Z`, actor: 'alice@example.com', action: 'promoted', object: 'payments-service', kind: 'application/vnd.pacto.decision.v1', registry: 'r', repository: 'pacto/payments-service', verdict: 'verified', tags: [], words: o.action ?? 'promoted', ...o });
 // newest first, as the server orders them
 const ALL: AuditEvent[] = [
-  ev(1, { action: 'approved', environment: 'prod', tags: ['2.2.0'] }), ev(2, { object: 'chargebacks-service', environment: 'prod', tags: ['1.3.0'] }),
-  ev(3, { action: 'promoted', environment: 'test', tags: ['2.2.0'] }), ev(4, { action: 'approved', environment: 'prod', tags: ['2.1.3'] }),
-  ev(5, { action: 'refused', environment: 'prod', code: 'ReadinessBelowMinimum', tags: ['2.1.2'] }), ev(6, { environment: 'prod', tags: ['2.1.1'] }),
-  ev(7, { environment: 'prod', tags: ['2.1.0'] }), ev(8, { actor: 'agent:pay-agent', environment: 'prod', tags: ['2.0.0'] }),
+  ev(1, { action: 'approved', environment: 'prod', tags: ['2.2.0'], version: '2.2.0' }), ev(2, { object: 'chargebacks-service', environment: 'prod', tags: ['1.3.0'], version: '1.3.0' }),
+  ev(3, { action: 'promoted', environment: 'test', tags: ['2.2.0'], version: '2.2.0' }), ev(4, { action: 'approved', environment: 'prod', tags: ['2.1.3'], version: '2.1.3' }),
+  ev(5, { action: 'refused', environment: 'prod', code: 'ReadinessBelowMinimum', tags: ['2.1.2'], version: '2.1.2' }), ev(6, { environment: 'prod', tags: ['2.1.1'], version: '2.1.1' }),
+  ev(7, { environment: 'prod', tags: ['2.1.0'], version: '2.1.0' }), ev(8, { actor: 'agent:pay-agent', environment: 'prod', tags: ['2.0.0'], version: '2.0.0' }),
 ];
 // the server's filter: object, environment and match, newest first, cut at the limit
 const serve = () => vi.spyOn(api, 'audit').mockImplementation(async (q0) => { const q = (q0 ?? {}) as Record<string, unknown>;
@@ -42,7 +42,7 @@ describe('Timeline', () => {
     const second = d.querySelectorAll('.aud-e details.aud-g')[1];
     expect(second.textContent).toContain('2.1.3 → 2.2.0');
     expect(det.querySelector('[data-copy]')!.getAttribute('data-copy')).toBe(ALL[0].digest);
-    expect(det.querySelector<HTMLAnchorElement>('a.aud-z')!.getAttribute('href')).toBe(`#/audit?view=chain&focus=${encodeURIComponent(ALL[0].digest)}`);
+    expect(det.querySelector<HTMLAnchorElement>('a.aud-z')!.getAttribute('href')).toBe(`#/audit?view=chain&focus=${encodeURIComponent(ALL[0].digest)}&show=all`);
     // a refusal's code is a machine string: it sits under Details, never in the sentence
     const refused = [...d.querySelectorAll('.aud-e')].find((r) => r.querySelector('.aud-code'))!;
     expect(refused.querySelector('.aud-l1')!.textContent).not.toContain('ReadinessBelowMinimum');
@@ -78,9 +78,21 @@ describe('Timeline', () => {
     expect(top.length).toBeGreaterThan(0);
     const more = d.querySelector('details.tl-more')!;
     expect(more.hasAttribute('open')).toBe(false);
-    for (const id of ['af-reg', 'af-sig', 'af-type', 'af-act']) expect(more.querySelector(`#${id}, [id^="${id}"]`), id).not.toBeNull();
+    // R10-36: a filter with fewer than two values to choose is not offered (the one-option Type filter); Signature always has its states
+    for (const id of ['af-sig']) expect(more.querySelector(`#${id}, [id^="${id}"]`), id).not.toBeNull();
+    for (const id of ['af-reg', 'af-type', 'af-act', 'af-obj']) expect(more.querySelector(`#${id}, [id^="${id}"]:not([id^="af-actor"])`), `${id} has no two values`).toBeNull();
+    const two = put(TimelineFilters, { page: { ...(page as object), facets: { ...(page as { facets: object }).facets, kinds: [{ value: 'a', count: 1 }, { value: 'b', count: 2 }], actions: [{ value: 'published', count: 1 }] } } as never, q: new URLSearchParams(''), events: ALL });
+    expect(two.querySelector('[id^="af-type"]'), 'two object types: offered').not.toBeNull();
+    expect(two.querySelector('[id^="af-act"]:not([id^="af-actor"])'), 'one action: not offered').toBeNull();
     for (const id of ['af-actor', 'af-env', 'af-time']) expect(more.querySelector(`#${id}, [id^="${id}"]`), id).toBeNull();
     expect(d.querySelector('input[data-f="q"]')).not.toBeNull();
+  });
+
+  it('W10: Where lists the environments the events name, as the server counts them, even when no event read names one', () => {
+    location.hash = '#/audit';
+    const page = { facets: { actions: [], actors: [], kinds: [], objects: [], registries: [], verdicts: [], environments: [{ value: 'prod', count: 31 }, { value: 'test', count: 12 }] }, registries: [] } as never;
+    const d = put(TimelineFilters, { page, q: new URLSearchParams(''), events: [] });
+    expect([...d.querySelectorAll('[data-lbx="af-env"] li[role=option]:not([data-every])')].map((o) => o.getAttribute('data-v'))).toEqual(['prod', 'test']);
   });
 
   it('searches as you type, once the typing pauses (cold test 2, C9)', () => {
@@ -97,7 +109,7 @@ describe('Timeline', () => {
     } finally { vi.useRealTimers(); }
   });
   it('draws one day of events as a bar of capped width, never one that fills the chart (cold test 2, C9)', () => {
-    const page = { total: 1, buckets: [{ day: '2026-11-23T00:00:00Z', count: 1, actions: [{ value: 'published', count: 1 }] }] } as never;
+    const page = { total: 1, buckets: [{ day: '2026-11-23T00:00:00Z', count: 1, actions: [{ value: 'published', count: 1 }], groups: [{ value: 'pub', count: 1 }] }] } as never;
     const d = put(AudStrip, { page, lo: 0, hi: Date.now(), rangeTxt: 'any time' });
     const bar = d.querySelector<SVGRectElement>('.aud-d rect:not(.aud-hit)')!;
     expect(+bar.getAttribute('width')!).toBeLessThanOrEqual(40);

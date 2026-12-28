@@ -363,9 +363,12 @@ func TestToolsListSizeBudget(t *testing.T) {
 // cold test round 2 brought them to 171.0 KB, round 3 to 171.8 KB and
 // round 5 to 173.1 KB and round 9 (set_publish) to 173.8 KB. Round 11's
 // agent help and main's delete-data arguments bring them to 174.7 KB, and
-// round 13's pacto_delivery_logs to 176.0 KB, and the composable blocks'
-// needs, serves and codes to 176.7 KB.
-const toolChoiceCeiling = 177_200
+// round 13's pacto_delivery_logs to 176.0 KB, and unified audit round 10's
+// field-owner rule on pacto_block_plan (R9-26) to 176.8 KB, and the
+// facts lane's pacto_fleet_facts (the dashboard's figures, RC12) to 178.1 KB,
+// and pacto_fleet_get's prerequisites (the served prerequisite rule,
+// R15-fields: the MCP twin of GET /api/fleet/prerequisites) to 178.35 KB.
+const toolChoiceCeiling = 178_350
 
 // TestToolDescriptionsWithinBudget: on the largest server every tool's
 // description fits one answer's budget, so a client that shows one tool at a
@@ -431,8 +434,10 @@ func TestAuditedCodesPlainErrors(t *testing.T) {
 	res, _, _ = audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		return nil, nil, given
 	})(context.Background(), rawReq(`{}`), nil)
-	// It names this tool where the catalog says "the same tool".
-	if r := structuredRefusal(t, res); r.MCP != "pacto_fleet_get with a valid argument" || r.Code != given.Code || r.Path != given.Path ||
+	// It is this tool, called again, where the catalog says "the same tool
+	// with a valid argument" and the call holds no argument to drop: never
+	// prose after the call (unified audit R16-13).
+	if r := structuredRefusal(t, res); r.MCP != "pacto_fleet_get" || r.Code != given.Code || r.Path != given.Path ||
 		given.MCP != "the same tool with a valid argument" {
 		t.Fatalf("%+v", r)
 	}
@@ -501,7 +506,7 @@ func TestCallFailedSaysWhatFailed(t *testing.T) {
 		t.Fatalf("%+v %s", r, e.Meaning)
 	}
 	// A read wrote nothing: its next step is the read itself, never a plan.
-	if r.MCP != "pacto_fleet_get again: it only reads, so it wrote nothing" || strings.Contains(e.MCP, "pacto_block_plan") {
+	if r.MCP != "pacto_fleet_get" || strings.Contains(e.MCP, "pacto_block_plan") {
 		t.Fatalf("a read's next step: %q, catalog %q", r.MCP, e.MCP)
 	}
 }
@@ -560,7 +565,9 @@ func TestPersonCodesNeverNameAWriteTool(t *testing.T) {
 			continue
 		}
 		for name := range writeTools {
-			if strings.Contains(e.MCP, name) {
+			// the one exception: the agent's publish keeps the plan as a
+			// draft the person accepts (refusal.PersonHandoffMCP, R6-17)
+			if strings.Contains(e.MCP, name) && e.MCP != refusal.PersonHandoffMCP {
 				t.Errorf("%s: %s names %s", e.Code, e.MCP, name)
 			}
 		}
@@ -723,19 +730,29 @@ func TestRefusalNextStepIsTheSameCall(t *testing.T) {
 		}
 	}
 	// a registry the caller named fills the registry placeholder of its next step (unified audit U20)
-	if got := call(`{"kind":"stage","registry":"r.io/acme"}`, refusal.New(refusal.RegistryUnreadable, "r.io/acme/pacto-stages", "down"), false); got.MCP != `pacto_block_list {"registry":"r.io/acme"}` ||
-		got.CLI != "pacto block list --registry <host/path>, which reads the registry: check its address and your credentials, then call again" {
+	if got := call(`{"kind":"stage","registry":"r.io/acme"}`, refusal.New(refusal.RegistryUnreadable, "r.io/acme/pacto-stages", "down"), false); got.MCP != `pacto_block_list {"registry":"r.io/acme"}, which reads the registry: check its address and your credentials, then call again` ||
+		got.CLI != "pacto block list --registry r.io/acme, which reads the registry: check its address and your credentials, then call again" { // one record on both surfaces (R6-17)
+		t.Fatalf("%+v", got)
+	}
+	// a registry the server read itself, which the CLI next names, fills the
+	// MCP next as well: never <host/path> beside a filled CLI (unified audit R12-34)
+	read := refusal.New(refusal.RegistryUnreadable, "registry", "down").WithCLI("pacto block list --registry 127.0.0.1:5127/acme --kind offering, which reads the registry: check its address and your credentials, then call again")
+	if got := call(`{"kind":"offering"}`, read, false); strings.Contains(got.MCP, refusal.RegistryPlaceholder) || !strings.Contains(got.MCP, `"registry":"127.0.0.1:5127/acme"`) {
 		t.Fatalf("%+v", got)
 	}
 	if got := call(`{"kind":"service","registry":null}`, refusal.New(refusal.ArgumentInvalid, "--on-behalf-of", "m"), false); got.MCP != `pacto_block_plan {"kind":"service","on_behalf_of":"<ask the person>","registry":null}` {
 		t.Fatalf("a flag with dashes: %q", got.MCP)
 	}
-	for args, r := range map[string]*refusal.Refusal{
-		`{"registry":"reg.io/acme"}`: refusal.New(refusal.NoRegistry, "registry", "m"),
-		`{}`:                         refusal.New(refusal.NoRegistry, "configurations.db.values.registry", "m"),
+	// the catalog's step, naming the tool and the caller's registry (unified audit R5-35)
+	for args, want := range map[string]struct {
+		r    *refusal.Refusal
+		next string
+	}{
+		`{"registry":"reg.io/acme"}`: {refusal.New(refusal.NoRegistry, "registry", "m"), "pacto_block_plan with registry set to reg.io/acme"},
+		`{}`:                         {refusal.New(refusal.NoRegistry, "configurations.db.values.registry", "m"), "pacto_block_plan with registry set to <host/path>"},
 	} {
-		if got := call(args, r, false); got.MCP != r.MCP {
-			t.Errorf("%s at %s: %q", args, r.Path, got.MCP)
+		if got := call(args, want.r, false); got.MCP != want.next {
+			t.Errorf("%s at %s: %q", args, want.r.Path, got.MCP)
 		}
 	}
 }

@@ -14,20 +14,20 @@ ok((await p.hash()) === '#/settings' && (await p.locator('.side a[data-route="se
 
 await p.fill('#set-q', 'emergency access'); await p.waitForTimeout(250);
 const rows = await p.$$eval('.set-row:not([hidden])', (r) => r.map((x) => x.dataset.skey));
-ok(rows.length === 2 && rows.every((k) => k.startsWith('delivery.breakGlass.')) && /2 settings match/.test(await p.textContent('#set-qn')), `search narrows to the emergency access settings on every tab (${rows.join(', ')})`);
+ok(rows.length === 2 && rows.every((k) => k.startsWith('delivery.breakGlass.')) && /match on every tab/.test(await p.textContent('#set-qn')) /* a search box's matches are listed with no figure (facts.registry: no second tier) */, `search narrows to the emergency access settings on every tab (${rows.join(', ')})`);
 await p.fill('#set-q', ''); await p.waitForTimeout(150);
 
 await p.evaluate(() => document.querySelectorAll('details.set-g').forEach((d) => { d.open = true; })); await p.waitForTimeout(150);
 const ap = '#set-declare-defaultApprovers-bootstrap', apRow = '.set-row[data-skey="declare.defaultApprovers.bootstrap"]';
 const before = await p.locator(`${apRow} .pe-chip`).count();
-await p.fill(ap, 'dave@northwind.example'); await p.press(ap, 'Enter'); await p.waitForTimeout(300);
+await p.fill(ap, 'dave@example.com'); await p.press(ap, 'Enter'); await p.waitForTimeout(300);
 ok((await p.locator(`${apRow} .pe-chip`).count()) === before + 1 && /changed/.test(await p.textContent(apRow)), 'a default approver joins the list as a chip and the row says changed');
-ok(/1 setting changed/.test(await p.textContent('#set-pend')) && (await p.getByRole('button', { name: 'Preview the impact' }).count()) >= 1, 'the change is pending, with Preview the impact');
+ok(/Settings changed/.test(await p.textContent('#set-pend')) /* the page's own draft is listed with no figure */ && (await p.locator('#set-pend [data-cf-review]').count()) === 1, 'the change is pending, with the one Review and publish');
 
 await p.click('#app nav.tabs a:has-text("Safety rules")'); await p.settle(); await p.evaluate(() => document.querySelectorAll('details.set-g').forEach((d) => { d.open = true; })); await p.waitForTimeout(150);
 const wm = '#set-delivery-breakGlass-windowMinutes';
 await p.fill(wm, '99999'); await p.press(wm, 'Tab'); await p.waitForTimeout(300);
-ok(/the plan refuses a value out of its range/.test(await p.textContent('.set-row[data-skey="delivery.breakGlass.windowMinutes"]')), 'a number names its range: the plan refuses a value out of it');
+ok(/From \d+ to \d+ min: the plan refuses a value outside it/.test(await p.textContent('.set-row[data-skey="delivery.breakGlass.windowMinutes"]')), 'a number names its range: the plan refuses a value out of it');
 
 await p.getByRole('button', { name: 'Discard the change' }).first().click(); await p.waitForTimeout(300);
 const pendGone = (await p.locator('#set-pend').count()) === 0;

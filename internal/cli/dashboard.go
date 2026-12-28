@@ -48,11 +48,10 @@ func dashboardCacheDir(flag string, store any) string {
 func newDashboardCommand(svc *app.Service, v *viper.Viper, version string, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dashboard [sources...]",
-		Short: "Start a local web dashboard for exploring service contracts",
-		Long: `Launches an operational dashboard over the fleet snapshot: the same
+		Short: "Start the dashboard, where you see, gate and deliver changes",
+		Long: app.Tagline + " The dashboard is where you see, gate and deliver changes.\n\n" + `Launches an operational dashboard over the fleet snapshot: the same
 operational graph the CLI's ` + "`pacto fleet`" + ` commands query, served as a web UI.
 
-The dashboard is the exploration and observability layer of the Pacto system.
 It shows the same contracts the CLI manages and the operator verifies: Home
 (what needs you and the fleet drawn by domain), Delivery, Offerings, Build,
 Metrics, Data sources, the Audit log and Settings.
@@ -336,7 +335,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 		"a public repository is read anonymously, otherwise with the dashboard's registry credentials")
 	cmd.Flags().String("members-host", "", "the dashboard's external host as member clusters dial it (their hub.url host), used only when --oidc-redirect-url is not set, whose host wins (also PACTO_DASHBOARD_MEMBERS_HOST)")
 	cmd.Flags().String("members-token-audience", authn.DefaultMemberAudience, "audience a signed-in person's token is exchanged for before a member cluster reviews them, {uid} replaced by the member's UID; each member's apiserver accepts it and the hub's does not (also PACTO_DASHBOARD_MEMBERS_TOKEN_AUDIENCE)")
-	cmd.Flags().String("delivery-namespace", delivery.PolicyNamespace, "namespace Pacto delivery runs in, whose published identity policy (agent, break-glass and human groups, team prefix) says who is an agent and who may answer")
+	cmd.Flags().String("delivery-namespace", delivery.PolicyNamespace, "namespace Pacto delivery runs in, whose published identity policy (agent, emergency access and human groups, team prefix) says who is an agent and who may answer")
 	cmd.Flags().String("delivery-trust", "", "the trust config delivery records are verified with, so History reads signed records "+
 		"(the recorder's PEM public key or a YAML trust config; default $"+app.TrustEnv+")")
 

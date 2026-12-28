@@ -51,11 +51,23 @@ func TestCapabilitiesRestartAs(t *testing.T) {
 // TestCapabilitiesSayWritesInOneSentence (cold test r3 C14): writes,
 // caller.proposesDelivery and a null registry read as one sentence.
 func TestCapabilitiesSayWritesInOneSentence(t *testing.T) {
-	got, _ := capabilitiesOf(t, Authoring{}, defaultModes())["writesSummary"].(string)
-	for _, want := range []string{"You may write block drafts", "you may not propose or cancel delivery operations", "no registry"} {
+	// with no registry the block tools write nothing until a call names one:
+	// writes is false beside registry null (unified audit R6-38)
+	caps := capabilitiesOf(t, Authoring{}, defaultModes())
+	got, _ := caps["writesSummary"].(string)
+	for _, want := range []string{"You may write block drafts a person accepts, once a call names the registry", "you may not propose or cancel delivery operations", "no registry"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("writesSummary lacks %q: %s", want, got)
 		}
+	}
+	if caps["writes"] != false || caps["registry"] != nil {
+		t.Errorf("writes %v beside registry %v", caps["writes"], caps["registry"])
+	}
+	m := defaultModes()
+	m.Blocks.Registry = "ghcr.io/acme"
+	m.Blocks.Kernel = block.NewKernel(block.Options{Registry: downResolver{up: true}}) // a registry that answers: writes read it live (R13-36)
+	if caps := capabilitiesOf(t, Authoring{}, m); caps["writes"] != true || !strings.Contains(caps["writesSummary"].(string), "You may write block drafts") {
+		t.Errorf("a known registry: %v %v", caps["writes"], caps["writesSummary"])
 	}
 	full := composedModes(t, true)
 	full.Bundle = nil
@@ -94,6 +106,11 @@ func TestUnservedToolsNamedOnceWithOneRestartLine(t *testing.T) {
 func TestServedOverIsWhatServersServe(t *testing.T) {
 	full := composedModes(t, true)
 	full.Bundle, full.Transport = nil, "stdio"
+	// --fleet --delivery alone reads no --oci repository and no detected
+	// hub, so it serves neither the Audit log nor the members (W25).
+	fleetOnly := *full.Fleet
+	fleetOnly.Opts.Audit, fleetOnly.Opts.Clusters = nil, nil
+	full.Fleet = &fleetOnly
 	for name, c := range map[string]struct {
 		m               Modes
 		fleet, delivery bool
@@ -158,7 +175,7 @@ func TestCreateInfrastructureBranchesOnModes(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"postgresql", "backup", "no pacto publish follows", "preview", "attach", "serves TLS itself",
-		"which environment", "Stop once the draft is accepted", "pacto delivery status --service payments", "pacto_block_get detail input_schema",
+		"which environment", "Stop once the draft is accepted", "the delivery status of payments", "pacto_block_get detail input_schema",
 		"vcluster-small", "two-person rule"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the prompt lacks %q:\n%s", want, text)

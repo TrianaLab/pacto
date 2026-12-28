@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"hash/crc32"
+	"regexp"
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/demo/orgfleet"
@@ -9,7 +11,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
-	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
@@ -62,29 +63,27 @@ func orgRevisions(golden string) ([]fleet.RawRevision, map[string]*contract.Bund
 // test, the environments their Stages deliver to (source_delivery_org.go),
 // so every screen names the same two. Four fail their runtime checks in
 // prod; every target is fresh.
-func orgTargets() []fleet.RawTarget {
+func orgTargets(refs map[string]*contract.Bundle) []fleet.RawTarget {
 	fresh := demoNow().Add(-20 * time.Minute)
 	var out []fleet.RawTarget
 	for _, s := range orgServices() {
 		if !s.Deployed() {
 			continue
 		}
-		prod := orgTarget(s, s.Domain, story.Prod, "eu-west-1", 0, fresh)
+		var broken []fault
 		if s.Failing {
-			prod.Compliance = fleet.StatusNonCompliant
-			prod.Findings = []finding.Finding{
-				{Code: finding.CodeInterfaceAbsent, Severity: finding.SeverityError, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "interface", Name: "api"}, Message: "nothing listens on the declared api interface"},
-				{Code: finding.CodeInterfaceProtocolMismatch, Severity: finding.SeverityError, Category: finding.CategoryRuntimeDrift, Subject: finding.SubjectRef{Kind: "interface", Name: "api"}, Message: "the api interface answers with a protocol other than the declared OpenAPI one"},
-			}
+			// its api port answers with something other than the declared OpenAPI
+			broken = append(broken, answers("api", evidence.ProtocolOther))
 		}
-		out = append(out, prod, orgTarget(s, s.Domain+"-"+story.Test, story.Test, "eu-west-1", 1, fresh))
+		out = append(out, orgTarget(refs, s, s.Domain, story.Prod, "eu-west-1", 0, fresh, broken...),
+			orgTarget(refs, s, s.Domain+"-"+story.Test, story.Test, "eu-west-1", 1, fresh))
 		if s.Name == orgShowcase {
 			// its main production target records the digest of the contract it
 			// runs, so the fleet links it to that revision exactly, not by tag
 			out[len(out)-2].Digest = orgDigest("contract", s.Name, s.Version(0))
 			// more than a page of places: its production in a dozen regions
 			for _, r := range orgfleet.ShowcaseRegions {
-				out = append(out, orgTarget(s, s.Domain+"-"+r, story.Prod, r, 0, fresh))
+				out = append(out, orgTarget(refs, s, s.Domain+"-"+r, story.Prod, r, 0, fresh))
 			}
 		}
 	}
@@ -94,7 +93,7 @@ func orgTargets() []fleet.RawTarget {
 // orgMemberTargets are the generated services a member cluster runs, read
 // from its own target snapshot: every third service, alternating between
 // eu-prod and us-west, in the member's own namespaces.
-func orgMemberTargets(member string) []fleet.RawTarget {
+func orgMemberTargets(refs map[string]*contract.Bundle, member string) []fleet.RawTarget {
 	at := map[string]struct {
 		k              int
 		prefix, region string
@@ -106,20 +105,21 @@ func orgMemberTargets(member string) []fleet.RawTarget {
 	var out []fleet.RawTarget
 	for _, s := range orgServices() {
 		if s.Deployed() && s.I%3 == 0 && (s.I/3)%2 == at.k {
-			out = append(out, orgTarget(s, at.prefix+s.Domain, story.Prod, at.region, 0, fresh))
+			out = append(out, orgTarget(refs, s, at.prefix+s.Domain, story.Prod, at.region, 0, fresh))
 		}
 	}
 	return out
 }
 
-// orgTarget is s running its version m in namespace for env.
-func orgTarget(s orgSvc, namespace, env, region string, m int, at time.Time) fleet.RawTarget {
+// orgTarget is s running its version m in namespace for env, judged on
+// what the collector reported at at (refs holds its contract).
+func orgTarget(refs map[string]*contract.Bundle, s orgSvc, namespace, env, region string, m int, at time.Time, faults ...fault) fleet.RawTarget {
 	v := s.Version(m)
-	return fleet.RawTarget{Scope: namespace, Kind: "Deployment", Name: s.Name, Service: s.Name,
-		ResolvedRef: orgRegistry + s.Name + ":" + v, Compliance: fleet.StatusCompliant,
-		Coverage: &fleet.Coverage{Evaluated: 5, Required: 5}, EvidenceAt: &at, ReconciledAt: &at,
+	return judged(fleet.RawTarget{Scope: namespace, Kind: "Deployment", Name: s.Name, Service: s.Name,
+		ResolvedRef: orgRegistry + s.Name + ":" + v, ReconciledAt: &at,
 		Labels:          map[string]string{"env": env, "region": region, "app.kubernetes.io/name": s.Name, "team": s.Team, fleet.TargetEnvironmentLabel: env},
-		ObservedRuntime: map[string]any{"replicas": 1 + (s.I+m)%4, "image": "ghcr.io/acme/" + s.Domain + "/" + s.Name + ":" + v}}
+		ObservedRuntime: map[string]any{"replicas": 1 + (s.I+m)%4, "image": "ghcr.io/acme/" + s.Domain + "/" + s.Name + ":" + v}},
+		refs[orgRegistry+s.Name+"@"+orgDigest("contract", s.Name, v)].Contract, at, faults...)
 }
 
 // orgStats are the run records of the generated services over the last two
@@ -127,17 +127,43 @@ func orgTarget(s orgSvc, namespace, env, region string, m int, at time.Time) fle
 // prod; every fifth change of a service with consumers is BREAKING and stopped
 // at the gate. The newest day carries some of each, so Home's "What Pacto did
 // for you" has wins to list.
-func orgStats(now time.Time) ([]runrecord.Record, error) {
+func orgStats(now time.Time) ([]runrecord.Record, error) { return statsOf(now, orgServices()) }
+
+// statsOf is the run records of svcs: four changes each over the window, every one promoted through test into prod
+// unless its impact was blocked. The organization and the scale fixture's generated fleet (source_scale.go) both read
+// it, so a grown fleet's Metrics count its own promotions (R4-12, RC23).
+func statsOf(now time.Time, svcs []orgSvc) ([]runrecord.Record, error) {
+	return statsOn(now, svcs, func(orgSvc) []string { return []string{story.Test, story.Prod} })
+}
+
+// orgAsksPerson says the organization's Stage of service in env asks a person
+// for every change (level advise), the one rule orgDelivery sets the Stages'
+// levels from and the run records' waits follow: payments-webhooks in test and
+// prod, and payments-batch's prod.
+func orgAsksPerson(service, env string) bool {
+	return service == "payments-webhooks" && (env == story.Test || env == story.Prod) || service == "payments-batch" && env == story.Prod
+}
+
+// statsOn is statsOf over the environments envsOf names for each service, in
+// promotion order: each change is promoted up that chain, the first reading
+// the artifact and each next one the Stage before it.
+func statsOn(now time.Time, svcs []orgSvc, envsOf func(orgSvc) []string) ([]runrecord.Record, error) {
 	var services []story.StatsService
 	var events []story.StatsEvent
-	for _, s := range orgServices() {
-		if !s.Deployed() {
+	for _, s := range svcs {
+		envs := envsOf(s)
+		if !s.Deployed() || len(envs) == 0 {
 			continue
 		}
-		services = append(services, story.StatsService{Name: s.Name, Stages: []story.StatsStage{
-			{Namespace: story.Test, Name: s.Name, Environment: story.Test, Upstream: "artifact"},
-			{Namespace: story.Prod, Name: s.Name, Environment: story.Prod, Upstream: "stage:" + story.Test + "/" + s.Name},
-		}})
+		stages := make([]story.StatsStage, len(envs))
+		for k, env := range envs {
+			up := "artifact"
+			if k > 0 {
+				up = "stage:" + envs[k-1] + "/" + s.Name
+			}
+			stages[k] = story.StatsStage{Namespace: env, Name: s.Name, Environment: env, Upstream: up}
+		}
+		services = append(services, story.StatsService{Name: s.Name, Stages: stages})
 		running := map[string]int{}
 		for c := 1; c <= 4; c++ {
 			// change c of service s, the newest (c = 4) in the last day
@@ -156,12 +182,22 @@ func orgStats(now time.Time) ([]runrecord.Record, error) {
 			ev(10*time.Minute, story.StatsEvent{Kind: runrecord.KindImpact, From: c - 1, To: c, Classification: "NON_BREAKING",
 				Verdict: runrecord.VerdictClear, Reason: "NOT_BREAKING", Compatible: 1 + s.I%3})
 			ev(20*time.Minute, story.StatsEvent{Kind: runrecord.KindPublish, From: c - 1, To: c, Classification: "NON_BREAKING"})
-			for k, env := range []string{story.Test, story.Prod} {
-				if c == 4 && k == 1 && s.I%2 == 1 {
-					break // the newest change of every second service has not reached prod yet
+			for k, env := range envs {
+				if c == 4 && k > 0 && k == len(envs)-1 && s.I%2 == 1 {
+					break // the newest change of every second service has not reached its last environment yet
 				}
-				ev(time.Duration(1+k*3)*time.Hour, story.StatsEvent{Kind: runrecord.KindOperation, Type: delivery.TypePromote, Stage: env,
-					From: running[env], To: c, Outcome: string(delivery.Succeeded), Verification: string(delivery.Verified), Actor: story.Promoter})
+				// R4-10: the last environment follows the first after 2 h to 3 h 45 min, by service and change, so lead
+				// time has a spread (its median and p90 differ) instead of one value everywhere; a longer chain splits
+				// that span, so the newest change (5 h ago at least) stays past
+				span := 2*time.Hour + time.Duration((s.I*7+c*5)%8)*15*time.Minute
+				e := story.StatsEvent{Kind: runrecord.KindOperation, Type: delivery.TypePromote, Stage: env,
+					From: running[env], To: c, Outcome: string(delivery.Succeeded), Verification: string(delivery.Verified), Actor: story.Promoter}
+				if orgAsksPerson(s.Name, env) {
+					// a Stage that asks a person for every change: its promote waited on team payments, 20 to 60 min (R11-02,
+					// RC13: the wait is in the record, so Metrics count it held and the Audit log's approval joins it)
+					e.Held, e.Actor = time.Duration(20+(s.I*7+c*3)%5*10)*time.Minute, story.Alice
+				}
+				ev(time.Hour+time.Duration(k)*span/time.Duration(max(1, len(envs)-1)), e)
 				running[env] = c
 			}
 		}
@@ -256,4 +292,37 @@ func orgProvenance(name, digest string) *fleet.BundleProvenance {
 		Acceptances: &fleet.RevisionAcceptances{Ranges: []fleet.RevisionAcceptance{}, Breaks: []fleet.RevisionAcceptance{}},
 		Source:      "teams-registry", CheckedAt: demoNow(),
 	}
+}
+
+// demoOwnerPolicy names the people of each persona team (W03) and each other owning team's lead (teamLeads): team
+// platform, which owns the offerings and declares no contract contact, has
+// members a reader can ask, the same people the Switch person menu lists.
+func demoOwnerPolicy(context.Context) (*delivery.OwnerPolicy, string) {
+	p := &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{}}
+	for _, who := range []story.Persona{story.Alice, story.Sam, story.Lena, story.Carol, story.Pat} {
+		for _, g := range who.Groups {
+			// the team a group names, as the dashboard reads a session group (contract.TeamName, RC38)
+			if team := contract.TeamName(g); team != "" {
+				p.Teams[team] = append(p.Teams[team], delivery.SignerRule{Name: displayNames[who.Name], Issuer: demoIssuer, Subject: "^" + regexp.QuoteMeta(who.User) + "$"})
+			}
+		}
+	}
+	// every other team that owns a demo service names its lead (R13-08): its page lists a person who may act for it
+	for team, lead := range teamLeads {
+		p.Teams[team] = append(p.Teams[team], delivery.SignerRule{Name: lead[0], Issuer: demoIssuer, Subject: "^" + regexp.QuoteMeta(lead[1]) + "$"})
+	}
+	return p, ""
+}
+
+// teamLeads are the leads of the teams that own a demo service and no persona
+// belongs to, as their display name and sign-in: the owner policy names them,
+// so every owning team has a person who may act for it (R13-08, RC38).
+var teamLeads = map[string][2]string{
+	"content-team": {"Nora Lind", "nora@example.com"}, "finance-team": {"Omar Haddad", "omar@example.com"},
+	"ledger-team": {"Ines Duarte", "ines@example.com"}, "media-team": {"Kenji Sato", "kenji@example.com"},
+	"messaging-team": {"Rosa Klein", "rosa@example.com"}, "mobile-team": {"Tariq Aziz", "tariq@example.com"},
+	"payments-ops": {"Mei Chen", "mei@example.com"}, "pricing-team": {"Lucas Moreau", "lucas@example.com"},
+	"reviews-team": {"Priya Nair", "priya@example.com"}, "risk": {"Hugo Berg", "hugo@example.com"},
+	"search-team": {"Ada Okafor", "ada@example.com"}, "team-bookings": {"Ivan Petrov", "ivan@example.com"},
+	"team-storage": {"Sofia Rossi", "sofia@example.com"},
 }

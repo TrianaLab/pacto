@@ -164,6 +164,24 @@ func TestDeclareTemplateOwnerLeftAsNote(t *testing.T) {
 	}
 }
 
+// TestDeclareTemplateNamesTheChangesOwner: a template accepted with an
+// owner declares it in the golden path's contract (the one owner rule every
+// start reads), the catalog's owner no longer a note, and the replay names it.
+func TestDeclareTemplateNamesTheChangesOwner(t *testing.T) {
+	t.Parallel()
+	e := newDeclareEnv(t)
+	req := e.templateReq()
+	req.Owner = "payments"
+	p, d := e.plan(t, req)
+	if d.bundle.Contract.Service.Owner.Team != "payments" || slices.ContainsFunc(p.Notes, func(n string) bool { return strings.Contains(n, "as owner") }) {
+		t.Fatalf("%v\n%s", p.Notes, d.raw)
+	}
+	req.FromDraft = "draft-1"
+	if got := req.templateCommand(""); !strings.Contains(got, " --owner payments ") {
+		t.Fatalf("the replay names no owner: %s", got)
+	}
+}
+
 // backstageStub serves body as every by-query page.
 func backstageStub(t *testing.T, status int, body string) string {
 	t.Helper()
@@ -219,7 +237,7 @@ func TestDeclareTemplatePastListCap(t *testing.T) {
 func TestDeclareTemplateCatalogUnset(t *testing.T) {
 	t.Parallel()
 	_, err := (&Service{}).InferredTemplate(t.Context(), "", "", templateSubject)
-	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnset || !strings.Contains(de.Message, "pass --backstage-url") ||
+	if de := refusalOf(t, err); de.Code != refusal.TemplateCatalogUnset || !strings.Contains(de.Message, "give backstage_url (--backstage-url <url> on the CLI)") ||
 		de.CLI != templatePlan+" --backstage-url <backstage-url> --registry <registry>" {
 		t.Fatalf("%+v", de)
 	}

@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
@@ -155,7 +157,13 @@ type demoAuditStore struct {
 	verdicts map[string]string
 	ix       *ociindex.Index
 	reader   *auditlog.Reader
+	// gen counts the syncs after the first: what the index reads changes only then (append), so a read derived from
+	// the whole log (the Metrics' promotions) is kept per generation
+	gen atomic.Int64
 }
+
+// generation is how many times the log changed since it was built.
+func (a *demoAuditStore) generation() int64 { return a.gen.Load() }
 
 // append tags d as tag in the repository path, with its signature verdict,
 // and re-syncs the index for that path: a new path joins the log. The demo
@@ -168,6 +176,7 @@ func (a *demoAuditStore) append(path, tag string, d ociindex.Descriptor, verdict
 	}
 	a.reg.tags[path][tag] = d
 	a.verdicts[d.Digest] = verdict
+	defer a.gen.Add(1)
 	return a.ix.Sync(context.Background(), path)
 }
 
@@ -178,9 +187,72 @@ func (a *demoAuditStore) append(path, tag string, d ociindex.Descriptor, verdict
 func (a *demoAuditStore) operation(o *delivery.OperationObject, svc, action string, at time.Time) error {
 	env := o.Metadata.Namespace
 	p := storyAuditRegistry + "decisions/" + env + "/" + svc
-	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, o.Spec.Actor.User, svc, "", at)
+	d := auditDemoDesc(p, o.Metadata.Name+"/"+action, auditDecision, action, o.Spec.Actor.User, auditObjectOf(o, svc), "", at)
 	d.Annotations[ociindex.AnnEnvironment] = env
+	// R14-12 (RC33): the run record emitRun writes carries this id, so the run opens this record by it (never by time)
+	d.Annotations[ociindex.AnnRun] = demoUID(o.Metadata.UID)
+	if o.Status.Outcome != "" {
+		d.Annotations[ociindex.AnnOutcome] = string(o.Status.Outcome)
+	}
 	return a.append(p, o.Metadata.Name+"-"+action, d, auditlog.VerdictVerified)
+}
+
+// auditObjectOf is the exact object an operation record is about (R4-18, RC33): a restore or a data deletion is about one
+// data box of the service, <service>/<configuration>, so it shows on that box's page and no other box's; every other
+// operation is about the service.
+func auditObjectOf(o *delivery.OperationObject, svc string) string {
+	switch p := o.Spec.Params; {
+	case p.Restore != nil && p.Restore.Configuration != "":
+		return svc + "/" + p.Restore.Configuration
+	case p.DeleteData != nil && p.DeleteData.Configuration != "":
+		return svc + "/" + p.DeleteData.Configuration
+	}
+	return svc
+}
+
+// promotions records every promote operation the run records hold as the
+// recorder indexes it, so the Audit log and the run records agree (round 3
+// W10, RC33). A promote whose record waited on a person (heldFor) has that
+// person's approval in the Stage's environment, recorded just before it
+// applied, and the promotion names it as its subject; a promote that did not
+// wait was the promoter's own, and names none. So every approval the Audit
+// log shows is a wait Metrics count as held, and none is invented for a
+// promotion nobody approved (R11-02, RC13). The approver is a person of
+// approvers, never an agent.
+func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []string) error {
+	for i, r := range records {
+		if r.Kind != runrecord.KindOperation || r.Type != "promote" || r.RecordedAt.IsZero() {
+			continue
+		}
+		env := r.Environment
+		if env == "" && r.Stage != nil {
+			env = r.Stage.Name
+		}
+		if env == "" || r.Service == "" {
+			continue
+		}
+		p := storyAuditRegistry + "decisions/" + env + "/" + r.Service
+		tag := fmt.Sprintf("run-%04d", i)
+		subject := ""
+		if held, err := time.ParseDuration(r.HeldFor); err == nil && held > 0 {
+			ap := auditDemoDesc(p, tag+"/approved", auditDecision, "approved", approvers[i%len(approvers)], r.Service, "", r.RecordedAt.Add(-5*time.Minute))
+			ap.Annotations[ociindex.AnnEnvironment] = env
+			ap.Annotations[ociindex.AnnRun] = r.ID
+			if err := a.append(p, tag+"-approved", ap, auditlog.VerdictVerified); err != nil {
+				return err
+			}
+			subject = ap.Digest
+		}
+		pr := auditDemoDesc(p, tag+"/promoted", auditDecision, "promoted", "pacto-promoter", r.Service, subject, r.RecordedAt)
+		pr.Annotations[ociindex.AnnEnvironment] = env
+		// R14-12 (RC33): the promotion names its run and how it ended, so a failed run opens a record that says failed
+		pr.Annotations[ociindex.AnnRun] = r.ID
+		pr.Annotations[ociindex.AnnOutcome] = r.Outcome
+		if err := a.append(p, tag+"-promoted", pr, auditlog.VerdictVerified); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // check is the Audit log's existence and verdict check over the store.
@@ -309,9 +381,13 @@ func newDemoAudit(now time.Time, services []string, versions map[string][]string
 	}
 	slices.Sort(paths)
 	a := &demoAuditStore{reg: reg, verdicts: verdicts}
-	// The index's clock is the wall clock: a record the story appends later
-	// is never newer than the index's now.
-	a.ix = ociindex.New(reg, ociindex.Options{Now: time.Now, Verdict: func(_ context.Context, _ string, d ociindex.Descriptor) string {
+	// The index's clock runs from the history's now at wall-clock pace: a record
+	// the story appends later is never newer than the index's now, and the
+	// 90-day window is measured from the history's now, so the oldest seeded
+	// record never ages out as the real date moves on (a fixed-clock test failed
+	// once the wall clock passed 90 days after a seeded promotion).
+	start := time.Now()
+	a.ix = ociindex.New(reg, ociindex.Options{Now: func() time.Time { return now.Add(time.Since(start)) }, Verdict: func(_ context.Context, _ string, d ociindex.Descriptor) string {
 		return a.verdicts[d.Digest]
 	}})
 	_ = a.ix.SyncAll(context.Background(), paths) // the unreachable registry reads unknown
@@ -404,7 +480,7 @@ func auditServices(q *fleet.Query) []string {
 	for _, s := range q.SnapshotForSerialization().Services {
 		if !s.Inferred() && !slices.Contains(s.Sources, scaleFleetSource) { // the story's, not ?scale='s
 			out = append(out, s.Name)
-			page[s.Name] = page[s.Name] || s.Canonical == ""
+			page[s.Name] = page[s.Name] || (s.Canonical == "" && s.External == "")
 		}
 	}
 	slices.Sort(out)

@@ -1,14 +1,16 @@
 // A backup schedule (a cron expression, run in UTC) in words, on the reader's clock as every other time (unified audit
-// round 1, U39, RC34): "every day at 03:00 your time" for 0 2 * * * in UTC+1, the weekday moving with it past midnight.
+// round 1, U39, RC34): "every day at 03:00 CET" for 0 2 * * * in UTC+1, the zone named (R4-14), the weekday moving with it past midnight.
 // cronPhrase is '' for a schedule it cannot say plainly; cronWords keeps such an expression as it is. The one wording:
 // SchemaForm's inline hint and the builder read it too.
 // ponytail: the day of a monthly schedule does not move past midnight; it reads its UTC day.
+import { zoneName } from '../../lib/format.ts';
+
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const pad = (n: number) => String(n).padStart(2, '0');
 // a UTC weekday and time of day on the reader's clock, this week (so daylight saving reads as it is today)
 function local(dow: number, h: number, m: number, now = new Date()) {
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - now.getUTCDay() + dow, h, m));
-  return { dow: d.getDay(), at: `at ${pad(d.getHours())}:${pad(d.getMinutes())} your time` };
+  return { dow: d.getDay(), at: `at ${pad(d.getHours())}:${pad(d.getMinutes())} ${zoneName(d)}` };
 }
 export function cronPhrase(c: string, now = new Date()): string {
   const f = c.trim().split(/\s+/);

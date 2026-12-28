@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
-import { test, expect, open, settled, view, title, api, codeOf } from './lib';
+import { test, expect, open, settled, view, title, api, codeOf, publishes } from './lib';
 import { PERSON_ONLY } from '../../src/app/kit/agentGuard';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -21,11 +21,11 @@ const MISSING: [string, string][] = [
 
 test.describe('EntityPage shell', () => {
   for (const [kind, hash] of MISSING) {
-    test(`[UC-SEARCH] edge: ${hash} says ${kind} not found with a back link and no button`, async ({ page }) => {
+    test(`[UC-SEARCH] edge: ${hash} says ${kind} not found with the same two ways out, a back link and Search for it (W30)`, async ({ page }) => {
       await open(page, hash);
       await expect(title(page)).toHaveText(`${kind} not found`);
       await expect(view(page).locator('[data-notfound] a[href^="#/"]')).toHaveCount(1);
-      await expect(view(page).locator('button, a.btn, summary').filter({ visible: true }), 'a not-found page offers no action').toHaveCount(0);
+      await expect(view(page).locator('button, a.btn, summary').filter({ visible: true }), 'a not-found page offers one action, the same everywhere').toHaveText(['Search for it']);
       await expect(title(page)).not.toContainText('%2F');
     });
   }
@@ -88,10 +88,12 @@ test.describe('permissions', () => {
   });
   test('[UC-AGENT] happy: as alice, Ask for this change keeps the removal as a draft in the Review group', async ({ page }) => {
     await open(page, '#/build/golden-paths/http-service');
-    await view(page).locator('button[data-ask]').first().click();
-    const item = page.locator('.ovm-ask:visible');
+    // R13-22 (RC63): the ask for a removal sits under the header's More
+    await view(page).locator('.ph-more > button').click();
+    await page.locator('[data-del-ask]').filter({ visible: true }).first().click();
+    const item = page.locator('[data-ask]:visible, .ovm-ask:visible');
     if (await item.count()) await item.first().click();
-    await expect(view(page).locator('[role=status]').filter({ hasText: "It waits in the platform team's Review." })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[role=status]').filter({ hasText: "It waits in the platform team's Review." }).first()).toBeVisible({ timeout: 15_000 });
     const l = await api(page, 'GET', '/api/block/drafts');
     expect(l.body.drafts.some((d: { actorClass: string; kind: string }) => d.actorClass === 'person' && d.kind === 'golden-path'), JSON.stringify(l.body)).toBe(true);
   });
@@ -99,10 +101,11 @@ test.describe('permissions', () => {
     await open(page, '#/build/path?focus=new:env');
     await view(page).locator('[data-envc-name]').fill('perf-e2e');
     await view(page).locator('[data-envc-add]').click();
+    // R5-04 (RC50): the ask opens the one Review and publish, whose verb sends the change to team platform after a fresh sign-in
     const bar = page.locator('.bk-bar');
-    await expect(bar.locator('[data-cf-publish], [data-cf-review]')).toHaveCount(0);
-    await bar.locator('button[data-ask]').click();
-    await expect(page.locator('[data-bk-asked]')).toHaveText("Asked. It waits in the platform team's Review.", { timeout: 15_000 });
+    await bar.locator('[data-cf-review]').click();
+    await publishes(page, page.locator('[data-cf-drawer] [data-cf-publish]', { hasText: /^Send to team platform for review/ }));
+    await expect(page.locator('[data-bk-asked]')).toHaveText("Proposed. It waits in team platform's Review.", { timeout: 15_000 });
     const l = await api(page, 'GET', '/api/block/drafts');
     expect(l.body.drafts.some((d: { actorClass: string; kind: string; name: string }) => d.actorClass === 'person' && d.kind === 'ladder' && d.name === 'platform-map'), JSON.stringify(l.body)).toBe(true);
   });

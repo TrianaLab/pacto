@@ -148,6 +148,21 @@ func TestRefOfLooksUpKindName(t *testing.T) {
 	}
 }
 
+// TestRefOfLadderReadsTheMap (unified audit W23): the platform map is one
+// document, so ladder/<name> resolves to the map that holds that ladder;
+// a ladder no map holds is NotFound.
+func TestRefOfLadderReadsTheMap(t *testing.T) {
+	m := Block{Ref: Ref{Repo: "r/acme/ladder", Digest: "sha256:m"}, Kind: KindLadder, Name: "platform",
+		Files: map[string][]byte{string(KindLadder) + ".yaml": []byte("ladders: [{name: default, path: [dev, prod]}]\n")}}
+	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(m)})
+	if r, err := k.RefOf(t.Context(), "r/acme", "ladder/default"); err != nil || r != m.Ref {
+		t.Errorf("ladder/default = %v %v", r, err)
+	}
+	if _, err := k.RefOf(t.Context(), "r/acme", "ladder/web"); err == nil {
+		t.Error("a ladder no map holds resolved")
+	}
+}
+
 // pagedRegistry lists pages one per cursor, the last one partial.
 type pagedRegistry struct {
 	pages [][]Block

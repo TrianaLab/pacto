@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 func newClusterMapGroupsCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
@@ -165,7 +166,7 @@ func (c *clusterDecision) signMappings(recs []delivery.ClusterGroupMapping) erro
 		if err != nil {
 			return err
 		}
-		verb := fmt.Sprintf("mapped %d groups of", len(rec.Rules))
+		verb := fmt.Sprintf("mapped %s of", words.Count(len(rec.Rules), "group", "groups"))
 		if len(rec.Rules) == 0 {
 			verb = "cleared the group mapping of"
 		}
@@ -186,8 +187,5 @@ func mappingWords(c delivery.ClusterJoinState) string {
 
 // ruleCount is "1 rule" or "n rules".
 func ruleCount(n int) string {
-	if n == 1 {
-		return "1 rule"
-	}
-	return fmt.Sprintf("%d rules", n)
+	return words.Count(n, "rule", "rules")
 }

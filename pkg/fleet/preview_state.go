@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -57,10 +58,12 @@ type PreviewConnection struct {
 type PreviewState struct {
 	Environment string              `json:"environment" doc:"The preview's environment, preview-<id>"`
 	Owner       string              `json:"owner" doc:"Who asked for the preview: the first signer of the revision that declares it, else its publisher label"`
+	Team        string              `json:"team,omitempty" doc:"The team that owns the service that declares it (no team- prefix): the one team whose members update, extend or discard it; empty when the contract names no owner team"`
 	From        string              `json:"from,omitempty" doc:"The environment the previewed services otherwise run in; empty when none is known"`
 	Expires     string              `json:"expires,omitempty" doc:"When the promoter retires the environment, RFC 3339"`
 	TTLLeft     int                 `json:"ttlLeft" doc:"Seconds until expires, 0 once it passed or when it is unknown"`
 	Ready       bool                `json:"ready" doc:"The environment is ready for deliveries and every box is ready"`
+	State       string              `json:"state" enum:"ready,failed,starting" doc:"The preview as one word: failed when a box failed, ready when it is ready, else starting"`
 	Boxes       []PreviewBox        `json:"boxes" nullable:"false"`
 	Connections []PreviewConnection `json:"connections" nullable:"false"`
 	Refs        []string            `json:"refs" nullable:"false" doc:"The preview revisions that declare the environment, by reference pinned to their digest: what an extend or a discard names"`
@@ -74,16 +77,32 @@ const (
 	PreviewNotStartedMCP = "pacto_block_publish with preview answers the acceptCommand that starts it"
 )
 
+// IsPreviewEnvironment says env is a preview's temporary environment
+// (preview-<id>). Audit r3 W07 (RC17): a preview is its own record, read
+// through PreviewState with its own address, Secrets and end; it never
+// registers as a Stage, a ladder step or a deployment of the service.
+func IsPreviewEnvironment(env string) bool {
+	return strings.HasPrefix(env, block.PreviewEnvironmentPrefix)
+}
+
+// withoutPreviewTargets is targets without those running in a preview's
+// environment: a service's deployments list where it runs for real, so a
+// preview never reads as an environment that runs a version nobody
+// delivered.
+func withoutPreviewTargets(targets []*TargetRecord) []*TargetRecord {
+	return slices.DeleteFunc(slices.Clone(targets), func(t *TargetRecord) bool { return IsPreviewEnvironment(t.Environment) })
+}
+
 // PreviewState reads preview environment env at now: a NotFoundError when
 // env is no preview environment or nothing declares it or runs there.
 func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
-	if !strings.HasPrefix(env, block.PreviewEnvironmentPrefix) {
+	if !IsPreviewEnvironment(env) {
 		return nil, &NotFoundError{Kind: string(KindEnvironment), ID: env}
 	}
 	d, _, err := q.environmentData(env)
 	if nf := (*NotFoundError)(nil); errors.As(err, &nf) {
 		// a drafted preview has no environment yet (cold test r15 M20)
-		nf.Why = "a preview environment exists once a person publishes its drafts signed as them, so a preview an agent drafted is not here until the person runs the acceptCommand its answer carries"
+		nf.Why = "nothing runs there now: it has ended or was discarded, or an agent drafted it and it starts once a person publishes its drafts signed as them by running the acceptCommand its answer carries"
 		nf.CLI, nf.MCP = PreviewNotStartedCLI, PreviewNotStartedMCP
 		return nil, nf
 	} // environmentData answers no other error
@@ -101,10 +120,23 @@ func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
 	st.Connections = append(st.Connections, q.previewCalls(env, decls)...)
 	st.TTLLeft = previewTTL(st.Expires, now)
 	st.Ready = d.Ready == EnvironmentReady && !slices.ContainsFunc(st.Boxes, func(b PreviewBox) bool { return b.State != BoxReady })
+	st.State = previewWord(st)
 	if meta.Completeness != CompletenessComplete {
 		st.Unread = "some sources are partial, stale or unavailable, so a state Pacto cannot read reads unknown"
 	}
 	return st, nil
+}
+
+// previewWord is st as one word: failed when one of its boxes failed, ready
+// when it is ready, else starting.
+func previewWord(st *PreviewState) string {
+	switch {
+	case slices.ContainsFunc(st.Boxes, func(b PreviewBox) bool { return b.State == BoxFailed }):
+		return BoxFailed
+	case st.Ready:
+		return BoxReady
+	}
+	return "starting"
 }
 
 // previewDeclaration adds the service dc declares the preview in to st,
@@ -112,6 +144,7 @@ func (q *Query) PreviewState(env string, now time.Time) (*PreviewState, error) {
 func (q *Query) previewDeclaration(st *PreviewState, dc envDeclaration, targets []*TargetRecord, env *ProvisioningStatus) {
 	name := dc.rev.Service
 	st.Owner = cmp.Or(st.Owner, requester(dc.rev))
+	st.Team = cmp.Or(st.Team, serviceTeam(dc.rev))
 	if r := previewRef(dc.rev); r != "" {
 		st.Refs = append(st.Refs, r)
 	}
@@ -125,7 +158,7 @@ func (q *Query) previewDeclaration(st *PreviewState, dc envDeclaration, targets 
 			continue
 		}
 		p := q.configurationProvisioning(dc, cfg.Name)
-		st.Boxes = append(st.Boxes, offeringBox(name, cfg, p))
+		st.Boxes = append(st.Boxes, offeringBox(name, dc.env.Name, cfg, p))
 		st.Connections = append(st.Connections, wiredConnection(name, cfg.Name, p))
 	}
 }
@@ -156,6 +189,16 @@ func previewRef(rev *ContractRevision) string {
 
 // requester is who asked for revision rev: the first signer its signature
 // verified, else its publisher label.
+// serviceTeam is the team that owns the service rev declares, in its one
+// form (contract.TeamName): the one team whose members update, extend or discard the
+// temporary environments it declares; empty when the contract names none.
+func serviceTeam(rev *ContractRevision) string {
+	if rev.Contract == nil {
+		return ""
+	}
+	return contract.TeamName(rev.Contract.Service.Owner.Team)
+}
+
 func requester(rev *ContractRevision) string {
 	if p := rev.Provenance; p != nil && len(p.Signers) > 0 && p.Signers[0].Subject != "" {
 		return p.Signers[0].Subject
@@ -274,16 +317,31 @@ func (q *Query) configurationProvisioning(dc envDeclaration, name string) Provis
 	return q.provisioningStatus(dc.env.Name, recs, byDigest, nil)
 }
 
-// offeringBox is the box of configuration cfg of service, from p; a route
-// (a declared host) carries the address it serves.
-func offeringBox(service string, cfg contract.Configuration, p ProvisioningStatus) PreviewBox {
+// offeringBox is the box of configuration cfg of service in preview
+// environment env, from p; a route (a declared host) carries the address
+// it serves there, the preview's own (PreviewRouteURL).
+func offeringBox(service, env string, cfg contract.Configuration, p ProvisioningStatus) PreviewBox {
 	b := PreviewBox{Service: service, Configuration: cfg.Name, Kind: BoxOffering}
 	b.State, b.Why = phaseBox(p.Phase, cmp.Or(p.Reason, "the provider reports "+p.Phase))
 	if p.Stale {
 		b.State, b.Why = BoxUnknown, "the provider's newest report is stale"
 	}
-	b.URL = RouteURL(cfg.Values)
+	b.URL = PreviewRouteURL(env, cfg.Values)
 	return b
+}
+
+// PreviewRouteURL is the address a route serves in temporary environment
+// env (audit r3 W07, RC17): its own, the route's host under env's name, so
+// it never answers on the host another environment serves; RouteURL when
+// env is empty.
+func PreviewRouteURL(env string, values map[string]any) string {
+	host, _ := values["host"].(string)
+	if env == "" || host == "" {
+		return RouteURL(values)
+	}
+	own := maps.Clone(values)
+	own["host"] = env + "." + host
+	return RouteURL(own)
 }
 
 // RouteURL is the address a route's configuration values serve: https
@@ -301,7 +359,9 @@ func RouteURL(values map[string]any) string {
 		return ""
 	}
 	scheme, path := "http://", "/"
-	if values["tls"] != nil {
+	// a gateway serves its routes over TLS (its certificates cover their
+	// hosts, data/prereq.ts), as the builder's Review says
+	if values["tls"] != nil || gw {
 		scheme = "https://"
 	}
 	if s, ok := values["path"].(string); ok {

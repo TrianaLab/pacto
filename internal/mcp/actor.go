@@ -121,3 +121,10 @@ func ActorKindFrom(ctx context.Context) string {
 	}
 	return ActorUnknown
 }
+
+// CallerClassFrom is the class the apiserver review gave the caller
+// (WithCallerClass), empty when nothing classified it.
+func CallerClassFrom(ctx context.Context) string {
+	c, _ := ctx.Value(callerClassKey{}).(callerClass)
+	return c.class
+}

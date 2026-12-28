@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -1176,6 +1177,26 @@ func TestFleetGetBackups(t *testing.T) {
 	}
 	if res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, read), map[string]any{"backups": "db"}); !res.IsError {
 		t.Fatal("backups without a service")
+	}
+}
+
+// TestFleetGetPrerequisites (R15-fields): with prerequisites, pacto_fleet_get
+// answers what a service's newest revision needs that Pacto does not make by
+// the one rule GET /api/fleet/prerequisites and a service plan answer;
+// without a service it is refused.
+func TestFleetGetPrerequisites(t *testing.T) {
+	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalPrerequisites(t)))
+	var v fleet.PrerequisitesView
+	decode(t, callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"service": "orders", "prerequisites": true}), &v)
+	if len(v.Findings) != 3 || v.Findings[0].Code != "GatewayCertMissing" || v.Findings[0].Who != "team edge" {
+		t.Fatalf("prerequisites = %+v", v)
+	}
+	// the served route answer the service page draws reaches an agent the same (R15-fields)
+	if want, _ := q.Prerequisites(fleet.PrerequisitesQuery{Service: "orders"}); !reflect.DeepEqual(v.Routes, want.Routes) || len(v.Routes) != 2 || v.Routes[0].Said == "" {
+		t.Fatalf("routes = %+v, want %+v", v.Routes, want.Routes)
+	}
+	if res := callHandler(t, fleetGetTool(), fleetGetHandler(q, nil, nil), map[string]any{"prerequisites": true}); !res.IsError {
+		t.Fatal("prerequisites without a service")
 	}
 }
 

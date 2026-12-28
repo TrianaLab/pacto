@@ -165,7 +165,7 @@ func (s *Service) listNamed(ctx context.Context, q block.ListQuery, kind block.K
 	repo := installationRepo(registry, repository)
 	word := string(kind) + "s"
 	if repo == "" {
-		return block.ListPage{}, refusal.New(refusal.NoRegistry, "--registry", "the "+word+" are read from <registry>/"+repository+": pass --registry <host/path>")
+		return block.ListPage{}, refusal.New(refusal.NoRegistry, "--registry", "the "+word+" are read from <registry>/"+repository+": "+refusal.NameRegistry)
 	}
 	r, err := s.writeRepo(nil, repo)
 	var tags []string

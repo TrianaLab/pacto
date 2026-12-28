@@ -215,7 +215,7 @@ steps:
       - run: [npm, ci, --ignore-scripts]
         dir: ${ROOT}/pkg/dashboard/frontend
         because: the frontend dependencies install
-      - run: [npx, playwright, install, --with-deps, chromium]
+      - run: [npx, playwright, install, chromium]
         dir: ${ROOT}/pkg/dashboard/frontend
         because: Chromium installs
       - run: [cat, "${WORK}/fixture.json"]

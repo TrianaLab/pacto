@@ -23,10 +23,12 @@ it('says it is searching while the search waits, then No match without an unrela
 });
 
 // U16: a no-match always offers a way forward
-it('a no-match offers the Audit log, the settings and the Glossary for what was typed', () => {
+// RC33: never the Audit log's free-text search, which matched every event naming the words; a question about who did
+// what is the palette's exact Audit log answer (palette.ts auditAnswer)
+it('a no-match offers the settings and the Glossary for what was typed', () => {
   palette.query = () => {}; palette.items = []; palette.examples = {};
   app = mount(Palette, { target: document.body }); flushSync();
   type('zzz qq');
   const f = document.querySelector('[data-sp-forward]')!;
-  expect([...f.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['#/audit?q=zzz%20qq', '#/settings?q=zzz%20qq', '#/glossary']);
+  expect([...f.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['#/settings?q=zzz%20qq', '#/?glossary=zzz%20qq']);
 });

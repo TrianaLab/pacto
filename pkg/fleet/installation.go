@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Provenance and completeness of an installation part. host is a fact the
@@ -37,10 +38,10 @@ const (
 	installationProbed           = "the delivery probe of this server"
 	installationProvisioning     = "no source here detects a provisioning engine"
 	installationEngineRow        = "detected crossplane row: "
-	installationEngineAdapter    = "an adapter reported provisioning in this cluster: %d reports attributed through their source or environment"
+	installationEngineAdapter    = "an adapter reported provisioning in this cluster: %s attributed through their source or environment"
 	installationEngineNoAdapter  = "; no adapter reported provisioning here"
-	installationEngineUnplaced   = "%d provisioning reports could not be attributed to a cluster, so an adapter may run here"
-	installationEngineStale      = "%d provisioning reports attributed here or to no cluster are older than the provisioning window (newest %s), so whether an adapter still runs here is unknown"
+	installationEngineUnplaced   = "%s could not be attributed to a cluster, so an adapter may run here"
+	installationEngineStale      = "%s attributed here or to no cluster are older than the provisioning window (newest %s), so whether an adapter still runs here is unknown"
 	installationEnginePartial    = "; your view of the fleet snapshot is partial, so a provisioning report may be hidden from it"
 	installationJoinsNotRead     = "; cluster join requests are not read here"
 	installationClustersInView   = "the clusters in your view of the fleet snapshot"
@@ -92,6 +93,10 @@ type InstallationDeclared struct {
 	// policies (the Cilium network policy API served), so a default-deny
 	// environment reaches an external dependency with no cidrs through it.
 	FQDNEgress bool
+	// FromCluster is whether the detection was read from the cluster (a
+	// k8s: detection), never a file on the caller's machine: only then does
+	// Trust raise a key it lists to the release signer (sec-c SEC-C3-AGENT-04).
+	FromCluster bool
 }
 
 // InstallationScanMaxAge is the scan age the installation cfg reads
@@ -434,15 +439,15 @@ func (q *Query) installationProvisioning(d *InstallationDeclared, now time.Time)
 			none = &p
 		}
 	}
-	r := q.reportsIn(d.ClusterID, clusters)
+	r := q.reportsIn(d.ClusterID)
 	at := q.snap.GeneratedAt
 	switch {
 	case r.in > 0:
-		out.Engine, out.Source, out.AsOf, out.Completeness = InstallationEngineAdapter, fmt.Sprintf(installationEngineAdapter, r.in), &r.newest, InstallationComplete
+		out.Engine, out.Source, out.AsOf, out.Completeness = InstallationEngineAdapter, fmt.Sprintf(installationEngineAdapter, words.Count(r.in, "report", "reports")), &r.newest, InstallationComplete
 	case r.unplaced > 0:
-		out.Source, out.AsOf = fmt.Sprintf(installationEngineUnplaced, r.unplaced), &at
+		out.Source, out.AsOf = fmt.Sprintf(installationEngineUnplaced, words.Count(r.unplaced, "provisioning report", "provisioning reports")), &at
 	case r.stale > 0:
-		out.Source, out.AsOf = fmt.Sprintf(installationEngineStale, r.stale, r.newest.UTC().Format(time.RFC3339)), &r.newest
+		out.Source, out.AsOf = fmt.Sprintf(installationEngineStale, words.Count(r.stale, "provisioning report", "provisioning reports"), r.newest.UTC().Format(time.RFC3339)), &r.newest
 	case none != nil && q.snap.Completeness == CompletenessPartial:
 		out.Source, out.AsOf = installationEngineRow+none.Evidence+installationEnginePartial, none.AsOf
 	case none != nil:
@@ -465,19 +470,13 @@ type reportCount struct {
 // attribution Restrict made from the unrestricted snapshot. A report older
 // than the provisioning window is only stale: an adapter that reported once
 // and was removed runs nowhere now.
-func (q *Query) reportsIn(cluster string, clusters map[string]string) reportCount {
+func (q *Query) reportsIn(cluster string) reportCount {
 	var r reportCount
-	var envs map[serviceEnv]map[string]bool
 	var newestStale time.Time
+	place := q.snap.ReportPlacer()
 	for i := range q.snap.Provisioning {
 		rec := &q.snap.Provisioning[i]
-		c := rec.cluster
-		if !q.snap.reportsPlaced {
-			if envs == nil && clusters[rec.Source] == "" {
-				envs = envClusterIndex(q.snap)
-			}
-			c = reportCluster(rec, clusters, envs)
-		}
+		c := place(*rec)
 		switch {
 		case c != "" && c != cluster:
 		case q.staleReport(rec):

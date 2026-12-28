@@ -438,3 +438,19 @@ func TestImplementingOfferingNotesAdapterWithoutSecret(t *testing.T) {
 		t.Fatalf("got %q", notes)
 	}
 }
+
+// TestPlatformFieldsSaid (unified audit R12-35, RC80): a refused platform
+// value names the fields the offering does set there, or says the bound
+// adapter has none.
+func TestPlatformFieldsSaid(t *testing.T) {
+	ext := map[string]any{"properties": map[string]any{
+		"region":    map[string]any{"type": "string", "x-pacto-owner": "platform"},
+		"instances": map[string]any{"type": "integer"},
+	}}
+	if got := platformFieldsSaid([]OfferingAdapter{{Ext: ext}}); got != "the platform-owned fields the offering sets there are region" {
+		t.Fatal(got)
+	}
+	if got := platformFieldsSaid([]OfferingAdapter{{Ext: map[string]any{"properties": map[string]any{"instances": map[string]any{}}}}}); !strings.Contains(got, "no platform-owned field") {
+		t.Fatal(got)
+	}
+}

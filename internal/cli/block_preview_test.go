@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/viper"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -112,4 +113,26 @@ func TestBlockFlowGuide(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestBlockPreviewDraftHeldForAPerson: a --draft preview of a plan only a
+// person publishes writes no step: the step is held before any write, the
+// reviewed plan waits as a pending preview draft and the next step is the
+// person's accept command, as pacto_block_publish holds a preview (unified
+// audit R9-14); with no draft kept it fails naming the plan files.
+func TestBlockPreviewDraftHeldForAPerson(t *testing.T) {
+	noKube(t)
+	t.Setenv("PACTO_AGENT", "")
+	reg, s := draftsRegistry(t, nil)
+	w := &blockWorld{needsPerson: true}
+	edit := writeFile(t, "edit.json", `{"kind":"service","name":"invoices","change":{"Kind":"service","Name":"invoices","Edit":{"Set":{"summary":"s"}}},"intentDigest":"sha256:i"}`)
+	args := []string{"preview", "--plan", edit, "--draft", "--offering", "oci://r/vcluster@sha256:ab", "--compatibility", "^2.0.0", "--registry", reg}
+	out, _, err := w.run(t, args...)
+	ds, lerr := s.List(t.Context())
+	expect(t, err == nil && lerr == nil && len(ds) == 1 && ds[0].Preview != "" && w.published.Name == "", "a held preview step was written: %v %v %+v %+v", err, lerr, ds, w.published)
+	expect(t, strings.HasPrefix(out, "held for a person: nothing is published") && strings.Contains(out, blockdraft.AcceptCommand(reg, ds[0])), "%q", out)
+	down := true
+	reg, _ = draftsRegistry(t, &down)
+	out, _, err = w.run(t, append(args[:len(args)-1], reg)...)
+	expect(t, isCode(err, refusal.BindingNeedsPerson) && strings.Contains(out, "pacto block preview with the same --plan files"), "%v %q", err, out)
 }

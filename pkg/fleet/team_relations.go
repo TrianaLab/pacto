@@ -42,16 +42,16 @@ func (q *Query) teamSideOf(s *ServiceRecord) teamSide {
 	return teamSide{"", "No identified owner"}
 }
 
-// TeamRelations reads, over the services q shows, the dependencies that
-// cross the boundary of the team owner (a canonical owner key) and the
-// offerings its services depend on. A service belongs to the team when it
-// is consistently owned by it, the rule the ownership tally uses.
-func (q *Query) TeamRelations(owner string) TeamRelations {
+// teamCrossings is each dependency, over the services q shows, that crosses
+// the boundary of the team owner: by the other side's team, the callers'
+// and the callees' service-to-service edges ("from -> to"), and the services
+// of the team that depend on each offering. TeamRelations and
+// TeamUnownedDependencies read this one pass, so a link's count and the
+// rows it counts are one answer.
+func (q *Query) teamCrossings(owner string) (callers, callees map[teamSide][]string, offerings map[string]map[ServiceKey]bool) {
 	in := func(k ServiceKey) bool { s := q.snap.Services[k]; return s != nil && !s.Template }
-	type side = teamSide
-	callers, callees := map[side]int{}, map[side]int{}
-	offerings := map[string]map[ServiceKey]bool{}
-	sideOf := func(k ServiceKey) side { return q.teamSideOf(q.snap.Services[k]) }
+	callers, callees, offerings = map[teamSide][]string{}, map[teamSide][]string{}, map[string]map[ServiceKey]bool{}
+	sideOf := func(k ServiceKey) teamSide { return q.teamSideOf(q.snap.Services[k]) }
 	for _, e := range q.dependencyEdges(in) {
 		from, to := sideOf(e.from), sideOf(e.to)
 		if from.owner == owner {
@@ -62,17 +62,47 @@ func (q *Query) TeamRelations(owner string) TeamRelations {
 				offerings[o][e.from] = true
 			}
 		}
+		row := q.snap.Services[e.from].Name + " -> " + q.snap.Services[e.to].Name
 		switch {
 		case from.owner == owner && to.owner != owner:
-			callees[to]++
+			callees[to] = append(callees[to], row)
 		case to.owner == owner && from.owner != owner:
-			callers[from]++
+			callers[from] = append(callers[from], row)
 		}
 	}
-	links := func(m map[side]int) []TeamLink {
+	return callers, callees, offerings
+}
+
+// TeamUnownedDependencies is the dependencies between the team owner's
+// services and services no team owns (owner unknown or no identified
+// owner): those that call it (callers) or that it calls, as "from -> to",
+// sorted. Their number is the sum of TeamRelations' ownerless links.
+func (q *Query) TeamUnownedDependencies(owner string, callers bool) []string {
+	in, out, _ := q.teamCrossings(owner)
+	side := out
+	if callers {
+		side = in
+	}
+	var rows []string
+	for s, r := range side {
+		if s.owner == "" {
+			rows = append(rows, r...)
+		}
+	}
+	slices.Sort(rows)
+	return rows
+}
+
+// TeamRelations reads, over the services q shows, the dependencies that
+// cross the boundary of the team owner (a canonical owner key) and the
+// offerings its services depend on. A service belongs to the team when it
+// is consistently owned by it, the rule the ownership tally uses.
+func (q *Query) TeamRelations(owner string) TeamRelations {
+	callers, callees, offerings := q.teamCrossings(owner)
+	links := func(m map[teamSide][]string) []TeamLink {
 		out := make([]TeamLink, 0, len(m))
-		for s, n := range m {
-			out = append(out, TeamLink{Owner: s.owner, Label: s.label, Dependencies: n})
+		for s, rows := range m {
+			out = append(out, TeamLink{Owner: s.owner, Label: s.label, Dependencies: len(rows)})
 		}
 		slices.SortFunc(out, func(a, b TeamLink) int {
 			return cmp.Or(cmp.Compare(b.Dependencies, a.Dependencies), cmp.Compare(a.Label, b.Label))

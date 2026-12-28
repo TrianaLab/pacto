@@ -40,6 +40,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/orgindex"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -471,7 +472,7 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 	r.adoptPass(ctx, &st, view.Production())
 	err = r.finishPass(ctx, rows, &st)
 	if n := len(st.missed); n > 0 {
-		st.unread = append(st.unread, fmt.Sprintf("%d objects of delivered services (%s lists them under %s)", n, delivery.PlacementsConfigMap, unreadKey))
+		st.unread = append(st.unread, fmt.Sprintf("%s of delivered services (%s lists them under %s)", words.Count(n, "object", "objects"), delivery.PlacementsConfigMap, unreadKey))
 	}
 	return st.unread, err
 }
@@ -547,7 +548,7 @@ func (r *EnvironmentReconciler) readIndex(ctx context.Context, repo string) ([]o
 	prefixes := slices.Sorted(maps.Keys(newest))
 	var unread []string
 	if bound := cmp.Or(r.maxServices, orgindex.MaxServices); len(prefixes) > bound {
-		unread = append(unread, fmt.Sprintf("the organization index lists %d services; only the first %d were read", len(prefixes), bound))
+		unread = append(unread, fmt.Sprintf("the organization index lists %s; only the first %d were read", words.Count(len(prefixes), "service", "services"), bound))
 		prefixes = prefixes[:bound]
 	}
 	var entries []orgindex.Entry

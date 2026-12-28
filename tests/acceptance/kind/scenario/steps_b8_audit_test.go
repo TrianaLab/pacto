@@ -21,7 +21,7 @@ func TestAuditWrites(t *testing.T) {
       - auditWrites: {cluster: c, namespace: other, resource: pods, max: 0}
 `, f)
 	if msg != "" || !strings.Contains(tr.out.String(), "PASS: audit log: 3 writes by ServiceAccounts of ob examined, 0 outside ob") ||
-		!strings.Contains(tr.out.String(), "1 writes on pactos by ServiceAccounts of ob after 2026-01-01T00:00:02Z") {
+		!strings.Contains(tr.out.String(), "1 write on pactos by ServiceAccounts of ob after 2026-01-01T00:00:02Z") {
 		t.Fatalf("%s %s", msg, tr.out.String())
 	}
 	for name, tc := range map[string]struct{ actions, log, want string }{

@@ -74,6 +74,9 @@ func TestQuotaAndBackupsReadErrors(t *testing.T) {
 	if _, err := d.Quota(t.Context(), "prod", delivery.WorkloadRef{}); err == nil {
 		t.Error("an unreadable quota list reads as none")
 	}
+	if _, ok := (planSources{d: d}).ReplicaMax(t.Context(), delivery.StageObject{}); ok {
+		t.Error("an unreadable quota list bounds the plan")
+	}
 	if _, err := d.Backups(t.Context(), "prod"); err == nil {
 		t.Error("an unreadable backup list reads as none")
 	}

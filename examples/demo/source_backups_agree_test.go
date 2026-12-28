@@ -56,9 +56,9 @@ func TestDemoRestoreDialogAndGateReadOneInventory(t *testing.T) {
 	d.mu.Lock()
 	st := d.stage("dev", "bookings-api")
 	plan := d.promoterPlan(delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "bookings-api", Facet: delivery.FacetRestore, Params: delivery.Params{Restore: &delivery.RestoreParams{Configuration: "database"}}}, st, story.Dana)
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "dev", Name: "bookings-api-backup"}, Spec: delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "bookings-api"}}
-	o.Status.Plan, o.Status.Outcome, o.Status.Times.Finished = &plan, delivery.Succeeded, stamp(time.Now().Add(-time.Minute))
-	d.ops = append(d.ops, o)
+	o := d.admitOnly(st, delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "bookings-api", Actor: delivery.Actor{User: story.Dana.User}}, plan,
+		delivery.ObjectMeta{Namespace: "dev", Name: "bookings-api-backup", UID: "bookings-api-backup"}, time.Now().Add(-2*time.Minute))
+	d.conclude(o, delivery.Succeeded, "") // the adapter reports the backup done
 	d.mu.Unlock()
 	if bs, _ := d.Backups(t.Context(), "dev"); len(bs) == 0 || !strings.HasPrefix(bs[0].Name, "bookings-api-database-dev") {
 		t.Fatalf("backups after Back up now: %+v", bs)
@@ -146,7 +146,7 @@ func gateAgreesWithDialog(t *testing.T, d *demoDelivery, v *fleet.BackupsView, s
 		}
 		refused := false
 		for _, g := range p.Verdicts {
-			refused = refused || g.Gate == delivery.GateRestore && strings.Contains(g.Message, "to restore to")
+			refused = refused || g.Gate == delivery.GateRestore && strings.HasPrefix(g.Message, "pointInTime ")
 		}
 		if dialog := v.Range.Refusal(c.at) != ""; refused != c.refused || dialog != c.refused {
 			t.Errorf("%s: gate refused %v, dialog refused %v, want %v: %+v", c.at, refused, dialog, c.refused, p.Verdicts)
@@ -191,16 +191,26 @@ func TestDemoRecoveryRecordAgreesWithTheGate(t *testing.T) {
 // in too, so the data page shows it once it is done and the restore dialog
 // offers it.
 func TestDemoBackUpNowListsWhereTheBoxRuns(t *testing.T) {
-	d, err := newDemoDelivery(time.Now, func(func()) {})
+	const svc = "payments-webhooks"
+	h, w := releaseDemo(t, delivery.LevelAutonomous)
+	d := w.delivery
+	d.mu.Lock()
+	d.refs = refResolver{w.fold.src, w.fold.byRef} // the tab resolves a published revision's configuration refs (dataStages)
+	d.mu.Unlock()
+	// alice publishes the PostgreSQL request, which the promoter delivers to test and prod
+	publishChange(t, h, offeringChange(t, w.fold.cur.Load(), svc, "postgresql"))
+	o, _, err := d.Propose(t.Context(), delivery.Request{Namespace: story.Prod, Stage: svc, Type: delivery.TypeBackup, Restore: &delivery.RestoreParams{Configuration: "postgresql"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "pw-backup"}, Spec: delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "payments-webhooks"}}
-	o.Status.Plan = &delivery.Plan{Provision: &delivery.ProvisionPlan{Changes: []delivery.ProvisionChange{{Name: "payments-webhooks-postgresql-prod"}}}}
-	o.Status.Outcome, o.Status.Times.Finished = delivery.Succeeded, stamp(time.Now().Add(-time.Minute))
-	d.mu.Lock()
-	d.ops = append(d.ops, o)
-	d.mu.Unlock()
+	if o.Status.Phase == delivery.PhaseHeld {
+		if _, err := d.Approve(t.Context(), story.Prod, o.Metadata.Name, delivery.Approve, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := d.Get(t.Context(), story.Prod, o.Metadata.Name); got.Status.Outcome != delivery.Succeeded {
+		t.Fatalf("the Back up now ended %+v", got.Status)
+	}
 	bs, _ := d.Backups(t.Context(), "payments")
 	runs := make([]fleet.BackupRun, len(bs))
 	for i, b := range bs {
@@ -208,5 +218,49 @@ func TestDemoBackUpNowListsWhereTheBoxRuns(t *testing.T) {
 	}
 	if mine := fleet.BoxRuns(runs, "payments-webhooks", "prod", "postgresql"); len(mine) != 1 {
 		t.Fatalf("the box's runs in its own namespace: %+v", mine)
+	}
+}
+
+// TestDemoEveryBackUpNowIsItsOwnBackup (R16-15): two Back up now that finish in one minute (the demo's still clock) are
+// two backups, each named once, so every reader keyed by a backup's name (the box's Metrics figure, the range it can
+// return to) counts the two its Backups section lists, never one.
+func TestDemoEveryBackUpNowIsItsOwnBackup(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, func(func()) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	partners, err := NewEmbedSource(os.DirFS("partners"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := bundlesFS(t)
+	_, byRef, err := buildDemoFleet(src, partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.dataStages(src, byRef)
+	d.persona = story.Dana.Name
+	at := time.Now().Add(-2 * time.Minute)
+	d.mu.Lock()
+	st := d.stage("dev", "bookings-api")
+	for _, id := range []string{"bookings-api-backup-1", "bookings-api-backup-2"} {
+		spec := delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "bookings-api", Facet: delivery.FacetRestore, Params: delivery.Params{Restore: &delivery.RestoreParams{Configuration: "database"}}}
+		plan := d.promoterPlan(spec, st, story.Dana)
+		o := d.admitOnly(st, delivery.OperationSpec{Type: delivery.TypeBackup, Stage: "bookings-api", Actor: delivery.Actor{User: story.Dana.User}}, plan, delivery.ObjectMeta{Namespace: "dev", Name: id, UID: id}, at)
+		d.conclude(o, delivery.Succeeded, "")
+	}
+	d.mu.Unlock()
+	bs, _ := d.Backups(t.Context(), "dev")
+	names := map[string]bool{}
+	for _, b := range bs {
+		if strings.HasPrefix(b.Name, "bookings-api-database-dev") {
+			if names[b.Name] {
+				t.Errorf("two backups are named %s: a reader keyed by name counts them as one", b.Name)
+			}
+			names[b.Name] = true
+		}
+	}
+	if len(names) != 2 {
+		t.Errorf("two Back up now read as %d backups: %+v", len(names), bs)
 	}
 }

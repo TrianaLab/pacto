@@ -19,7 +19,8 @@
  * browser test can check that none overlap, cross the edge or shrink below
  * the smallest type step.
  */
-import { countOf, formatCount } from '../format';
+import { wordOf, rankOf } from '../../app/data/states.ts';
+import { plural, pluralOf, formatCount } from '../format';
 import { attentionCategoryLabel } from '../entityLabels';
 import { edgeVisible, groupCount, isSpecial, ribbonCount, type Lens, type MapEdge, type MapGroup, type MapNode, type MapRibbon, type Visibility, nodeVisibility } from './lens';
 import { edgeEmphasis, groupEmphasis, groupModeLine, nodeEmphasis, ribbonEmphasis, type GapKind, type Mode } from './modes';
@@ -32,9 +33,6 @@ export interface GroupPage {
   group: string;
   nodes: MapNode[];
   edges: MapEdge[];
-  total: number;
-  /** Every page of the group is in. */
-  complete: boolean;
 }
 
 export interface Palette {
@@ -126,8 +124,8 @@ export const EDGE_DASH = { matched: [] as number[], expectedOnly: [5, 4], observ
 /** Ring dash per kind of service drawn hollow (an external system's ring is solid). */
 export const NODE_DASH = { inferred: [2, 2], expectedOnly: [4, 2], insufficient: [1, 3] };
 
-/** Glyphs that carry severity beside colour. */
-export const SEVERITY_GLYPH = { error: '✕', warning: '▲', info: 'i' } as const;
+/** Glyphs that carry severity beside colour, the server's (pkg/facts States severity.glyph, RC06). */
+export const severityGlyph = (s: string) => wordOf('severity.glyph', s);
 
 type RGB = [number, number, number];
 /** rgbOf reads a colour token: '#rgb', '#rrggbb' or 'rgb(r, g, b)'; null for any other form. */
@@ -276,7 +274,10 @@ const MAX_CARDS = 220;
 const MAX_NAMES = 160;
 
 const isProblem = (n: MapNode) => n.severity === 'error' || n.severity === 'warning';
-const sevRank = (n: MapNode) => (n.severity === 'error' ? 2 : n.severity === 'warning' ? 1 : 0);
+// a label's draw order by its node's own severity (the server's worst for that node): a sort key, never a tally
+// (pkg/facts States severity.rank: error 1, warning 2; a label sorts by the negated rank, an error first, a node with no
+// problem last)
+const sevRank = (n: MapNode) => (isProblem(n) ? 3 - rankOf('severity.rank', n.severity) : 0);
 
 /** prio orders services for a name or a card: worst first, declared before inferred, busiest, then by key. */
 function prio(a: PlacedNode, b: PlacedNode): number {
@@ -570,7 +571,7 @@ function labelNode(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, alpha
   const P = s.palette, n = p.node;
   const [sx, sy] = toScreen(s.view, p.x, p.y);
   const nf = `500 ${MIN_FONT}px ${P.sans}`, vf = `400 ${MIN_FONT}px ${P.sans}`, gf = `700 ${MIN_FONT}px ${P.sans}`;
-  const glyph = n.severity === 'error' || n.severity === 'warning' ? SEVERITY_GLYPH[n.severity] : '';
+  const glyph = n.severity === 'error' || n.severity === 'warning' ? severityGlyph(n.severity) : '';
   const name = n.label || n.name, ver = n.version ?? '';
   const wg = glyph ? textW(ctx, glyph, gf) + 4 : 0, w1 = textW(ctx, name, nf), w2 = ver ? textW(ctx, ver, vf) + 6 : 0;
   const w = wg + w1 + w2, h = 16, r0 = rpx + (glyph ? 6 : 0);
@@ -616,9 +617,9 @@ function drawCard(ctx: CanvasRenderingContext2D, s: Scene, p: PlacedNode, occ: O
   const owner = n.external ? 'external system' : n.owner || 'no owner';
   const l2 = [n.version ? `v${n.version}` : '', owner].filter(Boolean).join(' · ');
   const known = n.external ? 'outside Pacto' : n.inferred ? 'inferred, no contract' : KNOWN[n.match ?? ''] ?? 'no evidence';
-  const l3 = n.external || n.inferred ? known : `${countOf(n.interfaces ?? 0, 'interface')} · ${known}`;
+  const l3 = n.external || n.inferred ? known : `${plural(n.interfaces ?? 0, 'interface')} · ${known}`;
   const sev = n.severity === 'error' || n.severity === 'warning' ? n.severity : null;
-  const l4 = sev && n.worst ? `${SEVERITY_GLYPH[sev]} ${attentionCategoryLabel(n.worst)}` : '';
+  const l4 = sev && n.worst ? `${severityGlyph(sev)} ${attentionCategoryLabel(n.worst)}` : '';
   const name = n.label || n.name;
   const w = Math.min(220, Math.max(...[name, l2, l3, l4].map((t, i) => (t ? textW(ctx, t, i ? mf : nf) : 0))) + 22), h = l4 ? 72 : 56;
   const y = sy - h / 2;
@@ -649,7 +650,7 @@ const compact = (n: number) => (n > 999 ? `${(n / 1000).toFixed(1)}K` : String(n
 
 function pill(ctx: CanvasRenderingContext2D, s: Scene, x: number, y: number, n: number, sev: 'error' | 'warning', alpha: number, occ: Occupancy, labels: Halo): number {
   const P = s.palette, col = sev === 'error' ? P.err : P.warn;
-  const txt = `${SEVERITY_GLYPH[sev]} ${compact(n)}`, font = `600 ${MIN_FONT}px ${P.sans}`;
+  const txt = `${severityGlyph(sev)} ${compact(n)}`, font = `600 ${MIN_FONT}px ${P.sans}`;
   const w = Math.max(24, textW(ctx, txt, font) + 10), h = 18;
   if (!occ.tryAdd([x - 1, y - h / 2 - 1, x + w + 1, y + h / 2 + 1])) return 0;
   ctx.globalAlpha = alpha;
@@ -700,7 +701,8 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   // Attention pills first, worst first: they win their space over the title. Gaps mode is about drift, not attention.
   let px = sx + R * 0.71, py = sy - R * 0.71 - 2;
   for (const [n, sev] of [[gr.attention.errors, 'error'], [gr.attention.warnings, 'warning']] as const) {
-    if (!n || m?.kind === 'gaps' || (sev === 'warning' && gr.attention.errors && R < 30)) continue;
+    // audit r3 W11 (RC32): the lens drives the drawing: under the Security lens no general problem pill stands for a carrier
+    if (!n || m?.kind === 'gaps' || m?.kind === 'security' || (sev === 'warning' && gr.attention.errors && R < 30)) continue;
     const w = pill(ctx, s, px, py, n, sev, al, occ, halo);
     if (w) px += w + 3;
   }
@@ -708,7 +710,7 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   // the title in the map's own Plex Sans: Plex Mono's wider names left too many team bubbles untitled at the fit (home-18)
   const tf = `600 ${fs}px ${P.sans}`, cf = `400 ${cs}px ${P.sans}`;
   const n = groupCount(gr, s.lens);
-  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : countOf(n, gr.kind === 'external' ? 'external system' : 'service');
+  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : plural(n, wordOf('mapGroup.unit', gr.kind));
   const pct = gr.match.percent;
   const third = (special ? null : groupModeLine(gr, m)) ?? (special ? '' : pct == null ? 'no evidence' : `${pct}% match`);
   const title = gr.label;
@@ -745,7 +747,7 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
 }
 
 /** cold test 13 C10: a group caption says what its count counts ('payments · 30 services'); the external group's name says it. */
-export const captionText = (gr: Pick<MapGroup, 'label' | 'kind'>, n: number) => `${gr.label} · ${formatCount(n)}${gr.kind === 'external' ? '' : n === 1 ? ' service' : ' services'}`;
+export const captionText = (gr: Pick<MapGroup, 'label' | 'kind'>, n: number) => `${gr.label} · ${formatCount(n)}${gr.kind === 'external' ? '' : ` ${n === 1 ? wordOf('mapGroup.unit', gr.kind) : pluralOf(wordOf('mapGroup.unit', gr.kind))}`}`;
 
 /** At the Services level a group keeps a caption over its rim: name, count and attention. */
 function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occupancy, halo: Halo) {
@@ -754,7 +756,7 @@ function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1:
   const R = gr.r * s.view.k;
   const tf = `600 ${MIN_FONT}px ${P.display}`, ef = `600 ${MIN_FONT}px ${P.sans}`;
   const err = gr.attention.errors, warn = gr.attention.warnings;
-  const errTxt = err ? `${SEVERITY_GLYPH.error} ${compact(err)}` : '', warnTxt = warn ? `${SEVERITY_GLYPH.warning} ${compact(warn)}` : '';
+  const errTxt = err ? `${severityGlyph('error')} ${compact(err)}` : '', warnTxt = warn ? `${severityGlyph('warning')} ${compact(warn)}` : '';
   const txt = captionText(gr, groupCount(gr, s.lens));
   const w = textW(ctx, txt, tf);
   const we = (errTxt ? textW(ctx, errTxt, ef) + 10 : 0) + (warnTxt ? textW(ctx, warnTxt, ef) + 10 : 0);

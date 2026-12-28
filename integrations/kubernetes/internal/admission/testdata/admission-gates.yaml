@@ -174,7 +174,7 @@ spec:
       messageExpression: "'ObjectNotLabeled: the producer installer writes only objects labelled pacto.trianalab.io/block. Next: add to the render the labels pacto.trianalab.io/block, block-version, service, environment and app.kubernetes.io/managed-by set to pacto'"
     - expression: "!variables.isPackage || (has(object.spec.skipDependencyResolution) && object.spec.skipDependencyResolution == true)"
       reason: Forbidden
-      messageExpression: "'BlockRefNotPinned: ' + request.kind.kind + ' resolves its dependencies; every dependency is pinned and installed by Pacto. Next: pin the reference to its digest: name it oci://<repository>@sha256:<digest>, the digest pacto block get <ref> answers'"
+      messageExpression: "'BlockRefNotPinned: ' + request.kind.kind + ' resolves its dependencies; every dependency is pinned and installed by Pacto. Next: pin the reference to its digest, oci://<repository>:<version>@sha256:<digest>, as pacto block list --registry <host/path> answers it; in a service folder, pacto lock pins every reference'"
     - expression: "!variables.isPackage || (has(params.data) && 'packages' in params.data && object.spec.package in params.data.packages.split('\\n'))"
       reason: Forbidden
       messageExpression: "'BlockSignatureUnverified: ' + object.spec.package + ' is no package of a verified producer naming this cluster. Next: add a key that signs the block to the trust config: --trust-key <file> on pacto block plan, --trust <file> on pacto init'"

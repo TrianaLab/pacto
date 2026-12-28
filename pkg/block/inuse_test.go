@@ -457,7 +457,7 @@ func TestBlockInUseNamesUsersWithEnvironmentAndCluster(t *testing.T) {
 		t.Fatalf("an unread head: %v", err)
 	}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: dropped}}, Uses: func(context.Context, Kind, Ref) ([]Use, error) { return []Use{checkout}, nil }})
-	if c := k.headContract(t.Context(), Plan{Name: "obs-platform"}); len(c.Configurations) != 0 {
+	if c := k.headContract(t.Context(), Plan{Name: "obs-platform"}); c != nil {
 		t.Fatalf("no registry: %+v", c)
 	}
 }

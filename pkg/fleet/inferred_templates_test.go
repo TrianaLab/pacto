@@ -382,3 +382,19 @@ func TestInferredTemplatesNamesUnverified(t *testing.T) {
 		t.Fatalf("completeness %s limitations %+v", l.Completeness, l.Limitations)
 	}
 }
+
+// TestTemplateSubjectProblem (R16-08): the one form rule of a template
+// subject, which the app's and the demo's plans apply before the catalog.
+func TestTemplateSubjectProblem(t *testing.T) {
+	for subject, want := range map[string]string{
+		"template:default/springboot-service": "",
+		"template:My Template!":               "template:My Template! names no golden path: a catalog template is template:<namespace>/<name>",
+		"default/springboot-service":          "default/springboot-service names no golden path: a catalog template is template:<namespace>/<name>",
+		"template:/x":                         "template:/x names no golden path: a catalog template is template:<namespace>/<name>",
+		"template:default/My_Template":        `"My_Template" is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes`,
+	} {
+		if got := TemplateSubjectProblem(subject); got != want {
+			t.Errorf("%s: %q, want %q", subject, got, want)
+		}
+	}
+}

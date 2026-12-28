@@ -3,9 +3,11 @@
 // kinds=interface|adapter (its canonical facts); the bindings and their conformance are on the offerings that implement
 // it (fleet-entity-detail offering, implementation.adapters), read once each. Nothing is seeded: an offering whose detail
 // does not answer leaves its bindings unknown, never none.
+import { wordOf, markOf } from '../states.ts';
 import { api, type ProductEntityRef } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
+import { newestFirst } from '../versions.ts';
 import { LIMIT } from './offerings.ts';
 import { andList } from '../../kit/kit.ts';
 
@@ -17,9 +19,7 @@ export type CanonicalPage = {
   facts: components['schemas']['Fleet.CanonicalFacts'];
   // every binding of the interface's implementing offerings, or of this adapter, with the offering that binds it
   bindings: { offering: string; b: Binding }[];
-  // the offerings whose detail did not answer: their bindings are unknown
-  unread: string[];
-  asOf: string; partial: boolean;
+  asOf: string;
 };
 
 export const ifaceOf = (r: ProductEntityRef): Iface => ({
@@ -31,29 +31,26 @@ export const ifaceOf = (r: ProductEntityRef): Iface => ({
 export const readInterfaces = (): Promise<Iface[] | null> =>
   cached('canonical:interfaces', () => api.fleetEntities({ kinds: ['interface'], limit: LIMIT }).then((l) => (l.entities ?? []).map(ifaceOf), () => null));
 
-// The conformance state as the page draws it: only conformant is fine, notConformant is a contradiction and anything else
-// is unknown, never fine.
-export const CONF: Record<string, [string, string, string]> = {
-  conformant: ['ok', '✓', 'conformant'], notConformant: ['err', '✗', 'not conformant'], unknown: ['unknown', '?', 'conformance unknown'],
-};
-export const confOf = (s?: string) => CONF[s ?? ''] ?? CONF.unknown;
+// confOf: an adapter's conformance state as its tone and word, the server's (pkg/facts States conformance.state, RC06):
+// only conformant is fine, notConformant is a contradiction and anything else is unknown, never fine
+export const confOf = (s?: string) => markOf('conformance.state', s);
 // cold test 14 M23: what an adapter writes by its kind's name (PostgreSQL), never its API group and version
 // ('catalog.pacto.trianalab.io/v1 PostgreSQL'), which stays in the row's title
 export const kindLabel = (target: string) => target.trim().split(/[\s/]+/).pop() ?? '';
 // cold test 14 M23: an offering's settings in words: what teams can change, and what its owner fixed
 export const settingsWords = (fixed: number, tune: number) => [tune ? `${tune} ${tune > 1 ? 'settings' : 'setting'} teams can change` : 'nothing teams can change', fixed ? `${fixed} fixed by its owner` : ''].filter(Boolean).join(', ');
 
-// The bindings of the offerings named, keep()-filtered, and the offerings whose detail did not answer.
-export async function bindingsOf(offerings: readonly string[], keep: (b: Binding) => boolean): Promise<{ bindings: CanonicalPage['bindings']; unread: string[] }> {
-  const out: CanonicalPage['bindings'] = []; const unread: string[] = [];
+// The bindings of the offerings named, keep()-filtered; an offering whose detail did not answer adds none.
+export async function bindingsOf(offerings: readonly string[], keep: (b: Binding) => boolean): Promise<CanonicalPage['bindings']> {
+  const out: CanonicalPage['bindings'] = [];
   await Promise.all(offerings.map(async (o) => {
     const d = await cached(`canonical:off:${o}`, () => Promise.resolve().then(() => api.fleetEntityDetail('offering', o)).catch(() => null));
     const impl = d?.entity.implementation;
-    if (!impl || impl.unread) { unread.push(o); return; }
+    if (!impl || impl.unread) return;
     for (const b of impl.adapters) if (keep(b)) out.push({ offering: o, b });
   }));
   out.sort((x, y) => x.offering.localeCompare(y.offering) || (x.b.environment ?? '').localeCompare(y.b.environment ?? '') || (x.b.class ?? '').localeCompare(y.b.class ?? ''));
-  return { bindings: out, unread: unread.sort() };
+  return out;
 }
 
 // An interface's or an adapter's page by its name, key or (an adapter) its adapter key, the name an offering's binding
@@ -68,10 +65,10 @@ export function readCanonical(kind: 'interface' | 'adapter', name: string): Prom
     const e = d?.entity ?? r;
     const facts = e.canonical ?? {};
     const key = facts.adapter ?? '';
-    const { bindings, unread } = await bindingsOf(facts.offerings ?? [], (b) => kind === 'interface' || (!!key && b.adapter === key));
+    const bindings = await bindingsOf(facts.offerings ?? [], (b) => kind === 'interface' || (!!key && b.adapter === key));
     return {
       kind, n: e.label, key: e.key, v: facts.version ?? e.version ?? '', cat: e.category ?? '', fam: e.family ?? '', summary: e.summary ?? '', owner: e.owner ?? '', facts,
-      bindings, unread, asOf: d?.meta.asOf ?? l.meta?.asOf ?? '', partial: !d || unread.length > 0 || d.meta.completeness === 'partial',
+      bindings, asOf: d?.meta.asOf ?? l.meta?.asOf ?? '',
     };
   });
 }
@@ -85,8 +82,10 @@ export type AdapterChoice = { label: string; ref: string; version: string; conf?
 export const refVersion = (ref: string) => /:([^:@/]+)@sha256:/.exec(ref)?.[1] ?? '';
 // choicesOf (builder round 10 C21): one entry per adapter identity, its digest, labelled with its name and version, in
 // name then version order; a reference seen twice (a block and a binding of it) is one entry, and two versions of one
-// adapter are two entries that say which is which
-export function choicesOf(xs: readonly { name: string; ref: string; version?: string; conf?: string }[]): AdapterChoice[] {
+// adapter are two entries that say which is which.
+// R15-fields: the version order is the served one (order: newestFirst over POST /api/versions/order, pkg/semver), oldest
+// first; a version outside it (not semver) after every ordered one. Never a comparison made here.
+export function choicesOf(xs: readonly { name: string; ref: string; version?: string; conf?: string }[], order: readonly string[]): AdapterChoice[] {
   const digest = (r: string) => r.slice(r.indexOf('@sha256:') + 1) || r;
   const by = new Map<string, AdapterChoice>();
   for (const x of xs) {
@@ -94,7 +93,9 @@ export function choicesOf(xs: readonly { name: string; ref: string; version?: st
     if (!had || (!had.version && v)) by.set(k, { label: v ? `${x.name} ${v}` : x.name, ref: had?.ref ?? x.ref, version: v, ...(conf ? { conf } : {}) });
     else if (conf && !had.conf) had.conf = conf;
   }
-  return [...by.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  const at = (c: AdapterChoice) => { const i = order.indexOf(c.version); return i < 0 ? Infinity : -i; };
+  const name = (c: AdapterChoice) => (c.version ? c.label.slice(0, -c.version.length - 1) : c.label);
+  return [...by.values()].sort((a, b) => name(a).localeCompare(name(b)) || at(a) - at(b) || 0);
 }
 export function adapterChoices(iface: string): Promise<AdapterChoice[]> {
   return cached(`canonical:choices:${iface}`, async () => {
@@ -106,7 +107,8 @@ export function adapterChoices(iface: string): Promise<AdapterChoice[]> {
     for (const x of c?.bindings ?? []) if (x.b.ref && x.b.adapter) named.set(repo(x.b.ref), tail(x.b.adapter));
     for (const k of c?.facts.adapters ?? []) { const b = (l?.blocks ?? []).find((x) => x.name === tail(k)); if (b) xs.push({ name: named.get(repo(b.ref)) ?? tail(k), ref: b.ref }); }
     for (const x of c?.bindings ?? []) if (x.b.ref) xs.push({ name: named.get(repo(x.b.ref)) ?? x.b.ref, ref: x.b.ref, version: x.b.version, conf: x.b.conformance?.state });
-    return choicesOf(xs);
+    // an order Pacto could not read leaves the versions of one adapter in the order read, never one judged here
+    return choicesOf(xs, await newestFirst(xs.map((x) => x.version || refVersion(x.ref))).catch(() => []));
   }).catch(() => []);
 }
 
@@ -120,6 +122,9 @@ export async function interfaceStart(n: string): Promise<{ ref: string; adapters
     const ref = d?.entity.implementation?.interface.ref ?? '';
     if (ref.includes('@sha256:')) return { ref, adapters: await adapterChoices(n) };
   }
+  // R10-06 (RC64): an interface no offering implements yet is still published: its own block, pinned by digest
+  const b = (await api.blockList({ kind: 'interface' }).catch(() => null))?.blocks?.find((x) => x.name === n);
+  if (b?.ref?.includes('@sha256:')) return { ref: b.ref.startsWith('oci://') ? b.ref : `oci://${b.ref}`, adapters: await adapterChoices(n) };
   return null;
 }
 
@@ -188,5 +193,6 @@ export function providedBy(impl: Pick<Implementation, 'adapters'>): Provided[] {
 // confWords: a binding's conformance in plain words, never the kit's own (builder round 10 C26: "render or live leg failed")
 // choiceWord (cold test 15 C14, r14 C17): an adapter option in the dropdown says whether it is proven, in the How it is built
 // row's words, so a non-conformant one is never offered as if it were fine
-export const choiceWord = (c: Pick<AdapterChoice, 'label' | 'conf'>): string => `${c.label} · ${({ conformant: 'proven', notConformant: 'not proven: its test failed' } as Record<string, string>)[c.conf ?? ''] ?? 'not proven yet'}`;
-export const confWords = (s?: string): string => ({ conformant: 'Proven to provide the interface', notConformant: 'Not proven: its conformance test failed' } as Record<string, string>)[s ?? ''] ?? 'Not proven yet: Pacto reads no conformance proof for it';
+// (pkg/facts States conformance.choice, conformance.row, RC06)
+export const choiceWord = (c: Pick<AdapterChoice, 'label' | 'conf'>): string => `${c.label} · ${wordOf('conformance.choice', c.conf)}`;
+export const confWords = (s?: string): string => wordOf('conformance.row', s);

@@ -17,7 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
-func newFleetAffectedCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
+func newFleetAffectedCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "affected <query>",
 		Short: "List the revisions a vulnerability or a package range affects",
@@ -25,7 +25,8 @@ func newFleetAffectedCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			"or a package range (name@range or a pkg: purl, matched against signed SBOMs), with where each runs, its owner " +
 			"and the services that depend on it. A revision a VEX statement clears reads notAffected; one with no SBOM, " +
 			"no scan, a stale scan or unsigned evidence reads unknown with its reason, never clear. Affected first, " +
-			"running first, then severity.",
+			"running first, then severity. Each revision names what the vulnerability gate of each Stage of its service " +
+			"says of it, read with your cluster credentials.",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: noCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -50,6 +51,7 @@ func newFleetAffectedCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			clusterAffectedGates(cmd, d).Judge(&res)
 			if v.GetString(outputFormatKey) == "json" {
 				return printJSON(cmd, p.answer(res, offset+len(res.Items), res.NextOffset != nil))
 			}
@@ -68,13 +70,16 @@ func newFleetAffectedCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 // prints a clear headline: unknown rows are counted and listed.
 func printAffected(w io.Writer, res fleet.AffectedAnswer) {
 	_, _ = fmt.Fprintln(w, affectedSummaryLine(res))
+	if res.GatesUnread != "" {
+		_, _ = fmt.Fprintln(w, res.GatesUnread)
+	}
 	if len(res.Items) == 0 {
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "SERVICE\tVERSION\tSTATUS\tRUNS IN\tOWNER\tCONSUMERS")
+	_, _ = fmt.Fprintln(tw, "SERVICE\tVERSION\tSTATUS\tGATES\tRUNS IN\tOWNER\tCONSUMERS")
 	for _, it := range res.Items {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d\n", it.Service, orDash(it.Revision.Version), affectedStatusText(it), affectedRunsIn(it), orDash(it.Owner), it.Consumers.Total)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d\n", it.Service, orDash(it.Revision.Version), affectedStatusText(it), affectedGatesText(it), affectedRunsIn(it), orDash(it.Owner), it.Consumers.Total)
 	}
 	_ = tw.Flush()
 	if len(res.Items) < res.Total {
@@ -140,4 +145,18 @@ func affectedRunsIn(it fleet.AffectedItem) string {
 		return fmt.Sprintf("%s +%d", it.RunsIn[0].Target, it.RunsInTotal-1)
 	}
 	return string(it.RunsIn[0].Target)
+}
+
+// affectedGatesText is what each vulnerability gate says of an item, "into
+// production: Fail (VulnerabilityBlocksPromotion)", "-" when none.
+func affectedGatesText(it fleet.AffectedItem) string {
+	var out []string
+	for _, g := range it.Gates {
+		x := "into " + g.Environment + ": " + g.Result
+		if g.Code != "" {
+			x += " (" + g.Code + ")"
+		}
+		out = append(out, x)
+	}
+	return orDash(strings.Join(out, ", "))
 }

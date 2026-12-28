@@ -6,14 +6,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"net/url"
 	"os"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 )
@@ -105,7 +110,7 @@ func TestAuditFiltersPagesAndCounts(t *testing.T) {
 	if p.Total != 2 || len(p.Buckets) == 0 {
 		t.Fatalf("time page = %+v", p)
 	}
-	for _, q := range []string{"?since=yesterday", "?until=never", "?cursor=!!"} {
+	for _, q := range []string{"?since=yesterday", "?until=never", "?cursor=!!", "?did=waved"} {
 		if code, _ := fetch(t, statsServer(t, opts), "/api/audit"+q); code != http.StatusUnprocessableEntity {
 			t.Fatalf("%s = %d, want 422", q, code)
 		}
@@ -138,14 +143,15 @@ func TestAuditRestrictedViewerSeesNoHiddenService(t *testing.T) {
 
 // TestAuditReadsTheShowingScope is U37: the Audit log and its export read
 // the one scope every page reads, so a team's log leaves out the events of
-// other teams' services (an object that is no service, the postgresql
-// offering, stays), and a scope that cannot be resolved keeps the whole log.
+// other teams' services, and a scope that cannot be resolved keeps the whole
+// log. R9-01: an object that is no service (the postgresql offering) belongs
+// to no team, so a team's log counts only its services, as its page does.
 func TestAuditReadsTheShowingScope(t *testing.T) {
 	opts := Options{Audit: auditReader(t), Fleet: fleetOf(statsFleetQuery(t, false))}
-	if p := auditPage(t, opts, "?scope=teams&teams=team:t"); p.Total != 3 {
+	if p := auditPage(t, opts, "?scope=teams&teams=team:t"); p.Total != 2 || slices.ContainsFunc(p.Events, func(e auditlog.Event) bool { return e.Object == "postgresql" }) {
 		t.Fatalf("team t's log = %+v", p)
 	}
-	if p := auditPage(t, opts, "?scope=teams&teams=team:nobody"); p.Total != 1 || p.Events[0].Object != "postgresql" || p.Hidden != 0 {
+	if p := auditPage(t, opts, "?scope=teams&teams=team:nobody"); p.Total != 0 || p.Hidden != 0 {
 		t.Fatalf("a team with no service = %+v", p)
 	}
 	if p := auditPage(t, opts, "?scope=me"); p.Total != 3 {
@@ -244,5 +250,86 @@ func TestAuditVerifyAgain(t *testing.T) {
 	}
 	if code, _ := fetch(t, statsServer(t, Options{Audit: auditReader(t)}), "/api/audit/verify"); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
 		t.Fatalf("verify without a checker = %d", code)
+	}
+}
+
+// TestAuditEventsFactIsThePageCount: the fact audit.events and its parts
+// audit.events.<group> (Live.AuditEvents) count the events the page counts for
+// the same filters, and the parts, asked in one request with it, add up to it;
+// filters the log refuses are a refusal.
+func TestAuditEventsFactIsThePageCount(t *testing.T) {
+	opts := Options{Audit: auditReader(t), Fleet: fleetOf(statsFleetQuery(t, false))}
+	srv := statsServer(t, opts)
+	facts1 := func(keys []string, object string) (int, map[string]facts.Fact) {
+		t.Helper()
+		code, raw := fetch(t, srv, "/api/facts?keys="+strings.Join(keys, ",")+"&object="+url.QueryEscape(object))
+		var a facts.Answer
+		out := map[string]facts.Fact{}
+		if code == http.StatusOK {
+			if err := json.Unmarshal([]byte(raw), &a); err != nil || len(a.Facts) != len(keys) {
+				t.Fatalf("%v %q: %s", keys, object, raw)
+			}
+			for _, f := range a.Facts {
+				out[f.Key] = f
+			}
+		}
+		return code, out
+	}
+	fact := func(key, object string) (int, facts.Fact) {
+		code, m := facts1([]string{key}, object)
+		return code, m[key]
+	}
+	keys := []string{"audit.events"}
+	for _, g := range auditlog.Groups {
+		keys = append(keys, "audit.events."+g)
+	}
+	for _, q := range []string{"", "object=orders,postgresql", "scope=teams&teams=team:t", "action=published&since=" + ago(25).Format(time.RFC3339)} {
+		want := auditPage(t, opts, "?"+q).Total
+		_, m := facts1(keys, q)
+		if f := m["audit.events"]; !f.Known || f.Total != want {
+			t.Errorf("%q: audit.events %+v, the page counts %d", q, f, want)
+		}
+		sum := 0
+		for _, g := range auditlog.Groups {
+			sum += m["audit.events."+g].Total
+		}
+		if sum != want || m["audit.events."+auditlog.GroupApproved].Total != 0 {
+			t.Errorf("%q: the groups add up to %d over %d", q, sum, want)
+		}
+	}
+	for _, bad := range []string{"since=yesterday", "nosuch=1", "%zz"} {
+		if code, _ := fact("audit.events", bad); code != http.StatusUnprocessableEntity {
+			t.Errorf("%q answered %d, want 422", bad, code)
+		}
+	}
+	if code, _ := fact("audit.events", "scope=teams&teams=bad"); code < 400 {
+		t.Errorf("a scope the fleet refuses answered %d", code)
+	}
+}
+
+func TestAuditKnownNeedsARegistryRead(t *testing.T) {
+	regs := []auditlog.RegistryState{{Registry: "a", State: auditlog.RegistryRead}, {Registry: "b", State: auditlog.RegistryUnknown}}
+	for named, want := range map[string]bool{"": true, "a": true, "b": false, "c": true} {
+		if got := auditKnown(regs, strings.Fields(named)); got != want {
+			t.Errorf("named %q: known %v, want %v", named, got, want)
+		}
+	}
+}
+
+// TestAuditDidServesEveryVerb (RC33): the did filter's values are the verbs
+// the Audit log answers (auditlog.Verbs), each one, so the client's question
+// is typed from them and never keeps a table of action ids; the facts read of
+// a figure refuses an unknown verb as the page does.
+func TestAuditDidServesEveryVerb(t *testing.T) {
+	f, _ := reflect.TypeFor[AuditFilterParams]().FieldByName("Did")
+	if got, want := strings.Split(f.Tag.Get("enum"), ","), slices.Sorted(maps.Keys(auditlog.Verbs)); !slices.Equal(got, want) {
+		t.Fatalf("did enum %v, want the verbs %v", got, want)
+	}
+	in, err := auditParams("did=approved,froze")
+	if err != nil || !slices.Equal(in.Did, []string{"approved", "froze"}) {
+		t.Fatalf("auditParams did = %v, %v", in.Did, err)
+	}
+	if _, err := (AuditFilterParams{Did: []string{"waved"}}).filter(); err == nil {
+		t.Fatal("an unknown verb filters")
 	}
 }

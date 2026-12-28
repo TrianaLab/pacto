@@ -267,8 +267,15 @@ func TestKernelContractEdit(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, block.ProducersFile), observedProducer("postgresql", "acme/cnpg"), 0o600)
 	ie.pushDir(t, ie.host+"/acme/postgresql", "16.1.0", dir, ie.vendor)
 	offering := block.Change{Kind: block.KindOffering, Registry: ie.host + "/acme", Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"service.summary": "Card payments", "service.owner.team": "team-billing"}}}
-	if p := ie.plan(t, ie.ctx(t), offering); len(p.Files) < 2 || !strings.Contains(string(p.Declarations), "summary: Card payments") {
+	p = ie.plan(t, ie.ctx(t), offering)
+	if len(p.Files) < 2 || !strings.Contains(string(p.Declarations), "summary: Card payments") {
 		t.Fatalf("offering: %v\n%s", slices.Collect(maps.Keys(p.Files)), p.Declarations)
+	}
+	// its publish is the next version, never refused as a lifecycle change
+	// that asks for an --action (unified audit R12-34)
+	p.Kind, p.Change = offering.Kind, offering
+	if r, err := ie.svc.BlockKernel().Publish(ie.ctx(t), p, block.Approval{}); err != nil || r.Version != "16.2.0" {
+		t.Fatalf("offering publish: %+v %v", r, err)
 	}
 	for _, kind := range []block.Kind{block.KindGoldenPath} {
 		c := block.Change{Kind: kind, Registry: e.host + "/acme", Name: "stripe", Edit: &block.Edit{Set: map[string]any{"service.summary": "Card payments", "service.owner.team": "team-billing"}}}
@@ -276,8 +283,9 @@ func TestKernelContractEdit(t *testing.T) {
 		if err != nil || !strings.Contains(string(p.Declarations), "summary: Card payments") || !strings.Contains(string(p.Declarations), "team: team-billing") || p.IntentDigest == "" {
 			t.Fatalf("%s: %s %v", kind, p.Declarations, err)
 		}
-		if _, err := k.Publish(ctx, p, block.Approval{}); refusalOf(t, err).Code != refusal.ArgumentInvalid {
-			t.Fatalf("%s: %v", kind, err)
+		// a summary and owner edit publishes the next version (unified audit R12-34)
+		if r, err := k.Publish(ctx, p, block.Approval{}); err != nil || r.Version == "" {
+			t.Fatalf("%s: %+v %v", kind, r, err)
 		}
 		c.Edit.Set = map[string]any{"service.lifecycle.deprecated": "2026-12-03"}
 		if _, err := k.PlanChange(ctx, c); refusalOf(t, err).Code != refusal.ArgumentInvalid {
@@ -306,11 +314,11 @@ func TestKernelAcceptEdit(t *testing.T) {
 		t.Fatal("an unpublished service planned")
 	}
 	p.IntentDigest = "sha256:00"
-	if _, err := k.Publish(ctx, p, block.Approval{Agent: true}); refusalOf(t, err).Code != refusal.PlanStale {
+	if _, err := k.Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "dana"}); refusalOf(t, err).Code != refusal.PlanStale {
 		t.Fatal(err)
 	}
 	// The engine holds the same line when the planner is called past the kernel.
-	if _, err := (servicePlanner{e.svc}).Publish(ctx, p, block.Approval{Agent: true}); refusalOf(t, err).Code != refusal.PlanStale {
+	if _, err := (servicePlanner{e.svc}).Publish(ctx, p, block.Approval{Agent: true, OnBehalfOf: "dana"}); refusalOf(t, err).Code != refusal.PlanStale {
 		t.Fatal(err)
 	}
 }
@@ -357,9 +365,9 @@ func wrapChange(replicas any) block.Change {
 }
 
 // objectsWrapChange wraps the shop/web Deployment exposing its replicas
-// (1 to 5).
+// (1 to 5), owned by team platform (a first version names its owner).
 func objectsWrapChange(replicas any) block.Change {
-	return block.Change{Kind: block.KindOffering, Start: &block.Start{Wrap: &block.WrapSource{Kind: "objects", Name: "web", Namespace: "shop",
+	return block.Change{Kind: block.KindOffering, Owner: "platform", Start: &block.Start{Wrap: &block.WrapSource{Kind: "objects", Name: "web", Namespace: "shop",
 		Objects: []map[string]any{{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": map[string]any{"name": "web"}, "spec": map[string]any{"replicas": replicas}}},
 		Choices: []block.WrapChoice{{Path: "deployment-web.spec.replicas", Tier: "tunable", Minimum: ptr(1.0), Maximum: ptr(5.0)}}}}}
 }
@@ -988,6 +996,18 @@ func TestServiceScratchStartFromFolder(t *testing.T) {
 	if _, err := k.PlanChange(t.Context(), c); err == nil {
 		t.Fatal("a file planned as a folder")
 	}
+	// R7-33: a folder that is not there is refused, never scaffolded silently
+	c.Start.Scratch.Dir = dir + "/missing"
+	if _, err := k.PlanChange(t.Context(), c); refusalOf(t, err).Code != refusal.ArgumentInvalid || !strings.Contains(refusalOf(t, err).Message, "no folder") {
+		t.Fatalf("a missing folder: %v", err)
+	}
+	// a folder init cannot read (an organization catalog that is not pinned) is refused on the folder's path
+	bad := NewService(nil, nil)
+	bad.ExternalCatalogRef = "not a ref"
+	c.Start.Scratch.Dir = dir
+	if _, err := bad.BlockKernel().PlanChange(t.Context(), c); refusalOf(t, err).Code != refusal.ArgumentInvalid || refusalOf(t, err).Path != "start.scratch.dir" {
+		t.Fatalf("an unreadable init: %v", err)
+	}
 }
 
 // TestBlockRegistryListRefusesWhatItCannotRead: a listing with no registry
@@ -1004,5 +1024,26 @@ func TestBlockRegistryListRefusesWhatItCannotRead(t *testing.T) {
 	}
 	if _, err := k.List(t.Context(), block.ListQuery{Registry: "127.0.0.1:1/acme"}); refusalOf(t, err).Code != refusal.RegistryUnreadable {
 		t.Fatalf("an unreachable registry: %v", err)
+	}
+}
+
+// TestStartNamesWhatItReads (R15-forms, the builder): a start that adopts a
+// workload or claims an external system names it, so the plan refuses an
+// empty workload or identity as a missing parameter at that start's field,
+// whitespace included: the builder shows the kernel's refusal at the field.
+func TestStartNamesWhatItReads(t *testing.T) {
+	e := newDeclareEnv(t)
+	k := e.svc.BlockKernel()
+	for _, w := range []string{"", "  "} {
+		_, err := k.PlanChange(kernelCtx(t.Context(), claimBase(e)), block.Change{Kind: block.KindService, Name: "shop", Registry: e.host + "/acme", Start: &block.Start{Workload: &w}})
+		if r := refusalOf(t, err); r.Code != refusal.ParameterRequired || r.Path != "start.workload" {
+			t.Fatalf("workload %q: %+v", w, r)
+		}
+	}
+	c := claimChange(e)
+	c.Start.External.Identity = " "
+	_, err := k.PlanChange(kernelCtx(t.Context(), claimBase(e)), c)
+	if r := refusalOf(t, err); r.Code != refusal.ParameterRequired || r.Path != "start.external.identity" {
+		t.Fatalf("identity: %+v", r)
 	}
 }

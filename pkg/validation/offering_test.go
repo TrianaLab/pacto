@@ -142,7 +142,7 @@ func TestContractTierInBaseValuesAppliesEverywhere(t *testing.T) {
 func TestBaseValuesOnOfferingGetParameterCode(t *testing.T) {
 	c, fsys := offeringConsumer(map[string]any{"class": "small", "storageGB": 5}, "{}\n", "{}\n")
 	_, refs := runOffering(t, c, fsys, pg())
-	if codes(refs) != string(finding.CodeParameterOutOfRange) || refs.Errors[0].Path != "configurations[0].values" ||
+	if codes(refs) != string(finding.CodeParameterOutOfRange) || refs.Errors[0].Path != "configurations[0].values" || refs.Errors[0].Field != "storageGB" ||
 		!strings.HasPrefix(refs.Errors[0].Message, "configuration database: storageGB is outside the parameters") {
 		t.Fatalf("got %+v", refs.Errors)
 	}
@@ -407,7 +407,11 @@ func TestEveryParameterErrorHasNext(t *testing.T) {
 
 func TestSchemaBoundAndOwnerFallbacks(t *testing.T) {
 	doc := map[string]any{"properties": map[string]any{"a": map[string]any{"const": "x", "exclusiveMinimum": 1.0, "exclusiveMaximum": 9.0, "multipleOf": 2.0, "minLength": 1.0, "maxLength": 3.0}}}
-	if got := schemaBound(doc, []string{"a"}); got != "equal to x, > 1, < 9, a multiple of 2, at least 1 characters long, at most 3 characters long" {
+	if got := schemaBound(doc, []string{"a"}); got != "equal to x, > 1, < 9, a multiple of 2, at least 1 character long, at most 3 characters long" {
+		t.Fatalf("got %q", got)
+	}
+	// a count bound Pacto cannot read as a whole number keeps its value beside the noun
+	if got := schemaBound(map[string]any{"properties": map[string]any{"a": map[string]any{"minItems": "two"}}}, []string{"a"}); got != "with at least two items" {
 		t.Fatalf("got %q", got)
 	}
 	r := ResolvedConfigRef{Offering: &contract.Contract{Service: contract.Service{Name: "pg"}}}

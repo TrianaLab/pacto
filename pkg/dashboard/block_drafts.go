@@ -6,7 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
-	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -87,16 +88,19 @@ func publishChecked(r *http.Request, w BlockWriter, subject *DeclareWorkload, p 
 // BlockDraftView is one pending agent draft.
 type BlockDraftView struct {
 	ID             string         `json:"id" doc:"The draft's id"`
-	Kind           string         `json:"kind" doc:"The block's kind"`
+	Kind           string         `json:"kind" doc:"The kind of object the draft makes: service for a new service started from a golden path (the kernel plans it as kind golden-path, start golden_path)"`
+	Origin         string         `json:"origin,omitempty" doc:"For a new service started from a golden path: the golden path's name"`
 	Name           string         `json:"name,omitempty" doc:"The block's name"`
 	Author         string         `json:"author" doc:"Who planned the draft, as the server knew them"`
 	AuthorSource   string         `json:"authorSource" enum:"reviewed,token,local" doc:"How the server knew the author: reviewed by the apiserver, a verified token subject or the local user"`
 	ActorClass     string         `json:"actorClass" doc:"agent for an agent's draft, person for a person's ask (POST /api/block/drafts/ask); unsigned and never applied either way"`
+	OnBehalfOf     string         `json:"onBehalfOf,omitempty" doc:"For an agent's draft: the person the agent wrote it for, as it named them (asserted, never verified). Every list names the draft under them, never under the agent alone"`
 	IntentDigest   string         `json:"intentDigest" doc:"The plan's intent digest: publishing plans the change again and refuses one that moved"`
 	BaseDigest     string         `json:"baseDigest,omitempty" doc:"The head of the block's repository the draft was planned on, absent for a new block: its review diffs against this revision, and a draft whose block moved since is refused as stale"`
 	Fields         []string       `json:"fields,omitempty" doc:"The fields the draft changes, by dotted path, sorted: what its title says it changes"`
 	Set            map[string]any `json:"set,omitempty" doc:"The values the draft sets, by dotted path: what a page reopening the change starts from, so its dialog shows the pending values"`
 	NotPublishable string         `json:"notPublishable,omitempty" doc:"Why you may not publish this draft, in words: you planned it yourself, or you may not publish this block. Absent when you may, or when this dashboard publishes nothing"`
+	Owner          string         `json:"owner,omitempty" doc:"The team that owns the object the draft changes: the owner the change names, else the published service's team, else platform for every platform kind. Absent for a service Pacto reads no owner of. Every Review and publish and Withdraw asks the one permission check of this owner"`
 	Joined         string         `json:"joined,omitempty" doc:"On an ask: the id of your open draft on the same block this change joined, which now holds both changes (the same id on a store that replaces a draft in place; else that draft is closed and this one holds both)"`
 	CreatedAt      time.Time      `json:"createdAt"`
 	ExpiresAt      time.Time      `json:"expiresAt" doc:"After it the draft is no longer pending"`
@@ -144,9 +148,70 @@ type BlockDraftClosed struct {
 type blockDraftClosedOutput struct{ Body BlockDraftClosed }
 
 func draftView(d blockdraft.Draft) BlockDraftView {
-	return BlockDraftView{ID: d.ID, Kind: string(d.Kind), Name: d.Name, Author: d.Author, AuthorSource: d.AuthorSource, ActorClass: d.ActorClass,
-		IntentDigest: d.IntentDigest, BaseDigest: d.BaseDigest, Fields: changedFields(d.Change), Set: setOf(d.Change), CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt}
+	c := d.Change
+	c.Kind = d.Kind
+	kind, origin := objectOf(c)
+	return BlockDraftView{ID: d.ID, Kind: string(kind), Origin: origin, Name: d.Name, Author: d.Author, AuthorSource: d.AuthorSource, ActorClass: d.ActorClass, OnBehalfOf: blockdraft.For(d),
+		IntentDigest: d.IntentDigest, BaseDigest: d.BaseDigest, Fields: changedFields(d.Change), Set: setOf(d.Change), CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt,
+		Owner: draftOwner(c, kind)}
 }
+
+// draftOwner is the team that reviews and publishes change c of kind: for a
+// service (a new one from a golden path included) the owner the change names,
+// a published service's read from the fleet first (draftOwnerOf), "" until
+// then; for every platform kind team platform, whatever team the change names
+// as the block's own owner (an offering team storage runs is still published
+// by the platform, cold test 12 B8), so the owner a Review and publish asks
+// the permission of is the team the publish check lets publish it.
+func draftOwner(c block.Change, kind block.Kind) string {
+	if kind != block.KindService {
+		return "platform"
+	}
+	return contract.TeamName(c.Owner)
+}
+
+// draftOwnerOf is draftOwner with a published service's declared owner
+// (owners, serviceOwners) first, so the owner a caller names never reroutes
+// an edit of a service to another team's Review.
+func draftOwnerOf(c block.Change, owners map[string]string) string {
+	kind, _ := objectOf(c)
+	if o := owners[c.Name]; kind == block.KindService && o != "" {
+		return contract.TeamName(o)
+	}
+	return draftOwner(c, kind)
+}
+
+// mayDraft refuses the caller verb on draft change c by the one rule
+// (facts.MayOf), on the owner read from the fleet (draftOwnerOf): an ask
+// (verb edit) from anyone but a view-only person, who may only ask for
+// access; a withdraw (verb remove) from the draft's author, a caller who
+// may change what the owner owns or, on a block whose owner Pacto does not
+// read, any person who is not view-only.
+func (s *Server) mayDraft(ctx context.Context, c block.Change, verb, author string) error {
+	if author != "" && author == s.draftPerson(ctx) {
+		return nil
+	}
+	owner := draftOwnerOf(c, s.serviceOwners(ctx))
+	if caller := s.factCaller(ctx); caller != nil {
+		may := facts.MayOf(*caller, owner, verb)
+		switch {
+		case may.Allowed, verb == "edit" && may.Ask != "access-request", may.Why == "noowner" && !caller.Agent:
+			return nil
+		}
+	}
+	return refusal.New(refusal.NotAllowed, "draft", "you may not "+verb+" a draft of "+string(c.Kind)+" "+c.Name+": "+cmp.Or(owner, "its owner")+" reviews it")
+}
+
+// kindOwners is draftOwner's answer for a change of each registered block
+// kind that names no owner of its own: the one owner-by-kind rule, served on
+// the session so the dashboard keeps no kind list of its own.
+var kindOwners = sync.OnceValue(func() map[string]string {
+	out := map[string]string{}
+	for _, k := range block.Kinds() {
+		out[string(k.Kind)] = draftOwner(block.Change{}, k.Kind)
+	}
+	return out
+})
 
 // setOf is the values change c sets by dotted path, nil when it sets none.
 func setOf(c block.Change) map[string]any {
@@ -195,6 +260,11 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 		Description: "Withdraws a pending draft in your view, so nobody publishes it.",
 	}, func(ctx context.Context, in *blockDraftWithdrawInput) (*blockDraftClosedOutput, error) {
 		d, err := s.visibleDraft(ctx, st, in.Body.ID)
+		if err == nil {
+			c := d.Change
+			c.Kind = d.Kind
+			err = s.mayDraft(ctx, c, "remove", d.Author)
+		}
 		if err == nil {
 			err = st.Close(ctx, d.ID, blockdraft.StateWithdrawn, s.draftPerson(ctx), "")
 		}
@@ -313,6 +383,9 @@ func (s *Server) askPlan(ctx context.Context, list BlockDrafts, in BlockChangeIn
 	if !visible(blockdraft.Draft{Change: c}) {
 		return c, block.Plan{}, nil, blockError(refusal.New(refusal.NotAllowed, "name", "your view of the fleet does not hold "+string(c.Kind)+" "+c.Name))
 	}
+	if err := s.mayDraft(ctx, c, "edit", ""); err != nil {
+		return c, block.Plan{}, nil, blockError(err)
+	}
 	all, err := list.List(ctx)
 	if err != nil {
 		return c, block.Plan{}, nil, blockError(err)
@@ -344,9 +417,7 @@ func (s *Server) draftAuthor(ctx context.Context) (src, class string) {
 	if st0.User == "" {
 		src = "local"
 	}
-	// ponytail: the agent rule the frontend's actorOf reads; the delivery
-	// classification is the stricter source when it is served
-	if strings.HasPrefix(st0.User, "system:serviceaccount:") || slices.Contains(st0.Groups, "pacto:agents") {
+	if s.agentCaller(ctx, st0) {
 		class = "agent"
 	}
 	return src, class
@@ -372,7 +443,14 @@ func (s *Server) draftBase(ctx context.Context, d blockdraft.Draft, p block.Plan
 // revision; one that removes a block, or changes an
 // installation's own document, says what it changes otherwise (changed).
 func (s *Server) planBase(ctx context.Context, c block.Change, p block.Plan, out *BlockPlan) error {
-	if (c.Action != "" && c.Action != block.ActionEdit) || slices.Contains(block.WholeDocumentKinds, p.Kind) {
+	if c.Action != "" && c.Action != block.ActionEdit && c.Action != block.ActionCreate {
+		return nil
+	}
+	// audit r3 W02 (RC46): a whole document (the platform map, a gate, settings) diffs against its
+	// published document too, so a draft that adds an environment or a gate never reads "changes nothing"
+	if slices.Contains(block.WholeDocumentKinds, p.Kind) {
+		out.Base = s.wholeBase(ctx, p.Kind, cmp.Or(p.Name, c.Name))
+		out.Changes = block.FieldChanges(string(p.Kind), []byte(out.Base), []byte(out.Declarations))
 		return nil
 	}
 	// a new block, started or planned on no published revision (audit r2 V05, RC47: a plan with no
@@ -399,6 +477,26 @@ func (s *Server) planBase(ctx context.Context, c block.Change, p block.Plan, out
 		}
 	}
 	return nil
+}
+
+// wholeBase is the published document of whole-document kind k named name,
+// redacted, "" when none is published (every field the draft sets is new).
+// ponytail: one page of the kind (the kernel's most), newest first; a
+// document past it diffs as new.
+func (s *Server) wholeBase(ctx context.Context, k block.Kind, name string) string {
+	if s.opts.Blocks == nil {
+		return ""
+	}
+	l, err := s.opts.Blocks.List(ctx, block.ListQuery{Kind: k, State: block.StateBuilt, Limit: 100})
+	if err != nil {
+		return ""
+	}
+	for _, b := range l.Blocks {
+		if b.Name == name {
+			return block.RedactSecrets(string(b.Declarations()))
+		}
+	}
+	return ""
 }
 
 // mayPublishDraft refuses a person who may not publish draft d, the one
@@ -467,7 +565,7 @@ func (s *Server) blockDrafts(ctx context.Context, st BlockDrafts, in *blockDraft
 		}
 	}
 	limit, _ := fleet.PageSize(in.PageSize) // the schema bounds it
-	asOf := time.Now().UTC()
+	asOf := s.now().UTC()
 	all, err := st.List(ctx)
 	if err != nil {
 		return nil, blockError(err)
@@ -482,8 +580,17 @@ func (s *Server) blockDrafts(ctx context.Context, st BlockDrafts, in *blockDraft
 		}
 	}
 	page, next := blockdraft.Page(seen, after, limit)
+	var owners map[string]string
 	for _, d := range page {
 		v := draftView(d)
+		if v.Kind == string(block.KindService) {
+			if owners == nil {
+				owners = s.serviceOwners(ctx)
+			}
+			c := d.Change
+			c.Kind = d.Kind
+			v.Owner = draftOwnerOf(c, owners)
+		}
 		if s.opts.BlockWrites != nil {
 			v.NotPublishable = notPublishable(s.mayPublishDraft(ctx, d))
 		}

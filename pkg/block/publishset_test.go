@@ -55,7 +55,8 @@ func stepStatus(steps []PublishStep) (out []string) {
 }
 
 // TestPublishSetResumes: a set resumed at the failed step skips the steps
-// before it, and a step that writes nothing fails with no code.
+// before it, and a step that writes nothing for no refusal fails with
+// CallFailed: a failed step always names its code (R15-fields).
 func TestPublishSetResumes(t *testing.T) {
 	plans := []Plan{{Kind: KindStage, Name: "web-prod"}, {Kind: KindService, Name: "gateway"}, {Kind: KindService, Change: Change{Name: "checkout"}},
 		{Kind: "custom", Name: "x"}, {Kind: KindOffering, Name: "postgresql"}, {Kind: KindLadder, Name: "web"}, {Kind: KindPolicy, Name: "p"}}
@@ -76,7 +77,7 @@ func TestPublishSetResumes(t *testing.T) {
 		}
 		return Ref{}, errors.New("no write")
 	})
-	if !slices.Equal(seen, []string{"checkout"}) || steps[3].Code != "" || steps[4].Status != StepSkipped {
+	if !slices.Equal(seen, []string{"checkout"}) || steps[3].Code != refusal.CallFailed || steps[4].Status != StepSkipped {
 		t.Fatalf("%v %+v", seen, steps)
 	}
 	seen = nil

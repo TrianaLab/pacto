@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -36,9 +37,13 @@ func open(t *testing.T, wrap func(http.Handler) http.Handler) (*Store, *time.Tim
 	return s, &now
 }
 
+// drafts counts the drafts draft made, so each has an intent of its own: a
+// draft of the same intent repeats a pending one (TestOneActionIsOneDraft).
+var drafts atomic.Int64
+
 func draft(author string) blockdraft.Draft {
 	return blockdraft.Draft{Kind: block.KindService, Name: "invoices", Change: block.Change{Kind: block.KindService, Name: "invoices", Owner: "team-a"},
-		IntentDigest: "sha256:abc", Author: author, AuthorSource: "reviewed", ActorClass: "agent"}
+		IntentDigest: "sha256:abc" + strconv.FormatInt(drafts.Add(1), 10), Author: author, AuthorSource: "reviewed", ActorClass: "agent"}
 }
 
 func code(err error) refusal.Code {
@@ -162,15 +167,7 @@ func TestDraftMalformedAndErrors(t *testing.T) {
 	if err := ocireferrer.PushWriteOnce(ctx, s.repo, art, draftPrefix+"9999999999-x"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.List(ctx); err == nil || !strings.Contains(err.Error(), "malformed") {
-		t.Fatalf("a malformed draft = %v", err)
-	}
-	if _, err := s.Get(ctx, "9999999999-x"); err == nil {
-		t.Fatal("a malformed draft was read")
-	}
-	if _, err := s.Replace(ctx, "9999999999-x", draft("a")); err == nil {
-		t.Fatal("a malformed draft was replaced")
-	}
+	checkMalformedDraft(t, s, "9999999999-x")
 	s.keep(scan{}) // forget good, read by the listing
 	failManifest = true
 	if _, err := s.Get(ctx, good.ID); err == nil {
@@ -181,6 +178,26 @@ func TestDraftMalformedAndErrors(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s with a failing registry = %v", name, err)
 		}
+	}
+}
+
+// checkMalformedDraft: a draft tag id whose payload names another id fails
+// the listing, a read, a put (which reads every pending draft to find a
+// repeat) and a replace.
+func checkMalformedDraft(t *testing.T, s *Store, id string) {
+	t.Helper()
+	ctx := t.Context()
+	if _, err := s.List(ctx); err == nil || !strings.Contains(err.Error(), "malformed") {
+		t.Fatalf("a malformed draft = %v", err)
+	}
+	if _, err := s.Get(ctx, id); err == nil {
+		t.Fatal("a malformed draft was read")
+	}
+	if _, err := s.Put(ctx, draft("b")); err == nil || !strings.Contains(err.Error(), "malformed") {
+		t.Fatalf("a put over a malformed pending draft = %v", err)
+	}
+	if _, err := s.Replace(ctx, id, draft("a")); err == nil {
+		t.Fatal("a malformed draft was replaced")
 	}
 }
 
@@ -248,6 +265,9 @@ func TestDraftCollected(t *testing.T) {
 	a, _ := s.Put(ctx, draft("bot"))
 	if err := s.Close(ctx, a.ID, blockdraft.StateWithdrawn, "bot", ""); err != nil {
 		t.Fatal(err)
+	}
+	if tags := tagsOf(t, s); slices.ContainsFunc(tags, func(tag string) bool { return strings.HasPrefix(tag, draftPrefix+a.ID) }) {
+		t.Fatalf("a withdrawn draft leaves its tags: %v", tags)
 	}
 	b, _ := s.Put(ctx, draft("bot2"))
 	if tags := tagsOf(t, s); slices.Contains(tags, draftPrefix+a.ID) || slices.Contains(tags, draftPrefix+a.ID+closedSuffix) || !slices.Contains(tags, draftPrefix+b.ID) {
@@ -370,6 +390,13 @@ func TestDraftWriteFailures(t *testing.T) {
 	if _, err := s.Replace(ctx, id, draft("bot")); err == nil {
 		t.Fatal("a replace whose revision failed stored")
 	}
+	failPut = draftPrefix + id + closedSuffix
+	if err := s.Close(ctx, id, blockdraft.StateWithdrawn, "bot", ""); err == nil {
+		t.Fatal("a close whose closure failed closed")
+	}
+	if _, err := s.Get(ctx, id); err != nil {
+		t.Fatalf("a draft whose close failed is no longer pending: %v", err)
+	}
 }
 
 func l1(t *testing.T, s *Store) blockdraft.Draft {
@@ -448,7 +475,7 @@ func TestDraftReplaceKeepsItsID(t *testing.T) {
 }
 
 // checkReplaceRefused: an oversized replace and a replace of a closed draft
-// are refused, and the closed draft's revision tags count as gone.
+// are refused, and the closure deletes the closed draft's revision tags.
 func checkReplaceRefused(t *testing.T, s *Store, id string) {
 	t.Helper()
 	ctx := t.Context()
@@ -464,7 +491,50 @@ func checkReplaceRefused(t *testing.T, s *Store, id string) {
 		t.Fatalf("replacing a closed draft = %v", err)
 	}
 	sc, err := s.scan(ctx)
-	if err != nil || !slices.Contains(sc.gone, draftPrefix+id+revSep+"2") || len(sc.pending) != 0 {
-		t.Fatalf("scan = %+v %v", sc, err)
+	if tags := tagsOf(t, s); err != nil || slices.Contains(tags, draftPrefix+id+revSep+"2") || len(sc.pending) != 0 {
+		t.Fatalf("the closure deletes the revisions: %v %+v %v", tags, sc, err)
+	}
+}
+
+// TestOneActionIsOneDraft (unified audit R14-08 and R14-32, RC46 and RC89):
+// the one write path of every surface (pacto block publish --draft and
+// preview, pacto_block_publish, the dashboard's ask, the starter import)
+// keeps one draft per action: writing the same intent again for the same
+// author and person answers the pending draft and writes nothing, and the
+// draft keeps the person it is for, read from the change when the caller
+// did not name it. Another person, or another intent, is another draft.
+func TestOneActionIsOneDraft(t *testing.T) {
+	s, _ := open(t, nil)
+	ctx := t.Context()
+	d := draft("local")
+	d.OnBehalfOf = "bob"
+	first, err := s.Put(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		again, err := s.Put(ctx, d)
+		if err != nil || again.ID != first.ID {
+			t.Fatalf("a repeat wrote another draft: %+v %v", again, err)
+		}
+	}
+	other := d
+	other.OnBehalfOf = "carol"
+	if o, err := s.Put(ctx, other); err != nil || o.ID == first.ID {
+		t.Fatalf("a draft for another person repeats bob's: %+v %v", o, err)
+	}
+	viaChange := draft("local")
+	viaChange.Change.OnBehalfOf = "dana"
+	if o, err := s.Put(ctx, viaChange); err != nil || o.OnBehalfOf != "dana" || blockdraft.Byline(o) != "local (agent) for dana" {
+		t.Fatalf("the person the change names is lost: %+v %v", o, err)
+	}
+	l, err := s.List(ctx)
+	if err != nil || len(l) != 3 {
+		t.Fatalf("pending = %d %v, want 3", len(l), err)
+	}
+	for _, x := range l {
+		if x.ID == first.ID && x.OnBehalfOf != "bob" {
+			t.Fatalf("the stored draft lost its person: %+v", x)
+		}
 	}
 }

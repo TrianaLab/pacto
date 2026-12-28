@@ -13,6 +13,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/pkg/workloadshape"
 )
 
@@ -45,7 +46,7 @@ func boundInferred(col *Collection, source string) ([]RawInferredService, []Limi
 	})
 	return in[:MaxInferredServices], []Limitation{{
 		Code: LimitationInferredServicesCapped, Source: source,
-		Message: strconv.Itoa(len(in)-MaxInferredServices) + " workloads were not read past the bound of " + strconv.Itoa(MaxInferredServices) +
+		Message: words.Count(len(in)-MaxInferredServices, "workload", "workloads") + " were not read past the bound of " + strconv.Itoa(MaxInferredServices) +
 			"; raise MaxInferredServices if a real cluster hits it",
 	}}
 }
@@ -118,7 +119,7 @@ func inferredSnapshotLimitations(snap *FleetSnapshot) []Limitation {
 		if ambiguous[src] > 0 {
 			out = append(out, Limitation{
 				Code: LimitationServiceGroupAmbiguous, Source: src,
-				Message: strconv.Itoa(ambiguous[src]) + " workloads from source " + src + " stay ungrouped because two groups of one rule claim them",
+				Message: words.Count(ambiguous[src], "workload", "workloads") + " from source " + src + " stay ungrouped because two groups of one rule claim them",
 			})
 		}
 	}

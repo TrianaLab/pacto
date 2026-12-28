@@ -4,9 +4,12 @@ import (
 	"context"
 	"net/http"
 	"reflect"
+	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -23,8 +26,11 @@ func TestSessionNamesTheCaller(t *testing.T) {
 	expect(t, caps["delivery"] == true && caps["miraURL"] == "http://mira" && reflect.DeepEqual(caps["auth"], map[string]any{"hidden": false}),
 		"capabilities leave identity to the session: %v", caps)
 	_, sess := call(t, http.MethodGet, base+"/api/session", nil)
+	delete(sess, "kindOwners") // TestSessionKindOwners
 	want := map[string]any{"mode": "shared", "login": true, "loginName": "Keycloak", "signedIn": true, "csrf": "c", "name": "Carol",
-		"user": "https://idp#carol", "groups": []any{"acme:team-payments"}, "method": "oidc", "authTime": "1800000000"}
+		"user": "https://idp#carol", "groups": []any{"acme:team-payments"}, "method": "oidc", "authTime": "1800000000", "signsAs": "https://idp#carol",
+		// the person.self record (RC38): a group that names a role or a prefix (acme:) names no team
+		"self": map[string]any{"agent": false, "teams": []any{}}}
 	expect(t, reflect.DeepEqual(sess, want), "session %v", sess)
 	code, _ := call(t, http.MethodGet, base+"/auth/login", nil)
 	expect(t, code == http.StatusTeapot, "/auth/* goes to the identity layer: %d", code)
@@ -52,7 +58,8 @@ func TestSessionModes(t *testing.T) {
 	// No identity layer at all.
 	srv := startServer(t, NewServer(Options{UI: testUI()}))
 	_, sess = call(t, http.MethodGet, srv+"/api/session", nil)
-	expect(t, reflect.DeepEqual(sess, map[string]any{"mode": "none", "login": false, "signedIn": false}), "no auth: %v", sess)
+	delete(sess, "kindOwners") // TestSessionKindOwners
+	expect(t, reflect.DeepEqual(sess, map[string]any{"mode": "none", "login": false, "signedIn": false, "self": map[string]any{"agent": false, "teams": []any{}}}), "no auth: %v", sess)
 	_, caps = call(t, http.MethodGet, srv+"/api/capabilities", nil)
 	expect(t, caps["delivery"] == false && reflect.DeepEqual(caps["auth"], map[string]any{"hidden": false}), "no auth: %v", caps)
 	code, _ := call(t, http.MethodGet, srv+"/api/delivery/caller", nil)
@@ -112,4 +119,30 @@ func TestCapabilitiesHideDeliveryForFleetOnly(t *testing.T) {
 	base = startDelivery(t, &fakeDelivery{caller: person()}, au, false, nil)
 	_, caps = call(t, http.MethodGet, base+"/api/capabilities", nil)
 	expect(t, caps["delivery"] == false && caps["auth"].(map[string]any)["fleetOnly"] == nil, "no delivery installed: %v", caps)
+}
+
+// TestSignedOutSessionReadsNoFleet (sec-c SEC-C3-WEB-02): GET /api/session,
+// served before sign-in on a shared dashboard, reads no fleet and narrows
+// no view (no access review for an anonymous caller) for a signed-out
+// caller, and a signed-in one is still served their verified teams.
+func TestSignedOutSessionReadsNoFleet(t *testing.T) {
+	var fleets, views atomic.Int32
+	q := selfQuery(t)
+	opts := func(st AuthState) Options {
+		return Options{Auth: (&authed{state: st}).auth(false, true),
+			Fleet: func(context.Context) (*fleet.Query, error) { fleets.Add(1); return q, nil },
+			View:  func(_ context.Context, q *fleet.Query) (*fleet.Query, error) { views.Add(1); return q, nil }}
+	}
+	var out struct {
+		SignedIn bool        `json:"signedIn"`
+		Self     SessionSelf `json:"self"`
+	}
+	getJSON(t, serveOptions(t, opts(AuthState{}))+"/api/session", http.StatusOK, &out)
+	if out.SignedIn || fleets.Load() != 0 || views.Load() != 0 {
+		t.Fatalf("a signed-out session read the fleet %d times and the view %d times: %+v", fleets.Load(), views.Load(), out)
+	}
+	getJSON(t, serveOptions(t, opts(AuthState{SignedIn: true, User: "pat", Groups: []string{"payments"}}))+"/api/session", http.StatusOK, &out)
+	if !slices.Equal(out.Self.Teams, []string{"payments"}) {
+		t.Fatalf("a signed-in session's teams = %v", out.Self.Teams)
+	}
 }

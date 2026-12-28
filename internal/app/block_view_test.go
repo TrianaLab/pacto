@@ -52,3 +52,44 @@ func TestBlockPlanNext(t *testing.T) {
 		t.Fatalf("%+v", v.Next)
 	}
 }
+
+// TestBlockDetail: a listing row carries no parameters; a get's detail
+// adds them, their input schema and the setup providers, and a block with
+// no parameters answers no input schema.
+func TestBlockDetail(t *testing.T) {
+	b := block.Block{Kind: block.KindOffering, Name: "pg", Ref: block.Ref{Repo: "r/pg", Version: "1.0.0"},
+		Params: map[string]any{"type": "object", "properties": map[string]any{"size": map[string]any{"type": "string"}}}}
+	row := BlockRow(b)
+	if row.Name != "pg" || row.Params != nil || row.InputSchema != nil {
+		t.Fatalf("row %+v", row)
+	}
+	d := BlockDetail(b, []string{"aws"})
+	if d.Params == nil || len(d.InputSchema) == 0 || len(d.Setup) != 1 {
+		t.Fatalf("detail %+v", d)
+	}
+	if bare := BlockDetail(block.Block{Kind: block.KindOffering, Name: "x"}, nil); bare.InputSchema != nil {
+		t.Fatalf("no parameters, input schema %s", bare.InputSchema)
+	}
+}
+
+// TestFillNext (unified audit R8-32, RC18): every next step of a plan is
+// filled with the caller's state: a plan saved as p1.json names p1.json in
+// the person's and the agent's command alike, and a pending draft names its
+// own command, which an agent hands to the person.
+func TestFillNext(t *testing.T) {
+	p := block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:i", Change: block.Change{Kind: block.KindService, Name: "orders"}}
+	steps := FillNext(BlockPlanNext(p), refusal.Next{PlanFile: "p1.json"})
+	for _, s := range steps {
+		if strings.Contains(s.Command+s.Agent+s.Why, "plan.json") || !strings.Contains(s.Command, "p1.json") {
+			t.Fatalf("%+v", s)
+		}
+	}
+	const pending = "pacto block publish --pending 1-a --registry r"
+	steps = FillNext(BlockPlanNext(p), refusal.Next{Pending: pending})
+	if steps[0].Command != pending || steps[0].Agent != refusal.HandToPerson {
+		t.Fatalf("%+v", steps[0])
+	}
+	if got := FillNext([]BlockPlanStep{{Command: "pacto fleet audit"}}, refusal.Next{PlanFile: "p1.json"}); got[0].Agent != "" {
+		t.Fatalf("a command with no agent step gains none: %+v", got)
+	}
+}

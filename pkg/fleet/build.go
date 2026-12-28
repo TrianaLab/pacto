@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"io"
 	"io/fs"
 	"maps"
@@ -39,6 +40,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/skills"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Bounds keep the projected snapshot from growing unboundedly on pathological
@@ -211,6 +213,8 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 	attachInferredProviders(snap, cat)
 	linkExternalClaims(snap)
 	linkExternalVendors(snap)
+	joinAliasDependents(snap)
+	markExternalServices(snap)
 	finalizeExternals(snap)
 	reconcileDeclared(snap, undeclaredOnly)
 	matchProvisioning(snap)
@@ -250,14 +254,16 @@ func computeSnapshotID(snap *FleetSnapshot) string {
 		cp.OwnerProvenance, cp.OwnerSource = "", ""
 		clone.Services[k] = &cp
 	}
-	data, err := json.Marshal(&clone)
-	if err != nil {
+	// Streamed into the hash: the bytes json.Marshal would hash, never held
+	// whole (a fleet of thousands of services is hundreds of megabytes).
+	h := sha256.New()
+	if err := jsonv2.MarshalWrite(h, &clone, json.DefaultOptionsV1()); err != nil {
 		// The snapshot is composed of JSON-serializable domain types; a marshal
 		// error is not reachable in practice, but fail safe with a marker rather
 		// than a partial hash.
 		return "sha256:unavailable"
 	}
-	return pdigest.Of(data)
+	return pdigest.Prefix + hex.EncodeToString(h.Sum(nil))
 }
 
 // ContentID is the snapshot's clock-free content identity: SnapshotID's hash
@@ -976,7 +982,7 @@ func clusterMergeLimitations(snap *FleetSnapshot, c clusterIndex) {
 // clusterless targets to a snapshot with several clusters.
 func clusterUnknownMulti(id string, n int) Limitation {
 	return Limitation{Code: LimitationClusterUnknown, Source: id,
-		Message: strconv.Itoa(n) + " targets from source " + id + " carry no cluster id, so they cannot be told apart from another cluster's; give the source a cluster id (for the live source: get on namespaces/kube-system)"}
+		Message: words.Count(n, "target", "targets") + " from source " + id + " carry no cluster id, so they cannot be told apart from another cluster's; give the source a cluster id (for the live source: get on namespaces/kube-system)"}
 }
 
 // clusterUnknownMerged is the CLUSTER_UNKNOWN of a source whose clusterless
@@ -990,7 +996,7 @@ func clusterUnknownMerged(id, clusterName string, keys []string) Limitation {
 // one known cluster whose total clusterless targets merged into none.
 func clusterUnknownInfo(total int) Limitation {
 	return Limitation{Code: LimitationClusterUnknown,
-		Message: strconv.Itoa(total) + " targets carry no cluster id; with one known cluster their keys stay unqualified"}
+		Message: words.Count(total, "target", "targets") + " carry no cluster id; with one known cluster their keys stay unqualified"}
 }
 
 // boundedKeyList joins at most 20 keys and counts the rest, so a limitation
@@ -1091,7 +1097,7 @@ func mergeRevisionLock(existing, add *ContractRevision) []Limitation {
 	existing.lockConflict = "two sources contributed this revision with disagreeing pacto.lock " +
 		"resolutions, so the pins it recorded were discarded rather than picked by arrival order"
 	return []Limitation{{
-		Code: LimitationRevisionLockConflict, Source: add.Source,
+		Code: LimitationRevisionLockConflict, Source: add.Source, Service: existing.ServiceKey,
 		Message: "sources disagree on the pacto.lock of revision " + string(existing.Key) +
 			"; its recorded resolutions are not used to resolve dependencies or references",
 	}}
@@ -1154,7 +1160,7 @@ func mergeRevisionDocs(existing, add *ContractRevision) []Limitation {
 	}
 	existing.docConflict = "two sources contributed this revision with different document content, so no document body can be attributed to it"
 	return []Limitation{{
-		Code: LimitationRevisionDocConflict, Source: add.Source,
+		Code: LimitationRevisionDocConflict, Source: add.Source, Service: existing.ServiceKey,
 		Message: "sources disagree on the documents of revision " + string(existing.Key) +
 			"; its document bodies are not served",
 	}}
@@ -1521,13 +1527,13 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 			// digest. Omit the revision rather than assign a contract-only identity
 			// that would be presented as collision-safe when it is not.
 			return nil, []Limitation{{
-				Code: LimitationRevisionUnresolved, Source: source,
+				Code: LimitationRevisionUnresolved, Source: source, Service: serviceKey,
 				Message: "revision " + c.Service.Name + " has no immutable digest and its bundle content could not be hashed (" + err.Error() + "); it is omitted rather than given a non-collision-safe identity",
 			}}
 		}
 		contentID = cd
 		lims = append(lims, Limitation{
-			Code: LimitationRevisionUnresolved, Source: source,
+			Code: LimitationRevisionUnresolved, Source: source, Service: serviceKey,
 			Message: "revision " + c.Service.Name + " has no immutable digest; a content digest was derived, so its identity is not an immutable registry reference",
 		})
 	}
@@ -1569,6 +1575,9 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 	var recLims []Limitation
 	rev.Record, recLims = inferredRecord(b.FS, c, source)
 	rev.recordUnreadable = len(recLims) > 0
+	for i := range recLims {
+		recLims[i].Service = serviceKey
+	}
 	lims = append(lims, recLims...)
 	// Validation needs the contract DOCUMENT, and RawYAML holds it only for a local
 	// read -- every bundle fetched from a registry carries the same document in its
@@ -1615,7 +1624,7 @@ func revisionFrom(raw RawRevision, source string, now time.Time) (*ContractRevis
 		// The bundle ships an SBOM we could not read. Say so, because a missing
 		// summary must never be presented as "this revision declares no packages".
 		lims = append(lims, Limitation{
-			Code: LimitationSBOMUnreadable, Source: source,
+			Code: LimitationSBOMUnreadable, Source: source, Service: serviceKey,
 			Message: "revision " + c.Service.Name + " ships an SBOM that could not be parsed (" + err.Error() + "); its software inventory is unknown, not empty",
 		})
 	} else if s != nil {
@@ -1715,7 +1724,7 @@ func contentDigest(b *contract.Bundle) (string, error) {
 		h.Write([]byte{0})
 		h.Write(b.RawYAML)
 	}
-	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
+	return pdigest.Prefix + hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // toolsFrom derives bounded tool summaries from a contract's OpenAPI interfaces,
@@ -2804,7 +2813,7 @@ type ownerClaimSet struct {
 // has reports whether o is already one of the claims, by the identity add uses.
 func (c *ownerClaimSet) has(o contract.Owner) bool {
 	if k := o.KeyString(); k != "" {
-		return slices.Contains(c.keys, k)
+		return slices.ContainsFunc(c.keys, func(x string) bool { return contract.SameOwnerKey(x, k) })
 	}
 	return ownerSeen(c.keyless, o)
 }
@@ -2814,7 +2823,7 @@ func (c *ownerClaimSet) add(o contract.Owner) {
 		return
 	}
 	if k := o.KeyString(); k != "" {
-		if !slices.Contains(c.keys, k) {
+		if !slices.ContainsFunc(c.keys, func(x string) bool { return contract.SameOwnerKey(x, k) }) {
 			c.keys = append(c.keys, k)
 		}
 		return

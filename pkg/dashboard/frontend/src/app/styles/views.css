@@ -56,6 +56,8 @@ body.me-mode #mini { } body.me-mode #mini:not(#\#):not(#\#):not(#\#) { display: 
 #mock-switcher .s { inline-size: 1px; block-size: 14px; background: var(--c-raw-h334155); }
 @media (prefers-reduced-motion: reduce) { * { } *:not(#\#):not(#\#):not(#\#) { transition: none; } }
 .who i { font-style: normal; display: inline-grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: var(--radius-round); background: var(--c-accent-bg); color: var(--c-accent); font-weight: var(--weight-bold); font-size: var(--text-xs); }
+/* the initial is drawn, never text: the button's visible text is then the name its label says (axe label-content-name-mismatch) */
+.who i[data-initial]::before { content: attr(data-initial); }
 body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); }
 #mock-bar button { border: 1px solid var(--c-raw-h4338ca); background: none; color: var(--c-raw-hc7d2fe); border-radius: var(--radius-sm); padding: 1px 7px; cursor: pointer; font: inherit; }
 .st i { inline-size: 8px; block-size: 8px; border-radius: var(--radius-round); background: currentColor; flex: none; }
@@ -129,11 +131,13 @@ body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); }
 .svgfig text { font-family: var(--font-sans); fill: var(--c-text-2); }
 .svgfig a:focus-visible circle, .svgfig a:hover circle { stroke: var(--c-accent); stroke-width: 3; }
 .legend2 { margin-top: var(--sp-2); }
-.cards { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(30ch, 100%), 1fr)); }
+.cards { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(30ch, 100%), 1fr)); list-style: none; padding-inline-start: 0; } /* R9-39: a list of cards draws no bullets */
 .dcard { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border); border-left: 3px solid var(--c-accent); border-radius: var(--radius-sm); min-width: 0; }
 .dcard.err { border-left-color: var(--c-err); } .dcard.warn { border-left-color: var(--c-warn); } .dcard.muted { border-left-style: dashed; border-left-color: var(--c-neutral); }
 .dcard h3 { margin: 0; font: 600 1.05rem/1.3 var(--font-display); overflow-wrap: anywhere; } .dcard p { margin: 0; font-size: var(--text-sm); color: var(--c-text-2); overflow-wrap: anywhere; }
 .dcard .actions { margin-top: auto; }
+/* R5-39: a card that is itself the pick (Connect's kinds) has no actions to push down: its line sits under its title */
+.cards > a.dcard.pick > p:last-child { margin-top: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .chipl { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 2px 8px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-xs); font-size: var(--text-xs); color: var(--c-text); background: var(--c-surface); text-decoration: none; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chipl.muted { border-style: dashed; color: var(--c-text-2); } a.chipl:hover { border-color: var(--c-accent); }
@@ -161,10 +165,12 @@ body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); }
 .constel { display: grid; gap: var(--sp-4); grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr)); }
 .cgrp h3 { margin: 0 0 var(--sp-2); font: 600 var(--text-base) var(--font-display); font-variant-caps: all-small-caps; letter-spacing: .05em; color: var(--c-text-2); }
 .cdots { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; }
-.cdot { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); text-align: center; overflow-wrap: anywhere; text-decoration: none; color: var(--c-text); inline-size: max(var(--s), 72px); }
-.cdot .disc { display: grid; place-items: center; inline-size: var(--s); block-size: var(--s); border-radius: var(--radius-round); border: 2px solid var(--c-text-2); background: var(--c-surface); font: 600 var(--text-sm) var(--font-display); }
+.cdot { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); text-align: center; text-decoration: none; color: var(--c-text); inline-size: max(var(--s), 6rem); }
+.cdot .disc { display: grid; place-items: center; inline-size: max(var(--s), 4.5rem); block-size: max(var(--s), 4.5rem); border-radius: var(--radius-round); border: 2px solid var(--c-text-2); background: var(--c-surface); font: 600 var(--text-sm) var(--font-display); }
 .cdot.unc .disc { border-style: dashed; border-color: var(--c-neutral); }
-.cdot .cn { font-size: var(--text-xs); max-inline-size: 100%; overflow-wrap: anywhere; } /* a long name wraps under its disc, never runs into its neighbour */ .cdot .cu { font-size: var(--text-2xs); color: var(--c-text-3); }
+/* R12-24 (RC40): the number on a disc says its unit, under it */
+.cdot .disc > span { display: grid; justify-items: center; line-height: var(--lh-tight); } .cdot .disc-u { font-size: var(--text-2xs); font-weight: var(--weight-regular); color: var(--c-text-2); white-space: nowrap; } /* a unit never breaks inside its word (R13-21: "0 consume rs") */
+.cdot .cn { font-size: var(--text-xs); max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; } /* a long name wraps between its words under its disc and ellipsizes a word too long for it (its title names it whole), never breaking mid-word (R13-20) */ .cdot .cu { font-size: var(--text-2xs); color: var(--c-text-3); }
 .cdot:hover .disc, .cdot:focus-visible .disc, .cdot.rel .disc, .cdot.hrel .disc { border-color: var(--c-accent); }
 .plinth { display: flex; flex-direction: column; text-decoration: none; color: var(--c-text); }
 .ringwrap { display: flex; gap: var(--sp-3); align-items: center; flex-wrap: wrap; } .ring { inline-size: 120px; flex: none; }
@@ -224,7 +230,7 @@ body.fs .graph { block-size: max(320px, calc(100dvh - 262px)); }
 .aut { display: flex; align-items: flex-end; gap: 0; flex-wrap: wrap; }
 .ma.big { inline-size: 0; border: 0; }
 .tl { max-inline-size: 860px; }
-.grid.g2 { align-items: start; } .svc-uses { column-gap: var(--sp-8); } .svc-uses .rows li .r { margin-left: 0; } /* side-by-side Uses and Data: a status follows its own name, never the next column (cold test 2, M7) */
+.grid.g2 { align-items: start; } .svc-uses { column-gap: var(--sp-8); } .svc-uses > :last-child { position: sticky; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + var(--sp-3)); } .svc-uses .rows li .r { margin-left: 0; } /* side-by-side Uses and Data: a status follows its own name, never the next column (cold test 2, M7); Is called by travels beside a longer Uses, never a hole under it (maintainer finding 2026-12-26; stacked, the last row has nowhere to travel) */
 .dl { display: flex; flex-direction: column; gap: 10px; }
 .dlr { display: grid; grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr) 7rem; gap: var(--sp-2); align-items: center; font-size: var(--text-sm); }
 .dlt { position: relative; block-size: 14px; } .ln2 { position: absolute; top: 6px; block-size: 2px; background: var(--c-accent); } .dot2 { position: absolute; top: 2px; inline-size: 10px; block-size: 10px; margin-left: -5px; border-radius: var(--radius-round); background: var(--c-accent); border: 2px solid var(--c-surface); }
@@ -325,7 +331,7 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 .vdiff { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); }
 .vdiff section { display: flex; flex-direction: column; gap: var(--sp-2); align-items: flex-start; } .vdiff h3 { margin: 0; font: 600 var(--text-base) var(--font-display); font-variant-caps: all-small-caps; letter-spacing: .05em; color: var(--c-text-2); }
 .dchip { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) 8px; padding: 6px 10px; border: 1.5px solid var(--c-border-strong); border-left-width: 4px; border-radius: var(--radius-xs); background: var(--c-surface); font-size: var(--text-sm); color: var(--c-text); text-decoration: none; max-inline-size: 100%; }
-.dchip.del { border-left-color: var(--c-err); text-decoration-line: none; } .dchip.add { border-left-color: var(--c-ok); } .dchip.chg { border-left-color: var(--c-err); } .dchip.unk { border-left-color: var(--c-neutral); border-left-style: dashed; }
+.dchip.del { border-left-color: var(--c-err); text-decoration-line: none; } .dchip.add { border-left-color: var(--c-ok); } .dchip.chg { border-left-color: var(--c-err); } .dchip.unk { border-left-color: var(--c-neutral); border-left-style: dashed; } .dchip.warn { border-left-color: var(--c-warn); } .dchip.same { border-left-color: var(--c-border-strong); }
 .dchip s { color: var(--c-text-3); }
 #search .spal { position: fixed; z-index: var(--z-palette); top: 12vh; left: 50%; transform: translateX(-50%); inline-size: min(640px, calc(100vw - 24px)); background: var(--c-surface); border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-md); padding: var(--sp-3); display: flex; flex-direction: column; gap: 8px; }
 #search .drawer-bg { z-index: var(--z-mock); }
@@ -334,8 +340,8 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 #sres li a { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 8px 10px; border-radius: var(--radius-xs); color: var(--c-text); text-decoration: none; min-block-size: 40px; }
 #sres li[aria-selected="true"] a, #sres li a:hover { background: var(--c-accent-bg); } #sres b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sk { font-size: var(--text-xs); color: var(--c-text-3); }
 @media (max-width: 640px) { #sres li a { grid-template-columns: minmax(0, 1fr); gap: 0; } }
-.ownergrid { display: grid; gap: var(--sp-3); grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr); align-items: start; }
-@media (max-width: 1100px) { .ownergrid { grid-template-columns: minmax(0, 1fr); } }
+/* R6-40: the team's one card (its Members) spans the page, never half of it beside nothing */
+.ownergrid { display: grid; gap: var(--sp-3); grid-template-columns: minmax(0, 1fr); align-items: start; }
 .teamcard { display: flex; flex-direction: column; gap: 8px; } .teamcard h2 { margin: 0; font: italic 600 1.2rem var(--font-display); } .teamcard h3 { margin: 6px 0 0; font: 600 var(--text-base) var(--font-display); font-variant-caps: all-small-caps; letter-spacing: .05em; color: var(--c-text-2); }
 .members { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .members li { display: flex; align-items: center; gap: var(--sp-2); } .members li > a { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 6px; border-radius: var(--radius-sm); text-decoration: none; color: var(--c-text); min-height: 44px; }
@@ -415,7 +421,7 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 .story { max-inline-size: 78ch; display: flex; flex-direction: column; gap: var(--sp-3); }
 .inl { display: block; inline-size: min(300px, 100%); margin-top: 6px; }
 /* My work d: the map, calm */
-body.me-mode .legend, body.me-mode #below, body.me-mode #answer, body.me-mode #v-overview .purpose { } body.me-mode .legend:not(#\#):not(#\#):not(#\#), body.me-mode #below:not(#\#):not(#\#):not(#\#), body.me-mode #answer:not(#\#):not(#\#):not(#\#), body.me-mode #v-overview .purpose:not(#\#):not(#\#):not(#\#) { display: none; }
+body.me-mode .legend, body.me-mode #below, body.me-mode #answer { } body.me-mode .legend:not(#\#):not(#\#):not(#\#), body.me-mode #below:not(#\#):not(#\#):not(#\#), body.me-mode #answer:not(#\#):not(#\#):not(#\#) { display: none; }
 body.me-mode .mapwrap { grid-template-columns: minmax(0, 1fr); }
 /* the map's own key stays: it sits in its Legend fold, which a person opens to read it */
 body.me-mode #map-leg[open] > .legend:not(#\#):not(#\#):not(#\#):not(#\#) { display: flex; }
@@ -439,11 +445,10 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 .mailb { min-width: 36px; height: 36px; }
 @container (max-width: 380px) { .mrow2 { grid-template-columns: 32px minmax(0, 1fr); } .mside { grid-column: 2; justify-self: start; } }
 .mrow2 .av { align-self: start; margin-top: 2px; }
-.ownergrid { grid-template-columns: minmax(22rem, 30rem) minmax(0, 1fr); } @media (max-width: 1100px) { .ownergrid { grid-template-columns: minmax(0, 1fr); } }
 #dlg-root .dlg.apdrawer { inline-size: min(640px, 100vw); }
 /* ── My work queue (variant d) ── */
-.mq { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; max-block-size: clamp(420px, calc(100dvh - 230px), 1200px); overflow: auto; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-ink); } /* the to do rail is a panel card (direction A) */
-@media (max-width: 1180px) { .mq { max-block-size: none; overflow: visible; } }
+.mq { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; padding: var(--sp-4); background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-ink); } /* the to do rail is a panel card (direction A); it grows with its rows and never scrolls inside the page, which clipped
+   rows (RC39 from W31): its groups fold under Show more instead */
 /* cold test 8: Delivery's To decide is the page's own list: it grows with the page, never an inner scroll box */
 .mq[data-todo-rail="decide"] { max-block-size: none; overflow: visible; }
 .mapwrap.has-q > .mq[aria-busy="true"] { min-block-size: 420px; } /* while its reads land the list keeps the floor it fills to, so the map beside it never shifts when the slowest read answers */
@@ -465,7 +470,10 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 .mq-i > .mq-main:only-child { grid-column: 1 / -1; }
 /* the row's words keep at least 12rem: actions too wide beside them (Fix the range of payments) wrap under them, never
    squeeze them to a letter a line */
-.mq-i { display: flex; flex-wrap: wrap; } .mq-i > .mq-main { flex: 1 1 12rem; min-inline-size: 0; } .mq-i > .mq-acts { flex: 0 1 auto; }
+.mq-i { display: flex; flex-wrap: wrap; } .mq-i > .mq-main { flex: 1 1 12rem; min-inline-size: min(16ch, 100%); } .mq-i > .mq-acts { flex: 0 1 auto; }
+/* a row's words break only at a word's end (a long token still breaks when it overflows), so the text column can never be
+   sized to one letter: overflow-wrap anywhere lets min-content shrink to a character and the actions take the rest */
+.mq-i .mq-t, .mq-i .mq-why { overflow-wrap: break-word; word-break: normal; }
 .mq-acts .btn.sm { min-block-size: 32px; }
 .mq-more { margin: 4px 0 0; }
 .mq-done summary { cursor: pointer; color: var(--c-text-2); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; gap: var(--sp-2); inline-size: fit-content; }
@@ -542,6 +550,8 @@ pre.codeview { max-block-size: 52vh; } pre.diff span { display: block; } pre.dif
 .prm { align-items: start; }
 legend:not(.visually-hidden) { float: left; inline-size: 100%; padding: 0; margin: 0 0 var(--sp-2); }
 .pe-chip button:not(.btn) { flex: none; display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; border: 0; border-radius: var(--radius-round); background: none; color: var(--c-text-2); cursor: pointer; font-size: var(--text-base); } .pe-add input { flex: 1 1 auto; min-width: 0; } .pe-step > summary { cursor: pointer; font-size: var(--text-sm); min-block-size: 28px; display: flex; align-items: center; } .pe-range input { inline-size: 10ch; } .pe-lock .more { display: block; font-weight: var(--weight-regular); }
+/* a chip's worded remove (Remove, not ×) sizes to its word, never the 26px square of the icon button (settings spill) */
+.pe-chip > button.linkb:not(.btn) { inline-size: auto; padding: 0 var(--sp-2); border-radius: var(--radius-pill); }
 .flow-nav [aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .tm-list li a > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stn { min-width: 0; max-inline-size: min(16rem, 100%); }
@@ -643,7 +653,10 @@ legend:not(.visually-hidden) { float: left; inline-size: 100%; padding: 0; margi
 
 /* ───────── Zero horizontal scroll (binding rule): nothing scrolls sideways at any width. Rows wrap, code wraps, bars stack. ───────── */
 .tabs { flex-wrap: wrap; row-gap: 0; } .tabs:not(#\#):not(#\#):not(#\#) { overflow: visible; }
-.tabs a { white-space: normal; }
+.tabs a { white-space: nowrap; } /* the row of tabs wraps; one tab's words never break apart (W39: Touched by Pacto at 390) */
+/* R13-20 (RC39): a row of tabs never wraps onto a second line; under 480 px it collapses into its picker (kit/Tabs) */
+.tabs-pick { display: none; }
+@media (max-width: 480px) { .tabs:has(+ .tabs-pick) { display: none; } .tabs-pick { display: block; margin-block: var(--sp-2); } .tabs-pick select { inline-size: 100%; } }
 #ctx { } #ctx:not(#\#):not(#\#):not(#\#) { flex-wrap: wrap; white-space: normal; overflow: visible; }
 #ctx > * { min-width: 0; overflow-wrap: anywhere; } #ctx > *:not(#\#):not(#\#):not(#\#) { flex: 0 1 auto; }
 pre, pre.code, pre.code * { word-break: break-word; } pre:not(#\#):not(#\#):not(#\#), pre.code:not(#\#):not(#\#):not(#\#), pre.code *:not(#\#):not(#\#):not(#\#) { white-space: break-spaces; overflow-wrap: anywhere; }
@@ -878,6 +891,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .ovchip { margin: 8px 0 0; }
 #map-list .ml-g { display: grid; gap: var(--sp-3); grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
 @media (max-width: 760px) { #map-list .ml-g { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 761px) { #map-list .ml-g > .ml-links { position: sticky; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + var(--sp-3)); } } /* the links travel beside a long ranking, never a hole under them (maintainer finding 2026-12-26) */
 .ml-links { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; } .ml-links .h4 { margin: 4px 0 0; }
 .ml-links .chipl { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ml-links .lk { display: grid; grid-template-columns: minmax(0, 1fr) 30% 3ch; gap: 8px; align-items: center; font-size: var(--text-sm); } .ml-links .lk > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -924,7 +938,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 @media (max-width: 720px) { .aud-xm { position: static; inline-size: auto; margin-top: var(--sp-2); } }
 .aud-list { list-style: none; margin: 0; padding: 0; } .aud-e { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) auto; gap: var(--sp-2) 12px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--c-border); cursor: pointer; } .aud-e:hover { background: var(--c-surface-hover); }
 .aud-w { font-size: var(--text-xs); color: var(--c-text-2); } .aud-a { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: var(--sp-2); } .aud-g { grid-column: 2 / -1; min-width: 0; } .aud-s { grid-column: 3; grid-row: 1; min-width: 0; overflow-wrap: anywhere; } /* a signer (repo:org/name:ref:refs/heads/main) has no space to wrap at */
-.aud-dig { font-size: var(--text-xs); overflow-wrap: anywhere; word-break: break-all; }
+.aud-dig { font-size: var(--text-xs); overflow-wrap: anywhere; }
 .aud-chain { margin: var(--sp-2) 0; padding-inline-start: 1.2em; display: flex; flex-direction: column; gap: 8px; } .aud-chain li { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .aud-zoom .aud-under { position: relative; } .aud-zoom .aud-under::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--c-bg) 72%, transparent); } .aud-zoom .mt-zoomc { position: relative; } .aud-zoom .mt-card { position: absolute; inset: 0 0 auto 0; margin-inline: auto; max-inline-size: 44rem; z-index: var(--z-float); }
 @media (max-width: 700px) { .aud-e { grid-template-columns: minmax(0, 1fr); } .aud-g, .aud-s { grid-column: 1; grid-row: auto; } .aud-zoom .mt-card { position: relative; } .aud-zoom .aud-under { display: none; } }
@@ -933,7 +947,7 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .rsel-h { position: absolute; top: 0; bottom: 0; inline-size: 14px; margin-inline-start: -7px; display: grid; place-items: center; cursor: ew-resize; outline-offset: -2px; } .rsel-h i { display: block; inline-size: 8px; block-size: 34px; border-radius: var(--radius-xs); background: var(--c-accent); box-shadow: var(--shadow-sm); } .rsel-h i::before { content: ''; display: block; margin: 9px auto 0; inline-size: 2px; block-size: 16px; border-inline: 1px solid var(--c-on-accent); }
 .rsel.sizing { cursor: ew-resize; } .rsel-tt { position: absolute; top: -6px; transform: translate(-50%, -100%); padding: 2px 8px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-xs); background: var(--c-surface-raised); font-size: var(--text-xs); white-space: nowrap; pointer-events: none; }
 .mt-steps li:has(.mt-gw) { flex-wrap: wrap; } .mt-gw { order: 3; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-2); flex-basis: 100%; margin-top: 2px; font-size: var(--text-sm); } .mt-hit.over { stroke: var(--c-accent); stroke-opacity: .55; }
-.aud-v { margin: 0 0 var(--sp-2); } .ch-l { display: flex; flex-direction: column; gap: var(--sp-3); } .ch-o .h4 { margin: 0 0 6px; white-space: normal; overflow-wrap: anywhere; } .ch-o .h4 .more { white-space: normal; } .ch-b { max-inline-size: min(19rem, 100%); } .ch-row { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px var(--sp-2); } .ch-link { display: inline-flex; flex-direction: column; align-items: center; gap: var(--sp-2); align-self: flex-start; margin: 14px 6px 0; color: var(--c-accent); font-size: var(--text-xs); } .ch-b { flex-direction: row; } .ch-b > .ch-blk { flex: 1 1 auto; } .ch-b { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; } .ch-b > .ch-link { grid-row: 1; grid-column: 1; } .ch-b > .ch-blk { grid-row: 1; grid-column: 2; } .ch-b > .ch-refs { grid-row: 2; grid-column: 2; } .ch-b.ghost .ch-blk { border-style: dashed; border-color: var(--c-err); background: none; } :is(.ch-dangling, .ch-unseen) { border-top: 1px dashed var(--c-border-strong); padding-top: 8px; } .ch-b.ghost.hid .ch-blk { border-color: var(--c-border-strong); } :is(.sec.ch, .aud-mchain) span { text-align: start; align-self: auto; overflow: visible; white-space: normal; text-overflow: clip; } :is(.sec.ch, .aud-mchain) .ch-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } :is(.sec.ch, .aud-mchain) .ch-link { align-self: flex-start; text-align: center; } .ch-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); } .ch-keys > span { flex: 1 1 14rem; min-inline-size: 0; } .ch-b > .ch-widen { grid-column: 2; justify-self: start; inline-size: max-content; margin-top: 4px; } .ch-b > .ch-widen ~ .ch-refs { grid-row: 3; } .ch-nbs { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-2); padding-inline-end: 6rem; } .ch-nb { padding: 2px 8px; border: 1px dashed var(--c-border-strong); border-radius: var(--radius-xs); background: none; color: var(--c-text-2); font: inherit; font-size: var(--text-xs); cursor: pointer; opacity: .8; } .ch-nb:hover { opacity: 1; border-color: var(--c-accent); } .ch-zrefs { margin-bottom: var(--sp-2); } .ch-cont { align-self: center; padding: 0 8px; font-size: var(--text-xs); } .ch-who { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ch-gen { align-self: flex-start; }
+.aud-v { margin: 0 0 var(--sp-2); } .ch-l { display: flex; flex-direction: column; gap: var(--sp-3); } .ch-o .h4 { margin: 0 0 6px; white-space: normal; overflow-wrap: anywhere; } .ch-o .h4 .more { white-space: normal; } .ch-b { inline-size: min(19rem, 100%); max-inline-size: min(19rem, 100%); } .ch-blk code.mono, .ch-ref code.mono { white-space: nowrap; overflow-wrap: normal; } .ch-row { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px var(--sp-2); } .ch-link { display: inline-flex; flex-direction: column; align-items: center; gap: var(--sp-2); align-self: flex-start; margin: 14px 6px 0; color: var(--c-accent); font-size: var(--text-xs); } .ch-b { flex-direction: row; } .ch-b > .ch-blk { flex: 1 1 auto; } .ch-b { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; } .ch-b > .ch-link { grid-row: 1; grid-column: 1; } .ch-b > .ch-blk { grid-row: 1; grid-column: 2; } .ch-b > .ch-refs { grid-row: 2; grid-column: 2; } .ch-b.ghost .ch-blk { border-style: dashed; border-color: var(--c-err); background: none; } :is(.ch-dangling, .ch-unseen) { border-top: 1px dashed var(--c-border-strong); padding-top: 8px; } .ch-b.ghost.hid .ch-blk { border-color: var(--c-border-strong); } :is(.sec.ch, .aud-mchain) span { text-align: start; align-self: auto; overflow: visible; white-space: normal; text-overflow: clip; } :is(.sec.ch, .aud-mchain) .ch-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } :is(.sec.ch, .aud-mchain) .ch-link { align-self: flex-start; text-align: center; } .ch-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); } .ch-keys > span { flex: 1 1 14rem; min-inline-size: 0; } .ch-b > .ch-widen { grid-column: 2; justify-self: start; inline-size: max-content; margin-top: 4px; } .ch-b > .ch-widen ~ .ch-refs { grid-row: 3; } .ch-nbs { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-2); padding-inline-end: 6rem; } .ch-nb { padding: 2px 8px; border: 1px dashed var(--c-border-strong); border-radius: var(--radius-xs); background: none; color: var(--c-text-2); font: inherit; font-size: var(--text-xs); cursor: pointer; opacity: .8; } .ch-nb:hover { opacity: 1; border-color: var(--c-accent); } .ch-zrefs { margin-bottom: var(--sp-2); } .ch-cont { align-self: center; padding: 0 8px; font-size: var(--text-xs); } .ch-who { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ch-gen { align-self: flex-start; }
 .ch-b { position: relative; gap: var(--sp-2) var(--sp-2); min-width: 0; max-inline-size: 19rem; } /* grid (above): the link connector sits between blocks, titles line up */  .ch-more { align-self: center; }
 .ch-blk { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); min-width: 0; max-inline-size: 100%; padding: 6px 10px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface-raised); color: var(--c-text); font: inherit; font-size: var(--text-sm); text-align: start; cursor: pointer; overflow-wrap: anywhere; } .ch-blk:hover, .ch-ref:hover { border-color: var(--c-accent); }
 .broken > .ch-blk, .ch-ref.broken { border-color: var(--c-err); } .ch-d { font-size: var(--text-xs); } .ch-blk > span, .ch-ref > span { max-inline-size: 100%; overflow-wrap: anywhere; } .ch-b, .ch-blk { min-inline-size: 0; } .ch-br { display: block; color: var(--c-err); font-size: var(--text-xs); }
@@ -951,12 +965,18 @@ pre.code { } pre.code:not(#\#):not(#\#):not(#\#) { overflow-x: hidden; }
 .todo-wrap { display: grid; gap: var(--sp-3); margin-block: var(--sp-3); }
 /* one place for the to do rail on every page (#600 M16 phase 13d): beside the main drawing, above it when narrow */
 .mapwrap.has-q, body.me-mode .mapwrap.has-q, .todo-wrap { grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); align-items: start; } .todo-draw { min-inline-size: 0; } .todo-draw > :first-child { margin-block-start: 0; } @media (max-width: 1180px) { .mapwrap.has-q, body.me-mode .mapwrap.has-q, .todo-wrap { grid-template-columns: minmax(0, 1fr); } body.fs .mapwrap.has-q > .fv-main { order: -1; } } /* the one fleet view: the problems beside the drawing; on a narrow full screen the drawing first */
+/* maintainer finding 2026-12-26: a To do rail taller than the drawing left a hole under it. Side by side, the drawing's
+   column runs the rail's height and the drawing travels in it (sticky under the top bar), so the map stays beside every
+   row of the list; it keeps its height (shorter than the screen, so it never hides its own foot and the first screen shows
+   as much of it as before). A rail shorter than the drawing travels beside it the same way */
+@media (min-width: 1181px) { .mapwrap.has-q > .fv-main { align-self: stretch; } .mapwrap.has-q > .fv-rail, .mapwrap.has-q > .fv-main > .graph, .todo-wrap:not(.todo-wide) > * { position: sticky; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + var(--sp-3)); } }
+@media (min-width: 1560px) { .todo-wrap.todo-wide > * { position: sticky; inset-block-start: calc(var(--navbar-h) + var(--story-bar, 0px) + var(--sp-3)); } } /* the same rule on every to do rail and its drawing: the shorter one travels beside the taller (the taller never moves) */
 @media (max-width: 1559px) { .todo-wrap.todo-wide { grid-template-columns: minmax(0, 1fr); } } /* the ladders need 820px to draw their map, so Delivery's To decide sits beside them only on a screen that leaves them that */
 .fig-fleet .bar { margin-block: var(--sp-2) var(--sp-3); }
 .lbx { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); } .lbx-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: var(--z-sticky); inline-size: min(22rem, 90vw); padding: 8px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); box-shadow: var(--shadow-md); } .lbx-q { inline-size: 100%; } .lbx-all { margin-top: 6px; }
 .lbx-lb { list-style: none; margin: 6px 0 0; padding: 0; max-block-size: 18rem; overflow-y: auto; overflow-x: hidden; } .lbx-lb [role=option] { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: var(--radius-xs); cursor: pointer; overflow-wrap: anywhere; } .lbx-lb [role=option] .lbx-l { flex: 1 1 auto; min-width: 0; } .lbx-lb [role=option].act, .lbx-lb [role=option]:hover { background: var(--c-accent-bg); } .lbx-lb [aria-selected=true] { font-weight: var(--weight-semibold); }
 .lbx-ck { flex: none; inline-size: 14px; block-size: 14px; margin-block-start: var(--sp-1); border: 1px solid var(--c-border-strong); border-radius: var(--radius-xs); } /* on the option's first line however many lines its label wraps to */ [aria-selected=true] > .lbx-ck { display: grid; place-items: center; background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); } [aria-selected=true] > .lbx-ck::after { content: '✓'; font-size: var(--text-xs); line-height: 1; }
-.lbx-only { display: none; flex: none; font-size: var(--text-xs); color: var(--c-accent-text, var(--c-accent)); text-decoration: underline; } .lbx-lb [role=option]:hover .lbx-only, .lbx-lb [role=option].act .lbx-only { display: inline; } /* U37: the row the keyboard is on shows it too: Enter there picks only it */ .lbx-g { padding: 6px 8px 2px; font-size: var(--text-xs); color: var(--c-text-2); }
+.lbx-only { display: inline; flex: none; font-size: var(--text-xs); color: var(--c-accent-text, var(--c-accent)); text-decoration: underline; } /* R5-36: never hover-only, and always at full strength: a dimmed Only fell under the text contrast minimum */ .lbx-how { margin: var(--sp-1) var(--sp-2) 0; font-size: var(--text-xs); } .lbx-g { padding: 6px 8px 2px; font-size: var(--text-xs); color: var(--c-text-2); }
 .lbx-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 4px 0; flex-basis: 100%; } .lbx-chip { text-decoration: none; }
 .show-f { margin-left: auto; } .show-f .lbx-pop { left: auto; right: 0; } .show-row { display: flex; justify-content: flex-end; margin: 0 0 var(--sp-2); } .show-clear { font-size: var(--text-sm); }
 .aud-f .lbx-btn { min-block-size: 34px; } .aud-cust { display: inline-flex; flex-wrap: wrap; gap: 8px; }
@@ -1050,8 +1070,8 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .vc-strip { display: grid; gap: var(--sp-2); margin: 0 0 var(--sp-3); } .vc-strip .vl-key { margin: 0; }
 .vring { inline-size: 100%; block-size: auto; } .vfocus-w { display: none; } @media (max-width: 760px) { .vring-w { display: none; } .vfocus-w { display: block; } }
 .vr-band { fill: none; stroke-width: 6; stroke-linecap: round; opacity: .35; } .vr-gl { font-size: var(--text-xs); } .vr-l { stroke-width: 1.75; } .vr-dash { stroke-dasharray: 6 5; } .vr-dot2 { stroke-dasharray: 1.5 4; stroke-linecap: round; } .vr-hit { stroke: transparent; stroke-width: 14; } .vr-ln:hover .vr-l, .vr-ln:focus-visible .vr-l { stroke-width: 4; } .vr-ln:focus { outline: none; } .vr-dot { stroke: var(--c-surface); stroke-width: 1.5; opacity: .85; } .vr-cl { stroke: var(--c-border-strong); stroke-width: .75; opacity: .6; } .vr-d:hover .vr-dot, .vr-d:focus-visible .vr-dot { stroke: var(--c-accent); stroke-width: 3; opacity: 1; } .vr-d:focus { outline: none; }
-.vr-hl { stroke: var(--c-neutral); stroke-width: 1.5; opacity: .45; } .vr-hatch { pointer-events: none; } .vr-sev { fill: var(--c-surface); stroke-width: 1.25; } .vr-sevt { font: 600 11px var(--font-sans); } .vr-cn { font-size: var(--text-xs); }
-.vg-strip { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--sp-2); } .vg-b a { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-inline-start: 4px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-text); text-decoration: none; block-size: 100%; box-sizing: border-box; } .vg-b a:hover, .vg-b a:focus-visible { border-color: var(--c-accent); } .vg-pass a { border-inline-start-color: var(--c-ok); } .vg-blocked a { border-inline-start-color: var(--c-err); } .vg-unknown a { border-inline-start-color: var(--c-neutral); border-inline-start-style: dashed; } .vg-h { display: flex; gap: var(--sp-2); align-items: baseline; min-inline-size: 0; } .vg-h b { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .vplan { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); overflow-wrap: anywhere; } .vplan > li { min-inline-size: 0; } .tile-label { margin-block-end: 4px; } /* the value's display glyphs rise above its line box */ .vplan p { margin: 0 0 var(--sp-1); } .vplan .actions { margin-block-start: var(--sp-1); } .vg-v { font-size: var(--text-sm); color: var(--c-text-2); } .vg-c { font-size: var(--text-xs); color: var(--c-text-2); overflow-wrap: anywhere; word-break: break-word; }
+.vr-hl { stroke: var(--c-neutral); stroke-width: 1.5; opacity: .45; } .vr-hatch { pointer-events: none; } .vr-sev { fill: var(--c-surface); stroke-width: 1.25; } .vr-sevt { font: 600 11px var(--font-sans); }
+.vg-strip { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--sp-2); } .vg-b a { display: grid; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--c-border); border-inline-start: 4px solid var(--c-border-strong); border-radius: var(--radius-sm); background: var(--c-surface); color: var(--c-text); text-decoration: none; block-size: 100%; box-sizing: border-box; } .vg-b a:hover, .vg-b a:focus-visible { border-color: var(--c-accent); } .vg-pass a { border-inline-start-color: var(--c-ok); } .vg-fail a { border-inline-start-color: var(--c-err); } .vg-unknown a { border-inline-start-color: var(--c-neutral); border-inline-start-style: dashed; } .vg-h { display: flex; gap: var(--sp-2); align-items: baseline; min-inline-size: 0; } .vg-h b { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .vplan { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); overflow-wrap: anywhere; } .vplan > li { min-inline-size: 0; } .tile-label { margin-block-end: 4px; } /* the value's display glyphs rise above its line box */ .vplan p { margin: 0 0 var(--sp-1); } .vplan .actions { margin-block-start: var(--sp-1); } .vg-v { font-size: var(--text-sm); color: var(--c-text-2); } .vg-c { font-size: var(--text-xs); color: var(--c-text-2); overflow-wrap: anywhere; word-break: break-word; }
 .sk { display: inline-block; inline-size: 10px; block-size: 10px; border-radius: var(--radius-round); }
 .aud-mini .rows { margin: 0; } .kpi .v.cost-v { line-height: 1.3; } .fn-l.fn-sm { font-size: var(--text-2xs); } .fc-l.fn-sm { font-size: var(--text-sm); } .bars.cost-bars li { display: grid; grid-template-columns: minmax(0, 16rem) minmax(3rem, 1fr) auto; } .bars.cost-bars li > .t1 { min-inline-size: 0; overflow-wrap: anywhere; white-space: normal; overflow: visible; } .bars.cost-bars li > .r { white-space: nowrap; } .aud-mini .aud-s, .aud-mini .aud-s .stw { white-space: normal; overflow-wrap: anywhere; min-inline-size: 0; } .aud-mchain .ch-ref { max-inline-size: 100%; } .mt-card .pe-chip { max-inline-size: 100%; } .mt-card .pe-chip > a { overflow-wrap: anywhere; white-space: normal; min-inline-size: 0; } .mt-card .pe-chip > .g { flex: none; } .set-c input.set-cur { inline-size: 8ch; text-transform: uppercase; } .aud-mini .aud-mrows { margin: 0 0 var(--sp-2); } .aud-mchain .ch-row { margin: 0; } .mt-card .aud-mini .aud-e { grid-template-columns: minmax(0, 1fr); } .mt-card .aud-mini :is(.aud-g, .aud-s, .aud-z) { grid-column: 1; grid-row: auto; } /* .aud-g too: its column 2 would open a second column beside the one */ .mt-card .aud-mini .aud-z { justify-self: start; } .vp-cmd { overflow-wrap: anywhere; white-space: normal; }
 
@@ -1136,10 +1156,9 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .iso-svg.lod-far :is(.pl, .lb, .bdg) { display: none; }
 .iso-lv button[aria-current="step"] { background: var(--c-accent); color: var(--c-on-accent); }
 .side .dot { margin-left: auto; flex: none; inline-size: 8px; block-size: 8px; border-radius: var(--radius-round); background: var(--c-err); }
-.umenu [role=menuitem] { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) 8px; min-height: 36px; padding: 8px var(--sp-3); border: 0; border-radius: var(--radius-xs); background: none; color: var(--c-text); font: inherit; font-size: var(--text-sm); text-align: start; text-decoration: none; cursor: pointer; overflow-wrap: anywhere; }
-.umenu [role=menuitem]:hover, .umenu [role=menuitem]:focus-visible { background: var(--c-surface-hover); outline: none; box-shadow: var(--shadow-inset-2px-0-0-var-c-accent); } .gloss .on { outline: 2px solid var(--c-accent); outline-offset: -2px; border-radius: var(--radius-xs); }
+.gloss .on { outline: 2px solid var(--c-accent); outline-offset: -2px; border-radius: var(--radius-xs); }
 /* the change flow's shared parts (#600 M16 phase 5): before and after, the checklist */
-.deltas del { color: var(--c-text-3); } .deltas ins { text-decoration: none; font-weight: var(--weight-semibold); } .deltas li { overflow-wrap: anywhere; }
+.deltas .weakens { display: block; color: var(--c-warn); font-weight: var(--weight-semibold); } .deltas del { color: var(--c-text-3); } .deltas ins { text-decoration: none; font-weight: var(--weight-semibold); } .deltas li { overflow-wrap: anywhere; }
 .checklist .rows li { align-items: baseline; flex-wrap: nowrap; } .checklist .rows li .t1 { flex: 1; } /* a long check wraps beside its glyph, never under it */
 /* the fleet drawing's controls (#600 M16 phase 5): the legend opens over the drawing; the Table view takes its place */
 .map-leg { position: relative; } .map-leg > summary { cursor: pointer; inline-size: fit-content; } /* the trigger keeps its size when the legend opens to the row's width */
@@ -1173,7 +1192,7 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .spark-a { fill: color-mix(in oklab, var(--tone) 12%, transparent); }
 /* a page's Metrics strip (kit/Metrics.svelte): quiet figures, each one link to the records behind it */
 .met-strip { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); }
-.met-strip a { display: inline-flex; align-items: baseline; gap: var(--sp-2); min-block-size: var(--touch-min); color: var(--c-text-3); text-decoration: none; font: var(--weight-regular) var(--text-sm)/var(--touch-min) var(--font-ui); }
+.met-strip a { display: inline-flex; align-items: baseline; gap: var(--sp-2); min-block-size: var(--touch-min); color: var(--c-text-3); text-decoration: underline; text-decoration-color: var(--c-border-strong); text-underline-offset: 3px; font: var(--weight-regular) var(--text-sm)/var(--touch-min) var(--font-ui); }
 .met-strip b { font-weight: var(--weight-medium); color: var(--c-text); font-variant-numeric: tabular-nums; } .met-strip a:hover span { color: var(--c-accent); text-decoration: underline; }
 /* the way back of the one drill-down pattern (kit/DrillBack.svelte), and an Audit log section's folded chain and command */
 .drill-back { margin: 0 0 var(--sp-2); font: var(--weight-regular) var(--text-sm)/var(--lh-ui) var(--font-ui); }
@@ -1195,7 +1214,7 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 @media (prefers-reduced-motion: reduce) { .home-skel i { animation: none; } }
 .mq-i .mq-why:not(.mq-keeps) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* Build (#600 M16 phase 9): the job cards, Getting started, the sticky unsaved changes bar, the '+' insert and the diamond on a step */
-.bk-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(min(30ch, 100%), 1fr)); }
+.bk-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(30ch, 100%), 1fr)); }
 .bk-job { display: flex; flex-direction: column; gap: var(--sp-2); block-size: 100%; text-decoration: none; color: inherit; }
 .bk-job:hover, .bk-job:focus-visible { border-color: var(--c-accent); }
 .bk-job .tag { align-self: flex-start; }
@@ -1210,6 +1229,14 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 html:has(.bk-bar) { scroll-padding-block-end: calc(var(--sp-8) * 2); }
 main:has(.bk-bar) .envcr { padding-block-end: var(--sp-8); }
 .bk-bar .cf-steps { display: none; }
+/* R11-07: Build's hub lists the doors; its unsaved bar stays where the page puts it, after them, never over a card */
+.bk-hub .bk-bar { position: static; box-shadow: none; }
+/* R8-36: the count, Discard and Review and publish (N) stand on one row, each button's words on one line; a result or a
+   status line takes a row of its own */
+.bk-bar { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-3); row-gap: var(--sp-2); }
+.bk-bar > .actions { margin: 0; }
+.bk-bar .btn { white-space: nowrap; }
+.bk-bar > .cf-result, .bk-bar > [role='status'], .bk-bar > .callout { flex-basis: 100%; }
 .bk-bar > :first-child > .actions, .bk-bar .bk-n { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0; }
 .mt-pair { inline-size: fit-content; block-size: fit-content; display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-1); border-radius: var(--radius-sm); }
 .mt-pair a { color: inherit; text-decoration: none; }
@@ -1249,6 +1276,7 @@ main:has(.bk-bar) .envcr { padding-block-end: var(--sp-8); }
 .cb-pi .cb-ps { padding-block-start: var(--sp-1); overflow-wrap: normal; word-break: normal; hyphens: manual; }
 .cb-pl { min-inline-size: 0; overflow-wrap: normal; word-break: normal; } /* a long name wraps at its dashes, never mid-word or cut (cold test 4 C6, 5 M2, 6 C3) */
 .cb-ps { display: block; color: var(--c-text-3); font-size: var(--text-xs); white-space: normal; }
+.cb-ps.cb-dup { color: var(--c-warn); }
 .cb-pi .more { flex: 0 1 auto; max-inline-size: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); } .cb-pi .iso-mini { flex: none; } .cb-pi .cb-pl { flex: 1 1 auto; text-align: start; }
 .cb-pi .cb-pl .cb-tag { display: block; margin-inline-start: 0; white-space: normal; max-inline-size: none; overflow: visible; } /* the attaches tag rides on the name's line, never clipped (cold test 3 M1) */
 .cb-pi .iso-mini { --iso-edge: var(--c-text-2); --iso-sw: 2.4; } /* the Add list's models read on both themes (M3) */
@@ -1294,12 +1322,15 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-menu { position: absolute; inset-block-start: calc(100% + var(--sp-1)); inset-inline-start: 0; z-index: var(--z-dropdown); inline-size: max-content; max-inline-size: 340px; margin: 0; padding: var(--sp-2); display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--text-sm); box-shadow: var(--shadow-md); }
 .cb-envp { display: inline-flex; align-items: center; gap: var(--sp-2); } .cb-envp select { min-block-size: 32px; max-inline-size: none; }
 /* cold test 15 M10: a long environment name (a temporary environment's) truncates in the picker; the service name never wraps */
-.cb-head > .cb-h1 { white-space: nowrap; flex: none; } .cb-head > :is(.learn, .bk-level) { white-space: nowrap; flex: none; } /* the level and Learn more stay one line each; the sentence beside the picker is what wraps */
+.cb-head > .cb-h1 { white-space: nowrap; flex: 0 1 auto; min-inline-size: 8rem; overflow: hidden; text-overflow: ellipsis; } /* R5-24 (RC39): a long name gives way before the actions do: Done and Code stay in view, the full name is the title's tooltip */ .cb-head > :is(.learn, .bk-level) { white-space: nowrap; flex: none; } /* the level and Learn more stay one line each; the sentence beside the picker is what wraps */
 @media (max-width: 600px) { .cb-head > .cb-h1 { white-space: normal; flex: 1 1 100%; } }
 /* cold test 17 M6: with a temporary environment running, the picker keeps its whole value and Code its one line; the
    sentence beside them wraps instead, so the header stays one row */
 .cb-envp select { flex: none; } .cb-head > .btn, .cb-head > button { flex: none; white-space: nowrap; } .cb-head > [data-cb-envwhy] { flex: 1 1 12rem; min-inline-size: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line beside a wide picker value (a temporary environment's name), its whole sentence in its title: never a column one letter wide that pushes the drawing down */
 .cb-envp { flex: none; min-inline-size: 0; } .cb-envp > .more { white-space: nowrap; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; } .cb-envp > :not(.more) { flex: none; } /* a narrow header shortens the picker's words (their title keeps them), never the picker or its value */ .cb-envp .dd { min-inline-size: 8ch; max-inline-size: 34ch; }
+/* R12-23 (RC39): at a phone's width the picker takes the row and shrinks to it (the value's full text is its option's),
+   so a temporary environment's long name never scrolls the page sideways (424px at 390) */
+@media (max-width: 600px) { .cb-envp { flex: 1 1 100%; max-inline-size: 100%; } .cb-envp > :not(.more) { flex: 1 1 auto; } .cb-envp select { flex: 1 1 auto; min-inline-size: 0; max-inline-size: 100%; text-overflow: ellipsis; } .cb-head > [data-cb-envwhy] { flex-basis: 100%; } }
 .cb-app { flex: 1 1 auto; min-block-size: 0; display: grid; grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(270px, 340px); gap: var(--sp-2); } /* R18-47: the details panel is wide enough for a connection's values */
 .cb-app.np { grid-template-columns: minmax(0, 1fr) minmax(270px, 340px); }
 .cb-app.ns { grid-template-columns: minmax(180px, 210px) minmax(0, 1fr); }
@@ -1307,7 +1338,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-app.cb-picking { grid-template-columns: minmax(0, 1fr); } .cb-app.cb-picking > :not(.cb-side) { display: none; } .cb-app.cb-picking .cb-side { justify-self: center; inline-size: min(100%, 44rem); font-size: var(--text-base); }
 .cb-pal, .cb-side { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-2); min-block-size: 0; font-size: var(--text-sm); }
 .cb-pal { overflow: hidden; }
-.cb-side { overflow: auto; align-self: start; max-block-size: 100%; } /* as tall as what it holds, never an empty column */
+.cb-side { overflow: auto; max-block-size: 100%; } /* a panel the app's height, as the Add list and the drawing are: a shorter one left a dead area under it (maintainer finding 2026-12-26) */
 .cb-plist { flex: 1 1 auto; min-block-size: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
 .cb-grp > summary { cursor: pointer; margin: 0; padding: var(--sp-1) 0; }
 /* R18-68 (RC25/RC39): Add-list groups open independently, and each open group's heading sticks at the top of the list,
@@ -1324,6 +1355,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 .cb-rename > summary { cursor: pointer; }
 .cb-tools { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; } .cb-tools .btn { white-space: nowrap; }
 .cb-iso .iso-ui.tl { inset-inline-end: var(--sp-3); max-inline-size: none; flex-wrap: wrap; } /* cold test 5 C18: a control that does not fit goes to a second row, never cut off */
+@media (max-width: 640px) { .cb-iso .iso-ui.tl { gap: var(--sp-2); } .cb-iso .iso-ui.tl .btn { padding-inline: var(--sp-2); } } /* audit r3 W31 (RC39): on a phone the stage's controls pack into fewer rows, so the drawing keeps the screen */
 /* a model's port shows on hover, focus, selection and as a target */
 .iso-port { opacity: 0; } .iso-n:is(:hover, :focus-visible, .halo, :has(.selg)) .iso-port { opacity: 1; }
 .cb-stage { position: relative; flex: 1 1 auto; min-block-size: min(55dvh, 100%); overflow: hidden; border-radius: var(--radius-sm); } /* cold test 6, C12: the drawing keeps most of the height; the bar below scrolls */
@@ -1332,7 +1364,9 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
    and the drawing never scrolls away under it */
 /* cold test 17 C10: the drawing keeps a readable height (a percentage of an indefinite height resolved to nothing, so it
    shrank to a thumbnail); the row under it scrolls with the card and never inside its own box (cold test 12 m2) */
-.cb-room:has(.cb-pvrow) > .cb-stage { min-block-size: 52dvh; }
+/* the row's sticky head now wraps its actions onto a second line (story preview at 1280): 46dvh leaves the row more than
+   its head at 1280x800, so what scrolls under the head (Details, the logs) can still be reached */
+.cb-room:has(.cb-pvrow) > .cb-stage { min-block-size: 46dvh; }
 /* R18-27 (RC39): with a temporary environment open the room no longer scrolls the drawing away: the drawing keeps its
    readable height with its tools (Legend, Draft / Temporary environment) pinned on top, and the environment's status and
    logs scroll in a region of their own under it */
@@ -1355,7 +1389,7 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 /* cold test 3: the selected connection stands out in the accent colour, solid; the ring to connect from shows on every
    block in the edit mode, larger; the tooltip there is small; a new connection is said next to its block */
 .iso-e.sel .flw { stroke: var(--c-accent); stroke-dasharray: none; stroke-width: 4; } .iso-e.sel .ch { stroke: var(--c-accent-bg); stroke-width: 10; }
-.iso-port { opacity: .9; stroke-width: 2.5; fill: var(--c-accent-bg); } /* cold test 4 B5: the ring reads as a handle without hovering */
+.iso-port { stroke-width: 2.5; fill: var(--c-accent-bg); } /* audit r3 W32 (RC40): the ring shows on the block you point at or selected, whose panel says what it is (data-cb-ringhint), never as an unexplained ring on every block */
 .iso-tip.sm { max-inline-size: 220px; padding: var(--sp-1) var(--sp-2); }
 .iso-ghost { fill: none; stroke: var(--c-accent); stroke-width: 2; stroke-dasharray: 4 4; pointer-events: none; }
 .cb-empty { position: absolute; inset: 40% 0 auto; margin: 0; text-align: center; pointer-events: none; }
@@ -1369,27 +1403,28 @@ main:has(.cb-root) { padding-block: var(--sp-1) 0; }
 @media (max-width: 1100px) { .cb-root { block-size: auto; } .cb-app, .cb-app.np, .cb-app.ns { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-3); } .cb-room { order: -1; } .cb-stage { flex: none; block-size: 60dvh; } .cb-pal, .cb-side { max-block-size: 60dvh; } .cb-head { flex-wrap: wrap; row-gap: var(--sp-3); } .cb-tools { flex-wrap: wrap; } }
 .cb-room .cb-bar { position: static; margin: 0; box-shadow: none; border-top: 1px solid var(--c-border); padding: var(--sp-1) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-inline-size: 0; }
 .cb-room .cb-bar > .actions { display: contents; } .cb-room .cb-bar > .actions > .btn { flex: none; white-space: nowrap; } /* cold test 5 C18: Review and publish on the row of Undo, never wrapped */
-.cb-room .cb-bar .btn { padding-inline: var(--sp-2); font-size: var(--text-xs); } /* the wider Plex Mono labels: Undo, Try in a temporary environment and Review and publish still share one row at 1280 */
+.cb-room .cb-bar .btn { padding-inline: var(--sp-2); font-size: var(--text-2xs); } /* the wider Plex Mono labels: Undo, Try in a temporary environment and Review and publish still share one row at 1280 */
 .cb-room .cb-bar [data-act-why] { flex: 1 1 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; } /* a blocked reason wraps on a row of its own, never cut off */
 .cb-room .cb-bar > .cb-status { flex: 1 1 100%; align-items: flex-start; }
-.cb-room .cb-bar .bk-n { flex: none; white-space: nowrap; }
-@media (max-width: 600px) { .cb-room .cb-bar .bk-n { flex: 1 1 100%; flex-wrap: wrap; white-space: normal; } } /* a phone wraps the bar's buttons inside the card */
+.cb-room .cb-bar .bk-n { flex: 0 1 auto; flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; } /* at any width the bar wraps to a second row before a control is cut off; Undo and Review share one row when they fit (audit r3 W31) */
 .cb-mode { display: inline-flex; gap: var(--sp-2); }
 .cb-pvrow { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-1) 0 0; border-top: 1px solid var(--c-border); font-size: var(--text-sm); } .cb-pvrow > * { inline-size: 100%; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; } .cb-pvhead { position: sticky; inset-block-start: 0; z-index: var(--z-base); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding-block: var(--sp-1); background: var(--c-surface); border-block-end: 1px solid var(--c-border); } .cb-app.cb-wait { filter: grayscale(1); cursor: progress; } .cb-app.cb-wait * { pointer-events: none; }
 .cb-pvst { flex: 1 1 260px; min-inline-size: 0; margin: 0; overflow-wrap: anywhere; }
-.cb-pvacts { display: flex; flex-wrap: wrap; gap: var(--sp-2); flex: none; }
+.cb-pvacts { display: flex; flex-wrap: wrap; gap: var(--sp-2); flex: 0 1 auto; min-inline-size: 0; max-inline-size: 100%; } /* the actions wrap inside the room: never a row wider than it, pushed under the details panel (story preview at 1280) */
 /* cold test 16 C13: status and logs open in a docked area inside the room, so they never push the drawing's toolbar away */
 .cb-pvres { max-block-size: 40dvh; overflow: auto; }
 .cb-pvsaid { flex: none; margin: 0; color: var(--c-ok); }
 .cb-follow { margin: 0; font-size: var(--text-sm); }
 .cb-startl .cb-pi .more { max-inline-size: none; white-space: normal; }
 .cb-side .btn { white-space: normal; text-align: start; block-size: auto; } /* cold test 4 M4: a control grows with its text */
+.st[data-inferred-state] { white-space: normal; } /* round 11 crawl at 390: the inferred state's sentence wraps in the header */
+.set-agents .btn { white-space: normal; overflow-wrap: anywhere; max-inline-size: 100%; text-align: start; block-size: auto; } .set-agents .src-i, .set-agents .src-i > * { min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; } /* round 10 stress at 390: a grant's long label and level wrap inside the card */
 .cb-side .linkb { text-align: start; } /* cold test 13 M2: a link that wraps (a connection, an item of Your changes) reads from the start, never centred */
 .cb-connw { display: block; } /* cold test 5 M16: every connection row reads the same: what it is, then what selecting it shows */
 /* the full-screen map is the screen tall whatever the bar above it takes: beside the to do rail the bar wraps to two rows
    at 1280, and a drawing sized from the viewport alone ran 10 px past the screen. The page fills main (the viewport less
    the top bar) as a column, and the drawing takes what the title row and the bar leave */
-body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing: border-box; } body.fs #v-overview > .page { display: flex; flex-direction: column; } body.fs #v-overview .home-grid { flex: 1 1 0; min-block-size: 0; display: flex; flex-direction: column; } body.fs .home-grid > .mapwrap { flex: 1 1 0; min-block-size: 0; } body.fs .home-grid .fv-main { block-size: 100%; } body.fs .home-grid .fv-main > .graph { flex: 1 1 0; block-size: auto; min-block-size: 320px; }
+body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing: border-box; } body.fs #v-overview > .page { display: flex; flex-direction: column; } body.fs #v-overview .home-grid { flex: 1 1 0; min-block-size: 0; display: flex; flex-direction: column; } body.fs .home-grid > .mapwrap { flex: 1 1 0; min-block-size: 0; } @media (min-width: 1181px) { body.fs .home-grid > .mapwrap { grid-template-rows: minmax(0, 1fr); } body.fs .home-grid .fv-rail { min-block-size: 0; max-block-size: 100%; overflow-y: auto; } } /* beside the drawing, the to do list scrolls inside the screen-tall full screen, never the page */ body.fs .home-grid .fv-main { block-size: 100%; } body.fs .home-grid .fv-main > .graph { flex: 1 1 0; block-size: auto; min-block-size: 320px; }
 /* Metrics: the Home figures in depth (maintainer feedback 12), one card per figure, its headline as Home says it */
 .mfigs { display: flex; flex-direction: column; gap: var(--sp-4); margin-block: var(--sp-4); }
 .mfig { display: flex; flex-direction: column; gap: var(--sp-3); scroll-margin-block-start: calc(var(--navbar-h) + var(--sp-4)); }
@@ -1407,8 +1442,8 @@ body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing:
 .bk-art > .iso-mini { position: relative; flex: none; }
 .bk-qs { list-style: none; margin: 0; padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); border: 1px solid var(--c-border); border-block-start: 0; border-end-start-radius: var(--radius-lg); border-end-end-radius: var(--radius-lg); background: var(--c-surface); box-shadow: var(--shadow-ink); font-size: var(--text-sm); }
 .bk-defs { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
-.bk-cont, .bk-recent { display: flex; flex-direction: column; gap: var(--sp-2); margin-block: var(--sp-4); }
-.bk-cont > .h4, .bk-recent > .h4 { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
+.bk-cont { display: flex; flex-direction: column; gap: var(--sp-2); margin-block: var(--sp-4); }
+.bk-cont > .h4 { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-3); }
 .bk-cont .rows li { gap: var(--sp-3); }
 /* in the flow, never over the header: an open level help that floated covered the controls beside it (BuildLevel) */
 .bk-lvhelp[open] .bk-lvwhy { display: block; max-inline-size: 28rem; padding: var(--sp-2); background: var(--c-surface-raised); border: 1px solid var(--c-border); border-radius: var(--radius-sm); text-align: start; }
@@ -1417,3 +1452,14 @@ body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing:
 /* the accounts a producer runs in, offered one button each beside the sentence: a long account id and its producer wrap
    inside the button on a phone, never past the dialog's edge */
 #dlg-root [data-known-accounts] { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); } #dlg-root [data-known-accounts] .btn { white-space: normal; overflow-wrap: anywhere; max-inline-size: 100%; text-align: start; }
+/* audit r3 W33 and W31 (RC25, RC39): the builder has one layout from every door, its trail included; on a short screen the
+   trail, the header and the bar sit tight so the drawing keeps most of the height */
+@media (max-height: 800px) { .page:has(> .cb-root) { row-gap: 0; } .cb-root { gap: var(--sp-2); } .cb-room .cb-bar { padding-block-start: 0; } }
+/* R5-23 (RC40): a repository's runs drawn as one mark each, oldest to newest, wrapping; the list is behind Show as a list */
+.run-strip { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-2); padding: 0; list-style: none; }
+.run-strip a { display: inline-grid; place-items: center; min-inline-size: 24px; min-block-size: 24px; text-decoration: none; }
+/* R5-24 (RC39), the overlay rule for an exit: in full screen the way out stays on the screen whatever the drawing's height
+   (the fleet map's and an isometric neighbourhood's Exit full screen alike), above the drawing and clear of the zoom */
+body.fs #map-fs { position: fixed; inset-block-end: var(--sp-4); inset-inline-end: calc(var(--sp-4) + 46px); z-index: var(--z-float); }
+/* R12-23 (RC39): in full screen the zoom controls stand fixed beside Exit full screen, inside the viewport, never below the fold */
+body.fs .graph > .zoom { position: fixed; inset-block-end: var(--sp-4); inset-inline-end: var(--sp-4); z-index: var(--z-float); }

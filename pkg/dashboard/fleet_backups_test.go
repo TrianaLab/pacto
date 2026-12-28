@@ -1,8 +1,10 @@
 package dashboard
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/internal/testutil"
@@ -25,12 +27,14 @@ func TestFleetBackupsRoute(t *testing.T) {
 	// leaves the runs as they are
 	held := delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: v.Namespace, Name: "shop-restore-1"}}
 	held.Spec.Type, held.Status.Phase = delivery.TypeRestore, delivery.PhaseHeld
+	held.Status.Plan = &delivery.Plan{Floor: delivery.Floor{Human: true, Owners: []string{"payments"}}} // R15-fields: who is asked is served as a field
 	// cold test 10 C9: Back up now names the policy attached to the box, and its record is listed on the box too
 	now := delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: v.Namespace, Name: "shop-backup-1"}}
 	now.Spec.Type, now.Status.Phase, now.Spec.Params.Restore = delivery.TypeBackup, delivery.PhaseHeld, &delivery.RestoreParams{Configuration: v.Policy.Configuration}
 	api.ops = []delivery.OperationObject{held, now}
 	getJSON(t, startDeliveryAPI(t, api, Options{Fleet: fleetOf(q)})+path, http.StatusOK, &v)
-	if len(v.Pending) != 2 || v.Pending[0].Name != "shop-restore-1" || v.Pending[0].Type != "restore" || v.Pending[1].Type != "backup" {
+	if len(v.Pending) != 2 || v.Pending[0].Name != "shop-restore-1" || v.Pending[0].Type != "restore" || v.Pending[1].Type != "backup" ||
+		!slices.Equal(v.Pending[0].Owners, []string{"payments"}) || v.Pending[1].Owners != nil {
 		t.Fatalf("pending = %+v", v.Pending)
 	}
 	api.opsErr = errors.New("down")
@@ -72,4 +76,48 @@ func backupsFixture(t *testing.T) (*fleet.Query, *signingDelivery) {
 	return q, &signingDelivery{fakeDelivery: &fakeDelivery{}, facts: delivery.Day2Facts{Runs: []delivery.Backup{
 		{Name: "orders-db-1", Kind: "Backup.postgresql.cnpg.io", Taken: "2026-12-14T02:00:00Z", Failed: "WAL archive unreachable"},
 		{Name: "orders-db-0", Kind: "Backup.postgresql.cnpg.io", Taken: "2026-12-13T02:00:00Z"}}}}
+}
+
+// TestStageNamespaceReadsTheStageThatDeliversTheBox: a box a Stage delivers
+// reads its namespace from that Stage (R5-17), and every read that cannot
+// answer (no environment, no delivery, a failed list, no matching Stage)
+// reads as no namespace.
+func TestStageNamespaceReadsTheStageThatDeliversTheBox(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeDelivery{stages: []delivery.StageObject{stage("dev", "orders-dev", "other", delivery.StageStatus{}), stage("prod", "orders", "orders", delivery.StageStatus{})}}
+	srv := func(installed bool) *Server {
+		return NewServer(Options{DeliveryInstalled: func(context.Context) (bool, error) { return installed, nil },
+			Delivery: func(*http.Request) (DeliveryAPI, error) { return f, nil }})
+	}
+	if got := srv(true).stageNamespace(ctx, "shop/orders", "prod"); got != "prod" {
+		t.Fatalf("delivered box: %q", got)
+	}
+	for name, got := range map[string]string{
+		"no environment":    srv(true).stageNamespace(ctx, "orders", ""),
+		"no delivery":       srv(false).stageNamespace(ctx, "orders", "prod"),
+		"no Stage delivers": srv(true).stageNamespace(ctx, "orders", "dev"),
+	} {
+		if got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	f.listErr = errors.New("down")
+	if got := srv(true).stageNamespace(ctx, "orders", "prod"); got != "" {
+		t.Fatalf("failed list: %q", got)
+	}
+}
+
+// TestStageEnvironmentsOfAService (R14-04): the environments a service has a Stage in, sorted, each once; [""] (the one
+// it runs in) when no Stage is read for it.
+func TestStageEnvironmentsOfAService(t *testing.T) {
+	ctx := context.Background()
+	f := &fakeDelivery{stages: []delivery.StageObject{stage("prod", "orders", "orders", delivery.StageStatus{}), stage("dev", "orders-dev", "orders", delivery.StageStatus{}),
+		stage("prod", "orders-eu", "orders", delivery.StageStatus{}), stage("test", "other", "other", delivery.StageStatus{})}}
+	s := NewServer(Options{DeliveryInstalled: func(context.Context) (bool, error) { return true, nil }, Delivery: func(*http.Request) (DeliveryAPI, error) { return f, nil }})
+	if got := s.stageEnvironments(ctx, "orders"); !slices.Equal(got, []string{"dev", "prod"}) {
+		t.Errorf("orders: %v", got)
+	}
+	if got := s.stageEnvironments(ctx, "nobody"); !slices.Equal(got, []string{""}) {
+		t.Errorf("a service with no Stage: %v", got)
+	}
 }

@@ -44,6 +44,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	rrregistry "github.com/trianalab/pacto/v5/pkg/runrecord/registry"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/tests/acceptance/agentmcp"
 )
 
@@ -382,7 +383,7 @@ func (d dashboardAPI) stageRows(ctx context.Context) ([]delivery.StageRow, error
 		}
 		args["cursor"] = l.NextCursor
 	}
-	return nil, fmt.Errorf("the board lists more than %d pages of %d services", maxBoardPages, boardPage)
+	return nil, fmt.Errorf("the board lists more than %s of %s", words.Count(maxBoardPages, "page", "pages"), words.Count(boardPage, "service", "services"))
 }
 
 // boardPage is the services the grader reads in one board page, and

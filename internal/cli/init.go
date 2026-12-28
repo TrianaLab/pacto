@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/override"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"golang.org/x/term"
 )
 
@@ -340,7 +341,7 @@ func printReadCoverage(cmd *cobra.Command, b *pactify.Bulk) {
 		}
 	}
 	if hidden != (contract.InferredHidden{}) {
-		_, _ = fmt.Fprintf(w, "Hidden: %d callers and %d services you may not read\n", hidden.Callers, hidden.Services)
+		_, _ = fmt.Fprintf(w, "Hidden: %s and %s you may not read\n", words.Count(hidden.Callers, "caller", "callers"), words.Count(hidden.Services, "service", "services"))
 	}
 	if b.Continue != "" {
 		_, _ = fmt.Fprintln(w, "Continue: "+resumeCommand(cmd, b.Continue))

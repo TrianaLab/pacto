@@ -34,7 +34,7 @@ describe('the owner of a contract (P1, P2, P9, P10, P20)', () => {
 describe('a held decision (P7)', () => {
   it('opens its decision page from the team page, never the Stage list that ignores it', () => {
     const o = src('views/entity/ViewOwner.svelte');
-    expect(o).toMatch(/decisionHref\(x\.namespace, x\.name\)/);
+    expect(o).toMatch(/decisionHref\(d\.ns, d\.name\)/);
     expect(o).not.toMatch(/#\/delivery\/stages/);
   });
 });
@@ -61,7 +61,8 @@ describe('every data-act button works on every page (P6)', () => {
 
 describe('declaring what Pacto inferred (P3)', () => {
   it('opens the one Declare dialog from every page that declares an inferred kind', () => {
-    for (const f of ['views/arrives/BuildOfferPage.svelte', 'views/entity/ViewExternal.svelte', 'views/entity/ViewInferred.svelte', 'views/arrives/CfView.svelte']) expect(src(f), f).toMatch(/<Declare\b/);
+    // R5-04 (RC50): the create flow picks a template Pacto found into its own four steps and the one Review and publish
+    for (const f of ['views/arrives/BuildOfferPage.svelte', 'views/entity/ViewExternal.svelte', 'views/entity/ViewInferred.svelte']) expect(src(f), f).toMatch(/<Declare\b/);
     // nothing else plans a declaration in a view or writes one: no second plan-and-sign beside the dialog (an inferred
     // service's page reads its plan in data/api/entity.ts)
     const strays = files.filter((f) => f.rel !== 'kit/Declare.svelte' && !f.rel.endsWith('.test.ts') && (/api\.fleetDeclareAccept\(/.test(f.src) || (f.rel.endsWith('.svelte') && /api\.fleetDeclare\(/.test(f.src)))).map((f) => f.rel);
@@ -73,14 +74,15 @@ describe('declaring what Pacto inferred (P3)', () => {
 describe('going back and deciding (P4, P5, P17)', () => {
   it('proposes an operation through the acting kit\'s undo window, and keeps one promote flow', () => {
     const ops = src('views/entity/OpsGroup.svelte');
-    expect(ops).toMatch(/windowed\(\(\) => api\.deliveryPropose\(/);
-    expect(ops.match(/api\.deliveryPropose\(/g)?.length, 'every proposal goes through the window').toBe(1);
+    // every write goes through the one write path (data/write.ts): send('deliveryPropose', ...)
+    expect(ops).toMatch(/windowed\(\(\) => send\('deliveryPropose', /);
+    expect(ops.match(/send\('deliveryPropose'/g)?.length, 'every proposal goes through the window').toBe(1);
     expect(files.some((f) => /`promote:\$\{/.test(f.src)), 'a second promote flow nobody renders').toBe(false);
   });
   it('withdraws a request through one confirm, with the verb its button says', () => {
     const d = src('views/delivery/DlvDecision.svelte');
     expect(d).not.toMatch(/withdrawDlg/);
-    expect(d).toMatch(/data-act=\{D\.withdraw\}>Withdraw request</);
+    expect(d).toMatch(/<Act action=\{\{ act: D\.withdraw, ref: objRef\('service', D\.svc\), phase: D\.phase, by: D\.by \}\}[^>]*>Withdraw request</);
     expect(src('views/arrives/ViewSettings.svelte')).not.toMatch(/withdraw:[^"]*">Revoke</);
   });
 });

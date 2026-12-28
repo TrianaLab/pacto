@@ -32,6 +32,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
@@ -136,7 +137,9 @@ type demoDelivery struct {
 	// engine: the promoter takes each step at once, so what it held after a
 	// replayed publish is there when the approval of it replays
 	replaying bool
-	n         int
+	// still stops the promoter's clock at at while past replays a moment of the history
+	still bool
+	n     int
 	// rolled counts the versions rolloutService published; rollLater runs
 	// each of its steps (source_delivery_rollout.go).
 	rolled    int
@@ -154,6 +157,12 @@ type demoDelivery struct {
 	// concludes (its type, or refused); the Audit log records it
 	// (demoAuditStore.operation), so every operation leaves a record.
 	recorded func(o *delivery.OperationObject, svc, action string, at time.Time) error
+	// emitting says every operation the promoter concludes writes its run
+	// record into runs (emitRun), as the cluster's runstats emitter does; off
+	// while the seeded history is built, whose records the story's run
+	// records already hold.
+	emitting bool
+	runs     []stats.Entry
 
 	// ladderBy and ladderAt are who confirmed the open ladder proposal in
 	// the dashboard and when; empty until someone does.
@@ -229,20 +238,7 @@ func (d *demoDelivery) State(*http.Request) dashboard.AuthState {
 	defer d.mu.Unlock()
 	c := d.caller()
 	return dashboard.AuthState{SignedIn: true, CSRF: "browser-demo", Name: displayNames[d.persona], Method: "oidc",
-		User: c.User, Groups: sessionGroups(c.Groups), AuthTime: c.AuthTime}
-}
-
-// sessionGroups are the groups the simulated identity provider gives: the
-// persona's groups and, for each team group (team-payments), the team it names
-// (payments), so /api/me finds the team the story puts the persona on.
-func sessionGroups(groups []string) []string {
-	out := slices.Clone(groups)
-	for _, g := range groups {
-		if t, ok := strings.CutPrefix(g, story.Policy.TeamGroupPrefix); ok && t != "" && !slices.Contains(out, t) {
-			out = append(out, t)
-		}
-	}
-	return out
+		User: c.User, Groups: c.Groups, AuthTime: c.AuthTime}
 }
 
 // ── the world ───────────────────────────────────────────────────────────
@@ -334,6 +330,9 @@ var storyVersions = map[string][]string{
 var uncontracted = map[string][]string{"test/payments": {"ledger-export"}}
 
 func (d *demoDelivery) clock() time.Time {
+	if d.still {
+		return d.at
+	}
 	if !d.at.IsZero() {
 		d.at = d.at.Add(7 * time.Minute)
 		return d.at
@@ -479,7 +478,7 @@ func (d *demoDelivery) storyStage(svc, env string) *delivery.StageObject {
 	if env == story.Test {
 		for _, v := range storyVersions[svc] {
 			if v != "2.4.3" { // refused by the version rule (B4), so never published
-				s.Status.Published = append(s.Status.Published, story.ArtifactDigest(svc, v))
+				delivery.Publish(&s.Status, story.ArtifactDigest(svc, v)) // the registry watch read it
 			}
 		}
 	}
@@ -507,11 +506,10 @@ func (d *demoDelivery) replay(start time.Time) error {
 	// Placed before the story starts.
 	for _, p := range []struct{ svc, env, v string }{
 		{"payments", story.Test, "2.3.0"}, {"payments", story.Prod, "2.3.0"},
-		{"checkout", story.Test, "1.8.0"}, {"checkout", story.Prod, "1.8.0"}, {"orders", story.Prod, "1.4.0"},
+		{"checkout", story.Test, "1.8.0"}, {"checkout", story.Prod, "1.8.0"},
 		{"checkout", "prod-eu", "1.8.0"}, {"checkout", "prod-us", "1.8.0"},
 	} {
-		s, dg := d.stage(p.env, p.svc), story.ArtifactDigest(p.svc, p.v)
-		s.Status.Pointer, s.Status.Verified, s.Status.Offered = dg, []string{dg}, []string{dg}
+		d.delivered(d.stage(p.env, p.svc), story.ArtifactDigest(p.svc, p.v), start)
 	}
 	// pactify: GitOps applied fraud 1.0.0 in test, and Pacto only noted what
 	// it would have done.
@@ -540,6 +538,9 @@ func (d *demoDelivery) replay(start time.Time) error {
 			return err
 		}
 		d.decideHeld(o, s.to)
+		if s.svc == "orders" && s.to == "1.4.0" { // the promoter carries it on into prod, which takes everything test verified
+			d.delivered(d.stage(story.Prod, "orders"), req.To, d.at)
+		}
 		if s.to == "2.4.2" {
 			d.gapAndStranger(d.stage(s.env, s.svc))
 		}
@@ -600,16 +601,12 @@ func (d *demoDelivery) storyStages() {
 // part in the story, and team payments answers for it.
 const rampService = "receipts"
 
-// rampPromotions is how many verified promotes receipts' test Stage earned.
-const rampPromotions = 12
-
-// raiseRamp holds the one service-wide raise the promoter opened for
-// receipts: both Stages start autonomous with every promote held for a
-// person, test earned the raise and prod keeps asking. Simulated: the real
-// promoter plans it with delivery.PlanFor from the Stages' evidence.
-// ponytail: receipts has no story contract (its generated one only names its
-// owner), so its Stages run no version here and the 12 verified promotes are
-// only the question's.
+// raiseRamp places receipts' Stages: both start autonomous with every
+// promote held for a person. The promoter raises a service-wide raise only
+// once delivery.ProposeRamp finds it earned (the operator's maybeRaiseRamp),
+// planned by delivery.PlanFor; receipts has no story contract and no
+// verified promotes, so it earns none and nothing is raised.
+// ponytail: give receipts a contract and a verified history to show the raise.
 func (d *demoDelivery) raiseRamp() {
 	for _, env := range []string{story.Test, story.Prod} {
 		s := newStage(rampService, env)
@@ -623,25 +620,29 @@ func (d *demoDelivery) raiseRamp() {
 		d.streams[stageKey(env, rampService)] = &stream{}
 		d.stages = append(d.stages, s)
 	}
-	anchor := d.stage(story.Test, rampService)
-	prop := delivery.RampProposal{Anchor: delivery.StageRef{Name: rampService, Namespace: story.Test},
-		Stages: []string{stageKey(story.Test, rampService)}, Environments: []string{story.Test}, Promotions: rampPromotions}
-	q := delivery.RampQuestion(rampService, prop)
+	anchor, prod := d.stage(story.Test, rampService), d.stage(story.Prod, rampService)
+	stages := make([]delivery.StageObject, 0, len(d.stages))
+	for _, s := range d.stages {
+		stages = append(stages, *s)
+	}
+	owned := func(s delivery.StageObject) bool {
+		return s.Metadata.Labels[delivery.ManagedLabel] == delivery.ManagedBy
+	}
+	running := d.Describe(context.Background(), prod, prod.Status.Pointer)
+	var c *contract.Contract
+	if running.Bundle != nil {
+		c = running.Bundle.Contract
+	}
+	prop := delivery.ProposeRamp(anchor.Spec.Service, stages, owned, []string{story.Prod}, c, d.now())
+	if len(prop.Blockers) > 0 {
+		return
+	}
 	spec := delivery.OperationSpec{Type: delivery.TypeAutonomyRamp, Stage: rampService, Facet: delivery.FacetRamp,
-		Params: delivery.Params{Stages: prop.Stages}, Reason: q, Actor: delivery.Actor{User: story.Promoter.User}}
+		Params: delivery.Params{Stages: prop.Stages}, Reason: delivery.RampQuestion(rampService, prop), Actor: delivery.Actor{User: story.Promoter.User}}
 	spec.IntentDigest = delivery.IntentDigest(spec, anchor.Spec)
-	// Raised ten minutes before load, after the organization's held promotes, so it is the newest
-	// question team payments has and Home's Waiting for you shows its Approve.
-	at := stamp(d.now().Add(-10 * time.Minute))
-	class, by := story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
-	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: spec.IntentDigest,
-		Floor:    delivery.Floor{Human: true, Decision: delivery.Approve, Owners: []string{"payments"}},
-		Verdicts: []delivery.Verdict{{Gate: delivery.GateAutonomy, Phase: "pre", Result: delivery.Pass, Message: q}}}
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: story.Test, Name: rampService + "-ramp-0a1b2c3d4e",
-		UID: "op-ramp-" + rampService, CreationTimestamp: at}, Spec: spec}
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = class, by
-	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted, o.Status.Times.Held, o.Status.Phase, o.Status.Question = &p, p.Verdicts, at, at, delivery.PhaseHeld, q
-	d.ops = append(d.ops, o)
+	p := delivery.PlanFor(context.Background(), delivery.PlanInput{Spec: spec, Stage: anchor.Spec, Status: anchor.Status, Class: delivery.ClassController,
+		Stages: stages, ProductionEnvironments: []string{story.Prod}, Owned: owned, Now: d.now(), Running: prod.Status.Pointer})
+	d.admit(anchor, spec, p, delivery.ObjectMeta{Namespace: story.Test, Name: rampService + "-ramp-0a1b2c3d4e", UID: "op-ramp-" + rampService}, d.now().Add(-10*time.Minute))
 }
 
 // applyRamp is the promoter concluding an approved service-wide raise: each
@@ -664,6 +665,7 @@ func (d *demoDelivery) applyRamp(o *delivery.OperationObject) {
 // records them as lastCheck with the Watched condition. Every re-check in the
 // story passes; a failed one would roll back or freeze (recheckFailed).
 func (d *demoDelivery) recheck() {
+	at := d.clock() // one pass of the stage reconciler, one moment
 	for _, st := range d.stages {
 		s, ns, name := st.Status, st.Metadata.Namespace, st.Metadata.Name
 		i := slices.IndexFunc(d.ops, func(o *delivery.OperationObject) bool { return o.Metadata.UID == s.LastOp })
@@ -676,7 +678,6 @@ func (d *demoDelivery) recheck() {
 		if o := d.ops[i]; o.Status.Outcome != delivery.Succeeded || o.Status.Verification != delivery.Verified || o.Spec.Params.To != s.Pointer {
 			continue
 		}
-		at := d.clock()
 		check := &delivery.Recheck{Operation: s.LastOp, Digest: s.Pointer, At: stamp(at),
 			Verdicts: d.checks(ns, name, s.Pointer, delivery.GateInput{OperationUID: s.LastOp, Facet: delivery.FacetPointer}, at)}
 		st.Status.LastCheck = check
@@ -706,7 +707,9 @@ func watched(check *delivery.Recheck) delivery.Condition {
 func (d *demoDelivery) frozenHeld() error {
 	st := d.stage("prod-us", "checkout")
 	st.Status.Level = delivery.LevelAdvise
-	st.Status.Frozen, st.Status.FrozenReason = true, "frozen by alice@example.com while the prod-us payment database fails over"
+	if err := d.freeze(st, story.Alice, "while the prod-us payment database fails over"); err != nil {
+		return err
+	}
 	_, _, err := d.propose(delivery.Request{Namespace: "prod-us", Stage: "checkout", To: story.ArtifactDigest("checkout", "1.9.0"),
 		Reason: "checkout 1.9.0 passed test", OnBehalfOf: story.Dana.User}, story.PayAgent)
 	if err != nil {
@@ -745,6 +748,67 @@ func (d *demoDelivery) decideHeld(o *delivery.OperationObject, to string) {
 	}
 }
 
+// delivered replays the delivery of digest on st at at, as events only:
+// the registry watch read it (on a Stage fed by the registry or an
+// OCIRepository), the promoter admitted the promote as delivery.PlanFor
+// judged it, a person of the team it asked answered where it held, and its
+// checks after release ran. pkg/delivery's transitions set the pointer, what
+// verified and what is offered downstream; a plan that refuses it leaves the
+// Stage as it was, a refusal on record. No run record: the story's hold
+// what happened before the window. The caller holds the lock.
+func (d *demoDelivery) delivered(st *delivery.StageObject, digest string, at time.Time) {
+	emitting := d.emitting // the story's run records already hold what happened before the window
+	d.emitting = false
+	defer func() { d.emitting = emitting }()
+	d.past(at, func() {
+		if c := st.Spec.Candidates; c.UpstreamStage == nil && c.UpstreamRecords == nil {
+			delivery.Publish(&st.Status, digest)
+		}
+		req := delivery.Request{Namespace: st.Metadata.Namespace, Stage: st.Metadata.Name, To: digest, Reason: "the promoter delivered it"}
+		spec := delivery.OperationSpec{Type: delivery.TypePromote, Stage: st.Metadata.Name, Facet: delivery.FacetPointer, Reason: req.Reason,
+			Params: delivery.Params{From: st.Status.Pointer, To: digest}, Actor: delivery.Actor{User: story.Promoter.User}}
+		spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
+		id := strings.TrimPrefix(digest, "sha256:")
+		p := d.orgPlan(req, spec, st, story.Promoter)
+		o := d.admit(st, spec, p, delivery.ObjectMeta{Namespace: st.Metadata.Namespace,
+			UID:  "op-seed-" + st.Metadata.Namespace + "-" + st.Metadata.Name + "-" + id[:min(12, len(id))],
+			Name: st.Metadata.Name + "-promote-" + id[:min(10, len(id))]}, d.clock())
+		if o.Status.Phase == delivery.PhaseHeld { // a person of the team it asked answered
+			d.decide(o, d.teamCaller(p.Floor.Owners), p.Floor.Decision, "", "recorder")
+		}
+	})
+}
+
+// teamCaller is a person of the first of teams (alice when none is asked),
+// signed in, as the history before the demo's window names who answered.
+func (d *demoDelivery) teamCaller(teams []string) delivery.Caller {
+	if len(teams) == 0 {
+		return d.callerOf(story.Alice)
+	}
+	team := contract.TeamName(teams[0])
+	return delivery.Caller{Identity: delivery.Identity{User: "oncall@" + team + ".example.com", Groups: []string{story.Policy.TeamGroupPrefix + team}},
+		Class: delivery.ClassHuman, AuthTime: stamp(d.clock()), Policy: story.Policy}
+}
+
+// freeze is p freezing st, why, through the promoter: the freeze Operation is
+// planned, admitted and concluded as any person's is (delivery.ApplyEffects
+// writes the frozen reason). The caller holds the lock.
+// It is named by its intent, never by the counter, so every operation the
+// replay numbers keeps its number.
+func (d *demoDelivery) freeze(st *delivery.StageObject, p story.Persona, why string) error {
+	ns, name := st.Metadata.Namespace, st.Metadata.Name
+	var err error
+	d.past(d.clock(), func() { // one moment of the promoter's clock
+		var pl delivery.Plan
+		var spec delivery.OperationSpec
+		if pl, spec, err = d.plan(delivery.Request{Namespace: ns, Stage: name, Type: delivery.TypeFreeze, Reason: why}, p); err == nil {
+			d.admit(st, spec, pl, delivery.ObjectMeta{Namespace: ns, Name: name + "-freeze-" + strings.TrimPrefix(spec.IntentDigest, "sha256:")[:10],
+				UID: "op-freeze-" + ns + "-" + name}, d.clock())
+		}
+	})
+	return err
+}
+
 // observe is the stage reconciler on a Stage that observes, after GitOps
 // applied version: it plans what a fully automatic Stage would have done with
 // it (the shadow plan, advisory and unsigned), then runs the Stage's checks
@@ -755,10 +819,10 @@ func (d *demoDelivery) observe(env, svc, version string) error {
 	if r := st.Status.ObservedRevision; r != nil {
 		from = r.Digest
 	}
-	saved := st.Status
-	st.Status.Level, st.Status.Pointer = delivery.LevelAutonomous, from
+	saved := *st
+	*st = delivery.AsShadow(saved, from)
 	p, _, err := d.plan(delivery.Request{Namespace: env, Stage: svc, To: dg, Reason: "shadow plan while the Stage observes"}, story.Promoter)
-	st.Status = saved
+	*st = saved
 	if err != nil {
 		return err
 	}
@@ -768,13 +832,10 @@ func (d *demoDelivery) observe(env, svc, version string) error {
 	if p.Floor.Human {
 		e.Decision, e.Owners = p.Floor.Decision, p.Floor.Owners
 	}
-	st.Status.ObservedRevision = &delivery.ObservedRevision{Digest: dg, Since: stamp(at)}
+	delivery.Observe(&st.Status, dg, stamp(at))
 	if delivery.Worst(d.checks(env, svc, dg, delivery.GateInput{Facet: delivery.FacetPointer}, at)) == delivery.Pass {
 		e.Verification = delivery.Verified
-		st.Status.Verified = delivery.AddDigest(st.Status.Verified, dg, delivery.MaxVerified)
-		if slices.Contains(st.Status.Published, dg) {
-			st.Status.Offered = delivery.AddDigest(st.Status.Offered, dg, delivery.MaxOffered)
-		}
+		delivery.VerifyObserved(&st.Status, dg)
 	}
 	st.Status.Shadow = append([]delivery.Shadow{e}, st.Status.Shadow...)
 	return nil
@@ -1049,8 +1110,19 @@ func (d *demoDelivery) beatPlan(req delivery.Request, spec delivery.OperationSpe
 // generated service, judged from the revisions Describe reads.
 func (d *demoDelivery) orgPlan(req delivery.Request, spec delivery.OperationSpec, st *delivery.StageObject, actor story.Persona) delivery.Plan {
 	ctx := context.Background()
-	in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock(), Running: st.Status.Pointer}
+	in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock(), Running: st.Status.Pointer,
+		Name: st.Metadata.Name, Namespace: st.Metadata.Namespace}
 	in.Status.Proposal = d.proposal(st)
+	if b := st.Status.ErrorBudget; b != nil { // what the Stage's budget source answered (the provider's report)
+		in.ErrorBudget = func(context.Context, string) delivery.ErrorBudget { return *b }
+	}
+	if st.Spec.Gates.Waves != nil { // pacto.waves reads the other Stages of the service in its environment
+		for _, o := range d.stages {
+			if o.Spec.Service == st.Spec.Service {
+				in.Stages = append(in.Stages, *o)
+			}
+		}
+	}
 	if spec.Type == delivery.TypeAutonomy { // a level change judges the revision that runs
 		in.From = d.Describe(ctx, st, st.Status.Pointer)
 		in.To = in.From
@@ -1072,7 +1144,14 @@ func (d *demoDelivery) orgPlan(req delivery.Request, spec delivery.OperationSpec
 // restores into: the Stage's own holds the service's Deployment and its
 // data's volume, which the restore replaces; any other does not exist yet.
 func (d *demoDelivery) promoterPlan(spec delivery.OperationSpec, st *delivery.StageObject, actor story.Persona) delivery.Plan {
-	in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock()}
+	in := delivery.PlanInput{Spec: spec, Stage: st.Spec, Status: st.Status, Class: actor.Class(), Now: d.clock(),
+		Namespace: st.Metadata.Namespace, BreakGlassMinutes: demoBreakGlassMinutes}
+	if spec.Type == delivery.TypeScaleOverride { // the bound the day-2 facts serve as max (delivery.ReplicaBound)
+		if q, _ := d.Quota(context.Background(), st.Metadata.Namespace, st.Spec.WorkloadOf()); q != nil {
+			n := q.MaxReplicas()
+			in.ReplicaMax = &n
+		}
+	}
 	if spec.Facet == delivery.FacetRestore { // a restore or a backup
 		in.Running, in.Namespace = st.Status.Pointer, st.Metadata.Namespace
 		if in.Spec.Params.To == "" {
@@ -1089,6 +1168,10 @@ func (d *demoDelivery) promoterPlan(spec delivery.OperationSpec, st *delivery.St
 	}
 	return delivery.PlanFor(context.Background(), in)
 }
+
+// demoBreakGlassMinutes is the demo installation's ClassPolicy.BreakGlassMinutes:
+// the longest break-glass elevation a person may approve.
+const demoBreakGlassMinutes = 60
 
 // beatOf sets b's type as a story beat reads it: a promote is the beat's
 // default, and an autonomy change moves levels over the version that runs.
@@ -1187,60 +1270,97 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 	if writeName != "" && d.op(req.Namespace, writeName) == nil {
 		name = writeName
 	}
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: req.Namespace, UID: fmt.Sprintf("op-%d", d.n),
-		Name: name, CreationTimestamp: stamp(t)}, Spec: spec}
+	o := d.admit(st, spec, p, delivery.ObjectMeta{Namespace: req.Namespace, UID: fmt.Sprintf("op-%d", d.n), Name: name}, t)
+	return o, p, nil
+}
+
+// past runs f on the promoter's clock stopped at t, so each step f takes
+// happens at once, at t; the clock it ran on before comes back after. The
+// caller holds the lock.
+func (d *demoDelivery) past(t time.Time, f func()) {
+	prev, still := d.at, d.still
+	d.at, d.still = t, true
+	defer func() { d.at, d.still = prev, still }()
+	f()
+}
+
+// admit is the promoter admitting spec on st as the plan p judged it, at at:
+// the operation an event raised (a publish, a person's or an agent's
+// request, a provider's report). Every operation of the demo enters here and
+// moves only through pkg/delivery's transitions: held, it asks a person;
+// rejected, it concludes; proceeding, it starts. A nil st admits an
+// operation with no Stage (an environment's). The caller holds the lock.
+func (d *demoDelivery) admit(st *delivery.StageObject, spec delivery.OperationSpec, p delivery.Plan, meta delivery.ObjectMeta, at time.Time) *delivery.OperationObject {
+	o := d.admitOnly(st, spec, p, meta, at)
+	if st != nil && o.Status.Phase == delivery.PhasePending && p.Predicted == delivery.PredictProceeds {
+		d.start(o)
+	}
+	return o
+}
+
+// admitOnly is admit without starting an operation that proceeds: it stays
+// pending for the promoter's next step (the organization's tick, carry).
+func (d *demoDelivery) admitOnly(st *delivery.StageObject, spec delivery.OperationSpec, p delivery.Plan, meta delivery.ObjectMeta, at time.Time) *delivery.OperationObject {
+	meta.CreationTimestamp = stamp(at)
+	o := &delivery.OperationObject{Metadata: meta, Spec: spec}
 	// Classified as the promoter's admission does, so the record says how.
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: actor.User, Groups: actor.Groups})
-	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted = &p, p.Verdicts, stamp(t)
-	if st.Status.Stream.Anchor != "" { // the recorder writes an intent record for every admitted operation
+	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: spec.Actor.User, Groups: spec.Actor.Groups})
+	if st != nil && st.Status.Stream.Anchor != "" { // the recorder writes an intent record for every admitted operation
 		id := recordID(o.Metadata.UID)
 		o.Status.IntentRecord = &delivery.ApprovalRecordRef{Digest: id, Ref: "registry.pacto.demo/story/records@" + id}
 	}
 	d.ops = append(d.ops, o)
-	switch p.Predicted {
+	switch delivery.Admit(o, p, stamp(at)) {
 	case delivery.PredictRejected:
-		o.Status.Reason = strings.Join(p.Conflicts, "; ")
-		d.conclude(o, delivery.Rejected, "")
+		if st != nil {
+			d.conclude(o, delivery.Rejected, "")
+		}
 	case delivery.PredictHeld:
-		o.Status.Phase, o.Status.Question, o.Status.Times.Held = delivery.PhaseHeld, p.Question, stamp(t)
 		d.record(o, "held")
-	case delivery.PredictWaits:
-		o.Status.Phase, o.Status.Reason = delivery.PhasePending, strings.Join(p.Conflicts, "; ")
-	default:
-		d.start(o)
 	}
-	return o, p, nil
+	return o
 }
 
 // start runs an admitted operation: it moves the pointer, then checks the
 // version in its verify window, then concludes.
 func (d *demoDelivery) start(o *delivery.OperationObject) {
-	o.Status.Phase, o.Status.Times.Started = delivery.PhaseRunning, stamp(d.clock())
+	d.begin(o)
 	if delivery.IsDay2(o.Spec.Type) || o.Spec.Facet == delivery.FacetWorkload || o.Spec.Facet == delivery.FacetFreeze || o.Spec.Facet == delivery.FacetRestore {
 		// as the promoter does: a day-2 operation, a freeze or a restore moves no pointer (delivery.ApplyEffects freezes and
 		// unfreezes); the demo has no workload to restart or backup to read, so it concludes as the adapter reports it done, unverified
-		o.Status.Applied, o.Status.Times.Applied = true, o.Status.Times.Started
+		delivery.ApplyInPlace(o)
 		d.conclude(o, delivery.Succeeded, delivery.Unverified)
 		return
 	}
 	// A level change is the swap itself, and a provision hands the adapter
 	// its changes and moves no pointer: nothing to check after either.
 	if o.Spec.Facet == delivery.FacetLevel || o.Spec.Facet == delivery.FacetProvision {
-		o.Status.Applied, o.Status.Times.Applied = true, o.Status.Times.Started
+		delivery.ApplyInPlace(o)
 		d.conclude(o, delivery.Succeeded, "")
 		return
 	}
 	d.step(func() {
-		st := d.stage(o.Metadata.Namespace, o.Spec.Stage)
-		o.Status.Pointer = delivery.PointerChange{Before: st.Status.Pointer, After: o.Spec.Params.To}
-		o.Status.Applied, o.Status.Phase, o.Status.Times.Applied = true, delivery.PhaseVerifying, stamp(d.clock())
-		st.Status.Pointer, st.Status.LastOp = o.Spec.Params.To, o.Metadata.UID
-		d.startLogs(st, d.Describe(context.Background(), st, o.Spec.Params.To), o.Status.Times.Applied)
-		if delivery.SetsAutoHold(o.Spec, o.Status.ActorClass, st.Status) {
-			st.Status.AutoHold = true
-		}
+		d.apply(o)
 		d.steps(verifyWindow, func() { d.verify(o) })
 	})
+}
+
+// begin is the promoter's first move on an admitted operation: it runs.
+func (d *demoDelivery) begin(o *delivery.OperationObject) {
+	delivery.Begin(o, stamp(d.clock()))
+}
+
+// apply is the promoter moving the Stage's pointer to the version o asks
+// for; the version then verifies.
+func (d *demoDelivery) apply(o *delivery.OperationObject) {
+	st := d.stage(o.Metadata.Namespace, o.Spec.Stage)
+	delivery.ApplyPointer(o, &st.Status, stamp(d.clock()))
+	d.startLogs(st, d.Describe(context.Background(), st, o.Spec.Params.To), o.Status.Times.Applied)
+	if d.onDelivered != nil && d.released[st.Spec.Service.Name] { // a version a person published in the tab (release)
+		if r := d.Describe(context.Background(), st, o.Spec.Params.To); r.ContractRef != "" {
+			d.onDelivered(st.Metadata.Namespace, st.Spec.Service.Name, r.ContractRef)
+		}
+	}
 }
 
 // step runs f as the promoter's next move, under the lock.
@@ -1335,30 +1455,27 @@ func (d *demoDelivery) checks(env, svc, digest string, in delivery.GateInput, at
 
 // verify runs the checks after release, then concludes or rolls back.
 func (d *demoDelivery) verify(o *delivery.OperationObject) {
+	d.settle(o, d.clock())
+}
+
+// settle reads the checks after release of o at at and concludes it, holds it
+// on an unknown or rolls it back on a failure.
+func (d *demoDelivery) settle(o *delivery.OperationObject, at time.Time) {
 	verdicts := d.checks(o.Metadata.Namespace, o.Spec.Stage, o.Spec.Params.To,
-		delivery.GateInput{OperationUID: o.Metadata.UID, Facet: o.Spec.Facet}, d.clock())
-	o.Status.Verdicts = append(o.Status.Verdicts, verdicts...)
-	switch delivery.Worst(verdicts) {
+		delivery.GateInput{OperationUID: o.Metadata.UID, Facet: o.Spec.Facet}, at)
+	// As the promoter does when the verify window ends Unknown: the version stays and a person accepts the unknown or
+	// rejects it (delivery.Settle holds it).
+	held := ""
+	if delivery.Worst(verdicts) == delivery.Unknown {
+		held = stamp(d.clock())
+	}
+	switch delivery.Settle(o, verdicts, held) {
 	case delivery.Fail:
 		d.conclude(o, delivery.Failed, delivery.Unverified)
 		d.autoRollback(o, verdicts, "a check failed after release")
-		return
-	case delivery.Unknown:
-		// As the promoter does when the verify window ends Unknown: the
-		// version stays and a person accepts the unknown or rejects it.
-		var msgs []string
-		for _, x := range verdicts {
-			if x.Result == delivery.Unknown {
-				msgs = append(msgs, x.Gate+": "+x.Message)
-			}
-		}
-		msg := strings.Join(msgs, "; ")
-		o.Status.Phase, o.Status.Reason, o.Status.Message, o.Status.Times.Held = delivery.PhaseHeld, "VerifyUnknown", msg, stamp(d.clock())
-		o.Status.Question = "The verify gates could not confirm " + o.Spec.Params.To + " in time: " + msg +
-			". Accept the unknown (the version stays), or reject it (it is rolled back)?"
-		return
+	case delivery.Pass:
+		d.conclude(o, delivery.Succeeded, delivery.Verified)
 	}
-	d.conclude(o, delivery.Succeeded, delivery.Verified)
 }
 
 // autoRollback is the promoter undoing a version that failed its checks,
@@ -1405,29 +1522,11 @@ func (d *demoDelivery) stepDown(failed *delivery.OperationObject, cause *deliver
 // again, as the promoter does when what it waits for moves.
 func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Outcome, verification delivery.Verification) {
 	st := d.stage(o.Metadata.Namespace, o.Spec.Stage)
-	st.Status.Stream.Seq++
-	seq := st.Status.Stream.Seq
-	o.Status.Phase, o.Status.Outcome, o.Status.Verification = delivery.PhaseConcluded, outcome, verification
 	at := d.clock()
-	o.Status.Seq, o.Status.StageUID, o.Status.Times.Finished, o.Status.Policy = seq, st.Metadata.UID, stamp(at), &st.Spec
-	done := delivery.Concluded{UID: o.Metadata.UID, Seq: seq, Outcome: outcome, Verification: verification, Reason: o.Status.Reason,
-		Type: o.Spec.Type, Person: len(o.Status.Approvals) > 0 || o.Status.ActorClass == delivery.ClassHuman,
-		ClearedBreaking: delivery.ClearedBreaking(o.Status.Plan)}
-	if c := o.Spec.Cause; c != nil && o.Status.ActorClass == delivery.ClassController {
-		done.Cause = c.Operation // only the promoter's own cause excuses what follows
-	}
-	st.Status.Stream.Concluded = append(st.Status.Stream.Concluded, done)
-	st.Status.Stream.Concluded = st.Status.Stream.Concluded[max(0, len(st.Status.Stream.Concluded)-delivery.MaxConcluded):]
-	before := st.Status.Pointer
-	// The promoter's own rules for what the Stage remembers.
-	delivery.ApplyEffects(&st.Status, o.Metadata.Name, o.Metadata.UID, o.Spec, o.Status,
-		delivery.Conclusion{Outcome: outcome, Verification: verification, Reason: o.Status.Reason, At: d.storyAt(at)})
+	// The promoter's own rules for the conclusion and what the Stage remembers.
+	delivery.Conclude(o, st, delivery.Conclusion{Outcome: outcome, Verification: verification, At: d.storyAt(at)}, stamp(at))
 	to, from := o.Spec.Params.To, o.Spec.Params.From
-	if o.Spec.Facet == delivery.FacetLevel { // leaving observe adopts the pointer; the record shows it
-		o.Status.Pointer = delivery.PointerChange{}
-		if st.Status.Pointer != before {
-			o.Status.Pointer = delivery.PointerChange{Before: before, After: st.Status.Pointer}
-		}
+	if o.Spec.Facet == delivery.FacetLevel {
 		to, from = o.Status.Pointer.After, o.Status.Pointer.Before
 	}
 	st.Status.Proposal = d.proposal(st)
@@ -1449,6 +1548,7 @@ func (d *demoDelivery) conclude(o *delivery.OperationObject, outcome delivery.Ou
 		action = "withdrawn"
 	}
 	d.record(o, action)
+	d.emitRun(o, at)
 	d.replanHeld()
 }
 
@@ -1485,7 +1585,7 @@ func (d *demoDelivery) replanHeld() {
 			next.Order, next.Question = nil, "Nothing Pacto sees holds this change any more: what it waited for has moved. Approve it to ship it, or cancel it and propose it again."
 			cur = next
 		}
-		o.Status.Plan, o.Status.Question = &cur, cur.Question
+		delivery.Replan(o, cur)
 	}
 }
 
@@ -1739,12 +1839,13 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 		Decision: decision, Note: note, By: c.User, AuthTime: c.AuthTime, Groups: c.Groups}
 	access := d.accessOf(personaOf(c.User), o.Metadata.Namespace, d.stage(o.Metadata.Namespace, o.Spec.Stage).Spec.WorkloadOf())
 	_, by := c.Policy.ClassifyBy(c.Identity)
-	o.Status.Approvals = append(o.Status.Approvals, delivery.ApprovalRecord{Name: approval, By: c.User, Decision: decision, Note: note, AuthTime: c.AuthTime,
+	rec := delivery.ApprovalRecord{Name: approval, By: c.User, Decision: decision, Note: note, AuthTime: c.AuthTime,
 		ClassifiedBy: by, Access: access.Phrase(), AccessSource: access.Source, AccessAt: access.At,
-		Record: recordID(approval), Signer: &delivery.ApprovalSigner{Kind: signer}})
+		Record: recordID(approval), Signer: &delivery.ApprovalSigner{Kind: signer}}
 	if signer == "recorder" {
-		o.Status.Approvals[len(o.Status.Approvals)-1].Signer.OnBehalfOf = &delivery.ApprovalBehalf{User: c.User, Verified: "admission"}
+		rec.Signer.OnBehalfOf = &delivery.ApprovalBehalf{User: c.User, Verified: "admission"}
 	}
+	delivery.TakeApproval(o, rec)
 	var owners []string
 	if o.Status.Plan != nil {
 		owners = o.Status.Plan.Floor.Owners
@@ -1759,7 +1860,7 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 		d.conclude(o, delivery.Failed, "")
 		d.autoRollback(o, nil, "a person rejected the unknown")
 	case decision == delivery.Reject:
-		o.Status.Reason = "Rejected: " + c.User + " rejected it"
+		o.Status.Reason = "RejectedByHuman: " + c.User + ": " + note // the operator's wording, the reason included (R7-07)
 		d.conclude(o, delivery.Rejected, "")
 	case o.Status.Applied: // an accepted unknown after release
 		o.Status.Reason = "AcceptedUnknown: " + c.User + " accepted the unknown"
@@ -2043,16 +2144,30 @@ func (d *demoDelivery) startLogs(st *delivery.StageObject, next delivery.Revisio
 // backupsIn is Backups with d.mu held.
 func (d *demoDelivery) backupsIn(ns string) []delivery.Backup {
 	var taken []delivery.Backup
+	named := map[string]int{}
 	// a Back up now is recorded on the service's Stage, whose namespace is often not the one the box runs in (Stage
 	// prod/payments-webhooks, box in payments), so every namespace lists it: it is named by its claim, which is how a
-	// box finds its own runs (fleet.BoxRuns), and the data page shows it once it is done (cold test 11 C10)
+	// box finds its own runs (fleet.BoxRuns), and the data page shows it once it is done (cold test 11 C10). R11-02: every
+	// one that ended is listed, a failed or rejected one as a failed run with its reason, as its run record counts it on
+	// the service's figure, so a box's backups figure never drops a run its service's counts
 	for _, o := range d.ops {
-		if o.Spec.Type != delivery.TypeBackup || o.Status.Outcome != delivery.Succeeded || o.Status.Plan == nil || o.Status.Plan.Provision == nil {
+		if o.Spec.Type != delivery.TypeBackup || o.Status.Outcome == "" || o.Status.Plan == nil || o.Status.Plan.Provision == nil {
 			continue
 		}
 		for _, c := range o.Status.Plan.Provision.Changes {
 			at, _ := time.Parse(time.RFC3339, o.Status.Times.Finished)
-			taken = append([]delivery.Backup{{Name: c.Name + "-" + at.UTC().Format("0102-1504"), Kind: "Backup.postgresql.cnpg.io", Taken: o.Status.Times.Finished}}, taken...)
+			// R16-15: each run is its own backup, named once: two Back up now in one minute (the demo's still clock) read as
+			// one backup to every reader keyed by name (Metrics, the range) while the list showed two
+			base := c.Name + "-" + at.UTC().Format("0102-1504")
+			named[base]++
+			b := delivery.Backup{Name: base, Kind: "Backup.postgresql.cnpg.io", Taken: o.Status.Times.Finished}
+			if n := named[base]; n > 1 {
+				b.Name = fmt.Sprintf("%s%c", base, rune('a'+n-1)) // 1200b: never a trailing -<n>, which reads as a uuid
+			}
+			if o.Status.Outcome != delivery.Succeeded {
+				b.Failed = cmp.Or(o.Status.Reason, o.Status.Message, string(o.Status.Outcome))
+			}
+			taken = append([]delivery.Backup{b}, taken...)
 		}
 	}
 	day := d.now().UTC().Truncate(24 * time.Hour).Add(6 * time.Hour)

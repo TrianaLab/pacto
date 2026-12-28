@@ -12,7 +12,8 @@ interface Count { name: string; path: string; min: number; read: (body: any) => 
 const COUNTS: Count[] = [
   { name: 'services', path: '/api/fleet/entities?kinds=service&limit=1', min: 50, read: (b) => b.total },
   { name: 'domains', path: '/api/fleet/entities?kinds=domain&limit=1', min: 15, read: (b) => b.total },
-  { name: 'moving', path: '/api/delivery/inflight', min: 1, read: (b) => b.moving },
+  // the changes moving now are the served fact delivery.moving (pkg/facts), the one figure Home and Delivery draw
+  { name: 'moving', path: '/api/facts?keys=delivery.moving&rows=0', min: 1, read: (b) => b.facts?.[0]?.total },
   { name: 'decisions', path: '/api/delivery/inflight', min: 1, read: (b) => (b.decisions ?? []).length },
   // more than one page of 31 rows
   { name: 'feed', path: '/api/fleet/feed', min: 32, read: (b) => b.total },

@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The kinds of Source.
@@ -39,6 +40,7 @@ type Source struct {
 	Chart, ChartVersion, Repository string           // helm
 	Values                          map[string]any   // helm, as running
 	Objects                         []map[string]any // objects, as running
+	Owner                           string           // the team that owns the offering, none when empty
 }
 
 // Choice is one value a person exposes as a parameter. Path is dotted: a
@@ -212,11 +214,11 @@ func start(src Source, choices []Choice) (*wrap, bool) {
 	case src.Kind != KindHelm && src.Kind != KindObjects:
 		return w.fail(finding.CodeParameterOutOfRange, "kind", "the source kind must be helm or objects")
 	case len(choices) > maxChoices:
-		return w.fail(codeProvisionTooLarge, "choices", fmt.Sprintf("at most %d values may be exposed", maxChoices))
+		return w.fail(codeProvisionTooLarge, "choices", fmt.Sprintf("at most %s may be exposed", words.Count(maxChoices, "value", "values")))
 	case src.Kind == KindObjects && len(src.Objects) == 0: // nothing to compose, so nothing would make what a consumer asks for
 		return w.fail(finding.CodeParameterOutOfRange, "objects", "an objects source carries the objects it wraps, as read: none came with "+src.Namespace+"/"+src.Name)
 	case len(src.Objects) > maxObjects:
-		return w.fail(codeProvisionTooLarge, "objects", fmt.Sprintf("at most %d objects may be wrapped", maxObjects))
+		return w.fail(codeProvisionTooLarge, "objects", fmt.Sprintf("at most %s may be wrapped", words.Count(maxObjects, "object", "objects")))
 	}
 	b, err := json.Marshal(struct {
 		V map[string]any
@@ -778,8 +780,11 @@ func marshal(v any) []byte {
 }
 
 func (w *wrap) pacto() map[string]any {
-	return map[string]any{"pactoVersion": "2.5",
-		"service":        map[string]any{"name": w.name, "version": "0.1.0", "offering": w.name, "summary": w.summary()},
+	svc := map[string]any{"name": w.name, "version": "0.1.0", "offering": w.name, "summary": w.summary()}
+	if w.src.Owner != "" {
+		svc["owner"] = map[string]any{"team": w.src.Owner}
+	}
+	return map[string]any{"pactoVersion": "2.5", "service": svc,
 		"configurations": []any{map[string]any{"name": "provisioning", "schema": schemaFile, "required": true}}}
 }
 

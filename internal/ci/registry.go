@@ -3,11 +3,11 @@ package ci
 import (
 	"errors"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/internal/discover"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // NormalizeRegistry is the --registry value as a repository prefix: no
@@ -75,7 +75,7 @@ func fromImages(images []ImageRef) (Value, string) {
 	}
 	switch {
 	case len(regs) > 1:
-		return Value{}, "images name " + strconv.Itoa(len(regs)) + " registries (" + strings.Join(regs, ", ") + "); pass --registry"
+		return Value{}, "images name " + words.Count(len(regs), "registry", "registries") + " (" + strings.Join(regs, ", ") + "); pass --registry"
 	case len(regs) == 0 || regs[0] == dockerLibrary:
 		return Value{}, ""
 	}

@@ -3,9 +3,9 @@ package delivery
 import (
 	"cmp"
 	"slices"
-	"strconv"
 
 	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // RegressionEvidence is what the Stages and their histories record against
@@ -26,8 +26,8 @@ func RegressionEvidence(stages []StageObject, histories []StageHistory, digest s
 			ev = append(ev, impact.RegressionEvidence{Namespace: ns, Stage: name, Digest: digest, Kind: impact.RegressionFailed,
 				Message: "the Stage lists " + digest + " among the versions that failed there"})
 		case len(st.Status.FailedDigests) >= MaxFailedDigests:
-			unknown = append(unknown, ns+"/"+name+": its failed list is full ("+strconv.Itoa(MaxFailedDigests)+
-				" entries), so an older failure of "+digest+" may have aged out")
+			unknown = append(unknown, ns+"/"+name+": its failed list is full ("+words.Count(MaxFailedDigests, "entry", "entries")+
+				"), so an older failure of "+digest+" may have aged out")
 		}
 		if lc := st.Status.LastCheck; lc != nil && lc.Digest == digest {
 			for _, v := range lc.Verdicts {

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { resetPending } from './write.ts';
 import { api } from '../../lib/api.ts';
 import { createBlockFlow } from './blockFlow.svelte.ts';
 import { freshSignIn, publishSigned } from './freshSignIn.ts';
@@ -14,7 +15,7 @@ function host(ok: boolean) {
 }
 
 describe('every publish asks for a fresh sign-in (M10)', () => {
-  beforeEach(() => { sessionStorage.clear(); delete (window as W).__pactoSignIn; });
+  beforeEach(() => { localStorage.removeItem('pacto.pending'); resetPending(); sessionStorage.clear(); delete (window as W).__pactoSignIn; });
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
   it('a block publish sends nothing until the person signs in again, and nothing at all when they cancel', async () => {
@@ -81,7 +82,8 @@ describe('every publish asks for a fresh sign-in (M10)', () => {
   // which leaves for it and resumes); the exceptions publish the second half of an action that already asked
   it('every publish call site routes through the fresh sign-in', () => {
     const files = import.meta.glob('../../**/*.{ts,svelte}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-    const CALL = /api\.(blockPublish|blockPublishSet|blockDraftPublish|fleetAcceptExecute|fleetCreateServiceAccept)\(|mode: 'sign'/;
+    // every write goes through data/write.ts (M1): a call site names the operation to write() or send()
+    const CALL = /(?:api\.|(?:write|send)\(')(blockPublish|blockPublishSet|blockDraftPublish|fleetAcceptExecute|fleetCreateServiceAccept)\b|mode: 'sign'/;
     const AFTER_ASKED: Record<string, string> = {
       './blockSet.ts': 'only blockFlow.publish loads it, after it asked',
       '../views/arrives/MapReview.svelte': 'the placements a Review and publish removes right after it published',

@@ -36,6 +36,9 @@ type OfferingValueRefusal struct {
 	Message string
 	Closest any
 	Allowed []any
+	// Type is the JSON Schema type of the field a ParameterRequired names,
+	// "" when the schema names none.
+	Type string
 }
 
 // BlockFindings is the one value check behind block.Check, and only
@@ -82,6 +85,24 @@ func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]a
 	return c.out
 }
 
+// typeAt is the JSON Schema type of the field at in doc (properties by
+// name, items by index), "" when doc names none.
+func typeAt(doc map[string]any, at []string) string {
+	node := doc
+	for _, step := range at {
+		next, _ := propsOf(node)[step].(map[string]any)
+		if next == nil {
+			next, _ = node["items"].(map[string]any)
+		}
+		if next == nil {
+			return ""
+		}
+		node = next
+	}
+	t, _ := node["type"].(string)
+	return t
+}
+
 // required refuses each required parameter the effective values leave out,
 // at its field under prefix.
 func (c *valueCheck) required(prefix string, effective any) {
@@ -93,7 +114,7 @@ func (c *valueCheck) required(prefix string, effective any) {
 				Message: fieldAt(prefix, at) + " is required by a rule of this offering: " + rule.next})
 		default:
 			c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeParameterRequired, Field: fieldAt(prefix, at),
-				Message: fieldAt(prefix, at) + " is required by this offering and has no value"})
+				Message: fieldAt(prefix, at) + " is required by this offering and has no value", Type: typeAt(c.doc, at)})
 		}
 	})
 }
@@ -236,11 +257,21 @@ func (c *valueCheck) sensitive(prefix string, set map[string]any) map[string]boo
 }
 
 // sensitiveName reports whether the key at path at reads sensitive by its
-// name on a field not typed as a number or a flag: a string set on a count
-// (maxContextTokens) is that field's type mistake, not a credential.
+// name on a field not typed as a number or a flag and not closed to a set
+// of words: a string set on a count (maxContextTokens) is that field's type
+// mistake, and a word outside an enum (installationKeyAlgorithm) is that
+// field's range mistake, never a credential (R15-09: the sensitive refusal
+// hid the range refusal, and settings dropped both).
 func sensitiveName(doc map[string]any, at []string) bool {
-	switch schemax.NodeAt(doc, at)["type"] {
+	node := schemax.NodeAt(doc, at)
+	switch node["type"] {
 	case "integer", "number", "boolean":
+		return false
+	}
+	if _, closed := node["enum"]; closed {
+		return false
+	}
+	if _, closed := node["const"]; closed {
 		return false
 	}
 	return schemax.SensitiveKey(at[len(at)-1])
@@ -258,13 +289,13 @@ func (c *valueCheck) refuse(prefix string, refused map[string]bool, code finding
 		r.Message = r.Field + " is not a parameter of this offering"
 	case code == finding.CodeClassNotOffered:
 		r.Allowed = k.(*kind.Enum).Want
-		r.Closest = r.Allowed[0]
+		r.Closest = nearestOf(k.(*kind.Enum).Got, r.Allowed)
 		r.Message = r.Field + " names a class this offering does not offer: use one of " + joinValues(r.Allowed)
 	case isKey(k):
 		r.Message = r.Field + " is not a key this offering's parameters take: use a key " + keyBound(c.doc, at[:len(at)-1])
 	case targetList(c.doc, at, k):
 		r.Code, r.Allowed = finding.Code(refusal.TargetNotAllowed), k.(*kind.Enum).Want
-		r.Closest = r.Allowed[0]
+		r.Closest = nearestOf(k.(*kind.Enum).Got, r.Allowed)
 		r.Message = r.Field + " names a target this offering does not list: use one of " + joinValues(r.Allowed)
 	default:
 		r.Closest, r.Allowed = closest(schemax.NodeAt(c.doc, at), k)
@@ -307,11 +338,37 @@ func closest(node map[string]any, k jsonschema.ErrorKind) (any, []any) {
 	case *kind.Maximum:
 		return node["maximum"], nil
 	case *kind.Enum:
-		return e.Want[0], e.Want
+		return nearestOf(e.Got, e.Want), e.Want
 	case *kind.Const:
 		return node["const"], nil
 	}
 	return nil, nil
+}
+
+// nearestOf is the allowed value nearest got (R10-30): the one equal to it
+// but for case ("Tue" is tue), else the closest name, else the first.
+func nearestOf(got any, want []any) any {
+	g, ok := got.(string)
+	if !ok {
+		return want[0]
+	}
+	var names []string
+	for _, w := range want {
+		s, ok := w.(string)
+		if !ok {
+			return want[0]
+		}
+		if strings.EqualFold(s, g) {
+			return w
+		}
+		names = append(names, s)
+	}
+	// R14-30 (RC18): only a name close by edit distance is the closest value; one far from every value (tiny against
+	// large, medium and small) names none, never the first value of the list
+	if n := nearestName(g, names); n != nil || len(want) > 1 {
+		return n
+	}
+	return want[0] // the one value there is
 }
 
 // nearestName is the declared name closest to got (see

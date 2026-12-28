@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,7 @@ func pvFleet(t *testing.T, extra ...Source) *Query {
 	t.Helper()
 	shop := pvRev("shop", time.Hour, func(c *contract.Contract) {
 		c.Environments = append(c.Environments, contract.Environment{Name: "staging", Lifetime: contract.EnvironmentPersistent})
+		c.Service.Owner.Team = "team-shop"
 		c.Configurations = []contract.Configuration{
 			{Name: "web", Ref: "oci://" + acme + "/http-route@" + testDigest(acme, "http-route", "1.0.0"), Values: map[string]any{"host": "shop.example.com", "visibility": "public", "tls": map[string]any{"certificate": "c"}, "path": "/app"}},
 			{Name: "db", Ref: "oci://" + acme + "/postgresql@" + testDigest(acme, "postgresql", "1.0.0")},
@@ -126,8 +128,8 @@ func checkPreviewBoxes(t *testing.T, st *PreviewState) {
 	t.Helper()
 	want := map[string]PreviewBox{
 		"orders":     {Service: "orders", Kind: BoxService, State: BoxUnknown},
-		"shop":       {Service: "shop", Kind: BoxService, State: BoxReady, Namespace: "shop"}, // where its status and logs are read (r5 C11)
-		"shop/web":   {Service: "shop", Configuration: "web", Kind: BoxOffering, State: BoxReady, URL: "https://shop.example.com/app"},
+		"shop":       {Service: "shop", Kind: BoxService, State: BoxReady, Namespace: "shop"},                                                       // where its status and logs are read (r5 C11)
+		"shop/web":   {Service: "shop", Configuration: "web", Kind: BoxOffering, State: BoxReady, URL: "https://preview-ab12.shop.example.com/app"}, // its own host (audit r3 W07)
 		"shop/db":    {Service: "shop", Configuration: "db", Kind: BoxOffering, State: BoxFailed},
 		"shop/cache": {Service: "shop", Configuration: "cache", Kind: BoxOffering, State: BoxUnknown},
 	}
@@ -220,8 +222,14 @@ func TestPreviewFromAndTemporaryOwner(t *testing.T) {
 	}
 	// a temporary environment names its owner team, else the signer, and a
 	// preview the environment it previews from
+	// the preview's own answer and the temporary environment list name the
+	// one team that extends or discards it, its service's, prefix stripped
+	st, err := q.PreviewState(pvEnv, fixedNow())
+	if err != nil || st.Team != "shop" {
+		t.Fatalf("preview team %+v %v", st, err)
+	}
 	for _, e := range q.TemporaryEnvironments(fixedNow()) {
-		if e.Name == pvEnv && (e.Owner != "dev@acme.io" || e.From == "") {
+		if e.Name == pvEnv && (e.Owner != "dev@acme.io" || e.From == "" || e.Team != st.Team) {
 			t.Errorf("%+v", e)
 		}
 	}
@@ -254,8 +262,12 @@ func TestPreviewHelpers(t *testing.T) {
 			t.Errorf("%s: %s", phase, got)
 		}
 	}
-	if b := offeringBox("shop", contract.Configuration{Name: "web", Values: map[string]any{"host": "a.example", "gateway": "edge"}}, ProvisioningStatus{Phase: "Ready", Stale: true}); b.State != BoxUnknown || b.URL != "http://a.example/" {
+	if b := offeringBox("shop", "", contract.Configuration{Name: "web", Values: map[string]any{"host": "a.example", "gateway": "edge"}}, ProvisioningStatus{Phase: "Ready", Stale: true}); b.State != BoxUnknown || b.URL != "https://a.example/" {
 		t.Errorf("stale route %+v", b)
+	}
+	// audit r3 W07 (RC17): a temporary environment's route answers at its own host, never another environment's
+	if u := PreviewRouteURL("preview-ab12", map[string]any{"host": "a.example", "visibility": "public"}); u != "http://preview-ab12.a.example/" {
+		t.Errorf("preview route %q", u)
 	}
 	// a certificate declares a host too, and it is no address of the app (unified audit U19)
 	if RouteURL(map[string]any{"host": "postgresql.example", "issuer": "internal-ca"}) != "" {
@@ -263,6 +275,12 @@ func TestPreviewHelpers(t *testing.T) {
 	}
 	if RouteURL(nil) != "" {
 		t.Error("no host has an address")
+	}
+	if previewWord(&PreviewState{Ready: true}) != BoxReady || previewWord(&PreviewState{}) != "starting" {
+		t.Error("a ready preview reads ready, one not yet ready starting")
+	}
+	if serviceTeam(&ContractRevision{}) != "" {
+		t.Error("a revision with no contract names a team")
 	}
 }
 
@@ -321,5 +339,33 @@ func TestPreviewStateOutlivesTheNextPublish(t *testing.T) {
 	gone := pvRev("solo", time.Hour, func(c *contract.Contract) { c.Service.Version = "1.0.0-preview.ab12.discarded"; c.Environments = nil })
 	if st, err := build(first, next, gone); err == nil && len(st.Refs) != 0 {
 		t.Fatalf("discarded: %+v", st)
+	}
+}
+
+// TestPreviewIsItsOwnRecord (audit r3 W07, RC17): through its lifecycle a
+// preview is its own record: PreviewState and the temporary environments
+// read it, and the service's deployments (where it runs) never list it, so
+// no page says the preview's version runs in an environment of the service.
+func TestPreviewIsItsOwnRecord(t *testing.T) {
+	q := pvFleet(t)
+	if _, err := q.PreviewState(pvEnv, fixedNow()); err != nil {
+		t.Fatalf("the preview reads as its own record: %v", err)
+	}
+	if !slices.ContainsFunc(q.TemporaryEnvironments(fixedNow()), func(e TemporaryEnvironment) bool { return e.Name == pvEnv }) {
+		t.Errorf("the temporary environments list no %s", pvEnv)
+	}
+	for _, svc := range []string{"shop", "orders"} {
+		d, err := q.EntityDetail(KindService, svc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range d.Service.Deployments.Items {
+			if IsPreviewEnvironment(x.Environment) || strings.Contains(x.Key, pvEnv) {
+				t.Errorf("%s lists the preview as a deployment: %+v", svc, x)
+			}
+		}
+	}
+	if IsPreviewEnvironment("prod") || !IsPreviewEnvironment(pvEnv) {
+		t.Error("IsPreviewEnvironment")
 	}
 }

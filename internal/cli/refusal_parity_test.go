@@ -64,7 +64,7 @@ func TestRefusalParityAcrossSurfaces(t *testing.T) {
 
 // beyondSurface is r without what names a surface's own input and command.
 func beyondSurface(r refusal.Refusal) refusal.Refusal {
-	r.Path, r.CLI = "", ""
+	r.Path, r.CLI, r.Agent = "", "", "" // Agent is CLI as an agent runs it
 	r.Message = freshDigest.ReplaceAllString(r.Message, "it is now <fresh>")
 	return r
 }

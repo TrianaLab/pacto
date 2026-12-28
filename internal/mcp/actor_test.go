@@ -170,3 +170,11 @@ func TestHandlersSeeActorKind(t *testing.T) {
 		t.Fatalf("handler saw %q", seen)
 	}
 }
+
+// TestCallerClassFrom: the class WithCallerClass stored, empty when nothing
+// classified the caller.
+func TestCallerClassFrom(t *testing.T) {
+	if CallerClassFrom(WithCallerClass(context.Background(), "agent", "service-account")) != "agent" || CallerClassFrom(context.Background()) != "" {
+		t.Error("CallerClassFrom")
+	}
+}

@@ -73,7 +73,7 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 test.describe('UC-SERVICE-LIFECYCLE one path', () => {
   // one path per action (cold test 5 f): retire, deprecate and remove live in the service page's More, never on its contract page
   test('[UC-SERVICE-LIFECYCLE] edge: the contract page offers no retire or deprecate, the service page holds them', async ({ page }) => {
-    await open(page, '#/services/stripe-api/contract?compare=2024.01.02..2024.01.03');
+    await open(page, '#/services/stripe-api/contract');
     await expect(view(page).locator('[data-del], button.ph-del'), 'no second path on the contract page').toHaveCount(0);
     await open(page, '#/services/stripe-api');
     await view(page).locator('.ph-more > button').click();
@@ -84,12 +84,12 @@ test.describe('UC-SERVICE-LIFECYCLE one path', () => {
     for (const sel of ['[data-del^="deprecate:"]', '[data-del^="claim:"]', '[data-del^="retire:"]']) {
       await view(page).locator('.ph-more > button').click();
       await page.locator(sel).filter({ visible: true }).first().click();
-      const act = dialog(page).locator('[data-act-del]');
+      // the removal opens its review (kit/ChangeFlow): its Publish is the confirm, Keep editing goes back
+      const act = dialog(page).locator('[data-cf-publish]');
       await expect(act.or(dialog(page).locator('[role=alert]')).first(), `${sel} plans, then offers its action or says why not`).toBeVisible({ timeout: 15_000 });
       if (await act.isEnabled().catch(() => false)) {
-        await act.click();
-        await expect(dialog(page).locator('[data-del-confirm]'), `${sel} asks to confirm before anything is published`).toBeVisible();
-        await dialog(page).locator('[data-del-back]').click();
+        await dialog(page).locator('[data-cf-keep]').click();
+        await expect(dialog(page).locator('[data-cf-review]'), `${sel} asks to confirm before anything is published`).toBeVisible();
       }
       await expect(dialog(page).getByRole('button', { name: 'Ask an agent', exact: true }).and(page.locator('[title*="Prepare this deletion"]')), `${sel} hands over to an agent`).toBeVisible();
       // a refusal inside the dialog keeps its own command behind its own Code (V24); the declaration's Code is the dialog's
@@ -136,7 +136,7 @@ test.describe('UC-SERVICE', () => {
     // the same row, ruled the same way; Home's rail is wider (direction A lays it beside the key figures, above the
     // drawing), so only the row's own geometry is compared
     for (const k of ['pad', 'bl', 'rad', 'font'] as const) expect(ent[k], `the card's ${k} matches Home's`).toBe(home[k]);
-    await expect(view(page).locator('#todo-rail #mq-sum'), 'counted as Home counts it').toHaveText(/^Decide \d+ \+ Fix \d+ \+ Review \d+ = \d+ (of .+'s \d+|for .+)$/);
+    await expect(view(page).locator('#todo-rail #mq-sum'), 'counted as Home counts it').toHaveText(/^Decide \d+ \+ Fix \d+ \+ Review \d+ = \d+ (of your \d+|for .+)$/);
     const rail = (await view(page).locator('#todo-rail').boundingBox())!, draw = (await view(page).locator('.todo-draw').boundingBox())!;
     expect(rail.x + rail.width <= draw.x + 1, 'the rail sits beside the drawing on a wide screen').toBe(true);
     await page.setViewportSize({ width: 1024, height: 800 });
@@ -285,8 +285,8 @@ test.describe('UC-SERVICE', () => {
     const lad = view(page).locator('.svc-lad');
     await expect(lad).toContainText(`No Stage delivers ${svc}`);
     await expect(lad.locator('[data-rung] a').first(), 'each rung opens its target').toHaveAttribute('href', /^#\/targets\//);
-    await expect(view(page).locator('#s-envs summary'), 'Environments counts where it runs').toContainText(/\d+ observed/);
-    await expect(view(page).locator('#s-envs summary')).not.toContainText(/^\s*Environments\s*0\b/);
+    // RC12: the fold's caption names what it lists in words; its counts stand with the lists that page them
+    await expect(view(page).locator('#s-envs summary'), 'Environments says what it holds').toContainText('where it runs and the environments its contract declares');
     // the isometric neighbourhood draws its environment rungs
     await expect(view(page).locator('.iso-stage [aria-label^="Environment "]').first()).toBeAttached();
   });
@@ -300,8 +300,12 @@ test.describe('UC-CONTRACT', () => {
   test('[UC-CONTRACT] happy: a contract, its history and a compare of two versions', async ({ page }) => {
     await open(page, `#/services/${SVC}/contract`);
     await expect(view(page)).toContainText('How has this contract changed over time?');
+    // R13-28 (RC94): the contract page's old compare address opens the one version-diff view, the service's Changes tab
     await open(page, '#/services/shipping-rates/contract?compare=1.1.0..2.0.0');
-    await expect(view(page), 'compare=a..b draws what changed').toContainText(/What changed from/, { timeout: 3000 });
+    await expect.poll(() => page.evaluate(() => decodeURIComponent(location.hash))).toBe('#/services/shipping-rates/changes?compare=1.1.0..2.0.0');
+    await expect(view(page), 'compare=a..b draws what changed').toContainText(/What changed from 1\.1\.0 to 2\.0\.0/, { timeout: 5000 });
+    await expect(view(page).locator('[data-chg-another]'), 'Check another stays on the service').toHaveCount(1);
+    await expect(view(page).locator('.dchip.del').first(), 'a removed operation is tagged removed in its revision').not.toContainText('introduced in');
     // the revision's Audit log draws the chain of its published bundle: a block opens the Audit log listing exactly that event
     await open(page, '#/services/payments-reconciler/contract');
     await view(page).locator('.aud-mini .aud-more > summary').first().click(); // the chain folds under the quiet section
@@ -515,7 +519,7 @@ test.describe('UC-AUTHOR', () => {
     // V15 (RC09): the one declare door is the inferred service's page, which seeds the builder with the proposed contract
     await expect(ctl(page, 'Describe it in a contract')).toHaveAttribute('href', /#\/services\/legacy-billing$/);
     await ctl(page, 'Describe it in a contract').click();
-    await expect(page.locator('[data-declare-door]')).toHaveAttribute('href', /adopt=[^&]+%2Flegacy-billing&name=legacy-billing.*&uses=/);
+    await expect(page.locator('[data-declare-door]')).toHaveAttribute('href', /adopt=[^&]+%2Flegacy-billing&name=legacy-billing&declare=1&from=service%3Alegacy-billing/);
   });
 });
 

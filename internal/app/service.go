@@ -106,6 +106,10 @@ type fleetState struct {
 // nil field is the production default, so a Service built as a struct literal
 // behaves like one from NewService; a test sets fields on its own Service.
 type sysDeps struct {
+	// keyIsPerson reads a key signer as a person in block.Decide: a test
+	// seam standing in for a person's Sigstore login, which no offline
+	// test can run. Never set outside tests.
+	keyIsPerson bool
 	writeFile   func(name string, data []byte, perm os.FileMode) error
 	rename      func(oldpath, newpath string) error
 	mkdirTemp   func(dir, pattern string) (string, error)

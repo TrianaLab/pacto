@@ -20,18 +20,17 @@ acme/pacto-inferred/stripe
 acme/pacto-inferred/host/corp-legacy.example
 ```
 
-The operator publishes every 5 minutes and needs no flag, other chart key or
+The operator publishes every 5 minutes with no flag, other chart key or
 Git access. Without `registry`, or with a bare host such as `zot:5000`, it
 publishes nothing and logs why: readers would take
 `zot:5000/pacto-inferred/stripe` for an organization named `pacto-inferred`.
-The metrics
 `pacto_inferred_contracts_published_total` and
 `pacto_inferred_contracts_publish_errors_total` count pushes and errors.
 
 ## The bundle
 
 Each revision holds two files. `pacto.yaml` names the service, a version and
-the external system it describes in
+its external system in
 [`service.external`](contract-reference/sections.md#service):
 
 ```yaml
@@ -83,9 +82,8 @@ metadata:
 Only [`pacto fleet publish-inferred --external-catalog`](#publish-without-an-operator)
 writes the link; the operator keeps the link of the last revision it signed.
 
-The bundle never names a consumer. Who calls the system stays in the fleet,
-where [restricted views](operational-graph-reference.md#query-semantics) apply.
-The version is a count of surface changes and never a vendor version.
+The bundle never names a consumer: callers stay in the fleet, where [restricted views](operational-graph-reference.md#query-semantics) apply.
+The version counts surface changes, never vendor versions.
 
 ## When a revision is published
 
@@ -103,7 +101,7 @@ needs a complete run, whose organization catalog entry links none for the
 link. An operator that watches only some namespaces always publishes a
 partial snapshot, with `TARGET_SNAPSHOT_SCOPED`.
 
-At most 20 contracts are pushed per run; the rest wait for the next run.
+At most 20 contracts are pushed per run; the rest wait for the next.
 
 ## The signer
 
@@ -149,8 +147,8 @@ the operator signed, wherever it is published, reads the same way.
 
 ## Claim an external system
 
-Each external system with such a range raises `INFERRED_PROVIDER` in the
-knowledge category: "2 services check a range against stripe's inferred
+Each external system with such a range raises `INFERRED_PROVIDER`
+(knowledge): "2 services check a range against stripe's inferred
 contract". Each one with consumers and no owner raises
 [`UNOWNED_EXTERNAL`](operational-graph-tallies.md#attention-categories),
 routed to the installation's default approvers for routing only. Both name
@@ -165,9 +163,12 @@ claimed external:stripe -> oci://ghcr.io/acme/stripe:0.1.0
 The `external:` start is the [`workload:` start](publishing.md#declare-a-running-service)
 for a system with no workload; `pacto block plan` prints the plan. It
 publishes `service.external` and `service.owner.team`, signed by your Sigstore
-login, with a [record](contract-reference/inferred-record.md#declaration) that
-names `inferredFrom: external:stripe`, to `<registry>/<name>` (the
-`service/<name>` name, else the identity's last segment), never under `pacto-inferred`. Naming the first
+login, with a [record](contract-reference/inferred-record.md#declaration)
+naming `inferredFrom: external:stripe`, to `<registry>/<name>`, never under
+`pacto-inferred`. The name is `service/<name>`, else the contract standing for
+the system, else the identity's last segment. A claim continues the standing
+contract's versions (`stripe-api` for `stripe`), migrated to the current
+`pactoVersion` when older; the plan says so. Naming the first
 owner takes a default approver of the [owner policy](owner-setting.md). An
 agent's `pacto_block_publish` with start `external: {identity: stripe}`
 writes a `draft-<n>` a person accepts with `--from-draft`. The External
@@ -177,8 +178,7 @@ page offers **Claim** in its Owner line.
 
 The claimed contract wins: the fleet and impact name its owner and explain
 says `EXTERNAL_CLAIMED`. The operator keeps publishing under
-`pacto-inferred/stripe`. A range there stays `unknown` until it points at
-the claimed repository. A ref-less
+`pacto-inferred/stripe`, where a range stays `unknown` until it points at the claimed repository. A ref-less
 `external: true` dependency never resolves to the claimed contract, whose
 versions say nothing about the vendor's API.
 
@@ -188,8 +188,7 @@ claiming services (retract all but one) or an unreadable newest revision
 links nothing and adds `INFERRED_LINK_IGNORED`. A claiming service with no
 verified owner keeps `UNOWNED_EXTERNAL`.
 
-The External page shows the inferred contract in a collapsed block after
-Consumers.
+The External page shows the inferred contract collapsed after Consumers.
 
 ## A change between revisions
 
@@ -199,8 +198,7 @@ surface values `added` and `removed`, `openapiFrom` and `openapiTo` when the
 link's digest moved, and `engineFrom` and `engineTo` when the observed engine
 moved. `checked` is `true` only when this installation's operator
 signed both revisions. An unchecked change is shown as such and raises no
-attention, because anyone with push access to the registry could
-have written either revision. A checked change of the OpenAPI digest, from one engine to another or of the
+attention: anyone with push access could have written either revision. A checked change of the OpenAPI digest, from one engine to another or of the
 clients raises [`EXTERNAL_CHANGED`](impact-what-if.md#an-external-system-changes-or-goes-down);
 host and port moves raise nothing, since they are your own calls. A restricted
 view drops `added`, `removed` and the engines and keeps the link. The External page shows
@@ -239,8 +237,7 @@ pacto fleet publish-inferred --registry ghcr.io/acme --key installation.key \
 
 `--key` takes a PEM private key or a `pacto evidence keygen` seed, whose
 signature readers take for the operator's only when their `--detected`
-advertisement names its public key. Never run it against a registry an
-operator already writes. No MCP tool publishes inferred
+advertisement names its public key. Never run it where an operator already writes. No MCP tool publishes inferred
 contracts: agents never sign as the installation.
 
 ## Records a producer contributes

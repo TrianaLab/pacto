@@ -37,7 +37,7 @@ func TestDeliveryShowing(t *testing.T) {
 	expect(t, len(inbox["held"].([]any)) == 0 && len(inbox["errored"].([]any)) == 1, "payments' held changes leave, ledger's errored one stays: %v", inbox)
 
 	_, fl := call(t, http.MethodGet, base+"/api/delivery/inflight"+ledger, nil)
-	expect(t, fl["atGate"] == float64(0) && fl["moving"] == float64(1), "payments' gates leave, the change on an unreadable Stage stays: %v", fl)
+	expect(t, len(fl["decisions"].([]any)) == 0, "payments' gates leave: %v", fl)
 
 	_, au := call(t, http.MethodGet, base+"/api/delivery/autonomy"+ledger, nil)
 	for _, r := range au["stages"].([]any) {
@@ -64,12 +64,12 @@ func TestDeliveryShowing(t *testing.T) {
 	expect(t, pub["scope"] != nil, "published says what it covers: %v", pub["scope"])
 
 	_, whole := call(t, http.MethodGet, base+"/api/delivery/inflight", nil)
-	expect(t, whole["atGate"] == float64(3) && whole["scope"] == nil, "no scope is every Stage: %v", whole)
+	expect(t, len(whole["decisions"].([]any)) == 3 && whole["scope"] == nil, "no scope is every Stage: %v", whole)
 
 	// nobody signed in names no team: every Stage, with the reason
 	_, me := call(t, http.MethodGet, base+"/api/delivery/inflight?scope=me", nil)
 	lims, _ := me["limitations"].([]any)
-	expect(t, me["atGate"] == float64(3) && len(lims) == 1 && lims[0].(map[string]any)["code"] == fleet.LimitationScopeUnresolved, "unresolved scope: %v", me)
+	expect(t, len(me["decisions"].([]any)) == 3 && len(lims) == 1 && lims[0].(map[string]any)["code"] == fleet.LimitationScopeUnresolved, "unresolved scope: %v", me)
 
 }
 
@@ -87,7 +87,7 @@ func TestDeliveryShowingRefusalsAndNoSnapshot(t *testing.T) {
 	none := startDeliveryWith(t, f, Options{Auth: auth}, true, nil)
 	_, all := call(t, http.MethodGet, none+"/api/delivery/inflight?scope=teams&teams=team:team-ledger", nil)
 	lims, _ := all["limitations"].([]any)
-	expect(t, all["atGate"] == float64(3) && len(lims) == 1 && lims[0].(map[string]any)["code"] == fleet.LimitationScopeUnresolved, "no snapshot: %v", all)
+	expect(t, len(all["decisions"].([]any)) == 3 && len(lims) == 1 && lims[0].(map[string]any)["code"] == fleet.LimitationScopeUnresolved, "no snapshot: %v", all)
 }
 
 // TestPactoSelfHub: the Pacto itself fold names this cluster when a member

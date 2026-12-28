@@ -32,11 +32,17 @@ func LifecycleChange(c Change) bool {
 		return false
 	}
 	for key := range c.Edit.Set {
-		if !slices.ContainsFunc(ServiceLifecyclePaths, func(p string) bool { return pathMatches(p, key) }) {
+		if !LifecyclePath(key) {
 			return false
 		}
 	}
 	return true
+}
+
+// LifecyclePath says key is a path LifecycleDraft sets in a published
+// service's next version (ServiceLifecyclePaths), never pacto_edit's.
+func LifecyclePath(key string) bool {
+	return slices.ContainsFunc(ServiceLifecyclePaths, func(p string) bool { return pathMatches(p, key) })
 }
 
 // ownerFields are the fields of service.owner an edit path sets, and

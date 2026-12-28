@@ -5,13 +5,13 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
-	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // ObjectFamily is the interface family of a bucket offering: the one a
 // database records its changes in for a point-in-time restore.
-const ObjectFamily = "object"
+const ObjectFamily = prereq.ObjectFamily
 
 // keepsNoBackup is the one rule for a data box that keeps no backup (cold
 // test 14 C5, 15): configuration box of rev claims an offering that keeps
@@ -22,24 +22,21 @@ const ObjectFamily = "object"
 // attention item both read it, so the data page, the Data section, the
 // approve dialog and the Fix list name the same boxes.
 func (q *Query) keepsNoBackup(rev *ContractRevision, box string) bool {
-	sch, ok := q.configurationSchema(rev, box)
-	if !ok || len(schemax.Restores(sch)) == 0 || q.backupPolicy(rev, box) != nil {
-		return false
-	}
-	// a backup is what keeps one, never a box of its own
-	if to, _ := q.claimed(rev, box); q.family(to) == BackupFamily {
+	sch, to, ok := q.configurationSchema(rev, box)
+	if !ok {
 		return false
 	}
 	cfgs := rev.Contract.Configurations
-	for _, name := range valueStrings(cfgs[slices.IndexFunc(cfgs, func(c contract.Configuration) bool { return c.Name == box })].Values) {
+	var named []string
+	for _, name := range prereq.ValueStrings(cfgs[slices.IndexFunc(cfgs, func(c contract.Configuration) bool { return c.Name == box })].Values) {
 		if name == box || !slices.ContainsFunc(cfgs, func(c contract.Configuration) bool { return c.Name == name }) {
 			continue
 		}
-		if to, _ := q.claimed(rev, name); to != nil && q.family(to) == ObjectFamily {
-			return false
+		if at, _ := q.claimed(rev, name); at != nil {
+			named = append(named, q.family(at))
 		}
 	}
-	return true
+	return prereq.KeepsNoBackup(sch, q.family(to), named)
 }
 
 // backupAttention raises NoBackup on each service whose newest revision

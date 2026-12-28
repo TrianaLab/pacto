@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -30,15 +29,18 @@ func (d *demoDelivery) expiredDecision() {
 	if src == nil {
 		return
 	}
-	var c delivery.OperationObject
-	if b, err := json.Marshal(src); err != nil || json.Unmarshal(b, &c) != nil {
+	// asked again three days earlier as the promoter admitted it, then concluded Expired once its time ran out
+	req := delivery.Request{Namespace: src.Metadata.Namespace, Stage: src.Spec.Stage, Type: src.Spec.Type, From: src.Spec.Params.From,
+		To: src.Spec.Params.To, Reason: src.Spec.Reason, CorrelationID: src.Spec.CorrelationID}
+	if b := src.Spec.OnBehalfOf; b != nil {
+		req.OnBehalfOf = b.User
+	}
+	p, spec, err := d.plan(req, personaOf(src.Spec.Actor.User))
+	if err != nil || p.Predicted != delivery.PredictHeld {
 		return
 	}
-	asked := d.now().Add(-72 * time.Hour)
-	c.Metadata.Name, c.Metadata.UID, c.Metadata.CreationTimestamp = expiredDecisionName, "op-"+expiredDecisionName, stamp(asked)
-	c.Status.Times.Started = stamp(asked)
-	c.Status.Approvals = nil
-	c.Status.Reason, c.Status.Message = "", "nobody decided within the 72 hours the Stage allows, so it stopped waiting"
-	d.ops = append(d.ops, &c)
-	d.conclude(&c, delivery.Expired, "")
+	o := d.admit(d.stage(src.Metadata.Namespace, src.Spec.Stage), spec, p,
+		delivery.ObjectMeta{Namespace: src.Metadata.Namespace, Name: expiredDecisionName, UID: "op-" + expiredDecisionName}, d.now().Add(-72*time.Hour))
+	o.Status.Message = "nobody decided within the 72 hours the Stage allows, so it stopped waiting"
+	d.conclude(o, delivery.Expired, "")
 }

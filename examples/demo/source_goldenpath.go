@@ -25,7 +25,7 @@ func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Pl
 		return block.Plan{}, refusal.New(code, dashboard.RequestPath, msg)
 	}
 	if c.Start != nil && c.Start.GoldenPath != nil { // a new service from the golden path (the canvas)
-		pl, _, err := demoNewService(c, p.q())
+		pl, _, err := demoNewService(c, p.q(), nil) // a golden path start continues no standing contract
 		return pl, err
 	}
 	v, verr := semver.StrictNewVersion(c.Version)
@@ -42,7 +42,7 @@ func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Pl
 		// a template from the starter catalog Pacto ships: the tab plans its copy under the reader's name, version
 		// and owner, as a starter offering (planStarter); a first publish names its owner
 		if c.Owner == "" {
-			return refuse(refusal.OwnerRequired, "name the team that owns "+c.Name+": it is offered for the first time")
+			return block.Plan{}, refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+c.Name+": it is offered for the first time")
 		}
 		text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  summary: %s, copied from the starter catalog Pacto ships\n  owner:\n    team: %s\n  template: {}\n", c.Name, c.Version, c.Name, c.Owner)
 		return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf("golden-path\n" + text)}, nil
@@ -50,7 +50,16 @@ func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Pl
 		// the path names the input, and the screen that raised it links its own control (round 9 B4): never the words of a tab
 		return block.Plan{}, refusal.New(refusal.TemplateNotFound, "start", "the demo plans a golden path only from a template your catalog holds, as start inferred")
 	}
+	return p.inferredPlan(c)
+}
+
+// inferredPlan plans the golden path accepted from the template c's start
+// inferred names, by the app's form rule and then the tab's catalog.
+func (p demoGoldenPathPlanner) inferredPlan(c block.Change) (block.Plan, error) {
 	entity := fleet.TemplateSubjectPrefix + c.Start.Inferred.Repo
+	if why := fleet.TemplateSubjectProblem(entity); why != "" { // the app's form rule, before the catalog is read
+		return block.Plan{}, refusal.New(refusal.NameInvalid, "start.inferred", why)
+	}
 	t, _ := p.q().InferredTemplate(entity)
 	if t == nil {
 		return block.Plan{}, refusal.New(refusal.TemplateNotFound, "start.inferred", entity+" is no template this tab read")

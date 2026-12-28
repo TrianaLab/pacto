@@ -237,9 +237,9 @@ type InferredCoverageRow struct {
 // out: the services and callers the reader's permissions hid when the record
 // was written, and the cluster fields this viewer may not see.
 type InferredHiddenCounts struct {
-	Services int `json:"services,omitempty"`
-	Callers  int `json:"callers,omitempty"`
-	Fields   int `json:"fields,omitempty" doc:"Cluster fields left out because you may not read the workload the declaration came from or the service they name"`
+	Services int `json:"services"`
+	Callers  int `json:"callers"`
+	Fields   int `json:"fields" doc:"Cluster fields left out because you may not read the workload the declaration came from or the service they name"`
 }
 
 // DeclarationView is who declared a revision from an inferred service and

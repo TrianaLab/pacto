@@ -21,6 +21,18 @@ func TestReadable(t *testing.T) {
 	}
 }
 
+// TestNoteWarningIsServed (R15-fields): every rendered note carries the
+// catalog's warning flag, so a verdict reads the code, never the words.
+func TestNoteWarningIsServed(t *testing.T) {
+	if !Readable(Note{Code: refusal.ConformanceUnknown}).Warning || Readable(Note{Code: refusal.AllowedListUnchecked}).Warning {
+		t.Fatal("warning flag")
+	}
+	b, _ := Note{Code: refusal.VersionOutOfRange, Message: "m"}.MarshalJSON()
+	if !strings.Contains(string(b), `"warning":true`) {
+		t.Fatalf("%s", b)
+	}
+}
+
 // TestTouches: a change touches the paths it sets, above and below them;
 // one that sets none touches every path.
 func TestTouches(t *testing.T) {

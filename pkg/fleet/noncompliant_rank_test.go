@@ -44,8 +44,8 @@ func TestNonCompliantRankings_PartitionTheNonCompliantServices(t *testing.T) {
 	if agg.NonCompliantUnidentified != 3 {
 		t.Errorf("unidentified = %d, want 3", agg.NonCompliantUnidentified)
 	}
-	if len(agg.NonCompliantByDomain) != 2 || agg.NonCompliantByDomain[0] != (DomainCount{Domain: "ops", Services: 1, NonCompliant: 1}) ||
-		agg.NonCompliantByDomain[1] != (DomainCount{Domain: "pay", Services: 2, NonCompliant: 1}) {
+	if len(agg.NonCompliantByDomain) != 2 || agg.NonCompliantByDomain[0] != (DomainCount{Domain: "ops", NonCompliant: 1}) ||
+		agg.NonCompliantByDomain[1] != (DomainCount{Domain: "pay", NonCompliant: 1}) {
 		t.Errorf("domain ranking = %+v, want ops then pay (ties by name)", agg.NonCompliantByDomain)
 	}
 	if agg.NonCompliantNoDomain != 1 || agg.NonCompliantDomainUnknown != 1 || agg.NonCompliantDomains != 2 {
@@ -163,7 +163,7 @@ func assertRestrictedRankings(t *testing.T, agg EntityAggregate) {
 	if want := []OwnerCount{{Key: "team:alpha", Label: "alpha", Kind: "team", Services: 1, Targets: 1, NonCompliant: 1}}; fmt.Sprint(agg.NonCompliantByOwner) != fmt.Sprint(want) {
 		t.Errorf("restricted owner ranking = %+v, want %+v", agg.NonCompliantByOwner, want)
 	}
-	if len(agg.NonCompliantByDomain) != 1 || agg.NonCompliantByDomain[0] != (DomainCount{Domain: "pay", Services: 1, NonCompliant: 1}) || agg.NonCompliantDomains != 1 {
+	if len(agg.NonCompliantByDomain) != 1 || agg.NonCompliantByDomain[0] != (DomainCount{Domain: "pay", NonCompliant: 1}) || agg.NonCompliantDomains != 1 {
 		t.Errorf("restricted domain ranking = %+v", agg.NonCompliantByDomain)
 	}
 }

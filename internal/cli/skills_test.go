@@ -49,7 +49,7 @@ func TestLLMSTxtIsCurrent(t *testing.T) {
 // line (Amendment 2026-11-27e), and every tool the section names is one
 // the widest server registers.
 func TestInitAgentsSectionSaysWhatTheAgentContextSays(t *testing.T) {
-	const steer = "Operate through Pacto; use the cluster directly only for break-glass."
+	const steer = "Operate through Pacto; use the cluster directly only under emergency access."
 	all, _ := pactomcp.ServedOver("stdio", true, true)
 	context := pactomcp.AgentContext(all)
 	if !strings.Contains(pactify.AgentsSection, steer) || !strings.Contains(context, steer) {

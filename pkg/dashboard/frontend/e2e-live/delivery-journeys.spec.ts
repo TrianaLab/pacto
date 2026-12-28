@@ -45,6 +45,9 @@ async function decide(page: Page, choice: string): Promise<void> {
   await page.evaluate(() => { const w = window as unknown as { __toasts: string[] }; w.__toasts = []; const t = document.querySelector('#toast'); if (t) new MutationObserver(() => { const x = t.textContent?.trim(); if (x && w.__toasts.at(-1) !== x) w.__toasts.push(x); }).observe(t, { subtree: true, childList: true, characterData: true }); });
   await actions(page).getByRole('button', { name: choice, exact: true }).click({ timeout: T });
   const confirm = page.locator('[data-confirm]').first();
+  await confirm.waitFor({ timeout: T });
+  // a gate Pacto cannot judge is accepted by name before the decision is offered (cold test round 7): the person ticks each
+  for (const b of await page.locator('[data-accept-gate]').all()) await b.check();
   await expect(confirm).toBeEnabled({ timeout: T });
   await confirm.click();
   // the decision says it is on its way while the counting Undo toast runs: nothing is signed yet (sendingSaid)
@@ -68,8 +71,8 @@ async function api<T = any>(page: Page, path: string): Promise<{ status: number;
 test('B7: the agent sees the held change and the refused publish, and may not decide', async ({ page }) => {
   await signIn(page, 'pay-agent', CHANGE);
   // the decision page (#600 M16) says in one line why it waits, and an agent reads that it proposes and a person publishes
-  // Pacto raised it, so the rule excludes nobody: someone in team orders approves (cold test r11, lane agent)
-  await expect(view(page)).toContainText(/Waiting until someone in team orders (other than .+ )?approves/, { timeout: T });
+  // what it waits for is the server's step sentence, the one the Stage page says (R10-03, R11-03: data/api/decision.ts)
+  await expect(view(page)).toContainText(/3\.0\.0 waits for a person to approve it into prod\./, { timeout: T });
   await expect(view(page)).toContainText('Agents propose; a person publishes');
   await expect(actions(page).getByRole('button', { name: /^Approve/ })).toHaveCount(0);
   // the change names the version it moves to, read from the artifact
@@ -98,8 +101,11 @@ test('B7: carol finds the change in To decide and approves it', async ({ page })
   await axe(page, 'delivery, as carol');
   await link.click();
   await expect(page).toHaveURL(new RegExp(`#/delivery/decisions/.*${OP}`));
-  // the decision page has drawn (its heading) before it is checked
-  await expect(view(page).locator('h1').first()).toBeVisible({ timeout: T });
+  // the decision page has drawn before it is checked: the URL changes first, and Delivery's own heading stays
+  // visible until the decision loads (merge-queue run 51189922071 ran axe in between), so wait for what only
+  // the decision page draws: its Approve button and its heading naming the version
+  await expect(actions(page).getByRole('button', { name: 'Approve', exact: true })).toBeVisible({ timeout: T });
+  await expect(view(page).locator('h1').first()).toContainText('3.0.0', { timeout: T });
   await axe(page, 'decision, as carol');
   await decide(page, 'Approve');
 });
@@ -114,6 +120,9 @@ test('B9: carol undoes the change from the dashboard', async ({ page }) => {
   // a done change offers Roll back (kit/words.ts W.rollBack, the one word for undoing a change)
   await actions(page).getByRole('button', { name: W.rollBack, exact: true }).click({ timeout: T });
   const confirm = page.locator('[data-confirm]').first();
+  await confirm.waitFor({ timeout: T });
+  // a gate Pacto cannot judge is accepted by name before the decision is offered (cold test round 7): the person ticks each
+  for (const b of await page.locator('[data-accept-gate]').all()) await b.check();
   await expect(confirm).toBeEnabled({ timeout: T });
   await confirm.click();
   // the undo is proposed when the undo window ends, as a decision is

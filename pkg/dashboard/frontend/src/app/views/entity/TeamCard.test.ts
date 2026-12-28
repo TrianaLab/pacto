@@ -3,15 +3,19 @@ import { it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import TeamCard from './TeamCard.svelte';
 import { session } from '../../../lib/session.svelte.ts';
+import { serveFacts, settle } from '../../data/facts.testkit.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; session.data = null; });
 
-it('marks the reader you, once, by user or by email', () => {
+it('marks the reader you, once, by user or by email', async () => {
+  // the members listed are the served team.members rows (RC12)
+  serveFacts({ 'team.members': { total: 3, known: true, rows: ['james.wilson', 'alice@example.com', 'al'], unit: 'member' } });
   session.data = { user: 'oidc:alice@example.com', name: 'Alice' } as never;
   const ans = { members: [{ identity: 'james.wilson', role: 'dri' }, { identity: 'alice@example.com', role: 'member' }, { identity: 'al', email: 'ALICE@example.com', role: 'member' }] } as never;
-  app = mount(TeamCard, { target: document.body, props: { team: 'payments', ans } });
+  app = mount(TeamCard, { target: document.body, props: { team: 'payments', owner: 'team:payments', ans } });
   flushSync();
+  await settle();
   expect([...document.querySelectorAll('.mrow2')].map((r) => !!r.querySelector('[data-you]'))).toEqual([false, true, true]);
 });
 

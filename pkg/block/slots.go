@@ -27,7 +27,7 @@ type EmptySlot struct {
 	Configuration string        `json:"configuration"`
 	Path          string        `json:"path"`
 	Needs         string        `json:"needs"`
-	Next          *refusal.Next `json:"next,omitempty"`
+	Next          *refusal.Call `json:"next,omitempty"`
 }
 
 // NeedsAndServes are the needs of b's schema and the names its interface
@@ -95,18 +95,18 @@ func (k *Kernel) planSlots(ctx context.Context, p *Plan) {
 // filled the siblings a need names), else add a configuration of the
 // offering, named after it (or after cfg and the path when that name is
 // taken), at the newest version the service's registry holds.
-func (k *Kernel) fillNext(ctx context.Context, p Plan, cfg string, s schemax.Slot, offerings map[string]string, filled map[string]bool) *refusal.Next {
+func (k *Kernel) fillNext(ctx context.Context, p Plan, cfg string, s schemax.Slot, offerings map[string]string, filled map[string]bool) *refusal.Call {
 	set := cfg + "." + s.Path + "="
 	for _, name := range slices.Sorted(maps.Keys(offerings)) {
 		if offerings[name] == s.Offering && name != cfg && !filled[name] {
-			return &refusal.Next{Set: set + name}
+			return &refusal.Call{Set: set + name}
 		}
 	}
 	name := s.Offering
 	if _, taken := offerings[name]; taken {
 		name = cfg + "-" + strings.ReplaceAll(s.Path, ".", "-")
 	}
-	return &refusal.Next{AddConfigurationRefs: name + "=" + k.offeringRef(ctx, serviceRegistry(p), s.Offering), Set: set + name}
+	return &refusal.Call{AddConfigurationRefs: name + "=" + k.offeringRef(ctx, serviceRegistry(p), s.Offering), Set: set + name}
 }
 
 // offeringRef is the pinned reference of the newest version of offering

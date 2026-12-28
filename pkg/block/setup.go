@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // SetupProviders are the providers a block can ship setup steps for, as
@@ -60,7 +61,7 @@ func Setup(b Block, provider string) (SetupDoc, error) {
 	}
 	for _, f := range []string{name, setupAgentPrompt} {
 		if len(b.Files[f]) > MaxSetupFile {
-			return SetupDoc{}, refusal.New(refusal.ContractInvalid, f, fmt.Sprintf("%s holds %d bytes, more than the %d a setup file may", f, len(b.Files[f]), MaxSetupFile))
+			return SetupDoc{}, refusal.New(refusal.ContractInvalid, f, fmt.Sprintf("%s holds %s, more than the %d a setup file may", f, words.Count(len(b.Files[f]), "byte", "bytes"), MaxSetupFile))
 		}
 	}
 	doc := SetupDoc{Provider: provider, Steps: string(steps), AgentPrompt: string(b.Files[setupAgentPrompt])}

@@ -1,0 +1,30 @@
+pactoVersion: '2.4'
+service:
+  name: checkout-api
+  version: 2.7.2
+  owner:
+    team: checkout
+    dri: dana
+    contacts:
+    - type: email
+      value: checkout@acme.io
+      purpose: ownership
+    - type: email
+      value: dana@acme.io
+      purpose: oncall
+dependencies:
+- name: payments-api
+  ref: oci://ghcr.io/trianalab/pacto/payments-api
+  required: true
+  compatibility: '^4.0'
+workload: service
+state:
+  type: stateless
+  persistence:
+    scope: local
+    durability: ephemeral
+  dataCriticality: medium
+metadata:
+  tier: domain
+  criticality: medium
+  summary: Takes orders at checkout and refunds them through payments-api

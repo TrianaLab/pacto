@@ -5,6 +5,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // MaxInlineInterfaces is the most interfaces a start names inline.
@@ -19,7 +20,7 @@ var InlineProtocols = map[string]string{"http": "openapi", "grpc": "grpc"}
 // 65535 or with a protocol other than http or grpc.
 func CheckInterfaces(field string, ifaces []InlineInterface) error {
 	if len(ifaces) > MaxInlineInterfaces {
-		return refusal.New(refusal.ArgumentInvalid, field, "a start names at most "+strconv.Itoa(MaxInlineInterfaces)+" interfaces")
+		return refusal.New(refusal.ArgumentInvalid, field, "a start names at most "+words.Count(MaxInlineInterfaces, "interface", "interfaces")+"")
 	}
 	seen := map[string]bool{}
 	for i, f := range ifaces {

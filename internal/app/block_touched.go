@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // touchedResources are the resources the touched inventory reads: the
@@ -96,7 +97,7 @@ func touchedPage(objs []block.TouchedObject, q block.ListQuery, partial string) 
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(objs) {
 		return block.TouchedPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in this list of %d objects: pass the next a page answered", q.Cursor, len(objs)))
+			fmt.Sprintf("cursor %q is no position in this list of %s: pass the next a page answered", q.Cursor, words.Count(len(objs), "object", "objects")))
 	}
 	page := block.TouchedPage{Objects: objs[start:], Partial: partial}
 	if len(page.Objects) > q.Limit {

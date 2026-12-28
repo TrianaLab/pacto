@@ -7,6 +7,7 @@
 //   environment  add an environment: Path to production > '+' between test and prod > staging > publish > the new ladder
 //   preview      try a change before it ships: Build a service > from scratch > Try in a temporary environment > ready > Discard
 import { api } from '../lib/api.ts';
+import { builderHref } from '../app/kit/doors.ts';
 import type { Frame, Story } from './frames.types.ts';
 import { actAs, approve, approved, approveHeld, bookend, decisionHref, goto, path, q, signin, stay, until, verdict } from './frames.ts';
 
@@ -30,7 +31,7 @@ async function readDecision() {
 const DLOADED = new Date(Date.now() - 5_000).toISOString();
 const onDecision = () => !!decision && location.hash.split('?')[0] === decision;
 const where = () => q<HTMLElement>('#app figure:has(.flow .stn)');
-const dAudit = () => (onDecision() ? q<HTMLElement>(`#app a[href^="#/audit?q=${DSVC}"]`) : null);
+const dAudit = () => (onDecision() ? q<HTMLElement>(`#app a[href^="#/audit?obj=${encodeURIComponent(DSVC)}"]`) : null);
 const gates = () => q<HTMLElement>('#app section[aria-labelledby="dg-h"]');
 
 export const DELIVERY: Story = {
@@ -96,7 +97,7 @@ export const DELIVERY: Story = {
       target: dAudit,
       done: () => path() === '/audit',
       result: () => q<HTMLElement>('#app .aud-e'),
-      async skip() { const a = dAudit(); if (a) a.click(); else location.hash = `#/audit?q=${DSVC}`; await until(() => path() === '/audit'); },
+      async skip() { const a = dAudit(); if (a) a.click(); else location.hash = `#/audit?obj=${encodeURIComponent(DSVC)}`; await until(() => path() === '/audit'); },
     }),
     bookend({ id: 'explore', act: 'end', world: 1, route: '#/delivery', action: 'Explore freely.',
       narration: 'You found a change waiting at prod, read why, approved it and watched it move on. Delivery is yours now, with the same data.' }),
@@ -120,8 +121,8 @@ const adapterBox = () => adapterSel()?.nextElementSibling?.querySelector<HTMLEle
 const adapterOpt = () => { const lb = document.getElementById(`${adapterSel()?.dataset.dd}-lb`); return lb && !lb.hidden ? lb.querySelector<HTMLElement>('[role=option]:nth-child(2)') : null; };
 const cfStep = () => q<HTMLElement>('#app [data-cfstep]')?.dataset.cfstep ?? '';
 const nextBtn = () => q<HTMLElement>('#app [data-cfnext]');
-const publishBtn = () => q<HTMLButtonElement>('#app [data-cfpublish]');
-const toCatalog = () => q<HTMLElement>('#app .peak a[href="#/offerings"]');
+const publishBtn = () => q<HTMLButtonElement>('#app [data-cf-publish]'); // the one Review and publish (ChangeFlow, R5-04)
+const toCatalog = () => q<HTMLElement>('#app [data-cf-next]');
 const offCard = () => q<HTMLElement>(`#app [data-ent="off:${NEWOFF}"]`);
 const onNew = () => path() === '/build/new';
 // the reader's own moves, for a skip: type into a field, pick the first option, press Continue until a step
@@ -251,7 +252,7 @@ export const REQUEST: Story = {
     step({
       id: 'pick', act: 'pick', pace: 'hold', action: `Pick ${RSVC}.`, detected: `${RSVC} picked`,
       narration: `Type ${RSVC}, a payments service with no database yet, and pick it: its builder opens with ${ROFF} added, listed under Connections.`,
-      route: () => stay(path().startsWith('/build/service') || onBuilder(), `#/build/service?add=${ROFF}`),
+      route: () => stay(path().startsWith('/build/service') || onBuilder(), builderHref({ add: ROFF })),
       target: () => pickIn() ?? q<HTMLElement>('#app .cb-room'),
       done: added,
       // the new connection under Your changes, which says where to read what the app receives, not the whole tall side panel
@@ -265,7 +266,7 @@ export const REQUEST: Story = {
     step({
       id: 'review', act: 'review', pace: 'hold', action: 'Review and publish.', detected: 'requested',
       narration: `Review and publish: Pacto says in one sentence what ${RSVC} gets and checks it. Then publish it: Pacto asks you to sign in again, then publishes it as you.`,
-      route: () => stay(onBuilder() || onResult(), `#/services/${RSVC}?edit=1&add=${ROFF}`),
+      route: () => stay(onBuilder() || onResult(), builderHref({ svc: RSVC, add: ROFF })),
       target: () => signin() ?? q<HTMLElement>('[data-cf-drawer] [data-cf-publish]') ?? q<HTMLElement>('#app [data-cf-review]'),
       done: () => !!follow() || onResult(),
       result: follow,
@@ -313,7 +314,8 @@ export const REQUEST: Story = {
 // ---- Add an environment ----
 const INS = '[data-mins="test>prod|1"]';
 const nameIn = () => q<HTMLInputElement>('#app [data-envc-name]');
-const useStaging = () => q<HTMLElement>('#app [data-envc-use="staging"]');
+// R8-24: Use it here, then Put staging here once the move-checks choice is in sight
+const useStaging = () => q<HTMLElement>('#app [data-envc-useadd="staging"]') ?? q<HTMLElement>('#app [data-envc-use="staging"]');
 const chips = () => [...document.querySelectorAll('#app .ladp .ed-chip .t1')].map((e) => e.textContent?.trim()).join('>');
 const NEW = 'test>staging>prod';
 const pubBtn = () => signin() ?? q<HTMLElement>('[data-cf-drawer] [data-cf-publish]') ?? q<HTMLElement>('[data-bk-bar] [data-cf-review]');
@@ -345,7 +347,7 @@ export const ENVIRONMENT: Story = {
     }),
     step({
       id: 'name', act: 'name', pace: 'hold', action: 'Name it staging.', detected: 'staging added',
-      narration: 'Type staging. Pacto checks the name as you type and offers the staging that already exists: use it.',
+      narration: 'Type staging. Pacto checks the name as you type and offers the staging that already exists: use it, keep the checks where they are, and put it here.',
       route: () => stay(!!nameIn() || chips() === NEW, INS_AT),
       target: () => useStaging() ?? nameIn(),
       done: () => chips() === NEW,
@@ -357,6 +359,8 @@ export const ENVIRONMENT: Story = {
         if (i) { i.value = 'staging'; i.dispatchEvent(new Event('input', { bubbles: true })); }
         await until(useStaging);
         click(useStaging());
+        await until(() => chips() === NEW || !!q<HTMLElement>('#app [data-envc-useadd="staging"]'));
+        if (chips() !== NEW) click(useStaging());
         await until(() => chips() === NEW);
       },
     }),
@@ -393,8 +397,9 @@ export const ENVIRONMENT: Story = {
 // Build > Build a service (#452 Lane M items 12 and 15): start a new service in dev, run it in a preview (a temporary
 // vcluster environment the demo's adapter makes ready a few seconds later), watch it turn ready, then discard it.
 const PROOM = 'dev';
-const CANVAS = `#/build/service?env=${PROOM}`;
+const CANVAS = builderHref({ env: PROOM });
 const onCanvas = () => path().startsWith('/build/service');
+// whether the builder's draft holds a change (data-cb-bar: 1 or 0, a flag the builder draws, never a count)
 const changes = () => Number(q<HTMLElement>('#app [data-cb-bar]')?.dataset.cbBar ?? 0);
 const pvBar = () => q<HTMLElement>('#app [data-cb-pv]');
 // the preview's status line, what the spotlight frames: the whole row scrolls inside the builder's bar under the drawing
@@ -445,9 +450,10 @@ export const PREVIEW: Story = {
     }),
     step({
       id: 'discard', act: 'discard', pace: 'hold', action: 'Discard the preview.', detected: 'preview discarded',
-      narration: 'You saw it work. To ship it, Review and publish lets you pick what the temporary environment runs; Discard ends it and the promoter retires its environment. Discard it.',
+      narration: 'You saw it work. To ship it, Review and publish lets you pick what the temporary environment runs; Discard ends it and the promoter retires its environment. Discard it and confirm.',
       route: () => stay(onCanvas(), CANVAS),
-      target: () => q<HTMLElement>('#app [data-cb-discard]'),
+      // R8-08: Discard opens the one confirm first; its Discard starts the 10 s Undo window
+      target: () => q<HTMLElement>('[data-confirm^="discard:"]') ?? q<HTMLElement>('#app [data-cb-discard]'),
       done: () => onCanvas() && !pvBar(),
       result: () => q<HTMLElement>('#app [data-cb-bar]'),
     }),

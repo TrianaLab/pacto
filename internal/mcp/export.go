@@ -12,6 +12,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ExportProvider renders what Pacto installed and governs in the format a
@@ -84,7 +85,7 @@ func exportHandler(p ExportProvider) mcpsdk.ToolHandlerFor[ExportArgs, any] {
 		answer["fileList"] = slices.Sorted(maps.Keys(files))
 		answer["truncated"] = true
 		answer["command"] = exportCommand(a)
-		answer["note"] = fmt.Sprintf("the chart is %d bytes, over the %d this answer holds: run command to write its files", len(b), maxExportAnswer)
+		answer["note"] = fmt.Sprintf("the chart is %s, over the %d this answer holds: run command to write its files", words.Count(len(b), "byte", "bytes"), maxExportAnswer)
 		r, err := jsonResult(answer)
 		return r, nil, err
 	}

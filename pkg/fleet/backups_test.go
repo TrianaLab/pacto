@@ -229,3 +229,32 @@ func TestBackupsOfABoxWithItsOwnLog(t *testing.T) {
 		t.Fatalf("got %+v %v", v, err)
 	}
 }
+
+// TestConfigurationOfferingReadsTheRevisionsSchema: the host rule's read of
+// a revision's configuration is the schema its offering selects with that
+// offering's family; a configuration whose offering does not read, one the
+// revision does not declare and a digest the snapshot holds read false.
+func TestConfigurationOfferingReadsTheRevisionsSchema(t *testing.T) {
+	q := backupsFleet(t, "")
+	var rev *fleet.ContractRevision
+	for _, r := range q.Snapshot().Revisions {
+		if r.Contract != nil && r.Contract.Service.Name == "orders" {
+			rev = r
+		}
+	}
+	if rev == nil {
+		t.Fatal("no orders revision")
+	}
+	if doc, fam, ok := q.ConfigurationOffering(rev.ServiceKey, rev.Digest, "nightly"); !ok || doc == nil || fam != fleet.BackupFamily {
+		t.Fatalf("nightly: %v %q %v", doc, fam, ok)
+	}
+	for name, tc := range map[string]struct{ digest, config string }{
+		"unreadable offering": {rev.Digest, "lost"},
+		"undeclared":          {rev.Digest, "nope"},
+		"unknown digest":      {"sha256:" + strings.Repeat("0", 64), "nightly"},
+	} {
+		if _, _, ok := q.ConfigurationOffering(rev.ServiceKey, tc.digest, tc.config); ok {
+			t.Errorf("%s read", name)
+		}
+	}
+}

@@ -51,7 +51,7 @@ func slotPlan(t *testing.T, reg *fakeRegistry, cfgs string) Plan {
 func TestEmptySlotNamesTheCallThatFillsIt(t *testing.T) {
 	p := slotPlan(t, slotRegistry(), "  - {name: lgtm, required: true, ref: 'oci://reg.io/acme/head:1.0.0@sha256:h', values: {x: 1}}\n")
 	want := []EmptySlot{{Configuration: "lgtm", Path: "storage", Needs: "bucket",
-		Next: &refusal.Next{AddConfigurationRefs: "bucket=oci://reg.io/acme/bucket:1.0.0@sha256:b", Set: "lgtm.storage=bucket"}}}
+		Next: &refusal.Call{AddConfigurationRefs: "bucket=oci://reg.io/acme/bucket:1.0.0@sha256:b", Set: "lgtm.storage=bucket"}}}
 	if !reflect.DeepEqual(p.Slots, want) {
 		t.Fatalf("%+v", p.Slots)
 	}
@@ -64,7 +64,7 @@ func TestEmptySlotNamesTheCallThatFillsIt(t *testing.T) {
 func TestEmptySlotUsesAnUnneededSibling(t *testing.T) {
 	head := "  - {name: lgtm, required: true, ref: 'oci://reg.io/acme/head:1.0.0@sha256:h', values: {x: 1}}\n"
 	p := slotPlan(t, slotRegistry(), head+"  - {name: telemetry, required: true, ref: 'oci://reg.io/acme/bucket:1.0.0@sha256:b'}\n")
-	if len(p.Slots) != 1 || *p.Slots[0].Next != (refusal.Next{Set: "lgtm.storage=telemetry"}) {
+	if len(p.Slots) != 1 || *p.Slots[0].Next != (refusal.Call{Set: "lgtm.storage=telemetry"}) {
 		t.Fatalf("%+v", p.Slots)
 	}
 	reg := slotRegistry()
@@ -72,7 +72,7 @@ func TestEmptySlotUsesAnUnneededSibling(t *testing.T) {
 	reg.order = reg.order[:1]
 	reg.add(Block{Ref: Ref{Repo: "reg.io/acme/other", Digest: "sha256:o"}, Kind: KindOffering, Name: "other"})
 	p = slotPlan(t, reg, head+"  - {name: bucket, required: true, ref: 'oci://reg.io/acme/other:1.0.0@sha256:o'}\n")
-	if len(p.Slots) != 1 || *p.Slots[0].Next != (refusal.Next{AddConfigurationRefs: "lgtm-storage=<bucket ref>", Set: "lgtm.storage=lgtm-storage"}) {
+	if len(p.Slots) != 1 || *p.Slots[0].Next != (refusal.Call{AddConfigurationRefs: "lgtm-storage=<bucket ref>", Set: "lgtm.storage=lgtm-storage"}) {
 		t.Fatalf("%+v", p.Slots)
 	}
 	off := Plan{Kind: KindOffering}
@@ -120,7 +120,7 @@ func TestUseNotAllowedCarriesTheAllowDraft(t *testing.T) {
 		{"payments/checkout", "obs-x@ops", "[{name: dev}]", "stack.ingest.allow+=payments/checkout@dev"},
 	} {
 		var r *refusal.Refusal
-		if err := allowPlan(t, c.allow, c.backend, c.envs); !errors.As(err, &r) || r.Next == nil || *r.Next != (refusal.Next{Draft: "service/obs-x", Set: c.set}) {
+		if err := allowPlan(t, c.allow, c.backend, c.envs); !errors.As(err, &r) || r.Next == nil || *r.Next != (refusal.Call{Draft: "service/obs-x", Set: c.set}) {
 			t.Fatalf("%s: %v %+v", c.backend, err, r)
 		}
 	}

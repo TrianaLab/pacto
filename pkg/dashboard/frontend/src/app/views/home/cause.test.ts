@@ -1,31 +1,31 @@
 // The cause of a finding (#600 M15o): its words, its family and the evidence a dependency family draws with versions.
 import { describe, it, expect } from 'vitest';
-import { causeOf, fixHref, refName, sentenceOf, worstFirst, distinctFindings, FAMILY } from './cause.ts';
+import { causeOf, fixHref, refName, sentenceOf, worstFirst, distinctFindings, CATEGORIES, familyOf } from './cause.ts';
 
 const ent = { key: 'service:billing', kind: 'service', label: 'billing', href: '' } as never;
-const succ = { severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'billing uses postgresql', summary: "Its range excludes the provider's successor", reason: 'billing accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: 'Widen the range', nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'billing', entity: ent, source: 'pacto' } as never;
+const succ = { fixKey: 'checks:billing:lifecycle', severity: 'error', category: 'lifecycle', code: 'SUCCESSOR_OUT_OF_RANGE', label: 'billing uses postgresql', summary: "Its range excludes the provider's successor", reason: 'billing accepts postgresql ^16.0.0, which excludes its successor 17.0.0', nextStep: 'Widen the range', nextAction: { verb: 'edit-contract', cli: 'pacto ci' }, service: 'billing', entity: ent, source: 'pacto' } as never;
 const edge = (over = {}) => ({ from: { label: 'billing' }, to: { label: 'postgresql' }, relation: 'dependency', declaredClaims: { items: [{ compatibility: '^16.0.0', rangeStatus: 'unknown' }] }, providerLifecycle: { deprecated: '2026-11-01', sunset: '2027-06-30', successor: 'oci://ghcr.io/x/postgresql:17.0.0' }, ...over }) as never;
 
 describe('causeOf', () => {
   it('draws the same finding on two resources once, counting them (cold test 3, C9)', () => {
     const a = { summary: 'Workload does not read its connection Secret', label: 'pay: cache' }, b = { summary: 'Workload does not read its connection Secret', label: 'pay: db' }, c = { summary: 'Other', label: 'x' };
-    expect(distinctFindings([a, b, c] as never).map((x) => [x.i, x.n])).toEqual([[0, 2], [2, 1]]);
+    expect(distinctFindings([a, b, c] as never).map((x) => x.i)).toEqual([0, 2]);
   });
 
   // cold test 3, C9: a provisioning finding reads as a plain sentence and one fix, never the provider's own words or a timestamp
   // the words come from the API: pkg/finding's catalog sets reason and nextStep (TestProvisioningCaseWords)
   it('says the catalog sentence and fix the API sends, and opens the service builder for a contract edit', () => {
-    const it0 = { severity: 'warning', category: 'provisioning', code: 'PROVISIONING_NONCONFORMANT', service: 'pay', label: 'pay: cache in default is Ready', summary: 'Workload does not read its connection Secret', reason: 'The resource is ready, and no workload of pay reads its connection Secret yet: the version that runs does not use it.', nextStep: 'Deliver the version of pay that uses the resource, or map the keys of its Secret in the service builder.', nextAction: { verb: 'edit-contract', cli: 'pacto ci' } } as never;
+    const it0 = { fixKey: 'checks:pay:provisioning', severity: 'warning', category: 'provisioning', code: 'PROVISIONING_NONCONFORMANT', service: 'pay', label: 'pay: cache in default is Ready', summary: 'Workload does not read its connection Secret', reason: 'The resource is ready, and no workload of pay reads its connection Secret yet: the version that runs does not use it.', nextStep: 'Deliver the version of pay that uses the resource, or map the keys of its Secret in the service builder.', nextAction: { verb: 'edit-contract', cli: 'pacto ci' } } as never;
     const c = causeOf(it0, []);
     expect(c.sentence).toMatch(/no workload of pay reads its connection Secret/);
     expect(c.sentence).not.toMatch(/2026-/);
     expect(c.next).toMatch(/^Deliver /);
-    expect(c.fixTo).toBe('#/services/pay?edit=1');
+    expect(c.fixTo).toBe('#/services/pay?edit=1&focus=pay'); // R4-07: on the part to fix, never bare
   });
 
   // cold test 11 B2: an invalid contract's Why names the field in the validator's words, and Fix opens that block's field
   it('opens the block and field an invalid contract\'s first error is about', () => {
-    const it0 = { severity: 'error', category: 'invalid', code: 'INVALID_CONTRACT', service: 'pay', label: 'pay 1.10.0', summary: 'Revision contract is invalid',
+    const it0 = { fixKey: 'checks:pay:contract', severity: 'error', category: 'invalid', code: 'INVALID_CONTRACT', service: 'pay', label: 'pay 1.10.0', summary: 'Revision contract is invalid',
       reason: 'the contract pay 1.10.0 is not valid at environments[0].file: environment prod: http-route-gw-api.host is contract-tier', field: 'http-route-gw-api.host', nextAction: { verb: 'edit-contract', cli: 'pacto ci' } } as never;
     const c = causeOf(it0, []);
     expect(c.sentence).toContain('http-route-gw-api.host');
@@ -50,8 +50,8 @@ describe('causeOf', () => {
     expect(e.right![0]).toMatchObject({ label: 'postgresql 17.0.0', sub: 'outside ^16.0.0', tone: 'err', edge: { label: 'excluded' } });
   });
   it('maps every family the drill knows and orders the worst first', () => {
-    expect(new Set(Object.values(FAMILY))).toEqual(new Set(['lifecycle', 'range', 'ownership', 'compliance', 'readiness', 'health', 'evidence', 'knowledge', 'cluster', 'delivery', 'security']));
-    expect(worstFirst([{ severity: 'info' }, { severity: 'error' }, { severity: 'warning' }] as never).map((i: { severity: string }) => i.severity)).toEqual(['error', 'warning', 'info']);
+    expect(new Set(CATEGORIES.map(familyOf))).toEqual(new Set(['lifecycle', 'range', 'ownership', 'compliance', 'readiness', 'health', 'evidence', 'knowledge', 'cluster', 'delivery', 'security']));
+    expect(worstFirst([{ severity: 'info' }, { severity: 'error' }, { severity: 'warning' }]).map((i) => i.severity)).toEqual(['error', 'warning', 'info']);
   });
   it('names a successor reference as a reader says it', () => {
     expect(refName('oci://ghcr.io/x/postgresql:17.0.0')).toBe('postgresql 17.0.0');
@@ -62,7 +62,7 @@ describe('causeOf', () => {
     expect(sentenceOf('billing accepts', ['bill']), 'a name that is only a prefix of the first word').toBe('Billing accepts.');
   });
   it('draws an out-of-range dependency from the item fields: the range and each version the fleet holds, no reason parsed', () => {
-    const it = { severity: 'warning', category: 'out-of-range', code: 'DEPENDENCY_RANGE_UNSATISFIED', label: 'x', summary: 's', reason: '', service: 'reporting', entity: ent, accepts: '^2.0.0', providerVersions: ['1.6.2', '1.7.0'], provider: { kind: 'service', key: 'acme/ledger', label: 'ledger', href: '' } } as never;
+    const it = { fixKey: 'range:reporting', severity: 'warning', category: 'out-of-range', code: 'DEPENDENCY_RANGE_UNSATISFIED', label: 'x', summary: 's', reason: '', service: 'reporting', entity: ent, accepts: '^2.0.0', providerVersions: ['1.6.2', '1.7.0'], provider: { kind: 'service', key: 'acme/ledger', label: 'ledger', href: '' } } as never;
     const e = causeOf(it, []).evidence!;
     expect(e.left![0]).toMatchObject({ label: 'reporting', edge: { label: 'accepts ^2.0.0' } });
     expect(e.center).toMatchObject({ label: 'ledger', sub: 'range does not fit' });
@@ -70,14 +70,14 @@ describe('causeOf', () => {
     expect(causeOf(it, []).provider).toBe('ledger');
   });
   it('finds the edge of an inferred provider by the key the fleet graph uses and draws the undeclared call', () => {
-    const it = { severity: 'warning', category: 'undeclared', code: 'DEPENDENCY_UNDECLARED', label: 'payments calls audit-log', summary: 's', reason: '', service: 'payments', entity: ent, provider: { kind: 'service', key: 'k8s:ns/Deployment/audit-log', label: 'audit-log', declaration: 'inferred', href: '' } } as never;
+    const it = { fixKey: 'checks:payments:deps', severity: 'warning', category: 'undeclared', code: 'DEPENDENCY_UNDECLARED', label: 'payments calls audit-log', summary: 's', reason: '', service: 'payments', entity: ent, provider: { kind: 'service', key: 'k8s:ns/Deployment/audit-log', label: 'audit-log', declaration: 'inferred', href: '' } } as never;
     const nb = [{ from: { label: 'payments' }, to: { key: 'k8s:ns/Deployment/audit-log', label: 'audit-log', version: '' }, relation: 'observed' }] as never;
     const e = causeOf(it, nb).evidence!;
     expect(e.left![0].edge).toMatchObject({ label: 'calls, undeclared', style: 'dash' });
     expect(e.center).toMatchObject({ label: 'audit-log', sub: 'inferred, observed calls', tone: 'inferred' });
   });
   it('explains an open advisory: the running revision, the package and the version that fixes it, and what is in force', () => {
-    const it = { severity: 'error', category: 'vulnerability', code: 'VULNERABILITY_OPEN', label: 'payments carries CVE-1', summary: 's', reason: 'payments 1.0.0 carries CVE-1 (high) in openssl 3.0.7; 3.0.8 fixes it', service: 'payments', entity: ent, source: 'grype',
+    const it = { fixKey: 'checks:payments:security', severity: 'error', category: 'vulnerability', code: 'VULNERABILITY_OPEN', label: 'payments carries CVE-1', summary: 's', reason: 'payments 1.0.0 carries CVE-1 (high) in openssl 3.0.7; 3.0.8 fixes it', service: 'payments', entity: ent, source: 'grype',
       advisory: { id: 'CVE-1', severity: 'high', package: 'openssl', version: '3.0.7', fixedIn: '3.0.8', revision: '1.0.0', exceptions: 2, vex: { notAffected: 1, underInvestigation: 0, affected: 0, fixed: 0 } } } as never;
     const c = causeOf(it, []);
     expect(c.family).toBe('security');
@@ -113,4 +113,15 @@ describe('V16: owner and next step of a cause', () => {
     expect(d).not.toMatch(/team will be asked/);
     expect(d).not.toMatch(/'unknown'\}\{#if f0\.at\}/);
   });
+});
+
+// R6-15 (RC63): a line beside the cause never repeats it
+import { restates, addsNumbers } from './cause.ts';
+import { it as itC, expect as exC } from 'vitest';
+itC('a subtitle that restates the title, and a wait that repeats the figures, are left out', () => {
+  exC(restates('Readiness is below its minimum', 'Readiness below minimum')).toBe(true);
+  exC(restates('Readiness is below its minimum', 'Interface protocol mismatch')).toBe(false);
+  exC(addsNumbers('Readiness scores 50, below its minimum of 80.', 'Readiness 50, minimum 80: Problem, readiness 50 is below min score 80')).toBe(false);
+  exC(addsNumbers('Readiness scores 50, below its minimum of 80.', 'Error budget: 12% left')).toBe(true);
+  exC(addsNumbers('Anything.', 'Waiting for a person.')).toBe(true);
 });

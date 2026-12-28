@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -171,11 +172,14 @@ func TestRemoteSchemaNamesNoFileTool(t *testing.T) {
 	}
 }
 
-// TestInstructionsDescribeDeliveryAsOptIn: decision 19 keeps the who-breaks
-// line first and describes delivery as opt-in, promoting and gating within
+// TestInstructionsDescribeDeliveryAsOptIn: the instructions open on
+// app.Tagline, the line every entry point leads with, and describe delivery as opt-in, promoting and gating within
 // approvals; delivery is out of Alpha, so no instruction says alpha.
 func TestInstructionsDescribeDeliveryAsOptIn(t *testing.T) {
-	for _, want := range []string{"Pacto tells you which services a change breaks before it ships", "is opt-in", "delivery promotes", "within the approvals"} {
+	if !strings.HasPrefix(stdioInstructions, app.Tagline+" "+app.SeeGateDeliver) {
+		t.Errorf("the instructions open %q, not app.Tagline and app.SeeGateDeliver", stdioInstructions[:80])
+	}
+	for _, want := range []string{"is opt-in", "delivery promotes", "within the approvals"} {
 		if !strings.Contains(contractIntro, want) {
 			t.Errorf("contractIntro lacks %q", want)
 		}

@@ -110,7 +110,7 @@ type OfferingInput struct {
 // serviceKey is external:<identity>.
 type ClaimInput struct {
 	Owner string `json:"owner,omitempty" maxLength:"253" pattern:"^[a-zA-Z0-9._/-]+$" doc:"The team that owns the external system; set only when serviceKey is external:<identity>"`
-	Name  string `json:"name,omitempty" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"The claimed contract's service name; defaults to the name the visible claim already has, else the identity's last segment"`
+	Name  string `json:"name,omitempty" maxLength:"63" pattern:"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" doc:"The claimed contract's service name; defaults to the contract that already stands for the system in your view (its claimer, its vendor's contract or one its catalog alias names), whose version series the claim continues, else the identity's last segment"`
 	// Offering has no pattern: an invalid slug is the OfferingInvalid
 	// refusal the CLI and MCP give, never a bare 422.
 	Offering string `json:"offering,omitempty" maxLength:"253" doc:"The platform offering the external system is meant to join, written as display-only metadata on the claimed contract and never as service.offering; joining an offering another team provides writes a draft for that team. Invalid slugs are refused with OfferingInvalid"`
@@ -305,7 +305,7 @@ func (s *Server) registerDeclareOperations(api huma.API) {
 				"credentials: pacto.yaml, pacto.inferred.yaml, the version, the proposed ranges, the drafts waiting and whether " +
 				"the person can sign here. It writes nothing. Signed-in and local viewers only.",
 			Tags: []string{"Fleet"},
-		}, func(in *DeclareInput) string { return in.ServiceKey }, d.Plan,
+		}, func(in *DeclareInput) string { return in.ServiceKey }, planOrRefusal(d.Plan),
 		d.CanWrite(), huma.Operation{
 			OperationID: "fleet-declare-accept",
 			Method:      http.MethodPost,
@@ -316,6 +316,19 @@ func (s *Server) registerDeclareOperations(api huma.API) {
 				"on the workload and writes only into the service's bundle repository.",
 			Tags: []string{"Fleet"},
 		}, func(in *DeclareAcceptInput) string { return in.ServiceKey }, d.Accept)
+}
+
+// planOrRefusal is plan with the guarantee every declare answer keeps
+// (R15-fields): it carries a plan or the refusal that says why it has none,
+// so no surface words a missing plan itself.
+func planOrRefusal(plan func(*http.Request, DeclareWorkload, DeclareInput) (*DeclareAnswer, error)) func(*http.Request, DeclareWorkload, DeclareInput) (*DeclareAnswer, error) {
+	return func(r *http.Request, w DeclareWorkload, in DeclareInput) (*DeclareAnswer, error) {
+		a, err := plan(r, w, in)
+		if err == nil && a.Plan == nil && a.Refusal == nil {
+			a.Refusal = Refused(refusal.New(refusal.Unplannable, RequestPath, "Pacto built no declaration plan for "+in.ServiceKey+" and named no reason: plan it again"))
+		}
+		return a, err
+	}
 }
 
 // declares reports whether the caller can be identified for a declaration:

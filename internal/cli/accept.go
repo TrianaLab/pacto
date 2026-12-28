@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // printAcceptPlan prints what the record accepts, who may accept, what is
@@ -54,7 +55,7 @@ func acceptOutcome(res *app.AcceptResult) string {
 	if res.Draft != "" {
 		return "draft " + res.Draft + " written for " + p.WhoMayAccept + "; a person accepts it with " + res.AcceptCLI
 	}
-	what := fmt.Sprintf("%d ranges for %s %s", len(p.Ranges), name, p.Version)
+	what := fmt.Sprintf("%s for %s %s", words.Count(len(p.Ranges), "range", "ranges"), name, p.Version)
 	if len(p.Ranges) == 1 {
 		what = "1 range for " + name + " " + p.Version
 	}

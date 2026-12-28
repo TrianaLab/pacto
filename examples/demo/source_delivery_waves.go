@@ -1,12 +1,12 @@
 package main
 
 import (
+	"context"
 	"time"
 
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
-	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // The waves and the error budget on Delivery's map (#600 M15a, owed to
@@ -16,10 +16,9 @@ import (
 // gated by pacto.waves: its newest version verified in the first wave, and
 // the second wave's promote waits for the first wave's wait to pass. budgetService's production Stage
 // reads its error budget, and the promoter holds its newest promote
-// because less of the budget is left than the Stage asks for. Simulated
-// on the story's clock: the real promoter plans both with delivery.PlanFor,
-// and neither service takes part in the story, so their revisions are
-// synthetic (simRevision).
+// because less of the budget is left than the Stage asks for. Both are
+// planned by delivery.PlanFor on the story's clock; neither service takes
+// part in the story, so their revisions are synthetic (simRevision).
 const (
 	wavesService  = "shipping-rates"
 	budgetService = "carrier-gateway"
@@ -48,83 +47,63 @@ func simRevision(service, digest string) (delivery.Revision, bool) {
 	if !ok || sv[0] != service {
 		return delivery.Revision{}, false
 	}
-	c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: service, Version: sv[1]}}
+	c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: service, Version: sv[1]}, Readiness: syntheticReadiness}
 	return delivery.Revision{Digest: digest, ContractRef: "oci://registry.example/shipping/" + service + "@" + digest, Bundle: &contract.Bundle{Contract: c}}, true
 }
 
-// simTestStage adds service's test Stage, which verified both versions, runs
-// the newer and offers both to production.
-func (d *demoDelivery) simTestStage(service, old, cur string) {
+// simTestStage adds service's test Stage, which was published, ran and
+// verified old and then cur, and offers both to production: events the
+// promoter carried out (delivered), at earlier, then at recent.
+func (d *demoDelivery) simTestStage(service, old, cur string, earlier, recent time.Time) {
 	s := newStage(service, story.Test)
 	s.Status.Conditions = []delivery.Condition{ready}
-	s.Status.Pointer, s.Status.Verified, s.Status.Published, s.Status.Offered = cur, []string{old, cur}, []string{old, cur}, []string{old, cur}
 	d.stages = append(d.stages, s)
+	d.delivered(s, old, earlier)
+	d.delivered(s, cur, recent)
 }
 
-// wavesStages adds both services' Stages and the two held promotes.
+// wavesStages adds both services' Stages and what the promoter planned for
+// their newest versions: shipping-rates 2.4.0 verified in the first wave and
+// waits for the second wave's wait, carrier-gateway 3.2.0 holds because less
+// of the error budget is left than its Stage asks for. Each is the plan
+// delivery.PlanFor makes over the Stages as they are (orgPlan).
 func (d *demoDelivery) wavesStages() {
+	earlier, recent := d.at.Add(-6*time.Hour), d.at.Add(-40*time.Minute)
 	old, cur := simDigest(wavesService, "2.3.0"), simDigest(wavesService, "2.4.0")
-	d.simTestStage(wavesService, old, cur)
-	plan := &delivery.WavePlan{Current: 2, Waves: []delivery.Wave{
-		{Number: 1, State: "verified", Stages: []delivery.WaveTarget{{Stage: stageKey(wavesRegions[0], wavesService), State: "verified"}}},
-		{Number: 2, State: "pending", Stages: []delivery.WaveTarget{{Stage: stageKey(wavesRegions[1], wavesService), State: "pending"}}}}}
-	for i, ns := range wavesRegions {
+	d.simTestStage(wavesService, old, cur, earlier, recent)
+	var regions []*delivery.StageObject
+	for _, ns := range wavesRegions {
 		s := newStage(wavesService, story.Prod)
 		s.Metadata.Namespace, s.Metadata.UID = ns, "stage-"+ns+"-"+wavesService
-		s.Spec.Gates.Waves = &delivery.WavesGate{Waves: len(wavesRegions)}
+		s.Spec.Gates.Waves = &delivery.WavesGate{Waves: len(wavesRegions), Wait: wavesWait}
 		s.Status.Conditions = []delivery.Condition{ready}
-		s.Status.Pointer, s.Status.Verified, s.Status.Published = old, []string{old}, []string{old, cur}
-		if i == 0 { // the first wave verified the new version
-			s.Status.Pointer, s.Status.Verified = cur, []string{old, cur}
-		}
 		d.stages = append(d.stages, s)
+		regions = append(regions, s)
 	}
-	v := delivery.Verdict{Gate: delivery.GateWaves, Phase: "pre", Result: delivery.Unknown,
-		Message:  "wave 1 of 2 verified 2.4.0; wave 2 moves once it has run its wait",
-		Citation: map[string]string{"code": string(refusal.WavePending)}}
-	// the engine's WavePending: the promote waits for the earlier wave, with no person asked (PredictWaits)
-	o := d.simHeld(d.stage(wavesRegions[1], wavesService), old, cur, v, func(p *delivery.Plan) {
-		p.Waves, p.Predicted, p.Question, p.Floor = plan, delivery.PredictWaits, "", delivery.Floor{}
-		p.Conflicts = []string{string(refusal.WavePending) + ": " + delivery.GateWaves + ": " + v.Message}
-	}, 25*time.Minute)
-	o.Status.Phase, o.Status.Question, o.Status.Times.Held = delivery.PhasePending, "", ""
+	// both waves took 2.3.0 hours ago, the second once the first had run its wait
+	d.delivered(regions[0], old, earlier.Add(time.Hour))
+	d.delivered(regions[1], old, earlier.Add(4*time.Hour))
+	d.delivered(regions[0], cur, recent.Add(10*time.Minute)) // the first wave verified 2.4.0
+	d.offer(regions[1], d.Describe(context.Background(), regions[1], cur), wavesService+" 2.4.0 passed its CI")
 
 	was, next := simDigest(budgetService, "3.1.0"), simDigest(budgetService, "3.2.0")
-	d.simTestStage(budgetService, was, next)
+	d.simTestStage(budgetService, was, next, earlier, recent)
 	s := newStage(budgetService, story.Prod)
-	s.Spec.Gates.ErrorBudget = &delivery.ErrorBudgetGate{Min: budgetMin}
 	s.Status.Conditions = []delivery.Condition{ready}
-	s.Status.Pointer, s.Status.Verified, s.Status.Published = was, []string{was}, []string{was, next}
-	left := budgetLeft
-	b := &delivery.ErrorBudget{Remaining: &left, Completeness: "complete", Provenance: "observed", Source: "prometheus", SourceType: "prometheus",
-		Query: `slo:error_budget_remaining:ratio{service="` + budgetService + `"}`, AsOf: stamp(d.now().Add(-3 * time.Minute))}
-	s.Status.ErrorBudget = b
 	d.stages = append(d.stages, s)
-	v = delivery.Verdict{Gate: delivery.GateErrorBudget, Phase: "pre", Result: delivery.Fail,
-		Message:  "12% left; this Stage asks for 25%",
-		Citation: map[string]string{"code": string(refusal.ErrorBudgetLow), "min": "25"}}
-	// the promoter judged every gate of the Stage: impact and readiness pass, the error budget is what holds it
-	passed := []delivery.Verdict{{Gate: delivery.GateImpact, Phase: "pre", Result: delivery.Pass, Message: "every declared consumer accepts 3.2.0"},
-		{Gate: delivery.GateReadiness, Phase: "pre", Result: delivery.Pass, Message: "readiness 82, minimum 70"}}
-	d.simHeld(s, was, next, v, func(p *delivery.Plan) { p.ErrorBudget, p.Verdicts = b, append(p.Verdicts, passed...) }, 15*time.Minute)
+	d.delivered(s, was, earlier.Add(time.Hour))
+	// since then the team gates production on its error budget, and the budget source answers 12% left
+	s.Spec.Gates.ErrorBudget = &delivery.ErrorBudgetGate{Min: budgetMin}
+	left := budgetLeft
+	s.Status.ErrorBudget = &delivery.ErrorBudget{Remaining: &left, Completeness: "complete", Provenance: "observed", Source: "prometheus", SourceType: "prometheus",
+		Query: `slo:error_budget_remaining:ratio{service="` + budgetService + `"}`, AsOf: stamp(d.now().Add(-3 * time.Minute))}
+	d.offer(s, d.Describe(context.Background(), s, next), budgetService+" 3.2.0 passed its CI")
 }
 
-// simHeld holds a promote of to on s for a person, cited by v; more sets
-// the plan's own facts.
-func (d *demoDelivery) simHeld(s *delivery.StageObject, from, to string, v delivery.Verdict, more func(*delivery.Plan), ago time.Duration) *delivery.OperationObject {
-	svc := s.Spec.Service.Name
-	q := v.Gate + ": " + v.Message + ". Approve " + simVersions[to][1] + "?"
-	spec := delivery.OperationSpec{Type: delivery.TypePromote, Stage: s.Metadata.Name, Facet: delivery.FacetPointer, Reason: svc + " " + simVersions[to][1] + " passed its CI",
-		Params: delivery.Params{From: from, To: to}, Actor: delivery.Actor{User: story.Promoter.User}}
-	spec.IntentDigest = delivery.IntentDigest(spec, s.Spec)
-	at := stamp(d.now().Add(-ago))
-	p := delivery.Plan{Predicted: delivery.PredictHeld, Question: q, IntentDigest: spec.IntentDigest,
-		Floor: delivery.Floor{Human: true, Decision: delivery.Approve}, Verdicts: []delivery.Verdict{v}}
-	more(&p)
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: s.Metadata.Namespace, Name: svc + "-promote-" + simVersions[to][1],
-		UID: "op-sim-" + s.Metadata.Namespace + "-" + svc, CreationTimestamp: at}, Spec: spec}
-	o.Status.ActorClass, o.Status.ActorClassifiedBy = story.Policy.ClassifyBy(delivery.Identity{User: story.Promoter.User})
-	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted, o.Status.Times.Held, o.Status.Phase, o.Status.Question = &p, p.Verdicts, at, at, delivery.PhaseHeld, q
-	d.ops = append(d.ops, o)
-	return o
-}
+// syntheticReadiness is what the demo's synthetic revisions declare ready:
+// the runbook done, so pacto.readiness passes on the way into production.
+var syntheticReadiness = &contract.Readiness{Expires: "2099-12-31",
+	Claims: []contract.ReadinessClaim{{ID: "runbook", Type: "runbook", Status: contract.StatusDone, Evidence: "docs/runbook.md", Weight: 1}}}
+
+// wavesWait is how long the second wave of wavesService waits after the first verified.
+const wavesWait = "2h"

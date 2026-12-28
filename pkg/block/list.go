@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // TrustTrusted is the Provenance.Trust of a catalog entry whose publisher
@@ -86,8 +88,8 @@ func KindNames() []string {
 
 // ListPaging is how a listing pages, the one sentence pacto block list and
 // pacto_block_list state (cold test 5, M17).
-var ListPaging = fmt.Sprintf("A page holds at most %d blocks, in the index's order: pass the cursor a page answers, with the same "+
-	"arguments, for the next. A page reads the registry live, so it is never pinned and can shift when the index changes.", MaxListPage)
+var ListPaging = fmt.Sprintf("A page holds at most %s, in the index's order: pass the cursor a page answers, with the same "+
+	"arguments, for the next. A page reads the registry live, so it is never pinned and can shift when the index changes.", words.Count(MaxListPage, "block", "blocks"))
 
 // unknownKind refuses a listing of a kind Pacto does not know, naming the
 // kinds it does and the one kind spelled with dashes for underscores.
@@ -167,7 +169,7 @@ func (k *Kernel) catalogPage(ctx context.Context, q ListQuery, all []Block, page
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(all) {
 		return refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in these catalogs' %d entries: pass the next a page answered", q.Cursor, len(all)))
+			fmt.Sprintf("cursor %q is no position in these catalogs' %s: pass the next a page answered", q.Cursor, words.Count(len(all), "entry", "entries")))
 	}
 	end := min(start+q.Limit, len(all))
 	page.Blocks = all[start:end]
@@ -204,7 +206,7 @@ func (k *Kernel) importedCatalogs(ctx context.Context, q ListQuery, listed []Cat
 			continue
 		}
 		if len(out) == MaxCatalogs {
-			return out, fmt.Sprintf("more than %d catalogs are listed and imported, so %s and the rest were not read", MaxCatalogs, c.Name)
+			return out, fmt.Sprintf("more than %s are listed and imported, so %s and the rest were not read", words.Count(MaxCatalogs, "catalog", "catalogs"), c.Name)
 		}
 		out = append(out, c)
 	}
@@ -237,7 +239,7 @@ func (k *Kernel) catalogsUnread(f Facts) string {
 	case !f.Read || f.Trust == nil:
 		return TrustUnread + ", so which catalogs this installation reads is unknown"
 	case len(f.Trust.Catalogs) > MaxCatalogs:
-		return fmt.Sprintf("blocks.catalogs lists %d catalogs, more than %d, so none was read", len(f.Trust.Catalogs), MaxCatalogs)
+		return fmt.Sprintf("blocks.catalogs lists %s, more than %d, so none was read", words.Count(len(f.Trust.Catalogs), "catalog", "catalogs"), MaxCatalogs)
 	case k.o.Catalogs == nil:
 		return "no catalog reader is configured, so no catalog was read"
 	}
@@ -254,7 +256,7 @@ func (k *Kernel) catalogEntries(ctx context.Context, q ListQuery, c Catalog) ([]
 	}
 	entries, err := k.o.Catalogs.Entries(ctx, c)
 	if err == nil && len(entries) > MaxCatalogEntries {
-		err = fmt.Errorf("it lists %d entries, more than %d", len(entries), MaxCatalogEntries)
+		err = fmt.Errorf("it lists %s, more than %d", words.Count(len(entries), "entry", "entries"), MaxCatalogEntries)
 	}
 	if re, ok := refusal.As(err); ok {
 		return nil, at + string(re.Code) + ": " + re.Message, false
@@ -278,8 +280,28 @@ func (k *Kernel) catalogEntries(ctx context.Context, q ListQuery, c Catalog) ([]
 func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
 	kind, name, ok := strings.Cut(arg, "/")
 	if !ok || !slices.ContainsFunc(Kinds(), func(s KindSpec) bool { return string(s.Kind) == kind }) {
-		return ParseRef(arg), nil
+		r := ParseRef(arg)
+		if !ok && r.Digest == "" && KindSchemaRef(r) == nil && registry != "" && k.o.Registry != nil {
+			return Ref{}, k.bareName(ctx, registry, r)
+		}
+		return r, nil
 	}
+	if Kind(kind) == KindProducer && registry != "" && k.o.Registry != nil {
+		// A producer lives at a known repository and no index lists it, so
+		// producer/<name> reads that repository's newest version (unified
+		// audit W24, level 5), as the offering's producers.yaml names it.
+		repo := producer.Repository(contract.TrimOCIScheme(registry), name)
+		if d, err := k.o.Registry.Head(ctx, repo); err == nil && d != "" {
+			return Ref{Repo: repo, Digest: d}, nil
+		}
+	}
+	return k.indexedRef(ctx, registry, kind, name, arg)
+}
+
+// indexedRef looks <kind>/<name> up in the organization index of registry,
+// page by page, and refuses NotFound with the listing as the next step when
+// no page names it.
+func (k *Kernel) indexedRef(ctx context.Context, registry, kind, name, arg string) (Ref, error) {
 	q := ListQuery{Kind: Kind(kind), Registry: registry}
 	for {
 		page, err := k.List(ctx, q)
@@ -287,7 +309,7 @@ func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
 			return Ref{}, err
 		}
 		for _, b := range page.Blocks {
-			if b.Name == name {
+			if b.Name == name || namesLadder(b, name) {
 				return b.Ref, nil
 			}
 		}
@@ -304,4 +326,70 @@ func (k *Kernel) RefOf(ctx context.Context, registry, arg string) (Ref, error) {
 		}
 		q.Cursor = page.Next
 	}
+}
+
+// bareName is the refusal of r, a bare name with no kind and no digest,
+// read under registry (unified audit R13-34, RC18): its next step names the
+// block by kind, kind/<name> (an offering first), for each block of that
+// name the organization index lists, with the registry filled on the CLI
+// and over MCP alike; a name the index does not list keeps the listing.
+func (k *Kernel) bareName(ctx context.Context, registry string, r Ref) *refusal.Refusal {
+	var refs []string
+	q := ListQuery{Registry: registry, Q: r.Repo, Limit: MaxListPage}
+	for {
+		page, err := k.List(ctx, q)
+		if err != nil {
+			break
+		}
+		for _, b := range page.Blocks {
+			if ref := string(b.Kind) + "/" + b.Name; b.Name == r.Repo && !slices.Contains(refs, ref) {
+				refs = append(refs, ref)
+			}
+		}
+		if q.Cursor = page.Next; page.Next == "" {
+			break
+		}
+	}
+	slices.SortStableFunc(refs, func(a, b string) int { // an offering first: what a team means by a bare name
+		return cmp.Compare(boolInt(!strings.HasPrefix(a, string(KindOffering)+"/")), boolInt(!strings.HasPrefix(b, string(KindOffering)+"/")))
+	})
+	reg := contract.TrimOCIScheme(registry)
+	if len(refs) == 0 {
+		cli, mcp := UnpinnedNext(r)
+		return refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").
+			WithCLI(cli).WithMCP(mcp).AtRegistry(reg)
+	}
+	return refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no kind and no digest, so which block it means is unknown: name it "+strings.Join(refs, " or ")+
+		", which reads the newest of it").WithClosest(refs[0]).
+		Corrects("pacto block get "+refs[0]+" --registry "+refusal.ShellQuote(reg), "pacto_block_get "+encodeMCPArgs(map[string]string{"ref": refs[0], "registry": reg}))
+}
+
+// encodeMCPArgs is an MCP call's arguments as one JSON object, its keys
+// sorted, so no value breaks out of its JSON string.
+func encodeMCPArgs(args map[string]string) string {
+	var b strings.Builder
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false) // a placeholder reads <host/path>, never \u003chost/path\u003e
+	_ = e.Encode(args)     // a map of strings always encodes
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// boolInt is 1 for true, 0 for false.
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// namesLadder is whether b is the platform map and name one of its
+// ladders: the map is one document, so ladder/default reads the map that
+// holds ladder default (unified audit W23), as pacto block plan
+// ladder/default plans it.
+func namesLadder(b Block, name string) bool {
+	if b.Kind != KindLadder {
+		return false
+	}
+	m, err := ParsePlatformMap(b.Values())
+	return err == nil && slices.ContainsFunc(m.Ladders, func(l MapLadder) bool { return l.Name == name })
 }

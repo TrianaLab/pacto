@@ -1,12 +1,14 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import PageHeader from './PageHeader.svelte';
-import { live } from '../lib/live.svelte.ts';
-import { asOfText } from './kit/kit.ts';
+import { live, resetLive } from '../lib/live.svelte.ts';
+import { asOfText, tzLabel } from './kit/kit.ts';
 import HeaderWithDel from './testdata/HeaderWithDel.svelte';
 import { gpDel } from './kit/del.ts';
 import { AGENTS_PROPOSE } from './kit/agentGuard.ts';
 import { session } from '../lib/session.svelte.ts';
+import type { Fact } from './data/fact.svelte.ts';
+const GS2: Fact = { state: 'known', key: 'golden.services', total: 2, more: false, unit: 'service', rows: [], scope: {}, asOf: '' };
 
 const html = (s: string) => createRawSnippet(() => ({ render: () => s }));
 
@@ -73,7 +75,8 @@ describe('PageHeader', () => {
     expect(h.getAttribute('tabindex')).toBe('-1');
     expect(h.querySelector('.ver2')?.textContent).toBe('2.0.0');
     expect(ph.querySelector('.asof .asoflbl')?.textContent).toMatch(/^as of /);
-    expect(ph.querySelector('.asof')?.lastElementChild?.className).toBe('t');
+    expect(ph.querySelector('.asof')?.lastElementChild?.className, 'R4-40: Learn more ends the as-of line').toBe('learn');
+    expect(ph.querySelector('.asof .learn')?.previousElementSibling?.className, 'the tail comes before it').toBe('t');
     expect([...ph.querySelectorAll('.ph-actions')].map((g) => g.textContent)).toEqual(['X', 'W']);
   });
 
@@ -87,6 +90,7 @@ describe('PageHeader', () => {
   });
   // cold test 16 C7: the browser demo's fixed clock is said to be demo data, and a real host says nothing more
   it('says demo data beside the as-of in the browser demo only', () => {
+    resetLive(); // one as-of clock per session (R4-14): start this session over
     app = mount(PageHeader, { target: document.body, props: { title: 'payments', asOf: '2026-11-09T12:00:00Z' } });
     flushSync();
     expect(document.querySelector('[data-asof-demo]')).toBeNull();
@@ -95,7 +99,7 @@ describe('PageHeader', () => {
     try {
       app = mount(PageHeader, { target: document.body, props: { title: 'payments', asOf: '2026-11-09T12:00:00Z' } });
       flushSync();
-      expect(document.querySelector('.asoflbl')?.textContent).toBe(`as of ${asOfText('2026-11-09T12:00:00Z')}, demo data`);
+      expect(document.querySelector('.asoflbl')?.textContent).toBe(`as of ${asOfText('2026-11-09T12:00:00Z')} ${tzLabel()} (demo data)`);
     } finally { delete (window as unknown as { __pactoReady?: unknown }).__pactoReady; }
   });
   it('leaves the title unfocusable and draws no empty action group by default', () => {
@@ -112,8 +116,8 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
   const lines = () => [...document.querySelectorAll('.owner-line')].map((e) => e.textContent);
 
   it('says the verdict and the owner line once; a DelMenu in the header keeps only its ask', () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
-    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform' } });
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0'), owner: 'platform' } });
     flushSync();
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Two services use it.');
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
@@ -122,12 +126,12 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
   });
 
   it('tells a person on the owner team they can change it, and an agent that a person publishes', () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    session.data = { self: { agent: false, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
     app = mount(PageHeader, { target: document.body, props: { title: 'go-http', owner: 'platform' } });
     flushSync();
     expect(lines()).toEqual(['Owned by team platform. You can change it.']);
     unmount(app);
-    session.data = { mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
+    session.data = { self: { agent: true, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'system:serviceaccount:agents:pay-agent', groups: ['team-platform'] } as never;
     app = mount(PageHeader, { target: document.body, props: { title: 'go-http', owner: 'platform' } });
     flushSync();
     expect(lines()).toEqual([AGENTS_PROPOSE]);
@@ -137,7 +141,7 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
     const { nav } = await import('./ui.svelte.ts');
     const was = nav.hash;
     nav.hash = '#/offerings/postgresql';
-    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    session.data = { self: { agent: false, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
     try {
       app = mount(PageHeader, { target: document.body, props: { title: 'postgresql', owner: 'platform', claims: ['data', 'platform'] } });
       flushSync();
@@ -148,8 +152,8 @@ describe('PageHeader, the EntityPage shell (#600 M16 phase 4)', () => {
   });
 
   it('without an owner the DelMenu keeps its own line', () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
-    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0') } });
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0') } });
     flushSync();
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
   });
@@ -171,7 +175,7 @@ describe('PageHeader, the shell slots (#600 M16 phase 4)', () => {
     expect(row.querySelector('.ph-more > button')?.textContent).toBe('More');
     expect(row.querySelector('.ph-more [data-del]')?.textContent).toBe('Retire');
     const tabs = document.querySelector('.ph + nav.tabs')!;
-    expect(tabs.querySelector('[aria-current=page]')?.textContent).toBe('Changes2');
+    expect(tabs.querySelector('[aria-current=page]')?.textContent).toBe('Changes 2');
   });
 });
 
@@ -181,8 +185,8 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
   const lines = () => [...document.querySelectorAll('.owner-line')].map((e) => e.textContent);
 
   it('lists the removals as the last rows of More, in red (data-del), never as a menu inside the menu', async () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
-    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform', inMore: true } });
+    session.data = { self: { agent: false, teams: ['platform'] }, mode: 'shared', signedIn: true, user: 'pat@example.com', groups: ['team-platform'] } as never;
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0'), owner: 'platform', inMore: true } });
     flushSync();
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     const rows = [...document.querySelectorAll('.ph-more .ovm-l > *')];
@@ -191,22 +195,25 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     expect(document.querySelectorAll('.ph-more .ovm')).toHaveLength(0);
   });
 
-  it('shows a person without the right only the ask, never a removal', () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
-    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], 2, '1.2.0'), owner: 'platform', inMore: true } });
+  // R13-22 (RC63): a destructive action, or the ask for one, sits under More only, never as the header's lead button
+  it('shows a person without the right only the ask, under More, never a removal', async () => {
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(HeaderWithDel, { target: document.body, props: { items: gpDel('go-http', ['a', 'b'], GS2, '1.2.0'), owner: 'platform', inMore: true } });
     flushSync();
+    await vi.waitFor(() => expect(document.querySelector('.ph-more [data-del-ask]')).not.toBeNull());
     expect(document.querySelector('[data-del]')).toBeNull();
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
-    expect(document.querySelector('.ph-line [data-ask]')?.textContent).toBe('Ask to retire or delete');
+    expect(document.querySelector('.ph-line [data-ask]')).toBeNull();
+    expect(document.querySelector('.ph-more [data-del-ask]')?.textContent).toMatch(/^Ask to /);
   });
 
-  it('draws no More when the removals are all it would hold and the person may not remove them', () => {
-    session.data = { mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
-    app = mount(PageHeader, { target: document.body, props: { title: 'flux', dels: gpDel('go-http', [], 0, '1.2.0') } });
+  it('puts the ask under More when the removals are all it would hold and the person may not remove them', async () => {
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(PageHeader, { target: document.body, props: { title: 'flux', dels: gpDel('go-http', [], { state: 'loading', key: 'golden.services' }, '1.2.0') } });
     flushSync();
-    expect(document.querySelector('.ph-more')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('.ph-more [data-del-ask]')).not.toBeNull());
     expect(lines()).toEqual(['Owned by team platform. Your changes go to them as drafts they review.']);
-    expect(document.querySelector('[data-ask]')).not.toBeNull();
+    expect(document.querySelector('.ph-line [data-ask]')).toBeNull();
   });
 
   it('cold test 17 C3: an open to-do count is its own sentence after the verdict, a control that moves to the section it counts', () => {
@@ -220,5 +227,56 @@ describe('PageHeader, a DelMenu inside More (#600 M16 phase 4)', () => {
     expect(scroll).toHaveBeenCalled();
     expect(document.activeElement?.id).toBe('s-pre-h');
     unmount(app);
+  });
+});
+
+// R5-39: Learn more ends the purpose line (what the page is), never beside "demo data" or a sources tally; a page that
+// read nothing (not found) links no section
+describe('Learn more (R5-39)', () => {
+  afterEach(() => { document.body.innerHTML = ''; });
+  it('ends the purpose line, or the as-of line on a page with no purpose, and is absent on not found', () => {
+    let a = mount(PageHeader, { target: document.body, props: { title: 'Home', purpose: 'What runs and who it breaks.', tail: html('<span>3 of 12 data sources did not answer</span>') } });
+    flushSync();
+    expect(document.querySelectorAll('.learn').length).toBe(1);
+    expect(document.querySelector('.purpose .learn')).not.toBeNull();
+    unmount(a); document.body.innerHTML = '';
+    a = mount(PageHeader, { target: document.body, props: { title: 'Delivery' } });
+    flushSync();
+    expect(document.querySelector('.asof .learn')).not.toBeNull();
+    unmount(a); document.body.innerHTML = '';
+    a = mount(PageHeader, { target: document.body, props: { title: 'Page not found', stamp: false, ask: null } });
+    flushSync();
+    expect(document.querySelector('.learn')).toBeNull();
+    unmount(a);
+  });
+});
+
+// R7-35 (RC34): the as-of names its zone, and a header that wrote words before it (1.2.0 · owner platform · signed) keeps
+// them apart from it, never "signed as of 2026-11-09"
+it('the as-of names its zone and stands apart from the words before it', () => {
+  document.body.innerHTML = '';
+  const sub = html('<span>1.2.0 · signed</span>');
+  const a = mount(PageHeader, { target: document.body, props: { title: 'http-service', asOf: '2026-11-09T12:00:00Z', sub } });
+  flushSync();
+  expect(document.querySelector('.asof-z')?.textContent).toBe(tzLabel());
+  expect(document.querySelector('.asof')?.textContent?.replace(/\s+/g, ' ')).toMatch(/signed · as of /);
+  unmount(a);
+});
+
+// R12-25 (RC63): N mounts with the reads landing in any order give the same primary
+import { headStep } from './PageHeader.svelte';
+describe('the header primary', () => {
+  it('is the same whatever order the reads land in', () => {
+    const fix = { group: 'fix', k: 'fix the range' }, dec = { group: 'decide', k: 'approve 1.8.0' };
+    const final = headStep([fix, dec], { decideRead: true });
+    for (let i = 0; i < 50; i++) {
+      // a partial state on the way: some parts read, in a random order
+      const parts = [fix, dec].filter(() => Math.random() < 0.5), decideRead = parts.includes(dec) || Math.random() < 0.5;
+      const got = headStep(parts, { decideRead: decideRead && parts.includes(dec) });
+      expect(got === undefined || got === final, JSON.stringify(got)).toBe(true);
+    }
+    expect(final).toBe(dec);
+    expect(headStep([fix], { decideRead: true })).toBe(fix);
+    expect(headStep([], { decideRead: true })).toBeNull();
   });
 });

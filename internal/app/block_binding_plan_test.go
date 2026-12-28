@@ -29,9 +29,10 @@ func (e *canonEnv) bindingCtx(t *testing.T, edit func(*BlockCaller)) context.Con
 // ociPinned is ref as an oci reference pinned to its digest.
 func ociPinned(ref block.Ref) string { return "oci://" + ref.Repo + "@" + ref.Digest }
 
-// bindingChange binds name to set, the offering kind with no start.
+// bindingChange binds name to set, the offering kind with no start, owned
+// by team platform (a new offering's first version names its owner).
 func bindingChange(name string, set map[string]any) block.Change {
-	return block.Change{Kind: block.KindOffering, Name: name, Edit: &block.Edit{Set: set}}
+	return block.Change{Kind: block.KindOffering, Name: name, Owner: "platform", Edit: &block.Edit{Set: set}}
 }
 
 // TestBindingPlansANewImplementingOffering: binding an offering not
@@ -110,7 +111,10 @@ func TestBindingSwitchDropsUndeclaredValues(t *testing.T) {
 	if err != nil || strings.Contains(string(next.Files[producer.OfferingFile]), "zone") {
 		t.Fatalf("%v\n%s", err, next.Files[producer.OfferingFile])
 	}
-	if len(next.Notes) != 1 || next.Notes[0].Path != "adapters.staging.values.zone" || !strings.HasPrefix(next.Notes[0].Message, "zone will be removed") {
+	// the switch changes what staging binds, so a person decides it too (unified audit RC62)
+	dropped := slices.DeleteFunc(slices.Clone(next.Notes), func(n block.Note) bool { return n.Code == refusal.BindingNeedsPerson })
+	if len(dropped) != 1 || dropped[0].Path != "adapters.staging.values.zone" || !strings.HasPrefix(dropped[0].Message, "zone will be removed") ||
+		!slices.Contains(next.NeedsPerson, refusal.BindingNeedsPerson) {
 		t.Fatalf("%+v", next.Notes)
 	}
 	// a value edit is no switch: nothing is dropped
@@ -188,7 +192,7 @@ func TestBindingPublishRefusals(t *testing.T) {
 	}
 	p.Change = c
 	unsigned := e.bindingCtx(t, func(bc *BlockCaller) { bc.Declare.Signing = declareSigning{} })
-	if _, err := pl.Publish(unsigned, p, block.Approval{Agent: true}); !isRefusal(err, refusal.BlockSignatureUnverified) {
+	if _, err := pl.Publish(unsigned, p, block.Approval{Agent: true, OnBehalfOf: "dana"}); !isRefusal(err, refusal.BlockSignatureUnverified) {
 		t.Fatalf("no signer: %v", err)
 	}
 	noKey := e.bindingCtx(t, func(bc *BlockCaller) { bc.Declare.Signing.Key = "/nonexistent/cosign.key" })
@@ -280,11 +284,11 @@ func TestBindingDraftRefusals(t *testing.T) {
 	}
 }
 
-// TestBindingPersonRule: a person publishes a binding that changes what
-// a production environment binds, that changes the defaults over
-// environments not read or that binds an adapter writing a composite
-// kind no adapter of the offering wrote; an adapter that writes a kind
-// already written and a change outside production do not.
+// TestBindingPersonRule (unified audit RC62): a person publishes a
+// binding that changes what any environment binds (staging as much as
+// production, an inherited default as much as an override) or that binds
+// an adapter writing a composite kind no adapter of the offering wrote;
+// a binding that binds the same everywhere does not.
 func TestBindingPersonRule(t *testing.T) {
 	e := newCanonEnv(t)
 	other := e.pushAdapter(t, "other", ociPinned(e.iface))
@@ -292,8 +296,13 @@ func TestBindingPersonRule(t *testing.T) {
 	ctx := func(read bool, envs ...string) context.Context {
 		return WithBlockCaller(t.Context(), BlockCaller{Facts: block.Facts{Read: read, Availability: map[string][]string{"pg": envs}}})
 	}
+	// no was is a new offering: its draft holds no old producers file
 	draft := func(was, now string) bindingDraft {
-		return bindingDraft{old: []byte(was), files: map[string][]byte{producer.OfferingFile: []byte(now)}}
+		d := bindingDraft{files: map[string][]byte{producer.OfferingFile: []byte(now)}}
+		if was != "" {
+			d.old = []byte(was)
+		}
+		return d
 	}
 	aws, oth := ociPinned(e.adapter), ociPinned(other)
 	c := block.Change{Name: "pg"}
@@ -302,7 +311,10 @@ func TestBindingPersonRule(t *testing.T) {
 		was, now string
 		person   bool
 	}{
-		"same kind, staging":          {ctx(true, "staging"), "adapter: " + aws + "\n", "adapter: " + aws + "\nadapters:\n  staging: {ref: " + oth + "}\n", false},
+		"same kind, staging":          {ctx(true, "staging"), "adapter: " + aws + "\n", "adapter: " + aws + "\nadapters:\n  staging: {ref: " + oth + "}\n", true},
+		"default switch, inherited":   {ctx(true, "staging"), "adapter: " + aws + "\n", "adapter: " + oth + "\n", true},
+		"accounts narrowed":           {ctx(true, "staging"), "adapter: " + aws + "\nallowedAccounts: [\"1\", \"2\"]\n", "adapter: " + aws + "\nallowedAccounts: [\"1\"]\n", true},
+		"the same everywhere":         {ctx(true, "staging"), "adapter: " + aws + "\nallowedAccounts: [\"1\", \"2\"]\n", "adapter: " + aws + "\nallowedAccounts: [\"2\", \"1\"]\n", false},
 		"production values":           {ctx(true, "production"), "adapter: " + aws + "\n", "adapter: " + aws + "\nadapters:\n  production: {values: {size: m}}\n", true},
 		"production class":            {ctx(true), "adapter: " + aws + "\n", "adapter: " + aws + "\nadapters:\n  prod: {classes: {small: " + oth + "}}\nadapterByClass: {large: " + aws + "}\n", true},
 		"defaults over unread envs":   {ctx(false), "adapter: " + aws + "\n", "adapter: " + oth + "\n", true},
@@ -429,5 +441,53 @@ func TestBindingImpactCountsHiddenConsumers(t *testing.T) {
 func TestDeclaresNoEnvironmentUnread(t *testing.T) {
 	if !fleet.DeclaresNoEnvironment(&fleet.FleetSnapshot{}, "ghost") {
 		t.Fatal("an unread consumer declares an environment")
+	}
+}
+
+// TestBindingScopeWords (R7-33): an allowedAccounts change reads as the
+// accounts it changes, with before and after, never as the default.
+func TestBindingScopeWords(t *testing.T) {
+	got := bindingScopeWords([]string{"default", "prod", "allowedAccounts"},
+		producer.Binding{AllowedAccounts: []string{"111"}}, producer.Binding{AllowedAccounts: []string{"111", "222"}})
+	if !strings.Contains(got[0], "default") || got[1] != "what environment prod binds" || got[2] != "the cloud accounts its claims may reach (allowedAccounts 111 -> 111, 222)" {
+		t.Fatalf("%q", got)
+	}
+}
+
+// TestBindingOfSeveralInterfacesIsNotInThisRelease (unified audit R12-34):
+// an offering that implements several interfaces is composition, refused
+// as not in this release with the compose call as its next, never as a
+// reference that pins no digest.
+func TestBindingOfSeveralInterfacesIsNotInThisRelease(t *testing.T) {
+	e := newCanonEnv(t)
+	_, err := offeringPlanner{e.svc}.Plan(e.bindingCtx(t, nil), bindingChange("data-stack", map[string]any{implementsPath: "postgresql,cache"}))
+	r, ok := refusal.As(err)
+	if !ok || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Message, "not in this release") || r.CLI != block.ComposeCLI || r.MCP != block.ComposeMCP {
+		t.Fatalf("%+v %v", r, err)
+	}
+}
+
+// TestNewImplementingOfferingNamesItsOwner: a binding that creates an
+// offering implementing an interface names the team that owns it,
+// OwnerRequired at owner otherwise, never an owner Pacto invents; an
+// implements left empty (the interface was never read) is refused at
+// implements, saying the offering implements no interface and what to do,
+// on a new offering and a published one alike.
+func TestNewImplementingOfferingNamesItsOwner(t *testing.T) {
+	e := newCanonEnv(t)
+	ctx := e.bindingCtx(t, nil)
+	pl := offeringPlanner{e.svc}
+	c := bindingChange("pg", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)})
+	c.Owner = ""
+	_, err := pl.Plan(ctx, c)
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.OwnerRequired || r.Path != "owner" || r.Message != "name the team that owns pg: it is offered for the first time" {
+		t.Errorf("a new offering with no owner: %v", err)
+	}
+	const none = "the offering implements no interface: import the interface from a reference, or pick another interface"
+	for name, ref := range map[string]string{"pg": "", "fresh": " "} {
+		_, err := pl.Plan(ctx, bindingChange(name, map[string]any{implementsPath: ref}))
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterRequired || r.Path != implementsPath || r.Message != none {
+			t.Errorf("%s with an empty implements: %v", name, err)
+		}
 	}
 }

@@ -1,12 +1,14 @@
 // The Agent prompt text, word for word: each case gives the spec builder its inputs (team, consumers, version,
 // repository, payoff, plan), and the prompt has to be the one recorded in prompts.fixtures.json. The signed-in person,
 // asOf and completeness are set to the recorded ones.
+import { teamOwnerKey } from '../../lib/team.ts';
 import { describe, it, expect, beforeEach } from 'vitest';
-import fixtures from './prompts.fixtures.json';
+import fixtures from './prompts.fixtures.json' with { type: 'json' };
 import { apText, probSpec, readinessSpec, decSpec, fixAllSpec, envSpec, ownerPolicySpec, costSpec, emptySpec, actSpec, btnSpec, connJSON, promptCtx, agentTools, agtFor, type Problem } from './prompts.ts';
 import { scope, inScope, scopeLabel, showParam } from './scope.ts';
 import { contactLink } from './kit.ts';
 import { CI_STEP } from './vocab.ts';
+import { fromWire } from '../data/fact.svelte.ts';
 
 const fx = fixtures as Record<string, { hash?: string; html: string }>;
 const rec = (id: string) => JSON.parse(fx[id].html);
@@ -19,7 +21,7 @@ const P: Problem[] = [
 
 beforeEach(() => {
   Object.assign(promptCtx, { actor: 'alice@acme.io', asOf: fx.asof.html, completeness: fx.comp.html });
-  scope.teams = [fx.myteam.html];
+  scope.mine = [{ label: fx.myteam.html, key: teamOwnerKey(fx.myteam.html) }];
   history.replaceState(null, '', '#/');
 });
 
@@ -31,10 +33,6 @@ describe('Agent prompts match the recorded prompts word for word', () => {
     expect(t).not.toMatch(/undefined/);
     expect(t).toContain("Make c's dependency out of range fit the version that runs");
   });
-  it('probSpec of a held change', () => {
-    const v = { name: 'h', team: 't', consumers: 3, version: '3.1.0' };
-    expect(apText(probSpec({ v, pk: 'held:h', text: 'h 4.0.0 removes an operation 2 consumers call', sev: 'err', dim: 'deps', payoff: rec('probspec-held').payoff }))).toBe(rec('probspec-held').text);
-  });
   it('readinessSpec', () => {
     expect(apText(readinessSpec({ name: 'r-1', team: 't', repo: rec('readiness').repo }, { score: 40, minScore: 70, expires: '2026-12-01' }))).toBe(rec('readiness').text);
     expect(apText(readinessSpec({ name: 'r', repo: rec('readiness-none').repo }, null))).toBe(rec('readiness-none').text);
@@ -44,7 +42,9 @@ describe('Agent prompts match the recorded prompts word for word', () => {
   });
   it('fixAllSpec over problems and decisions, the biggest payoff first', () => {
     const pays = rec('fixall').payoffs;
-    expect(apText(fixAllSpec('scope team-a', P.map((p, i) => ({ ...p, payoff: pays[i] })), [{ title: 'Approve: raise <x>', ev: 'ok', why: 'w', act: 'approve:zzz' }, { title: 'no act', ev: 'e', why: 'w' }]))).toBe(rec('fixall').text);
+    expect(apText(fixAllSpec('scope team-a', P.map((p, i) => ({ ...p, payoff: pays[i] })), [{ title: 'Approve: raise <x>', ev: 'ok', why: 'w', act: 'approve:zzz' }, { title: 'no act', ev: 'e', why: 'w' }],
+      // the summary's figures are the served todo.fix and todo.decide of the scope (round 4, item 14)
+      { fix: fromWire({ key: 'todo.fix', total: 4, known: true, rows: [], unit: 'problem', scope: {}, asOf: '' }), decide: fromWire({ key: 'todo.decide', total: 1, known: true, rows: [], unit: 'decision', scope: {}, asOf: '' }) }))).toBe(rec('fixall').text);
   });
   it('envSpec, renew and delete', () => {
     expect(apText(envSpec({ name: 's' }, { name: 'pr-1', lifetime: 'temporary', expires: '2026-12-01', expired: true, owner: { team: 't', dri: 'bob' } }))).toBe(rec('envspec').text);
@@ -75,7 +75,7 @@ describe('Agent prompts match the recorded prompts word for word', () => {
 
 describe('what the API did not answer stays unknown', () => {
   it('says so instead of inventing asOf, completeness, the person or the team', () => {
-    Object.assign(promptCtx, { actor: '', asOf: '', completeness: '' }); scope.teams = [];
+    Object.assign(promptCtx, { actor: '', asOf: '', completeness: '' }); scope.mine = [];
     const t = apText(decSpec({ title: 'Approve: x', ev: 'e', why: 'You approve x', act: 'approve:x' }));
     expect(t).toContain('- As of: unknown');
     expect(t).toContain('- Completeness: unknown');
@@ -95,7 +95,7 @@ describe('agents and scope', () => {
     expect(agtFor(['unknown-area'])).toBe(agentTools.overview);
   });
   it('scopes Home to my team, to the teams in ?show= or to everything', () => {
-    scope.teams = ['pay', 'bill'];
+    scope.mine = [{ label: 'pay', key: 'team:pay' }, { label: 'bill', key: 'team:bill' }];
     expect(scopeLabel()).toBe('Showing pay');
     expect(inScope({ team: 'pay' }) && !inScope({ team: 'bill' })).toBe(true);
     history.replaceState(null, '', '#/?show=bill,inst:eu');
@@ -104,7 +104,7 @@ describe('agents and scope', () => {
     expect(scopeLabel()).toBe('Showing bill, eu');
     history.replaceState(null, '', '#/services');
     expect(scopeLabel()).toBe('Showing everything');
-    history.replaceState(null, '', '#/'); scope.teams = [];
+    history.replaceState(null, '', '#/'); scope.mine = [];
     expect(inScope({ team: 'x' })).toBe(true);
   });
   it('makes links only of safe contact addresses', () => {

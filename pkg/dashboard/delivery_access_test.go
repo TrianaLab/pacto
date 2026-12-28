@@ -152,3 +152,13 @@ func TestUnreadPolicyIsUnknown(t *testing.T) {
 	_, inbox := call(t, http.MethodGet, base+"/api/delivery/inbox", nil)
 	expect(t, inbox["completeness"] == "partial" && slices.Contains(toStrings(inbox["unreadable"]), "delivery identity policy: "+refusal.CauseHidden), "inbox: %v", inbox)
 }
+
+// TestRejectionNeedsAReason (R15-forms): a rejection the dashboard writes
+// says why, by the one reason rule (delivery.DecisionNoteRefusal), before
+// anything is asked of the cluster.
+func TestRejectionNeedsAReason(t *testing.T) {
+	f := accessCluster()
+	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
+	code, out := call(t, http.MethodPost, base+"/api/delivery/operations/prod/held/decision", map[string]string{"decision": "reject", "note": " "})
+	expect(t, code == http.StatusBadRequest && out["code"] == "ReasonRequired" && len(f.approved) == 0, "no reason: %d %v", code, out)
+}

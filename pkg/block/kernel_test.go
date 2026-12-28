@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +23,7 @@ type fakeRegistry struct {
 	err     error
 	headErr error
 	prevErr error
+	listErr error
 }
 
 func (f *fakeRegistry) add(b Block) *fakeRegistry {
@@ -55,7 +57,7 @@ func (f *fakeRegistry) List(_ context.Context, q ListQuery) (ListPage, error) {
 		}
 		page.Blocks = append(page.Blocks, f.blocks[f.order[i]])
 	}
-	return page, nil
+	return page, f.listErr
 }
 
 // Head is the digest of the block last added under repo, "" for none.
@@ -229,6 +231,11 @@ func TestKernelPublishSignsOrDrafts(t *testing.T) {
 	}
 	if r, err := k.Publish(t.Context(), p, Approval{Agent: true, OnBehalfOf: "ana"}); err != nil || r.Version != "draft-1" || pl.approvals[1].OnBehalfOf != "ana" {
 		t.Fatalf("%+v %v", r, err)
+	}
+	if _, err := k.Publish(t.Context(), p, Approval{Agent: true, OnBehalfOf: refusal.AskPerson}); err == nil {
+		t.Fatal("an agent's draft for a placeholder person published")
+	} else if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid {
+		t.Fatalf("placeholder: %v", err)
 	}
 	if _, err := k.Publish(t.Context(), Plan{Kind: KindService}, Approval{}); err == nil {
 		t.Fatal("a plan with no intent published")
@@ -525,8 +532,15 @@ func TestPlanGrade(t *testing.T) {
 	// Every grade names why (cold test r13 M15): the changes of its class, at most three.
 	p.Diff.Changes = []diff.Change{{Path: "a", Classification: diff.Breaking, Reason: "removed"}, {Path: "a", Classification: diff.Breaking, Reason: "removed"}, {Path: "b", Classification: diff.NonBreaking},
 		{Path: "c", Classification: diff.Breaking, Type: diff.Removed}, {Path: "d", Classification: diff.Breaking}, {Path: "e", Classification: diff.Breaking}}
-	if why := p.GradeWhy(); len(why) != 3 || why[0] != "a: removed" || why[1] != "c: "+diff.Removed.String() {
+	if why := p.GradeWhy(); len(why) != 3 || why[0] != "a: removed" || why[1] != "c: "+diff.Removed.String()+gradeReason[diff.Breaking] {
 		t.Errorf("%q", why)
+	}
+	// a change the classifier gave no reason still says why it grades so (unified audit R4-37)
+	for _, cls := range []diff.Classification{diff.Breaking, diff.PotentialBreaking, diff.NonBreaking} {
+		q := Plan{Diff: diff.Result{Classification: cls, Changes: []diff.Change{{Path: "core.properties.maxConnections", Classification: cls, Type: diff.Added}}}}
+		if why := q.GradeWhy(); len(why) != 1 || !strings.Contains(why[0], ", which ") {
+			t.Errorf("%s: %q gives no reason", cls, why)
+		}
 	}
 }
 
@@ -584,5 +598,116 @@ func TestRefusedPlanCarriesNoIntent(t *testing.T) {
 	file := Plan{Kind: KindService, Name: "pay", Change: c, IntentDigest: "sha256:intent"}
 	if _, err := k.Publish(t.Context(), file, Approval{}); codeOf(err) != refusal.ParameterOutOfRange || len(pl.approvals) != 0 {
 		t.Fatalf("published a refused plan: %v", err)
+	}
+}
+
+// TestTouchedKeepsWhatThePublishedHeadDidNotClear (unified audit V21): a
+// person note for a parameter the published head declares the same way is
+// dropped; a parameter declared otherwise, or a head that does not read,
+// keeps it.
+func TestTouchedKeepsWhatThePublishedHeadDidNotClear(t *testing.T) {
+	head := privilegedBlock(t, `{"type":"string","x-pacto-tier":"tunable","enum":["app","reader"]}`)
+	p := Plan{Kind: KindOffering, Name: "pg", Change: Change{Kind: KindOffering, Name: "pg", Registry: "reg.io/acme"}}
+	spec := bindingSpec(nil)
+	notesOf := func(b Block) []Note {
+		_, person := checkBindings(t.Context(), NewKernel(Options{}), spec, b)
+		if len(person) == 0 {
+			t.Fatal("no person note to judge")
+		}
+		return person
+	}
+	same := notesOf(head)
+	if got := NewKernel(Options{Registry: (&fakeRegistry{}).add(head)}).touched(t.Context(), spec, p, head, same); len(got) != 0 {
+		t.Fatalf("cleared by the head: %+v", got)
+	}
+	other := privilegedBlock(t, `{"type":"string","x-pacto-tier":"tunable","enum":["app","admin"]}`)
+	if got := NewKernel(Options{Registry: (&fakeRegistry{}).add(head)}).touched(t.Context(), spec, p, other, notesOf(other)); len(got) == 0 {
+		t.Fatal("a parameter declared otherwise lost its note")
+	}
+	if got := NewKernel(Options{Registry: (&fakeRegistry{err: errors.New("down")}).add(head)}).touched(t.Context(), spec, p, head, same); len(got) != len(same) {
+		t.Fatalf("a head that does not read: %+v", got)
+	}
+	if got := NewKernel(Options{Registry: &fakeRegistry{headErr: errors.New("down")}}).touched(t.Context(), spec, p, head, same); len(got) != len(same) {
+		t.Fatalf("a head unread: %+v", got)
+	}
+}
+
+// TestUnpinnedNext (unified audit V20): a kind/name reference reads its
+// newest by kind/name or lists its name; a registry path lists its name
+// under that registry.
+func TestUnpinnedNext(t *testing.T) {
+	cli, mcp := UnpinnedNext(ParseRef("offering/postgresql"))
+	if !strings.HasPrefix(cli, "pacto block get offering/postgresql --registry "+refusal.RegistryPlaceholder+", which reads the newest, or pacto block list --q postgresql") ||
+		!strings.HasPrefix(mcp, `pacto_block_get {"ref":"offering/postgresql","registry":"`+refusal.RegistryPlaceholder+`"}, which reads the newest, or pacto_block_list {"q":"postgresql","registry":"`+refusal.RegistryPlaceholder+`"}`) {
+		t.Fatalf("%s | %s", cli, mcp)
+	}
+	cli, mcp = UnpinnedNext(ParseRef("oci://reg.io/acme/postgresql"))
+	if cli != "pacto block list --q postgresql --registry reg.io/acme (every row pinned to its digest)" || mcp != `pacto_block_list {"q":"postgresql","registry":"reg.io/acme"}` {
+		t.Fatalf("%s | %s", cli, mcp)
+	}
+}
+
+// gatedPlanner answers every plan as one only a person publishes.
+type gatedPlanner struct{ fakePlanner }
+
+func (f *gatedPlanner) Plan(ctx context.Context, c Change) (Plan, error) {
+	p, err := f.fakePlanner.Plan(ctx, c)
+	p.Declarations, p.NeedsPerson = nil, []refusal.Code{refusal.SettingNeedsPerson} // no document: the kind's own validation is not under test
+	return p, err
+}
+
+// TestKernelHoldsEveryPersonGatedAgentPublish: for every registered kind,
+// an agent's publish of a plan only a person publishes never reaches the
+// kind's planner (no tag is written) and answers HeldForPerson carrying the
+// reviewed plan, while a person's publish of the same plan goes through
+// (unified audit R9-14: the CLI --draft path pushed semver tags MCP held).
+func TestKernelHoldsEveryPersonGatedAgentPublish(t *testing.T) {
+	n := 0
+	for _, spec := range Kinds() {
+		pl := &gatedPlanner{fakePlanner{files: maps.Clone(observed)}}
+		pl.files["producer.yaml"] = []byte("kind: Producer\nname: provider-aws\nversion: 1.14.0\nspec:\n  type: provider\n  package: " + installPackage + "\n  install:\n    - member: hub\n")
+		k := NewKernel(Options{Planners: map[Kind]Planner{spec.Kind: pl}})
+		p, err := k.PlanChange(t.Context(), Change{Kind: spec.Kind, Name: "x"})
+		if err != nil || len(p.NeedsPerson) == 0 {
+			continue // a kind that plans nothing here has no publish to hold
+		}
+		_, err = k.Publish(t.Context(), p, Approval{Agent: true, OnBehalfOf: "ana"})
+		var held *HeldForPerson
+		if !errors.As(err, &held) || len(pl.approvals) != 0 || held.Plan.IntentDigest != p.IntentDigest {
+			t.Fatalf("%s: agent publish of a person-gated plan: err %v, planner publishes %d", spec.Kind, err, len(pl.approvals))
+		}
+		if _, err := k.Publish(t.Context(), p, Approval{}); err != nil || len(pl.approvals) != 1 {
+			t.Fatalf("%s: a person's publish was held: %v", spec.Kind, err)
+		}
+		n++
+	}
+	if n != len(Kinds()) {
+		t.Fatalf("held %d of %d kinds: a kind's publish skipped the check", n, len(Kinds()))
+	}
+}
+
+// TestHeldForPersonReadsAsAPersonCode: the hold reads as its plan's first
+// needs-person code, and as SettingNeedsPerson when that code is info or
+// unknown to the catalog, so a surface reading codes never reads an info.
+func TestHeldForPersonReadsAsAPersonCode(t *testing.T) {
+	for code, want := range map[refusal.Code]refusal.Code{
+		refusal.DestructiveNeedsPerson: refusal.DestructiveNeedsPerson,
+		refusal.AllowedListUnchecked:   refusal.SettingNeedsPerson,
+		"NOT_A_CODE":                   refusal.SettingNeedsPerson,
+	} {
+		h := &HeldForPerson{Plan: Plan{NeedsPerson: []refusal.Code{code}}}
+		if r, ok := refusal.As(h); !ok || r.Code != want || !strings.Contains(h.Error(), string(code)) {
+			t.Fatalf("%s: %v %v", code, r, h.Error())
+		}
+	}
+}
+
+// TestForMCPNamesTheCall: a note with an MCP form names it in Next, in
+// place of its command or appended when Next does not name the command; a
+// note with none is left as it is.
+func TestForMCPNamesTheCall(t *testing.T) {
+	got := ForMCP([]Note{{Next: "plan again.", Command: "pacto block plan", MCP: "pacto_block_plan"}, {Next: "nothing", Command: "pacto x"}})
+	if got[0].Next != "plan again: pacto_block_plan" || got[0].Command != "" || got[1].Next != "nothing" || got[1].Command != "pacto x" {
+		t.Fatalf("%+v", got)
 	}
 }

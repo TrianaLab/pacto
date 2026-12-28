@@ -225,6 +225,7 @@ func (s *Service) publishProducer(ctx context.Context, repo, version string, fil
 	if err := reg.Tag(ctx, repo, digest, version); err != nil {
 		return block.Ref{}, fmt.Errorf("tagging %s@%s %s: %w", repo, digest, version, err)
 	}
+	s.indexProducer(ctx, repo, version, digest)
 	return block.Ref{Repo: repo, Version: version, Digest: digest}, nil
 }
 

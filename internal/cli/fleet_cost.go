@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/fleetsrc"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // openCostTokenEnv holds the OpenCost reader token: never a flag, so it
@@ -164,7 +165,7 @@ func printFleetCost(cmd *cobra.Command, res *fleet.CostResult, format string) er
 		}
 		_, _ = fmt.Fprintf(w, "managed\t%s\n", res.Managed)
 		if res.Truncated {
-			_, _ = fmt.Fprintf(w, "... %d of %d rows shown\n", len(res.Items), res.Total)
+			_, _ = fmt.Fprintf(w, "... %d of %s shown\n", len(res.Items), words.Count(res.Total, "row", "rows"))
 		}
 		if res.Completeness == fleet.CompletenessPartial {
 			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "warning: a cost source was not read: its spend is unknown")

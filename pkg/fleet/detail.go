@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/readiness"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/textcap"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // This file builds the strongly typed, discriminated entity-detail model. There
@@ -237,7 +238,7 @@ func (w *runtimeWalker) walkMap(prefix string, t map[string]any, depth int) {
 		return
 	}
 	if depth >= maxRuntimeDepth {
-		w.emit(prefix, fmt.Sprintf("{map: %d keys}", len(t)))
+		w.emit(prefix, fmt.Sprintf("{map: %s}", words.Count(len(t), "key", "keys")))
 		return
 	}
 	keys, all := keysBounded(t, maxRuntimeScan-w.scanned)
@@ -258,7 +259,7 @@ func (w *runtimeWalker) walkSlice(prefix string, t []any, depth int) {
 		return
 	}
 	if depth >= maxRuntimeDepth {
-		w.emit(prefix, fmt.Sprintf("[array: %d items]", len(t)))
+		w.emit(prefix, fmt.Sprintf("[array: %s]", words.Count(len(t), "item", "items")))
 		return
 	}
 	for i, e := range t {
@@ -363,6 +364,9 @@ type ServiceDetailData struct {
 	// Lifecycle is the service lifecycle (pactoVersion 2.4) the newest readable
 	// revision declares; nil when it declares none.
 	Lifecycle *contract.InterfaceLifecycle `json:"lifecycle,omitempty"`
+	// External is [ServiceRecord.External]: the outside system this contract
+	// stands for, whose page and owner record it is (RC84).
+	External ExternalKey `json:"external,omitempty" doc:"The outside system this contract stands for: its page and its one owner record are that system's, never a service's"`
 	// Capabilities are the distinct capability types the service's readable
 	// revisions declare.
 	Capabilities StringsPreview `json:"capabilities"`
@@ -423,9 +427,10 @@ type ServiceDetailData struct {
 	// HiddenDependencies and HiddenDependents count the services, or callers
 	// with no contract, that the caller's permissions hide (see ServiceRecord),
 	// never named.
-	HiddenDependencies int `json:"hiddenDependencies,omitempty"`
-	HiddenProviders    int `json:"hiddenProviders,omitempty" doc:"At least this many resources this service uses come from providers you may not see; counted from your own contract and reports, never named"`
-	HiddenDependents   int `json:"hiddenDependents,omitempty"`
+	HiddenDependencies int `json:"hiddenDependencies"`
+	HiddenProviders    int `json:"hiddenProviders" doc:"At least this many resources this service uses come from providers you may not see; counted from your own contract and reports, never named"`
+	// HiddenDependents is always served, 0 when nothing is hidden, so a reader never stands in a count of its own for it
+	HiddenDependents int `json:"hiddenDependents" doc:"The callers of this service your permissions hide, never named; 0 when none is hidden"`
 	// DependentsStatus tallies every visible dependent by its status, over the
 	// complete population, never the bounded Dependents preview. Hidden
 	// dependents are counted in HiddenDependents only.
@@ -443,7 +448,7 @@ type ServiceDetailData struct {
 	// the environment, cluster, tenant and admitted state of each.
 	// Parts is how the configurations of the newest revision fold under
 	// their heads, and the required needs left empty.
-	Parts         *ServiceParts                `json:"parts,omitempty" doc:"How the configurations of the newest revision fold: each part under its head, each part two heads share and each required need left empty"`
+	Parts         *ServiceParts                `json:"parts,omitempty" doc:"How the configurations of the newest revision fold, as every drawing says it: each head with its parts, each part two heads share and each required need left empty"`
 	SendsHere     []UseConsumer                `json:"sendsHere,omitempty" doc:"Each service whose newest revision uses this one through a use, with the environment and cluster it runs in, the tenant its allow entry maps it to and whether it is admitted (absent when unknown)"`
 	Relationships RelationshipsPreview         `json:"relationships"`
 	Findings      AttributedFindingsPreview    `json:"findings"`
@@ -464,7 +469,7 @@ type ServiceDetailData struct {
 	CallsObserved  bool              `json:"callsObserved" doc:"True when an available source that reports observed calls covers this service's cluster; an empty calls list then means none were seen"`
 	Replaces       []Replacement     `json:"replaces,omitempty" doc:"The inferred services this service replaced, at most 200"`
 	ReplacesTotal  int               `json:"replacesTotal,omitempty" doc:"How many inferred services this service replaced"`
-	ReplacesHidden int               `json:"replacesHidden,omitempty" doc:"Replacements of this service whose workload you may not see"`
+	ReplacesHidden int               `json:"replacesHidden" doc:"Replacements of this service whose workload you may not see"`
 	// NextAction is set on an inferred service: declare its workload.
 	NextAction *NextAction `json:"nextAction,omitempty" doc:"The next step for an inferred service: declare a contract for its workload"`
 	// Fields is the service's field provenance, as in [ServiceView].
@@ -487,11 +492,11 @@ type TemplateDetail struct {
 	UnresolvedRequirements UnresolvedDependenciesPreview `json:"unresolvedRequirements"`
 	// HiddenRequirements counts the services the golden path requires that
 	// the caller's permissions hide, never naming them.
-	HiddenRequirements int `json:"hiddenRequirements,omitempty"`
+	HiddenRequirements int `json:"hiddenRequirements"`
 	// CreatedServices are the services whose origin resolves to the golden
 	// path; HiddenCreatedServices counts those the caller's permissions hide.
 	CreatedServices       RefPreview `json:"createdServices"`
-	HiddenCreatedServices int        `json:"hiddenCreatedServices,omitempty"`
+	HiddenCreatedServices int        `json:"hiddenCreatedServices"`
 	// ByRevision counts the created services the view shows per revision
 	// they came from, oldest version first.
 	ByRevision []RevisionUsage `json:"byRevision,omitempty" doc:"The created services this view shows per golden path revision they came from, oldest version first"`
@@ -697,7 +702,7 @@ type BreaksPreview struct {
 	Total     int         `json:"total"`
 	Count     int         `json:"count"`
 	Truncated bool        `json:"truncated"`
-	Hidden    int         `json:"hidden,omitempty"`
+	Hidden    int         `json:"hidden"`
 	Items     []BreakItem `json:"items"`
 }
 
@@ -789,7 +794,7 @@ type RevisionDetailData struct {
 	// visible service resolves, external ones included; HiddenDependencies counts
 	// those the viewer may not see, never naming them.
 	UnresolvedDependencies UnresolvedDependenciesPreview `json:"unresolvedDependencies"`
-	HiddenDependencies     int                           `json:"hiddenDependencies,omitempty"`
+	HiddenDependencies     int                           `json:"hiddenDependencies"`
 	Tools                  ToolsPreview                  `json:"tools"`
 	Skills                 StringsPreview                `json:"skills"`
 	Docs                   DocsPreview                   `json:"docs"`
@@ -1343,7 +1348,7 @@ type OfferingDetailData struct {
 	Availability Availability `json:"availability"`
 	// HiddenProviders counts the providers the caller's permissions hide. They
 	// are never named. Zero outside a restricted answer.
-	HiddenProviders int `json:"hiddenProviders,omitempty"`
+	HiddenProviders int `json:"hiddenProviders"`
 	// ObservedConsumers lists the services and uncontracted callers seen
 	// calling a provider at runtime that declare no use of any provider.
 	ObservedConsumers ObservedConsumersPreview `json:"observedConsumers"`
@@ -1548,7 +1553,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 	}
 	self := serviceEntityRef(s)
 	ownership := serviceOwnership(q.snap, s)
-	ownership.Unknown = !ownership.Declared && q.ownershipUnknown(s)
+	ownership.Unknown = !ownership.Declared && s.External == "" && q.ownershipUnknown(s)
 	nb, nbErr := q.Neighborhood(NeighborhoodQuery{Kind: KindService, Key: string(s.Key), Direction: DirectionBoth, Views: allViews()})
 	rels, nbLims := serviceRelationships(nb, nbErr, self)
 	cur := newestInUse(active, view.Revisions)
@@ -1559,6 +1564,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 	q.attachRequested(consumed, cur, cfgs)
 	data := &ServiceDetailData{
 		Domain:                 s.Domain,
+		External:               s.External,
 		Ownership:              ownership,
 		InferredBusinessDomain: inferredBusinessDomain(s),
 		OwnerRevision:          q.ownerRevision(s),
@@ -1581,7 +1587,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		Revisions:          refPreview(chronologicalRevisionRefs(view.Revisions)),
 		ActiveRevisions:    refPreview(chronologicalRevisionRefs(active)),
 		Signatures:         revisionSignatures(active),
-		Deployments:        refPreview(runningTargetRefs(view.Targets, view.Revisions)),
+		Deployments:        refPreview(runningTargetRefs(withoutPreviewTargets(view.Targets), view.Revisions)),
 		Placement:          q.placement(s.Key, view.Targets, cur, ownership, consumed),
 		Changes:            q.serviceChanges(s),
 		Dependencies:       refPreview(q.dependencyRefs(view.Dependencies)),
@@ -1591,7 +1597,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		HiddenDependents:   s.HiddenDependents,
 		RoutesBehind:       routesBehind(q.snap, s),
 		SendsHere:          q.useConsumersOf(s),
-		Parts:              servicePartsOf(q.snap, NewestRevision(q.snap, s, func(r *ContractRevision) bool { return r.Contract != nil })),
+		Parts:              serviceStack(servicePartsOf(q.snap, NewestRevision(q.snap, s, func(r *ContractRevision) bool { return r.Contract != nil })), consumed, cfgs.Items),
 		DependentsStatus:   q.statusTally(view.Dependents),
 		ReferencedBy:       refPreview(q.referencingServices(s.Key)),
 		Findings:           attributedTargetFindingsPreview(view.Targets),
@@ -2655,6 +2661,9 @@ func (q *Query) entitiesFromSource(key string) []EntityRef {
 // those claims and the reason ([conflictReason]). A handover, where only an
 // older version names another owner, yields an empty preview.
 func serviceOwnership(snap *FleetSnapshot, s *ServiceRecord) *OwnershipInfo {
+	if s.External != "" {
+		return externalOwnership(snap.Externals[s.External])
+	}
 	info := ownerInfo(s.Owner)
 	info.Provenance, info.Source = s.OwnerProvenance, s.OwnerSource
 	if s.OwnerProvenance == OwnerProvenanceInferred {
@@ -2675,6 +2684,19 @@ func serviceOwnership(snap *FleetSnapshot, s *ServiceRecord) *OwnershipInfo {
 		info.ConflictReason = conflictReason(snap, s)
 	}
 	info.Conflicts = stringsPreview(conflicts)
+	return info
+}
+
+// externalOwnership is the owner of a contract that stands for the outside
+// system rec: the system's one owner record ([ExternalRecord.Owner]), never
+// what the contract declares (its vendor's team is no owner). Nobody owns it
+// until a claim counts, which is known, never unknown.
+func externalOwnership(rec *ExternalRecord) *OwnershipInfo {
+	info := &OwnershipInfo{}
+	if key := rec.Owner(); key != "" {
+		ref := ownerEntityRef(key)
+		info.Owner, info.Ref, info.Declared, info.Provenance = rec.Claim.Owner, &ref, true, OwnerProvenanceDeclared
+	}
 	return info
 }
 

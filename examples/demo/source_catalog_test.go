@@ -86,7 +86,10 @@ func TestDemoStarterOfferingsAreBuilt(t *testing.T) {
 
 // TestDemoOfferingBindingEdit: Change adapter plans postgresql's next patch
 // with the binding path set on its producers.yaml, from the fleet's current
-// revision, and the tab publishes no binding: nobody signs in the demo.
+// revision, and the tab publishes no binding: the plan needs no person (the
+// platform map the kernel reads says every environment offers it), so the
+// one write gate hands it to the planner, which refuses it: nobody signs in
+// the demo (PersonSigningUnavailable), and nothing is written.
 func TestDemoOfferingBindingEdit(t *testing.T) {
 	w, ref := bindingWriter(t), cnpgRef
 	p, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapters.test.ref": ref}}})
@@ -96,7 +99,11 @@ func TestDemoOfferingBindingEdit(t *testing.T) {
 	if prod := string(p.Files["producers.yaml"]); !strings.Contains(prod, "test:\n    ref: "+ref) || !strings.Contains(string(p.Declarations), "version: 17.2.1") {
 		t.Fatalf("plan:\n%s\n%s", p.Declarations, prod)
 	}
-	if _, _, err := w.Publish(nil, nil, p, ""); err == nil || !strings.Contains(err.Error(), "nobody signs in the demo") {
+	if len(p.NeedsPerson) != 0 {
+		t.Fatalf("a binding whose environments all offer it needs no person: %v", p.NeedsPerson)
+	}
+	_, _, err = w.Publish(nil, nil, p, "")
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.PersonSigningUnavailable || !strings.Contains(r.Message, "nobody signs in the demo") {
 		t.Fatalf("publish: %v", err)
 	}
 	if _, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindOffering, Name: "postgresql", Edit: &block.Edit{Set: map[string]any{"adapter": ""}}}); err == nil || !strings.Contains(err.Error(), "names no digest") {

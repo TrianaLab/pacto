@@ -27,6 +27,21 @@ describe('RenderView', () => {
     expect(document.querySelector('.empty a')?.getAttribute('href')).toBe('#/');
   });
 
+  it('R14-13 (RC60): Page not found never says the page shows the latest data', async () => {
+    live.page = 'ok';
+    app = mount(RenderView, { target: document.body, props: { res: route('#/nowhere/acme') } });
+    await vi.waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('Page not found'));
+    expect(live.page).toBe('none');
+  });
+
+  it('draws the one NotFound when the page\'s object check finds nothing at the address (W30, RC24)', async () => {
+    AREAS.teams = async () => ({ pages: [{ match: () => true, load: async () => ({ n: 0 }), view: Probe, missing: () => ({ kind: 'Team', name: 'nope', back: ['Home', '#/'] as [string, string] }) }] });
+    app = mount(RenderView, { target: document.body, props: { res: route('#/teams/nope') } });
+    await vi.waitFor(() => expect(document.querySelector('h1')?.textContent).toBe('Team not found'));
+    expect(document.querySelector('h1.probe')).toBeNull();
+    expect(document.querySelector('[data-notfound="team"] [data-empty-act]')?.textContent).toBe('Search for it');
+  });
+
   it('renders a ported page with what its load read, and re-reads in place on a live tick', async () => {
     let n = 0;
     AREAS.metrics = one(async () => ({ n: ++n }));
@@ -102,6 +117,16 @@ describe('RenderView', () => {
     await settle();
     expect(document.querySelector('[data-page-error] b')?.textContent).toBe('This page could not load.');
     expect(document.querySelector('[data-load-error]')?.textContent).toBe('Forbidden Try again');
+  });
+
+  it('draws Home\'s failure under the header Home draws, with no trail above its title (R8-34)', async () => {
+    AREAS[''] = one(async () => { throw new Error('forbidden'); });
+    app = mount(RenderView, { target: document.body, props: { res: route('#/') } });
+    await settle();
+    expect(document.querySelector('[data-page-error]')).not.toBeNull();
+    for (let i = 0; i < 50 && !document.querySelector('h1'); i++) { await new Promise((r) => setTimeout(r, 20)); await settle(); }
+    expect(document.querySelector('h1')?.textContent).toContain('Home');
+    expect(document.querySelector('.crumb')).toBeNull();
   });
 
   it('marks the page region busy while the page\'s data reads', async () => {

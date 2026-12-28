@@ -180,7 +180,10 @@ func (b Block) Declarations() []byte {
 
 // Output is one thing a block produces: an interface, a capability or a
 // connection key, by name.
-type Output struct{ Kind, Name string }
+type Output struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
 
 // Requirement is one thing a block needs from elsewhere: a dependency, an
 // external system, a provider configuration, a producer or a slot. Ref is
@@ -270,6 +273,14 @@ type Facts struct {
 	// Trust is whose signatures are accepted; nil when no trust policy was
 	// read, which leaves every signature unknown.
 	Trust *Trust
+	// TrustFromCluster is whether Trust is the installation's own
+	// advertisement read from the cluster (a k8s: detection, the operator's
+	// ConfigMap), never a file on the caller's machine (--trust-file or a
+	// file --detected names): only the cluster's raises a key it lists to
+	// the organization's release signer (sec-c SEC-C3-AGENT-01,
+	// SEC-C3-AGENT-04). A caller's file still judges imports, catalogs and
+	// sources.
+	TrustFromCluster bool
 	// Producers is the packages installed on each member, by member name;
 	// nil when unread, which leaves whether a producer is installed unknown.
 	Producers map[string][]InstalledProducer

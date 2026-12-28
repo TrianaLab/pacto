@@ -1,26 +1,30 @@
 // cold test 10 B5: the approval policy line is generated from the approval rule, the decision page lists who can approve
 // with an Ask them action, and the decision page, the operation toast and the confirm dialog say the one rule.
+import { teamOwnerKey } from '../../lib/team.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
-vi.mock('./api/entity.ts', async (orig) => ({ ...(await orig<typeof import('./api/entity.ts')>()), resolve: async (_k: string, name: string) => ({ key: `team:${name}` }) }));
+vi.mock('./api/entity.ts', async (orig) => ({ ...(await orig<typeof import('./api/entity.ts')>()), resolve: async (_k: string, name: string) => ({ key: teamOwnerKey(name) }) }));
 import { api } from '../../lib/api.ts';
 import { approvalLine, teamsOf, approversOf, askSaid } from './approvalRule.ts';
 import { ui } from '../ui.svelte.ts';
+import { forget } from './core.ts';
 import { decisionOf } from './api/decision.ts';
 import { modelOf } from './api/delivery.ts';
 import DlvDecision from '../views/delivery/DlvDecision.svelte';
+import TodoRail from '../kit/TodoRail.svelte';
+import { readInput, attentionOf } from './attention.svelte.ts';
+import { session } from '../../lib/session.svelte.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); delete (globalThis as { __pactoPeople?: unknown }).__pactoPeople; });
-const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+import { settle } from './facts.testkit.ts';
 const team = () => vi.spyOn(api, 'fleetTeam').mockImplementation(async (k: string) => ({ members: k === 'team:payments' ? [{ identity: 'alice@example.com', email: 'alice@example.com' }, { identity: 'sam@example.com', email: 'sam@example.com' }] : [] }) as never);
 
 describe('the approval rule in words', () => {
-  it('reads the teams asked from the floor, else the question, and words the rule for the asker or an agent', () => {
-    expect(teamsOf(['payments'])).toEqual(['payments']);
-    expect(teamsOf([], 'Restore hooks? Asked of: payments, payments-leads')).toEqual(['payments', 'payments-leads']);
-    expect(teamsOf(null, 'Asked of: any person, because no team is declared.')).toEqual([]);
+  it('reads the teams asked from the served owners (never the question, R15-fields), and words the rule for the asker or an agent', () => {
+    expect(teamsOf(['payments', 'payments-leads'])).toEqual(['payments', 'payments-leads']);
+    expect(teamsOf(null)).toEqual([]);
     expect(approvalLine(['payments'])).toBe('someone in team payments other than you approves');
     expect(approvalLine(['payments'], { agent: true })).toBe('someone in team payments other than the agent and the person it acts for approves');
     expect(approvalLine([], { asker: 'alice' })).toBe('a person other than alice approves');
@@ -43,8 +47,10 @@ describe('the approval rule in words', () => {
     team();
     const ENV = { asOf: '2026-12-18T10:00:00Z', completeness: 'complete', moving: [], ladders: [], environments: [{ environment: 'prod', namespace: 'prod', service: 'hooks', stage: 'hooks' }] } as never;
     const A = { operation: { metadata: { namespace: 'prod', name: 'hooks-restore-1' }, spec: { type: 'delivery.pacto.trianalab.io/restore', stage: 'hooks', actor: { user: 'alice@example.com' } },
-      status: { phase: 'Held', question: 'Restore hooks? Asked of: payments', plan: { verdicts: [] } } }, actions: ['cancel'], decisionRefusal: 'OwnChange', environment: 'prod' } as never;
+      status: { phase: 'Held', question: 'Restore hooks? Asked of: payments', plan: { verdicts: [], floor: { human: true, owners: ['payments'] } } } }, actions: ['cancel'], decisionRefusal: 'OwnChange', environment: 'prod' } as never;
     const D = decisionOf(A, modelOf(ENV, null), ENV, null);
+    // R11-16 (RC02): the attention query (the delivery reads the Home reads) lists it in To decide
+    waitsInTheQuery(true);
     const rule = approvalLine(['payments']);
     expect(D.waits).toBe(`Waiting until ${rule}.`);
     expect(D.asked).toEqual({ teams: ['payments'], line: rule, me: 'alice@example.com' });
@@ -63,4 +69,56 @@ describe('the approval rule in words', () => {
     expect(ui.toast).toBe('Link copied. The request waits in To decide for sam@example.com, on their Home, until someone decides: send them the link.');
     expect(d.textContent).not.toMatch(/agents may prepare/);
   });
+  // R11-16 (RC02): one fixture, two surfaces, each through its own real code: the approvers' Home (readInput for team
+  // payments, attentionOf, the To decide rail) and the decision page (decisionOf, Approvers, waitsInToDecide). The page says
+  // it waits on their Home, and offers the link, exactly when their To decide lists it; a decision their Home does not list
+  // (paused, stopped, replaced) never claims it is there
+  it('says it waits on their Home exactly when the approvers\' own To decide lists it (R11-16)', async () => {
+    team();
+    const ENV = { asOf: '2026-12-18T10:00:00Z', completeness: 'complete', moving: [], ladders: [], environments: [{ environment: 'prod', namespace: 'prod', service: 'hooks', stage: 'hooks' }] } as never;
+    const A = { operation: { metadata: { namespace: 'prod', name: 'hooks-restore-1' }, spec: { type: 'delivery.pacto.trianalab.io/restore', stage: 'hooks', actor: { user: 'alice@example.com' } },
+      status: { phase: 'Held', question: 'Restore hooks? Asked of: payments', plan: { verdicts: [], floor: { human: true, owners: ['payments'] } } } }, actions: ['cancel'], decisionRefusal: 'OwnChange', environment: 'prod' } as never;
+    for (const listed of [false, true]) {
+      forget();
+      waitsInTheQuery(listed);
+      vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [], total: 0 } as never);
+      vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [], hidden: 0 } as never);
+      // team payments holds the service hooks (its Home is not the empty one); no repository lacks CI
+      vi.spyOn(api, 'fleetEntities').mockImplementation(async (q: { kinds?: readonly string[] | null } = {}) => ({ entities: [], total: q.kinds?.includes('service') ? 1 : 0 }) as never);
+      // the approvers' Home: sam, on team payments, reads that team's To decide
+      session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'sam@example.com', groups: ['team-payments'] } as never; session.loaded = true;
+      const model = attentionOf(await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team'));
+      const h = document.createElement('div'); document.body.append(h);
+      const home = mount(TodoRail, { target: h, props: { probs: [], model, decide: { items: model!.decide, ask: {} as never } } });
+      flushSync();
+      // the rail lists a page of the served todo.decide rows (offset and rows), read once it lands
+      await settle();
+      const onHome = !!h.querySelector('[data-att="prod/hooks-restore-1"]');
+      unmount(home); h.remove();
+      // the decision page, read by the asker alice
+      session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+      const d = document.createElement('div'); document.body.append(d);
+      app = mount(DlvDecision, { target: d, props: { D: decisionOf(A, modelOf(ENV, null), ENV, null), id: 'hooks-restore-1', team: 'payments' } });
+      await vi.waitFor(() => expect(d.querySelector('[data-approvers]')!.textContent).not.toBe('Reading who can approve…'));
+      await vi.waitFor(() => expect(d.querySelector('[data-ask-waits]')?.getAttribute('data-ask-waits') ?? '').toBe(onHome ? '' : 'no'));
+      expect(onHome, `the fixture lists it (${listed}) and their Home reads it`).toBe(listed);
+      expect(!!d.querySelector('[data-ask-them]'), `listed ${listed}`).toBe(onHome);
+      expect(d.textContent!.includes('already waits on'), `listed ${listed}`).toBe(onHome);
+      unmount(app); app = undefined; d.remove();
+    }
+    session.data = null; session.loaded = false;
+  });
 });
+
+// the delivery reads the attention query is built from: the decision is on its way (inflight) for the teams asked, or not
+function waitsInTheQuery(listed: boolean) {
+  // (convergence round 4, item 10) the approvers' To decide is the served decisions.waiting of their team (pkg/facts), the rows
+  // their Home draws: it lists the decision exactly when it waits there. sam, on team payments, may decide it, so his served
+  // To decide (todo.decide, RC02: the rows his Home lists) is the same row
+  vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string } = {}) => ({ facts: String(q.keys ?? '').split(',').map((key) => (key === 'decisions.waiting' || key === 'todo.decide'
+    ? { key, total: listed ? 1 : 0, known: true, rows: listed ? ['prod/hooks-restore-1 hooks ? prod'] : [], unit: 'decision', scope: {}, asOf: '' }
+    : { key, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' })) }) as never);
+  vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ asOf: '2026-12-18T10:00:00Z', completeness: 'complete', environments: [{ environment: 'prod', namespace: 'prod', service: 'hooks', stage: 'hooks' }] } as never);
+  vi.spyOn(api, 'deliveryInbox').mockResolvedValue({ held: [] } as never);
+  vi.spyOn(api, 'deliveryInflight').mockResolvedValue({ decisions: listed ? [{ namespace: 'prod', name: 'hooks-restore-1', service: 'hooks', stage: 'hooks', type: 'delivery.pacto.trianalab.io/restore', question: 'Restore hooks? Asked of: payments', owners: ['payments'], mayDecide: false }] : [] } as never);
+}

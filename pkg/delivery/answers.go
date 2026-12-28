@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // The answers below (history, blame and undo) are pure: the CLI, MCP and the
@@ -230,7 +231,7 @@ func noChange(b *Blame, entries []HistoryEntry) {
 // st may be nil when op moved nothing.
 func UndoOf(op *OperationObject, gone bool, st *StageObject) (*Undo, *Request) {
 	ns, name := op.Metadata.Namespace, op.Metadata.Name
-	u := &Undo{Operation: ns + "/" + name, Kind: "none"}
+	u := &Undo{Operation: ns + "/" + name, Kind: "none", Code: refusal.NothingToUndo}
 	ptr := op.Status.Pointer
 	if op.Spec.Type == TypeRestore {
 		u.Note = "a restore replaced data and moved no pointer: undo it by restoring the backup taken before it (pacto delivery plan --type restore --snapshot <backup>)"
@@ -248,20 +249,20 @@ func UndoOf(op *OperationObject, gone bool, st *StageObject) (*Undo, *Request) {
 	runs := st.Status.LastOp == op.Metadata.UID && st.Status.Pointer == ptr.After
 	switch {
 	case !gone && runs:
-		u.Kind, req.Type, req.Undoes = "rollback", TypeRollback, name
+		u.Kind, u.Code, req.Type, req.Undoes = "rollback", "", TypeRollback, name
 		u.Note = "it is the change the Stage runs now, so a rollback bound to it undoes it"
 	case ptr.Before == "":
 		u.Note = "it brought the Stage its first version; there is no earlier version to go back to"
 		return u, nil
 	case runs:
-		u.Kind, req.Type, req.To = "promote", TypePromote, ptr.Before
+		u.Kind, u.Code, req.Type, req.To = "promote", "", TypePromote, ptr.Before
 		u.Note = "the Stage still runs this change, but its Operation is gone, so a rollback cannot name it; going back to " +
 			ptr.Before + " is a promote, and every gate runs"
 	case st.Status.Pointer == ptr.Before:
 		u.Note = "the Stage already runs " + ptr.Before + ", the version it replaced"
 		return u, nil
 	default:
-		u.Kind, req.Type, req.To = "promote", TypePromote, ptr.Before
+		u.Kind, u.Code, req.Type, req.To = "promote", "", TypePromote, ptr.Before
 		u.Note = "the Stage changed since (it runs " + orNone(st.Status.Pointer) + "), and only the change it runs now can be " +
 			"rolled back, so going back to " + ptr.Before + " is a promote, and every gate runs"
 	}

@@ -79,9 +79,9 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 			}
 			p, err := b.Kernel.PlanChange(ctx, c)
 			if err == nil && len(p.NeedsPerson) > 0 {
-				err = refusal.New(p.NeedsPerson[0], "preview", "the preview of "+p.Name+" needs a person: "+prepareDecision(p, true))
+				err = refusal.New(p.NeedsPerson[0], "preview", "the preview of "+p.Name+" needs a person: "+prepareDecision(p, true, refusal.Next{}))
 			}
-			url = cmp.Or(url, appURL(p))
+			url = cmp.Or(url, appURL(p, block.PreviewEnvironment(c.Preview)))
 			return p, err
 		}, firstFailure(b.publishDraft(ctx, approval), &failed))
 	if err != nil {
@@ -96,7 +96,14 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 	ans := map[string]any{"preview": pv, "environment": pv.Environment, "draft": true, "onBehalfOf": a.OnBehalfOf,
 		"next": block.DraftedPreviewNote(pv) + ": they run acceptCommand"}
 	flags := a.Preview.flags(approval.ChangeSet)
-	if cmd := b.keepPreviewPending(ctx, req, ans, ps, pv.Environment, flags); cmd != "" {
+	// A step that failed (no signer an agent may use, a refusal) keeps no
+	// pending draft: the refusal says nothing was written, and it is true
+	// (unified audit R12-13).
+	cmd := ""
+	if failed == nil {
+		cmd = b.keepPreviewPending(ctx, req, ans, ps, pv.Environment, flags, a.OnBehalfOf)
+	}
+	if cmd != "" {
 		ans["acceptCommand"] = cmd // the person's preview reads the drafts from the store's registry
 	} else {
 		ans["acceptCommand"] = "save plans[i] of this answer as plan-<i+1>.json, then run " + a.Preview.command(planFlags(len(ps)), registry, approval.ChangeSet)
@@ -118,13 +125,13 @@ func blockPreview(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode
 // preview (blockdraft.AcceptCommand, cold test r17 M14), which it answers.
 // A store that cannot keep one says so (pendingUnstored), keeps none and
 // answers "".
-func (b *BlockMode) keepPreviewPending(ctx context.Context, req *mcpsdk.CallToolRequest, ans map[string]any, ps []block.Plan, env, flags string) string {
+func (b *BlockMode) keepPreviewPending(ctx context.Context, req *mcpsdk.CallToolRequest, ans map[string]any, ps []block.Plan, env, flags, onBehalfOf string) string {
 	if b.Pending == nil || b.Drafts {
 		return ""
 	}
 	ds := make([]blockdraft.Draft, 0, len(ps))
 	for _, p := range ps {
-		d, err := b.putPending(ctx, req, p, env, flags)
+		d, err := b.putPending(ctx, req, p, env, flags, onBehalfOf)
 		if err != nil {
 			ans["pendingUnstored"] = "the preview was not kept as pending drafts (" + err.Error() + "), so pacto block drafts does not list it"
 			return ""
@@ -167,15 +174,16 @@ func planFlags(n int) string {
 	return strings.Join(files, " ")
 }
 
-// appURL is the address the first route of plan p's contract serves, empty
-// when it declares none.
-func appURL(p block.Plan) string {
+// appURL is the address the first route of plan p's contract serves in
+// preview environment env (its own, fleet.PreviewRouteURL), empty when it
+// declares none.
+func appURL(p block.Plan, env string) string {
 	c, err := contract.Parse(bytes.NewReader(p.Declarations))
 	if err != nil {
 		return ""
 	}
 	for _, cfg := range c.Configurations {
-		if u := fleet.RouteURL(cfg.Values); u != "" {
+		if u := fleet.PreviewRouteURL(env, cfg.Values); u != "" {
 			return u
 		}
 	}
@@ -186,7 +194,7 @@ func appURL(p block.Plan) string {
 // (block.DiscardPreview), or extends those of a.ExtendPreview
 // (block.ExtendPreview), as drafts on behalf of a.OnBehalfOf.
 func blockDiscardPreview(ctx context.Context, b *BlockMode, a blockPublishArgs) (*mcpsdk.CallToolResult, any, error) {
-	if a.OnBehalfOf == "" {
+	if !refusal.PersonNamed(a.OnBehalfOf) {
 		return refusalResult(onBehalfOfRequired(), nil), nil, nil
 	}
 	approval := block.Approval{Agent: true, OnBehalfOf: a.OnBehalfOf, ChangeSet: a.ChangeSet}

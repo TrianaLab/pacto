@@ -575,9 +575,9 @@ kinds:
     code_kind: "audit log row"
     word: event
     relations:
-      security_events: {to: "image referrer", card: "0..N", note: "SBOM attached, scan attached, VEX statement recorded, exception approved"}
+      security_events: {to: "image referrer", card: "0..N", note: "SBOM attached, scan attached, VEX statement recorded"}
     checks:
-      - {type: page_text, route: '/audit?act=SBOM%20attached,scan%20attached,VEX%20statement%20recorded,exception%20approved', requires: ['SBOM attached', 'scan attached', 'VEX statement recorded', 'exception approved'], why: "#639: the security evidence appears in the audit log as event types"}
+      - {type: page_text, route: '/audit?act=sbomAttached,scanAttached,vexAttached', requires: ['SBOM attached', 'scan attached', 'VEX statement recorded'], why: "#639 and RC33: the security evidence appears in the audit log under the actions its writers record, in the words the server serves for them"}
 
 global_checks:
   # one word per concept, and one step vocabulary for every create and edit flow (600 vocabulary 2026-11-27, 26k)

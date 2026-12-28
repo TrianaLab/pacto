@@ -2,12 +2,12 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import Waiting, { LOAD_BOUND_MS, withoutScale, waitingFor } from './Waiting.svelte';
+import Waiting, { LOAD_BOUND_MS, usualHref, waitingFor } from './Waiting.svelte';
 
-type W = Window & { __pactoReady?: unknown; __pactoServe?: unknown; __pactoScale?: string };
+type W = Window & { __pactoReady?: unknown; __pactoServe?: unknown; __pactoFixture?: { id: string; scale: string; usual: string } };
 describe('Waiting (U01: every load has a time bound)', () => {
   let app: ReturnType<typeof mount> | undefined;
-  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.useRealTimers(); const w = window as W; delete w.__pactoReady; delete w.__pactoServe; delete w.__pactoScale; });
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.useRealTimers(); const w = window as W; delete w.__pactoReady; delete w.__pactoServe; delete w.__pactoFixture; });
   it('says what it waits for past the bound, with Try again', () => {
     vi.useFakeTimers();
     const retry = vi.fn();
@@ -21,14 +21,39 @@ describe('Waiting (U01: every load has a time bound)', () => {
   });
   it('names the large fleet while the engine builds it and offers the usual one', () => {
     vi.useFakeTimers();
-    const w = window as W; w.__pactoReady = Promise.resolve(); w.__pactoScale = '1000';
+    const w = window as W; w.__pactoReady = Promise.resolve(); w.__pactoFixture = { id: 'scale=1000', scale: '1000', usual: '?live=0' };
     app = mount(Waiting, { target: document.body, props: { say: 'Starting' } }); flushSync();
     vi.advanceTimersByTime(LOAD_BOUND_MS); flushSync();
     expect(waitingFor()).toContain('large fleet');
     expect(document.querySelector('[data-waiting-out]')?.textContent).toBe('Open the usual fleet');
   });
-  it('drops the scale from the query and the hash', () => {
-    expect(withoutScale('http://x/index.html?scale=1000&live=0#/services/a?scale=10&tab=b')).toBe('http://x/index.html?live=0#/services/a?tab=b');
+  // R4-12 (RC23): while the engine downloads, the notice reads the bytes that arrived, so a slow load reads as moving
+  it('reads the engine download as it arrives', () => {
+    const w = window as W & { __pactoLoad?: { got: number; total: number; done?: boolean } };
+    w.__pactoReady = Promise.resolve(); w.__pactoLoad = { got: 0, total: 0 };
+    app = mount(Waiting, { target: document.body, props: { say: 'Starting' } }); flushSync();
+    w.__pactoLoad = { got: 12 * 1048576, total: 30 * 1048576 }; dispatchEvent(new Event('pacto:load-progress')); flushSync();
+    expect(document.querySelector('[data-waiting-load]')?.textContent).toBe('(40% downloaded)');
+    w.__pactoLoad = { got: 30 * 1048576, total: 30 * 1048576, done: true }; dispatchEvent(new Event('pacto:load-progress')); flushSync();
+    expect(document.querySelector('[data-waiting-load]')?.textContent).toBe('(Pacto is downloaded, starting it)');
+    delete w.__pactoLoad;
+  });
+  // R16-12: the progress is said once, on the status line, and the line it follows drops its ellipsis
+  it('says the download once, never after an ellipsis and never again in the late notice', () => {
+    vi.useFakeTimers();
+    const w = window as W & { __pactoLoad?: { got: number; total: number; done?: boolean } };
+    w.__pactoReady = Promise.resolve(); w.__pactoLoad = { got: 1, total: 1, done: true };
+    app = mount(Waiting, { target: document.body, props: { say: 'Loading this page…' } }); flushSync();
+    vi.advanceTimersByTime(LOAD_BOUND_MS); flushSync();
+    const text = document.querySelector('[data-waiting]')?.textContent ?? '';
+    expect(text.split('Pacto is downloaded, starting it').length - 1).toBe(1);
+    expect(document.querySelector('[role="status"]')?.textContent).toContain('Loading this page (Pacto is downloaded, starting it)');
+    delete w.__pactoLoad;
+  });
+  it('opens the same page on the usual fleet, the address boot.js names without any fixture switch', () => {
+    history.replaceState(null, '', '/index.html?state=large&live=0#/services/a?tab=b');
+    (window as W).__pactoFixture = { id: 'scale=1000&state=large', scale: '1000', usual: '?live=0' };
+    expect(usualHref()).toBe('/index.html?live=0#/services/a?tab=b');
   });
   // the class check: no page or kit part draws a loading line of its own; it draws Waiting. RATCHET lists the files of the
   // other fix lanes (unified audit round 1) still drawing their own; it may only shrink.

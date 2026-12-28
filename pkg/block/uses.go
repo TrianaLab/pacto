@@ -14,9 +14,11 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // UseValue is the value a use (schemax.SlotUse) sets: the service it
@@ -65,6 +67,13 @@ type useRead struct {
 	impact   []Affected
 	refusals []refusal.Refusal
 	notes    []Note
+	// read is what the prerequisite rule reads of each gateway a route
+	// names, by use value, and apart the routes RouteServesNoEnvironment
+	// already says answer nowhere; envs is where the service runs
+	// (Options.Runs).
+	read  map[string]*prereq.Gateway
+	apart map[string]bool
+	envs  []string
 }
 
 // declaredContract is the contract a service plan p writes: its
@@ -87,10 +96,11 @@ func declaredContract(p Plan) *contract.Contract {
 // at that digest, holding a configuration that serves the slot's served
 // name (served).
 func (k *Kernel) uses(ctx context.Context, p Plan) useRead {
-	out := useRead{pins: map[string]string{}}
+	out := useRead{pins: map[string]string{}, read: map[string]*prereq.Gateway{}, apart: map[string]bool{}}
 	if p.Kind != KindService || removes(p.Change) {
 		return out
 	}
+	out.envs = k.runs(ctx, repoOf(KindService, serviceRegistry(p), p.Name))
 	c := declaredContract(p)
 	for _, cfg := range c.Configurations {
 		if cfg.Ref == "" || len(cfg.Values) == 0 {
@@ -225,8 +235,17 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 	// a gateway's impact in words, never a configuration name or a digest (cold test 15 C3): the pin is the intent digest's
 	out.impact = append(out.impact, Affected{Service: u.Service, Why: "sends traffic to " + p.Name + " on this route; it does not change itself"})
 	owner := got.provider.Service.Owner.Team
-	if n := k.routeApart(ctx, p, cfg.Name, u.Service, owner, at); n != nil {
-		out.notes = append(out.notes, *n)
+	read := prereq.GatewayOf(got.provider, filesFS(got.files), out.envs)
+	read.Running = k.runs(ctx, repoOf(KindService, serviceRegistry(p), u.Service))
+	if read.Running == nil && len(out.envs) > 0 {
+		// ponytail: Options.Runs answers none both for a view it could not read and for a service that runs
+		// nowhere; the service's own answer proves the view read, so the gateway runs nowhere. A Runs that
+		// tells them apart when a view can fail between the two reads.
+		read.Running = []string{}
+	}
+	out.read[v] = read
+	if n := routeApart(p, cfg.Name, u.Service, owner, at, read.Running, out.envs); n != nil {
+		out.notes, out.apart[cfg.Name] = append(out.notes, *n), true
 	}
 	if cfg.Values["visibility"] == "public" && got.tls() == "" && servedTLS(cfg.Values) == "" {
 		out.refusals = append(out.refusals, *publicRouteWithoutTLS(cfg.Name, u.Service, got.cfg.Name, owner))
@@ -275,16 +294,20 @@ func (k *Kernel) gatewayUnknown(ctx context.Context, registry, name, at string, 
 		WithMCP(`pacto_block_plan {"kind":"golden-path","name":"` + name + `","registry":"` + registry + `","owner":"<team>","start":{"golden_path":"` + gp + `"}}`)
 }
 
-// routeApart is the note of route of service plan p through the gateway
-// service gw (owned by owner, at field at) when Options.Runs read where
-// both run and they share no environment, nil otherwise: a service or
-// gateway that runs nowhere yet, or a nil port, judges nothing.
-func (k *Kernel) routeApart(ctx context.Context, p Plan, route, gw, owner, at string) *Note {
+// runs is where the service published at repo runs, as Options.Runs reads
+// it; nil with no port.
+func (k *Kernel) runs(ctx context.Context, repo string) []string {
 	if k.o.Runs == nil {
 		return nil
 	}
-	registry := serviceRegistry(p)
-	gwIn, svcIn := k.o.Runs(ctx, repoOf(KindService, registry, gw)), k.o.Runs(ctx, repoOf(KindService, registry, p.Name))
+	return k.o.Runs(ctx, repo)
+}
+
+// routeApart is the note of route of service plan p through the gateway
+// service gw (owned by owner, at field at) when gwIn and svcIn, where each
+// runs (Options.Runs), share no environment, nil otherwise: a service or
+// gateway that runs nowhere yet judges nothing.
+func routeApart(p Plan, route, gw, owner, at string, gwIn, svcIn []string) *Note {
 	if len(gwIn) == 0 || len(svcIn) == 0 || slices.ContainsFunc(gwIn, func(e string) bool { return slices.Contains(svcIn, e) }) {
 		return nil
 	}
@@ -346,7 +369,7 @@ func (k *Kernel) consumersMoved(ctx context.Context, p *Plan) {
 // the configuration got: the entry its allow list takes, with env after @
 // when the use u reaches another environment. nil when got serves only its
 // own service or the consumer names no domain, as no entry admits either.
-func allowNext(got servedConfig, u UseValue, domain, service, env string) *refusal.Next {
+func allowNext(got servedConfig, u UseValue, domain, service, env string) *refusal.Call {
 	if got.serve.Allow == "" || domain == "" {
 		return nil
 	}
@@ -354,7 +377,7 @@ func allowNext(got servedConfig, u UseValue, domain, service, env string) *refus
 	if u.Environment != "" && u.Environment != env {
 		entry += "@" + env
 	}
-	return &refusal.Next{Draft: string(KindService) + "/" + u.Service, Set: got.cfg.Name + "." + got.serve.Allow + "+=" + entry}
+	return &refusal.Call{Draft: string(KindService) + "/" + u.Service, Set: got.cfg.Name + "." + got.serve.Allow + "+=" + entry}
 }
 
 // admitted reports whether the serving configuration got admits the
@@ -471,6 +494,7 @@ type servedConfig struct {
 	iface    *contract.CanonicalInterface
 	serve    contract.InterfaceServe
 	digest   string
+	files    map[string][]byte
 }
 
 // tls is the certificate the served configuration names, "" for none.
@@ -520,7 +544,7 @@ func (k *Kernel) served(ctx context.Context, registry string, u UseValue, serves
 		}
 		iface := k.interfaceOf(ctx, cfg.Ref)
 		if i := slices.IndexFunc(iface.Serves, func(s contract.InterfaceServe) bool { return s.Name == serves }); i >= 0 {
-			found = append(found, servedConfig{provider: c, cfg: cfg, iface: iface, serve: iface.Serves[i], digest: head})
+			found = append(found, servedConfig{provider: c, cfg: cfg, iface: iface, serve: iface.Serves[i], digest: head, files: b.Files})
 		}
 	}
 	switch len(found) {
@@ -598,7 +622,8 @@ func (k *Kernel) usersBehind(ctx context.Context, p *Plan) []refusal.Refusal {
 	if p.Kind != KindService || k.o.Uses == nil {
 		return nil
 	}
-	declared, head := declaredContract(*p), k.headContract(ctx, *p)
+	// a new service, or a head that does not read (the seal's to refuse), served nothing
+	declared, head := declaredContract(*p), cmp.Or(k.headContract(ctx, *p), &contract.Contract{})
 	now, was := k.servedNames(ctx, declared), k.servedNames(ctx, head)
 	if len(now) == 0 && len(was) == 0 {
 		return nil
@@ -638,24 +663,6 @@ func (k *Kernel) servedNames(ctx context.Context, c *contract.Contract) map[stri
 	return out
 }
 
-// headContract is the contract at the head of the repository of the
-// service p plans, an empty one when none reads (the head's own read is
-// the seal's to refuse).
-func (k *Kernel) headContract(ctx context.Context, p Plan) *contract.Contract {
-	repo := path.Join(serviceRegistry(p), p.Name)
-	if k.o.Registry == nil {
-		return &contract.Contract{}
-	}
-	if head, err := k.o.Registry.Head(ctx, repo); err == nil && head != "" {
-		if b, r := k.resolve(ctx, Ref{Repo: repo, Digest: head}); r == nil {
-			if c, re := ContractOf(b); re == nil {
-				return c
-			}
-		}
-	}
-	return &contract.Contract{}
-}
-
 // usesStill says how many of uses set a value naming the service name,
 // "" for none: "3 configurations still use edge-gw".
 func usesStill(uses []Use, name string) string {
@@ -671,5 +678,5 @@ func usesStill(uses []Use, name string) string {
 	case 1:
 		return "1 configuration still uses " + name
 	}
-	return fmt.Sprintf("%d configurations still use %s", n, name)
+	return fmt.Sprintf("%s still use %s", words.Count(n, "configuration", "configurations"), name)
 }

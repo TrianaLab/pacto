@@ -218,15 +218,14 @@ targets:
         subjectName: postgresql-ha
         message: dependency "postgresql-ha" is unreachable
 
-  # A staging copy of orders-service still runs 1.1.0, which names team/commerce,
-  # while production runs 1.2.0 under commerce-team. It keeps one service
-  # disputed by what runs: its owners disagree now (OWNER_CONFLICT), while
-  # payments-service and api-gateway only handed over to a new owner.
-  - scope: staging-eu
+  # A staging copy of orders-service runs 1.2.0, as production does: every
+  # revision of it that runs names one team, commerce-team (the team/commerce
+  # of 1.1.0 is a handover, never a dispute).
+  - scope: test-eu
     kind: kubernetes-workload
     name: commerce-staging/orders-service
     service: orders-service
-    resolvedRef: oci://ghcr.io/trianalab/pacto/orders-service:1.1.0
+    resolvedRef: oci://ghcr.io/trianalab/pacto/orders-service:1.2.0
     compliance: Unknown
     coverage: { evaluated: 2, required: 5 }
     evidenceAt: 2026-07-29T09:40:00Z
@@ -249,7 +248,7 @@ targets:
     kind: kubernetes-workload
     name: checkout-api/checkout-api
     service: checkout-api
-    resolvedRef: oci://ghcr.io/trianalab/pacto/checkout-api:2.7.1
+    resolvedRef: oci://ghcr.io/trianalab/pacto/checkout-api:2.7.2
     compliance: Compliant
     coverage: { evaluated: 3, required: 3 }
     evidenceAt: 2026-07-29T09:40:00Z

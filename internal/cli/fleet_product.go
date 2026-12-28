@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -43,7 +44,7 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			f := entityFilterFromCmd(cmd, optionalArg(args))
+			f := entityFilterFromCmd(cmd, templateText(cmd, optionalArg(args)))
 			if q, err = withRepositoryRuns(cmd, svc, q, f.Kinds); err != nil {
 				return err
 			}
@@ -239,6 +240,21 @@ func withRepositoryRuns(cmd *cobra.Command, svc *app.Service, q *fleet.Query, ki
 	return q.WithCIRuns(runs), nil
 }
 
+// templateText is text, the search text a command was given, unless it is
+// the value of a bare --template written with a space (--template exclude):
+// pflag reads the bare form's default and leaves the word as the text, so
+// the CLI answered none where pacto_fleet_entities {template: only}
+// answered every golden path (unified audit W24). The word then sets
+// --template and the text is empty.
+func templateText(cmd *cobra.Command, text string) string {
+	f := cmd.Flags().Lookup("template")
+	if f == nil || !f.Changed || f.Value.String() != fleet.TemplateOnly || text != fleet.TemplateOnly && text != fleet.TemplateExclude {
+		return text
+	}
+	_ = f.Value.Set(text) // both words are values the flag takes
+	return ""
+}
+
 // addTemplateFlag adds --template: bare it keeps only golden paths, and
 // --template=exclude leaves them out.
 func addTemplateFlag(f *pflag.FlagSet) {
@@ -315,6 +331,23 @@ func attachReached(cmd *cobra.Command, d deps) pactomcp.ReachedReader {
 		a := c.Reached(ctx, service)
 		q.AttachReached(h, a.ByContract, a.Times, a.Reason, a.Unreadable)
 	}
+}
+
+// clusterAffectedGates reads, over the kubeconfig's cluster as this user,
+// what the vulnerability gates judge pacto fleet affected's revisions by,
+// with the dashboard's own reader (mcpAffectedGates, R15-fields), as pacto
+// mcp --delivery reads them; delivery.GatesUnread with no cluster to read.
+func clusterAffectedGates(cmd *cobra.Command, d deps) delivery.AffectedGates {
+	if _, err := d.newDynamic(); err != nil {
+		return delivery.AffectedGates{Unread: delivery.GatesUnread}
+	}
+	c, _, err := deliveryClient(cmd, d)
+	if err != nil {
+		return delivery.AffectedGates{Unread: delivery.GatesUnread}
+	}
+	cluster, _ := d.clusterConfig()
+	id := baseDashboardIdentity(cluster, d, c.Trust, c.PolicyNamespace)
+	return mcpAffectedGates(id, nil, deliveryNarrowing(flagNamespaces(cmd)))(c, "")(cmd.Context())
 }
 
 // stageErrorBudgets reads, with the ambient cluster credentials, the error
@@ -562,8 +595,8 @@ func entityRowKind(e fleet.EntityRef) string {
 // the viewer cannot know reads unknown, never 0.
 func offeringRowFacts(e fleet.EntityRef) string {
 	consumers := strconv.Itoa(e.Consumers)
-	if e.HiddenConsumers > 0 {
-		consumers += fmt.Sprintf(" (+%d you may not see)", e.HiddenConsumers)
+	if n := e.HiddenConsumers; n != nil && *n > 0 {
+		consumers += fmt.Sprintf(" (+%d you may not see)", *n)
 	}
 	targets := strconv.Itoa(e.Targets)
 	if e.TargetsUnknown {
@@ -571,8 +604,8 @@ func offeringRowFacts(e fleet.EntityRef) string {
 	}
 	s := fmt.Sprintf("owners %s  lifecycle %s  availability %s (%s)  consumers %s  failed consumers %d  observed targets %s",
 		orDash(e.Owner), orDash(e.Lifecycle), orDash(string(e.Availability)), orDash(e.AvailabilityProvenance), consumers, e.FailedRequests, targets)
-	if e.HiddenProviders > 0 {
-		s += fmt.Sprintf("  +%d providers you may not see", e.HiddenProviders)
+	if n := e.HiddenProviders; n != nil && *n > 0 {
+		s += fmt.Sprintf("  +%s you may not see", words.Count(*n, "provider", "providers"))
 	}
 	return s
 }
@@ -619,7 +652,7 @@ func printNonCompliantRanking(w io.Writer, a *fleet.EntityAggregate) {
 	_, _ = fmt.Fprintf(w, "Non-compliant services by owner (%d): %s\n", total, strings.Join(parts, ", "))
 	parts = parts[:0]
 	for _, d := range a.NonCompliantByDomain {
-		parts = append(parts, fmt.Sprintf("%s %d of %d", d.Domain, d.NonCompliant, d.Services))
+		parts = append(parts, fmt.Sprintf("%s %d", d.Domain, d.NonCompliant))
 	}
 	parts = appendCount(parts, a.NonCompliantDomainsBeyond, "in other domains")
 	parts = appendCount(parts, a.NonCompliantNoDomain, "with no domain")
@@ -648,11 +681,11 @@ func printOriginRanking(w io.Writer, o *fleet.OriginTally) {
 }
 
 // appendCount adds "N words" when N is not zero.
-func appendCount(parts []string, n int, words string) []string {
+func appendCount(parts []string, n int, phrase string) []string {
 	if n == 0 {
 		return parts
 	}
-	return append(parts, fmt.Sprintf("%d %s", n, words))
+	return append(parts, fmt.Sprintf("%d %s", n, phrase))
 }
 
 func printFleetEntity(cmd *cobra.Command, res *fleet.EntityDetail, format string) error {
@@ -707,7 +740,7 @@ func printFleetVersions(cmd *cobra.Command, res *fleet.OfferingVersionsResult, f
 			note = p.Versions.Note
 		}
 		if res.Truncated {
-			_, _ = fmt.Fprintf(w, "%d of %d providers shown\n", len(res.Providers), res.Total)
+			_, _ = fmt.Fprintf(w, "%d of %s shown\n", len(res.Providers), words.Count(res.Total, "provider", "providers"))
 		}
 		_, _ = fmt.Fprintln(w, note)
 		warnProductPartial(cmd, res.Meta)
@@ -1041,7 +1074,7 @@ func printResources(w io.Writer, d *fleet.ServiceDetailData) {
 		printUsesTallies(w, uses)
 	}
 	if d.HiddenProviders > 0 {
-		_, _ = fmt.Fprintf(w, "  at least %d resources from providers you may not see\n", d.HiddenProviders)
+		_, _ = fmt.Fprintf(w, "  at least %s from providers you may not see\n", words.Count(d.HiddenProviders, "resource", "resources"))
 	}
 	_, _ = fmt.Fprintln(w, "  "+fleet.ResourceActionsNote)
 }
@@ -1085,7 +1118,7 @@ func printRevisionPlace(w io.Writer, r *fleet.RevisionDetailData) {
 	if r.Current {
 		current = ", current"
 	}
-	_, _ = fmt.Fprintf(w, "Position: %d of %d revisions, newest first%s\n", r.Position, r.Revisions, current)
+	_, _ = fmt.Fprintf(w, "Position: %d of %s, newest first%s\n", r.Position, words.Count(r.Revisions, "revision", "revisions"), current)
 	if v := r.PactoVersionText(); v != "" {
 		_, _ = fmt.Fprintf(w, "Pacto version: %s\n", v)
 	}
@@ -1105,7 +1138,7 @@ func printDependents(w io.Writer, d *fleet.ServiceDetailData) {
 	_, _ = fmt.Fprintf(w, "Dependents: %d (%d compliant, %d non-compliant, %d unknown, %d other)\n",
 		d.Dependents.Total, t.Compliant, t.NonCompliant, t.Unknown, t.Total()-t.Compliant-t.NonCompliant-t.Unknown)
 	if d.HiddenDependents > 0 {
-		_, _ = fmt.Fprintf(w, "%d dependents you may not see\n", d.HiddenDependents)
+		_, _ = fmt.Fprintf(w, "%s you may not see\n", words.Count(d.HiddenDependents, "dependent", "dependents"))
 	}
 }
 
@@ -1172,6 +1205,9 @@ func printFleetAttention(cmd *cobra.Command, res *fleet.AttentionList, format st
 			if it.Caller != nil {
 				action += " (inferred service " + it.Caller.Key + ")"
 			}
+			if it.FixRange != "" { // R15-fields: the range the dashboard's Fix writes, semver.Widen
+				action += " (fix range: " + it.FixRange + ")"
+			}
 			_, _ = fmt.Fprintf(w, "  [%s] %s %s: %s (next: %s)%s\n", it.Severity, it.Category, it.Label, it.Summary, orDash(it.NextStep), action)
 		}
 		warnProductPartial(cmd, res.Meta)
@@ -1189,7 +1225,7 @@ func printFleetNeighborhood(cmd *cobra.Command, nb *fleet.Neighborhood, format s
 			_, _ = fmt.Fprintf(w, "  %s -> %s  %s  %s\n", e.From.Label, e.To.Label, e.Provenance, orDash(e.Difference))
 		}
 		if nb.Truncated {
-			_, _ = fmt.Fprintf(w, "truncated: %d of %d services shown; raise --max-nodes to see more\n", len(nb.Nodes), nb.TotalNodes)
+			_, _ = fmt.Fprintf(w, "truncated: %d of %s shown; raise --max-nodes to see more\n", len(nb.Nodes), words.Count(nb.TotalNodes, "service", "services"))
 		}
 		if nb.TruncatedEdges {
 			_, _ = fmt.Fprintln(w, "truncated: some edges are not shown; raise --max-edges to see more")

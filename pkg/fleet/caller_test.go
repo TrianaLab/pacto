@@ -135,7 +135,7 @@ func TestRestrictRecountsClusterUnknown(t *testing.T) {
 	}
 	s := NewQuery(snap).Restrict(anyCluster(func(ns string) bool { return ns != "vault" }), anyClusterKind(nil)).SnapshotForSerialization()
 	l := limitationsWith(s, LimitationClusterUnknown)
-	if len(l) != 1 || l[0].Source != "inventory" || !strings.HasPrefix(l[0].Message, "1 targets") || strings.Contains(l[0].Message, "3") {
+	if len(l) != 1 || l[0].Source != "inventory" || !strings.HasPrefix(l[0].Message, "1 target") || strings.Contains(l[0].Message, "3") {
 		t.Errorf("restricted CLUSTER_UNKNOWN counts only the visible clusterless target: %+v", l)
 	}
 	none := NewQuery(snap).Restrict(anyCluster(func(ns string) bool { return ns != "vault" && ns != "shop" }), anyClusterKind(nil)).SnapshotForSerialization()
@@ -160,7 +160,7 @@ func TestRestrictRecountsSingleClusterUnknown(t *testing.T) {
 		NewMemorySource("inventory", "inventory", &Collection{Targets: []RawTarget{workload("shop", "ledger"), workload("vault", "keys")}}),
 	)
 	s = NewQuery(info).Restrict(anyCluster(func(ns string) bool { return ns != "vault" }), anyClusterKind(nil)).SnapshotForSerialization()
-	if l := limitationsWith(s, LimitationClusterUnknown); len(l) != 1 || l[0].Source != "" || !strings.HasPrefix(l[0].Message, "1 targets") {
+	if l := limitationsWith(s, LimitationClusterUnknown); len(l) != 1 || l[0].Source != "" || !strings.HasPrefix(l[0].Message, "1 target") {
 		t.Errorf("informational count is rebuilt from visible targets: %+v", l)
 	}
 }

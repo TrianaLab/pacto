@@ -3,7 +3,7 @@
 // compared as one placeholder.
 import { describe, it, expect, afterEach, beforeAll } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-import fixtures from './focus.fixtures.json';
+import fixtures from './focus.fixtures.json' with { type: 'json' };
 import Focus, { type FocusSpec } from './Focus.svelte';
 import { measure } from './focus.ts';
 import { canonAll } from './canon.ts';
@@ -112,9 +112,24 @@ describe('wrapping a label', () => {
     expect(wrapAt('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 70, 7.4)).toEqual(['ABCDEFGHI…']);
     expect(wrapAll('a declared dependency is unresolved', 140, 6.2)).toEqual(['a declared', 'dependency is', 'unresolved']);
   });
+  // audit r3 W31 (RC39): a version is one token: "fraud-service: ^1.0.0" never reads "^1.0." over "0"
+  it('never breaks a version', async () => {
+    const { wrapAt, wrapAll } = await import('./focus.ts');
+    for (const [t, px] of [['fraud-service: ^1.0.0', 140], ['orders-service: ^1.2.0', 120], ['▲ sms-gateway 2.0.0', 120], ['jsonkit 1.9.0-preview.ab12', 130]] as const) {
+      for (const ls of [wrapAt(t, px, 7.4), wrapAll(t, px, 7.4)]) for (let i = 1; i < ls.length; i++) expect(`${ls[i - 1]}|${ls[i]}`, t).not.toMatch(/\d[.-]?\s?\|\s?[.\d]/);
+    }
+  });
   // a word with no place to break wraps to one line, which two-line wrapping keeps (a live target's long name crashed it)
   it('keeps a one-line wrap of a word with no break in two-line wrapping', async () => {
     const { wrap2 } = await import('./focus.ts');
     expect(wrap2('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 70, 7.4)).toEqual(['ABCDEFGHI…']);
   });
+});
+
+// R13-21 (RC40): the number a side's heading counts equals the nodes drawn plus the '+N more' (a CVE plate said
+// "3 consumers" over two names)
+const drawn = (spec: FocusSpec) => { const t = document.createElement('div'); document.body.append(t); const a = mount(Focus, { target: t, props: { spec, width: 900 } }); flushSync(); const h = t.innerHTML; unmount(a); t.remove(); return h; };
+it('ends a side on +N more when its heading counts more than it draws', () => {
+  expect(drawn({ center: { label: 'jsonkit' }, rt: 'Who depends on them (3 consumers)', rtFig: { total: 3 }, right: [{ label: 'payments-router' }, { label: 'payouts-service' }] })).toContain('+1 more');
+  expect(drawn({ center: { label: 'x' }, rtFig: { total: 2 }, right: [{ label: 'a' }, { label: 'b' }] })).not.toContain('more');
 });

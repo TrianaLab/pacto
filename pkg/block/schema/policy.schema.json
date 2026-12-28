@@ -35,7 +35,7 @@
       "required": ["type", "approvers"],
       "properties": {
         "type": {"const": "approval"},
-        "approvers": {"type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 253}, "description": "Teams, people or roles, never the author. A team:<name> must be a team of declare.teams in Settings when it lists teams."},
+        "approvers": {"type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 253, "x-pacto-reference": "declare.teams", "x-pacto-reference-prefix": "team:", "x-pacto-reference-when-listed": true}, "description": "Teams, people or roles, never the author. A team:<name> must be a team of declare.teams in Settings when it lists teams."},
         "count": {"type": "integer", "minimum": 1, "maximum": 10, "default": 1}
       }
     },
@@ -51,6 +51,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "timezone"],
+      "x-pacto-window": true,
       "properties": {
         "type": {"const": "window"},
         "timezone": {"type": "string", "minLength": 1, "maxLength": 64, "description": "An IANA time zone such as Europe/Madrid."},
@@ -70,10 +71,10 @@
       "properties": {
         "type": {"const": "progressive"},
         "waves": {"type": "integer", "minimum": 1, "maximum": 20, "description": "How many waves the Stages that deliver the service to the environment split into, ordered by cluster, namespace and name."},
-        "sizes": {"type": "array", "maxItems": 19, "items": {"type": "string", "pattern": "^([1-9][0-9]{0,3}|[1-9][0-9]?%)$"}, "description": "How many Stages the waves up to each one cover, for every wave but the last: a count such as 1 or a percentage such as 25%. Absent splits them evenly."},
+        "sizes": {"type": "array", "maxItems": 19, "x-pacto-rising": true, "items": {"type": "string", "pattern": "^([1-9][0-9]{0,3}|[1-9][0-9]?%)$"}, "description": "How many Stages the waves up to each one cover, for every wave but the last: a count such as 1 or a percentage such as 25%. Absent splits them evenly."},
         "wait": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$", "description": "How long a wave waits after the waves before it verified, as a Go duration."},
         "budget": {"type": "integer", "minimum": 0, "maximum": 100, "description": "Once the waves pass, hold a promote for a person while less than this percent of the service's error budget remains in the environment, or while it is unknown."},
-        "budgetSource": {"type": "string", "maxLength": 253, "description": "The provider of delivery.gates.providers in Settings the error budget is read from. Absent reads the configured SLO source (prometheus, grafana or openslo), else a mira provider with an objective."}
+        "budgetSource": {"type": "string", "maxLength": 253, "x-pacto-reference": "delivery.gates.providers", "description": "The provider of delivery.gates.providers in Settings the error budget is read from. Absent reads the configured SLO source (prometheus, grafana or openslo), else a mira provider with an objective."}
       }
     },
     {
@@ -92,7 +93,7 @@
       "required": ["type", "provider"],
       "properties": {
         "type": {"const": "external"},
-        "provider": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9][a-z0-9.-]*$", "description": "A provider of delivery.gates.providers in Settings; any other is NotFound."}
+        "provider": {"type": "string", "maxLength": 63, "pattern": "^[a-z0-9][a-z0-9.-]*$", "x-pacto-reference": "delivery.gates.providers", "description": "A provider of delivery.gates.providers in Settings; any other is NotFound."}
       }
     }
   ]

@@ -13,7 +13,9 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/runrecord"
 )
 
 // previewService is the service the demo preview changes.
@@ -23,12 +25,13 @@ const previewService = "loyalty-service"
 // writer and the adapter main_wasm.go wires, signed in as alice; adapter
 // runs the adapter's turn at once. An extend's turn runs as it publishes,
 // as main_wasm.go runs it (previewKept).
-func previewDemo(t *testing.T) (h http.Handler, adapter func(), f *demoFolder) {
+func previewDemo(t *testing.T) (h http.Handler, adapter func(), f *demoFolder, d *demoDelivery) {
 	t.Helper()
 	w := testStoryWorld(t)
-	f = w.fold
+	f, d = w.fold, w.delivery
+	d.emitting = true
 	var pending []fleet.RawRevision
-	tab := &tabPublished{taken: w.delivery.versionsOf, onRevision: f.publish, onPreview: func(r fleet.RawRevision) {
+	tab := &tabPublished{taken: w.delivery.versionsOf, onRevision: publishedTo(f, d), onPreview: func(r fleet.RawRevision) {
 		if !previewKept(f.ready, r) {
 			pending = append(pending, r)
 			return
@@ -52,7 +55,7 @@ func previewDemo(t *testing.T) (h http.Handler, adapter func(), f *demoFolder) {
 		if err := f.fold(); err != nil {
 			t.Fatal(err)
 		}
-	}, f
+	}, f, d
 }
 
 // previewState is GET /api/block/preview/state of env through h: its
@@ -74,34 +77,20 @@ func previewState(t *testing.T, h http.Handler, env string) (int, fleet.PreviewS
 // the version that answers; an extend keeps every box ready and the
 // countdown longer; a discard leaves nothing declaring the environment.
 func TestDemoPreview(t *testing.T) {
-	h, adapter, f := previewDemo(t)
+	h, adapter, f, d := previewDemo(t)
 	add := map[string]any{"add_configuration_refs": []any{
 		map[string]any{"name": "web", "ref": routeRef(t, f.cur.Load()), "configuration": "provisioning", "required": true,
 			"values": map[string]any{"host": "loyalty.apps.example.io", "visibility": "internal"}},
 		map[string]any{"name": "points", "ref": "oci://ghcr.io/trianalab/pacto/postgresql:16.1.0@" + demoDigest(f.src, "postgresql", "16.1.0"), "required": true, "configuration": "provisioning", "values": map[string]any{"size": "small", "storageGi": 20}},
 	}}
 	change := dashboard.BlockChangeInput{Kind: "service", Name: previewService, Edit: add}
-	var plan struct {
-		IntentDigest string `json:"intentDigest"`
-	}
-	post(t, h, "/api/block/plan", change, &plan)
-	var pv block.Preview
-	post(t, h, "/api/block/preview", dashboard.BlockPreviewInput{Changes: []dashboard.BlockPublishInput{{BlockChangeInput: change, IntentDigest: plan.IntentDigest}}}, &pv)
-	if len(pv.Steps) != 1 || pv.Steps[0].Status != block.StepPublished || !strings.Contains(pv.Steps[0].Ref, "-preview."+pv.ID) {
-		t.Fatalf("preview %+v", pv)
-	}
-	if code, st := previewState(t, h, pv.Environment); code != http.StatusOK || st.Ready || st.TTLLeft == 0 || st.Owner != story.Alice.User || len(st.Boxes) != 3 {
-		t.Fatalf("before the adapter: %d %+v", code, st)
-	}
+	digest := planDigest(t, h, change)
+	pv := startPreview(t, h, change, digest)
 	adapter()
 	checkReadyPreview(t, h, pv)
 	// the reviewed plan stays the same while the preview runs: it starts from the release, never the preview's prerelease
-	var again struct {
-		IntentDigest string `json:"intentDigest"`
-	}
-	post(t, h, "/api/block/plan", change, &again)
-	if again.IntentDigest != plan.IntentDigest {
-		t.Fatalf("planned again during the preview: %s, want %s", again.IntentDigest, plan.IntentDigest)
+	if again := planDigest(t, h, change); again != digest {
+		t.Fatalf("planned again during the preview: %s, want %s", again, digest)
 	}
 	// a link to the preview (a to-do) reads the revision it extends or discards, pinned to the same digest
 	_, st := previewState(t, h, pv.Environment)
@@ -114,6 +103,46 @@ func TestDemoPreview(t *testing.T) {
 	if code, _ := previewState(t, h, pv.Environment); len(out.Steps) != 1 || code != http.StatusNotFound {
 		t.Fatalf("discard %+v, then %d", out, code)
 	}
+	// the preview, its extend and its discard each wrote a publish record (R11-02, RC13)
+	if published := previewPublished(d); len(published) != 3 || !strings.Contains(published[1], "-preview."+pv.ID+".1") {
+		t.Errorf("publish records %v, want the preview, its extend and its discard", published)
+	}
+}
+
+// startPreview previews change, planned as digest: one published preview revision, whose boxes read not ready yet,
+// owned by alice with a countdown running.
+func startPreview(t *testing.T, h http.Handler, change dashboard.BlockChangeInput, digest string) block.Preview {
+	t.Helper()
+	var pv block.Preview
+	post(t, h, "/api/block/preview", dashboard.BlockPreviewInput{Changes: []dashboard.BlockPublishInput{{BlockChangeInput: change, IntentDigest: digest}}}, &pv)
+	if len(pv.Steps) != 1 || pv.Steps[0].Status != block.StepPublished || !strings.Contains(pv.Steps[0].Ref, "-preview."+pv.ID) {
+		t.Fatalf("preview %+v", pv)
+	}
+	if code, st := previewState(t, h, pv.Environment); code != http.StatusOK || st.Ready || st.TTLLeft == 0 || st.Owner != story.Alice.User || len(st.Boxes) != 3 {
+		t.Fatalf("before the adapter: %d %+v", code, st)
+	}
+	return pv
+}
+
+// planDigest is the intent digest /api/block/plan answers for change.
+func planDigest(t *testing.T, h http.Handler, change dashboard.BlockChangeInput) string {
+	t.Helper()
+	var plan struct {
+		IntentDigest string `json:"intentDigest"`
+	}
+	post(t, h, "/api/block/plan", change, &plan)
+	return plan.IntentDigest
+}
+
+// previewPublished is the new revision of each published run record of the preview service, in order.
+func previewPublished(d *demoDelivery) []string {
+	var published []string
+	for _, e := range d.runs {
+		if r := e.Record; r.Kind == runrecord.KindPublish && r.Service == previewService && r.Outcome == runrecord.OutcomePublished {
+			published = append(published, r.NewRevision)
+		}
+	}
+	return published
 }
 
 // extendPreview: an extend of preview pv publishes its next revision, every
@@ -170,7 +199,7 @@ func TestDemoPreviewRefusals(t *testing.T) {
 	if _, err := p.planPreview(context.Background(), block.Change{Kind: block.KindService, Name: "x", Preview: "ab", Start: &block.Start{Revision: &pinned}}); err == nil {
 		t.Fatal("a discard of nothing")
 	}
-	h, _, _ := previewDemo(t)
+	h, _, _, _ := previewDemo(t)
 	if code, _ := previewState(t, h, "preview-none"); code != http.StatusNotFound {
 		t.Fatalf("%d", code)
 	}
@@ -194,7 +223,7 @@ func routeRef(t *testing.T, q *fleet.Query) string {
 // "points" data store, and the current revision is no preview's
 // (cold test 1 C7).
 func TestDemoPreviewStaysOffTheServicePage(t *testing.T) {
-	h, adapter, f := previewDemo(t)
+	h, adapter, f, _ := previewDemo(t)
 	add := map[string]any{"add_configuration_refs": []any{map[string]any{"name": "points", "ref": "oci://ghcr.io/trianalab/pacto/postgresql:16.1.0@" + demoDigest(f.src, "postgresql", "16.1.0"),
 		"required": true, "configuration": "provisioning", "values": map[string]any{"size": "small", "storageGi": 20}}}}
 	change := dashboard.BlockChangeInput{Kind: "service", Name: previewService, Edit: add}
@@ -227,7 +256,7 @@ func TestDemoPreviewStaysOffTheServicePage(t *testing.T) {
 // starts the tab's clock at the epoch again, so a wait measured against the
 // write's time grew with every reload and the preview stayed starting.
 func TestDemoPreviewWaitReadsNoClock(t *testing.T) {
-	h, _, f := previewDemo(t)
+	h, _, f, _ := previewDemo(t)
 	change := offeringChange(t, f.cur.Load(), "payments-webhooks", "cache")
 	var plan struct {
 		IntentDigest string `json:"intentDigest"`
@@ -255,5 +284,16 @@ func TestDemoPreviewWaitReadsNoClock(t *testing.T) {
 	d.Replaying(true)
 	if !d.isReplaying() || !(&demoFolder{replaying: d.isReplaying}).replayed() || (&demoFolder{}).replayed() {
 		t.Fatal("replaying not read")
+	}
+}
+
+// TestDemoPreviewMembersOncePerCluster (audit r3 W07): an extend republishes
+// the preview, so two revisions report its environment; the tab joins its
+// cluster once, and no source id repeats ("Duplicate source id").
+func TestDemoPreviewMembersOncePerCluster(t *testing.T) {
+	r := fleet.RawProvisioning{Name: fleet.EnvironmentUse, Environment: "preview-afcfc110", Cluster: &evidence.ProducedCluster{UID: previewClusterUID("preview-afcfc110")}}
+	got := demoPreviewMembers([]fleet.RawProvisioning{r, r}, nil)
+	if len(got) != 1 {
+		t.Fatalf("members = %d, want 1", len(got))
 	}
 }

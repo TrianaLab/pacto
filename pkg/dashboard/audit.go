@@ -3,12 +3,17 @@ package dashboard
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
+	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -60,9 +65,10 @@ type AuditFilterParams struct {
 	Object      []string `query:"object" doc:"Services or blocks (io.pacto.object), comma-separated"`
 	Verdict     []string `query:"verdict" doc:"Signature verdicts, comma-separated: verified, unsigned, invalid, untrusted, unknown or dangling for referrers whose subject is gone"`
 	Environment []string `query:"environment" doc:"Environments (io.pacto.environment), comma-separated: the events about them, such as a Stage decision into one"`
+	Did         []string `query:"did" enum:"approved,decided,deleted,deployed,froze,promoted,published,rejected,signed,unfroze" doc:"Verbs, comma-separated: the events a person asks about as who did them (who approved), each verb the actions its writers record (auditlog.Verbs)"`
 	Since       string   `query:"since" doc:"RFC 3339 time, inclusive"`
 	Until       string   `query:"until" doc:"RFC 3339 time, exclusive"`
-	Match       string   `query:"match" doc:"A digest, or name@version, the events contain"`
+	Match       string   `query:"match" doc:"Text the events contain in their digest, run id, name@version, environment, actor, action or object"`
 	Scope       string   `query:"scope" enum:"me,teams,fleet" doc:"Narrows the events to the services of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet), as every scoped page reads Showing; a scope that cannot be resolved keeps the whole fleet"`
 	Teams       string   `query:"teams" doc:"With scope=teams: comma-separated canonical owner keys the reader chose; never reported as membership"`
 }
@@ -109,7 +115,10 @@ type auditVerifyOutput struct {
 
 func (in AuditFilterParams) filter() (auditlog.Filter, error) {
 	f := auditlog.Filter{Registries: in.Registry, Repositories: in.Repository, Kinds: in.Kind, Actions: in.Action, Actors: in.Actor,
-		Objects: in.Object, Verdicts: in.Verdict, Environments: in.Environment, Match: in.Match}
+		Objects: in.Object, Verdicts: in.Verdict, Environments: in.Environment, Verbs: in.Did, Match: in.Match}
+	if err := auditlog.CheckVerbs(in.Did); err != nil {
+		return f, huma.Error422UnprocessableEntity(err.Error())
+	}
 	var err error
 	if in.Since != "" {
 		if f.Since, err = time.Parse(time.RFC3339, in.Since); err != nil {
@@ -160,9 +169,11 @@ func serviceNames(q *fleet.Query) map[string]bool {
 // auditScope narrows f to the services the Showing filter's scope holds
 // (unified audit round 1, U37: the Audit log reads the one scope every page
 // reads): with no scope, no fleet or a scope that cannot be resolved, f is
-// left as it is. An object the fleet holds as no service (a block, settings,
-// a service retired since) belongs to no team the snapshot can name, so it
-// stays, as Metrics keeps the records that name no service.
+// left as it is. R9-01 (RC12, fact audit.events): a scope keeps the events of
+// its services only, the very set a team's or domain's Audit section counts
+// (auditScopeWithin), so the Audit log under "payments" and the payments page
+// say one number. The platform's own objects (gates, placements, settings,
+// sources) belong to no team: the whole-fleet log (no scope) holds them.
 func (s *Server) auditScope(ctx context.Context, in AuditFilterParams, f *auditlog.Filter) error {
 	if in.Scope == "" || s.opts.Fleet == nil {
 		return nil
@@ -175,31 +186,114 @@ func (s *Server) auditScope(ctx context.Context, in AuditFilterParams, f *auditl
 	if err != nil || aud == nil {
 		return err
 	}
-	keep, names, other := view.AudienceHas(aud), map[string]bool{}, map[string]bool{}
-	for k, sv := range view.SnapshotForSerialization().Services {
-		if keep(k) {
-			names[sv.Name] = true
-		} else {
-			other[sv.Name] = true
-		}
-	}
-	f.Within = func(o string) bool { return names[o] || !other[o] }
+	f.Within = auditScopeWithin(view, view.AudienceHas(aud))
 	return nil
 }
 
-func (s *Server) getAudit(ctx context.Context, in *auditInput) (*auditOutput, error) {
+// auditScopeWithin is the one rule for which events a scope holds: those
+// whose object is a service keep keeps. A golden path's template is no
+// service of the team (the team page leaves it out too): its events are the
+// golden path's.
+func auditScopeWithin(view *fleet.Query, keep func(fleet.ServiceKey) bool) func(string) bool {
+	names := map[string]bool{}
+	for k, sv := range view.SnapshotForSerialization().Services {
+		if keep(k) && !sv.Template {
+			names[sv.Name] = true
+		}
+	}
+	return func(o string) bool { return names[o] }
+}
+
+// auditRead is the filter and the visibility every Audit log read takes from
+// its filters: the page, its export and its figures (auditEvents) read the
+// events of one answer.
+func (s *Server) auditRead(ctx context.Context, in AuditFilterParams) (auditlog.Filter, func(string) bool, error) {
 	f, err := in.filter()
 	if err != nil {
-		return nil, err
+		return f, nil, err
 	}
-	if err := s.auditScope(ctx, in.AuditFilterParams, &f); err != nil {
+	if err := s.auditScope(ctx, in, &f); err != nil {
+		return f, nil, err
+	}
+	visible, err := s.auditVisible(ctx)
+	return f, visible, err
+}
+
+// auditEvents is every event the filters select (GET /api/audit's query
+// string, as the page sends it), each by its id and its kind of action, and
+// whether a registry they read answered: the rows of the facts audit.events
+// and audit.group (Live.AuditEvents). Filters the log does not take are a
+// refusal.
+func (s *Server) auditEvents(ctx context.Context, filters string) ([]facts.AuditEvent, bool, error) {
+	in, err := auditParams(filters)
+	if err != nil {
+		return nil, false, err
+	}
+	f, visible, err := s.auditRead(ctx, in)
+	if err != nil {
+		var he huma.StatusError
+		if errors.As(err, &he) && he.GetStatus() == http.StatusUnprocessableEntity {
+			return nil, false, &facts.Error{Msg: err.Error()}
+		}
+		return nil, false, err
+	}
+	events, p := s.opts.Audit.Every(f, visible)
+	out := make([]facts.AuditEvent, len(events))
+	for i, e := range events {
+		out[i] = facts.AuditEvent{ID: e.Registry + "/" + e.Repository + "@" + e.Digest, Group: auditlog.Group(e.Action)}
+	}
+	return out, auditKnown(p.Registries, in.Registry), nil
+}
+
+// auditKnown says whether the registries named (every one when none is) hold
+// one that was read in full: a log whose every registry is unknown counts
+// nothing it can say, so its figures are unknown, never 0.
+func auditKnown(regs []auditlog.RegistryState, named []string) bool {
+	matched := false
+	for _, r := range regs {
+		if len(named) == 0 || slices.Contains(named, r.Registry) {
+			if r.State == auditlog.RegistryRead {
+				return true
+			}
+			matched = true
+		}
+	}
+	return !matched
+}
+
+// auditKeys are the query keys auditParams reads, each a comma-separated list
+// but the times, the search and the scope.
+var auditKeys = []string{"registry", "repository", "kind", "action", "actor", "object", "verdict", "environment", "did", "since", "until", "match", "scope", "teams"}
+
+// auditParams reads filters as GET /api/audit reads its query.
+func auditParams(filters string) (AuditFilterParams, error) {
+	v, err := url.ParseQuery(filters)
+	if err != nil {
+		return AuditFilterParams{}, &facts.Error{Msg: "the Audit log's filters are not a query string: " + err.Error()}
+	}
+	for k := range v {
+		if !slices.Contains(auditKeys, k) {
+			return AuditFilterParams{}, &facts.Error{Msg: "the Audit log takes no filter " + k + ": use " + strings.Join(auditKeys, ", ")}
+		}
+	}
+	list := func(k string) []string {
+		var out []string
+		for _, x := range v[k] {
+			out = append(out, strings.Split(x, ",")...)
+		}
+		return slices.DeleteFunc(out, func(x string) bool { return x == "" })
+	}
+	return AuditFilterParams{Registry: list("registry"), Repository: list("repository"), Kind: list("kind"), Action: list("action"), Actor: list("actor"),
+		Object: list("object"), Verdict: list("verdict"), Environment: list("environment"), Did: list("did"), Since: v.Get("since"), Until: v.Get("until"),
+		Match: v.Get("match"), Scope: v.Get("scope"), Teams: v.Get("teams")}, nil
+}
+
+func (s *Server) getAudit(ctx context.Context, in *auditInput) (*auditOutput, error) {
+	f, visible, err := s.auditRead(ctx, in.AuditFilterParams)
+	if err != nil {
 		return nil, err
 	}
 	f.Limit, f.Cursor = in.Limit, in.Cursor
-	visible, err := s.auditVisible(ctx)
-	if err != nil {
-		return nil, err
-	}
 	p, err := s.opts.Audit.Read(f, visible)
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
@@ -208,14 +302,7 @@ func (s *Server) getAudit(ctx context.Context, in *auditInput) (*auditOutput, er
 }
 
 func (s *Server) exportAudit(ctx context.Context, in *auditExportInput) (*auditExportOutput, error) {
-	f, err := in.filter()
-	if err != nil {
-		return nil, err
-	}
-	if err := s.auditScope(ctx, in.AuditFilterParams, &f); err != nil {
-		return nil, err
-	}
-	visible, err := s.auditVisible(ctx)
+	f, visible, err := s.auditRead(ctx, in.AuditFilterParams)
 	if err != nil {
 		return nil, err
 	}

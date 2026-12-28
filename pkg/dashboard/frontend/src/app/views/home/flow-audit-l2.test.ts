@@ -12,7 +12,8 @@ describe('flow audit L2: Home lead', () => {
     const app = document.createElement('div'); app.id = 'app'; app.setAttribute('aria-busy', 'true'); document.body.append(app);
     const t = document.createElement('div'); document.body.append(t);
     const c = mount(RenderOvLead, { target: t }); flushSync();
-    expect(t.querySelector('[data-found-link]')?.getAttribute('href')).toBe('#/?show=all&lens=inferred');
+    const found = new URLSearchParams(t.querySelector('[data-found-link]')?.getAttribute('href')?.split('?')[1]);
+    expect([found.get('show'), found.get('lens')]).toEqual(['all', 'inferred']);
     unmount(c);
     app.removeAttribute('aria-busy');
     await vi.advanceTimersByTimeAsync(500);

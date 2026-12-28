@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The platform steps of batch 5: what a provision Operation ends in, the
@@ -35,7 +37,7 @@ import (
 // Save takes the Operation's name; the action's cluster runs it on that
 // cluster.
 //
-//	provisioned: {namespace: NS, stage: S, contract: REF, refused: HostNotAllowed, text: held by}
+//	provisioned: {namespace: NS, stage: S, contract: REF, refused: HostHeld, text: held by}
 type provisionedStep struct {
 	Namespace string `yaml:"namespace"`
 	Stage     string `yaml:"stage,omitempty"`
@@ -343,7 +345,7 @@ func (c *catalogShareStep) copied(ctx context.Context, r *Runner, s *scope) erro
 			return fail("the copy leaves %s/%s with the tags %s", got.Stdout, org, e.repo(), want)
 		}
 	}
-	r.printf("  PASS: every row of the starter catalog is copied into %s: %d entries\n", org, len(entries))
+	r.printf("  PASS: every row of the starter catalog is copied into %s: %s\n", org, words.Count(len(entries), "entry", "entries"))
 	return nil
 }
 

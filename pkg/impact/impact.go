@@ -299,7 +299,7 @@ type Result struct {
 	// bounded to MaxRegressionEvidence.
 	Regression []RegressionEvidence `json:"regression,omitempty"`
 	// Hidden counts the consumers this viewer may not see. They are never named.
-	Hidden int `json:"hidden,omitempty" doc:"How many consumers this viewer may not see; they are never named"`
+	Hidden int `json:"hidden" doc:"How many consumers this viewer may not see; they are never named"`
 	// Providers are the service keys of the visible providers of an offering
 	// event's offering; empty on any other answer.
 	Providers []string `json:"providers,omitempty" doc:"The service keys of the services that provide the offering of an offering event"`
@@ -524,7 +524,7 @@ func (r *Result) gate() (string, string) {
 	}
 	inferred, accepted := r.inferredOnlyConsumers(), r.acceptedConsumers()
 	if known := len(r.Consumers) - inferred - len(accepted); known > 0 {
-		n := strconv.Itoa(known) + " consumers depend"
+		n := words.Count(known, "consumer", "consumers") + " depend"
 		if known == 1 {
 			n = "1 consumer depends"
 		}
@@ -578,7 +578,7 @@ func inferredNote(n int, lead string) string {
 		return lead + "1 service may depend on it, named only by its inferred record, so Pacto cannot check its compatibility: " +
 			"declare the dependency with a compatibility range in that service's pacto.yaml"
 	}
-	return lead + strconv.Itoa(n) + " services may depend on it, named only by their inferred records, so Pacto cannot check their compatibility: " +
+	return lead + words.Count(n, "service", "services") + " may depend on it, named only by their inferred records, so Pacto cannot check their compatibility: " +
 		"declare each dependency with a compatibility range in those services' pacto.yaml"
 }
 
@@ -844,13 +844,16 @@ func (r *Result) noteUnchecked(snap *fleet.FleetSnapshot) {
 		// inferred contracts, which are externals, never services.
 		read = "Pacto read from the index "
 		for _, svc := range snap.Services {
-			if slices.Contains(svc.Sources, src.ID) {
+			// services counted as services: an offering, a canonical
+			// interface or adapter and a golden path are blocks, never a
+			// service of the count (unified audit R13-36)
+			if slices.Contains(svc.Sources, src.ID) && svc.Canonical == "" && !svc.Template && svc.Offering == "" {
 				n++
 			}
 		}
 	}
 	r.markIndexPartial(LimitationConsumerIndexUnchecked, read+strconv.Itoa(n)+" "+words.Plural(n, "service", "services")+
-		"; without a target snapshot Pacto cannot tell whether a consumer is missing from it")
+		"; without a target snapshot Pacto cannot tell whether a consumer is missing from it: pass one with pacto impact <old> <new> --target-snapshot oci://<registry>/pacto-targets:cluster-<uid>, the snapshot each cluster's operator publishes")
 }
 
 // indexSource is the first source of snap that read an organization index,
@@ -976,10 +979,41 @@ func Analyze(ctx context.Context, old, new *contract.Contract, oldFS, newFS fs.F
 			Message: "service.name is inferred from " + opts.NameInferredFrom + "; declare it so Pacto can find its consumers",
 		})
 	}
+	res.dedupeConsumers()
 	res.boundEnvelope()
 	res.Gate, res.GateReason = res.gate()
 	res.tally()
 	return res
+}
+
+// dedupeConsumers folds every row of one consumer (a service in a domain)
+// into its first, whichever path listed it again (a contracted consumer
+// also seen calling uncontracted, an event's consumer reached twice): the
+// worst verdict, every relationship and the evidence of each, so impact
+// never lists one consumer twice (unified audit R12-36).
+func (r *Result) dedupeConsumers() {
+	at := map[[2]string]int{}
+	out := r.Consumers[:0]
+	for _, c := range r.Consumers {
+		k := [2]string{c.Service, c.Domain}
+		i, seen := at[k]
+		if !seen {
+			at[k] = len(out)
+			out = append(out, c)
+			continue
+		}
+		e := &out[i]
+		for _, v := range c.Via {
+			if !slices.Contains(e.Via, v) {
+				e.Via = append(e.Via, v)
+			}
+		}
+		e.Evidence = boundEvidence(append(e.Evidence, c.Evidence...))
+		if verdictRank(c.CompatibilityVerdict) > verdictRank(e.CompatibilityVerdict) {
+			e.CompatibilityVerdict = c.CompatibilityVerdict
+		}
+	}
+	r.Consumers = out
 }
 
 func analyze(ctx context.Context, old, new *contract.Contract, oldFS, newFS fs.FS, snap *fleet.FleetSnapshot, opts Options) *Result {

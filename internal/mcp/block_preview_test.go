@@ -53,9 +53,13 @@ const routeContract = "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1
 func TestAppURL(t *testing.T) {
 	cert := "pactoVersion: \"2.6\"\nservice: {name: orders, version: 1.0.0}\nconfigurations:\n  - {name: tls, ref: oci://r/certificate:1.0.0, values: {host: postgresql, issuer: internal-ca}}\n" + routeContract[strings.Index(routeContract, "  - {name: web"):]
 	for decl, want := range map[string]string{routeContract: "http://orders.example.com/", cert: "http://orders.example.com/", "pactoVersion: \"2.6\"\nservice: {name: a, version: 1.0.0}\n": "", "": "", "{: [": ""} {
-		if got := appURL(block.Plan{Declarations: []byte(decl)}); got != want {
+		if got := appURL(block.Plan{Declarations: []byte(decl)}, ""); got != want {
 			t.Errorf("%q: %q", decl, got)
 		}
+	}
+	// audit r3 W07 (RC17): the preview's own address, the one the dashboard's Open app opens
+	if got := appURL(block.Plan{Declarations: []byte(routeContract)}, "preview-ab12"); got != "http://preview-ab12.orders.example.com/" {
+		t.Errorf("preview address %q", got)
 	}
 }
 
@@ -403,5 +407,27 @@ func TestAcceptAnswerNextReadsAsSentences(t *testing.T) {
 	next, _ := ans["next"].(string)
 	if regexp.MustCompile(`; [A-Z]`).MatchString(next) || !strings.Contains(next, "signed as them. "+block.RuleDeliver) {
 		t.Fatalf("%q", next)
+	}
+}
+
+// TestBlockPreviewUnsignedKeepsNoDraft: a preview refused because the
+// server holds no signer an agent may use stores no pending draft, so its
+// "nothing was written" is true (unified audit R12-13).
+func TestBlockPreviewUnsignedKeepsNoDraft(t *testing.T) {
+	st := draftStore(t, func(*http.Request) bool { return false })
+	pl := &previewPlanner{pubErr: refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "nothing was published")}
+	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl}})
+	plans := &blockPlans{plans: map[string]block.Plan{}}
+	plans.put("local", block.Plan{Kind: block.KindService, Name: "orders", IntentDigest: "sha256:orders",
+		Change: block.Change{Kind: block.KindService, Name: "orders", Edit: &block.Edit{Set: map[string]any{"summary": "s"}}}})
+	server := newBareServer("test", mcpsdk.ServerOptions{})
+	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, view: previewView(t), Pending: st}, plans)
+	s := catalogSession(t, server)
+	res := blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana", "preview": map[string]any{}})
+	if r := structuredRefusal(t, res); r == nil || r.Code != refusal.SignerUnavailable || !strings.Contains(r.Message, "nothing was written") {
+		t.Fatalf("%+v", r)
+	}
+	if ds, err := st.List(t.Context()); err != nil || len(ds) != 0 {
+		t.Fatalf("a refused preview kept a draft: %+v %v", ds, err)
 	}
 }

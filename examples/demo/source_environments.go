@@ -123,16 +123,15 @@ func demoPreviewMember(src *EmbedSource, preview, vcluster fleet.RawRevision) fl
 	at := demoNow().Add(-3 * time.Minute)
 	cl := &fleet.Cluster{ID: demoPreviewClusterUID, Name: "vc-" + demoPreviewEnv, NameSource: fleet.ClusterNameFromApproval,
 		ProducedBy: &fleet.EnvironmentRef{Name: demoPreviewEnv, Offering: vcluster.Bundle.Contract.Service.Offering, Revision: vcluster.Digest}}
-	target := func(scope, service, digest string) fleet.RawTarget {
-		return fleet.RawTarget{Scope: scope, Kind: "Deployment", Name: service, Service: service, Digest: digest,
-			Compliance: fleet.StatusCompliant, Coverage: &fleet.Coverage{Evaluated: 5, Required: 5}, EvidenceAt: &at, ReconciledAt: &at,
-			Labels: map[string]string{fleet.TargetEnvironmentLabel: demoPreviewEnv, "app.kubernetes.io/name": service}}
+	target := func(scope, service, digest string, c *contract.Contract) fleet.RawTarget {
+		return judged(fleet.RawTarget{Scope: scope, Kind: "Deployment", Name: service, Service: service, Digest: digest, ReconciledAt: &at,
+			Labels: map[string]string{fleet.TargetEnvironmentLabel: demoPreviewEnv, "app.kubernetes.io/name": service}}, c, at)
 	}
 	st := &fleet.SourceState{Status: fleet.SourceAvailable, Ref: demoTargetsRepository + "@sha256:" + vcluster.Digest[len("sha256:"):],
 		Signer: "member:" + cl.Name, Cluster: cl, LastSuccessfulSync: &at}
 	return fleet.NewMemorySource("targets-"+demoPreviewClusterUID, fleet.SourceKindTargetSnapshot, &fleet.Collection{Cluster: cl, State: st,
-		Targets: []fleet.RawTarget{target("pr-482-checkout", "checkout-web", preview.Digest),
-			target("pr-482-catalog", "catalog-service", demoDigest(src, "catalog-service", "1.3.0"))}})
+		Targets: []fleet.RawTarget{target("pr-482-checkout", "checkout-web", preview.Digest, preview.Bundle.Contract),
+			target("pr-482-catalog", "catalog-service", demoDigest(src, "catalog-service", "1.3.0"), bundleContract(src, "catalog-service", "1.3.0"))}})
 }
 
 // demoProviderConfigs is what the hub's operator read of the ProviderConfigs
@@ -168,9 +167,6 @@ func (d *demoDelivery) heldEnvironmentDelete() {
 	spec.Reason = p.Provision.Changes[0].Action + " environment " + demoRetiredEnv + ": " + p.Provision.Changes[0].Reason
 	spec.IntentDigest = delivery.IntentDigest(spec, delivery.StageSpec{})
 	p.IntentDigest = spec.IntentDigest
-	at := stamp(d.clock())
-	o := &delivery.OperationObject{Metadata: delivery.ObjectMeta{Namespace: demoDeliveryNamespace, Name: demoRetiredEnv + "-provision-7f3c1",
-		UID: "op-env-" + demoRetiredEnv, CreationTimestamp: at, Labels: map[string]string{delivery.EnvironmentOperationLabel: demoRetiredEnv}}, Spec: spec}
-	o.Status.Plan, o.Status.Verdicts, o.Status.Times.Admitted, o.Status.Phase, o.Status.Question = &p, p.Verdicts, at, delivery.PhaseHeld, p.Question
-	d.ops = append(d.ops, o)
+	d.admit(nil, spec, p, delivery.ObjectMeta{Namespace: demoDeliveryNamespace, Name: demoRetiredEnv + "-provision-7f3c1",
+		UID: "op-env-" + demoRetiredEnv, Labels: map[string]string{delivery.EnvironmentOperationLabel: demoRetiredEnv}}, d.clock())
 }

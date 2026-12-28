@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
@@ -870,6 +871,12 @@ func TestBlockConnectionRoute(t *testing.T) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 	getJSON(t, base+"/api/block/connection", http.StatusUnprocessableEntity, nil)
+	// R15-fields: each certificate on the claim answers the one TLS record (pkg/prereq TLSOf); a malformed one is left out
+	got = fleet.OfferingConnection{}
+	getJSON(t, base+"/api/block/connection?offering=postgresql&configuration=orders-db&certificates=pg-cert:pg.acme.io,bad,:x", http.StatusOK, &got)
+	if !reflect.DeepEqual(got.TLS, []prereq.TLS{prereq.TLSOf("pg-cert", "pg.acme.io", "orders-db", "postgresql")}) || got.TLS[0].Variables[0].Name != "ORDERS_DB_SSLROOTCERT" {
+		t.Fatalf("tls: %+v", got.TLS)
+	}
 }
 
 // TestBlockConnectionRouteNamesTheSecret (B2/C2): with the service and its
@@ -891,6 +898,7 @@ func TestBlockConnectionRouteNamesTheSecret(t *testing.T) {
 	}
 	for i := range want.Keys {
 		want.Keys[i].Env = delivery.EnvName("database", want.Keys[i].Key)
+		want.Keys[i].Example = prereq.Example(want.Keys[i].Key, "postgresql", "database")
 	}
 	for name, domain := range map[string]string{svc.Name: svc.Domain, "brand-new": ""} {
 		var got fleet.OfferingConnection
@@ -933,5 +941,25 @@ func TestBlockGetNamesNeedsAndServes(t *testing.T) {
 	p := block.Plan{Kind: block.KindService, Parts: map[string][]string{"lgtm": {"backups", "grafana-db"}}, Slots: []block.EmptySlot{{Configuration: "lgtm", Path: "storage", Needs: "bucket"}}}
 	if v := planView(p, ""); len(v.Parts["lgtm"]) != 2 || len(v.Slots) != 1 || v.Slots[0].Needs != "bucket" {
 		t.Fatalf("%+v %+v", v.Parts, v.Slots)
+	}
+}
+
+// digestlessWriter plans with no intent digest and no refusal.
+type digestlessWriter struct{ *fakeBlockWriter }
+
+func (d digestlessWriter) Plan(r *http.Request, w *DeclareWorkload, c block.Change) (block.Plan, string, error) {
+	p, t, err := d.fakeBlockWriter.Plan(r, w, c)
+	p.IntentDigest = ""
+	return p, t, err
+}
+
+// TestBlockPlanWithoutDigestIsRefused (R15-fields): a plan publish cannot
+// take always carries its refusal, so a page never words why it did not plan.
+func TestBlockPlanWithoutDigestIsRefused(t *testing.T) {
+	base := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: digestlessWriter{&fakeBlockWriter{}}})
+	var e struct{ Code, Message string }
+	postJSON(t, base+"/api/block/plan", BlockChangeInput{Kind: "ladder", Name: "platform-map"}, http.StatusUnprocessableEntity, &e)
+	if e.Code != string(refusal.Unplannable) || !strings.Contains(e.Message, "no intent digest") {
+		t.Fatalf("%+v", e)
 	}
 }

@@ -37,11 +37,14 @@ const COPY = () => {
   for (const r of roots) for (const i of r.querySelectorAll<HTMLInputElement>('input:not([type]), input[type=text]')) { const l = (i.labels?.[0]?.querySelector('span') ?? i.labels?.[0])?.textContent?.trim() ?? i.getAttribute('aria-label') ?? ''; if (vis(i) && !i.dataset.entityPick && /^(owner( team| \(team\))?|team|cluster|environment|service( that declares it)?|offering)$/i.test(l)) free.push(l); }
   return { text: parts.join(' \u2063 '), prose: prose.join(' \u2063 '), heads, hrefs, free, at: location.hash.split('?')[0] || '#/' };
 };
+// R12-08 (RC88): an effect that writes what it reads loops until Svelte stops it (effect_update_depth_exceeded). That is never
+// an expected failure: no allow-console annotation and no known-defects.yaml row lets it pass, at any console level
+const DEPTH = /effect_update_depth_exceeded/;
 export const test = base.extend<{ guard: void }>({
   guard: [async ({ page }, use) => {
     const errs: string[] = [];
     page.on('pageerror', (e) => errs.push('pageerror: ' + e.message.slice(0, 200)));
-    page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text().slice(0, 200)); });
+    page.on('console', (m) => { if (m.type() === 'error' || DEPTH.test(m.text())) errs.push('console: ' + m.text().slice(0, 200)); });
     await use();
     const open: string[] = [];
     // copy lint where the journey ends: each hit is keyed "<hash path> lint:<rule>" and known-defects.yaml lint: names the
@@ -56,7 +59,7 @@ export const test = base.extend<{ guard: void }>({
     }
     // a test that breaks the page on purpose names the error it causes (annotation allow-console: <regex>)
     const allow = test.info().annotations.filter((a) => a.type === 'allow-console').map((a) => new RegExp(a.description || '^$'));
-    for (const e of new Set(errs)) { if (allow.some((r) => r.test(e))) continue; const k = (KD.console || []).find((c) => new RegExp(c.match).test(e)); if (k) test.info().annotations.push({ type: 'expected-failure', description: `${k.defect}: ${e}` }); else open.push(e); }
+    for (const e of new Set(errs)) { if (DEPTH.test(e)) { open.push(e); continue; } if (allow.some((r) => r.test(e))) continue; const k = (KD.console || []).find((c) => new RegExp(c.match).test(e)); if (k) test.info().annotations.push({ type: 'expected-failure', description: `${k.defect}: ${e}` }); else open.push(e); }
     expect(open, 'no page error, no console error and no copy-lint hit (copy-lint.mjs)').toEqual([]);
   }, { auto: true }],
 });
@@ -75,6 +78,9 @@ export async function settled(page: Page) {
   // the demo draws its heading before its engine boots (boot.js sets __pactoServe once it answers; a live dashboard runs no
   // boot.js): a heading alone is not a settled page
   await page.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; const w = window as unknown as { __pactoServe?: unknown; __pactoReady?: unknown }; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof w.__pactoServe === 'function' || w.__pactoReady === undefined); }, null, { timeout: 60_000, polling: 100 });
+  // a page draws its heading before its reads land: every part still reading says so (kit/Waiting, data-waiting), so a
+  // settled page is one with no part reading. A read past its bound stays as it is: the test's own checks judge that page.
+  await page.waitForFunction(() => !document.querySelector('main .view.on [data-waiting]'), null, { timeout: 20_000, polling: 100 }).catch(() => {});
 }
 // nodeAt(page, name): where the fleet view draws name, in page pixels, once it does: the map lays out a frame or more
 // after the view settles, so a first read can find no node yet

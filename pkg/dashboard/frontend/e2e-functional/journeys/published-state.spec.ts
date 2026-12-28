@@ -28,7 +28,7 @@ async function publishOffering(page: Page, offering: string) {
 
 test.describe('UC-SERVICE-BUILD', () => {
   test.skip(LIVE, 'the journeys publish into the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.removeItem('pacto-canvas-draft')); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k))); });
 
   test('[UC-SERVICE-BUILD] happy: a database published from the builder reaches Data, Uses, the header, the Audit log and Changes; the next review starts from it', async ({ page }) => {
     await open(page, `#/build/service/${SVC}?env=test`);
@@ -88,14 +88,13 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('#dl-moving, #lm-host').filter({ hasText: `${SVC} ${to}` }).first(), 'Delivery shows it on its way').toBeVisible({ timeout: 20_000 });
     await go(page, `#/services/${SVC}`);
     for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-rung="${env}"]`), `${env} runs it`).toContainText(`v${to}`, { timeout: 45_000 });
-    await go(page, `#/services/${SVC}/changes`);
-    await expect(view(page).locator('[data-ver="running"]'), 'Changes reads it as what runs').toContainText(to);
+    // V07: the one versions list sits on the service's Overview
+    await expect(view(page).locator('[data-ver="running"]'), 'the versions list reads it as what runs').toContainText(to);
 
     // B1: a reload starts a new engine; the browser replays the publish into it
     await page.reload();
     await settled(page);
-    await expect(view(page).locator('[data-ver="running"], [data-ver="next"]').first(), 'Changes after the reload').toContainText(to, { timeout: 30_000 });
-    await go(page, `#/services/${SVC}`);
+    await expect(view(page).locator('[data-ver="running"], [data-ver="next"]').first(), 'the versions list after the reload').toContainText(to, { timeout: 30_000 });
     await expect(view(page).locator('[data-svc-box="cache"], #svc-infra').first(), 'the cache after the reload').toContainText('cache', { timeout: 30_000 });
     for (const env of ['test', 'prod']) await expect(view(page).locator(`[data-rung="${env}"]`), `${env} runs it after the reload`).toContainText(`v${to}`, { timeout: 45_000 });
     await go(page, `#/audit?q=${SVC}`);
@@ -157,7 +156,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await page.locator('#sq').fill(name);
     const hit = page.locator(`#search [role=option][data-h="#/services/${name}"]`);
     await expect(hit, 'search finds it').toBeVisible({ timeout: 10_000 });
-    await expect(hit, 'marked as no target reporting it yet (cold test 14 C10)').toContainText('no target reports it yet');
+    await expect(hit, 'marked as no target reporting it yet (cold test 14 C10)').toContainText('no target reports where it runs yet');
     await expect.poll(payments, { message: 'Home counts it with team payments\' services' }).toBe(before + 1);
   });
 });

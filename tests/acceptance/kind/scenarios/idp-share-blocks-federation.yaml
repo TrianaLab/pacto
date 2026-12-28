@@ -426,8 +426,32 @@ steps:
           check:
             run: [curl, -s, -o, /dev/null, --max-time, "5", --cacert, "${KEYS}/fed-ca.crt", "https://localhost:${LOCAL_FRONT_PORT}/"]
             because: tlsfront answers on https://localhost:${LOCAL_FRONT_PORT}
-      - write: {path: "${WORK}/trust-sources.yaml", content: "sources:\n  allowedHosts: [localhost]\n"}
-      - pacto: [block, publish, source/fed-child, --registry, "${REG_HOST}/acme", --trust-file, "${WORK}/trust-sources.yaml", --sign-key, "${KEYS}/fed.key",
+      # The parent's installation advertises fed.key as a publisher of
+      # sources and localhost in sources.allowedHosts (blocks.publishers and
+      # sources, added to the values the parent runs with), the
+      # organization's publishing identity once read from the cluster: any
+      # other key names no person and only drafts (unified audit R12-13),
+      # and a trust file or a detection file the caller writes never raises
+      # a key (sec-c SEC-C3-AGENT-01, SEC-C3-AGENT-04).
+      - run: [helm, get, values, pacto-operator, -n, "${NS}", -o, json]
+        save: PARENT_VALUES
+      - run: [jq, -n, --argjson, v, "${PARENT_VALUES}", --rawfile, k, "${KEYS}/fed.pub",
+          '{blocks: {publishers: (($$v.blocks.publishers // []) + [{key: $$k, kinds: ["source"]}])}, sources: {allowedHosts: (($$v.sources.allowedHosts // []) + ["localhost"])}}']
+        save: PARENT_SOURCES
+      - write: {path: "${WORK}/parent-sources.yaml", content: "${PARENT_SOURCES}"}
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values, -f, "${WORK}/parent-sources.yaml", --wait, --timeout, 300s]
+        because: helm upgrade trusting fed.key for sources on localhost rolls out
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=180s]
+        because: the parent's operator is Ready after the sources upgrade
+      - run: [sed, -n, 2p, "${KEYS}/fed.pub"]
+        save: FED_PUB_LINE
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, -n, "${NS}", get, configmap, pacto-operator-detected, -o, 'jsonpath={.data.detected\.json}']
+            expect: {contains: ["${FED_PUB_LINE}"]}
+            because: the parent's detection advertises fed.key as a publisher
+      - pacto: [block, publish, source/fed-child, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/pacto-operator-detected", --sign-key, "${KEYS}/fed.key",
           --rekor-url=, -o, json, --values-json, '{"type":"pacto-installation","url":"https://localhost:${LOCAL_FRONT_PORT}","token":{"secretKeyRef":{"name":"fed-child-token","key":"token"}}}']
         because: the parent publishes the pacto-installation source fed-child
       # The parent reads a source only when its installation trusts who

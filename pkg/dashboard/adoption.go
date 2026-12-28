@@ -44,7 +44,7 @@ func (s *Server) registerAdoptionOperations(api huma.API) {
 }
 
 func (s *Server) adoptions(ctx context.Context, in *adoptionsInput) (*adoptionsOutput, error) {
-	l := &delivery.AdoptionList{Adoptions: []delivery.AdoptionRow{}, AsOf: time.Now().UTC().Format(time.RFC3339),
+	l := &delivery.AdoptionList{Adoptions: []delivery.AdoptionRow{}, AsOf: s.now().UTC().Format(time.RFC3339),
 		Completeness: "unknown", Reason: "this dashboard reads no cluster, so it cannot tell which objects declare a step"}
 	if s.opts.Adoptions != nil {
 		var err error

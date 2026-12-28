@@ -17,7 +17,7 @@ test.describe('UC-VERSION-HISTORY', () => {
 test.describe('UC-ADD-CLUSTER', () => {
   test.skip(LIVE, 'the found and pending clusters are the browser demo’s');
   test('[UC-ADD-CLUSTER] edge: U42 every command is complete and each cluster is listed once', async ({ page }) => {
-    for (const h of ['#/sources/add-cluster', '#/sources/add-cluster?how=found&cl=ap-dev']) {
+    for (const h of ['#/sources/add-cluster', '#/sources/add-cluster?cl=ap-dev']) {
       await open(page, h);
       for (const t of await view(page).locator('pre.code').allTextContents()) expect(t, 'no <placeholder> in a command').not.toMatch(/<[a-z][\w-]*>/i);
       const found = await view(page).locator('#ac-a ~ ul li .t1').allTextContents();
@@ -34,7 +34,9 @@ test.describe('UC-METRICS', () => {
     await expect(view(page).locator('#m-cfr .l')).toHaveText('Change failure rate');
     await expect(view(page).locator('#m-cfr .v')).toHaveText(/%|No data in this window|Unknown/);
     await open(page, '#/stages/payments-reconciler/prod');
-    await expect(view(page).locator('.met-strip [data-metric="leadTime"]')).toContainText('deployed');
+    // round 3 W09: the Stage strip names its promotions with a frequency and its typical lead time
+    await expect(view(page).locator('.met-strip [data-metric="promotions"]')).toContainText('a week');
+    await expect(view(page).locator('.met-strip [data-metric="leadTime"]')).toContainText(/typical lead time/);
   });
 });
 

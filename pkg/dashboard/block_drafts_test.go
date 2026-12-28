@@ -14,6 +14,9 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -63,7 +66,7 @@ func draftHost(t *testing.T) (string, *fakeDrafts, *fakeBlockWriter, Options) {
 		"seen@x": {ResolvedRef: "oci://reg.io/acme/seen@sha256:d"}}})
 	st := &fakeDrafts{pending: []blockdraft.Draft{draftOn("3", "seen"), draftOn("2", "hidden"), draftOn("1", "seen")}, closed: map[string]blockdraft.Closed{}}
 	w := &fakeBlockWriter{}
-	o := Options{Fleet: fleetOf(q), Auth: viewerAuth(false, AuthState{SignedIn: true, User: "ana"}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w, Drafts: st,
+	o := Options{Fleet: fleetOf(q), Auth: viewerAuth(false, AuthState{SignedIn: true, User: "ana", Groups: []string{"payments"}}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w, Drafts: st,
 		View: func(_ context.Context, q *fleet.Query) (*fleet.Query, error) { return q, nil }}
 	return serveOptions(t, o), st, w, o
 }
@@ -227,6 +230,12 @@ func TestBlockDraftAskEdges(t *testing.T) {
 	agent := o
 	agent.Auth = viewerAuth(false, AuthState{SignedIn: true, User: "system:serviceaccount:pacto:pay-agent"})
 	expect(t, ask(agent, seen, http.StatusOK).ActorClass == "agent", "a service account asks as an agent")
+	// SEC-C2-AGENT-03: an OIDC agent in the installation's configured agentGroups asks as an agent, not a person
+	oidc := o
+	oidc.Auth = viewerAuth(false, AuthState{SignedIn: true, User: "bot@acme.io", Groups: []string{"ai-agents"}})
+	f := &fakeDelivery{policy: &delivery.ClassPolicy{AgentGroups: []string{"ai-agents"}}}
+	oidc.Delivery = func(*http.Request) (DeliveryAPI, error) { return f, nil }
+	expect(t, ask(oidc, seen, http.StatusOK).ActorClass == "agent", "a configured agent group asks as an agent")
 	broken := o
 	broken.View = func(context.Context, *fleet.Query) (*fleet.Query, error) { return nil, errors.New("view down") }
 	ask(broken, seen, http.StatusServiceUnavailable)
@@ -510,4 +519,172 @@ func (echoPlanner) Plan(_ context.Context, c block.Change) (block.Plan, error) {
 	doc := map[string]any{"edit": set} // a mapping, so a review diffs it field by field
 	out, _ := yaml.Marshal(doc)
 	return block.Plan{Kind: c.Kind, Name: c.Name, Change: c, IntentDigest: "sha256:ask", Declarations: out}, nil
+}
+
+// unreadBase is a registry whose heads read and whose revisions do not.
+type unreadBase struct{ *testBlocks }
+
+func (unreadBase) Resolve(context.Context, block.Ref) (block.Block, error) {
+	return block.Block{}, errors.New("registry down")
+}
+
+// TestBlockDraftAskPlanUnreadBase: an ask's preview whose published
+// revision does not read is refused NotPublished, never shown as a create.
+func TestBlockDraftAskPlanUnreadBase(t *testing.T) {
+	_, _, _, o := draftHost(t)
+	reg := unreadBase{&testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/seen", Digest: "sha256:1"}, Kind: block.KindService, Name: "seen"}}}}
+	o.Drafts, o.BlockRegistry = &replaceDrafts{joinDrafts: joinDrafts{fakeDrafts: fakeDrafts{closed: map[string]blockdraft.Closed{}}}}, "reg.io/acme"
+	o.Blocks = block.NewKernel(block.Options{Registry: reg, Planners: map[block.Kind]block.Planner{block.KindService: echoPlanner{}}})
+	var bad map[string]any
+	postJSON(t, serveOptions(t, o)+"/api/block/drafts/ask/plan", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.summary": "x"}}, http.StatusUnprocessableEntity, &bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "cannot read the published revision this change edits"), "%v", bad)
+}
+
+// TestWholeDocumentDraftDiffsItsBase: audit r3 W02 (RC46). A draft of a
+// whole document (the platform map) diffs against the published document,
+// so a draft that adds an environment says so rather than "changes nothing";
+// a document never published diffs as new, field by field.
+func TestWholeDocumentDraftDiffsItsBase(t *testing.T) {
+	reg := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/platform-map", Digest: "sha256:1"}, Kind: block.KindLadder, Name: "platform-map",
+		Files: map[string][]byte{"ladder.yaml": []byte("environments:\n- name: test\n")}}}}
+	s := &Server{opts: Options{Blocks: block.NewKernel(block.Options{Registry: reg})}}
+	c := block.Change{Kind: block.KindLadder, Name: "platform-map"}
+	out := BlockPlan{Declarations: "environments:\n- name: test\n- name: staging2\n"}
+	expect(t, s.planBase(t.Context(), c, block.Plan{Kind: block.KindLadder, Name: "platform-map"}, &out) == nil, "planBase refused")
+	expect(t, out.Base == "environments:\n- name: test\n" && len(out.Changes) > 0, "base %q changes %+v", out.Base, out.Changes)
+	none := BlockPlan{Declarations: "a: 1\n"}
+	expect(t, s.planBase(t.Context(), block.Change{Kind: block.KindPolicy, Name: "gone"}, block.Plan{Kind: block.KindPolicy}, &none) == nil && none.Base == "" &&
+		slices.Equal(none.Changes, []block.FieldChange{{Key: "a", To: "1"}}), "new doc %+v", none)
+	// a delete says what it removes on its own, so it reads no base
+	del := BlockPlan{Declarations: "environments:\n- name: test\n"}
+	expect(t, s.planBase(t.Context(), block.Change{Kind: block.KindLadder, Name: "platform-map", Action: block.ActionDelete}, block.Plan{Kind: block.KindLadder, Name: "platform-map"}, &del) == nil &&
+		del.Base == "" && del.Changes == nil, "a delete read a base: %+v", del)
+	empty := &Server{}
+	expect(t, empty.wholeBase(t.Context(), block.KindLadder, "x") == "", "no kernel reads a base")
+	reg.err = errors.New("down")
+	expect(t, s.wholeBase(t.Context(), block.KindLadder, "platform-map") == "", "a failed listing reads a base")
+}
+
+// TestBlockDraftOwner: every pending draft names the team that owns what it
+// changes, the one owner each Review and publish and Withdraw asks the
+// permission check of: platform for every kind but service (a Stage, an
+// adoption, an environment offering and a cluster member included, whatever
+// owner the change names), else the owner a service's change names, else a
+// service's team as the published fleet reads it (serviceOwners), else nobody.
+func TestBlockDraftOwner(t *testing.T) {
+	for _, k := range []block.Kind{block.KindOffering, block.KindGoldenPath, block.KindEnvironmentOffering, block.KindSettings, block.KindPolicy,
+		block.KindAgentAccess, block.KindAdoption, block.KindLadder, block.KindSource, block.KindProducer, block.KindClusterMember, block.KindCatalog,
+		block.KindPlacement, block.KindInterface, block.KindAdapter, block.KindStage} {
+		expect(t, draftOwner(block.Change{Kind: k}, k) == "platform", "%s owner = %q", k, draftOwner(block.Change{Kind: k}, k))
+	}
+	expect(t, draftOwner(block.Change{Kind: block.KindService}, block.KindService) == "", "a service's owner is read from the fleet")
+	expect(t, draftOwner(block.Change{Kind: block.KindService, Owner: "team-web"}, block.KindService) == "web", "a service's named owner wins")
+	expect(t, draftOwner(block.Change{Kind: block.KindOffering, Owner: "team-storage"}, block.KindOffering) == "platform", "a platform object's named owner runs it, the platform publishes it")
+	_, st, _, o := draftHost(t)
+	o.Fleet, o.View = ownedFleet(t), nil
+	st.pending = []blockdraft.Draft{draftOn("1", "payments"), draftOn("2", "unknown-svc"),
+		{ID: "3", Kind: block.KindStage, Name: "payments-prod", IntentDigest: "sha256:i", Author: "agent", ActorClass: "agent", Change: block.Change{Kind: block.KindStage, Name: "payments-prod"}}}
+	var l BlockDraftList
+	getJSON(t, serveOptions(t, o)+"/api/block/drafts", http.StatusOK, &l)
+	owners := map[string]string{}
+	for _, d := range l.Drafts {
+		owners[d.ID] = d.Owner
+	}
+	expect(t, owners["1"] == "payments" && owners["2"] == "" && owners["3"] == "platform", "owners = %v", owners)
+}
+
+// TestBlockDraftTeamRule (SEC-C2-MEMBER-01, SEC-C2-MEMBER-02): the server
+// applies the one rule to drafts on a team-payments service. A view-only
+// person and another team's member cannot withdraw its pending draft,
+// which stays pending; its author and a payments member can. A view-only
+// person cannot ask, and another team's ask that names owner team-x is
+// listed under the real owner.
+func TestBlockDraftTeamRule(t *testing.T) {
+	st := &askDrafts{fakeDrafts: fakeDrafts{pending: []blockdraft.Draft{draftOn("1", "payments")}, closed: map[string]blockdraft.Closed{}}}
+	as := func(user string, groups ...string) string {
+		return serveOptions(t, Options{Fleet: ownedFleet(t), Auth: viewerAuth(false, AuthState{SignedIn: true, User: user, Groups: groups}), Drafts: st,
+			Blocks: block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: askPlanner{}}})})
+	}
+	viewer, other, member, author := as("vic"), as("olga", "orders"), as("pat", "payments"), as("agent")
+	for _, base := range []string{viewer, other} {
+		postJSON(t, base+"/api/block/drafts/withdraw", BlockDraftWithdrawInput{ID: "1"}, http.StatusForbidden, nil)
+	}
+	expect(t, len(st.pending) == 1 && len(st.closed) == 0, "a draft was withdrawn by a caller outside team-payments: %+v", st.closed)
+	postJSON(t, author+"/api/block/drafts/withdraw", BlockDraftWithdrawInput{ID: "1"}, http.StatusOK, nil)
+	st.pending = []blockdraft.Draft{draftOn("2", "payments")}
+	postJSON(t, member+"/api/block/drafts/withdraw", BlockDraftWithdrawInput{ID: "2"}, http.StatusOK, nil)
+	edit := BlockChangeInput{Kind: "service", Name: "payments", Registry: "reg.io/acme", Edit: map[string]any{"service.lifecycle.deprecated": "2026-12-11"}}
+	postJSON(t, viewer+"/api/block/drafts/ask", edit, http.StatusForbidden, nil)
+	expect(t, len(st.put) == 0, "a view-only person stored an ask: %+v", st.put)
+	edit.Owner = "team-x"
+	postJSON(t, other+"/api/block/drafts/ask", edit, http.StatusOK, nil)
+	st.pending = st.put
+	var page BlockDraftList
+	getJSON(t, other+"/api/block/drafts", http.StatusOK, &page)
+	expect(t, len(page.Drafts) == 1 && page.Drafts[0].Owner == "payments", "an ask naming team-x is listed under %+v", page.Drafts)
+}
+
+// TestDraftMovedNote (R15-fields): a plan of a draft made on a version that
+// is no longer the newest published one notes DraftMoved, served with the
+// plan; a draft on the newest, one naming no base, a plan that read no
+// published revision and an unreadable base note nothing.
+func TestDraftMovedNote(t *testing.T) {
+	reg := &testBlocks{blocks: []block.Block{{Ref: block.Ref{Repo: "reg.io/acme/seen", Digest: "sha256:1"}, Kind: block.KindService, Name: "seen", Version: "1.3.0"}}}
+	s := NewServer(Options{UI: testUI(), Blocks: block.NewKernel(block.Options{Registry: reg})})
+	p := block.Plan{Kind: block.KindService, Name: "seen", BaseDigest: "sha256:1", Change: block.Change{Kind: block.KindService, Name: "seen", Registry: "reg.io/acme"}}
+	n := s.draftMoved(t.Context(), "1.2.0", p)
+	if len(n) != 1 || n[0].Code != refusal.DraftMoved || n[0].Path != "base" || !strings.Contains(n[0].Message, "made on 1.2.0 and 1.3.0 was published since") {
+		t.Fatalf("%+v", n)
+	}
+	gone := p
+	gone.BaseDigest = "sha256:9"
+	for _, c := range []struct {
+		base string
+		p    block.Plan
+	}{{"1.3.0", p}, {"", p}, {"1.2.0", block.Plan{Kind: block.KindService}}, {"1.2.0", gone}} {
+		if n := s.draftMoved(t.Context(), c.base, c.p); n != nil {
+			t.Errorf("%q %+v: %+v", c.base, c.p, n)
+		}
+	}
+}
+
+// TestContractNamedPersonIsNoTeamMember (sec-c SEC-C3-AGENT-03,
+// SEC-C3-MEMBER-01): a contract naming a person DRI or email contact of a
+// team is metadata its author writes, so mallory, on team orders, who
+// publishes her own service evil naming team-payments with herself as DRI
+// (and is a payments contact elsewhere), gets no payments right: withdrawing
+// a payments draft answers 403 and person.may answers not allowed, while
+// /api/me still lists team payments with that why.
+func TestContractNamedPersonIsNoTeamMember(t *testing.T) {
+	b := func(name string, o contract.Owner) *contract.Bundle {
+		return &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.0", Service: contract.Service{Name: name, Version: "1.0.0", Owner: o}}}
+	}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("local", "local", &fleet.Collection{
+		Revisions: []fleet.RawRevision{{Bundle: b("payments", contract.Owner{Team: "team-payments"})},
+			{Bundle: b("evil", contract.Owner{Team: "team-payments", DRI: "mallory"})},
+			{Bundle: b("billing", contract.Owner{Team: "team-billing", Contacts: []contract.OwnerContact{{Type: "email", Value: "mallory@example.com"}}})}},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	st := &askDrafts{fakeDrafts: fakeDrafts{pending: []blockdraft.Draft{draftOn("1", "payments"), draftOn("2", "billing")}, closed: map[string]blockdraft.Closed{}}}
+	base := serveOptions(t, Options{Fleet: fleetOf(q), Auth: viewerAuth(false, AuthState{SignedIn: true, User: "mallory", Email: "mallory@example.com", Groups: []string{"orders"}}), Drafts: st,
+		Blocks: block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: askPlanner{}}})})
+	var me MeAnswer
+	getJSON(t, base+"/api/me", http.StatusOK, &me)
+	var why []string
+	for _, tm := range me.Teams {
+		why = append(why, tm.Label+":"+strings.Join(tm.Why, "+"))
+	}
+	expect(t, slices.Contains(why, "payments:"+fleet.WhyContractDRI) && slices.Contains(why, "billing:"+fleet.WhyContractContact), "/api/me teams %v", why)
+	for _, id := range []string{"1", "2"} {
+		postJSON(t, base+"/api/block/drafts/withdraw", BlockDraftWithdrawInput{ID: id}, http.StatusForbidden, nil)
+	}
+	expect(t, len(st.closed) == 0, "a contract-named person withdrew a team's draft: %+v", st.closed)
+	for _, team := range []string{"payments", "billing"} {
+		var a facts.Answer
+		getJSON(t, base+"/api/facts?keys=person.may&object="+team+"|remove", http.StatusOK, &a)
+		expect(t, len(a.Facts) == 1 && len(a.Facts[0].Rows) == 1 && strings.Contains(a.Facts[0].Rows[0], "allowed=false"), "person.may %s = %+v", team, a.Facts)
+	}
 }

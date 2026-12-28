@@ -59,8 +59,9 @@ func checkFoldProjection(t *testing.T, q *Query) {
 			t.Errorf("projected edge = %+v", e)
 		}
 	}
-	if !hasLimitation(q.Overview().Meta.Limitations, LimitationExternalCap) || q.Overview().Summary.Externals != 205 {
-		t.Error("the overview counts every identity and says it folds")
+	// the population the fact services.external counts is the folded list (other egress one row), and the overview says it folds
+	if n := externalCount(q); !hasLimitation(q.Overview().Meta.Limitations, LimitationExternalCap) || n != MaxExternalNodes {
+		t.Errorf("the externals filter answers %d outside systems, the list %d, and the overview must say it folds", n, MaxExternalNodes)
 	}
 	snap := q.Snapshot()
 	if len(snap.Externals) != 205 || hasLimitation(snap.Limitations, LimitationExternalCap) {
@@ -444,10 +445,16 @@ func TestNeighborhoodFocusExternal(t *testing.T) {
 }
 
 func TestOverviewCountsExternals(t *testing.T) {
-	ov := externalsFleet(t).Overview().Summary
-	if ov.Externals != 2 || ov.HiddenExternals != 0 {
-		t.Fatalf("overview = %d/%d", ov.Externals, ov.HiddenExternals)
+	q := externalsFleet(t)
+	if n, ov := externalCount(q), q.Overview().Summary; n != 2 || ov.HiddenExternals != 0 {
+		t.Fatalf("externals = %d, hidden %d", n, ov.HiddenExternals)
 	}
+}
+
+// externalCount is the population the fact services.external counts over the fleet.
+func externalCount(q *Query) int {
+	keys, _ := q.EntityKeys(ExternalsFilter)
+	return len(keys)
 }
 
 func TestExplainExternalWordsTheJoin(t *testing.T) {

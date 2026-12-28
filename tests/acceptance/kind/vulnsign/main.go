@@ -47,6 +47,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // tb is the testing.TB testutil.New asks for, outside a test: a fatal error
@@ -129,8 +130,8 @@ func run(ctx context.Context, ss *testutil.Sigstore, r request, out io.Writer) e
 	if err := exception(ctx, ss, r, repo, b.Contract, now); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "%s deploys %s@%s, scanned with %s; %d digests signed as %s; %s's exception written to %s\n",
-		r.bundle, r.image, imgDigest, r.cve, len(signed), r.subject, r.email, r.exception)
+	_, err = fmt.Fprintf(out, "%s deploys %s@%s, scanned with %s; %s signed as %s; %s's exception written to %s\n",
+		r.bundle, r.image, imgDigest, r.cve, words.Count(len(signed), "digest", "digests"), r.subject, r.email, r.exception)
 	return err
 }
 

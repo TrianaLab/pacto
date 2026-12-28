@@ -7,7 +7,7 @@
   import Station from '../../kit/Station.svelte';
   import Pv from '../../kit/Pv.svelte';
   import { asOfText } from '../../kit/kit.ts';
-  import type { ContributedModel } from '../../data/api/entity.ts';
+  import type { ContributedModel } from '../../data/shell/entity.ts';
   let { m }: { m: ContributedModel } = $props();
   const tip = $derived(`Producer ${m.producer}, ref ${m.ref}${m.keyId ? ', key ' + m.keyId : ''}${m.asOf ? ', recorded ' + asOfText(m.asOf) : ''}`);
 </script>

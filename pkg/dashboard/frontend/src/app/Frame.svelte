@@ -2,34 +2,46 @@
   // The shell; frame.test.ts holds its markup, character for character apart from Svelte syntax, to frame.fixture.html. The frame's own behaviour (the
   // grouped sidebar, the User menu, theme, sidebar collapse, the phone drawer, the keyboard shortcuts, the dialog focus trap) lives here. Figures arrive
   // as props from the data layer; a figure it cannot answer is left out.
+  import { personHref } from './data/shell/identity.ts';
   import { tick, type Snippet } from 'svelte';
   import { hostPeople } from './data/approvalRule.ts';
   import { setTheme } from '../lib/theme.ts';
   import { bootParam } from './data/bootParam.ts';
-  import { LEVEL_SAID } from './data/frame.svelte.ts';
-  import Waiting from './kit/Waiting.svelte';
+  import { sharedMode, frame } from './data/frame.svelte.ts';
+  import { wordOf as levelSaid } from './data/states.ts';
+  import Waiting, { booting } from './kit/Waiting.svelte';
+  import { humanText } from './kit/human.ts';
+  // R14-33: the platform's command key (⌘ K on Apple devices, Ctrl K elsewhere)
+  import { modKey, isApple } from './kit/words.ts';
   import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
-  import { leaveAsk, foldsNav } from './router.ts';
+  import { leaveAsk } from './router.ts';
+  import { builderHref, builderNavPath, isBuilderHash } from './kit/doors.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
-  import GlossaryDialog from './GlossaryDialog.svelte';
+  // the dialogs load when they open, each through the one chunk read (kit/Chunk.svelte), so a file that does not arrive says so
+  const LAZY = { help: () => import('./ShortcutsDialog.svelte'), connect: () => import('./ConnectDialog.svelte'), agents: () => import('./AgentsDialog.svelte'), code: () => import('./CodeDialog.svelte'), act: () => import('./kit/ActionConfirm.svelte'), signin: () => import('./SignInDialog.svelte'), glossary: () => import('./GlossaryDialog.svelte') };
+  import Chunk from './kit/Chunk.svelte';
+  import FactFig from './kit/FactFig.svelte';
+  import type { FactKnown } from './data/fact.svelte.ts';
   import PromptDialog from './PromptDialog.svelte';
   import ToastAct from './kit/ToastAct.svelte';
+  import Act from './kit/Act.svelte';
   import UpdBar from './UpdBar.svelte';
   import { typingIn } from '../lib/live.svelte.ts';
-  import { api } from '../lib/api.ts';
-  import { session, hostSignsIn, signIn, actor, viewOnly } from '../lib/session.svelte.ts';
+  import { signOut as endSession } from './data/shell/session.ts';
+  import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
   import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
+  import { wantOf, may, canAct, ownWant, MINE, viewOnlyFor } from './kit/acting.ts';
+  import { doorHref } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
-  import { agtFor, pageSpec, promptOf } from './kit/prompts.ts';
 
   type Props = {
     version?: string;
     // undefined while the session has not answered: the top bar shows a neutral placeholder, never Menu or ? (cold test 5 M9)
     user?: { email: string; name: string } | null;
     level?: string;
-    attention?: number | null;
+    attention?: FactKnown | null;
     // the scope the attention count is for, in words ('the payments team')
     attLabel?: string;
     // what the count's last change added and removed, in words (cold test 16 C14), on the badge's title and its label
@@ -42,22 +54,35 @@
   };
   let {
     version = '', user, level = '', attention = null, attLabel = '', attChange = '', sources = null, overview = false,
-    agents = () => ({ tools: agtFor(pathOf().split('/').filter(Boolean)), page: promptOf(pageSpec()) }), home, children,
+    agents = () => (P ? { tools: P.agtFor(pathOf().split('/').filter(Boolean)), page: P.promptOf(P.pageSpec()) } : { tools: [] }), home, children,
   }: Props = $props();
+  // the agent prompts load after the first paint (the first-load budget, TestFirstLoadBudget), before anyone can ask for one
+  let P: typeof import('./kit/prompts.ts') | null = null;
+  const loadPrompts = () => import('./kit/prompts.ts').then((m) => (P = m));
+  $effect(() => { void loadPrompts(); });
 
-  let path = $state(pathOf());
+  // R5-39: the sidebar reads the one address state every page reads (nav.hash), never a copy that lags behind it, so the
+  // section marked is the page loading, never Home while another route loads
+  const path = $derived((void nav.hash, pathOf()));
   // an agent's session: the Acting as badge stays in the top bar and no control a person alone may use is enabled
   const agent = $derived(actor().agent);
+  // R14-01 (RC85): who is signed in while it reads says Loading once; once Pacto stopped answering (frame.unreachable) and
+  // this tab never read a person, the menu is the plain Menu, never a skeleton that waits for ever
+  const who = $derived(user === undefined && frame.unreachable ? null : user);
   $effect(() => { if (agent) return installAgentGuard(document.body); });
   // R18-34: the new-service builder is the New service door's page, not Build's: its sidebar item is the one marked
-  const current = $derived(overview ? 'home' : /^\/?build\/service\/?$/.test(path) ? 'new-service' : navKey(path));
+  // audit r3 W33 (RC25): a door that names its origin (from=offerings) keeps that section marked, so the builder opened from
+  // Offerings never marks New service
+  const current = $derived(!path.split('/').filter(Boolean).length ? 'home' : (/^\/?build\/(service|new)\/?$/.test(path) || isBuilderHash(location.hash)) ? (void path, ((o) => (o ? navKey(o) : 'new-service'))(builderNavPath(location.hash))) : navKey(path));
   // the sidebar marks the section a page sits in (cold test 2, M8): page on the section's own page, true on a page inside
   // it (a service under Home, a Stage under Delivery), drawn apart so Home never reads as the page you are on
-  const atRoot = $derived(overview || (() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current) || current === 'new-service'; })());
+  const atRoot = $derived((() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current) || current === 'new-service'; })());
+  // R10-14 (RC02): the New service door's one permission result (a create on the reader's own team's objects)
+  const newSvc = $derived((void session.data, void session.loaded, canAct(MINE, 'fleetCreateServiceAccept', 'a new service')));
   const cur = (k: string) => (current !== k ? undefined : atRoot ? 'page' : 'true');
 
   // Theme (ui.svelte.ts themeOf, flow audit M1): the person's choice, else the system's setting, followed live until
-  // they pick; public/theme.js applied the same rule before first paint.
+  // they pick; public/host.js applied the same rule before first paint.
   const os = matchMedia?.('(prefers-color-scheme: dark)');
   let theme = $state(themeOf(localStorage.getItem(THEME_KEY), bootParam('theme'), document.documentElement.dataset.theme === 'dark'));
   $effect(() => setTheme(theme));
@@ -77,11 +102,9 @@
   // Sidebar collapses to icons: remembered, collapsed by default below 1180px, "[" toggles it.
   const navPref = () => { const s = localStorage.getItem('pacto-nav'); return s ? s === 'c' : innerWidth < 1180; };
   let navC = $state(navPref());
-  // the builder is the whole page: below FOLD_W (router.ts foldsNav) it folds the sidebar to icons so the drawing keeps its width (cold test 6,
-  // C12); leaving it restores the person's own choice. "[" still toggles it while editing.
-  // V44 R18-34: New service (#/build/service) keeps the sidebar as the person left it, so the door they opened stays in view
-  // and marked; only editing an existing service folds it
-  $effect(() => { navC = foldsNav(nav.hash, innerWidth) ? true : navPref(); });
+  // R10-35 (RC74): the sidebar folds only on the person's own toggle ("[" or its button), on every page the builder
+  // included: opening a page never collapses it without asking, and their choice is the one session state every route reads
+  $effect(() => { void nav.hash; navC = navPref(); });
   function setNavC(c: boolean) {
     navC = c;
     localStorage.setItem('pacto-nav', c ? 'c' : 'e');
@@ -102,18 +125,34 @@
   // one that fits on the bar stays there, clear of the builder's drawing (cold test 5 C8). Measured in the band each time
   // its words change; one that wraps in the band first takes the search's place too, for as long as it shows, so a narrow
   // window keeps it on the bar instead of over the page
-  let toastEl = $state<HTMLElement>(), tall = $state(false), toastTop = $state(''), toastWide = $state('');
+  let toastEl = $state<HTMLElement>(), tall = $state(false), toastTop = $state(''), toastWide = $state(''), toastAlt = $state(''), toastClamp = $state(false), toastBar = $state(false), placing = $state(false); // placing: it stands nowhere until its place is chosen, so it never flashes over a control
+  // whether an enabled control outside the toast and the top bar lies under the toast's box
+  // (bar: the top bar's own controls count too: a toast in the bar's band never lies over its search, a badge or the menu,
+  // RC39 from W31)
+  const covers = (t: HTMLElement, bar = false) => { const r = t.getBoundingClientRect(); return [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea, summary, [role=button], [role=tab]')].some((x) => { if (t.contains(x) || (!bar && x.closest('header.topbar')) || x.closest('[inert]') || (x as HTMLButtonElement).disabled) return false; const b = x.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.left < r.right - 2 && b.right > r.left + 2 && b.top < r.bottom - 2 && b.bottom > r.top + 2; }); };
   $effect(() => {
     void ui.toast; void ui.act; void band; const el = toastEl, t = topEl;
     if (!el || !t || !toastOn) return;
-    tall = false; toastTop = ''; toastWide = '';
+    tall = false; toastTop = ''; toastWide = ''; toastClamp = false; toastBar = false; placing = true;
     // one line (about 50 px) fits the 56 px bar when centred in it, so its foot never crosses the bar's edge onto the page
     // below; a second line does not fit and stands below the bar
     void tick().then(async () => {
       let room = t.offsetHeight - el.offsetHeight;
       if (room < 0 && searchL) { toastWide = `--toast-l: ${searchL}px`; await tick(); room = t.offsetHeight - el.offsetHeight; }
-      tall = room < 0; if (tall) toastWide = '';
+      // still taller than the bar: its words take one line there (the whole sentence in its title; the page says it too)
+      // before it would stand over the page, where it covers what the reader presses
+      if (room < 0) { toastClamp = true; await tick(); room = t.offsetHeight - el.offsetHeight; }
+      tall = room < 0 || covers(el, true); if (tall) toastWide = '';
       toastTop = tall ? '' : `--toast-t: ${Math.floor(room / 2)}px`;
+      // a toast below the bar never stands over a control the reader could press (it swallowed the side panel's Ask for
+      // access): it tries the bottom left, then the top under the bar, and keeps the first place that covers none
+      toastAlt = ''; await tick();
+      // below the bar a toast would stand over the page, where controls come and go under it (a fold opened later): it takes
+      // the search's place on the bar instead, one line, as long as it shows; with no search on the bar (a phone) it tries
+      // the bottom left, then the top under the bar, and keeps the first place that covers no control
+      if ((below || tall) && searchL) { toastBar = true; toastWide = `--toast-l: ${searchL}px`; toastClamp = true; await tick(); toastTop = `--toast-t: ${Math.max(0, Math.floor((t.offsetHeight - el.offsetHeight) / 2))}px`; }
+      else if (below || tall) for (const alt of ['left', 'top']) { if (!covers(el)) break; toastAlt = alt; await tick(); }
+      placing = false;
     });
   });
   // a toast closes as soon as what it is about changes
@@ -121,10 +160,18 @@
   // the people a host that signs people in itself (the browser demo) offers to switch to: [id, name, who they are]
   // (the one people directory: the approvers a request names come from it too, data/approvalRule.ts). The menu shows
   // each one's role as a visible line (flow audit B7): the part of who they are before its first ';'
-  const people = hostPeople;
+  // R9-37 (RC74): the people and who the tab acts as are one session record, re-read whenever the menu opens and after
+  // the engine starts, recovers or switches person, so the menu never draws an empty Switch person over a list it has
+  let hostRead = $state(0);
+  $effect(() => {
+    const again = () => hostRead++;
+    for (const e of ['pacto:identity', 'pacto:recovered', 'pacto:refresh']) addEventListener(e, again);
+    return () => { for (const e of ['pacto:identity', 'pacto:recovered', 'pacto:refresh']) removeEventListener(e, again); };
+  });
+  const people = () => (void hostRead, void menuOpen, hostPeople());
   // the Data sources item names how many data sources did not answer, in its own label and its dot's title
   const srcDown = $derived(sources?.down ? `${sources.down === 1 ? 'one data source' : `${sources.down} data sources`} did not answer` : '');
-  const actingAs = () => (window as unknown as { __pactoAs?: string }).__pactoAs ?? '';
+  const actingAs = () => (void hostRead, void menuOpen, (window as unknown as { __pactoAs?: string }).__pactoAs ?? '');
   function setPerson(id: string) {
     menuOpen = false;
     const set = (window as unknown as { __pactoSetPersona?: (n: string, fresh: boolean) => Promise<string> }).__pactoSetPersona;
@@ -142,7 +189,7 @@
     window.addEventListener('pacto:signin', f);
     return () => window.removeEventListener('pacto:signin', f);
   });
-  const openAgents = () => { menuOpen = false; openDialog({ kind: 'agents', ...agents() }); };
+  const openAgents = async () => { menuOpen = false; if (!P) await loadPrompts(); openDialog({ kind: 'agents', ...agents() }); };
   const openGlossary = (term = '') => { menuOpen = false; openDialog({ kind: 'glossary', term }); };
   // #/?glossary=<term> (the old #/glossary lands there) opens the Glossary over the page (flow audit C12): the address
   // keeps ?glossary= while it is open, so it can be shared, and GlossaryDialog takes it out when it closes
@@ -162,6 +209,19 @@
     document.addEventListener('click', out, true);
     return () => document.removeEventListener('click', out, true);
   });
+  // R6-20 (RC32): every link to a Home lens, on every page and dialog whoever drew it, opens through the one door rule
+  // (kit/scope.ts doorHref): the lens keeps the reader's scope, so a Security link and the palette's Security land on the
+  // same page state. The link's own address is set before the browser follows it (a new tab gets it too).
+  $effect(() => {
+    const door = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.('a[href^="#/?"]') as HTMLAnchorElement | null;
+      const h = a?.getAttribute('href');
+      if (a && h && /[?&]lens=/.test(h)) { const to = doorHref(h); if (to !== h) a.setAttribute('href', to); }
+    };
+    document.addEventListener('click', door, true);
+    document.addEventListener('auxclick', door, true);
+    return () => { document.removeEventListener('click', door, true); document.removeEventListener('auxclick', door, true); };
+  });
   function onmenukey(e: KeyboardEvent) {
     const items = [...document.querySelectorAll<HTMLElement>('#user-menu [role=menuitem]')];
     const i = items.indexOf(document.activeElement as HTMLElement);
@@ -177,7 +237,6 @@
   // a switch of person (the browser demo's Switch person, at the foot of the phone's drawer) closes the drawer it was in
   $effect(() => { const close = () => { navOpen = false; }; window.addEventListener('pacto:identity', close); return () => window.removeEventListener('pacto:identity', close); });
   function onhash() {
-    path = pathOf();
     navOpen = false;
     menuOpen = false;
     // a link inside a panel navigates: the panel closes
@@ -192,6 +251,8 @@
   // learns a layer was dismissed, so it never takes the closing for an undo of what opened it
   function escaped(e: KeyboardEvent) { e.preventDefault(); e.stopImmediatePropagation(); window.dispatchEvent(new Event('pacto:layer-escaped')); }
   function onkeydown(e: KeyboardEvent) {
+    // R5-36 (RC66): the phone's navigation drawer is an overlay like any other: Escape closes it and focus returns to its toggle
+    if (navOpen && e.key === 'Escape') { escaped(e); navOpen = false; document.getElementById('menu-btn')?.focus(); return; }
     if (menuOpen && e.key === 'Escape') { escaped(e); menuOpen = false; document.getElementById('user-btn')?.focus(); return; }
     // the palette opened and has not drawn yet (its first open loads it): what is typed goes into its query, never to a page
     // shortcut behind it, and an Enter waits for its results (cold test 11 B1)
@@ -223,6 +284,10 @@
     if (e.key === 'Escape' && !(e.target as Element | null)?.closest?.('[aria-expanded="true"][aria-haspopup], [role=combobox][aria-expanded="true"]')) {
       const a = document.querySelector<HTMLAnchorElement>('.drawer header a');
       if (a) { location.hash = a.getAttribute('href') ?? '#/'; return; }
+      // a drawer that closes in place (ChangeFlow's Review and publish) closes through its own Close button: it once stayed
+      // open over the next dialog, since only a drawer whose open state is the address heard Escape (r13)
+      const b = document.querySelector<HTMLButtonElement>('.drawer header button[aria-label="Close"]');
+      if (b) { escaped(e); b.click(); return; }
     }
     if (typing(e)) return;
     if (e.key === '/') { e.preventDefault(); e.stopImmediatePropagation(); openSearch(); return; }
@@ -279,7 +344,7 @@
   async function signOut() {
     // a host that signs people in itself (the browser demo) switches who you are: there is no session to end
     if (hostSignsIn()) { signIn(location.hash); return; }
-    try { const next = await api.signOut(); if (/^https?:\/\//i.test(next)) location.assign(next); else location.reload(); }
+    try { const next = await endSession(); if (/^https?:\/\//i.test(next)) location.assign(next); else location.reload(); }
     catch (e) { toast(`Signing out failed: ${(e as Error)?.message || e}`); }
   }
 </script>
@@ -293,23 +358,26 @@
 <a class="skip" href="#main">Skip to content</a>
 <div id="shell-wrap" inert={ui.dialog != null || ui.palette || ui.drill}>
 <header class="topbar" bind:this={topEl}>
-  <button class="icon-btn menu-btn" id="menu-btn" aria-label="Open navigation" aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button class="icon-btn menu-btn" id="menu-btn" aria-label={navOpen ? 'Close navigation' : 'Open navigation'} aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>
-  <button class="top-search" id="top-search" type="button" title="Search or run a command (Ctrl K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>Ctrl K</kbd></button>
+  <button class="top-search" id="top-search" type="button" aria-label="Search or run a command… {modKey()} K" aria-keyshortcuts={isApple() ? 'Meta+K' : 'Control+K'} title="Search or run a command ({modKey()} K)" onclick={openSearch}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search or run a command…</span><kbd>{modKey()} K</kbd></button>
   <div class="top-r">
     <UpdBar />
     <button type="button" class="icon-btn" id="help-btn" aria-haspopup="dialog" aria-label="Help: the glossary and keyboard shortcuts" title="Help: the glossary and keyboard shortcuts" onclick={() => openGlossary()}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.7-2.5 2-2.5 3.5M12 17h.01"/></svg></button>
- {#if !agent && viewOnly() && user}<span class="pill" id="view-only" role="status" title="You can read every page. A person on the owning team makes each change: each page names them.">You have view-only access</span>{/if}
+ {#if !agent && viewOnlyFor(may({ owner: '\u0000', verb: 'edit' })) && user}<span class="pill" id="view-only" role="status" title="You can read every page. A person on the owning team makes each change: each page names them.">You have view-only access</span>{/if}
     {#if agent}<span class="pill w" id="acting-as" role="status" title={AGENTS_PROPOSE}>Acting as {actor().name} (agent)</span>{/if}
-    <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" aria-busy={user === undefined ? 'true' : undefined} aria-label={user === undefined ? 'Your menu: reading who you are' : undefined} title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}>{#if user === undefined}<i aria-hidden="true" class="who-sk"></i><span aria-hidden="true" class="who-sk"></span>{:else}<i aria-hidden="true">{#if user?.name}{user.name.slice(0, 1).toUpperCase()}{:else}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>{/if}</i><span>{user ? user.name : 'Menu'}</span>{/if}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <button class="who" id="user-btn" type="button" aria-haspopup="menu" aria-expanded={menuOpen} aria-controls="user-menu" aria-busy={who === undefined ? 'true' : undefined} aria-label={who === undefined ? 'Your menu: reading who you are' : user === undefined ? 'Your menu: Pacto could not read who you are' : user ? `Your menu: signed in as ${user.name}` : 'Your menu: nobody is signed in'} title={user ? `Signed in as ${user.email}` : 'Your menu'} onclick={() => (menuOpen = !menuOpen)}>{#if who === undefined}<i aria-hidden="true" class="who-sk"></i><span aria-hidden="true" data-who-loading>Loading…</span>{:else}<i aria-hidden="true" data-initial={user?.name ? user.name.slice(0, 1).toUpperCase() : undefined}>{#if !user?.name}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>{/if}</i><span>{user ? user.name : 'Menu'}</span>{/if}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     {#if menuOpen}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><div class="umenu" id="user-menu" role="menu" aria-label="Your menu" tabindex="-1" onkeydown={onmenukey}>
-      {#if user}<a role="menuitem" href="#/people/{encodeURIComponent(user.email)}" onclick={() => (menuOpen = false)}>Your profile <span class="more">{user.email}</span></a>{/if}
-      {#if people().length}<p class="umenu-h" id="um-sw">Switch person</p>{#each people() as [id, name, who] (id)}<button type="button" role="menuitem" data-person={id} aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => setPerson(id)}>{name}<span class="more um-role">{who}</span></button>{/each}
-      {:else if user && session.data?.mode === 'shared' && hostSignsIn()}<button type="button" role="menuitem" onclick={() => { menuOpen = false; signIn(location.hash); }}>Switch person</button>{/if}
-      <button type="button" role="menuitem" id="theme" onclick={toggleTheme}>Switch to {theme === 'light' ? 'dark' : 'light'} theme</button>
-      {#if level}<a role="menuitem" id="prof-level" href="#/settings?q=level" title="How much Pacto does: observe, govern or platform; change it in Settings" onclick={() => (menuOpen = false)}>Pacto mode: {level} <span class="more um-role">{LEVEL_SAID[level] ?? ''}</span></a>{/if}
-      <button type="button" role="menuitem" onclick={() => { menuOpen = false; openDialog({ kind: 'connect' }); }}>Connect an agent</button>
-      {#if user && session.data?.mode === 'shared' && !hostSignsIn()}<button type="button" role="menuitem" data-signout="1" onclick={() => { menuOpen = false; void signOut(); }}>Sign out</button>{/if}
+      <!-- maintainer finding 2026-12-24: one section per job, each under its label and a divider (kit.css .m-sec); a row is
+           a name over one short line that never wraps into the next row (the full line is the row's title) -->
+      {#if user}<div class="m-sec" role="group" aria-labelledby="um-me"><p class="m-h" id="um-me">Your profile</p><a role="menuitem" href={personHref(user.email)} onclick={() => (menuOpen = false)}><span class="m-t"><b>{user.name || user.email}</b>{' '}<span class="m-sub">{user.email}</span></span></a></div>{/if}
+      {#if people().length}<div class="m-sec" role="group" aria-labelledby="um-sw"><p class="m-h" id="um-sw">Switch person</p>{#each people() as [id, name, who] (id)}<button type="button" role="menuitem" data-person={id} aria-current={id === actingAs() ? 'true' : undefined} title={who} onclick={() => setPerson(id)}><span class="um-check" aria-hidden="true">{id === actingAs() ? '✓' : ''}</span><span class="m-t">{name}{' '}<span class="m-sub um-role">{who}</span></span></button>{/each}</div>
+      {:else if booting()}<div class="m-sec" role="group" aria-labelledby="um-sw"><p class="m-h" id="um-sw">Switch person</p><p class="more um-wait" role="status">The people appear once Pacto has started in your browser.</p></div>
+      {:else if user && sharedMode(session.data) && hostSignsIn()}<div class="m-sec" role="group" aria-labelledby="um-sw"><p class="m-h" id="um-sw">Switch person</p><button type="button" role="menuitem" onclick={() => { menuOpen = false; signIn(location.hash); }}>Switch person</button></div>{/if}
+      <div class="m-sec" role="group" aria-labelledby="um-th"><p class="m-h" id="um-th">Theme</p><button type="button" role="menuitem" id="theme" onclick={toggleTheme}>Switch to {theme === 'light' ? 'dark' : 'light'} theme</button></div>
+      {#if level}<div class="m-sec" role="group" aria-labelledby="um-lv"><p class="m-h" id="um-lv">Pacto mode</p><a role="menuitem" id="prof-level" href="#/settings?q=level" title={`${levelSaid('pacto.level', level) ?? ''}. Change it in Settings`} onclick={() => (menuOpen = false)}><span class="m-t">{level}{' '}<span class="m-sub um-role">{levelSaid('pacto.level', level) ?? ''}</span></span></a></div>{/if}
+      <div class="m-sec" role="group" aria-label="Agents and session"><button type="button" role="menuitem" onclick={() => { menuOpen = false; openDialog({ kind: 'connect' }); }}>Connect an agent</button>
+      {#if user && sharedMode(session.data) && !hostSignsIn()}<button type="button" role="menuitem" data-signout="1" onclick={() => { menuOpen = false; void signOut(); }}>Sign out</button>{/if}</div>
     </div>{/if}
   </div>
 </header>
@@ -318,11 +386,15 @@
   <nav class="side" id="side" aria-label="Dashboard">
     <button type="button" class="side-col side-top" id="nav-col" aria-controls="side" aria-expanded={!navC} title="{navC ? 'Expand' : 'Collapse'} the sidebar ( [ )" data-tip={navC ? 'Expand the sidebar' : ''} onclick={() => setNavC(!navC)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg><span class="nl">{navC ? 'Expand the sidebar' : 'Collapse'}</span></button>
     <div role="group" aria-labelledby="nav-g-work"><p class="side-h" id="nav-g-work">Your work</p>
-    <a data-tip="Home" href="#/" data-route="home" aria-label={attention != null ? `Home, ${attention} ${attention === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}${attChange ? `. Last change: ${attChange}` : ''}` : undefined} title={attention != null && attChange ? `${attention} to do. Last change: ${attChange}` : undefined} aria-current={cur('home')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention != null}{' '}<span class="count" id="nav-att" aria-hidden="true">{attention}</span>{/if}</a>
+    <a data-tip="Home" href="#/" data-route="home" aria-label={attention ? `Home, ${attention.total} ${attention.total === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}${attChange ? `. Last change: ${attChange}` : ''}` : undefined} title={attention && attChange ? `${attention.total} to do. Last change: ${attChange}` : undefined} aria-current={cur('home')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention}{' '}<span class="count" id="nav-att" aria-hidden="true" data-fig="todo.own" data-fig-scope="person" data-fig-value={attention.state === 'known' ? attention.total : undefined}><FactFig f={attention} bare /></span>{/if}</a>
     <a data-tip="Delivery" href="#/delivery" data-route="delivery" aria-current={cur('delivery')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg><span class="nl">Delivery</span></a>
     <a data-tip="Offerings" href="#/offerings" data-route="offerings" aria-current={cur('offerings')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span class="nl">Offerings</span></a>
     <!-- cold test 17 C13: a person starts a service from Your work, never only from Build under Platform; the same builder Build's New service opens -->
-    <a data-tip="New service" href="#/build/service" data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></a>
+    <!-- R10-14 (RC02): the door reads the one permission result: a view-only person, who can create nothing, is not sent to a
+         page that offers only to change what runs; the view-only pill above says who makes changes -->
+    <!-- R14-01 (RC85): a permission Pacto could not read (the engine failed or still starts) never refuses here: kit/Act lets
+         a door open its page, whose own Review and publish reads the answer -->
+    {#if !viewOnlyFor(newSvc)}<Act action={ownWant('request', 'a new service')} data-tip="New service" href={builderHref()} data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></Act>{/if}
     </div>
     <div role="group" aria-labelledby="nav-g-plat"><p class="side-h" id="nav-g-plat">Platform</p>
     <a data-tip="Build" href="#/build" data-route="build" aria-current={cur('build')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>
@@ -344,15 +416,15 @@
 </div>
 </div>
 <div id="dlg-root">{#if ui.dialog}{@const d = ui.dialog}
-  {#if d.kind === 'help'}{#await import('./ShortcutsDialog.svelte') then M}<M.default />{/await}
-  {:else if d.kind === 'connect'}{#await import('./ConnectDialog.svelte') then M}<M.default />{/await}
-  {:else if d.kind === 'glossary'}<GlossaryDialog term={d.term} />
-  {:else if d.kind === 'agents'}{#await import('./AgentsDialog.svelte') then M}<M.default tools={d.tools} page={d.page} />{/await}
+  {#if d.kind === 'help'}<Chunk load={LAZY.help}>{#snippet children(M)}<M.default />{/snippet}</Chunk>
+  {:else if d.kind === 'connect'}<Chunk load={LAZY.connect}>{#snippet children(M)}<M.default />{/snippet}</Chunk>
+  {:else if d.kind === 'glossary'}<Chunk load={LAZY.glossary}>{#snippet children(M)}<M.default term={d.term} />{/snippet}</Chunk>
+  {:else if d.kind === 'agents'}<Chunk load={LAZY.agents}>{#snippet children(M)}<M.default tools={d.tools} page={d.page} />{/snippet}</Chunk>
   {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
-  {:else if d.kind === 'code'}{#await import('./CodeDialog.svelte') then M}<M.default code={d.code} file={d.file ?? 0} />{/await}
-  {:else if d.kind === 'act'}{#await import('./kit/ActionConfirm.svelte') then M}<M.default id={d.id} plan={d.plan} />{/await}
-  {:else if d.kind === 'signin'}{#await import('./SignInDialog.svelte') then M}<M.default req={d.req} under={d.under} />{/await}
+  {:else if d.kind === 'code'}<Chunk load={LAZY.code}>{#snippet children(M)}<M.default code={d.code} file={d.file ?? 0} />{/snippet}</Chunk>
+  {:else if d.kind === 'act'}<Chunk load={LAZY.act}>{#snippet children(M)}<M.default id={d.id} plan={d.plan} action={wantOf(d.id, d.plan)} />{/snippet}</Chunk>
+  {:else if d.kind === 'signin'}<Chunk load={LAZY.signin}>{#snippet children(M)}<M.default req={d.req} under={d.under} />{/snippet}</Chunk>
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
-{/if}{#if ui.signin}{@const s = ui.signin}{#await import('./SignInDialog.svelte') then M}<M.default req={s.req} under={null} host={s.host} />{/await}{/if}</div><div id="search">{#if ui.palette}{#await Palette()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><Waiting say="Loading search…" /></div>{:then P}<P.default />{/await}{/if}</div>
-<div role="region" aria-label="Notifications"><div id="toast" bind:this={toastEl} hidden={!toastOn} data-below={(toastOn && (below || tall)) || undefined} style={toastOn ? [band, toastWide, toastTop].filter(Boolean).join('; ') : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{ui.toast}</a>{:else}{ui.toast}{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button><button type="button" class="btn sm" data-toast-close aria-label="Dismiss" title="Dismiss" onclick={clearToast}>×</button>{/if}{/if}</div></div>
+{/if}{#if ui.signin}{@const s = ui.signin}<Chunk load={LAZY.signin}>{#snippet children(M)}<M.default req={s.req} under={null} host={s.host} />{/snippet}</Chunk>{/if}</div><div id="search">{#if ui.palette}<Chunk load={Palette}>{#snippet pending()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><Waiting say="Loading search…" /></div>{/snippet}{#snippet children(P)}<P.default />{/snippet}</Chunk>{/if}</div>
+<div role="region" aria-label="Notifications"><div id="toast" bind:this={toastEl} hidden={!toastOn} data-below={(toastOn && (below || tall) && !toastBar) || undefined} data-alt={(toastOn && toastAlt) || undefined} data-clamp={(toastOn && toastClamp) || undefined} data-placing={(toastOn && placing) || undefined} title={toastOn && toastClamp ? ui.toast : undefined} style={toastOn ? [band, toastWide, toastTop].filter(Boolean).join('; ') : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{humanText(ui.toast)}</a>{:else}<span class="toast-t">{humanText(ui.toast)}</span>{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button><button type="button" class="btn sm" data-toast-close aria-label="Dismiss" title="Dismiss" onclick={clearToast}>×</button>{/if}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

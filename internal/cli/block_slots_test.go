@@ -15,8 +15,8 @@ import (
 func TestPrintSlotsNamesPartsAndTheFillingCall(t *testing.T) {
 	var w bytes.Buffer
 	printSlots(&w, block.Plan{Parts: map[string][]string{"lgtm": {"backups", "grafana-db"}}, Slots: []block.EmptySlot{
-		{Configuration: "lgtm", Path: "storage", Needs: "bucket", Next: &refusal.Next{AddConfigurationRefs: "bucket=oci://r/bucket@sha256:b", Set: "lgtm.storage=bucket"}},
-		{Configuration: "lgtm", Path: "database", Needs: "postgresql", Next: &refusal.Next{Set: "lgtm.database=db"}},
+		{Configuration: "lgtm", Path: "storage", Needs: "bucket", Next: &refusal.Call{AddConfigurationRefs: "bucket=oci://r/bucket@sha256:b", Set: "lgtm.storage=bucket"}},
+		{Configuration: "lgtm", Path: "database", Needs: "postgresql", Next: &refusal.Call{Set: "lgtm.database=db"}},
 		{Configuration: "lgtm", Path: "x", Needs: "y"},
 	}})
 	want := "parts of lgtm: backups, grafana-db\n" +

@@ -340,7 +340,14 @@ func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 		publish = publish.callsWhen(s, "pacto_block_publish", noCheckout)
 	}
 	publish.text += " " + deliver
-	return append(append(steps, publish, promoteStep(s).onlyWhen(notDeclared)), provisionSteps(s)...)
+	// past the published revision only when the person asked for a running
+	// change, as the description and the no-checkout branch say (unified
+	// audit R12-36, RC19)
+	steps = append(steps, publish)
+	for _, f := range append([]flowStep{promoteStep(s)}, provisionSteps(s)...) {
+		steps = append(steps, f.onlyWhen(running))
+	}
+	return steps
 }
 
 // findOfferingsStep finds offerings, the comma-separated names the
@@ -446,7 +453,7 @@ func investigateSteps(args map[string]string, s served) []flowStep {
 		s.do("Drill out: the item's drill out lists the direct consumers with their range verdict and, where this server serves it, the exact pacto_impact call; run it to see every affected consumer. "+
 			"When the drill out lists no consumers and names no pacto_impact call, skip this call.", "pacto_impact").onlyWhen(drillOutNamesImpact),
 		s.do("When the fix is an operation (a restart, a scale override, a rollback), plan it with pacto_delivery_operation_plan instead of kubectl rollout restart, "+
-			"kubectl scale or kubectl delete pod, and follow the write pattern. Operate through Pacto; use the cluster directly only for break-glass.", "pacto_delivery_operation_plan").
+			"kubectl scale or kubectl delete pod, and follow the write pattern. Operate through Pacto; use the cluster directly only under emergency access.", "pacto_delivery_operation_plan").
 			onlyWhen("the fix is an operation, such as a restart, a scale override or a rollback"),
 		say("Report with asOf and completeness. In a partial answer a missing relation is unknown, never absent."),
 	}

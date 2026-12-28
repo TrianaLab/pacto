@@ -7,6 +7,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -30,22 +31,24 @@ type blockWithdrawArgs struct {
 // draftSummary is one pending draft as a listing names it; pacto_block_drafts
 // with its id answers the whole draft.
 type draftSummary struct {
-	ID           string     `json:"id"`
-	Kind         block.Kind `json:"kind"`
-	Name         string     `json:"name,omitempty"`
-	Author       string     `json:"author"`
-	ActorClass   string     `json:"actorClass"`
-	IntentDigest string     `json:"intentDigest"`
-	Preview      string     `json:"preview,omitempty"`
-	CreatedAt    time.Time  `json:"createdAt"`
-	ExpiresAt    time.Time  `json:"expiresAt"`
+	ID         string     `json:"id"`
+	Kind       block.Kind `json:"kind"`
+	Name       string     `json:"name,omitempty"`
+	Author     string     `json:"author"`
+	ActorClass string     `json:"actorClass"`
+	// OnBehalfOf is the person an agent wrote the draft for (R14-32, RC89).
+	OnBehalfOf   string    `json:"onBehalfOf,omitempty"`
+	IntentDigest string    `json:"intentDigest"`
+	Preview      string    `json:"preview,omitempty"`
+	CreatedAt    time.Time `json:"createdAt"`
+	ExpiresAt    time.Time `json:"expiresAt"`
 	// AcceptCommand is the command the person accepts the draft with, as
 	// pacto block drafts prints it (blockdraft.AcceptCommandOf).
 	AcceptCommand string `json:"acceptCommand"`
 }
 
 func summaryOf(registry string, d blockdraft.Draft, all []blockdraft.Draft) draftSummary {
-	return draftSummary{ID: d.ID, Kind: d.Kind, Name: d.Name, Author: d.Author, ActorClass: d.ActorClass, IntentDigest: d.IntentDigest, Preview: d.Preview,
+	return draftSummary{ID: d.ID, Kind: d.Kind, Name: d.Name, Author: d.Author, ActorClass: d.ActorClass, OnBehalfOf: blockdraft.For(d), IntentDigest: d.IntentDigest, Preview: d.Preview,
 		CreatedAt: d.CreatedAt, ExpiresAt: d.ExpiresAt, AcceptCommand: blockdraft.AcceptCommandOf(registry, d, all)}
 }
 
@@ -143,7 +146,7 @@ func blockDrafts(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode,
 	out := struct {
 		Drafts     []draftSummary `json:"drafts"`
 		NextCursor string         `json:"nextCursor,omitempty"`
-		Hidden     int            `json:"hidden,omitempty"`
+		Hidden     int            `json:"hidden"`
 		Repository string         `json:"repository"`
 		AsOf       time.Time      `json:"asOf"`
 		// Complete is true: the repository's tags are read whole.
@@ -170,7 +173,7 @@ func blockDrafts(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode,
 
 // blockWithdraw withdraws the caller's own pending draft a.ID.
 func blockWithdraw(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMode, a blockWithdrawArgs) (*mcpsdk.CallToolResult, any, error) {
-	user, _ := callerOf(ctx, req)
+	user, source := callerOf(ctx, req)
 	visible, err := b.draftVisible(ctx, req)
 	if err != nil {
 		return nil, nil, err
@@ -181,9 +184,9 @@ func blockWithdraw(ctx context.Context, req *mcpsdk.CallToolRequest, b *BlockMod
 		return nil, nil, err
 	case !visible(d):
 		return nil, nil, refusal.New(refusal.NotFound, "id", "no pending draft "+a.ID+" in your view of the fleet")
-	case d.Author != user:
-		return nil, nil, refusal.New(refusal.NotAllowed, "id", "only the draft's author withdraws it here, and "+a.ID+" is "+d.Author+
-			"'s: a person withdraws it with pacto block drafts --withdraw "+a.ID)
+	}
+	if err := app.MCPWriteIdentity(user, source).MayWithdraw(d); err != nil {
+		return nil, nil, err // the one rule pacto block drafts --withdraw reads too (unified audit R13-35, RC89)
 	}
 	if err := b.Pending.Close(ctx, a.ID, blockdraft.StateWithdrawn, user, ""); err != nil {
 		return nil, nil, err

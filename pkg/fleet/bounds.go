@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // This file holds the hard bounds every product answer applies to snapshot-owned
@@ -184,7 +186,7 @@ func foldOwnerBlocked(ls []Limitation) []Limitation {
 			out = append(out, l)
 		case !folded[l.Code]:
 			uniq := slices.Compact(slices.Sorted(slices.Values(n)))
-			l.Message = fmt.Sprintf("%d services have registry revisions that %s, so that owner is not used: %s", len(uniq), why[l.Code], someNamesOf(uniq, ", "))
+			l.Message = fmt.Sprintf("%s have registry revisions that %s, so that owner is not used: %s", words.Count(len(uniq), "service", "services"), why[l.Code], someNamesOf(uniq, ", "))
 			out, folded[l.Code] = append(out, l), true
 		}
 	}

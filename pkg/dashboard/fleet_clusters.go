@@ -48,7 +48,8 @@ func (s *Server) registerClusterOperations(api huma.API) {
 		Path:        "/api/fleet/clusters/install",
 		Summary:     "Download the install of the Pacto chart on every member",
 		Description: "The Argo CD ApplicationSet (from=argocd) or Flux HelmReleases (from=flux) that install the Pacto chart on every " +
-			"cluster the engine reaches, as pacto cluster install prints them. The values are only registry: set hub.url with " +
+			"cluster the engine reaches, or the helm install a person runs against one member (from=helm), all three from one record " +
+			"pinned to the same chart version, as pacto cluster install prints them. The values are only registry: set hub.url with " +
 			"pacto cluster install --hub-url. Pacto writes nothing to Git and applies nothing; deleting the files never uninstalls " +
 			"Pacto from a member. Only for a reader who may approve clusterjoins.",
 		Tags:   []string{"Fleet"},
@@ -59,7 +60,7 @@ func (s *Server) registerClusterOperations(api huma.API) {
 }
 
 type clusterInstallInput struct {
-	From string `query:"from" required:"true" enum:"argocd,flux" doc:"the engine that applies the install"`
+	From string `query:"from" required:"true" enum:"argocd,flux,helm" doc:"the engine that applies the install, or helm for the command a person runs against one member, pinned to the same chart version"`
 }
 
 type clusterInstallOutput struct {
@@ -148,6 +149,9 @@ func (s *Server) approveCluster(ctx context.Context, in *clusterApproveInput) (*
 		return nil, Refuse(http.StatusConflict, refusal.PlanStale, "cluster "+in.UID+" is "+string(m.State)+", not pending: read it again")
 	case "sha256:"+m.KeyID != in.Body.KeyID:
 		return nil, Refuse(http.StatusConflict, refusal.PlanStale, "the member's snapshot names another key than the one you checked: read it again")
+	}
+	if r := l.NameTaken("name", in.UID, in.Body.Name); r != nil {
+		return nil, Refuse(http.StatusConflict, r.Code, r.Message)
 	}
 	api, err := s.deliveryFor(ctx)
 	if err != nil {

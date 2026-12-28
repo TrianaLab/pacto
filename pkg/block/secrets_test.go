@@ -241,7 +241,7 @@ func TestKernelSecretExceptionNeedsAPerson(t *testing.T) {
 	if !containsCode(p.NeedsPerson, refusal.SecretInBlock) || len(p.Notes) == 0 {
 		t.Errorf("an exception needs no person: %+v %+v", p.NeedsPerson, p.Notes)
 	}
-	if _, err := k.Publish(ctx, p, Approval{Agent: true}); codeOfErr(err) != refusal.SecretInBlock || pl.published {
+	if _, err := k.Publish(ctx, p, Approval{Agent: true, OnBehalfOf: "dana"}); codeOfErr(err) != refusal.SecretInBlock || pl.published {
 		t.Errorf("an agent publishes a block a secret exception covers: %v", err)
 	}
 	if _, err := k.Publish(ctx, p, Approval{}); err != nil || !pl.published {

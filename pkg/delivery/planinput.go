@@ -99,6 +99,11 @@ func AssemblePlanInput(ctx context.Context, src PlanSources, spec OperationSpec,
 	in := PlanInput{Spec: spec, Stage: stage.Spec, Status: stage.Status, Namespace: stage.Metadata.Namespace, Class: class,
 		Name: stage.Metadata.Name, Cluster: stage.Metadata.Cluster,
 		From: Revision{Digest: spec.Params.From}, To: Revision{Digest: spec.Params.To}, InspectManifests: inspect, Now: now}
+	if b, ok := src.(ReplicaBound); ok && spec.Type == TypeScaleOverride {
+		if n, ok := b.ReplicaMax(ctx, stage); ok {
+			in.ReplicaMax = &n
+		}
+	}
 	if out, done, err := assembleOwnReads(ctx, src, in, stage, now); done {
 		return out, err
 	}

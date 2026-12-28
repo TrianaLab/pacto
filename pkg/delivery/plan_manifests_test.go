@@ -102,7 +102,7 @@ func TestManifestsAndPublishUnknownBothAsked(t *testing.T) {
 	in := inspectedInput(t, unreadInspection, &reads)
 	in.To = Revision{Digest: dB, Err: "registry down"}
 	p := PlanFor(context.Background(), in)
-	if !strings.HasPrefix(p.Question, "Pacto cannot tell whether pacto publish published sha256:bbbbbbbbbbbb…: ") ||
+	if !strings.HasPrefix(p.Question, "Pacto cannot tell whether pacto publish published this revision: ") ||
 		!strings.Contains(p.Question, "registry down; and what sha256:bbbbbbbbbbbb… applies: the chart carries a subchart: charts/x.tgz. Accept the unknown?") {
 		t.Fatalf("one question names both: %q", p.Question)
 	}

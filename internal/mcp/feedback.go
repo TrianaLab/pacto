@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/secretshape"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // feedbackPerHour bounds one caller's reports in a fixed one-hour window.
@@ -92,7 +93,7 @@ func feedbackTool() *mcpsdk.Tool {
 			"tool":           {Type: "string", Description: "The tool or prompt the report is about, as this server lists it"},
 			"outcome":        {Type: "string", Description: "What happened", Enum: runrecord.FeedbackOutcomes},
 			"code":           {Type: "string", Description: "The refusal code the call answered, when it refused"},
-			"message":        {Type: "string", Description: fmt.Sprintf("What went wrong, at most %d bytes; leave out secrets", runrecord.MaxFeedbackMessage)},
+			"message":        {Type: "string", Description: fmt.Sprintf("What went wrong, at most %s; leave out secrets", words.Count(runrecord.MaxFeedbackMessage, "byte", "bytes"))},
 			"correlation_id": {Type: "string", Description: "The correlation id of the operation the report is about, when there is one"},
 		}, []string{"tool", "outcome"}),
 	}
@@ -105,7 +106,7 @@ func registerFeedback(server *mcpsdk.Server, version string, limiter *feedbackLi
 		caller, _ := callerOf(ctx, req)
 		if ok, frees := limiter.allow(caller); !ok {
 			return nil, nil, refusal.New(refusal.FeedbackRateLimited, "pacto_feedback",
-				fmt.Sprintf("%d reports in this hour already; the window frees at %s", feedbackPerHour, frees.UTC().Format(time.RFC3339)))
+				fmt.Sprintf("%s in this hour already; the window frees at %s", words.Count(feedbackPerHour, "report", "reports"), frees.UTC().Format(time.RFC3339)))
 		}
 		msg, err := checkFeedback(ctx, server, a)
 		if err != nil {
@@ -126,7 +127,7 @@ func registerFeedback(server *mcpsdk.Server, version string, limiter *feedbackLi
 // returns the message with control characters stripped.
 func checkFeedback(ctx context.Context, server *mcpsdk.Server, a FeedbackArgs) (string, error) {
 	if len(a.Message) > runrecord.MaxFeedbackMessage {
-		return "", refusal.New(refusal.ArgumentInvalid, "message", fmt.Sprintf("the message is %d bytes; at most %d", len(a.Message), runrecord.MaxFeedbackMessage))
+		return "", refusal.New(refusal.ArgumentInvalid, "message", fmt.Sprintf("the message is %s; at most %d", words.Count(len(a.Message), "byte", "bytes"), runrecord.MaxFeedbackMessage))
 	}
 	if _, ok := refusal.Parse(a.Code); a.Code != "" && !ok {
 		return "", refusal.New(refusal.ArgumentInvalid, "code", fmt.Sprintf("%q is no refusal code of this Pacto", a.Code))

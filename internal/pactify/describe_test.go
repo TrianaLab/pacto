@@ -269,11 +269,13 @@ func TestDescribeOnlyRefusalsAndExisting(t *testing.T) {
 // TestOwnerHint: a team/ prefix is named, and the bare name suggested.
 func TestOwnerHint(t *testing.T) {
 	for team, want := range map[string]string{
-		"team/billing": `owner "team/billing" starts with team/: owner.team is the team's bare name, so write "billing"`,
-		"Teams/Risk":   `owner "Teams/Risk" starts with teams/: owner.team is the team's bare name, so write "Risk"`,
-		"billing":      "",
-		"acme/billing": "",
-		"team/":        "",
+		"team/billing":  `owner "team/billing" repeats that it is a team: owner.team is the team's bare name, so write "billing"`,
+		"Teams/Risk":    `owner "Teams/Risk" repeats that it is a team: owner.team is the team's bare name, so write "risk"`,
+		"billing-team":  `owner "billing-team" repeats that it is a team: owner.team is the team's bare name, so write "billing"`,
+		"team:payments": `owner "team:payments" repeats that it is a team: owner.team is the team's bare name, so write "payments"`,
+		"billing":       "",
+		"acme/billing":  "",
+		"team/":         "",
 	} {
 		if got := OwnerHint(team); got != want {
 			t.Errorf("OwnerHint(%q) = %q, want %q", team, got, want)

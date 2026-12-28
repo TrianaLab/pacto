@@ -3,6 +3,7 @@
 // the layout is a plain description that IsoStage.svelte draws through Svelte's templating, so no API string reaches an
 // HTML sink.
 import { measure } from '../kit/focus.ts';
+import { is, wordOf, rankOf, toneColor } from '../data/states.ts';
 
 /* ── Projection: world x runs down-right, y down-left, z up. One unit is U px along an axis. ── */
 export const U = 30;
@@ -30,7 +31,9 @@ const keepScale = (w: number, h: number, cur: readonly number[], v: readonly num
 // and moves. null: frame v whole.
 export const grown = (w: number, h: number, cur: readonly number[], v: readonly number[]) => {
   const f = Math.min(EDIT_MIN, scaleIn(w, h, cur));
-  return scaleIn(w, h, v) < f ? keepScale(w, h, cur, v, f) : null;
+  // RC39: a drawing that still fits whole at FIT_MIN is shown whole (null: the caller frames it), never kept cut at the edge
+  const sv = scaleIn(w, h, v);
+  return sv < f && sv * 0.92 < FIT_MIN ? keepScale(w, h, cur, v, f) : null;
 };
 // cold test 14 M2, the edit camera after each draft change: the whole drawing inside the stage, centred. The scale stays
 // where it was (cur, px per unit) while the drawing fits at it, so a publish never shrinks or blows up the drawing; else
@@ -40,8 +43,18 @@ export const grown = (w: number, h: number, cur: readonly number[], v: readonly 
 // added never stands cut off at the stage's edge ('NNECTED YET'); only one too large for FIT_MIN keeps EDIT_MIN and moves
 // (with the same 8% margin as every fit, so the stage's controls on top never cover a label)
 export const FIT_MIN = 0.75;
+// panBy: how far (screen px) a block's box b moves so it stands whole inside the drawing's visible box: the drawing's own
+// box (the SVG, under the stage's controls and above its foot) clipped to the viewport, never the stage's. null when it is
+// already whole there. The builder brings the block just placed (its scene focus) into view through it.
+export type Box = { left: number; top: number; right: number; bottom: number };
+export function panBy(b: Box, drawing: Box, vw: number, vh: number): [number, number] | null {
+  const L = Math.max(drawing.left, 0), T = Math.max(drawing.top, 0), R = Math.min(drawing.right, vw), B = Math.min(drawing.bottom, vh);
+  if (b.left >= L && b.right <= R && b.top >= T && b.bottom <= B) return null;
+  return [(L + R) / 2 - (b.left + b.right) / 2, (T + B) / 2 - (b.top + b.bottom) / 2];
+}
 export function editCamera(w: number, h: number, v: readonly number[], cur = 0): number[] {
-  const fit0 = scaleIn(w, h, v), keep = cur > 0 && cur <= fit0, f0 = keep ? cur : Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0));
+  // the scale kept only while the drawing fits at it with the fit's margin, so a plate at the edge never stands cut off
+  const fit0 = scaleIn(w, h, v), keep = cur > 0 && cur <= fit0 * 0.92, f0 = keep ? cur : Math.max(Math.min(1.1, fit0 * 0.92), Math.min(EDIT_MIN, fit0));
   const f = !keep && f0 < EDIT_MIN && fit0 * 0.92 >= FIT_MIN ? fit0 * 0.92 : f0;
   const floor = !keep && f < EDIT_MIN && fit0 * 0.92 < FIT_MIN ? grown(w, h, [v[0], v[1], w / EDIT_MIN, h / EDIT_MIN], v) : null;
   return floor ?? [v[0] + v[2] / 2 - w / f / 2, v[1] + v[3] / 2 - h / f / 2, w / f, h / f];
@@ -153,29 +166,49 @@ export const kindCls = (kind: string) => (FAMILY[kind] ? ` k-${FAMILY[kind]}` : 
 let DEFS: [string, Shape[]][] | null = null;
 export const defs = () => (DEFS ||= Object.entries(M).map(([k, m]) => [k, m[3]()]));
 export const EDGE_CLS = ['calls', 'called', 'consumes', 'provisions', 'delivers', 'other', 'breaking', 'track'] as const;
-export const EDGE_COL: Record<string, string> = { calls: 'var(--c-accent)', called: 'var(--c-warn)', consumes: 'var(--c-info)', provisions: 'var(--c-text-3)', delivers: 'var(--c-ok)', other: 'var(--c-edge)', breaking: 'var(--c-err)', track: 'var(--c-text-2)' };
+export const EDGE_COL: Record<string, string> = { calls: 'var(--c-accent)', called: toneColor('warn'), consumes: toneColor('reference'), provisions: 'var(--c-text-3)', delivers: toneColor('ok'), other: 'var(--c-edge)', breaking: toneColor('err'), track: 'var(--c-text-2)' };
 export type St = 'ok' | 'attention' | 'unknown' | 'breaking';
-export const ST_WORD: Record<St, string> = { ok: 'OK', attention: 'Problem', unknown: 'Unknown', breaking: 'Breaking' };
-export const ST_G: Partial<Record<St, string>> = { attention: '▲', unknown: '?', breaking: '✕' };
+// RC06: a model's state word, tone, badge glyph and order are the server's (pkg/facts States isoNode.state, isoNode.glyph)
+export const stateGlyph = (st: St): string => wordOf('isoNode.glyph', st);
 // RC40 (unified audit round 2 V43, cold test 18 R18-36), the one mark list: every mark a drawing puts on a block or its
 // plate, with the words its tooltip and the Legend say. The Legend renders exactly this list (IsoStage; kit/Legend takes
 // it too, re-exported by scenes.ts), and iso.test.ts fails a glyph a drawing draws that this list does not explain. edit: shown only while editing.
-export type Mark = { k: string; g: string; text: string; edit?: boolean };
+// tone: the class a legend draws the mark's sample in (the drawing's own marks, never a served state)
+export type Mark = { k: string; g: string; text: string; edit?: boolean; tone?: string };
 export const MARKS: readonly Mark[] = [
   { k: 'port', g: '◯', text: 'Ring at a block\'s corner: drag it onto another block to connect them', edit: true },
   { k: 'attention', g: '▲', text: 'Problem: select the block to see what needs a look' },
   { k: 'unknown', g: '?', text: 'Unknown: Pacto cannot read its state yet' },
-  { k: 'breaking', g: '✕', text: 'Breaking, refused or failed: select the block to see why' },
+  { k: 'breaking', g: '✕', text: 'Breaking, refused or failed: select the block to see why', tone: 'err' },
   { k: 'wait', g: '⧗', text: 'Published, not running here yet' },
-  { k: 'backup-ok', g: '✓', text: 'Its newest backup succeeded' },
+  { k: 'backup-ok', g: '✓', text: 'Its newest backup succeeded', tone: 'ok' },
   { k: 'sel', g: '◇', text: 'Outline on the ground: the block you selected' },
+  // R14-05 (RC10): the one proposed pattern, listed whenever a drawing draws something a draft proposes
+  { k: 'proposed', g: '┈', text: 'Dotted outline: proposed in a draft, not published yet' },
 ];
 export const markOf = (g: string) => MARKS.find((m) => m.g === g);
+// R5-23 (RC40), the legend of a drawing read from the list it draws: the states, relations, marks and kinds of its own
+// nodes and edges, so a legend never explains what the drawing does not show (and every mark drawn is in it). edges: the
+// relation classes in the order a legend lists them; kinds: the model kinds drawn
+export function legendOf(sc: Pick<Scene, 'nodes' | 'edges'>, edit = false, edges: readonly (readonly [string, string])[] = []) {
+  const states = (['ok', 'attention', 'unknown', 'breaking'] as const).filter((st) => sc.nodes.some((n) => n.state === st));
+  const drawn = sc.edges.map((e) => new Set(e.cls.split(' ')));
+  const glyphs = new Set(sc.nodes.map((n) => n.glyph ?? stateGlyph(n.state)).filter(Boolean));
+  const marks = MARKS.filter((m) => (m.edit ? edit : m.k === 'sel' ? sc.nodes.some((n) => (n as { sel?: boolean }).sel) : m.k === 'proposed' ? sc.nodes.some((n) => n.proposed) : glyphs.has(m.g)));
+  return { states, edges: edges.filter(([c]) => drawn.some((d) => c.split(' ').every((w) => d.has(w)))), marks, kinds: new Set(sc.nodes.map((n) => n.kind)) };
+}
+// R7-31 (RC40): the marks a drawing draws, said in its caption from the same list (legendOf), so a ✕, ▲ or ? on a model
+// explains itself where it is read, never only on hover or behind the Legend button
+export function marksSaid(sc: Pick<Scene, 'nodes' | 'edges'>): string {
+  const ms = legendOf(sc).marks.filter((m) => m.k !== 'sel');
+  return ms.length ? ` ${ms.map((m) => `${m.g} ${m.text.replace(/:.*$/, '').toLowerCase()}`).join('; ')}.` : '';
+}
 // a model's name on its plate: one line, or two broken after a '-', '_', '.', '/' or space (#600 M15r), so a long name
 // reads whole instead of ending in an ellipsis. RC39 (unified audit round 2 V39a): a token never breaks mid-string: a
 // line holds whole tokens up to n (a single longer token stands whole, the plate widens), and what two lines cannot hold
 // folds into '…' after the last whole token, never 'fee-calcul'
-export const tokensOf = (s: string) => s.match(/[^-_./ ]+[-_./ ]*|[-_./ ]+/g) ?? [s];
+// audit r3 W31: a version (1.9.1, 1.9.0-preview.ab12) is one token, so no label breaks a version mid-number
+export const tokensOf = (s: string) => s.match(/\d+(?:\.\d+)+(?:-[0-9A-Za-z.]+)?[-_/ ]*|[^-_./ ]+[-_./ ]*|[-_./ ]+/g) ?? [s];
 export function plateLines(s: string, n = 22): [string] | [string, string] {
   if (s.length <= n) return [s];
   const t = tokensOf(s), fill = (from: number) => { let i = from, l = ''; while (i < t.length && (!l || (l + t[i]).trimEnd().length <= n)) l += t[i++]; return [l, i] as const; };
@@ -223,6 +256,8 @@ export type INode = {
   key?: string; x?: number; y?: number; z?: number; scale?: number; sel?: boolean; quiet?: boolean; halo?: boolean; dim?: boolean; plate?: boolean; badge?: boolean; focus?: boolean;
   // an aggregate model ("+N more"): selecting it opens Scene.more[more] in the drawing's side panel
   more?: string;
+  // proposed (R14-05, RC10): a draft's object not published yet, drawn in the one proposed pattern (dotted), never as live
+  proposed?: boolean;
 };
 export type Flag = { text: string; cls?: string; href?: string; aria?: string };
 // A platform with no h is a district (feedback 9): a flat patch on the ground with a dashed outline, its name on a
@@ -293,9 +328,11 @@ function probeOf(): typeof probe {
   if (typeof t.name.getComputedTextLength !== 'function') { svg.remove(); return null; }
   return (probe = t);
 }
-const tw = (s: string, k: Exclude<Probe, 'eng'>) => { if (!s) return 0; const p = probeOf(); if (!p) return measure.width(s, `${FONT[k]} system-ui`); p[k].textContent = s; return p[k].getComputedTextLength(); };
+// audit r3 W31: a probe that lays out nothing (a rule hid it) answers 0, never a width: the font estimate stands in, so no
+// label is laid out zero wide and drawn over its neighbour or cut
+const tw = (s: string, k: Exclude<Probe, 'eng'>) => { if (!s) return 0; const p = probeOf(); if (!p) return measure.width(s, `${FONT[k]} system-ui`); p[k].textContent = s; return p[k].getComputedTextLength() || measure.width(s, `${FONT[k]} system-ui`); };
 // a signpost's name as it draws (Plex Mono 500 at the label size); without layout, Plex Mono's advance (0.6em: 7.2px at 12px)
-const engW = (s: string) => { const p = probeOf(); if (!p) return s.length * 7.2; const t = p.eng; t.textContent = s; return t.getComputedTextLength(); };
+const engW = (s: string) => { const p = probeOf(); if (!p) return s.length * 7.2; const t = p.eng; t.textContent = s; return t.getComputedTextLength() || s.length * 7.2; };
 // a link to the page it is on does nothing: it is no hit target
 const away = (h?: string | null) => (h && (typeof location === 'undefined' || h !== location.hash) ? h : undefined);
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -307,7 +344,7 @@ const fmt0 = (n: number) => n.toLocaleString('en-US');
 // draws it, its second line, its state, and the whole name after them when the plate shortened it
 // the entity a model draws: its own key, else its kind and name (an aggregate "+N more" is its list)
 export const entOf = (n: INode) => n.ent || n.key || (n.more ? `more:${n.more}` : `${M[n.kind]?.[0] ?? n.kind}:${n.name}`);
-const nodeName = (n: INode, shown = n.name) => `${M[n.kind][1]} ${shown}${n.kl ? ' ' + n.kl : ''}, ${ST_WORD[n.state]}${shown !== n.name ? `, full name ${n.name}` : ''}`;
+const nodeName = (n: INode, shown = n.name) => `${M[n.kind][1]} ${shown}${n.kl ? ' ' + n.kl : ''}, ${wordOf('isoNode.state', n.state)}${shown !== n.name ? `, full name ${n.name}` : ''}`;
 // ls: how much larger every label draws, so it stays readable in a drawing framed small (cold test 3, M12): each is laid
 // out and checked for collisions at that size (IsoStage asks for it)
 export function scene(sc: Scene, ls = 1): Layout {
@@ -341,7 +378,8 @@ export function scene(sc: Scene, ls = 1): Layout {
   // no model or label holds, painted after every volume (IsoStage), so a volume never hides a name (feedback 7)
   const flat = (p: IPlat) => p.h == null;
   const inside = (o: IPlat, p: IPlat) => o !== p && o.x >= p.x && o.y >= p.y && o.x + o.w <= p.x + p.w && o.y + o.d <= p.y + p.d;
-  const depth = (p: IPlat) => plats.filter((o) => flat(o) && inside(p, o)).length;
+  // a patch's nesting depth orders the paint and tints it (a layout value, never a figure)
+  const depth = (p: IPlat) => { let d = 0; for (const o of plats) if (flat(o) && inside(p, o)) d++; return d; };
   const SIGN_H = 20, POST = 8;
   const signs: OSign[] = [];
   const signOf = (p: IPlat, full: string, chip: string) => { const k = ls, z = p.z || 0;
@@ -352,13 +390,14 @@ export function scene(sc: Scene, ls = 1): Layout {
     for (const above of flat(p) ? [true, false] : [false, true]) { // a step's name hangs in front of it, clear of what stands on it
       for (const [sx, sy] of at) { const q = rectQ(sx - W / 2, above ? sy - post - H : sy + post, W, H); if (!occ.hit(grow(q, 2))) { best = [sx, sy, q]; break; } } if (best) break; }
     // a crowded front: the plate stands in the nearest free space around the corner, in front of it, then beside it, its
-    // post a leader back to the corner
+    // post a leader back to the corner. R8-28 (RC39): it searches out to 20 cells before it gives up, so two signposts of a
+    // crowded neighbourhood (a domain and a cluster) never stand on one spot at 1280
     const [cx, cy] = at[0]; const RING = [[0, 1], [-1, 0], [1, 0], [-1, 1], [1, 1], [0, -1]];
-    for (let v = 1; !best && v <= 12; v++) for (const [dx, dy] of RING) { const o = v * 0.5 * U; const q = rectQ(dx ? (dx < 0 ? cx - W - o : cx + o) : cx - W / 2, dy > 0 ? cy + post + o : dy < 0 ? cy - post - H - o : cy - H / 2, W, H); if (!occ.hit(grow(q, 2))) { best = [cx, cy, q]; break; } }
+    for (let v = 1; !best && v <= 40; v++) for (const [dx, dy] of RING) { const o = v * 0.5 * U; const q = rectQ(dx ? (dx < 0 ? cx - W - o : cx + o) : cx - W / 2, dy > 0 ? cy + post + o : dy < 0 ? cy - post - H - o : cy - H / 2, W, H); if (!occ.hit(grow(q, 2))) { best = [cx, cy, q]; break; } }
     const [sx, sy, q] = best ?? [cx, cy, rectQ(cx - W / 2, cy - post - H, W, H)]; occ.add(q); vbq.push(q);
     const c = [P(p.x, p.y, z), P(p.x + p.w, p.y, z), P(p.x + p.w, p.y + p.d, z), P(p.x, p.y + p.d, z)], [a0, b0, a1, b1] = aabb([...c, ...(flat(p) ? [] : [P(p.x + p.w, p.y + p.d, z - p.h!)])]);
     const top = q[0][1], bot = q[2][1];
-    return { cls: `iso-sign${flat(p) ? '' : ' step'}${p.cls ? ' ' + p.cls : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`, tf: `translate(${f1(q[0][0])},${f1(top)})${k !== 1 ? ` scale(${+k.toFixed(3)})` : ''}`, w: f1(w), h: SIGN_H, text: full,
+    return { cls: `iso-sign${flat(p) ? '' : ' step'}${p.cls ? ' ' + p.cls : ''}${p.state && !is('isoNode.state', p.state, 'fine') ? ' s-' + p.state : ''}`, tf: `translate(${f1(q[0][0])},${f1(top)})${k !== 1 ? ` scale(${+k.toFixed(3)})` : ''}`, w: f1(w), h: SIGN_H, text: full,
       ...(chip ? { chip: { x: f1(nw + 14), w: f1(cw), text: chip } } : {}), stem: `M${f1(sx)},${f1(sy)}L${f1(Math.min(Math.max(sx, q[0][0]), q[1][0]))},${f1(Math.min(Math.max(sy, top), bot))}`, zb: [a0, b0, a1 - a0, b1 - b0].map(f1), title: `Zoom to ${full}${chip ? ` ${chip}` : ''}${p.title && p.title !== full ? ` · ${p.title}` : ''}` } satisfies Omit<OSign, 'ent' | 'area'>; }; // the name carries the chip it shows (axe label-content-name-mismatch)
   // a district standing on a step (a cluster in an environment, z above 0) draws after every step
   const PS = plats.map((p, i) => [p, i, flat(p) ? (p.z ? 1e6 : 0) + depth(p) : 1e5] as const).sort((a, b) => a[2] - b[2] || a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p, i, dep]): OPlat => {
@@ -367,7 +406,7 @@ export function scene(sc: Scene, ls = 1): Layout {
     const ent = p.ent || `area:${i}`;
     if (p.label && (labels || p.nameAlways)) signs.push({ ...signOf(p, p.label, chip), ent, area: i });
     const href = away(p.href);
-    const cls = `iso-p${flat(p) ? ` district d${Math.min(dep, 2)}` : ''}${p.out ? ' out' : ''}${p.drill ? ' drill' : ''}${p.cls ? ' ' + p.cls : ''}${href ? ' hit' : ''}${p.state && p.state !== 'ok' ? ' s-' + p.state : ''}`;
+    const cls = `iso-p${flat(p) ? ` district d${Math.min(dep, 2)}` : ''}${p.out ? ' out' : ''}${p.drill ? ' drill' : ''}${p.cls ? ' ' + p.cls : ''}${href ? ' hit' : ''}${p.state && !is('isoNode.state', p.state, 'fine') ? ' s-' + p.state : ''}`;
     const faces = flat(p) ? [pg([[p.x, p.y, z0], [p.x + p.w, p.y, z0], [p.x + p.w, p.y + p.d, z0], [p.x, p.y + p.d, z0]], 'qt')] : box(p.x, p.y, z0 - h, p.w, p.d, h);
     return { cls, drop: p.drop, href, drill: p.drill, aria: href ? p.aria || p.label : p.drill ? `${p.verb || 'Open'} ${p.label}${p.count != null ? `: ${p.count}` : ''}` : undefined, title: p.title || full, faces, ent };
   });
@@ -378,22 +417,25 @@ export function scene(sc: Scene, ls = 1): Layout {
     if (!best) { const [a, b] = P(p.x + 0.5, p.y + 0.4, z); for (let v = 1; !best && v <= 12; v++) { const q = rectQ(a - 8, b - 34 - v * 0.5 * U, w, h); if (!occ.hit(grow(q, 2))) best = [a, b, q]; } best ??= [a, b, rectQ(a - 8, b - 34, w, h)]; } const [sx, sy, q] = best; occ.add(q); vbq.push(q);
     const fh = away(f.href); return { cls: `pl iso-flag ${f.cls || ''}`, href: fh, aria: fh ? f.aria || f.text : undefined, x: f1(q[0][0]), y: f1(q[0][1]), w: f1(w), h, tx: f1(q[0][0] + w / 2), ty: f1(q[0][1] + 14), text: f.text, stem: `M${f1(sx)},${f1(sy)}V${f1(q[0][1] + h)}` }; }));
   // 3. plates float above their model, worst state and selection first; a plate that would touch waits for hover
-  const pri: Record<St, number> = { breaking: 0, attention: 1, unknown: 2, ok: 3 };
-  const order = nodes.map((_, i) => i).sort((a, b) => (nodes[a].quiet ? 1 : 0) - (nodes[b].quiet ? 1 : 0) || (nodes[b].sel ? 1 : 0) - (nodes[a].sel ? 1 : 0) || pri[nodes[a].state] - pri[nodes[b].state]);
+  const order = nodes.map((_, i) => i).sort((a, b) => (nodes[a].quiet ? 1 : 0) - (nodes[b].quiet ? 1 : 0) || (nodes[b].sel ? 1 : 0) - (nodes[a].sel ? 1 : 0) || rankOf('isoNode.state', nodes[a].state) - rankOf('isoNode.state', nodes[b].state));
   // keep (cold test 5 C15): a plate that would touch moves up, then beside its model, by its own size; past those it draws
   // where it is, never hidden
   // the near places first, then further out: a crowded scene (a district's signpost beside the model) still finds one
   const NUDGE = [[0, -1], [-0.6, -1], [0.6, -1], [0, -2], [-1.1, 0], [1.1, 0], [-1.1, -1], [1.1, -1], [0, -3], [-1.1, -2], [1.1, -2], [0, 1], [-1.1, 1], [1.1, 1]];
   const plate: Record<number, OPlate> = {}; const plq: Q[] = []; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
-    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + ((n.glyph ?? ST_G[n.state]) ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0);
+    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + ((n.glyph ?? stateGlyph(n.state)) ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0);
     let px = sx - (w * ls) / 2, top = sy - (1.15 * U + 6) * s - ph * ls, q = rectQ(px, top, w * ls, ph * ls);
     // a plate a volume would cover (another model) moves off it, with a leader line back to its model, in every drawing
     // (feedback 7); one only another label holds moves in the edit mode and otherwise waits for hover
     const hit = occ.hit(grow(q, 2), 'n' + n.id); let hide = !!hit, ld: string | undefined;
-    if (hit && (sc.keep || hit.id)) { const at = NUDGE.map(([dx, dy]) => [px + dx * (w * ls + 4), top + dy * (ph * ls + 4)]).find(([x, y]) => !occ.hit(grow(rectQ(x, y, w * ls, ph * ls), 2), sc.keep ? 'n' + n.id : undefined));
-      if (at) { const [ox, oy] = [px, top]; [px, top] = at; q = rectQ(px, top, w * ls, ph * ls); hide = false; if (hit.id) ld = `M${f1(w / 2)},${f1(ph)}L${f1((ox - px) / ls + w / 2)},${f1((oy - top) / ls + ph)}`; } else if (sc.keep) hide = false; }
+    if (hit && (sc.keep || hit.id)) { const free = ([x, y]: number[]) => !occ.hit(grow(rectQ(x, y, w * ls, ph * ls), 2), sc.keep ? 'n' + n.id : undefined);
+      // R9-29 (RC39): past the near places the plate searches rings around its model, half a plate a step, out to 8 rings,
+      // before it gives up, so a plate never draws over another one a crowded drawing (a CVE's affected services) holds
+      const ring = () => { for (let r = 1; r <= 8; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const c = [px + dx * (w * ls + 4) * 0.5, top + dy * (ph * ls + 4) * 0.5]; if (free(c)) return c; } return undefined; };
+      const near = NUDGE.map(([dx, dy]) => [px + dx * (w * ls + 4), top + dy * (ph * ls + 4)]).find(free), at = near ?? ring();
+      if (at) { const [ox, oy] = [px, top]; [px, top] = at; q = rectQ(px, top, w * ls, ph * ls); hide = false; if (hit.id || !near) ld = `M${f1(w / 2)},${f1(ph)}L${f1((ox - px) / ls + w / 2)},${f1((oy - top) / ls + ph)}`; } else if (sc.keep) hide = false; }
     if (!hide) { occ.add(q); vbq.push(q); plq.push(q); }
-    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(px)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: n.glyph ?? ST_G[n.state], gx: f1(w - 11), ...(ld ? { ld } : {}) }; }
+    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(px)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: n.glyph ?? stateGlyph(n.state), gx: f1(w - 11), ...(ld ? { ld } : {}) }; }
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
     let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14;
@@ -412,8 +454,8 @@ export function scene(sc: Scene, ls = 1): Layout {
   const ND = nodes.map((n, i) => [n, i] as const).sort((a, b) => (a[0].x ?? 0) + (a[0].y ?? 0) - ((b[0].x ?? 0) + (b[0].y ?? 0)) || (a[0].z || 0) - (b[0].z || 0)).map(([n, i]): ONode => {
     const { sx, sy, s } = NQ[i]; const z = n.z || 0; const x = n.x ?? 0, y = n.y ?? 0;
     const sel = n.sel ? pts([[x - .62, y - .62, z + .005], [x + .62, y - .62, z + .005], [x + .62, y + .62, z + .005], [x - .62, y + .62, z + .005]]) : null;
-    const g = n.glyph ?? ST_G[n.state]; const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
-    return { i, n, ent: entOf(n), cls: `iso-n s-${n.state}${kindCls(n.kind)}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i] && plate[i].text + (plate[i].text2 ? (/[-_./]$/.test(plate[i].text) ? '' : ' ') + plate[i].text2 : '')), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
+    const g = n.glyph ?? stateGlyph(n.state); const bdg = !plate[i] && g && n.badge !== false ? { tf: `translate(${f1(sx + 0.7 * U * s)},${f1(sy - 1.2 * U * s)})`, g } : null;
+    return { i, n, ent: entOf(n), cls: `iso-n s-${n.state}${kindCls(n.kind)}${n.halo ? ' halo' : ''}${n.dim ? ' dim' : ''}${n.proposed ? ' proposed' : ''}`, aria: n.focus === false || (n.href && !away(n.href)) ? null : nodeName(n, plate[i] && plate[i].text + (plate[i].text2 ? (/[-_./]$/.test(plate[i].text) ? '' : ' ') + plate[i].text2 : '')), sel, tf: `translate(${f1(sx)},${f1(sy)})${s !== 1 ? ` scale(${s})` : ''}`, bdg, plate: plate[i] ?? null };
   });
   let a = Infinity, b = Infinity, c = -Infinity, dd = -Infinity; for (const q of vbq) { const [x0, y0, x1, y1] = aabb(q); a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); dd = Math.max(dd, y1); }
   if (!vbq.length) { a = b = 0; c = dd = 100; }
@@ -490,7 +532,6 @@ export const SHAPE = { aspect: 4, ink: 0.15 };
 // service follows here, says nothing); gate: the gates on the way into the step
 export type Rung = { env: INode; gate?: INode | null; runs?: string; stages?: { n: INode; cluster: string }[]; clusters?: INode[]; targets?: { n: INode; cluster: string }[]; moreHref?: string };
 export type StackIn = { add: (n: INode) => INode; plats: IPlat[]; edges: IEdge[]; x0?: number; y0?: number; ladder: INode; label?: string; agent?: INode | null; rungs: Rung[]; now?: number; expanded?: boolean };
-export const GATE_WORD: Record<St, string> = { ok: 'open', attention: 'closed', unknown: 'state unknown', breaking: 'failed' };
 // rowsOf: each step's shown clusters on rows, a cluster keeping the row it had on the step before when that row is free,
 // so a cluster that serves several steps draws as one band; past max a step folds the rest into its "+N clusters" chip
 export function rowsOf(rungs: Rung[], max: number): { rows: (INode | null)[][]; more: number[]; n: number } {
@@ -506,12 +547,15 @@ export function rowsOf(rungs: Rung[], max: number): { rows: (INode | null)[][]; 
   return { rows, more, n: Math.max(0, ...rows.map((r) => r.length)) };
 }
 export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label = 'Ladder', agent, rungs, now, expanded }: StackIn) {
-  const SP = 2.5, PAD = 1.2, IN = 0.35, GW = 1.4, GX = 0.6, MAXC = expanded ? Infinity : 3; // SP: one cluster row; GW: the end of a step a barrier stands on; GX: the gap the track ramps across
+  // APRON: the free front of each step, the track's lane and room to spare, so the step itself shows (and takes a click)
+  // in front of its clusters at any zoom: at 1.2 a phone's far view left it no point on top of the cluster, the track and
+  // the stems (crawl, x-build-ladder at 390 px)
+  const SP = 2.5, PAD = 1.2, IN = 0.35, GW = 1.4, GX = 0.6, APRON = 2, MAXC = expanded ? Infinity : 3; // SP: one cluster row; GW: the end of a step a barrier stands on; GX: the gap the track ramps across
   const RISE = Math.min(0.25, 1 / Math.max(1, rungs.length)); // ponytail: one notch per step, the whole ladder at most one unit tall
   const C = rowsOf(rungs, MAXC); const NR = Math.max(agent ? 2 : 1, C.n);
-  const D = (NR - 1) * SP + 2 * PAD + 1.2, Y = (r: number) => y0 + IN + PAD + r * SP, yT = y0 + IN + D - 0.55; // yT: the track, in front of every row
+  const D = (NR - 1) * SP + 2 * PAD + APRON, Y = (r: number) => y0 + IN + PAD + r * SP, yT = y0 + IN + D - 0.55; // yT: the track, in front of every row
   const prog = (i: number) => (now === undefined ? '' : i < now ? ' reached' : i === now ? ' now' : ' ahead');
-  const at = (n: INode, x: number, r: number, z: number, i?: number) => { const bad = n.state && n.state !== 'ok'; return add(Object.assign(n, { x, y: Y(r), z, kl: n.kind === 'policy' || n.kind === 'ladder' ? n.kl : '', halo: bad || n.halo, quiet: n.quiet ?? !bad, dim: !bad && i !== undefined && prog(i) === ' ahead' })); };
+  const at = (n: INode, x: number, r: number, z: number, i?: number) => { const bad = !!n.state && !is('isoNode.state', n.state, 'fine'); return add(Object.assign(n, { x, y: Y(r), z, kl: n.kind === 'policy' || n.kind === 'ladder' ? n.kl : '', halo: bad || n.halo, quiet: n.quiet ?? !bad, dim: !bad && i !== undefined && prog(i) === ' ahead' })); };
   const link = (a: INode, b: INode) => edges.push({ path: [[a.x!, a.y!, a.z! + 0.02], [b.x!, b.y!, b.z! + 0.02]], cls: 'delivers', label: '', ids: `${a.id} ${b.id}` });
   const head = at(ladder, x0 + IN + PAD, 0, 0); const ag = agent ? at(agent, head.x!, 1, 0) : null;
   let x = x0 + IN + 2 * PAD + 0.6; let first: INode | null = null; let prev: { x: number; w: number; z: number } | null = null;
@@ -528,18 +572,18 @@ export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label =
       at(Object.assign(n, { quiet: false, sub: [n.sub, ...also].filter(Boolean).join(' · ') }), x + PAD, k, z, i); first ||= n; drawn++;
     });
     const flags: Flag[] = []; const more = C.more[i];
-    if (more > 0) flags.push({ text: `+${more} clusters`, href: r.moreHref || '#/clusters', aria: `${more} more clusters in ${e.name}: open them` });
+    if (more > 0) flags.push({ text: `+${more === 1 ? '1 cluster' : more + ' clusters'}`, href: r.moreHref || '#/sources/clusters', aria: `${more} more clusters in ${e.name}: open them` });
     // the track from the step before: along its front, up the riser with an arrow, onto this step; its gate a barrier across it
     if (prev) {
       edges.push({ path: [[prev.x + 0.4, yT, prev.z + 0.01], [prev.x + prev.w, yT, prev.z + 0.01], [x, yT, z + 0.01], [x + 0.9, yT, z + 0.01]], cls: 'track', label: '', ids: '', from0: false, short: 0.05 });
-      if (r.gate) { const g = r.gate, word = GATE_WORD[g.state] ?? GATE_WORD.unknown, nx = now !== undefined && i === now + 1;
-        add(Object.assign(g, { kind: g.state === 'ok' ? 'gate-open' : 'gate-closed', x: prev.x + prev.w - GW / 2, y: yT, z: prev.z, kl: `gate · ${word}${nx ? ' · next' : ''}`, halo: g.state !== 'ok', quiet: false, dim: false, focus: true })); }
+      if (r.gate) { const g = r.gate, word = wordOf('isoGate.state', g.state), nx = now !== undefined && i === now + 1;
+        add(Object.assign(g, { kind: is('isoGate.state', g.state, 'open') ? 'gate-open' : 'gate-closed', x: prev.x + prev.w - GW / 2, y: yT, z: prev.z, kl: `gate · ${word}${nx ? ' · next' : ''}`, halo: !is('isoGate.state', g.state, 'open'), quiet: false, dim: false, focus: true })); }
     }
-    plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, chip: drawn ? undefined : r.runs, nameAlways: true, cls: 'rung' + prog(i), href: e.href, state: e.state, flags, ent: `env:${e.name}`,
-      aria: `Environment ${e.name}, step ${i + 1} of ${rungs.length}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name}${r.runs ? ' · runs ' + r.runs : ''} · ${e.sub || 'environment'}` });
+    plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, chip: drawn ? undefined : r.runs, nameAlways: true, cls: 'rung' + prog(i) + (e.proposed ? ' proposed' : ''), href: e.href, state: e.state, flags, ent: `env:${e.name}`,
+      aria: `Environment ${e.name}, step ${i + 1}${e.proposed ? ', proposed, not published' : ''}${prog(i) ? ', ' + prog(i).trim() : ''}${e.act ? ': ' + e.act : ''}`, title: `${e.name}${r.runs ? ' · runs ' + r.runs : ''} · ${e.sub || 'environment'}` });
     prev = { x, w, z }; x += w + GX;
   });
   if (ag && first) link(ag, first);
-  const W = x - GX + IN - x0; plats.push({ x: x0, y: y0, w: W, d: D + 2 * IN, label, chip: `${rungs.length} ${rungs.length === 1 ? 'step' : 'steps'}`, cls: 'base', ent: `ladder-area:${label}` });
+  const W = x - GX + IN - x0; plats.push({ x: x0, y: y0, w: W, d: D + 2 * IN, label, cls: 'base', ent: `ladder-area:${label}` });
   return { head, w: W, d: D + 2 * IN };
 }

@@ -27,6 +27,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // tagPageSize is the tag listing page size asked for.
@@ -168,9 +169,9 @@ func (r *Registry) Payload(ctx context.Context, path, digest string, max int64) 
 	}
 	switch {
 	case len(m.Layers) != 1:
-		return nil, fmt.Errorf("%s@%s has %d layers, not the one document evidence is", path, digest, len(m.Layers))
+		return nil, fmt.Errorf("%s@%s has %s, not the one document evidence is", path, digest, words.Count(len(m.Layers), "layer", "layers"))
 	case m.Layers[0].Size > max:
-		return nil, fmt.Errorf("%s@%s: its layer is %d bytes, over the %d-byte bound: %w", path, digest, m.Layers[0].Size, max, ociindex.ErrTooLarge)
+		return nil, fmt.Errorf("%s@%s: its layer is %s, over the %d-byte bound: %w", path, digest, words.Count(m.Layers[0].Size, "byte", "bytes"), max, ociindex.ErrTooLarge)
 	}
 	return content.FetchAll(ctx, repo.Blobs(), m.Layers[0])
 }

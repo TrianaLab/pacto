@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 	"gopkg.in/yaml.v3"
 )
@@ -315,7 +316,7 @@ func (a *TargetAdoptions) Bound() {
 	for i := range a.Sources {
 		a.Sources[i].Completeness = fleet.CompletenessPartial
 		a.Sources[i].Limitations = append(a.Sources[i].Limitations, fleet.Limitation{Code: fleet.LimitationTargetSnapshotBound,
-			Source: SourceKindKubernetesAdoptions, Message: fmt.Sprintf("%d objects declare a step; the statement lists the first %d", n, MaxSnapshotAdoptions)})
+			Source: SourceKindKubernetesAdoptions, Message: fmt.Sprintf("%s declare a step; the statement lists the first %d", words.Count(n, "object", "objects"), MaxSnapshotAdoptions)})
 	}
 }
 
@@ -356,7 +357,7 @@ func (a TargetAdoptions) Check() error {
 		return fmt.Errorf("source %s: %w", SourceKindKubernetesAdoptions, err)
 	}
 	if len(a.Adoptions) > MaxSnapshotAdoptions {
-		return fmt.Errorf("%d adoptions, over the %d bound", len(a.Adoptions), MaxSnapshotAdoptions)
+		return fmt.Errorf("%s, over the %d bound", words.Count(len(a.Adoptions), "adoption", "adoptions"), MaxSnapshotAdoptions)
 	}
 	for i, ad := range a.Adoptions {
 		if err := ad.check(); err != nil {

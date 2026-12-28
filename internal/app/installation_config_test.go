@@ -15,6 +15,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -29,7 +30,7 @@ func TestInstallationConfigNilWithoutRef(t *testing.T) {
 func TestInstallationConfigReadsDetectionFile(t *testing.T) {
 	t.Parallel()
 	b, err := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: detectedNow, Cluster: "uid-1",
-		Installation: &detect.Installation{Profile: []string{"hardened"}}})
+		Installation: &detect.Installation{Profile: []string{"hardened"}, Blocks: &block.Trust{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,6 +41,11 @@ func TestInstallationConfigReadsDetectionFile(t *testing.T) {
 	d, st := detectedService(t).InstallationConfig(path)(context.Background())
 	if st.Status != fleet.SourceAvailable || d == nil || !slices.Equal(d.Profile, []string{"hardened"}) || d.ClusterID != "uid-1" || !d.AsOf.Equal(detectedNow) {
 		t.Errorf("declared %+v state %+v", d, st)
+	}
+	// sec-c SEC-C3-AGENT-04: a detection file is the caller's: its trust
+	// list judges, but raises no key to the release signer.
+	if f := InstallationFacts(d, st); !f.Read || f.Trust == nil || f.TrustFromCluster || d.FromCluster {
+		t.Errorf("a detection file's facts %+v", f)
 	}
 	// The host path never reaches a caller.
 	if strings.Contains(d.Source, path) || d.Source != "the operator's installation block in a detection file" {
@@ -59,7 +65,7 @@ func TestInstallationConfigUnavailableState(t *testing.T) {
 func TestInstallationConfigNamesK8sRef(t *testing.T) {
 	t.Parallel()
 	b, err := json.Marshal(detect.Result{SchemaVersion: detect.SchemaVersion, AsOf: detectedNow, Cluster: "uid-1",
-		Installation: &detect.Installation{Profile: []string{"platform"}}})
+		Installation: &detect.Installation{Profile: []string{"platform"}, Blocks: &block.Trust{}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,5 +80,10 @@ func TestInstallationConfigNamesK8sRef(t *testing.T) {
 	d, st := svc.InstallationConfig("k8s:pacto-system/pacto-operator-detected")(context.Background())
 	if st.Status != fleet.SourceAvailable || d == nil || d.Source != "the operator's installation block in k8s:pacto-system/pacto-operator-detected" {
 		t.Errorf("declared %+v state %+v", d, st)
+	}
+	// The operator's ConfigMap is the cluster's own advertisement: its
+	// trust list raises a key it lists (sec-c SEC-C3-AGENT-04).
+	if f := InstallationFacts(d, st); !f.Read || !f.TrustFromCluster {
+		t.Errorf("a cluster detection's facts %+v", f)
 	}
 }

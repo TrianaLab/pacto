@@ -428,7 +428,7 @@ func TestIndexSourceInvalidEntryIsCounted(t *testing.T) {
 	src, coll := e.collect(t, e.svc)
 	msg := limMessage(coll.Limitations, orgindex.LimitationEntryInvalid)
 	if !strings.HasPrefix(msg, "2 index entries not used") || !strings.Contains(msg, "over the 4096-byte bound") || src.summary.Consumers != 2 ||
-		src.indexed(k) || src.indexed(k2) || src.summary.Completeness != fleet.CompletenessPartial || !strings.Contains(src.summary.Reason, "1 tags outside the entry scheme ignored") {
+		src.indexed(k) || src.indexed(k2) || src.summary.Completeness != fleet.CompletenessPartial || !strings.Contains(src.summary.Reason, "1 tag outside the entry scheme ignored") {
 		t.Fatalf("summary %+v lims %+v", src.summary, coll.Limitations)
 	}
 	if digestPattern.MatchString(msg) {

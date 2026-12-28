@@ -165,9 +165,10 @@ func (o Owner) DisplayString() string {
 // An owner declaring only contacts has no canonical key and matches none. So
 // does a raw, un-namespaced name: `alice` is not `team:alice`, and answering it
 // with either namespace — or both — is the collision this key exists to close.
+// A team key is one team in every spelling TeamName reads as one (RC38): team:commerce-team is team:commerce.
 func (o Owner) IsKey(key string) bool {
 	k := o.KeyString()
-	return k != "" && k == key
+	return k != "" && SameOwnerKey(k, key)
 }
 
 // Equal reports semantic equality of the whole declaration.
@@ -185,7 +186,7 @@ func (o Owner) IsKey(key string) bool {
 // contract over. [Owner.ContactSet] is the normalized form this comparison and any
 // presentation of the block both read.
 func (o Owner) Equal(other Owner) bool {
-	if o.Team != other.Team || o.DRI != other.DRI {
+	if (o.Team != "" || other.Team != "") && !SameTeam(o.Team, other.Team) || o.DRI != other.DRI {
 		return false
 	}
 	a, b := o.ContactSet(), other.ContactSet()
@@ -219,16 +220,13 @@ func (o Owner) ContactSet() []OwnerContact {
 
 // MatchesFilter reports whether the query matches team, DRI, or any contact value.
 func (o Owner) MatchesFilter(q string) bool {
+	// free text over every value the block holds, as written: a search, never an identity (that is IsKey)
 	q = strings.ToLower(q)
-	if strings.Contains(strings.ToLower(o.Team), q) || strings.Contains(strings.ToLower(o.DRI), q) {
-		return true
-	}
+	values := []string{o.Team, o.DRI}
 	for _, c := range o.Contacts {
-		if strings.Contains(strings.ToLower(c.Value), q) {
-			return true
-		}
+		values = append(values, c.Value)
 	}
-	return false
+	return slices.ContainsFunc(values, func(v string) bool { return strings.Contains(strings.ToLower(v), q) })
 }
 
 // The owner names the contract accepts, as owner.team and owner.dri.

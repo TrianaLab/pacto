@@ -18,8 +18,12 @@ func TestFactsTrustFromAdvertisement(t *testing.T) {
 	if f := InstallationFacts(&fleet.InstallationDeclared{Trust: listed}, ok); !f.Read || f.Trust != listed {
 		t.Errorf("advertised: %+v", f)
 	}
-	if f := InstallationFacts(&fleet.InstallationDeclared{Trust: &block.Trust{}}, ok); !f.Read || f.Trust == nil || len(f.Trust.Publishers) != 0 {
+	if f := InstallationFacts(&fleet.InstallationDeclared{Trust: &block.Trust{}, FromCluster: true}, ok); !f.Read || !f.TrustFromCluster || f.Trust == nil || len(f.Trust.Publishers) != 0 {
 		t.Errorf("empty: %+v", f)
+	}
+	// sec-c SEC-C3-AGENT-04: a detection read from a file is read, never the cluster's.
+	if f := InstallationFacts(&fleet.InstallationDeclared{Trust: listed}, ok); !f.Read || f.TrustFromCluster {
+		t.Errorf("file: %+v", f)
 	}
 	for name, c := range map[string]struct {
 		d  *fleet.InstallationDeclared

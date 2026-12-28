@@ -26,7 +26,7 @@ func TestDay2OperationsPlanAndPropose(t *testing.T) {
 	d.recorded = audit.operation
 	r := int32(3)
 	for _, req := range []delivery.Request{
-		{Type: delivery.TypeRestart}, {Type: delivery.TypeFreeze, Reason: "incident"}, {Type: delivery.TypeUnfreeze},
+		{Type: delivery.TypeRestart, Reason: "a stuck pod"}, {Type: delivery.TypeFreeze, Reason: "incident"}, {Type: delivery.TypeUnfreeze, Reason: "the incident is over"},
 		{Type: delivery.TypeScaleOverride, Reason: "load", Params: &delivery.Params{Replicas: &r, ExpiresAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}},
 		{Type: delivery.TypeRotateSecret, Params: &delivery.Params{Claim: "secrets", Key: "token"}},
 	} {

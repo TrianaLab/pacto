@@ -3,7 +3,6 @@
 // (B3), one refusal renderer (B6), one time format (C5), one agent affordance (C4) and one not-found page (M3).
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick, createRawSnippet } from 'svelte';
-import Num from './Num.svelte';
 import Res from './Res.svelte';
 import Refusal from './Refusal.svelte';
 import Timeline from './Timeline.svelte';
@@ -12,7 +11,8 @@ import AgentPrompt from '../AgentPrompt.svelte';
 import PageHeader from '../PageHeader.svelte';
 import { scope, scoped, resetScope, showCur } from './scope.ts';
 import { latest, stateOf } from './resource.svelte.ts';
-import { figHref, eventHref, drill } from './drill.ts';
+import { figHref, drill } from './drill.ts';
+import { recordHref } from '../data/ax/events.ts';
 import { whyText } from '../data/errors.ts';
 import { refusalSaid } from '../data/refusal.ts';
 import { asOfText, localStamp, when } from './kit.ts';
@@ -20,32 +20,15 @@ import { themeOf, nav } from '../ui.svelte.ts';
 import type { AuditEvent } from '../data/api/audit.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; scope.teams = []; scope.keys = []; history.replaceState(null, '', '#/'); nav.hash = '#/'; });
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; scope.mine = []; history.replaceState(null, '', '#/'); nav.hash = '#/'; });
 const put = (C: unknown, props: Record<string, unknown>, host?: HTMLElement) => { const d = document.createElement('div'); (host ?? document.body).append(d); apps.push(mount(C as never, { target: d, props: props as never })); flushSync(); return d; };
 const at = (h: string) => { history.replaceState(null, '', h); nav.hash = h; };
 const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
-describe('Num: a count opens what it counts (B1, B8)', () => {
-  it('is a link to its list, its number the length of the list it is given', () => {
-    const d = put(Num, { n: ['a', 'b', 'c'], one: 'service', to: '#/?group=team' });
-    const a = d.querySelector('a.num')!;
-    expect(a.textContent).toBe('3 services');
-    expect(a.getAttribute('href')).toBe('#/?group=team');
-    expect(put(Num, { n: 1, one: 'caller', to: '#/x' }).textContent).toBe('1 caller');
-    expect(put(Num, { n: 12, one: 'person', many: 'people', to: '#/x', bare: true }).textContent).toBe('12');
-  });
-  it('cannot render without a target', () => {
-    expect(() => put(Num, { n: 2, one: 'service', to: '' })).toThrow(/needs a target/);
-  });
-  it('carries the scope, and the way back when it names one', () => {
-    at('#/?show=payments');
-    expect(put(Num, { n: 4, one: 'promotion', to: '#/metrics/runs?metric=promotions' }).querySelector('a')!.getAttribute('href')).toBe('#/metrics/runs?metric=promotions&show=payments');
-    const back = new URLSearchParams(put(Num, { n: 4, one: 'promotion', to: '#/delivery', from: 'Home' }).querySelector('a')!.getAttribute('href')!.split('?')[1]);
-    expect([back.get('show'), back.get('from'), back.get('fl')]).toEqual(['payments', '#/?show=payments', 'Home']);
-  });
+describe('figure targets (B8)', () => {
   it('builds the figure and event targets in one place', () => {
     expect(figHref('leadTime', { svc: 'orders' })).toBe('#/metrics/runs?metric=leadTime&window=90&svc=orders');
-    expect(eventHref('sha256:ab')).toBe('#/audit?focus=sha256%3Aab');
+    expect(recordHref('sha256:ab')).toBe('#/audit?focus=sha256%3Aab&show=all');
   });
 });
 
@@ -65,12 +48,12 @@ describe('the scope store (B2)', () => {
     expect(scoped('#/')).toBe('#/?group=team');
   });
   it('switching person drops Showing, so the page reads as the new person\'s team', () => {
-    scope.teams = ['payments'];
+    scope.mine = [{ label: 'payments', key: 'team:payments' }];
     at('#/?show=orders&group=team');
     expect(showCur()).toBe('orders');
     resetScope();
     expect(location.hash).toBe('#/?group=team');
-    scope.teams = ['platform'];
+    scope.mine = [{ label: 'platform', key: 'team:platform' }];
     expect(showCur()).toBe('platform (your team)');
     at('#/?show=observed');
     resetScope();
@@ -127,14 +110,15 @@ describe('the refusal renderer (B6)', () => {
     expect(s.cause).toBe('This host is not on the list of hosts Pacto may connect to. evil.example.com is not in allowed hosts.');
     expect(s.next).toEqual({ text: 'Use an allowed host, or ask a person on team platform to add this one to the allowed hosts in Settings', href: '#/settings?q=allowed%20hosts' });
     expect(refusalSaid({ code: 'ErrorBudgetLow', message: '' }).next.text, 'a person may still approve (L4 budget verdict)').toMatch(/may still approve/);
-    expect(refusalSaid({ code: 'ScanTooOld', message: 'last scan 40 days ago' }).next).toEqual({ text: 'Scan again from CI', cli: 'pacto ci scan' });
+    // the served step in words; the command the refusal carries (its cli) stays behind Code
+    expect(refusalSaid({ code: 'ScanTooOld', message: 'last scan 40 days ago', cli: 'pacto ci scan' }).next).toEqual({ text: 'Scan again from CI', cli: 'pacto ci scan' });
   });
   it('draws the cause and a linked next step, with the code only on data-code', () => {
-    const d = put(Refusal, { r: { code: 'NonCompliant', message: 'NonCompliant', subject: 'service:orders' } });
+    const d = put(Refusal, { r: { code: 'InterfaceInvalid', message: 'InterfaceInvalid', subject: 'service:orders' } });
     const p = d.querySelector('[data-refusal]')!;
-    expect(p.getAttribute('data-code')).toBe('NonCompliant');
-    expect(p.textContent).toBe('What runs does not match its contract. See what differs.');
-    expect(p.querySelector('a')!.getAttribute('href')).toBe('#/services/orders');
+    expect(p.getAttribute('data-code')).toBe('InterfaceInvalid');
+    expect(p.textContent).toBe('The interface changed in a way its callers do not accept. See who it breaks.');
+    expect(p.querySelector('a')!.getAttribute('href')).toBe('#/services/orders/changes');
   });
 });
 

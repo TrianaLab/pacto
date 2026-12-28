@@ -191,7 +191,7 @@ func TestDetectorClaimSecretJoined(t *testing.T) {
 func TestDetectorCountsUnverifiedClaims(t *testing.T) {
 	res := managedResult(t, &cluster{objects: objects()})
 	e := entry(t, res, fleet.ProviderManagedResources)
-	if !slices.Equal(e.Details, []string{detect.ClaimUnverified + ": 1 resources name a claim Pacto could not confirm with a composite it read; their claim labels are ignored"}) ||
+	if !slices.Equal(e.Details, []string{detect.ClaimUnverified + ": 1 resource name a claim Pacto could not confirm with a composite it read; their claim labels are ignored"}) ||
 		res.ManagedResources[1].Claim != "" {
 		t.Errorf("entry = %+v, forged = %+v", e, res.ManagedResources[1])
 	}

@@ -1346,3 +1346,15 @@ func TestEntityDetail_ServiceDeploymentsCarryWhatRuns(t *testing.T) {
 	}
 	t.Errorf("no deployment of beta is %s", want.Entity.Key)
 }
+
+// TestServiceLabel: a reader sees a declared service by its name and an
+// inferred one read from a workload as "namespace/kind/name".
+func TestServiceLabel(t *testing.T) {
+	if got := (&ServiceRecord{Name: "api"}).Label(); got != "api" {
+		t.Errorf("declared label = %q", got)
+	}
+	w := &InferredWorkload{Namespace: "shop", Kind: "Deployment", Name: "api"}
+	if got := (&ServiceRecord{Name: "api-uid", Declaration: DeclarationInferred, Workload: w}).Label(); got != "shop/Deployment/api" {
+		t.Errorf("inferred label = %q", got)
+	}
+}

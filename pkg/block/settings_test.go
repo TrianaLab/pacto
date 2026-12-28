@@ -229,6 +229,13 @@ func TestCheckDocumentJudgesAGateByItsType(t *testing.T) {
 		{map[string]any{"type": "policy", "bundle": "oci://ghcr.io/acme/policies/prod:1.0.0"}, refusal.ParameterOutOfRange, "values.bundle"},
 		{map[string]any{"type": "progressive", "waves": 3, "sizes": []any{"1", "25%"}, "wait": "30m"}, "", ""},
 		{map[string]any{"type": "progressive", "waves": 3, "sizes": []any{"0"}}, refusal.ParameterOutOfRange, "values.sizes.0"},
+		// R16-08: a change window holds something, or it is refused at its days.
+		{map[string]any{"type": "window", "timezone": "Europe/Madrid"}, refusal.ParameterRequired, "values.days"},
+		{map[string]any{"type": "window", "timezone": "Europe/Madrid", "days": []any{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}, "hours": "00:00-00:00"}, refusal.ParameterRequired, "values.days"},
+		{map[string]any{"type": "window", "timezone": "Europe/Madrid", "days": []any{"mon"}}, "", ""},
+		{map[string]any{"type": "window", "timezone": "Europe/Madrid", "hours": "09:00-17:00"}, "", ""},
+		{map[string]any{"type": "window", "timezone": "Europe/Madrid", "freezes": []any{map[string]any{"from": "2026-12-24T00:00:00Z", "to": "2026-12-26T00:00:00Z"}}}, "", ""},
+		{map[string]any{"type": "window", "timezone": "Europe/Madrid", "hours": "9-5"}, refusal.ParameterOutOfRange, "values.hours"},
 		// The vulnerability gate is a gate type of its own, as on a Stage.
 		{map[string]any{"type": "vulnerability", "minSeverity": "critical", "maxScanAge": "168h"}, "", ""},
 		{map[string]any{"type": "vulnerability", "minSeverity": "severe"}, refusal.ParameterOutOfRange, "values.minSeverity"},

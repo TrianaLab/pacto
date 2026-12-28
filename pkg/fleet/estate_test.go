@@ -68,12 +68,12 @@ func domainRow(t *testing.T, q *Query, domain string) DomainTally {
 func TestDomainTallyCountsServicesWithoutTargets(t *testing.T) {
 	revs := []RawRevision{knowRev("a", inDomain("dormant")), knowRev("b", inDomain("dormant"))}
 	got := domainRow(t, estateFleet(t, 0, revs, nil, emptyTargetSource()), "dormant")
-	if got.Services != 2 || got.NotDeployed != 2 || got.Targets != 0 {
+	if got.NotDeployed != 2 || got.Targets != 0 {
 		t.Fatalf("dormant = %+v, want 2 services that run nowhere", got)
 	}
 	partial := NewMemorySource("k8s", SourceKindKubernetes, &Collection{State: &SourceState{Status: SourcePartial}})
 	q := estateFleet(t, 0, revs, nil, partial)
-	if got := domainRow(t, q, "dormant"); got.NotDeployed != 0 || got.Services != 2 {
+	if got := domainRow(t, q, "dormant"); got.NotDeployed != 0 {
 		t.Fatalf("partial source: dormant = %+v, want placement unknown", got)
 	}
 	if k := q.Overview().Summary.Knowledge; k.Unknown != 2 {
@@ -320,12 +320,12 @@ func jsonKeys(typ reflect.Type) map[string]bool {
 
 func TestOverviewJSONKeepsFields(t *testing.T) {
 	keep := map[reflect.Type]string{
-		reflect.TypeFor[OverviewSummary](): "services servicesNeedingAttention goldenPaths invalidGoldenPaths revisions targets invalidRevisions " +
+		reflect.TypeFor[OverviewSummary](): "servicesNeedingAttention goldenPaths invalidGoldenPaths revisions targets invalidRevisions " +
 			"exactTargetLinks inferredTargetLinks ambiguousTargetLinks unresolvedTargetLinks compliantTargets nonCompliantTargets " +
 			"unknownTargets warningTargets invalidTargets referenceTargets notEvaluatedTargets otherComplianceTargets staleTargets " +
 			"unresolvedRelationships unsatisfiedRanges lifecycleConsumers observedOnlyRelationships uncontractedCallers degradedSources " +
 			"staleSources unavailableSources recentEvidence ownership readiness evidence byScope scopes byDomain domains",
-		reflect.TypeFor[DomainTally]():     "domain domainUnknown services targets nonCompliant unknown stale unowned",
+		reflect.TypeFor[DomainTally]():     "domain domainUnknown targets nonCompliant unknown stale unowned",
 		reflect.TypeFor[OwnershipTally]():  "consistent conflicting unowned",
 		reflect.TypeFor[ComplianceTally](): "compliant nonCompliant unknown warning invalid reference notEvaluated other",
 		reflect.TypeFor[EntryPoint]():      "label description view category count severity",

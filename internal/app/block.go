@@ -9,10 +9,13 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	pathpkg "path"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/sigstore/sigstore/pkg/cryptoutils"
+	"gopkg.in/yaml.v3"
 	"k8s.io/client-go/dynamic"
 
 	"github.com/trianalab/pacto/v5/internal/producerpkg"
@@ -30,6 +33,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -43,7 +48,69 @@ func (s *Service) BlockKernel() *block.Kernel {
 	schemas := s.producerReader()
 	return block.NewKernel(block.Options{Planners: s.blockPlanners(schemas.Schema), Registry: blockRegistry{s}, Uses: s.blockUses, ProducerSchema: schemas.Schema,
 		Availability: s.availability, Renderer: blockRenderer{}, Applier: blockApplier{}, Inventory: blockInventory{s}, Sandbox: blockSandbox{}, Installation: s.installation,
-		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive, Runs: s.blockRuns})
+		Catalogs: blockCatalogs{s}, Render: s.BlockRender, Facts: blockFacts, AdapterProofs: s.adapterProofs, Live: s.blockLive, Runs: s.blockRuns, Signer: s.blockSigner,
+		Repository: func(ctx context.Context, c block.Change) string {
+			return s.indexedRepo(ctx, c, BlockCallerOf(ctx).Declare.Registry)
+		}})
+}
+
+// blockSigner is who signs the publish of kind ctx's caller runs, as the
+// declare engine picks it, without logging in (plannedSigner): a login
+// classified human is a person; a key, an ambient token or no signer names
+// none, so block.Decide drafts it whatever the flags. pacto push and pacto
+// publish of the folder's own bundle, the installation's starter import
+// and a key the installation advertises as a publisher of kind
+// (blocks.publishers) in a detection read from the cluster, never a file the
+// caller supplies (--trust-file or a file --detected), are the
+// organization's own publishing identity (block.SignerRelease).
+func (s *Service) blockSigner(ctx context.Context, kind block.Kind) block.Signer {
+	if k := blockSigner(ctx, kind); k != block.SignerKey && k != block.SignerToken || !s.sys.keyIsPerson {
+		return k
+	}
+	return block.SignerPerson
+}
+
+// blockSigner is Service.blockSigner with no test seam.
+func blockSigner(ctx context.Context, kind block.Kind) block.Signer {
+	bc := BlockCallerOf(ctx)
+	if bc.Bundle != nil || bc.StarterImport {
+		return block.SignerRelease
+	}
+	o := bc.Declare.Signing
+	if o.Login == nil {
+		o.Login = bc.Declare.Login
+	}
+	c, err := plannedSigner(ctx, o, false)
+	switch {
+	case err == nil && c.MayDeclare:
+		return block.SignerPerson
+	case err == nil && c.Source == signerKey && bc.Facts.TrustFromCluster && trustedPublisherKey(bc.Facts.Trust, o.Key, kind):
+		return block.SignerRelease
+	case err == nil && c.Source == signerAmbient:
+		return block.SignerToken
+	case err == nil && c.Source != signerNone:
+		return block.SignerKey
+	}
+	return block.SignerNone
+}
+
+// trustedPublisherKey reports whether the key file at path is one t lists
+// as a publisher of kind.
+func trustedPublisherKey(t *block.Trust, path string, kind block.Kind) bool {
+	if t == nil {
+		return false
+	}
+	kp, err := signing.LoadKey(path)
+	if err != nil {
+		return false
+	}
+	mine := signing.Hint(kp.GetPublicKey())
+	for _, p := range t.Publishers {
+		if pub, err := cryptoutils.UnmarshalPEMToPublicKey([]byte(p.Key)); err == nil && p.Judges(kind) && signing.Hint(pub) == mine {
+			return true
+		}
+	}
+	return false
 }
 
 // producerReader reads producer packages and schemas with the CLI's
@@ -150,14 +217,16 @@ func (s *Service) availability(ctx context.Context) (block.Availability, error) 
 // empty) is an empty one, read; an unread detection or an operator that
 // advertises none leaves Read false, so an import waits for a person.
 // Whether the cluster's CNI enforces FQDN egress policies comes from the
-// same detection, with or without a trust list.
+// same detection, with or without a trust list. Only a detection read from
+// the cluster raises a key its list names to the release signer
+// (TrustFromCluster); a detection file judges with it but raises none.
 func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) block.Facts {
 	if d == nil || st.Status != fleet.SourceAvailable {
 		return block.Facts{}
 	}
 	f := block.Facts{FQDNEgress: d.FQDNEgress, Allowed: d.Allowed}
 	if d.Trust != nil {
-		f.Read, f.Trust = true, d.Trust
+		f.Read, f.Trust, f.TrustFromCluster = true, d.Trust, d.FromCluster
 	}
 	return f
 }
@@ -350,7 +419,13 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 	if producer.IsRepository(r.Repo) {
 		return g.producer(ctx, r)
 	}
+	if kind, ok := documentKind(r.Repo); ok {
+		return g.document(ctx, r, kind)
+	}
 	b, err := g.pull(ctx, r)
+	if undecodable(err) {
+		return block.Block{}, readFailed(ctx, r.String(), r.String(), err)
+	}
 	if err != nil {
 		return block.Block{}, notFound(err)
 	}
@@ -385,6 +460,71 @@ func (g blockRegistry) producer(ctx context.Context, r block.Ref) (block.Block, 
 		return block.Block{}, fmt.Errorf("%s holds no producer: %w", r, err)
 	}
 	return block.Block{Ref: r, Kind: block.KindProducer, Name: d.Name, Version: d.Version, Files: files}, nil
+}
+
+// documentRepos are the installation repositories whose artifacts are
+// signed declarations of one whole-document kind, never Pacto bundles: the
+// listing (kindLists) and the planners read them with readDeclaration, so
+// pacto block get reads them the same way (unified audit W23).
+var documentRepos = map[string]block.Kind{
+	oci.SettingsRepository: block.KindSettings, oci.LadderRepository: block.KindLadder, oci.GatesRepository: block.KindPolicy,
+	oci.StagesRepository: block.KindStage, oci.PlacementsRepository: block.KindPlacement, oci.AgentAccessRepository: block.KindAgentAccess,
+	oci.CatalogsRepository: block.KindCatalog,
+}
+
+// documentKind is the whole-document kind whose declarations repo holds.
+func documentKind(repo string) (block.Kind, bool) {
+	k, ok := documentRepos[pathpkg.Base(repo)]
+	return k, ok
+}
+
+// document reads the declaration r pins in an installation repository of
+// kind, as the listing and the planner read it: its name is its tag less
+// the -<n> suffix (the kind itself when r names no tag). A declaration that
+// does not decode is BlockUndecodable, never a registry problem.
+func (g blockRegistry) document(ctx context.Context, r block.Ref, kind block.Kind) (block.Block, error) {
+	st := declStore{repo: r.Repo, kind: string(kind)}
+	if kind == block.KindSettings {
+		st.kind = "" // the settings declare no kind (settingsStore)
+	}
+	values, dgst, err := g.s.readDeclaration(ctx, st, cmp.Or(r.Digest, r.Version))
+	if err != nil {
+		return block.Block{}, refusal.New(refusal.BlockUndecodable, r.String(), r.String()+" is not a "+string(kind)+" declaration Pacto can read: "+refusal.Cause(ctx, err)).
+			WithCLI("pacto block list --kind " + string(kind) + " --registry " + pathpkg.Dir(r.Repo)).
+			WithMCP(`pacto_block_list {"kind":"` + string(kind) + `","registry":"` + pathpkg.Dir(r.Repo) + `"}`)
+	}
+	if values == nil {
+		return block.Block{}, fmt.Errorf("%w: %s holds no %s declaration", block.ErrNotFound, r, kind)
+	}
+	name := string(kind)
+	if i := strings.LastIndex(r.Version, "-"); i > 0 {
+		name = r.Version[:i]
+	}
+	doc, _ := yaml.Marshal(values) // decoded values always marshal
+	return block.Block{Ref: block.Ref{Repo: r.Repo, Version: r.Version, Digest: cmp.Or(r.Digest, dgst)}, Kind: kind, Name: name, Version: r.Version,
+		Files: map[string][]byte{string(kind) + ".yaml": doc}}, nil
+}
+
+// undecodable is whether err says the registry served an artifact that
+// does not decode as a Pacto bundle.
+func undecodable(err error) bool {
+	bad := (*oci.InvalidBundleError)(nil)
+	return errors.As(err, &bad)
+}
+
+// readFailed is the one refusal of a read of at, at path, that failed with
+// err (unified audit W23): an artifact the registry served that does not
+// decode is BlockUndecodable, naming what it is, never a registry or
+// credentials problem; anything else is RegistryUnreadable.
+func readFailed(ctx context.Context, path, at string, err error) *refusal.Refusal {
+	registry := ""
+	if repo := block.ParseRef(at).Repo; strings.Contains(repo, "/") {
+		registry = pathpkg.Dir(repo)
+	}
+	if bad := (*oci.InvalidBundleError)(nil); errors.As(err, &bad) {
+		return refusal.New(refusal.BlockUndecodable, path, at+" is no Pacto bundle: "+refusal.Cause(ctx, bad.Err)).AtRegistry(registry)
+	}
+	return refusal.New(refusal.RegistryUnreadable, path, "reading "+at+": "+refusal.Cause(ctx, err)).AtRegistry(registry)
 }
 
 // notFound is err wrapping block.ErrNotFound when the registry answered
@@ -488,7 +628,11 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 	if err != nil {
 		return block.ListPage{}, err
 	}
-	g.listFrom(ctx, q, consumable, rd.entries, start, &page)
+	entries := rd.entries
+	if q.Kind == "" || q.Kind == block.KindProducer {
+		entries = append(slices.Clip(entries), rd.producers...) // every kind the index holds (unified audit R6-37)
+	}
+	g.listFrom(ctx, q, consumable, entries, start, &page)
 	if q.Consumable && start == 0 && len(page.Blocks) == 0 {
 		page.Limitations = append(page.Limitations, noneConsumable(q.Registry, len(consumable)))
 	}
@@ -502,7 +646,7 @@ func (g blockRegistry) List(ctx context.Context, q block.ListQuery) (block.ListP
 // q.Cursor names in it: an index that is missing is IndexMissing, and a
 // cursor that names no position in it is ArgumentInvalid.
 func (g blockRegistry) indexAt(ctx context.Context, q block.ListQuery) (*indexRead, int, error) {
-	rd, err := g.index(ctx, q.Registry)
+	rd, err := g.index(ctx, q.Registry, string(q.Kind))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -510,9 +654,9 @@ func (g blockRegistry) indexAt(ctx context.Context, q block.ListQuery) (*indexRe
 		return nil, 0, indexMissing(q.Registry)
 	} // else read whole: index refused an index it could not read
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
-	if err != nil || start < 0 || start > len(rd.entries) {
+	if err != nil || start < 0 || start > len(rd.entries)+len(rd.producers) {
 		return nil, 0, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)))
+			fmt.Sprintf("cursor %q is no position in this index of %s: pass the next a page answered", q.Cursor, words.Count(len(rd.entries)+len(rd.producers), "entry", "entries")))
 	}
 	return rd, start, nil
 }
@@ -523,7 +667,7 @@ func (g blockRegistry) indexAt(ctx context.Context, q block.ListQuery) (*indexRe
 func noneConsumable(registry string, n int) string {
 	why := "your view of the fleet names no offering you may consume"
 	if n > 0 {
-		why = fmt.Sprintf("the %d offerings you may consume are not published under %s", n, registry)
+		why = fmt.Sprintf("the %s you may consume are not published under %s", words.Count(n, "offering", "offerings"), registry)
 	}
 	return "no offering is listed: " + why + ". List without consumable to see every offering, or ask the team that owns one to share it with yours"
 }
@@ -533,11 +677,13 @@ func noneConsumable(registry string, n int) string {
 // keeps its entry in the index of a repository under it, so it reads the
 // candidates such a push writes to. An index that could not be read at all
 // is RegistryUnreadable (cold test 5, C21); List refuses no registry first.
-func (g blockRegistry) index(ctx context.Context, registry string) (*indexRead, error) {
+func (g blockRegistry) index(ctx context.Context, registry, kind string) (*indexRead, error) {
 	rd := g.s.IndexEntries(ctx, indexCandidates("", strings.TrimSuffix(registry, "/")+"/_"))
 	if rd.status == impact.IndexUnavailable && len(rd.entries) == 0 {
+		// the catalog's one next step (refusal.UnreadableNext), at the caller's registry and kind (unified audit R6-17, R7-33)
+		cli, mcp := refusal.UnreadableNext(registry, kind)
 		return nil, refusal.New(refusal.RegistryUnreadable, "registry", "the organization index of "+registry+" could not be read, so its blocks are unknown: "+cmp.Or(rd.note, "the registry did not answer")).
-			WithCLI("pacto block list --registry " + registry).WithMCP(blockListNext)
+			WithCLI(cli).WithMCP(mcp)
 	}
 	return rd, nil
 }

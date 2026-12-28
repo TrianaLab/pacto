@@ -44,8 +44,8 @@
       "citation": {
         "classification": "BREAKING",
         "completeness": "complete",
-        "impact": "sha256:12f444f45932d0052cc2bc29a33a916ebc9f02a59c2f19831da629c8ba25593e",
-        "snapshot": "sha256:ae82727282ee958b1dae6f9739f10d9db062d89bcabb5f29b2e03a1ddfb844f7"
+        "impact": "sha256:ceefa57a1ab9c73c22fd4b1037662b591c871c63c1a034dd340938ae011c1fbd",
+        "snapshot": "sha256:312e7f0250f6d67328d12c8f140a15d9f0f698820a3dd5021e58270dc3e7f75c"
       },
       "message": "breaks checkout"
     },
@@ -73,7 +73,7 @@
   },
   "question": "payments 2.0.0 is not accepted by checkout (accepts ^1.0.0). Approve shipping it anyway? Asked of: team-checkout",
   "predicted": "Held",
-  "impactDigest": "sha256:12f444f45932d0052cc2bc29a33a916ebc9f02a59c2f19831da629c8ba25593e",
+  "impactDigest": "sha256:ceefa57a1ab9c73c22fd4b1037662b591c871c63c1a034dd340938ae011c1fbd",
   "order": {
     "moveFirst": [
       {

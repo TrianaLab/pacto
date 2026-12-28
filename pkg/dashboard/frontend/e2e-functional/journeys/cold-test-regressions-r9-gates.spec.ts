@@ -23,7 +23,7 @@ test.describe('cold test round 9: gates, delivery and undo', () => {
       const pad = (n: number) => String(n).padStart(2, '0');
       await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
       await d.getByRole('button', { name: /^(Restore|Send for approval|Ask for restore)$/ }).click();
-      await expect(page.locator('#toast'), 'the Undo window is open and says leaving is safe').toContainText('Takes effect in 10 s, even if you leave', { timeout: 20_000 });
+      await expect(page.locator('#toast'), 'the Undo window is open and says leaving is safe').toContainText('in 10 s, even if you leave', { timeout: 20_000 });
       const asked = await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
       expect(asked, 'nothing is left to send: the tab asks nothing').toBe(false);
       let next = page;

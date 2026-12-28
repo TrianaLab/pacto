@@ -938,9 +938,13 @@ NPM_CI = npm ci --ignore-scripts --prefer-offline --fetch-retries=5 --fetch-retr
 # runs them all.
 VITEST_RUN = $(if $(VITEST_RELATED),$(if $(filter none,$(VITEST_RELATED)),echo "no frontend source changed: unit tests skipped",npx vitest related --run --passWithNoTests $(VITEST_RELATED)),npm test)
 
+# The facts ratchets (the allowlist count and every lane's figure debt) read the sources from disk, so `vitest related`
+# never selects them for a view change: they run on every ci-ui, whatever VITEST_RELATED holds.
+FACTS_RATCHETS = src/app/facts.arch.test.ts src/app/data/facts.figures.test.ts
+
 ci-ui:
 	@echo "==> Running frontend lint & tests..."
-	cd pkg/dashboard/frontend && $(NPM_CI) && npm run lint && $(VITEST_RUN)
+	cd pkg/dashboard/frontend && $(NPM_CI) && npm run lint && $(VITEST_RUN) && npx vitest run $(FACTS_RATCHETS)
 
 ci-fmt:
 	@echo "==> Checking formatting..."
@@ -991,6 +995,8 @@ ui-build:
 ci-ui-drift: ui-build
 	@echo "==> Checking committed dashboard UI build is up to date..."
 	@git diff --exit-code pkg/dashboard/ui/ || (echo "Committed pkg/dashboard/ui/ is out of date. Run 'make ui-build' and commit." && exit 1)
+	@# a rebuilt chunk the commit left out is untracked, which git diff never shows: the bundle then names a file it lacks
+	@test -z "$$(git status --porcelain --untracked-files=all pkg/dashboard/ui/)" || (git status --porcelain --untracked-files=all pkg/dashboard/ui/ | head -5; echo "pkg/dashboard/ui/ has files the commit lacks. Run 'make ui-build' and commit them (git add pkg/dashboard/ui)." && exit 1)
 
 # ── Bundle generation targets ────────────────────────────────────────
 # Both generated contract artifacts come from ./cmd/genbundle, which reads the

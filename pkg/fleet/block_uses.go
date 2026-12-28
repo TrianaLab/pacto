@@ -340,10 +340,12 @@ func readableCaller(name string) string {
 }
 
 // ReadGap is why snap may miss a use, "" when it is complete or misses only
-// what the caller's permissions hide, which BlockUses counts.
-func ReadGap(snap *FleetSnapshot) string {
-	return gapIgnoring(snap, LimitationHiddenByPermissions)
-}
+// what the caller's permissions hide, which BlockUses counts. An owner claim
+// a revision makes is never one (unified audit RC18): who owns a service
+// says nothing of what it uses, and a fleet read with the owner rule (pacto
+// mcp --fleet) and one read without it (pacto block plan) must answer one
+// use. It is EnvironmentGap: both read the same limitations.
+func ReadGap(snap *FleetSnapshot) string { return EnvironmentGap(snap) }
 
 // EnvironmentGap is why snap may not say whether an environment exists:
 // ReadGap, but an owner claim a revision makes is never one, since who owns
@@ -419,6 +421,50 @@ func originUses(snap *FleetSnapshot, key ServiceKey, repo string) []block.Use {
 		for range path.HiddenCreated {
 			out = append(out, block.Use{Hidden: true})
 		}
+	}
+	return out
+}
+
+// RoutesBehind are the routes behind the gateway service key, as its detail
+// lists them; none when it owns no gateway.
+func (q *Query) RoutesBehind(key ServiceKey) []RouteBehind {
+	s := q.snap.Services[key]
+	if s == nil {
+		return nil
+	}
+	return routesBehind(q.snap, s)
+}
+
+// LadderFollowers is who follows the ladder name under the platform map m
+// (PlatformMap.LadderOf over each service's newest contract in snap), or
+// any ladder of m when name names none of them (the map itself). A service
+// whose contract was not read, or one a label rule over labels Pacto does
+// not read leaves unplaced, may follow it, so it counts; so does a service
+// the view hides, counted, never named. A golden path and an inferred
+// service follow none.
+func LadderFollowers(m block.PlatformMap, snap *FleetSnapshot, name string) []block.Use {
+	whole := !slices.ContainsFunc(m.Ladders, func(l block.MapLadder) bool { return l.Name == name })
+	// A label rule over labels never read leaves the ladder unknown: when no
+	// rule matches, the default may be this ladder too.
+	byLabel := slices.ContainsFunc(m.Assignments, func(a block.MapAssignment) bool { return a.Label != "" })
+	var out []block.Use
+	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
+		rec := snap.Services[key]
+		if rec.Template || rec.Inferred() {
+			continue
+		}
+		rev := NewestRevision(snap, rec, func(r *ContractRevision) bool { return r.Contract != nil })
+		if rev == nil {
+			out = append(out, block.Use{Service: rec.Name, Place: rec.Name + " (its contract was not read)"})
+			continue
+		}
+		l, _ := m.LadderOf(block.LadderSubjectOf(rev.Contract.Service))
+		if l.Name == name || whole && l.Name != "" || l.Name == "" && byLabel {
+			out = append(out, block.Use{Service: rec.Name})
+		}
+	}
+	if slices.ContainsFunc(snap.Limitations, func(l Limitation) bool { return l.Code == LimitationHiddenByPermissions }) {
+		out = append(out, block.Use{Hidden: true})
 	}
 	return out
 }

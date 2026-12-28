@@ -17,7 +17,7 @@ for (const [verdict, problems] of [['verified', 0], ['invalid', 1]] as const) {
     flushSync();
     const next = document.querySelector<HTMLButtonElement>('[data-chjump="j"]')!;
     expect(next.disabled).toBe(problems === 0);
-    expect(document.getElementById('ch-np')!.textContent).toMatch(problems ? /^1 problem/ : /^No problem/);
+    expect(document.getElementById('ch-np')!.textContent).toMatch(problems ? /^Problems: / : /^No problem/);
     expect(!!document.querySelector('[data-ch-verified]')).toBe(verdict === 'verified');
   });
 }

@@ -122,15 +122,16 @@ func TestFoldInferredCallerCarriesEntity(t *testing.T) {
 
 // overviewFigures is every Overview figure that means declared services.
 func overviewFigures(o OverviewSummary) any {
-	return []any{o.Services, o.Ownership, o.Knowledge, o.KnowledgeItems, o.GoldenPaths, o.InvalidGoldenPaths, o.ByDomain, o.ServicesNeedingAttention}
+	return []any{o.Ownership, o.Knowledge, o.KnowledgeItems, o.GoldenPaths, o.InvalidGoldenPaths, o.ByDomain, o.ServicesNeedingAttention}
 }
 
 func TestOverviewCountsInferredApart(t *testing.T) {
 	whole := func() Source { return NewMemorySource("k8s", SourceKindKubernetes, &Collection{}) }
-	without, with := goldenWith(t, false, whole()).Overview().Summary, goldenWith(t, true, whole()).Overview().Summary
+	qo, qi := goldenWith(t, false, whole()), goldenWith(t, true, whole())
+	without, with := qo.Overview().Summary, qi.Overview().Summary
 	sameJSON(t, "overview", overviewFigures(without), overviewFigures(with))
-	if with.InferredServices != 3 || with.InferredUnverified != 0 || without.InferredServices != 0 {
-		t.Errorf("inferred %d unverified %d, without %d", with.InferredServices, with.InferredUnverified, without.InferredServices)
+	if inferredCount(qi) != 3 || with.InferredUnverified != 0 || inferredCount(qo) != 0 || declaredCount(qi) != declaredCount(qo) {
+		t.Errorf("inferred %d unverified %d, without %d", inferredCount(qi), with.InferredUnverified, inferredCount(qo))
 	}
 	// With no Pacto source read, no inferred service is verified.
 	if sum := goldenWith(t, true).Overview().Summary; sum.InferredUnverified != 3 {
@@ -140,9 +141,9 @@ func TestOverviewCountsInferredApart(t *testing.T) {
 		State:       &SourceState{Status: SourcePartial, Namespaces: []string{"shop"}, NamespacesTotal: 2},
 		Limitations: []Limitation{NamespaceUnreadableLimitation("k8s", "ops", "forbidden")},
 	})
-	sum := goldenWith(t, true, scoped).Overview().Summary
-	if sum.InferredServices != 3 || sum.InferredUnverified != 1 {
-		t.Errorf("inferred %d unverified %d", sum.InferredServices, sum.InferredUnverified)
+	qs := goldenWith(t, true, scoped)
+	if sum := qs.Overview().Summary; inferredCount(qs) != 3 || sum.InferredUnverified != 1 {
+		t.Errorf("inferred %d unverified %d", inferredCount(qs), sum.InferredUnverified)
 	}
 }
 
@@ -221,8 +222,7 @@ func TestInferredSkippedByDeclaredLoops(t *testing.T) {
 	}
 	entities := func(q *Query, f EntityFilter) any {
 		l := entityList(t, q, f)
-		l.Aggregate.Matched -= l.Aggregate.InferredServices
-		l.Aggregate.InferredServices = 0
+		l.Aggregate.Matched = 0 // the matched inferred refs differ by construction; the entities compared are the same
 		return []any{l.Entities, l.Aggregate}
 	}
 	detail := func(q *Query, kind EntityKind, key string) any {
@@ -287,10 +287,10 @@ func TestInferredSkippedByDeclaredLoops(t *testing.T) {
 func TestAggregateExcludesInferred(t *testing.T) {
 	f := EntityFilter{Kinds: []EntityKind{KindService}}
 	without, with := entityList(t, goldenWith(t, false), f), entityList(t, goldenWith(t, true), f)
-	if with.Aggregate.InferredServices != 3 || with.Aggregate.Matched != without.Aggregate.Matched+3 || with.Total != without.Total+3 {
+	if with.Aggregate.Matched != without.Aggregate.Matched+3 || with.Total != without.Total+3 {
 		t.Errorf("aggregate %+v", with.Aggregate)
 	}
-	with.Aggregate.Matched, with.Aggregate.InferredServices = without.Aggregate.Matched, 0
+	with.Aggregate.Matched = without.Aggregate.Matched
 	sameJSON(t, "aggregate", without.Aggregate, with.Aggregate)
 }
 
@@ -347,8 +347,8 @@ func TestEntitiesUnchangedWithoutInferred(t *testing.T) {
 	for _, f := range []EntityFilter{{}, {Kinds: []EntityKind{KindService}}} {
 		a, b := entityList(t, q, f), entityList(t, q, EntityFilter{Kinds: f.Kinds, Declaration: DeclarationDeclared})
 		sameJSON(t, "listing", a, b)
-		if a.Aggregate.InferredServices != 0 {
-			t.Errorf("inferred %d", a.Aggregate.InferredServices)
+		if a.Aggregate.Matched != b.Aggregate.Matched {
+			t.Errorf("matched %d, declared only %d", a.Aggregate.Matched, b.Aggregate.Matched)
 		}
 		for _, r := range a.Entities {
 			if r.Kind == KindService && (r.Declaration != DeclarationDeclared || r.Image != "") {

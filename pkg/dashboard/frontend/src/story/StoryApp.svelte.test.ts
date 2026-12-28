@@ -296,7 +296,7 @@ describe('story chrome', () => {
   it('the ending lists what changed and the platform, then Explore freely leaves', async () => {
     history.replaceState(null, '', '/demo/?frame=explore');
     const changes = vi.fn(async () => ({
-      changed: [{ action: 'published', what: 'payments-service 2.2.1' }, { action: 'approved', what: 'payments-service 2.2.1' }],
+      changed: [{ action: 'published', what: 'payments-service 2.3.0' }, { action: 'approved', what: 'payments-service 2.3.0' }],
       services: 92, domains: 18,
     }));
     open({ changes });
@@ -305,7 +305,7 @@ describe('story chrome', () => {
     expect(card.querySelector('h2')?.textContent).toBe('Fix a problem');
     expect(card.textContent).toContain('Fix a fixed service');
     expect(card.textContent).toContain('Narration of explore.');
-    expect(card.textContent).toContain('approved payments-service 2.2.1');
+    expect(card.textContent).toContain('approved payments-service 2.3.0');
     expect(card.textContent).toContain('92 services in 18 domains');
     expect(byText('Install Pacto')?.getAttribute('href')).toBe('../installation/');
     expect(q('[data-testid="story-bar"]')?.textContent).toContain('Story complete');

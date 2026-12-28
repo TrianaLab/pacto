@@ -1,24 +1,30 @@
 // The one humanizer (unified audit round 1, U24, RC22): every code, enum, key, id and identity a page shows as text goes
 // through it, so raw machine strings appear only behind Code. Each rule is one family; human() applies the one that
 // matches the whole value and leaves a value that is already words as it is.
+import { TEAM_KEYS, teamSaid } from '../../lib/team.ts';
 import { actorWord } from '../../lib/format.ts';
-import { localClock } from './kit.ts';
+import { localClock, durText } from './kit.ts';
+import { GATE_NAMES, gateGroup, GATE_ID, WHO_APPROVES } from './vocab.ts';
+import { actionIs, actionPast, actionNoun, actionsWith } from '../data/actions.ts';
 
-const OPS: Record<string, string> = { restart: 'Restart', pause: 'Freeze', freeze: 'Freeze', resume: 'Unfreeze', unfreeze: 'Unfreeze', 'scale-override': 'Scale', 'rotate-secret': 'Secret rotation', promote: 'Promotion', rollback: 'Roll back', backup: 'Backup', restore: 'Restore' };
-const lower = (s: string) => s.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().trim();
+// the acronyms a code spells (W39: never "Aws rds"); each reads in capitals wherever a code turns into words
+const ACRONYM = new Set(['aws', 'rds', 'gcp', 'gcs', 's3', 'iam', 'oci', 'cve', 'vex', 'sbom', 'tls', 'dns', 'api', 'url', 'uri', 'oidc', 'ci', 'cd', 'id', 'http', 'https', 'sql', 'mcp', 'pitr', 'slo', 'sla', 'k8s', 'crd', 'xrd', 'json', 'yaml', 'sso']);
+const acr = (s: string) => s.replace(/\b[a-z][a-z0-9]*\b/g, (w) => (ACRONYM.has(w) ? w.toUpperCase() : w));
+const lower = (s: string) => acr(s.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').toLowerCase().trim());
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+// an OCI media type (application/vnd.oci.image.manifest.v1+json) reads as what it holds: 'OCI image manifest'
+const MEDIA = /^application\/(?:vnd\.)?([a-z0-9.-]+?)(?:\.v\d+)?\+(?:json|yaml|tar|gzip)(s?)$/i;
+// the media types whose name is no description of what they hold
+const MEDIA_NAMES: Record<string, string> = { openvex: 'OpenVEX statement', 'dev.openvex': 'OpenVEX statement', spdx: 'SPDX SBOM', 'cyclonedx': 'CycloneDX SBOM', 'in-toto': 'in-toto attestation', sarif: 'SARIF report' };
 // brand names that look like a code stay as written
 const BRAND = new Set(['GitHub', 'GitLab', 'JavaScript', 'TypeScript', 'PagerDuty', 'OpenTelemetry', 'OpenCost', 'PostgreSQL', 'MySQL', 'MongoDB', 'CloudNativePG']);
 
 // The day-2 operations (unified audit round 1, U12, RC11): a restart, freeze, scale or secret rotation is an operation
 // record, never a promotion. dayTwo names one by its type (a full type or its last segment) as a noun ('Restart') and in
 // the past tense ('restarted'), or null for a promotion, a rollback or an autonomy change; every row, record page and
-// Timeline reads it from here.
-const PAST: Record<string, string> = { restart: 'restarted', pause: 'froze', freeze: 'froze', resume: 'unfroze', unfreeze: 'unfroze', 'scale-override': 'scaled', 'rotate-secret': 'rotated the secret of', backup: 'backed up', restore: 'restored' };
-export const dayTwo = (type?: string): { noun: string; past: string } | null => { const k = (type ?? '').split('/').pop() ?? ''; return PAST[k] ? { noun: OPS[k], past: PAST[k] } : null; };
-// opPast: an action an Audit log row names in the past tense: a day-2 operation, a promotion or a rollback ('' for any
-// other action)
-export const opPast = (a?: string): string => dayTwo(a)?.past ?? ({ promote: 'promoted', rollback: 'rolled back' } as Record<string, string>)[a ?? ''] ?? '';
+// Timeline reads it from here. RC33: which actions are operations, their nouns and their past tense are the Audit log's one
+// vocabulary (pkg/auditlog Actions, data/actions.ts), never a table of ours.
+export const dayTwo = (type?: string): { noun: string; past: string } | null => { const k = (type ?? '').split('/').pop() ?? ''; return actionIs(k, 'operation') ? { noun: actionNoun(k), past: actionPast(k) } : null; };
 
 // opTitle (V24, R18-38): what a waiting decision of a type that is no promotion asks, in words: 'Approve a new signer for
 // audit-log in prod', never 'Approve the trust of' or 'the adopt of'
@@ -39,22 +45,42 @@ export const nameClusters = (cs: readonly { uid?: string; name?: string }[]) => 
 export const isClusterSource = (name: string) => CLUSTER_SRC.test(name);
 // any other source a member cluster reports through (<kind>-<uid>: its workloads, mesh, traces, catalog)
 export const isMemberSource = (name: string) => /^[a-z]+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(name);
+// the operation types an operation's generated name may end in: every action the server names an operation of (RC33);
+// inside prose, only the day-2 operations' (a promotion's name stays as written there)
+const alt = (ts: string[]) => ts.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+const OP_NAME = new RegExp(`^(.+?)-(${alt(actionsWith((s) => !!s.noun))})-\\d+(?:-[a-z-]+)?$`);
+const OP_IN_PROSE = new RegExp(`\\b[a-z][\\w-]*-(?:${alt(actionsWith((s) => !!s.is?.includes('operation')))})-\\d+(?:-[a-z-]+)?\\b`, 'g');
 export function operationName(name: string): string {
   const cl = name.match(CLUSTER_SRC);
   if (cl) return clusterNames.has(cl[1]) ? `cluster ${clusterNames.get(cl[1])}` : 'a member cluster';
-  const m = name.match(/^(.+?)-(restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret|promote|rollback|backup|restore)-\d+(?:-[a-z-]+)?$/);
-  return m ? `${OPS[m[2]]} of ${m[1]}` : name;
+  const m = name.match(OP_NAME);
+  return m ? `${actionNoun(m[2])} of ${m[1]}` : name;
 }
 
 // digest: a content digest reads as its first 12 hexadecimal characters; the full one stays behind Code
 export const digest = (d: string) => d.replace(/\bsha256:([0-9a-f]{12})[0-9a-f]{52}\b/g, 'sha256:$1…');
+
+// gateIdWord (R10-23, RC22): a gate's id (pacto.errorbudget, pacto.readiness, pacto.provisionTarget) or its bare type
+// (person, vuln) in the gate's own name, the one the Build map, the gate panel and a Stage say; an id no table names reads
+// as its words ('provision target'). CLI and MCP name the same gates by the same words (pkg/refusal reads its catalog).
+// a verdict's gate id that names a step type by another word; a gate block type draws as the server says (gateGroup)
+const GATE_ID_TYPE: Record<string, string> = { vulnerabilities: 'vuln', contract: 'check' };
+const GATE_ID_WORD: Record<string, string> = { errorbudget: 'Error budget', errorBudget: 'Error budget' };
+export const gateIdWord = (id: string): string => { const k = id.replace(/^pacto\./, ''); return GATE_ID_WORD[k] ?? GATE_NAMES[gateGroup(GATE_ID_TYPE[k] ?? k)] ?? cap(lower(k)); };
 
 // human: one value in words. UPPER_SNAKE and UpperCamel codes, camelCase enums and dotted keys read as words; identities,
 // operation names and digests by their rules above; anything else is returned untouched
 export function human(v: string): string {
   const t = v.trim();
   if (!t || BRAND.has(t)) return t;
+  if (/^(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)$/.test(t)) return durText(t);
+  if (/^pacto\.[a-z][a-zA-Z]*$/.test(t) && GATE_ID.test(t)) return gateIdWord(t); // pacto.errorbudget (R10-23)
+  const media = t.match(MEDIA);
+  if (media) return (MEDIA_NAMES[media[1].toLowerCase()] ?? cap(lower(media[1].replace(/\./g, ' ')))) + media[2];
+  if (/^[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+$/.test(t) && /_|^(?:vendor|managed|self)-/.test(t)) return lower(t); // not_affected, vendor-api
   if (/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(t)) return cap(lower(t)); // INTERFACE_PROTOCOL_MISMATCH
+  // R6-15 (RC22): a one-word enum (UNKNOWN, PENDING) reads as a word; a protocol's acronym (HTTPS, GRAPHQL) stays
+  if (/^[A-Z]{5,}$/.test(t) && !['HTTPS', 'GRAPHQL'].includes(t)) return cap(lower(t));
   if (/^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+$/.test(t)) return cap(lower(t)); // ReadinessBelowMinimum
   if (/^[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)+$/.test(t)) return lower(t); // notAffected
   if (/^[a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+$/.test(t) && /[A-Z]|^spec\./.test(t)) return lower(t.split('.').slice(-2).filter((x) => x !== 'enabled' && x !== 'spec').join(' ')); // spec.gates.vulnerabilities
@@ -67,8 +93,104 @@ export function human(v: string): string {
   return digest(operationName(t));
 }
 
+// endpointWords (R4-25, R7-06): an OpenAPI path with no method (openapi.paths[/status], .get) reads as the endpoint it
+// names; humanText and the changes' pathWords both read it, so a compare never shows the raw key
+const ENDPOINT = /\bopenapi\.paths\[([^\]]+)\](?:\.(get|put|post|delete|patch))?/gi;
+const endpointWord = (_: string, p: string, m?: string) => `the ${m ? m.toUpperCase() + ' ' : ''}${p} endpoint`;
+export const endpointWords = (s: string) => s.replace(ENDPOINT, endpointWord);
+
 // humanText: the same rules over a sentence (a server's summary or reason): each code, prefixed identity, operation name
 // and digest inside it reads in words, and a UTC time of day reads on the reader's clock, so a cause never shows INTERFACE_PROTOCOL_MISMATCH or oidc: (the cause renderer)
-export const humanText = (s: string): string => localClock(digest(actorWord(s
+// R5-22: a Stage's who-approves level reads in the lexicon's words (Who approves), never its enum ('autonomous to
+// auto-nonbreaking'); the same words the Stage's Who approves choices say
+export const LEVEL_WORDS: Record<string, string> = Object.fromEntries(Object.entries(WHO_APPROVES).map(([k, v]) => [k, v.name]));
+const LEVEL_RE = /\bfrom (observe|advise|auto-nonbreaking|autonomous) to (observe|advise|auto-nonbreaking|autonomous)\b/g;
+// R8-26 (RC22): a refusal code a server's sentence starts with ('NotPermitted: break-glass is off') is the code, never the
+// words: the sentence keeps what follows it; a team reference (team:payments) reads as the team, a pod-spec as words
+const CODE_HEAD = /(^|[.;]\s+)([A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+):\s+(\S)/g;
+// R12-21 (RC22): a percent-encoded word reads decoded ('gate%3Avuln' is gate:vuln, which then reads as the gate) and an API
+// path reads as Pacto's API, never an API path such as the fleet services path in a sentence
+// (built from its parts: this is a pattern over text a person reads, never a backend address the page calls)
+const API_PATH = new RegExp(String.raw`(^|[\s("'])\/` + 'ap' + String.raw`i\/[\w./{}-]+`, 'g');
+const decodePct = (t: string) => { try { return decodeURIComponent(t); } catch { return t; } };
+// R13-07 (RC22): a typed row the server encodes as a query string (block=check&group=platform&type=check) reads as what it
+// names: a gate row as the gate's name, any other row as its name or its values, never the encoded form
+const QV = String.raw`(?:[^\s&,;.]|\.(?=[^\s&,;]))*`;
+const QUERY_ROW = new RegExp(String.raw`(?<![\w/?#=&%.-])[a-z][\w.]*=${QV}(?:&[a-z][\w.]*=${QV})+`, 'g');
+export const rowWord = (row: string): string => {
+  const v = new URLSearchParams(row);
+  const t = v.get('type') ?? '';
+  if (t && (GATE_NAMES[gateGroup(t)] || v.has('block') || v.has('holds'))) return GATE_NAMES[gateGroup(t)] ?? cap(lower(t));
+  const name = v.get('name') ?? v.get('service') ?? v.get('label');
+  return name ?? [...v.values()].filter((x) => x && !/^(?:true|false|\d+)$/.test(x)).map((x) => human(x)).join(' ');
+};
+// R13-07: a freeze or pause object's generated name ahead of the promoter's words (<service>-freeze-<n>: frozen by
+// <who>: <why>) reads as who froze it and why ("Frozen by <person>: <why>"); the object name stays behind Code
+const FREEZE_NAME = /(\b[Ff]rozen:?\s+)?\b[a-z][\w-]*-(?:freeze|pause)-[0-9a-f]+:\s+(frozen|paused) by\s+([^:]+?):\s*/g;
+const freezeWords = (m: string, pre: string | undefined, how: string, who: string, at: number, all: string) => `${pre || at === 0 || /[.!?]\s*$/.test(all.slice(0, at)) ? cap(how) : how} by ${who}: `;
+// R13-07: a label written twice in a row ('agent access agent access') reads once
+const DOUBLED = /\b([A-Za-z][a-z]+(?: [a-z]+)?) \1\b/g;
+// R14-15 (RC22): a contract field path reads as what it names: interfaces[name=http].type is 'the type of interface http',
+// owner.team 'the owner team'; a CI signer (repo:acme/payments:ref:refs/heads/main) as its repository and branch; a gate's
+// key inside a sentence (gate vuln, the waves gate) as the gate's name. Only the contract's own top-level keys count as a
+// path, so a host name or a file name stays as written.
+const SING: Record<string, string> = { interfaces: 'interface', dependencies: 'dependency', configurations: 'configuration', policies: 'policy', environments: 'environment', gates: 'gate', stages: 'Stage' };
+const FIELD_PATH = /\b(interfaces|dependencies|configurations|policies|environments|gates|stages)\[name=([^\]]+)\](?:\.([a-zA-Z][\w.]*))?/g;
+const fieldPathWords = (_: string, coll: string, name: string, f?: string) => (f ? `the ${lower(f.split('.').pop()!)} of ${SING[coll]} ${name}` : `${SING[coll]} ${name}`);
+const CONTRACT_KEY = /(?<![\w./:@-])(?:service|owner|runtime|metadata|publish|workload|scaling)\.(?!(?:ya?ml|json|md|txt)\b)([a-z][a-zA-Z]*)(?![\w./-])/g; // a file name (publish.yml) stays
+const CI_ID = /\brepo:([^:\s]+):ref:(?:refs\/(?:heads|tags)\/)?([^\s,;)]+)/g;
+const GATE_KEY = /\bgates? (vuln|person|waves|soak)\b|\b(vuln|person|waves|soak) gate\b/g;
+// R16-14 (RC22): an indexed path (configurations[2].values) reads as what it names: 'the values of configuration 3'
+const INDEX_PATH = /\b(interfaces|dependencies|configurations|policies|environments|gates|stages)\[(\d+)\](?:\.([a-zA-Z][\w.]*))?/g;
+const indexPathWords = (_: string, coll: string, i: string, f?: string) => `${f ? `the ${lower(f.split('.').pop()!)} of ` : ''}${SING[coll]} ${+i + 1}`;
+export const fieldWords = (s: string): string => s.replace(FIELD_PATH, fieldPathWords).replace(INDEX_PATH, indexPathWords).replace(CI_ID, '$1 ($2)').replace(CONTRACT_KEY, (m) => lower(m.replace('.', ' ')))
+  .replace(GATE_KEY, (m, k1: string, k2: string) => GATE_NAMES[gateGroup(k1 ?? k2)] ?? m);
+// R16-14 (RC22): the round-16 raw forms (kit/rawforms.ts) read in words. An internal ticket id is dropped; a blocker's
+// kind ahead of its words (no-record-store: ...) is dropped for the words; an operation's type key reads as its last word;
+// a workload key (shop/Deployment/legacy-billing) as the workload and its namespace; a validator's message (expected
+// length >= 1) as what the field needs; a key placeholder (extensions.<adapterKey>) as one entry per that thing; and a
+// pacto command in a sentence is Ask an agent's (the Code view and Ask an agent hold it), never page copy.
+const TICKET = /\s*\((?:unified audit|cold test)[^)]*\)|\s*\b(?:unified audit|cold test) [\w-]+(?:,? [A-Z]+\d[\w-]*)*|\s*\(R\d{1,2}-\d{1,3}(?:, ?RC\d{1,3})?\)|\s*\(RC\d{1,3}\)/g;
+const BLOCKER_HEAD = /((?:^|[:.;(]\s*))(?:no|needs|missing|undeclared|unlabelled)-[a-z]+(?:-[a-z]+)*:\s+/g;
+const TYPE_KEY = /\b[a-z]+\.pacto\.trianalab\.io\/([a-z][\w-]*)/g;
+const WORKLOAD_KEY = /\b(?:[a-z0-9-]+\/)?([a-z0-9-]+)\/(Deployment|StatefulSet|DaemonSet|CronJob|Job|Pod|ReplicaSet)\/([a-z0-9][a-z0-9.-]*[a-z0-9]|[a-z0-9])/g;
+const SCHEMA_MSG: [RegExp, string | ((...m: string[]) => string)][] = [
+  [/\bexpected length >= 1\b/g, 'cannot be empty'], [/\bexpected length >= (\d+)/g, (_, n) => `needs at least ${n} characters`], [/\bexpected length <= (\d+)/g, (_, n) => `takes at most ${n} characters`],
+  [/\bexpected required property (\S+) to be present/g, (_, k) => `${lower(k)} is required`], [/\bexpected (number|integer) ([<>]=?) (\S+)/g, (_, _t, op, n) => `must be ${op.startsWith('>') ? 'at least' : 'at most'} ${n}`],
+  [/\bexpected (string|array|object|boolean|integer|number|value)\b(?: but got \w+)?/g, (_, t) => `must be ${/^[aeiou]/.test(t) ? 'an' : 'a'} ${t === 'value' ? 'valid value' : t}`],
+];
+const schemaWords = (s: string) => SCHEMA_MSG.reduce((t, [re, w]) => t.replace(re, w as never), s);
+const KEY_PLACEHOLDER = /\.<([a-z][A-Za-z]*?)(?:Key|Name|Id)?>/g;
+const CLI_IN_PROSE = /,? (?:and |then )?run `?pacto [a-z][^.;`)\n]*`?|(?<![\w/.-])`?pacto (?:block|cluster|ci|delivery|fleet|publish|init|validate|login) [a-z][^.;,`)\n]*`?/g;
+const roundSixteen = (s: string) => schemaWords(s.replace(TICKET, '').replace(BLOCKER_HEAD, '$1').replace(TYPE_KEY, (_, t: string) => lower(t))
+  .replace(WORKLOAD_KEY, (_, ns: string, k: string, n: string) => `${n} (${lower(k)} in ${ns})`)
+  .replace(KEY_PLACEHOLDER, (_, k: string) => ` (one entry per ${lower(k)})`)
+  .replace(/ ?\(`?pacto [a-z][^)`]*`?\)/g, '').replace(CLI_IN_PROSE, (m) => (/^,? (?:and |then )?run /.test(m) ? ' (Ask an agent has the command)' : 'the command under Ask an agent')).replace(/\bapiserver\b/gi, 'API server'));
+export const humanText = (s: string): string => localClock(digest(actorWord(fieldWords(roundSixteen(s))
+  .replace(QUERY_ROW, (r) => rowWord(r))
+  .replace(FREEZE_NAME, freezeWords)
+  .replace(DOUBLED, '$1')
+  .replace(/[^\s"'()]*%[0-9A-Fa-f]{2}[^\s"'()]*/g, decodePct)
+  .replace(API_PATH, "$1Pacto's API")
+  .replace(CODE_HEAD, (m, pre: string, code: string, c: string) => (BRAND.has(code) ? m : pre + c.toUpperCase()))
+  .replace(TEAM_KEYS, (k) => teamSaid(k)).replace(/\bpod-spec\b/g, 'pod spec')
+  // R8-19 (RC38): what nobody owns reads 'no owner' (W.noOwner), never the server's Unclaimed
+  .replace(/\bUnclaimed\b/g, 'No owner').replace(/\bunclaimed\b/g, 'without an owner')
+  .replace(LEVEL_RE, (_, a: string, b: string) => `from "${LEVEL_WORDS[a]}" to "${LEVEL_WORDS[b]}"`)
+  // R10-23 (RC22): a gate's id inside a sentence reads as the gate's name; R10-36: Unknown mid-phrase reads in lower case
+  .replace(new RegExp(GATE_ID.source, 'g'), (m) => gateIdWord(m))
+  .replace(/([a-z0-9,;:] )Unknown\b/g, '$1unknown')
+  // R7-10: a revision the fleet snapshot lacks reads as a version that was never published, never the server's sentence
+  .replace(/\brevision "([^"]+)" not found in the fleet snapshot\b/g, 'there is no published version $1').replace(/\bauto-nonbreaking\b/g, `"${LEVEL_WORDS['auto-nonbreaking']}"`)
+  // R4-25 (RC22): a contract path reads as what it names (openapi.paths[/status].get is the GET /status endpoint), a chart
+  // values path as its value, a cluster source key (k8s:5b0c6c3e/…) as a cluster
+  .replace(ENDPOINT, endpointWord)
+  .replace(/\bvalues\.([a-z][\w.]*[\w])/g, (_, k: string) => `the ${lower(k.split('.').pop()!)} value`)
+  .replace(/\bk8s:[0-9a-f]{6,}\//g, '').replace(/\bk8s:[0-9a-f]{6,}\b/g, 'a cluster')
   .replace(/\b[A-Z][A-Z0-9]+(?:_[A-Z0-9]+){1,}\b/g, (m) => lower(m))
-  .replace(/\b[a-z][\w-]*-(?:restart|pause|freeze|resume|unfreeze|scale-override|rotate-secret)-\d+(?:-[a-z-]+)?\b/g, operationName))));
+  // a camelCase enum mid-sentence ('the target is notFound') reads as words; a dotted or slashed key stays (it is a path)
+  .replace(/(^|[\s(])([a-z]+(?:[A-Z][a-z]+)+)(?=[\s.,;:)]|$)/g, (_, pre: string, m: string) => pre + lower(m))
+  .replace(/\bapplication\/[a-z0-9.-]+\+(?:json|yaml|tar|gzip)s?\b/gi, (m) => human(m))
+  // a Go duration inside a sentence (1h0m0s, 168h) reads in units (W38)
+  .replace(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)\b/g, (m) => durText(m))
+  .replace(OP_IN_PROSE, operationName))));

@@ -26,6 +26,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/oci"
@@ -263,7 +264,7 @@ func TestDiscoveryCompleteness(t *testing.T) {
 			tpl(t, e, "")
 			e.forgeEntry(t, orgindex.Entry{SchemaVersion: orgindex.SchemaVersion, Service: string(e.key("x")), Name: "x", Version: "1.0.0",
 				Bundle: e.ir.host + "/acme/x@sha256:" + strings.Repeat("a", 64)})
-		}, fleet.SourcePartial, fleet.LimitationRegistryListingEntryUnreadable, "1 bundles listed under HOST/acme could not be read"},
+		}, fleet.SourcePartial, fleet.LimitationRegistryListingEntryUnreadable, "1 bundle listed under HOST/acme could not be read"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newIdxEnv(t)
@@ -329,7 +330,11 @@ func TestDiscoveredOfferingCounts(t *testing.T) {
 		t.Fatalf("offering %+v, template %+v", offering, tpl)
 	}
 	q := fleet.NewQuery(snap)
-	if sum := q.Overview().Summary; sum.Services != 2 || sum.GoldenPaths != 1 {
+	// the services count is the fact services.declared (pkg/facts), the one count the overview no longer carries
+	if f, err := facts.Compute(facts.Input{Q: q}, "services.declared", facts.Scope{}); err != nil || f.Total != 2 {
+		t.Fatalf("services.declared %+v %v", f, err)
+	}
+	if sum := q.Overview().Summary; sum.GoldenPaths != 1 {
 		t.Fatalf("overview %+v", sum)
 	}
 	if dep := relationshipTo(snap, e.key("postgresql")); dep == nil || !dep.Resolved || dep.RangeStatus != "satisfied" || dep.Provenance != fleet.ProvenanceDeclared {
@@ -410,7 +415,7 @@ func TestDiscoveryDropsMislabelledService(t *testing.T) {
 	img, _ := oci.BundleImage(e.bundleOf(t, svcYAML("orders", "1.0.0")))
 	e.writeImage(t, "acme/orders", "1.0.0", mutate.Annotations(img, map[string]string{oci.AnnotationKind: oci.KindTemplate}).(v1.Image))
 	coll := e.discover(t, e.svc, FleetOptions{RegistryProbe: probeAll})
-	if len(coll.Revisions) != 0 || !strings.HasPrefix(limMessage(coll.Limitations, fleet.LimitationRegistryListingEntryUnreadable), "1 bundles") {
+	if len(coll.Revisions) != 0 || !strings.HasPrefix(limMessage(coll.Limitations, fleet.LimitationRegistryListingEntryUnreadable), "1 bundle") {
 		t.Fatalf("%v %+v", discoveredNames(coll), coll.Limitations)
 	}
 	for _, p := range coll.Providers {

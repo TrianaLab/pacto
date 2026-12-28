@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -11,7 +10,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
-	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/publish"
@@ -145,6 +143,13 @@ func TestLadderPlanChecksTheMap(t *testing.T) {
 	if len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.EnvironmentInUse || p.Refusals[0].Path != "environments.qa" || !strings.Contains(p.Refusals[0].Message, "orders") {
 		t.Fatalf("dropped environment in use: %+v", p.Refusals)
 	}
+	// every ladder ruled and none the default: planned, with the LadderUnassigned warning
+	ruled := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev"}}, Ladders: []block.MapLadder{{Name: "web", Path: []string{"dev"}}, {Name: "data", Path: []string{"dev"}}},
+		Assignments: []block.MapAssignment{{Ladder: "web", Domain: "shop"}, {Ladder: "data", Team: "analytics"}}}
+	p, err = pl.Plan(t.Context(), block.Change{Kind: block.KindLadder, Edit: &block.Edit{Values: ruled.Values()}})
+	if err != nil || len(p.Refusals) != 0 || !slices.ContainsFunc(p.Notes, func(n block.Note) bool { return n.Code == refusal.LadderUnassigned }) {
+		t.Fatalf("unassigned: %+v %+v %v", p.Refusals, p.Notes, err)
+	}
 }
 
 // TestGateTypeOncePerStepOnLadderAndPolicyPlans: a ladder step listing two
@@ -167,7 +172,7 @@ func TestGateTypeOncePerStepOnLadderAndPolicyPlans(t *testing.T) {
 	delete(gates, "managers")
 	ctx = WithBlockCaller(t.Context(), BlockCaller{Map: &m, Gates: gates})
 	pp := policyPlanner{documentPlanner{block.KindPolicy}, nil}
-	p, err = pp.Plan(ctx, block.Change{Kind: block.KindPolicy, Name: "managers", Edit: &block.Edit{Values: map[string]any{"type": "approval", "approvers": []any{"team:release"}}}})
+	p, err = pp.Plan(ctx, block.Change{Kind: block.KindPolicy, Name: "managers", Edit: &block.Edit{Values: map[string]any{"type": "approval", "approvers": []any{"role:release-manager"}}}})
 	if err != nil || len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.GateAlreadyOnStep || !strings.Contains(p.Refusals[0].Message, "two-approvers") {
 		t.Fatalf("policy: %+v %v", p.Refusals, err)
 	}
@@ -377,41 +382,43 @@ func TestLadderPlanRefusesDroppingAFollowedLadder(t *testing.T) {
 // map's rules place on it, one whose contract was not read, one a label
 // rule leaves unknown, and a hidden service counted; naming the map
 // itself counts the followers of every ladder.
-func TestLadderFollowers(t *testing.T) {
-	m := block.PlatformMap{Ladders: []block.MapLadder{{Name: "web"}, {Name: "data"}},
-		Assignments: []block.MapAssignment{{Ladder: "data", Domain: "analytics"}, {Ladder: "web", Default: true}}}
-	snap := &fleet.FleetSnapshot{Services: map[fleet.ServiceKey]*fleet.ServiceRecord{}, Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{}}
-	add := func(name, domain string, read bool) {
-		key := fleet.ServiceKey("reg.io/acme/" + name)
-		rec := &fleet.ServiceRecord{Key: key, Name: name}
-		if read {
-			rk := fleet.RevisionKey(string(key) + "@1")
-			snap.Revisions[rk] = &fleet.ContractRevision{Key: rk, ServiceKey: key, Contract: &contract.Contract{Service: contract.Service{Name: name, Domain: domain}}}
-			rec.Revisions = []fleet.RevisionKey{rk}
+// TestEveryMapReferenceResolves (unified audit W26, RC55): every reference
+// a platform map change adds, of every kind and field PlatformMap.References
+// yields (an environment's offering, an interface's serving offering, a
+// gate on a ladder step), that the registry publishes none of is refused at
+// its own path, so a new reference field cannot skip the resolver.
+func TestEveryMapReferenceResolves(t *testing.T) {
+	e := newCreateEnv(t, nil)
+	installed := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev"}, {Name: "prod"}}, Ladders: []block.MapLadder{{Name: "l", Path: []string{"dev", "prod"}}}}
+	next := block.PlatformMap{Environments: []block.MapEnvironment{{Name: "dev", Offerings: []string{"no-offering"}, Interfaces: map[string]string{"kv": "no-server"}}, {Name: "prod"}},
+		Ladders: []block.MapLadder{{Name: "l", Path: []string{"dev", "prod"}, Gates: map[string][]string{"dev>prod": {"no-gate"}}}}}
+	none := func(context.Context, block.Kind, block.Ref) ([]block.Use, error) { return nil, nil }
+	pl := ladderPlanner{documentPlanner{block.KindLadder}, none, e.svc}
+	ctx := WithBlockCaller(t.Context(), BlockCaller{Map: &installed, Gates: map[string]string{"release": "approval"}, Declare: DeclareRequest{Store: e.svc.store(DeclareRequest{})}})
+	p, err := pl.Plan(ctx, block.Change{Kind: block.KindLadder, Name: "acme", Registry: e.host + "/acme", Edit: &block.Edit{Values: next.Values()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adds, _ := block.ReferenceChanges(installed, next)
+	kinds := map[block.Kind]bool{}
+	for _, a := range adds {
+		kinds[a.Kind] = true
+		if !slices.ContainsFunc(p.Refusals, func(r refusal.Refusal) bool {
+			return strings.HasPrefix(r.Path, a.At) && strings.Contains(r.Message, a.Name)
+		}) {
+			t.Errorf("the unpublished %s %s at %s is not refused: %+v", a.Kind, a.Name, a.At, p.Refusals)
 		}
-		snap.Services[key] = rec
 	}
-	add("orders", "", true)
-	add("warehouse", "analytics", true)
-	add("ghost", "", false)
-	add("starter", "", true)
-	snap.Services["reg.io/acme/starter"].Template = true // a golden path follows no ladder
-	names := func(uses []block.Use) []string {
-		var out []string
-		for _, u := range uses {
-			out = append(out, cmp.Or(u.Service, "hidden"))
-		}
-		return out
+	if len(adds) != 3 || !kinds[block.KindOffering] || !kinds[block.KindPolicy] {
+		t.Fatalf("the map exercises every reference field: %+v", adds)
 	}
-	if got := names(followers(m, snap, "data")); !slices.Equal(got, []string{"ghost", "warehouse"}) {
-		t.Fatalf("data: %v", got)
-	}
-	if got := names(followers(m, snap, "acme")); !slices.Equal(got, []string{"ghost", "orders", "warehouse"}) {
-		t.Fatalf("the whole map: %v", got)
-	}
-	m.Assignments = append(m.Assignments, block.MapAssignment{Ladder: "data", Label: "tier=batch"})
-	snap.Limitations = []fleet.Limitation{{Code: fleet.LimitationHiddenByPermissions}}
-	if got := names(followers(m, snap, "web")); !slices.Equal(got, []string{"ghost", "orders", "hidden"}) {
-		t.Fatalf("a label rule and a hidden service: %v", got)
+}
+
+// TestUnresolvedReferenceOfAnUnknownKind: a reference on the platform map of
+// a kind Pacto cannot resolve is ArgumentInvalid at its path, never passed.
+func TestUnresolvedReferenceOfAnUnknownKind(t *testing.T) {
+	out := ladderPlanner{}.unresolvedReferences(t.Context(), "", []block.MapReference{{Kind: block.KindService, Name: "web", At: "environments.prod"}}, nil)
+	if len(out) != 1 || out[0].Code != refusal.ArgumentInvalid || out[0].Path != "environments.prod" {
+		t.Fatalf("%+v", out)
 	}
 }

@@ -157,7 +157,7 @@ type exporter struct {
 func Map(q *fleet.Query) []Entity {
 	snap := q.SnapshotForSerialization()
 	e := &exporter{q: q, snap: snap, base: baseAnnotations{
-		asOf:         q.ProductMeta().AsOf.UTC().Format(time.RFC3339),
+		asOf:         q.AsOf().UTC().Format(time.RFC3339),
 		completeness: string(snap.Completeness),
 	}}
 	services := exportedServices(snap)

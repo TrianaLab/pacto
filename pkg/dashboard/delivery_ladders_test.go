@@ -126,17 +126,18 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 	newer := ladderStage("fraud", "prod", "test")
 	newer.Status.Level = ""
 	ops := []delivery.OperationObject{
-		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p1"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments"},
+		// the newest open change is the one payments' step evaluation judges; the older one still verifying is not judged
+		// a second time (its readiness failure holds nothing)
+		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p1", CreationTimestamp: "2026-01-02T00:00:00Z"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments"},
 			Status: delivery.OperationStatus{Phase: delivery.PhaseHeld, Verdicts: []delivery.Verdict{{Gate: delivery.GateImpact, Result: delivery.Fail},
-				{Gate: delivery.GateContract, Result: delivery.Pass}, {Gate: delivery.GatePublished, Result: delivery.Fail}}}},
-		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p2"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments"},
-			Status: delivery.OperationStatus{Phase: delivery.PhaseVerifying, Verdicts: []delivery.Verdict{{Gate: "errors", Result: delivery.Unknown},
-				{Gate: delivery.GateImpact, Result: delivery.Unknown}}}},
+				{Gate: delivery.GateContract, Result: delivery.Pass}, {Gate: delivery.GatePublished, Result: delivery.Fail}, {Gate: "errors", Result: delivery.Unknown}}}},
+		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p2", CreationTimestamp: "2026-01-01T00:00:00Z"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments"},
+			Status: delivery.OperationStatus{Phase: delivery.PhaseVerifying, Verdicts: []delivery.Verdict{{Gate: delivery.GateReadiness, Result: delivery.Fail}}}},
 		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "o1"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "orders"}, Status: delivery.OperationStatus{Phase: delivery.PhaseHeld}},
 		{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "old"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "orders"},
 			Status: delivery.OperationStatus{Phase: delivery.PhaseConcluded, Verdicts: []delivery.Verdict{{Gate: delivery.GateContract, Result: delivery.Fail}}}},
 	}
-	seg := segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, operationsByStage(ops), nil)
+	seg := segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, releaseOps(ops), nil)
 	var types []string
 	got := map[string]SegmentGate{}
 	for _, g := range seg.Gates {
@@ -145,17 +146,33 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 	drawn := slices.DeleteFunc(slices.Clone(gateTypeOrder), func(t string) bool { return t == GateTypeBudget || t == GateTypeWaves })
 	expect(t, slices.Equal(types, drawn), "one gate per type, in order: %v", types)
 	expect(t, got[GateTypeImpact].State == GateHolding && got[GateTypeImpact].Rule == "No declared consumer breaks (other Stages differ)", "impact: %+v", got[GateTypeImpact])
+	expect(t, got[GateTypeReadiness].State == GateClear && seg.Held == 2, "the older change is not judged again: %+v held %d", got[GateTypeReadiness], seg.Held)
 	expect(t, got[GateTypeCheck].State == GateClear && got[GateTypeCheck].Stages == 3, "check: %+v", got[GateTypeCheck])
 	expect(t, got[GateTypeVerify].State == GateUnknown && got[GateTypeVerify].Rule == "Verified after release by errors, runtime (on 1 of 3 Stages)", "verify: %+v", got[GateTypeVerify])
 	expect(t, got[GateTypePerson].State == GateHolding && got[GateTypePerson].Stages == 3 && got[GateTypePerson].Rule == "A person approves every promotion (other Stages differ)", "person: %+v", got[GateTypePerson])
-	expect(t, got[GateTypeVuln].Rule == "No open vulnerability at or above critical in a signed scan no older than 168h (on 1 of 3 Stages)", "vuln: %+v", got[GateTypeVuln])
+	// a scan age the Stage leaves out is the installation's: said so, and absent from the threshold, never a figure made up
+	expect(t, got[GateTypeVuln].Rule == "No open vulnerability at or above critical in a signed scan no older than the installation's scan age (on 1 of 3 Stages)" &&
+		got[GateTypeVuln].Threshold.Severity == "critical" && got[GateTypeVuln].Threshold.MaxScanAge == "", "vuln: %+v", got[GateTypeVuln])
+	expect(t, got[GateTypeSoak].Threshold.Window == "2h", "soak threshold: %+v", got[GateTypeSoak].Threshold)
 	expect(t, got[GateTypeSoak].Rule == "Judged over 2h after release (on 1 of 3 Stages)" && got[GateTypeReadiness].Stages == 3, "soak and readiness: %+v", got)
 
+	checkReadinessMinimums(t, &strict, &loose, &newer)
+
+	expect(t, stageGates(&loose, nil, nil)[3].Rule == "A person approves: the Stage is at level advise", "advise: %+v", stageGates(&loose, nil, nil))
+	expect(t, stageGates(&newer, nil, nil)[3].Rule == "A person approves: the Stage is at level observe", "no level yet: %+v", stageGates(&newer, nil, nil))
+	auto := ladderStage("x", "test", "")
+	expect(t, len(stageGates(&auto, nil, nil)) == 2 && stageGates(&auto, nil, nil)[1].Rule == "No consumer breaks; a break with no consumer in sight waits for a person", "autonomous: %+v", stageGates(&auto, nil, nil))
+}
+
+// checkReadinessMinimums holds the readiness gate naming the minimum the Stages' contracts declare (D-82.1), the
+// range when they differ and unknown where a contract declares none.
+func checkReadinessMinimums(t *testing.T, strict, loose, newer *delivery.StageObject) {
+	t.Helper()
 	// The readiness gate names the minimum the Stages' contracts declare (D-82.1); one that differs says so
 	key := func(st *delivery.StageObject) string { return delivery.StageKey(st.Metadata, st.Metadata.Name) }
-	mins := map[string]int{key(&strict): 70, key(&loose): 70, key(&newer): 70}
+	mins := map[string]int{key(strict): 70, key(loose): 70, key(newer): 70}
 	readiness := func() SegmentGate {
-		for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&strict, &loose, &newer}, []string{"prod"}, nil, mins).Gates {
+		for _, g := range segmentOf("test", "prod", []*delivery.StageObject{strict, loose, newer}, []string{"prod"}, nil, mins).Gates {
 			if g.Type == GateTypeReadiness {
 				return g
 			}
@@ -163,17 +180,13 @@ func TestSegmentGatesOnePerTypeWithState(t *testing.T) {
 		return SegmentGate{}
 	}
 	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70", "readiness names its minimum: %+v", readiness())
-	mins[key(&newer)] = 80
+	mins[key(newer)] = 80
 	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70 to 80, by Stage", "differing minimums name their range: %+v", readiness())
+	expect(t, *readiness().Threshold.MinScore == 70 && *readiness().Threshold.MaxScore == 80, "the range as fields: %+v", readiness().Threshold)
 	// a contract with no readiness is unknown there and leaves the minimum the others declare
-	mins[key(&newer)] = 70
-	delete(mins, key(&loose))
+	mins[key(newer)] = 70
+	delete(mins, key(loose))
 	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70; unknown on the 1 whose contract declares no readiness", "an undeclared readiness: %+v", readiness())
-
-	expect(t, stageGates(&loose, nil, nil)[3].Rule == "A person approves: the Stage is at level advise", "advise: %+v", stageGates(&loose, nil, nil))
-	expect(t, stageGates(&newer, nil, nil)[3].Rule == "A person approves: the Stage is at level observe", "no level yet: %+v", stageGates(&newer, nil, nil))
-	auto := ladderStage("x", "test", "")
-	expect(t, len(stageGates(&auto, nil, nil)) == 2 && stageGates(&auto, nil, nil)[1].Rule == "No consumer breaks; a break with no consumer in sight waits for a person", "autonomous: %+v", stageGates(&auto, nil, nil))
 }
 
 func TestGateTypeOfVerdict(t *testing.T) {
@@ -207,8 +220,8 @@ func TestMovingChanges(t *testing.T) {
 			Status: delivery.OperationStatus{Phase: delivery.PhaseHeld}},
 		op("elsewhere", "gone", delivery.PhaseRunning, "sha256:a"),
 	}
-	got, total := movingChanges(ops, byKey, map[string]string{delivery.StageKey(prod.Metadata, "payments"): "test>prod"}, map[string]delivery.Described{"sha256:a": {Version: "2.0.0"}})
-	expect(t, total == 3 && len(got) == 3, "three open changes: %+v", got)
+	got := movingChanges(ops, byKey, map[string]string{delivery.StageKey(prod.Metadata, "payments"): "test>prod"}, map[string]delivery.Described{"sha256:a": {Version: "2.0.0"}})
+	expect(t, len(got) == 3, "three open changes: %+v", got)
 	w, v, m := got[0], got[1], got[2]
 	expect(t, w.Name == "w" && w.State == "waiting" && w.Reason == "Approve?" && w.Decision == delivery.Approve && w.From == "test" && w.Ladder == "test>prod" && w.Progress == nil, "waiting: %+v", w)
 	expect(t, v.State == "verifying" && v.Version == "2.0.0" && v.Progress.Done == 1 && v.Progress.Total == 3, "verifying: %+v", v.Progress)
@@ -228,7 +241,8 @@ func TestEnvironmentsServeLaddersAndMoving(t *testing.T) {
 	l := ls[0].(map[string]any)
 	expect(t, l["id"] == "staging>production" && l["provenance"] == "declared" && l["source"] == "chart" && l["services"] == float64(1), "ladder: %v", l)
 	mv, _ := body["moving"].([]any)
-	expect(t, len(mv) == 1 && body["movingTotal"] == float64(1), "moving: %v", body["moving"])
+	_, counted := body["movingTotal"]
+	expect(t, len(mv) == 1 && !counted, "moving, and no count of its own beside the facts (delivery.moving): %v", body)
 	m := mv[0].(map[string]any)
 	expect(t, m["state"] == "waiting" && m["environment"] == "production" && m["from"] == "staging" && m["ladder"] == "staging>production", "moving change: %v", m)
 }
@@ -313,7 +327,7 @@ func TestSegmentWavesAndBudget(t *testing.T) {
 	ops := []delivery.OperationObject{{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "p1"}, Spec: delivery.OperationSpec{Type: delivery.TypePromote, Stage: "payments"},
 		Status: delivery.OperationStatus{Phase: delivery.PhaseHeld, Verdicts: []delivery.Verdict{{Gate: delivery.GateWaves, Result: delivery.Fail}, {Gate: delivery.GateErrorBudget, Result: delivery.Unknown}}}}}
 	got := map[string]SegmentGate{}
-	for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&st}, nil, operationsByStage(ops), nil).Gates {
+	for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&st}, nil, releaseOps(ops), nil).Gates {
 		got[g.Type] = g
 	}
 	expect(t, got[GateTypeWaves].State == GateHolding && got[GateTypeWaves].Rule == "Moves in 3 waves, each verified before the next", "waves: %+v", got[GateTypeWaves])
@@ -334,7 +348,7 @@ func TestSegmentIgnoresOneOffRequests(t *testing.T) {
 			Status: delivery.OperationStatus{Phase: delivery.PhaseHeld}}}
 	}
 	person := func(ops []delivery.OperationObject) string {
-		for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&st}, nil, operationsByStage(ops), nil).Gates {
+		for _, g := range segmentOf("test", "prod", []*delivery.StageObject{&st}, nil, releaseOps(ops), nil).Gates {
 			if g.Type == GateTypePerson {
 				return g.State
 			}
@@ -343,4 +357,10 @@ func TestSegmentIgnoresOneOffRequests(t *testing.T) {
 	}
 	expect(t, person(held(delivery.TypeRestore)) == GateClear, "a held restore: %s", person(held(delivery.TypeRestore)))
 	expect(t, person(held(delivery.TypePromote)) == GateHolding, "a held promotion: %s", person(held(delivery.TypePromote)))
+}
+
+// releaseOps is the release changes of ops by Stage, as deliveryLadders hands segmentOf them.
+func releaseOps(ops []delivery.OperationObject) map[string][]*delivery.OperationObject {
+	r, _ := stepOps(ops)
+	return r
 }

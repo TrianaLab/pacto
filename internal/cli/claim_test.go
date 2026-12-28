@@ -39,8 +39,9 @@ func TestClaimCommandPlanText(t *testing.T) {
 	var got app.DeclareRequest
 	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, nil), nil, "block", "plan", "service/payments-stripe", "--start", "external:stripe", "--owner", "team-platform",
 		"--registry", "ghcr.io/acme")
-	want := claimPlanText + "nothing was written: run pacto block publish with the same arguments and --intent " + declareIntent + "\n" +
-		"or try it first in a temporary environment: save this plan with -o json as plan.json and run pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'\n"
+	want := claimPlanText + "nothing was written: save the plan with --out plan.json (the same arguments), then a person runs pacto block publish --plan plan.json\n  an agent runs pacto block publish --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json, which writes a draft the person accepts\n" +
+		"or try it first in a temporary environment: run pacto block preview --plan plan.json --values '" + block.PreviewValuesJSON + "'\n" +
+		"  an agent runs pacto block preview --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json --values '" + block.PreviewValuesJSON + "'\n"
 	if err != nil || out != want {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -74,7 +75,7 @@ func TestClaimCommandDraftText(t *testing.T) {
 		p.State, p.AcceptCLI = contract.DeclarationDraft, "pacto block plan service --start external:stripe --registry ghcr.io/acme --from-draft draft-1"
 		return &app.DeclareResult{Plan: p, Executed: true, Draft: true, Tag: "draft-1", Published: "ghcr.io/acme/stripe@sha256:dd"}, nil
 	}
-	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, run), nil, "block", "publish", "service", "--start", "external:stripe", "--owner", "team-platform", "--draft")
+	out, _, err := runRoot(t, declareDeps(t, &got, claimPlanFixture(), nil, run), nil, "block", "publish", "service", "--start", "external:stripe", "--owner", "team-platform", "--draft", "--on-behalf-of", "ana")
 	want := "wrote draft-1 of external:stripe (ghcr.io/acme/stripe@sha256:dd): a person accepts it with " +
 		"pacto block plan service --start external:stripe --registry ghcr.io/acme --from-draft draft-1\n"
 	if !strings.HasSuffix(out, want) || err != nil || !got.Draft {
@@ -156,7 +157,7 @@ func TestFleetGetExternalOwnerLine(t *testing.T) {
 		want      string
 		claimants int
 	}{
-		{nil, "  owner    unclaimed, routed to the default approvers (routing only)\n", 0},
+		{nil, "  owner    no owner yet, routed to the default approvers (routing only)\n", 0},
 		{nil, "  owner    claimed by 2 services, so no claim counts until all but one are retracted\n", 2},
 		{&fleet.ExternalClaim{Hidden: true}, "  owner    claimed by a service you cannot see\n", 0},
 		{&fleet.ExternalClaim{Service: fleet.NewServiceKey("stripe"), Version: "0.1.0", Owner: "team-platform"}, "  owner    team-platform (claimed by stripe 0.1.0)\n", 0},

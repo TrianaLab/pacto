@@ -43,6 +43,9 @@ type DetectionSource struct {
 	Contributions ContributionReader
 	// Freshness is the producer row's freshness window; 0 checks no age.
 	Freshness time.Duration
+	// cluster is whether read reads the operator's ConfigMap, never a file
+	// (detect.Result.FromCluster).
+	cluster bool
 }
 
 // errDetectionInvalid and errDetectionForeign are the classes of a Result
@@ -67,7 +70,7 @@ func NewDetectionFileSource(id, path string, now func() time.Time) *DetectionSou
 // dyn, the caller's own credentials. It trusts only a ConfigMap labelled as
 // the operator's whose data the operator's field manager owns.
 func NewDetectionK8sSource(id string, dyn dynamic.Interface, namespace, name string, now func() time.Time) *DetectionSource {
-	return &DetectionSource{id: id, now: now, read: configMapKey(dyn, namespace, name, detect.ConfigMapKey, detect.FieldManager)}
+	return &DetectionSource{id: id, now: now, read: configMapKey(dyn, namespace, name, detect.ConfigMapKey, detect.FieldManager), cluster: true}
 }
 
 // configMapKey reads key of the ConfigMap namespace/name with dyn. It trusts
@@ -296,6 +299,7 @@ func (s *DetectionSource) result(ctx context.Context) (detect.Result, error) {
 	if res.AsOf.After(s.now().Add(detect.MaxFutureSkew)) {
 		return detect.Result{}, errDetectionInvalid
 	}
+	res.FromCluster = s.cluster
 	return res, nil
 }
 
