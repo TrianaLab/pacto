@@ -44,3 +44,24 @@ func TestFleetPrerequisitesRoute(t *testing.T) {
 	}
 	expectStatus(t, startDeliveryAPI(t, nil, Options{Fleet: fleetOf(q)})+"/api/fleet/prerequisites?service=nobody", http.StatusNotFound)
 }
+
+// TestFleetGatewayFitRoute: the route answers whether a shared gateway is
+// offered to a service with the gateway's Stages read as GET
+// /api/delivery/environments lists them: a gateway its Stages deliver only
+// to staging is not offered to a service in prod, while a host that reads
+// no delivery judges it on what the gateway serves alone.
+func TestFleetGatewayFitRoute(t *testing.T) {
+	q := fleet.NewQuery(testutil.BuildCanonical(t, testutil.CanonicalPrerequisites(t)))
+	path := "/api/fleet/gateway-fit?service=orders&gateway=edge&environments=prod"
+	var v fleet.GatewayFitView
+	api := &fakeDelivery{stages: []delivery.StageObject{stage("staging", "edge", "edge", delivery.StageStatus{})}}
+	getJSON(t, startDeliveryAPI(t, api, Options{Fleet: fleetOf(q)})+path, http.StatusOK, &v)
+	if !v.Read || v.Why != "not offered: it runs in none of the environments orders runs in" {
+		t.Fatalf("delivered to staging only: %+v", v)
+	}
+	v = fleet.GatewayFitView{}
+	getJSON(t, startServer(t, NewServer(Options{Fleet: fleetOf(q), UI: testUI(), MiraURL: "http://mira"}))+path, http.StatusOK, &v)
+	if !v.Read || v.Gateway != "edge" || strings.Contains(v.Why, "runs in none") {
+		t.Fatalf("no delivery read: %+v", v)
+	}
+}

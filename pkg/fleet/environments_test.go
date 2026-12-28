@@ -283,3 +283,15 @@ func TestProductionWords(t *testing.T) {
 		t.Error("the served copy must not change the rule")
 	}
 }
+
+// TestProductionEnvironmentByPolicy: an environment the published policy
+// names production is production by its canonical form, alone or as a
+// dash-separated segment; an empty entry names nothing.
+func TestProductionEnvironmentByPolicy(t *testing.T) {
+	policy := []string{"", "live"}
+	for name, want := range map[string]bool{"live": true, "eu-live": true, "staging": false, "": false} {
+		if got := ProductionEnvironment(name, policy); got != want {
+			t.Errorf("ProductionEnvironment(%q, %v) = %v, want %v", name, policy, got, want)
+		}
+	}
+}

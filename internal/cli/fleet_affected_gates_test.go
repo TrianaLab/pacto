@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/viper"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
@@ -89,4 +90,16 @@ func TestFleetAffectedGatesParity(t *testing.T) {
 	var text3 bytes.Buffer
 	printAffected(&text3, unread)
 	expect(t, bytes.Contains(text3.Bytes(), []byte(delivery.GatesUnread)) && bytes.Contains(text3.Bytes(), []byte("x  ")), "the table says why: %s", text3.String())
+}
+
+// TestClusterAffectedGatesUnreadTrust: a cluster to read but a delivery
+// trust config that cannot be read reads no gate, and says so, rather than
+// judge revisions by Stages it could not verify.
+func TestClusterAffectedGatesUnreadTrust(t *testing.T) {
+	t.Setenv(app.TrustEnv, filepath.Join(t.TempDir(), "missing.yaml"))
+	cmd := newFleetCommand(app.NewService(nil, nil), viper.New(), deps{}, nil)
+	cmd.SetContext(context.Background())
+	d := deps{newDynamic: func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()), nil }}
+	got := clusterAffectedGates(cmd, d)
+	expect(t, got.Unread == delivery.GatesUnread && got.Stages == nil, "an unreadable trust config reads no gate: %+v", got)
 }

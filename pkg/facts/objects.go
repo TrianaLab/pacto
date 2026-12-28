@@ -151,10 +151,9 @@ func (cs *callerSet) add(name string, key fleet.ServiceKey, recon string, inferr
 // declaredCompatibility is the range the caller's contract declares it
 // accepts of the service it calls: the first declared dependency's.
 func declaredCompatibility(q *fleet.Query, caller, to fleet.ServiceKey) string {
-	cv, err := q.GetService(string(caller))
-	if err != nil {
-		return ""
-	}
+	// caller is a key the view's snapshot holds (callerSet.add reads it
+	// there), and an exact key always resolves
+	cv, _ := q.GetService(string(caller))
 	var compat string
 	for _, r := range cv.Dependencies {
 		if r.ToService == to && r.Provenance == fleet.ProvenanceDeclared {

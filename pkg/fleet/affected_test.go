@@ -419,6 +419,12 @@ func TestAffectedItemNamesItsException(t *testing.T) {
 	if pay.CoveredBy != vuln.CoveredByException || !reflect.DeepEqual(pay.Exception, want) {
 		t.Fatalf("payments = %+v %+v", pay.CoveredBy, pay.Exception)
 	}
+	// the evidence the promotion gate judges is the revision's own: its
+	// signed scan and the exception read for it
+	ev, ex := pay.Evidence()
+	if len(ev.Images) != 1 || ev.Images[0].Digest != "sha256:pay100" || len(ex) != 1 || ex[0].Signer != "ana@acme.com" {
+		t.Fatalf("payments evidence = %+v, exceptions = %+v", ev, ex)
+	}
 }
 
 // newerRevisionFirst puts the newer of two revisions first whichever way they
