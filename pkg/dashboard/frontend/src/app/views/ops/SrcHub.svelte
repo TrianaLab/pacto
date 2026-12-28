@@ -78,7 +78,12 @@ import { clusterPending } from '../../data/facts.ts';
   // which states it holds and lists the instances themselves)
   const has = (k: SrcKind, ...st: string[]) => k.I.some((x) => st.includes(x.st));
   const agg = (k: SrcKind) => {
-    const words: [boolean, string][] = k.pc ? [[has(k, 'ok', 'partial', 'unknown'), 'installed'], [has(k, 'none'), 'missing']] : [[has(k, 'ok'), 'connected'], [has(k, 'partial'), 'partial'], [has(k, 'unknown'), 'Unknown'], [has(k, 'none', 'found'), 'not connected']];
+    // R17-02 (one status per object): a kind with instances in several states says how many are in each, never a list of
+    // states that reads as one card with several statuses ("installed · missing", "connected · partial · Unknown")
+    const many = k.I.length > 1, of = (...st: string[]) => k.I.filter((x) => st.includes(x.st)).length;
+    const words: [boolean, string][] = k.pc
+      ? [[has(k, 'ok', 'partial', 'unknown'), many ? `installed on ${of('ok', 'partial', 'unknown')} of ${k.I.length} clusters` : 'installed'], [has(k, 'none') && (!many || !has(k, 'ok', 'partial', 'unknown')), many ? `missing on all ${k.I.length} clusters` : 'missing']]
+      : ([['ok', 'connected'], ['partial', 'partial'], ['unknown', 'Unknown'], ['none|found', 'not connected']] as const).map(([st, w]): [boolean, string] => [has(k, ...st.split('|')), many ? `${of(...st.split('|'))} ${w}` : w]);
     const worst = has(k, 'partial') || (k.pc && has(k, 'none')) ? 'warn' : has(k, 'unknown') ? 'unknown' : has(k, 'ok') ? 'ok' : 'unknown';
     return { n: k.I.length > 0, many: k.I.length > 6, text: words.filter(([v]) => v).map(([, w]) => w).join(' · '), worst, read: k.I.map((x) => x.read).filter((x): x is string => !!x).sort().at(-1) };
   };
