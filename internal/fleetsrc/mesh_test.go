@@ -484,7 +484,7 @@ func TestMeshScopedDropsOutOfScopeEdges(t *testing.T) {
 		t.Errorf("query %s", q)
 	}
 	row := istioRow(t, col)
-	if len(col.Observed) != 1 || !hasMessage(row, fleet.LimitationMeshCallsUnattributed, "1 call series reach namespaces this installation does not read") {
+	if len(col.Observed) != 1 || !hasMessage(row, fleet.LimitationMeshCallsUnattributed, "1 call series reaches namespaces this installation does not read") {
 		t.Errorf("observed %+v lims %v", col.Observed, messages(row))
 	}
 	b, _ := json.Marshal(col)
@@ -889,7 +889,7 @@ func TestMeshLinkerdScopedAndCrossCluster(t *testing.T) {
 	row := linkerdRow(t, col)
 	if len(col.Observed) != 1 || col.Observed[0].To != "k8s:shop/Deployment/ledger" ||
 		!hasMessage(row, fleet.LimitationMeshCallsUnattributed, "1 cross-cluster call was not attributed") ||
-		!hasMessage(row, fleet.LimitationMeshCallsUnattributed, "1 call series reach namespaces this installation does not read") {
+		!hasMessage(row, fleet.LimitationMeshCallsUnattributed, "1 call series reaches namespaces this installation does not read") {
 		t.Errorf("observed %+v lims %v", col.Observed, messages(row))
 	}
 	for _, text := range append(messages(row), row.Evidence) {

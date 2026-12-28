@@ -146,8 +146,8 @@ func verifyReferrers(ctx context.Context, reg Registry, verify BundleVerifier, r
 	seen := 0
 	for i, r := range refs {
 		if i == maxReferrers || seen == maxSignatures {
-			why = append(why, fmt.Sprintf("%s were not read: one check reads at most %s and %s",
-				words.Count(len(refs)-i, "referrer", "referrers"), words.Count(maxReferrers, "referrer", "referrers"), words.Count(maxSignatures, "signature", "signatures")))
+			why = append(why, fmt.Sprintf("%s not read: one check reads at most %s and %s",
+				words.Count(len(refs)-i, "referrer", "referrers", "was", "were"), words.Count(maxReferrers, "referrer", "referrers"), words.Count(maxSignatures, "signature", "signatures")))
 			unreadable = true
 			break
 		}

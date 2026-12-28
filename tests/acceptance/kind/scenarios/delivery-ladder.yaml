@@ -196,8 +196,8 @@ steps:
       - use: concluded
         with: {ns: "${L}", op: wallet-advise-unlabelled, want: Rejected/}
       - get: {kind: operation, name: wallet-advise-unlabelled, namespace: "${L}"}
-        expect: {json: [{path: "{.status.message}", matches: unlabelled-apply-ref}]}
-        because: the refusal names the label
+        expect: {json: [{path: "{.status.message}", matches: "label the applyRef delivery.pacto.trianalab.io/apply-ref"}]}
+        because: the refusal names the label in words; its blocker kind is the verdict citation's key, never the sentence
       # The person pins what runs and labels the applyRef; from here the
       # pointer is out of git, and admission lets only the promoter write it.
       - run: [kubectl, -n, "${L}", patch, ocirepository, wallet, --type, merge, -p, '{"spec":{"ref":{"tag":null,"digest":"${W2}"}}}']

@@ -41,7 +41,7 @@ const (
 	installationEngineAdapter    = "an adapter reported provisioning in this cluster: %s attributed through their source or environment"
 	installationEngineNoAdapter  = "; no adapter reported provisioning here"
 	installationEngineUnplaced   = "%s could not be attributed to a cluster, so an adapter may run here"
-	installationEngineStale      = "%s attributed here or to no cluster are older than the provisioning window (newest %s), so whether an adapter still runs here is unknown"
+	installationEngineStale      = "%s attributed here or to no cluster %s older than the provisioning window (newest %s), so whether an adapter still runs here is unknown"
 	installationEnginePartial    = "; your view of the fleet snapshot is partial, so a provisioning report may be hidden from it"
 	installationJoinsNotRead     = "; cluster join requests are not read here"
 	installationClustersInView   = "the clusters in your view of the fleet snapshot"
@@ -447,7 +447,7 @@ func (q *Query) installationProvisioning(d *InstallationDeclared, now time.Time)
 	case r.unplaced > 0:
 		out.Source, out.AsOf = fmt.Sprintf(installationEngineUnplaced, words.Count(r.unplaced, "provisioning report", "provisioning reports")), &at
 	case r.stale > 0:
-		out.Source, out.AsOf = fmt.Sprintf(installationEngineStale, words.Count(r.stale, "provisioning report", "provisioning reports"), r.newest.UTC().Format(time.RFC3339)), &r.newest
+		out.Source, out.AsOf = fmt.Sprintf(installationEngineStale, words.Count(r.stale, "provisioning report", "provisioning reports"), words.Plural(r.stale, "is", "are"), r.newest.UTC().Format(time.RFC3339)), &r.newest
 	case none != nil && q.snap.Completeness == CompletenessPartial:
 		out.Source, out.AsOf = installationEngineRow+none.Evidence+installationEnginePartial, none.AsOf
 	case none != nil:

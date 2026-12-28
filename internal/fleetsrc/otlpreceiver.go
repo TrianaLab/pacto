@@ -406,7 +406,7 @@ func receiverReasons(w receiverWindow) []string {
 		out = append(out, fmt.Sprintf("%s dropped beyond %d call pairs or %s", words.Count(w.dropped, "call", "calls"), maxReceiverPairs, words.Count(maxReceiverNames, "name", "names")))
 	}
 	if w.unattributed > 0 {
-		out = append(out, fmt.Sprintf("%s are not attributable to a named service", words.Count(w.unattributed, "call", "calls")))
+		out = append(out, fmt.Sprintf("%s not attributable to a named service", words.Count(w.unattributed, "call", "calls", "is", "are")))
 	}
 	return out
 }

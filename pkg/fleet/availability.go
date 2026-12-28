@@ -341,7 +341,7 @@ func (q *Query) servingAvailability(ev *envEvidence) (AvailabilityState, string,
 	case len(ev.absent) == len(ev.fresh):
 		return AvailabilityUnavailable, ProvenanceObserved, msg
 	case len(trouble) > 0:
-		return AvailabilityDegraded, ProvenanceObserved, fmt.Sprintf("%d of %s report %s", len(trouble), words.Count(len(ev.targets), "target", "targets"), msg)
+		return AvailabilityDegraded, ProvenanceObserved, fmt.Sprintf("%d of %s %s %s", len(trouble), words.Count(len(ev.targets), "target", "targets"), words.Plural(len(trouble), "reports", "report"), msg)
 	case len(ev.reporting) > 0:
 		return AvailabilityDegraded, ProvenanceInferred, fmt.Sprintf("%s reporting; %s cannot reach it", words.Count(len(ev.serving), "target", "targets"), reporterNames(ev.reporting))
 	}

@@ -241,7 +241,7 @@ func LifecycleOf(r Revision, stages []StageObject, hs []StageHistory) Lifecycle 
 			l.Completeness, partials = lcPartial, append(partials, name)
 		}
 		if total > lifecycleEventLimit {
-			capped = append(capped, fmt.Sprintf("only the newest %d of %s are listed on %s", lifecycleEventLimit, words.Count(total, "event", "events"), name))
+			capped = append(capped, fmt.Sprintf("only the newest %d of %s %s listed on %s", lifecycleEventLimit, words.Count(total, "event", "events"), words.Plural(lifecycleEventLimit, "is", "are"), name))
 		}
 		if s.Running && s.Completeness == lcComplete && total <= lifecycleEventLimit &&
 			!slices.ContainsFunc(s.Events, func(e LifecycleEvent) bool { return e.Role == "arrived" }) {

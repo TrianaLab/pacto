@@ -996,7 +996,7 @@ func clusterUnknownMerged(id, clusterName string, keys []string) Limitation {
 // one known cluster whose total clusterless targets merged into none.
 func clusterUnknownInfo(total int) Limitation {
 	return Limitation{Code: LimitationClusterUnknown,
-		Message: words.Count(total, "target", "targets") + " carry no cluster id; with one known cluster their keys stay unqualified"}
+		Message: words.Count(total, "target", "targets", "carries", "carry") + " no cluster id; with one known cluster their keys stay unqualified"}
 }
 
 // boundedKeyList joins at most 20 keys and counts the rest, so a limitation

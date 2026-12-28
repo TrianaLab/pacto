@@ -65,7 +65,7 @@ func unresolvedSystemMessage(source string) string {
 
 // truncatedMessage says discovery stopped after read files with left not read.
 func truncatedMessage(read, left int) string {
-	return fmt.Sprintf("discovery stopped after %s; %s were not read, so results are partial", words.Count(read, "file", "files"), words.Count(left, "file", "files"))
+	return fmt.Sprintf("discovery stopped after %s; %s not read, so results are partial", words.Count(read, "file", "files"), words.Count(left, "file", "files", "was", "were"))
 }
 
 // ambiguousSpecMessage says several files hold specs of one kind, label, so

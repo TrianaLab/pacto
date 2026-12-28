@@ -177,7 +177,7 @@ func TestVerifyDigestReadsPastBadReferrers(t *testing.T) {
 		reg.refs = append(reg.refs, memRef{slsa, statementOver(d, slsa)})
 	}
 	reg.refs = append(reg.refs, memRef{SignPredicate, statementOver(d, SignPredicate)})
-	if err := VerifyDigest(t.Context(), reg, names, "r", d); err == nil || !strings.Contains(err.Error(), "1 referrer were not read") {
+	if err := VerifyDigest(t.Context(), reg, names, "r", d); err == nil || !strings.Contains(err.Error(), "1 referrer was not read") {
 		t.Fatalf("read past %d referrers, or said no signature exists: %v", maxReferrers, err)
 	}
 	if reads > maxReferrers {

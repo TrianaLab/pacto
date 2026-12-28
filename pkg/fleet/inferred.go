@@ -46,7 +46,7 @@ func boundInferred(col *Collection, source string) ([]RawInferredService, []Limi
 	})
 	return in[:MaxInferredServices], []Limitation{{
 		Code: LimitationInferredServicesCapped, Source: source,
-		Message: words.Count(len(in)-MaxInferredServices, "workload", "workloads") + " were not read past the bound of " + strconv.Itoa(MaxInferredServices) +
+		Message: words.Count(len(in)-MaxInferredServices, "workload", "workloads", "was", "were") + " not read past the bound of " + strconv.Itoa(MaxInferredServices) +
 			"; raise MaxInferredServices if a real cluster hits it",
 	}}
 }

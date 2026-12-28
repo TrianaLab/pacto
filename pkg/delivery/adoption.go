@@ -316,7 +316,7 @@ func (a *TargetAdoptions) Bound() {
 	for i := range a.Sources {
 		a.Sources[i].Completeness = fleet.CompletenessPartial
 		a.Sources[i].Limitations = append(a.Sources[i].Limitations, fleet.Limitation{Code: fleet.LimitationTargetSnapshotBound,
-			Source: SourceKindKubernetesAdoptions, Message: fmt.Sprintf("%s declare a step; the statement lists the first %d", words.Count(n, "object", "objects"), MaxSnapshotAdoptions)})
+			Source: SourceKindKubernetesAdoptions, Message: fmt.Sprintf("%s a step; the statement lists the first %d", words.Count(n, "object", "objects", "declares", "declare"), MaxSnapshotAdoptions)})
 	}
 }
 
