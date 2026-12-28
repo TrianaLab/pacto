@@ -120,6 +120,7 @@ func TestParseRefRefusesAReferenceWithNoRegistry(t *testing.T) {
 		"ghcr.io/acme/svc:1.0.0":           true,
 		"localhost/acme/svc":               true,
 		"127.0.0.1:5000/acme/svc@sha256:" + strings.Repeat("a", 64): true,
+		"reg.io/Acme/svc": false, // a registry, and a repository name the reference grammar refuses
 	} {
 		_, err := c.parseRef(ref)
 		var inv *InvalidRefError
