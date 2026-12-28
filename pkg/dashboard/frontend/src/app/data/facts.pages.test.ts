@@ -87,7 +87,8 @@ describe('one key, one number on every page (R11-01)', () => {
 });
 
 // round 12 (lane facts), item 12: the same two real surfaces for services.warning: Home's teams list's ▲ and the team page's
-// drawing centre (✕ N ▲ M), mounted on the one served answer of the demo
+// drawing centre (✕ N ▲ M), mounted on the one served answer of the demo. Home's ▲ is its own figure, the row's services.warning
+// span (a warning count is never drawn inside the errors' figure)
 describe('services.warning: one number on Home and the team page', () => {
   const warn = scoped('services.warning', 'team');
   it('the fixture has teams with warnings', () => { expect(warn.filter(([, n]) => n > 0).length).toBeGreaterThan(0); });
@@ -98,7 +99,7 @@ describe('services.warning: one number on Home and the team page', () => {
     await settle();
     await pagedTo(team, 'olp', '#/?group=team');
     const a = document.querySelector(`#map-list li a[data-ent$=":${realGroups('team').find((g) => g.key === team)?.label || team}"]`) as HTMLElement | null;
-    const onHome = a?.closest('li')?.querySelector('[data-fact="services.error"]')?.textContent?.match(/▲\s*(\d+)/)?.[1];
+    const onHome = a?.closest('li')?.querySelector('[data-fact="services.warning"]')?.textContent?.match(/▲\s*(\d+)/)?.[1];
     unmount(app); app = null; document.body.innerHTML = '';
     const d = { meta, entityStatus: es, entity: { kind: 'owner', key: team, label: ownerName(team) }, owner: { services: { total: 0, items: [] } } };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
