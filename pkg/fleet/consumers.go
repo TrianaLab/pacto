@@ -123,3 +123,43 @@ func ConsumerPlace(snap *FleetSnapshot, rec *ServiceRecord, uid string) (env, cl
 	}
 	return "", uid
 }
+
+// SignedRevision is the newest revision of the service named name in
+// registry domain whose publisher signature verified, the one delivery and
+// the kernel read a service's allow list and business domain from; nil
+// when Pacto read none. judged says Pacto read a signature verdict for one
+// of its revisions, so nil with judged is a service none of whose
+// revisions verified.
+func (q *Query) SignedRevision(domain, name string) (rev *ContractRevision, judged bool) {
+	var rec *ServiceRecord
+	for _, s := range q.snap.Services {
+		if s.Name == name && s.Domain == domain {
+			rec = s
+			break
+		}
+	}
+	rev = NewestRevision(q.snap, rec, func(r *ContractRevision) bool {
+		judged = judged || r.Provenance != nil && r.Provenance.Signature.Status != SignatureUnknown
+		return r.Contract != nil && r.Provenance != nil && r.Provenance.Signature.Status == SignatureVerified
+	})
+	return rev, judged
+}
+
+// UseAdmits says whether the newest signature-verified revision of the
+// service u names in registry domain admits the consumer (its business
+// domain and name) running in env to use what it serves as serves
+// (block.Admits): the check delivery runs against what the provider
+// signed, never an unsigned newer tag. nil when Pacto read no such
+// revision or no configuration of it that serves serves.
+func (q *Query) UseAdmits(domain string, u block.UseValue, serves, consumerDomain, consumerName, env string) *bool {
+	provider, _ := q.SignedRevision(domain, u.Service)
+	if provider == nil {
+		return nil
+	}
+	cfg, sv, found := q.servingConfiguration(provider, u.Configuration, serves)
+	if !found {
+		return nil
+	}
+	ok := block.Admits(sv, cfg.Values, u.Service, consumerDomain, consumerName, env, cmp.Or(u.Environment, env))
+	return &ok
+}

@@ -305,9 +305,51 @@ func parametersGate(in PlanInput, plan ProvisionPlan) Verdict {
 			}
 			notes = append(notes, parameterNotes(r, in.To.ConfigRefs, c.Values, given, in.Stage.Environment, in.Allowed)...)
 			notes = append(notes, heldNotes(in, r, validation.EffectiveValues(c.Values, given))...)
+			notes = append(notes, useNotes(in, r, validation.EffectiveValues(c.Values, given))...)
 		}
 	}
 	return gateVerdict(GateParameters, "every value is inside its offering's parameters", notes)
+}
+
+// useNotes refuses with UseNotAllowed each use of configuration r (values,
+// its effective values in the Stage's environment) that the provider's
+// newest signature-verified revision does not admit (fleet.UseAdmits): the
+// allow list the kernel checked at plan time, checked again against what
+// the provider signed and the consumer revision delivery runs, its service
+// named by the Stage. A use whose provider Pacto cannot read stays the
+// kernel's.
+func useNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note {
+	doc, why := validation.OfferingSchema(r)
+	vals, _ := values.(map[string]any)
+	if why != "" || in.Snapshot == nil || in.To.Bundle == nil || in.To.Bundle.Contract == nil {
+		return nil
+	}
+	q := fleet.NewQuery(in.Snapshot)
+	domain := contract.OCIDomain(in.To.ContractRef)
+	// the consumer's business domain is the one its newest signed revision records, never only what the delivered one declares
+	declared, recorded := in.To.Bundle.Contract.Service.Domain, in.To.Bundle.Contract.Service.Domain
+	if rev, _ := q.SignedRevision(domain, in.Stage.Service.Name); rev != nil && rev.Contract != nil {
+		recorded = rev.Contract.Service.Domain
+	}
+	var out []note
+	for _, s := range schemax.Slots(doc) {
+		v, _ := s.Value(vals).(string)
+		u, err := block.ParseUseValue(v)
+		if s.Kind != schemax.SlotUse || v == "" || err != nil {
+			continue
+		}
+		if recorded != declared {
+			out = append(out, note{Fail, refusal.UseNotAllowed, "deliver a version that declares business domain " + cmp.Or(recorded, "(none)") + ", the one the signed revisions of " + in.Stage.Service.Name + " record",
+				"configuration " + r.Name + ": the version declares business domain " + cmp.Or(declared, "(none)") + ", but the signed revisions of " + in.Stage.Service.Name +
+					" record " + cmp.Or(recorded, "(none)") + ", the domain the allow list of " + u.Service + " is checked against"})
+			continue
+		}
+		if ok := q.UseAdmits(domain, u, s.Serves, recorded, in.Stage.Service.Name, in.Stage.Environment); ok != nil && !*ok {
+			out = append(out, note{Fail, refusal.UseNotAllowed, "ask the team of " + u.Service + " to admit " + in.Stage.Service.Name + " in its allow list",
+				"configuration " + r.Name + ": " + u.Service + " does not allow " + in.Stage.Service.Name + " in " + in.Stage.Environment})
+		}
+	}
+	return out
 }
 
 // parameterNotes judges the values environment env gives (given) the

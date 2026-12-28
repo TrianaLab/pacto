@@ -119,10 +119,12 @@ var gatewaySlots = []schemax.Slot{{Path: "gateway", Kind: schemax.SlotUse, Serve
 var routes = map[string]bool{"public": true, "private": true, "legacy": true}
 
 func TestNetworkGoldens(t *testing.T) {
-	objs, refused, notes := Network(NetworkInput{Service: checkout(), Environment: "staging", Providers: providers(), Endpoints: endpoints, Uses: map[string][]schemax.Slot{"public": gatewaySlots}, Routes: routes})
+	objs, refused, notes := Network(NetworkInput{Service: checkout(), Environment: "staging", Providers: providers(), Endpoints: endpoints, Uses: map[string][]schemax.Slot{"public": gatewaySlots}, Routes: routes,
+		Namespaces: []string{"shop-staging", "edge", "shop-staging"}})
 	if len(refused) != 0 || len(notes) != 0 {
 		t.Fatalf("%v %v", refused, notes)
 	}
+	noAnyNamespacePeer(t, objs)
 	kinds := map[string]func(from string) bool{
 		"dns":      func(f string) bool { return f == "service/checkout" },
 		"consumer": func(f string) bool { return strings.HasPrefix(f, "checkout->") && f != "checkout->stripe" },
@@ -144,6 +146,32 @@ func TestNetworkGoldens(t *testing.T) {
 	}
 	if seen != len(objs) || len(objs) != 12 {
 		t.Fatalf("%d of %d objects in a golden", seen, len(objs))
+	}
+}
+
+// noAnyNamespacePeer (SEC-C2-SUPPLY-02): no peer of a pod selector reaches
+// pods of any namespace: each names the namespaces Pacto placed services
+// in, or its own. Only a route with its own Gateway admits any pod, as its
+// gateway runs where the Gateway's implementation does.
+func noAnyNamespacePeer(t *testing.T, objs []Object) {
+	t.Helper()
+	for _, o := range objs {
+		spec := o["spec"].(map[string]any)
+		for _, dir := range []string{"ingress", "egress"} {
+			rules, _ := spec[dir].([]any)
+			for _, r := range rules {
+				for _, side := range []string{"from", "to"} {
+					peers, _ := r.(map[string]any)[side].([]any)
+					for _, p := range peers {
+						peer := p.(map[string]any)
+						sel, ok := peer["namespaceSelector"].(map[string]any)
+						if _, pods := peer["podSelector"]; ok && pods && len(sel) == 0 {
+							t.Errorf("%s: a pod peer of any namespace: %v", o["metadata"].(map[string]any)["name"], peer)
+						}
+					}
+				}
+			}
+		}
 	}
 }
 
@@ -556,7 +584,7 @@ func TestUseSendsThroughTheGateway(t *testing.T) {
 		t.Fatalf("%v", names)
 	}
 	egress := objs[2]["spec"].(map[string]any)["egress"]
-	want := []any{map[string]any{"to": []any{podsOf(map[string]string{LabelService: "shared-gateway"})}, "ports": []any{port(443, "")}}}
+	want := []any{map[string]any{"to": []any{(&network{in: in}).podsOf(map[string]string{LabelService: "shared-gateway"})}, "ports": []any{port(443, "")}}}
 	if !reflect.DeepEqual(egress, want) {
 		t.Fatalf("%v", egress)
 	}

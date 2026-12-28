@@ -189,7 +189,7 @@ func (r *EnvironmentReconciler) ensureAppliers(ctx context.Context, st *placemen
 // registry and each used service at its newest bundle in the organization
 // index; nil elsewhere. What the policies cannot render the service's plan refused,
 // so here it renders what it can.
-func (r *EnvironmentReconciler) networkOf(ctx context.Context, st *placementState, domain string, c *contract.Contract, env string) (map[string]string, []block.Object) {
+func (r *EnvironmentReconciler) networkOf(ctx context.Context, st *placementState, domain string, c *contract.Contract, env, own string) (map[string]string, []block.Object) {
 	if st.platform == nil || !st.platform.Denies(env) {
 		return nil, nil
 	}
@@ -214,8 +214,28 @@ func (r *EnvironmentReconciler) networkOf(ctx context.Context, st *placementStat
 		}
 		return b.Contract, nil
 	})
+	in.Namespaces = st.placedNamespaces(env, own)
 	objs, _, _ := block.Network(in)
 	return block.PodLabels(in), objs
+}
+
+// placedNamespaces are the namespaces Pacto placed a service in, in env:
+// each its state records an object of env in, and own, the namespace of
+// the service whose policies render. A policy's peers are their pods
+// alone, so a pod Pacto never placed reaches nothing, whatever labels it
+// sets; a service placed this pass joins on the next.
+func (st *placementState) placedNamespaces(env, own string) []string {
+	out := []string{}
+	if own != "" {
+		out = append(out, own)
+	}
+	for _, o := range st.state.Objects {
+		if o.Environment == env && o.Namespace != "" && !slices.Contains(out, o.Namespace) {
+			out = append(out, o.Namespace)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // kindNetworkPolicy is the kind of the NetworkPolicies Pacto keeps for a

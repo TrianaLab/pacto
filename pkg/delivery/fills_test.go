@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -16,10 +17,15 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 const otlpURL = "https://otlp.obs.example.io:443"
+
+// fillDomain is the registry the consumers of these tests resolve their uses
+// in, the domain their providers' reports carry.
+const fillDomain = "reg.example/pactos"
 
 // telemetrySlots are the slots of a core whose use backend fills endpoint
 // from the used configuration's endpoints.otlp.
@@ -28,7 +34,7 @@ var telemetrySlots = []schemax.Slot{{Path: "backend", Kind: schemax.SlotUse, Ser
 // otlpReport is a verified, Observed report of obs-platform's configuration
 // name in env, observed at, holding endpoints.otlp.
 func otlpReport(name, env string, at time.Time) fleet.ProvisioningRecord {
-	return fleet.ProvisioningRecord{Service: "obs-platform", Name: name, Kind: "configuration", Environment: env, Verified: true,
+	return fleet.ProvisioningRecord{Service: "obs-platform", Domain: fillDomain, Name: name, Kind: "configuration", Environment: env, Verified: true,
 		Outcome: string(evidence.Observed), Phase: string(evidence.PhaseReady), ObservedAt: at, Status: map[string]string{"endpoints.otlp": otlpURL}}
 }
 
@@ -40,14 +46,14 @@ func TestFillWritesTheSiblingFromTheSignedReport(t *testing.T) {
 	older := otlpReport("lgtm", "prod", now.Add(-2*time.Minute))
 	older.Status = map[string]string{"endpoints.otlp": "https://old.example.io:443"}
 	values := map[string]any{"backend": "obs-platform"}
-	filled, unknown := fillUses("telemetry", values, telemetrySlots, "prod", reportsSnap(older, otlpReport("lgtm", "prod", now.Add(-time.Minute)),
+	filled, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, reportsSnap(older, otlpReport("lgtm", "prod", now.Add(-time.Minute)),
 		otlpReport("lgtm", "dev", now)))
 	if values["endpoint"] != otlpURL || filled["endpoint"] != otlpURL || unknown != nil {
 		t.Fatalf("values %v, filled %v, unknown %v", values, filled, unknown)
 	}
 	// A value naming the configuration and another environment reads that report.
 	values = map[string]any{"backend": "obs-platform/lgtm@dev"}
-	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", reportsSnap(otlpReport("lgtm", "dev", now))); values["endpoint"] != otlpURL || unknown != nil {
+	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, reportsSnap(otlpReport("lgtm", "dev", now))); values["endpoint"] != otlpURL || unknown != nil {
 		t.Fatalf("values %v, unknown %v", values, unknown)
 	}
 }
@@ -56,25 +62,25 @@ func TestFillUnknownWithoutReport(t *testing.T) {
 	unsigned := otlpReport("lgtm", "prod", now)
 	unsigned.Verified = false
 	values := map[string]any{"backend": "obs-platform"}
-	_, unknown := fillUses("telemetry", values, telemetrySlots, "prod", reportsSnap(unsigned))
+	_, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, reportsSnap(unsigned))
 	if want := []string{"telemetry.endpoint: obs-platform has no signed report holding endpoints.otlp in prod"}; !slices.Equal(unknown, want) {
 		t.Fatalf("unknown %v, want %v", unknown, want)
 	}
 	if _, set := values["endpoint"]; set {
 		t.Fatalf("endpoint set with no report: %v", values)
 	}
-	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", nil); len(unknown) != 1 || !strings.Contains(unknown[0], "no operational graph") {
+	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, nil); len(unknown) != 1 || !strings.Contains(unknown[0], "no operational graph") {
 		t.Fatalf("no snapshot: %v", unknown)
 	}
 	values = map[string]any{"backend": "obs-platform@1.2.0"}
-	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", reportsSnap()); len(unknown) != 1 || !strings.Contains(unknown[0], "an environment name goes after @") {
+	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, reportsSnap()); len(unknown) != 1 || !strings.Contains(unknown[0], "an environment name goes after @") {
 		t.Fatalf("a version after @: %v", unknown)
 	}
 }
 
 func TestFillUnknownOnStaleReport(t *testing.T) {
 	values := map[string]any{"backend": "obs-platform"}
-	_, unknown := fillUses("telemetry", values, telemetrySlots, "prod", reportsSnap(otlpReport("lgtm", "prod", now.Add(-fleet.RecentEvidenceWindow-time.Minute))))
+	_, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, reportsSnap(otlpReport("lgtm", "prod", now.Add(-fleet.RecentEvidenceWindow-time.Minute))))
 	if len(unknown) != 1 || !strings.Contains(unknown[0], "older than the provisioning window") || values["endpoint"] != nil {
 		t.Fatalf("values %v, unknown %v", values, unknown)
 	}
@@ -83,19 +89,19 @@ func TestFillUnknownOnStaleReport(t *testing.T) {
 func TestFillUnknownWhenTwoConfigurationsReport(t *testing.T) {
 	values := map[string]any{"backend": "obs-platform"}
 	snap := reportsSnap(otlpReport("lgtm", "prod", now), otlpReport("lgtm-eu", "prod", now))
-	_, unknown := fillUses("telemetry", values, telemetrySlots, "prod", snap)
+	_, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, snap)
 	if len(unknown) != 1 || !strings.Contains(unknown[0], "lgtm and lgtm-eu") || values["endpoint"] != nil {
 		t.Fatalf("values %v, unknown %v", values, unknown)
 	}
 	values = map[string]any{"backend": "obs-platform/lgtm-eu"}
-	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", snap); values["endpoint"] != otlpURL || unknown != nil {
+	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, snap); values["endpoint"] != otlpURL || unknown != nil {
 		t.Fatalf("named configuration: values %v, unknown %v", values, unknown)
 	}
 }
 
 func TestHandWrittenSiblingWithoutUseIsKept(t *testing.T) {
 	values := map[string]any{"endpoint": "https://collector.example.io:4317"}
-	filled, unknown := fillUses("telemetry", values, telemetrySlots, "prod", nil)
+	filled, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, nil)
 	if values["endpoint"] != "https://collector.example.io:4317" || filled != nil || unknown != nil {
 		t.Fatalf("values %v, filled %v, unknown %v", values, filled, unknown)
 	}
@@ -107,7 +113,7 @@ func TestFillNestedSiblingCopiesItsObject(t *testing.T) {
 	shared := map[string]any{"backend": "obs-platform"}
 	values := map[string]any{"telemetry": shared}
 	slots := []schemax.Slot{{Path: "telemetry.backend", Kind: schemax.SlotUse, Fills: map[string]string{"endpoint": "endpoints.otlp"}}}
-	filled, _ := fillUses("app", values, slots, "prod", reportsSnap(otlpReport("lgtm", "prod", now)))
+	filled, _ := fillUses("app", values, slots, "prod", fillDomain, reportsSnap(otlpReport("lgtm", "prod", now)))
 	if got := values["telemetry"].(map[string]any)["endpoint"]; got != otlpURL || filled["telemetry.endpoint"] != otlpURL || shared["endpoint"] != nil {
 		t.Fatalf("values %v, shared %v", values, shared)
 	}
@@ -159,10 +165,10 @@ func TestFillUnknownReachesProvisionFloor(t *testing.T) {
 // report.
 func TestDNSRecordFillsTargetFromGatewayAddress(t *testing.T) {
 	slots := []schemax.Slot{{Path: "gateway", Kind: schemax.SlotUse, Serves: "gateway", Fills: map[string]string{"target": "address"}}}
-	report := fleet.ProvisioningRecord{Service: "edge-gw", Name: "gateway", Kind: "configuration", Environment: "prod", Verified: true,
+	report := fleet.ProvisioningRecord{Service: "edge-gw", Domain: fillDomain, Name: "gateway", Kind: "configuration", Environment: "prod", Verified: true,
 		Outcome: string(evidence.Observed), Phase: string(evidence.PhaseReady), ObservedAt: now, Status: map[string]string{"address": "10.0.0.5"}}
 	values := map[string]any{"name": "grafana.obs.example.io", "type": "A", "gateway": "edge-gw"}
-	filled, unknown := fillUses("ui-dns", values, slots, "prod", reportsSnap(report))
+	filled, unknown := fillUses("ui-dns", values, slots, "prod", fillDomain, reportsSnap(report))
 	if values["target"] != "10.0.0.5" || filled["target"] != "10.0.0.5" || unknown != nil {
 		t.Fatalf("values %v, filled %v, unknown %v", values, filled, unknown)
 	}
@@ -172,16 +178,16 @@ func TestDNSRecordFillsTargetFromGatewayAddress(t *testing.T) {
 // of the revisions it holds, never the used service's; its verified,
 // Observed raw report fills the sibling, and an unsigned one does not.
 func TestFillReadsAReportTheSnapshotDropped(t *testing.T) {
-	raw := fleet.RawProvisioning{Service: "obs-platform", Kind: "configuration", Name: "lgtm", Environment: "prod", Verified: true,
+	raw := fleet.RawProvisioning{Service: "obs-platform", Domain: fillDomain, Kind: "configuration", Name: "lgtm", Environment: "prod", Verified: true,
 		Outcome: string(evidence.Observed), ObservedAt: now.Add(-time.Minute), Status: map[string]string{"endpoints.otlp": otlpURL}}
 	unsigned := raw
 	unsigned.Verified, unsigned.Status = false, map[string]string{"endpoints.otlp": "https://forged.example.io:443"}
 	values := map[string]any{"backend": "obs-platform"}
-	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", reportsSnap(), raw, unsigned); values["endpoint"] != otlpURL || unknown != nil {
+	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, reportsSnap(), raw, unsigned); values["endpoint"] != otlpURL || unknown != nil {
 		t.Fatalf("values %v, unknown %v", values, unknown)
 	}
 	values = map[string]any{"backend": "obs-platform"}
-	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", reportsSnap(), unsigned); len(unknown) != 1 {
+	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, reportsSnap(), unsigned); len(unknown) != 1 {
 		t.Fatalf("an unsigned raw report filled %v", values)
 	}
 }
@@ -221,7 +227,7 @@ func TestFillReadsRemoteReportsVerifiedHere(t *testing.T) {
 		served = envs
 		raws, _ := read(t.Context())
 		values := map[string]any{"backend": "obs-platform"}
-		_, unknown := fillUses("telemetry", values, telemetrySlots, "prod", reportsSnap(), raws...)
+		_, unknown := fillUses("telemetry", values, telemetrySlots, "prod", "ghcr.io/a", reportsSnap(), raws...)
 		return values, unknown
 	}
 	if values, unknown := fill(report(adapter, otlpURL)); values["endpoint"] != otlpURL || unknown != nil {
@@ -241,4 +247,102 @@ type obsResolver struct{}
 func (obsResolver) Resolve(context.Context, string) (contract.Contract, error) {
 	return contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "obs-platform"},
 		Configurations: []contract.Configuration{{Name: "lgtm", Ref: "oci://ghcr.io/platform/lgtm@sha256:" + strings.Repeat("c", 64)}}}, nil
+}
+
+// TestFillIgnoresAnotherDomainsReport (SEC-C2-SUPPLY-01): a signed report of
+// a service of the same name in another team's registry never fills the
+// sibling: alone it leaves it unset, and newer than the provider's own it
+// does not take it over.
+func TestFillIgnoresAnotherDomainsReport(t *testing.T) {
+	foreign := otlpReport("lgtm", "prod", now)
+	foreign.Domain, foreign.Status = "ghcr.io/team-b", map[string]string{"endpoints.otlp": "https://collector.team-b.example.io:443"}
+	values := map[string]any{"backend": "obs-platform"}
+	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, reportsSnap(foreign)); values["endpoint"] != nil || len(unknown) != 1 {
+		t.Fatalf("another domain's report filled %v (unknown %v)", values, unknown)
+	}
+	values = map[string]any{"backend": "obs-platform"}
+	own := otlpReport("lgtm", "prod", now.Add(-time.Minute))
+	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, reportsSnap(own, foreign)); values["endpoint"] != otlpURL || unknown != nil {
+		t.Fatalf("a newer foreign report took the fill over: %v (unknown %v)", values, unknown)
+	}
+	raw := fleet.RawProvisioning{Service: "obs-platform", Domain: "ghcr.io/team-b", Kind: "configuration", Name: "lgtm", Environment: "prod", Verified: true,
+		Outcome: string(evidence.Observed), ObservedAt: now, Status: map[string]string{"endpoints.otlp": "https://collector.team-b.example.io:443"}}
+	values = map[string]any{"backend": "obs-platform"}
+	if _, unknown := fillUses("telemetry", values, telemetrySlots, "prod", fillDomain, reportsSnap(), raw); values["endpoint"] != nil || len(unknown) != 1 {
+		t.Fatalf("another domain's raw report filled %v", values)
+	}
+}
+
+// useFleet is a snapshot holding the lgtm interface, serving otlp under
+// ingest.allow, and obs-platform in reg.example/pactos, signed when signed,
+// whose stack configuration's list is allow, with the revisions extra.
+func useFleet(t *testing.T, allow []any, signed bool, extra ...fleet.RawRevision) *fleet.FleetSnapshot {
+	t.Helper()
+	iface := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "lgtm", Version: "1.0.0"},
+		Interface: &contract.CanonicalInterface{Serves: []contract.InterfaceServe{{Name: "otlp", Protocol: "grpc", Port: 4317, Allow: "ingest.allow"}}}}
+	ifaceDigest := "sha256:" + strings.Repeat("e", 64)
+	obs := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "obs-platform", Version: "1.0.0"},
+		Configurations: []contract.Configuration{{Name: "stack", Ref: "oci://" + fillDomain + "/lgtm@" + ifaceDigest, Values: map[string]any{"ingest": map[string]any{"allow": allow}}}}}
+	rev := func(c *contract.Contract, digest string) fleet.RawRevision {
+		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: fillDomain,
+			RequestedRef: "oci://" + fillDomain + "/" + c.Service.Name + ":" + c.Service.Version, Digest: digest}
+	}
+	provider := rev(obs, "sha256:"+strings.Repeat("f", 64))
+	if signed {
+		provider.Provenance = &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified}}
+	}
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{Now: func() time.Time { return now }},
+		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: append([]fleet.RawRevision{rev(iface, ifaceDigest), provider}, extra...)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap
+}
+
+// TestProvisionRefusesAUseTheSignedProviderDoesNotAdmit (SEC-C2-SUPPLY-03):
+// delivery checks a use against the provider's signed allow list again:
+// a consumer revision whose use obs-platform's signed list does not admit
+// fails pacto.parameters with UseNotAllowed; one it admits, or an unsigned
+// provider, adds no such failure.
+func TestProvisionRefusesAUseTheSignedProviderDoesNotAdmit(t *testing.T) {
+	gate := func(snap *fleet.FleetSnapshot) Verdict {
+		in := provisionIn(Revision{}, consumer(c2, "database:\n  backend: obs-platform\n", offeringRef(c3, fillSchema, false)))
+		in.To.Bundle.Contract.Service.Domain = "billing"
+		in.Snapshot = snap
+		return verdictOf(t, planOf(in), GateParameters)
+	}
+	if v := gate(useFleet(t, []any{"billing/refunds"}, true)); v.Result != Fail || !strings.Contains(v.Citation["code"], string(refusal.UseNotAllowed)) {
+		t.Fatalf("a use the signed list refuses: %+v", v)
+	}
+	for name, snap := range map[string]*fleet.FleetSnapshot{"admitted": useFleet(t, []any{"billing/invoices"}, true), "unsigned": useFleet(t, []any{"billing/refunds"}, false)} {
+		if v := gate(snap); strings.Contains(v.Citation["code"], string(refusal.UseNotAllowed)) {
+			t.Fatalf("%s: %+v", name, v)
+		}
+	}
+}
+
+// TestProvisionReadsTheRecordedConsumerDomain (SEC-C2-SUPPLY-03): the
+// business domain delivery checks a use's allow list against is the one
+// the consumer's newest signed revision records. A delivered version that
+// declares billing, which the list admits, while invoices' signed revisions
+// record fulfillment fails pacto.parameters with UseNotAllowed.
+func TestProvisionReadsTheRecordedConsumerDomain(t *testing.T) {
+	signedInvoices := func(domain string) fleet.RawRevision {
+		c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "invoices", Version: "0.4.0", Domain: domain}}
+		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: fillDomain,
+			RequestedRef: "oci://" + fillDomain + "/invoices:0.4.0", Digest: "sha256:" + strings.Repeat("a", 64),
+			Provenance: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified}}}
+	}
+	gate := func(snap *fleet.FleetSnapshot) Verdict {
+		in := provisionIn(Revision{}, consumer(c2, "database:\n  backend: obs-platform\n", offeringRef(c3, fillSchema, false)))
+		in.To.Bundle.Contract.Service.Domain = "billing"
+		in.Snapshot = snap
+		return verdictOf(t, planOf(in), GateParameters)
+	}
+	if v := gate(useFleet(t, []any{"billing/invoices"}, true, signedInvoices("fulfillment"))); v.Result != Fail || !strings.Contains(v.Citation["code"], string(refusal.UseNotAllowed)) {
+		t.Fatalf("a declared domain the signed revisions do not record: %+v", v)
+	}
+	if v := gate(useFleet(t, []any{"billing/invoices"}, true, signedInvoices("billing"))); strings.Contains(v.Citation["code"], string(refusal.UseNotAllowed)) {
+		t.Fatalf("the recorded domain the list admits: %+v", v)
+	}
 }
