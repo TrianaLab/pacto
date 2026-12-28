@@ -1319,13 +1319,30 @@
   },
   "operation.phase": {
     "Concluded": {
+      "word": "is done",
       "is": [
         "concluded"
       ]
     },
     "Held": {
+      "word": "waits for an approval",
       "is": [
         "held"
+      ]
+    },
+    "Pending": {
+      "word": "is requested"
+    },
+    "Running": {
+      "word": "is running",
+      "is": [
+        "running"
+      ]
+    },
+    "Verifying": {
+      "word": "is running",
+      "is": [
+        "running"
       ]
     }
   },
