@@ -237,7 +237,7 @@ func (s *Server) auditEvents(ctx context.Context, filters string) ([]facts.Audit
 		}
 		return nil, false, err
 	}
-	events, p := s.opts.Audit.Every(f, visible)
+	events, p := s.opts.Audit.Refs(f, visible)
 	out := make([]facts.AuditEvent, len(events))
 	for i, e := range events {
 		out[i] = facts.AuditEvent{ID: e.Registry + "/" + e.Repository + "@" + e.Digest, Group: auditlog.Group(e.Action)}

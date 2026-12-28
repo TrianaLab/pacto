@@ -98,3 +98,21 @@ it('R16-09: the review and the result name the revisions the plan covers', async
   document.querySelector<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
   expect(document.querySelector('[data-cf-result]')!.textContent).toContain('on pay (revisions 1.1.0, 1.2.0)');
 });
+
+// R16-14 (RC22): before a reason is typed, the form says the plan check's own words for it (the action's reason), never a
+// validator message (expected length >= 1) nor a body key (acceptVulnerability.reason); a refusal named by the body key
+// shows at the reason field
+it('R16-14: an empty reason reads the plan check\'s words, and a body-key refusal shows at the reason field', async () => {
+  server();
+  app = mount(ExceptionForm, { target: document.body, props: { id: 'CVE-1', items: [item('pay')], asOf: '2026-12-01T00:00:00Z' } });
+  flushSync(); await checked();
+  const rev = () => document.querySelector<HTMLButtonElement>('[data-cf-review]')!;
+  expect(rev().disabled).toBe(true);
+  expect(document.getElementById(rev().getAttribute('aria-describedby')!)!.textContent).toBe(REASON);
+  expect(document.body.textContent).not.toMatch(/expected length|acceptVulnerability|accept vulnerability\./);
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: '', refusals: [{ code: 'ArgumentInvalid', path: 'acceptVulnerability.reason', message: 'say why in at most 500 characters' }] } as never);
+  const reason = document.querySelector<HTMLTextAreaElement>('[data-excreason]')!;
+  reason.value = 'x'; reason.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); await checked();
+  expect(document.querySelector('#exc-reason-e')!.textContent).toBe('say why in at most 500 characters');
+  expect(rev().disabled).toBe(true);
+});

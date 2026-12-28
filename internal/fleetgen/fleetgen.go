@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -585,9 +586,26 @@ func (g *gen) dependenciesYAML(b *strings.Builder, i int, deps []int) {
 		fmt.Fprintf(b, "  - name: %s\n    ref: %s%s\n    required: %t\n    compatibility: \"^%d.0.0\"\n", g.name(j), registry, g.name(j), required, major)
 	}
 	if i%40 == 7 {
-		e := (i / 40) % g.p.Externals
-		fmt.Fprintf(b, "  - name: ext-%02d\n    external: true\n    identity: host/ext-%02d.example.com\n    version: \"2025-01\"\n    required: false\n", e, e)
+		e := externalName((i / 40) % g.p.Externals)
+		fmt.Fprintf(b, "  - name: %s\n    external: true\n    identity: host/%s.example.com\n    version: \"2025-01\"\n    required: false\n", e, e)
 	}
+}
+
+// externalWords name the outside systems the services call, the way a
+// person names a vendor's API: a page shows the name, so a generated code
+// (ext-00) never reaches a reader.
+var externalWords = [...]string{
+	"card-network", "tax-rates", "shipping-carrier", "sms-gateway", "email-relay", "geo-lookup", "fraud-score", "fx-rates",
+	"identity-provider", "address-check", "credit-bureau", "maps-tiles", "push-notify", "chat-support", "search-index", "bank-transfer",
+}
+
+// externalName is the name of external system e: its word, with a number
+// only past the list.
+func externalName(e int) string {
+	if e < len(externalWords) {
+		return externalWords[e]
+	}
+	return externalWords[e%len(externalWords)] + "-" + strconv.Itoa(e/len(externalWords)+1)
 }
 
 // targetName is the target (and workload) name of service i in env.
@@ -719,8 +737,8 @@ func (g *gen) inferred(m int) {
 func (g *gen) outsideContract() {
 	for e := range max(g.p.Externals*g.p.OutsideContractPct/100, 1) {
 		g.col.ManagedResources = append(g.col.ManagedResources, fleet.RawManagedResource{
-			Source: "crossplane", Identity: fmt.Sprintf("host/ext-%02d.example.com", e), Type: "rds.aws.upbound.io/Instance",
-			Cluster: g.clusters[0].ID, ClusterName: g.clusters[0].Name, Namespace: "platform", Name: fmt.Sprintf("ext-%02d-db", e),
+			Source: "crossplane", Identity: "host/" + externalName(e) + ".example.com", Type: "rds.aws.upbound.io/Instance",
+			Cluster: g.clusters[0].ID, ClusterName: g.clusters[0].Name, Namespace: "platform", Name: externalName(e) + "-db",
 			ObservedAt: new(g.now.Add(-time.Minute)),
 		})
 	}

@@ -1,8 +1,13 @@
 package main
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -75,5 +80,24 @@ func TestDemoException(t *testing.T) {
 		} else if r, ok := refusal.As(err); !ok || r.Code != tc.code {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// TestDemoExceptionEmptyReasonIsThePlansWords (R16-14, RC22): an exception
+// planned with no reason answers the plan's own refusal at --reason, in words,
+// never the API schema's "expected length >= 1" at the body key, which the
+// exception form drew before a person typed anything.
+func TestDemoExceptionEmptyReasonIsThePlansWords(t *testing.T) {
+	h, _ := reachDemo(t)
+	in := dashboard.BlockChangeInput{Kind: "service", Name: "payments-batch", AcceptVulnerability: &dashboard.BlockAcceptVulnerability{
+		ID: "CVE-2026-39120", Until: demoNow().AddDate(0, 0, 20).Format("2006-01-02")}}
+	body, _ := json.Marshal(in)
+	req := httptest.NewRequest(http.MethodPost, "/api/block/plan", strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-CSRF-Token", "browser-demo")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if got := rec.Body.String(); strings.Contains(got, "expected length") || !strings.Contains(got, "say why the vulnerability is accepted") || !strings.Contains(got, `"--reason"`) {
+		t.Fatalf("an empty reason answers %d %s", rec.Code, got)
 	}
 }

@@ -467,7 +467,7 @@ func (f *fakeBlockWriter) Plan(_ *http.Request, w *DeclareWorkload, c block.Chan
 			NeedsPerson []string          `json:"needsPerson"`
 			OwnedBy     string            `json:"ownedBy"`
 			Level       *BlockLevelChange `json:"level"`
-		}{[]string{"profile", "logLevel"}, []string{"profile"}, "Argo CD Application argocd/pacto", &BlockLevelChange{From: "govern", To: "platform", Adds: []string{"applies"}}}
+		}{[]string{"profile", "logLevel"}, []string{"profile"}, "Argo CD Application pacto in namespace argocd", &BlockLevelChange{From: "govern", To: "platform", Adds: []string{"applies"}}}
 	}
 	return p, "ticket", f.err
 }
@@ -695,7 +695,7 @@ func TestBlockSettingsPlan(t *testing.T) {
 	o := Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: w}
 	var p BlockPlan
 	postJSON(t, serveOptions(t, o)+"/api/block/plan", BlockChangeInput{Kind: "settings", Values: map[string]any{"profile": "govern"}}, http.StatusOK, &p)
-	if strings.Join(p.Changed, ",") != "profile,logLevel" || strings.Join(p.PersonKeys, ",") != "profile" || p.OwnedBy != "Argo CD Application argocd/pacto" ||
+	if strings.Join(p.Changed, ",") != "profile,logLevel" || strings.Join(p.PersonKeys, ",") != "profile" || p.OwnedBy != "Argo CD Application pacto in namespace argocd" ||
 		p.Level == nil || p.Level.To != "platform" || p.Level.Adds[0] != "applies" {
 		t.Fatalf("settings plan = %+v", p)
 	}

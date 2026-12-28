@@ -83,7 +83,7 @@ func TestAdoptPlanTextMatchesUX(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"declaration   unchanged on Application payments/payments",
+		"declaration   unchanged on Application payments in namespace payments",
 		"plan          Stage payments-staging",
 		"  operation   payments-staging-adopt-1",
 		"  source      git https://git.acme.internal/payments.git@main path deploy/",

@@ -64,6 +64,10 @@ func TestCorrectedCallIsOneChangeOnBothSurfaces(t *testing.T) {
 	}{
 		"an offering's adapter value": {block.Change{Kind: block.KindOffering, Name: "postgresql", Registry: "reg.io/acme",
 			Edit: &block.Edit{Set: map[string]any{"adapter": "oci://" + pinned}}}, map[string]any{"adapterValues.region": "<value>"}},
+		"an offering's producer bound through its adapter (ACCOUNTS_UNCHECKED)": {block.Change{Kind: block.KindOffering, Name: "pg", Registry: "reg.io/acme",
+			Edit: &block.Edit{Set: map[string]any{"allowedAccounts": []any{"123456789012"}}}}, map[string]any{"adapter": "oci://" + pinned}},
+		"the producer that pins an adapter's package (ACCOUNTS_UNCHECKED)": {block.Change{Kind: block.KindProducer, Name: "postgresql", Registry: "reg.io/acme"},
+			map[string]any{"values.package": pinned}},
 		"a ladder's document by path": {block.Change{Kind: block.KindLadder, Name: "main", Registry: "reg.io/acme",
 			Edit: &block.Edit{Set: map[string]any{"environments.prod.offerings": []any{"postgresql"}}}}, map[string]any{"values.ladders": "<value>"}},
 		"values a block fills": {block.Change{Kind: block.KindService, Name: "pay", Registry: "reg.io/acme",

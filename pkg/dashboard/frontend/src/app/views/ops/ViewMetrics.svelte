@@ -117,7 +117,8 @@
   const FLT = $derived(served ? fact('metric.leadTime', msc) : null), FP = $derived(served ? fact('metric.promotions', msc) : null);
   const FCF = $derived(served ? fact('metric.changeFailures', msc) : null);
   // RC13: the tiles are the served metrics only (no /api/stats fallback); several environments at once have no one served
-  // figure, which a tile says in words
+  // figure, which a tile says in words: why it is unknown, under a value that already says Unknown, so the state is never
+  // said twice (R16-14: "Unknown: unknown: several environments")
   const POOL = 'several environments have no one figure: pick one environment';
   const ttpS = $derived(FLT ? factSeconds(FLT) : null);
   // whether any promotion counts in the window: the served metric.promotions (null while read or unknown)

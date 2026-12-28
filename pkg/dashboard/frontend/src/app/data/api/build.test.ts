@@ -108,7 +108,11 @@ describe('the checks on a step', () => {
     expect(twice.ladders[0].gates?.['test>prod']).toEqual(['approval-into-prod']);
     edCheck(d, 'main', 'test>prod', { t: 'approval', who: 'team:platform', n: 1 }, 'approval');
     expect(d.pol?.approval).toEqual({ type: 'approval', approvers: ['team:platform'], count: 1 });
-    expect(edDiff(m, d)).toContain('Change the approval check approval');
+    expect(edDiff(m, d)).toContain('Change the approval gate');
+    // R16-14: a gate the form named (readiness-into-prod) reads by its label, never that name
+    const named = edFrom(m); edCheck(named, 'main', 'test>prod', { t: 'window', days: ['Sat'], hours: '' });
+    expect(edDiff(m, named)).toEqual(['Add the change window gate on main: test → prod']);
+    expect(edDiff(m, named).join(' ')).not.toMatch(/-into-/);
   });
   it('turns a rule into its gate block as typed, for the plan check to judge (R15-09)', () => {
     expect(ruleValues({ t: 'progressive', waves: '50,10' })).toMatchObject({ waves: 3, sizes: ['50%', '10%'] });

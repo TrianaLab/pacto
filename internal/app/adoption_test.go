@@ -101,7 +101,7 @@ func TestAdoptPlanReadsOpenOperation(t *testing.T) {
 	if p.Objects.Unchanged != 1 || p.Completeness != "complete" || p.Project != "allowed" || len(p.Refusals) != 0 {
 		t.Fatalf("%+v", p)
 	}
-	if p.Impact != "clear" || p.Declaration != "unchanged on Application payments/payments" {
+	if p.Impact != "clear" || p.Declaration != "unchanged on Application payments in namespace payments" {
 		t.Fatalf("%+v", p)
 	}
 }

@@ -445,14 +445,31 @@ func seedProducer(ctx context.Context, svc *app.Service, registry string, signer
 	if err != nil {
 		return fmt.Errorf("pushing the package of %s: %w", SeedProducer, err)
 	}
-	d := producer.Doc{Kind: "Producer", Name: SeedProducer, Version: "1.14.0", Spec: producer.Spec{Type: producer.TypeProvider, Package: pkg + ":v1.14.0@" + digest,
+	provider := producer.Doc{Kind: "Producer", Name: SeedProducer, Version: "1.14.0", Spec: producer.Spec{Type: producer.TypeProvider, Package: pkg + ":v1.14.0@" + digest,
 		Install:  []producer.Install{{Member: "eu-prod"}},
 		Identity: []producer.Identity{{Member: "eu-prod", Cloud: "aws", Source: "IRSA", Principal: "arn:aws:iam::210987654321:role/pacto-provider-aws-eu-prod"}}}}
-	if _, err := svc.SeedProducer(ctx, signer, registry, d); err != nil {
-		return fmt.Errorf("publishing the producer %s: %w", SeedProducer, err)
+	// The package the imported aws-rds adapter installs is a configuration
+	// that depends on provider-aws: its producer pins it, so an offering
+	// that binds the adapter judges allowedAccounts against provider-aws's
+	// account (unified audit R16-13).
+	cfg := registry + "/crossplane/" + SeedAdapterPackage + ":1.1.0"
+	head, err := reg.Head(ctx, cfg)
+	if err != nil || head == nil {
+		return fmt.Errorf("reading the package %s the aws-rds adapter installs: %v", cfg, err)
+	}
+	configuration := producer.Doc{Kind: "Producer", Name: SeedAdapterPackage, Version: "1.1.0", Spec: producer.Spec{Type: producer.TypeConfiguration, Package: cfg + "@" + head.Digest,
+		Dependencies: []producer.Package{{Type: producer.TypeProvider, Package: provider.Spec.Package}}, Install: []producer.Install{{Member: "eu-prod"}}}}
+	for _, d := range []producer.Doc{provider, configuration} {
+		if _, err := svc.SeedProducer(ctx, signer, registry, d); err != nil {
+			return fmt.Errorf("publishing the producer %s: %w", d.Name, err)
+		}
 	}
 	return nil
 }
+
+// SeedAdapterPackage is the package the imported aws-rds adapter of the
+// postgresql interface installs, whose producer the seed publishes.
+const SeedAdapterPackage = "postgresql-aws-rds"
 
 // writeBlocksTrust writes the blocks trust file pacto block commands read
 // with --trust-file: the catalog's vendor (which attests its adapters'

@@ -84,19 +84,22 @@ type serviceSet map[ServiceKey]bool
 
 func (s serviceSet) has(k ServiceKey) bool { return s == nil || s[k] }
 
-// audienceServices are a's visible services, asked once per answer; nil,
-// every service, for no audience.
+// audienceServices are a's visible services, asked once per audience and
+// query (never once per read: a team's every page asked every service's
+// owners again, R16-12) and only read; nil, every service, for no audience.
 func (q *Query) audienceServices(a *Audience) serviceSet {
 	if a == nil {
 		return nil
 	}
-	out := serviceSet{}
-	for k, s := range q.snap.Services {
-		if q.inAudience(a, s) {
-			out[k] = true
+	return q.Memo("fleet.audienceServices"+audienceKey(a), func() any {
+		out := serviceSet{}
+		for k, s := range q.snap.Services {
+			if q.inAudience(a, s) {
+				out[k] = true
+			}
 		}
-	}
-	return out
+		return out
+	}).(serviceSet)
 }
 
 // AudienceHas reports whether a service is one of a's visible services;

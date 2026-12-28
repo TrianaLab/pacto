@@ -3,7 +3,7 @@
 // check's effective value, the approvers an approval check starts from and who follows each ladder (the default ladder
 // plus its exceptions). Every edit goes into the shared ladder draft that the sticky bar's Review and publish plans.
 import { isTeamKey, ownerName, teamSaid } from '../../../lib/team.ts';
-import { edGraph, edLadderPath, edDropGate, blockFor, slugName, type EdDraft, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
+import { edGraph, edLadderPath, edDropGate, blockFor, slugName, madeGateName, type EdDraft, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
 import { gateName, drawnAs, isDrafted, GATE_ASKED } from '../../kit/vocab.ts';
 import type { Gate } from './delivery.ts';
 import { findByName } from '../names.ts';
@@ -91,7 +91,7 @@ export function followsLine(lid: string, ls: readonly { id: string; name: string
 }
 
 // The gate block a new check plans, named after the step it guards so two steps never share one by accident
-export const checkBlockName = (kind: string, to: string) => slugName(`${kind}-into-${to}`);
+export const checkBlockName = madeGateName;
 
 // A check's rule as the gate block it plans (policy.schema.json): one kind with its own values. Its values are judged by
 // the plan check alone (GateRule's field validator, R15-09), never here.
