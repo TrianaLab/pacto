@@ -1,6 +1,7 @@
 package facts_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,20 +39,27 @@ func TestRelationsAreEnforced(t *testing.T) {
 		if r.Check != "" && !strings.Contains(lib, "'"+r.Check+"'") {
 			t.Errorf("relation %s: rule 7 runs no check %q", r.ID, r.Check)
 		}
-		if file, name, ok := strings.Cut(r.Guard, ": "); ok {
-			if !strings.Contains(read(filepath.Join(root, "pkg", "dashboard", "frontend", file)), name) {
-				t.Errorf("relation %s: %s holds no test %q", r.ID, file, name)
-			}
-			continue
-		}
-		dir, name, _ := strings.Cut(r.Guard, ".")
-		found := false
-		files, _ := filepath.Glob(filepath.Join(root, dir, "*_test.go"))
-		for _, f := range files {
-			found = found || strings.Contains(read(f), "func "+name+"(")
-		}
-		if !found {
-			t.Errorf("relation %s: %s holds no test %s", r.ID, dir, name)
+		if bad := guardMissing(root, r, read); bad != "" {
+			t.Error(bad)
 		}
 	}
+}
+
+// guardMissing is why r's Guard names no test that exists, or "" when it does: a "<file>: <name>" Guard is a frontend
+// test file holding name, a "<dir>.<Name>" Guard is a Go test function in dir.
+func guardMissing(root string, r facts.Relation, read func(string) string) string {
+	if file, name, ok := strings.Cut(r.Guard, ": "); ok {
+		if !strings.Contains(read(filepath.Join(root, "pkg", "dashboard", "frontend", file)), name) {
+			return fmt.Sprintf("relation %s: %s holds no test %q", r.ID, file, name)
+		}
+		return ""
+	}
+	dir, name, _ := strings.Cut(r.Guard, ".")
+	files, _ := filepath.Glob(filepath.Join(root, dir, "*_test.go"))
+	for _, f := range files {
+		if strings.Contains(read(f), "func "+name+"(") {
+			return ""
+		}
+	}
+	return fmt.Sprintf("relation %s: %s holds no test %s", r.ID, dir, name)
 }
