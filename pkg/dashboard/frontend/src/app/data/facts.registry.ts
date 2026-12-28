@@ -64,7 +64,7 @@ export const REGISTRY = {
   'services.error': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is an error' },
   'services.warning': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is a warning' },
   // Group by environment: services per environment, each service once per environment it runs in (never its targets)
-  'services.problem': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is an error or a warning (services.error plus services.warning; object: a search, part of a name)' },
+  'services.problem': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is an error or a warning (services.error plus services.warning; object: a search, part of a name)', parts: ['services.error', 'services.warning'] },
   'findings.error': { served: true, scope: 'view', read: 'facts', what: 'open findings in scope whose severity is error (a drill\'s fleet level)' },
   'findings.open': { served: true, scope: 'view', read: 'facts', what: 'open findings in scope, paged (first N of M, never a 500 cap)' },
   match: { served: true, scope: 'view', order: 1, read: 'facts', what: 'of what Pacto can observe matches its contract' },
@@ -176,6 +176,10 @@ export const REGISTRY = {
   // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
   ...BUILDER_FACTS,
 } as const satisfies Record<string, FactDef>;
+// R16: the relations between keys, declared here once: a sum is its parts over one scope (parts). The behavioural detector
+// (e2e-functional/fact-divergence.mjs) reads them through __pactoFactsSums and holds every page that draws a sum and all its
+// parts over one scope to sum == parts, so two keys that must agree are compared without a list of their own there
+(globalThis as { __pactoFactsSums?: () => [string, readonly string[]][] }).__pactoFactsSums = () => Object.entries(REGISTRY as Record<string, FactDef>).filter(([, d]) => d.parts).map(([k, d]) => [k, d.parts!]);
 export type FactKey = keyof typeof REGISTRY;
 export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 
