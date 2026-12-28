@@ -87,8 +87,30 @@ type Event struct {
 }
 
 // recordActions are the actions a record of a version appends to its tag to
-// keep it apart from the artifact's.
+// keep it apart from the artifact's: these and the first word of every
+// action the vocabulary names (actionWords), so a tag that spells a version
+// with what happened to it (1.2.0-accepted-2) names the version, never a
+// prerelease called accepted-2.
 var recordActions = []string{"refused", "requested", "signed", "approved", "rejected", "today"}
+
+// actionWords are the first words of every action of Actions, its spelling
+// and its words, up to a hyphen as a tag reads them, with recordActions: the
+// one set VersionOf strips.
+var actionWords = func() map[string]bool {
+	out := map[string]bool{}
+	for _, a := range recordActions {
+		out[a] = true
+	}
+	for k, m := range Actions {
+		for _, s := range []string{k, m.Words} {
+			if f := strings.Fields(s); len(f) > 0 {
+				head, _, _ := strings.Cut(f[0], "-") // a tag reads up to its first hyphen
+				out[head] = true
+			}
+		}
+	}
+	return out
+}()
 
 // VersionOf is the version an event with tags about object names (R15-fields):
 // its first tag, without the action a record of the same version appends
@@ -103,7 +125,7 @@ func VersionOf(tags []string, object string) string {
 	t := tags[0]
 	if core, rest, ok := strings.Cut(t, "-"); ok {
 		action, _, _ := strings.Cut(rest, "-")
-		if _, err := semver.Parse(core, semver.Strict); err == nil && slices.Contains(recordActions, action) {
+		if _, err := semver.Parse(core, semver.Strict); err == nil && actionWords[action] {
 			t = core
 		}
 	}

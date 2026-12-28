@@ -462,6 +462,25 @@ func TestOutsidePlanEventNamesWhere(t *testing.T) {
 	}
 }
 
+// TestVersionOfStripsEveryActionWord (R16-14, RC22): a record's tag that
+// spells its version with what happened to it (1.2.0-accepted-2, the demo's
+// exception) names the version for every action the vocabulary records, so
+// no row reads a tag plus an action as the version. A prerelease stays.
+func TestVersionOfStripsEveryActionWord(t *testing.T) {
+	for k, m := range Actions {
+		for _, s := range []string{k, m.Words} {
+			if f := strings.Fields(s); len(f) > 0 {
+				if got := VersionOf([]string{"1.2.0-" + f[0] + "-2"}, "payments"); got != "1.2.0" {
+					t.Errorf("the tag of a %q record, 1.2.0-%s-2, names %q, not 1.2.0", k, f[0], got)
+				}
+			}
+		}
+	}
+	if got := VersionOf([]string{"1.2.0-beta.2"}, "payments"); got != "1.2.0-beta.2" {
+		t.Errorf("a prerelease names %q", got)
+	}
+}
+
 // TestVersionOf (R15-fields): the version an event names is served, the rule
 // the dashboard's audit rows read instead of parsing a tag.
 func TestVersionOf(t *testing.T) {
