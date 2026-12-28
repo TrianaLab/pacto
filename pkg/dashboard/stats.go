@@ -582,8 +582,12 @@ func (s *Server) statsScope(ctx context.Context, restricted bool) (stats.Scope, 
 // statsAttribution is the fleet snapshot owner and domain are placed from,
 // as pacto stats and pacto_stats name it.
 func statsAttribution(q *fleet.Query) *stats.Attribution {
-	m := q.ProductMeta()
-	return &stats.Attribution{AsOf: m.AsOf, SnapshotID: m.SnapshotID, Partial: m.Completeness != fleet.CompletenessComplete}
+	// once per snapshot, never once per read (R16-12): the product meta it reads copies every source and cluster of
+	// the fleet, and Metrics asks a figure per bucket; the answer only reads it
+	return q.Memo("dashboard.statsAttribution", func() any {
+		m := q.ProductMeta()
+		return &stats.Attribution{AsOf: m.AsOf, SnapshotID: m.SnapshotID, Partial: m.Completeness != fleet.CompletenessComplete}
+	}).(*stats.Attribution)
 }
 
 // environmentsBy is the window's environments per owner and per domain from

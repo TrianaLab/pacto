@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -116,6 +117,10 @@ func TestReadPagesNewestFirstWithFacetsBucketsAndCompleteness(t *testing.T) {
 		t.Fatalf("page = %v next %q total %d", got, p.Next, p.Total)
 	}
 	checkRegistries(t, p)
+	// the registries alone are the page's, whatever the filter
+	if got := rd.Registries(); !reflect.DeepEqual(got, p.Registries) {
+		t.Fatalf("Registries() = %+v, a page lists %+v", got, p.Registries)
+	}
 	// every page counts the chains of every event passing the filter: payments (its referrers and the dangling one
 	// under it), secret and the offering
 	if p.Chains != 3 {

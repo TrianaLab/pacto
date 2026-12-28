@@ -277,12 +277,18 @@ func mapKey(mq MapQuery) string {
 	for i, e := range order {
 		order[i] = e + "=" + strconv.Itoa(mq.EnvironmentOrder[e])
 	}
-	key := mq.GroupBy + "|" + mq.OrderWhy + "|" + strings.Join(order, ",")
-	if a := mq.Audience; a != nil {
-		key += "|owners=" + strings.Join(slices.Sorted(slices.Values(a.OwnerKeys)), ",")
-		if a.Person != nil {
-			key += "|person=" + a.Person.Login + "\x00" + a.Person.Email
-		}
+	return mq.GroupBy + "|" + mq.OrderWhy + "|" + strings.Join(order, ",") + audienceKey(mq.Audience)
+}
+
+// audienceKey names the services a holds: its owners and its person, "" for
+// every service.
+func audienceKey(a *Audience) string {
+	if a == nil {
+		return ""
+	}
+	key := "|owners=" + strings.Join(slices.Sorted(slices.Values(a.OwnerKeys)), ",")
+	if a.Person != nil {
+		key += "|person=" + a.Person.Login + "\x00" + a.Person.Email
 	}
 	return key
 }
@@ -363,7 +369,14 @@ func (q *Query) newMapBuild(mq MapQuery) *mapBuild {
 		}
 	}
 	slices.SortFunc(b.services, func(a, c *ServiceRecord) int { return cmp.Compare(a.Key, c.Key) })
-	b.edges = q.dependencyEdges(func(k ServiceKey) bool { return q.populationService(k) && b.audience.has(k) })
+	in := func(k ServiceKey) bool { return q.populationService(k) && b.audience.has(k) }
+	if b.audience == nil {
+		// every grouping of the whole fleet reads the same edges, which no build writes: merged once per query, never
+		// once per grouping (R16-12: about 70 MiB per grouping at x1000)
+		b.edges = q.Memo("fleet.mapEdges", func() any { return q.dependencyEdges(in) }).([]*mapEdge)
+	} else {
+		b.edges = q.dependencyEdges(in)
+	}
 	for _, me := range b.edges {
 		b.degree[me.from]++
 		b.degree[me.to]++
@@ -709,16 +722,32 @@ func (b *mapBuild) teamsOf(k ServiceKey) []string {
 // attentionSeverityRank orders attention severities worst first.
 var attentionSeverityRank = map[string]int{severityError: 0, severityWarning: 1, severityInfo: 2}
 
-// attention marks each group in one pass over collectAttention: its
+// attention marks each group in one pass over the gathered attention: its
 // services in error and in warning, each service once at its worst finding
-// in the group ([WorstSeverity], the rule of the facts services.error and
-// services.warning), its info items, and its worst categories.
+// in the group (the item [worstItem] picks, so its mark is [MarkOf] of the
+// service's items in the group, the rule of the facts services.error and
+// services.warning), its info items, and its worst categories. It reads the
+// shared items in place and keeps one worst item per service and group: a
+// copy of each item per group, then per service, allocated about 200 MiB per
+// grouping at x1000, and the collections it set off took the in-tab engine
+// seconds on Metrics (R16-12).
 func (b *mapBuild) attention() {
-	per := map[string][]AttentionItem{}
-	for _, it := range b.q.collectAttention() {
-		for _, k := range b.itemGroups(it) {
+	items := b.q.attention()
+	worst := map[string]map[string]int{}
+	for i := range items {
+		it := &items[i]
+		for _, k := range b.itemGroups(*it) {
 			g := b.groups[k]
-			per[k] = append(per[k], it)
+			if it.Service != "" {
+				w := worst[k]
+				if w == nil {
+					w = map[string]int{}
+					worst[k] = w
+				}
+				if j, ok := w[it.Service]; !ok || worseItem(*it, items[j]) < 0 {
+					w[it.Service] = i
+				}
+			}
 			if it.Severity != severityError && it.Severity != severityWarning {
 				g.g.Attention.Info++
 			}
@@ -729,9 +758,8 @@ func (b *mapBuild) attention() {
 		}
 	}
 	for k, g := range b.groups {
-		// one worst severity per service of the group, counted at both marks (R16-12: two passes copied every item twice)
-		for _, w := range WorstSeverity(per[k]) {
-			switch w {
+		for _, i := range worst[k] {
+			switch MarkOf(items[i : i+1]) {
 			case severityError:
 				g.g.Attention.Errors++
 			case severityWarning:

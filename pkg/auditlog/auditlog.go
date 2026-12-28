@@ -269,7 +269,7 @@ func (rd Reader) Read(f Filter, visible func(object string) bool) (Page, error) 
 	if err != nil {
 		return Page{}, err
 	}
-	t := rd.run(f, visible, after, false)
+	t := rd.run(f, visible, after, collectPage)
 	return t.page(), nil
 }
 
@@ -278,15 +278,40 @@ func (rd Reader) Read(f Filter, visible func(object string) bool) (Page, error) 
 // counts Total with, so the events a figure lists (fact audit.events) are
 // exactly the ones the page counts.
 func (rd Reader) Every(f Filter, visible func(object string) bool) ([]Event, Page) {
-	t := rd.run(f, visible, nil, true)
+	t := rd.run(f, visible, nil, collectEvents)
 	slices.SortFunc(t.every, compare)
 	return t.every, t.page()
 }
 
-// run is one pass of f over every registry; all keeps each event that
-// passes (Every) instead of the page from after.
-func (rd Reader) run(f Filter, visible func(string) bool, after *cursor, all bool) *tally {
-	t := &tally{f: f, sets: f.sets(), visible: visible, after: after, all: all, limit: min(cmp.Or(max(f.Limit, 0), DefaultLimit), MaxLimit),
+// EventRef names one event: the fields the log orders its events by, and its
+// action.
+type EventRef struct {
+	Time                                 time.Time
+	Registry, Repository, Digest, Action string
+}
+
+// Refs is Every by each event's EventRef: the same pass, without building
+// every event (its tags, words and version) for a reader that only names or
+// counts them (the fact audit.events). At x1000 an event per row was most of
+// what an Audit read allocated (R16-12).
+func (rd Reader) Refs(f Filter, visible func(object string) bool) ([]EventRef, Page) {
+	t := rd.run(f, visible, nil, collectRefs)
+	slices.SortFunc(t.refsOf, compareRef)
+	return t.refsOf, t.page()
+}
+
+// What one pass keeps of the events that pass: a page from the cursor (Read),
+// every event (Every) or every event's EventRef (Refs).
+const (
+	collectPage = iota
+	collectEvents
+	collectRefs
+)
+
+// run is one pass of f over every registry; collect says what it keeps of
+// each event that passes: the page from after, or every one.
+func (rd Reader) run(f Filter, visible func(string) bool, after *cursor, collect int) *tally {
+	t := &tally{f: f, sets: f.sets(), visible: visible, after: after, collect: collect, limit: min(cmp.Or(max(f.Limit, 0), DefaultLimit), MaxLimit),
 		days: map[int64]map[string]int{}, envs: map[string]int{}, p: Page{Completeness: Complete}}
 	t.envless = f
 	t.envless.Environments = nil
@@ -313,9 +338,11 @@ type tally struct {
 	days    map[int64]map[string]int
 	top     []Event
 	p       Page
-	// all keeps every event that passes in every (Every), not the page
-	all   bool
-	every []Event
+	// collect keeps every event that passes in every (Every) or refsOf
+	// (Refs), not the page
+	collect int
+	every   []Event
+	refsOf  []EventRef
 	// owns is the chain of each artifact digest the filter passes, refs the
 	// subject and own chain of each referrer it passes (Page.Chains)
 	owns map[string]string
@@ -324,20 +351,41 @@ type tally struct {
 
 // registry reads one registry host's window and records its state.
 func (t *tally) registry(ix *ociindex.Index, host string) {
-	st := RegistryState{Registry: host, State: RegistryRead}
-	cov := ix.Visit(ociindex.Query{Registry: host}, func(e *ociindex.Entry, dangling bool) bool {
-		st.Events++
-		t.add(e, dangling)
-		return true
-	})
-	if !cov.Complete {
-		st.State, st.Reasons, t.p.Completeness = RegistryUnknown, cov.Unknown, Partial
+	st := visitRegistry(ix, host, t.add)
+	if st.State == RegistryUnknown {
+		t.p.Completeness = Partial
 	}
-	st.AsOf = cov.AsOf
 	if !st.AsOf.IsZero() && (t.p.AsOf.IsZero() || st.AsOf.Before(t.p.AsOf)) {
 		t.p.AsOf = st.AsOf
 	}
 	t.p.Registries = append(t.p.Registries, st)
+}
+
+// visitRegistry passes every entry of one registry host's window to add and
+// is the registry's state: the one rule Read and Registries say it by.
+func visitRegistry(ix *ociindex.Index, host string, add func(e *ociindex.Entry, dangling bool)) RegistryState {
+	st := RegistryState{Registry: host, State: RegistryRead}
+	cov := ix.Visit(ociindex.Query{Registry: host}, func(e *ociindex.Entry, dangling bool) bool {
+		st.Events++
+		add(e, dangling)
+		return true
+	})
+	if !cov.Complete {
+		st.State, st.Reasons = RegistryUnknown, cov.Unknown
+	}
+	st.AsOf = cov.AsOf
+	return st
+}
+
+// Registries is the state of every registry, as a page of Read lists them,
+// without tallying a page: the facts that read only how far the log can be
+// trusted count nothing (R16-12: a page of one tallied the whole log per read).
+func (rd Reader) Registries() []RegistryState {
+	var out []RegistryState
+	for _, host := range rd.registries() {
+		out = append(out, visitRegistry(rd.Index, host, func(*ociindex.Entry, bool) {}))
+	}
+	return out
 }
 
 // add counts one entry: in every facet whose own filter is the only one it
@@ -358,8 +406,10 @@ func (t *tally) add(e *ociindex.Entry, dangling bool) {
 		t.p.Total++
 		t.addChain(e)
 		switch {
-		case t.all:
+		case t.collect == collectEvents:
 			t.every = append(t.every, event(e, dangling))
+		case t.collect == collectRefs:
+			t.refsOf = append(t.refsOf, EventRef{Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Action: e.Action})
 		case t.after.admits(e):
 			t.top = keep(t.top, e, dangling, t.limit+1)
 		}
@@ -542,6 +592,12 @@ func event(e *ociindex.Entry, dangling bool) Event {
 
 // compare orders newest first, then by registry, repository and digest.
 func compare(a, b Event) int {
+	return compareRef(EventRef{Time: a.Time, Registry: a.Registry, Repository: a.Repository, Digest: a.Digest},
+		EventRef{Time: b.Time, Registry: b.Registry, Repository: b.Repository, Digest: b.Digest})
+}
+
+// compareRef is compare's order over event refs.
+func compareRef(a, b EventRef) int {
 	return cmp.Or(b.Time.Compare(a.Time), strings.Compare(a.Registry, b.Registry),
 		strings.Compare(a.Repository, b.Repository), strings.Compare(a.Digest, b.Digest))
 }
