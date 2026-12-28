@@ -236,7 +236,7 @@ func TestTargetStateFileSource_InvalidEntriesSkipped(t *testing.T) {
 func TestTargetStateFileSource_TooManyTargets(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("schemaVersion: pacto.dev/fleet-targets/v1\ntargets:\n")
-	for i := 0; i <= maxTargetFixtures; i++ { // maxTargetFixtures+1 entries
+	for i := 0; i <= maxTargetFixtures; i++ { // maxTargetFixtures+1 entry
 		b.WriteString("  - {service: s, name: n}\n")
 	}
 	path := writeFixture(t, "big.yaml", b.String())

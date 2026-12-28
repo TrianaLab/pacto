@@ -218,7 +218,7 @@ func TestDetectorResultAllKinds(t *testing.T) {
 			return e.Value == "ghcr.io/acme" && e.Evidence == "in 2 of 3 namespaces, 67% of workloads" && e.Scope == fleet.ScopeCluster
 		},
 		"cloud":   func(e detect.Entry) bool { return e.Value == "kind" },
-		"nodes":   func(e detect.Entry) bool { return e.Value == "kernel 6.1 on 1 of 1 nodes" },
+		"nodes":   func(e detect.Entry) bool { return e.Value == "kernel 6.1 on 1 of 1 node" },
 		"metrics": func(e detect.Entry) bool { return e.Value == "Prometheus Operator" },
 		"sign-in": func(e detect.Entry) bool { return e.Value == "Dex" && slices.Equal(e.Namespaces, []string{"auth"}) },
 		"exposure": func(e detect.Entry) bool {

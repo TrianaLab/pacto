@@ -146,7 +146,7 @@ func TestFleetOverviewPartialWarns(t *testing.T) {
 	if !strings.Contains(stderr, "warning: answer is partial") || !strings.Contains(stderr, "SOURCE_UNAVAILABLE") {
 		t.Errorf("stderr lacks the partial warning:\n%s", stderr)
 	}
-	for _, want := range []string{"(1 sources incomplete)", "Incomplete source: ", " unavailable: "} {
+	for _, want := range []string{"(1 source incomplete)", "Incomplete source: ", " unavailable: "} {
 		if !strings.Contains(out, want) {
 			t.Errorf("overview text lacks %q:\n%s", want, out)
 		}

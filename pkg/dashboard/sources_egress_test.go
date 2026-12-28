@@ -133,8 +133,8 @@ func TestMetricsSourceCountExcludesEgress(t *testing.T) {
 }
 
 func TestSourceInfoJSONKeepsFields(t *testing.T) {
-	b, _ := json.Marshal(SourceInfo{Type: "oci", Enabled: true, Reason: "1 revisions, 0 targets"})
-	if string(b) != `{"type":"oci","enabled":true,"reason":"1 revisions, 0 targets"}` {
+	b, _ := json.Marshal(SourceInfo{Type: "oci", Enabled: true, Reason: "1 revision, 0 targets"})
+	if string(b) != `{"type":"oci","enabled":true,"reason":"1 revision, 0 targets"}` {
 		t.Errorf("data source JSON = %s", b)
 	}
 	b, _ = json.Marshal(SourceInfo{Type: "kernel-egress", Egress: true, Coverage: "unavailable"})

@@ -113,7 +113,7 @@ func TestRunWritesWhatTheHubCounts(t *testing.T) {
 	if err := run(t.Context(), testutil.New(t), mapReq, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "mapped 1 groups of "+member+" for https://dex-b.acme.test/dex") {
+	if !strings.Contains(out.String(), "mapped 1 group of "+member+" for https://dex-b.acme.test/dex") {
 		t.Errorf("output %q", out.String())
 	}
 	if st := state(t, repo, rootFile, mapReq.root); len(st.Mappings) != 1 || st.Mappings[0].Issuer != mapReq.mapIssuer || st.Mappings[0].Rules[0] != mapReq.rules[0] {

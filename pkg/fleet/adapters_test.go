@@ -231,7 +231,7 @@ func TestOfferingAdaptersLines(t *testing.T) {
 	want := []string{
 		"scanner by security-adapter, signed: production; 1 ready; last reported 2026-11-01T09:00:00Z",
 		"unnamed adapter, unsigned target-state file: default, staging; 1 ready (1 unsigned), 1 unknown, disagrees on 1",
-		"1 more", "1 requests where adapters disagree, so their status is Unknown", "2 requests no adapter reports on",
+		"1 more", "1 request where adapters disagree, so their status is Unknown", "2 requests no adapter reports on",
 	}
 	if got := p.Lines(0); !slices.Equal(got, want) {
 		t.Errorf("lines =\n%q\nwant\n%q", got, want)

@@ -120,7 +120,7 @@ func TestInferredGroupInvalidDropped(t *testing.T) {
 func TestInferredGroupAmbiguousLimitation(t *testing.T) {
 	snap := buildClusterSnap(t, workloadsSource("a", nil, ambiguous("shop", "one"), ambiguous("shop", "two"), inferredCart()), workloadsSource("b", nil, ambiguous("ops", "three")))
 	got := limitationsWith(snap, LimitationServiceGroupAmbiguous)
-	if len(got) != 2 || got[0].Source != "a" || !strings.HasPrefix(got[0].Message, "2 workloads from source a stay ungrouped") || got[1].Source != "b" || !strings.HasPrefix(got[1].Message, "1 workloads") {
+	if len(got) != 2 || got[0].Source != "a" || !strings.HasPrefix(got[0].Message, "2 workloads from source a stay ungrouped") || got[1].Source != "b" || !strings.HasPrefix(got[1].Message, "1 workload") {
 		t.Errorf("snapshot limitations %+v", got)
 	}
 	d, err := NewQuery(snap).EntityDetail(KindService, string(NewServiceKey("k8s:shop/Deployment/one")))
@@ -354,7 +354,7 @@ func TestRestrictRebuildsGroupAmbiguousCount(t *testing.T) {
 	q := NewQuery(buildClusterSnap(t, workloadsSource("k8s-workloads", nil, ambiguous("shop", "one"), ambiguous("ops", "two"))))
 	r := q.Restrict(anyCluster(func(ns string) bool { return ns != "ops" }), anyClusterKind(everyWorkload))
 	got := limitationsWith(r.SnapshotForSerialization(), LimitationServiceGroupAmbiguous)
-	if len(got) != 1 || !strings.HasPrefix(got[0].Message, "1 workloads from source k8s-workloads") {
+	if len(got) != 1 || !strings.HasPrefix(got[0].Message, "1 workload from source k8s-workloads") {
 		t.Errorf("restricted limitations %+v", got)
 	}
 }

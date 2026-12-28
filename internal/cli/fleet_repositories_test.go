@@ -148,7 +148,7 @@ func TestFleetRepositoriesWithoutStatsSaysUnknown(t *testing.T) {
 	}
 	for _, want := range []string{
 		"github.com/acme/payments  old     -          -    -     payments",
-		"completeness partial  (1 services with no known repository)",
+		"completeness partial  (1 service with no known repository)",
 		"attention  1: github.com/acme/invoices is named as the source of invoices (from image-label) and no CI publish from it was verified (next: pacto ci init)",
 	} {
 		if !strings.Contains(out, want) {

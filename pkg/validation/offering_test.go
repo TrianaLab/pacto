@@ -407,7 +407,7 @@ func TestEveryParameterErrorHasNext(t *testing.T) {
 
 func TestSchemaBoundAndOwnerFallbacks(t *testing.T) {
 	doc := map[string]any{"properties": map[string]any{"a": map[string]any{"const": "x", "exclusiveMinimum": 1.0, "exclusiveMaximum": 9.0, "multipleOf": 2.0, "minLength": 1.0, "maxLength": 3.0}}}
-	if got := schemaBound(doc, []string{"a"}); got != "equal to x, > 1, < 9, a multiple of 2, at least 1 characters long, at most 3 characters long" {
+	if got := schemaBound(doc, []string{"a"}); got != "equal to x, > 1, < 9, a multiple of 2, at least 1 character long, at most 3 characters long" {
 		t.Fatalf("got %q", got)
 	}
 	r := ResolvedConfigRef{Offering: &contract.Contract{Service: contract.Service{Name: "pg"}}}

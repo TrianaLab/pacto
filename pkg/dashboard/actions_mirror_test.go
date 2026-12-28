@@ -25,7 +25,7 @@ type served struct {
 }
 
 // TestActionsMirror fails when the Audit log's actions change and the
-// dashboard's copy does not; UPDATE_ACTIONS=1 writes the copy again.
+// dashboard's copy does not; UPDATE_ACTIONS=1 write the copy again.
 func TestActionsMirror(t *testing.T) {
 	m := map[string]served{}
 	for a, am := range auditlog.Actions {

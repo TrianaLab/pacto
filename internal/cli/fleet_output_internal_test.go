@@ -414,7 +414,7 @@ func TestPrintResourcesHiddenProviders(t *testing.T) {
 	}
 	// Only hidden uses still print the block: nothing visible never reads as none.
 	out := printedResources(&fleet.ServiceDetailData{HiddenProviders: 1})
-	if !strings.HasPrefix(out, "Resources:\n  at least 1 resources from providers you may not see\n") {
+	if !strings.HasPrefix(out, "Resources:\n  at least 1 resource from providers you may not see\n") {
 		t.Errorf("only hidden:\n%s", out)
 	}
 	if out := printedResources(&fleet.ServiceDetailData{}); out != "" {
@@ -497,7 +497,7 @@ func TestPrintOfferingAdapters(t *testing.T) {
 		"  scanner by security-adapter, signed: production; 1 ready; last reported 2026-11-01T10:00:00Z\n",
 		"  scanner by security-adapter, unsigned target-state file: default, staging; 1 ready (1 unsigned), 1 unknown, disagrees on 1\n",
 		"  unnamed adapter by platform-adapter, unsigned target-state file: default; 1 unknown\n",
-		"  1 more\n", "  1 requests where adapters disagree, so their status is Unknown\n", "  2 requests no adapter reports on\n",
+		"  1 more\n", "  1 request where adapters disagree, so their status is Unknown\n", "  2 requests no adapter reports on\n",
 		"Unresolved uses (inferred): 2 may name a provider of this offering (not pinned)\n",
 		"  provisioning requests: 0 requested, 0 provisioning, 3 ready (2 unsigned), 0 failed",
 		"  consumers by phase: 0 requested, 0 provisioning, 2 ready (1 unsigned), 0 failed",

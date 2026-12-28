@@ -264,7 +264,7 @@ func TestDiscoveryCompleteness(t *testing.T) {
 			tpl(t, e, "")
 			e.forgeEntry(t, orgindex.Entry{SchemaVersion: orgindex.SchemaVersion, Service: string(e.key("x")), Name: "x", Version: "1.0.0",
 				Bundle: e.ir.host + "/acme/x@sha256:" + strings.Repeat("a", 64)})
-		}, fleet.SourcePartial, fleet.LimitationRegistryListingEntryUnreadable, "1 bundles listed under HOST/acme could not be read"},
+		}, fleet.SourcePartial, fleet.LimitationRegistryListingEntryUnreadable, "1 bundle listed under HOST/acme could not be read"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newIdxEnv(t)
@@ -415,7 +415,7 @@ func TestDiscoveryDropsMislabelledService(t *testing.T) {
 	img, _ := oci.BundleImage(e.bundleOf(t, svcYAML("orders", "1.0.0")))
 	e.writeImage(t, "acme/orders", "1.0.0", mutate.Annotations(img, map[string]string{oci.AnnotationKind: oci.KindTemplate}).(v1.Image))
 	coll := e.discover(t, e.svc, FleetOptions{RegistryProbe: probeAll})
-	if len(coll.Revisions) != 0 || !strings.HasPrefix(limMessage(coll.Limitations, fleet.LimitationRegistryListingEntryUnreadable), "1 bundles") {
+	if len(coll.Revisions) != 0 || !strings.HasPrefix(limMessage(coll.Limitations, fleet.LimitationRegistryListingEntryUnreadable), "1 bundle") {
 		t.Fatalf("%v %+v", discoveredNames(coll), coll.Limitations)
 	}
 	for _, p := range coll.Providers {

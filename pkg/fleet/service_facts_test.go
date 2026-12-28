@@ -286,7 +286,7 @@ func TestServiceFactAmbiguousName(t *testing.T) {
 		t.Errorf("an ambiguous dependency made an edge: %+v", got)
 	}
 	l := factLimitations(q.snap.Limitations, LimitationServiceFactAmbiguous)
-	if len(l) != 1 || l[0].Source != factSource || !strings.HasPrefix(l[0].Message, "1 names") || !strings.HasSuffix(l[0].Message, ": ledger") {
+	if len(l) != 1 || l[0].Source != factSource || !strings.HasPrefix(l[0].Message, "1 name") || !strings.HasSuffix(l[0].Message, ": ledger") {
 		t.Errorf("limitations = %+v", l)
 	}
 	if q.snap.Completeness != CompletenessComplete {
@@ -428,7 +428,7 @@ func TestRestrictRebuildsServiceFactAmbiguous(t *testing.T) {
 		t.Fatalf("full limitations = %+v", l)
 	}
 	l := factLimitations(noSecret(full).snap.Limitations, LimitationServiceFactAmbiguous)
-	if len(l) != 1 || !strings.HasPrefix(l[0].Message, "1 names") || strings.Contains(l[0].Message, "ledger") {
+	if len(l) != 1 || !strings.HasPrefix(l[0].Message, "1 name") || strings.Contains(l[0].Message, "ledger") {
 		t.Errorf("restricted limitations = %+v", l)
 	}
 	none := full.Restrict(anyCluster(func(ns string) bool { return ns != "secret" && ns != "shop" }), anyClusterKind(nil))

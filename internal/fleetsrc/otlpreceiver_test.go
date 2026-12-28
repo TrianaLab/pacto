@@ -168,7 +168,7 @@ func TestReceiverRefusesProtobufAndCountsIt(t *testing.T) {
 		t.Fatalf("text = %d", w.Code)
 	}
 	col := collectReceiver(t, NewReceiverSource("otlp-receiver", nil, nil, live))
-	if len(col.Providers) != 1 || col.Providers[0].Name != "OTLP receiver" || !strings.Contains(reason(col.Providers[0]), "1 requests used protobuf; set encoding: json") {
+	if len(col.Providers) != 1 || col.Providers[0].Name != "OTLP receiver" || !strings.Contains(reason(col.Providers[0]), "1 request used protobuf; set encoding: json") {
 		t.Fatalf("rows = %+v", col.Providers)
 	}
 }
@@ -306,7 +306,7 @@ func TestReceiverBackOnWhenWinnerMissesPairs(t *testing.T) {
 	post(r, spanBody(map[string][]string{"web": {"payments", "audit"}}))
 	_, graphRow := collectGraph(t, graphWithReceiver(t, live, edge("web", "payments", "3")))
 	col := collectReceiver(t, NewReceiverSource("otlp-receiver", nil, nil, live))
-	want := "Service graph in Prometheus misses 1 calls the receiver saw"
+	want := "Service graph in Prometheus misses 1 call the receiver saw"
 	if len(col.Observed) != 2 || !strings.Contains(rowText(col.Providers[0]), want) || !strings.Contains(rowText(graphRow), want) || strings.Contains(graphRow.Evidence, "won:") {
 		t.Fatalf("receiver %+v, winner %+v", col, graphRow)
 	}
@@ -429,7 +429,7 @@ func TestReceiverReadsGzip(t *testing.T) {
 		t.Fatalf("zstd = %d", w.Code)
 	}
 	col := collectReceiver(t, NewReceiverSource("otlp-receiver", nil, nil, live))
-	if len(col.Observed) != 1 || !strings.Contains(reason(col.Providers[0]), "1 requests used a compression other than gzip") {
+	if len(col.Observed) != 1 || !strings.Contains(reason(col.Providers[0]), "1 request used a compression other than gzip") {
 		t.Fatalf("collection = %+v", col)
 	}
 }

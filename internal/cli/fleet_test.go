@@ -284,7 +284,7 @@ func TestFleetGetService(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get orders: %v", err)
 	}
-	for _, want := range []string{"Service: orders", "Revisions", "Targets", "Dependencies", "tools=1 skills=1"} {
+	for _, want := range []string{"Service: orders", "Revisions", "Targets", "Dependencies", "tools=1 skill=1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("get orders missing %q:\n%s", want, out)
 		}

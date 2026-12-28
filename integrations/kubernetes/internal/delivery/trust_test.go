@@ -353,7 +353,7 @@ func TestPinsUnreadable(t *testing.T) {
 	w.p.Pins = func(context.Context, string, delivery.ServiceRef) (deliveryrecord.PinListing, error) {
 		return deliveryrecord.PinListing{Pins: []deliveryrecord.Pin{}, Unreadable: []string{"sha256:x: bad"}}, nil
 	}
-	if st := w.reconcile(); !strings.Contains(st.Publisher.Message, "1 pins of payments could not be used: sha256:x: bad") {
+	if st := w.reconcile(); !strings.Contains(st.Publisher.Message, "1 pin of payments could not be used: sha256:x: bad") {
 		t.Fatalf("status %+v", st.Publisher)
 	}
 }

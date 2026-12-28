@@ -197,7 +197,7 @@ func TestInitFromCopiesRequiredReadiness(t *testing.T) {
 	if len(rd.Claims) != 1 || rd.Claims[0] != want {
 		t.Errorf("claims: %+v", rd.Claims)
 	}
-	wantLines(t, "Next", r.Next, "readiness: 1 checks required by http-service 1.0.0, not done")
+	wantLines(t, "Next", r.Next, "readiness: 1 check required by http-service 1.0.0, not done")
 	if hasLine(r.Unknown, "readiness") {
 		t.Errorf("unknown: %v", r.Unknown)
 	}

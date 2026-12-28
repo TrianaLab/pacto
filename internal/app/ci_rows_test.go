@@ -495,7 +495,7 @@ func TestCIInvalidBlocks(t *testing.T) {
 	e := newCIRepo(t)
 	e.write(t, map[string]string{"bad/pacto.yaml": "service: {name: bad}\nworkload: nope\n", "reports/pacto.yaml": reportsV1})
 	p := e.plan(t)
-	if r := row(t, p, "bad"); r.Impact.Text != "blocked (invalid: 1 errors)" || len(r.Errors) != 1 {
+	if r := row(t, p, "bad"); r.Impact.Text != "blocked (invalid: 1 error)" || len(r.Errors) != 1 {
 		t.Fatalf("bad = %+v", r)
 	}
 	if r := row(t, p, "reports"); r.Impact.Text != "first publish, clear" {

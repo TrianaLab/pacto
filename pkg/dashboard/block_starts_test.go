@@ -17,7 +17,7 @@ import (
 const blockStartsFile = "frontend/src/lib/generated/block-starts.json"
 
 // TestBlockStartsMirror fails when a kind's starts change and the dashboard's
-// copy does not; UPDATE_BLOCK_STARTS=1 writes the copy again.
+// copy does not; UPDATE_BLOCK_STARTS=1 write the copy again.
 func TestBlockStartsMirror(t *testing.T) {
 	want := map[string][]string{}
 	for _, s := range block.Kinds() {

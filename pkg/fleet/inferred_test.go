@@ -194,7 +194,7 @@ func TestInferredServicesBoundedPerSource(t *testing.T) {
 	if st.Status != SourcePartial || st.InferredCount != MaxInferredServices {
 		t.Errorf("state %+v", st)
 	}
-	if lims := limitationsWith(snap, LimitationInferredServicesCapped); len(lims) != 1 || lims[0].Source != "k8s-workloads" || !strings.Contains(lims[0].Message, "1 workloads") {
+	if lims := limitationsWith(snap, LimitationInferredServicesCapped); len(lims) != 1 || lims[0].Source != "k8s-workloads" || !strings.Contains(lims[0].Message, "1 workload") {
 		t.Errorf("limitations %+v", lims)
 	}
 }
