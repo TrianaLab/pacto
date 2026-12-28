@@ -405,8 +405,8 @@ func TestDemoPromotionNamesItsVersion(t *testing.T) {
 	versions := map[string]string{}
 	for _, e := range set.Entries {
 		recs = append(recs, e.Record)
-		if e.Record.To != "" {
-			versions[e.Record.To] = "1.2.3"
+		if e.Record.Contract != "" {
+			versions[e.Record.Contract] = "1.2.3"
 		}
 	}
 	if err := a.promotions(recs, []string{story.Alice.User}, versions); err != nil {

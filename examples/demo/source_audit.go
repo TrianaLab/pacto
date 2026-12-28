@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -235,7 +236,7 @@ func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []stri
 		// R17-24 (RC33): the version it moved to, resolved from the digest the run record names through the fleet's
 		// version/digest map, leads its tags, so History and every section name the version, never the run
 		approvedTag, promotedTag := tag+"-approved", tag+"-promoted"
-		if v := versions[r.To]; v != "" {
+		if v := cmp.Or(versions[r.Contract], versions[r.To]); v != "" { // the contract digest the run cites, else the pointer's
 			approvedTag, promotedTag = fmt.Sprintf("%s-approved-%04d", v, i), fmt.Sprintf("%s-promoted-%04d", v, i)
 		}
 		subject := ""
