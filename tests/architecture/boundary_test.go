@@ -264,9 +264,10 @@ func TestContractIsTheLeaf(t *testing.T) {
 			t.Errorf("boundary violation: pkg/contract reaches %q; the domain model imports no other Pacto package", dep)
 		}
 	}
+	// a leaf reaches no Pacto package but another rule leaf (pkg/words, which reaches none): the layering stays a tree
 	for _, leaf := range leafPackages {
 		for _, dep := range deps(t, leaf) {
-			if strings.HasPrefix(dep, "github.com/trianalab/pacto/") && dep != leaf {
+			if strings.HasPrefix(dep, "github.com/trianalab/pacto/") && dep != leaf && dep != "github.com/trianalab/pacto/v5/pkg/words" {
 				t.Errorf("boundary violation: leaf %s reaches %q", leaf, dep)
 			}
 		}
