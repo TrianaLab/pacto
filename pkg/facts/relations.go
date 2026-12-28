@@ -104,7 +104,7 @@ const guardFacts = "examples/demo.TestRelatedFactsAgree"
 // one state word per object (rule 7's oneword check holds it across pages).
 const (
 	guardPreview = "examples/demo.TestPreviewNeverMovesLiveFacts"
-	guardOneWord = "pkg/facts.TestRelationHold"
+	guardOneWord = "pkg/facts.TestRelationHoldNamesAndOneWord"
 	// guardAddressed: no fleet fact reads its viewer, so every viewer-dependent figure is a person-scoped key's
 	guardAddressed = "examples/demo.TestFleetFactsIgnoreTheViewer"
 )
@@ -185,6 +185,31 @@ func (r Relation) Hold(in Input, s Scope) ([]string, error) {
 	if r.IsFlow() {
 		return nil, nil // a flow relation computes no figure: its Guard and rule 7 hold it
 	}
+	got, ok, err := r.read(in, s)
+	if !ok || err != nil {
+		return nil, err
+	}
+	at := fmt.Sprintf("%s over %+v", r.ID, s)
+	switch r.Kind {
+	case RelSum:
+		return holdSum(r, got, at), nil
+	case RelSubset, RelShare, RelOpens, RelAddressed:
+		return holdRows(r, got, at), nil
+	case RelOneWord:
+		return holdOneWord(got[r.Key], at), nil
+	case RelReason:
+		return holdReason(in, s, r, at, got[r.Parts[0]])
+	case RelNames:
+		return holdNames(got[r.Key], got[r.Parts[0]], at), nil
+	}
+	return nil, nil
+}
+
+// read is r's key and parts computed at s, by name; not ok when r does not
+// apply there (a key s does not scope, a fact that refuses the request or an
+// unknown fact, never a disagreement). An opens relation reads its parts in
+// the environment s.Object names.
+func (r Relation) read(in Input, s Scope) (map[string]Fact, bool, error) {
 	keys := append([]string{r.Key}, r.Parts...)
 	got := map[string]Fact{}
 	for i, k := range keys {
@@ -193,58 +218,58 @@ func (r Relation) Hold(in Input, s Scope) ([]string, error) {
 			ks = Scope{Env: s.Object}
 		}
 		if err := checkScope(defs[k], ks); err != nil {
-			return nil, nil
+			return nil, false, nil
 		}
 		f, err := Compute(in, k, ks)
 		var refused *Error
 		if errors.As(err, &refused) {
-			return nil, nil // a request the fact refuses (an object the caller cannot see) is no scope it holds over
+			return nil, false, nil // a request the fact refuses (an object the caller cannot see) is no scope it holds over
 		}
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if !f.Known {
-			return nil, nil // unknown is never a disagreement: a surface says unknown for it
+			return nil, false, nil // unknown is never a disagreement: a surface says unknown for it
 		}
 		got[k] = f
 	}
-	at := fmt.Sprintf("%s over %+v", r.ID, s)
-	whole := got[r.Key]
-	switch r.Kind {
-	case RelSum:
-		n := 0
-		for _, p := range r.Parts {
-			n += got[p].Total
-		}
-		if n != whole.Total {
-			return []string{fmt.Sprintf("%s: %s is %d, its parts add up to %d", at, r.Key, whole.Total, n)}, nil
-		}
-	case RelSubset, RelShare, RelOpens, RelAddressed:
-		if r.Kind == RelAddressed && !defs[r.Key].PersonScoped() {
-			return []string{fmt.Sprintf("%s: %s is drawn as the reader's own, and no person-scoped fact", at, r.Key)}, nil
-		}
-		if len(r.Parts) == 0 {
-			return nil, nil
-		}
-		sub, sup := r.Parts[0], r.Key
-		if r.Kind == RelOpens || r.Kind == RelAddressed {
-			sub, sup = sup, sub
-		}
-		var out []string
-		for _, row := range got[sub].Rows {
-			if !slices.Contains(got[sup].Rows, row) {
-				out = append(out, fmt.Sprintf("%s: %s row %q is no row of %s", at, sub, row, sup))
-			}
-		}
-		return out, nil
-	case RelOneWord:
-		return holdOneWord(whole, at), nil
-	case RelReason:
-		return holdReason(in, s, r, at, got[r.Parts[0]])
-	case RelNames:
-		return holdNames(got[r.Key], got[r.Parts[0]], at), nil
+	return got, true, nil
+}
+
+// holdSum: r.Key's total is its parts' totals added up.
+func holdSum(r Relation, got map[string]Fact, at string) []string {
+	n := 0
+	for _, p := range r.Parts {
+		n += got[p].Total
 	}
-	return nil, nil
+	if whole := got[r.Key]; n != whole.Total {
+		return []string{fmt.Sprintf("%s: %s is %d, its parts add up to %d", at, r.Key, whole.Total, n)}
+	}
+	return nil
+}
+
+// holdRows: every row of the smaller fact is a row of the larger one. A
+// subset or share relation's first part sits inside its key; an opens or
+// addressed relation's key sits inside its first part, and an addressed key
+// must be a person-scoped fact.
+func holdRows(r Relation, got map[string]Fact, at string) []string {
+	if r.Kind == RelAddressed && !defs[r.Key].PersonScoped() {
+		return []string{fmt.Sprintf("%s: %s is drawn as the reader's own, and no person-scoped fact", at, r.Key)}
+	}
+	if len(r.Parts) == 0 {
+		return nil
+	}
+	sub, sup := r.Parts[0], r.Key
+	if r.Kind == RelOpens || r.Kind == RelAddressed {
+		sub, sup = sup, sub
+	}
+	var out []string
+	for _, row := range got[sub].Rows {
+		if !slices.Contains(got[sup].Rows, row) {
+			out = append(out, fmt.Sprintf("%s: %s row %q is no row of %s", at, sub, row, sup))
+		}
+	}
+	return out
 }
 
 // holdReason: every row of r.Key's asks the caller is not asked in asked is one MayOf refuses them.

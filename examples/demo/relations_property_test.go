@@ -90,42 +90,69 @@ func relationScopes(t *testing.T, in facts.Input, r facts.Relation) []facts.Scop
 	case "person":
 		return []facts.Scope{{}}
 	case "service":
-		var out []facts.Scope
-		for _, sv := range in.Q.SnapshotForSerialization().Services {
-			if !sv.Template && sv.Name != "" {
-				out = append(out, facts.Scope{Object: sv.Name})
-			}
-		}
-		slices.SortFunc(out, func(a, b facts.Scope) int { return strings.Compare(a.Object, b.Object) })
-		return slices.CompactFunc(out, func(a, b facts.Scope) bool { return a.Object == b.Object })
+		return serviceScopes(in)
 	case "advisory":
-		f, err := facts.Compute(in, "security.advisories", facts.Scope{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var out []facts.Scope
-		for _, row := range f.Rows {
-			out = append(out, facts.Scope{Object: strings.Fields(row)[0]})
-		}
-		return out
+		return advisoryScopes(t, in)
 	case "environment":
-		var out []facts.Scope
-		for _, s := range sc.View {
-			if s.Env != "" {
-				out = append(out, facts.Scope{Object: s.Env})
-			}
-		}
-		return out
+		return environmentScopes(sc.View)
 	case "audit":
-		out := []facts.Scope{{}}
-		for _, s := range sc.View {
-			if s.Team != "" {
-				out = append(out, facts.Scope{Object: url.Values{"scope": {"teams"}, "teams": {s.Team}}.Encode()})
-			}
-		}
-		return out
+		return auditScopes(sc.View)
 	}
-	out := slices.Clone(sc.View)
+	return viewScopes(sc.View, r)
+}
+
+// serviceScopes is every non-template service of the demo, once each, by name.
+func serviceScopes(in facts.Input) []facts.Scope {
+	var out []facts.Scope
+	for _, sv := range in.Q.SnapshotForSerialization().Services {
+		if !sv.Template && sv.Name != "" {
+			out = append(out, facts.Scope{Object: sv.Name})
+		}
+	}
+	slices.SortFunc(out, func(a, b facts.Scope) int { return strings.Compare(a.Object, b.Object) })
+	return slices.CompactFunc(out, func(a, b facts.Scope) bool { return a.Object == b.Object })
+}
+
+// advisoryScopes is every advisory security.advisories lists.
+func advisoryScopes(t *testing.T, in facts.Input) []facts.Scope {
+	t.Helper()
+	f, err := facts.Compute(in, "security.advisories", facts.Scope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []facts.Scope
+	for _, row := range f.Rows {
+		out = append(out, facts.Scope{Object: strings.Fields(row)[0]})
+	}
+	return out
+}
+
+// environmentScopes is every environment a page scope of view names.
+func environmentScopes(view []facts.Scope) []facts.Scope {
+	var out []facts.Scope
+	for _, s := range view {
+		if s.Env != "" {
+			out = append(out, facts.Scope{Object: s.Env})
+		}
+	}
+	return out
+}
+
+// auditScopes is the whole Audit log and the Audit log under each team a page scope of view names.
+func auditScopes(view []facts.Scope) []facts.Scope {
+	out := []facts.Scope{{}}
+	for _, s := range view {
+		if s.Team != "" {
+			out = append(out, facts.Scope{Object: url.Values{"scope": {"teams"}, "teams": {s.Team}}.Encode()})
+		}
+	}
+	return out
+}
+
+// viewScopes is a view relation's scopes: the page scopes of view and the narrative's services' slices, each over every
+// window when r's key reads one.
+func viewScopes(view []facts.Scope, r facts.Relation) []facts.Scope {
+	out := slices.Clone(view)
 	for _, n := range narrative {
 		out = append(out, facts.Scope{Service: n})
 	}
