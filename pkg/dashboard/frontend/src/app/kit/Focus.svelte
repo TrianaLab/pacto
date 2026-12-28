@@ -16,6 +16,7 @@
   // "more" node. dp is the drill path the page is on: a node with a drill step extends it.
   import { fitTxt, fitW, wrap2, wrapAll } from './focus.ts';
   import { withQ, pathOf, detailHref, plural } from './kit.ts';
+  import { pluralOf } from '../../lib/format.ts';
   import { getContext } from 'svelte';
   import { focusScene, ISO_DETAIL } from '../iso/scenes.ts';
   import type { Scene } from '../iso/geo.ts';
@@ -35,7 +36,7 @@
   const narrow = $derived(W0 < 640);
   // a side longer than seven shows six and a "+N more" node that opens the rest in the drawing's own panel (#600 M15r):
   // never a silent cap and never a table
-  const cap = (a: FocusNode[], u = 'item'): FocusNode[] => (a.length > 7 ? a.slice(0, 6).concat([{ label: `+${plural(a.length - 6, `more ${u}`)}`, sub: 'open the list', tone: 'none', more: true }]) : a);
+  const cap = (a: FocusNode[], u = 'item'): FocusNode[] => (a.length > 7 ? a.slice(0, 6).concat([{ label: `+${a.length - 6} more ${pluralOf(u)}`, sub: 'open the list', tone: 'none', more: true }]) : a);
   // R13-21 (RC40): a side whose heading counts more than it draws ends on '+N more' for the rest, so the number beside the
   // drawing always equals its nodes plus the more ("3 consumers" over two names)
   const withRest = (a: FocusNode[], f?: { total: number }, u = 'item'): FocusNode[] => (f && f.total > a.length ? a.concat([{ label: `+${plural(f.total - a.length, `more ${u}`)}`, sub: 'not named by this answer', tone: 'unknown' }]) : a);

@@ -383,7 +383,7 @@ describe('the catalog pages', () => {
   it('links a found offering from its consumer page to Offer it in Build, for a reader who may not publish', async () => {
     const g = globalThis as { __pactoTestMay?: (owner: string, verb: string, object: string) => string | null | undefined };
     const prev = g.__pactoTestMay;
-    g.__pactoTestMay = (owner) => `allowed=false&why=view&who=${owner}`;
+    g.__pactoTestMay = (owner) => `allowed=false&why=team&who=${owner || 'platform'}&ask=draft`;
     try {
       const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
       show('#/offerings/xbucket', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
