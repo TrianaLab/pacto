@@ -45,6 +45,8 @@
   // a re-read of the page drawn is patched into it leaf by leaf (patchState); raw is what it holds, the was of the next patch
   let pageProps = $state<Record<string, unknown>>({});
   let rawProps: Record<string, unknown> = {};
+  // each read that lands counts once: a failed draw resets on the next read, though a patch keeps pageProps the same object
+  let reads = $state(0);
   // the object the address names that the read did not find (the page's missing check): the one NotFound draws it
   let gone = $state<Missing | null>(null);
   const NotFound = () => import('./kit/NotFound.svelte');
@@ -96,6 +98,7 @@
       // change stays the same reference, so an open form, drawer, sign-in or field check never re-runs or remounts
       if (same) rawProps = patchState(pageProps, rawProps, p);
       else pageProps = rawProps = p;
+      reads++;
       gone = miss;
       error = null;
       live.page = miss ? 'none' : 'ok';
@@ -130,10 +133,10 @@
   let failedAt: string | null = null, failedProps: unknown = null, resetBoundary: (() => void) | null = null;
   const routeKey = (r: Route) => { const q = new URLSearchParams(r.query); q.delete('drill'); q.delete('dp'); return `${r.path}?${q}`; };
   $effect(() => {
-    const k = res.kind === 'area' ? routeKey(res.route) : '', p = pageProps;
+    const k = res.kind === 'area' ? routeKey(res.route) : '', p = reads;
     if (failedAt !== null && (k !== failedAt || p !== failedProps)) { const r = resetBoundary; failedAt = null; resetBoundary = null; r?.(); }
   });
-  const caught = (e: unknown, reset: () => void) => { console.error(e); live.page = 'error'; if (res.kind === 'area') { failedAt = routeKey(res.route); failedProps = pageProps; resetBoundary = reset; } };
+  const caught = (e: unknown, reset: () => void) => { console.error(e); live.page = 'error'; if (res.kind === 'area') { failedAt = routeKey(res.route); failedProps = reads; resetBoundary = reset; } };
 
   // re-read on every address and every live tick that lands (a held update waits behind the bar and moves no tick)
   $effect(() => {

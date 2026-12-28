@@ -42,7 +42,8 @@ it('opens Review and publish only once the choices pass: the stepper says why an
   expect(g.querySelector('.pipe li.cur')!.textContent).toContain('Choices');
   const rev = [...g.querySelectorAll('.pipe li')].at(-1)!;
   expect(rev.querySelector('a')).toBeNull();
-  expect(rev.querySelector('[aria-disabled=true]')!.getAttribute('title')).toMatch(/^Fix this before you continue: /);
+  // R17-07 (RC05): an empty required field nobody left yet is the next step, never an error
+  expect(rev.querySelector('[aria-disabled=true]')!.getAttribute('title')).toMatch(/^Fill in the \S+ to continue\.$/);
   expect(g.querySelector('[data-next]')!.getAttribute('aria-disabled')).toBe('true');
 });
 
