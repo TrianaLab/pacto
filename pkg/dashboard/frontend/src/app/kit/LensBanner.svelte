@@ -18,10 +18,10 @@
   // lens: the ?lens= value; detail: the lens's own sentence (Security names its worst advisory), from the page's selectors
   let { lens, detail }: { lens: string; detail?: Snippet } = $props();
   const L = $derived(LENSES[lens] ?? (lens ? [lens, lens] : null));
-  // R17-21: every lens states its count in every mode, from one served fact (the lens's own detail, Security's, words it
+  // R17-21: every lens states its count in every mode, from one served fact (Security's own detail words its
   // with more); a fleet lens counts across everything, as its banner says
   const LF = $derived(lens === 'unowned' ? fact('services.unowned', {}) : lens === 'problems' ? fact('services.problem', homeScope()) : lens === 'inferred' ? fact('services.inferred', EVERY_TEAM) : null);
 </script>
 
 <!-- R14-24 (RC63): the sentence is one flex item, so its count links stay inline in it, never each on a line of its own -->
-{#if L}<div class="modebar" id="modebar" role="status" data-lens={lens}><span data-lens-said><b>{L[0]} lens.</b> Showing {L[1]} {(void nav.hash, lensScope(lens))}.{#if LF && !detail}{' '}<FactFig f={LF} />.{/if}{#if detail}{' '}{@render detail()}{/if}</span> <a class="btn" href={lensHref('', { exc: '' })} data-lens-leave={lens}>Leave the {L[0]} lens</a></div>{/if}
+{#if L}<div class="modebar" id="modebar" role="status" data-lens={lens}><span data-lens-said><b>{L[0]} lens.</b> Showing {L[1]} {(void nav.hash, lensScope(lens))}.{#if LF}{' '}<FactFig f={LF} />.{/if}{#if detail}{' '}{@render detail()}{/if}</span> <a class="btn" href={lensHref('', { exc: '' })} data-lens-leave={lens}>Leave the {L[0]} lens</a></div>{/if}
