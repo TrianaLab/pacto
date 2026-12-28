@@ -324,7 +324,7 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 		}
 		d := facts.Decision{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Service: st.Spec.Service.Name, Environment: st.Spec.Environment, Type: string(o.Spec.Type)}
 		if p := o.Status.Plan; p != nil {
-			d.Version = p.ToVersion
+			d.Version, d.Asked = p.ToVersion, p.Floor.Owners // the teams the inbox asks (inboxItem), never the service's owner alone
 		}
 		out.decisions = append(out.decisions, d)
 	}
