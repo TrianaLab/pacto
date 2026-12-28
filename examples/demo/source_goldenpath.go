@@ -50,6 +50,12 @@ func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Pl
 		// the path names the input, and the screen that raised it links its own control (round 9 B4): never the words of a tab
 		return block.Plan{}, refusal.New(refusal.TemplateNotFound, "start", "the demo plans a golden path only from a template your catalog holds, as start inferred")
 	}
+	return p.inferredPlan(c)
+}
+
+// inferredPlan plans the golden path accepted from the template c's start
+// inferred names, by the app's form rule and then the tab's catalog.
+func (p demoGoldenPathPlanner) inferredPlan(c block.Change) (block.Plan, error) {
 	entity := fleet.TemplateSubjectPrefix + c.Start.Inferred.Repo
 	if why := fleet.TemplateSubjectProblem(entity); why != "" { // the app's form rule, before the catalog is read
 		return block.Plan{}, refusal.New(refusal.NameInvalid, "start.inferred", why)

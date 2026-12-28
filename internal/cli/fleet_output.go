@@ -873,7 +873,7 @@ func relatedLabel(it fleet.RelatedItem) string {
 
 // drillOut is who a problem reaches and the command that analyses it.
 func drillOut(o fleet.Impact) string {
-	who := fmt.Sprintf("%s", words.Count(o.Total, "consumer", "consumers"))
+	who := words.Count(o.Total, "consumer", "consumers")
 	if o.Hidden > 0 {
 		who += fmt.Sprintf(" (+%d hidden)", o.Hidden)
 	}
