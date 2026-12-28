@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Waiting from '../kit/Waiting.svelte';
   import { wordOf } from '../data/states.ts';
   import { figAttrs } from '../data/figures.ts';
   // fleetTable() (#600 M16 phase 5): the fleet drawing's Table view, behind its toggle, never the default. The whole fleet
@@ -35,7 +36,7 @@
 {#snippet nameCell(r: Row)}{#if r.href}<a href={r.href}>{r.name}</a>{:else}{r.name}{/if}{/snippet}
 <section class="fleet-table" aria-label="Table view">
   <label class="fld"><span>Search the table</span><input type="search" data-tq value={text} placeholder="a service or external system" autocomplete="off" spellcheck="false" onchange={(e) => search(e.currentTarget.value)}></label>
-  {#if !near && ans === undefined}<p class="more" role="status" aria-busy="true">Reading the fleet…</p>
+  {#if !near && ans === undefined}<Waiting say="Reading the fleet…" />
   {:else if !near && ans === null}<div class="empty" role="alert"><b>Pacto could not read the fleet, so the table is unknown.</b> <LoadError f={failureOf(null)} /></div>
   {:else}<p class="more" data-total>The services of this page{ans?.hidden ? ', some outside your view' : ''}</p>
     <Table {cols} rows={shown} {total} page={page} pageKey="tp" per={PER} label="Fleet table" />{/if}
