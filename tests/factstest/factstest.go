@@ -216,6 +216,11 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 				t.Errorf("%+v: %s counts as an error and as a warning", s, w)
 			}
 		}
+		// services.problem is served worst first, so a page of it (Home's Problems fold, 7 a page) never puts a warning
+		// ahead of an error the next page holds: its rows are services.error's, then services.warning's
+		if got, want := compute("services.problem", s).Rows, append(compute("services.error", s).Rows, warns...); !slices.Equal(got, want) {
+			t.Errorf("%+v: services.problem rows = %q, want the errors first, then the warnings (%q)", s, got, want)
+		}
 	}
 	checkMap(t, in.Q, compute)
 	checkOutsideSystems(t, in.Q, sc, compute)

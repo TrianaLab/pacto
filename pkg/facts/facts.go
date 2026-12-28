@@ -540,10 +540,16 @@ func worstIs(sev string) func(*fleet.Query, Scope) ([]string, error) {
 }
 
 // servicesProblem is the services in scope whose worst open finding is an
-// error or a warning: services.error plus services.warning, each once.
+// error or a warning: services.error plus services.warning, each once, worst
+// first (the services in error, then those at a warning, each by key), so the
+// first page of a list paged from it (Home's Problems fold) leads with the
+// errors, as the list drawn whole did.
 func servicesProblem(q *fleet.Query, s Scope) ([]string, error) {
 	marks, err := marksOf(q, s)
-	return slices.Sorted(maps.Keys(marks)), err
+	notErr := func(k string) bool { return marks[k] != "error" }
+	return slices.SortedFunc(maps.Keys(marks), func(a, b string) int {
+		return cmp.Or(cmp.Compare(b2i(notErr(a)), b2i(notErr(b))), cmp.Compare(a, b))
+	}), err
 }
 
 // marksOf is each service in scope marked by its worst open finding
