@@ -489,3 +489,31 @@ func TestVersionOf(t *testing.T) {
 		}
 	}
 }
+
+// TestWhoIsOneRowPerIdentity (R17-20, RC38): the Who facet counts and filters by the one identity record (pkg/identity), so
+// a person's events under their login and under oidc:<login>, and an agent's under its service account and on behalf of a
+// person, are one row each, and a filter in any spelling selects every one of them.
+func TestWhoIsOneRowPerIdentity(t *testing.T) {
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"ghcr.io/acme/payments": {
+		"a": desc("a", "decision", "approved", "alice@example.com", "payments", "", now.Add(-4*time.Hour)),
+		"b": desc("b", "decision", "approved", "oidc:Alice@example.com", "payments", "", now.Add(-3*time.Hour)),
+		"c": desc("c", "decision", "promoted", "agent:claude on behalf of alice@example.com", "payments", "", now.Add(-2*time.Hour)),
+		"d": desc("d", "decision", "promoted", "system:serviceaccount:agents:claude", "payments", "", now.Add(-time.Hour)),
+	}}}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
+	paths := []string{"ghcr.io/acme/payments"}
+	if err := ix.SyncAll(t.Context(), paths); err != nil {
+		t.Fatal(err)
+	}
+	rd := Reader{Index: ix, Paths: paths}
+	p, err := rd.Read(Filter{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Facets.Actors) != 2 || count(p.Facets.Actors, "alice@example.com") != 2 || count(p.Facets.Actors, "agent:claude") != 2 {
+		t.Fatalf("Who = %+v, want alice@example.com 2 and agent:claude 2", p.Facets.Actors)
+	}
+	if q, _ := rd.Read(Filter{Actors: []string{"oidc:alice@example.com"}}, nil); q.Total != 2 {
+		t.Fatalf("a Who filter in another spelling selects %d events, want 2", q.Total)
+	}
+}

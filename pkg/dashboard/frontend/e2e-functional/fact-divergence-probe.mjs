@@ -42,6 +42,10 @@ const CASES = [
   [6, 'a team address under a team lens draws a fleet figure', [{ route: '#/?show=payments&lens=security', html: `<p>${fig('security.advisories', 9)}</p>`, served: { 'security.advisories|{}': known(9), 'security.advisories|{"team":"team:payments"}': known(2) } }], {}, true],
   [6, 'a page showing one team draws a figure the server takes no team for', [{ route: '#/audit?show=payments', html: `<p>${fig('audit.registries', 4)}</p>`, served: { 'audit.registries|{}': known(4), 'audit.registries|{"team":"team:payments"}': { known: false, failed: true, noTeam: true } } }], {}, false],
   [6, 'a page showing one team draws that team\'s figure', [{ route: '#/delivery?show=media-team', html: `<p>${fig('delivery.passed', 0, '{"team":"team:media"}')}</p>`, served: { 'delivery.passed|{"team":"team:media"}': known(0) } }], {}, false],
+  // rule 7, person lane (R17-04): a person-scoped figure on a fleet card, and the same figure addressed to its reader
+  [7, 'a person-scoped figure drawn as the fleet\'s', [{ route: '#/', html: `<article class="card"><h3>Breaking-change impact</h3><p>${fig('todo.decide', 3)} wait at a gate.</p></article>` }], {}, true],
+  [7, 'a person-scoped figure addressed to its reader', [{ route: '#/', html: `<article class="card"><h3>Delivery</h3><p>${fig('todo.own.decide', 3)} for you</p></article>` }], {}, false],
+  [7, 'a fleet figure on a fleet card', [{ route: '#/', html: `<article class="card"><h3>Breaking-change impact</h3><p>${fig('decisions.waiting', 3)} wait at a gate.</p></article>` }], {}, false],
 ];
 
 const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];

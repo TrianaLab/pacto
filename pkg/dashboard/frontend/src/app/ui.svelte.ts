@@ -2,6 +2,7 @@
 // openDialog/closeDialog/openSearch/closeSearch/toast, as state the Frame renders.
 import type { Snippet } from 'svelte';
 import type { ActionPlan } from './kit/prompts.ts';
+import type { ObjRef } from './kit/acting.ts';
 
 export type PromptSpec = { goal: string; text: string; person?: boolean };
 export type CodeFile = { name: string; kind: string; text: string; diff?: [string, string][]; nodiff?: boolean };
@@ -24,7 +25,7 @@ export type Dialog =
   | { kind: 'agents'; tools: AgentTool[]; page?: PromptSpec }
   | { kind: 'prompt'; spec: PromptSpec }
   | { kind: 'code'; code: CodeSpec; file?: number }
-  | { kind: 'act'; id: string; plan: ActionPlan }
+  | { kind: 'act'; id: string; plan: ActionPlan; ref?: ObjRef; phase?: string; by?: string }
   | { kind: 'signin'; req: SignInReq; under: Dialog | null }
   | { kind: 'custom'; label: string; body: Snippet; slide?: boolean };
 

@@ -96,3 +96,17 @@ describe('facts: a key a team narrows takes the page scope (rule 6)', () => {
     expect(Object.entries(SRC3).filter(([, s]) => /as PageScope\b/.test(s)).map(([f]) => f)).toEqual([]);
   });
 });
+
+// R17-04 (RC02): a fleet fact never reads its viewer. A key is person (its answer depends on who reads it) exactly when
+// pkg/facts registers it person-scoped (testdata/facts-person-keys.json, written by examples/demo TestFactsGolden from
+// Def.PersonScoped; TestFleetFactsIgnoreTheViewer holds every other key to one answer for every persona), so a page that
+// draws a person key as the fleet's (Home's "3 decisions wait at a gate" from todo.decide) is found by rule 7 of the
+// divergence detector, which reads the same flag.
+import personKeys from './testdata/facts-person-keys.json' with { type: 'json' };
+describe('facts: the person flag is the server\'s person-scoped keys', () => {
+  it('person is exactly the keys pkg/facts registers person-scoped', () => {
+    const person = new Set(personKeys as string[]);
+    const all = Object.entries(REGISTRY) as [string, { person?: true }][];
+    expect(all.filter(([k, d]) => !!d.person !== person.has(k)).map(([k, d]) => `${k}: ${d.person ? 'person' : 'fleet'}, the server says ${person.has(k) ? 'person' : 'fleet'}`)).toEqual([]);
+  });
+});

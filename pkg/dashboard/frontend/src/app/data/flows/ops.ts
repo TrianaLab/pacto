@@ -30,7 +30,7 @@ export const OPS = {
   deliveryDecide: { kind: 'operation', verb: 'decide', confirm: 'Approve {name}', via: 'confirm' },
   deliveryCancel: { kind: 'operation', verb: 'decide', confirm: 'Withdraw {name}', via: 'confirm' },
   deliveryLadderConfirm: { kind: 'ladder', verb: 'decide', confirm: 'Confirm the environment {name}', via: 'confirm' },
-  fleetClusterApprove: { kind: 'cluster', verb: 'decide', confirm: 'Approve the cluster {name}', via: 'confirm' },
+  fleetClusterApprove: { kind: 'cluster', verb: 'decide', confirm: 'Approve the cluster {name}', via: 'changeflow' },
   // Stage operations (data/stageOps.ts DAY2): a restore or a backup of another team's data box is asked of its owners
   promote: { kind: 'stage', verb: 'operate', confirm: 'Promote {name}', via: 'stage' },
   restart: { kind: 'stage', verb: 'operate', confirm: 'Restart {name}', via: 'stage' },

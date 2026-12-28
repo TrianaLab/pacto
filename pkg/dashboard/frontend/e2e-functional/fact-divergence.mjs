@@ -91,7 +91,7 @@ await Promise.all(combos.map((c) => run(async () => {
 await B.close();
 all.push(...undrawn);
 
-const RULE = { 1: 'equal fact, equal number', 2: 'a figure equals its rows', 3: 'settled means known', 4: 'one status per object', 5: 'one answer per person', 6: 'scope is honoured' };
+const RULE = { 1: 'equal fact, equal number', 2: 'a figure equals its rows', 3: 'settled means known', 4: 'one status per object', 5: 'one answer per person', 6: 'scope is honoured', 7: 'related facts agree' };
 const line = (v) => `rule ${v.a} · ${v.route} · ${v.fixture} · ${v.persona} · ${v.key || '-'} · ${v.seen} · at ${v.where}`;
 const counts = Object.fromEntries(Object.keys(RULE).map((k) => [k, all.filter((v) => v.a === +k).length]));
 const out = path.join(ENV.ART, `fact-divergence-${SH}.txt`);

@@ -174,7 +174,19 @@ func TestFactsGolden(t *testing.T) {
 		}
 	}
 	golden(t, factsTeamKeysPath, team)
+	// R17-04 (RC02): the keys whose answer depends on who reads them (facts.Def.PersonScoped); the client registry's person
+	// flag and the divergence detector's rule 7 read this list, so every other key is drawn as the fleet's
+	var person []string
+	for _, k := range facts.Keys() {
+		if d, _ := facts.Lookup(k); d.PersonScoped() {
+			person = append(person, k)
+		}
+	}
+	golden(t, factsPersonKeysPath, person)
 }
+
+// factsPersonKeysPath is every key whose answer depends on its reader (facts.Def.PersonScoped).
+const factsPersonKeysPath = "../../pkg/dashboard/frontend/src/app/data/testdata/facts-person-keys.json"
 
 // factsTeamKeysPath is every key pkg/facts narrows by a team.
 const factsTeamKeysPath = "../../pkg/dashboard/frontend/src/app/data/testdata/facts-team-keys.json"

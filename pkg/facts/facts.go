@@ -127,7 +127,15 @@ type Def struct {
 	// none for a caller nobody identified, whose answer is unknown. A key has rows or asks, never both.
 	asks func(in Input, s Scope) (rows []Asked, known bool, err error)
 	rows func(in Input, s Scope) (rows []string, value *float64, known bool, err error)
+	// person registers a fact whose rows are the reader's own without asking an act (what they may add, their own
+	// previews): its answer depends on who reads it. Every other fact that asks no act is the fleet's, the same for every
+	// reader (R17-04, RC02: examples/demo TestFleetFactsIgnoreTheViewer holds it over every persona).
+	person bool
 }
+
+// PersonScoped reports whether d's answer depends on who reads it: its rows ask an act of their reader (asks), or it is
+// registered as the reader's own (person). Any other fact is the fleet's: the same rows for every reader.
+func (d Def) PersonScoped() bool { return d.asks != nil || d.person }
 
 const (
 	sTeam    = "team"

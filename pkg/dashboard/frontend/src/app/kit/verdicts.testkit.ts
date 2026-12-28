@@ -495,8 +495,9 @@ export function verdictHits(files: { path: string; src: string }[]): { hits: Hit
     }
     bad(e);
   };
-  // the plan flows a submit plans with (createBlockFlow, and the declaration flow over it): what they answer is the plan's
-  const isPlanSource = (n: ts.Expression) => ts.isCallExpression(n) && (declIn(n, 'data/blockFlow.svelte.ts', 'createBlockFlow') || declIn(n, 'data/flows/declareFlow.svelte.ts', 'createDeclareFlow'));
+  // the plan flows a submit plans with (createBlockFlow, the declaration flow over it, and the signature flow, whose only
+  // refusal is the write's): what they answer is the plan's
+  const isPlanSource = (n: ts.Expression) => ts.isCallExpression(n) && (declIn(n, 'data/blockFlow.svelte.ts', 'createBlockFlow') || declIn(n, 'data/flows/declareFlow.svelte.ts', 'createDeclareFlow') || declIn(n, 'data/flows/signFlow.svelte.ts', 'createSignFlow'));
   const inPlan = new Set<ts.Node>();
   // the argument a followed call hands each parameter of the function it calls
   const handedTo = new Map<ts.Node, ts.Expression>();

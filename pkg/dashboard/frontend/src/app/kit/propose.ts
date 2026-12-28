@@ -6,7 +6,7 @@
 import { possessive } from './words.ts';
 import { planChange, type BlockChangeBody, type BlockPlan } from '../data/flows/reads.ts';
 import { actor } from '../../lib/session.svelte.ts';
-import { may, when } from '../data/flows/perm.ts';
+import { may, when, type May } from '../data/flows/perm.ts';
 
 export type Proposal = { team: string; why: string };
 // null: the person may change it themselves, the answer is still loading (RC85: never a proposal before it lands), or
@@ -15,6 +15,10 @@ export function proposalOf(owner: string, what = 'it'): Proposal | null {
   if (!owner || actor().agent) return null;
   return when(may({ owner, verb: 'publish' }), { loading: null, allowed: null, refused: (r) => ({ team: r.who || owner, why: `Only team ${r.who || owner} changes ${what}: your change goes to them as a draft they review.` }) });
 }
+// draftSaid (R17-04, RC02): the reason beside a control that does send the change to the owning team as a draft (Settings'
+// Add agent): the one refusal's words (kit/acting.ts mayOf) and that the change goes to them; a disabled control reads the
+// refusal alone, which never says a change goes anywhere
+export const draftSaid = (m: May, verb: string, what: string): string => when(m, { loading: '', allowed: '', refused: (r) => (r.ask === 'draft' && r.who ? `Only team ${r.who} can ${verb} ${what}: your change goes to them as a draft they review.` : r.why) });
 export const proposeVerb = (p: Proposal) => `Send to team ${p.team} for review`;
 // joined: the id of the person's open draft on the same object this change joined (cold test 12 B4: one draft per person
 // and object, every new change planned on top of it), '' for a new draft. The id is never said (cold test 14 B2): the

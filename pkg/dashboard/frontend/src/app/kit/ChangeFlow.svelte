@@ -55,8 +55,10 @@
   export type Check = Finding;
   // then: the steps after publishing the host names (data/served Step: a next step, never a finding; it never lowers the verdict)
   // gateways: the shared gateways the change routes through, each with its owner: Who publishes says why their team need not sign
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; then?: Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string };
-  let { flow, kind, name, home, sentences, edit, request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], then = [], blocked = '', notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '' }: Props = $props();
+  // approve (R17-12, RC101): the review signs an approval (a member cluster's), its button that verb ('Approve and sign'):
+  // Publish then asks person.may to decide the object, so a signature takes the same review and fresh sign-in as a publish
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; approve?: string; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; then?: Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string };
+  let { flow, kind, name, home, sentences, edit, approve = '', request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], then = [], blocked = '', notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '' }: Props = $props();
   // R10 R9-05 (RC02): the team that owns what the change edits (the kind's owner when the page names none): a view-only
   // person reads who can publish it and the ask (kit/Act, WhoCan) beside the disabled Review, never only 'ask them'
   // the host's owner, else the team the flow's planned changes name, else the kind's owner
@@ -76,7 +78,7 @@
   // host: the owner this Review and publish is given, or the one its flow was made with (createBlockFlow's owner: a removal
   // menu's), never the team the plan names; the owner class detector holds every caller to one of the two
   const host = $derived(owner || flow.given || '');
-  const pubVerb = $derived(!host && flow.claims ? ('own' as const) : flow.proposeTo || flow.verb ? ('request' as const) : ('publish' as const));
+  const pubVerb = $derived(approve ? ('decide' as const) : !host && flow.claims ? ('own' as const) : flow.proposeTo || flow.verb ? ('request' as const) : ('publish' as const));
   const publishWant = $derived(host ? { owner: host, verb: pubVerb, what: name } : { ref, verb: pubVerb, what: name });
   // R9-05, R13-01 (RC02): Who publishes reads the publish's own permission answer, so it never says "You" beside a disabled
   // Publish: a refusal names who publishes, and a permission still read says so once
@@ -123,7 +125,7 @@
   const person = $derived({ agent: actor().agent, view: isViewOnly(), plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } });
   // a flow that proposes (cold test 11 B5) ends by sending the change to the owning team, never by publishing it
   const proposal = $derived(flow.proposeTo ? { team: flow.proposeTo, why: '' } : null);
-  const verb = $derived(proposal ? proposeVerb(proposal) : flow.verb || verbOf({ request, ...person }));
+  const verb = $derived(proposal ? proposeVerb(proposal) : approve || flow.verb || verbOf({ request, ...person }));
   const reached = $derived([...new Set(plans.flatMap((p) => (p.impact ?? []).map((a) => a.service)))]);
   // cold test 14 C10: each service the change reaches with how, from the plan's own reason
   const reachedSaid = $derived(reached.map((svc) => { const why = plans.flatMap((p) => p.impact ?? []).find((a) => a.service === svc && a.why)?.why?.replace(/\.$/, ''); return why ? `${svc} (${why})` : svc; }));
@@ -192,7 +194,7 @@
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
   <!-- cold test 14 C2: with nothing to publish, the next step the server holds sits in the reason's place, so a reload keeps it -->
-  <div class="actions"><Act action={writeDoor(host ? { owner: host, verb: 'publish', what: name } : { ref, verb: 'publish', what: name })} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
+  <div class="actions"><Act action={writeDoor(host ? { owner: host, verb: approve ? 'decide' : 'publish', what: name } : { ref, verb: approve ? 'decide' : 'publish', what: name })} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2>{rev} <span class="more" data-cf-n={n}>({n})</span></h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
 {/if}

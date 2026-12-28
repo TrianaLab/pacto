@@ -6,7 +6,7 @@
   import Checklist from './Checklist.svelte';
   import Deltas from './Deltas.svelte';
   import Prereqs from './Prereqs.svelte';
-  import { confirmAct, type Want } from './acting.ts';
+  import { confirmAct, type Want, type ObjRef } from './acting.ts';
   import Act from './Act.svelte';
   import { promptCtx, acceptLine, type ActionPlan } from './prompts.ts';
   import { rejectNotes } from '../data/delivery.ts';
@@ -15,7 +15,7 @@
   import { FieldCheck, ruleCheck } from './fieldCheck.svelte.ts';
   // action (required, round 3 M2 RC02): what Confirm does to whose object (kit/acting.ts wantOf); a denied one is disabled
   // with who can act and a working ask, never a dialog that fails after Confirm
-  let { id, plan: sp, action }: { id: string; plan: ActionPlan; action: Want } = $props();
+  let { id, plan: sp, action }: { id: string; plan: ActionPlan; action: Want | { act: string; ref: ObjRef; phase?: string; by?: string } } = $props();
   // cold test 7 C1: a gate Pacto cannot tell or that fails is listed under the gates, and the person ticks each before
   // the change moves; cold test 15 M6: the gates come right after What will happen, above the facts, so they are never
   // below the fold behind the sticky footer; cold test 8 C2: in the dialog's own flow, never in the sticky foot's small scroll (a person's approval the change waits for is this decision itself)

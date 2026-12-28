@@ -19,7 +19,7 @@
   const FDe = $derived(fact('services.declared', sc)), FIn = $derived(fact('services.inferred', sc)), FHe = $derived(fact('findings.health', sc));
   const FUn = $derived(fact('findings.unowned', sc)), FOr = $derived(fact('findings.outOfRange', sc));
   // what waits at a gate, what waits for you and what moves: the served To do and Delivery facts, never the in-flight read's counts
-  const FDc = $derived(fact('todo.decide', sc)), FMy = $derived(fact('todo.own.decide')), FMv = $derived(fact('delivery.moving', sc));
+  const FDc = $derived(fact('decisions.waiting', sc)), FMy = $derived(fact('todo.own.decide')), FMv = $derived(fact('delivery.moving', sc));
   const inf = $derived(extra.inflight);
   const decs = $derived((inf?.decisions ?? []).filter((d) => d.mayDecide));
   // the "contract <name> · Compare revisions" and "<external> · Impact of a change": the first service with a

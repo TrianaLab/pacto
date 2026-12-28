@@ -28,8 +28,11 @@ export async function actionSpec(id: string): Promise<ActionPlan> {
   return (await actions.plan(id)) ?? { title: 'Pacto has no plan for this action', owner: PLATFORM, plan: [], impact: '', why: 'Pacto read nothing that plans it, so nothing is asked. Open it from Delivery, where Pacto reads it.', signed: false, done: 'Done' };
 }
 
-export async function openAct(id: string) {
-  try { openDialog({ kind: 'act', id, plan: await actionSpec(id) }); } catch (e) { toast(`Could not plan ${id}: ${(e as Error).message}`, 6000); }
+// R17-05 (RC85): the confirm asks the very permission its opener asked (ref, phase, by: the control's data-act-ref and state),
+// so a Confirm can never read another owner than the button that opened it (the raise plan named its floor's owners, none
+// for pay-agent, and Confirm read "Pacto has not read which team owns it" under a header that names the owner)
+export async function openAct(id: string, ref: ObjRef | null = null, state: OpState = {}) {
+  try { openDialog({ kind: 'act', id, plan: await actionSpec(id), ...(ref ? { ref, phase: state.phase, by: state.by } : {}) }); } catch (e) { toast(`Could not plan ${id}: ${(e as Error).message}`, 6000); }
 }
 
 // windowed: a write with an Undo window (cold test 13 B1). It is sent at once and the server holds it for the window
@@ -91,7 +94,7 @@ export async function undoAct() {
 export function installActing() {
   const onclick = (e: MouseEvent) => { const a = (e.target as Element).closest<HTMLElement>('[data-act]'); if (!a) return; e.preventDefault(); e.stopPropagation(); if (a.getAttribute('aria-busy') === 'true') return;
     // the plan reads before its dialog opens: the button says it is working at once, and a second press waits
-    a.setAttribute('aria-busy', 'true'); void openAct(a.dataset.act!).finally(() => a.removeAttribute('aria-busy')); };
+    a.setAttribute('aria-busy', 'true'); void openAct(a.dataset.act!, (a.dataset.actRef || null) as ObjRef | null, { phase: a.dataset.actPhase, by: a.dataset.actBy }).finally(() => a.removeAttribute('aria-busy')); };
   document.addEventListener('click', onclick);
   // R10 R9-05 (RC02): every data-act control on any page is decided before it is pressed, from the one permission result
   let queued = false;
@@ -235,10 +238,16 @@ export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
     case 'author': return r(a.who ? `Only ${actorWord(a.who)}, who proposed it, can withdraw ${what}.` : `Only the person who proposed it can withdraw ${what}.`, '', '');
     // a draft an agent proposed: the team that owns its target withdraws it (pkg/facts MayWithdraw)
     case 'agentdraft': return r(a.who ? `An agent proposed this draft, so team ${a.who}, which owns ${what}, withdraws it.` : `An agent proposed this draft, so the team that owns ${what} withdraws it.`, '');
-    case 'view': return r(a.who ? `You have view-only access: team ${a.who} can ${want.verb} ${what}.` : `You have view-only access: a person on the owning team can ${want.verb} ${what}.`);
+    // R17-04 (RC02): what the reader would make new (MINE) is anyone's on a team, never only the team "mine" falls back to
+    // for a person on none (team platform), so a view-only reader never reads that only platform may plan a change
+    case 'view': return r(want.ref === MINE ? `You have view-only access: a person on a team can ${want.verb} ${what}.` : a.who ? `You have view-only access: team ${a.who} can ${want.verb} ${what}.` : `You have view-only access: a person on the owning team can ${want.verb} ${what}.`);
   }
   const agent = a.why === 'agent';
-  if (a.ask === 'draft') return r(agent ? 'Agents propose changes; a person publishes them.' : `Only team ${a.who} can ${want.verb} ${what}: your change goes to them as a draft they review.`);
+  // R17-04 (RC02): a refused control is disabled, so its reason never says a change goes anywhere (the Build gate's Remove
+  // and the add-cluster "I ran it" read "your change goes to them as a draft" while nothing could be sent): the ask beside it
+  // (WhoCan: Ask a person or open the team) is the way forward; a control that does send the draft is the enabled propose
+  // path (kit/propose.ts), never a refusal
+  if (a.ask === 'draft') return r(agent ? 'Agents propose changes; a person publishes them.' : `Only team ${a.who} can ${want.verb} ${what}.`);
   return r(agent ? 'Agents propose; a person decides.' : `Only team ${a.who} can ${want.verb === 'decide' ? 'decide' : 'operate'} ${what}.`);
 }
 // ownWant: an action on the reader's own team's objects (a new service, a request on one of their services, a declaration
@@ -269,6 +278,11 @@ export async function mayNow(want: Want): Promise<May> {
 // operates), on the owner its plan names
 // R10 R9-05: a registered action whose plan names no owner is still asked (owner '': view-only people are denied it); only
 // an id no registry names is local
+// confirmWant: what a confirm dialog's Confirm asks: the opener's own object when it named one (openAct's ref), else the owner
+// its plan names (an action opened from no control: the palette, a discard the page asks for itself)
+export function confirmWant(id: string, plan: { owner?: string | null }, ref?: ObjRef | null, state: OpState = {}): Want | { act: string; ref: ObjRef; phase?: string; by?: string } {
+  return ref ? { act: id, ref, phase: state.phase, by: state.by } : wantOf(id, plan);
+}
 export function wantOf(id: string, plan: { owner?: string | null }): Want {
   const spec = actOf(id);
   if (!spec && !plan.owner) return 'local';

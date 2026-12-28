@@ -169,7 +169,7 @@ func init() {
 		"settings.gated": {Unit: "environment", Scopes: nil, rows: live(gatedEnvironments)},
 		// RC02: what the caller may do on one Stage (object: <service>/<environment>), and what is refused and why
 		"person.actions": {Unit: "action", Scopes: obj, asks: offers(true)},
-		"person.refused": {Unit: "action", Scopes: obj, rows: asking(offers(false))},
+		"person.refused": {Unit: "action", Scopes: obj, rows: asking(offers(false)), person: true},
 		// RC46: the pending drafts the caller sees, and those they may publish
 		// object, when named, keeps one object's drafts (<kind>/<name>), the kinds it lists (offering,golden-path) or
 		// every kind but those (!service,settings: Build's, with every nameless draft): Offerings' and Build's
