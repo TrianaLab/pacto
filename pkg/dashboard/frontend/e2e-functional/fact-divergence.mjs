@@ -35,7 +35,9 @@ export const COMBOS = [
   { name: 'failed-read', q: 'state=error&statepath=' + encodeURIComponent('^/api/(fleet|attention)'), as: 'alice', failed: true },
 ];
 // the Showing and lens addresses the round 16 audit filtered by (R16-01: Delivery and Home under a team, every lens)
-const SCOPED = ['#/?show=payments', '#/?show=all', '#/?show=all&lens=security', '#/?show=payments&lens=security', '#/?show=all&lens=problems', '#/delivery?show=media-team', '#/delivery?show=payments', '#/sources?lens=touched', '#/audit?show=payments', '#/offerings?show=payments'];
+const SCOPED = ['#/?show=payments', '#/?show=all', '#/?show=all&lens=security', '#/?show=payments&lens=security', '#/?show=all&lens=problems', '#/delivery?show=media-team', '#/delivery?show=payments', '#/sources?lens=touched', '#/audit?show=payments', '#/offerings?show=payments',
+  // the drill, every level (R16: the Home domain discs were never reached): the fleet's domains, the service, its cause, its reach
+  '#/?drill=checks%3Aorders-service%3Aruntime&dp=fleet', '#/?drill=checks%3Aorders-service%3Aruntime&dp=fleet%2Csvc', '#/?drill=checks%3Aorders-service%3Aruntime&dp=fleet%2Csvc%2Cfinding', '#/?drill=checks%3Aorders-service%3Aruntime&dp=fleet%2Csvc%2Creach'];
 const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number);
 const pick = process.env.COMBOS ? process.env.COMBOS.split(',') : null;
 const combos = COMBOS.filter((c, i) => (pick ? pick.includes(c.name) : i % SN === SH));
@@ -65,7 +67,7 @@ await Promise.all(combos.map((c) => run(async () => {
     await p.goto(url('#/'), { timeout: 60000 }); await p.waitForFunction(DRAWN, null, { timeout: c.slow ? 240000 : 60000, polling: 100 }).catch(() => {}); await settle(p, c.slow ? 120000 : cap);
     // a persona other than Alice is switched to in the tab (the User menu's Switch person): the switch itself changes nothing
     if (c.as !== 'alice') { const err = await p.evaluate((n) => window.__pactoSetPersona(n), c.as); if (err) log.push(`${c.name}: switching to ${c.as} failed: ${err}`); await settle(p, cap); await p.waitForTimeout(1500);
-      const toasts = await p.evaluate(() => window.__fdToasts || []); pages.push({ route: `#/ (switching to ${c.as})`, obs: { figs: [], lists: [], factLists: [], words: [], waiting: [], status: [], acts: [], writes: [], toasts }, served: {} }); }
+      const toasts = await p.evaluate(() => window.__fdToasts || []); pages.push({ route: `#/ (switching to ${c.as})`, obs: { figs: [], lists: [], factLists: [], words: [], waiting: [], status: [], acts: [], writes: [], sums: [], toasts }, served: {} }); }
     for (const h of ROUTES) {
       try {
         await p.evaluate((h) => { window.__fdToasts = []; location.hash = h; }, h);

@@ -16,6 +16,9 @@ const CASES = [
   [1, 'one fact reads one number everywhere and its served one', [{ route: '#/', html: `<p>${fig('services.error', 9)}</p>`, served: { 'services.error|{}': known(9) } }, { route: '#/x', html: `<p>${fig('services.error', 9)}</p>`, served: { 'services.error|{}': known(9) } }], {}, false],
   [1, 'two pages each draw the answer they read at two moments', [{ route: '#/', html: `<p>${fig('delivery.moving', 3)}</p>`, served: { 'delivery.moving|{}': known(3) } }, { route: '#/delivery', html: `<p>${fig('delivery.moving', 4)}</p>`, served: { 'delivery.moving|{}': known(4) } }], {}, false],
   [1, 'two surfaces of one page draw one fact two ways', [{ route: '#/', html: `<p>${fig('services.error', 8)}</p><ul><li>${fig('services.error', 9)}</li></ul>`, served: { 'services.error|{}': known(9) } }], {}, true],
+  [1, 'a sum the registry declares differs from its parts on one page', [{ route: '#/', html: `<p>${fig('todo.view', 18)} ${fig('todo.decide', 3)} ${fig('todo.fix', 14)} ${fig('todo.review', 0)}</p>`, sums: [['todo.view', ['todo.decide', 'todo.fix', 'todo.review']]] }], {}, true],
+  [1, 'a sum the registry declares equals its parts', [{ route: '#/', html: `<p>${fig('todo.view', 18)} ${fig('todo.decide', 3)} ${fig('todo.fix', 15)} ${fig('todo.review', 0)}</p>`, sums: [['todo.view', ['todo.decide', 'todo.fix', 'todo.review']]] }], {}, false],
+  [1, 'a fact said in words reads another number than its figure on another route', [{ route: '#/', html: `<p>${fig('services.staged', 14, '{"object":"prod"}')}</p>`, served: { 'services.staged|{"object":"prod"}': known(14) } }, { route: '#/build/path', html: '<p>Services here 32 services: open one</p>', said: [{ key: 'services.staged', scope: { object: 'prod' }, total: 32, text: '32 services' }], served: { 'services.staged|{"object":"prod"}': known(14) } }], {}, true],
   [2, 'a heading counts 3 over 2 rows', [{ route: '#/', html: `<section><h3>Consumers ${fig('service.consumers', 3)}</h3><ul><li><a href="#/services/a">a</a></li><li><a href="#/services/b">b</a></li></ul></section>`, served: { 'service.consumers|{}': known(3) } }], {}, true],
   [2, 'a heading counts 3 over 2 rows and "+1 more"', [{ route: '#/', html: `<section><h3>Consumers ${fig('service.consumers', 3)}</h3><ul><li><a href="#/services/a">a</a></li><li><a href="#/services/b">b</a></li></ul><p>+1 more</p></section>`, served: { 'service.consumers|{}': known(3) } }], {}, false],
   [3, 'a settled page says it could not read', [{ route: '#/', html: '<h2>Fix</h2><p>Pacto could not read the problems, so what to fix is unknown</p>' }], {}, true],
@@ -41,7 +44,8 @@ for (const [rule, name, pages, ctx, fires] of CASES) {
   const read = [];
   for (const x of pages) {
     await pg.setContent(`<div id="app">${x.html}</div>`);
-    const obs = await pg.evaluate(COLLECT); obs.toasts = x.toasts || [];
+    await pg.evaluate((said) => { window.__pactoFactsSaid = () => said; }, x.said || []);
+    const obs = await pg.evaluate(COLLECT); obs.toasts = x.toasts || []; obs.sums = x.sums || [];
     // every served read judge needs is in the case (a probe that forgot one would pass for the wrong reason)
     const served = x.served || {}; for (const [k, at] of queries(obs, x.route)) if (!(k + '|' + at in served)) served[k + '|' + at] = { known: true, total: obs.figs.find((f) => f.key === k)?.n ?? 0, rows: [] };
     read.push({ route: x.route, obs, served });

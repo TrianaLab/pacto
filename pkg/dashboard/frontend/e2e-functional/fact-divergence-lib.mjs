@@ -1,8 +1,9 @@
 // fact-divergence-lib: what fact-divergence.mjs reads off a settled page (COLLECT, run in the page) and the six rules it
 // holds those readings to (judge, run in node), apart from the browser walk so the probes (fact-divergence-probe.mjs) hold
 // each rule to a constructed page. The six rules (unified audit round 16, RC12 RC06 RC60 RC10 RC02 RC85):
-//   1 equal fact, equal number   one fact key over one scope reads one number on every route and component, and the
-//                                number the served fact (GET /api/facts with that scope) holds
+//   1 equal fact, equal number   one fact key over one scope reads one number on every route and component (a figure, or a
+//                                fact said in words), the number the served fact (GET /api/facts with that scope) holds,
+//                                and a sum the facts registry declares equals its parts over one scope
 //   2 a figure equals its rows   a figure that heads a list equals the list's de-duplicated rows, or the list says how many
 //                                more it folds ("+N more", "Show all N", the pager's "of N") consistently
 //   3 settled means known        once the facts settle no surface says unknown, could not read or still reading, unless the
@@ -32,6 +33,17 @@ export const COLLECT = () => {
     if (e.tagName === 'CANVAS') continue; // the map's canvas carries its fact for its label only
     const n = loading || unknown ? null : e.dataset.factValue != null && e.dataset.factValue !== '' && num(t) == null ? Number(e.dataset.factValue) : num(t);
     figs.push({ key: e.dataset.fact, at: e.dataset.factAt || '', of: e.dataset.factOf || '', val: e.dataset.factValue ?? '', text: t.slice(0, 50), n, unknown, loading, comp: comp(e), where: head(e) });
+  }
+  // a fact said in words (data/fact.svelte.ts factSaid notes each one, __pactoFactsSaid): every visible text outside a figure
+  // that holds those words is that fact over its scope, held like any figure
+  const saidAll = window.__pactoFactsSaid ? window.__pactoFactsSaid() : [];
+  if (saidAll.length) {
+    const texts = []; const tws = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let nd = tws.nextNode(); nd; nd = tws.nextNode()) { const el = nd.parentElement; const t = (nd.nodeValue || '').replace(/\s+/g, ' '); if (!/\d/.test(t) || !el || el.closest('[data-fact], script, style, code, pre, textarea') || !vis(el)) continue; texts.push([t, el]); }
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); const got = new Set();
+    for (const sd of saidAll) { const re = new RegExp('(^|[^\\d.,])' + esc(sd.text) + '(?!\\w)');
+      for (const [t, el] of texts) { if (!re.test(t)) continue; const k = sd.key + '|' + JSON.stringify(sd.scope) + '|' + comp(el) + '|' + head(el); if (got.has(k)) continue; got.add(k);
+        figs.push({ key: sd.key, at: JSON.stringify(sd.scope || {}), of: '', val: String(sd.total), text: t.slice(0, 50), n: sd.total, unknown: false, loading: false, comp: comp(el), where: head(el), said: true }); } }
   }
   // lists a figure heads: a heading holding one figure, then the rows up to the next heading
   const lists = [];
@@ -74,7 +86,9 @@ export const COLLECT = () => {
   // a write offered outside the one permission path (no data-may-ask): enabled, worded as a write (r4-act-viewonly's words)
   const WRITE = /^(?:✓\s*)?(publish|review and publish|approve|re-approve|accept|create|new service|join|sign|restore|back up|request|declare|take ownership|add to draft|add to a service|give an agent|let an agent)\b/i;
   const writes = [...root.querySelectorAll('button, a.btn, [role=button]')].filter((b) => vis(b) && !b.closest('[data-may-ask]') && !b.hasAttribute('data-may-ask') && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && WRITE.test((b.getAttribute('aria-label') || T(b)))).map((b) => ({ label: (b.getAttribute('aria-label') || T(b)).slice(0, 50), where: head(b) }));
-  return { figs, lists, factLists, words, waiting, status, acts, writes, toasts: [...(window.__fdToasts || [])] };
+  // the relations the facts registry declares (data/facts.registry.ts __pactoFactsSums): [sum, parts]
+  const sums = window.__pactoFactsSums ? window.__pactoFactsSums() : [];
+  return { figs, lists, factLists, words, waiting, status, acts, writes, sums, toasts: [...(window.__fdToasts || [])] };
 };
 
 // SERVED: the served answers for the facts the page drew, read through the page's own fetch (so a fixture that empties or
@@ -118,7 +132,7 @@ export function queries(obs, route) {
   for (const f of obs.figs) if (f.at) q.add(JSON.stringify([f.key, norm(f.at)]));
   for (const l of obs.factLists) q.add(JSON.stringify([l.key, norm(l.at)]));
   const show = showOf(route);
-  if (show && show !== 'all') for (const f of obs.figs) if (!PERSONAL.test(f.key) && f.at) { const o = JSON.parse(norm(f.at) || '{}'); if (!o.team && !OBJECTISH.some((k) => o[k])) q.add(JSON.stringify([f.key, JSON.stringify({ team: show })])); }
+  if (show && show !== 'all') for (const f of obs.figs) if (!PERSONAL.test(f.key) && f.at && !f.said) { const o = JSON.parse(norm(f.at) || '{}'); if (!o.team && !OBJECTISH.some((k) => o[k])) q.add(JSON.stringify([f.key, JSON.stringify({ team: show })])); }
   for (const a of obs.acts) { q.add(JSON.stringify(['person.may', JSON.stringify({ object: a.ask })])); const ref = a.ask.split('|')[0]; if (ref.startsWith('@') && ref !== '@mine') q.add(JSON.stringify(['object.owner', JSON.stringify({ object: ref.slice(1) })])); }
   return [...q].map((s) => JSON.parse(s));
 }
@@ -152,6 +166,13 @@ export function judge(pages, ctx = {}) {
       if (!s.known && !ctx.failed && !s.failed) add(3, route, f.key, `the served fact at ${norm(f.at) || 'no scope'} is unknown on a fixture that fails no read (drawn "${f.text}")`, `${f.comp} "${f.where}"`);
       if (!s.known && f.n != null) add(1, route, f.key, `draws ${f.n} for a fact the server cannot tell`, `${f.comp} "${f.where}"`);
     }
+    // 1: a sum the facts registry declares equals its parts, drawn on one page over one scope (Decide + Fix + Review = To do,
+    // errors + warnings = services with a problem): two keys that must agree, compared
+    for (const [sum, parts] of obs.sums || []) for (const f of obs.figs) {
+      if (f.key !== sum || f.n == null || !f.at) continue; const sc = norm(f.at);
+      const ps = parts.map((p) => obs.figs.find((x) => x.key === p && x.n != null && x.at && norm(x.at) === sc));
+      if (ps.every(Boolean) && ps.reduce((a, x) => a + x.n, 0) !== f.n) add(1, route, sum, `draws ${f.n}, its parts over ${sc || 'no scope'} draw ${ps.map((x, i) => `${parts[i]} ${x.n}`).join(' + ')} = ${ps.reduce((a, x) => a + x.n, 0)}`, `${f.comp} "${f.where}"`);
+    }
     // 2: a figure equals its rows
     for (const l of obs.lists) {
       const ok = l.rows === l.n || (l.more != null && l.rows + l.more === l.n) || (l.all != null && l.all === l.n) || (l.of != null && l.of === l.n);
@@ -181,7 +202,8 @@ export function judge(pages, ctx = {}) {
     // 6: scope is honoured
     const show = showOf(route);
     if (show) for (const f of obs.figs) {
-      if (PERSONAL.test(f.key) || !f.at) continue; const o = JSON.parse(norm(f.at) || '{}'); if (OBJECTISH.some((k) => o[k])) continue;
+      // a fact said in words is held to rules 1 and 5 (its number); rule 6 reads the figures a page draws
+      if (PERSONAL.test(f.key) || !f.at || f.said) continue; const o = JSON.parse(norm(f.at) || '{}'); if (OBJECTISH.some((k) => o[k])) continue;
       if (show === 'all') { if (o.team) add(6, route, f.key, `draws a team figure (${o.team}) on a page that shows every team`, `${f.comp} "${f.where}"`); continue; }
       if (o.team && o.team !== show) { add(6, route, f.key, `draws the figure over ${o.team}, the page shows ${show}`, `${f.comp} "${f.where}"`); continue; }
       if (!o.team) { const s = served[f.key + '|' + JSON.stringify({ team: show })]; add(6, route, f.key, `draws the unscoped figure ${f.n ?? f.text} on a page that shows ${show}${s?.known ? ` (the fact over ${show} is ${s.total})` : ''}`, `${f.comp} "${f.where}"`); }
