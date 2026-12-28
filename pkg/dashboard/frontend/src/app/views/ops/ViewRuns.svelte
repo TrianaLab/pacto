@@ -40,7 +40,7 @@
   // the classification in the server's words (pkg/facts States change.classification)
   const words = (x?: string) => wordOf('change.classification', x, x || 'Unknown');
   const actor = (r: RunRecord) => (r.actorClass ? ` · ${r.actorClass}${r.delegated ? ', delegated' : ''}` : '');
-  const sub = (r: RunRecord) => joinParts([consumers(r) == null ? 'consumers unknown' : plural(consumers(r)!, 'consumer'), r.coverage ? `coverage ${r.coverage.completeness}` : '', r.heldFor ? 'held ' + ageWords(r.heldFor) : '']);
+  const sub = (r: RunRecord) => joinParts([consumers(r) == null ? 'consumers unknown' : plural(consumers(r)!, 'consumer'), r.coverage ? `coverage ${r.coverage.completeness}` : '', r.heldFor ? 'waited ' + ageWords(r.heldFor) : '']);
   const total = $derived(runs?.total ?? 0);
   // R6-06 (RC13): the records carry the window and the object of the figure they make up, as chips, and a header that says
   // the same count the figure's tile says (data/metrics.ts)

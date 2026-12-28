@@ -210,7 +210,7 @@ import { sourceTone } from '../../data/facts.ts';
   // each gateway's facts (where it runs, its base domains): the routes' status here, and a gateway's own base domain (r5 B4)
   let gwOf = $state<Record<string, GatewayFacts>>({});
   const readGw = (g: string) => { if (!gwOf[g]) void gatewayFacts(g).then((f) => { if (f) gwOf[g] = f; }); };
-  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => { if (gw) readGw(n); void boxesOf(n).then((c) => { if (n !== m.name) return; boxes = c ?? []; if (c?.some((x) => x.offering === 'gateway')) { gw = true; readGw(n); } ({ to: attTo, on: attOn } = attachmentsOf(c ?? [])); }); void routesOf(n).then((r) => { if (n !== m.name) return; via = r ?? []; via.forEach((x) => readGw(x.gateway)); }); }); });
+  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => { if (gw) readGw(n); void boxesOf(n).then((c) => { if (n !== m.name) return; boxes = c ?? []; if (c?.some((x) => x.offering === 'gateway')) { gw = true; readGw(n); } ({ to: attTo, on: attOn } = attachmentsOf(c ?? [])); }); }); });
   // cold test 13 C12: its public addresses near the top, one per environment in ladder order, a link only where the
   // published version runs (nothing answers there before), else the version it waits for
   // cold test 14 B3 and C10: what the published version needs that Pacto does not make, from the one rule review and the
@@ -225,7 +225,7 @@ import { sourceTone } from '../../data/facts.ts';
   const saidOf = (route: string) => routes.find((x) => x.block === route)?.said ?? '';
   const addrOf = (route: string, env: string) => routes.find((x) => x.block === route)?.addresses.find((a) => a.env === env);
   // (a read that answers after the page left or moved on is dropped: on, never the page's props read after it unmounts)
-  $effect(() => { const n = m.name, envs = [...order], delivered = !m.undelivered; let on = true; void live.tick; untrack(() => void readPrereqs(n, { envs, delivered }).then((x) => { if (on) { prereqs = x.findings; routes = x.routes; certNames = x.certificates; } }, () => {})); return () => { on = false; }; });
+  $effect(() => { const n = m.name, envs = [...order], delivered = !m.undelivered; let on = true; void live.tick; untrack(() => void readPrereqs(n, { envs, delivered }).then((x) => { if (!on) return; prereqs = x.findings; routes = x.routes; certNames = x.certificates; void routesOf(n, x.routes).then((r) => { if (on && n === m.name) { via = r ?? []; via.forEach((v) => readGw(v.gateway)); } }); }, () => {})); return () => { on = false; }; });
   // cold test 14 B3: a prerequisite still open is said in the verdict, so the page never reads OK over its warning
   // cold test 16 C1: compliant with a to-do still open reads "Compliant, 1 open to-do" in the verdict and on the runtime
   // mark, until the finding resolves (runtime evidence shows the change), never a plain OK

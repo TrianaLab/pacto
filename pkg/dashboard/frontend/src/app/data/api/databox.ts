@@ -176,9 +176,13 @@ export async function gatewayFacts(name: string): Promise<GatewayFacts | null> {
 // once. null when Pacto could not read the revision.
 // byEnv: each environment's address as the server serves it (wildcards left out); an environment absent is unknown
 export type RouteFacts = { gateway: string; route: string; iface: string; host: string; byEnv: Record<string, string> };
-export async function routesOf(service: string): Promise<RouteFacts[] | null> {
+// read: the served routes a page already holds from its one prerequisites read (readPrereqs), so a page that reads them
+// never asks GET /api/fleet/prerequisites twice; absent, the routes are read here over the gateways' environments
+export async function routesOf(service: string, read?: readonly ServedRoute[]): Promise<RouteFacts[] | null> {
   const cfgs = await boxesOf(service);
-  return cfgs ? served(service, cfgs.filter((x) => x.gateway).map((x) => ({ gateway: x.gateway, route: x.name, iface: x.values.interface ?? '', host: x.values.host ?? '', byEnv: {} })), await gatewayEnvs(cfgs)) : null;
+  if (!cfgs) return null;
+  const rs = cfgs.filter((x) => x.gateway).map((x) => ({ gateway: x.gateway, route: x.name, iface: x.values.interface ?? '', host: x.values.host ?? '', byEnv: {} }));
+  return read ? withAddresses(rs, read) : served(service, rs, await gatewayEnvs(cfgs));
 }
 // cold test 17 B2, R15-fields: each route's address in every environment its gateway runs in, as the server reads the
 // revision's own values files (pkg/prereq RoutesOf), which the differences of a revision not delivered yet do not show, so
@@ -186,9 +190,11 @@ export async function routesOf(service: string): Promise<RouteFacts[] | null> {
 async function served(service: string, rs: RouteFacts[], gws: Readonly<Record<string, GatewayFacts | undefined>>): Promise<RouteFacts[]> {
   const envs = [...new Set(Object.values(gws).flatMap((g) => Object.keys(g?.domains ?? {})))];
   // no gateway read: the environments its targets report the service in (the server's default)
-  const routes = rs.length ? (await readPrereqs(service, { envs })).routes : [];
-  return rs.map((x) => ({ ...x, byEnv: Object.fromEntries((routes.find((r) => r.block === x.route)?.addresses ?? []).filter((a) => a.host).map((a) => [a.env, a.host!])) }));
+  return withAddresses(rs, rs.length ? (await readPrereqs(service, { envs })).routes : []);
 }
+// withAddresses: each route with its served address per environment (wildcards and unknown hosts left out)
+const withAddresses = (rs: readonly RouteFacts[], routes: readonly ServedRoute[]): RouteFacts[] =>
+  rs.map((x) => ({ ...x, byEnv: Object.fromEntries((routes.find((r) => r.block === x.route)?.addresses ?? []).filter((a) => a.host).map((a) => [a.env, a.host!])) }));
 // the environments a service's published revision declares (its values files), null unread
 export const declaredOf = async (service: string): Promise<string[] | null> => { const r = await revisionOf(service); return r ? (r.environments?.items ?? []).map((e) => e.name) : null; };
 // What attaches to what among a service's configurations (r4 C12; a target's values name what attaches to it, as the
