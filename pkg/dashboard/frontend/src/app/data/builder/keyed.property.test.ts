@@ -60,6 +60,15 @@ describe('R10-07: drafts keyed to object and source (RC46)', () => {
     expect(src).toMatch(/figAttrs\('drafts\.pending'/);
     expect(src, 'the heading counts this page only, never "N of all"').not.toMatch(/at\.all > at\.total/);
   });
+  it('every waiting proposal Build\'s catalog lists offers Withdraw as Pending drafts does, to who may withdraw it (R11-07)', () => {
+    const src = readFileSync(join(__dirname, '..', '..', 'views', 'arrives', 'BuildCatalog.svelte'), 'utf8');
+    for (const row of ['data-bk-waiting={w.n}', 'data-bk-waiting-gp={w.n}']) {
+      const li = src.slice(src.indexOf(row), src.indexOf('</li>', src.indexOf(row)));
+      expect(li, row).toMatch(/\{#if w\.d && mayWithdraw\(w\.d\)\}[^]*<Act action=\{withdrawOf\(w\.d\)\}[^>]*>Withdraw<\/Act>/);
+    }
+    expect(src).toMatch(/act: `draft-withdraw:\$\{d\.id\}`, ref: objRef\(d\.kind, d\.name \?\? ''\), by: d\.author/);
+    expect(src).toMatch(/actMay\(`draft-withdraw:\$\{d\.id\}`, objRef\(d\.kind, d\.name \?\? ''\), \{ by: d\.author \}\)/);
+  });
   it('every call site that keeps a draft, data/ included, names its source and base (object + source + base)', () => {
     // every .ts and .svelte file of the app, the data layer too (cfSave, edSaveCode, the canvas and the map's replace): a call
     // of the one store's save or replace carries base and source; SaveOpts and replace's record also require them by type
