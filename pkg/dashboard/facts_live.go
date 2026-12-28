@@ -142,6 +142,7 @@ func (s *Server) liveDelivery(ctx context.Context, q *fleet.Query, l *facts.Live
 	l.Approvals = func() ([]facts.Approval, error) { d, err := read(); return d.approvals, err }
 	l.Offers = memoBy(func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) })
 	l.Steps = s.factSteps(ctx)
+	l.Blocked = sync.OnceValues(func() ([]facts.Step, error) { return factStepsOf(s, ctx, &stepsInput{Blocked: true}) })
 	l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
 	// the ladder proposal the caller may confirm, read as GET /api/delivery/inbox reads it (inboxLadder)
 	l.Ladder = sync.OnceValues(func() (string, error) { return s.factLadder(ctx) })
@@ -330,6 +331,19 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 	return out, nil
 }
 
+// factStepsOf is the steps GET /api/delivery/steps answers for in (deliverySteps), as facts read them.
+func factStepsOf(s *Server, ctx context.Context, in *stepsInput) ([]facts.Step, error) {
+	out, err := factStepsRead(s, ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	steps := make([]facts.Step, len(out.Body.Steps))
+	for i, ev := range out.Body.Steps {
+		steps[i] = factStep(ev)
+	}
+	return steps, nil
+}
+
 // factSteps reads one service's path to production as GET
 // /api/delivery/steps answers it (deliverySteps, the one evaluation per step
 // and candidate), once per service per request.
@@ -340,17 +354,7 @@ func (s *Server) factSteps(ctx context.Context) func(string) ([]facts.Step, erro
 		mu.Lock()
 		read, ok := done[service]
 		if !ok {
-			read = sync.OnceValues(func() ([]facts.Step, error) {
-				out, err := factStepsRead(s, ctx, &stepsInput{Service: service})
-				if err != nil {
-					return nil, err
-				}
-				steps := make([]facts.Step, len(out.Body.Steps))
-				for i, ev := range out.Body.Steps {
-					steps[i] = factStep(ev)
-				}
-				return steps, nil
-			})
+			read = sync.OnceValues(func() ([]facts.Step, error) { return factStepsOf(s, ctx, &stepsInput{Service: service}) })
 			done[service] = read
 		}
 		mu.Unlock()

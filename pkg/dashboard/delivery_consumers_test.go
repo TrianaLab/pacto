@@ -35,4 +35,12 @@ func TestChangeConsumersJoinsCallersAndFloor(t *testing.T) {
 	if got := consumers("nope", []string{"zeta"}); got != nil {
 		t.Errorf("an unread service = %v, want nil", got)
 	}
+	// facts.Callers reads the snapshot only: another request on the same query reads the query's memo, never Callers
+	// again (a facts answer per page evaluated every blocked step's callers anew), and edits no answer it served
+	again := s.changeConsumers(context.Background())
+	again("payments", nil)[0] = "edited"
+	q.Memo("dashboard.changeConsumers\x00payments", func() any { t.Error("the callers of payments are not memoized on the query"); return nil })
+	if got := again("payments", nil); !slices.Equal(got, []string{"front"}) {
+		t.Errorf("consumers of payments, another request = %v", got)
+	}
 }
