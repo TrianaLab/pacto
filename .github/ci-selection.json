@@ -191,6 +191,7 @@
       },
       "composable-blocks": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
@@ -213,6 +214,7 @@
       },
       "composable-blocks-members": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
@@ -234,6 +236,7 @@
       },
       "composable-blocks-retire": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
