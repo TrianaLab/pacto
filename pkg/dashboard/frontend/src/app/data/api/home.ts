@@ -112,7 +112,16 @@ export async function readBlocks(): Promise<Blocks> {
   ]);
   if (!m && !off && !gp) return null;
   const B: { t: string; built: number; found: number }[] = [];
-  if (m) B.push({ t: 'Environments', built: m.rungs.length, found: 0 }, { t: 'Ladders', built: m.ladders.length, found: 0 }, { t: 'Gates', built: m.gates.length, found: 0 });
+  // R17-01 (RC12): the platform's environments, ladders and gates are the served facts Build counts (pkg/facts
+  // platform.environments, ladders, platform.gates), never the map read's own lists (7 built here beside Build's 5); the
+  // environments the map draws beyond the declared ones are found ones, said as found
+  if (m) {
+    const [E, L, G] = await Promise.all([factNow('platform.environments', {}), factNow('ladders', EVERY_TEAM), factNow('platform.gates', {})]);
+    // a fact Pacto cannot tell is left out of the strip, never drawn as none built
+    if (E.state === 'known') B.push({ t: 'Environments', built: E.total, found: Math.max(0, m.rungs.length - E.total) });
+    if (L.state === 'known') B.push({ t: 'Ladders', built: L.total, found: 0 });
+    if (G.state === 'known') B.push({ t: 'Gates', built: G.total, found: 0 });
+  }
   if (off) B.push({ t: 'Offerings', built: off.total ?? 0, found: inf ? (inf.total ?? 0) - (inf.aggregate?.acceptedOfferings ?? 0) : 0 });
   if (gp) B.push({ t: 'Golden paths', built: gp.total ?? 0, found: gp.inferredTemplates?.total ?? 0 });
   return B;
