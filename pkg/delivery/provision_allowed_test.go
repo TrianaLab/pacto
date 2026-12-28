@@ -429,7 +429,7 @@ func TestGateRefusesHostHeldByAnotherRouteOffering(t *testing.T) {
 		in.Snapshot.Revisions = snap.Revisions
 		in.Snapshot.Provisioning[0].Provider, in.Snapshot.Provisioning[0].Name = "grpc-route", "grpc"
 		v := parametersOf(t, in)
-		if got := v.Result == Fail && v.Citation["code"] == string(refusal.HostNotAllowed) && strings.Contains(v.Message, "is held by billing in staging"); got != held || !held && v.Result != Pass {
+		if got := v.Result == Fail && v.Citation["code"] == string(refusal.HostHeld) && strings.Contains(v.Message, "is held by billing in staging"); got != held || !held && v.Result != Pass {
 			t.Errorf("a %s holder: held %v, got %+v", family, held, v)
 		}
 	}
