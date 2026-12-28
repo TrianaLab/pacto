@@ -35,7 +35,7 @@ describe('Waiting (U01: every load has a time bound)', () => {
     w.__pactoLoad = { got: 12 * 1048576, total: 30 * 1048576 }; dispatchEvent(new Event('pacto:load-progress')); flushSync();
     expect(document.querySelector('[data-waiting-load]')?.textContent).toBe('(40% downloaded)');
     w.__pactoLoad = { got: 30 * 1048576, total: 30 * 1048576, done: true }; dispatchEvent(new Event('pacto:load-progress')); flushSync();
-    expect(document.querySelector('[data-waiting-load]')?.textContent).toBe('(Pacto is downloaded, starting it)');
+    expect(document.querySelector('[data-waiting-load]')?.textContent).toBe('(starting Pacto)');
     delete w.__pactoLoad;
   });
   // R16-12: the progress is said once, on the status line, and the line it follows drops its ellipsis
@@ -46,8 +46,8 @@ describe('Waiting (U01: every load has a time bound)', () => {
     app = mount(Waiting, { target: document.body, props: { say: 'Loading this page…' } }); flushSync();
     vi.advanceTimersByTime(LOAD_BOUND_MS); flushSync();
     const text = document.querySelector('[data-waiting]')?.textContent ?? '';
-    expect(text.split('Pacto is downloaded, starting it').length - 1).toBe(1);
-    expect(document.querySelector('[role="status"]')?.textContent).toContain('Loading this page (Pacto is downloaded, starting it)');
+    expect(text.split('starting Pacto').length - 1).toBe(1);
+    expect(document.querySelector('[role="status"]')?.textContent).toContain('Loading this page (starting Pacto)');
     delete w.__pactoLoad;
   });
   it('opens the same page on the usual fleet, the address boot.js names without any fixture switch', () => {
