@@ -15,7 +15,7 @@ import (
 const statesFile = "frontend/src/lib/generated/states.json"
 
 // TestStatesMirror fails when a state word's meaning changes and the
-// dashboard's copy does not; UPDATE_STATES=1 write the copy again.
+// dashboard's copy does not; UPDATE_STATES=1 writes the copy again.
 func TestStatesMirror(t *testing.T) { mirror(t, statesFile, facts.States) }
 
 // TestGateKindsMirror fails when the gate vocabulary (facts.GateKinds: block types, groups and names) changes and the

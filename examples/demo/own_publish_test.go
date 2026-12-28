@@ -29,7 +29,7 @@ const ownPublishService = "payments-webhooks"
 // verified signers, exactly the identity the session says a signature by that
 // person names (session.signsAs), so the builder reads the person's own publish
 // as theirs from the server alone, whatever the browser remembers. The default
-// fixture's answers are the frontend's fixture (PACTO_UPDATE_GOLDEN=1 write it).
+// fixture's answers are the frontend's fixture (PACTO_UPDATE_GOLDEN=1 writes it).
 func TestOwnPublishIsSignedAsTheSession(t *testing.T) {
 	for _, f := range demoFixtures() {
 		t.Run(f.name, func(t *testing.T) {

@@ -130,7 +130,7 @@ func metricWithin(t *testing.T, k, w string, s facts.Scope, all facts.Fact, get 
 // page on it, so each reads the real handler's numbers.
 const factsGoldenPath = "../../pkg/dashboard/frontend/src/app/data/testdata/facts-demo.json"
 
-// TestFactsGolden keeps factsGoldenPath the demo's answer: PACTO_UPDATE_FACTS=1 write it.
+// TestFactsGolden keeps factsGoldenPath the demo's answer: PACTO_UPDATE_FACTS=1 writes it.
 func TestFactsGolden(t *testing.T) {
 	h, w := reachDemo(t)
 	q := w.fold.cur.Load()
@@ -182,7 +182,7 @@ const factsTeamKeysPath = "../../pkg/dashboard/frontend/src/app/data/testdata/fa
 // factsKeysPath is every key pkg/facts answers, as the client's served keys must name them.
 const factsKeysPath = "../../pkg/dashboard/frontend/src/app/data/testdata/facts-keys.json"
 
-// golden holds path to v as indented JSON: PACTO_UPDATE_FACTS=1 write it.
+// golden holds path to v as indented JSON: PACTO_UPDATE_FACTS=1 writes it.
 func golden(t *testing.T, path string, v any) {
 	t.Helper()
 	got, err := json.MarshalIndent(v, "", " ")
@@ -203,7 +203,7 @@ func golden(t *testing.T, path string, v any) {
 	}
 }
 
-// TestMapGolden keeps mapGoldenPath the demo's fleet map groups: PACTO_UPDATE_FACTS=1 write it.
+// TestMapGolden keeps mapGoldenPath the demo's fleet map groups: PACTO_UPDATE_FACTS=1 writes it.
 func TestMapGolden(t *testing.T) {
 	h, _ := reachDemo(t)
 	// the fleet map's groups by team and by domain, as GET /api/fleet/map answers the demo: the client's page test mounts
