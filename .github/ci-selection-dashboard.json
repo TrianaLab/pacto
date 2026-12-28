@@ -271,6 +271,7 @@
         "arrives"
       ],
       "specs": [
+        "e2e/draft-store.spec.ts",
         "e2e/settings-vulnerabilities.spec.ts"
       ]
     },

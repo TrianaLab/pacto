@@ -122,29 +122,8 @@ func (p documentPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[string]any) (block.Plan, error) {
 	e := c.Edit
 	cli, mcp := documentSchemaNext(p.kind)
-	if c.Start != nil && e != nil && e.Values != nil {
-		// R10-30: a start is what a whole-document plan never takes; the one
-		// corrected call is the caller's own without it, values kept
-		again := c
-		again.Start = nil
-		call := block.CallOf(again, nil)
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", block.A(p.kind)+" plan takes its whole document as values and no start: drop start").Corrects(call.CLI, call.MCP)
-	}
-	if c.Start == nil && (e == nil || e.Values == nil && e.Block == nil && e.Environments == nil && e.Accept == nil) {
-		// no document yet: the next step is the caller's own call with an
-		// empty one, which the document check answers field by field with a
-		// corrected call each (unified audit R16-13), never a schema read
-		// the caller must turn into a plan by hand
-		again := c
-		again.Edit = &block.Edit{Values: map[string]any{}}
-		if e != nil {
-			again.Edit.Set = e.Set
-		}
-		call := block.CallOf(again, nil)
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values: the next step plans an empty one, and each field it lacks is named with the value to give").Corrects(call.CLI, call.MCP)
-	}
-	if c.Start != nil || e.Values == nil || e.Block != nil || e.Environments != nil || e.Accept != nil {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values, nothing else"+documentAgain(p.kind)).Corrects(cli, mcp)
+	if err := p.documentShape(c, cli, mcp); err != nil {
+		return block.Plan{}, err
 	}
 	doc := block.DocumentOf(p.kind)
 	changed := block.ChangedKeys(was, e.Values)
@@ -165,6 +144,51 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 		out.NeedsPerson = []refusal.Code{refusal.SettingNeedsPerson}
 	}
 	return out, nil
+}
+
+// documentShape refuses a change c that is not a whole document as values:
+// one with a start, one with no document yet (the next step plans an empty
+// one) and one with anything beside its values; cli and mcp are the
+// schema read a refusal of the last kind names.
+func (p documentPlanner) documentShape(c block.Change, cli, mcp string) error {
+	e := c.Edit
+	if c.Start != nil && e != nil && e.Values != nil {
+		// R10-30: a start is what a whole-document plan never takes; the one
+		// corrected call is the caller's own without it, values kept
+		again := c
+		again.Start = nil
+		call := block.CallOf(again, nil)
+		return refusal.New(refusal.ArgumentInvalid, "start", block.A(p.kind)+" plan takes its whole document as values and no start: drop start").Corrects(call.CLI, call.MCP)
+	}
+	if c.Start == nil && noDocument(e) {
+		// no document yet: the next step is the caller's own call with an
+		// empty one, which the document check answers field by field with a
+		// corrected call each (unified audit R16-13), never a schema read
+		// the caller must turn into a plan by hand
+		call := block.CallOf(withEmptyDocument(c), nil)
+		return refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values: the next step plans an empty one, and each field it lacks is named with the value to give").Corrects(call.CLI, call.MCP)
+	}
+	if c.Start != nil || e.Values == nil || e.Block != nil || e.Environments != nil || e.Accept != nil {
+		return refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values, nothing else"+documentAgain(p.kind)).Corrects(cli, mcp)
+	}
+	return nil
+}
+
+// noDocument reports whether e carries no document and nothing else a plan
+// reads beside it (its Set paths aside).
+func noDocument(e *block.Edit) bool {
+	return e == nil || e.Values == nil && e.Block == nil && e.Environments == nil && e.Accept == nil
+}
+
+// withEmptyDocument is c with an empty document as its values, its Set
+// paths kept.
+func withEmptyDocument(c block.Change) block.Change {
+	e := c.Edit
+	c.Edit = &block.Edit{Values: map[string]any{}}
+	if e != nil {
+		c.Edit.Set = e.Set
+	}
+	return c
 }
 
 // ladderPlanner plans the platform map: the document plan diffed against
