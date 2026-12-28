@@ -149,8 +149,14 @@ export const COLLECT = () => {
   // identities (R17-20, RC38): every team a page names, as its link or entity names it, with the words it is drawn with
   const idents = [...root.querySelectorAll('a[href^="#/teams/"], [data-ent^="team:"]')].filter(vis).map((a) => ({ raw: a.dataset.ent?.slice(5) || decodeURIComponent((a.getAttribute('href') || '').slice(8).split(/[?#/]/)[0]), text: T(a).slice(0, 60), where: head(a) }));
   // rule 7: the groups a canvas draws, in its own words (data-groups: key, count shown, the served whole population, the words)
+  // rule 7 (R17-21): a filter chip not picked is a choice: never struck through as if it were none
+  const struck = [...document.querySelectorAll('[role=group][aria-label^="Filter"] .chip[aria-pressed=false]')].filter((c) => vis(c) && getComputedStyle(c).textDecorationLine.includes('line-through')).map((c) => T(c).slice(0, 60));
+  const canvasMarks = [...document.querySelectorAll('canvas[data-marks]')].filter((c) => !c.closest('[hidden]')).flatMap((c) => { try { return [JSON.parse(c.dataset.marks || '{}')]; } catch { return []; } });
   const canvasGroups = [...document.querySelectorAll('canvas[data-groups]')].filter((c) => !c.closest('[hidden]')).flatMap((c) => { try { return JSON.parse(c.dataset.groups || '[]'); } catch { return []; } });
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, stateWords, lenses, canvasGroups, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
+  // rule 7 (R17-03): a page's sentence about a step and its gate list come from one evaluation: "no person decides" never
+  // stands beside a gate that waits for a person
+  const pageText = T(root); const decides = { none: /no person decides/i.test(pageText), waits: /Waits for a person/.test(pageText) };
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, stateWords, lenses, canvasGroups, canvasMarks, struck, decides, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
 };
 
 // LANDED: what a next step's page offers once it settled (rule 7 landing), read in the page. focus: the focus the address
@@ -300,6 +306,11 @@ export function judge(pages, ctx = {}) {
       if (g.n > g.of) add(7, route, 'group:' + g.key, `draws ${g.n}, more than its whole ${g.of}`, 'canvas');
       else if (g.n < g.of && !/\bof\b/.test(g.said || '')) add(7, route, 'group:' + g.key, `draws "${g.said}" for ${g.n} of ${g.of}, without saying it shows part`, 'canvas');
     }
+    for (const c of obs.struck || []) add(7, route, 'chip', `the filter chip "${c}" is struck through though it is only not picked`, 'chips');
+    // 7 (R17-21): every service with a problem keeps its mark under no mode, the Problems mode and a blast
+    for (const m of obs.canvasMarks || []) if (['', 'problems', 'blast'].includes(m.mode) && m.marked < m.problems) add(7, route, 'marks', `the map marks ${m.marked} of ${m.problems} services with a problem${m.mode ? ` under ${m.mode}` : ''}`, 'canvas');
+    // 7 (R17-03): the step's sentence and its gate list agree on whether a person decides
+    if (obs.decides?.none && obs.decides?.waits) add(7, route, 'step.evaluation', 'says no person decides the change while a gate waits for a person', 'page');
     // 7 (R17-21): a lens banner states its count from a served fact, whatever the mode
     for (const l of obs.lenses || []) if (!l.fig) add(7, route, 'lens:' + l.lens, `the ${l.lens} lens banner states no count ("${l.text}")`, 'banner');
     // 7: related facts agree (pkg/facts Relations)

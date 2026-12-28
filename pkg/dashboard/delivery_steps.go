@@ -958,19 +958,25 @@ func conditionState(ev StepEvaluation, held bool) (string, string) {
 	if ev.Hold != nil {
 		why = strings.TrimRight(ev.Hold.Why, ". ")
 	}
+	// R17-03 (R10-03 kept): a held Stage's person gate still waits, so the sentence says what follows the hold, never that no
+	// person decides the change the gate list says waits for one
+	then := ""
+	if ev.Counts.Waiting > 0 {
+		then = " Then the change waits for a person to approve it."
+	}
 	switch ev.Condition {
 	case "paused":
-		return "paused", "Paused" + whySaid(why) + ". " + what + env + " until Pacto reads the Stage again; no person decides it."
+		return "paused", "Paused" + whySaid(why) + ". " + what + env + " until Pacto reads the Stage again and resumes it on its own." + then
 	case "failed":
-		return "failed", cmp.Or(ev.Running, "Its running version") + " failed in " + env + ". " + what + env + " until it is fixed or rolled back."
+		return "failed", cmp.Or(ev.Running, "Its running version") + " failed in " + env + ". " + what + env + " until it is fixed or rolled back." + then
 	case "frozen":
 		said := "Frozen" + whySaid(why)
 		if w, ok := strings.CutPrefix(why, "frozen "); ok {
 			said = "Frozen " + w // the promoter's words already say it: "frozen by alice while …"
 		}
-		return "frozen", said + ". " + what + env + " until a person unfreezes it."
+		return "frozen", said + ". " + what + env + " until a person unfreezes it." + then
 	case "autohold":
-		return "autohold", "On auto-hold. " + what + env + " until a person unfreezes it."
+		return "autohold", "On auto-hold. " + what + env + " until a person unfreezes it." + then
 	case "waiting":
 		return "waiting", waitingNext(ev, held)
 	}

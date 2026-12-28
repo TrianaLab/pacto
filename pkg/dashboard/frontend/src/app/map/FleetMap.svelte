@@ -33,10 +33,11 @@
   import { Camera, L1, L2, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, kAt, levelView, firstView, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
+  import { nodeEmphasis } from '../../lib/fleetMap/modes';
   import { LENS_SHOW, SCOPE, showCur, homeHref, lensHref, LENSES, LENS_LEVEL, lensOf } from '../kit/scope.ts';
   import { fmt, plural, q, withQ, pathOf, navTo, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
-  import type { GapKind } from '../../lib/fleetMap/modes';
+  import type { GapKind, Mode } from '../../lib/fleetMap/modes';
   import type { ProductAttentionList } from '../../lib/api.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
 
@@ -223,7 +224,11 @@
     const subj = hiName ? placed.find((pn) => nameOf(pn.node) === hiName) : undefined;
     const blast = subj ? new Set([subj, ...neighbours(subj).out, ...neighbours(subj).inc].map((pn) => pn.node.key)) : null;
     const t0 = performance.now();
-    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr: devicePixelRatio || 1, palette: P, lens, groupBy, hoverGroup, of: ofTotals, reserved: reserved(), mode: gaps ? { kind: 'gaps', gaps } : sec ? { kind: 'security', carriers: carrierSet } : only ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
+    const mode: Mode | undefined = gaps ? { kind: 'gaps', gaps } : sec ? { kind: 'security', carriers: carrierSet } : only ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined;
+    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr: devicePixelRatio || 1, palette: P, lens, groupBy, hoverGroup, of: ofTotals, reserved: reserved(), mode });
+    // R17-21 (rule 7): how many services with a problem the drawing marks, for the detector: under no mode, the Problems
+    // mode or a blast every one keeps its mark (lib/fleetMap/modes nodeEmphasis)
+    if (cv) { const probs = placed.filter((pn) => pn.vis && (pn.node.severity === 'error' || pn.node.severity === 'warning')); cv.dataset.marks = JSON.stringify({ mode: mode?.kind ?? '', problems: probs.length, marked: probs.filter((pn) => nodeEmphasis(pn.node, mode ?? null)).length }); }
     // the first paint of the fleet, for the scale spec (stress.spec.ts reads the measure)
     if (!drawnOnce) { drawnOnce = true; performance.measure?.('fleetmap:first-draw', { start: t0 }); }
     // the group under the middle of the canvas once services are drawn
