@@ -190,7 +190,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
       // names what it holds, never a count the client makes (R11-01, RC12)
       // null while the fact is read or when Pacto cannot tell: the aggregate then names what it holds, never a count
       const n = f?.state === 'known' ? factMore(f, shown.length) : null;
-      const agg = add({ kind: 'service', name: n ? `+${n.toLocaleString('en-US')} more` : `More ${what}`, state: worst, sub: n ? `${plural(n, what.replace(/s$/, ''), what)} not drawn` : `${what} not drawn`, act: 'Select to list them', href: null, more: key });
+      const agg = add({ kind: 'service', name: n ? `+${plural(n, 'more ' + what.replace(/s$/, ''), 'more ' + what)}` : `More ${what}`, state: worst, sub: n ? `${plural(n, what.replace(/s$/, ''), what)} not drawn` : `${what} not drawn`, act: 'Select to list them', href: null, more: key });
       rest.forEach((x) => at.set(x.name, agg));
       more[key] = { title: n ? plural(n, 'more ' + what.replace(/s$/, ''), 'more ' + what) : `More ${what}`, items: rest.map((x) => ({ name: x.name, href: x.href ?? detailHref(x.external ? 'ext' : 'svc', x.name), sub: x.external ? 'external system' : domOf(x), state: stOf(x) })), ...(note ? { note } : {}) };
       gs.push({ label: `More ${what}`, ns: [agg] });

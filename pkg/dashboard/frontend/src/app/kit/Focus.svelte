@@ -1,7 +1,8 @@
 <script module lang="ts">
   export type FocusEdge = { label?: string; style?: 'solid' | 'dash' | 'dot'; tone?: string; pk?: string; href?: string };
   export type FocusNode = { label: string; sub?: string; tone?: string; ent?: string; href?: string; drill?: string; pk?: string; mark?: boolean; muted?: boolean; more?: boolean; grp?: string; edge?: FocusEdge };
-  export type FocusSpec = { center: { label: string; sub?: string; tone?: string; ent?: string; href?: string }; left?: FocusNode[]; right?: FocusNode[]; lt?: string; rt?: string; rtFig?: { key?: string; total: number } };
+  export type FocusSpec = { center: { label: string; sub?: string; tone?: string; ent?: string; href?: string }; left?: FocusNode[]; right?: FocusNode[]; lt?: string; rt?: string; rtFig?: { key?: string; total: number }; lu?: string; ru?: string };
+  // lu, ru (R11-24, RC40): what one node of each side is ("service"), so a side's rest reads "+4 more services"; 'item' when unsaid
   // rtFig: the registry fact the right side's heading counts (its fact key and total), drawn as its data-fact
   let focusSeq = 0;
 </script>
@@ -14,7 +15,7 @@
   // 640 px it stacks (callers above, the subject, then what it reaches). A list longer than seven shows six and a
   // "more" node. dp is the drill path the page is on: a node with a drill step extends it.
   import { fitTxt, fitW, wrap2, wrapAll } from './focus.ts';
-  import { withQ, pathOf, detailHref } from './kit.ts';
+  import { withQ, pathOf, detailHref, plural } from './kit.ts';
   import { getContext } from 'svelte';
   import { focusScene, ISO_DETAIL } from '../iso/scenes.ts';
   import type { Scene } from '../iso/geo.ts';
@@ -34,10 +35,10 @@
   const narrow = $derived(W0 < 640);
   // a side longer than seven shows six and a "+N more" node that opens the rest in the drawing's own panel (#600 M15r):
   // never a silent cap and never a table
-  const cap = (a: FocusNode[]): FocusNode[] => (a.length > 7 ? a.slice(0, 6).concat([{ label: `+${a.length - 6} more`, sub: 'open the list', tone: 'none', more: true }]) : a);
+  const cap = (a: FocusNode[], u = 'item'): FocusNode[] => (a.length > 7 ? a.slice(0, 6).concat([{ label: `+${plural(a.length - 6, `more ${u}`)}`, sub: 'open the list', tone: 'none', more: true }]) : a);
   // R13-21 (RC40): a side whose heading counts more than it draws ends on '+N more' for the rest, so the number beside the
   // drawing always equals its nodes plus the more ("3 consumers" over two names)
-  const withRest = (a: FocusNode[], f?: { total: number }): FocusNode[] => (f && f.total > a.length ? a.concat([{ label: `+${f.total - a.length} more`, sub: 'not named by this answer', tone: 'unknown' }]) : a);
+  const withRest = (a: FocusNode[], f?: { total: number }, u = 'item'): FocusNode[] => (f && f.total > a.length ? a.concat([{ label: `+${plural(f.total - a.length, `more ${u}`)}`, sub: 'not named by this answer', tone: 'unknown' }]) : a);
   let panel = $state<'l' | 'r' | null>(null);
   const rest = $derived(panel ? ((panel === 'l' ? spec.left : spec.right) ?? []).slice(6) : []);
   const togglePanel = (side: 'l' | 'r') => (panel = panel === side ? null : side);
@@ -57,7 +58,7 @@
   const cSub = (w: number) => (spec.center.sub ? wrapAll(spec.center.sub, w - 16, 6.2) : []);
   const markH = (n: FocusNode, w: number) => (n.mark ? markLines(n, w).length * 16 + subLines(n, w).length * 14 + (n.sub ? 8 : 0) + 12 : 0);
   const layout = $derived.by(() => {
-    const L = cap(spec.left || []), R = cap(withRest(spec.right || [], spec.rtFig)); const out: Item[] = []; let H: number; let W = W0;
+    const L = cap(spec.left || [], spec.lu), R = cap(withRest(spec.right || [], spec.rtFig, spec.ru), spec.ru); const out: Item[] = []; let H: number; let W = W0;
     if (!narrow) {
       const need = Math.max(0, ...L.concat(R).map((n) => fitW(n.label, 7.4) / 2 + 52)); // wide enough that two lines hold the longest name, up to 30% of the width
       let nw = Math.min(Math.max(250, Math.min(need, W * 0.3)), Math.max(170, W * 0.22, Math.min(need, W * 0.3))), cw = Math.min(260, Math.max(180, W * 0.22)), nh = 46;

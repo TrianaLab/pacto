@@ -4,9 +4,12 @@
   // spacing tokens (kit.css .legend). Every legend in the app draws through it: the fleet map, the iso scenes, the
   // figures, the ladders and the charts.
   import type { Snippet } from 'svelte';
-  type Props = { items: readonly T[]; sample: Snippet<[T]>; label: Snippet<[T]>; aria?: string; cls?: string; key?: (it: T, i: number) => string; total?: number };
+  type Props = { items: readonly T[]; sample: Snippet<[T]>; label: Snippet<[T]>; aria?: string; cls?: string; key?: (it: T, i: number) => string; total?: number; unit?: string; fact?: string };
   // key names each pair (data-leg) as well as keying it; total: the sum the labels' [data-legend-n] figures add up to
-  let { items, sample, label, aria, cls = '', key = (_, i) => String(i), total }: Props = $props();
+  // (R11-24, RC40) unit: what the labels' figures count; with a total the legend says the sum in that unit ("12 changes in
+  // all"), so its figures never read as bare numbers; fact: the served key of that sum (data-fact), the figure it reads
+  let { items, sample, label, aria, cls = '', key = (_, i) => String(i), total, unit, fact }: Props = $props();
+  import { plural } from './kit.ts';
 </script>
 
-<ul class="legend {cls}" aria-label={aria} data-legend-total={total}>{#each items as it, i (key(it, i))}<li data-leg={key(it, i)}><span class="legend-s" aria-hidden="true">{@render sample(it)}</span><span class="legend-l">{@render label(it)}</span></li>{/each}</ul>
+<ul class="legend {cls}" aria-label={aria} data-legend-total={total}>{#each items as it, i (key(it, i))}<li data-leg={key(it, i)}><span class="legend-s" aria-hidden="true">{@render sample(it)}</span><span class="legend-l">{@render label(it)}</span></li>{/each}{#if unit && total != null}<li class="legend-u more" data-legend-unit data-fact={fact} data-fact-value={total}>{plural(total, unit)} in all</li>{/if}</ul>

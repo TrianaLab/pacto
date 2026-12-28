@@ -21,7 +21,7 @@
   import { nextStepOf, checkStepOf, fixActionOf } from '../../data/fix.ts';
   import { svcOf, findingName, drillKey, dimOf } from '../../data/shell/home.ts';
   import { teamKey } from '../../data/shell/identity.ts';
-  import { withQ } from '../../kit/kit.ts';
+  import { withQ, plural } from '../../kit/kit.ts';
   import type { ProductNeighborhood } from '../../data/shell/types.ts';
   type Edge = NonNullable<ProductNeighborhood['edges']>[number];
   type Ref = { label: string; href: string };
@@ -82,7 +82,7 @@
     <AgentPrompt {spec} />
   </div>
   {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if !callers}<span {...figAttrs('service.callers', svc)}><FactFig f={fact('service.callers', { object: svc })} /></span>{:else if callers.length}<span {...figAttrs('service.callers', svc)}><FactFig f={fact('service.callers', { object: svc })} /></span>{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
-  {#if callers?.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={r.href}>{r.label}</a></li>{/each}{#if callers.length > 6}{@const FC = fact('service.callers', { object: svc })}<li><a href={impactHref}>{FC.state === 'known' ? factMore(FC, 6) : factSaid(FC)} more</a></li>{/if}</ul>{/if}
+  {#if callers?.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={r.href}>{r.label}</a></li>{/each}{#if callers.length > 6}{@const FC = fact('service.callers', { object: svc })}<li><a href={impactHref}>{FC.state === 'known' ? plural(factMore(FC, 6), 'more caller') : 'More callers'}</a></li>{/if}</ul>{/if}
   {#if asOf}<p class="more">As of {asOfText(asOf)}{partial ? '; partial, so a missing item is unknown' : ''}.</p>{/if}
   <details class="dc-more"><summary>More details</summary><dl class="kvg">{#each facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}<dt>Check</dt><dd class="dc-code">{c.code ? human(c.code) : 'not named'}</dd></dl></details>
 </section>
