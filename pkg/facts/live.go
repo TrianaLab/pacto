@@ -532,15 +532,13 @@ func keepsFirst(in Input, rows []Asked) []Asked {
 		read[svc] = true
 		stepKeeps(in, svc, keeps)
 	}
-	slices.SortStableFunc(rows, func(a, b Asked) int {
-		switch {
-		case keeps[a.Row] == keeps[b.Row]:
+	rank := func(a Asked) int {
+		if keeps[a.Row] {
 			return 0
-		case keeps[a.Row]:
-			return -1
 		}
 		return 1
-	})
+	}
+	slices.SortStableFunc(rows, func(a, b Asked) int { return rank(a) - rank(b) })
 	return rows
 }
 
