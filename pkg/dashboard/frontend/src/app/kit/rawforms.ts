@@ -27,7 +27,7 @@ export const RAW_FORMS: RawForm[] = [
   { name: 'workload key', re: /\b[a-z0-9-]+\/(?:Deployment|StatefulSet|DaemonSet|CronJob|Job|Pod|ReplicaSet)\/[a-z0-9]/, sample: 'Called by receipts and shop/Deployment/legacy-billing' },
   { name: 'schema message', re: /\bexpected (?:length|number|required property|value|string|array|object|boolean|integer)\b/, sample: 'reason: expected length >= 1' },
   { name: 'key placeholder', re: /\.<[a-z][A-Za-z]*>/, sample: 'Adapter fields go under extensions.<adapterKey>' },
-  { name: 'pacto command', re: /(?<![\w/.-])pacto (?:block|cluster|ci|delivery|fleet|publish|init|validate|login) [a-z]/, sample: 'not valid: pacto fleet get http-route, then plan again' },
+  { name: 'CLI command', re: /(?<![\w/.-])pacto (?:block|cluster|ci|delivery|fleet|publish|init|validate|login) [a-z]/, sample: 'not valid: pacto fleet get http-route, then plan again' },
 ];
 // rawFormIn: the first raw form s holds, or null; the post-processor's trigger and every detector's test
 export const rawFormIn = (s: string): RawForm | null => RAW_FORMS.find((f) => f.re.test(s)) ?? null;
