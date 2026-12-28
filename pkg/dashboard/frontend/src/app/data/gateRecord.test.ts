@@ -12,7 +12,7 @@ import { ui } from '../ui.svelte.ts';
 
 let apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { for (const a of apps) unmount(a); apps = []; document.body.innerHTML = ''; });
-const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+import { settle } from './facts.testkit.ts';
 const put = (C: any, props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(C, { target: d, props } as never)); return d; };
 // the strip's words beside its mark
 // the pill reads the short form (R18-43): the page's sentence with each gate-name list taken out; its title holds it whole

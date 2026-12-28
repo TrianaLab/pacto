@@ -67,7 +67,8 @@ const INBOX = { held: [
   { namespace: 'other', name: 'not-mine', service: 'billing', stage: 's', readOnly: true },
 ] } as unknown as DeliveryInbox;
 const route = (h: string): Route => { const [p, q = ''] = h.split('?'); return { path: p, seg: p.split('/').filter(Boolean), query: new URLSearchParams(q) }; };
-const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+import { factsIdle } from '../../data/facts.testkit.ts';
+const settle = async () => { await factsIdle(); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 describe('the Delivery data layer', () => {
   it('previews what a waiting change rests on first, and lists a frozen Stage as a held line and a held chip (delivery-11, delivery-13)', () => {
@@ -231,13 +232,13 @@ describe('the Delivery data layer', () => {
       setHeld(INBOX.held!);
       confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({ approval: 'approval-7f3a9c' })), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => null) } as never);
       vi.advanceTimersByTime(11000);
-      for (let i = 0; i < 5; i++) await Promise.resolve();
+      await settleFacts();
       expect(ui.toast).toMatch(/^Signed as .+\. The Audit log keeps the record\.$/);
       expect(ui.toast).not.toContain('approval-7f3a9c');
       // a change the server still holds after the approval says who it waits for (cold test 11 C1)
       confirmOf('approve:pay/payments-promote-2', { decide: vi.fn(async () => ({})), cancel: vi.fn(), undo: vi.fn(), read: vi.fn(async () => ({ operation: { status: { phase: 'Held', message: 'alice answered; the change still waits for platform' } } })) } as never);
       vi.advanceTimersByTime(11000);
-      for (let i = 0; i < 5; i++) await Promise.resolve();
+      await settleFacts();
       expect(ui.toast).toMatch(/The Audit log keeps the record\. alice answered; the change still waits for platform\.$/);
     } finally { vi.useRealTimers(); }
   });
@@ -603,7 +604,7 @@ describe('Delivery pages', () => {
       'delivery.moving': { total: 1, known: true, rows: ['ord/orders-promote-1'], unit: 'change' }, 'delivery.waiting': { total: 0, known: true, rows: [], unit: 'change' }, ladders: { total: 2, known: true, rows: ['dev → staging → prod', 'dev → data → prod'], unit: 'ladder' },
       'ladder.checks|||||dev → staging → prod/staging>prod': { total: 2, known: true, rows: [gr('readiness', 'clear'), gr('person', 'unknown')], unit: 'gate' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
-    await settle();
+    await settleFacts();
     expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);
     expect(document.querySelector('#mq-h')!.textContent).toMatch(/^To decide 1/);
     // each row links to its decision page, where Approve and Reject are (flow audit C2, D7)
@@ -783,7 +784,8 @@ describe('Delivery pages', () => {
     await settle();
     expect(document.querySelector('h1')!.textContent).toBe('payments-service 1.5.0 to prod');
     expect(document.querySelector('.ph-verdict, .verdict, [data-verdict]')?.textContent ?? document.body.textContent).toContain('1.5.0 waits for a person to approve it into prod.'); // the server's step sentence (STEP.next), the one the Stage page says (R11-03)
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['Gates for this change the same list appears in the confirm step', 'Where is it now?', 'After Approve']);
+    // the change summary (ChangeSum, the one Home and the confirm step draw) heads the page once it is read
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['What it brings to prod', 'Gates for this change the same list appears in the confirm step', 'Where is it now?', 'After Approve']);
     expect([...document.querySelectorAll('.ph [data-act]:not([data-del])')].map((b) => b.textContent)).toEqual(['Reject', 'Approve']);
     // machine strings (the operation's own words, the signer) sit under Details
     expect(document.querySelector('details.dec-det .dec-facts')!.textContent).toContain('Proposed by');

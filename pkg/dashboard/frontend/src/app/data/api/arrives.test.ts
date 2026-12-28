@@ -475,8 +475,7 @@ describe('the arrives-with routes (M10)', () => {
     const served: Record<string, [number, string]> = { 'cve.affected': [1, 'service'], 'cve.production': [1, 'service'], 'cve.vex': [1, 'service'], 'cve.owners': [1, 'owner'], 'cve.running': [1, 'service'] };
     api.facts.mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: served[key]?.[0] ?? 0, known: true, rows: [], unit: served[key]?.[1] ?? 'service', scope: {}, asOf: '' })) }));
     const app0 = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/vulnerabilities/CVE-1'), adv, gates: [{ into: 'prod', th: { severity: 'critical', maxScanAge: '168h' }, rule: '' }] } });
-    for (let i = 0; i < 5; i++) await Promise.resolve();
-    flushSync(); const v = document.body.innerHTML, vt = document.body.textContent ?? ''; unmount(app0); document.body.innerHTML = '';
+    await settleGated(); const v = document.body.innerHTML, vt = document.body.textContent ?? ''; unmount(app0); document.body.innerHTML = '';
     expect(v).toContain('1 service affected, 1 in production; 1 not affected (VEX)');
     // R15-fields: the gate strip renders the served verdict, its code and words (pkg/delivery VulnerabilityVerdict)
     expect(v).toMatch(/class="vg-b vg-fail" data-code="VulnerabilityBlocksPromotion"/);

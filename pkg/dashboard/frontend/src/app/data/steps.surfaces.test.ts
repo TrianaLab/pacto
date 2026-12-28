@@ -28,7 +28,8 @@ type Fx = {
 };
 const FX: Fx = JSON.parse(readFileSync('src/app/data/testdata/demo-steps.json', 'utf8'));
 
-const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+import { factsIdle } from './facts.testkit.ts';
+const settle = async () => { await factsIdle(); for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 let apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { for (const a of apps) unmount(a); apps = []; document.body.innerHTML = ''; att.input = null; vi.restoreAllMocks(); forget(); });
 const put = (C: any, props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(C, { target: d, props } as never)); return d; };

@@ -142,10 +142,12 @@ function flush() {
 // (key, the scope the server took it over, state and total), the served facts every surface is held to at the moment the
 // page read them (the demo's clock moves time-windowed facts between two reads)
 let inflight = 0;
+// factsBusy: a read is queued or on its way in this copy of the client (facts.testkit's factsIdle waits on it)
+export const factsBusy = () => inflight > 0 || queue.size > 0;
 { type Answer = { key: string; scope: unknown; state: string; total?: number; rows?: readonly unknown[] };
   type Said = { key: string; scope: unknown; total: number; text: string };
   const g = globalThis as { __pactoFactsHooks?: Set<{ busy: () => boolean; answers: () => Answer[]; said: () => Said[] }>; __pactoFactsBusy?: () => boolean; __pactoFactsAnswers?: () => Answer[]; __pactoFactsSaid?: () => Said[] };
-  (g.__pactoFactsHooks ??= new Set()).add({ busy: () => inflight > 0 || queue.size > 0, answers: () => Object.values(store).map((f) => ({ key: f.key, scope: f.scope ?? {}, state: f.state, total: f.state === 'known' ? f.total : undefined, rows: f.state === 'known' ? f.rows.slice(0, 1) : undefined })), said: () => [...saids.values()] });
+  (g.__pactoFactsHooks ??= new Set()).add({ busy: factsBusy, answers: () => Object.values(store).map((f) => ({ key: f.key, scope: f.scope ?? {}, state: f.state, total: f.state === 'known' ? f.total : undefined, rows: f.state === 'known' ? f.rows.slice(0, 1) : undefined })), said: () => [...saids.values()] });
   g.__pactoFactsBusy = () => [...g.__pactoFactsHooks!].some((h) => h.busy());
   g.__pactoFactsAnswers = () => [...g.__pactoFactsHooks!].flatMap((h) => h.answers());
   g.__pactoFactsSaid = () => [...g.__pactoFactsHooks!].flatMap((h) => h.said()); }
