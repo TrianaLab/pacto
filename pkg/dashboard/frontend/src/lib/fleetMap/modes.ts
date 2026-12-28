@@ -46,7 +46,9 @@ export function nodeEmphasis(n: MapNode, m: Mode): boolean {
   if (!m) return true;
   if (m.kind === 'problems') return isProblem(n.severity);
   if (m.kind === 'gaps') return !!n.match && m.gaps.has(n.match as GapKind);
-  if (m.kind === 'blast') return m.nodes.has(n.key);
+  // R17-21: a service with a problem keeps its mark in every mode: the blast of a highlighted item (lit on arrival) never
+  // leaves the failing services as grey dots under the group's ✕ ▲
+  if (m.kind === 'blast') return m.nodes.has(n.key) || isProblem(n.severity);
   if (m.kind === 'security') return !n.external && (!m.carriers || m.carriers.has(n.name));
   // An unjudged service (no completeness) is not complete, nor known to miss anything.
   const missing = n.missing ?? [];

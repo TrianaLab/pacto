@@ -327,3 +327,14 @@ func TestRetireDestroys(t *testing.T) {
 		t.Errorf("the retire plan carries what it deletes: %+v (%v)", p.Destroys, err)
 	}
 }
+
+// TestRetireDestroysWithoutRegistry: a removal named under no registry reads its planner's contract for what it deletes.
+func TestRetireDestroysWithoutRegistry(t *testing.T) {
+	decl := reviewService("", "{name: db, ref: \""+pgRef+"\", configuration: provisioning}")
+	none := func(context.Context, Kind, Ref) ([]Use, error) { return nil, nil }
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reviewRegistry(), Uses: none})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Action: ActionRetire, Version: "1.0.0"})
+	if len(p.Destroys) != 1 || p.Destroys[0].Offering != "postgresql" {
+		t.Fatalf("%+v %v", p.Destroys, err)
+	}
+}

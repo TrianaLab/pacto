@@ -798,6 +798,10 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 		}
 	}
 	planned.Destroys = p.Destroys
+	if removes(c) && c.Kind == KindService && len(planned.Destroys) == 0 && len(planned.Declarations) > 0 {
+		// a removal named under no registry reads no head: the contract its planner answers is the one it removes
+		planned.Destroys = k.destroysOf(ctx, declaredContract(planned), planFS(planned))
+	}
 	k.producerImpact(ctx, &planned)
 	k.consumersMoved(ctx, &planned)
 	k.adaptersFollow(ctx, &planned)

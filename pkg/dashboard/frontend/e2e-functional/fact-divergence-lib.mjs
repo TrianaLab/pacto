@@ -133,20 +133,24 @@ export const COLLECT = () => {
   const nexts = [...document.querySelectorAll('[data-dc-next], [data-cb-nextact], [data-cf-next]')].filter((a) => vis(a) && a.getAttribute('href')?.startsWith('#/')).map((a) => ({ href: a.getAttribute('href'), text: T(a).slice(0, 100), where: head(a) }));
   // rule 7 once: a sentence a page says twice (a notice, a restriction, a reason) and an action offered twice to the same place
   // (two buttons or links of one label and one address), outside a list of rows, where repeating is the list's job
+  // an open modal dialog or drawer is what the reader is in: its own repeats count, the page behind it is out of reach
+  const once = [...document.querySelectorAll('[role=dialog][aria-modal=true], dialog[open]')].find(vis) ?? root;
   const seenT = new Map(); const seenA = new Map(); const repeats = [];
-  for (const x of root.querySelectorAll('p, .callout, [role=status], [role=note], small, [data-act-why]')) {
+  for (const x of once.querySelectorAll('p, .callout, [role=status], [role=note], small, [data-act-why]')) {
     if (!vis(x) || x.closest('li, tr, [role=row], code, pre, .cm-editor, nav, #side') || x.querySelector('p, .callout')) continue;
     // its first sentence: the same fact said with another tail is still said twice
     const t = T(x); const k = t.split(/(?<=[.:;])\s/)[0].toLowerCase(); if (k.length < 30) continue; if (seenT.has(k)) { if (seenT.get(k) === 1) repeats.push({ kind: 'fact', text: t.slice(0, 120), where: head(x) }); seenT.set(k, 2); } else seenT.set(k, 1);
   }
-  for (const b of root.querySelectorAll('a[href].btn, button.btn, a.btn')) {
+  for (const b of once.querySelectorAll('a[href].btn, button.btn, a.btn')) {
     if (!vis(b) || b.closest('li, tr, [role=row], nav, #side, .pager')) continue;
     const k = ((b.getAttribute('aria-label') || T(b)) + '|' + (b.getAttribute('href') || b.dataset.mayAsk || '')).toLowerCase(); if (!T(b)) continue;
     if (seenA.has(k)) { if (seenA.get(k) === 1) repeats.push({ kind: 'action', text: (b.getAttribute('aria-label') || T(b)).slice(0, 80), where: head(b) }); seenA.set(k, 2); } else seenA.set(k, 1);
   }
   // identities (R17-20, RC38): every team a page names, as its link or entity names it, with the words it is drawn with
   const idents = [...root.querySelectorAll('a[href^="#/teams/"], [data-ent^="team:"]')].filter(vis).map((a) => ({ raw: a.dataset.ent?.slice(5) || decodeURIComponent((a.getAttribute('href') || '').slice(8).split(/[?#/]/)[0]), text: T(a).slice(0, 60), where: head(a) }));
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, stateWords, lenses, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
+  // rule 7: the groups a canvas draws, in its own words (data-groups: key, count shown, the served whole population, the words)
+  const canvasGroups = [...document.querySelectorAll('canvas[data-groups]')].filter((c) => !c.closest('[hidden]')).flatMap((c) => { try { return JSON.parse(c.dataset.groups || '[]'); } catch { return []; } });
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, stateWords, lenses, canvasGroups, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
 };
 
 // LANDED: what a next step's page offers once it settled (rule 7 landing), read in the page. focus: the focus the address
@@ -289,6 +293,12 @@ export function judge(pages, ctx = {}) {
       if (show === 'all') { if (o.team) add(6, route, f.key, `draws a team figure (${o.team}) on a page that shows every team`, `${f.comp} "${f.where}"`); continue; }
       if (o.team && !sameOwner(o.team, show)) { add(6, route, f.key, `draws the figure over ${o.team}, the page shows ${show}`, `${f.comp} "${f.where}"`); continue; }
       if (!o.team) { const s = served[f.key + '|' + JSON.stringify({ team: show })]; if (s?.noTeam) continue; add(6, route, f.key, `draws the unscoped figure ${f.n ?? f.text} on a page that shows ${show}${s?.known ? ` (the fact over ${show} is ${s.total})` : ''}`, `${f.comp} "${f.where}"`); }
+    }
+    // 7 (R17-01): a canvas group that shows part of its served population says it ("29 of 32 services shown"), and never more
+    for (const g of obs.canvasGroups || []) {
+      if (g.of == null) continue;
+      if (g.n > g.of) add(7, route, 'group:' + g.key, `draws ${g.n}, more than its whole ${g.of}`, 'canvas');
+      else if (g.n < g.of && !/\bof\b/.test(g.said || '')) add(7, route, 'group:' + g.key, `draws "${g.said}" for ${g.n} of ${g.of}, without saying it shows part`, 'canvas');
     }
     // 7 (R17-21): a lens banner states its count from a served fact, whatever the mode
     for (const l of obs.lenses || []) if (!l.fig) add(7, route, 'lens:' + l.lens, `the ${l.lens} lens banner states no count ("${l.text}")`, 'banner');

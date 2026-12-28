@@ -437,6 +437,16 @@ type embedBlocks map[string]*contract.Bundle
 
 func (g embedBlocks) Resolve(_ context.Context, r block.Ref) (block.Block, error) {
 	b := g[contract.OCIScheme+r.Repo+"@"+r.Digest]
+	if b == nil && r.Digest != "" {
+		// a pinned reference is its content: a contract that names the bundle under the registry it was published to
+		// (ghcr.io/trianalab/pacto/postgresql) reads the same bundle the demo fleet holds under its own (R17-08)
+		for ref, x := range g {
+			if strings.HasSuffix(ref, "@"+r.Digest) {
+				b = x
+				break
+			}
+		}
+	}
 	if b == nil {
 		return block.Block{}, fmt.Errorf("%w: no bundle %s in the demo fleet", block.ErrNotFound, r)
 	}

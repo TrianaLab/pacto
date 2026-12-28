@@ -324,6 +324,11 @@ func (k *Kernel) destroys(ctx context.Context, p Plan) []Destroyed {
 	if c == nil {
 		return nil
 	}
+	return k.destroysOf(ctx, c, fsys)
+}
+
+// destroysOf are the data stores contract c (with its files fsys) claims from stateful offerings, in contract order.
+func (k *Kernel) destroysOf(ctx context.Context, c *contract.Contract, fsys fstest.MapFS) []Destroyed {
 	refs, _ := validation.ResolveConfigRefs(ctx, c, fsys, validation.ConfigRefOptions{Resolver: kernelBundles{k}})
 	var out []Destroyed
 	for _, cfg := range c.Configurations {

@@ -111,6 +111,9 @@ export interface Scene {
   /** The environment picked: services not running there are grey context. */
   environment?: string;
   hoverGroup?: string | null;
+  /** R17-01 (rule 7): a group's whole population, served, when the page's Showing draws only part of it (a domain's services
+   *  under a team): its count then says "29 of 32 services shown", never 29 beside the domain page's 32. */
+  of?: Readonly<Record<string, number>>;
   /** The service under the pointer: its dependencies show at every level. */
   hoverNode?: string | null;
   /** Screen areas the HUD covers: no label is drawn there. */
@@ -716,7 +719,7 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   // the title in the map's own Plex Sans: Plex Mono's wider names left too many team bubbles untitled at the fit (home-18)
   const tf = `600 ${fs}px ${P.sans}`, cf = `400 ${cs}px ${P.sans}`;
   const n = groupCount(gr, s.lens);
-  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : plural(n, wordOf('mapGroup.unit', gr.kind));
+  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : s.of?.[gr.key] != null ? groupCountSaid(gr, n, s.of[gr.key]) : plural(n, wordOf('mapGroup.unit', gr.kind));
   const pct = gr.match.percent;
   const third = (special ? null : groupModeLine(gr, m)) ?? (special ? '' : pct == null ? 'no evidence' : `${pct}% match`);
   const title = gr.label;
@@ -753,7 +756,12 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
 }
 
 /** cold test 13 C10: a group caption says what its count counts ('payments · 30 services'); the external group's name says it. */
-export const captionText = (gr: Pick<MapGroup, 'label' | 'kind'>, n: number) => `${gr.label} · ${formatCount(n)}${gr.kind === 'external' ? '' : ` ${n === 1 ? wordOf('mapGroup.unit', gr.kind) : pluralOf(wordOf('mapGroup.unit', gr.kind))}`}`;
+export const captionText = (gr: Pick<MapGroup, 'label' | 'kind'>, n: number, of?: number) => `${gr.label} · ${groupCountSaid(gr, n, of)}`;
+/** groupCountSaid: a group's count in words, "29 of 32 services shown" when its served whole population (of) is larger */
+export const groupCountSaid = (gr: Pick<MapGroup, 'kind'>, n: number, of?: number): string => {
+  const unit = (k: number) => (gr.kind === 'external' ? '' : ` ${k === 1 ? wordOf('mapGroup.unit', gr.kind) : pluralOf(wordOf('mapGroup.unit', gr.kind))}`);
+  return of != null && of > n ? `${formatCount(n)} of ${formatCount(of)}${unit(of)} shown` : `${formatCount(n)}${unit(n)}`;
+};
 
 /** At the Services level a group keeps a caption over its rim: name, count and attention. */
 function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occupancy, halo: Halo) {
@@ -763,7 +771,7 @@ function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1:
   const tf = `600 ${MIN_FONT}px ${P.display}`, ef = `600 ${MIN_FONT}px ${P.sans}`;
   const err = gr.attention.errors, warn = gr.attention.warnings;
   const errTxt = err ? `${severityGlyph('error')} ${compact(err)}` : '', warnTxt = warn ? `${severityGlyph('warning')} ${compact(warn)}` : '';
-  const txt = captionText(gr, groupCount(gr, s.lens));
+  const txt = captionText(gr, groupCount(gr, s.lens), s.of?.[gr.key]);
   const w = textW(ctx, txt, tf);
   const we = (errTxt ? textW(ctx, errTxt, ef) + 10 : 0) + (warnTxt ? textW(ctx, warnTxt, ef) + 10 : 0);
   // over its rim, else (the HUD or a neighbour holds that room) under it

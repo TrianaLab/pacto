@@ -128,6 +128,8 @@ button.tile[aria-pressed="true"] { border-color: var(--c-accent); box-shadow: va
 /* R4-23: the picked chip of a pick group shows as picked (a team in Change owner, a lens): aria-current had no look */
 .chip[aria-current="true"] { border-color: var(--c-accent); background: var(--c-accent-bg); color: var(--c-text); font-weight: var(--weight-semibold); }
 .chip[aria-pressed="false"] { opacity: .75; text-decoration: line-through; }
+/* R17-21: a filter chip not picked is a choice, not a layer switched off: never struck through */
+.chip.filt[aria-pressed="false"] { opacity: 1; text-decoration: none; }
 .ln { display: inline-block; inline-size: 18px; block-size: 0; border-top: 2px solid; }
 .ln.solid { border-top-style: solid; } .ln.dash { border-top-style: dashed; } .ln.dot { border-top-style: dotted; border-top-width: 3px; }
 
