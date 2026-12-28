@@ -2284,6 +2284,9 @@
     "*": {
       "tone": "unknown"
     },
+    "accent": {
+      "tone": "ok"
+    },
     "err": {
       "tone": "breaking"
     },

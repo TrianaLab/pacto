@@ -735,7 +735,7 @@ func notRunResult(g SegmentGate, r StepGateResult, j gateJudgement) (string, str
 	o := j.op
 	switch {
 	case j.stage != "" && g.on != nil && !g.on[j.stage] && (g.Type != GateTypePerson || !j.asked):
-		return StepNotHere, "Not run here: this Stage does not run this check, so Pacto cannot tell"
+		return StepNotHere, "Not applicable: this Stage does not run this check"
 	case r.After && o != nil && o.Status.Outcome == delivery.Succeeded && o.Status.Verification == delivery.Verified:
 		return StepPass, "Verified after release"
 	case !j.judged:

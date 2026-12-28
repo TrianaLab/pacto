@@ -416,21 +416,38 @@
   function emptied(v) {
     if (Array.isArray(v)) { return []; }
     if (typeof v === "number") { return 0; }
-    // a share of nothing is unknown, never 0%: a percent, ratio or rate over no records reads null
-    if (v && typeof v === "object") { var o = {}; Object.keys(v).forEach(function (k) { o[k] = typeof v[k] === "number" && /percent|ratio|rate/i.test(k) ? null : emptied(v[k]); }); return o; }
+    // a share of nothing is unknown, never 0%: a percent, ratio or rate over no records reads null. Every source of an
+    // organization with nothing in it answered, so no answer is partial: its completeness is complete and no part hidden
+    if (v && typeof v === "object") {
+      var o = {};
+      Object.keys(v).forEach(function (k) {
+        var x = v[k];
+        o[k] = typeof x === "number" && /percent|ratio|rate/i.test(k) ? null : k === "completeness" && typeof x === "string" ? "complete" : typeof x === "boolean" && /^(partial|\w*Partial)$/.test(k) ? false : emptied(x);
+      });
+      return o;
+    }
     return v;
+  }
+  // an empty organization's facts are each answered, known as the server knows it, with nothing in it: zero rows and no
+  // value (emptied alone would empty the answer's facts list itself, and a fact the answer leaves out is unknown).
+  // R14-01 (RC85): who may act is the person's, not the fleet's: person.may and object.owner stay as the engine reads
+  // them, so an empty Home never reads Alice as view-only or loading forever
+  function emptiedFacts(v) {
+    if (!v || !Array.isArray(v.facts)) { return emptied(v); }
+    return Object.assign({}, v, { facts: v.facts.map(function (f) {
+      if (f.key === "person.may" || f.key === "object.owner") { return f; }
+      // the hub is the Pacto this organization runs on, there with nothing in it (pkg/dashboard facts_live lists it first)
+      var keep = f.key === "clusters.listed" && f.known && f.rows && f.rows.length ? f.rows.slice(0, 1) : [];
+      var o = Object.assign({}, f, { total: keep.length, rows: keep, more: false }); delete o.value; return o;
+    }) });
   }
   function partialed(v) {
     if (Array.isArray(v)) { return v.map(partialed); }
     if (v && typeof v === "object") { var o = {}; Object.keys(v).forEach(function (k) { o[k] = k === "completeness" && typeof v[k] === "string" ? "partial" : partialed(v[k]); }); return o; }
     return v;
   }
-  // R14-01 (RC85): who may act is the person's, not the fleet's: an empty organization still answers person.may and
-  // object.owner as the engine reads them, so an empty Home never reads Alice as view-only or loading forever
-  function whoMay(search) { var k = new URLSearchParams(search || "").get("keys"); return !!k && k.split(",").every(function (x) { return x === "person.may" || x === "object.owner"; }); }
-  function played(path, serve, method, search) {
+  function played(path, serve, method) {
     if (!playState || !statePath.test(path) || ((playState === "empty" || playState === "partial") && method !== "GET")) { return Promise.resolve(serve()); }
-    if (playState === "empty" && path === "/api/facts" && whoMay(search)) { return Promise.resolve(serve()); }
     if (playState === "error") { return Promise.reject(new TypeError("Failed to fetch")); }
     // ?state=partial answers every read as one some data sources did not answer: its completeness partial, so every
     // page says a missing row is unknown
@@ -443,7 +460,7 @@
     if (playState === "empty") {
       return Promise.resolve(serve()).then(function (res) {
         if (!res || !/json/.test(res.contentType || "application/json")) { return res; }
-        try { return Object.assign({}, res, { body: JSON.stringify(emptied(JSON.parse(res.body))) }); } catch (e) { return res; }
+        try { return Object.assign({}, res, { body: JSON.stringify((path === "/api/facts" ? emptiedFacts : emptied)(JSON.parse(res.body))) }); } catch (e) { return res; }
       });
     }
     var ms = Number(bootParam("delay")) || 15000;
@@ -496,7 +513,7 @@
       .then(function (body) {
         var b = body && body.length ? body : null;
         var keptId = known ? keptNow : keep(b);
-        return played(u.pathname, function () { return window.__pactoServe(method, u.pathname + u.search, b, headers); }, method, u.search).then(function (res) {
+        return played(u.pathname, function () { return window.__pactoServe(method, u.pathname + u.search, b, headers); }, method).then(function (res) {
           var hold = /^\/api\/holds\/([^/]+)$/.exec(u.pathname);
           if (hold && res) { settleHold(decodeURIComponent(hold[1]), method, res); return res; }
           if (write && res && res.status === 202 && headers["x-pacto-hold"]) {

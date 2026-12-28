@@ -190,3 +190,33 @@ describe('no page parses a fixture switch (RC23)', () => {
     expect(bad, 'read the fixture boot.js parsed (bootParam.ts fixture), never the address').toEqual([]);
   }, 120_000);
 });
+
+// settled means known (fact-divergence rule 3): the empty organization (?state=empty, boot.js played) answers every fact
+// the page asks for, known as the engine knows it, with zero rows: a fact the answer leaves out reads unknown
+// (fact.svelte.ts), so emptying the answer's facts list itself drew "unknown waiting for you" on an empty Home
+describe('the empty organization answers every fact, known and empty', () => {
+  it('keeps each fact of a facts answer, zero rows and no value; the person\'s own facts as the engine reads them and the hub as the one cluster', async () => {
+    const t = open('http://x/demo/?empty=1#/');
+    const may = { key: 'person.may', known: true, total: 1, rows: ['allowed=true'], unit: 'answer', scope: {} };
+    const engine = { facts: [{ key: 'services.declared', known: true, total: 7, rows: ['a', 'b'], more: true, value: 3, unit: 'service', scope: {} }, { key: 'metric.leadTime', known: false, total: 0, unit: 'hour', scope: {} }, may, { key: 'clusters.listed', known: true, total: 3, rows: ['hub', 'eu-1', 'edge'], unit: 'cluster', scope: {} }] };
+    Object.assign(t.win, {
+      __pactoReady: Promise.resolve(),
+      __pactoServe: () => ({ status: 200, contentType: 'application/json', body: JSON.stringify(engine) }),
+      Response: class { constructor(public body: string) {} },
+    });
+    const res = (await (t.win.fetch as (u: string) => Promise<{ body: string }>)('/api/facts?keys=services.declared,metric.leadTime,person.may,clusters.listed')) as { body: string };
+    expect(JSON.parse(res.body).facts).toEqual([
+      { key: 'services.declared', known: true, total: 0, rows: [], more: false, unit: 'service', scope: {} },
+      { key: 'metric.leadTime', known: false, total: 0, rows: [], more: false, unit: 'hour', scope: {} },
+      may,
+      { key: 'clusters.listed', known: true, total: 1, rows: ['hub'], more: false, unit: 'cluster', scope: {} },
+    ]);
+  });
+  it('answers every other read complete: each source of an empty organization answered, so nothing is partial', async () => {
+    const t = open('http://x/demo/?empty=1#/');
+    const engine = { completeness: 'partial', partial: true, envsPartial: true, items: [{ name: 'a' }], count: 3, percent: 40, nested: { completeness: 'partial', state: 'read' } };
+    Object.assign(t.win, { __pactoReady: Promise.resolve(), __pactoServe: () => ({ status: 200, contentType: 'application/json', body: JSON.stringify(engine) }), Response: class { constructor(public body: string) {} } });
+    const res = (await (t.win.fetch as (u: string) => Promise<{ body: string }>)('/api/fleet/map')) as { body: string };
+    expect(JSON.parse(res.body)).toEqual({ completeness: 'complete', partial: false, envsPartial: false, items: [], count: 0, percent: null, nested: { completeness: 'complete', state: 'read' } });
+  });
+});

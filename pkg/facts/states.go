@@ -324,7 +324,8 @@ var States = map[string]map[string]Meaning{
 	// a page tone and a step's tone as a drawing's four states (its tone field): anything unlisted is unknown, never ok
 	"tone.iso": {
 		"err": m("breaking", ""), "warn": m("attention", ""), "unknown": m("unknown", ""), "inferred": m("unknown", ""), "none": m("unknown", ""), "ok": m("ok", ""),
-		"reference": m("ok", ""), "run": m("ok", ""), "*": m("unknown", ""), "": m("unknown", ""),
+		// accent: a centre that claims no status of its own (a person, the fleet) draws as a reference does, never "?"
+		"reference": m("ok", ""), "run": m("ok", ""), "accent": m("ok", ""), "*": m("unknown", ""), "": m("unknown", ""),
 	},
 	"stepTone.iso": {"warn": m("attention", ""), "wait": m("attention", ""), "unknown": m("unknown", ""), "ok": m("ok", ""), "*": m("unknown", ""), "": m("unknown", "")},
 	// a finding's severity as the fleet map and a drill order and mark it: worst first, its glyph

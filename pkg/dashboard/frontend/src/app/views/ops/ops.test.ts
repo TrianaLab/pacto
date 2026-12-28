@@ -107,7 +107,7 @@ describe('Metrics', () => {
     app = mount(ViewMetrics, { target: document.body, props: { stats: null, cost: { sources: [] } as never, route: at('#/metrics?lens=cost') } });
     flushSync();
     const t = document.querySelector('#app, body')!.textContent!;
-    expect(document.querySelector('.empty b')?.textContent).toBe('Cost is unknown');
+    expect(document.querySelector('.empty b')?.textContent).toBe('No cost source');
     expect(t).not.toMatch(/[$€£]\s?\d|\d\s?(USD|EUR)|arrives with/);
     expect(document.querySelector('.kpis')).toBeNull();
   });

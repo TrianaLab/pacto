@@ -326,7 +326,8 @@ export function worksIn(o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>): string 
   if (o.envs.length) return o.envs.join(' · ') + (o.envsPartial ? '; elsewhere unknown' : '');
   return o.envsPartial ? 'unknown' : 'no environment yet';
 }
-export const worksInText = (o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>) => { const w = worksIn(o); return w === 'unknown' ? 'Where it works is unknown' : `Works in ${w}`; };
+// read and empty, though partial, is what Pacto sees (settled means known): only an unread environment list is unknown
+export const worksInText = (o: Pick<Off, 'bound' | 'envs' | 'envsPartial'>) => { const w = worksIn(o); return w !== 'unknown' ? `Works in ${w}` : o.envs ? 'Pacto sees it working in no environment yet' : 'Where it works is unknown'; };
 
 export function inferredOf(r: ProductEntityRef): Off {
   const f = r.inferredOffering;
