@@ -508,7 +508,7 @@ steps:
           timeout: 180s
           check:
             get: {kind: stage, name: invoices, namespace: appliers}
-            expect: {json: [{path: "{.status.applier.manager}/{.status.applier.state}/{.status.applier.owner}/{.status.applier.evidence}", equals: flux/Adopted/HelmRelease appliers/invoices/helm-controller labels}]}
+            expect: {json: [{path: "{.status.applier.manager}/{.status.applier.state}/{.status.applier.owner}/{.status.applier.evidence}", equals: flux/Adopted/HelmRelease invoices in namespace appliers/helm-controller labels}]}
             because: appliers/invoices adopts its HelmRelease
       - pass: the promoter detected helm-controller on invoices and adopted HelmRelease appliers/invoices; no value named it
   - name: appliers_chart_promote

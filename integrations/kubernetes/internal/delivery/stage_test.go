@@ -773,7 +773,7 @@ func TestStageReadyApplierConflict(t *testing.T) {
 	must(t, e.reconcileStage("payments-prod"))
 	st := e.getStage().Status
 	if r := conditionOf(st.Conditions, "Ready"); r == nil || r.Status != statusFalse || r.Reason != "ApplierConflict" ||
-		!strings.Contains(r.Message, "Argo CD Application prod/payments owns Deployment payments") {
+		!strings.Contains(r.Message, "Argo CD Application payments in namespace prod owns Deployment payments") {
 		t.Fatalf("conditions %+v", st.Conditions)
 	}
 	if st.Applier == nil || st.Applier.State != delivery.ApplierConflict || st.Applier.Manager != "argocd" {

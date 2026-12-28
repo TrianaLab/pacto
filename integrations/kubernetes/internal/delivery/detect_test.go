@@ -61,7 +61,7 @@ func TestDetectApplierArgo(t *testing.T) {
 	e := newEnv(t, argoDeployment("payments", 2, 2), pactoObj("payments", "payments", c1, "Compliant", 2))
 	st := e.detect(argoStage(dA))
 	wantApplier(t, st, delivery.ApplierAdopted, "argocd", "complete", "applies Deployment payments")
-	if st.Display != "Argo CD (Application prod/payments, tracking annotation)" || st.AsOf != "2026-10-20T10:00:00Z" || st.Since != st.AsOf {
+	if st.Display != "Argo CD (Application payments in namespace prod, tracking annotation)" || st.AsOf != "2026-10-20T10:00:00Z" || st.Since != st.AsOf {
 		t.Fatalf("display and times: %+v", st)
 	}
 	// The same workload under a Flux Stage is another manager's.
@@ -76,20 +76,20 @@ func TestDetectApplierFluxKustomization(t *testing.T) {
 		kustomization("payments", "payments", "True", "", "", ""))
 	st := e.detect(stageObj(dA))
 	wantApplier(t, st, delivery.ApplierAdopted, "flux", "complete", "applies Deployment payments")
-	if st.Owner != "Kustomization prod/payments" {
+	if st.Owner != "Kustomization payments in namespace prod" {
 		t.Fatalf("owner: %+v", st)
 	}
 	e.st.Cluster.NoFlux = true
-	wantApplier(t, e.detect(stageObj(dA)), delivery.ApplierUnknown, "flux", "partial", "Kustomization prod/payments")
+	wantApplier(t, e.detect(stageObj(dA)), delivery.ApplierUnknown, "flux", "partial", "Kustomization payments in namespace prod")
 	e.st.Cluster.NoFlux = false
 	e.fails["get/Kustomization"] = true
-	wantApplier(t, e.detect(stageObj(dA)), delivery.ApplierUnknown, "flux", "partial", "Kustomization prod/payments")
+	wantApplier(t, e.detect(stageObj(dA)), delivery.ApplierUnknown, "flux", "partial", "Kustomization payments in namespace prod")
 	e.fails["get/Kustomization"] = false
 	// A Kustomization whose sourceRef does not decode is unread too.
 	bad := kustomization("payments", "payments", "True", "", "", "")
 	must(t, unstructured.SetNestedField(bad.Object, "payments", "spec", "sourceRef"))
 	odd := newEnv(t, deployment("payments", 2, 2), pactoObj("payments", "payments", c1, "Compliant", 2), bad)
-	wantApplier(t, odd.detect(stageObj(dA)), delivery.ApplierUnknown, "flux", "partial", "Kustomization prod/payments")
+	wantApplier(t, odd.detect(stageObj(dA)), delivery.ApplierUnknown, "flux", "partial", "Kustomization payments in namespace prod")
 	// A pointer decision rests on the Kustomization's sourceRef, so it is
 	// read live, never through the cache, which can lag a repoint.
 	e.st.Cluster.Cache = interceptor.NewClient(e.c, interceptor.Funcs{List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
@@ -117,7 +117,7 @@ func TestDetectApplierForeignKustomizationLeaksNothing(t *testing.T) {
 	elsewhere := newEnv(t, deployment("payments", 2, 2), pactoObj("payments", "payments", c1, "Compliant", 2), foreign("billing-prod"))
 	elsewhere.relabel(label)
 	a, b := missing.detect(stageObj(dA)), elsewhere.detect(stageObj(dA))
-	wantApplier(t, a, delivery.ApplierUnknown, "flux", "complete", "Pacto cannot confirm that Kustomization team-b/billing")
+	wantApplier(t, a, delivery.ApplierUnknown, "flux", "complete", "Pacto cannot confirm that Kustomization billing in namespace team-b")
 	if !delivery.SameApplier(&a, &b) || strings.Contains(b.Message, "billing-prod") {
 		t.Fatalf("a missing and a foreign Kustomization must read the same:\n%+v\n%+v", a, b)
 	}
@@ -300,7 +300,7 @@ func TestPlanOnDetectsFresh(t *testing.T) {
 	op := opObj("p1", delivery.TypePromote, dA, dB, bot)
 	op.Status.ActorClass = delivery.ClassAgent
 	p, err := e.op.plan(context.Background(), op, e.getStage())
-	if err != nil || p.Predicted != delivery.PredictRejected || !strings.HasPrefix(planRefusal(p), "ApplierConflict: Argo CD Application prod/payments owns Deployment payments") {
+	if err != nil || p.Predicted != delivery.PredictRejected || !strings.HasPrefix(planRefusal(p), "ApplierConflict: Argo CD Application payments in namespace prod owns Deployment payments") {
 		t.Fatalf("want Rejected on the fresh detection: %v %q %+v", err, planRefusal(p), p)
 	}
 }

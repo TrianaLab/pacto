@@ -1661,7 +1661,7 @@ YAML
   # The Application lives in the Stage namespace (apps in any namespace), so
   # its tracking id names prod_payments and the Stage adopts it.
   us_adopted() { [ "$(us kubectl -n prod get stage payments -o jsonpath='{.status.applier.manager}/{.status.applier.state}/{.status.applier.owner}/{.status.applier.evidence}')" = \
-    "argocd/Adopted/Application prod/payments/tracking annotation" ]; }
+    "argocd/Adopted/Application payments in namespace prod/tracking annotation" ]; }
   eventually 30 us_adopted || fail "prod-us did not adopt Application prod/payments: $(us kubectl -n prod get stage payments -o jsonpath='{.status.applier}')"
   pass "prod-us adopted Application prod/payments as the Stage's applier from its tracking annotation"
 }
