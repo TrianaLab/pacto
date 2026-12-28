@@ -24,7 +24,7 @@ func TestShellWordsReadsShellQuote(t *testing.T) {
 // MCP; an oci:// reference fills only <ref>, and no block keeps r.
 func TestForBlockFillsTheCallsBlock(t *testing.T) {
 	r := &Refusal{CLI: "pacto block get <ref> --detail input_schema; pacto block publish service/<service>", MCP: `pacto_block_get {"ref":"<ref>"}`}
-	r.ForBlock("service/pay")
+	r = r.ForBlock("service/pay")
 	if r.CLI != "pacto block get service/pay --detail input_schema; pacto block publish service/pay" || r.MCP != `pacto_block_get {"ref":"service/pay"}` {
 		t.Errorf("%q %q", r.CLI, r.MCP)
 	}

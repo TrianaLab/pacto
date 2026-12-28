@@ -221,7 +221,7 @@ func forTool(r *refusal.Refusal, tool string, args map[string]any) *refusal.Refu
 			data, _ := json.Marshal(call) //nolint:errchkjson // decoded JSON always re-encodes
 			c.MCP += " " + string(data)
 		}
-	} else if strings.Contains(c.MCP, "the same tool") {
+	} else {
 		c.MCP = strings.Replace(c.MCP, "the same tool", tool, 1) // a person's step may offer the call second (ExportClusterUnreachable)
 	}
 	return &c

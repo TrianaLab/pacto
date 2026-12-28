@@ -187,8 +187,5 @@ func mappingWords(c delivery.ClusterJoinState) string {
 
 // ruleCount is "1 rule" or "n rules".
 func ruleCount(n int) string {
-	if n == 1 {
-		return "1 rule"
-	}
-	return fmt.Sprintf("%s", words.Count(n, "rule", "rules"))
+	return words.Count(n, "rule", "rules")
 }
