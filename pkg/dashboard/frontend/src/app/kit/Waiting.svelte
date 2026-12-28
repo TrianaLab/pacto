@@ -13,6 +13,9 @@
     if (l.done) return 'Pacto is downloaded, starting it';
     return l.total ? `${Math.min(99, Math.floor((l.got / l.total) * 100))}% downloaded` : 'downloading Pacto';
   }
+  // said: the line a progress follows, without its trailing ellipsis (R16-12): "Loading this page (40% downloaded)", never
+  // "Loading this page… (40% downloaded)". The progress is said once, on this line; the late notice never repeats it.
+  export const said = (say: string) => say.replace(/\s*…$/, '');
   // booting: the browser demo still starts its engine (boot.js: __pactoReady, then __pactoServe)
   export const booting = () => { const w = window as W; return !!w.__pactoReady && typeof w.__pactoServe !== 'function'; };
   // grown: the large fleet the demo was opened with (boot.js parsed it: bootParam.ts fixture)
@@ -53,9 +56,9 @@
 </script>
 
 <div class="waiting" data-waiting {...rest}>
-  <p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> {say}{#if load}{' '}<span class="more" data-waiting-load>({load})</span>{/if}{#if secs >= 2}{' '}<span class="more" aria-hidden="true" data-waiting-secs>{secs} s</span>{/if}</p>
+  <p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> {load ? said(say) : say}{#if load}{' '}<span class="more" data-waiting-load>({load})</span>{/if}{#if secs >= 2}{' '}<span class="more" aria-hidden="true" data-waiting-secs>{secs} s</span>{/if}</p>
   {#if late && one}
-    <p class="callout warn" role="alert" data-waiting-late>This is taking longer than usual. Pacto is still waiting for {waitingFor()}{#if load}: {load}{/if}.
+    <p class="callout warn" role="alert" data-waiting-late>This is taking longer than usual. Pacto is still waiting for {waitingFor()}.
       <button type="button" class="btn sm" onclick={again} data-waiting-retry>Try again</button>
       {#if grown()}<a class="btn sm" href={usualHref()} data-waiting-out>Open the usual fleet</a>{:else if location.hash.split('?')[0] !== '#/'}<a class="btn sm" href="#/" data-waiting-out>Go to Home</a>{/if}
     </p>

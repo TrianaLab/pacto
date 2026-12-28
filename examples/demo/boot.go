@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"runtime/debug"
 	"time"
 
 	"sync/atomic"
@@ -28,6 +29,26 @@ var version = "dev"
 // the boot's garbage never outgrows the tab (R13-12). TestScaleBootMemory
 // holds the scale fixture's boot to it.
 const engineMemoryLimit = 1 << 30
+
+// holdGC holds the garbage collector for the story's boot and returns what settles it for the engine's life. The
+// story's boot allocates about 280 MB for a 9 MB live heap, and wasm collects on the one thread the boot runs on: the
+// collector waits until the build is done (or the heap reaches 128 MiB). A grown fleet (story false) keeps the
+// collector, under engineMemoryLimit: its live heap outgrows the story's limit, and its garbage, collected late,
+// outgrew the tab's memory (R13-12). After the boot every engine keeps engineMemoryLimit (R16-12, RC23): the default
+// collector lets a heap grow to twice what it keeps, and a grown fleet keeps enough that twice it, in the 32-bit
+// engine's 4 GiB, stopped the tab on Metrics after Audit at x1000.
+func holdGC(story bool) (settle func()) {
+	if !story {
+		debug.SetMemoryLimit(engineMemoryLimit)
+		return func() {}
+	}
+	gcPercent := debug.SetGCPercent(-1)
+	debug.SetMemoryLimit(128 << 20)
+	return func() {
+		debug.SetGCPercent(gcPercent)
+		debug.SetMemoryLimit(engineMemoryLimit)
+	}
+}
 
 // bootInput is what the tab's boot reads: the embedded bundles, the address's
 // switches (engine.js hands them over) and how the engine reaches the page. The

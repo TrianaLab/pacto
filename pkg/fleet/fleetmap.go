@@ -729,7 +729,15 @@ func (b *mapBuild) attention() {
 		}
 	}
 	for k, g := range b.groups {
-		g.g.Attention.Errors, g.g.Attention.Warnings = len(ServicesAtWorst(per[k], severityError)), len(ServicesAtWorst(per[k], severityWarning))
+		// one worst severity per service of the group, counted at both marks (R16-12: two passes copied every item twice)
+		for _, w := range WorstSeverity(per[k]) {
+			switch w {
+			case severityError:
+				g.g.Attention.Errors++
+			case severityWarning:
+				g.g.Attention.Warnings++
+			}
+		}
 		g.g.Attention.Worst = worstCategories(g.cats, g.sev)
 	}
 }

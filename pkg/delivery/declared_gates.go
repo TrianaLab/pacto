@@ -58,7 +58,7 @@ func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 		p.Verdicts = append(p.Verdicts, v)
 		switch {
 		case v.Citation["code"] == string(refusal.ErrorBudgetLow):
-			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve "+short(p.To)+"?")
+			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve "+RevisionWord(p)+"?")
 		case v.Result != Unknown:
 		case v.Citation["window"] == "closed":
 			p.Conflicts = append(p.Conflicts, conflictWindowClosed+g.Name+": "+v.Message)
@@ -67,7 +67,7 @@ func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 		case v.Citation["code"] == string(refusal.WaveFailed):
 			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve the next wave of "+short(p.To)+"?")
 		case gateType(g) == "approval":
-			holdFor(p, Approve, "the gate "+g.Name+" "+v.Message, "The gate "+g.Name+" "+v.Message+". Approve "+short(p.To)+"?")
+			holdFor(p, Approve, "the gate "+g.Name+" "+v.Message, "The gate "+g.Name+" "+v.Message+". Approve "+RevisionWord(p)+"?")
 			for _, a := range stringList(g.Values["approvers"]) {
 				if !slices.Contains(p.Floor.Owners, a) {
 					p.Floor.Owners = append(p.Floor.Owners, a)

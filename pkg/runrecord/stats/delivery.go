@@ -102,9 +102,9 @@ func isVerificationFailed(r runrecord.Record) bool {
 // alphabetically: each count is the records Behind lists for its metric in
 // that environment (behindMetrics: one definition per metric, so a rate and
 // its drill are one list), lead times joined against history.
-func environmentMetrics(entries []Entry, history historyIndex) []EnvironmentMetrics {
+func environmentMetrics(entries []*Entry, history historyIndex) []EnvironmentMetrics {
 	ops := operations(entries)
-	per, source := map[string][]Entry{}, map[string]string{}
+	per, source := map[string][]*Entry{}, map[string]string{}
 	for _, e := range ops {
 		env, src, _ := environmentOf(e.Record)
 		per[env] = append(per[env], e)
@@ -113,7 +113,7 @@ func environmentMetrics(entries []Entry, history historyIndex) []EnvironmentMetr
 		}
 	}
 	failures := map[string]int{}
-	for _, e := range behindMetrics["changeFailures"](ops, nil) { // across environments: a rollback undoes its own Stage's promote
+	for _, e := range changeFailureRecords(ops) { // across environments: a rollback undoes its own Stage's promote
 		env, _, _ := environmentOf(e.Record)
 		failures[env]++
 	}
@@ -121,7 +121,6 @@ func environmentMetrics(entries []Entry, history historyIndex) []EnvironmentMetr
 	var out []EnvironmentMetrics
 	for _, env := range slices.SortedFunc(maps.Keys(per), fleet.NaturalCompare) {
 		es := per[env]
-		n := func(metric string) int { return len(behindMetrics[metric](es, nil)) }
 		where := func(keep func(runrecord.Record) bool) int {
 			c := 0
 			for _, e := range es {
@@ -131,6 +130,7 @@ func environmentMetrics(entries []Entry, history historyIndex) []EnvironmentMetr
 			}
 			return c
 		}
+		n := func(metric string) int { return where(operationMetrics[metric]) } // es are operations already
 		promotes := n("promotions")
 		succeeded := where(func(r runrecord.Record) bool { return r.Type == opPromote && r.Outcome == string(delivery.Succeeded) })
 		judged := where(func(r runrecord.Record) bool {
@@ -167,7 +167,7 @@ type leadSample struct {
 // digest to its Stage, and a publish rerun never moves the start. A promotion
 // that joins nothing, or would lead by a negative or unparsable time, is
 // unjoined. This is the only D7-specific function.
-func leadDurations(ops []Entry, history historyIndex) map[string]*leadSample {
+func leadDurations(ops []*Entry, history historyIndex) map[string]*leadSample {
 	byEnv := map[string]*leadSample{}
 	for _, j := range joinPromotes(ops, history) {
 		env, _, ok := environmentOf(j.op.Record)
@@ -196,7 +196,7 @@ func leadTimeOf(a leadSample) LeadTime {
 }
 
 // leadTimes is the lead time per environment.
-func leadTimes(ops []Entry, history historyIndex) map[string]LeadTime {
+func leadTimes(ops []*Entry, history historyIndex) map[string]LeadTime {
 	out := map[string]LeadTime{}
 	for env, a := range leadDurations(ops, history) {
 		out[env] = leadTimeOf(*a)
@@ -234,7 +234,7 @@ func (p *Prepared) LeadTimesIn(q Query, groups map[string][]string) map[string]L
 // promoteJoin is a first promotion and the publish record it joined; pub is
 // nil when it joined none.
 type promoteJoin struct {
-	op   Entry
+	op   *Entry
 	pub  *Entry
 	lead int64
 }
@@ -247,16 +247,17 @@ type historyIndex struct {
 	first map[string]string
 }
 
-func indexHistory(history []Entry) historyIndex {
+func indexHistory(history []*Entry) historyIndex {
 	return historyIndex{pub: publishIndex(history), first: firstPromotes(history)}
 }
 
 // joinPromotes is the first promotions among ops, each joined to its publish
 // in history: the one join leadTimes and Behind share.
-func joinPromotes(ops []Entry, history historyIndex) []promoteJoin {
+func joinPromotes(ops []*Entry, history historyIndex) []promoteJoin {
 	pub, first := history.pub, history.first
 	var out []promoteJoin
-	for _, e := range ops {
+	for i := range ops {
+		e := ops[i]
 		key, ok := promoteKey(e.Record)
 		if !ok || key != "" && first[key] != e.Record.ID {
 			continue
@@ -270,7 +271,7 @@ func joinPromotes(ops []Entry, history historyIndex) []promoteJoin {
 
 // publishIndex is the earliest publish record per service and digest: the
 // publish that produced the digest, not a rerun that found it already pushed.
-func publishIndex(history []Entry) map[string]*Entry {
+func publishIndex(history []*Entry) map[string]*Entry {
 	pub := map[string]*Entry{}
 	for i := range history {
 		r := history[i].Record
@@ -280,7 +281,7 @@ func publishIndex(history []Entry) map[string]*Entry {
 		for kind, d := range map[string]string{"deploy": r.DeployDigest, "bundle": r.BundleDigest} {
 			k := r.Service + "|" + kind + "|" + d
 			if p, ok := pub[k]; d != "" && (!ok || r.RecordedAt.Before(p.Record.RecordedAt)) {
-				pub[k] = &history[i]
+				pub[k] = history[i]
 			}
 		}
 	}
@@ -307,7 +308,7 @@ func promoteKey(r runrecord.Record) (string, bool) {
 
 // firstPromotes is the record id of the earliest Succeeded and Verified
 // promote per Stage and digest.
-func firstPromotes(history []Entry) map[string]string {
+func firstPromotes(history []*Entry) map[string]string {
 	first, at := map[string]string{}, map[string]time.Time{}
 	for _, e := range history {
 		key, ok := promoteKey(e.Record)

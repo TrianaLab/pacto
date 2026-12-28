@@ -21,7 +21,7 @@ describe('Code and Review show one contract (R4-06)', () => {
     const code = plannedCode('payout-notify', [{ c, plan: { declarations: decl, files: { 'pacto.yaml': decl, 'interfaces/api.yaml': 'openapi: "3.0.0"\n' } } }] as never)!;
     expect(code.files.map((f) => f.name)).toEqual(['01-service-payout-notify.yaml', 'payout-notify/interfaces/api.yaml']);
     expect(code.files.every((f) => /service payout-notify from the golden path http-service/.test(f.kind))).toBe(true);
-    for (const line of [code.cmd, code.mcp]) expect(line.split('\n')[0]).toBe('# plan 1: kind golden-path creates a new service payout-notify from the golden path http-service, not a golden path');
+    for (const line of [code.cmd, code.mcp]) expect(line.split('\n')[0]).toBe('# plan 1 creates the service payout-notify from the golden path http-service');
     expect(objectOf(c)).toMatchObject({ kind: 'service', origin: 'http-service' });
     expect(objectOf({ kind: 'golden-path', name: 'web' }), 'a golden path of its own stays one').toMatchObject({ kind: 'golden-path', origin: '' });
   });

@@ -202,9 +202,13 @@ func (sc Scope) otherCluster(r runrecord.Record) bool {
 // other holds only the other-cluster operation records of services the
 // caller can see, for the caller to count those the query asks about; one of
 // a service it cannot place only sets outside.
-func visibleEntries(entries []Entry, skipped map[string]Skipped, service string, sc Scope) (visible []Entry, visibleSkipped Skipped, outside, coverage bool, other []Entry) {
-	anchors := map[string]bool{}
-	for _, e := range entries {
+func visibleEntries(entries []Entry, skipped map[string]Skipped, service string, sc Scope) (visible []*Entry, visibleSkipped Skipped, outside, coverage bool, other []*Entry) {
+	// visible points into entries, never copies them (R16-12, RC23): every cut, group and metric after it copies a
+	// pointer per record, where a copy of each record per ask was most of what an x1000 Metrics read allocated.
+	services := map[string]bool{}
+	visible = make([]*Entry, 0, len(entries))
+	for i := range entries {
+		e := &entries[i]
 		r := e.Record
 		switch {
 		case sc.NoDelivery != "" && r.Kind == runrecord.KindOperation:
@@ -224,8 +228,12 @@ func visibleEntries(entries []Entry, skipped map[string]Skipped, service string,
 			outside = true
 		default:
 			visible = append(visible, e)
-			anchors[runrecord.AnchorTag(r.Service)] = true
+			services[r.Service] = true
 		}
+	}
+	anchors := make(map[string]bool, len(services))
+	for name := range services {
+		anchors[runrecord.AnchorTag(name)] = true
 	}
 	visibleSkipped, skippedOutside := skippedIn(anchors, skipped, service, sc)
 	return visible, visibleSkipped, outside || skippedOutside, coverage, other
@@ -252,7 +260,7 @@ func skippedIn(anchors map[string]bool, skipped map[string]Skipped, service stri
 
 // truncatedService names the service whose listing was cut, when a visible
 // entry was listed under that anchor; otherwise nothing.
-func truncatedService(anchor string, visible []Entry) string {
+func truncatedService(anchor string, visible []*Entry) string {
 	for _, e := range visible {
 		if anchor != "" && runrecord.AnchorTag(e.Record.Service) == anchor {
 			return e.Record.Service
@@ -293,11 +301,11 @@ func groupKey(r runrecord.Record, by string, sc Scope) (key, label string) {
 
 // groups runs the metrics per group, alphabetical, with the groups no value
 // names last.
-func groups(entries []Entry, publishes historyIndex, by string, sc Scope) []Group {
+func groups(entries []*Entry, publishes historyIndex, by string, sc Scope) []Group {
 	if by == "" {
 		return nil
 	}
-	labels, members := map[string]string{}, map[string][]Entry{}
+	labels, members := map[string]string{}, map[string][]*Entry{}
 	for _, e := range entries {
 		k, l := groupKey(e.Record, by, sc)
 		labels[k], members[k] = l, append(members[k], e)

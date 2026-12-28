@@ -188,9 +188,12 @@ func checkNextStepsRun(t *testing.T, registry string, cs *mcpsdk.ClientSession) 
 		if text, _ := mcpCall(t, cs, "pacto_block_plan", mcpArgs); !strings.Contains(text, string(r.Code)) || !strings.Contains(text, r.CLI) {
 			t.Errorf("%s: the CLI refuses %s with %q, MCP answers:\n%s", name, r.Code, r.CLI, text)
 		}
-		out.Reset()
-		if err := pacto(t.Context(), &out, testutil.ShellWords(strings.TrimPrefix(r.CLI, "pacto "))...); err != nil {
-			t.Errorf("%s: the next step %q does not run as written: %v\n%s", name, r.CLI, err, out.String())
+		// the next step is the missing block's own plan (unified audit
+		// R16-13): it runs as written and plans or refuses with its own next
+		// step, never the ladder's refusal again (checkEveryNextConverges
+		// walks the rest)
+		if out, again := runLine(t, r.CLI); again != nil && (again.Code == "error" || again.Code == r.Code && again.Path == r.Path || again.CLI == "") {
+			t.Errorf("%s: the next step %q does not move on: %+v\n%s", name, r.CLI, again, out)
 		}
 	}
 }

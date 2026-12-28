@@ -264,7 +264,15 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	}
 	edit, err := a.edit()
 	if !valuesFillHere(edit, start, c.Kind) {
-		return c, refusal.New(refusal.ArgumentInvalid, "--values", "values fill a block: name it with --block, or start from a golden path or plan a producer; the other starts read theirs from the cluster or the ref")
+		// the caller's own call with the block the values fill, which only
+		// the person names (unified audit R16-13): never the flag it passed
+		// asked for again
+		again := c
+		e := *edit
+		e.Block = &block.Ref{Repo: refusal.AskPerson}
+		again.Edit = &e
+		call := block.CallOf(again, nil)
+		return c, refusal.New(refusal.ArgumentInvalid, "--block", "values fill a block: name it with --block, or start from a golden path or plan a producer; the other starts read theirs from the cluster or the ref").Corrects(call.CLI, call.MCP)
 	}
 	c.Edit = edit
 	err = cmp.Or(err, a.paths(&c))
@@ -460,7 +468,12 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 	req.Fleet = registryFleet(cmd.Context(), svc, c, req.Registry)
 	bc, err := blockCallerFor(cmd.Context(), svc, req, c, a.runTrust, cmd.ErrOrStderr())
 	if err == nil && c.Kind == block.KindAdoption {
-		bc.Delivery, _, err = deliveryClient(cmd, d)
+		if bc.Delivery, _, err = deliveryClient(cmd, d); err != nil {
+			// an adoption reads the cluster, so with no context reaching one
+			// it is refused with the step that fixes it, never a bare error
+			// (unified audit R16-13)
+			err = refusal.New(refusal.ClusterUnreachable, "kubeconfig", "an adoption reads the cluster, and no kubeconfig context reaches one").WithCause(err).WithCLI(ClusterContextNext)
+		}
 	}
 	if err != nil {
 		return bc, err
@@ -825,6 +838,18 @@ func explainBlock(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, 
 // one, ending with the publish step.
 func printBlockPlan(cmd *cobra.Command, v *viper.Viper, output string, p block.Plan, seen *app.BlockSeen, n refusal.Next, err error) error {
 	w := cmd.OutOrStdout()
+	// every next step the plan prints is built from the caller's call
+	// (unified audit R16-13): its refusals', its notes' and its error's
+	p.Refusals, p.Notes = slices.Clone(p.Refusals), slices.Clone(p.Notes)
+	for i := range p.Refusals {
+		forCaller(cmd, &p.Refusals[i])
+	}
+	for i := range p.Notes {
+		noteForCaller(cmd, &p.Notes[i])
+	}
+	if r, ok := refusal.As(err); ok {
+		forCaller(cmd, r)
+	}
 	switch {
 	case blockJSON(v, output):
 		view := app.BlockPlanView(p, seen)

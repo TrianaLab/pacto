@@ -298,8 +298,13 @@ func deref(p *string) string {
 // write on a server with modes m that answered out.
 func writesSummary(m Modes, out capabilitiesAnswer, unreachable string) string {
 	var may []string
-	if localWrites(m) && out.Registry != nil && unreachable == "" {
+	switch {
+	case localWrites(m) && out.Registry != nil && unreachable == "":
 		may = append(may, "block drafts a person accepts")
+	case localWrites(m) && out.Registry == nil:
+		// no registry of its own is no "write nothing" (unified audit
+		// R16-13): writes stays false until a call names one
+		may = append(may, "block drafts a person accepts, once a call names the registry they go to")
 	}
 	if m.publish {
 		may = append(may, "contract versions with pacto_publish")
@@ -316,7 +321,7 @@ func writesSummary(m Modes, out capabilitiesAnswer, unreachable string) string {
 		s += "; block plans and drafts need the registry " + *out.Registry + ", which did not answer, so ask the person to check its address and credentials"
 	}
 	if localWrites(m) && out.Registry == nil {
-		s += "; block plans and drafts need a registry and this server knows no registry, so pass registry on each pacto_block_plan, pacto_block_list and pacto_block_get call (pacto_block_publish takes none)"
+		s += "; this server knows no registry, so pass registry on each pacto_block_plan, pacto_block_list and pacto_block_get call (pacto_block_publish takes none)"
 	}
 	return s + "."
 }

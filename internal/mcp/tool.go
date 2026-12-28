@@ -151,7 +151,7 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 			// schema's enum: CallFailed, the code at the start of its message.
 			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
 		case ok:
-			return refusalResult(forward(sameCall(forTool(pathed(r, t.Name), t.Name), t, callArgs(req)), t.Name, callArgs(req)), nil), nil, nil
+			return refusalResult(forward(sameCall(forTool(pathed(r, t.Name), t.Name, callArgs(req)), t, callArgs(req)), t.Name, callArgs(req)), nil), nil, nil
 		case apierrors.IsNotFound(err):
 			// A definite answer: nothing was written, and the next step
 			// lists what may be named.
@@ -204,16 +204,44 @@ func structuredOf(text string) any {
 // One with no path is about the call, so its path is the tool (as failed).
 func asRefusal(err error) (*refusal.Refusal, bool) { return refusal.Of(err) }
 
-// forTool is r with its MCP next step naming tool where the catalog says
-// "the same tool" (an argument or cursor refusal), so the agent reads the
-// call to make, never a placeholder. r itself is left as it is.
-func forTool(r *refusal.Refusal, tool string) *refusal.Refusal {
-	if !strings.Contains(r.MCP, "the same tool") {
-		return r
-	}
+// forTool is r with its MCP next step built from the call the agent made
+// (unified audit R16-13, RC18): the placeholders that stand for the block
+// the call named are filled (refusal.ForBlock); where the catalog's step
+// is the call less an argument (sameToolWithout) it is that call, or the
+// bare tool when the call holds none to drop, never prose after it; any
+// other "the same tool" names the tool. r is left as it is.
+func forTool(r *refusal.Refusal, tool string, args map[string]any) *refusal.Refusal {
 	c := *r
-	c.MCP = strings.Replace(r.MCP, "the same tool", tool, 1) // a person's step may offer the call second (ExportClusterUnreachable)
+	_ = c.ForBlock(blockOf(args))
+	if drop, ok := sameToolWithout[c.MCP]; ok {
+		call := maps.Clone(args)
+		delete(call, cmp.Or(drop, argOf(r.Path)))
+		c.MCP = tool // the call with nothing to drop is the tool, called again once the argument is fixed
+		if len(call) < len(args) {
+			data, _ := json.Marshal(call) //nolint:errchkjson // decoded JSON always re-encodes
+			c.MCP += " " + string(data)
+		}
+	} else if strings.Contains(c.MCP, "the same tool") {
+		c.MCP = strings.Replace(c.MCP, "the same tool", tool, 1) // a person's step may offer the call second (ExportClusterUnreachable)
+	}
 	return &c
+}
+
+// sameToolWithout are the catalog steps that are the call itself less one
+// argument: the cursor, or ("") the argument the refusal names.
+var sameToolWithout = map[string]string{"the same tool with a valid argument": "", "the same tool without cursor": "cursor"}
+
+// blockOf is the block a call's arguments name: its ref, else kind/name.
+func blockOf(args map[string]any) string {
+	if ref, _ := args["ref"].(string); ref != "" {
+		return ref
+	}
+	kind, _ := args["kind"].(string)
+	name, _ := args["name"].(string)
+	if kind == "" || name == "" {
+		return ""
+	}
+	return kind + "/" + name
 }
 
 // pathed is r with tool as its path when it names none, a copy.
@@ -232,7 +260,7 @@ func pathed(r *refusal.Refusal, tool string) *refusal.Refusal {
 func namedTool(res *mcpsdk.CallToolResult, t *mcpsdk.Tool, args map[string]any) {
 	m := res.StructuredContent.(map[string]any) // hasRefusal held
 	if r, ok := m["refusal"].(*refusal.Refusal); ok {
-		m["refusal"] = sameCall(forTool(r, t.Name), t, args)
+		m["refusal"] = sameCall(forTool(r, t.Name, args), t, args)
 	}
 }
 
@@ -253,8 +281,8 @@ func sameCall(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.
 		c := *r
 		r = c.AtRegistry(reg)
 	}
-	if args[arg] != nil || !takes(t, arg) {
-		return r
+	if r.Corrected || args[arg] != nil || !takes(t, arg) {
+		return r // a corrected call is the call already (unified audit R16-13): never a placeholder over it
 	}
 	if r.FlagValue(refusal.FlagOf(arg)) != "" || arg == "registry" && registryNamed(r.CLI) != "" {
 		// the call read a value there (the server's own registry) and the
@@ -384,7 +412,9 @@ func failed(tool, why string) *refusal.Refusal {
 	}
 	back, writes := writeTools[tool]
 	if !writes {
-		back = tool + " again: it only reads, so it wrote nothing"
+		// the next step is the call itself, never prose after it (unified
+		// audit R16-13)
+		back = tool // it only reads, so it wrote nothing: the catalog says so, the step is the call
 	}
 	return refusal.New(refusal.CallFailed, tool, why).WithMCP(back)
 }
@@ -409,7 +439,15 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 			}
 			r := refusal.New(refusal.ArgumentInvalid, path, msg).
 				WithClosest(acceptedArguments(ctx, next, call))
-			return refusalResult(forTool(r, call.Params.Name), nil), err
+			args := callArgs(call)
+			next := forTool(r, call.Params.Name, args)
+			if _, given := args[path]; !given && path != call.Params.Name {
+				// a required argument left out: the call with it, at the
+				// placeholder the person fills (unified audit R16-13), never
+				// the bare tool, which is the refused call again
+				next.MCP = callWith(call.Params.Name, args, path, "")
+			}
+			return refusalResult(forward(next, call.Params.Name, args), nil), err
 		}
 		if isCall && isResult && out != nil && out.IsError && hasRefusal(out) {
 			servedNext(ctx, next, call, out)

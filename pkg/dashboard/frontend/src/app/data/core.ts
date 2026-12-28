@@ -7,17 +7,29 @@ const cache = new Map<string, Promise<unknown>>();
 let snapshot = '';
 // cleared: the stores that hold answers outside the cache (data/fact.svelte.ts), emptied with it
 // hard: a test starting over (resetCore) empties them; every other clear only marks them stale (stale-while-revalidate, R12-01)
-const cleared: ((hard: boolean) => void)[] = [];
-export const onClear = (f: (hard: boolean) => void) => { cleared.push(f); };
-const clear = (hard = false) => { cache.clear(); for (const f of cleared) f(hard); };
+// moved (R16-12, RC23): a move the host made (a promoter's step, the poll's new snapshot, a follow pass) re-reads only what
+// has answered. A read still being answered is kept, never asked again behind itself: the browser demo's engine answers
+// one read at a time, and a page whose reads outlast the moves (Metrics at x1000) stacked a copy of every read per move
+// until the engine never caught up. Its answer lands, and the next move reads it again.
+const cleared: ((hard: boolean, moved: boolean) => void)[] = [];
+export const onClear = (f: (hard: boolean, moved: boolean) => void) => { cleared.push(f); };
+// asking: the cached reads still being answered
+const asking = new Set<Promise<unknown>>();
+const clear = (hard = false, moved = false) => {
+  if (moved) { for (const [k, p] of cache) if (!asking.has(p)) cache.delete(k); } else cache.clear();
+  for (const f of cleared) f(hard, moved);
+};
 
 // cached answers key from the current snapshot, asking once; a failed ask is forgotten so the next read retries it.
 export function cached<T>(key: string, ask: () => Promise<T>): Promise<T> {
   let p = cache.get(key) as Promise<T> | undefined;
   if (!p) {
-    p = ask();
-    cache.set(key, p);
-    p.catch(() => cache.get(key) === p && cache.delete(key));
+    const asked = (p = ask());
+    cache.set(key, asked);
+    asking.add(asked);
+    const answered = () => { asking.delete(asked); };
+    asked.then(answered, answered);
+    asked.catch(() => cache.get(key) === asked && cache.delete(key));
   }
   return p;
 }
@@ -48,7 +60,7 @@ export function setSnapshot(id: string): boolean {
   if (!id || id === snapshot) return false;
   const changed = snapshot !== '';
   snapshot = id;
-  if (changed) clear();
+  if (changed) clear(false, true);
   return changed;
 }
 
@@ -59,6 +71,11 @@ export const kept = new Map<string, unknown>();
 // forget empties the cache without a new snapshot: the reader asked for fresh data, or a test starts over.
 export function forget(): void {
   clear();
+}
+
+// forgetMoved empties what has answered after a move the host made (moved above): a read still being answered is kept.
+export function forgetMoved(): void {
+  clear(false, true);
 }
 
 export const resetCore = () => {

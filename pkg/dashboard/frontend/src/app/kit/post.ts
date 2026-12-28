@@ -7,6 +7,7 @@ import { curSel } from './selection.ts';
 import { popRoom } from './ovm.ts';
 import { withQ, pathOf } from './kit.ts';
 import { humanText, human } from './human.ts';
+import { rawFormIn } from './rawforms.ts';
 import { settingSaid } from '../data/refusal.ts';
 
 // Any text the CSS cuts with an ellipsis gets its full text as a title, at whatever width it renders (one rule for every list, card and table)
@@ -185,11 +186,14 @@ export function eqActions(root: ParentNode = document) {
 // or a value a person copies (pre, code, a field, the Code view, .mono, [data-raw]) stays as written, and so does a
 // catalog code (INTERFACE_ABSENT), which humanText leaves to the reason beside it only when it is UPPER_SNAKE.
 const RAW = 'pre, code, textarea, input, select, script, style, .codeview, .mono, [data-raw], [contenteditable=true]';
+const HUMAN_TRIGGER = /team:|pod-spec|nclaimed|[a-z][A-Z]|\d[hms]\b|[Aa]pplication\/|UTC|oidc:|agent:|apiserver|sha256:|run pacto |\(`?pacto |\.[a-z]+[A-Z]|=[^\s&]*&|-(?:freeze|pause)-|@|\b([A-Za-z][a-z]+) \1\b/;
 const humanizeNode = (n: Node) => {
   const t = n.nodeValue ?? '';
-  if (t.trim().length < 3 || !/team:|pod-spec|nclaimed|[a-z][A-Z]|\d[hms]\b|[Aa]pplication\/|UTC|oidc:|agent:|apiserver|sha256:|run pacto |\(`?pacto |\.[a-z]+[A-Z]|=[^\s&]*&|-(?:freeze|pause)-|@|\b([A-Za-z][a-z]+) \1\b/.test(t) || n.parentElement?.closest(RAW)) return;
-  // a command a server's sentence names ('… and run pacto ci') is Ask an agent's, never page copy
-  const h = humanText(t).replace(/\bapiserver\b/gi, 'API server').replace(/,? (?:and |then )?run `?pacto [a-z][^.;`)\n]*`?/g, ' (Ask an agent has the command)').replace(/ ?\(`?pacto [a-z][^)`]*`?\)/g, '')
+  // R16-14 (RC22): the trigger is the humanizer's own words plus every raw form of the one list (kit/rawforms.ts), so no
+  // form humanText words is left unread because a separate trigger list forgot it (the API path, the indexed field path)
+  if (t.trim().length < 3 || !(HUMAN_TRIGGER.test(t) || rawFormIn(t)) || n.parentElement?.closest(RAW)) return;
+  // a command a server's sentence names ('… and run pacto ci') is Ask an agent's, never page copy (humanText)
+  const h = humanText(t)
     // a dotted key with a camelCase part reads as the setting it is (delivery.breakGlass.enabled: the Emergency access
     // setting, data/refusal.ts settingSaid), else as its last part in words (spec.kubeConfig: kube config); the whole key
     // is read, never a camelCase part of it

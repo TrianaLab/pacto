@@ -124,7 +124,7 @@ func Tasks() []Task {
 			Tool: "pacto_block_plan", Goals: []string{"UC-GP-ACCEPT"}},
 		{Name: "Offer infrastructure to teams as an offering", Level: 2,
 			CLI:  "pacto block plan offering/<name> --implements <interface ref> --set adapter=<adapter ref> --owner <team> --registry <registry>",
-			MCP:  "pacto_block_plan {kind: offering, name, owner, edit: {implements: <interface ref>, adapter: <adapter ref>}}",
+			MCP:  "pacto_block_plan {kind: offering, name, owner: <team>, edit: {implements: <interface ref>, adapter: <adapter ref>}}",
 			Tool: "pacto_block_plan"},
 		{Name: "Set an offering's platform values", Level: 2,
 			CLI:  "pacto block plan offering/<name> --set adapterValues.<platform field>=<value> --set adapters.<env>.values.<platform field>=<value> --registry <registry>",

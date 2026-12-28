@@ -495,8 +495,8 @@ var changeFields = map[string]string{"owner": "<team>", "version": "<version>", 
 func correctable(r *refusal.Refusal) bool {
 	e, ok := refusal.Lookup(r.Code)
 	_, field := changeFields[strings.TrimPrefix(r.Path, "--")]
-	if !ok || !stillGeneric(r, e, field) || !settablePath(r.Path) {
-		return false
+	if !ok || r.Code == refusal.SchemaFileMissing || !stillGeneric(r, e, field) || !settablePath(r.Path) {
+		return false // no value fixes a package that lacks its schema: its step reads what the block takes
 	}
 	if r.Code == refusal.ArgumentInvalid && r.Closest != "" && strings.HasPrefix(r.Path, "add_") {
 		// an entry the edit adds, refused with the value that fixes it (a
@@ -506,6 +506,12 @@ func correctable(r *refusal.Refusal) bool {
 	}
 	if field {
 		return true
+	}
+	if r.Code == refusal.InterfaceInvalid && strings.HasPrefix(r.Path, "core.properties.") {
+		return true // a field of the core the rule names: the call with it set (unified audit R16-13)
+	}
+	if r.Code == refusal.ArgumentInvalid && strings.HasPrefix(r.Path, "values.") {
+		return true // a value of the document the check refused with the catalog's words: the call with it set (unified audit R16-13)
 	}
 	return e.Family == refusal.FamilyParameters && !strings.HasPrefix(r.Path, "--")
 }
@@ -547,6 +553,11 @@ func corrected(c Change, p *Plan, err error) {
 
 // correctRefusal is corrected for one refusal r of p.
 func correctRefusal(c Change, p *Plan, r *refusal.Refusal) {
+	defer func() {
+		if c.Name != "" && !r.Corrected {
+			_ = r.ForBlock(string(c.Kind) + "/" + c.Name) // the block planned, never <ref> (unified audit R16-13)
+		}
+	}()
 	forCaller(c, r)
 	if !correctable(r) {
 		return
@@ -560,7 +571,28 @@ func correctRefusal(c Change, p *Plan, r *refusal.Refusal) {
 		r.Message += "; also " + strings.Join(more, ", ")
 	}
 	call := CallOf(c, set)
+	if call == CallOf(c, nil) {
+		// the correction sets nothing the call does not already hold, so it
+		// is the refused call again (unified audit R16-13): the next step
+		// reads the fields the kind's document takes instead
+		cli, mcp := SchemaRead(c.Kind, c.Registry)
+		_ = r.Corrects(cli, mcp)
+		return
+	}
 	_ = r.Corrects(call.CLI, call.MCP) // sets r in place
+}
+
+// SchemaRead is the one read of the fields a kind's document takes, on the
+// CLI and over MCP, with the caller's registry when it named one: it reads
+// for a block not yet published too.
+func SchemaRead(kind Kind, registry string) (cli, mcp string) {
+	args := map[string]string{"ref": string(kind), "detail": "schema"}
+	cli = "pacto block get " + string(kind) + " --detail schema"
+	if registry != "" {
+		args["registry"] = registry
+		cli += " --registry " + shellQuote(registry)
+	}
+	return cli, "pacto_block_get " + compactJSON(args)
 }
 
 // forCaller words r for c: the kind planned and the registry the caller

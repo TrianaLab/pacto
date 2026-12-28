@@ -130,7 +130,20 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 		call := block.CallOf(again, nil)
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", block.A(p.kind)+" plan takes its whole document as values and no start: drop start").Corrects(call.CLI, call.MCP)
 	}
-	if c.Start != nil || e == nil || e.Values == nil || e.Block != nil || e.Environments != nil || e.Accept != nil {
+	if c.Start == nil && (e == nil || e.Values == nil && e.Block == nil && e.Environments == nil && e.Accept == nil) {
+		// no document yet: the next step is the caller's own call with an
+		// empty one, which the document check answers field by field with a
+		// corrected call each (unified audit R16-13), never a schema read
+		// the caller must turn into a plan by hand
+		again := c
+		again.Edit = &block.Edit{Values: map[string]any{}}
+		if e != nil {
+			again.Edit.Set = e.Set
+		}
+		call := block.CallOf(again, nil)
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values: the next step plans an empty one, and each field it lacks is named with the value to give").Corrects(call.CLI, call.MCP)
+	}
+	if c.Start != nil || e.Values == nil || e.Block != nil || e.Environments != nil || e.Accept != nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values, nothing else"+documentAgain(p.kind)).Corrects(cli, mcp)
 	}
 	doc := block.DocumentOf(p.kind)
@@ -139,8 +152,11 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 	decl, _ := yaml.Marshal(e.Values) // decoded values always marshal
 	refused := block.CheckDocument(ctx, doc, e.Values)
 	for i := range refused {
-		if r := &refused[i]; r.Code == refusal.ParameterNotDeclared || r.Code == refusal.ParameterRequired || r.Code == refusal.ArgumentInvalid {
-			_ = r.WithCLI(cli).WithMCP(mcp) // the document's fields are read from its schema (unified audit R9-33)
+		// a field the document does not take is read from its schema
+		// (unified audit R9-33); a required one is the caller's call with it
+		// set, which the kernel corrects (unified audit R16-13)
+		if r := &refused[i]; r.Code == refusal.ParameterNotDeclared || r.Code == refusal.ArgumentInvalid {
+			_ = r.WithCLI(cli).WithMCP(mcp)
 		}
 	}
 	out := block.Plan{Declarations: decl, IntentDigest: filesDigest(map[string][]byte{string(p.kind) + ".yaml": decl}),
@@ -287,8 +303,9 @@ func (p ladderPlanner) unresolvedReferences(ctx context.Context, registry string
 				continue
 			}
 			known := slices.Sorted(maps.Keys(gates))
-			out = append(out, *refusal.New(refusal.NotFound, a.At, "no gate "+a.Name+" is published under "+registry+", so the step would name a gate that holds nothing: publish the gate first, or name one of "+cmp.Or(strings.Join(known, ", "), "none yet")).
-				WithCLI("pacto block list --kind policy --registry " + registry).WithMCP(`pacto_block_list {"kind":"policy","registry":"` + registry + `"}`))
+			call := block.CallOf(block.Change{Kind: block.KindPolicy, Name: a.Name, Registry: registry}, nil)
+			out = append(out, *refusal.New(refusal.NotFound, a.At, "no gate "+a.Name+" is published under "+registry+", so the step would name a gate that holds nothing: plan and publish the gate first, or name one of "+cmp.Or(strings.Join(known, ", "), "none yet")).
+				Corrects(call.CLI, call.MCP)) // the step that unblocks it: the gate's own plan (unified audit R16-13), never a listing that answers nothing
 		case block.KindOffering:
 			if registry == "" {
 				continue
@@ -309,11 +326,18 @@ func (p ladderPlanner) unresolvedReferences(ctx context.Context, registry string
 				seen[a.Name] = w
 			}
 			if w.code != "" {
-				// Built from the caller's own call (unified audit W24): what the
-				// registry publishes of that name, never a command of another kind.
-				q, _ := json.Marshal(map[string]string{"kind": "offering", "q": a.Name, "registry": registry})
-				out = append(out, *refusal.New(w.code, at, w.msg).WithCLI("pacto block list --kind offering --q " + a.Name + " --registry " + registry).
-					WithMCP("pacto_block_list " + string(q)))
+				// The step that unblocks it (unified audit R16-13): an offering
+				// not yet published is planned, never listed, which answers
+				// nothing; one whose registry did not answer is listed again.
+				r := refusal.New(w.code, at, w.msg)
+				if w.code == refusal.NotPublished {
+					call := block.CallOf(block.Change{Kind: block.KindOffering, Name: a.Name, Registry: registry}, nil)
+					r = r.Corrects(call.CLI, call.MCP)
+				} else {
+					q, _ := json.Marshal(map[string]string{"kind": "offering", "q": a.Name, "registry": registry})
+					r = r.WithCLI("pacto block list --kind offering --q " + a.Name + " --registry " + registry).WithMCP("pacto_block_list " + string(q))
+				}
+				out = append(out, *r)
 			}
 		default:
 			out = append(out, *refusal.New(refusal.ArgumentInvalid, a.At, "Pacto cannot resolve a "+string(a.Kind)+" named on the platform map, so it is not referenced"))
