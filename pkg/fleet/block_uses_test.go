@@ -427,13 +427,9 @@ func TestServicePartsFoldUnderTheirHead(t *testing.T) {
 	}
 }
 
-// TestServiceStackSaysEachPart: the served stack titles each configuration
-// from its schema (else the offering its ref names), phases it from the
-// provisioning reported for it (claimPhaseOf, a lone request standing for
-// an unnamed entry), words it once (ClaimWords), and judges each head's box
-// and parts line; an empty need lists the other configurations of its
-// offering and makes its head warn.
-func TestServiceStackSaysEachPart(t *testing.T) {
+// composedStack is the served stack of a service whose lgtm head folds db
+// and store, shares backups with search and leaves its storage need empty.
+func composedStack() *ServiceParts {
 	f := &partsFold{Head: map[string]string{"db": "lgtm", "store": "lgtm"}, Shared: map[string][]string{"backups": {"lgtm", "search"}},
 		Empty: []ServiceSlot{{Configuration: "lgtm", Path: "storage", Offering: "bucket"}}}
 	cfgs := []ConfigurationSummary{
@@ -445,7 +441,14 @@ func TestServiceStackSaysEachPart(t *testing.T) {
 		{Provisioning: []ProvisioningStatus{{Entry: "db", Phase: "Failed"}, {Entry: "lgtm", Phase: "Ready"}}},
 		{Requested: []RequestedConfiguration{{Entry: "store"}}, Provisioning: []ProvisioningStatus{{Phase: "Provisioning"}}},
 	}
-	st := serviceStack(f, consumed, cfgs)
+	return serviceStack(f, consumed, cfgs)
+}
+
+// TestServiceStackSaysEachPart: the served stack titles each head from its
+// schema, phases it from the provisioning reported for it (claimPhaseOf),
+// words it once (ClaimWords), and judges each head's box and parts line.
+func TestServiceStackSaysEachPart(t *testing.T) {
+	st := composedStack()
 	if len(st.Heads) != 2 {
 		t.Fatalf("heads %+v", st.Heads)
 	}
@@ -453,21 +456,39 @@ func TestServiceStackSaysEachPart(t *testing.T) {
 	if h.Configuration != "lgtm" || h.Title != "Telemetry store" || h.Tone != "ok" || h.Worst != "err" || h.Said != "2 parts, 2 not Ready" || len(h.Parts) != 2 {
 		t.Fatalf("head %+v", h)
 	}
+	if s := st.Heads[1]; s.Configuration != "search" || s.Worst != "unknown" || s.Said != "" {
+		t.Fatalf("search %+v", s)
+	}
+}
+
+// TestServiceStackSaysEachHeadsParts: a part is titled from the offering its
+// ref names (else its name) and phased from the provisioning reported for
+// it, a lone request standing for an unnamed entry.
+func TestServiceStackSaysEachHeadsParts(t *testing.T) {
+	h := composedStack().Heads[0]
 	if p := h.Parts[0]; p.Configuration != "db" || p.Title != "postgresql" || p.Offering != "postgresql" || p.Tone != "err" || p.Word != "Problem" {
 		t.Fatalf("db %+v", p)
 	}
 	if p := h.Parts[1]; p.Configuration != "store" || p.Title != "store" || p.Phase != PhaseBucketProvisioning || p.Word != "Creating" {
 		t.Fatalf("store %+v", p)
 	}
-	if s := st.Heads[1]; s.Configuration != "search" || s.Worst != "unknown" || s.Said != "" {
-		t.Fatalf("search %+v", s)
-	}
+}
+
+// TestServiceStackSaysSharedAndEmpty: a shared part names its heads, and an
+// empty need lists the other configurations of its offering.
+func TestServiceStackSaysSharedAndEmpty(t *testing.T) {
+	st := composedStack()
 	if len(st.Shared) != 1 || st.Shared[0].Configuration != "backups" || !slices.Equal(st.Shared[0].Heads, []string{"lgtm", "search"}) {
 		t.Fatalf("shared %+v", st.Shared)
 	}
 	if len(st.Empty) != 1 || !slices.Equal(st.Empty[0].Existing, []string{"telemetry"}) {
 		t.Fatalf("empty %+v", st.Empty)
 	}
+}
+
+// TestServiceStackJudgesEachHead: a head whose parts are all Ready says so,
+// an empty need of a part warns its head, and no fold is no stack.
+func TestServiceStackJudgesEachHead(t *testing.T) {
 	ready := serviceStack(&partsFold{Head: map[string]string{"db": "lgtm"}}, []OfferingUse{{Provisioning: []ProvisioningStatus{{Entry: "db", Phase: "Ready"}}}}, nil)
 	if h := ready.Heads[0]; h.Said != "1 part, all Ready" || h.Worst != "unknown" {
 		t.Fatalf("ready %+v", h)

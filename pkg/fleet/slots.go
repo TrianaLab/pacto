@@ -268,6 +268,29 @@ func serviceStack(f *partsFold, consumed []OfferingUse, cfgs []ConfigurationSumm
 	if f == nil {
 		return nil
 	}
+	sp := stackParts{statuses: entryStatuses(consumed), byName: map[string]ConfigurationSummary{}}
+	for _, c := range cfgs {
+		sp.byName[c.Name] = c
+	}
+	out := &ServiceParts{}
+	empty := map[string]bool{}
+	for _, e := range f.Empty {
+		empty[e.Configuration] = true
+		out.Empty = append(out.Empty, StackEmpty{ServiceSlot: e, Existing: existingOf(e, cfgs)})
+	}
+	for _, h := range f.heads() {
+		out.Heads = append(out.Heads, sp.head(f, h, empty))
+	}
+	for _, p := range slices.Sorted(maps.Keys(f.Shared)) {
+		out.Shared = append(out.Shared, StackShared{StackPart: sp.part(p), Heads: f.Shared[p]})
+	}
+	return out
+}
+
+// entryStatuses is the provisioning of the uses consumed by the
+// configuration each reports, a use requesting one configuration naming it
+// for a report that names none.
+func entryStatuses(consumed []OfferingUse) map[string][]ProvisioningStatus {
 	statuses := map[string][]ProvisioningStatus{}
 	for _, u := range consumed {
 		one := ""
@@ -280,37 +303,25 @@ func serviceStack(f *partsFold, consumed []OfferingUse, cfgs []ConfigurationSumm
 			}
 		}
 	}
-	byName := map[string]ConfigurationSummary{}
+	return statuses
+}
+
+// existingOf is the service's other configurations of cfgs of the offering
+// empty need e needs, sorted.
+func existingOf(e ServiceSlot, cfgs []ConfigurationSummary) []string {
+	var existing []string
 	for _, c := range cfgs {
-		byName[c.Name] = c
-	}
-	part := func(name string) StackPart {
-		c := byName[name]
-		offering := ""
-		if c.Ref != "" {
-			offering = prereq.OfferingOfRef(c.Ref)
+		if c.Name != e.Configuration && c.Ref != "" && prereq.OfferingOfRef(c.Ref) == e.Offering {
+			existing = append(existing, c.Name)
 		}
-		title := offering
-		if c.Content != nil && c.Content.Title != "" {
-			title = c.Content.Title
-		}
-		ph := claimPhaseOf(statuses[name])
-		tone, word := ClaimWords(ph)
-		return StackPart{Configuration: name, Title: cmp.Or(title, name), Offering: offering, Phase: ph, Tone: tone, Word: word}
 	}
-	out := &ServiceParts{}
-	empty := map[string]bool{}
-	for _, e := range f.Empty {
-		empty[e.Configuration] = true
-		var existing []string
-		for _, c := range cfgs {
-			if c.Name != e.Configuration && c.Ref != "" && prereq.OfferingOfRef(c.Ref) == e.Offering {
-				existing = append(existing, c.Name)
-			}
-		}
-		slices.Sort(existing)
-		out.Empty = append(out.Empty, StackEmpty{ServiceSlot: e, Existing: existing})
-	}
+	slices.Sort(existing)
+	return existing
+}
+
+// heads is every configuration f folds parts under (its Head targets and
+// every head of a shared part), sorted.
+func (f *partsFold) heads() []string {
 	heads := map[string]bool{}
 	for _, h := range f.Head {
 		heads[h] = true
@@ -320,36 +331,59 @@ func serviceStack(f *partsFold, consumed []OfferingUse, cfgs []ConfigurationSumm
 			heads[h] = true
 		}
 	}
-	for _, h := range slices.Sorted(maps.Keys(heads)) {
-		sh := StackHead{StackPart: part(h)}
-		worst, notReady := sh.Tone, 0
-		if empty[h] {
-			worst = worseTone(worst, "warn")
-		}
-		for _, p := range slices.Sorted(maps.Keys(f.Head)) {
-			if f.Head[p] != h {
-				continue
-			}
-			sp := part(p)
-			sh.Parts = append(sh.Parts, sp)
-			worst = worseTone(worseTone(worst, sp.Tone), map[bool]string{true: "warn", false: "ok"}[empty[p]])
-			if sp.Phase != PhaseBucketReady {
-				notReady++
-			}
-		}
-		sh.Worst = worst
-		if n := len(sh.Parts); n > 0 {
-			sh.Said = words.Count(n, "part", "parts") + ", all Ready"
-			if notReady > 0 {
-				sh.Said = words.Count(n, "part", "parts") + ", " + strconv.Itoa(notReady) + " not Ready"
-			}
-		}
-		out.Heads = append(out.Heads, sh)
+	return slices.Sorted(maps.Keys(heads))
+}
+
+// stackParts says each configuration of a service as a StackPart: its
+// provisioning by configuration and its summaries by name.
+type stackParts struct {
+	statuses map[string][]ProvisioningStatus
+	byName   map[string]ConfigurationSummary
+}
+
+// part is configuration name, titled and phased.
+func (s stackParts) part(name string) StackPart {
+	c := s.byName[name]
+	offering := ""
+	if c.Ref != "" {
+		offering = prereq.OfferingOfRef(c.Ref)
 	}
-	for _, p := range slices.Sorted(maps.Keys(f.Shared)) {
-		out.Shared = append(out.Shared, StackShared{StackPart: part(p), Heads: f.Shared[p]})
+	title := offering
+	if c.Content != nil && c.Content.Title != "" {
+		title = c.Content.Title
 	}
-	return out
+	ph := claimPhaseOf(s.statuses[name])
+	tone, word := ClaimWords(ph)
+	return StackPart{Configuration: name, Title: cmp.Or(title, name), Offering: offering, Phase: ph, Tone: tone, Word: word}
+}
+
+// head is head h of f with its parts, the worst tone among them (an empty
+// need is warn) and how many are not Ready.
+func (s stackParts) head(f *partsFold, h string, empty map[string]bool) StackHead {
+	sh := StackHead{StackPart: s.part(h)}
+	worst, notReady := sh.Tone, 0
+	if empty[h] {
+		worst = worseTone(worst, "warn")
+	}
+	for _, p := range slices.Sorted(maps.Keys(f.Head)) {
+		if f.Head[p] != h {
+			continue
+		}
+		sp := s.part(p)
+		sh.Parts = append(sh.Parts, sp)
+		worst = worseTone(worseTone(worst, sp.Tone), map[bool]string{true: "warn", false: "ok"}[empty[p]])
+		if sp.Phase != PhaseBucketReady {
+			notReady++
+		}
+	}
+	sh.Worst = worst
+	if n := len(sh.Parts); n > 0 {
+		sh.Said = words.Count(n, "part", "parts") + ", all Ready"
+		if notReady > 0 {
+			sh.Said = words.Count(n, "part", "parts") + ", " + strconv.Itoa(notReady) + " not Ready"
+		}
+	}
+	return sh
 }
 
 // worseTone is the worse of tones a and b.
