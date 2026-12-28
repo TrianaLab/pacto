@@ -1,1 +1,0 @@
-import{Sl as e,Ss as t,bl as n,il as r,rs as i}from"./index-B_0_nVhi.js";var a=e(null),o=null,s=()=>{if(!o){let e=t.fieldRules().then(t=>{o===e&&n(a,t,!0)},()=>{o===e&&(o=null)});o=e}return r(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;i(e=>{e&&(n(a,null),o=null)});export{c as n,s as t};

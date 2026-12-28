@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../../lib/api.ts';
 import { resetCore } from './core.ts';
-import { fact, onMoved, refreshFacts } from './fact.svelte.ts';
+import { EVERY_TEAM, fact, onMoved, refreshFacts } from './fact.svelte.ts';
 import { announceMoved, markOwn, OWN_MS } from './live.svelte.ts';
 import { scope } from '../kit/scope.ts';
 import { ui } from '../ui.svelte.ts';
@@ -28,10 +28,10 @@ describe('the To do moves only with an announced event (R14-20)', () => {
     vi.spyOn(api, 'facts').mockImplementation(async ({ keys }) => ({ facts: String(keys).split(',').map((key) => ({ key, total, known: true, rows: [], unit: 'to-do', scope: {}, asOf: '' })) }) as never);
     const moved: number[] = [];
     const off = onMoved((_k, _s, _w, n) => moved.push(n));
-    fact('todo.view'); await tick();
-    total = 0; dispatchEvent(new Event('pacto:identity')); refreshFacts('todo.'); fact('todo.view'); await tick();
+    fact('todo.view', EVERY_TEAM); await tick();
+    total = 0; dispatchEvent(new Event('pacto:identity')); refreshFacts('todo.'); fact('todo.view', EVERY_TEAM); await tick();
     expect(moved, 'Val\'s 0 replacing Alice\'s 19').toEqual([]);
-    total = 1; refreshFacts('todo.'); fact('todo.view'); await tick();
+    total = 1; refreshFacts('todo.'); fact('todo.view', EVERY_TEAM); await tick();
     expect(moved, 'a later move of the same person is still said').toEqual([1]);
     off();
   });

@@ -95,9 +95,9 @@ export const unsignedBlock = (v?: string) => is('signer.verdict', v, 'unsigned')
 // services.error and services.warning, every row: pkg/fleet MarkOf), the rule the map's node, a heading's ✕ ▲ and the
 // Problems list draw by, so a list row never reads Compliant beside its own page's ✕. A service with no open error or
 // warning keeps otherwise (its compliance tone). null while either is read or Pacto cannot tell: a row then reads unknown.
-import { fact, type FactScope } from './fact.svelte.ts';
+import { fact, type ViewScope } from './fact.svelte.ts';
 import { svcKeyOfRow } from './factRows.ts';
-export function serviceMarks(scope: FactScope): ((name: string, otherwise: string) => string) | null {
+export function serviceMarks(scope: ViewScope): ((name: string, otherwise: string) => string) | null {
   const e = fact('services.error', { ...scope, rows: -1 }), w = fact('services.warning', { ...scope, rows: -1 });
   if (e.state !== 'known' || w.state !== 'known') return null;
   const err = new Set(e.rows.map((r) => svcKeyOfRow(r).name)), warn = new Set(w.rows.map((r) => svcKeyOfRow(r).name));

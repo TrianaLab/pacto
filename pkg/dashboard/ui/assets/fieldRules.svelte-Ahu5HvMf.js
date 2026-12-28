@@ -1,0 +1,1 @@
+import{Bg as e,Km as t,e_ as n,lh as r,t_ as i}from"./index-oiYpB7BQ.js";var a=i(null),o=null,s=()=>{if(!o){let e=r.fieldRules().then(t=>{o===e&&n(a,t,!0)},()=>{o===e&&(o=null)});o=e}return e(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;t(e=>{e&&(n(a,null),o=null)});export{c as n,s as t};
