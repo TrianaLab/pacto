@@ -1166,7 +1166,7 @@
   let foundP: Promise<string[]> | null = null;
   // the running workloads Pacto found without a contract, read once the person starts from a running workload (no raw
   // {#await} in markup: the list shows once its read answered)
-  let foundWs = $state<string[] | null>(null);
+  let foundWs = $state<string[] | null>();
   $effect(() => { if (selN?.start?.k === 'workload' && !selN.start.workload && !foundWs) void foundWorkloads().then((w) => (foundWs = w)); });
   const foundWorkloads = () => (foundP ??= readEntities({ ...servicesQ('inferred'), limit: 50 }).then((l) => (l.entities ?? []).map((e) => e.label), () => []));
   // R14-01 (RC85): the start doors are one list (addItem START_DOORS), offered whatever the permission state
@@ -1219,10 +1219,10 @@
   }
   // what a service can use: every offering (a golden path starts a service, at Build a service, never one added here)
   // R7-08 (RC03): an offering a proposal still waits to publish is on the list, muted with why (the one drafts read)
-  let pendList = $state<Awaited<ReturnType<typeof readPending>>>(null);
+  let pendList = $state<Awaited<ReturnType<typeof readPending>>>();
   $effect(() => { void live.tick; void readPending().then((l) => (pendList = l)); });
   // the catalog's one waiting list (server drafts and this tab's proposals), the rows Offerings and Build list
-  const palette = $derived(paletteOf(offs, [], waitingOfferings(pendList)));
+  const palette = $derived(paletteOf(offs, [], waitingOfferings(pendList ?? null)));
   // the other services it may call or route through, placed as neighbours
   const otherSvcs = $derived(otherServicesOf(names, offs, gws, scope, c.nodes.filter((x) => x.kind === 'service').map((x) => x.name)));
   const svcs = $derived(otherSvcs.filter((x) => !pq.trim() || x.n.includes(pq.trim().toLowerCase())));
@@ -1590,7 +1590,7 @@
   // a service's own fields in the shared SchemaForm (cold test 5 C12): what the form shows, set again when another block is
   // selected or Undo replaces the drawing
   // U04: the owner is picked from the teams Pacto knows, and a pick that takes away the person's own right says so
-  let teams = $state<string[] | null>(null);
+  let teams = $state<string[] | null>();
   $effect(() => void readTeams().then((x) => (teams = x), () => {}));
   $effect.pre(() => { const n = selN, b = n?.base; if (n?.kind === 'service') untrack(() => { svcV = { ...(isNewN(n) ? { name: n.name } : {}), owner: n.owner ?? b?.owner ?? owners[n.name] ?? '', domain: n.domain ?? b?.domain ?? '' }; }); });
   function setOwn(n: CNode, k: string, raw: string) {
@@ -1831,7 +1831,7 @@
           <!-- a service's own fields: the same details panel and the same shared form as every other block (cold test 5 C12) -->
           {#if gpOf && selN.id === me?.id}{@const brings = c.nodes.filter((x) => x.tmpl && ownerOf(c, x.id) === selN?.id).map((x) => (x.policy ? `the policy ${x.name}` : x.name))}<!-- V14: the golden path is named where the service is set up, with what it brings --><p class="more" data-cb-gp-of>Started from the golden path {gpOf}{brings.length ? `: it brings ${andList(brings)}` : ''}. Code lists the contract it generates.</p>{/if}
           {#if selN.pub}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}. Change its fields below, add what it needs from the list on the left, connect it by dragging, and select a connection or a block to change it.</p>{/if}
-          {#key selN.id + (fresh ? ':new' : '')}<SchemaForm schema={serviceSchema(fresh, fresh && selN.start?.k === 'scratch', ownerChoices(teams, svcV.owner))} vals={svcV} check={null} unchecked="Review and publish checks these with the rest of the change." name={(k) => 'svc.' + k} onset={(k, v) => setOwn(selN, k, v)} />{/key}
+          {#key selN.id + (fresh ? ':new' : '')}<SchemaForm schema={serviceSchema(fresh, fresh && selN.start?.k === 'scratch', ownerChoices(teams ?? null, svcV.owner))} vals={svcV} check={null} unchecked="Review and publish checks these with the rest of the change." name={(k) => 'svc.' + k} onset={(k, v) => setOwn(selN, k, v)} />{/key}
           <!-- R7-15: a published service's owner has one editor, Change owner (OwnerEdit), beside its owner line -->
           <!-- R13-14 (RC64): its domain and summary too: the published service's panel draws no domain field of its own, so owner,
                domain, summary and contacts are one form opened from here and from More > Change owner -->

@@ -160,6 +160,9 @@ async function walk(B, seed, mode) {
   const live = mode.endsWith('1'); const early = mode.startsWith('early'); const tag = `${live ? 'live' : 'live=0'} ${early ? 'early' : 'settled'}`;
   const E = edgesOf(mode); const mine = []; let states = 0; let softMiss = 0; let softHit = 0; let reused = 0;
   const PK = (pth) => pth.map(desc).join(' > '); // a path's key: where a walker's page stands
+  // the refusals each fill of this mode drew for the walker's own values (by the fill's path key): the same refusal shown
+  // again later on that path (a step left and come back to, its values kept in the address) is still the fill's answer
+  const fillErrs = new Map();
   const sigCount = new Map(); // how often each state signature brought controls not seen at it before
   const F = (where, what) => { const [pth, hash = ''] = where.split(' @ '); const own = /^(raw-code|dead-end): /.test(what); const k = `${tag} | ${ROUTE(hash)} | ${own ? '' : pth.split(' > ').pop() + ' | '}${what}`;
     if (!FAILS.has(k)) FAILS.set(k, `${k} | via ${seed} ${pth}`); };
@@ -221,7 +224,9 @@ async function walk(B, seed, mode) {
       const moved = a.kind === 'fill' || !p.lastEl ? false : await p.lastEl.evaluate((x) => { const f = document.activeElement; return !!f && f !== document.body && f !== x && !x.contains(f) && !f.contains(x); }).catch(() => false);
       const s2 = await senseKeep(p).catch(() => null); if (!s2) { lines.push(`${seed} | ${tag} | ${w2} | FAIL the page went away`); F(w2, 'the page went away'); return; }
       // an error that only narrowed (one block of two still lacks its values: the same first clause, shorter) is not new
-      const clause = (t) => t.split(/[;:]/)[0].trim(); const newErr = s2.errors.filter((x) => !b.errors.includes(x) && !b.errors.some((y) => y !== x && y.includes(clause(x))));
+      const clause = (t) => t.split(/[;:]/)[0].trim(); const own = pth.flatMap((x, i) => (x.kind === 'fill' ? fillErrs.get(PK(pth.slice(0, i + 1))) || [] : []));
+      const newErr = s2.errors.filter((x) => !b.errors.includes(x) && !b.errors.some((y) => y !== x && y.includes(clause(x))) && !own.includes(x));
+      if (a.kind === 'fill' && newErr.length) fillErrs.set(PK([...pth, a]), newErr);
       const outs = [];
       // the dirty-form guard asked before the step dropped the typed input, and the walker discarded it (serve-mem leaveGuard)
       if ((p.leaveAsked || 0) > ask0) outs.push('asks before it drops the typed input');

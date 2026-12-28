@@ -3,6 +3,8 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import Act from './Act.svelte';
 import { offWhy } from './kit.ts';
+import { CHECKING } from './fieldCheck.svelte.ts';
+import { session } from '../../lib/session.svelte.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; });
@@ -41,6 +43,29 @@ describe('kit Act', () => {
     expect(d.querySelector('button')!.getAttribute('aria-describedby')).toBe('shared');
     expect(d.querySelector('[data-act-why]')).toBeNull();
     expect(act({ why: 'Waits until it runs', whyId: 'shared' }).querySelector('[data-act-why]')!.id, 'the one that shows it gives it the id').toBe('shared');
+  });
+  // a field check still running (kit/fieldCheck CHECKING) is no refusal: whether a page hands it alone or under its own
+  // words (Connect's "Fix this before you continue: ..."), the control reads busy, so a person, a screen reader and the
+  // crawler wait for the answer instead of reading a refused control (x-connect-argocd2 at 390 on a loaded runner)
+  it('reads a field check still running as busy, never as a refusal beside a disabled control', () => {
+    for (const why of [CHECKING, `Fix this before you continue: ${CHECKING}`]) {
+      const d = act({ why });
+      const b = d.querySelector('button')!;
+      expect(b.disabled, why).toBe(false);
+      expect(b.getAttribute('aria-busy'), why).toBe('true');
+      expect(d.querySelector('[data-act-why]'), why).toBeNull();
+      const a = act({ why, href: '#/next' }).querySelector('a')!;
+      expect(a.getAttribute('aria-busy'), why).toBe('true');
+      expect(a.getAttribute('aria-disabled'), why).toBe('true');
+    }
+  });
+  // a door whose permission is still read is busy for a link as for a button, so nothing waiting on aria-busy reads the
+  // page before the answer decides whether a who-can ask is drawn beside it
+  it('a link whose permission is still read says it is busy', () => {
+    session.loaded = false; session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    const a = act({ action: { op: 'resume', ref: 'service:orders' }, href: '#/next' }).querySelector('a')!;
+    expect(a.getAttribute('aria-busy')).toBe('true');
+    session.loaded = true; session.data = null;
   });
   // R9-05 (RC02): busy is not disabled: it keeps the click and runs it once free (R4-13, first click acts), so it is never drawn
   // at the disabled opacity while it still acts

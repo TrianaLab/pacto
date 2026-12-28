@@ -102,9 +102,9 @@
   const tabs = $derived(cfTabs(k));
   $effect(() => { if (builds && !tabs.includes(d.tab)) d.tab = tabs[0]; });
   // From an interface: the interfaces Pacto reads, and for the one picked its pinned reference and adapters
-  let ifaces = $state<Iface[] | null>(null);
+  let ifaces = $state<Iface[] | null>();
   $effect(() => { if (k === 'offer') void Promise.resolve().then(readInterfaces).then((x) => (ifaces = x), () => (ifaces = null)); });
-  const ifacePicks = $derived(cfIfaces(ifaces));
+  const ifacePicks = $derived(cfIfaces(ifaces ?? null));
   // R10-08 (RC26): Change a default or a limit goes one level down in place: the interface level (lv=3) of an offering
   // that implements it, with the way back to this wizard in its trail; its chooser page only when no offering does yet
   const ifaceLevelHref = (n: string) => { const o = ifaces?.find((i) => i.n === n)?.offerings[0]; return o ? stepDownHref(o, location.hash, 'New offering', 3) : `#/interfaces/${encodeURIComponent(n)}`; };

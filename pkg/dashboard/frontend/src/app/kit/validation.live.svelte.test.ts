@@ -6,7 +6,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
-import { form, validation } from './validation.ts';
+import { form, validation, CHECKING } from './validation.ts';
 import Act from './Act.svelte';
 
 const APP = join(__dirname, '..');
@@ -35,6 +35,16 @@ describe('P5: every validated form reads the live input', () => {
     expect(node.querySelector('button')!.disabled).toBe(true);
     a.update(validation([['name', false, '']]));
     expect(node.querySelector('button')!.disabled, 'enabled as the typed value holds, with no blur').toBe(false);
+    a.destroy();
+  });
+
+  it('a form whose field check is still running says its controls are busy, and stops saying it once the check answers', () => {
+    document.body.innerHTML = '<div id="f"><input data-field="name"><button type="submit">Go</button></div>';
+    const node = document.getElementById('f')!, b = node.querySelector('button')!;
+    const a = form(node, validation([['', true, CHECKING]]));
+    expect(b.getAttribute('aria-busy'), 'a check on its way is a busy control, never only a refused one').toBe('true');
+    a.update(validation([['name', true, 'Give it a name.']]));
+    expect(b.hasAttribute('aria-busy'), 'a refusal is no wait').toBe(false);
     a.destroy();
   });
 

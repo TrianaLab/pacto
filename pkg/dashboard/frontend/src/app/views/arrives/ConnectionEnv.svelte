@@ -17,7 +17,7 @@
   // envs: every environment the service runs in, which the workload snippet's one Secret value covers (cold test 13 C3)
   let { c, edge, offering, env, envs = [], domain = '', disabled = false, dnsHosts = [], onchange }: { c: Canvas; edge: CEdge; offering: string; env: string; envs?: readonly string[]; domain?: string; disabled?: boolean; dnsHosts?: readonly string[]; onchange: (m: Record<string, string>) => void } = $props();
   type Conn = Awaited<ReturnType<typeof readConnection>>;
-  let conn = $state<Conn | null>(null);
+  let conn = $state<Conn | null>();
   let why = $state('');
   // the claim (the service and its configuration) asks for the real Secret name the claim gets
   const svcName = $derived(node(c, edge.from)?.name ?? ''), cfgName = $derived(node(c, edge.to)?.name ?? '');
@@ -26,7 +26,7 @@
   // server's TLS record on the same answer (R15-fields, pkg/prereq TLSOf: the record Review's WorkloadNeedsTls names)
   const tls = $derived(tlsOf(c, edge.to));
   const certs = $derived(certsOf(tls).join(','));
-  $effect(() => { const o = offering, e = env, cl = { service: svcName, configuration: cfgName }, cs = certs ? certs.split(',') : []; untrack(() => { conn = null; why = ''; readConnection(o, e, cl, cs).then((x) => (conn = x), (err) => (why = refusalOf(err).message)); }); });
+  $effect(() => { const o = offering, e = env, cl = { service: svcName, configuration: cfgName }, cs = certs ? certs.split(',') : []; untrack(() => { conn = undefined; why = ''; readConnection(o, e, cl, cs).then((x) => (conn = x), (err) => (why = refusalOf(err).message)); }); });
   // the Secret by its real name: the server's, else the offering's template filled with the configuration's name
   const secret = $derived(conn?.secret ? secretName(conn.secret, node(c, edge.to)?.name ?? offering) : `${possessive(offering)} connection Secret`);
   // cold test 2 M2 and 11 C3, R15-fields: each key arrives under the name the server gives it, prefixed by its block

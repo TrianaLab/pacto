@@ -12,7 +12,7 @@
   import { removal, type DelItem } from '../../kit/del.ts';
 
   let { kind, name }: { kind: 'interface' | 'adapter'; name: string } = $props();
-  let canon = $state<CanonicalPage | null>(null);
+  let canon = $state<CanonicalPage | null>();
   $effect(() => { void readCanonical(kind, name).then((c) => (canon = c), () => (canon = null)); });
   const tail = (a: string) => a.slice(a.lastIndexOf('/') + 1);
   const del = $derived.by<DelItem[]>(() => {

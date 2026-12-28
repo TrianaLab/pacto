@@ -17,9 +17,9 @@
   // edits (R7-09, RC46): a host that sends the availability in its own Review (the create flow) binds it: the edits stay in
   // the host's draft, by environment id, and the shared platform map draft is never touched, so a send takes them along
   let { name, map, cat = undefined, picked = $bindable([]), edits = $bindable(undefined), own = false }: { name: string; map: PlatformMap; cat?: Catalog | null; picked?: string[]; edits?: Record<string, string[]>; own?: boolean } = $props();
-  let read = $state<Catalog | null>(null);
+  let read = $state<Catalog | null>();
   $effect(() => { if (cat === undefined) void catalogWithFacts().then((c) => (read = c), () => (read = null)); });
-  const C = $derived(cat === undefined ? read : cat);
+  const C = $derived(cat === undefined ? read ?? null : cat);
   let d = $state<EdDraft | null>(null);
   $effect.pre(() => { if (map) d = own ? availDraft(map, edits) : edLoad(map); });
   const have = (id: string, n: string): string[] | null => availIn(d, map, C, { id, name: n });

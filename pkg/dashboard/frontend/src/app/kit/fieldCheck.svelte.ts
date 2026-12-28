@@ -6,13 +6,14 @@
 import { ApiError, refusalOf, whyText } from '../data/errors.ts';
 import type { FieldCheckBody } from '../../lib/api.ts';
 import { checkField } from '../data/flows/reads.ts';
-import { validation, type Rule, type Validation } from './validation.ts';
+import { validation, CHECKING, type Rule, type Validation } from './validation.ts';
 
 export type FieldRefusal = { code: string; path?: string; message: string };
 // the plan check of the values held now: the refusals it answers ([] when the values hold)
 export type PlanCheck = () => Promise<FieldRefusal[]>;
 export const CHECK_MS = 250;
-export const CHECKING = 'Pacto is checking these values.';
+// CHECKING lives in validation.ts, which says a form busy while its check runs
+export { CHECKING } from './validation.ts';
 export const unchecked = (why: string) => `Pacto could not check these values (${why}), so they cannot be used yet.`;
 
 // A refusal the plan answered as an error (a 4xx carrying its code) is that refusal; anything else is a check that failed.

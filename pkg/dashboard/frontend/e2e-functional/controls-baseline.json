@@ -11755,11 +11755,11 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Problems# services with a problem in this view": {
+  "button:Problems# services with problems in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:⌕Listfine search over # services in * (your team": {
+  "button:⌕Listfine search over the services in * (your te": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -11775,7 +11775,7 @@
   },
   "button:Fix the range of postgresql > button:Review and publish (#)": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "disabled"
   },
   "button:Fix the range of postgresql > button:Ask an agent": {
    "kind": "button",
@@ -11812,7 +11812,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Show all #": {
+  "button:Show all # things you can fix": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -11883,10 +11883,6 @@
   "button:Done today": {
    "kind": "button",
    "eff": "text"
-  },
-  "link:More in the full list": {
-   "kind": "link",
-   "eff": "nav"
   },
   "button:⌕Search / * view": {
    "kind": "button",
@@ -14149,11 +14145,11 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Problems# services with a problem in this view": {
+  "button:Problems# services with problems in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:⌕Listfine search over # services in * (your team": {
+  "button:⌕Listfine search over the services in * (your te": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -14169,7 +14165,7 @@
   },
   "button:Fix the range of postgresql > button:Review and publish (#)": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "disabled"
   },
   "button:Fix the range of postgresql > button:Ask an agent": {
    "kind": "button",
@@ -14206,7 +14202,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Show all #": {
+  "button:Show all # things you can fix": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -14277,10 +14273,6 @@
   "button:Done today": {
    "kind": "button",
    "eff": "text"
-  },
-  "link:More in the full list": {
-   "kind": "link",
-   "eff": "nav"
   },
   "button:⌕Search / * view": {
    "kind": "button",
@@ -25005,10 +24997,6 @@
    "editable": true,
    "suggest": 0
   },
-  "link:see the list in Settings": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "text:Name *How Data sources and the Audit log name th": {
    "kind": "text",
    "eff": "value",
@@ -26415,7 +26403,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Configuration and policies# blocks · # keys · # ": {
+  "button:Configuration and policiesits configurations, ke": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -26491,7 +26479,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Interfaces and operations# interface · # operati": {
+  "button:Interfaces and operationsits interfaces and thei": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -26499,7 +26487,7 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Metadata and extensions# keys": {
+  "button:Metadata and extensionsits metadata keys and ext": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -26543,7 +26531,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Validation and checksvalid · # checks · # findin": {
+  "button:Validation and checksvalid": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -26970,11 +26958,11 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Dependencies# dependencies · # * dependencies · ": {
+  "button:Dependencieswhat it depends on and whether each ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Environments and values# environments · # * envi": {
+  "button:Environments and valuesits environments and the ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -27672,7 +27660,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Configuration and policies# blocks · # keys · # ": {
+  "button:Configuration and policiesits configurations, ke": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -27752,7 +27740,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Interfaces and operations# interfaces · # operat": {
+  "button:Interfaces and operationsits interfaces and thei": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -27760,7 +27748,7 @@
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Metadata and extensions# keys": {
+  "button:Metadata and extensionsits metadata keys and ext": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -27800,7 +27788,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "button:Validation and checksvalid · # checks · # findin": {
+  "button:Validation and checksvalid": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -28235,11 +28223,11 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Dependencies# dependencies · # * dependency · # ": {
+  "button:Dependencieswhat it depends on and whether each ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
-  "button:Environments and values# environments · # * envi": {
+  "button:Environments and valuesits environments and the ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -32466,7 +32454,7 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:Problems# services with a problem in this view": {
+  "button:Problems# services with problems in this view": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -32482,7 +32470,7 @@
   },
   "button:Fix the range of postgresql > button:Review and publish (#)": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "disabled"
   },
   "button:Fix the range of postgresql > button:Ask an agent": {
    "kind": "button",
@@ -32515,7 +32503,7 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:⌕Listfine search over # services in * (your team": {
+  "button:⌕Listfine search over the services in * (your te": {
    "kind": "button",
    "eff": "text+ctl+scroll"
   },
@@ -32527,7 +32515,7 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Show all #": {
+  "button:Show all # things you can fix": {
    "kind": "button",
    "eff": "text+ctl"
   },
@@ -32594,10 +32582,6 @@
   "button:Done today": {
    "kind": "button",
    "eff": "text"
-  },
-  "link:More in the full list": {
-   "kind": "link",
-   "eff": "nav"
   },
   "button:⌕Search / * view": {
    "kind": "button",
@@ -37423,7 +37407,7 @@
   },
   "link:Join *": {
    "kind": "link",
-   "eff": "nav"
+   "eff": "disabled"
   },
   "link:Open the producers": {
    "kind": "link",
@@ -37437,6 +37421,14 @@
    "kind": "select",
    "eff": "value",
    "editable": true
+  },
+  "link:Ask * of team * to operate the join of ": {
+   "kind": "link",
+   "eff": "external"
+  },
+  "link:open the team, team *, to operate the join of st": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-sources-touched@1440": {
@@ -45275,7 +45267,7 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Change the default * > button:Plan the change": {
+  "button:Change the default * > button:Nothing to publish": {
    "kind": "button",
    "eff": "disabled"
   },
@@ -45295,7 +45287,7 @@
     "buttons": [
      "Ask an agent",
      "Close",
-     "Plan the change"
+     "Nothing to publish"
     ],
     "headings": [
      "Change the * of *"
@@ -45391,7 +45383,7 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Change the override for prod > button:Plan the change": {
+  "button:Change the override for prod > button:Nothing to publish": {
    "kind": "button",
    "eff": "disabled"
   },
@@ -45412,7 +45404,7 @@
      "Add one",
      "Ask an agent",
      "Close",
-     "Plan the change",
+     "Nothing to publish",
      "Remove security groups #"
     ],
     "headings": [
@@ -45437,7 +45429,7 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Change the override for test > button:Plan the change": {
+  "button:Change the override for test > button:Nothing to publish": {
    "kind": "button",
    "eff": "disabled"
   },
@@ -45457,7 +45449,7 @@
     "buttons": [
      "Ask an agent",
      "Close",
-     "Plan the change"
+     "Nothing to publish"
     ],
     "headings": [
      "Change the * of *"

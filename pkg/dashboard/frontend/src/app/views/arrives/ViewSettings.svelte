@@ -68,7 +68,7 @@
   const tab = $derived(TAB_G[route.seg[1] ?? ''] ? route.seg[1] : (OPEN_TAB[q.get('open') ?? ''] ?? 'people'));
 
   // the settings kind: a publish re-reads it in place
-  let fresh = $state<SetDecl | null>(null);
+  let fresh = $state<SetDecl | null>();
   const D = $derived(fresh ?? decl ?? { schema: null, history: [], write: false, agents: null });
   const fields = $derived(fieldMap(D.schema));
   const sensitive = $derived(D.schema ? sensitiveKeysFromSchema(D.schema) : []);
