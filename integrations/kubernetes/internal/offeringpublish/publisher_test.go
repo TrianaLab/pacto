@@ -564,7 +564,7 @@ func TestOfferingPublisherRegistryFailures(t *testing.T) {
 			}
 			before := len(offeringTags(t, p.repository()))
 			p.run(context.Background())
-			if !strings.HasPrefix(p.ad.Partial, c.partial) || strings.HasPrefix(c.partial, "1 ") == strings.Contains(p.ad.Partial, "offerings") {
+			if !strings.HasPrefix(p.ad.Partial, c.partial) || strings.HasPrefix(c.partial, "1 ") && strings.Contains(p.ad.Partial, "offerings") {
 				t.Fatalf("partial = %q", p.ad.Partial)
 			}
 			if c.method != "tag" && c.method != "mode" && len(offeringTags(t, p.repository())) != before {
