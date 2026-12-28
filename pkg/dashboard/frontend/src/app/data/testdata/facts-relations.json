@@ -163,5 +163,65 @@
   ],
   "on": "environment",
   "says": "the Stages to look at in an environment are Stages there, and a link to every one of them"
+ },
+ {
+  "id": "findings.open~preview",
+  "kind": "unmoved",
+  "key": "findings.open",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "view",
+  "says": "a preview never changes the open findings of what runs live"
+ },
+ {
+  "id": "problems.open~preview",
+  "kind": "unmoved",
+  "key": "problems.open",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "view",
+  "says": "a preview never changes the open problems of what runs live"
+ },
+ {
+  "id": "services.problem~preview",
+  "kind": "unmoved",
+  "key": "services.problem",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "view",
+  "says": "a preview never changes which live services have a problem"
+ },
+ {
+  "id": "todo.fix~preview",
+  "kind": "unmoved",
+  "key": "todo.fix",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "view",
+  "says": "a preview never adds a live problem to fix"
+ },
+ {
+  "id": "status.perEnv~preview",
+  "kind": "unmoved",
+  "key": "status.perEnv",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "service",
+  "says": "a preview never changes the status of a live environment"
+ },
+ {
+  "id": "service.versionStates~preview",
+  "kind": "unmoved",
+  "key": "service.versionStates",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "service",
+  "says": "a preview never changes what runs in a live environment"
  }
 ]
