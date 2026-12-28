@@ -150,7 +150,7 @@ func (d *targetStateDoc) check() error {
 	case d.SchemaVersion == TargetStateSchemaV1 && (d.Provisioning != nil || d.Usage != nil):
 		return fmt.Errorf("provisioning and usage need schemaVersion %q", TargetStateSchemaV2)
 	case len(d.Targets) > maxTargetFixtures:
-		return fmt.Errorf("%s exceeds the limit of %d", words.Count(len(d.Targets), "target", "targets"), maxTargetFixtures)
+		return fmt.Errorf("%s the limit of %d", words.Count(len(d.Targets), "target", "targets", "exceeds", "exceed"), maxTargetFixtures)
 	case d.Cluster != nil && d.Cluster.ID == "":
 		return errors.New("cluster needs an id")
 	}

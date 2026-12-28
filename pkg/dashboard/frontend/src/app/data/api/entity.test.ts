@@ -36,7 +36,7 @@ const meta = { schemaVersion: 'pacto.dev/fleet-product/v1', snapshotId: 's', asO
 const parts = [
   { name: 'contract', state: 'ok', reason: 'the contract is valid' },
   { name: 'runtime', state: 'ok', reason: 'every operational target conforms to its contract' },
-  { name: 'dependencies', state: 'unknown', reason: 'the fleet holds no one version of postgresql to hold to the range ^16.0.0' },
+  { name: 'dependencies', state: 'unknown', reason: 'the fleet has no single version of postgresql to check against the range ^16.0.0' },
   { name: 'health', state: 'unknown', reason: 'Pacto cannot tell what its health check reports' },
   { name: 'readiness', state: 'warn', reason: 'readiness scores 70, below its minimum of 80' },
 ];

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -107,4 +108,44 @@ func TestAdaptersMustFollowNamesARealRef(t *testing.T) {
 		}
 	}
 	t.Fatalf("no AdaptersMustFollow note: %+v", p.Notes)
+}
+
+// TestAdaptersMustFollowRunsOncePublished (unified audit R16-13): once
+// the interface plan that carries ADAPTERS_MUST_FOLLOW is published with
+// a signing key, the note's run line plans the adapter it names with no
+// refusal, implements pinned to the digest the publish wrote: the version
+// the run line names resolves through the registry, as the offering kind
+// that binds the adapter next requires.
+func TestAdaptersMustFollowRunsOncePublished(t *testing.T) {
+	e, iface, _, _ := adapterRefsEnv(t)
+	ctx := e.ctx(t, nil)
+	k := e.svc.BlockKernel()
+	p, err := k.PlanChange(ctx, block.Change{Kind: block.KindInterface, Name: "cache", Registry: e.registry, Edit: &block.Edit{Set: map[string]any{
+		"core.properties.maxClients": map[string]any{"type": "integer", "minimum": 1, "default": 100, "x-pacto-tier": "tunable"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(p.Notes, func(n block.Note) bool { return n.Code == refusal.AdaptersMustFollow })
+	if i < 0 {
+		t.Fatalf("no AdaptersMustFollow note: %+v", p.Notes)
+	}
+	line := p.Notes[i].Command
+	published, err := k.Publish(ctx, p, block.Approval{})
+	if err != nil || published.Repo != iface || !strings.HasPrefix(published.Digest, "sha256:") {
+		t.Fatalf("publishing the interface: %+v %v", published, err)
+	}
+	args := strings.Fields(line)
+	if len(args) != 8 || strings.Join(args[:3], " ") != "pacto block plan" || args[4] != "--set" || args[6] != "--registry" {
+		t.Fatalf("the run line is no adapter plan: %s", line)
+	}
+	implements, ok := strings.CutPrefix(args[5], "implements=")
+	if !ok {
+		t.Fatalf("the run line sets no implements: %s", line)
+	}
+	kind, name, _ := strings.Cut(args[3], "/")
+	adapter, err := k.PlanChange(ctx, block.Change{Kind: block.Kind(kind), Name: name, Registry: args[7], Edit: &block.Edit{Set: map[string]any{"implements": implements}}})
+	pinned := "oci://" + iface + ":" + published.Version + "@" + published.Digest
+	if err != nil || !strings.Contains(string(adapter.Declarations), pinned) {
+		t.Fatalf("the run line %q once %s is published: %v\n%s", line, pinned, err, adapter.Declarations)
+	}
 }

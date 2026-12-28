@@ -1163,7 +1163,7 @@ func inferredMismatchCounts(limitations []Limitation) []Limitation {
 	var out []Limitation
 	for _, src := range slices.Sorted(maps.Keys(counts)) {
 		out = append(out, Limitation{Code: LimitationInferredIdentityMismatch, Source: src,
-			Message: words.Count(counts[src], "contract", "contracts") + " source " + src + " read under " + contract.InferredRepository + " describe an external other than their repository's; they are attached to no external system and not named in a restricted view"})
+			Message: words.Count(counts[src], "contract", "contracts") + " from source " + src + " read under " + contract.InferredRepository + " " + words.Plural(counts[src], "describes an external other than its repository's; it is", "describe an external other than their repository's; they are") + " attached to no external system and not named in a restricted view"})
 	}
 	return out
 }

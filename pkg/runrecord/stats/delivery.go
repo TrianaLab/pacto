@@ -356,5 +356,5 @@ func unjoinedLimitation(envs []EnvironmentMetrics) []fleet.Limitation {
 	if n == 0 {
 		return nil
 	}
-	return []fleet.Limitation{{Code: LimitationLeadTimeUnjoined, Message: fmt.Sprintf("%s have no publish record with their digest, so their lead time is unknown", words.Count(n, "promotion", "promotions"))}}
+	return []fleet.Limitation{{Code: LimitationLeadTimeUnjoined, Message: fmt.Sprintf("%s no publish record with %s digest, so %s lead time is unknown", words.Count(n, "promotion", "promotions", "has", "have"), words.Plural(n, "its", "their"), words.Plural(n, "its", "their"))}}
 }

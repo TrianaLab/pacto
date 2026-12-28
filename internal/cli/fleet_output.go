@@ -31,8 +31,8 @@ func printFleetSearch(cmd *cobra.Command, res *fleet.SearchResult, format string
 			if s.Declaration == fleet.DeclarationInferred {
 				mark += " " + fleet.DeclarationInferred
 			}
-			_, _ = fmt.Fprintf(w, "  %-28s %-12s owner=%-14s domain=%-12s offering=%-12s revs=%s=%d%s\n",
-				s.Name, orDash(s.Status), orDash(s.Owner.DisplayString()), orDash(s.BusinessDomain), orDash(s.Offering), words.Count(s.RevisionCount, "target", "targets"), s.TargetCount, mark)
+			_, _ = fmt.Fprintf(w, "  %-28s %-12s owner=%-14s domain=%-12s offering=%-12s revs=%d targets=%d%s\n",
+				s.Name, orDash(s.Status), orDash(s.Owner.DisplayString()), orDash(s.BusinessDomain), orDash(s.Offering), s.RevisionCount, s.TargetCount, mark)
 		}
 		if len(res.Externals) > 0 {
 			_, _ = fmt.Fprintf(w, "EXTERNALS (%d of %d):\n", len(res.Externals), res.ExternalsTotal)
@@ -267,7 +267,7 @@ func printServiceEdges(w io.Writer, sv *fleet.ServiceView) {
 	}
 	for _, c := range sv.Capabilities {
 		if len(c.Tools) > 0 || len(c.Skills) > 0 {
-			_, _ = fmt.Fprintf(w, "Revision %s (v%s): tools=%s=%d\n", c.Revision, c.Version, words.Count(len(c.Tools), "skill", "skills"), len(c.Skills))
+			_, _ = fmt.Fprintf(w, "Revision %s (v%s): tools=%d skills=%d\n", c.Revision, c.Version, len(c.Tools), len(c.Skills))
 		}
 	}
 }
@@ -911,11 +911,11 @@ func printFleetSnapshot(cmd *cobra.Command, snap *fleet.FleetSnapshot, format st
 	return formatResult(cmd, format, snap, func() error {
 		w := cmd.OutOrStdout()
 		_, _ = fmt.Fprintf(w, "Fleet snapshot (as of %s, %s):\n", snap.GeneratedAt.Format("2006-01-02T15:04:05Z07:00"), snap.Completeness)
-		_, _ = fmt.Fprintf(w, "  services=%s=%s=%s=%d\n",
-			words.Count(len(snap.Services), "revision", "revisions"), words.Count(len(snap.Revisions), "target", "targets"), words.Count(len(snap.Targets), "relationship", "relationships"), len(snap.Relationships))
+		_, _ = fmt.Fprintf(w, "  services=%d revisions=%d targets=%d relationships=%d\n",
+			len(snap.Services), len(snap.Revisions), len(snap.Targets), len(snap.Relationships))
 		_, _ = fmt.Fprintf(w, "Sources (%d):\n", len(snap.Sources))
 		for _, s := range snap.Sources {
-			_, _ = fmt.Fprintf(w, "  %s (%s): %s revs=%s=%d%s\n", s.ID, s.Kind, s.Status, words.Count(s.RevisionCount, "target", "targets"), s.TargetCount, sourceRef(s))
+			_, _ = fmt.Fprintf(w, "  %s (%s): %s revs=%d targets=%d%s\n", s.ID, s.Kind, s.Status, s.RevisionCount, s.TargetCount, sourceRef(s))
 		}
 		// The snapshot carries its completeness inline rather than as a fleet.Meta,
 		// so wrap it to reuse the shared partial-answer warning: every other fleet

@@ -42,7 +42,7 @@ func TestCorrectedCallHelperEdges(t *testing.T) {
 
 func TestPersonNotesNameTheDocumentPaths(t *testing.T) {
 	notes := withPersonNotes([]refusal.Code{refusal.SettingNeedsPerson}, nil, map[string]any{"needsPerson": []string{"auth", "audit"}})
-	if len(notes) != 1 || notes[0].Path != "auth" || notes[0].Message != "only a person changes auth, audit" {
+	if len(notes) != 1 || notes[0].Path != "auth" || notes[0].Message != "only a person changes the auth and the audit" {
 		t.Errorf("notes = %+v", notes)
 	}
 }

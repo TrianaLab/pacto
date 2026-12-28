@@ -216,7 +216,7 @@ func TestConformanceProofsBoundsAndRefusals(t *testing.T) {
 		many.refs = append(many.refs, memRef{adapterkit.PredicateConformance, []byte("{}")})
 	}
 	got, err := ConformanceProofs(t.Context(), many, "r", d, nil)
-	if len(got) != maxSignatures || err == nil || !strings.HasPrefix(err.Error(), "1 referrer of r@"+d+" were not read") {
+	if len(got) != maxSignatures || err == nil || !strings.HasPrefix(err.Error(), "1 referrer of r@"+d+" was not read") {
 		t.Errorf("past maxSignatures: %d proofs, %v", len(got), err)
 	}
 	slsa := Attester{Name: "slsa", Verify: func([]byte, []byte) (string, error) { return SignPredicate, nil }}

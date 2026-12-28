@@ -166,10 +166,11 @@ func (k *Kernel) namesService(ctx context.Context, ref string) bool {
 }
 
 // runs is where the service published at repo runs, as Options.Runs reads
-// it; nil with no port.
+// it; nil with no port, and nil for a repo under no registry (a push or
+// publish whose change names none), which has no fleet to read.
 func (k *Kernel) runs(ctx context.Context, repo string) []string {
-	if k.o.Runs == nil {
-		return nil
+	if k.o.Runs == nil || path.Dir(repo) == "." {
+		return nil // a repository under no registry: no fleet names where it runs
 	}
 	return k.o.Runs(ctx, repo)
 }
@@ -300,7 +301,7 @@ func routesStillUse(uses []Use, name string) string {
 	case 1:
 		return "1 route still uses " + name
 	}
-	return fmt.Sprintf("%s still use %s", words.Count(n, "route", "routes"), name)
+	return fmt.Sprintf("%s still %s %s", words.Count(n, "route", "routes"), words.Plural(n, "uses", "use"), name)
 }
 
 // RouteRefusals are the refusals the gateway check of a service plan

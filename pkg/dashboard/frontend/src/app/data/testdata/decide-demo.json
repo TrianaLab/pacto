@@ -41,7 +41,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T10:54:29Z"
+     "since": "2026-12-27T21:38:58Z"
     },
     {
      "namespace": "prod-eu",
@@ -60,7 +60,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T20:35:29Z"
+     "since": "2026-12-28T07:19:58Z"
     },
     {
      "namespace": "prod",
@@ -84,7 +84,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:31:29Z"
+     "since": "2026-12-28T08:15:58Z"
     },
     {
      "namespace": "prod",
@@ -107,7 +107,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:12:29Z"
+     "since": "2026-12-28T07:56:58Z"
     },
     {
      "namespace": "prod",
@@ -135,11 +135,11 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z"
+     "since": "2026-12-28T09:31:58Z"
     },
     {
      "namespace": "test",
-     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "name": "loyalty-service-test-adopt-8c47fe2588",
      "stage": "loyalty-service-test",
      "service": "loyalty-service",
      "type": "delivery.pacto.trianalab.io/adopt",
@@ -153,13 +153,13 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T23:09:29Z"
+     "since": "2026-12-28T09:53:58Z"
     }
    ],
    "inflight": [
     {
      "namespace": "test",
-     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "name": "loyalty-service-test-adopt-8c47fe2588",
      "stage": "loyalty-service-test",
      "service": "loyalty-service",
      "type": "delivery.pacto.trianalab.io/adopt",
@@ -173,7 +173,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T23:09:29Z",
+     "since": "2026-12-28T09:53:58Z",
      "mayDecide": true
     },
     {
@@ -201,7 +201,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z",
+     "since": "2026-12-28T09:31:58Z",
      "mayDecide": true
     },
     {
@@ -226,7 +226,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:31:29Z",
+     "since": "2026-12-28T08:15:58Z",
      "mayDecide": true
     }
    ],
@@ -241,7 +241,7 @@
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
-     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "test/loyalty-service-test-adopt-8c47fe2588 loyalty-service ? test",
      "dev/payments-api-promote-45 payments-api 4.3.0 dev",
      "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
     ],
@@ -273,7 +273,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T10:54:29Z"
+     "since": "2026-12-27T21:38:58Z"
     },
     {
      "namespace": "prod-eu",
@@ -292,7 +292,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T20:35:29Z"
+     "since": "2026-12-28T07:19:58Z"
     },
     {
      "namespace": "prod",
@@ -316,7 +316,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:31:29Z"
+     "since": "2026-12-28T08:15:58Z"
     },
     {
      "namespace": "prod",
@@ -339,7 +339,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:12:29Z"
+     "since": "2026-12-28T07:56:58Z"
     },
     {
      "namespace": "prod",
@@ -367,11 +367,11 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z"
+     "since": "2026-12-28T09:31:58Z"
     },
     {
      "namespace": "test",
-     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "name": "loyalty-service-test-adopt-8c47fe2588",
      "stage": "loyalty-service-test",
      "service": "loyalty-service",
      "type": "delivery.pacto.trianalab.io/adopt",
@@ -385,7 +385,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T23:09:29Z"
+     "since": "2026-12-28T09:53:58Z"
     }
    ],
    "inflight": [
@@ -414,7 +414,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z",
+     "since": "2026-12-28T09:31:58Z",
      "mayDecide": true
     },
     {
@@ -436,7 +436,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:12:29Z",
+     "since": "2026-12-28T07:56:58Z",
      "mayDecide": true
     },
     {
@@ -455,7 +455,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T20:35:29Z",
+     "since": "2026-12-28T07:19:58Z",
      "mayDecide": true
     }
    ],
@@ -470,7 +470,7 @@
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
-     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "test/loyalty-service-test-adopt-8c47fe2588 loyalty-service ? test",
      "dev/payments-api-promote-45 payments-api 4.3.0 dev",
      "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
     ],
@@ -504,7 +504,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T10:54:29Z"
+     "since": "2026-12-27T21:38:58Z"
     },
     {
      "namespace": "prod-eu",
@@ -523,7 +523,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T20:35:29Z"
+     "since": "2026-12-28T07:19:58Z"
     },
     {
      "namespace": "prod",
@@ -547,7 +547,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:31:29Z"
+     "since": "2026-12-28T08:15:58Z"
     },
     {
      "namespace": "prod",
@@ -570,7 +570,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:12:29Z"
+     "since": "2026-12-28T07:56:58Z"
     },
     {
      "namespace": "prod",
@@ -598,11 +598,11 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z"
+     "since": "2026-12-28T09:31:58Z"
     },
     {
      "namespace": "test",
-     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "name": "loyalty-service-test-adopt-8c47fe2588",
      "stage": "loyalty-service-test",
      "service": "loyalty-service",
      "type": "delivery.pacto.trianalab.io/adopt",
@@ -616,13 +616,13 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T23:09:29Z"
+     "since": "2026-12-28T09:53:58Z"
     }
    ],
    "inflight": [
     {
      "namespace": "test",
-     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "name": "loyalty-service-test-adopt-8c47fe2588",
      "stage": "loyalty-service-test",
      "service": "loyalty-service",
      "type": "delivery.pacto.trianalab.io/adopt",
@@ -636,7 +636,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T23:09:29Z",
+     "since": "2026-12-28T09:53:58Z",
      "mayDecide": true
     },
     {
@@ -664,7 +664,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z",
+     "since": "2026-12-28T09:31:58Z",
      "mayDecide": true
     },
     {
@@ -689,7 +689,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:31:29Z",
+     "since": "2026-12-28T08:15:58Z",
      "mayDecide": true
     }
    ],
@@ -704,7 +704,7 @@
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
-     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "test/loyalty-service-test-adopt-8c47fe2588 loyalty-service ? test",
      "dev/payments-api-promote-45 payments-api 4.3.0 dev",
      "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
     ],
@@ -736,7 +736,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T10:54:29Z"
+     "since": "2026-12-27T21:38:58Z"
     },
     {
      "namespace": "prod-eu",
@@ -755,7 +755,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T20:35:29Z"
+     "since": "2026-12-28T07:19:58Z"
     },
     {
      "namespace": "prod",
@@ -779,7 +779,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:31:29Z"
+     "since": "2026-12-28T08:15:58Z"
     },
     {
      "namespace": "prod",
@@ -802,7 +802,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:12:29Z"
+     "since": "2026-12-28T07:56:58Z"
     },
     {
      "namespace": "prod",
@@ -830,11 +830,11 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z"
+     "since": "2026-12-28T09:31:58Z"
     },
     {
      "namespace": "test",
-     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "name": "loyalty-service-test-adopt-8c47fe2588",
      "stage": "loyalty-service-test",
      "service": "loyalty-service",
      "type": "delivery.pacto.trianalab.io/adopt",
@@ -848,7 +848,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T23:09:29Z"
+     "since": "2026-12-28T09:53:58Z"
     }
    ],
    "inflight": [
@@ -877,7 +877,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z",
+     "since": "2026-12-28T09:31:58Z",
      "mayDecide": true
     },
     {
@@ -899,7 +899,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:12:29Z",
+     "since": "2026-12-28T07:56:58Z",
      "mayDecide": true
     },
     {
@@ -918,7 +918,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T20:35:29Z",
+     "since": "2026-12-28T07:19:58Z",
      "mayDecide": true
     }
    ],
@@ -933,7 +933,7 @@
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
-     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "test/loyalty-service-test-adopt-8c47fe2588 loyalty-service ? test",
      "dev/payments-api-promote-45 payments-api 4.3.0 dev",
      "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
     ],
@@ -967,7 +967,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T10:54:29Z"
+     "since": "2026-12-27T21:38:58Z"
     },
     {
      "namespace": "prod-eu",
@@ -986,7 +986,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T20:35:29Z"
+     "since": "2026-12-28T07:19:58Z"
     },
     {
      "namespace": "prod",
@@ -1010,7 +1010,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:31:29Z"
+     "since": "2026-12-28T08:15:58Z"
     },
     {
      "namespace": "prod",
@@ -1033,7 +1033,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:12:29Z"
+     "since": "2026-12-28T07:56:58Z"
     },
     {
      "namespace": "prod",
@@ -1061,11 +1061,11 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z"
+     "since": "2026-12-28T09:31:58Z"
     },
     {
      "namespace": "test",
-     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "name": "loyalty-service-test-adopt-8c47fe2588",
      "stage": "loyalty-service-test",
      "service": "loyalty-service",
      "type": "delivery.pacto.trianalab.io/adopt",
@@ -1079,13 +1079,13 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T23:09:29Z"
+     "since": "2026-12-28T09:53:58Z"
     }
    ],
    "inflight": [
     {
      "namespace": "test",
-     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "name": "loyalty-service-test-adopt-8c47fe2588",
      "stage": "loyalty-service-test",
      "service": "loyalty-service",
      "type": "delivery.pacto.trianalab.io/adopt",
@@ -1099,7 +1099,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T23:09:29Z",
+     "since": "2026-12-28T09:53:58Z",
      "mayDecide": true
     },
     {
@@ -1127,7 +1127,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z",
+     "since": "2026-12-28T09:31:58Z",
      "mayDecide": true
     },
     {
@@ -1152,7 +1152,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:31:29Z",
+     "since": "2026-12-28T08:15:58Z",
      "mayDecide": true
     }
    ],
@@ -1167,7 +1167,7 @@
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
-     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "test/loyalty-service-test-adopt-8c47fe2588 loyalty-service ? test",
      "dev/payments-api-promote-45 payments-api 4.3.0 dev",
      "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
     ],
@@ -1199,7 +1199,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T10:54:29Z"
+     "since": "2026-12-27T21:38:58Z"
     },
     {
      "namespace": "prod-eu",
@@ -1218,7 +1218,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T20:35:29Z"
+     "since": "2026-12-28T07:19:58Z"
     },
     {
      "namespace": "prod",
@@ -1242,7 +1242,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:31:29Z"
+     "since": "2026-12-28T08:15:58Z"
     },
     {
      "namespace": "prod",
@@ -1265,7 +1265,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:12:29Z"
+     "since": "2026-12-28T07:56:58Z"
     },
     {
      "namespace": "prod",
@@ -1293,11 +1293,11 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z"
+     "since": "2026-12-28T09:31:58Z"
     },
     {
      "namespace": "test",
-     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "name": "loyalty-service-test-adopt-8c47fe2588",
      "stage": "loyalty-service-test",
      "service": "loyalty-service",
      "type": "delivery.pacto.trianalab.io/adopt",
@@ -1311,7 +1311,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T23:09:29Z"
+     "since": "2026-12-28T09:53:58Z"
     }
    ],
    "inflight": [
@@ -1340,7 +1340,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z",
+     "since": "2026-12-28T09:31:58Z",
      "mayDecide": true
     },
     {
@@ -1362,7 +1362,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:12:29Z",
+     "since": "2026-12-28T07:56:58Z",
      "mayDecide": true
     },
     {
@@ -1381,7 +1381,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T20:35:29Z",
+     "since": "2026-12-28T07:19:58Z",
      "mayDecide": true
     }
    ],
@@ -1396,7 +1396,7 @@
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
-     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "test/loyalty-service-test-adopt-8c47fe2588 loyalty-service ? test",
      "dev/payments-api-promote-45 payments-api 4.3.0 dev",
      "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
     ],
@@ -1430,7 +1430,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T10:54:29Z"
+     "since": "2026-12-27T21:38:58Z"
     },
     {
      "namespace": "prod-eu",
@@ -1449,7 +1449,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T20:35:29Z"
+     "since": "2026-12-28T07:19:58Z"
     },
     {
      "namespace": "prod",
@@ -1473,7 +1473,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:31:29Z"
+     "since": "2026-12-28T08:15:58Z"
     },
     {
      "namespace": "prod",
@@ -1496,7 +1496,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:12:29Z"
+     "since": "2026-12-28T07:56:58Z"
     },
     {
      "namespace": "prod",
@@ -1524,11 +1524,11 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z"
+     "since": "2026-12-28T09:31:58Z"
     },
     {
      "namespace": "test",
-     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "name": "loyalty-service-test-adopt-8c47fe2588",
      "stage": "loyalty-service-test",
      "service": "loyalty-service",
      "type": "delivery.pacto.trianalab.io/adopt",
@@ -1542,13 +1542,13 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T23:09:29Z"
+     "since": "2026-12-28T09:53:58Z"
     }
    ],
    "inflight": [
     {
      "namespace": "test",
-     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "name": "loyalty-service-test-adopt-8c47fe2588",
      "stage": "loyalty-service-test",
      "service": "loyalty-service",
      "type": "delivery.pacto.trianalab.io/adopt",
@@ -1562,7 +1562,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T23:09:29Z",
+     "since": "2026-12-28T09:53:58Z",
      "mayDecide": true
     },
     {
@@ -1590,7 +1590,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z",
+     "since": "2026-12-28T09:31:58Z",
      "mayDecide": true
     },
     {
@@ -1615,7 +1615,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:31:29Z",
+     "since": "2026-12-28T08:15:58Z",
      "mayDecide": true
     }
    ],
@@ -1630,7 +1630,7 @@
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
-     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "test/loyalty-service-test-adopt-8c47fe2588 loyalty-service ? test",
      "dev/payments-api-promote-45 payments-api 4.3.0 dev",
      "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
     ],
@@ -1662,7 +1662,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T10:54:29Z"
+     "since": "2026-12-27T21:38:58Z"
     },
     {
      "namespace": "prod-eu",
@@ -1681,7 +1681,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T20:35:29Z"
+     "since": "2026-12-28T07:19:58Z"
     },
     {
      "namespace": "prod",
@@ -1705,7 +1705,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:31:29Z"
+     "since": "2026-12-28T08:15:58Z"
     },
     {
      "namespace": "prod",
@@ -1728,7 +1728,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:12:29Z"
+     "since": "2026-12-28T07:56:58Z"
     },
     {
      "namespace": "prod",
@@ -1756,11 +1756,11 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z"
+     "since": "2026-12-28T09:31:58Z"
     },
     {
      "namespace": "test",
-     "name": "loyalty-service-test-adopt-f8dc7bf350",
+     "name": "loyalty-service-test-adopt-8c47fe2588",
      "stage": "loyalty-service-test",
      "service": "loyalty-service",
      "type": "delivery.pacto.trianalab.io/adopt",
@@ -1774,7 +1774,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T23:09:29Z"
+     "since": "2026-12-28T09:53:58Z"
     }
    ],
    "inflight": [
@@ -1803,7 +1803,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T22:47:29Z",
+     "since": "2026-12-28T09:31:58Z",
      "mayDecide": true
     },
     {
@@ -1825,7 +1825,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:12:29Z",
+     "since": "2026-12-28T07:56:58Z",
      "mayDecide": true
     },
     {
@@ -1844,7 +1844,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-27T20:35:29Z",
+     "since": "2026-12-28T07:19:58Z",
      "mayDecide": true
     }
    ],
@@ -1859,7 +1859,7 @@
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
-     "test/loyalty-service-test-adopt-f8dc7bf350 loyalty-service ? test",
+     "test/loyalty-service-test-adopt-8c47fe2588 loyalty-service ? test",
      "dev/payments-api-promote-45 payments-api 4.3.0 dev",
      "prod/refunds-worker-provision-48 refunds-worker 0.2.0 prod"
     ],

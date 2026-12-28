@@ -519,7 +519,7 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.applier.evidence` | `string` | no |  |  | Evidence is what on the workload names the manager. |
 | `status.applier.manager` | `string` | no |  | `argocd`, `flux`, `helm`, `external`, `unsupported`, `ambiguous`, `none` | Manager is the detected manager. Both Flux kinds read flux; Owner names the kind. |
 | `status.applier.message` | `string` | no |  |  |  |
-| `status.applier.owner` | `string` | no |  |  | Owner is the object that manages the workloads ("Application payments/payments"). |
+| `status.applier.owner` | `string` | no |  |  | Owner is the object that manages the workloads, in words ("Application payments in namespace payments"). |
 | `status.applier.since` | `string` | no |  |  | Since is when this result was first seen (RFC 3339). |
 | `status.applier.staleAt` | `string` | no |  |  | StaleAt is when asOf turns stale (RFC 3339): twice the promoter's resync after asOf, since it rewrites asOf at least once per resync. |
 | `status.applier.state` | `string` | yes |  | `Adopted`, `Unmanaged`, `Conflict`, `Unknown` |  |

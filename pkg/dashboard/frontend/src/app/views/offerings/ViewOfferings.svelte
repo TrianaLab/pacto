@@ -98,7 +98,8 @@
   const usedBy = (o: Off) => usedByText(o, mine);
   // shown once its bindings or its detail are read, so an unread card never says unknown
   // (envsPartial is set once its facts are read: an unknown answer then reads unknown)
-  const where = (o: Off) => (o.bound || o.envs || o.envsPartial ? worksInText(o) : '');
+  // a card whose detail is still on its way says nothing yet: its bindings alone would word where resources run as unknown
+  const where = (o: Off) => (facts[o.key] === undefined && unread.includes(o.key) ? '' : o.bound || o.envs || o.envsPartial ? worksInText(o) : '');
   const pk = $derived(pageParam('pk', Infinity, route.query));
   // one grid for every card, sorted by kind, each naming its kind (cold test 2, M1: a heading per kind left one card a row)
   // the service Request a resource started from rides along on every card

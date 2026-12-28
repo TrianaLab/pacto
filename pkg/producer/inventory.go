@@ -73,7 +73,7 @@ func Inventory(files map[string][]byte, charts ChartReader) ([]Found, []refusal.
 	}
 	if len(files) > MaxInventoryFiles || total > MaxInventoryBytes {
 		return nil, []refusal.Refusal{*refusal.New(refusal.ContractInvalid, OfferingFile,
-			fmt.Sprintf("%s of %s, at most %s and %s are inventoried", words.Count(len(files), "file", "files"), words.Count(total, "byte", "bytes"), words.Count(MaxInventoryFiles, "file", "files"), words.Count(MaxInventoryBytes, "byte", "bytes")))}
+			fmt.Sprintf("%s of %s; Pacto inventories at most %s and %s", words.Count(len(files), "file", "files"), words.Count(total, "byte", "bytes"), words.Count(MaxInventoryFiles, "file", "files"), words.Count(MaxInventoryBytes, "byte", "bytes")))}
 	}
 	w := &inventory{charts: charts}
 	for _, name := range slices.Sorted(maps.Keys(files)) {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/go-containerregistry/pkg/registry"
+	"github.com/google/go-containerregistry/pkg/v1/random"
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
@@ -24,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/plugin"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
@@ -475,9 +477,9 @@ func TestSeedPlatformAndTrustNeedTheirInputs(t *testing.T) {
 	}
 }
 
-// TestSeedProducerNeedsTheRegistry: a package that cannot be pushed, or a
-// producer the registry refuses, seeds no producer and says which step
-// failed.
+// TestSeedProducerNeedsTheRegistry: a package that cannot be pushed, an
+// adapter package the registry does not hold, or a producer the registry
+// refuses, seeds no producer and says which step failed.
 func TestSeedProducerNeedsTheRegistry(t *testing.T) {
 	dir := t.TempDir()
 	if err := writeKey(dir+"/install.key", dir+"/install.pub"); err != nil {
@@ -500,6 +502,18 @@ func TestSeedProducerNeedsTheRegistry(t *testing.T) {
 	svc := app.NewService(oci.NewCachedStore(oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(host))), &plugin.SubprocessRunner{})
 	if err := seedProducer(t.Context(), svc, "127.0.0.1:1/acme", signing.Keyed(kp, "")); err == nil || !strings.Contains(err.Error(), "pushing the package") {
 		t.Fatalf("pushed to no registry: %v", err)
+	}
+	if err := seedProducer(t.Context(), svc, host+"/acme", signing.Keyed(kp, "")); err == nil || !strings.Contains(err.Error(), "reading the package") {
+		t.Fatalf("published with no adapter package: %v", err)
+	}
+	pc := publish.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), host)
+	img, _ := random.Image(64, 1)
+	digest, err := pc.Write(t.Context(), host+"/acme/crossplane/"+SeedAdapterPackage, img)
+	if err == nil {
+		err = pc.Tag(t.Context(), host+"/acme/crossplane/"+SeedAdapterPackage, digest, "1.1.0")
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := seedProducer(t.Context(), svc, host+"/acme", signing.Keyed(kp, "")); err == nil || !strings.Contains(err.Error(), "publishing the producer") {
 		t.Fatalf("published a refused producer: %v", err)

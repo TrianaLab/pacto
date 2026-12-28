@@ -110,6 +110,17 @@ it('the round-16 raw forms read as words (R16-14)', () => {
   expect(humanText('trianalab/postgresql (publish.yml)')).toBe('trianalab/postgresql (publish.yml)');
 });
 
+// R16-14 follow-up (RC22): the classes the round-16 follow-up added read in words: a field by its label, a version and
+// what happened to it, a state word once, an object by its name and namespace, a gate by its name
+it('the round-16 follow-up classes read as words (R16-14)', () => {
+  expect(humanText('accept vulnerability.reason: expected length >= 1'.replace('accept vulnerability', 'acceptVulnerability'))).toBe('the reason: cannot be empty');
+  expect(humanText('The Audit log records 1.2.0-accepted-2')).toBe('The Audit log records 1.2.0 (accepted)');
+  expect(humanText('Unknown: unknown: several environments have no one figure.')).toBe('Unknown: several environments have no one figure.');
+  expect(humanText('Argo CD (Application prod/payments, tracking annotation) applies Deployment payments')).toBe('Argo CD (Application payments in namespace prod, tracking annotation) applies Deployment payments');
+  expect(humanText('Gate window-into-prod on main: staging → prod')).toBe('Gate change window on main: staging → prod');
+  expect(humanText('version 1.0.0-rc.1 and stale; stale counts')).toBe('version 1.0.0-rc.1 and stale; stale counts');
+});
+
 // R16-14 (RC22): no text a component draws names an internal ticket. This reads every component's markup text and every
 // string of its script and of every module (the TypeScript and Svelte parsers, so a ticket id inside a sentence or a
 // template is read and a comment is not); the Go side holds the same rule (tests/architecture TestNoTicketIDInProductStrings)
@@ -123,6 +134,27 @@ it('no component or module draws an internal ticket id (R16-14)', () => {
     const s = readFileSync(f, 'utf8'); const out: string[] = [];
     if (f.endsWith('.svelte')) { const ast = parse(s, { modern: true }); svelteText(ast.fragment, s, out); for (const sc of [ast.instance, ast.module]) if (sc) { const c = sc.content as unknown as { start: number; end: number }; tsStrings(s.slice(c.start, c.end), out); }; } else tsStrings(s, out);
     return out.filter((x) => TICKET.test(x)).map((x) => `${relative(APP, f)}: ${x.slice(0, 120)}`);
+  });
+  expect(bad).toEqual([]);
+}, 120_000);
+
+// R16-14 follow-up (RC22): no component or module says a state twice ("Unknown: unknown: several environments"): no string
+// doubles a state word, and no template puts a state word ahead of a constant that opens with it again (`Unknown: ${POOL}`
+// over POOL = 'unknown: ...'); the page's words say why it is unknown, once
+const DOUBLED = RAW_FORMS.find((f) => f.name === 'doubled state word')!.re;
+const STATE = /\b(unknown|known|loading|unavailable|pending|stale|held)\W*$/i;
+const composedTwice = (code: string, out: string[]) => {
+  const src = ts.createSourceFile('x.ts', code, ts.ScriptTarget.Latest, true); const consts = new Map<string, string>();
+  const collect = (n: ts.Node) => { if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isStringLiteralLike(n.initializer)) consts.set(n.name.text, n.initializer.text); ts.forEachChild(n, collect); };
+  collect(src);
+  const walk = (n: ts.Node) => { if (ts.isTemplateExpression(n)) { let before = n.head.text; for (const sp of n.templateSpans) { const m = before.match(STATE); const v = ts.isIdentifier(sp.expression) ? consts.get(sp.expression.text) : undefined; if (m && v && new RegExp(`^${m[1]}\\b`, 'i').test(v)) out.push(`${before}${v}`); before = sp.literal.text; } } ts.forEachChild(n, walk); };
+  walk(src);
+};
+it('no component or module says a state word twice (R16-14)', () => {
+  const bad = srcFiles(join(APP, '..')).flatMap((f) => {
+    const s = readFileSync(f, 'utf8'); const out: string[] = []; const composed: string[] = [];
+    if (f.endsWith('.svelte')) { const ast = parse(s, { modern: true }); svelteText(ast.fragment, s, out); for (const sc of [ast.instance, ast.module]) if (sc) { const c = sc.content as unknown as { start: number; end: number }; tsStrings(s.slice(c.start, c.end), out); composedTwice(s.slice(c.start, c.end), composed); }; } else { tsStrings(s, out); composedTwice(s, composed); }
+    return [...out.filter((x) => DOUBLED.test(x)), ...composed].map((x) => `${relative(APP, f)}: ${x.slice(0, 120)}`);
   });
   expect(bad).toEqual([]);
 }, 120_000);

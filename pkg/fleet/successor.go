@@ -87,7 +87,7 @@ func (q *Query) successorRevision(provider *ServiceRecord, ref string) (*Contrac
 	case 1:
 		return match[0], ""
 	}
-	return nil, fmt.Sprintf("%s of %s match it", words.Count(len(match), "revision", "revisions"), name)
+	return nil, fmt.Sprintf("%s of %s %s it", words.Count(len(match), "revision", "revisions"), name, words.Plural(len(match), "matches", "match"))
 }
 
 // latestSupported is the newest readable revision of provider that declares no

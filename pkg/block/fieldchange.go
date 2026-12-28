@@ -3,6 +3,7 @@ package block
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -92,4 +93,35 @@ func valueWord(v any) string {
 func jsonWord(v any) string {
 	b, _ := json.Marshal(v) // decoded YAML always marshals
 	return string(b)
+}
+
+// FieldsSaid names the fields at keys (dotted paths) the way a form labels
+// them, inside a sentence: "the timezone and the min approvers", never the
+// keys (timezone, approval.minApprovers). Each reads as its last segment in
+// words, as the dashboard's field label rule (kit/labels.ts labelOf) reads
+// it, and two keys of one label read once.
+func FieldsSaid(keys []string) string {
+	var said []string
+	for _, k := range keys {
+		leaf := k[strings.LastIndex(k, ".")+1:]
+		var b strings.Builder
+		for i, r := range leaf {
+			switch {
+			case r == '_' || r == '-':
+				b.WriteByte(' ')
+			case r >= 'A' && r <= 'Z' && i > 0:
+				b.WriteByte(' ')
+				b.WriteRune(r + 'a' - 'A')
+			default:
+				b.WriteRune(r)
+			}
+		}
+		if w := "the " + strings.ToLower(b.String()); !slices.Contains(said, w) {
+			said = append(said, w)
+		}
+	}
+	if len(said) < 2 {
+		return strings.Join(said, "")
+	}
+	return strings.Join(said[:len(said)-1], ", ") + " and " + said[len(said)-1]
 }

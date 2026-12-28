@@ -64,6 +64,9 @@ func TestBlockSignerNamesAPersonOnlyForALogin(t *testing.T) {
 	if trustedPublisherKey(&block.Trust{}, key+".missing", block.KindOffering) {
 		t.Error("a key file that does not load is a trusted publisher")
 	}
+	if trustedPublisherKey(nil, key, block.KindOffering) {
+		t.Error("a key is a trusted publisher of an installation that lists none")
+	}
 }
 
 // TestBlockSignerReadsAnAmbientTokenAsAToken: a CI job's ambient OIDC token

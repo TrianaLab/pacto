@@ -216,7 +216,7 @@ func cutNote(s delivery.ServiceRef, cut bool) string {
 	if !cut {
 		return ""
 	}
-	return fmt.Sprintf("more than %s of %s are attached and only %d were read", words.Count(deliveryrecord.MaxPins, "pin", "pins"), s.Name, deliveryrecord.MaxPins)
+	return fmt.Sprintf("more than %s of %s %s attached and only %d %s read", words.Count(deliveryrecord.MaxPins, "pin", "pins"), s.Name, words.Plural(deliveryrecord.MaxPins, "is", "are"), deliveryrecord.MaxPins, words.Plural(deliveryrecord.MaxPins, "was", "were"))
 }
 
 // trustReads collects what a trust answer could not read.

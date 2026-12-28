@@ -283,11 +283,15 @@ func worstItem(items []AttentionItem) (severity, category string) {
 	if len(items) == 0 {
 		return "", ""
 	}
-	w := slices.MinFunc(items, func(a, b AttentionItem) int {
-		return cmp.Or(cmp.Compare(attentionSeverityRank[a.Severity], attentionSeverityRank[b.Severity]),
-			cmp.Compare(slices.Index(attentionCategoryOrder, a.Category), slices.Index(attentionCategoryOrder, b.Category)))
-	})
+	w := slices.MinFunc(items, worseItem)
 	return w.Severity, w.Category
+}
+
+// worseItem orders attention items worst first: by severity, then the
+// canonical category order.
+func worseItem(a, b AttentionItem) int {
+	return cmp.Or(cmp.Compare(attentionSeverityRank[a.Severity], attentionSeverityRank[b.Severity]),
+		cmp.Compare(slices.Index(attentionCategoryOrder, a.Category), slices.Index(attentionCategoryOrder, b.Category)))
 }
 
 // targetVersion is the version of the revision target t runs, "" when Pacto

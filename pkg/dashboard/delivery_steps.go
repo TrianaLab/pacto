@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -146,21 +147,14 @@ func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutpu
 	if in.Service == "" && in.Operation == "" && !in.Blocked && !in.Held {
 		return nil, huma.Error400BadRequest("service, operation, blocked or held is required")
 	}
-	api, err := s.deliveryFor(ctx)
+	sc, l, done, err := s.stepsRead(ctx)
 	if err != nil {
 		return nil, err
 	}
-	caller, err := api.WhoAmI(ctx)
-	if err != nil {
-		return nil, err
-	}
-	stages, ops, l, f, err := s.listsAll(ctx, api, true)
-	if err != nil {
-		return nil, err
-	}
+	defer done()
 	out := &stepsOutput{}
 	out.Body.Listing, out.Body.Steps = l, []StepEvaluation{}
-	sc := stepsCtx{api: api, caller: caller, stages: stages, ops: ops, f: f, byKey: delivery.StagesByName(stages), listing: &out.Body.Listing}
+	sc.listing = &out.Body.Listing
 	if in.Service == "" && in.Operation == "" && in.Held {
 		out.Body.Steps = append(out.Body.Steps, s.heldSteps(ctx, sc)...)
 		return out, nil
@@ -169,7 +163,7 @@ func (s *Server) deliverySteps(ctx context.Context, in *stepsInput) (*stepsOutpu
 		out.Body.Steps = append(out.Body.Steps, s.blockedSteps(ctx, sc)...)
 		return out, nil
 	}
-	judged, service, err := stepsScope(in, ops, sc.byKey)
+	judged, service, err := stepsScope(in, sc.ops, sc.byKey)
 	if err != nil {
 		return nil, err
 	}
@@ -203,6 +197,57 @@ func (s *Server) blockedSteps(ctx context.Context, sc stepsCtx) []StepEvaluation
 		}
 	}
 	return out
+}
+
+// stepsRead is the one read of the Stages and changes every step is evaluated from, with its listing. A facts answer
+// (withStepsRead, factsLive) reads it once for every service it evaluates: a read per service listed every Stage and
+// change of the fleet again, so the Fix order over everything (todo.fix, keepsFirst) read the whole delivery store once
+// per service with a problem and a x1000 tab waited a minute for its To do. done releases the shared read for the next
+// service (serviceSteps writes its listing): call it when the answer is built.
+func (s *Server) stepsRead(ctx context.Context) (stepsCtx, Listing, func(), error) {
+	m, _ := ctx.Value(stepsReadKey{}).(*stepsShared)
+	if m == nil {
+		sc, l, err := s.readSteps(ctx)
+		return sc, l, func() {}, err
+	}
+	m.once.Do(func() { m.sc, m.l, m.err = s.readSteps(ctx) })
+	if m.err != nil {
+		return stepsCtx{}, Listing{}, nil, m.err
+	}
+	m.mu.Lock()
+	return m.sc, m.l, m.mu.Unlock, nil
+}
+
+func (s *Server) readSteps(ctx context.Context) (stepsCtx, Listing, error) {
+	api, err := s.deliveryFor(ctx)
+	if err != nil {
+		return stepsCtx{}, Listing{}, err
+	}
+	caller, err := api.WhoAmI(ctx)
+	if err != nil {
+		return stepsCtx{}, Listing{}, err
+	}
+	stages, ops, l, f, err := s.listsAll(ctx, api, true)
+	if err != nil {
+		return stepsCtx{}, Listing{}, err
+	}
+	return stepsCtx{api: api, caller: caller, stages: stages, ops: ops, f: f, byKey: delivery.StagesByName(stages)}, l, nil
+}
+
+// stepsShared is the one stepsRead of a facts answer; mu lets one service's evaluation at a time write its listing.
+type stepsShared struct {
+	once sync.Once
+	mu   sync.Mutex
+	sc   stepsCtx
+	l    Listing
+	err  error
+}
+
+type stepsReadKey struct{}
+
+// withStepsRead is ctx reading the Stages and changes once for every step evaluated under it (one facts answer).
+func withStepsRead(ctx context.Context) context.Context {
+	return context.WithValue(ctx, stepsReadKey{}, &stepsShared{})
 }
 
 // stepsCtx is what every service's steps are evaluated from: one read of the

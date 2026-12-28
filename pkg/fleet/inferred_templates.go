@@ -193,7 +193,7 @@ func skippedTemplates(source string, names []string) Limitation {
 		}
 	}
 	return Limitation{Code: LimitationInferredTemplatesSkipped, Source: source,
-		Message: fmt.Sprintf("%s have a name a contract cannot carry and are not listed: %s", words.Count(len(names), "template", "templates"), strings.Join(shown, ", "))}
+		Message: fmt.Sprintf("%s a name a contract cannot carry and %s not listed: %s", words.Count(len(names), "template", "templates", "has", "have"), words.Plural(len(names), "is", "are"), strings.Join(shown, ", "))}
 }
 
 // markNames sets DeclaredAs on an item whose name (case-insensitively) is a
