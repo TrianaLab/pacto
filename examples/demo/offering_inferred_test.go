@@ -232,9 +232,14 @@ func TestDemoOfferingPlanNoInferredStart(t *testing.T) {
 // review shows a plan instead of a refusal about the host (path-graph).
 func TestDemoOfferingPlanWrapsARelease(t *testing.T) {
 	st := &block.Start{Wrap: &block.WrapSource{Kind: "helm", Name: "postgres-legacy", Namespace: "data-ns"}}
-	p, err := demoOfferingPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindOffering, Name: "postgres", Version: "0.1.0", Start: st})
+	p, err := demoOfferingPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindOffering, Name: "postgres", Version: "0.1.0", Owner: "platform", Start: st})
 	if err != nil || p.IntentDigest == "" || len(p.Declarations) == 0 {
 		t.Fatalf("wrap: plan = %+v, err = %v", p, err)
+	}
+	// a first version names its owner, as the hosts' planner refuses it (firstOfferingOwner)
+	_, err = demoOfferingPlanner{}.Plan(context.Background(), block.Change{Kind: block.KindOffering, Name: "postgres", Version: "0.1.0", Start: st})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.OwnerRequired || r.Path != "owner" {
+		t.Errorf("a first wrapped offering with no owner: err = %v", err)
 	}
 }
 
