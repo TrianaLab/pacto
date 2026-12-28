@@ -434,6 +434,8 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(extendMinutes('2026-12-14T15:30:00Z', now, 120)).toBe(330);
     expect(extendMinutes('2026-12-14T11:00:00Z', now, 120), 'already past its end: from now').toBe(120);
     expect(extendMinutes(undefined, now, 120)).toBe(120);
+    // R17-31 (RC102): Extend 2 h from 17:31 ends at 19:31, never 19:32: the minutes left round, never round up
+    expect(extendMinutes('2026-12-14T17:31:00Z', Date.parse('2026-12-14T15:31:40Z'), 120)).toBe(239);
   });
 
   // cold test 1 (2026-12-14)

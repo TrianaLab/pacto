@@ -377,6 +377,8 @@ type BlockPlan struct {
 	Refusals       []refusal.Refusal   `json:"refusals,omitempty"`
 	Notes          []block.Note        `json:"notes,omitempty" doc:"What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in"`
 	Prerequisites  []prereq.Finding    `json:"prerequisites,omitempty" doc:"For a service: what its blocks need that Pacto does not make, by the one rule GET /api/fleet/prerequisites answers for a published revision, each with its words, owning team, request and stable id; each is a note too"`
+	Resolves       []prereq.Finding    `json:"resolves,omitempty" doc:"For a service: the published head's prerequisites, by the same rule over the same environments, that this plan no longer has: what the change resolves"`
+	Destroys       []block.Destroyed   `json:"destroys,omitempty" doc:"For a removal of a service: each data store it deletes, the configuration of its published head that claims a stateful offering, with the offering"`
 	NotPublishable string              `json:"notPublishable,omitempty" doc:"Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs; absent when they may. A page disables its publish with it"`
 	Checks         []block.Note        `json:"checks,omitempty" doc:"Each check the plan could not pass alone, once: every note, then each code in needsPerson no note explains, with the refusal catalog's words and next step. What a page lists, one line per check with its field path"`
 	Grade          string              `json:"grade,omitempty" enum:"BREAKING,POTENTIAL_BREAKING,NON_BREAKING" doc:"How the declarations grade against the head of the block's repository, with the rules pacto diff applies; absent when nothing was graded"`
@@ -677,7 +679,7 @@ func planChecks(p block.Plan) []block.Note {
 // planView is plan p as the routes answer it, with the ticket that starts
 // the person's signing login.
 func planView(p block.Plan, ticket string) BlockPlan {
-	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Notes: p.Notes, Prerequisites: p.Prerequisites, Grade: p.Grade(), Covers: p.Covers, Parts: p.Parts, Slots: p.Slots}
+	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Notes: p.Notes, Prerequisites: p.Prerequisites, Resolves: p.Resolves, Destroys: p.Destroys, Grade: p.Grade(), Covers: p.Covers, Parts: p.Parts, Slots: p.Slots}
 	documentDetail(p.Detail, &out)
 	var why []string
 	for _, code := range p.NeedsPerson {

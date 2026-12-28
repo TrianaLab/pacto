@@ -25,6 +25,11 @@
 //                                fixes (reason); a figure that opens its rows is drawn as a link to them (opens); and
 //                                one object reads one state word on every page (oneword); and no page says "a version Pacto cannot name" for a service and
 //                                environment whose served versions name what runs there (names)
+//                                The relations about a person's own flow (lane flow, kinds pristine, refresh and landing)
+//                                hold here too: pristine (a page nobody typed in shows no field error, no refusal of its
+//                                values and no failed check), refresh (N background refreshes leave every open form and
+//                                drawer mounted) and landing (every next step lands on a page that draws, uses every
+//                                setting its address carries, focuses what it names and lets the reader act, at their level)
 // A violation is { a, route, key, seen, where }; the walk adds fixture and persona.
 import fs from 'fs';
 import { sameOwner, teamOwnerKey } from '../src/lib/team.ts';
@@ -112,7 +117,39 @@ export const COLLECT = () => {
   const stateWords = [...document.querySelectorAll('[data-state-of]')].filter(vis).map((x) => ({ obj: x.dataset.stateOf, word: x.dataset.stateWord || T(x).slice(0, 60), where: head(x) }));
   // rule 7 (R17-21): a lens banner states its count (a figure of a served fact) in every mode
   const lenses = [...document.querySelectorAll('[data-lens]')].filter(vis).map((x) => ({ lens: x.dataset.lens, fig: [...x.querySelectorAll('[data-fact]')].some(vis), text: T(x).slice(0, 100) }));
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, stateWords, lenses, toasts: [...(window.__fdToasts || [])] };
+  // rule 7 pristine: what a page nobody typed in says about its fields: a field error shown, a field marked invalid, a
+  // refusal of the values or a check that could not run (the walk never types, so each is said before input)
+  const PRISTINE = /Fix this before you continue|could not check these values|refused the request at|is required: give\b/;
+  const pristine = [...document.querySelectorAll('.ferr, [aria-invalid=true], [data-act-why], [data-form-why]')].filter((x) => vis(x) && !x.closest('.cm-editor, code, pre') && (x.getAttribute('aria-invalid') === 'true' || (x.matches('.ferr') && T(x)) || PRISTINE.test(T(x))))
+    .map((x) => ({ text: (x.getAttribute('aria-invalid') === 'true' ? `field "${x.getAttribute('aria-label') || x.getAttribute('name') || x.dataset.field || x.tagName.toLowerCase()}" marked invalid` : T(x)).slice(0, 140), where: head(x) }));
+  // rule 7 landing: the next steps the page offers (a drill's, the builder's, a Result's), followed by the walk
+  const nexts = [...document.querySelectorAll('[data-dc-next], [data-cb-nextact], [data-cf-next]')].filter((a) => vis(a) && a.getAttribute('href')?.startsWith('#/')).map((a) => ({ href: a.getAttribute('href'), text: T(a).slice(0, 100), where: head(a) }));
+  // rule 7 once: a sentence a page says twice (a notice, a restriction, a reason) and an action offered twice to the same place
+  // (two buttons or links of one label and one address), outside a list of rows, where repeating is the list's job
+  const seenT = new Map(); const seenA = new Map(); const repeats = [];
+  for (const x of root.querySelectorAll('p, .callout, [role=status], [role=note], small, [data-act-why]')) {
+    if (!vis(x) || x.closest('li, tr, [role=row], code, pre, .cm-editor, nav, #side') || x.querySelector('p, .callout')) continue;
+    // its first sentence: the same fact said with another tail is still said twice
+    const t = T(x); const k = t.split(/(?<=[.:;])\s/)[0].toLowerCase(); if (k.length < 30) continue; if (seenT.has(k)) { if (seenT.get(k) === 1) repeats.push({ kind: 'fact', text: t.slice(0, 120), where: head(x) }); seenT.set(k, 2); } else seenT.set(k, 1);
+  }
+  for (const b of root.querySelectorAll('a[href].btn, button.btn, a.btn')) {
+    if (!vis(b) || b.closest('li, tr, [role=row], nav, #side, .pager')) continue;
+    const k = ((b.getAttribute('aria-label') || T(b)) + '|' + (b.getAttribute('href') || b.dataset.mayAsk || '')).toLowerCase(); if (!T(b)) continue;
+    if (seenA.has(k)) { if (seenA.get(k) === 1) repeats.push({ kind: 'action', text: (b.getAttribute('aria-label') || T(b)).slice(0, 80), where: head(b) }); seenA.set(k, 2); } else seenA.set(k, 1);
+  }
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, stateWords, lenses, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
+};
+
+// LANDED: what a next step's page offers once it settled (rule 7 landing), read in the page. focus: the focus the address
+// names; it is resolved when the focused element or the selection names it
+export const LANDED = (focus) => {
+  const vis = (x) => !!x && x.checkVisibility?.({ checkOpacity: true, visibilityProperty: true });
+  const T = (x) => (x?.textContent || '').replace(/\s+/g, ' ').trim();
+  const a = document.activeElement; const sel = [...document.querySelectorAll('.cb-side, [aria-selected=true], .sel, [aria-current=true], dialog[open], [role=dialog]')].filter(vis).map(T).join(' ');
+  return { drawn: !!document.querySelector('main h1, main h2, #app h1, #app h2'), notFound: !!document.querySelector('[data-notfound]'), unknown: [...document.querySelectorAll('[data-unknown-params], [data-refused-param]')].filter(vis).map(T).join(' ').slice(0, 160),
+    // the focused element's row names it: in its words, its label or a value typed in it (an interface row holds its name in an input)
+    focused: !focus || (a && a !== document.body && a.id !== 'main' && a.tagName !== 'MAIN' && ((row) => T(row).includes(focus) || (a.getAttribute('aria-label') || '').includes(focus) || [...row.querySelectorAll('input, select, textarea')].some((x) => x.value === focus))(a.closest('li, label, tr, section') || a)) || sel.includes(focus),
+    acts: [...document.querySelectorAll('[data-may-ask], main button, main a.btn')].filter((b) => vis(b) && !b.closest('nav, .topbar, #side')).map((b) => ({ label: (b.getAttribute('aria-label') || T(b)).slice(0, 50), enabled: !b.disabled && b.getAttribute('aria-disabled') !== 'true', ask: b.hasAttribute('data-may-ask') })) };
 };
 
 // SERVED: the served answers for the facts the page drew, read through the page's own fetch (so a fixture that empties or
@@ -241,6 +278,22 @@ export function judge(pages, ctx = {}) {
     for (const l of obs.lenses || []) if (!l.fig) add(7, route, 'lens:' + l.lens, `the ${l.lens} lens banner states no count ("${l.text}")`, 'banner');
     // 7: related facts agree (pkg/facts Relations)
     related(obs, route, served, add, ctx.relations || RELATIONS);
+  }
+  // 7: related facts agree, the flow relations (kinds pristine, refresh and landing): each is held only while the registry
+  // declares it, as every relation of rule 7 is
+  const rels = ctx.relations || RELATIONS, has = (k) => rels.some((r) => r.kind === k);
+  for (const { route, obs } of pages) {
+    if (has('pristine')) for (const x of obs.pristine || []) add(7, route, 'pristine', `says "${x.text}" before anything was typed`, `"${x.where}"`);
+    if (has('once')) for (const x of obs.repeats || []) add(7, route, 'once', `says the same ${x.kind} twice: "${x.text}"`, `"${x.where}"`);
+    if (has('refresh')) for (const x of obs.refreshLost || []) add(7, route, 'refresh', `a background refresh unmounted the open ${x}`, 'page');
+    const l = obs.landing; if (!l || !has('landing')) continue;
+    if (!l.drawn) add(7, route, 'landing', `the next step "${l.text}" lands on a page that does not draw`, l.from);
+    else if (l.notFound) add(7, route, 'landing', `the next step "${l.text}" lands on Page not found`, l.from);
+    if (l.unknown) add(7, route, 'landing', `the next step "${l.text}" carries a setting its page does not use: "${l.unknown}"`, l.from);
+    if (!l.focused) add(7, route, 'landing', `the next step "${l.text}" names ${l.focus} and its page focuses nothing of it`, l.from);
+    // a step worded as something to do lands where the reader can do it, or names who does: a page whose every control is
+    // refused to them is the wrong level
+    if (/^(Next: )?(Place|Choose|Fix|Declare|Serve|Set|Deliver|Approve|Add|Change|Plan)\b/.test(l.text) && l.acts.length && l.acts.filter((x) => x.ask).length && !l.acts.some((x) => x.ask && x.enabled)) add(7, route, 'landing', `the next step "${l.text}" lands on a page where every control is refused to the reader`, l.from);
   }
   // two pages that each draw the answer they read, read at two moments of the demo's clock, moved with time: never a
   // divergence; two surfaces of one page, or a surface that draws other than what it read, are

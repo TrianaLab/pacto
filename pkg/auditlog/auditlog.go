@@ -91,7 +91,7 @@ type Event struct {
 // action the vocabulary names (actionWords), so a tag that spells a version
 // with what happened to it (1.2.0-accepted-2) names the version, never a
 // prerelease called accepted-2.
-var recordActions = []string{"refused", "requested", "signed", "approved", "rejected", "today"}
+var recordActions = []string{"refused", "requested", "signed", "approved", "rejected", "today", "promoted"}
 
 // actionWords are the first words of every action of Actions, its spelling
 // and its words, up to a hyphen as a tag reads them, with recordActions: the

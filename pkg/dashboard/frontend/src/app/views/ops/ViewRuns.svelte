@@ -54,7 +54,7 @@
 </script>
 
 <!-- the way back keeps the window and the Showing the figure was read in (unified audit round 1, U14) -->
-<Crumb parts={[['Metrics', wq('#/metrics', { window: p.get('window') || '', show: p.get('show') || '' })], ['Run records']]} /><PageHeader title="Run records" n={runs ? plural(runs.total, 'record') : ''} asOf={runs?.asOf} purpose="What Pacto caught, over time." />
+<Crumb parts={[['Metrics', wq('#/metrics', { window: p.get('window') || '', show: p.get('show') || '' })], ['Run records']]} /><PageHeader title="Run records" n={runs ? plural(runs.total, 'record') : ''} asOf={runs?.asOf} purpose="Every run Pacto recorded, over time." />
 <!-- R4-10 (RC13): the figure the records make up is always shown and chosen in one control, the bare page's default too
      (it was silently "changes checked" beside a lead-time list of another size) -->
 <div class="hchips"><label class="fld inline" data-runs-metric><span>Records of</span><select value={metric} onchange={(e) => (location.hash = wq(pathOf(), { metric: e.currentTarget.value, verdict: '', rrp: '' }))}>{#each METRICS as m (m)}<option value={m}>{metricLabel(m!)}</option>{/each}</select></label>{#each chips as c (c)}<span class="fchip" data-runs-chip>{c}</span>{/each}{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>

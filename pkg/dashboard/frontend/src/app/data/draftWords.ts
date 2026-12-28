@@ -10,7 +10,10 @@ type Draft = NonNullable<BlockDraftList['drafts']>[number];
 const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
 // A draft's title says what it changes, from the fields the server lists (cold test 12 C18: two drafts read the same);
 // its credit names who planned it, and says agent only when an agent did.
-const fieldWord = (f: string) => inSentence(labelOf(f.replace(/^service\./, '').split('.')[0]));
+// R17-06 (RC46): an edit operation names the part it changes (add_dependencies changes the dependencies, attach the
+// attachments), never the operation's own key: "Change the dependencies and attachments of service subscriptions"
+const OP_PART: Record<string, string> = { attach: 'attachments', detach: 'attachments', add_configuration_refs: 'configurations' };
+const fieldWord = (f: string) => { const k = f.replace(/^service\./, '').split('.')[0]; return inSentence(OP_PART[k] ?? labelOf(k.replace(/^(add|remove|set|reset)_/, ''))); };
 // draftOwner (R11-16, RC02): the team that owns what a draft changes, exactly as the server lists it (pkg/dashboard
 // block_drafts.go draftOwner: the change's named owner, platform for every kind but service, a service's team from the
 // fleet): the one rule, never guessed again here. '' when the server reads no owner, so Review and publish and Withdraw

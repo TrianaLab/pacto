@@ -15,3 +15,12 @@ describe('fixLineOf', () => {
     expect(fixLineOf({ fixKey: 'checks:chargebacks-service:readiness', severity: 'warning', category: 'readiness', code: 'READINESS_BELOW_MINIMUM', service: 'chargebacks-service', summary: '' } as never)).toBeNull();
   });
 });
+
+// R17-09 (RC21): a readiness check's next step lands on that claim of the contract, focused, never on the editor opened on
+// the service with nothing of the check in view
+import { nextStepOf as nextOfReadiness } from './fix.ts';
+it('a readiness check lands on its claim on the contract page', () => {
+  const n = nextOfReadiness({ category: 'readiness', check: 'runbook', service: 'chargebacks-service', label: 'chargebacks-service 1.3.0', code: 'READINESS_BELOW_MINIMUM', nextAction: { verb: 'edit-contract' } } as never);
+  expect(n.href).toBe('#/services/chargebacks-service/contract?focus=runbook');
+  expect(n.label).toBe('Add evidence for the runbook check in the contract of chargebacks-service, then run pacto ci');
+});

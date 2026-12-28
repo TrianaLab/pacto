@@ -206,6 +206,13 @@ func runExportHelm(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps)
 	opts.Version, _ = f.GetString("version")
 	opts.Namespaces, _ = f.GetStringArray("pacto-namespace")
 	res, err := svc.ExportHelm(cmd.Context(), opts)
+	if r, ok := refusal.As(err); ok && r.Code == refusal.ExportClusterUnreachable {
+		// R17-29 (RC18): the step past a cluster no context reaches is the caller's own command with --allow-partial,
+		// every flag they set kept (fixing the context is the person's other way)
+		c := *r
+		c.CLI = callerStep(cmd, strings.TrimSpace(cmd.CommandPath()+" --allow-partial"), "")
+		return &c
+	}
 	if err != nil {
 		return err
 	}

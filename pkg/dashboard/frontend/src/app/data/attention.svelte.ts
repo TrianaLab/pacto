@@ -27,11 +27,13 @@ import { GATE_ID } from '../kit/vocab.ts';
 import { draftTitle, draftOwner } from './draftWords.ts';
 import { opAsk } from '../kit/human.ts';
 import { possessive } from '../kit/words.ts';
+import { actor } from '../../lib/session.svelte.ts';
+import { sameOwner } from '../../lib/team.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
 import { viewOnlyNow } from './flows/perm.ts';
 import { prodEnv } from './states.ts';
 import { scope, ownerKey, factScopeOf, EVERY_TEAM } from '../kit/scope.ts';
-import { teamSaid, teamsSaid } from './api/identity.ts';
+import { teamSaid, teamsSaid, teamHref } from './api/identity.ts';
 import { sameTeam } from '../../lib/team.ts';
 import { saysOf } from './facts.says.ts';
 
@@ -334,7 +336,12 @@ export function nextOf(A: Attention | null, svc: string, ver = '', envs?: readon
   if (p) return { text: `Next: approving ${p.ver} into ${p.env}… then ${d ? `${d.ver} into ${d.env}` : `${p.ver} moves on to the next environment`}.`, href: p.href, act: `Approving ${p.ver} into ${p.env}…` };
   if (d) return { text: `Next: ${d.acts.length ? 'approve' : 'a person approves'} ${d.ver || ver} into ${d.env}.`, href: d.href, act: d.acts.length ? `Approve ${d.ver || ver} into ${d.env}` : `See ${d.ver || ver} at ${d.env}` };
   // cold test 17 M4: the next step says what to do, never Review's "Publishing does not deliver it" a second time
-  if (envs && !envs.length) return { text: `Next: choose where ${svc} runs. It runs nowhere until you do, and each place you choose waits for an approval.`, href: '#/build/path', act: `Choose where ${svc} runs` };
+  // R17-09 (RC21): where a service runs is the platform's map, at the platform's level: a person on team platform places it
+  // on their Path to production; anyone else is told who does it and reaches them through their page, never sent down to
+  // a platform page they can only read
+  if (envs && !envs.length) return actor().teams.some((t) => sameOwner(t, PLATFORM))
+    ? { text: `Next: place ${svc} on the Path to production. It runs nowhere until you do, and each place you choose waits for an approval.`, href: '#/build/path', act: `Place ${svc} on the Path to production` }
+    : { text: `Next: team ${PLATFORM} places ${svc} on the Path to production. It runs nowhere until they do; ask them through their page.`, href: teamHref(PLATFORM), act: `Ask team ${PLATFORM} to place ${svc}` };
   if (!ver) return null;
   return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}; it shows up on ${possessive(svc)} page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
 }

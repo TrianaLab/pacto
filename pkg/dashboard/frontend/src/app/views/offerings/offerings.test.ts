@@ -1,4 +1,5 @@
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi, onTestFinished } from 'vitest';
+import { session } from '../../../lib/session.svelte.ts';
 import Frame from '../../Frame.svelte';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
@@ -35,6 +36,8 @@ const cat: Catalog = {
 };
 const gp = { contract: 'pactoVersion: "2.4"\n', d: { entity: { kind: 'service', key: 'http-service', label: 'http-service', template: true }, service: { currentRevision: { version: '1.0.0' }, template: { plugins: [{ name: 'dockerfile' }], requirements: { items: [{ offering: 'postgresql' }] }, instantiate: { ref: 'oci://r/http-service', cli: 'pacto init <name> --from oci://r/http-service', mcp: 'pacto_create with from' } } } } };
 
+// asPlatform: the reader is on team platform for the rest of the test (what waits to be offered is theirs, R17-06)
+const asPlatform = () => { const was = session.data; session.data = { ...(was ?? {}), self: { ...(was?.self ?? {}), teams: ['platform'] } } as typeof session.data; onTestFinished(() => { session.data = was; }); };
 describe('the catalog pages', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck, blockPlan, blockPublish, detailRead, dlvEnvs]) f.mockReset(); });
@@ -112,6 +115,8 @@ describe('the catalog pages', () => {
   });
 
   it('R10-21: a found offering an agent proposed is listed once, under Waiting to be offered, never again as found running', async () => {
+    // R17-06 (RC46): what waits to be offered is shown to the team that offers it
+    asPlatform();
     const { api } = await import('../../../lib/api.ts');
     const { forget } = await import('../../data/core.ts');
     forget();
@@ -124,6 +129,19 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-pending-list="offering"]')?.textContent).toContain('xbucket');
     const na = [...document.querySelectorAll('[data-not-available] a.t1')].map((a) => a.textContent);
     expect(na, 'listed once').not.toContain('xbucket');
+    delete a.blockDrafts; sf.mockRestore(); forget();
+  });
+
+  it('R17-06: another team reading the catalog sees no draft the platform team has not offered yet', async () => {
+    const { api } = await import('../../../lib/api.ts');
+    const { forget } = await import('../../data/core.ts');
+    forget();
+    const a = api as unknown as Record<string, unknown>;
+    a.blockDrafts = async () => ({ drafts: [{ id: 'd1', kind: 'offering', name: 's3-bucket', author: 'carol@example.com' }] });
+    const sf = serveFacts({ 'drafts.pending|||||offering': { total: 1, known: true, rows: ['d1 offering s3-bucket'], unit: 'draft' } });
+    show('#/offerings', { catalog: cat });
+    await settle();
+    expect(document.querySelector('[data-pending-list="offering"]'), 'a draft shows in its scope, never on the consumer catalog').toBeNull();
     delete a.blockDrafts; sf.mockRestore(); forget();
   });
 
@@ -423,6 +441,8 @@ describe('the catalog pages', () => {
   });
 
   it('accepts an inferred offering through the server: the plan, then a draft where the host has no signing login; a refusal shows its code', async () => {
+    // R17-06 (RC46): what waits to be offered is shown to the team that offers it
+    asPlatform();
     const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
     declare.mockResolvedValue({ plan: { intentDigest: 'sha256:i' }, signing: { mode: 'none' }, write: { available: true } });
     declareAccept.mockResolvedValue({ draft: true, tag: 'draft-1' });

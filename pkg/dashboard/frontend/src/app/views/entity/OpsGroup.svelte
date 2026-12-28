@@ -437,7 +437,11 @@
       // the server's prediction says whether a person is asked (a destructive restore, a floor that needs one)
       const held = plan.predicted === 'Held';
       closeDialog();
+      // R17-10 (RC99): the operation is on its way from the moment it is sent (held for the Undo window): every section that
+      // lists operations draws it now, from the one event it reads (OP_WRITTEN, name '' while held), and drops it on Undo
+      window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: '', type: o[0] } }));
       toastAct(`${what(o)} in ${where}${held ? ', then someone else approves it' : ''}`, `op:${o[0]}:${svc}`, windowed(() => send('deliveryPropose', asked), {
+        undoHeld: () => window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: '', type: o[0], undone: true } })),
         undoWritten: async (r) => { const n = r.operation?.metadata?.name; if (n) await send('deliveryCancel', ns, n); },
         // cold test 7 B1: the operation record is written first; the toast links to it, and To decide, the data page and
         // the Audit log read that same record. No record, no success toast.

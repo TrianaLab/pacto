@@ -35,6 +35,7 @@ export const RAW_FORMS: RawForm[] = [
   { name: 'doubled state word', re: new RegExp(`\\b(?:${['unknown', 'known', 'loading', 'unavailable', 'pending', 'stale', 'held'].map((w) => `[${w[0].toUpperCase()}${w[0]}]${w.slice(1)}[:,]?\\s+${w}`).join('|')})\\b`), sample: 'Unknown: unknown: several environments have no one figure' }, // no flags: the browser copy reads the source alone
   { name: 'namespaced object key', re: /\b(?:Application|Kustomization|HelmRelease|OCIRepository|GitRepository)\s+[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9.-]*/, sample: 'Argo CD (Application prod/payments, tracking annotation)' },
   { name: 'made-up gate name', re: /\b(?:approval|readiness|impact|window|progressive|runtime|policy|external)-into-[a-z0-9]/, sample: 'Gate window-into-prod on main' },
+  { name: 'draft tag', re: /\b(?:draft-\d+-[a-z]+-\d+|\d+\.\d+\.\d+-(?:asked|saved|accepted|requested)-\d+)\b/, sample: 'Contracts: draft-1-saved-4 and 0.1.0-asked-3' },
   { name: 'CLI command', re: /(?<![\w/.-])pacto (?:block|cluster|ci|delivery|fleet|publish|init|validate|login) [a-z]/, sample: 'not valid: pacto fleet get http-route, then plan again' },
 ];
 // rawFormIn: the first raw form s holds, or null; the post-processor's trigger and every detector's test

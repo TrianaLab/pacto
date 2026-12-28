@@ -214,7 +214,7 @@ func TestEveryServicePromotionsEqualItsAuditLog(t *testing.T) {
 	for _, e := range set.Entries {
 		recs = append(recs, e.Record)
 	}
-	if err := a.promotions(recs, []string{story.Alice.User}); err != nil {
+	if err := a.promotions(recs, []string{story.Alice.User}, nil); err != nil {
 		t.Fatal(err)
 	}
 	read := withAuditPromotions(base, a.reader, a.generation)

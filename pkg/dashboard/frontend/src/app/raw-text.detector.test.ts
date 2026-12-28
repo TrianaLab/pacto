@@ -181,3 +181,19 @@ it('a draft id, a kebab code and an acronym kind read in words (R11-21)', () => 
   expect(labelOf('cpuMillis')).toBe('CPU');
   expect(labelOf('egressCidr')).toBe('Outbound address range');
 });
+
+// R17-17 (RC22): the plumbing behind a page stays out of its words: a chart's schema file, the OCI word "referrers" and a
+// CI workflow's file name are the Code view's, never product text outside a mono or code element
+const PLUMBING = /values\.schema\.json|\breferrers?\b|\.github\/workflows\/|\b[\w-]+\.ya?ml\)/i;
+function plumbing(n: unknown, anc: N[], src: string, out: string[]) {
+  if (!n || typeof n !== 'object') return;
+  if (Array.isArray(n)) { for (const x of n) plumbing(x, anc, src, out); return; }
+  const node = n as N & { data?: string };
+  if (node.type === 'Comment' || node.type === 'Attribute') return;
+  if (node.type === 'Text' && PLUMBING.test(node.data ?? '') && !anc.some((a) => a.type === 'RegularElement' && (a.name === 'code' || a.name === 'pre' || a.attributes?.some((t) => t.name === 'class' && /mono|code/.test(src.slice(t.start, t.end)))))) out.push((node.data ?? '').trim().slice(0, 100));
+  for (const [k, v] of Object.entries(node)) if (k !== 'parent' && v && typeof v === 'object') plumbing(v, [...anc, node], src, out);
+}
+it('no markup says the plumbing behind it in words (R17-17)', () => {
+  const bad = files(APP).flatMap((f) => { const rel = relative(APP, f); if (rel === 'CodeDialog.svelte') return []; const s = readFileSync(f, 'utf8'); const out: string[] = []; plumbing(parse(s, { modern: true }).fragment, [], s, out); return out.map((x) => `${rel}: ${x}`); });
+  expect(bad).toEqual([]);
+}, 60_000);

@@ -23,6 +23,7 @@
   import { unknownParams, without, newRead, refusedParams, refuseParam, onRefused, missingNamed } from './data/urlParams.ts';
   import { badValues, badFocus, hrefFor } from './router.ts';
   import { human } from './kit/human.ts';
+  import { patchState } from './data/keepSame.ts';
   import { routeTitle } from './ui.svelte.ts';
   // the page's title and trail while its read failed come from the route record (ui.svelte.ts routeTitle, R11-35 RC74)
   const errTitle = (r: Route) => routeTitle(r.path).title;
@@ -41,7 +42,11 @@
 
   // the view of the area's first page whose match holds; none: nothing at this address
   let view = $state<Component<any> | null>(null);
+  // a re-read of the page drawn is patched into it leaf by leaf (patchState); raw is what it holds, the was of the next patch
   let pageProps = $state<Record<string, unknown>>({});
+  let rawProps: Record<string, unknown> = {};
+  // each read that lands counts once: a failed draw resets on the next read, though a patch keeps pageProps the same object
+  let reads = $state(0);
   // the object the address names that the read did not find (the page's missing check): the one NotFound draws it
   let gone = $state<Missing | null>(null);
   const NotFound = () => import('./kit/NotFound.svelte');
@@ -87,8 +92,13 @@
       for (const [k, why] of (named ? null : pg?.refuse?.(p, r.route)) ?? []) refuseParam(k, why);
       if (miss) await NotFound();
       if (my !== seq) return;
+      const same = r.key === shown && v === view;
       view = v;
-      pageProps = p;
+      // R17-11 (RC106): a re-read of the page drawn (a live tick, a follow, Try again) patches it in place: what did not
+      // change stays the same reference, so an open form, drawer, sign-in or field check never re-runs or remounts
+      if (same) rawProps = patchState(pageProps, rawProps, p);
+      else pageProps = rawProps = p;
+      reads++;
       gone = miss;
       error = null;
       live.page = miss ? 'none' : 'ok';
@@ -123,10 +133,10 @@
   let failedAt: string | null = null, failedProps: unknown = null, resetBoundary: (() => void) | null = null;
   const routeKey = (r: Route) => { const q = new URLSearchParams(r.query); q.delete('drill'); q.delete('dp'); return `${r.path}?${q}`; };
   $effect(() => {
-    const k = res.kind === 'area' ? routeKey(res.route) : '', p = pageProps;
+    const k = res.kind === 'area' ? routeKey(res.route) : '', p = reads;
     if (failedAt !== null && (k !== failedAt || p !== failedProps)) { const r = resetBoundary; failedAt = null; resetBoundary = null; r?.(); }
   });
-  const caught = (e: unknown, reset: () => void) => { console.error(e); live.page = 'error'; if (res.kind === 'area') { failedAt = routeKey(res.route); failedProps = pageProps; resetBoundary = reset; } };
+  const caught = (e: unknown, reset: () => void) => { console.error(e); live.page = 'error'; if (res.kind === 'area') { failedAt = routeKey(res.route); failedProps = reads; resetBoundary = reset; } };
 
   // re-read on every address and every live tick that lands (a held update waits behind the bar and moves no tick)
   $effect(() => {

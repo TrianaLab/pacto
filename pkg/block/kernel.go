@@ -254,7 +254,16 @@ type Plan struct {
 	// not make (pkg/prereq), each with every field a person reads; each is
 	// a note too.
 	Prerequisites []prereq.Finding
-	IntentDigest  string
+	// Resolves are the published head's prerequisites, by the same rule
+	// over the same environments, that this plan no longer has: what the
+	// change resolves, the one source of every "resolved by this change".
+	Resolves []prereq.Finding
+	// Destroys are the data stores a removal of a service deletes: each
+	// configuration of its published head that claims a stateful offering,
+	// with the offering. The one source of what a removal's Review says it
+	// deletes.
+	Destroys     []Destroyed
+	IntentDigest string
 	// BaseDigest is the head digest of the block's repository at plan time
 	// ("" for a new block); IntentDigest binds it, and publish compares it.
 	BaseDigest string
@@ -768,6 +777,10 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 		return k.unplannedInUse(ctx, c, err)
 	}
 	p := k.precheck(ctx, spec, c)
+	if removes(c) && c.Kind == KindService {
+		// what the removal deletes is said whether or not it is refused: the Review states it from the plan alone
+		p.Destroys = k.destroys(ctx, p)
+	}
 	if len(p.Refusals) > 0 {
 		p.NeedsPerson = anypath.Unique(p.NeedsPerson)
 		return p, &p.Refusals[0]
@@ -784,6 +797,7 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 			return secretRefused(planned, refused), &refused[0]
 		}
 	}
+	planned.Destroys = p.Destroys
 	k.producerImpact(ctx, &planned)
 	k.consumersMoved(ctx, &planned)
 	k.adaptersFollow(ctx, &planned)

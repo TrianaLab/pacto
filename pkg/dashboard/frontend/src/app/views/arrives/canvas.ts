@@ -1139,8 +1139,10 @@ export function groundRoute(a: Pt, b: Pt, others: readonly Pt[], o: { plates?: r
 
 // Extend: the minutes from now a preview's new end lies at, add minutes past its current end (never earlier than now
 // plus add, for one already past its end): an end moved earlier would need a person to retire it
+// R17-31 (RC102): now is the server's clock (the one as-of, asOfClock), never the browser's, and the minutes left round to
+// the nearest one, so Extend 2 h moves the end by 2 h, never 2 h and a minute
 export function extendMinutes(expires: string | undefined, now: number, add: number): number {
-  const left = expires ? Math.max(0, Math.ceil((+new Date(expires) - now) / 60000)) : 0;
+  const left = expires ? Math.max(0, Math.round((+new Date(expires) - now) / 60000)) : 0;
   return left + add;
 }
 

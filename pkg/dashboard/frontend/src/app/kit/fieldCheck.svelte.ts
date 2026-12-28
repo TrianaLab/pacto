@@ -58,6 +58,10 @@ export class FieldCheck {
     });
   }
   get pending() { return this.#pending; }
+  // answered: the check has answered once. A re-check (new values, or new data a background refresh brought) keeps the last
+  // answer drawn until the next lands (R17-11, RC106): a form, drawer or sign-in waits on the first answer only, never
+  // leaves the page while a re-check runs
+  get answered() { return this.refusals !== null; }
   // the refusals at one field
   at(f: string): FieldRefusal[] { return refusalsAt(this.refusals ?? [], this.field, f); }
   of(f: string): string { return this.at(f)[0]?.message ?? ''; }

@@ -1624,6 +1624,28 @@
       ]
     }
   },
+  "readiness.claim": {
+    "": {
+      "tone": "err",
+      "word": "no evidence yet"
+    },
+    "*": {
+      "tone": "err",
+      "word": "no evidence yet"
+    },
+    "deferred": {
+      "tone": "unknown",
+      "word": "deferred"
+    },
+    "done": {
+      "tone": "ok",
+      "word": "evidence given"
+    },
+    "partial": {
+      "tone": "warn",
+      "word": "partial evidence"
+    }
+  },
   "readiness.sends": {
     "*": {
       "tone": "unknown",

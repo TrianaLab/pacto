@@ -91,7 +91,7 @@ export async function discardPreview(environment: string, refs: string[] = [], c
 // take this path; done and fail run once the discard is written or refused.
 // R8-08 (RC50): it opens the one confirm (kit/ActionConfirm, the data-act dialog every action passes through) first, so a
 // Discard never acts on one click; Confirm starts the shared Undo window
-const asked = new Map<string, { refs: string[]; changeSet: string; owner?: string; o: { done?: () => void; fail?: (e: Error) => void; undone?: () => void } }>();
+const asked = new Map<string, { refs: string[]; changeSet: string; owner?: string; o: { confirmed?: () => void; done?: () => void; fail?: (e: Error) => void; undone?: () => void } }>();
 let installed = false;
 const DISCARD = 'discard:';
 // owner: the team whose service the temporary environment runs, the one person.may asks (kit/acting.ts wantOf)
@@ -107,10 +107,12 @@ function installDiscard() {
     if (!id.startsWith(DISCARD)) return confirm(id);
     const env = id.slice(DISCARD.length), x = asked.get(env) ?? { refs: [], changeSet: '', o: {} };
     asked.delete(env);
+    // R17-31 (RC102): the discard is under way from the confirm, never from the click that opened it
+    x.o.confirmed?.();
     return windowed(() => discardPreview(env, x.refs, x.changeSet), { done: () => x.o.done?.(), fail: (e) => x.o.fail?.(e), undoHeld: () => x.o.undone?.() });
   };
 }
-export function discardHeld(environment: string, refs: string[], changeSet: string, o: { done?: () => void; fail?: (e: Error) => void; undone?: () => void } = {}, owner = '') {
+export function discardHeld(environment: string, refs: string[], changeSet: string, o: { confirmed?: () => void; done?: () => void; fail?: (e: Error) => void; undone?: () => void } = {}, owner = '') {
   installDiscard();
   asked.set(environment, { refs, changeSet, owner, o });
   return openAct(DISCARD + environment);

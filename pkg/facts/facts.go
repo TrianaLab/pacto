@@ -171,8 +171,8 @@ var defs = map[string]Def{
 	"services.unowned": {Unit: "service", Scopes: nil, rows: count(func(q *fleet.Query, _ Scope) ([]string, error) {
 		return entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Ownership: fleet.OwnershipUnowned})
 	})},
-	"services.error":    {Unit: "service", Scopes: viewScopes, rows: count(worstIs("error"))},
-	"services.warning":  {Unit: "service", Scopes: viewScopes, rows: count(worstIs("warning"))},
+	"services.error":   {Unit: "service", Scopes: viewScopes, rows: count(worstIs("error"))},
+	"services.warning": {Unit: "service", Scopes: viewScopes, rows: count(worstIs("warning"))},
 	// a service with a problem: its worst open finding is an error or a warning (the sum of the two, each service once)
 	"services.problem": {Unit: "service", Scopes: searchScopes, AnyObject: true, rows: count(named(servicesProblem))},
 	"findings.open":    {Unit: "finding", Scopes: todoScopes, rows: count(findingsOpen)},

@@ -403,7 +403,7 @@ describe('the entity pages', () => {
     for (const b of ['‹ keys', 'keys ›', '‹ environments', 'environments ›']) expect([...document.querySelectorAll('#c-envs a.btn')].map((a) => a.textContent)).toContain(b);
     expect([...document.querySelectorAll('#c-src .srcv .ln')].map((l) => l.textContent)).toEqual(['1', '2']);
     // a revision read without its bundle: the signature and the referrers are unknown, never fine
-    expect(text('#c-prov summary .more')).toBe('unknown · referrers unavailable · no SBOM');
+    expect(text('#c-prov summary .more')).toBe('unknown · attached records unavailable · no SBOM');
     // with no provenance reported, the fields its pacto.yaml carries are declared there (it names no owner and no dependency)
     await settle();
     expect(text('#c-fields summary .more')).toBe('0 fields · 0 declared · 0 accepted · 0 attested · 0 inferred');

@@ -34,7 +34,7 @@
   export const DECIDED = 'decided';
 </script>
 
-<!-- R12-17 (RC33): History reads the decisions through the Audit log's one scope (auditQuery: the Showing filter), so it draws the same Showing control as Now and says whose they are --><DlvHead cur="history" purpose="Every promotion and decision of the teams Showing names, newest first." {asOf} {code} {teams} shown />
+<!-- R12-17 (RC33): History reads the decisions through the Audit log's one scope (auditQuery: the Showing filter), so it draws the same Showing control as Now and says whose they are --><DlvHead cur="history" purpose="Every promotion and decision of the teams shown above, newest first." {asOf} {code} {teams} shown />
 <TimelineFilters {page} q={route.query} {events} pageKey="hp" />
 <div class="card">{#if events.length}<Timeline {events} total={page.total ?? events.length} per={AUD_PER} pageKey="hp" label="promotions" />{:else if listState({ rows: 0, filtered: filtered(route.query, [...AUD_FILTERS.filter((k) => k !== 'show'), 'q']) }) === 'empty'}<!-- R11-11 (RC60): nothing recorded yet is no match: History's filters (the Audit log's, its search) all stand at their default --><Empty title="No promotion recorded yet" why="Pacto has stored no decision about a change moving through the ladders: the first promotion of a service appears here." act={{ label: 'See what is moving now', href: hrefFor('/delivery') }} />{:else}<Empty title="No promotion matches these filters" why="The environment, service and time filters leave none of the promotions History reads." act={{ label: 'Clear the filters', href: hrefFor('/delivery/history') }} />{/if}</div>
 <p class="more"><a href={audit} data-hist-audit>Open in Audit log</a></p>

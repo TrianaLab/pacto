@@ -52,6 +52,7 @@
   import CodeBtn from '../../kit/CodeBtn.svelte';
   import { createBlockFlow, type Hold } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
+  import { asOfClock } from '../../../lib/live.svelte.ts';
   import { live } from '../../data/live.svelte.ts';
   import { servicesQ } from '../../data/population.ts';
   import { readAttachments, readBackups, readConnection, readEntities, readPreviewState, planBlock, type BlockChangeBody, type BlockPreview } from '../../data/builder/reads.ts';
@@ -72,7 +73,7 @@
   import LogView from '../../kit/LogView.svelte';
   import { attention, nextOf } from '../../data/attention.svelte.ts';
   import { nextSteps, deliverOf } from './review.ts';
-  import { prereqOf, resolvedBy, askTeam, type Prereq } from '../../data/prereq.ts';
+  import { prereqOf, askTeam, type Prereq } from '../../data/prereq.ts';
   import { fromServer, type Act as Action, type Said } from '../../data/served.ts';
   import type { Step } from '../../kit/readiness.ts';
   import { newestFirst, acceptsOf } from '../../data/versions.ts';
@@ -507,7 +508,9 @@
   $effect(() => { const s = scope; let on = true; void live.tick; untrack(() => { pubPre = []; if (s) void prereqsFor(s, { envs: [], delivered: true }).then((x) => { if (on) pubPre = x; }, () => {}); }); return () => { on = false; }; });
   // the service's own plan answers its prerequisites; until it does (no plan yet, or a refusal), nothing is resolved
   const svcPlanned = $derived(planned.some((p) => p.kind === 'service'));
-  const resolved = $derived(svcPlanned ? resolvedBy(pubPre, prereqs) : []);
+  // R17-08 (RC64): what this change resolves is the plan's own answer (plan.resolves: the published head's findings, by the
+  // same rule over the environments the plan judged, that the planned revision no longer has), never a diff of two reads
+  const resolved = $derived(planned.flatMap((p) => p.resolves ?? []).map((f) => ({ ...prereqOf(f), state: 'resolved' as const })));
   // what a selected block needs: the plan's answer once the change is planned, else the published version's
   const blockPre = $derived(svcPlanned ? prereqs : pubPre);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
@@ -656,7 +659,9 @@
   $effect(() => { if (st !== 'gone') return; const s = scope; untrack(() => { sel = ''; say(`${s} was deleted. Pick a service, or start a new one.`); if (!embedded && svc === s) location.hash = builderHref({ env }); scope = ''; }); });
   // ?focus=<name> (a data box's Add a backup) opens with that block selected
   // (once the block is drawn: a published block arrives with the service's revision, after the address is read)
-  $effect(() => { const f = qp.get('focus'); const n = f ? c.nodes.find((x) => x.name === f) : undefined; if (!n || focused.has(f!)) return; untrack(() => { focused.add(f!); sel = n.id; }); });
+  // R17-09 (RC21): an interface the service declares is a field of its own block, not a block: ?focus=<interface> opens
+  // the service with that interface's protocol (its type) focused, the field the finding is about
+  $effect(() => { const f = qp.get('focus'); const node0 = f ? c.nodes.find((x) => x.name === f) : undefined; const ifi = !node0 && f && me ? (me.ports ?? []).findIndex((x) => x.name === f) : -1; const n = node0 ?? (ifi >= 0 ? me : undefined); if (!n || focused.has(f!)) return; untrack(() => { focused.add(f!); sel = n.id; if (ifi >= 0) void focusField(() => document.querySelector<HTMLElement>(`.cb-ports li:nth-child(${ifi + 2}) select[aria-label="Protocol"]`), 100); }); });
   // Fix on an invalid contract opens the block its first error is about with that field selected (cold test 11 B2): the
   // field's input in the block's form, or its public address; with ?set=<value> (a service page's empty need, Use
   // <existing>) the field takes that value, as if typed
@@ -1415,8 +1420,8 @@
   function discard() {
     if (!pv || dsBusy) return;
     const p = pv, gone = p.environment;
-    dsBusy = true;
     discardHeld(gone, (p.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), p.changeSet ?? '', {
+      confirmed: () => { dsBusy = true; },
       done: () => { dsBusy = false; if (pv?.environment === gone) { pv = null; pst = null; pvState = ''; mode = 'draft'; drop('preview'); } say(`Temporary environment ${gone} discarded: nothing runs there now.`); },
       fail: (e) => { dsBusy = false; pvErr = refusalOf(e); },
       undone: () => { dsBusy = false; },
@@ -1431,7 +1436,7 @@
     if (!pv || extBusy) return;
     extBusy = true; pvSaid = '';
     try {
-      const r = await send('blockPreviewExtend', (pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), extendMinutes(pv.expires, Date.now(), EXTEND_MIN), pv.changeSet);
+      const r = await send('blockPreviewExtend', (pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), extendMinutes(pv.expires, Date.parse(asOfClock()) || Date.now(), EXTEND_MIN), pv.changeSet);
       pv = { ...pv, expires: r.expires ?? pv.expires, steps: (r.steps ?? pv.steps) as BlockPreview['steps'] };
       keepPv();
       now = Date.now(); pvErr = null; void readPreview();

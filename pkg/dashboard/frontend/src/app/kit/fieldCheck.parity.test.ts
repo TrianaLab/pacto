@@ -84,6 +84,8 @@ async function gate(c: Case, answer: Case | null): Promise<Seen> {
   // check's provider: every type's parameters go through the one plan check
   const r: EditRule = c.input.t ? { ...NEW_RULE[String(c.input.t)], ...c.input } as EditRule : { t: 'external', prov: String(c.input.prov ?? '') };
   apps.push(mount(GateRule, { target: g, props: { r, id: 'x' } }));
+  // R17-07 (RC05): a rule says what the check refuses once the person changed something in it (a new rule waits for input)
+  g.querySelector('[data-grule]')?.dispatchEvent(new Event('input', { bubbles: true }));
   await checked();
   // the Add to draft beside the rule reads the rule's one result (GateDialog): the form says it through use:form
   return { said: [...g.querySelectorAll('[role=alert], [role=status], .ferr')].map((e) => e.textContent?.trim()).filter(Boolean).join(' | '), invalid: !!g.querySelector(`[data-grule=${r.t}] [aria-invalid="true"]`), confirmOff: g.querySelector('[data-grule]')?.getAttribute('data-form') === 'refused' };
@@ -739,4 +741,17 @@ describe('the field validator is the plan check (R15-09)', () => {
       expect(seen.invalid).toBe(false);
     });
   }
+});
+
+// R17-07 (RC05): a new gate rule nobody touched says no refusal and marks no field, though the plan check refuses its
+// empty values; the confirm still waits on that result
+it('a new gate rule says nothing before input, and its confirm waits', async () => {
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ refusals: [{ code: 'ParameterRequired', path: 'values.provider', message: 'Name the provider that signs the verdict.' }] } as never);
+  const g = document.createElement('div'); document.body.append(g);
+  apps.push(mount(GateRule, { target: g, props: { r: { ...NEW_RULE.external } as EditRule, id: 'x' } }));
+  await checked();
+  expect([...g.querySelectorAll('.ferr')].map((e) => e.textContent?.trim()).filter(Boolean)).toEqual([]);
+  expect(g.querySelector('[aria-invalid="true"]')).toBeNull();
+  expect(g.querySelector('[data-grule]')?.getAttribute('data-form')).toBe('refused');
 });

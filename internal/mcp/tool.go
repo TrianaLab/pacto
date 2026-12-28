@@ -447,14 +447,24 @@ func argumentRefusal(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsd
 		path = m[1] // the argument the schema requires, as a handler would name it
 	}
 	msg := contentText(out)
+	cliName, mcpName := cliSynonym(ctx, next, call, msg)
 	if arg, home := nestedHome(ctx, next, call, msg); home != "" {
 		path, msg = arg, arg+" is no argument of "+call.Params.Name+": it belongs inside "+home+`, as {"`+home+`": {"`+arg+`": ...}}`
+	} else if mcpName != "" {
+		path, msg = cliName, cliName+" is the CLI's --"+cliName+"; "+call.Params.Name+" names it "+mcpName
 	}
 	r := refusal.New(refusal.ArgumentInvalid, path, msg).
 		WithClosest(acceptedArguments(ctx, next, call))
 	args := callArgs(call)
 	step := forTool(r, call.Params.Name, args)
-	if _, given := args[path]; !given && path != call.Params.Name {
+	if mcpName != "" {
+		// R17-29 (RC18): the CLI's name for an argument this tool names otherwise: the same call, with the tool's name
+		fixed := maps.Clone(args)
+		fixed[mcpName] = fixed[cliName]
+		delete(fixed, cliName)
+		raw, _ := json.Marshal(fixed) //nolint:errchkjson // decoded JSON arguments always re-encode
+		step.MCP = call.Params.Name + " " + string(raw)
+	} else if _, given := args[path]; !given && path != call.Params.Name {
 		// a required argument left out: the call with it, at the
 		// placeholder the person fills (unified audit R16-13), never
 		// the bare tool, which is the refused call again
@@ -525,6 +535,24 @@ func nestedHome(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.Cal
 	}
 	if t := listedTool(ctx, next, call, call.Params.Name); t != nil && takes(t, "edit") {
 		return m[1], "edit"
+	}
+	return "", ""
+}
+
+// cliArgs maps a CLI flag name a caller may carry over to the name MCP tools give the same argument (R17-29, RC18).
+var cliArgs = map[string]string{"limit": "page_size", "page-size": "page_size"}
+
+// cliSynonym is the unexpected argument msg names and the tool's own name for it, when the argument is a CLI flag name
+// the tool takes under another name; both "" otherwise.
+func cliSynonym(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.CallToolRequest, msg string) (string, string) {
+	m := unexpectedArgument.FindStringSubmatch(msg)
+	if m == nil {
+		return "", ""
+	}
+	if to, ok := cliArgs[m[1]]; ok {
+		if t := listedTool(ctx, next, call, call.Params.Name); t != nil && takes(t, to) {
+			return m[1], to
+		}
 	}
 	return "", ""
 }

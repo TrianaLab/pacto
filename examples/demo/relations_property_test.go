@@ -54,6 +54,9 @@ func TestRelatedFactsAgree(t *testing.T) {
 					}
 					in := facts.Input{Q: q, Live: srv.FactsLive(context.Background(), q), Records: facts.RecordsOver(q, read, now)}
 					for _, r := range facts.Relations() {
+						if r.IsFlow() {
+							continue // a flow relation computes no figure: its Guard holds it (TestRelationsAreEnforced)
+						}
 						for _, s := range relationScopes(t, in, r) {
 							bad, err := r.Hold(in, s)
 							if err != nil {
@@ -68,7 +71,7 @@ func TestRelatedFactsAgree(t *testing.T) {
 				}
 			}
 			for _, r := range facts.Relations() {
-				if held[r.ID] == 0 {
+				if held[r.ID] == 0 && !r.IsFlow() {
 					t.Errorf("%s held over no scope of the %s fixture: the property held over nothing", r.ID, fx.name)
 				}
 			}
@@ -143,6 +146,12 @@ func relationScopes(t *testing.T, in facts.Input, r facts.Relation) []facts.Scop
 func TestRelationsGolden(t *testing.T) {
 	golden(t, factsRelationsPath, facts.Relations())
 	for _, r := range facts.Relations() {
+		if r.IsFlow() {
+			if r.Key != "" || len(r.Parts) > 0 || r.Says == "" {
+				t.Errorf("flow relation %+v names a figure or no words", r)
+			}
+			continue
+		}
 		for _, k := range append([]string{r.Key}, r.Parts...) {
 			if _, ok := facts.Lookup(k); !ok {
 				t.Errorf("%s names %s, which no fact answers", r.ID, k)

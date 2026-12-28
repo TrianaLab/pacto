@@ -92,7 +92,9 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     expect(kindOf(OBJS.data)).toBe('data');
     expect(FIGS.data).toEqual(['backups', 'changes']);
     expect(FIGS.group).not.toContain('leadTime');
-    expect(drillHref('changes', OBJS.data)).not.toContain('env=');
+    // R17-16 (RC52): a data box shown in one environment keeps it, in its tile, its drill and its chips (as its Audit section does)
+    expect(drillHref('changes', OBJS.data)).toContain('env=dev');
+    expect(drillHref('changes', { ...OBJS.data, env: '' })).not.toContain('env=');
   });
   it('a known zero reads 0, an unread figure Unknown, promotions the deploy frequency', async () => {
     api.facts.mockResolvedValueOnce({ facts: [{ key: 'metric.promotions', total: 0, known: true, rows: [], unit: 'promotion', scope: {}, asOf: '' }] });

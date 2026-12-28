@@ -660,7 +660,7 @@ export type ContractModel = {
   operations: { iface: string; method: string; path: string; summary: string; mutating: boolean }[];
   deps: Dep[]; hiddenDeps: number | null; configs: { name: string; ref: string; schema: string; required: boolean }[];
   findings: { severity: string; code: string; path: string; message: string }[]; stages: { name: string; status: string }[];
-  readiness: { score: number; minScore: number; expires: string; expired: boolean } | null;
+  readiness: { score: number; minScore: number; expires: string; expired: boolean; checks: { id: string; status: string; evidence: string; description: string }[] } | null;
   metadata: { key: string; value: string }[]; history: HistoryWindow | null; code: CodeSpec;
   envs: Env[]; keys: CfgKey[]; props: CfgProp[]; prov: Prov; breaks: { reason: string; consumer: string; expires: string }[]; breaksHidden: number | null;
   accepted: { field: string; signer: string; state: string }[]; fields: Field[] | null; fieldsHidden: number | null;
@@ -717,7 +717,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
   const r = d.revision, revKey = d.entity.key;
   const deps: Dep[] = (r.dependencies?.items ?? []).map((x) => { const c = x.declaredClaims?.items?.[0]; return { name: refName(x.to), ext: x.to?.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: rangeOf(c?.rangeStatus), recon: x.expected && x.observed ? 'both' : x.expected ? 'declared' : 'observed', status: x.to?.status, offering: x.to?.offering, claim: c ?? undefined }; });
   const acc = r.provenance?.bundle?.acceptances;
-  const rd = r.readiness as { score?: number; minScore?: number; expires?: string; expired?: boolean } | undefined;
+  const rd = r.readiness as { score?: number; minScore?: number; expires?: string; expired?: boolean; checks?: { items?: { id?: string; status?: string; evidence?: string; description?: string }[] } } | undefined;
   return {
     kind: 'contract', name, version: r.version ?? '', revKey, current: !!r.current, valid: !!r.valid, meta: metaOf(d.meta), status: statusOf(d.entityStatus),
     team: r.ownership?.owner ?? '', digest: r.identity?.digest ?? '', pactoVersion: r.pactoVersion ?? '',
@@ -729,7 +729,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     configs: (r.configurations?.items ?? []).map((c) => { const x = c as { name?: string; ref?: string; schema?: string; required?: boolean }; return { name: x.name ?? '', ref: x.ref ?? '', schema: x.schema ?? '', required: !!x.required }; }),
     findings: (r.validation?.items ?? []).map((f) => { const x = f as { severity?: string; code?: string; contractPath?: string; message?: string }; return { severity: x.severity ?? 'unknown', code: x.code ?? '', path: x.contractPath ?? '', message: x.message ?? '' }; }),
     stages: ((r.stages ?? []) as { name?: string; status?: string }[]).map((s) => ({ name: s.name ?? '', status: s.status ?? '' })),
-    readiness: rd && rd.score != null ? { score: rd.score, minScore: rd.minScore ?? 0, expires: rd.expires ?? '', expired: !!rd.expired } : null,
+    readiness: rd && rd.score != null ? { score: rd.score, minScore: rd.minScore ?? 0, expires: rd.expires ?? '', expired: !!rd.expired, checks: (rd.checks?.items ?? []).map((c) => ({ id: c.id ?? '', status: c.status ?? '', evidence: c.evidence ?? '', description: c.description ?? '' })) } : null,
     metadata: ((r.metadata?.items ?? []) as { key?: string; value?: string }[]).map((m) => ({ key: m.key ?? '', value: m.value ?? '' })), history, code,
     envs: envsOf(r),
     props: cfgProps(r as never),

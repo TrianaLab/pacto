@@ -68,6 +68,16 @@ func exportHandler(p ExportProvider) mcpsdk.ToolHandlerFor[ExportArgs, any] {
 			return nil, nil, refusal.New(refusal.ArgumentInvalid, "format", fmt.Sprintf("unknown export format %q: pacto_export writes helm", a.Format))
 		}
 		v, err := p(ctx, a)
+		if r, ok := refusal.As(err); ok && r.Code == refusal.ExportClusterUnreachable {
+			// R17-29 (RC18): the step past a cluster no context reaches is runnable: the same export with allow_partial, as a
+			// call and as the command that writes it, every argument kept (fixing the context is the person's other way)
+			partial := a
+			partial.AllowPartial = true
+			raw, _ := json.Marshal(partial) //nolint:errchkjson // the decoded arguments always re-encode
+			c := *r
+			c.MCP, c.CLI = "pacto_export "+string(raw), exportCommand(partial)
+			return nil, nil, &c
+		}
 		if err != nil {
 			return nil, nil, err
 		}

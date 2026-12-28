@@ -963,3 +963,15 @@ func TestBlockPlanWithoutDigestIsRefused(t *testing.T) {
 		t.Fatalf("%+v", e)
 	}
 }
+
+// TestAcceptVulnerabilityReasonIsThePlans (R17-07, RC05): an empty reason
+// reaches the plan, whose own rule refuses it at --reason with a code, so a
+// form shows it at its field once the person typed there. The request schema
+// refused the whole request before (422, "validation failed" at
+// acceptVulnerability.reason), which the exception form read as a check that
+// could not run and said before anything was typed.
+func TestAcceptVulnerabilityReasonIsThePlans(t *testing.T) {
+	base := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: &fakeBlockWriter{}})
+	in := BlockChangeInput{Kind: "service", Name: "pay", AcceptVulnerability: &BlockAcceptVulnerability{ID: "CVE-2026-0001", Until: "2026-12-31"}}
+	postJSON(t, base+"/api/block/plan", in, http.StatusOK, nil)
+}

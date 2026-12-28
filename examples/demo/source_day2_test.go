@@ -87,3 +87,28 @@ func auditEvents(t *testing.T, a *demoAuditStore, path string) []auditlog.Event 
 	}
 	return slices.DeleteFunc(all, func(e auditlog.Event) bool { return e.Registry+"/"+e.Repository != path })
 }
+
+// R17-10 (RC99): an operation record names the environment its Stage delivers to, never the Stage's namespace, so a data
+// box's Audit section (scoped to that environment) lists the restore its Backups section shows. The subscriptions Stage
+// lives in namespace subscriptions and delivers to production.
+func TestOperationRecordNamesTheStageEnvironment(t *testing.T) {
+	d, err := newDemoDelivery(time.Now, func(func()) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &delivery.StageObject{}
+	st.Metadata.Namespace, st.Metadata.Name, st.Spec.Environment = "subscriptions", "subscriptions", "production"
+	d.stages = append(d.stages, st)
+	var env string
+	d.recorded = func(_ *delivery.OperationObject, _, e, _ string, _ time.Time) error { env = e; return nil }
+	o := &delivery.OperationObject{}
+	o.Metadata.Namespace, o.Spec.Stage = "subscriptions", "subscriptions"
+	d.record(o, "held")
+	if env != st.Spec.Environment {
+		t.Fatalf("the record names %q, the Stage delivers to %q", env, st.Spec.Environment)
+	}
+	d.record(&delivery.OperationObject{Metadata: o.Metadata, Spec: delivery.OperationSpec{Stage: "nowhere"}}, "held")
+	if env != "subscriptions" {
+		t.Fatalf("a Stage Pacto cannot read keeps its namespace: %q", env)
+	}
+}

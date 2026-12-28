@@ -6,6 +6,10 @@ import type { ProductAttentionList } from '../../lib/api.ts';
 import { svcOf, familyOf } from './api/findings.ts';
 import { adoptHref, hrefFor } from '../router.ts';
 import { builderHref } from '../kit/doors.ts';
+import { actor, PLATFORM } from '../../lib/session.svelte.ts';
+import { sameOwner } from '../../lib/team.ts';
+import { teamHref } from './api/identity.ts';
+import { isViewOnly } from '../kit/acting.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 export type FixLine = { svc: string; dep: string; path: string; from: string; to: string };
@@ -36,9 +40,10 @@ export const lineText = (f: Pick<FixLine, 'dep' | 'from'>) => `dependencies:\n  
 // (<configuration>.<key>, cold test 11 B2), else on the service.
 // R4-07 (RC21): the editor never opens bare (?edit=1 with nothing to fix in view): with no field named, it opens on the
 // part the finding is about (the dependency it names, else the service itself), so the fix is the first thing seen.
-export const fixHref = (svc: string, field = '', about = '') => {
+// R17-09 (RC21): the editor opens in the environment the finding is about (env), so a problem in prod is fixed looking at prod
+export const fixHref = (svc: string, field = '', about = '', env = '') => {
   const i = field.indexOf('.'), block = i < 0 ? field : field.slice(0, i), key = i < 0 ? '' : field.slice(i + 1);
-  return builderHref({ svc, focus: block || about || svc, field: key });
+  return builderHref({ svc, focus: block || about || svc, field: key, env });
 };
 // the part of the contract a finding is about, for the editor to open on: the provider or caller it names
 const aboutOf = (it: Pick<AttRaw, 'provider' | 'caller'>) => it.provider?.label || it.caller?.label || '';
@@ -59,11 +64,14 @@ function fixLabel(it: Pick<AttRaw, 'category' | 'provider' | 'caller' | 'field'>
   return `Edit the contract of ${svc}`;
 }
 export type NextStep = { href: string; label: string; flow: 'editor' | 'builder' | 'clusters' | 'stage' | 'service' | 'drill' | 'claim' };
-export function nextStepOf(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' | 'entity' | 'service' | 'label' | 'provider' | 'code' | 'fixKey'> & { owner?: string; caller?: AttRaw['caller'] }, here = ''): NextStep {
+function nextStepOf0(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' | 'entity' | 'service' | 'label' | 'provider' | 'code' | 'fixKey' | 'check'> & { owner?: string; caller?: AttRaw['caller'] }, here = ''): NextStep {
   const svc = svcOf(it as AttRaw) || it.entity?.label || it.label || '';
   const e = encodeURIComponent(svc), v = it.nextAction?.verb;
   const svcPage = `#/services/${e}`;
-  if (v === 'edit-contract' || v === 'accept') return { href: fixHref(svc, v === 'edit-contract' ? it.field ?? '' : '', aboutOf(it)), label: fixLabel(it, svc), flow: 'editor' };
+  // R17-09 (RC21): a readiness check's evidence is a claim of the contract the repository publishes through pacto ci: the
+  // step lands on that claim on the contract page, never on the editor opened on the service with nothing of it in view
+  if (it.category === 'readiness' && it.check) return { href: hrefFor(`/services/${e}/contract`, { focus: it.check }), label: `Add evidence for the ${it.check} check in the contract of ${svc}, then run pacto ci`, flow: 'service' };
+  if (v === 'edit-contract' || v === 'accept') return { href: fixHref(svc, v === 'edit-contract' ? it.field ?? '' : '', aboutOf(it), it.entity?.environment ?? ''), label: fixLabel(it, svc), flow: 'editor' };
   // R8-12 (RC21): an external system nobody owns is claimed on its own page (Take ownership, opened by ?accept=1), the
   // page's own control, never a declare of a service or a CLI line with <team> to fill in
   if ((v === 'declare' || v === 'claim') && it.entity?.kind === 'external') return { href: hrefFor(`/externals/${e}`, { accept: 1 }), label: `Take ownership of ${svc}`, flow: 'claim' };
@@ -78,7 +86,7 @@ export function nextStepOf(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' 
   // drill already stands on that page)
   const fam = familyOf(it.category);
   const onPage = here.replace(/^#/, '').split('?')[0] === svcPage.slice(1);
-  if (fam === 'range' || fam === 'lifecycle' || fam === 'knowledge' || fam === 'compliance' || onPage) return { href: fixHref(svc, it.field ?? '', aboutOf(it)), label: fixLabel(it, svc), flow: 'editor' };
+  if (fam === 'range' || fam === 'lifecycle' || fam === 'knowledge' || fam === 'compliance' || onPage) return { href: fixHref(svc, it.field ?? '', aboutOf(it), it.entity?.environment ?? ''), label: fixLabel(it, svc), flow: 'editor' };
   return { href: svcPage, label: `Open ${svc}`, flow: 'service' };
 }
 
@@ -110,13 +118,24 @@ const CHECK: Record<string, (o: string, svc: string) => [fix: string, where: Whe
   EVIDENCE_INSUFFICIENT: (_o, s) => [`Add a collector that observes ${s} fully`, 'sources'],
 };
 export const CHECK_CODES = Object.keys(CHECK);
-export function checkStepOf(f: CheckFinding, svc: string): NextStep {
+function checkStepOf0(f: CheckFinding, svc: string): NextStep {
   const o = f.subject?.name ?? '', row = CHECK[f.code];
   const stage = f.env ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(f.env)}` : `#/services/${encodeURIComponent(svc)}`;
-  if (!row) return { href: fixHref(svc, '', o), label: `Edit the contract of ${svc}`, flow: 'editor' };
+  if (!row) return { href: fixHref(svc, '', o, f.env), label: `Edit the contract of ${svc}`, flow: 'editor' };
   const [label, where] = row(o, svc);
   if (where === 'stage') return { href: stage, label, flow: 'stage' };
-  if (where === 'sources') return { href: '#/sources', label, flow: 'service' };
-  // an undeclared call opens the builder on the call to declare; every other edit on the declaration the check names
-  return { href: fixHref(svc, '', o), label, flow: 'editor' };
+  // R17-09 (RC21): a collector is the platform's (Data sources): a person on team platform adds it there; anyone else is
+  // told who does and reaches them through their page, never sent to a page where every control is refused to them
+  if (where === 'sources') return actor().teams.some((t) => sameOwner(t, PLATFORM)) ? { href: '#/sources', label, flow: 'service' } : { href: teamHref(PLATFORM), label: `Ask team ${PLATFORM}: ${label[0].toLowerCase()}${label.slice(1)}`, flow: 'service' };
+  // an undeclared call opens the builder with the call to declare searched in its Add list (the call is no block yet, so
+  // nothing to focus); every other edit on the declaration the check names
+  if (f.code === 'DEPENDENCY_UNDECLARED' && o) return { href: builderHref({ svc, find: o, env: f.env }), label, flow: 'editor' };
+  return { href: fixHref(svc, '', o, f.env), label, flow: 'editor' };
 }
+
+// R17-09 (RC21): a step lands at the reader's level: a reader who may change nothing is never sent into an editor where every
+// control is refused to them; the step says who changes it and opens their page (the service's, which names its owners)
+const lower = (t: string) => t[0].toLowerCase() + t.slice(1);
+const atLevel = (n: NextStep, svc: string): NextStep => (n.flow === 'editor' && isViewOnly() ? { href: `#/services/${encodeURIComponent(svc)}`, label: `Ask the owners of ${svc} to ${lower(n.label)}`, flow: 'service' } : n);
+export const nextStepOf = (...a: Parameters<typeof nextStepOf0>): NextStep => atLevel(nextStepOf0(...a), svcOf(a[0] as AttRaw) || a[0].entity?.label || a[0].label || '');
+export const checkStepOf = (f: CheckFinding, svc: string): NextStep => atLevel(checkStepOf0(f, svc), svc);

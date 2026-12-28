@@ -78,7 +78,8 @@
   <div class="dc-acts">
     {#if act === 'accept'}<Act action={{ act: `accept:${pk}`, ref: objRef('service', svc) }} class="btn sm primary">Accept range</Act>
     {:else if act === 'line'}<FixFlow {it} />
-    {:else if act === 'editor'}<a class="btn sm primary" href={c.fixTo} data-dc-fix="1">Fix it in the contract editor</a>{/if}
+    <!-- R17-09 (RC21): one action per landing: the Fix button only where it opens something the next step does not -->
+    {:else if act === 'editor' && !(nextSay && c.fixTo === nextTo)}<a class="btn sm primary" href={c.fixTo} data-dc-fix="1">Fix it in the contract editor</a>{/if}
     <AgentPrompt {spec} />
   </div>
   {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if !callers}<span {...figAttrs('service.callers', svc)}><FactFig f={fact('service.callers', { object: svc })} /></span>{:else if callers.length}<span {...figAttrs('service.callers', svc)}><FactFig f={fact('service.callers', { object: svc })} /></span>{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
