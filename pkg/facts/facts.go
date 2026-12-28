@@ -888,7 +888,9 @@ func breakingRows(p *stats.Prepared, w stats.Window) []string {
 }
 
 // scoped is whether s names a service scope the records are narrowed to.
-func scoped(s Scope) bool { return s.Team != "" || s.Domain != "" || s.Cluster != "" || s.Service != "" }
+func scoped(s Scope) bool {
+	return s.Team != "" || s.Domain != "" || s.Cluster != "" || s.Service != ""
+}
 
 // recordsInScope is the run records of the services in s (every record when s names no service scope).
 func recordsInScope(in Input, s Scope) (stats.RecordSet, error) {
