@@ -375,9 +375,11 @@
  },
  "services.error|team:platform||||": {
   "key": "services.error",
-  "total": 0,
+  "total": 1,
   "known": true,
-  "rows": [],
+  "rows": [
+   "obs-trial"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:platform"
@@ -502,9 +504,11 @@
  },
  "services.error|team:team/platform||||": {
   "key": "services.error",
-  "total": 0,
+  "total": 1,
   "known": true,
-  "rows": [],
+  "rows": [
+   "obs-trial"
+  ],
   "unit": "service",
   "scope": {
    "team": "team:team/platform"
@@ -1849,11 +1853,12 @@
  },
  "services|team:payments-team||||": {
   "key": "services",
-  "total": 30,
+  "total": 32,
   "known": true,
   "rows": [
    "billing-cycles",
    "card-tokens",
+   "cart",
    "chargebacks-service",
    "checkout-web",
    "disputes-service",
@@ -1876,6 +1881,7 @@
    "payout-scheduler",
    "payouts-service",
    "receipts",
+   "refunds",
    "refunds-service",
    "registry.pacto.demo%2Fstory/pay-agent",
    "registry.pacto.demo%2Fstory/payments",
@@ -1891,11 +1897,12 @@
  },
  "services|team:payments||||": {
   "key": "services",
-  "total": 30,
+  "total": 32,
   "known": true,
   "rows": [
    "billing-cycles",
    "card-tokens",
+   "cart",
    "chargebacks-service",
    "checkout-web",
    "disputes-service",
@@ -1918,6 +1925,7 @@
    "payout-scheduler",
    "payouts-service",
    "receipts",
+   "refunds",
    "refunds-service",
    "registry.pacto.demo%2Fstory/pay-agent",
    "registry.pacto.demo%2Fstory/payments",
@@ -1989,11 +1997,14 @@
  },
  "services|team:platform||||": {
   "key": "services",
-  "total": 18,
+  "total": 22,
   "known": true,
   "rows": [
    "environment-cloud",
    "environment-vcluster",
+   "obs-payments",
+   "obs-platform",
+   "obs-trial",
    "starter/agent-sandbox",
    "starter/backup",
    "starter/bucket",
@@ -2003,6 +2014,7 @@
    "starter/gateway",
    "starter/grpc-route",
    "starter/http-route",
+   "starter/lgtm",
    "starter/model",
    "starter/observability",
    "starter/oidc-auth",
@@ -2142,11 +2154,12 @@
  },
  "services|team:team/payments||||": {
   "key": "services",
-  "total": 30,
+  "total": 32,
   "known": true,
   "rows": [
    "billing-cycles",
    "card-tokens",
+   "cart",
    "chargebacks-service",
    "checkout-web",
    "disputes-service",
@@ -2169,6 +2182,7 @@
    "payout-scheduler",
    "payouts-service",
    "receipts",
+   "refunds",
    "refunds-service",
    "registry.pacto.demo%2Fstory/pay-agent",
    "registry.pacto.demo%2Fstory/payments",
@@ -2184,11 +2198,14 @@
  },
  "services|team:team/platform||||": {
   "key": "services",
-  "total": 18,
+  "total": 22,
   "known": true,
   "rows": [
    "environment-cloud",
    "environment-vcluster",
+   "obs-payments",
+   "obs-platform",
+   "obs-trial",
    "starter/agent-sandbox",
    "starter/backup",
    "starter/bucket",
@@ -2198,6 +2215,7 @@
    "starter/gateway",
    "starter/grpc-route",
    "starter/http-route",
+   "starter/lgtm",
    "starter/model",
    "starter/observability",
    "starter/oidc-auth",
@@ -2438,11 +2456,12 @@
  },
  "services||payments|||": {
   "key": "services",
-  "total": 32,
+  "total": 34,
   "known": true,
   "rows": [
    "billing-cycles",
    "card-tokens",
+   "cart",
    "chargebacks-service",
    "disputes-service",
    "fee-calculator",
@@ -2466,6 +2485,7 @@
    "payout-scheduler",
    "payouts-service",
    "receipts",
+   "refunds",
    "refunds-service",
    "refunds-worker",
    "registry.pacto.demo%2Fstory/pay-agent",
@@ -2482,13 +2502,15 @@
  },
  "services||platform|||": {
   "key": "services",
-  "total": 12,
+  "total": 14,
   "known": true,
   "rows": [
    "api-gateway",
    "audit-log",
    "event-bus",
    "objectstore",
+   "obs-payments",
+   "obs-platform",
    "pacto-demo",
    "platform-app-config",
    "platform-http-policy",
@@ -2606,6 +2628,7 @@
    "growth-team",
    "identity-team",
    "commerce-team",
+   "platform",
    "support-team",
    "checkout",
    "messaging-team",
@@ -2618,7 +2641,6 @@
    "infra-data",
    "orders",
    "platform-foundations-security",
-   "platform",
    "team-bookings",
    "partner-integrations",
    "content-team",

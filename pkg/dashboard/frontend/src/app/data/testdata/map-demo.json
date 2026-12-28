@@ -4,7 +4,7 @@
    "key": "payments",
    "label": "payments",
    "kind": "domain",
-   "services": 32,
+   "services": 34,
    "attention": {
     "errors": 8,
     "warnings": 3
@@ -14,7 +14,7 @@
    "key": "platform",
    "label": "platform",
    "kind": "domain",
-   "services": 12,
+   "services": 14,
    "attention": {
     "errors": 0,
     "warnings": 3
@@ -234,9 +234,9 @@
    "key": "(none)",
    "label": "No domain",
    "kind": "none",
-   "services": 51,
+   "services": 53,
    "attention": {
-    "errors": 1,
+    "errors": 2,
     "warnings": 2
    }
   },
@@ -256,7 +256,7 @@
    "key": "team:payments",
    "label": "payments",
    "kind": "team",
-   "services": 30,
+   "services": 32,
    "attention": {
     "errors": 8,
     "warnings": 3
@@ -266,9 +266,9 @@
    "key": "team:platform",
    "label": "platform",
    "kind": "team",
-   "services": 18,
+   "services": 22,
    "attention": {
-    "errors": 0,
+    "errors": 1,
     "warnings": 0
    }
   },
