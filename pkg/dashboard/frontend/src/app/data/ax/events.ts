@@ -47,7 +47,8 @@ export function about(e: AuditEvent, s: Subject, objs: string[]): boolean {
   if (!own.has(e.object ?? '')) return false;
   return !s.version || audVer(e) === s.version;
 }
-export const eventsAbout = (events: readonly AuditEvent[], s: Subject, objs: string[]) => events.filter((e) => about(e, s, objs));
+// R17-24 (RC33): newest first, whatever order the read answered in, so "the newest three" a section shows are the newest
+export const eventsAbout = (events: readonly AuditEvent[], s: Subject, objs: string[]) => events.filter((e) => about(e, s, objs)).sort((a, b) => (Date.parse(b.time ?? '') || 0) - (Date.parse(a.time ?? '') || 0));
 
 // recordHref (RC33): the one link to one Audit log record, by its exact id: an event's digest or the run id its decision
 // records name (io.pacto.run). The log opens that record alone (focus=, every team's events: a record is read whatever the

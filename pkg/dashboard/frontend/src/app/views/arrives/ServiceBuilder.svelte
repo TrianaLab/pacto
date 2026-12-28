@@ -51,6 +51,7 @@
   import CodeBtn from '../../kit/CodeBtn.svelte';
   import { createBlockFlow, type Hold } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
+  import { asOfClock } from '../../../lib/live.svelte.ts';
   import { live } from '../../data/live.svelte.ts';
   import { servicesQ } from '../../data/population.ts';
   import { readAttachments, readBackups, readConnection, readEntities, readPreviewState, planBlock, type BlockChangeBody, type BlockPreview } from '../../data/builder/reads.ts';
@@ -1397,8 +1398,8 @@
   function discard() {
     if (!pv || dsBusy) return;
     const p = pv, gone = p.environment;
-    dsBusy = true;
     discardHeld(gone, (p.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), p.changeSet ?? '', {
+      confirmed: () => { dsBusy = true; },
       done: () => { dsBusy = false; if (pv?.environment === gone) { pv = null; pst = null; pvState = ''; mode = 'draft'; drop('preview'); } say(`Temporary environment ${gone} discarded: nothing runs there now.`); },
       fail: (e) => { dsBusy = false; pvErr = refusalOf(e); },
       undone: () => { dsBusy = false; },
@@ -1413,7 +1414,7 @@
     if (!pv || extBusy) return;
     extBusy = true; pvSaid = '';
     try {
-      const r = await send('blockPreviewExtend', (pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), extendMinutes(pv.expires, Date.now(), EXTEND_MIN), pv.changeSet);
+      const r = await send('blockPreviewExtend', (pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), extendMinutes(pv.expires, Date.parse(asOfClock()) || Date.now(), EXTEND_MIN), pv.changeSet);
       pv = { ...pv, expires: r.expires ?? pv.expires, steps: (r.steps ?? pv.steps) as BlockPreview['steps'] };
       keepPv();
       now = Date.now(); pvErr = null; void readPreview();

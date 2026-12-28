@@ -68,7 +68,7 @@ test.describe('UC-FEED', () => {
     for (const tab of ['History', 'Now', 'Published']) {
       await view(page).getByRole('link', { name: tab, exact: true }).or(view(page).getByRole('tab', { name: tab, exact: true })).first().click();
       await expect(page).toHaveURL(new RegExp(tab === 'Now' ? '/delivery(\\?|$)' : `/delivery/${tab.toLowerCase()}`));
-      if (tab === 'History') await expect(view(page).getByText('of the teams Showing names', { exact: false }).first(), 'History says whose decisions it reads').toBeVisible();
+      if (tab === 'History') await expect(view(page).getByText('of the teams shown above', { exact: false }).first(), 'History says whose decisions it reads').toBeVisible();
       await keeps(tab);
     }
   });
