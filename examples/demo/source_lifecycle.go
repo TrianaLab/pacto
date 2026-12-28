@@ -223,7 +223,7 @@ func (p demoServicePlanner) implementing(c block.Change, ref string) (map[string
 	case strings.TrimSpace(ref) == "":
 		return nil, refusal.New(refusal.ParameterRequired, "implements", "the offering implements no interface: import the interface from a reference, or pick another interface")
 	case c.Owner == "":
-		return nil, refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+c.Name+": it is offered for the first time")
+		return nil, block.OwnerRequiredFirst(c.Name, "offered")
 	}
 	if !strings.Contains(ref, "@sha256:") {
 		return nil, refusal.New(refusal.OfferingRefNotPinned, "implements", ref+" names no digest: pin the interface the offering implements")

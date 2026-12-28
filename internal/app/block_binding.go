@@ -235,7 +235,7 @@ func nextPatch(version string) string {
 // implement points d at the interface ref names: its contract implements
 // it, and its core is a byte copy of the interface's at that digest
 // (D13). A new offering gets a contract of its own, named and owned as c
-// says: its first version names its owner (ownerRequiredFirst). An empty
+// says: its first version names its owner (block.OwnerRequiredFirst). An empty
 // or unpinned ref is refused: the copy must name what it copies.
 func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindingDraft, ref string) error {
 	if strings.TrimSpace(ref) == "" {
@@ -267,7 +267,7 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 	}
 	if d.files[DefaultContractPath] == nil {
 		if c.Owner == "" {
-			return ownerRequiredFirst(c.Name, "offered") // current found no published version: this is the offering's first
+			return block.OwnerRequiredFirst(c.Name, "offered") // current found no published version: this is the offering's first
 		}
 		d.files[DefaultContractPath] = fmt.Appendf(nil, "pactoVersion: %q\nservice:\n  name: %s\n  version: 1.0.0\n  owner: {team: %s}\n  offering: %s\n"+
 			"configurations:\n  - name: %s\n    schema: %s\n    required: true\n",

@@ -111,17 +111,10 @@ func editsOnlyContractFields(c block.Change) bool {
 	return true
 }
 
-// ownerRequiredFirst is the refusal of the first version of the offering
-// name that names no owner team, at the change's owner field, offered or
-// accepted (how) for the first time: the demo answers the same.
-func ownerRequiredFirst(name, how string) *refusal.Refusal {
-	return refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+name+": it is "+how+" for the first time")
-}
-
 // firstOfferingOwner refuses c, a change that drafts the offering name
 // whose contract names c's owner alone (a wrapped draft), when it names
 // none and the registry holds no version of name: a first version names
-// the team that owns it (ownerRequiredFirst). A plan that cannot tell
+// the team that owns it (block.OwnerRequiredFirst). A plan that cannot tell
 // whether it is the first (no registry is named, or the registry does not
 // read) does not invent the refusal: its publish names the registry and
 // reads it, refusing NoRegistry or RegistryUnreadable there, and the kernel
@@ -137,7 +130,7 @@ func firstOfferingOwner(ctx context.Context, s *Service, c block.Change, name st
 	if head, err := (blockRegistry{s}).Head(ctx, repo); err != nil || head != "" {
 		return nil
 	}
-	return ownerRequiredFirst(name, "offered")
+	return block.OwnerRequiredFirst(name, "offered")
 }
 
 // observedProducer is the producers file of an offering accepted from an

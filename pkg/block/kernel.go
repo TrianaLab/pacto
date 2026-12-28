@@ -1607,6 +1607,13 @@ func ParseRef(s string) Ref {
 	return Ref{Repo: repo, Version: tag, Digest: digest}
 }
 
+// OwnerRequiredFirst is the one refusal of a block's first version that names no owner team, at the change's owner
+// field: name is offered (or accepted, how) for the first time. Every planner, the hosts' and the browser demo's, refuses
+// a first version with it, so the words and the code never differ between them.
+func OwnerRequiredFirst(name, how string) *refusal.Refusal {
+	return refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+name+": it is "+how+" for the first time")
+}
+
 // NoStart refuses a change whose start its kind's planner does not
 // register, naming the kinds whose planners take it (KindSpec.Starts) as
 // the closest values and the plan of the first as the next step.

@@ -305,7 +305,13 @@ func (o demoOfferingPlanner) Plan(ctx context.Context, c block.Change) (block.Pl
 		return planStarter(c)
 	}
 	if c.Start != nil && c.Start.Wrap != nil {
-		return planWrap(c)
+		p, err := planWrap(c)
+		// a wrapped draft is a new offering unless the tab holds a release of its name: its first version names its owner,
+		// as the app's planner refuses it (firstOfferingOwner)
+		if err == nil && c.Owner == "" && o.life.bundle(block.Change{Kind: block.KindOffering, Name: p.Name}) == nil {
+			err = block.OwnerRequiredFirst(p.Name, "offered")
+		}
+		return p, err
 	}
 	return planInferred(c)
 }
@@ -366,7 +372,7 @@ func planInferred(c block.Change) (block.Plan, error) {
 	case declared != "" && !v.GreaterThan(semver.MustParse(declared)):
 		return block.Plan{}, refusal.New(refusal.VersionConflict, "version", c.Version+" is no release version above "+declared)
 	case c.Owner == "" && declared == "":
-		return block.Plan{}, refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+c.Name+": it is accepted for the first time")
+		return block.Plan{}, block.OwnerRequiredFirst(c.Name, "accepted")
 	}
 	text := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  offering: %s\n  summary: %s\n", contract.Current(), c.Name, c.Version, c.Name, x.summary)
 	if c.Owner != "" {
