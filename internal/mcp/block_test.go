@@ -1619,3 +1619,18 @@ func TestBlockPublishFreshPlanHeld(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 }
+
+// TestBlockListCLIArgumentName (R17-29, RC18): a call that carries the CLI's --limit as limit is refused naming the
+// tool's own argument, page_size, and its next step is the same call with it, never a bare refusal; a tool that takes
+// no page_size keeps the schema's words.
+func TestBlockListCLIArgumentName(t *testing.T) {
+	s := blockServer(t, true, &echoPlanner{})
+	r := structuredRefusal(t, blockCall(t, s, "pacto_block_list", map[string]any{"limit": 5}))
+	if r == nil || r.Path != "limit" || r.Message != "limit is the CLI's --limit; pacto_block_list names it page_size" || r.MCP != `pacto_block_list {"page_size":5}` {
+		t.Fatalf("%+v", r)
+	}
+	r = structuredRefusal(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "x", "limit": 5}))
+	if r == nil || strings.Contains(r.Message, "page_size") {
+		t.Fatalf("a tool with no page_size: %+v", r)
+	}
+}
