@@ -154,11 +154,3 @@ var placeholder = regexp.MustCompile(`<[a-z]+>`)
 func pathMatches(pattern, key string) bool {
 	return regexp.MustCompile("^" + placeholder.ReplaceAllString(regexp.QuoteMeta(pattern), segment) + "$").MatchString(key)
 }
-
-// InputSchemaCommand is the one command that reads the parameters of the
-// block ref (an oci:// reference, or kind/name with --registry): every
-// refusal about a value names it, never a fleet read that does not list an
-// offering's parameters (unified audit R14-30, RC18).
-func InputSchemaCommand(ref string) string {
-	return "pacto block get " + shellQuote(ref) + " --detail input_schema"
-}

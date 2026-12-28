@@ -347,7 +347,7 @@ func platformValues(adapter Bundle) (map[string]any, *refusal.Refusal) {
 	ext := SchemaFile(adapter, contract.ExtensionsConfiguration)
 	for _, k := range slices.Sorted(maps.Keys(v)) {
 		if ownerAt(ext, k) != schemax.OwnerPlatform {
-			cli, mcp := refusal.OwnerNext(schemax.OwnerConsumer, "", k)
+			cli, mcp := refusal.OwnerNext(schemax.OwnerConsumer, "", "", k)
 			return nil, refusal.New(refusal.ExtensionOwnerMismatch, PlatformFile+"."+k, k+" is no platform-owned extension of the adapter, so no binding sets it").WithCLI(cli).WithMCP(mcp)
 		}
 	}

@@ -269,3 +269,52 @@ func TestCorrectedCallRenamesTheAddedEntry(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+// TestSensitiveRefusalByIndexDropsTheLiteral (unified audit R11-32, RC18):
+// the check names an added configuration by its index
+// (configurations[0].values.x), and the refusal is the call's error, not a
+// plan refusal. The corrected call still replaces the literal in the
+// caller's own entry with the Secret reference the person names: the next
+// step holds neither the literal nor <value>, and asks for the Secret.
+func TestSensitiveRefusalByIndexDropsTheLiteral(t *testing.T) {
+	c := Change{Kind: KindService, Name: "payments-webhooks", Edit: &Edit{Set: map[string]any{"add_configuration_refs": []any{map[string]any{
+		"name": "login", "ref": "oidc-auth", "values": map[string]any{"identityProvider": "github", "route": "web",
+			"extensions": map[string]any{"envoyGateway": map[string]any{"clientSecret": "hunter2"}}}}}}}}
+	r := refusal.New(refusal.ParameterSensitive, "configurations[0].values.extensions.envoyGateway.clientSecret", "clientSecret is sensitive")
+	p := Plan{}
+	corrected(c, &p, r)
+	for _, s := range []string{"hunter2", refusal.Redacted, ValuePlaceholder} {
+		if strings.Contains(r.CLI+r.MCP, s) {
+			t.Errorf("the next step holds %q: %s | %s", s, r.CLI, r.MCP)
+		}
+	}
+	if !r.Corrected || !strings.Contains(r.MCP, `"clientSecret":{"secretKeyRef":`) || strings.Contains(r.MCP, `"configurations[0]`) ||
+		!strings.Contains(r.Message, "ask the person which Secret holds") {
+		t.Errorf("%+v", r)
+	}
+}
+
+// TestConfigurationByIndexIsTheOneEntryHoldingThePath (unified audit R11-32): configurations[<n>] names the one added
+// entry holding the rest of the path; two holding it, or none, match nothing.
+func TestConfigurationByIndexIsTheOneEntryHoldingThePath(t *testing.T) {
+	entry := func(values any) map[string]any { return map[string]any{"name": "e", "values": values} }
+	for name, refs := range map[string][]any{
+		"two hold it": {entry(map[string]any{"x": 1}), entry(map[string]any{"x": 2})},
+		"none does":   {entry(map[string]any{"y": 1}), entry("not an object")},
+	} {
+		set := map[string]any{"add_configuration_refs": refs}
+		if held, ok := setInConfigurationRef(set, []string{"configurations", "0", "values", "x"}, 3); held || ok {
+			t.Errorf("%s: held %v ok %v", name, held, ok)
+		}
+	}
+}
+
+// TestDocumentRefusedReadsTheSchema (unified audit R11-32): a whole-document plan refused for its values names the
+// kind's schema read at the caller's registry, then the plan again with --values-json.
+func TestDocumentRefusedReadsTheSchema(t *testing.T) {
+	r := DocumentRefused(refusal.NotFound, "name", KindStage, "reg.io/acme", "no Stage s")
+	cli, mcp := SchemaRead(KindStage, "reg.io/acme")
+	if r.CLI != cli || r.MCP != mcp || !strings.HasPrefix(r.Message, "no Stage s: read the fields") || !strings.Contains(r.Message, "--values-json") {
+		t.Fatalf("%+v", r)
+	}
+}

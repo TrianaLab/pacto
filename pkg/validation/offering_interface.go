@@ -235,14 +235,14 @@ func adapterFindings(c *contract.Contract, fsys fs.FS, result *ValidationResult)
 // (schemax.OwnerConsumer for a consumer's values, schemax.OwnerPlatform for
 // the offering's binding). prefix is the path values sit at. Messages name
 // fields, never values.
-func ExtensionOwnerFindings(ext, values map[string]any, setter, prefix string) []refusal.Refusal {
+func ExtensionOwnerFindings(ext, values map[string]any, setter, prefix, adapter string) []refusal.Refusal {
 	var out []refusal.Refusal
 	props, _ := ext["properties"].(map[string]any)
 	for _, name := range slices.Sorted(maps.Keys(values)) {
 		node, declared := props[name].(map[string]any)
 		if owner, _ := schemax.Owner(node); declared && owner != setter {
 			at := prefix + "." + name
-			cli, mcp := refusal.OwnerNext(owner, "", name)
+			cli, mcp := refusal.OwnerNext(owner, "", adapter, name)
 			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, at+" is "+owner+"-owned, so the "+setter+" does not set it").WithCLI(cli).WithMCP(mcp))
 		}
 	}

@@ -91,24 +91,6 @@ type WouldHold struct {
 	Unknown    string   `json:"unknown,omitempty"`
 }
 
-// documentSchemaNext is the next step of a whole-document plan whose
-// values do not fit its document: read the fields the kind's document
-// takes (each branch's, for a gate), then plan again.
-// The CLI step is one command that runs as written (unified audit R14-30,
-// RC18); the plan that follows it is the refusal's words.
-func documentSchemaNext(kind block.Kind) (cli, mcp string) {
-	return "pacto block get " + string(kind) + " --detail schema",
-		`pacto_block_get {"ref":"` + string(kind) + `","detail":"schema"}`
-}
-
-// documentAgain is what a whole-document plan refused for its values says
-// follows reading the kind's fields: the same plan with the whole document
-// as --values-json (values over MCP), the one flag that takes it inline.
-func documentAgain(kind block.Kind) string {
-	return ": read the fields its document takes (a gate's, per type), then plan again with the whole document, pacto block plan " + string(kind) +
-		" --values-json '<the document as JSON>' (pacto_block_plan values)"
-}
-
 // Plan checks the document c's values carry and names who decides it. No
 // installed document is read, so every key counts as changed and a
 // sensitive key always needs a person; settingsPlanner diffs against the
@@ -121,8 +103,8 @@ func (p documentPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 // document (nil when none was read).
 func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[string]any) (block.Plan, error) {
 	e := c.Edit
-	cli, mcp := documentSchemaNext(p.kind)
-	if err := p.documentShape(c, cli, mcp); err != nil {
+	cli, mcp := block.SchemaRead(p.kind, c.Registry)
+	if err := p.documentShape(c); err != nil {
 		return block.Plan{}, err
 	}
 	doc := block.DocumentOf(p.kind)
@@ -148,9 +130,9 @@ func (p documentPlanner) plan(ctx context.Context, c block.Change, was map[strin
 
 // documentShape refuses a change c that is not a whole document as values:
 // one with a start, one with no document yet (the next step plans an empty
-// one) and one with anything beside its values; cli and mcp are the
-// schema read a refusal of the last kind names.
-func (p documentPlanner) documentShape(c block.Change, cli, mcp string) error {
+// one) and one with anything beside its values, whose next step is the
+// schema read (block.DocumentRefused).
+func (p documentPlanner) documentShape(c block.Change) error {
 	e := c.Edit
 	if c.Start != nil && e != nil && e.Values != nil {
 		// R10-30: a start is what a whole-document plan never takes; the one
@@ -169,7 +151,7 @@ func (p documentPlanner) documentShape(c block.Change, cli, mcp string) error {
 		return refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values: the next step plans an empty one, and each field it lacks is named with the value to give").Corrects(call.CLI, call.MCP)
 	}
 	if c.Start != nil || e.Values == nil || e.Block != nil || e.Environments != nil || e.Accept != nil {
-		return refusal.New(refusal.ArgumentInvalid, "values", block.A(p.kind)+" plan takes its whole document as values, nothing else"+documentAgain(p.kind)).Corrects(cli, mcp)
+		return block.DocumentRefused(refusal.ArgumentInvalid, "values", p.kind, c.Registry, block.A(p.kind)+" plan takes its whole document as values, nothing else")
 	}
 	return nil
 }

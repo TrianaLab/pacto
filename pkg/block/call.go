@@ -151,22 +151,49 @@ func setInside(set map[string]any, path string, v any) bool {
 
 // setInConfigurationRef sets configurations[<name>].x inside the
 // add_configuration_refs entry of that name, never a top-level key (unified
-// audit R4-37). held is false when no entry of that name is in set.
+// audit R4-37). A check that names the entry by its index in the whole
+// document (configurations[0]) means the one added entry that holds the
+// rest of the path (unified audit R11-32). held is false when no entry of
+// set is meant.
 func setInConfigurationRef(set map[string]any, steps []string, v any) (held, ok bool) {
 	if len(steps) <= 2 || steps[0] != "configurations" || set["add_configuration_refs"] == nil {
 		return false, false
 	}
 	refs, _ := deepCopy(set["add_configuration_refs"]).([]any)
-	for i, ref := range refs {
-		if m, _ := ref.(map[string]any); m != nil && m["name"] == steps[1] {
-			if !setAt(&refs[i], steps[2:], v) {
-				return true, false
+	at := slices.IndexFunc(refs, func(ref any) bool { m, _ := ref.(map[string]any); return m != nil && m["name"] == steps[1] })
+	if _, err := strconv.Atoi(steps[1]); err == nil && at < 0 {
+		// ponytail: two added entries holding the path stay unmatched
+		for i := range refs {
+			if hasPath(refs[i], steps[2:]) {
+				if at >= 0 {
+					return false, false
+				}
+				at = i
 			}
-			set["add_configuration_refs"] = refs
-			return true, true
 		}
 	}
-	return false, false
+	if at < 0 {
+		return false, false
+	}
+	if !setAt(&refs[at], steps[2:], v) {
+		return true, false
+	}
+	set["add_configuration_refs"] = refs
+	return true, true
+}
+
+// hasPath reports whether v holds a value at steps.
+func hasPath(v any, steps []string) bool {
+	for _, st := range steps {
+		m, ok := v.(map[string]any)
+		if !ok {
+			return false
+		}
+		if v, ok = m[st]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // pathSteps is path split at dots and list indices: a[0].b is a, 0, b.
@@ -525,7 +552,7 @@ func stillGeneric(r *refusal.Refusal, e refusal.Entry, field bool) bool {
 	if field && strings.HasPrefix(r.CLI, "pacto block plan ") && strings.Contains(r.CLI, "<") {
 		return true
 	}
-	// a catalog next a check extended with a hint ("; pacto fleet get x
+	// a catalog next a check extended with a hint ("; pacto block get <ref> --detail input_schema
 	// lists the parameters") is still the generic one (unified audit R4-37)
 	return r.CLI == e.Next || strings.HasPrefix(r.CLI, e.Next+";") ||
 		e.Family == refusal.FamilyParameters && !e.Person && !strings.HasPrefix(r.CLI, "pacto ") // prose names no call: the corrected call does
@@ -564,7 +591,7 @@ func correctRefusal(c Change, p *Plan, r *refusal.Refusal) {
 	}
 	hinted(c, r)
 	set, more := correctedSet(r, p)
-	if secrets := secretRefs(set, p); len(secrets) > 0 && !strings.Contains(r.Message, "ask the person which Secret") {
+	if secrets := secretRefs(set, r, p); len(secrets) > 0 && !strings.Contains(r.Message, "ask the person which Secret") {
 		r.Message += "; " + SecretAsk(secrets)
 	}
 	if len(more) > 0 && !strings.Contains(r.Message, "; also ") {
@@ -593,6 +620,17 @@ func SchemaRead(kind Kind, registry string) (cli, mcp string) {
 		cli += " --registry " + shellQuote(registry)
 	}
 	return cli, "pacto_block_get " + compactJSON(args)
+}
+
+// DocumentRefused is the refusal of a whole-document plan whose values do
+// not fit its document: msg, then the plan that follows reading the kind's
+// fields (--values-json, the one flag that takes the document inline), with
+// that read as its next step on the CLI and over MCP: one record for every
+// planner of a whole-document kind (unified audit R11-32).
+func DocumentRefused(code refusal.Code, path string, kind Kind, registry, msg string) *refusal.Refusal {
+	cli, mcp := SchemaRead(kind, registry)
+	return refusal.New(code, path, msg+": read the fields its document takes (a gate's, per type), then plan again with the whole document, pacto block plan "+string(kind)+
+		" --values-json '<the document as JSON>' (pacto_block_plan values)").Corrects(cli, mcp)
 }
 
 // forCaller words r for c: the kind planned and the registry the caller
@@ -627,14 +665,15 @@ func hinted(c Change, r *refusal.Refusal) {
 	}
 }
 
-// secretRefs sets in set every field p refused for a literal on a
+// secretRefs sets in set every field r or p refused for a literal on a
 // secret-typed field to a Secret reference whose name and key the person
 // gives (secretRefPlaceholder), and answers their paths: the corrected call
 // never repeats the literal (unified audit RC61) nor reads <redacted>, and
 // it takes the reference the field takes (unified audit R12-34, RC18).
-func secretRefs(set map[string]any, p *Plan) []string {
+func secretRefs(set map[string]any, r *refusal.Refusal, p *Plan) []string {
 	var paths []string
-	for _, o := range p.Refusals {
+	// r may be the call's error rather than one of p's refusals (unified audit R11-32)
+	for _, o := range append([]refusal.Refusal{*r}, p.Refusals...) {
 		if o.Code == refusal.ParameterSensitive && o.Path != "" && correctable(&o) && !slices.Contains(paths, o.Path) {
 			set[o.Path], paths = secretRefPlaceholder(), append(paths, o.Path)
 		}

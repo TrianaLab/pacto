@@ -94,9 +94,9 @@ func TestEnvironmentTierNotTunable(t *testing.T) {
 
 func TestEnvironmentParameterOutOfRange(t *testing.T) {
 	for _, tc := range []struct{ values, path, next string }{
-		{"replicas: 9", "database.replicas", "use a value of type integer, >= 1, <= 5; pacto fleet get postgresql lists the parameters"},
+		{"replicas: 9", "database.replicas", "use a value of type integer, >= 1, <= 5; pacto block get oci://r/postgresql:16.1.0 --detail input_schema lists the parameters"},
 		{`replicas: "2"`, "database.replicas", "use a value of type integer"},
-		{"zone: north", "database.zone", "use a value in a, b; pacto fleet get postgresql"},
+		{"zone: north", "database.zone", "use a value in a, b; pacto block get oci://r/postgresql:16.1.0 --detail input_schema"},
 		{`backup: {window: "25:30"}`, "database.backup.window", "use a value of type string, matching ^[0-2][0-9]:00$"},
 	} {
 		st := envProduction(t, "database: {"+tc.values+"}\n")
@@ -109,7 +109,7 @@ func TestEnvironmentParameterOutOfRange(t *testing.T) {
 func TestEnvironmentParameterNotDeclared(t *testing.T) {
 	st := envProduction(t, "database: {replica: 2}\n")
 	if codes(st) != string(finding.CodeParameterNotDeclared) || !strings.HasSuffix(st.Errors[0].Message,
-		`database.replica is not a parameter of offering postgresql 16.1.0. Next: remove it (did you mean "replicas"?); pacto fleet get postgresql lists the parameters`) {
+		`database.replica is not a parameter of offering postgresql 16.1.0. Next: remove it (did you mean "replicas"?); pacto block get oci://r/postgresql:16.1.0 --detail input_schema lists the parameters`) {
 		t.Fatalf("got %+v", st.Errors)
 	}
 }
@@ -414,11 +414,11 @@ func TestSchemaBoundAndOwnerFallbacks(t *testing.T) {
 	if got := schemaBound(map[string]any{"properties": map[string]any{"a": map[string]any{"minItems": "two"}}}, []string{"a"}); got != "with at least two items" {
 		t.Fatalf("got %q", got)
 	}
-	r := ResolvedConfigRef{Offering: &contract.Contract{Service: contract.Service{Name: "pg"}}}
+	r := ResolvedConfigRef{Ref: "oci://r/pg:1.0.0", Offering: &contract.Contract{Service: contract.Service{Name: "pg"}}}
 	if got := nextStep(string(finding.CodeTierNotTunable), r, 0, doc, nil, "", nil); !strings.Contains(got, "ask the offering owner") {
 		t.Fatalf("got %q", got)
 	}
-	if got := nextStep(string(finding.CodeParameterOutOfRange), r, 0, doc, []string{"zz"}, "", nil); got != "use a value the schema allows; pacto fleet get pg lists the parameters" {
+	if got := nextStep(string(finding.CodeParameterOutOfRange), r, 0, doc, []string{"zz"}, "", nil); got != "use a value the schema allows; pacto block get oci://r/pg:1.0.0 --detail input_schema lists the parameters" {
 		t.Fatalf("got %q", got)
 	}
 }

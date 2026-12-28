@@ -49,14 +49,24 @@ func Placeholder(arg string) string {
 func (r *Refusal) ForCommand(argv []string, takes func(flag string) bool) *Refusal {
 	arg := ArgOf(r.Path)
 	flag := FlagOf(arg)
-	if r.Corrected || arg == "" || strings.ContainsAny(arg, "./[]@ ") || !takes(flag) {
+	// a check that named its own runnable next step (a schema read, no
+	// placeholder) keeps it: the generic corrected flag is no better (R11-32)
+	if e, _ := Lookup(r.Code); r.Corrected || r.CLI != "" && r.CLI != e.Next && !strings.Contains(r.CLI, "<") ||
+		arg == "" || strings.ContainsAny(arg, "./[]@ ") || !takes(flag) {
 		return r
+	}
+	given := []string{flag}
+	if flag == "values" && takes("values-json") {
+		flag = "values-json" // --values reads a file: inline values are --values-json (R11-32)
+		given = append(given, flag)
 	}
 	words := make([]string, 0, len(argv)+3)
 	words = append(words, "pacto")
 	for _, a := range argv {
-		if a == "--"+flag || strings.HasPrefix(a, "--"+flag+"=") {
-			return r // the caller passed it: its value is what the refusal is about
+		for _, g := range given {
+			if a == "--"+g || strings.HasPrefix(a, "--"+g+"=") {
+				return r // the caller passed it: its value is what the refusal is about
+			}
 		}
 		words = append(words, ShellQuote(a))
 	}

@@ -322,7 +322,33 @@ func TestAKindsBareNameReadsItsDocument(t *testing.T) {
 	if got := string(InputSchema(Block{Kind: KindProducer})); got == "null" || got == "" {
 		t.Fatalf("a producer's input schema: %s", got)
 	}
-	if got := InputSchemaCommand("oci://reg.io/a b"); got != "pacto block get 'oci://reg.io/a b' --detail input_schema" {
+	if got := refusal.InputSchemaCommand("oci://reg.io/a b"); got != "pacto block get 'oci://reg.io/a b' --detail input_schema" {
 		t.Fatal(got)
+	}
+}
+
+// TestSchemaShowsEveryEnforcedConstraint (unified audit R11-33, RC19): a
+// list field's explanation carries every constraint its schema node holds,
+// on the list and on each item, from the same node the validator reads.
+func TestSchemaShowsEveryEnforcedConstraint(t *testing.T) {
+	doc := map[string]any{"type": "object", "properties": map[string]any{"securityGroups": map[string]any{
+		"type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true,
+		"items": map[string]any{"type": "string", "pattern": "^sg-[0-9a-f]+$", "maxLength": 20},
+	}}}
+	fs, _ := walkFields(doc, "none")
+	var list, item *FieldDetail
+	for i := range fs {
+		switch fs[i].Path {
+		case "securityGroups":
+			list = &fs[i]
+		case "securityGroups[]":
+			item = &fs[i]
+		}
+	}
+	if list == nil || list.Constraints["minItems"] != 1 || list.Constraints["maxItems"] != 5 || list.Constraints["uniqueItems"] != true {
+		t.Fatalf("the list: %+v", list)
+	}
+	if item == nil || item.Constraints["pattern"] != "^sg-[0-9a-f]+$" || item.Constraints["maxLength"] != 20 || !under(item.Path, "securityGroups") {
+		t.Fatalf("the items: %+v", item)
 	}
 }
