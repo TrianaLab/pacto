@@ -4651,7 +4651,7 @@ export interface components {
              */
             manager?: "argocd" | "flux" | "helm" | "external" | "unsupported" | "ambiguous" | "none";
             message?: string;
-            /** @description The object that manages the workloads, such as Application payments/payments */
+            /** @description The object that manages the workloads, in words, such as Application payments in namespace payments */
             owner?: string;
             /** @description When this result was first seen (RFC 3339) */
             since?: string;
