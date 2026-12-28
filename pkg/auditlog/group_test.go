@@ -8,13 +8,31 @@ import (
 func TestGroupNamesEveryActionsKind(t *testing.T) {
 	for a, want := range map[string]string{
 		"published": GroupPublished, "sbomAttached": GroupPublished, "approved": GroupApproved, "promote": GroupApproved,
-		"provision": GroupApproved, "restart": GroupApproved, "restore": GroupApproved, "pause": GroupWaiting,
+		"provision": GroupApproved, "restart": GroupOperation, "restore": GroupOperation, "pause": GroupOperation,
 		"held": GroupWaiting, "rollback": GroupWaiting, "break-glass": GroupWaiting, "refused": GroupRefused, "rejected": GroupRefused,
 		"retired": GroupOther, "": GroupOther, "x/held": GroupOther, "outsidePlanApplied": GroupWaiting,
 	} {
 		if got := Group(a); got != want {
 			t.Errorf("Group(%q) = %q, want %q", a, got, want)
 		}
+	}
+}
+
+// TestEveryOperationCountsInItsOwnGroup (R11-08, RC33): every action an operation record carries (Meaning.Is op) counts in
+// the operation group, never with the decisions (approved, promoted or provisioned) or the warnings; emergency access
+// stays a warning.
+func TestEveryOperationCountsInItsOwnGroup(t *testing.T) {
+	n := 0
+	for a, m := range Actions {
+		if slices.Contains(m.Is, IsOperation) && m.Group != GroupOperation {
+			t.Errorf("operation %q counts in %q, want %q", a, m.Group, GroupOperation)
+		}
+		if m.Group == GroupOperation {
+			n++
+		}
+	}
+	if n == 0 || Group("break-glass") != GroupWaiting || !slices.Contains(Groups, GroupOperation) {
+		t.Fatalf("operations %d, break-glass %q, groups %v", n, Group("break-glass"), Groups)
 	}
 }
 

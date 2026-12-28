@@ -335,7 +335,7 @@ describe('the neighbourhood scales', () => {
       expect(agg).toHaveLength(2);
       // the problems are drawn first, and an aggregate is as bad as the worst it holds
       expect(sc.nodes.filter((x) => /^c-/.test(x.name) && x.state === 'breaking')).toHaveLength(Math.min(15, consumers.filter((c) => c.state === 'err').length));
-      expect(agg[0]).toMatchObject({ name: `+${(n - 15).toLocaleString('en-US')} more`, href: null });
+      expect(agg[0]).toMatchObject({ name: `+${(n - 15).toLocaleString('en-US')} more callers`, href: null });
       expect(agg[1]).toMatchObject({ name: 'More dependencies', href: null });
     } else expect(agg).toHaveLength(0);
   });

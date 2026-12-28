@@ -4,6 +4,7 @@ import type { ProductImpact } from '../../../lib/api.ts';
 import type { Tally } from '../../data/api/changes.ts';
 import { endpointWords } from '../../kit/human.ts';
 import { possessive } from '../../kit/words.ts';
+import { plural } from '../../kit/kit.ts';
 import { toneOf, wordOf } from '../../data/states.ts';
 
 export const chgHref = (n: string) => `#/services/${encodeURIComponent(n)}/changes`;
@@ -50,7 +51,7 @@ export const changeText = (c: Change) => {
   return c.oldValue || c.newValue ? `${p} ${c.oldValue || '∅'} → ${c.newValue || '∅'}` : `changes ${p}`;
 };
 // One line for a set of changes: the first, and how many more.
-export const changesLine = (cs: Change[], total = cs.length) => (cs[0] ? changeText(cs[0]) + (total > 1 ? ` and ${total - 1} more` : '') : '');
+export const changesLine = (cs: Change[], total = cs.length) => (cs[0] ? changeText(cs[0]) + (total > 1 ? ` and ${plural(total - 1, 'more change')}` : '') : '');
 export const isBreaking = (c: Change) => /^(breaking|potential)/i.test(c.classification);
 
 // impactGate: a change's impact gate as its word and its chip's class, the server's: its words impact.gate's, its tone the

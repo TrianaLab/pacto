@@ -20,7 +20,7 @@
   import Act from './Act.svelte';
   import { lineDiff } from './lineDiff.ts';
   import { isChanging, type createBlockFlow, type Hold } from '../data/blockFlow.svelte.ts';
-  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY, verdictOf } from '../data/changeFlow.ts';
+  import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY, verdictOf, flowSteps } from '../data/changeFlow.ts';
   import { draftChanges, draftObjects } from '../data/draftStore.ts';
   import { refusalLine } from '../data/refusal.ts';
   import { envParts } from '../data/prereq.ts';
@@ -154,7 +154,7 @@
   // R11-07 (RC46): the list is one row per object changed, its field changes under it, so the drawer, its heading, the bar
   // and Send all say n (draftChanges' objects), never 4 rows under a figure of 3
   const objs = $derived(draftObjects(sentences));
-  const rev = $derived(commit ? 'Review' : 'Review and publish');
+  const rev = $derived(flowSteps(!!commit)[1]);
   // removing a sentence edits the draft: the plan is read again for what is left
   const drop = (s: Sentence) => { s.remove?.(); flow.reset(); if (n > 1) void flow.preview(); };
 </script>
@@ -180,7 +180,7 @@
 
 <!-- steps false: a flow that is one part of a larger form (the new environment form, U32) draws no stepper of its own;
      its review opens in the drawer -->
-{#if steps}<ol class="del-steps cf-steps" aria-label="Change">{#each commit ? ['Edit', rev] : ['Edit', rev, 'Result'] as s, i (s)}<li aria-current={i === step ? 'step' : undefined}>{s}</li>{/each}</ol>{/if}
+{#if steps}<ol class="del-steps cf-steps" aria-label="Change">{#each flowSteps(!!commit) as s, i (s)}<li aria-current={i === step ? 'step' : undefined}>{s}</li>{/each}</ol>{/if}
 {#if res && flow.proposed}
   <div class="cf-result" role="status" data-cf-result="Proposed"><p class="callout ok"><span class="g g-ok" aria-hidden="true">✓</span> {proposedSaid({ team: flow.proposed }, flow.joined)}</p>
     <!-- R6-12: the draft is listed where the one draft rule (data/api/drafts.ts draftHref) lists drafts of its kind, so the

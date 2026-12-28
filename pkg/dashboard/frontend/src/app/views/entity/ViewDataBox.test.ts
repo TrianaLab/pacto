@@ -211,3 +211,17 @@ describe('cold test 15 M2: a followed operation ends its running toast', () => {
     expect(doneWords('restore', 'postgresql', '')).toBe('Restore of postgresql is done.');
   });
 });
+
+// R11-08 (RC33): a data box's Audit section reads its events in every environment unless the person chose one: the box's
+// fallback environment (its first) never filters the log, so events recorded with no environment are not hidden
+describe('a data box\'s Audit section (R11-08)', () => {
+  const auditHref = (t: HTMLElement) => new URLSearchParams(t.querySelector<HTMLAnchorElement>('.aud-all a')!.getAttribute('href')!.split('?')[1]);
+  it('carries no environment the person did not choose', () => {
+    vi.spyOn(api, 'audit').mockResolvedValue({ events: [], total: 0 } as never);
+    expect(auditHref(page({ environment: 'prod' }, ['prod'])).has('env')).toBe(false);
+  });
+  it('carries the environment the person chose', () => {
+    vi.spyOn(api, 'audit').mockResolvedValue({ events: [], total: 0 } as never);
+    expect(auditHref(page({ environment: 'prod' }, ['prod'], {}, 'env=prod')).get('env')).toBe('prod');
+  });
+});

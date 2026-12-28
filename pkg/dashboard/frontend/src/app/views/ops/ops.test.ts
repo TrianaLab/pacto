@@ -83,10 +83,15 @@ describe('Metrics', () => {
     // served, each bucket links each verdict it counts to its run records (here every bucket reads the same answer)
     unmount(app); app = undefined; document.body.innerHTML = '';
     const F = (total: number) => ({ total, known: true, rows: Array.from({ length: total }, (_, i) => `r${i}`), unit: 'change' });
-    serveFacts({ 'metric.clear': F(2), 'metric.unverified': F(0), 'metric.blocked': F(1) });
+    serveFacts({ 'metric.clear': F(2), 'metric.unverified': F(0), 'metric.blocked': F(1), 'metric.changes': F(3) });
     app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics') } });
     flushSync();
     await settle();
+    // R11-24 (RC40): the verdict legend says its sum in its unit, from the served metric.changes, and one marker per verdict
+    const leg = document.querySelector('.legend2')!;
+    expect(leg.querySelector('[data-legend-unit]')?.textContent).toBe('3 changes in all');
+    expect(leg.querySelector('[data-legend-unit]')?.getAttribute('data-fact')).toBe('metric.changes');
+    expect(leg.querySelector('.legend-l')?.textContent).not.toMatch(/[✓?✕]/);
     expect([...document.querySelectorAll('svg a[href^="#/metrics/runs"]')].map((a) => a.getAttribute('href'))).toEqual(['#/metrics/runs?window=90&week=0&verdict=clear', '#/metrics/runs?window=90&week=0&verdict=blocked', '#/metrics/runs?window=90&week=1&verdict=clear', '#/metrics/runs?window=90&week=1&verdict=blocked']);
   });
 
@@ -477,4 +482,22 @@ it('W10: withSubjects reads the subjects an action-filtered chain refers to', as
   const w = await withSubjects({ events: [ref], total: 1 } as never);
   expect(spy).toHaveBeenCalledWith(expect.objectContaining({ object: ['pay'] }));
   expect((w.events ?? []).map((e) => e.digest)).toEqual(['sha256:r', 'sha256:s']);
+});
+
+// R11-10 (RC12): a cluster line on the Touched map names its unit: "N objects Pacto touches: m managed · o observed",
+// every figure served (touched.byRelation by cluster), never a bare "1 managed · 1 observed" that reads like services
+describe('the Touched map\'s cluster line', async () => {
+  const { default: SrcHub } = await import('./SrcHub.svelte');
+  let app: ReturnType<typeof mount> | undefined;
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); });
+  it('says its sum in objects, then each relation', async () => {
+    const F = (n: number) => ({ total: n, known: true, rows: Array.from({ length: n }, (_, i) => `r${i}`), unit: 'object' });
+    serveFacts({ 'touched.byRelation': F(3), 'touched.byRelation|||||@u1': F(2), 'touched.byRelation|||||written@u1': F(1), 'touched.byRelation|||||observed@u1': F(1), 'touched.byRelation|||||@h,': F(0), 'touched.byRelation|||||written@h,': F(0), 'touched.byRelation|||||observed@h,': F(0) });
+    const src = { providers: { meta: { asOf: '2026-12-08T10:00:00Z', sources: [] }, providers: [] }, sources: [], caps: null, clusters: { hub: { name: 'hub', uid: 'h' }, clusters: [{ uid: 'u1', name: 'eu', state: 'approved' }] } } as never;
+    app = mount(SrcHub, { target: document.body, props: { src, route: at('#/sources?lens=touched') } });
+    await settle();
+    const line = (n: string) => document.querySelector(`[data-srcz="cl:${n}"] [data-cl-touched]`)?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(line('eu')).toBe('2 objects Pacto touches: 1 managed · 1 observed');
+    expect(line('hub')).toBe('Pacto touches no object here');
+  });
 });
