@@ -84,6 +84,13 @@ func TestBlockSourceApplierOverlapCLI(t *testing.T) {
 	}
 	out, _ := run("block", "plan", "source/flux-prod", "--registry", reg, "--trust-file", trust,
 		"--values-json", `{"type":"flux","cluster":"eu-prod","namespace":"payments"}`, "-o", "json")
+	assertApplierOverlapRefused(t, out)
+}
+
+// assertApplierOverlapRefused holds the JSON plan out to be refused
+// ApplierOverlap, once, naming both appliers, with no intent.
+func assertApplierOverlapRefused(t *testing.T, out string) {
+	t.Helper()
 	var plan struct {
 		IntentDigest string `json:"intentDigest"`
 		Refusals     []struct{ Code, Message string }

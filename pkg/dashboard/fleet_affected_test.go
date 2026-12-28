@@ -127,9 +127,15 @@ func TestAffectedRouteGates(t *testing.T) {
 	if getJSON(t, mapServer(t, Options{Fleet: fleetOf(q)})+path, http.StatusOK, &got); got.GatesUnread != delivery.GatesUnread {
 		t.Errorf("a host with no delivery says so: %q", got.GatesUnread)
 	}
-	// root-cause debt 3: where blocks are served, the platform map and its gate blocks are what a promote judges by too;
-	// a map that cannot be read judges nothing, since a gate block on it may refuse what the Stages pass
-	f = &fakeDelivery{stages: []delivery.StageObject{st}, policy: pol}
+	assertAffectedGatesReadTheMap(t, q, st, pol)
+}
+
+// assertAffectedGatesReadTheMap (root-cause debt 3): where blocks are served, the platform map and its gate blocks are
+// what a promote judges by too; a map that cannot be read judges nothing, since a gate block on it may refuse what the
+// Stages pass.
+func assertAffectedGatesReadTheMap(t *testing.T, q *fleet.Query, st delivery.StageObject, pol *delivery.ClassPolicy) {
+	t.Helper()
+	f := &fakeDelivery{stages: []delivery.StageObject{st}, policy: pol}
 	pm := block.Block{Kind: block.KindLadder, Name: "platform-map", Ref: block.Ref{Repo: "reg.io/acme/platform-map", Digest: "sha256:pm"},
 		Files: map[string][]byte{"ladder.yaml": []byte("ladders:\n  - name: main\n    path: [eu-test, eu-prod]\n    gates:\n      eu-test>eu-prod: [cves]\n")}}
 	cves := block.Block{Kind: block.KindPolicy, Name: "cves", Ref: block.Ref{Repo: "reg.io/acme/cves", Digest: "sha256:cves"},

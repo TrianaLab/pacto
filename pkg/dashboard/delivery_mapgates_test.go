@@ -160,13 +160,20 @@ func TestWideSegmentAndBlockRuleEdges(t *testing.T) {
 	}
 }
 
-// TestBlockThresholdIsTheBlocksFields (RC10): a progressive gate block's waves, sizes, wait and error budget are served as
-// the gate's threshold fields, whatever number type the values decode to; any other block, or one not read, sets none.
-func TestBlockThresholdIsTheBlocksFields(t *testing.T) {
+// assertWavesBlockThreshold: a waves block's waves, sizes, wait and budget,
+// decoded as mixed number types, are its threshold fields.
+func assertWavesBlockThreshold(t *testing.T) {
+	t.Helper()
 	th := blockThreshold(GateTypeWaves, map[string]any{"waves": float64(3), "sizes": []any{"10%", "50%"}, "wait": "10m", "budget": 20})
 	if th == nil || *th.Waves != 3 || *th.BudgetMin != 20 || th.Wait != "10m" || len(th.Sizes) != 2 || th.Sizes[1] != "50%" {
 		t.Fatalf("waves threshold = %+v", th)
 	}
+}
+
+// TestBlockThresholdIsTheBlocksFields (RC10): a progressive gate block's waves, sizes, wait and error budget are served as
+// the gate's threshold fields, whatever number type the values decode to; any other block, or one not read, sets none.
+func TestBlockThresholdIsTheBlocksFields(t *testing.T) {
+	assertWavesBlockThreshold(t)
 	if th := blockThreshold(GateTypeWaves, map[string]any{"budget": "x"}); th.Waves != nil || th.BudgetMin != nil {
 		t.Errorf("a value that is no number is absent: %+v", th)
 	}

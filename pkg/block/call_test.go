@@ -19,33 +19,7 @@ func TestCorrectedNextIsTheCallersOwnCall(t *testing.T) {
 		r := refusal.New(code, "values.ladders", "values.ladders is outside this offering's parameters")
 		p := Plan{Refusals: []refusal.Refusal{*r}}
 		corrected(c, &p, &p.Refusals[0])
-		got := p.Refusals[0]
-		if code == refusal.ParameterNotDeclared {
-			// a field the block does not declare is removed from the call,
-			// never set again (unified audit R4-37)
-			if !got.Corrected || strings.Contains(got.CLI, "ladders") || strings.Contains(got.MCP, `"ladders"`) {
-				t.Errorf("%s: %+v", code, got)
-			}
-			continue
-		}
-		if code == refusal.SchemaFileMissing {
-			// the package lacks the schema, so no value fixes it: the next
-			// step reads what the block takes (unified audit R16-13)
-			if got.CLI != "pacto block get ladder/main --detail input_schema" {
-				t.Errorf("%s: %+v", code, got)
-			}
-			continue
-		}
-		if code == refusal.ParameterSensitive {
-			// a literal on a sensitive field reads a Secret reference the
-			// person names, never the literal nor <redacted> (R12-34)
-			if !got.Corrected || !strings.Contains(got.MCP, `"ladders":{"secretKeyRef":{"key":"<key in the Secret>","name":"<Secret name>"}}`) || strings.Contains(got.CLI+got.MCP, refusal.Redacted) {
-				t.Errorf("%s: %+v", code, got)
-			}
-			continue
-		}
-		if !strings.HasPrefix(got.CLI, "pacto block plan ladder/main ") || !strings.Contains(got.CLI, "--set 'ladders=<value>'") ||
-			!strings.Contains(got.MCP, `"ladders":"<value>"`) || strings.Contains(got.Message, "offering") {
+		if got := p.Refusals[0]; !correctedNextHolds(code, got) {
 			t.Errorf("%s: %+v", code, got)
 		}
 	}
@@ -55,6 +29,27 @@ func TestCorrectedNextIsTheCallersOwnCall(t *testing.T) {
 	if p.Refusals[0].CLI != "pacto block get x --detail schema" {
 		t.Errorf("a concrete next was replaced: %+v", p.Refusals[0])
 	}
+}
+
+// correctedNextHolds reports whether got, the corrected refusal of code, is
+// the caller's own call for it.
+func correctedNextHolds(code refusal.Code, got refusal.Refusal) bool {
+	switch code {
+	case refusal.ParameterNotDeclared:
+		// a field the block does not declare is removed from the call,
+		// never set again (unified audit R4-37)
+		return got.Corrected && !strings.Contains(got.CLI, "ladders") && !strings.Contains(got.MCP, `"ladders"`)
+	case refusal.SchemaFileMissing:
+		// the package lacks the schema, so no value fixes it: the next
+		// step reads what the block takes (unified audit R16-13)
+		return got.CLI == "pacto block get ladder/main --detail input_schema"
+	case refusal.ParameterSensitive:
+		// a literal on a sensitive field reads a Secret reference the
+		// person names, never the literal nor <redacted> (R12-34)
+		return got.Corrected && strings.Contains(got.MCP, `"ladders":{"secretKeyRef":{"key":"<key in the Secret>","name":"<Secret name>"}}`) && !strings.Contains(got.CLI+got.MCP, refusal.Redacted)
+	}
+	return strings.HasPrefix(got.CLI, "pacto block plan ladder/main ") && strings.Contains(got.CLI, "--set 'ladders=<value>'") &&
+		strings.Contains(got.MCP, `"ladders":"<value>"`) && !strings.Contains(got.Message, "offering")
 }
 
 // TestCorrectedCallFixesTheCallersOwnValue: a refused field inside a value
