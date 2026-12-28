@@ -38,6 +38,18 @@ describe('Waiting (U01: every load has a time bound)', () => {
     expect(document.querySelector('[data-waiting-load]')?.textContent).toBe('(Pacto is downloaded, starting it)');
     delete w.__pactoLoad;
   });
+  // R16-12: the progress is said once, on the status line, and the line it follows drops its ellipsis
+  it('says the download once, never after an ellipsis and never again in the late notice', () => {
+    vi.useFakeTimers();
+    const w = window as W & { __pactoLoad?: { got: number; total: number; done?: boolean } };
+    w.__pactoReady = Promise.resolve(); w.__pactoLoad = { got: 1, total: 1, done: true };
+    app = mount(Waiting, { target: document.body, props: { say: 'Loading this page…' } }); flushSync();
+    vi.advanceTimersByTime(LOAD_BOUND_MS); flushSync();
+    const text = document.querySelector('[data-waiting]')?.textContent ?? '';
+    expect(text.split('Pacto is downloaded, starting it').length - 1).toBe(1);
+    expect(document.querySelector('[role="status"]')?.textContent).toContain('Loading this page (Pacto is downloaded, starting it)');
+    delete w.__pactoLoad;
+  });
   it('opens the same page on the usual fleet, the address boot.js names without any fixture switch', () => {
     history.replaceState(null, '', '/index.html?state=large&live=0#/services/a?tab=b');
     (window as W).__pactoFixture = { id: 'scale=1000&state=large', scale: '1000', usual: '?live=0' };

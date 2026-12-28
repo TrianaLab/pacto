@@ -93,6 +93,20 @@ type Records struct {
 	Set   stats.RecordSet
 	Scope stats.Scope
 	Now   time.Time
+	// all is Set prepared once (R16-12, RC23): every metric of an answer over the whole set shares one visibility pass
+	// and one cut per window, never one per key.
+	all *stats.Prepared
+}
+
+// prepared is set prepared for r's caller: the one shared preparation when set is r's whole Set, else its own.
+func (r *Records) prepared(set stats.RecordSet, whole bool) *stats.Prepared {
+	if !whole {
+		return stats.Prepare(set, r.Scope, r.Now)
+	}
+	if r.all == nil {
+		r.all = stats.Prepare(r.Set, r.Scope, r.Now)
+	}
+	return r.all
 }
 
 // Def is one key: its unit, the scope fields it takes and the function that
@@ -765,12 +779,14 @@ func metric(name string) func(Input, Scope) ([]string, *float64, bool, error) {
 		if err != nil {
 			return nil, nil, false, err
 		}
+		whole := !scoped(s)
 		if name == "backups" && in.Live != nil && in.Live.Backups != nil {
 			if set, err = withBackupRuns(in, s, set); err != nil {
 				return nil, nil, false, err
 			}
+			whole = false
 		}
-		rows, value, err := metricBehind(stats.Prepare(set, in.Records.Scope, in.Records.Now), w, name, s.Env)
+		rows, value, err := metricBehind(in.Records.prepared(set, whole), w, name, s.Env)
 		if err != nil {
 			return nil, nil, false, err
 		}
@@ -861,10 +877,13 @@ func breakingRows(p *stats.Prepared, w stats.Window) []string {
 	return rows
 }
 
+// scoped is whether s names a service scope the records are narrowed to.
+func scoped(s Scope) bool { return s.Team != "" || s.Domain != "" || s.Cluster != "" || s.Service != "" }
+
 // recordsInScope is the run records of the services in s (every record when s names no service scope).
 func recordsInScope(in Input, s Scope) (stats.RecordSet, error) {
 	set := in.Records.Set
-	if s.Team == "" && s.Domain == "" && s.Cluster == "" && s.Service == "" {
+	if !scoped(s) {
 		return set, nil
 	}
 	names, err := stageServices(in.Q, Scope{Team: s.Team, Domain: s.Domain, Cluster: s.Cluster, Service: s.Service})

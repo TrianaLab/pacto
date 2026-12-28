@@ -46,7 +46,7 @@ func CoverageOf(q *fleet.Query) runrecord.Coverage {
 // newestCoverage is the coverage of the newest coverage record by snapshot
 // time, ties broken by id, ignoring a snapshot after until. Coverage is a
 // level: it is never summed.
-func newestCoverage(entries []Entry, until time.Time) *runrecord.Coverage {
+func newestCoverage(entries []*Entry, until time.Time) *runrecord.Coverage {
 	var best *runrecord.Record
 	for i := range entries {
 		r := &entries[i].Record
@@ -66,7 +66,7 @@ func newestCoverage(entries []Entry, until time.Time) *runrecord.Coverage {
 
 // splitKind parts the records of kind (coverage or feedback, which are no
 // runs) from the rest.
-func splitKind(entries []Entry, kind string) (rest, of []Entry) {
+func splitKind(entries []*Entry, kind string) (rest, of []*Entry) {
 	for _, e := range entries {
 		if e.Record.Kind == kind {
 			of = append(of, e)

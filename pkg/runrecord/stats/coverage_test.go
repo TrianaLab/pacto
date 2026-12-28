@@ -77,15 +77,15 @@ func coverageAt(services int, asOf time.Time) runrecord.Record {
 func TestNewestCoverageIgnoresFutureSnapshot(t *testing.T) {
 	until := hoursAgo(1)
 	s := set(coverageAt(1, hoursAgo(5)), coverageAt(2, hoursAgo(3)), coverageAt(3, hoursAgo(0)))
-	if c := newestCoverage(s.Entries, until); c == nil || c.Services != 2 {
+	if c := newestCoverage(refs(s.Entries), until); c == nil || c.Services != 2 {
 		t.Fatalf("newest before until = %+v", c)
 	}
-	if c := newestCoverage(s.Entries[2:], until); c != nil {
+	if c := newestCoverage(refs(s.Entries[2:]), until); c != nil {
 		t.Fatalf("a snapshot after until won: %+v", c)
 	}
 	tie := set(coverageAt(1, hoursAgo(3)), coverageAt(2, hoursAgo(3)))
 	tie.Entries[0].Record.ID, tie.Entries[1].Record.ID = "sha256:0", "sha256:f"
-	if c := newestCoverage(tie.Entries, until); c == nil || c.Services != 2 {
+	if c := newestCoverage(refs(tie.Entries), until); c == nil || c.Services != 2 {
 		t.Fatalf("a tie is not broken by the larger id: %+v", c)
 	}
 }
@@ -220,4 +220,13 @@ func TestCoverageOfFillsMatchAndContracts(t *testing.T) {
 		(k.PercentComplete == nil) != (cc.PercentComplete == nil) || k.Judged == 0 {
 		t.Fatalf("contracts %+v, completeness %v", k, cc)
 	}
+}
+
+// refs points at each of entries, as the visibility pass hands them on.
+func refs(entries []Entry) []*Entry {
+	out := make([]*Entry, len(entries))
+	for i := range entries {
+		out[i] = &entries[i]
+	}
+	return out
 }
