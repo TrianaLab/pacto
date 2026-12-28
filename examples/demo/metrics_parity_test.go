@@ -20,10 +20,11 @@ import (
 // wires it, so every read below runs the server's real stats path.
 func metricsServer(t *testing.T, q *fleet.Query, s demoScale) func(path string, out any) {
 	t.Helper()
-	// one instant for every read: the demo's promoter moves its changes on as the clock runs, so a stats answer and a
-	// facts answer read on a running clock seconds apart (a loaded full-package run) count different records and part
-	// for no reason of their own; on one instant any difference is a difference of definition
-	at := time.Now()
+	// one instant for every read, the one the fleet snapshot is built against (demoNow): the demo's promoter moves its
+	// changes on as the clock runs, and the fleet's records are offsets from demoClock, so a stats window or a fact read
+	// on any later wall clock (a loaded full-package run reaches this minutes after the package loaded) counts a record
+	// at the window's edge the other drops; on the fleet's own instant any difference is a difference of definition
+	at := demoNow()
 	now := func() time.Time { return at }
 	d, err := newDemoDelivery(now, nil)
 	if err != nil {
