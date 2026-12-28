@@ -111,7 +111,7 @@ export const REGISTRY = {
   // and its parts are one request and one read of the log, and the legend adds up to the heading at every moment
   'audit.events': { served: true, scope: 'object', order: 0, read: 'facts', what: 'events the Audit log\'s filters select (its heading, its export count and every Audit section\'s total)', parts: ['audit.events.pub', 'audit.events.ok', 'audit.events.warn', 'audit.events.err', 'audit.events.neutral'] },
   'audit.events.pub': { served: true, scope: 'object', order: 1, read: 'facts', what: 'events published, signed, imported or evidence, of those the Audit log\'s filters select' },
-  'audit.events.ok': { served: true, scope: 'object', order: 2, read: 'facts', what: 'events approved, promoted or provisioned, of those the Audit log\'s filters select' },
+  'audit.events.ok': { served: true, scope: 'object', order: 2, read: 'facts', what: 'events approved, promoted, provisioned or an operation run, of those the Audit log\'s filters select' },
   'audit.events.warn': { served: true, scope: 'object', order: 3, read: 'facts', what: 'events waiting, emergency access or changed without a plan, of those the Audit log\'s filters select' },
   'audit.events.err': { served: true, scope: 'object', order: 4, read: 'facts', what: 'events refused, of those the Audit log\'s filters select' },
   'audit.events.neutral': { served: true, scope: 'object', order: 5, read: 'facts', what: 'events retired, deleted or of any other action, of those the Audit log\'s filters select' },

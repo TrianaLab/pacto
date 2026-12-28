@@ -4,7 +4,7 @@ package auditlog
 // counts, one group per event (Group).
 const (
 	GroupPublished = "pub"     // published, signed, imported or evidence
-	GroupApproved  = "ok"      // approved, promoted or provisioned
+	GroupApproved  = "ok"      // approved, promoted, provisioned or an operation run (a backup, a restore)
 	GroupWaiting   = "warn"    // waiting, emergency access or changed without a plan
 	GroupRefused   = "err"     // refused
 	GroupOther     = "neutral" // retired, deleted and every other action

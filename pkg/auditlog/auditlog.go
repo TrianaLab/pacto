@@ -179,7 +179,7 @@ type Bucket struct {
 	Actions []Count `json:"actions" doc:"Count split by action (io.pacto.action), most first; an empty value counts the events that name none"`
 	// Groups split Count by kind of action (Group), most first: every event
 	// of the day once, so the groups add up to Count.
-	Groups []Count `json:"groups" doc:"Count split by kind of action: pub (published, signed, imported or evidence), ok (approved, promoted or provisioned), warn (waiting, emergency access or changed without a plan), err (refused) or neutral (retired, deleted and every other action); they add up to count"`
+	Groups []Count `json:"groups" doc:"Count split by kind of action: pub (published, signed, imported or evidence), ok (approved, promoted, provisioned or an operation run), warn (waiting, emergency access or changed without a plan), err (refused) or neutral (retired, deleted and every other action); they add up to count"`
 }
 
 // RegistryState is how far one registry's part of an answer can be trusted.
