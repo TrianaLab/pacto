@@ -213,7 +213,7 @@ func TestPendingDraftStoreFailures(t *testing.T) {
 	}
 	fail, failClose = false, true
 	// the caller wrote the draft, so the withdraw reaches the store and fails there, never at MayWithdraw
-	if res := blockCall(t, s, "pacto_block_withdraw", map[string]any{"id": d.ID}); !res.IsError || structuredRefusal(t, res) == nil || structuredRefusal(t, res).Code != refusal.CallFailed {
+	if res := blockCall(t, s, "pacto_block_withdraw", map[string]any{"id": d.ID}); !storeError(t, res) {
 		t.Errorf("a withdraw the registry refuses fails as the store's error: %s", contentText(res))
 	}
 	failClose = false
@@ -221,6 +221,12 @@ func TestPendingDraftStoreFailures(t *testing.T) {
 	if res := blockCall(t, s, "pacto_block_drafts", map[string]any{"page_size": 9999, "cursor": bad}); !res.IsError {
 		t.Errorf("a page past the bound: %s", contentText(res))
 	}
+}
+
+// storeError says res failed as the draft store's own error (CallFailed), never a refusal before it.
+func storeError(t *testing.T, res *mcpsdk.CallToolResult) bool {
+	r := structuredRefusal(t, res)
+	return res.IsError && r != nil && r.Code == refusal.CallFailed
 }
 
 // TestHeldWriteOutlivesTheSession (cold test r14): over stdio a publish or
