@@ -321,6 +321,7 @@ test.describe('UC-OFFER-ACCEPT', () => {
     const owner = view(page).locator('[data-cff="owner"]');
     await expect(owner, 'the one picker').toHaveAttribute('data-entity-pick', 'team');
     await owner.fill('no-such-team-e2e'); await owner.blur();
-    await expect(view(page).locator('[data-code="ArgumentInvalid"]')).toContainText('No team is called no-such-team-e2e');
+    await expect(view(page).locator('.ferr').filter({ visible: true }).first()).toContainText(/no team is called no-such-team-e2e/i);
+    await expect(view(page).locator('[data-cfnext="3"]'), 'nothing is planned for a team that does not exist').toBeDisabled();
   });
 });

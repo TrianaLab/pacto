@@ -576,6 +576,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     // publishes until a reload)
     const go = async (h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
     // R17-12 (RC101): offered through the offer wizard with it picked, the one flow
+    // team platform offers it (offerings are its kind); then back to the service's own team
+    await page.evaluate(() => (window as unknown as { __pactoSetPersona: (n: string, f: boolean) => Promise<string> }).__pactoSetPersona('pat', false)); await settled(page);
     await go('#/build/offer/s3-bucket?accept=1');
     await expect(page).toHaveURL(/use=found%3As3-bucket/, { timeout: 15_000 });
     for (const step of [1, 2]) { await view(page).locator(`[data-cfnext="${step}"]`).click(); await settled(page); }
@@ -584,6 +586,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cf-publish]').click({ timeout: 15_000 });
     await signInAgain(page);
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 10_000 });
+    await page.evaluate(() => (window as unknown as { __pactoSetPersona: (n: string, f: boolean) => Promise<string> }).__pactoSetPersona('alice', false)); await settled(page);
     await go(BUILD); await ready(page);
     await view(page).locator('[data-cb-pq]').fill('s3-bucket');
     const it = view(page).locator('[data-cb-pal="off:s3-bucket"]');

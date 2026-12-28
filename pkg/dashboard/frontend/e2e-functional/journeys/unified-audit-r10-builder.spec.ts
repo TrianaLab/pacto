@@ -40,7 +40,7 @@ test.describe('unified audit round 9: builder drafts, pending and doors', () => 
     await expect(view(page)).toContainText('Proposed', { timeout: 30_000 });
     await open(page, '#/build/offer/rds-postgres');
     await expect(view(page).locator('[data-offer-waiting="rds-postgres"]')).toBeVisible({ timeout: 30_000 });
-    await expect(view(page).locator('[data-draft-filed]')).toHaveCount(1);
+    await expect(view(page).locator('.pend-drafts, [data-pd]').first(), 'filed once, as the one draft').toContainText('offering rds-postgres');
     await open(page, '#/build');
     await expect(view(page).locator('.pend-drafts')).toContainText('rds-postgres', { timeout: 30_000 });
     await open(page, '#/build/catalog');

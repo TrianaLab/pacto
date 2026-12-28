@@ -36,7 +36,7 @@ await fresh('#/build/offer/s3-bucket?accept=1'); await p.waitForSelector('[data-
 { await D(() => p.locator('[data-cfnext="1"]').click());
   const ver = await p.locator('[data-cff="version"]').inputValue().catch(() => '');
   await D(() => p.locator('[data-cfnext="2"]').click());
-  if (!(await p.locator('[data-cff="owner"]').inputValue().catch(() => ''))) await D(() => p.locator('[data-cff="owner"]').fill('payments'));
+  if (!(await p.locator('[data-cff="owner"]').inputValue().catch(() => ''))) await D(async () => { await p.locator('[data-cff="owner"]').fill('payments'); await p.locator('[data-cff="owner"]').press('Escape'); await p.locator('[data-cff="owner"]').blur(); });
   await D(() => p.locator('[data-cfnext="3"]').click()); await p.locator('[data-cf-publish]').waitFor({ timeout: 15000 }).catch(() => {});
   const planT = await p.locator('main').innerText().catch(() => '');
   await D(() => p.locator('[data-cf-publish]').click());

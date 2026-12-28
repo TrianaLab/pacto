@@ -20,7 +20,7 @@ test.describe('UC-OFFER-ACCEPT', () => {
     await view(page).locator('[data-cf-review]').filter({ visible: true }).first().click().catch(() => {});
     await expect(pub, 'the one Review and publish').toBeVisible({ timeout: 15_000 });
     await publishes(page, pub);
-    await expect(view(page).locator('.cf-result[role=status]'), 'it ends on the one result').toBeVisible({ timeout: 15_000 });
+    await expect(view(page).locator('.cf-result[role=status][data-cf-result="Published"]'), 'it ends published, read back').toBeVisible({ timeout: 15_000 });
   });
 
   test('[UC-OFFER-ACCEPT] edge: The catalog offers a found XRD through the wizard, which lists it once and picks it', async ({ page }) => {
