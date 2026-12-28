@@ -308,7 +308,7 @@ func (w *storyWorld) wroteBlock(who string, p block.Plan, ref block.Ref, draft b
 	}
 	if r := acceptanceOf(p); r != nil && !draft {
 		e.object, e.repo = r.Service, "accepted/"+r.Service
-		e.version, e.action = w.excepted(r)
+		e.version, e.action = excepted(r, p.Covers)
 	}
 	if ref.Digest == "" {
 		ref.Digest = auditDemoDigest(ref.Repo + ":" + ref.Version + "#" + e.action)
@@ -338,31 +338,21 @@ func acceptanceOf(p block.Plan) *delivery.AcceptanceRecord {
 	return &r
 }
 
-// excepted is the revision an exception record excepts and its words (R10-09: the exception on payments-reconciler 1.2.0
-// read "2.0.0-1", the newest version the record is planned on): the revisions the advisory reaches on the service, the
-// one that runs first, else the record's own version.
-func (w *storyWorld) excepted(r *delivery.AcceptanceRecord) (string, string) {
+// excepted is the revision an exception record excepts and its words: the revisions its plan covers (block.Plan.Covers,
+// R16-09), the scope its review named, the first one the entry's version (R10-09: never the newest version the record is
+// attached to).
+func excepted(r *delivery.AcceptanceRecord, covers []string) (string, string) {
 	v := r.Vulnerability
-	var on []string
-	if a, err := w.fold.cur.Load().Affected(fleet.AffectedQuery{Query: v.ID}); err == nil {
-		slices.SortStableFunc(a.Items, func(x, y fleet.AffectedItem) int { return cmp.Compare(len(y.RunsIn), len(x.RunsIn)) })
-		for _, it := range a.Items {
-			if it.Service == r.Service && it.Revision.Version != "" && !slices.Contains(on, it.Revision.Version) {
-				on = append(on, it.Revision.Version)
-			}
-		}
-	}
-	if len(on) == 0 {
-		on = []string{r.Version}
-	}
+	on := cmp.Or(strings.Join(covers, ", "), r.Version)
+	first, _, _ := strings.Cut(on, ", ")
 	if v.Withdrawn {
-		return on[0], "withdrew the exception for " + v.ID + " on " + strings.Join(on, ", ")
+		return first, "withdrew the exception for " + v.ID + " on " + on
 	}
 	until := v.Until
 	if t, err := time.Parse(time.DateOnly, v.Until); err == nil {
 		until = t.Format(time.DateOnly)
 	}
-	return on[0], "accepted " + v.ID + " on " + strings.Join(on, ", ") + " until " + until
+	return first, "accepted " + v.ID + " on " + on + " until " + until
 }
 
 // request1 is the agent's proposal of payments-api 5.0.0 and the kernel's

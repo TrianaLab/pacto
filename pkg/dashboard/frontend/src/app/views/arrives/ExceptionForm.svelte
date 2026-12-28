@@ -13,7 +13,7 @@
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import { teamKey } from '../../data/facts.ts';
-  import { revOf, perService, type AffectedItem } from '../../data/flows/reads.ts';
+  import { perService, type AffectedItem } from '../../data/flows/reads.ts';
   import { exceptionsInForce } from '../../data/flows/vuln.ts';
   import { validation, form, required } from '../../kit/validation.ts';
   import { FieldCheck } from '../../kit/fieldCheck.svelte.ts';
@@ -44,15 +44,13 @@
   // --accept-vulnerability runs: the date after today and at most delivery.MaxExceptionDays ahead, the one reason rule) as
   // the fields are typed, not first at Review; each refusal shows at the field its flag names, and it drives Review
   // (ChangeFlow blocked)
-  const AT: Record<string, string> = { '--until': 'until', '--reason': 'reason' };
+  const AT: Record<string, string> = { '--until': 'until', '--reason': 'reason', name: 'svc' };
   const fc = new FieldCheck(() => { if (!target) return null; const c = { kind: 'service', name: target, acceptVulnerability: $state.snapshot(body) }; return () => planChange(c as never).then((r) => r.refusals ?? []); }, (path) => AT[path] ?? '');
   const v = $derived(validation([required('svc', target, 'the service the exception is for'), ...fc.rules]));
-  // R6-12 (RC50): the record covers every revision of the service the advisory lists, and the review names each one, so
-  // the scope it publishes is the scope it says
-  const revs = $derived([...new Set(items.filter((x) => x.service === target).map(revOf))]);
-  // R8-22 (RC58): the record covers every revision of the service the advisory lists, as the intro says: the summary names
-  // them all, never one pinned version, and What changes says what the production gate then does
-  const scope = $derived(revs.length ? `${target} (${revs.length === 1 ? 'revision' : 'revisions'} ${revs.join(', ')})` : `every revision of ${target} the advisory lists`);
+  // R16-09 (RC64): the scope is the plan's own (covers, the revisions the record covers), the one field the review, the
+  // result, the record and the Audit log all name; the page never re-derives it from the rows it was given
+  const revs = $derived(flow.plan?.covers ?? []);
+  const scope = $derived(revs.length ? `${target} (${revs.length === 1 ? 'revision' : 'revisions'} ${revs.join(', ')})` : target);
   const gateSaid = $derived(target ? (mode === 'withdraw' ? `The production gate refuses ${target} for ${id} again from the moment it is withdrawn.` : `The production gate lets ${scope} pass despite ${id} until ${until}; then it refuses it again.`) : '');
   const sentences = $derived(target ? [{ text: mode === 'withdraw' ? `Withdraw the exception for ${id} on ${scope}: ${reason.trim()}` : mode === 'update' ? `Accept ${id} on ${scope} until ${until} instead: ${reason.trim()}` : `Accept ${id} on ${scope} until ${until}: ${reason.trim()}` }] : []);
   const reset = () => flow.reset();
@@ -66,7 +64,7 @@
 <ul class="rows" aria-label="Exceptions in force">{#each covered as it (it.serviceKey)}<li data-excrow={it.service}><span class="t1">{it.service} {it.revs.join(', ')}</span><span class="r">expires {it.exception?.until}</span><span class="s">signed by {it.exception?.signer}{it.exception?.reason ? ` · ${it.exception.reason}` : ''}</span><span class="actions"><button type="button" class="btn sm" data-excedit={it.service} onclick={() => start('update', it)}>Change expiry</button><button type="button" class="btn sm" data-excwd={it.service} onclick={() => start('withdraw', it)}>Withdraw</button></span></li>{:else}<li><span class="t1">No exception covers {id} here.</span></li>{/each}</ul>
 {#snippet edit()}<h3 class="h4">{mode === 'add' ? 'Add an exception' : mode === 'update' ? `Change the expiry on ${target}` : `Withdraw the exception on ${target}`}{#if mode !== 'add'}{' '}<button type="button" class="btn sm" onclick={() => start('add')}>Add one instead</button>{/if}</h3>
 <div class="form" data-excform={mode} use:form={v}>
-  {#if mode === 'add'}<label class="fld"><span>Service</span><select data-field="svc" data-excsvc="1" value={target} onchange={(e) => { svc = e.currentTarget.value; reset(); }}>{#each svcs as it (it.service)}<option value={it.service} selected={it.service === target}>{it.service}</option>{/each}</select></label>{/if}
+  {#if mode === 'add'}<label class="fld"><span>Service</span><select data-field="svc" data-excsvc="1" value={target} onchange={(e) => { svc = e.currentTarget.value; reset(); }} aria-invalid={v.invalid('svc', !!target)} aria-describedby="exc-svc-e">{#each svcs as it (it.service)}<option value={it.service} selected={it.service === target}>{it.service}</option>{/each}</select><p class="ferr" id="exc-svc-e" hidden={!(target && v.of('svc'))}>{target ? v.of('svc') : ''}</p></label>{/if}
   {#if mode !== 'withdraw'}<label class="fld"><span>Expires{#if RULES} (at most {RULES.exceptionDays} days ahead){/if}</span><input type="date" min={day(1)} max={RULES ? day(RULES.exceptionDays) : undefined} data-excuntil="1" bind:value={until} oninput={reset} aria-invalid={v.invalid('until', !!until.trim())} aria-describedby="exc-until-h exc-until-e"><small id="exc-until-h" data-exc-iso>{`A day from ${day(1)}${RULES ? ` to ${day(RULES.exceptionDays)}` : ''}`}</small><p class="ferr" id="exc-until-e" hidden={!(v.of('until') && until.trim())}>{until.trim() ? v.of('until') : ''}</p></label>{/if}
   <label class="fld"><span>{mode === 'withdraw' ? 'Why you withdraw it' : 'Why the vulnerability is accepted'}</span><textarea data-field="reason" data-excreason="1" bind:value={reason} oninput={reset} rows="2" maxlength={RULES?.reasonMax} aria-describedby="exc-reason-e" aria-invalid={v.invalid('reason', !!reason.trim())}></textarea><p class="ferr" id="exc-reason-e" hidden={!(v.of('reason') && reason.trim())}>{reason.trim() ? v.of('reason') : ''}</p></label>
 </div>{/snippet}

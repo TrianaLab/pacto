@@ -21,9 +21,10 @@
   // the object's page, unless it is the page this row is on (an entity's own Audit log section): then the event itself,
   // in the Audit log, so the link never points at the page it is on (D-168); a proposal opens its impact against what runs
   const obj = $derived(proposalHref(e) || home || audObjHref(e));
-  // in an object's own section every row is about that object, so it opens its own record (the decision), never the page
-  // it is on or a sibling page of the object (R6-16)
-  const href = $derived(back || obj.split('?')[0] === location.hash.split('?')[0] ? record : obj);
+  // R16-11 (RC52): an object's name opens the object, in a per-view log (a team's, a domain's) as in the global one; only
+  // a name whose page is the page the row is on opens its own record instead, so the link never points at the page it is
+  // on (D-168)
+  const href = $derived(obj.split('?')[0] === location.hash.split('?')[0] ? record : obj);
   const what = $derived(`${audObject(e)}${ver ? ' ' + ver : ''}`);
   const open = (ev: MouseEvent) => { if (!(ev.target as Element).closest('a, button, details')) location.hash = record; };
 </script>

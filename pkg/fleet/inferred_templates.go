@@ -16,6 +16,23 @@ import (
 // path, template:<namespace>/<name>, on every surface.
 const TemplateSubjectPrefix = "template:"
 
+// TemplateSubjectProblem says why subject, template:<namespace>/<name>,
+// names no golden path a catalog can hold ("" when it can): the one form
+// rule the app's and the demo's plans of an inferred golden path both apply
+// before reading the catalog (R16-08), so a name the fold skips is refused
+// for its form, never only as not found.
+func TemplateSubjectProblem(subject string) string {
+	ref, ok := strings.CutPrefix(subject, TemplateSubjectPrefix)
+	ns, name, slash := strings.Cut(ref, "/")
+	switch {
+	case !ok || !slash || ns == "" || name == "":
+		return subject + " names no golden path: a catalog template is template:<namespace>/<name>"
+	case !contract.ValidSlug(name):
+		return fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", name)
+	}
+	return ""
+}
+
 // maxSkippedTemplateNames bounds the names one INFERRED_TEMPLATES_SKIPPED
 // lists.
 const maxSkippedTemplateNames = 5

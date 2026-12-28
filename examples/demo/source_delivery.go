@@ -2144,6 +2144,7 @@ func (d *demoDelivery) startLogs(st *delivery.StageObject, next delivery.Revisio
 // backupsIn is Backups with d.mu held.
 func (d *demoDelivery) backupsIn(ns string) []delivery.Backup {
 	var taken []delivery.Backup
+	named := map[string]int{}
 	// a Back up now is recorded on the service's Stage, whose namespace is often not the one the box runs in (Stage
 	// prod/payments-webhooks, box in payments), so every namespace lists it: it is named by its claim, which is how a
 	// box finds its own runs (fleet.BoxRuns), and the data page shows it once it is done (cold test 11 C10). R11-02: every
@@ -2155,7 +2156,14 @@ func (d *demoDelivery) backupsIn(ns string) []delivery.Backup {
 		}
 		for _, c := range o.Status.Plan.Provision.Changes {
 			at, _ := time.Parse(time.RFC3339, o.Status.Times.Finished)
-			b := delivery.Backup{Name: c.Name + "-" + at.UTC().Format("0102-1504"), Kind: "Backup.postgresql.cnpg.io", Taken: o.Status.Times.Finished}
+			// R16-15: each run is its own backup, named once: two Back up now in one minute (the demo's still clock) read as
+			// one backup to every reader keyed by name (Metrics, the range) while the list showed two
+			base := c.Name + "-" + at.UTC().Format("0102-1504")
+			named[base]++
+			b := delivery.Backup{Name: base, Kind: "Backup.postgresql.cnpg.io", Taken: o.Status.Times.Finished}
+			if n := named[base]; n > 1 {
+				b.Name = fmt.Sprintf("%s%c", base, rune('a'+n-1)) // 1200b: never a trailing -<n>, which reads as a uuid
+			}
 			if o.Status.Outcome != delivery.Succeeded {
 				b.Failed = cmp.Or(o.Status.Reason, o.Status.Message, string(o.Status.Outcome))
 			}

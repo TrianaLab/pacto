@@ -2,7 +2,7 @@
 // load reads everything the page shows before it renders; the page itself only draws.
 import { serviceCode, readEntityDetail } from '../../data/ax/reads.ts';
 import { page, type Route } from '../../router.ts';
-import { pageParam } from '../../kit/kit.ts';
+import { pageParam, detailHref } from '../../kit/kit.ts';
 
 import { cached } from '../../data/core.ts';
 import * as D from '../../data/api/changes.ts';
@@ -44,7 +44,7 @@ export const pages = [
       // the old ?svc= and ?external= links land on the service's or the external system's Changes
       const svc = r.query.get('svc'), ext = r.query.get('external'), off = r.query.get('offering');
       if (svc) location.replace(chgHref(svc));
-      else if (ext) location.replace(`#/externals/${encodeURIComponent(ext)}/changes`);
+      else if (ext) location.replace(detailHref('ext', ext) + '/changes');
       if (svc || ext) return { pick: { list: [] } };
       // ?offering=<name>: what happens if every provider of a platform offering becomes unavailable or is removed
       if (off) {

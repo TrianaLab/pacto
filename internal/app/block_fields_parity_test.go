@@ -69,6 +69,17 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		}
 		return fieldCase{Name: name, Form: "route", Input: map[string]any{"host": "web.example.com"}, Code: string(r.Code), Path: r.Path, Message: r.Message}
 	}
+	// R16-08: a service that runs in test and prod on one cluster, its route's host set once for both
+	ownHosts := func(name string) fieldCase {
+		a := newAttachEnv(t)
+		a.fleet = &fleet.FleetSnapshot{GeneratedAt: time.Now()}
+		_, err := a.svc.BlockKernel().PlanChange(a.ctx(t), block.Change{Kind: block.KindService, Name: "web2", Registry: a.registry, Edit: &block.Edit{Set: map[string]any{"summary": "web2"}}})
+		r, ok := refusal.As(err)
+		if !ok {
+			t.Fatalf("%s: want a refusal, got %v", name, err)
+		}
+		return fieldCase{Name: name, Form: "route", Input: map[string]any{"host": "web.example.com"}, Code: string(r.Code), Path: r.Path, Message: r.Message}
+	}
 	ten := 10
 	got := []fieldCase{
 		gate("a provider Settings does not list", e, map[string]any{"prov": "zzz-nobody"}, map[string]any{"type": "external", "provider": "zzz-nobody"}),
@@ -77,7 +88,30 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		scaleCase(t, now, "replicas past the operation's bound", 99999, nil),
 		scaleCase(t, now, "replicas past the pod quota's room", 15, &ten),
 		route("a host another environment holds on the cluster", "staging"),
+		// R16-08: a gate type's own parameters, through the same plan: a change window that holds nothing
+		gate("a change window that holds nothing", e, map[string]any{"t": "window", "days": []any{}, "hours": ""}, map[string]any{"type": "window", "timezone": "UTC"}),
+		gate("an approval nobody gives", e, map[string]any{"t": "approval", "who": "", "n": 1}, map[string]any{"type": "approval", "approvers": []any{}, "count": 1}),
+		gate("a readiness above the scale", e, map[string]any{"t": "readiness", "min": 150}, map[string]any{"type": "readiness", "minScore": 150}),
+		gate("a policy bundle by a tag", e, map[string]any{"t": "policy", "bundle": "oci://ghcr.io/acme/policies/prod:1.0.0"}, map[string]any{"type": "policy", "bundle": "oci://ghcr.io/acme/policies/prod:1.0.0"}),
+		gate("waves whose first covers nothing", e, map[string]any{"t": "progressive", "waves": "0,100", "wait": ""}, map[string]any{"type": "progressive", "waves": 2, "sizes": []any{"0%"}}),
+		ownHosts("a host the service's two environments on one cluster both ask for"),
 	}
+	// R16-08: the template a golden path points to, by the rule the plan reads it with before the catalog (its form) and
+	// the catalog's answer (not there)
+	template := func(name, ref, url string) fieldCase {
+		_, err := (&Service{}).InferredTemplate(t.Context(), url, "", fleet.TemplateSubjectPrefix+ref)
+		r, ok := refusal.As(err)
+		if !ok {
+			t.Fatalf("%s: want a refusal, got %v", name, err)
+		}
+		// the stub's address changes per run: the case names the catalog by a fixed host
+		msg := strings.ReplaceAll(r.Message, strings.TrimPrefix(url, "http://"), "catalog.acme.io")
+		return fieldCase{Name: name, Form: "goldenpath", Input: map[string]any{"ref": ref}, Code: string(r.Code), Path: r.Path, Message: msg}
+	}
+	got = append(got,
+		template("a template that is no namespace/name", "My Template!", "https://catalog.acme.io"),
+		template("a template the catalog does not hold", "default/payments-api-template", backstageStub(t, 200, templatePage)),
+	)
 	// R15-forms: Connect's field validator is the source check, planned through the kernel as POST /api/block/plan
 	// answers a new connection (action create)
 	connect := func(name string, input map[string]any, src string, values map[string]any) fieldCase {

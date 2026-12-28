@@ -8,7 +8,6 @@
   import { plural, q } from '../kit/kit.ts';
   import { nav } from '../ui.svelte.ts';
   import { homeHref } from '../kit/scope.ts';
-  import { svcLink } from '../kit/selection.ts';
   import { focusService } from './focus.svelte.ts';
   import { rankHits, searchText } from './rank.ts';
   import NoMatch from '../kit/NoMatch.svelte';
@@ -47,7 +46,7 @@
     if (ownPage(h.kind)) { location.hash = h.href; return; }
     if (h.kind === 'domain' || h.kind === 'owner') { const g = h.kind === 'domain' ? 'domain' : 'team'; location.hash = homeHref({ group: g, [g]: h.name }); return; }
     // a service focuses the map on it; without a map or an answer it opens
-    void focusService(h.name).then((ok) => { if (ok) (document.querySelector('#mapwrap .iso-stage') as HTMLElement | null)?.focus({ preventScroll: true }); else location.hash = svcLink({ name: h.name, external: h.kind === 'external' }); });
+    void focusService(h.name).then((ok) => { if (ok) (document.querySelector('#mapwrap .iso-stage') as HTMLElement | null)?.focus({ preventScroll: true }); else location.hash = h.href; });
   }
   function keydown(e: KeyboardEvent) {
     if (e.key === 'ArrowDown') { if (!open) suggest(); else if (hits.length) act = (act + 1) % hits.length; e.preventDefault(); }

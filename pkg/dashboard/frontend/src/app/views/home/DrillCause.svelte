@@ -15,7 +15,6 @@
   import Focus from '../../kit/Focus.svelte';
   import { asOfText, askedToFix } from '../../kit/kit.ts';
   import { pathOf } from '../../ui.svelte.ts';
-  import { svcLink } from '../../kit/selection.ts';
   import { probSpec, promptOf } from '../../kit/prompts.ts';
   import { problemsOf, itemPk, type DrillFinding } from '../../data/shell/home.ts';
   import { causeOf, sentenceOf, addsNumbers, type AttItem } from './cause.ts';
@@ -25,7 +24,7 @@
   import { withQ } from '../../kit/kit.ts';
   import type { ProductNeighborhood } from '../../data/shell/types.ts';
   type Edge = NonNullable<ProductNeighborhood['edges']>[number];
-  type Ref = { label: string };
+  type Ref = { label: string; href: string };
   // kind: the entity kind of a drill on something that is no service; a source has no callers to name. owner: the team
   // asked to fix it (the finding's owner, else the service's)
   // checks: the conformance checks a drift item is the parent of (R5-15), each listed with its own fix
@@ -83,7 +82,7 @@
     <AgentPrompt {spec} />
   </div>
   {#if !kind || kind === 'external'}<p class="more">Affects: {#if nbErr}unknown, Pacto could not read who calls {svc}{:else if !callers}<span {...figAttrs('service.callers', svc)}><FactFig f={fact('service.callers', { object: svc })} /></span>{:else if callers.length}<span {...figAttrs('service.callers', svc)}><FactFig f={fact('service.callers', { object: svc })} /></span>{:else}no caller Pacto sees{/if}{#if c.provider}; the dependency on {c.provider}{/if}.</p>{/if}
-  {#if callers?.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={svcLink({ name: r.label })}>{r.label}</a></li>{/each}{#if callers.length > 6}{@const FC = fact('service.callers', { object: svc })}<li><a href={impactHref}>{FC.state === 'known' ? factMore(FC, 6) : factSaid(FC)} more</a></li>{/if}</ul>{/if}
+  {#if callers?.length}<ul class="dc-aff">{#each callers.slice(0, 6) as r (r.label)}<li><a href={r.href}>{r.label}</a></li>{/each}{#if callers.length > 6}{@const FC = fact('service.callers', { object: svc })}<li><a href={impactHref}>{FC.state === 'known' ? factMore(FC, 6) : factSaid(FC)} more</a></li>{/if}</ul>{/if}
   {#if asOf}<p class="more">As of {asOfText(asOf)}{partial ? '; partial, so a missing item is unknown' : ''}.</p>{/if}
   <details class="dc-more"><summary>More details</summary><dl class="kvg">{#each facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}<dt>Check</dt><dd class="dc-code">{c.code ? human(c.code) : 'not named'}</dd></dl></details>
 </section>

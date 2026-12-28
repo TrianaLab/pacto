@@ -29,7 +29,6 @@
   import Focus, { type FocusNode, type FocusSpec } from '../../kit/Focus.svelte';
   import { withQ, pathOf, plural, compact, detailHref, fmt } from '../../kit/kit.ts';
   import { factAttrs } from '../../kit/FactFig.svelte';
-  import { svcLink } from '../../kit/selection.ts';
   import { drillSet, subjectOf, worstFirst } from '../../data/shell/drill.ts';
   import { toneOf } from '../../data/states.ts';
   import { drillNeighborhood, drillAttention, drillEntAttention, drillFindings, drillDomains, drillStages } from '../../data/shell/home.ts';
@@ -97,7 +96,7 @@
   // system's key), the rows the sentence above them counts, so "no caller Pacto sees" never sits under a sentence naming
   // two callers; a read that fails says unknown
   const CFd = $derived(M?.ent ? (M.ent.kind === 'external' ? fact('external.callers', { object: M.ent.key }) : null) : M?.svc ? fact('service.callers', { object: M.svc }) : null);
-  const callers = $derived(callersOf(CFd)?.map((c) => ({ label: c.name })) ?? null);
+  const callers = $derived(callersOf(CFd)?.map((c) => ({ label: c.name, href: detailHref('svc', c.name) })) ?? null);
   const callersErr = $derived(!!CFd && CFd.state !== 'known' && CFd.state !== 'loading');
   // the team asked to fix it: the service's owner, which the neighbourhood's focus node carries when its ref does not
   const owner = $derived(nb?.focusService?.owner || nb?.nodes?.find((n) => n.focus)?.owner || M?.items[0]?.owner || M?.items[0]?.entity?.owner || '');
@@ -127,11 +126,11 @@
   // a runtime drill's selected check is the cause the card explains
   const selFind = $derived(runtime ? finds[Math.min(df, finds.length - 1)] : undefined);
   const ev = $derived(sel ? causeOf(sel, nb?.edges ?? []).evidence : null);
-  const node = (r: { label: string; href?: string; owner?: string }, edge: FocusNode['edge'], tone = 'none'): FocusNode => ({ label: r.label, sub: r.owner ? `owner ${r.owner}` : undefined, href: svcLink({ name: r.label }), tone, edge });
+  const node = (r: { label: string; href?: string; owner?: string }, edge: FocusNode['edge'], tone = 'none'): FocusNode => ({ label: r.label, sub: r.owner ? `owner ${r.owner}` : undefined, href: r.href, tone, edge });
   const spec = $derived.by((): FocusSpec | null => {
     if (!M) return null;
     const ENT: Record<string, string> = { external: 'ext', source: 'src', repository: 'src', offering: 'off' };
-    const center = M.ent ? { label: M.svc, sub: `${M.ent.kind}: ${fig!.said}`, tone: worst, href: M.ent.kind === 'repository' ? '#/sources/repositories' : detailHref(ENT[M.ent.kind] ?? 'src', M.ent.key) } : { label: M.svc, sub: score ? `${M.label}: ${score[0]} of ${score[1]}` : M.items.length ? `${fig!.said} on ${M.label}` : `${M.label}: ${partial ? 'unknown' : 'no open finding'}`, tone: worst, href: svcLink({ name: M.svc }) };
+    const center = M.ent ? { label: M.svc, sub: `${M.ent.kind}: ${fig!.said}`, tone: worst, href: M.ent.kind === 'repository' ? '#/sources/repositories' : detailHref(ENT[M.ent.kind] ?? 'src', M.ent.key) } : { label: M.svc, sub: score ? `${M.label}: ${score[0]} of ${score[1]}` : M.items.length ? `${fig!.said} on ${M.label}` : `${M.label}: ${partial ? 'unknown' : 'no open finding'}`, tone: worst, href: detailHref('svc', M.svc) };
     if (cur === 'fleet') return { center: { label: 'Fleet', sub: fleet ? factSaid(fact('findings.error', homeScope())) : 'Home shows every error', href: fleet ? undefined : '#/', tone: 'accent' }, rt: 'Where the problem is', right: [{ label: M.svc, sub: M.label, tone: worst, drill: 'svc', edge: { label: 'has a problem', tone: worst } }] };
     // the checks story: Show impact is who calls it; the service level names its owner and the failing checks
     if (cur === 'reach') return { center: { ...center, sub: M.items[0]?.summary || center.sub }, rt: 'Reaches', left: [], right: (callers?.length ? callers.slice(0, 7).map((c) => node(c, { label: 'calls it' })) : [{ label: !callers ? (callersErr ? 'callers unknown' : 'reading who calls it') : 'no caller', sub: !callers ? (callersErr ? 'Pacto could not read who calls it' : 'Pacto is reading who calls it') : 'nothing Pacto sees calls it', tone: 'unknown' }] as FocusNode[]).concat(stErr ? [{ label: 'Stages unknown', sub: 'Pacto could not read its delivery', tone: 'unknown', edge: { label: 'unknown', style: 'dash' } }] : (stages ?? []).slice(0, 4).map((st) => ({ label: st.label, sub: st.sub, tone: 'none', href: st.href, edge: { label: 'delivers it' } }))) };

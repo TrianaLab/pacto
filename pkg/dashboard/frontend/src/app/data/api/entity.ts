@@ -591,7 +591,8 @@ export async function loadFocus(name: string): Promise<ServiceModel | null> {
   const nb = await cached(`nb:ext:${x.key}`, () => api.fleetNeighborhood({ kind: 'external', key: x.key, direction: 'both', depth: 1, maxNodes: 40 })).catch(() => null);
   if (!nb) return null;
   // its callers, and how each reads, are the served external.callers rows
-  return bare({ name, key: x.key, callers: { key: 'external.callers', object: x.key }, deps: [], state: 'ok', meta: nb.meta as Meta, team: 'external system', external: true });
+  // the name it shows is its label (Stripe), whichever of its key or label was asked (a ?focus=stripe address)
+  return bare({ name: x.ref?.label || name, key: x.key, callers: { key: 'external.callers', object: x.key }, deps: [], state: 'ok', meta: nb.meta as Meta, team: 'external system', external: true });
 }
 
 // The service's Code as its page and its Changes page show it (codeFor(['services', name]) on both): the
@@ -817,7 +818,10 @@ export type ExternalOwner = { state: 'known'; team: string | null } | { state: '
 export type ExternalModel = { kind: 'external'; name: string; label: string; cls: string; meta: Meta; consumers: (Row & { name: string; prov: string; state: string })[]; owner: ExternalOwner; vendor: { owner: string; service: string } | null; sources: { kind: string; service: string; prov: string; match: string }[]; change: { from: string; to: string; checked: boolean } | null; code: CodeSpec };
 // an entity's findings by kind and key (an external system, a source), read for the page's Why? and its drill
 export const drillEntAttention = (kind: string, key: string) => cached(`drill:att:${kind}:${key}`, () => api.fleetAttention({ kind: kind as never, key, limit: 100 }));
-export async function loadExternal(name: string) {
+// R16-11 (RC52): an external system's address is its key (stripe); its label (Stripe) resolves to that key like every
+// entity route's name does (resolve), and the page then answers on the key (views/entity/entity.ts canonical)
+export async function loadExternal(seg: string) {
+  const name = (await detail('external', seg).catch(() => null)) ? seg : ((r) => (r && 'key' in r ? r.key : seg))(await resolve('external', seg).catch(() => null));
   // the findings read the header's Why? draws (kit/EntCause) is asked with the page's own, so the header draws once
   // RC84: the owner is the object.owner fact (pkg/facts ObjectOwner over the system's one owner record), the one every
   // owner line and permission reads, never a field of the detail read beside it

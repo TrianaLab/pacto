@@ -207,6 +207,12 @@ func CheckDocument(ctx context.Context, doc []byte, values map[string]any) []ref
 		})
 	})
 	out = append(out, sensitive...)
+	// a change window (x-pacto-window) that is open at every moment holds
+	// nothing, so a gate of it can never be used (R16-08, RC05)
+	if schema["x-pacto-window"] == true && len(out) == 0 && windowAlwaysOpen(values) {
+		out = append(out, *refusal.New(refusal.ParameterRequired, "values.days",
+			"a change window that is open every day at every hour holds nothing: choose the days or the hours it is open, or add a freeze"))
+	}
 	// a list the schema marks rising (x-pacto-rising) whose items hold their
 	// shape: each item covers more than the one before it
 	props, _ := schema["properties"].(map[string]any)
@@ -219,6 +225,17 @@ func CheckDocument(ctx context.Context, doc []byte, values map[string]any) []ref
 		}
 	}
 	return out
+}
+
+// windowAlwaysOpen says a change window's values open it at every moment:
+// every day (none named, or all seven), every hour (none named, or a range
+// that starts where it ends) and no freeze.
+func windowAlwaysOpen(values map[string]any) bool {
+	days, _ := values["days"].([]any)
+	hours, _ := values["hours"].(string)
+	start, end, _ := strings.Cut(hours, "-")
+	freezes, _ := values["freezes"].([]any)
+	return (len(days) == 0 || len(days) >= 7) && start == end && len(freezes) == 0
 }
 
 // notRising says why the items of a rising list (counts such as 2, or

@@ -75,14 +75,15 @@
   import { fromServer, type Act as Action, type Said } from '../../data/served.ts';
   import type { Step } from '../../kit/readiness.ts';
   import { newestFirst, acceptsOf } from '../../data/versions.ts';
-  import { mapPlan } from '../../data/builder/mapReview.ts';
-  import { edFrom, edGraph, edAvail, availIn, mapChanges, mapYaml, readMap, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
+  import { availPlan } from '../../data/builder/mapReview.ts';
+  import { availDraft } from '../../data/builder/avail.ts';
+  import { edGraph, edAvail, availIn, mapChanges, mapYaml, readMap, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { byEnvOrder } from '../../data/builder/reads.ts';
   import { gpExpansion, declareSeed, type DeclareSeed } from '../../data/builder/reads.ts';
   import { GP_IS, builderHref, builderOrigin, type BuilderOrigin } from './arrives.ts';
   import { doorSaid, doorTitle } from '../../kit/doors.ts';
   import { removeDraft } from '../../data/facts.ts';
-  import { watch as watchDrafts } from '../../data/draftStore.ts';
+  import { watch as watchDrafts, go as goKept } from '../../data/draftStore.ts';
   import { toastAct, mayNow, may, writeDoor, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
@@ -197,7 +198,7 @@
   // R4-03 (RC46): the builder edits only its own object. An attachable the canvas puts on the environment makes it available
   // there, and that edit lives in this service's draft (c.avail), never in the shared platform map draft: a gate added at
   // Path to production, or an offering's environments chosen in the Offer wizard, never shows here or publishes with it
-  const md = $derived<EdDraft | null>(map ? { ...edFrom(map), ...(c.avail ? { avail: c.avail } : {}) } : null);
+  const md = $derived<EdDraft | null>(map ? availDraft(map, c.avail) : null);
 
   // saved: the canvas as last loaded or kept, the state an edit is measured against (a settings form writes its value
   // in place before it calls edit, so the state just before f already holds the change)
@@ -321,7 +322,7 @@
     const known = !!v && (names.includes(v) || !!(await soft(readEntities({ kinds: ['service'], name: v, limit: 5 })))?.entities?.some((e) => e.label === v));
     // the environment goes along only when the address named one: the service picked opens where it runs (cold test 11
     // C15: a route started from a gateway's page kept the platform's first environment, dev, which the service lacks)
-    if (known) location.hash = builderHref({ svc: v, env: qp.get('env') ?? '', add: qp.get('add') ?? '', find: qp.get('find') ?? '', through: qp.get('through') ?? '' }, (qp.get('from') || undefined) as BuilderOrigin | undefined);
+    if (known) goKept(builderHref({ svc: v, env: qp.get('env') ?? '', add: qp.get('add') ?? '', find: qp.get('find') ?? '', through: qp.get('through') ?? '' }, (qp.get('from') || undefined) as BuilderOrigin | undefined));
     else if (v) say(`No published service is called ${v}. Pick one from the list, or start a new one below.`);
   }
   // what a published service uses and what attaches to each, read from its newest published revision: drawn live in front of it
@@ -373,8 +374,10 @@
   // ── the changes: the platform map and every block that plans now; a new service's edges wait until its first revision
   // is published, and the next Review and publish plans them ──
   const G = $derived(map && md ? edGraph(map, md) : null);
-  // R11-07 (RC46): the map's one planned change (mapPlan), the list the unsaved bar and its drawer count
-  const mapPend = $derived(map && md ? mapPlan(map, md) : []);
+  // R11-07 (RC46): the map's one planned change, the list the unsaved bar and its drawer count: the canvas's own
+  // availability edits over the published map (R16-07: never the stored platform map draft's ask, whose sent change came
+  // back here as its own inverse)
+  const mapPend = $derived(map ? availPlan(map, c.avail) : []);
   const mapDirty = $derived(mapPend.length > 0);
   // a block with an empty required field blocks the review: it says which, never OK
   // an offering claimed before its consume entries are read (enrich, above) would plan without the configuration it
@@ -524,7 +527,7 @@
   const stays = (to: string) => (pathOf(to) === pathOf(here) && (!embedded || new URLSearchParams(to.split('?')[1] ?? '').get('edit') === '1')) || (!!scope && new URLSearchParams(to.split('?')[1] ?? '').get('from') === scope && pathOf(to).startsWith('/build/offer/'));
   // R4-03: a reload or a closed tab loses nothing once the draft is kept in this browser (its stored stamp is this tab's):
   // the browser's Leave site? asks only while an edit is not kept yet
-  $effect(() => untrack(() => guardLeave((to) => (nChanges && !c.untouched && !stays(to) && !(to === '' && !!seq && seqOf(c.id) === seq && saved === JSON.stringify($state.snapshot(c))) ? `Your changes to ${scope || 'the service'} are not published. If you leave, they stay as a draft in this browser until you publish or undo them.` : ''))));
+  $effect(() => untrack(() => guardLeave((to) => (nChanges && !c.untouched && !stays(to) && !(to === '' && !!seq && seqOf(c.id) === seq && saved === JSON.stringify($state.snapshot(c))) ? (seq ? `Your changes to ${scope || 'the service'} are not published. If you leave, they stay as a draft in this browser until you publish or undo them.` : `Your changes to ${scope || 'the service'} are not published and not kept in this browser: a link opened them, and a draft is kept from your first change. If you leave, they are discarded.`) : ''))));
   // R13-11: what the registry holds is one served answer per service (pkg/facts registry.held: the registry index's newest
   // published revision), read by the declare check, this Add list and the route panel alike; refsWhole once every name
   // drawn or offered here has its answer, so nothing is refused while it is read

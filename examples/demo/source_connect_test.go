@@ -52,8 +52,9 @@ func TestDemoSourcePlannerJudgesTheTabsInstances(t *testing.T) {
 	if r == nil || r.Code != refusal.ApplierOverlap {
 		t.Fatalf("a scope argocd-payments holds: %+v, want ApplierOverlap", r)
 	}
+	// R16-08: the free scope offered is a free namespace of the cluster shown, before every namespace of another
 	d, _ := p.Detail.(block.SourceDetail)
-	if d.Scopes == nil || len(d.Scopes.Held) != 2 || d.Scopes.Held[0].By != "argocd-payments" || d.Scopes.Free == nil || *d.Scopes.Free != (block.SourceScope{Cluster: "eu-prod", Namespace: "*"}) {
+	if d.Scopes == nil || len(d.Scopes.Held) != 2 || d.Scopes.Held[0].By != "argocd-payments" || d.Scopes.Free == nil || *d.Scopes.Free != (block.SourceScope{Cluster: demoHubName, Namespace: "shop"}) {
 		t.Fatalf("the scopes: %+v", d.Scopes)
 	}
 }

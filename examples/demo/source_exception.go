@@ -37,30 +37,29 @@ func (p demoServicePlanner) planException(c block.Change) (block.Plan, error) {
 		return block.Plan{}, err
 	}
 	svc, version := b.Contract.Service.Name, b.Contract.Service.Version
-	if v.Withdraw && !p.excepted(svc, version, v.ID) {
-		return block.Plan{}, refusal.New(refusal.ExceptionNotFound, "--withdraw-vulnerability", fmt.Sprintf("%s %s has no exception for %s to withdraw", svc, version, v.ID)).WithCLI("pacto fleet affected " + v.ID)
+	covers := p.covers(svc, v)
+	if len(covers) == 0 && v.Withdraw {
+		return block.Plan{}, refusal.New(refusal.ExceptionNotFound, "--withdraw-vulnerability", fmt.Sprintf("%s has no exception for %s to withdraw", svc, v.ID)).WithCLI("pacto fleet affected " + v.ID)
+	}
+	if len(covers) == 0 {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", fmt.Sprintf("%s finds no revision of %s affected, so an exception would cover nothing", v.ID, svc)).WithCLI("pacto fleet affected " + v.ID)
 	}
 	r := delivery.AcceptanceRecord{Service: svc, Version: version, Kind: delivery.AcceptKindVulnerability,
 		Vulnerability: &delivery.AcceptedVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason, Withdrawn: v.Withdraw}}
 	record, _ := json.Marshal(r) // plain data; marshalling cannot fail
-	return block.Plan{Name: c.Name, Declarations: record, IntentDigest: digestOf(string(record))}, nil
+	return block.Plan{Name: c.Name, Declarations: record, Covers: covers, IntentDigest: digestOf(string(record) + strings.Join(covers, ","))}, nil
 }
 
-// excepted reports whether an exception for id covers a revision of the
-// service in the fleet the tab shows (the tab records one on each of its
-// revisions, tabPublished.except). version names the revision a withdrawal
-// is recorded on.
-func (p demoServicePlanner) excepted(svc, version, id string) bool {
-	a, err := p.q().Affected(fleet.AffectedQuery{Query: id})
+// covers is the plan's one scope (fleet.ExceptionCovers, R16-09): the
+// revisions of svc the advisory finds affected, or for a withdrawal those an
+// exception covers now, in the fleet the tab shows. The tab folds the record
+// onto exactly these (tabPublished.except) and the Audit log names them.
+func (p demoServicePlanner) covers(svc string, v block.AcceptVulnerability) []string {
+	a, err := p.q().Affected(fleet.AffectedQuery{Query: v.ID})
 	if err != nil {
-		return false
+		return nil
 	}
-	for _, it := range a.Items {
-		if it.Service == svc && it.Exception != nil {
-			return true
-		}
-	}
-	return false
+	return fleet.ExceptionCovers(a.Items, svc, v.Withdraw)
 }
 
 // demoCheckException refuses what the app's checkException refuses.
@@ -96,14 +95,17 @@ func publishException(_ context.Context, p block.Plan) (block.Ref, error) {
 }
 
 // tabException is one exception a person published or withdrew in the tab,
-// newest last: on every revision of the service the tab shows, since the
-// revisions the advisory reaches (the ones running and waiting at a gate) are
-// seldom the newest published one the record names (R4-01: an exception on
-// the newest alone left Exceptions in force at 0 and the gate blocking).
+// newest last: on the revisions its plan covers (block.Plan.Covers), the
+// ones the advisory finds affected, since those (running and waiting at a
+// gate) are seldom the newest published one the record is attached to (R4-01:
+// an exception on the newest alone left Exceptions in force at 0 and the gate
+// blocking; R16-09: one on every revision recorded four where the review
+// named one).
 type tabException struct {
-	service, version string
-	exception        vuln.Exception
-	withdrawn        bool
+	service   string
+	covers    []string
+	exception vuln.Exception
+	withdrawn bool
 }
 
 // withTabExceptions lays the tab's exceptions over revs in order, as the
@@ -116,7 +118,7 @@ func withTabExceptions(revs []fleet.RawRevision, ex []tabException) {
 			continue
 		}
 		for _, e := range ex {
-			if e.service != c.Contract.Service.Name {
+			if e.service != c.Contract.Service.Name || !slices.Contains(e.covers, c.Contract.Service.Version) {
 				continue
 			}
 			revs[i].Exceptions = slices.DeleteFunc(slices.Clone(revs[i].Exceptions), func(x vuln.Exception) bool { return x.ID == e.exception.ID })
@@ -136,7 +138,7 @@ func (t *tabPublished) except(p block.Plan, who string) (block.Ref, error) {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, "acceptVulnerability", "the planned exception does not read: plan it again")
 	}
 	v := r.Vulnerability
-	e := tabException{service: r.Service, version: r.Version, withdrawn: v.Withdrawn, exception: vuln.Exception{ID: v.ID, Signer: who, Reason: v.Reason}}
+	e := tabException{service: r.Service, covers: p.Covers, withdrawn: v.Withdrawn, exception: vuln.Exception{ID: v.ID, Signer: who, Reason: v.Reason}}
 	if until, err := time.Parse(time.DateOnly, v.Until); err == nil {
 		e.exception.Until = until.AddDate(0, 0, 1) // the last day it covers, inclusive
 	}

@@ -108,7 +108,9 @@
   untrack(() => { focus.holder = self; if (!svc) exitFocus(); });
   // the focus: ?focus=<service> on arrival, the service page's own service, Escape or the crumb back to the whole fleet
   // the context bar's service (?ctx=svc:<name>) is a focus too: what is related to it is its neighbourhood
-  $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f)); });
+  $effect(() => { focus.store = store; const c = p.get('ctx') ?? '', f = p.get('focus') || (c.startsWith('svc:') ? c.slice(4) : ''); if (f) void untrack(() => focusService(f));
+    // R16-11: the focus is the address's: a Home address that names none (a lens, a scope, the sidebar's Home) draws the whole fleet
+    else untrack(() => { if (focus.S && !svc && !new URLSearchParams(location.hash.split('?')[1] ?? '').get('focus')) leaveFocus(); }); });
   $effect(() => { const m = svc; if (m) untrack(() => setFocus(m)); });
   // R14-13 (RC60): the focus line reads the counts as they land (never frozen on the first '…'), and a count Pacto has not
   // read is left out of the sentence (kit/words.ts sentence), never "it calls …."
@@ -119,6 +121,11 @@
     const calls = sentence`${factSaid(cf, 'services', 'service')} ${agree(cf.state === 'known' ? cf.total : null, 'calls', 'call')} it, it calls ${factSaid(uf, 'dependencies')}`;
     return `Focus on ${s.name}${calls ? `: ${calls}` : ''}. Escape returns to the whole fleet.`;
   });
+  // R16-11 (RC52): a node's page is built from its key, never from the name it shows (Open Stripe wrote #/externals/Stripe,
+  // which no external system answers: its key is stripe)
+  const entityHref = (n: { key: string; external?: boolean }) => detailHref(n.external ? 'ext' : 'svc', n.key);
+  // the focus is in the address (?focus=<key>), so a reload, back or a shared link opens the same neighbourhood
+  $effect(() => { const s = focus.S; if (!s || svc) return; untrack(() => { if (q().get('focus') !== s.key && pathOf() === '/') history.replaceState(history.state, '', withQ(location.hash, { focus: s.key })); }); });
   function leaveFocus() {
     exitFocus(); hiName = '';
     if (q().has('focus')) history.replaceState(null, '', withQ(location.hash, { focus: null }));
@@ -127,14 +134,16 @@
   // the service page has no whole fleet of its own: its way up is Home
   const up = () => (svc ? navTo('#/') : leaveFocus());
   // a service on the map opens its 3D neighbourhood; one Pacto cannot focus opens its page
-  const openNode = (n: PlacedNode['node']) => { const name = nameOf(n); void focusService(name).then((ok) => { if (!ok) navTo(`#/${n.external ? 'externals' : 'services'}/${encodeURIComponent(name)}`); }); };
+  const openNode = (n: PlacedNode['node']) => { void focusService(nameOf(n)).then((ok) => { if (!ok) navTo(entityHref(n)); }); };
   const build = (o: { far: boolean }) => {
     const s = S!;
     const mine = revision && svc && s.name === svc.name ? revision : null;
     const sc = neighbourhood(s, { far: o.far, by: groupBy === 'team' ? 'team' : groupBy === 'environment' ? 'env' : 'domain', ...(mine ? { ver: mine.ver, state: mine.state, targets: mine.targets } : {}) });
     return mine?.note ? { ...sc, note: mine.note } : sc;
   };
-  const crumb3 = $derived(S ? `${domainName(S.domain)} › ${focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${S.name}` : S.name}` : '');
+  // R16-11: the trail names the scope shown (All of payments under Showing payments) and an external system's own group,
+  // never 'no domain group'
+  const crumb3 = $derived(S ? `${S.external ? 'External systems' : domainName(S.domain)} › ${focus.item ? `${attentionCategoryLabel(focus.item.category)}: ${S.name}` : S.name}` : '');
 
   /* ── The 2D map: the canvas, its HUD, zoom, minimap and hover tip ── */
   let cv = $state<HTMLCanvasElement>();
@@ -427,7 +436,7 @@
 <!-- a service page lists its own to do beside its header, so its drawing carries no fleet list (#600 M16 phase 7) -->
 <div class="mapwrap fleet-view" class:has-q={!svc && queue} id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''} bind:this={wrap}>
   <!-- rail: what the page puts at the top of the rail, over the to do list (Home's key figures, feedback 6) -->
-  {#if !svc && queue}<div class="fv-rail">{@render rail?.()}<TodoRail {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, external: !!S.external, clear: leaveFocus } : null} /></div>{/if}
+  {#if !svc && queue}<div class="fv-rail">{@render rail?.()}<TodoRail {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, href: entityHref(S), clear: leaveFocus } : null} /></div>{/if}
   <div class="fv-main">{@render controls()}
   {@render head?.()}
   {#if tableV}<FleetTable {scope} team={group === 'team' ? pick : ''} domain={group === 'domain' ? pick : ''} near={nearRows} q={p} />{/if}
@@ -450,7 +459,7 @@
         <div id="tip" hidden={!tip} style={tip ? `left:${tip.l}px;top:${tip.t}px` : undefined}>{#if tip?.g}{@const g = tip.g}{@const m = groupMatch(g)}<b>{g.label || g.key}</b>{plural(groupCount(g, lens), wordOf('mapGroup.unit', g.kind))}{#if g.attention.errors}{' · '}<span class="e">✕ {fmt(g.attention.errors)} with errors</span>{/if}{#if g.attention.warnings}{' · '}<span class="w">▲ {fmt(g.attention.warnings)} with warnings</span>{/if}<br>Declared ↔ observed: {g.match?.percent == null ? 'no evidence' : `${g.match.percent}% match`}<br>{fmt(m.matched)} matched · {fmt(m.eno)} expected, not observed · {fmt(m.one)} observed, not expected · {fmt(m.ins)} insufficient evidence<br>Click to zoom in{:else if tip?.n}{@const v = tip.n.node}<b>{nameOf(v)}</b>{v.external ? 'External system, no Pacto contract' : v.inferred ? 'Inferred: no contract declares it.' : `${statusText(v)}${v.version ? ` · v${v.version}` : ''} · ${v.owner || 'no owner'}`}<br>depends on {v.out ?? 0} · depended on by {v.in ?? 0}{#if v.worst}<br><span class={v.severity === 'error' ? 'e' : 'w'}>{v.severity === 'error' ? '✕' : '▲'} {v.worst}</span>{/if}<br>Select to see what is around it in 3D{/if}</div>
       {/if}
     {/if}
-    {#if S}<IsoStage cls="iso-fleet by-state" label="Neighbourhood of {S.name}" up={svc ? 'Home' : 'Whole fleet'} crumb={crumb3} onUp={up} {build}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
+    {#if S}<IsoStage cls="iso-fleet by-state" label="Neighbourhood of {S.name}" up={svc ? 'Home' : rootLabel} crumb={crumb3} onUp={up} {build}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
     {:else if !answer && store.error}<!-- R4-26 (RC24): a failed read is the one LoadError, its cause and Try again -->
     <div class="empty" role="alert"><b>Pacto could not read the fleet.</b> <LoadError f={failureOf(store.error)} /></div>{:else if !answer}<p class="empty" role="status" aria-busy="true">Reading the fleet…</p>{/if}
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive || (S || svc ? '' : `${LEVEL_NAMES[lv]} level${zoomSaid ? ', ' + zoomSaid : ''}`)}</div>

@@ -2,6 +2,8 @@ package block
 
 import (
 	"encoding/json"
+	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -285,7 +287,43 @@ func TestScopesOf(t *testing.T) {
 	if got := ScopesOf(flux, []Source{argo}, ScopeQuery{Clusters: []string{"hub"}, Namespaces: []string{"payments"}}); got.Free != nil {
 		t.Fatalf("every offered scope held: %+v", got.Free)
 	}
-	if got := ScopesOf(Source{Name: "f", Doc: map[string]any{"type": "flux"}}, []Source{argo}, q); *got.Free != (SourceScope{Cluster: "eu", Namespace: "*"}) {
-		t.Fatalf("every namespace on the next cluster: %+v", got.Free)
+	// R16-08: a free namespace of the cluster shown before another cluster
+	if got := ScopesOf(Source{Name: "f", Doc: map[string]any{"type": "flux"}}, []Source{argo}, q); *got.Free != (SourceScope{Cluster: "hub", Namespace: "shop"}) {
+		t.Fatalf("a free namespace on the first cluster: %+v", got.Free)
+	}
+	if got := ScopesOf(Source{Name: "f", Doc: map[string]any{"type": "flux"}}, []Source{argo}, ScopeQuery{Clusters: []string{"hub", "eu"}, Namespaces: []string{"*", "payments"}}); *got.Free != (SourceScope{Cluster: "eu", Namespace: "*"}) {
+		t.Fatalf("every namespace on the next cluster once the first holds none free: %+v", got.Free)
+	}
+}
+
+// TestScopesOfOffersAFreeScopeOnTheShownCluster (R16-08, RC05): the scope a
+// connect form offers before the person chooses is one the overlap rule
+// accepts, on the cluster the form shows whenever that cluster has a free
+// namespace. Over generated appliers holding scopes, ScopesOf for a new
+// applier shown on one cluster offers a free scope there when one is, and
+// never a scope another applier claims (claimsSame, CheckSource's rule).
+func TestScopesOfOffersAFreeScopeOnTheShownCluster(t *testing.T) {
+	clusters, nss := []string{"hub", "eu", "us"}, []string{"*", "payments", "shop", "web"}
+	at := func(name, cl, ns string) Source {
+		return Source{Name: name, Doc: map[string]any{"type": "argocd", "cluster": cl, "namespace": ns}}
+	}
+	claimed := func(cl, ns string, others []Source) bool {
+		return slices.ContainsFunc(others, func(o Source) bool { return claimsSame(at("new", cl, ns), o) })
+	}
+	r := rand.New(rand.NewPCG(16, 8))
+	for i := range 2000 {
+		var others []Source
+		for j := range r.IntN(6) {
+			others = append(others, at(fmt.Sprintf("a%d", j), clusters[r.IntN(len(clusters))], nss[r.IntN(len(nss))]))
+		}
+		shown := clusters[r.IntN(len(clusters))]
+		got := ScopesOf(at("new", shown, "*"), others, ScopeQuery{Clusters: clusters, Namespaces: nss})
+		freeThere := slices.ContainsFunc(nss, func(ns string) bool { return !claimed(shown, ns, others) })
+		switch {
+		case freeThere && (got.Free == nil || got.Free.Cluster != shown):
+			t.Fatalf("case %d: %s has a free namespace, yet the form is offered %+v (holders %v)", i, shown, got.Free, others)
+		case got.Free != nil && claimed(got.Free.Cluster, got.Free.Namespace, others):
+			t.Fatalf("case %d: offered %+v, which the overlap rule refuses (holders %v)", i, *got.Free, others)
+		}
 	}
 }

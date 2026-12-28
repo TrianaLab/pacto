@@ -28,6 +28,7 @@
   import { srcModel, srcFound, SRC_DOC, sourceDoc, sourceName, connectCode, sourceQueryOf, srcLabel, srcField, connectHeld } from './ops.ts';
   import { claimsOf, unplacedSaid } from '../../data/flows/connect.ts';
   import { listBlocks, planChange, readAllowedHosts, type readSources } from '../../data/flows/reads.ts';
+  import { ApiError } from '../../data/shell/session.ts';
   import { HOST_KEYS, SHELL_KEYS } from '../../data/urlParams.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import type { Route } from '../../router.ts';
@@ -84,7 +85,9 @@
   const self = $derived(p.get('edit') ? name : '');
   let scopes = $state<{ held: { cluster: string; namespace: string; by: string; type: string }[]; free?: { cluster: string; namespace: string } } | null>(null);
   const scl = $derived(p.get('scl') || scopes?.free?.cluster || members[0] || '');
-  const sns = $derived(p.get('sns') || (p.get('scl') ? '*' : scopes?.free?.namespace ?? '*'));
+  // R16-08 (RC05): the namespace offered for the cluster shown is the free one the overlap rule answers there (ScopesOf
+  // tries the shown cluster first), never every namespace (*) picked unchecked when a cluster was chosen
+  const sns = $derived(p.get('sns') || (scopes?.free && scopes.free.cluster === scl ? scopes.free.namespace : '*'));
   // the namespaces of the shown cluster another applier holds, and the source holding the scope shown
   const nsTaken = $derived((scopes?.held ?? []).filter((x) => x.cluster === scl).map((x) => x.namespace));
   const holder = $derived((scopes?.held ?? []).find((x) => x.cluster === scl && x.namespace === sns));
@@ -99,7 +102,9 @@
   // the applier overlaps), run as the person types (kit/fieldCheck.svelte.ts); each refusal shows at the field its path
   // names (srcField). The plan also gives the document's intent digest, which the Code view names.
   let choiceDigest = $state('');
-  const fc = new FieldCheck(() => { if (asked < 2 || asked > 3 || !k || !doc) return null; const c = { ...change(), ...(doc.scope === 'ns' ? { scopes: { clusters: members, namespaces: nss } } : {}) }; return () => planChange(c).then((r) => { choiceDigest = r.intentDigest ?? ''; scopes = r.scopes ? { held: r.scopes.held ?? [], free: r.scopes.free } : null; return r.refusals ?? []; }); }, (path) => (doc ? srcField(doc, path) : ''));
+  const fc = new FieldCheck(() => { if (asked < 2 || asked > 3 || !k || !doc) return null; const c = { ...change(), ...(doc.scope === 'ns' ? { scopes: { clusters: members, namespaces: nss } } : {}) }; const read = (r: { intentDigest?: string; scopes?: { held?: { cluster: string; namespace: string; by: string; type: string }[] | null; free?: { cluster: string; namespace: string } } }) => { choiceDigest = r.intentDigest ?? ''; scopes = r.scopes ? { held: r.scopes.held ?? [], free: r.scopes.free } : null; };
+    // R16-08 (RC05): a plan refused for the scope shown still answers the free scope, so the form moves to it
+    return () => planChange(c).then((r) => { read(r); return r.refusals ?? []; }, (e) => { if (e instanceof ApiError && e.blockPlan) read(e.blockPlan as never); throw e; }); }, (path) => (doc ? srcField(doc, path) : ''));
   const OK = validation([]);
   const v = $derived(k ? fc.result : null);
   // the first refusal, with its code: a refusal Review stands on, and the step pills' reason

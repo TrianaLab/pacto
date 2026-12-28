@@ -237,7 +237,11 @@ const (
 	// A value outside the installation list its field names
 	// (x-pacto-allowed), or one an offering's coded rule refuses
 	// (x-pacto-refusal).
-	HostNotAllowed             Code = "HostNotAllowed"
+	HostNotAllowed Code = "HostNotAllowed"
+	// A host another service, or the same service in another persistent
+	// environment, serves on the same cluster (R16-10: one cause, never
+	// read as a host outside the allowed list).
+	HostHeld                   Code = "HostHeld"
 	IssuerNotAllowed           Code = "IssuerNotAllowed"
 	IdentityProviderNotAllowed Code = "IdentityProviderNotAllowed"
 	StorageLocationNotAllowed  Code = "StorageLocationNotAllowed"
@@ -805,7 +809,8 @@ var catalog = []Entry{
 	{Code: SlotTypeMismatch, Family: FamilyParameters, Meaning: "Pacto checked the block that fills a slot and it is of another kind than the slot names", Next: "fill the slot with a block of the kind it names", MCP: "pacto_block_get"},
 	{Code: DefaultOutOfRange, Family: FamilyParameters, Meaning: "Pacto checked each default of the block's parameters against its own node and one is outside it", Next: "set the default inside the bounds, enum, type or pattern of its node", MCP: "pacto_block_get"},
 	{Code: ParameterPrivileged, Family: FamilyParameters, Meaning: "Pacto checked the offering's parameters and one exposes a field that grants access, so a person approves its values", Next: "a person publishes the plan: " + PersonPublishCommand, Person: true, Sentence: "This setting grants access to something, so a person publishes the change, signed as themselves; an agent's change waits for them"},
-	{Code: HostNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the host against the installation's allowed domains, or the hosts other services hold, and it is outside them or held", Next: "use a host under the installation's allowed domains, or ask the platform team to add the domain to platform.allowed.domains", MCP: "pacto_check"},
+	{Code: HostNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the host against the installation's allowed domains and it is outside them", Next: "use a host under the installation's allowed domains, or ask the platform team to add the domain to platform.allowed.domains", MCP: "pacto_check"},
+	{Code: HostHeld, Family: FamilyParameters, Meaning: "Pacto checked the hosts other services serve on the same cluster, and the same service in its other environments, and another already serves this host there", Next: "use another host, or ask the team that holds it to release it", MCP: "pacto_check"},
 	{Code: IssuerNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the certificate issuer against the installation's allowed issuers and it is not among them", Next: "use one of the installation's allowed issuers, or ask the platform team to add it to platform.allowed.issuers", MCP: "pacto_check"},
 	{Code: IdentityProviderNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the identity provider against the installation's allowed identity providers and it is not among them", Next: "use one of the installation's allowed identity providers, or ask the platform team to add it to platform.allowed.identityProviders", MCP: "pacto_check"},
 	{Code: StorageLocationNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the backup storage location against the installation's allowed storage locations and it is not among them", Next: "use one of the installation's allowed storage locations, or ask the platform team to add it to platform.allowed.storageLocations", MCP: "pacto_check"},

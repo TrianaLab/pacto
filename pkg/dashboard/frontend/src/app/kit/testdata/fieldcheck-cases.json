@@ -57,9 +57,97 @@
     "input": {
       "host": "web.example.com"
     },
-    "code": "HostNotAllowed",
+    "code": "HostHeld",
     "path": "configurations.route.values.host",
-    "message": "host web.example.com is held by shop in staging, which shares a cluster with the default environment: use another host, or ask the team of shop to release it"
+    "message": "host web.example.com is held by shop in staging, which shares a cluster with the default environment"
+  },
+  {
+    "name": "a change window that holds nothing",
+    "form": "gate",
+    "input": {
+      "days": [],
+      "hours": "",
+      "t": "window"
+    },
+    "code": "ParameterRequired",
+    "path": "values.days",
+    "message": "a change window that is open every day at every hour holds nothing: choose the days or the hours it is open, or add a freeze"
+  },
+  {
+    "name": "an approval nobody gives",
+    "form": "gate",
+    "input": {
+      "n": 1,
+      "t": "approval",
+      "who": ""
+    },
+    "code": "ParameterOutOfRange",
+    "path": "values.approvers",
+    "message": "values.approvers is outside this policy's parameters: use a value of type array, with at least 1 items, with at most 20 items"
+  },
+  {
+    "name": "a readiness above the scale",
+    "form": "gate",
+    "input": {
+      "min": 150,
+      "t": "readiness"
+    },
+    "code": "ParameterOutOfRange",
+    "path": "values.minScore",
+    "message": "values.minScore is outside this policy's parameters: use a value of type integer, \u003e= 0, \u003c= 100"
+  },
+  {
+    "name": "a policy bundle by a tag",
+    "form": "gate",
+    "input": {
+      "bundle": "oci://ghcr.io/acme/policies/prod:1.0.0",
+      "t": "policy"
+    },
+    "code": "ParameterOutOfRange",
+    "path": "values.bundle",
+    "message": "values.bundle is outside this policy's parameters: use a value of type string, at most 512 characters long, matching ^oci://[^\\s@]+@sha256:[0-9a-f]{64}$"
+  },
+  {
+    "name": "waves whose first covers nothing",
+    "form": "gate",
+    "input": {
+      "t": "progressive",
+      "wait": "",
+      "waves": "0,100"
+    },
+    "code": "ParameterOutOfRange",
+    "path": "values.sizes.0",
+    "message": "values.sizes.0 is outside this policy's parameters: use a value of type string, matching ^([1-9][0-9]{0,3}|[1-9][0-9]?%)$"
+  },
+  {
+    "name": "a host the service's two environments on one cluster both ask for",
+    "form": "route",
+    "input": {
+      "host": "web.example.com"
+    },
+    "code": "HostHeld",
+    "path": "configurations.route.values.host",
+    "message": "host web.example.com is asked for in both test and prod, which share a cluster: each environment of web2 serves its own host"
+  },
+  {
+    "name": "a template that is no namespace/name",
+    "form": "goldenpath",
+    "input": {
+      "ref": "My Template!"
+    },
+    "code": "NameInvalid",
+    "path": "template:My Template!",
+    "message": "template:My Template! names no golden path: a catalog template is template:\u003cnamespace\u003e/\u003cname\u003e"
+  },
+  {
+    "name": "a template the catalog does not hold",
+    "form": "goldenpath",
+    "input": {
+      "ref": "default/payments-api-template"
+    },
+    "code": "TemplateNotFound",
+    "path": "template:default/payments-api-template",
+    "message": "no template default/payments-api-template in the catalog at catalog.acme.io"
   },
   {
     "name": "a registry that is no registry and path",

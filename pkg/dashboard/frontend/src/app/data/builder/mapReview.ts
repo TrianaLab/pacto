@@ -5,25 +5,29 @@
 import { createSubscriber } from 'svelte/reactivity';
 import { mapDoc, edGraph, edExtras, edAskedDraft, edPending, edFrom, edCode, slugName, type EdDraft, type PlatformMap } from '../api/arrives.ts';
 import { docChanges, writtenMap } from '../flows/mapPatch.ts';
+import { availDraft } from './avail.ts';
 import { plural } from '../../kit/kit.ts';
 import { watch as watchDrafts, draftChanges } from '../draftStore.ts';
 
 export type MapItem = { text: string; of: string };
 type Plan = { c: { kind: string; name?: string; values?: unknown } };
 // coded: the Code view holds the person's own text, so what the plan sends (its parsed text) is the change
-export function mapItems(map: NonNullable<PlatformMap>, d: EdDraft, plans: readonly Plan[] = [], coded = false): MapItem[] {
+// asked (R16-07, RC46): the state an ask already holds of THIS draft, the baseline its unsent edits are counted from; null
+// for a draft that is not the stored platform map draft (a builder's or a create flow's own availability edits), which is
+// counted from the published map alone, never from another draft's ask (a sent map came back as its own inverse)
+function mapItems(map: NonNullable<PlatformMap>, d: EdDraft, asked: EdDraft | null, plans: readonly Plan[] = [], coded = false): MapItem[] {
   if (coded) { const w = writtenMap(plans, map.doc); return w.length ? w : [{ text: 'Publish the platform map as typed in Code', of: 'code' }]; }
   // a platform map never published has no document to diff: each edit is said once, by the editor's own words
-  if (!map.doc) return edPending(map, d).map((text, i) => ({ text, of: `edit:${i}` }));
+  if (!map.doc) return edPending(map, d, asked).map((text, i) => ({ text, of: `edit:${i}` }));
   try {
     // round 11 CI (path graph): the baseline is the map as the editor projects it unedited (or as last asked), never the
     // raw published document: the drawn map also holds what no document declares yet (a proposed ladder, a Stage's own
     // environment), so against the raw document an untouched map read as unsaved changes Discard could never clear
-    const a = edAskedDraft() ?? edFrom(map);
+    const a = asked ?? edFrom(map);
     const from = mapDoc(edGraph(map, a), a);
     const had = new Set(edExtras(map, a).map((x) => x.text));
     return [...docChanges(from, mapDoc(edGraph(map, d), d)), ...edExtras(map, d).filter((x) => !had.has(x.text))];
-  } catch { return edPending(map, d).map((text, i) => ({ text, of: `edit:${i}` })); } // a map read in part: the editor's words
+  } catch { return edPending(map, d, asked).map((text, i) => ({ text, of: `edit:${i}` })); } // a map read in part: the editor's words
 
 }
 // the environments and placements a deleted environment releases, keyed to the same objects docChanges names
@@ -46,10 +50,17 @@ export const goneEnvs = (map: NonNullable<PlatformMap>, d: EdDraft) => map.rungs
 // unsaved bar, Review and publish's drawer and Send, the gate panel, the availability chips and the builder read it, with
 // the same inputs (the one draft, the one Code text, the one plan), so no surface counts another set. offs only words a
 // retired environment's released offering; it never changes what is counted.
+// d is the stored platform map draft (edLoad): its ask is the baseline and its typed Code text the change.
 export function mapPlan(map: NonNullable<PlatformMap>, d: EdDraft, offs: Record<string, string> | null = null): MapItem[] {
   sub(); subDrafts();
+  return planOver(map, d, edAskedDraft(), edCode() != null ? planned : null, offs);
+}
+// availPlan (R16-07, RC46): a host's own availability edits (a service builder's canvas, a create flow), planned over the
+// published map alone: the stored platform map draft's ask and Code text belong to that draft and are never this one's
+export const availPlan = (map: NonNullable<PlatformMap>, avail: Record<string, string[]> | undefined): MapItem[] => planOver(map, availDraft(map, avail), null, null, null);
+function planOver(map: NonNullable<PlatformMap>, d: EdDraft, asked: EdDraft | null, coded: readonly Plan[] | null, offs: Record<string, string> | null): MapItem[] {
   const gone = goneEnvs(map, d);
-  return [...mapItems(map, d, planned, edCode() != null),
+  return [...mapItems(map, d, asked, coded ?? [], coded != null),
     ...gone.map((x) => ({ text: `${x.stages ? `Retires ${plural(x.stages, 'Stage')} into ${x.r.name}` : `Retires the Stages into ${x.r.name}, if any`}${offs?.[x.r.name] ? `, releasing the environment offering ${offs[x.r.name]}` : ''}`, of: goneOf(x.r.name) })),
     ...gone.flatMap((x) => x.places).map((p) => ({ text: `Remove placement ${p} once the map publishes`, of: `placement:${p}` }))];
 }

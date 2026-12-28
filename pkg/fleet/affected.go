@@ -418,3 +418,24 @@ func (q *Query) AffectedDependents(aq AffectedQuery) ([]ServiceKey, error) {
 	}
 	return slices.Sorted(maps.Keys(seen)), nil
 }
+
+// ExceptionCovers is the one scope of a vulnerability exception on service
+// over items, one advisory's affected revisions: the versions the advisory
+// finds affected (status affected: neither cleared by a trusted VEX
+// statement, still under investigation, unknown nor not found), sorted and
+// each once. With withdraw it is the versions an exception covers now. A
+// planner sets it as the plan's Covers, so the review, the record and the
+// Audit log name the same revisions (R16-09).
+func ExceptionCovers(items []AffectedItem, service string, withdraw bool) []string {
+	var out []string
+	for _, it := range items {
+		if it.Service != service || it.Revision.Version == "" {
+			continue
+		}
+		if withdraw && it.Exception != nil || !withdraw && it.Status == vuln.StatusAffected {
+			out = append(out, it.Revision.Version)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}

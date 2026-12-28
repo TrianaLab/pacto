@@ -78,3 +78,23 @@ it('R6-19: a reason the check refuses keeps Review off and says so at the field'
   reason.value = 'not reachable from the API'; reason.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); await checked();
   expect(rev().disabled).toBe(false);
 });
+
+// R16-09 (RC64): the review signed "revision 1.2.0" while the record accepted four. The scope the review and the result
+// name is the plan's covers (the revisions the record covers), never the rows the page was handed
+it('R16-09: the review and the result name the revisions the plan covers', async () => {
+  await import('../../data/freshSignIn.ts');
+  const settle = async () => { await new Promise((ok) => setTimeout(ok, 300)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o', covers: ['1.1.0', '1.2.0'] } as never);
+  vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/pay@sha256:ab', draft: false } as never);
+  vi.spyOn(api, 'fleetAffected').mockResolvedValue({ items: [{ service: 'pay', exception: { id: 'CVE-1', until: '2026-12-15' } }] } as never);
+  const one = { service: 'pay', serviceKey: 'pay', revision: { key: 'pay@1.2.0', version: '1.2.0' }, targets: [] } as never;
+  app = mount(ExceptionForm, { target: document.body, props: { id: 'CVE-1', items: [one], asOf: '2026-12-01T00:00:00Z' } });
+  flushSync();
+  const reason = document.querySelector<HTMLTextAreaElement>('[data-excreason]')!;
+  reason.value = 'not reachable'; reason.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); await settle();
+  document.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+  expect(document.body.textContent).toContain('Accept CVE-1 on pay (revisions 1.1.0, 1.2.0)');
+  expect(document.body.textContent).not.toContain('(revision 1.2.0)');
+  document.querySelector<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
+  expect(document.querySelector('[data-cf-result]')!.textContent).toContain('on pay (revisions 1.1.0, 1.2.0)');
+});

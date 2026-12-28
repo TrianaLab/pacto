@@ -36,7 +36,7 @@ import (
 //
 // Save takes the Operation's name.
 //
-//	provisioned: {namespace: NS, stage: S, contract: REF, refused: HostNotAllowed, text: held by}
+//	provisioned: {namespace: NS, stage: S, contract: REF, refused: HostHeld, text: held by}
 type provisionedStep struct {
 	Namespace string `yaml:"namespace"`
 	Stage     string `yaml:"stage,omitempty"`

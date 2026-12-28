@@ -4,6 +4,7 @@ import { page, canonicalOf, type Route } from '../../router.ts';
 import { compareOf, loadHistory } from '../../data/shell/entity.ts';
 import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster } from '../../data/shell/entity.ts';
 import EntityPage from './EntityPage.svelte';
+import { detailHref } from '../../kit/kit.ts';
 
 
 const NOUN: Record<string, string> = { services: 'service', externals: 'external system', teams: 'team', people: 'person', domains: 'domain', clusters: 'cluster', targets: 'target' };
@@ -54,6 +55,7 @@ const refuse = (_: unknown, r: Route): [string, string][] => { const c = r.query
 // is replaced by it once the object resolved
 // RC84: a contract that stands for an outside system answers on the system's own address (#/externals/<identity>)
 const canonical = (p: { model?: { kind?: string; name?: string } }, r: Route): string | null =>
-  p.model?.kind === 'external' && r.seg[0] === 'services' ? '#/externals/' + encodeURIComponent(p.model.name ?? '') + (r.query.size ? '?' + r.query : '')
+  p.model?.kind === 'external' && r.seg[0] === 'services' ? detailHref('ext', p.model.name ?? '') + (r.query.size ? '?' + r.query : '')
+  : p.model?.kind === 'external' && r.seg[0] === 'externals' ? canonicalOf(r, 'externals', p.model.name ?? '')
   : p.model?.kind === 'owner' ? canonicalOf(r, 'teams', p.model.name ?? '') : p.model?.kind === 'cluster' ? canonicalOf(r, 'clusters', p.model.name ?? '') : null;
 export const pages = [page({ match: () => true, load, view: EntityPage, missing, refuse, canonical })];

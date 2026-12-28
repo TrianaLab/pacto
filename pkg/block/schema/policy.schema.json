@@ -51,6 +51,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "timezone"],
+      "x-pacto-window": true,
       "properties": {
         "type": {"const": "window"},
         "timezone": {"type": "string", "minLength": 1, "maxLength": 64, "description": "An IANA time zone such as Europe/Madrid."},

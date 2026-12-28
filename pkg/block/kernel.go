@@ -272,6 +272,10 @@ type Plan struct {
 	// declarations (an adoption's source switch and objects diff), which
 	// every surface answers whole; nil for none.
 	Detail any
+	// Covers are the revisions (by version) a vulnerability exception's
+	// record covers, set by its planner: the one scope its review, its
+	// record and its Audit log entry name (R16-09); nil for any other plan.
+	Covers []string
 	// plannerIntent is the planner's own intent digest, before the kernel
 	// bound the head and facts to it.
 	plannerIntent string

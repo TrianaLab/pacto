@@ -28,7 +28,6 @@
   import { withQ, pathOf, localStamp, pageParam } from './kit.ts';
   import Pager from './Pager.svelte';
   import { actorWord } from '../../lib/format.ts';
-  import { svcLink } from './selection.ts';
   import { fixAllSpec, promptOf, type Decision as KitDecision } from './prompts.ts';
   import { scopeLabel } from './scope.ts';
   import { possessive } from './words.ts';
@@ -48,12 +47,12 @@
   import { findingKey } from '../data/facts.ts';
   // onhi: hovering or focusing an item lights its service on the map; the first Fix item is lit on arrival.
   // model: the attention answer to draw (the store's by default); near: the node selected on the map narrows the list to
-  // it; picked: that node's name and the way back to the whole fleet
+  // it; picked: that node's name, its page (built from its key, never its name) and the way back to the whole fleet
   // of: an entity page's slice (its name, which items are its); drawing: the page's main drawing, laid out beside the rail
   // decide: the Decide part alone, its items already ordered, and the prompt for all of them
   // acts: the page's own actions (an advisory's What to do, a Stage's operations): every page that draws a model keeps them
   // here, in the rail beside the model, never below it (dry.test.ts holds every view to it)
-  type Props = { probs?: Problem[] | null; done?: ({ t: string; at: string }[] & { total?: number }) | null; onhi?: (pk: string | null, pan: boolean) => void; model?: Attention | null; near?: Set<string> | null; picked?: { name: string; external?: boolean; clear: () => void } | null; of?: { name: string; scope?: FactAt; keep: (x: AttItem) => boolean; on?: string } | null; drawing?: Snippet; decide?: { items: AttItem[]; ask: PromptSpec; missing?: readonly string[] } | null; acts?: Snippet };
+  type Props = { probs?: Problem[] | null; done?: ({ t: string; at: string }[] & { total?: number }) | null; onhi?: (pk: string | null, pan: boolean) => void; model?: Attention | null; near?: Set<string> | null; picked?: { name: string; href: string; clear: () => void } | null; of?: { name: string; scope?: FactAt; keep: (x: AttItem) => boolean; on?: string } | null; drawing?: Snippet; decide?: { items: AttItem[]; ask: PromptSpec; missing?: readonly string[] } | null; acts?: Snippet };
   let { probs = null, done = null, onhi, model, near = null, picked = null, of = null, drawing, decide = null, acts }: Props = $props();
   const M = $derived(model !== undefined ? model : attention());
   // a list drawn alone (a test, a page Root does not frame) reads the store itself; every read is cached and shared
@@ -160,7 +159,7 @@
   {#if decide}<Missing missing={decide.missing} what="the decisions and their count" /><h2 id="mq-h" class="mq-oh" data-ask>To decide <span class="more" id="mq-n" {...figAttrs('todo.decide', picked ? `${M?.label ?? ''}|${picked.name}` : of?.name ?? M?.label ?? '')} data-fig-value={FD.state === 'known' ? FD.total : undefined}><FactFig f={FD} bare /></span>{#if M}{' '}<span class="more">{num(FV) != null ? `(of ${num(FV)} to-dos for ${M.label})` : `(of ${possessive(M.label)} to-dos, total unknown)`}</span>{/if}{#if dec.length}<AgentPrompt spec={decide.ask} />{/if}</h2>
   {:else}<h2 id="mq-h" class="mq-oh" data-ask>To do</h2>{/if}
   {#if acts}<div class="mq-page" data-rail-acts>{@render acts()}</div>{/if}
-  {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {num(FV) === undefined ? '…' : num(FV) ?? 'unknown total'}{/if}</span><a class="btn sm primary" href={svcLink(picked)} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
+  {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {num(FV) === undefined ? '…' : num(FV) ?? 'unknown total'}{/if}</span><a class="btn sm primary" href={picked.href} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
   {#if !M && !decide && att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}
   {#if of && !M && !att.input?.agent}<p class="more" data-todo-counting>Counting what needs doing on <bdi>{of.name}</bdi>.</p>{:else if of && M && !n}<Calm data-todo-none="">Nothing to do on <bdi>{of.name}</bdi> for {M.label}.</Calm>{:else if !M && !decide && !att.input?.agent}<!-- R6-07, R6-08 (RC23, RC60): an unread list says what it waits for and claims no heading, count or none -->
   <Waiting say="Reading what needs doing…" data-todo-reading="" />

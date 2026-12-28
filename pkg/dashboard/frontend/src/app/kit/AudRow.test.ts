@@ -16,6 +16,11 @@ describe('AudRow', () => {
     location.hash = '#/offerings/postgresql';
     expect(href(), 'the one exact record link (recordHref)').toBe('#/audit?focus=sha256%3Aabc&show=all');
   });
+  it("opens the object its name names in a per-view log as in the global one (R16-11, RC52)", () => {
+    location.hash = '#/teams/data';
+    const u = document.createElement('ul'); document.body.append(u); apps.push(mount(AudRow, { target: u, props: { e, mini: true, back: 'data' } })); flushSync();
+    expect(u.querySelector('.aud-l1 a')!.getAttribute('href'), "a team's log names postgresql: it opens postgresql, never its record").toBe('#/offerings/postgresql');
+  });
   it('opens a proposal on its impact and says in words why a refusal was refused', async () => {
     const p = { ...(e as object), action: 'proposed', object: 'payments-api', kind: 'application/vnd.pacto.bundle.v1+tar', repository: 'acme/payments-api' };
     location.hash = '#/services/payments-api';

@@ -19,6 +19,7 @@
   import { scope } from './scope.ts';
   import { W } from './words.ts';
   import { declareDoor } from './doors.ts';
+  import { detailHref } from './kit.ts';
   import { createDeclareFlow, type DraftRef } from '../data/flows/declareFlow.svelte.ts';
   import { FOUND_VERB } from '../data/flows/found.ts';
   // kind: what the serviceKey names. label: the button (W.declare unless the kind has its own word, Take ownership).
@@ -57,9 +58,9 @@
   const sentences = $derived<Sentence[]>([{ text: picked.fromDraft ? `Accept ${picked.fromDraft.tag} of ${name} as its declared contract` : kind === 'external system' ? `Take ownership of ${name} for team ${owner.trim() || '…'}: Pacto publishes ${name}${planVer ? ` ${planVer}` : ''}, its contract naming that owner; it stays an external system its vendor runs` : kind === 'offering' ? `Offer ${name} ${version.trim()} to teams${owner.trim() ? `, owned by team ${owner.trim()}` : ''}` : `Declare the ${kind} ${name}${picked.supersedes ? `, as a new draft that supersedes ${picked.supersedes.tag}` : ''}` }]);
   // R7-15: a claim names who owns an external system; it stays an external system its vendor runs, so its next step is
   // its own page (who calls it, now with a reviewer), never a service's "Deliver <name> <version>"
-  const after = $derived(kind === 'external system' ? { text: `Open ${name}: changes to it now reach team ${owner.trim() || 'its owner'} for review; it stays an external system, never a service you deliver.`, href: `#/externals/${encodeURIComponent(name)}`, act: `Open ${name}` } : null);
+  const after = $derived(kind === 'external system' ? { text: `Open ${name}: changes to it now reach team ${owner.trim() || 'its owner'} for review; it stays an external system, never a service you deliver.`, href: detailHref('ext', name), act: `Open ${name}` } : null);
   // the object's page the result opens: an external system's, an offering's or a service's
-  const home = $derived(kind === 'external system' ? `#/externals/${encodeURIComponent(name)}` : kind === 'offering' ? `#/offerings/${encodeURIComponent(name)}` : kind === 'service' ? `#/services/${encodeURIComponent(name)}` : '#/offerings');
+  const home = $derived(kind === 'external system' ? detailHref('ext', name) : kind === 'offering' ? `#/offerings/${encodeURIComponent(name)}` : kind === 'service' ? `#/services/${encodeURIComponent(name)}` : '#/offerings');
   // R5-29 (RC09): a service is declared in one flow, the builder's declare mode, seeded with its proposed contract and opened
   // on the environment where it runs; accepting or superseding one of its drafts stays a review of that draft here
   export function open() { if (kind === 'service' && !fromDraft && !supersedes) { location.hash = declareDoor(name); return; } show(); }

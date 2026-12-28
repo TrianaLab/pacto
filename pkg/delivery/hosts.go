@@ -3,6 +3,7 @@ package delivery
 import (
 	"cmp"
 	"io/fs"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -63,13 +64,13 @@ func stageClaim(in PlanInput) HostClaim {
 }
 
 // heldNotes is the provision gate's reading of HostsHeld for the Stage: a
-// held host fails with HostNotAllowed, what Pacto cannot tell is Unknown.
+// held host fails with HostHeld, what Pacto cannot tell is Unknown.
 func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note {
 	var out []note
 	for _, f := range HostsHeld(stageClaim(in), r, values) {
 		n := note{result: Unknown, next: f.Next, msg: "configuration " + r.Name + ": " + f.Message}
 		if f.Held {
-			n.result, n.code, n.msg = Fail, refusal.HostNotAllowed, "configuration "+r.Name+": "+f.Path+": "+f.Message
+			n.result, n.code, n.msg = Fail, refusal.HostHeld, "configuration "+r.Name+": "+f.Path+": "+f.Message
 		}
 		out = append(out, n)
 	}
@@ -78,41 +79,109 @@ func heldNotes(in PlanInput, r validation.ResolvedConfigRef, values any) []note 
 
 // ContractHostRefusal is the first host the contract ct (its files fsys,
 // its configuration refs resolved as refs) asks for, in any environment it
-// declares (the default one when it declares none), that HostsHeld finds
-// held: HostNotAllowed at configurations.<name>.values.<field>, nil when
-// none is. What Pacto cannot tell refuses nothing here: the provision gate
+// runs in (EnvironmentsOf), that HostsHeld finds
+// held: HostHeld at configurations.<name>.values.<field>, its message the
+// one cause and the catalog's next step its one next step (R16-10, never
+// the cause's own step glued on), nil when none is. What Pacto cannot tell refuses nothing here: the provision gate
 // asks a person. claim names the service; its Environment is each one's.
 func ContractHostRefusal(claim HostClaim, ct *contract.Contract, fsys fs.FS, refs validation.ConfigRefs) *refusal.Refusal {
 	claims, err := contract.ClaimsOf(ct, fsys)
 	if err != nil {
 		return nil // the contract's own validation refuses an environment file that does not read
 	}
-	envs := []string{""}
-	if len(ct.Environments) > 0 {
-		envs = envs[:0]
-		for _, e := range ct.Environments {
-			envs = append(envs, e.Name)
-		}
-	}
+	envs := claim.EnvironmentsOf(ct)
 	for _, c := range claims {
 		r, ok := refs[c.Configuration]
 		if !ok || r.Err != nil {
 			continue
 		}
+		asked := map[string][]validation.AllowedValue{} // the hosts each environment judged so far asks for
 		for _, env := range envs {
 			claim.Environment = env
 			var given any
 			if v, ok := c.Environments[env]; ok {
 				given = v
 			}
-			for _, f := range HostsHeld(claim, r, validation.EffectiveValues(c.Values, given)) {
+			values := validation.EffectiveValues(c.Values, given)
+			for _, f := range HostsHeld(claim, r, values) {
 				if f.Held {
-					return refusal.New(refusal.HostNotAllowed, "configurations."+c.Configuration+".values."+f.Path, f.Message+": "+f.Next)
+					return refusal.New(refusal.HostHeld, "configurations."+c.Configuration+".values."+f.Path, f.Message)
 				}
+			}
+			if rf := claim.ownHostRefusal(c.Configuration, r, values, asked); rf != nil {
+				return rf
 			}
 		}
 	}
 	return nil
+}
+
+// EnvironmentsOf is each environment ct runs in: those it declares, else
+// those the fleet runs c's service in (R16-08: a contract that declares
+// none asks for its values' hosts in every one of them), else the default
+// environment, in a stable order.
+func (c HostClaim) EnvironmentsOf(ct *contract.Contract) []string {
+	var envs []string
+	for _, e := range ct.Environments {
+		envs = append(envs, e.Name)
+	}
+	if len(envs) == 0 && c.Snapshot != nil {
+		seen := map[string]bool{}
+		for _, t := range c.Snapshot.Targets {
+			if t.Service == c.Service && (t.Domain == "" || c.Domain == "" || t.Domain == c.Domain) && t.Environment != "" && !fleet.IsPreviewEnvironment(t.Environment) && !seen[t.Environment] {
+				seen[t.Environment] = true
+				envs = append(envs, t.Environment)
+			}
+		}
+		slices.Sort(envs)
+	}
+	if len(envs) == 0 {
+		return []string{""}
+	}
+	return envs
+}
+
+// ownHostRefusal is the HostHeld of a host values asks for in c's
+// environment that the same configuration already asks for in an earlier
+// environment of asked on a cluster both share (R16-08): one gateway serves
+// a host once, so each environment of a service that shares a cluster
+// serves its own. Environments Pacto cannot place refuse nothing here, as
+// HostsHeld counts them Unknown. It records values' hosts in asked.
+func (c HostClaim) ownHostRefusal(cfg string, r validation.ResolvedConfigRef, values any, asked map[string][]validation.AllowedValue) *refusal.Refusal {
+	doc, why := validation.OfferingSchema(r)
+	if why != "" || c.Snapshot == nil {
+		return nil
+	}
+	hosts := validation.AllowedValues(doc, values, schemax.AllowedDomains)
+	for _, other := range slices.Sorted(maps.Keys(asked)) {
+		o := c
+		o.Environment = other
+		if !c.sharesCluster(o) {
+			continue
+		}
+		if taken := heldOf(hosts, asked[other]); len(taken) > 0 {
+			h := taken[0]
+			return refusal.New(refusal.HostHeld, "configurations."+cfg+".values."+strings.Join(h.Path, "."),
+				"host "+h.Value+" is asked for in both "+environmentName(other)+" and "+environmentName(c.Environment)+", which share a cluster: each environment of "+c.Service+" serves its own host")
+		}
+	}
+	asked[c.Environment] = hosts
+	return nil
+}
+
+// sharesCluster says c's environment and o's run on a cluster both know:
+// the clusters each runs in meet, or the fleet knows at most one.
+func (c HostClaim) sharesCluster(o HostClaim) bool {
+	if c.Snapshot.ClusterCount() <= 1 {
+		return true
+	}
+	mine, theirs := c.clusters(), o.clusters()
+	for cl := range mine {
+		if theirs[cl] {
+			return true
+		}
+	}
+	return false
 }
 
 // HostsHeld judges each host values asks for, in a field of r's offering
@@ -255,7 +324,11 @@ func (c HostClaim) sameCluster(at string, mine map[string]bool, rep fleet.Provis
 // holderReports are the verified reports, stale ones included, of a
 // configuration of any offering that another holds: another service's, or
 // c's service's in another environment. HostsHeld judges those of r's own
-// offering, and of another offering of its interface family.
+// offering, and of another offering of its interface family. A preview's
+// temporary environment (fleet.IsPreviewEnvironment) of c's own service holds
+// nothing against it: it runs the draft it tries, so publishing what was tried
+// is never refused by the trial itself (R16-10, RC105); another service's
+// preview still holds.
 func (c HostClaim) holderReports() []fleet.ProvisioningRecord {
 	reps := observedReports(c.Snapshot, "")
 	// The snapshot keeps only reports of the revisions it holds; a resource
@@ -272,7 +345,7 @@ func (c HostClaim) holderReports() []fleet.ProvisioningRecord {
 		}
 	}
 	return slices.DeleteFunc(reps, func(rep fleet.ProvisioningRecord) bool {
-		return rep.Kind != "configuration" || c.owns(rep) && rep.Environment == c.Environment
+		return rep.Kind != "configuration" || c.owns(rep) && (rep.Environment == c.Environment || fleet.IsPreviewEnvironment(rep.Environment))
 	})
 }
 

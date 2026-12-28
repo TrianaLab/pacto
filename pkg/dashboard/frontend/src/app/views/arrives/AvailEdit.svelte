@@ -5,8 +5,9 @@
   // could not read is unknown and cannot be changed here: adding one would drop the offerings Pacto could not see. What an
   // environment offers is read as the Build map reads it (availIn: the draft, the platform map, else the catalog's facts),
   // so a chip the Build map can change is never disabled here (#600 M15p). cat: the host's catalog, else read here.
-  import { mapPlan, mapCount } from '../../data/builder/mapReview.ts';
-  import { edAvail, edLoad, edSave, edFrom, availIn, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
+  import { mapPlan, availPlan, mapCount } from '../../data/builder/mapReview.ts';
+  import { availDraft } from '../../data/builder/avail.ts';
+  import { edAvail, edLoad, edSave, availIn, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { catalogWithFacts, type Catalog } from '../../data/builder/reads.ts';
   import Act from '../../kit/Act.svelte';
   import { PLATFORM_REF } from '../../kit/acting.ts';
@@ -19,10 +20,10 @@
   $effect(() => { if (cat === undefined) void catalogWithFacts().then((c) => (read = c), () => (read = null)); });
   const C = $derived(cat === undefined ? read : cat);
   let d = $state<EdDraft | null>(null);
-  $effect.pre(() => { if (map) d = own ? { ...edFrom(map), ...(edits ? { avail: edits } : {}) } : edLoad(map); });
+  $effect.pre(() => { if (map) d = own ? availDraft(map, edits) : edLoad(map); });
   const have = (id: string, n: string): string[] | null => availIn(d, map, C, { id, name: n });
   // R11-07 (RC46): the map's one planned change (mapPlan), as the unsaved bar counts it
-  const drafted = $derived(map && d ? mapCount(mapPlan(map, d)).objects : 0);
+  const drafted = $derived(map && d ? mapCount(own ? availPlan(map, edits) : mapPlan(map, d)).objects : 0);
   $effect(() => { const on = (map?.rungs ?? []).filter((r) => !!have(r.id, r.name)?.includes(name)).map((r) => r.name); if (on.join() !== picked.join()) picked = on; });
   function toggle(id: string, n: string, on: boolean) {
     if (!map || !d) return;

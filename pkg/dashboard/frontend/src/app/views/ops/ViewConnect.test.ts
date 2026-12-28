@@ -5,7 +5,7 @@ import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import ViewConnect from './ViewConnect.svelte';
 import { route } from '../../router.ts';
-import { api } from '../../../lib/api.ts';
+import { api, ApiError } from '../../../lib/api.ts';
 import type { Route } from '../../router.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
@@ -241,6 +241,23 @@ it('R9-07: opens on the scope the plan says is free, marks the held ones taken a
   sns.value = 'payments'; sns.dispatchEvent(new Event('change', { bubbles: true })); await settle();
   expect(g.querySelector('#src-scl-e')!.getAttribute('data-code')).toBe('ApplierOverlap');
   expect(g.querySelector('a[data-src-edit-over="argo-prod"]')!.getAttribute('href')).toMatch(/kind=argocd.*name=argo-prod.*edit=1/);
+});
+// R16-08 (RC05): a cluster the person chose opens on the free namespace the plan answers there, never on every namespace
+// (*), which the overlap rule refuses while another applier holds any namespace of that cluster
+it('R16-08: a chosen cluster opens on the namespace the plan says is free there', async () => {
+  vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [argoProdBlock] } as never);
+  const held = [{ cluster: 'eu-prod', namespace: '*', by: 'argo-prod', type: 'argocd' }, { cluster: 'eu-prod', namespace: 'payments', by: 'argo-prod', type: 'argocd' }];
+  // as the server answers: a refused plan is a 422 whose body holds the plan beside its refusal (its scopes too)
+  const msg = 'argocd argocd-2 and argocd argo-prod both claim namespace payments of cluster eu-prod: give each applier its own namespaces';
+  const scopes = { held, free: { cluster: 'eu-prod', namespace: 'shop' } };
+  vi.spyOn(api, 'blockPlan').mockImplementation((async (c: { values: { namespace?: string } }) => {
+    if (c.values.namespace !== 'shop') throw Object.assign(new ApiError(422, msg, 'ApplierOverlap'), { path: 'values.namespace', blockPlan: { kind: 'source', scopes, refusals: [{ code: 'ApplierOverlap', path: 'values.namespace', message: msg }] } });
+    return { kind: 'source', declarations: '{}', intentDigest: 'sha256:1', scopes, refusals: [] };
+  }) as never);
+  const g = await openWith(srcNs, '#/sources/connect?kind=argocd&step=2&scl=eu-prod');
+  await settle();
+  expect(g.querySelector<HTMLSelectElement>('select[data-f="sns"]')!.value, 'the free namespace of the chosen cluster').toBe('shop');
+  expect(g.querySelector('#src-scl-e')!.hasAttribute('hidden'), 'the scope offered is one the overlap rule accepts').toBe(true);
 });
 // the class: the form never judges a scope from the sources it lists. Given published appliers that overlap but a plan
 // that answers no holder, it marks nothing taken, refuses nothing and opens on the first scope

@@ -77,10 +77,19 @@ const drop = (r: Keyed) => { queueMicrotask(told); try { store()?.removeItem(rec
 // (a pointer, a key, a typed or pasted value) reached this page since its address last changed. A record that exists is
 // updated whatever moves it (a rebase, an ask, a publish clearing it). __pactoDraftsFree: the unit run's switch, set by
 // src/test-setup.ts so a test that saves a draft by hand needs no event (draftStore.input.test.ts turns it off).
-let inputSince = false;
+let inputSince = false, carry = false;
 if (typeof window !== 'undefined') {
   for (const t of ['pointerdown', 'keydown', 'input', 'change', 'paste', 'drop']) window.addEventListener(t, () => { inputSince = true; }, true);
-  window.addEventListener('hashchange', () => { inputSince = false; });
+  window.addEventListener('hashchange', () => { inputSince = carry; carry = false; });
+}
+// go (R16-07, RC46): the page moves its own address in answer to the person's input (the builder's picker: Enter on a
+// service name opens that service's builder with the door's add=): that input stays the input of the address it opens,
+// so what the door adds is kept as the draft the page says it is, never drawn as one and lost on leaving. An address
+// opened with no input (a pasted or old link) still creates nothing.
+export function go(hash: string): void {
+  const to = hash.startsWith('#') ? hash : `#${hash}`;
+  if (location.hash !== to) carry = inputSince;
+  location.hash = to;
 }
 export const mayCreate = (): boolean => inputSince || !!(globalThis as { __pactoDraftsFree?: boolean }).__pactoDraftsFree;
 // the proposal an earlier ask of the draft produced, and when, which every later edit of it keeps
@@ -175,7 +184,11 @@ export function shadowed(kind: string, target?: Target): DraftRec<unknown>[] {
 }
 // onObject: the drafts in this browser that edit obj, not sent yet, for its page (kit/PendingDrafts lists them beside the
 // server's proposals, so leaving the builder never hides a draft)
-export const onObject = (obj: Target): DraftRec<unknown>[] => all().filter((r) => mine(r, obj));
+export const onObject = (obj: Target): DraftRec<unknown>[] => all().filter((r) => mine(r, obj) && unsent(r));
+// unsent (R16-07, RC46): whether a draft holds an edit no ask holds yet. A draft kept after its ask (the platform map stays
+// the open draft the next ask adds to) with nothing new is sent: every list of drafts "not sent yet" reads this one rule,
+// so Build never offers the map just sent as unsent beside its own proposal
+export const unsent = (r: Pick<DraftRec<unknown>, 'asked' | 'value'>): boolean => r.asked == null || revOf(r.asked) !== revOf(r.value);
 // DRAFT_KINDS: every kind a draft is kept for, with the object a publish of it writes. draftStore.test.ts drives every one
 // through edit, ask, edit and publish, so a new kind cannot skip the rules.
 const cfTarget = (g: string, v: unknown): Target => ({ kind: g === 'offer' ? 'offering' : g === 'agent' ? 'agent-access' : g, name: String((v as { name?: string } | null)?.name ?? '') });
