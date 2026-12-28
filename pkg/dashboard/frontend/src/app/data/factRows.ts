@@ -142,6 +142,11 @@ export const callerOfRow = (r: Row): Caller => {
   return { name: v.get('name') ?? '', how: route ? `route ${route}` : '', state: inferred ? 'inferred' : toneOf('compliance.status', v.get('status')), inferred,
     ...(v.get('recon') ? { recon: v.get('recon') as Caller['recon'] } : {}), ...(v.get('domain') ? { domain: v.get('domain')! } : {}), ...(v.get('compatibility') ? { compatibility: v.get('compatibility')! } : {}) };
 };
+// asksPersonOfRow: whether a step.evaluation record (query-encoded, gate=<type>:<result> per gate) asks a person on this
+// Stage: a person gate this Stage runs (any result but nothere). R17-03: a chip's "goes on its own" mark is this record's,
+// never a level the client reads off the Stage rows
+export const stepFoundOfRow = (r0: Row): boolean => new URLSearchParams(txt(r0)).get('found') === 'true';
+export const asksPersonOfRow = (r0: Row): boolean => new URLSearchParams(txt(r0)).getAll('gate').some((g) => g.startsWith('person:') && g !== 'person:nothere');
 // a status row of status.perEnv: "<env>: published=OK delivered=Problem observed=Unknown conformant=OK version=1.2.0" (data/status.ts
 // words it); version: what runs there, newest first, the one read service.versionStates names (R17-02, rule 7), '' when none
 export function resolvedOf(row0: Row): Resolved {

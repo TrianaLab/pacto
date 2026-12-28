@@ -115,12 +115,14 @@ export const COLLECT = () => {
   // rule 7: the groups a canvas draws, in its own words (data-groups: key, count shown, the served whole population, the words)
   // rule 7 (R17-21): a filter chip not picked is a choice: never struck through as if it were none
   const struck = [...document.querySelectorAll('[role=group][aria-label^="Filter"] .chip[aria-pressed=false]')].filter((c) => vis(c) && getComputedStyle(c).textDecorationLine.includes('line-through')).map((c) => T(c).slice(0, 60));
+  // rule 7 (R17-03): each change chip's "goes on its own" mark and the Stage it goes into
+  const chips = [...document.querySelectorAll('[data-tok][data-step-of]')].filter(vis).map((c) => ({ obj: c.dataset.stepOf, auto: c.dataset.auto === '1', text: T(c).slice(0, 60) }));
   const canvasMarks = [...document.querySelectorAll('canvas[data-marks]')].filter((c) => !c.closest('[hidden]')).flatMap((c) => { try { return [JSON.parse(c.dataset.marks || '{}')]; } catch { return []; } });
   const canvasGroups = [...document.querySelectorAll('canvas[data-groups]')].filter((c) => !c.closest('[hidden]')).flatMap((c) => { try { return JSON.parse(c.dataset.groups || '[]'); } catch { return []; } });
   // rule 7 (R17-03): a page's sentence about a step and its gate list come from one evaluation: "no person decides" never
   // stands beside a gate that waits for a person
   const pageText = T(root); const decides = { none: /no person decides/i.test(pageText), waits: /Waits for a person/.test(pageText) };
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, stateWords, lenses, canvasGroups, canvasMarks, struck, decides, toasts: [...(window.__fdToasts || [])] };
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, stateWords, lenses, canvasGroups, canvasMarks, struck, chips, decides, toasts: [...(window.__fdToasts || [])] };
 };
 
 // SERVED: the served answers for the facts the page drew, read through the page's own fetch (so a fixture that empties or
@@ -175,6 +177,7 @@ export function queries(obs, route) {
   // rule 7: the fact a relation holds a page's none and its unnamed versions to
   for (const x of obs.nones || []) for (const r of RELATIONS) if (r.kind === 'reason' && r.parts.includes(x.key)) q.add(JSON.stringify([r.key, norm(x.at)]));
   const svc = svcEnvOf(route); if (svc && (obs.unnamed || []).length) q.add(JSON.stringify(['service.versionStates', JSON.stringify({ object: svc.svc })]));
+  for (const c of obs.chips || []) q.add(JSON.stringify(['step.evaluation', JSON.stringify({ object: c.obj })]));
   for (const a of obs.acts) { q.add(JSON.stringify(['person.may', JSON.stringify({ object: a.ask })])); const ref = a.ask.split('|')[0]; if (ref.startsWith('@') && ref !== '@mine') q.add(JSON.stringify(['object.owner', JSON.stringify({ object: ref.slice(1) })])); }
   return [...q].map((s) => JSON.parse(s));
 }
@@ -251,6 +254,9 @@ export function judge(pages, ctx = {}) {
       if (g.n > g.of) add(7, route, 'group:' + g.key, `draws ${g.n}, more than its whole ${g.of}`, 'canvas');
       else if (g.n < g.of && !/\bof\b/.test(g.said || '')) add(7, route, 'group:' + g.key, `draws "${g.said}" for ${g.n} of ${g.of}, without saying it shows part`, 'canvas');
     }
+    // 7 (R17-03): a chip marked as going on its own goes into a Stage whose served step evaluation asks no person
+    for (const c of obs.chips || []) { if (!c.auto) continue; const sv = served['step.evaluation|' + JSON.stringify({ object: c.obj })]; const r = sv?.known && sv.rows[0] ? new URLSearchParams(String(sv.rows[0])) : null;
+      if (r && r.getAll('gate').some((g) => g.startsWith('person:') && g !== 'person:nothere')) add(7, route, 'step.evaluation', `the chip "${c.text}" goes on its own while the step into ${c.obj} asks a person`, 'chip'); }
     for (const c of obs.struck || []) add(7, route, 'chip', `the filter chip "${c}" is struck through though it is only not picked`, 'chips');
     // 7 (R17-21): every service with a problem keeps its mark under no mode, the Problems mode and a blast
     for (const m of obs.canvasMarks || []) if (['', 'problems', 'blast'].includes(m.mode) && (m.unmarked || []).length) add(7, route, 'marks', `the map leaves ${m.unmarked.length} services with a problem unmarked${m.mode ? ` under ${m.mode}` : ''} (${m.unmarked.slice(0, 3).join(', ')})`, 'canvas');
