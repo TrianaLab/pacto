@@ -192,7 +192,7 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
       // names what it holds, never a count the client makes (R11-01, RC12)
       // null while the fact is read or when Pacto cannot tell: the aggregate then names what it holds, never a count
       const n = f?.state === 'known' ? factMore(f, shown.length) : null;
-      const agg = add({ kind: 'service', name: n ? `+${n.toLocaleString('en-US')} more` : `More ${what}`, state: worst, sub: n ? `${plural(n, what.replace(/s$/, ''), what)} not drawn` : `${what} not drawn`, act: 'Select to list them', href: null, more: key });
+      const agg = add({ kind: 'service', name: n ? `+${plural(n, 'more ' + what.replace(/s$/, ''), 'more ' + what)}` : `More ${what}`, state: worst, sub: n ? `${plural(n, what.replace(/s$/, ''), what)} not drawn` : `${what} not drawn`, act: 'Select to list them', href: null, more: key });
       rest.forEach((x) => at.set(x.name, agg));
       more[key] = { title: n ? plural(n, 'more ' + what.replace(/s$/, ''), 'more ' + what) : `More ${what}`, items: rest.map((x) => ({ name: x.name, href: x.href ?? detailHref(x.external ? 'ext' : 'svc', x.name), sub: x.external ? 'external system' : domOf(x), state: stOf(x) })), ...(note ? { note } : {}) };
       gs.push({ label: `More ${what}`, ns: [agg] });
@@ -407,7 +407,8 @@ const kindOf = (n: { ent?: string; label: string; sub?: string }) => { const [k,
 export const ISO_DETAIL = /^\/(offerings|golden-paths|domains|clusters|externals|vulnerabilities|sources|people|targets|repositories)\/[^/]+$/;
 // audit r3 W32 (RC40): a plate's short line names what its mark means: of a sub of several facts ('accepts ^16.0.0 · not
 // compliant'), the last, the state the ✕, ▲ or ? beside it stands for; the rest stays in the tooltip (sub)
-export const klOf = (sub: string) => (sub.split(' · ').at(-1) ?? '').slice(0, 30);
+// R11-36: a line cut to fit ends with an ellipsis, so a cut reason never reads as the whole one (the full line is the tooltip)
+export const klOf = (sub: string) => { const s = sub.split(' · ').at(-1) ?? ''; return s.length > 30 ? `${s.slice(0, 29).trimEnd()}…` : s; };
 // R4-28 (RC40): the caption names each side by its plate's engraved label, never Left or Right (the isometric drawing
 // runs diagonally), and a label that is a glossary word says what it means ('Reported by': the data source that showed it)
 // R5-23 (RC40): a plate's sentence is read from the list the plate draws: its name, what it means when the glossary knows

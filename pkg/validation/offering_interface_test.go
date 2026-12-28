@@ -349,12 +349,13 @@ func TestAdapterExtensionsChecked(t *testing.T) {
 
 func TestExtensionOwnerMismatch(t *testing.T) {
 	ext := awsRdsExtensions()
-	consumer := ExtensionOwnerFindings(ext, map[string]any{"instanceClass": "db.r7g.large", "region": "eu-west-1"}, "consumer", "values.extensions.awsRds")
+	consumer := ExtensionOwnerFindings(ext, map[string]any{"instanceClass": "db.r7g.large", "region": "eu-west-1"}, "consumer", "values.extensions.awsRds", "")
 	if len(consumer) != 1 || consumer[0].Code != refusal.ExtensionOwnerMismatch || consumer[0].Path != "values.extensions.awsRds.region" || strings.Contains(consumer[0].Message, "eu-west-1") {
 		t.Fatalf("a consumer sets a platform-owned field: %+v", consumer)
 	}
-	binding := ExtensionOwnerFindings(ext, map[string]any{"multiAz": true, "subnetGroup": "db"}, "platform", "adapterValues")
-	if len(binding) != 1 || binding[0].Path != "adapterValues.multiAz" {
+	binding := ExtensionOwnerFindings(ext, map[string]any{"multiAz": true, "subnetGroup": "db"}, "platform", "adapterValues", "awsRds")
+	// R11-34: the next step names where each service sets it, the adapter's own key
+	if len(binding) != 1 || binding[0].Path != "adapterValues.multiAz" || !strings.Contains(binding[0].CLI, "values.extensions.awsRds.multiAz") {
 		t.Fatalf("a binding sets a consumer-owned field: %+v", binding)
 	}
 }

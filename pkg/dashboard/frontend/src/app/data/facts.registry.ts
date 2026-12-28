@@ -109,12 +109,13 @@ export const REGISTRY = {
   'audit.registriesUnread': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log could not read in full: their events are unknown' },
   // object: the page's filters as get-audit's query string, the very read the page lists; the parts share it, so the whole
   // and its parts are one request and one read of the log, and the legend adds up to the heading at every moment
-  'audit.events': { served: true, scope: 'object', order: 0, read: 'facts', what: 'events the Audit log\'s filters select (its heading, its export count and every Audit section\'s total)', parts: ['audit.events.pub', 'audit.events.ok', 'audit.events.warn', 'audit.events.err', 'audit.events.neutral'] },
+  'audit.events': { served: true, scope: 'object', order: 0, read: 'facts', what: 'events the Audit log\'s filters select (its heading, its export count and every Audit section\'s total)', parts: ['audit.events.pub', 'audit.events.ok', 'audit.events.op', 'audit.events.warn', 'audit.events.err', 'audit.events.neutral'] },
   'audit.events.pub': { served: true, scope: 'object', order: 1, read: 'facts', what: 'events published, signed, imported or evidence, of those the Audit log\'s filters select' },
   'audit.events.ok': { served: true, scope: 'object', order: 2, read: 'facts', what: 'events approved, promoted or provisioned, of those the Audit log\'s filters select' },
-  'audit.events.warn': { served: true, scope: 'object', order: 3, read: 'facts', what: 'events waiting, emergency access or changed without a plan, of those the Audit log\'s filters select' },
-  'audit.events.err': { served: true, scope: 'object', order: 4, read: 'facts', what: 'events refused, of those the Audit log\'s filters select' },
-  'audit.events.neutral': { served: true, scope: 'object', order: 5, read: 'facts', what: 'events retired, deleted or of any other action, of those the Audit log\'s filters select' },
+  'audit.events.op': { served: true, scope: 'object', order: 3, read: 'facts', what: 'events restarted, scaled, frozen, backed up or restored, of those the Audit log\'s filters select' },
+  'audit.events.warn': { served: true, scope: 'object', order: 4, read: 'facts', what: 'events waiting, emergency access or changed without a plan, of those the Audit log\'s filters select' },
+  'audit.events.err': { served: true, scope: 'object', order: 5, read: 'facts', what: 'events refused, of those the Audit log\'s filters select' },
+  'audit.events.neutral': { served: true, scope: 'object', order: 6, read: 'facts', what: 'events retired, deleted or of any other action, of those the Audit log\'s filters select' },
   // ── metrics: one windowed, scoped fact per metric over joined promote, decision, approval, rollback, publish and backup
   // records (/api/stats); tile, chart end label, drill total and every kit/Metrics section read it ──
   'metric.promotions': { served: true, scope: 'view', read: 'facts', what: 'promotions in the window and scope' },

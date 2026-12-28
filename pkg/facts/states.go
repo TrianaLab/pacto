@@ -38,7 +38,12 @@ var States = map[string]map[string]Meaning{
 	},
 	"backupRun.status": {"succeeded": m("ok", "", "succeeded")},
 	// a delivery operation: its phase while it runs and its outcome once it concludes
-	"operation.phase": {"Held": m("", "", "held"), "Concluded": m("", "", "concluded")},
+	// R11-26 (RC50): each phase's word is how an operation's toast says it (a concluded one says its outcome's word)
+	"operation.phase": {
+		"Pending": m("", "is requested"), "Held": m("", "waits for an approval", "held"),
+		"Running": m("", "is running", "running"), "Verifying": m("", "is running", "running"),
+		"Concluded": m("", "is done", "concluded"),
+	},
 	"operation.outcome": {
 		"": m("", "moving"), "Succeeded": m("ok", "done", "done"), "Cancelled": m("", "failed", "withdrawn"), "*": m("err", "failed"),
 	},

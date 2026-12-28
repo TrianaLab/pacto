@@ -2498,7 +2498,7 @@ export interface components {
             count: number;
             /** Format: date-time */
             day: string;
-            /** @description Count split by kind of action: pub (published, signed, imported or evidence), ok (approved, promoted or provisioned), warn (waiting, emergency access or changed without a plan), err (refused) or neutral (retired, deleted and every other action); they add up to count */
+            /** @description Count split by kind of action: pub (published, signed, imported or evidence), ok (approved, promoted or provisioned), op (restarted, scaled, frozen, backed up or restored), warn (waiting, emergency access or changed without a plan), err (refused) or neutral (retired, deleted and every other action); they add up to count */
             groups: components["schemas"]["Auditlog.Count"][] | null;
         };
         "Auditlog.Count": {
@@ -2810,6 +2810,9 @@ export interface components {
         };
         "Block.FieldDetail": {
             binding?: string;
+            constraints?: {
+                [key: string]: unknown;
+            };
             default?: unknown;
             deprecated?: boolean;
             description?: string;

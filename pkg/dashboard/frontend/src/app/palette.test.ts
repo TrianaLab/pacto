@@ -355,6 +355,12 @@ describe('every registered operation is findable by its verb (R8-10)', () => {
     expect(opCommands('orders', st).map((x) => x.h)).toContain(opHref('orders', st, id));
     expect(opCommands('orders', st, (op) => op !== id).map((x) => x.h), 'never when the person may not run it').not.toContain(opHref('orders', st, id));
     expect(Object.keys(ASKS)).toContain(verb);
+    // R11-12 (RC15): a verb after the name is the same command as before it: the server reads the same name and the
+    // palette leads with the same operation
+    expect(sw(`orders ${verb}`), `orders ${verb}`).toBe(sw(`${verb} orders`));
+    expect(sw(`orders ${verb} prod`), `orders ${verb} prod`).toBe('orders');
+    const cmds = svcCommands('orders', true, st);
+    expect(paletteGroups(`orders ${verb}`, cmds, [], () => []).groups[0]?.list[0]?.h, `orders ${verb}`).toBe(paletteGroups(`${verb} orders`, cmds, [], () => []).groups[0]?.list[0]?.h);
   });
   it('ranks a service before its Stages, unless the search names Stages', () => {
     const items = [{ k: 'Stage', t: 'Stage scale-svc-001 prod', h: '#/stages/scale-svc-001/prod' }, { k: 'Service', t: 'scale-svc-001', h: '#/services/scale-svc-001' }];

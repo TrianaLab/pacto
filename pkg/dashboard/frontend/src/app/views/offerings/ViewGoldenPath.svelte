@@ -100,7 +100,7 @@
 {:else}
   <Crumb parts={crumb} level="golden-path" />
   <PageHeader title={name} owner={edit ? owner || PLATFORM : undefined} verdict="Created from it: {factSaid(GS)}." {code} dels={edit?.dels(kids.map((v) => v.label), GS, ver) ?? []} more={edit?.more}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet primary()}{#if !edit}<Act action={ownWant('request', `a new service from ${name}`)} class="btn primary" href={startHref(name)} title="Start a service from {name}; its contract records the golden path" data-gp-start={name}>Start from it</Act>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}</PageHeader>
-  <BuiltBy />
+  <BuiltBy owner={owner || PLATFORM} />
   {@render edit?.drafts?.()}
   <!-- audit r3 W18: one definition of a golden path, the one the builder's start list reads (GP_IS) -->
   <p class="purpose" data-gp-is>{GP_IS}{edit ? '' : ` Start from it to get a service with what it brings; the platform team keeps it up to date.`}</p>

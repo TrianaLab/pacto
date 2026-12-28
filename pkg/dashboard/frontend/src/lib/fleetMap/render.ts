@@ -83,6 +83,12 @@ export function placeEdges(page: GroupPage, nodes: readonly PlacedNode[]): Place
 }
 
 export type { Rect } from '../collide.ts';
+type Box = { left: number; top: number; right: number; bottom: number; width: number };
+/**
+ * reservedRect: the canvas area a HUD element keeps free of names (6px around it). R11-23 (RC39): the crumbs and level row
+ * (band) reserve their whole band across the canvas, so no name sits in their row, beside them or under them.
+ */
+export const reservedRect = (r: Box, c: Box, band: boolean): Rect => (band ? [0, r.top - c.top - 6, c.width, r.bottom - c.top + 6] : [r.left - c.left - 6, r.top - c.top - 6, r.right - c.left + 6, r.bottom - c.top + 6]);
 
 /** One drawn label: its text, rectangle in CSS pixels and font size in pixels. */
 export interface DrawnLabel { text: string; x: number; y: number; w: number; h: number; size: number; font: string }

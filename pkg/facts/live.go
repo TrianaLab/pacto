@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -603,7 +604,29 @@ func todoReview(in Input, s Scope) ([]Asked, bool, error) {
 	if len(noCI) > 0 { // a change to the caller's own team's repositories
 		rows = append(rows, ask(in, "review:ci", "mine", "edit"))
 	}
+	// R11-01: a service in scope Pacto found running with no contract is declared (services.inferred): one row,
+	// "review:found <n>", naming the service ("review:found 1 <key> <name>") when it is the only one, so its link opens
+	// that service's declare door and several open Home's found-running lens
+	found, err := servicesInferred(in.Q, Scope{Team: s.Team, Domain: s.Domain, Env: s.Env, Cluster: s.Cluster})
+	if err != nil {
+		return nil, false, err
+	}
+	if row := foundRow(in.Q, found); row != "" {
+		rows = append(rows, ask(in, row, "mine", "edit"))
+	}
 	return rows, true, nil
+}
+
+// foundRow is todo.review's row for the found-running services keys (see todoReview), "" for none.
+func foundRow(q *fleet.Query, keys []string) string {
+	if len(keys) == 0 {
+		return ""
+	}
+	if len(keys) > 1 {
+		return "review:found " + strconv.Itoa(len(keys))
+	}
+	// the key is the snapshot's own (services.inferred), so its record is there
+	return "review:found 1 " + keys[0] + " " + q.SnapshotForSerialization().Services[fleet.ServiceKey(keys[0])].Name
 }
 
 // previewSoon is how long before its end a preview asks its requester to publish or discard it (seconds).

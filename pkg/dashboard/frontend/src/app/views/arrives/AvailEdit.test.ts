@@ -36,3 +36,15 @@ it('reads an environment the platform map does not list from the catalog facts, 
   expect(edLoad(map).avail).toEqual({ prod: ['redis', 'postgresql'] });
   expect(availIn(null, map, { offTotal: 3, offerings: [] } as never, { id: 'prod', name: 'prod' })).toBeNull();
 });
+
+// R11-36: a host that sends the availability in its own Review names the picked environments, never a done state
+it('names the picked environments and what the Review does with them (R11-36)', () => {
+  sessionStorage.clear();
+  app = mount(AvailEdit, { target: document.body, props: { name: 'postgresql', map, cat: null, own: true } });
+  flushSync();
+  const said = () => document.querySelector('[data-avail-said]')!.textContent;
+  expect(said()).toBe('Pick the environments where teams can use it.');
+  document.querySelector<HTMLButtonElement>('[data-avail-on="staging"]')!.click(); flushSync();
+  expect(said()).toBe('Teams can use postgresql in staging: this Review sends it with the offering.');
+  expect(document.querySelector('[data-avail-said]')!.getAttribute('data-map-pending')).not.toBe('0');
+});

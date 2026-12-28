@@ -382,3 +382,17 @@ describe('paletteItem', () => {
     expect(paletteItem({ kind: 'service', key: 'a', label: 'a', owner: 'payments', targets: 2 } as never).state).toBeUndefined();
   });
 });
+
+// R11-12 (RC15): a service in two production environments brings the operations of both Stages, never only the first
+describe('paletteStages (R11-12)', () => {
+  const m = [{ environment: 'dev' }, { environment: 'prod-eu' }, { environment: 'prod-us' }];
+  const t = { dev: 'dev', 'prod-eu': 'prod', 'prod-us': 'prod' };
+  it('every production Stage, up to three', async () => {
+    const { paletteStages } = await import('./home.ts');
+    expect(paletteStages(m, t, '').map((x) => x.environment)).toEqual(['prod-eu', 'prod-us']);
+    expect(paletteStages(m, t, 'production').map((x) => x.environment)).toEqual(['prod-eu', 'prod-us']);
+    expect(paletteStages(m, t, 'dev').map((x) => x.environment)).toEqual(['dev']);
+    expect(paletteStages(m, t, 'staging')).toEqual([]);
+    expect(paletteStages([{ environment: 'a' }, { environment: 'b' }], {}, '').map((x) => x.environment)).toEqual(['a', 'b']);
+  });
+});

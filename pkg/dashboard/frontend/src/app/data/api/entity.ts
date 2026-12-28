@@ -9,7 +9,6 @@
 import { claimOfRow, rowText } from '../factRows.ts';
 import { ownerKind, ownerName, teamOwnerKey } from '../../../lib/team.ts';
 import { servicesQ } from '../population.ts';
-import { declareDoor } from '../../kit/doors.ts';
 import { teamKey } from './identity.ts';
 import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
@@ -251,15 +250,8 @@ export function certWord(ph: string, open: string, undelivered: string): [tone: 
   if (undelivered) return ['unknown', `Not delivered yet: comes in ${undelivered}`];
   return ph ? ['warn', 'Being issued'] : ['unknown', 'Not issued yet: nothing reports on it'];
 }
-// The one declare door (unified audit round 2, V15, RC09): the builder opened on the declare intent with the workload it
-// adopts and its name; the builder reads the full proposed contract once (data/api/build.ts declareSeed: the owner a source
-// proposes, every dependency Pacto saw, the environments it runs in), never a copy of it carried in the address. Every
-// page that knows the inferred service links here; a page that knows only its name opens the inferred page, whose door this is.
-export function declareHref(m: Pick<InferredModel, 'name' | 'key'>): string {
-  const k = m.key.startsWith('k8s:') ? decodeURIComponent(m.key.slice(4)).split('/') : [];
-  const workload = k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : ''; // k8s:<cluster>/<ns>/<kind>/<name>, as workloadOf reads it
-  return declareDoor(workload || m.name, workload ? { name: m.name } : {});
-}
+// the one declare door lives with the other doors (kit/doors.ts), so the To do rail links it without this module
+export { declareHref } from '../../kit/doors.ts';
 // The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree,
 // read as the server says it (pkg/facts States claim.rangeStatus, RC06)
 export const rangeOf = (s?: string) => (is('claim.rangeStatus', s, 'inRange') ? 'in-range' : is('claim.rangeStatus', s, 'outOfRange') ? 'out-of-range' : 'unknown');

@@ -318,3 +318,28 @@ func TestDetailAndDrillReadsFail(t *testing.T) {
 		t.Errorf("stale and unknown evidence are findings Pacto cannot tell: %v %v", rows, err)
 	}
 }
+
+// TestFoundRowNamesTheOnlyService (R11-01): the found-running row of todo.review names the service when it is the only
+// one, so its link opens that service's declare door; several are counted, none is no row.
+func TestFoundRowNamesTheOnlyService(t *testing.T) {
+	now := time.Date(2026, 11, 20, 9, 40, 0, 0, time.UTC)
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }}, fleet.NewMemorySource("g", fleet.SourceKindKubernetes, fleetgen.Collection(20, 1, now)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(snap)
+	var sv *fleet.ServiceRecord
+	for _, s := range q.SnapshotForSerialization().Services {
+		sv = s
+		break
+	}
+	if got := foundRow(q, []string{string(sv.Key)}); got != "review:found 1 "+string(sv.Key)+" "+sv.Name {
+		t.Errorf("one: %q", got)
+	}
+	if got := foundRow(q, []string{"a", "b"}); got != "review:found 2" {
+		t.Errorf("two: %q", got)
+	}
+	if got := foundRow(q, nil); got != "" {
+		t.Errorf("none: %q", got)
+	}
+}

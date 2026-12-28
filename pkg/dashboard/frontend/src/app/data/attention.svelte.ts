@@ -15,7 +15,7 @@ import { decisionKey, decisionOfRow, previewOfRow, pathOfRow, todoKeyOfRow, fixO
 import { previewItem, previewRow } from './previewTodo.ts';
 import { draftHref } from './draftPage.ts';
 import type { FigId } from './figures.ts';
-import { builderHref } from '../kit/doors.ts';
+import { builderHref, declareHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
 import { mineSet } from './mine.ts';
 import { findingOf, keepsText, questionWords, fails, type Waits, type Finding, type GateVerdict } from './verdict.ts';
@@ -31,7 +31,7 @@ import { PLATFORM } from '../../lib/session.svelte.ts';
 import { viewOnlyNow } from './flows/perm.ts';
 import { prodEnv } from './states.ts';
 import { scope, ownerKey, factScopeOf, EVERY_TEAM } from '../kit/scope.ts';
-import { teamSaid } from './api/identity.ts';
+import { teamSaid, teamsSaid } from './api/identity.ts';
 import { sameTeam } from '../../lib/team.ts';
 import { saysOf } from './facts.says.ts';
 
@@ -168,6 +168,10 @@ export function rowItem(r: FactRow, group: Group): AttItem {
   // a preview the reader asked for (the server serves one only while it asks something: ready, or ending within the hour)
   if (v.type === 'preview') return previewItem(v.preview);
   if (v.type === 'ci') return { key: v.key, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] };
+  // R11-01: the services in scope Pacto found running with no contract: the only one opens its declare door, several open
+  // Home's found-running lens (the count is the row's, served)
+  if (v.type === 'found') return v.svcKey ? { key: v.key, group, svc: v.name, title: `Declare ${v.name}, which Pacto found running with no contract`, why: FOUND_WHY, href: declareHref({ name: v.name, key: v.svcKey }), acts: [] }
+    : { key: v.key, group, svc: '', title: v.n != null ? `Declare the ${plural(v.n, 'service')} Pacto found running with no contract` : 'Declare the services Pacto found running with no contract', why: FOUND_WHY, href: hrefFor('/', { show: 'all', lens: 'inferred' }), acts: [] };
   const { kind, name } = draftOfRow(r);
   return { key: todoKeyOfRow('review', r), group, svc: '', title: `Review the draft: ${kind} ${name}`, why: '', href: draftHref({ kind, name }), acts: [] };
 }
@@ -202,6 +206,7 @@ export function dressingsOf(i: Omit<AttInput, 'served'>): Map<string, AttItem> {
   return out;
 }
 const isPromo = (d: { type: string }) => d.type === PROMOTE || !d.type;
+const FOUND_WHY = 'A contract says who owns it and what it calls, so Pacto can check it';
 
 // attentionOf is the attention query over what the data layer read. Agents get no count: null. RC02: its lists are its
 // parts' served rows and nothing else, each row in what the reads say of it (dressingsOf) or in its own words (rowItem);
@@ -348,7 +353,7 @@ const waitingTitle = (d: Pick<Held, 'service' | 'toVersion' | 'type'>, env: stri
 export function waitWhy(d: Pick<Held, 'question' | 'reason' | 'owners' | 'toVersion'>): string {
   const q = d.question || d.reason || '';
   if (GATE_ID.test(q)) return questionWords(q, verOf(d)).replace(/\.? Approve [^?]*\?$/, '');
-  const who = d.owners?.length ? ` Asked of team ${d.owners.join(', ')}.` : '';
+  const who = d.owners?.length ? ` Asked of ${teamsSaid(d.owners)}.` : '';
   return `Waiting for a person${/did not raise|\bagent\b/i.test(q) ? ': an agent raised it' : ''}.${who}`;
 }
 

@@ -32,6 +32,7 @@ import BLOCK_STARTS from '../../../lib/generated/block-starts.json' with { type:
 import { send } from '../write.ts';
 import * as drafts from '../draftStore.ts';
 import { patchDoc } from '../flows/mapPatch.ts';
+import { same } from '../plain.ts';
 
 // The Argo CD Applications and Flux objects that declare a step (the impact gate or delivery from the signed OCI bundle).
 export type Adopt = components['schemas']['AdoptionPage'] | null;
@@ -461,9 +462,12 @@ export function docEnv(m: Pick<NonNullable<PlatformMap>, 'doc'>, name: string): 
 }
 // R8-07 (RC73): what is written is the published document with only the draft's difference on it (data/flows/mapPatch.ts),
 // never the normalized model whole; m.was is the published map an edGraph drew the draft over
-export function mapDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unknown> {
+export function mapDoc(m: NonNullable<PlatformMap>, d: EdDraft = edFrom(m)): Record<string, unknown> {
   const next = modelDoc(m, d);
-  return m.doc ? patchDoc(m.doc, modelDoc(m.was ?? m), next) : next;
+  // R11-06 (RC64): the base is the published map as the editor loads it (edFrom, its rules included), so only the person's
+  // edits differ: a base without the rules read every ladder's rules as changed and dropped a ladder's extra ones
+  const was = m.was ?? m;
+  return m.doc ? patchDoc(m.doc, modelDoc(was, edFrom(was)), next) : next;
 }
 // A ladder's path is the draft's as the person left it: a step into an environment the draft deleted stays, named as
 // published, so the plan refuses the ladder that still passes through it (LadderNotLinear) instead of the step vanishing.
@@ -554,7 +558,6 @@ const edRead = (): EdRec | null => { const r = drafts.read<EdDraft>(...ED); retu
 // edKey (RC46): the platform map draft's stored record (object, source map, base): the one Discard removes
 export const edKey = (): string => { const r = drafts.read<EdDraft>(...ED, 'map'); return r ? drafts.recId(r) : ''; };
 const edWrite = (r: EdRec | null) => drafts.replace<EdDraft>(...ED, r ? { rev: r.from ? drafts.revOf(r.from) : '', value: r.draft, base: r.from ?? null, asked: r.asked ?? null, source: 'map' } : null);
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // Every edit draft d made on base from, carried onto base to: an environment or ladder it added, changed or deleted keeps
 // that edit, the rest follow to, and the overlays only an edit sets (availability, the lifetime cap, gate blocks) stay.
 export function edRebase(from: EdDraft, d: EdDraft, to: EdDraft): EdDraft {

@@ -7,8 +7,9 @@ import { localClock, durText } from './kit.ts';
 import { GATE_NAMES, gateGroup, gateName, GATE_ID, WHO_APPROVES } from './vocab.ts';
 import { actionIs, actionPast, actionNoun, actionsWith } from '../data/actions.ts';
 
-// the acronyms a code spells (W39: never "Aws rds"); each reads in capitals wherever a code turns into words
-const ACRONYM = new Set(['aws', 'rds', 'gcp', 'gcs', 's3', 'iam', 'oci', 'cve', 'vex', 'sbom', 'tls', 'dns', 'api', 'url', 'uri', 'oidc', 'ci', 'cd', 'id', 'http', 'https', 'sql', 'mcp', 'pitr', 'slo', 'sla', 'k8s', 'crd', 'xrd', 'json', 'yaml', 'sso']);
+// the acronyms a code spells (W39: never "Aws rds"); each reads in capitals wherever a code turns into words.
+// R11-21: the one acronym table, kit/labels.ts reads it too, so a form label never says "Aws rds" either
+export const ACRONYM: ReadonlySet<string> = new Set(['aws', 'rds', 'gcp', 'gcs', 's3', 'iam', 'oci', 'cve', 'vex', 'sbom', 'tls', 'dns', 'api', 'url', 'uri', 'oidc', 'ci', 'cd', 'id', 'http', 'https', 'sql', 'mcp', 'pitr', 'slo', 'sla', 'k8s', 'crd', 'xrd', 'json', 'yaml', 'sso', 'cpu', 'gpu', 'ip', 'ttl', 'ui', 'wal', 'eks', 'gke', 'aks', 'vpc', 'kms', 'sqs', 'sns', 'ec2', 'rbac', 'cidr']);
 const acr = (s: string) => s.replace(/\b[a-z][a-z0-9]*\b/g, (w) => (ACRONYM.has(w) ? w.toUpperCase() : w));
 const lower = (s: string) => acr(s.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').toLowerCase().trim());
 const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -202,6 +203,8 @@ export const humanText = (s: string): string => localClock(digest(actorWord(fiel
   // a camelCase enum mid-sentence ('the target is notFound') reads as words; a dotted or slashed key stays (it is a path)
   .replace(/(^|[\s(])([a-z]+(?:[A-Z][a-z]+)+)(?=[\s.,;:)]|$)/g, (_, pre: string, m: string) => pre + lower(m))
   .replace(/\bapplication\/[a-z0-9.-]+\+(?:json|yaml|tar|gzip)s?\b/gi, (m) => human(m))
+  // R11-21 (RC22): a draft id (draft-1-saved-4) reads as a saved draft, a kebab code (no-record-store) as words
+  .replace(/\bdraft-\d+-saved-\d+\b/g, 'a saved draft').replace(/\bno-([a-z]+(?:-[a-z]+)+)\b/g, (_, w: string) => `no ${w.replace(/-/g, ' ')}`)
   // a Go duration inside a sentence (1h0m0s, 168h) reads in units (W38)
   .replace(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)\b/g, (m) => durText(m))
   .replace(OP_IN_PROSE, operationName))));

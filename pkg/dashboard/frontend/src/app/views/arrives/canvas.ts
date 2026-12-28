@@ -1423,6 +1423,13 @@ export function gwCovered(n: Pick<CNode, 'kind' | 'values'> | undefined): GwCove
   return { gw, fields: GW_COVERS.map((x) => x.field), attach: GW_COVERS.map((x) => x.attach), host: true,
     why: `${gw} is a shared gateway: it serves this route's ${andList(GW_COVERS.map((x) => x.said))}, so they are not asked here and nothing attaches them to this route. Its host is set for each environment under Public address below.` };
 }
+// R11-06 (RC64): noBackupField: a database's form without the field naming its backup (x-pacto-dependency: backup) when
+// Back up this database sets it, so one setting has one form, never a second Backup select and Add one beside the action
+export function noBackupField<S extends { properties?: Record<string, unknown>; required?: string[] }>(sc: S): S {
+  const drop = new Set(Object.entries(sc.properties ?? {}).filter(([, f]) => (f as Record<string, unknown> | null)?.['x-pacto-dependency'] === 'backup').map(([k]) => k));
+  if (!drop.size) return sc;
+  return { ...sc, properties: Object.fromEntries(Object.entries(sc.properties ?? {}).filter(([k]) => !drop.has(k))), required: (sc.required ?? []).filter((k) => !drop.has(k)) };
+}
 // coveredSchema: a route's form without what its shared gateway covers (and its host, set under Public address)
 export function coveredSchema<S extends { properties?: Record<string, unknown>; required?: string[] }>(sc: S, cov: GwCovered | null): S {
   if (!cov || !sc.properties) return sc;

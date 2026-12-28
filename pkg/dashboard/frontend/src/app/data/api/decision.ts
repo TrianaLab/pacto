@@ -8,6 +8,7 @@ import { when } from '../../kit/acting.ts';
 const MAY_DECIDE = 'You may decide it: you did not propose it, and your cluster role lets you approve it.';
 import { compareHref } from '../../kit/doors.ts';
 import { actorWord } from '../../../lib/format.ts';
+import { teamSaid, teamsSaid } from './identity.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
 import { decisionRecord, decisionSigner, whoDecides } from '../flows/decisionKind.ts';
 import { dayTwo } from '../../kit/human.ts';
@@ -141,7 +142,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     : waiting && more.caller?.class === 'agent' ? refusalWhy('AgentsMayNotApprove')
     : plan?.floor?.owners?.length ? `${whoDecides(plan.floor.owners)}. You are offered the decision because you may answer for ${plan.floor.owners.length === 1 ? 'it' : 'one of them'}.` : !more.team ? MAY_DECIDE
     // RC85: while who owns it is read, the reason says what Pacto reads, never that you may decide it or that its owners do
-    : when(mayOn({ owner: more.team, verb: 'edit' }), { loading: (m) => m.why, allowed: MAY_DECIDE, refused: `Team ${more.team} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` });
+    : when(mayOn({ owner: more.team, verb: 'edit' }), { loading: (m) => m.why, allowed: MAY_DECIDE, refused: `${teamSaid(more.team).replace(/^t/, 'T')} owns ${stage || 'this Stage'}: your cluster role lets you decide it, but its owners decide it unless they ask you to.` });
   // what holds this change: a failing check of its own (a low error budget its own Stage planned too, said in the record's
   // words with its remedy: cold test 9 B1), never a step's state that another Stage on the step holds
   const fail = checks.find((c) => c.tri === 'Problem' && !c.step);
@@ -153,7 +154,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // gate, then the person asked); the change's own words only when it waits at no step (a trust, an adopt, a restore)
   const waits = !waiting ? '' : more.step ? more.step.next
     : fail ? `Waiting because a gate does not pass. ${fail.text}.${fail.remedy ? ` ${fail.remedy}.` : ''}`
-    : mayDecide ? `Waiting for you because ${/did not raise|\bagent\b/i.test(q) ? 'an agent raised it and ' : ''}${where0} needs a person${owners.length ? ` from team ${owners.join(', ')}` : ''} to approve.`
+    : mayDecide ? `Waiting for you because ${/did not raise|\bagent\b/i.test(q) ? 'an agent raised it and ' : ''}${where0} needs a person${owners.length ? ` from ${teamsSaid(owners)}` : ''} to approve.`
     : `Waiting until ${rule}.`;
   // inside the undo window no second decision is offered
   // to and from are the digests it moves between (cold test 16 C2: the environment's name here sent the confirm step's change

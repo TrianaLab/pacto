@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { send } from '../../data/write.ts';
+  import { send, opHeld } from '../../data/write.ts';
   // The Stage operation list lives in data/api/ops.ts (V13, RC11): every surface that offers a day-2 operation reads it
   import { DAY2, ON_BOX, stageOps, opApplies, type StageState } from '../../data/delivery.ts';
   import { validation, form, required, type Rule } from '../../kit/validation.ts';
@@ -46,6 +46,8 @@
   // decide. Roll back undoes one change, so it opens from that change. A proposal waits out the acting kit's undo window
   // (kit/acting.ts windowed) before it is written, as every decision does. No shell, no exec.
   import { untrack } from 'svelte';
+  import { flowSteps } from '../../data/changeFlow.ts';
+  import { opPhaseSaid, opRunning, followOp } from '../../data/flows/outcome.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Term from '../../kit/Term.svelte';
   import { openDialog, closeDialog, toast, ui } from '../../ui.svelte.ts';
@@ -59,7 +61,7 @@
   import { cached, forget } from '../../data/core.ts';
   import { readOnce, isServiceDetail, type DeliveryPlan, type Day2Facts } from '../../data/delivery.ts';
   import { resolve, detail } from '../../data/delivery.ts';
-  import { canAct, type May } from '../../data/facts.ts';
+  import { canAct, teamsSaid, type May } from '../../data/facts.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { live } from '../../../lib/live.svelte.ts';
   import { readCaller } from '../../data/delivery.ts';
@@ -238,7 +240,7 @@
   // through the same approval rule the Approvers list draws (approversOf), so the list and the button never disagree
   let approvers = $state<unknown[] | null>(null);
   $effect(() => { const t = teams, m = me; approvers = null; if (!t.length) return; let live = true; void approversOf(t, m).then((p) => { if (live) approvers = p; }, () => {}); return () => { live = false; }; });
-  const nobody = (o: Op) => asks(o) && level !== 'observe' && approvers !== null && approvers.length === 0 ? `Pacto reads no one else${teams.length ? ` in team ${teams.join(' or ')}` : ''} who can approve it, so it would wait for ever.` : '';
+  const nobody = (o: Op) => asks(o) && level !== 'observe' && approvers !== null && approvers.length === 0 ? `Pacto reads no one else${teams.length ? ` in ${teamsSaid(teams, ' or ')}` : ''} who can approve it, so it would wait for ever.` : '';
   const policy = (o: Op) => (asks(o) ? approvalLine(teams, { agent }) : ap ? 'nobody else approves; it runs once sent' : apWhy || (level === 'observe' ? 'Pacto shows who approves once it plans the operation' : 'Pacto is reading who must approve'));
   const spec = (o: Op) => promptOf({
     kind: 'operation', name: `${o[0]} ${svc} in ${env}`, goal: `${o[1]} ${svc} in ${env} through Pacto`, ev: [`delivery operation ${o[3]}`, policy(o)], codes: [],
@@ -441,14 +443,18 @@
         // the Audit log read that same record. No record, no success toast.
         done: (r) => {
           forget();
-          const n = r.operation?.metadata?.name, ph = r.operation?.status?.phase;
+          const n = r.operation?.metadata?.name;
           if (!n) { toast(`Not proposed: Pacto did not record the ${o[1].toLowerCase()}. Try again.`, { act: ['Dismiss', () => {}] }); return; }
           void refreshAttention(); window.dispatchEvent(new Event('pacto:refresh')); // the page reads the record now, not at the next poll
           // cold test 14 C7: the page that showed the action follows the operation it wrote until it is done
           window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: n, type: o[0] } }));
           // who asked never decides it (OwnChange): it waits in the To decide of someone else in the team asked
           const asked = teamsOf(r.operation?.status?.plan?.floor?.owners);
-          toast(`${what(o)} in ${where} ${ph === 'Held' ? `waits until ${approvalLine(asked, { agent })}` : ph === 'Concluded' || ph === 'Running' || ph === 'Verifying' ? 'is running' : 'is requested'}. ${ph === 'Held' ? 'Open its decision' : 'See its events in the Audit log'}.`, { href: ph === 'Held' ? decisionHref(r.operation?.metadata?.namespace ?? ns, n) : objectAuditHref(svc, { env: at || env }), ms: 8000 }); // R10-09: an operation that runs is read in the Audit log, by its object and environment
+          // R11-26 (RC50): the toast says the phase the record holds (data/flows/outcome.ts opPhaseSaid), and a running one
+          // follows the record, then says where it ended and refreshes the page, so it never says running once it is done
+          const st = r.operation?.status, held = opHeld(st ?? {}), rec = objectAuditHref(svc, { env: at || env });
+          toast(`${what(o)} in ${where} ${held ? `waits until ${approvalLine(asked, { agent })}` : opPhaseSaid(st)}. ${held ? 'Open its decision' : 'See its events in the Audit log'}.`, { href: held ? decisionHref(r.operation?.metadata?.namespace ?? ns, n) : rec, ms: 8000 }); // R10-09: an operation that runs is read in the Audit log, by its object and environment
+          if (opRunning(st)) void followOp(r.operation?.metadata?.namespace ?? ns, n, (s) => { toast(`${what(o)} in ${where} ${opPhaseSaid(s)}. See its events in the Audit log.`, { href: rec, ms: 8000 }); window.dispatchEvent(new Event('pacto:refresh')); });
         },
         // R8-15 (RC51): a request the same as one still waiting links to it, never a dead end
         fail: (e) => { const href = (e as { href?: string }).href; toast(`Not proposed: ${whyText(e)}`, href ? { href, ms: 10_000 } : 6000); },
@@ -460,6 +466,9 @@
 {#snippet ferr(k: string)}{@const at = fc.at(k)[0]}{@const m = k === 'reason' && !reasonTouched ? '' : at?.message || (tried ? v.of(k) : '')}{#if m}<p class="ferr" data-code={at?.code ?? 'ParameterRequired'} data-ferr={k}>{m}</p>{/if}{/snippet}
 {#snippet dlg()}{#if op}
   <h2 tabindex="-1">{#if box}{titleOf(op).replace(/ \(.*$/, '')} <span class="more">({[svc, at].filter(Boolean).join(', ')})</span>{:else}{op[1]} <span class="more">{svc}{at ? ` in ${at}` : ''}</span>{/if}</h2><p>{op[2]}.</p>
+  <!-- R11-26 (RC50): an operation draws the one stepper every change draws (data/changeFlow.ts flowSteps): Edit while its
+       fields wait, Review and publish once its plan reads back; Result is its toast and record, which follow the record -->
+  <ol class="del-steps cf-steps" aria-label="Change">{#each flowSteps() as s, i (s)}<li aria-current={i === (plan ? 1 : 0) ? 'step' : undefined}>{s}</li>{/each}</ol>
   <dl class="kv"><dt>impact</dt><dd>{impact(op)}</dd><dt>who approves</dt><dd data-op-approver>{policy(op)}{#if !ap && asks(op) && teams.length && level !== 'observe'}<Approvers {teams} {me} />{/if}</dd><dt>how it runs</dt><dd>{level === 'observe' ? 'Pacto shows the command and the prompt here; it runs nothing' : runs(op) ? op[0] === 'rollback' ? 'Pacto checks the undo of the change the Stage runs now, then sends it as you' : 'Pacto checks it on the Stage first, then sends it as you' : undo ? `no rollback here: ${undo.why}` : looked ? 'it undoes the change the Stage runs, and Pacto read no change to undo here' : 'reading…'}</dd>
     {#if runs(op) || op[0] === 'rollback'}<dt>Stage</dt><dd>{#if stage}<span class="mono">{stage.namespace}/{stage.stage}</span>{:else if looked && others.length}<label>{env ? `Pacto sees no Stage of ${svc} in ${env}; pick one of its Stages` : `Choose where it acts: Pacto never picks an environment for you`} <select data-opf="stage" aria-invalid={v.invalid('stage', tried)} onchange={(e) => { const r = others[+e.currentTarget.value]; if (r) { stage = { namespace: r.namespace, stage: r.stage }; at = r.environment; plan = null; if (box && op) readBox(op, r.environment); } }}><option value="" selected>choose a Stage</option>{#each others as r, i (r.namespace + '/' + r.stage)}<option value={i}>{r.environment}: {r.namespace}/{r.stage}</option>{/each}</select></label>{:else if looked}Pacto sees no Stage of {svc} in {env}: unknown, not absent. Nothing can be planned here.{:else}reading…{/if}{@render ferr('stage')}{@render ferr('undoes')}</dd>{/if}
     <dt>recorded</dt><dd>the signed operation record of the Stage, in the Audit log</dd></dl>

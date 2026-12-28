@@ -345,30 +345,31 @@ func closest(node map[string]any, k jsonschema.ErrorKind) (any, []any) {
 	return nil, nil
 }
 
-// nearestOf is the allowed value nearest got (R10-30): the one equal to it
-// but for case ("Tue" is tue), else the closest name, else the first.
+// nearestOf is the allowed value nearest got (R10-30): the one value of a
+// one-value enum, which is the fix near or not; else the one equal to got
+// but for case ("Tue" is tue), else the name close by edit distance; else
+// nil (R14-30, R11-32: tiny never reads as large, and a number or a
+// non-string enum names no closest value, never the list's first).
 func nearestOf(got any, want []any) any {
+	if len(want) == 1 {
+		return want[0]
+	}
 	g, ok := got.(string)
 	if !ok {
-		return want[0]
+		return nil
 	}
 	var names []string
 	for _, w := range want {
 		s, ok := w.(string)
 		if !ok {
-			return want[0]
+			return nil
 		}
 		if strings.EqualFold(s, g) {
 			return w
 		}
 		names = append(names, s)
 	}
-	// R14-30 (RC18): only a name close by edit distance is the closest value; one far from every value (tiny against
-	// large, medium and small) names none, never the first value of the list
-	if n := nearestName(g, names); n != nil || len(want) > 1 {
-		return n
-	}
-	return want[0] // the one value there is
+	return nearestName(g, names)
 }
 
 // nearestName is the declared name closest to got (see

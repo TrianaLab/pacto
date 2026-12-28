@@ -47,8 +47,14 @@ var setCritical = block.Change{Edit: &block.Edit{Set: map[string]any{"spec.gates
 // and publishes the next declaration, which keeps the rest.
 func TestStagePlanEditsAGateAndPublishes(t *testing.T) {
 	e := newSettingsEnv(t)
-	if _, _, err := stageRun(t, e, e.person, setCritical); codeOf(err) != refusal.NotFound {
+	_, _, err := stageRun(t, e, e.person, setCritical)
+	if codeOf(err) != refusal.NotFound {
 		t.Fatalf("a set on a Stage never published: %v", err)
+	}
+	// R11-32: a new Stage is planned whole: the next step reads its schema, then plans with --values-json
+	if r, _ := refusal.As(err); r.CLI != "pacto block get stage --detail schema --registry "+e.registry || !strings.HasPrefix(r.MCP, `pacto_block_get {`) ||
+		!strings.Contains(r.Message, "--values-json") {
+		t.Fatalf("a new Stage's next step: %+v", r)
 	}
 	if _, r, err := stageRun(t, e, e.person, block.Change{Edit: &block.Edit{Values: stageValues("high")}}); err != nil ||
 		r.Version != "payments-production-1" || r.Repo != e.registry+"/"+oci.StagesRepository {

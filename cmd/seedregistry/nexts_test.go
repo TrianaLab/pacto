@@ -81,10 +81,10 @@ func checkClassRefusal(t *testing.T, name, pg string, r *refusal.Refusal) {
 	if r.Closest != "" {
 		t.Errorf("%s: tiny reads as %q, close to no class", name, r.Closest)
 	}
-	if !strings.Contains(r.Message, block.InputSchemaCommand(pg)) {
+	if !strings.Contains(r.Message, refusal.InputSchemaCommand(pg)) {
 		t.Errorf("%s: the refusal names no command that reads the parameters: %s", name, r.Message)
-	} else if out, rr := runLine(t, block.InputSchemaCommand(pg)); rr != nil || !strings.HasPrefix(out, "{") {
-		t.Errorf("%s: %s does not run: %+v\n%s", name, block.InputSchemaCommand(pg), rr, out)
+	} else if out, rr := runLine(t, refusal.InputSchemaCommand(pg)); rr != nil || !strings.HasPrefix(out, "{") {
+		t.Errorf("%s: %s does not run: %+v\n%s", name, refusal.InputSchemaCommand(pg), rr, out)
 	}
 }
 
