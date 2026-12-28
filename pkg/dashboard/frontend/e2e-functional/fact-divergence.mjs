@@ -48,11 +48,12 @@ const TOASTS = `(() => { window.__fdToasts = []; const watch = () => { const t =
   document.addEventListener('DOMContentLoaded', watch); })();`;
 // drawn: the engine answers and the page drew its heading (Home draws in its own view beside #app)
 const DRAWN = () => typeof window.__pactoServe === 'function' && !!document.querySelector('main h1, main h2, #app h1, #app h2, #app .empty');
-// settled: #app idle, no fact read on its way, the DOM quiet for 600 ms (a lazy chunk that asks again moves it); at most cap ms (then the page is read as it is,
-// and anything still loading is rule 3's finding)
+// settled: #app idle, no fact read on its way, no placeholder the page draws for a read it still waits for (.waiting: a
+// read outside the facts client, such as the builder's platform map at scale 1000), the DOM quiet for 600 ms (a lazy chunk
+// that asks again moves it); at most cap ms (then the page is read as it is, and anything still loading is rule 3's finding)
 const settle = (p, cap) => p.evaluate((cap) => new Promise((res) => { const t0 = Date.now(); let last = Date.now();
   const mo = new MutationObserver(() => { last = Date.now(); }); mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
-  const tick = () => { const busy = document.querySelector('#app')?.getAttribute('aria-busy') === 'true' || (window.__pactoFactsBusy && window.__pactoFactsBusy()) || typeof window.__pactoServe !== 'function';
+  const tick = () => { const busy = document.querySelector('#app')?.getAttribute('aria-busy') === 'true' || (window.__pactoFactsBusy && window.__pactoFactsBusy()) || typeof window.__pactoServe !== 'function' || [...document.querySelectorAll('.waiting, [data-waiting]')].some((x) => x.checkVisibility?.());
     if ((!busy && Date.now() - last > 600) || Date.now() - t0 > cap) { mo.disconnect(); res(Date.now() - t0); } else setTimeout(tick, 100); }; tick(); }), cap).catch(() => -1);
 
 const B = await browser(); const all = []; const log = []; const undrawn = [];
