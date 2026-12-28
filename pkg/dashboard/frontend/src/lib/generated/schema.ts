@@ -2907,8 +2907,11 @@ export interface components {
             path: string[] | null;
         };
         "Block.Need": {
+            /** @description The offering a sibling configuration there provides */
             offering: string;
+            /** @description The configuration field the need is set at */
             path: string;
+            /** @description The schema requires it */
             required?: boolean;
         };
         "Block.Note": {
@@ -3980,11 +3983,18 @@ export interface components {
             kind?: string;
         };
         "Contract.InterfaceServe": {
+            /** @description Who may reach it, when narrowed */
             allow?: string;
+            /** @description The name a consumer reaches */
             name: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Its port
+             */
             port: number;
+            /** @description Its protocol */
             protocol: string;
+            /** @description The route it serves under, when one */
             route?: string;
         };
         "Contract.InterfaceStatus": {
